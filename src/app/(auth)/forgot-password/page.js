@@ -3,12 +3,16 @@
 import { useState } from "react";
 import { createClient } from "../../../utils/supabase/client";
 import Link from "next/link";
+import { useAuthRedirect } from "../../../hooks/useAuthRedirect";
 
 export default function ForgotPassword() {
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [message, setMessage] = useState(null);
+
+  // Redirect authenticated users to home
+  useAuthRedirect();
 
   const handleResetPassword = async (e) => {
     e.preventDefault();

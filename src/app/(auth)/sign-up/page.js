@@ -4,6 +4,7 @@ import { useState } from "react";
 import { createClient } from "../../../utils/supabase/client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useAuthRedirect } from "../../../hooks/useAuthRedirect";
 
 export default function SignUp() {
   const [email, setEmail] = useState("");
@@ -13,6 +14,9 @@ export default function SignUp() {
   const [error, setError] = useState(null);
   const [message, setMessage] = useState(null);
   const router = useRouter();
+
+  // Redirect authenticated users to home
+  useAuthRedirect();
 
   const handleEmailSignUp = async (e) => {
     e.preventDefault();

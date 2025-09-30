@@ -52,31 +52,12 @@ async function middleware(request) {
   // Update and validate session
   const { user, response } = await updateSession(request);
 
-  console.log(`[Middleware] Path: ${pathname}, User: ${user ? user.email : "none"}`);
-
   // Redirect unauthenticated users trying to access protected routes
   if (!user && requiresAuth(pathname)) {
-    console.log(`[Middleware] Redirecting unauthenticated user from ${pathname} to /sign-in`);
     const redirectUrl = new URL("/sign-in", request.url);
     // Save the original URL to redirect back after login
     redirectUrl.searchParams.set("redirect", pathname);
     return NextResponse.redirect(redirectUrl);
-  }
-
-  // Redirect authenticated users away from auth pages to home
-  if (user && isAuthRoute(pathname)) {
-    console.log(`[Middleware] Redirecting authenticated user (${user.email}) from ${pathname} to home`);
-    // Check if there's a redirect parameter from the auth page
-    const redirect = request.nextUrl.searchParams.get("redirect");
-    const redirectUrl = new URL(redirect || "/", request.url);
-    return NextResponse.redirect(redirectUrl);
-  }
-
-  // Optional: Redirect authenticated users from reset-password to home
-  // (since they're already logged in, they shouldn't reset password)
-  if (user && pathname === "/reset-password") {
-    console.log(`[Middleware] Redirecting authenticated user from /reset-password to home`);
-    return NextResponse.redirect(new URL("/", request.url));
   }
 
   return response;

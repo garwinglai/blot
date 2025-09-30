@@ -15,20 +15,37 @@ export default function ResetPassword() {
   const router = useRouter();
 
   useEffect(() => {
-    // Check if user has a valid session (came from reset link)
+    // Check if user has a valid recovery session (came from reset link)
     const checkSession = async () => {
       const supabase = createClient();
       const { data: { session } } = await supabase.auth.getSession();
       
+      // Must have a session to reset password
       if (!session) {
         setError("Invalid or expired reset link. Please request a new password reset.");
-      } else {
-        setIsValidSession(true);
+        setIsValidSession(false);
+        return;
       }
+
+      // Check if this is a recovery session (from password reset email)
+      // Regular logged-in users should not be able to reset their password here
+      const { data: { user } } = await supabase.auth.getUser();
+      
+      if (user && user.aud === "authenticated") {
+        // User is already logged in normally (not from reset link)
+        // Redirect them away
+        setError("You're already logged in. To change your password, use your account settings.");
+        setTimeout(() => {
+          router.push("/profile");
+        }, 2000);
+        return;
+      }
+
+      setIsValidSession(true);
     };
 
     checkSession();
-  }, []);
+  }, [router]);
 
   const handleUpdatePassword = async (e) => {
     e.preventDefault();
