@@ -1,33 +1,85 @@
 const { NextResponse } = require("next/server");
 const { updateSession } = require("./src/utils/supabase/middleware");
 
-const public_routes = ["/sign-in", "/sign-up"]; // for non-authenticated users
+// Public routes that don't require authentication
+const PUBLIC_ROUTES = [
+  "/sign-in",
+  "/sign-up",
+  "/forgot-password",
+  "/reset-password",
+];
 
-function isPublicRoute(request) {
-  return public_routes.includes(request.nextUrl.pathname);
+// Auth routes that authenticated users shouldn't access
+const AUTH_ROUTES = ["/sign-in", "/sign-up", "/forgot-password"];
+
+// Routes that require authentication (all other routes by default)
+// You can specify specific protected routes here if needed
+const PROTECTED_ROUTES = [
+  "/dashboard",
+  "/profile",
+  "/settings",
+  // Add more protected routes here
+];
+
+/**
+ * Check if the route is public (doesn't require auth)
+ */
+function isPublicRoute(pathname) {
+  return PUBLIC_ROUTES.includes(pathname);
+}
+
+/**
+ * Check if the route is an auth page (sign-in, sign-up, etc.)
+ */
+function isAuthRoute(pathname) {
+  return AUTH_ROUTES.includes(pathname);
+}
+
+/**
+ * Check if the route requires authentication
+ */
+function requiresAuth(pathname) {
+  // If you want ALL routes protected by default except public routes:
+  // return !isPublicRoute(pathname);
+  
+  // Or if you want to specify protected routes explicitly:
+  return PROTECTED_ROUTES.some(route => pathname.startsWith(route));
 }
 
 async function middleware(request) {
-  // update user session if he is authenticated
-
+  const pathname = request.nextUrl.pathname;
+  
+  // Update and validate session
   const { user, response } = await updateSession(request);
-
-  // if route is not public redirect to /sign-in page
-  if (!isPublicRoute(request) && !user) {
+  
+  // Redirect unauthenticated users trying to access protected routes
+  if (!user && requiresAuth(pathname)) {
     const redirectUrl = new URL("/sign-in", request.url);
-    return NextResponse.redirect(redirectUrl.toString());
+    // Save the original URL to redirect back after login
+    redirectUrl.searchParams.set("redirect", pathname);
+    return NextResponse.redirect(redirectUrl);
   }
-  if (user) {
-    const path = request.nextUrl.pathname;
-    if (public_routes.includes(path)) {
-      return NextResponse.redirect(new URL("/", request.url));
-    }
+  
+  // Redirect authenticated users away from auth pages
+  if (user && isAuthRoute(pathname)) {
+    // Check if there's a redirect parameter
+    const redirect = request.nextUrl.searchParams.get("redirect");
+    const redirectUrl = new URL(redirect || "/", request.url);
+    return NextResponse.redirect(redirectUrl);
   }
+  
   return response;
 }
 
 const config = {
   matcher: [
+    /*
+     * Match all request paths except:
+     * - _next/static (static files)
+     * - _next/image (image optimization files)
+     * - favicon.ico (favicon file)
+     * - public files (images, etc.)
+     */
     "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
   ],
 };

@@ -1,36 +1,127 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://github.com/vercel/next.js/tree/canary/packages/create-next-app).
+# Lumi AI
+
+A Next.js application with Supabase authentication.
+
+## Features
+
+- ✅ Email/Password Authentication
+- ✅ Google OAuth Integration
+- ✅ Password Reset Flow
+- ✅ Protected Routes with Middleware
+- ✅ Server-Side Authentication
+- ✅ Email Verification
 
 ## Getting Started
 
-First, run the development server:
+### Prerequisites
 
+- Node.js 18+ installed
+- Supabase account and project
+
+### Installation
+
+1. Clone the repository:
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+git clone https://github.com/garwinglai/lumi-ai.git
+cd lumi-ai
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+2. Install dependencies:
+```bash
+npm install
+```
 
-You can start editing the page by modifying `app/page.js`. The page auto-updates as you edit the file.
+3. Create `.env.local` file:
+```bash
+cp .env.example .env.local
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+4. Add your Supabase credentials to `.env.local`:
+```
+NEXT_PUBLIC_SUPABASE_URL=your_supabase_project_url
+NEXT_PUBLIC_SUPABASE_ANON_KEY=your_supabase_anon_key
+```
 
-## Learn More
+5. Run the development server:
+```bash
+npm run dev
+```
 
-To learn more about Next.js, take a look at the following resources:
+6. Open [http://localhost:3000](http://localhost:3000) in your browser.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Authentication
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+### Protected Routes
 
-## Deploy on Vercel
+Protected routes are defined in `middleware.js`. Add your protected routes to the `PROTECTED_ROUTES` array:
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+```javascript
+const PROTECTED_ROUTES = [
+  "/dashboard",
+  "/profile",
+  "/settings",
+  // Add more here
+];
+```
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+### Using the Auth Helper
+
+For server components, use the `requireAuth()` helper from `lib/auth.js`:
+
+```javascript
+import { requireAuth } from "../../lib/auth";
+
+export default async function ProtectedPage() {
+  const user = await requireAuth(); // Redirects to /sign-in if not authenticated
+  
+  return <div>Welcome {user.email}</div>;
+}
+```
+
+### Available Auth Helpers
+
+- `requireAuth()` - Require authentication, redirect if not logged in
+- `getCurrentUser()` - Get current user without requiring auth
+- `requireRole(roles)` - Require specific role(s)
+- `isAuthenticated()` - Check if user is authenticated (boolean)
+- `redirectIfAuthenticated(path)` - Redirect authenticated users (for auth pages)
+
+## Project Structure
+
+```
+src/
+├── app/
+│   ├── (auth)/           # Auth route group
+│   │   ├── sign-in/      # Sign in page
+│   │   ├── sign-up/      # Sign up page
+│   │   ├── forgot-password/
+│   │   └── reset-password/
+│   ├── dashboard/        # Protected dashboard
+│   ├── profile/          # Protected profile page
+│   └── page.js           # Home page
+├── lib/
+│   └── auth.js           # Reusable auth helpers
+└── utils/
+    └── supabase/
+        ├── client.js     # Client-side Supabase
+        ├── server.js     # Server-side Supabase
+        └── middleware.js # Middleware helper
+```
+
+## Deployment
+
+This app is configured for deployment on Vercel:
+
+1. Push to GitHub
+2. Import project in Vercel
+3. Add environment variables
+4. Deploy
+
+## Environment Variables
+
+- `NEXT_PUBLIC_SUPABASE_URL` - Your Supabase project URL
+- `NEXT_PUBLIC_SUPABASE_ANON_KEY` - Your Supabase anonymous key
+
+## License
+
+MIT
