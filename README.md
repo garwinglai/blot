@@ -21,28 +21,33 @@ A Next.js application with Supabase authentication.
 ### Installation
 
 1. Clone the repository:
+
 ```bash
 git clone https://github.com/garwinglai/lumi-ai.git
 cd lumi-ai
 ```
 
 2. Install dependencies:
+
 ```bash
 npm install
 ```
 
 3. Create `.env.local` file:
+
 ```bash
 cp .env.example .env.local
 ```
 
 4. Add your Supabase credentials to `.env.local`:
+
 ```
 NEXT_PUBLIC_SUPABASE_URL=your_supabase_project_url
 NEXT_PUBLIC_SUPABASE_ANON_KEY=your_supabase_anon_key
 ```
 
 5. Run the development server:
+
 ```bash
 npm run dev
 ```
@@ -73,7 +78,7 @@ import { requireAuth } from "../../lib/auth";
 
 export default async function ProtectedPage() {
   const user = await requireAuth(); // Redirects to /sign-in if not authenticated
-  
+
   return <div>Welcome {user.email}</div>;
 }
 ```
@@ -81,10 +86,6 @@ export default async function ProtectedPage() {
 ### Available Auth Helpers
 
 - `requireAuth()` - Require authentication, redirect if not logged in
-- `getCurrentUser()` - Get current user without requiring auth
-- `requireRole(roles)` - Require specific role(s)
-- `isAuthenticated()` - Check if user is authenticated (boolean)
-- `redirectIfAuthenticated(path)` - Redirect authenticated users (for auth pages)
 
 ## Project Structure
 

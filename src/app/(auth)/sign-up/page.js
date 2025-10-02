@@ -2,9 +2,10 @@
 
 import { useState } from "react";
 import { createClient } from "../../../utils/supabase/client";
+import { useAuthRedirect } from "../../../hooks/useAuthRedirect";
+import LoadingSpinner from "../../../components/LoadingSpinner";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useAuthRedirect } from "../../../hooks/useAuthRedirect";
 
 export default function SignUp() {
   const [email, setEmail] = useState("");
@@ -14,9 +15,14 @@ export default function SignUp() {
   const [error, setError] = useState(null);
   const [message, setMessage] = useState(null);
   const router = useRouter();
+  
+  // Check authentication and redirect if needed
+  const { isReady } = useAuthRedirect();
 
-  // Redirect authenticated users to home
-  useAuthRedirect();
+  // Show loading while checking authentication
+  if (!isReady) {
+    return <LoadingSpinner message="Checking authentication..." />;
+  }
 
   const handleEmailSignUp = async (e) => {
     e.preventDefault();
@@ -73,38 +79,81 @@ export default function SignUp() {
       });
 
       if (error) {
-        // Handle specific Supabase errors
-        switch (error.message) {
-          case "User already registered":
+        console.log("Auth error:", {
+          code: error.code,
+          message: error.message,
+        });
+
+        // Handle specific Supabase auth errors using error codes (recommended approach)
+        switch (error.code) {
+          case "email_exists":
             setError(
               "An account with this email already exists. Please sign in instead."
             );
             break;
-          case "Password should be at least 6 characters":
-            setError("Password must be at least 8 characters long");
+          case "user_already_exists":
+            setError(
+              "An account with this email already exists. Please sign in instead."
+            );
             break;
-          case "Unable to validate email address: invalid format":
-            setError("Please enter a valid email address");
+          case "weak_password":
+            setError("Password does not meet security requirements.");
             break;
-          case "Signup requires a valid password":
-            setError("Please enter a valid password");
+          case "email_address_invalid":
+            setError("Please enter a valid email address.");
             break;
-          case "Too many requests":
+          case "email_address_not_authorized":
+            setError(
+              "Email sending is not allowed for this address. Please contact support."
+            );
+            break;
+          case "over_request_rate_limit":
             setError(
               "Too many sign up attempts. Please wait a few minutes and try again."
             );
             break;
+          case "over_email_send_rate_limit":
+            setError(
+              "Too many requests for this email. Please wait a few minutes and try again."
+            );
+            break;
+          case "email_provider_disabled":
+            setError(
+              "Email sign-up is currently disabled. Please contact support."
+            );
+            break;
+          case "signup_disabled":
+            setError(
+              "Account creation is currently disabled. Please contact support."
+            );
+            break;
+          case "validation_failed":
+            setError("Please check your email and password format.");
+            break;
+          case "unexpected_failure":
+            setError("An unexpected error occurred. Please try again later.");
+            break;
           default:
-            // Check if error message contains "already registered"
-            if (error.message.toLowerCase().includes("already registered")) {
-              setError(
-                "An account with this email already exists. Please sign in instead."
-              );
+            // Fallback to message-based handling for any unmapped codes
+            if (error.message) {
+              if (error.message.includes("already registered") || 
+                  error.message.includes("already exists")) {
+                setError(
+                  "An account with this email already exists. Please sign in instead."
+                );
+              } else if (error.message.includes("Password should be at least")) {
+                setError("Password must be at least 8 characters long");
+              } else if (error.message.includes("Unable to validate email")) {
+                setError("Please enter a valid email address");
+              } else if (error.message.includes("Too many requests")) {
+                setError(
+                  "Too many sign up attempts. Please wait a few minutes and try again."
+                );
+              } else {
+                setError(error.message);
+              }
             } else {
-              setError(
-                error.message ||
-                  "An error occurred during sign up. Please try again."
-              );
+              setError("An error occurred during sign up. Please try again.");
             }
         }
         setLoading(false);
@@ -143,6 +192,10 @@ export default function SignUp() {
         provider: "google",
         options: {
           redirectTo: `${window.location.origin}/auth/callback`,
+          queryParams: {
+            access_type: "offline",
+            prompt: "consent",
+          },
         },
       });
 

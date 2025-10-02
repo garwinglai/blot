@@ -24,3 +24,47 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+/* Global cursor pointer for interactive elements */
+button,
+[role="button"],
+input[type="button"],
+input[type="submit"],
+input[type="reset"],
+a,
+[href],
+[onclick],
+[tabindex]:not([tabindex="-1"]),
+select,
+textarea,
+label[for],
+.cursor-pointer,
+.cursor-pointer * {
+  cursor: pointer !important;
+}
+
+/* Ensure pointer cursor on hover for all interactive elements */
+button:hover,
+[role="button"]:hover,
+input[type="button"]:hover,
+input[type="submit"]:hover,
+input[type="reset"]:hover,
+a:hover,
+[href]:hover,
+[onclick]:hover,
+select:hover,
+textarea:hover,
+label[for]:hover,
+.cursor-pointer:hover,
+.cursor-pointer:hover * {
+  cursor: pointer !important;
+}
+
+/* Disable pointer for disabled elements */
+button:disabled,
+input:disabled,
+select:disabled,
+textarea:disabled,
+[disabled] {
+  cursor: not-allowed !important;
+}

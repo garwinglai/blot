@@ -1,25 +1,43 @@
-import { useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { useState, useEffect } from "react";
 import { createClient } from "../utils/supabase/client";
+import { useRouter } from "next/navigation";
 
 /**
- * Custom hook to redirect authenticated users away from public auth pages
- * Use this on sign-in, sign-up, forgot-password pages
- * @param {string} redirectTo - Where to redirect authenticated users (default: "/")
+ * Custom hook to check authentication and redirect if user is already logged in
+ * @param {string} redirectTo - Where to redirect if authenticated (default: "/dashboard")
+ * @returns {boolean} - Whether the auth check is complete and user is not authenticated
  */
-export function useAuthRedirect(redirectTo = "/") {
+export function useAuthRedirect(redirectTo = "/dashboard") {
+  const [isReady, setIsReady] = useState(false);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
   const router = useRouter();
 
   useEffect(() => {
     const checkAuth = async () => {
-      const supabase = createClient();
-      const { data: { user } } = await supabase.auth.getUser();
-      
-      if (user) {
-        router.push(redirectTo);
+      try {
+        const supabase = createClient();
+        const {
+          data: { user },
+        } = await supabase.auth.getUser();
+
+        if (user) {
+          console.log("User already authenticated, redirecting to", redirectTo);
+          setIsAuthenticated(true);
+          router.push(redirectTo);
+          return;
+        }
+
+        setIsReady(true);
+        setIsAuthenticated(false);
+      } catch (error) {
+        console.error("Auth check failed:", error);
+        setIsReady(true);
+        setIsAuthenticated(false);
       }
     };
 
     checkAuth();
   }, [router, redirectTo]);
+
+  return { isReady, isAuthenticated };
 }

@@ -2,17 +2,25 @@
 
 import { useState } from "react";
 import { createClient } from "../../../utils/supabase/client";
-import Link from "next/link";
 import { useAuthRedirect } from "../../../hooks/useAuthRedirect";
+import LoadingSpinner from "../../../components/LoadingSpinner";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 
 export default function ForgotPassword() {
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [message, setMessage] = useState(null);
+  const router = useRouter();
+  
+  // Check authentication and redirect if needed
+  const { isReady } = useAuthRedirect();
 
-  // Redirect authenticated users to home
-  useAuthRedirect();
+  // Show loading while checking authentication
+  if (!isReady) {
+    return <LoadingSpinner message="Checking authentication..." />;
+  }
 
   const handleResetPassword = async (e) => {
     e.preventDefault();
@@ -42,13 +50,60 @@ export default function ForgotPassword() {
       });
 
       if (error) {
-        // Handle specific errors
-        if (error.message.includes("Email rate limit exceeded")) {
-          setError("Too many requests. Please wait a few minutes and try again.");
-        } else {
-          setError("An error occurred. Please try again later.");
+        // Handle specific error codes and messages
+        console.error("Password reset error:", error.code, error.message);
+        
+        // Handle by error code first (more reliable)
+        switch (error.code) {
+          case "over_email_send_rate_limit":
+            setError("Too many password reset requests. Please wait 60 seconds before trying again.");
+            break;
+          case "invalid_email":
+            setError("Please enter a valid email address.");
+            break;
+          case "user_not_found":
+            setError("No account found with this email address. Please check your email or sign up for a new account.");
+            break;
+          case "email_not_confirmed":
+            setError("Please confirm your email address before resetting your password. Check your inbox for a confirmation email.");
+            break;
+          case "password_reset_not_allowed":
+            setError("Password reset is not available for this account. Please contact support.");
+            break;
+          case "signup_disabled":
+            setError("Account creation is currently disabled. Please contact support.");
+            break;
+          case "email_address_not_authorized":
+            setError("This email address is not authorized. Please contact support.");
+            break;
+          case "invalid_request":
+            setError("Invalid request. Please refresh the page and try again.");
+            break;
+          case "network_error":
+            setError("Network error. Please check your internet connection and try again.");
+            break;
+          case "too_many_requests":
+            setError("Too many requests. Please wait a few minutes and try again.");
+            break;
+          case "email_rate_limit_exceeded":
+            setError("Email rate limit exceeded. Please wait before sending another request.");
+            break;
+          default:
+            // Fallback to message-based handling for codes we haven't seen yet
+            if (error.message.includes("rate limit") || error.message.includes("too many")) {
+              setError("Too many requests. Please wait a few minutes and try again.");
+            } else if (error.message.includes("invalid email")) {
+              setError("Please enter a valid email address.");
+            } else if (error.message.includes("not found")) {
+              setError("No account found with this email address.");
+            } else if (error.message.includes("network") || error.message.includes("timeout")) {
+              setError("Network error. Please check your connection and try again.");
+            } else if (error.message.includes("disabled")) {
+              setError("This feature is currently disabled. Please contact support.");
+            } else {
+              setError(`An error occurred: ${error.message || "Please try again later."}`);
+            }
         }
-        console.error("Password reset error:", error);
       } else {
         setMessage(
           "Password reset link sent! Please check your email for instructions to reset your password."

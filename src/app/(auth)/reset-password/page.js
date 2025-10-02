@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { createClient } from "../../../utils/supabase/client";
+import LoadingSpinner from "../../../components/LoadingSpinner";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 
@@ -12,6 +13,7 @@ export default function ResetPassword() {
   const [error, setError] = useState(null);
   const [message, setMessage] = useState(null);
   const [isValidSession, setIsValidSession] = useState(false);
+  const [isChecking, setIsChecking] = useState(true);
   const router = useRouter();
 
   useEffect(() => {
@@ -24,6 +26,7 @@ export default function ResetPassword() {
       if (!session) {
         setError("Invalid or expired reset link. Please request a new password reset.");
         setIsValidSession(false);
+        setIsChecking(false);
         return;
       }
 
@@ -33,15 +36,14 @@ export default function ResetPassword() {
       
       if (user && user.aud === "authenticated") {
         // User is already logged in normally (not from reset link)
-        // Redirect them away
-        setError("You're already logged in. To change your password, use your account settings.");
-        setTimeout(() => {
-          router.push("/profile");
-        }, 2000);
+        // Redirect them to dashboard instead of profile
+        console.log("User already authenticated, redirecting to dashboard");
+        router.push("/dashboard");
         return;
       }
 
       setIsValidSession(true);
+      setIsChecking(false);
     };
 
     checkSession();
@@ -118,15 +120,8 @@ export default function ResetPassword() {
     }
   };
 
-  if (!isValidSession && !error) {
-    return (
-      <div className="bg-white p-8 rounded-lg shadow-md">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto"></div>
-          <p className="mt-4 text-gray-600">Verifying reset link...</p>
-        </div>
-      </div>
-    );
+  if (isChecking) {
+    return <LoadingSpinner message="Verifying reset link..." />;
   }
 
   if (error && !isValidSession) {

@@ -2,9 +2,10 @@
 
 import { useState } from "react";
 import { createClient } from "../../../utils/supabase/client";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useAuthRedirect } from "../../../hooks/useAuthRedirect";
+import LoadingSpinner from "../../../components/LoadingSpinner";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 
 export default function SignIn() {
   const [email, setEmail] = useState("");
@@ -12,9 +13,15 @@ export default function SignIn() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const router = useRouter();
+  const searchParams = useSearchParams();
+  
+  // Check authentication and redirect if needed
+  const { isReady } = useAuthRedirect();
 
-  // Redirect authenticated users to home
-  useAuthRedirect();
+  // Show loading while checking authentication
+  if (!isReady) {
+    return <LoadingSpinner message="Checking authentication..." />;
+  }
 
   const handleEmailSignIn = async (e) => {
     e.preventDefault();
@@ -44,29 +51,98 @@ export default function SignIn() {
       });
 
       if (error) {
-        // Handle specific Supabase auth errors
-        switch (error.message) {
-          case "Invalid login credentials":
-            setError("Invalid email or password. Please check your credentials and try again.");
+        console.log("Auth error:", {
+          code: error.code,
+          message: error.message,
+        });
+
+        // Handle specific Supabase auth errors using error codes (recommended approach)
+        switch (error.code) {
+          case "invalid_credentials":
+            setError(
+              "Invalid email or password. Please check your credentials."
+            );
             break;
-          case "Email not confirmed":
-            setError("Please verify your email address before signing in. Check your inbox for the confirmation link.");
+          case "email_not_confirmed":
+            setError(
+              "Please verify your email address before signing in. Check your inbox for the confirmation link."
+            );
             break;
-          case "User not found":
-            setError("No account found with this email address. Please sign up first.");
+          case "user_not_found":
+            setError("Account not found. Please check your email or sign up.");
             break;
-          case "Too many requests":
-            setError("Too many login attempts. Please wait a few minutes and try again.");
+          case "over_request_rate_limit":
+            setError(
+              "Too many login attempts. Please wait a few minutes and try again."
+            );
+            break;
+          case "over_email_send_rate_limit":
+            setError(
+              "Too many requests for this email. Please wait a few minutes and try again."
+            );
+            break;
+          case "email_provider_disabled":
+            setError(
+              "Email sign-in is currently disabled. Please contact support."
+            );
+            break;
+          case "signup_disabled":
+            setError(
+              "Account creation is currently disabled. Please contact support."
+            );
+            break;
+          case "email_address_invalid":
+            setError("Please enter a valid email address.");
+            break;
+          case "email_address_not_authorized":
+            setError(
+              "Email sending is not allowed for this address. Please contact support."
+            );
+            break;
+          case "weak_password":
+            setError("Password does not meet security requirements.");
+            break;
+          case "user_banned":
+            setError(
+              "Your account has been temporarily suspended. Please contact support."
+            );
+            break;
+          case "session_expired":
+            setError("Your session has expired. Please sign in again.");
+            break;
+          case "unexpected_failure":
+            setError("An unexpected error occurred. Please try again later.");
+            break;
+          case "validation_failed":
+            setError("Please check your email and password format.");
             break;
           default:
-            setError(error.message || "An error occurred during sign in. Please try again.");
+            // Fallback to message-based handling for any unmapped codes
+            if (error.message) {
+              if (error.message.includes("Invalid login credentials")) {
+                setError("Email not found.");
+              } else if (error.message.includes("Email not confirmed")) {
+                setError(
+                  "Please verify your email address before signing in. Check your inbox for the confirmation link."
+                );
+              } else if (error.message.includes("Too many requests")) {
+                setError(
+                  "Too many login attempts. Please wait a few minutes and try again."
+                );
+              } else {
+                setError(error.message);
+              }
+            } else {
+              setError("An error occurred during sign in. Please try again.");
+            }
         }
         setLoading(false);
         return;
       }
 
-      // Success - redirect to home
-      router.push("/");
+      // Success - redirect to original destination or dashboard
+      const redirectTo = searchParams.get("redirect") || "/dashboard";
+      router.push(redirectTo);
       router.refresh();
     } catch (err) {
       console.error("Sign in error:", err);
@@ -84,6 +160,10 @@ export default function SignIn() {
         provider: "google",
         options: {
           redirectTo: `${window.location.origin}/auth/callback`,
+          queryParams: {
+            access_type: "offline",
+            prompt: "consent",
+          },
         },
       });
 
@@ -93,7 +173,9 @@ export default function SignIn() {
       }
     } catch (err) {
       console.error("Google sign in error:", err);
-      setError("An error occurred with Google sign in. Please try again later.");
+      setError(
+        "An error occurred with Google sign in. Please try again later."
+      );
     }
   };
 
@@ -102,9 +184,7 @@ export default function SignIn() {
       <h1 className="text-2xl font-bold mb-6 text-center">Sign In</h1>
 
       {error && (
-        <div className="mb-4 p-3 bg-red-100 text-red-700 rounded">
-          {error}
-        </div>
+        <div className="mb-4 p-3 bg-red-100 text-red-700 rounded">{error}</div>
       )}
 
       <form onSubmit={handleEmailSignIn} className="space-y-4">

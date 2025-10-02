@@ -2,86 +2,75 @@ import { createClient } from "../utils/supabase/server";
 import { redirect } from "next/navigation";
 
 /**
- * Require authentication for a page
- * Redirects to /sign-in if user is not authenticated
+ * Get the current authenticated user with automatic redirect
+ * If no user is found, redirects to sign-in page
  * @returns {Promise<User>} The authenticated user
  */
 export async function requireAuth() {
   const supabase = await createClient();
-  const { data: { user }, error } = await supabase.auth.getUser();
   
-  if (error || !user) {
+  try {
+    const {
+      data: { user },
+      error,
+    } = await supabase.auth.getUser();
+
+    if (error || !user) {
+      console.log("🔍 No authenticated user found, redirecting to sign-in");
+      redirect("/sign-in");
+    }
+
+    return user;
+  } catch (error) {
+    console.log("🔍 Auth check failed, redirecting to sign-in:", error.message);
     redirect("/sign-in");
   }
-  
-  return user;
 }
 
 /**
- * Get the current user without requiring authentication
- * Returns null if not authenticated
- * @returns {Promise<User|null>} The current user or null
+ * Get the current authenticated user (legacy function for compatibility)
+ * @returns {Promise<User|null>} The authenticated user or null
  */
 export async function getCurrentUser() {
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  
+  const {
+    data: { user },
+    error,
+  } = await supabase.auth.getUser();
+
+  if (error) {
+    console.error("Error getting user:", error);
+    return null;
+  }
+
   return user;
 }
 
 /**
- * Require specific role(s) for access
- * Redirects to /sign-in if not authenticated
- * Redirects to /unauthorized if user doesn't have required role
- * @param {string|string[]} allowedRoles - Single role or array of allowed roles
- * @returns {Promise<{user: User, profile: Object}>} User and profile data
+ * Get user with session data
+ * Useful when you need both user and session information
+ * @returns {Promise<{user: User|null, session: Session|null}>}
  */
-export async function requireRole(allowedRoles) {
-  const user = await requireAuth();
-  
+export async function getUserWithSession() {
   const supabase = await createClient();
-  const { data: profile, error } = await supabase
-    .from("profiles")
-    .select("*")
-    .eq("id", user.id)
-    .single();
-  
-  if (error || !profile) {
-    console.error("Error fetching profile:", error);
-    redirect("/sign-in");
+  const {
+    data: { user, session },
+    error,
+  } = await supabase.auth.getUser();
+
+  if (error) {
+    console.error("Error getting user session:", error);
+    return { user: null, session: null };
   }
-  
-  // Normalize allowedRoles to array
-  const roles = Array.isArray(allowedRoles) ? allowedRoles : [allowedRoles];
-  
-  if (!roles.includes(profile.role)) {
-    redirect("/unauthorized");
-  }
-  
-  return { user, profile };
+
+  return { user, session };
 }
 
 /**
- * Check if user is authenticated (boolean)
- * Does not redirect - useful for conditional rendering
- * @returns {Promise<boolean>} True if authenticated
+ * Check if user is authenticated
+ * @returns {Promise<boolean>} True if user is authenticated
  */
 export async function isAuthenticated() {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  
-  return !!user;
-}
-
-/**
- * Redirect authenticated users away from auth pages
- * Use on sign-in/sign-up pages
- * @param {string} redirectTo - Where to redirect (default: "/")
- */
-export async function redirectIfAuthenticated(redirectTo = "/") {
   const user = await getCurrentUser();
-  
-  if (user) {
-    redirect(redirectTo);
-  }
+  return user !== null;
 }

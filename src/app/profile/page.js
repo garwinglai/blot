@@ -3,7 +3,7 @@ import { createClient } from "../../utils/supabase/server";
 import Link from "next/link";
 
 export default async function Profile() {
-  // Require authentication - redirects to /sign-in if not authenticated
+  // This will automatically redirect to sign-in if user is not authenticated
   const user = await requireAuth();
   
   // Get user metadata
