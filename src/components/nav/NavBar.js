@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname } from "next/navigation";
 import AvatarDropdown from "./AvatarDropdown";
 
@@ -29,10 +30,13 @@ export default function NavBar() {
             href="/dashboard"
             className="flex items-center gap-2 hover:opacity-80 transition-opacity duration-200"
           >
-            <img
+            <Image
               src="/logo/lumi-logo.png"
               alt="Lumi AI"
+              width={500}
+              height={500}
               className="h-16 w-auto"
+              priority
             />
           </Link>
         </div>
@@ -47,12 +51,13 @@ export default function NavBar() {
                 style={{
                   left: "4px",
                   width: "calc(50% - 4px)",
-                  transform: activeMode === "generate" 
-                    ? "translateX(0)" 
-                    : "translateX(calc(100% + 4px))",
+                  transform:
+                    activeMode === "generate"
+                      ? "translateX(0)"
+                      : "translateX(calc(100% + 4px))",
                 }}
               />
-              
+
               <button
                 onClick={() => setActiveMode("generate")}
                 className={`relative z-10 px-4 py-2 rounded-md text-sm font-medium transition-colors duration-300 ${

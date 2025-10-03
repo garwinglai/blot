@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Image from "next/image";
 
 export default function AuthLayout({ children }) {
   return (
@@ -11,10 +12,13 @@ export default function AuthLayout({ children }) {
               href="/"
               className="flex items-center gap-2 hover:opacity-80 transition-opacity duration-200"
             >
-              <img
+              <Image
                 src="/logo/lumi-logo.png"
                 alt="Lumi AI"
+                width={64}
+                height={64}
                 className="h-16 w-auto"
+                priority
               />
             </Link>
           </div>

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname } from "next/navigation";
 
 export default function PublicNav() {
@@ -30,10 +31,13 @@ export default function PublicNav() {
             href="/"
             className="flex items-center gap-2 hover:opacity-80 transition-opacity duration-200"
           >
-            <img
+            <Image
               src="/logo/lumi-logo.png"
               alt="Lumi AI"
+              width={500}
+              height={500}
               className="h-16 w-auto"
+              priority
             />
           </Link>
         </div>
