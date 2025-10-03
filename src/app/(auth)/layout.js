@@ -15,8 +15,8 @@ export default function AuthLayout({ children }) {
               <Image
                 src="/logo/lumi-logo.png"
                 alt="Lumi AI"
-                width={64}
-                height={64}
+                width={500}
+                height={500}
                 className="h-16 w-auto"
                 priority
               />

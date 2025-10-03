@@ -9,7 +9,7 @@ export default function Home() {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  
+
   // Redirect authenticated users to dashboard
   const { isReady, isAuthenticated } = useAuthRedirect("/dashboard");
 
@@ -54,7 +54,7 @@ export default function Home() {
       </div>
     );
   }
-  
+
   // If user is authenticated, they will be redirected by useAuthRedirect
   // This return should not be reached for authenticated users
   if (isAuthenticated) {
@@ -79,15 +79,17 @@ export default function Home() {
       <div className="max-w-7xl mx-auto p-8">
         <div className="mb-8">
           <h1 className="text-3xl font-bold mb-2">
-            {user ? 'Test Table Data' : 'Welcome to Lumi AI'}
+            {user ? "Welcome back to Lumi" : "Welcome to Lumi"}
           </h1>
           {user ? (
             <p className="text-gray-600">
-              Welcome back, <strong>{user.email}</strong>!
+              Welcome back, <strong>{user.email}</strong>! Ready to supercharge
+              your marketing?
             </p>
           ) : (
             <p className="text-gray-600 text-lg">
-              Your intelligent AI assistant for productivity and creativity.
+              The AI marketing assistant that turns one prompt into complete ad
+              campaigns and social media strategies.
             </p>
           )}
         </div>
@@ -135,17 +137,19 @@ export default function Home() {
           <div className="bg-white rounded-lg shadow-sm p-12 text-center">
             <div className="max-w-md mx-auto">
               <h2 className="text-2xl font-bold text-gray-900 mb-4">
-                Get Started with Lumi AI
+                One Prompt. Marketing Automated.
               </h2>
               <p className="text-gray-600 mb-8">
-                Sign up now to access powerful AI features and start building amazing projects.
+                Describe your campaign idea in one sentence, and we'll create
+                your Facebook ads, Instagram posts, TikTok content, and email
+                sequences - all on autopilot.
               </p>
               <div className="flex flex-col sm:flex-row gap-4 justify-center">
                 <a
                   href="/sign-up"
                   className="bg-blue-600 text-white px-6 py-3 rounded-md text-sm font-medium hover:bg-blue-700 transition-colors"
                 >
-                  Get Started Free
+                  Start Your Marketing Autopilot
                 </a>
                 <a
                   href="/sign-in"
