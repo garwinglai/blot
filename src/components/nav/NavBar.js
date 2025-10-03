@@ -2,10 +2,13 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import AvatarDropdown from "./AvatarDropdown";
 
 export default function NavBar() {
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+  const [activeMode, setActiveMode] = useState("generate");
+  const pathname = usePathname();
 
   const toggleDropdown = () => {
     setIsDropdownOpen(!isDropdownOpen);
@@ -15,18 +18,64 @@ export default function NavBar() {
     setIsDropdownOpen(false);
   };
 
+  const isDashboard = pathname === "/dashboard";
+
   return (
-    <nav className="bg-white border-b border-gray-200 px-4 py-3 shadow-sm">
-      <div className="max-w-7xl mx-auto flex justify-between items-center">
+    <nav className="bg-white border-b border-gray-200 px-16 shadow-sm">
+      <div className="mx-auto flex justify-between items-center">
         {/* Logo/Brand */}
         <div className="flex items-center">
           <Link
             href="/dashboard"
-            className="text-xl font-semibold text-gray-900 hover:text-blue-600 transition-colors duration-200"
+            className="flex items-center gap-2 hover:opacity-80 transition-opacity duration-200"
           >
-            Lumi
+            <img
+              src="/logo/lumi-logo.png"
+              alt="Lumi AI"
+              className="h-16 w-auto"
+            />
           </Link>
         </div>
+
+        {/* Dashboard Toggle Mode */}
+        {isDashboard && (
+          <div className="flex items-center">
+            <div className="relative flex bg-gray-100 rounded-lg p-1 overflow-hidden">
+              {/* Flowing Background Animation */}
+              <div
+                className="absolute top-1 bottom-1 bg-white rounded-md shadow-sm transition-all duration-500 ease-out"
+                style={{
+                  left: "4px",
+                  width: "calc(50% - 4px)",
+                  transform: activeMode === "generate" 
+                    ? "translateX(0)" 
+                    : "translateX(calc(100% + 4px))",
+                }}
+              />
+              
+              <button
+                onClick={() => setActiveMode("generate")}
+                className={`relative z-10 px-4 py-2 rounded-md text-sm font-medium transition-colors duration-300 ${
+                  activeMode === "generate"
+                    ? "text-gray-900"
+                    : "text-gray-600 hover:text-gray-900"
+                }`}
+              >
+                Generate
+              </button>
+              <button
+                onClick={() => setActiveMode("analyze")}
+                className={`relative z-10 px-4 py-2 rounded-md text-sm font-medium transition-colors duration-300 ${
+                  activeMode === "analyze"
+                    ? "text-gray-900"
+                    : "text-gray-600 hover:text-gray-900"
+                }`}
+              >
+                Analyze
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Avatar Dropdown */}
         <div className="relative">

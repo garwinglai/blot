@@ -22,12 +22,19 @@ export default function PublicNav() {
     return null;
   }
   return (
-    <nav className="bg-white border-b border-gray-200 px-4 py-3 shadow-sm">
+    <nav className="bg-white border-b border-gray-200 px-4 shadow-sm">
       <div className="max-w-7xl mx-auto flex justify-between items-center">
         {/* Logo/Brand */}
         <div className="flex items-center">
-          <Link href="/" className="text-xl font-semibold text-gray-900">
-            Lumi AI
+          <Link
+            href="/"
+            className="flex items-center gap-2 hover:opacity-80 transition-opacity duration-200"
+          >
+            <img
+              src="/logo/lumi-logo.png"
+              alt="Lumi AI"
+              className="h-16 w-auto"
+            />
           </Link>
         </div>
 

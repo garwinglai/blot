@@ -20,11 +20,9 @@ export const metadata = {
 export default function RootLayout({ children }) {
   return (
     <html lang="en">
-      <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased`}
-      >
+      <body className="flex flex-col max-h-screen">
         <ConditionalNav />
-        <main>{children}</main>
+        <main className="h-screen">{children}</main>
       </body>
     </html>
   );
