@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { createClient } from "../../../utils/supabase/client";
-import { useAuthRedirect } from "../../../hooks/useAuthRedirect";
-import LoadingSpinner from "../../../components/LoadingSpinner";
+import { createClient } from "@/utils/supabase/client";
+import { useAuthRedirect } from "@/hooks/useAuthRedirect";
+import LoadingSpinner from "@/components/loading/LoadingSpinner";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 
@@ -14,7 +14,7 @@ export default function SignIn() {
   const [error, setError] = useState(null);
   const router = useRouter();
   const searchParams = useSearchParams();
-  
+
   // Check authentication and redirect if needed
   const { isReady } = useAuthRedirect();
 

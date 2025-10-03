@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { createClient } from "../../../utils/supabase/client";
-import { useAuthRedirect } from "../../../hooks/useAuthRedirect";
-import LoadingSpinner from "../../../components/LoadingSpinner";
+import { createClient } from "@/utils/supabase/client";
+import { useAuthRedirect } from "@/hooks/useAuthRedirect";
+import LoadingSpinner from "@/components/loading/LoadingSpinner";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
@@ -15,7 +15,7 @@ export default function SignUp() {
   const [error, setError] = useState(null);
   const [message, setMessage] = useState(null);
   const router = useRouter();
-  
+
   // Check authentication and redirect if needed
   const { isReady } = useAuthRedirect();
 
@@ -136,12 +136,16 @@ export default function SignUp() {
           default:
             // Fallback to message-based handling for any unmapped codes
             if (error.message) {
-              if (error.message.includes("already registered") || 
-                  error.message.includes("already exists")) {
+              if (
+                error.message.includes("already registered") ||
+                error.message.includes("already exists")
+              ) {
                 setError(
                   "An account with this email already exists. Please sign in instead."
                 );
-              } else if (error.message.includes("Password should be at least")) {
+              } else if (
+                error.message.includes("Password should be at least")
+              ) {
                 setError("Password must be at least 8 characters long");
               } else if (error.message.includes("Unable to validate email")) {
                 setError("Please enter a valid email address");

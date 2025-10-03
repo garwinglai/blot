@@ -1,4 +1,4 @@
-import { requireAuth } from "../../lib/auth";
+import { requireAuth } from "@/lib/auth";
 
 export default async function DashboardPage() {
   // This will automatically redirect to sign-in if user is not authenticated
@@ -11,7 +11,9 @@ export default async function DashboardPage() {
         <h2 className="text-lg font-semibold mb-2">Welcome back!</h2>
         <p className="text-gray-600">Email: {user.email}</p>
         <p className="text-gray-600">User ID: {user.id}</p>
-        <p className="text-gray-600">Last Sign In: {new Date(user.last_sign_in_at).toLocaleDateString()}</p>
+        <p className="text-gray-600">
+          Last Sign In: {new Date(user.last_sign_in_at).toLocaleDateString()}
+        </p>
       </div>
     </div>
   );

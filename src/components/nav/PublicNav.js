@@ -1,0 +1,52 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+
+export default function PublicNav() {
+  const pathname = usePathname();
+
+  // Define auth routes where navbar should be hidden
+  const authRoutes = [
+    "/sign-in",
+    "/sign-up",
+    "/forgot-password",
+    "/reset-password",
+  ];
+
+  // Check if current path is an auth route
+  const isAuthRoute = authRoutes.some((route) => pathname.startsWith(route));
+
+  // Show minimal navbar with logo only on auth routes
+  if (isAuthRoute) {
+    return null;
+  }
+  return (
+    <nav className="bg-white border-b border-gray-200 px-4 py-3 shadow-sm">
+      <div className="max-w-7xl mx-auto flex justify-between items-center">
+        {/* Logo/Brand */}
+        <div className="flex items-center">
+          <Link href="/" className="text-xl font-semibold text-gray-900">
+            Lumi AI
+          </Link>
+        </div>
+
+        {/* Sign In / Sign Up Buttons */}
+        <div className="flex items-center gap-4">
+          <Link
+            href="/sign-in"
+            className="text-gray-700 hover:text-gray-900 px-3 py-2 rounded-md text-sm font-medium hover:bg-gray-100 transition-colors"
+          >
+            Sign In
+          </Link>
+          <Link
+            href="/sign-up"
+            className="bg-blue-600 text-white px-4 py-2 rounded-md text-sm font-medium hover:bg-blue-700 transition-colors"
+          >
+            Sign Up
+          </Link>
+        </div>
+      </div>
+    </nav>
+  );
+}

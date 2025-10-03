@@ -1,8 +1,8 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { createClient } from "../../../utils/supabase/client";
-import LoadingSpinner from "../../../components/LoadingSpinner";
+import { createClient } from "@/utils/supabase/client";
+import LoadingSpinner from "@/components/loading/LoadingSpinner";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 
@@ -20,11 +20,15 @@ export default function ResetPassword() {
     // Check if user has a valid recovery session (came from reset link)
     const checkSession = async () => {
       const supabase = createClient();
-      const { data: { session } } = await supabase.auth.getSession();
-      
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+
       // Must have a session to reset password
       if (!session) {
-        setError("Invalid or expired reset link. Please request a new password reset.");
+        setError(
+          "Invalid or expired reset link. Please request a new password reset."
+        );
         setIsValidSession(false);
         setIsChecking(false);
         return;
@@ -32,8 +36,10 @@ export default function ResetPassword() {
 
       // Check if this is a recovery session (from password reset email)
       // Regular logged-in users should not be able to reset their password here
-      const { data: { user } } = await supabase.auth.getUser();
-      
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+
       if (user && user.aud === "authenticated") {
         // User is already logged in normally (not from reset link)
         // Redirect them to dashboard instead of profile
@@ -97,7 +103,9 @@ export default function ResetPassword() {
         } else if (error.message.includes("Password should be at least")) {
           setError("Password must be at least 8 characters long");
         } else {
-          setError(error.message || "Failed to update password. Please try again.");
+          setError(
+            error.message || "Failed to update password. Please try again."
+          );
         }
         console.error("Password update error:", error);
         setLoading(false);
@@ -105,10 +113,10 @@ export default function ResetPassword() {
       }
 
       setMessage("Password updated successfully! Redirecting to sign in...");
-      
+
       // Sign out user after password reset
       await supabase.auth.signOut();
-      
+
       // Redirect to sign in after 2 seconds
       setTimeout(() => {
         router.push("/sign-in");
@@ -127,10 +135,10 @@ export default function ResetPassword() {
   if (error && !isValidSession) {
     return (
       <div className="bg-white p-8 rounded-lg shadow-md">
-        <h1 className="text-2xl font-bold mb-4 text-center">Invalid Reset Link</h1>
-        <div className="mb-4 p-3 bg-red-100 text-red-700 rounded">
-          {error}
-        </div>
+        <h1 className="text-2xl font-bold mb-4 text-center">
+          Invalid Reset Link
+        </h1>
+        <div className="mb-4 p-3 bg-red-100 text-red-700 rounded">{error}</div>
         <div className="text-center">
           <Link
             href="/forgot-password"
@@ -151,9 +159,7 @@ export default function ResetPassword() {
       </p>
 
       {error && (
-        <div className="mb-4 p-3 bg-red-100 text-red-700 rounded">
-          {error}
-        </div>
+        <div className="mb-4 p-3 bg-red-100 text-red-700 rounded">{error}</div>
       )}
 
       {message && (
