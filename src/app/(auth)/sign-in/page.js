@@ -5,7 +5,7 @@ import { createClient } from "@/utils/supabase/client";
 import { useAuthRedirect } from "@/hooks/useAuthRedirect";
 import LoadingSpinner from "@/components/loading/LoadingSpinner";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 
 export default function SignIn() {
   const [email, setEmail] = useState("");
@@ -13,7 +13,6 @@ export default function SignIn() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const router = useRouter();
-  const searchParams = useSearchParams();
 
   // Check authentication and redirect if needed
   const { isReady } = useAuthRedirect();
@@ -141,8 +140,7 @@ export default function SignIn() {
       }
 
       // Success - redirect to original destination or dashboard
-      const redirectTo = searchParams.get("redirect") || "/dashboard";
-      router.push(redirectTo);
+      router.push("/dashboard");
       router.refresh();
     } catch (err) {
       console.error("Sign in error:", err);
