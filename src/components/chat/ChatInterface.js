@@ -1,8 +1,15 @@
 "use client";
 
 import { useState } from "react";
+import {
+  ChatBubbleLeftRightIcon,
+  ChevronRightIcon,
+  PaperAirplaneIcon,
+} from "@heroicons/react/24/outline";
+import MessageBubble from "./MessageBubble";
+import LoadingBubble from "./LoadingBubble";
 
-export default function ChatInterface() {
+export default function ChatInterface({ onToggleCollapse, isCollapsed }) {
   const [messages, setMessages] = useState([
     {
       id: 1,
@@ -13,7 +20,8 @@ export default function ChatInterface() {
     {
       id: 2,
       type: "assistant",
-      content: "Hi there! I'm Lumi AI, your intelligent assistant. I can help you with a wide variety of tasks including coding, writing, analysis, creative projects, and much more. What would you like to work on today?",
+      content:
+        "Hi there! I'm Lumi AI, your intelligent assistant. I can help you with a wide variety of tasks including coding, writing, analysis, creative projects, and much more. What would you like to work on today?",
       timestamp: new Date().toLocaleTimeString(),
     },
   ]);
@@ -32,7 +40,7 @@ export default function ChatInterface() {
       timestamp: new Date().toLocaleTimeString(),
     };
 
-    setMessages(prev => [...prev, userMessage]);
+    setMessages((prev) => [...prev, userMessage]);
     setInputMessage("");
     setIsLoading(true);
 
@@ -41,61 +49,57 @@ export default function ChatInterface() {
       const assistantMessage = {
         id: messages.length + 2,
         type: "assistant",
-        content: "I understand your question. Let me help you with that. This is a simulated response from Lumi AI. In a real implementation, this would connect to your AI service.",
+        content:
+          "I understand your question. Let me help you with that. This is a simulated response from Lumi AI. In a real implementation, this would connect to your AI service.",
         timestamp: new Date().toLocaleTimeString(),
       };
-      setMessages(prev => [...prev, assistantMessage]);
+      setMessages((prev) => [...prev, assistantMessage]);
       setIsLoading(false);
     }, 1500);
   };
 
+  if (isCollapsed) {
+    return (
+      <div className="h-full flex flex-col items-center justify-center bg-white">
+        <button
+          onClick={onToggleCollapse}
+          className="p-3 hover:bg-gray-100 rounded-lg transition-colors duration-200 group"
+          title="Expand chat"
+        >
+          <ChatBubbleLeftRightIcon className="w-6 h-6 text-gray-500 group-hover:text-blue-600" />
+        </button>
+        <div className="mt-2 text-xs text-gray-400 transform -rotate-90 whitespace-nowrap">
+          Chat
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="h-full flex flex-col">
       {/* Chat Header */}
-      <div className="border-b border-gray-200 p-3 bg-white">
-        <h1 className="text-lg font-semibold text-gray-900">Chat with Lumi</h1>
-        <p className="text-xs text-gray-500">AI assistant ready to help</p>
+      <div className="border-b border-gray-200 p-4 bg-white flex items-center justify-between">
+        <div>
+          <h1 className="text-lg font-semibold text-gray-900">Ask Lumi</h1>
+          <p className="text-xs text-gray-500">AI assistant ready to help</p>
+        </div>
+        <button
+          onClick={onToggleCollapse}
+          className="p-1 hover:bg-gray-100 rounded-md transition-colors duration-200"
+          title="Collapse chat"
+        >
+          <ChevronRightIcon className="w-4 h-4 text-gray-500" />
+        </button>
       </div>
 
       {/* Messages Area */}
       <div className="flex-1 overflow-y-auto p-3 space-y-3">
         {messages.map((message) => (
-          <div
-            key={message.id}
-            className={`flex ${message.type === "user" ? "justify-end" : "justify-start"}`}
-          >
-            <div
-              className={`max-w-[85%] px-3 py-2 rounded-lg text-sm ${
-                message.type === "user"
-                  ? "bg-blue-600 text-white"
-                  : "bg-gray-100 text-gray-900"
-              }`}
-            >
-              <p className="text-sm">{message.content}</p>
-              <p className={`text-xs mt-1 ${
-                message.type === "user" ? "text-blue-100" : "text-gray-500"
-              }`}>
-                {message.timestamp}
-              </p>
-            </div>
-          </div>
+          <MessageBubble key={message.id} message={message} />
         ))}
 
         {/* Loading indicator */}
-        {isLoading && (
-          <div className="flex justify-start">
-            <div className="bg-gray-100 text-gray-900 px-3 py-2 rounded-lg max-w-[85%]">
-              <div className="flex items-center space-x-2">
-                <div className="flex space-x-1">
-                  <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce"></div>
-                  <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: "0.1s" }}></div>
-                  <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: "0.2s" }}></div>
-                </div>
-                <span className="text-xs text-gray-500">Lumi is thinking...</span>
-              </div>
-            </div>
-          </div>
-        )}
+        {isLoading && <LoadingBubble />}
       </div>
 
       {/* Input Area */}
@@ -114,9 +118,7 @@ export default function ChatInterface() {
             disabled={isLoading || !inputMessage.trim()}
             className="px-3 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors duration-200 flex items-center"
           >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
-            </svg>
+            <PaperAirplaneIcon className="w-4 h-4" />
           </button>
         </form>
       </div>

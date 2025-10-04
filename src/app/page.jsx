@@ -140,9 +140,9 @@ export default function Home() {
                 One Prompt. Marketing Automated.
               </h2>
               <p className="text-gray-600 mb-8">
-                Describe your campaign idea in one sentence, and we&apos;ll create
-                your Facebook ads, Instagram posts, TikTok content, and email
-                sequences - all on autopilot.
+                Describe your campaign idea in one sentence, and we&apos;ll
+                create your Facebook ads, Instagram posts, TikTok content, and
+                email sequences - all on autopilot.
               </p>
               <div className="flex flex-col sm:flex-row gap-4 justify-center">
                 <a

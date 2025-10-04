@@ -1,33 +1,41 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
+import {
+  ChevronLeftIcon,
+  FolderIcon,
+  PlusCircleIcon,
+} from "@heroicons/react/24/outline";
 
-export default function LeftNavMenu() {
+export default function LeftNavMenu({ onToggleCollapse, isCollapsed }) {
   const [chatHistory] = useState([
     {
       id: 1,
       title: "Run Facebook ads for $100",
       timestamp: "2 hours ago",
-      preview: "Create a Facebook ad campaign with $100 budget targeting e-commerce customers",
+      preview:
+        "Create a Facebook ad campaign with $100 budget targeting e-commerce customers",
     },
     {
       id: 2,
       title: "3 week social media campaign",
       timestamp: "1 day ago",
-      preview: "Design a 3-week social media posting schedule for product launch",
+      preview:
+        "Design a 3-week social media posting schedule for product launch",
     },
     {
       id: 3,
       title: "Email sequence for leads",
       timestamp: "2 days ago",
-      preview: "Build a 5-email nurture sequence for new newsletter subscribers",
+      preview:
+        "Build a 5-email nurture sequence for new newsletter subscribers",
     },
     {
       id: 4,
       title: "Google Ads setup",
       timestamp: "3 days ago",
-      preview: "Set up Google Ads campaign for local service business with $200/month budget",
+      preview:
+        "Set up Google Ads campaign for local service business with $200/month budget",
     },
     {
       id: 5,
@@ -37,11 +45,35 @@ export default function LeftNavMenu() {
     },
   ]);
 
+  if (isCollapsed) {
+    return (
+      <div className="h-full flex flex-col items-center justify-center bg-white">
+        <button
+          onClick={onToggleCollapse}
+          className="p-3 hover:bg-gray-100 rounded-lg transition-colors duration-200 group"
+          title="Expand navigation"
+        >
+          <FolderIcon className="w-6 h-6 text-gray-500 group-hover:text-blue-600" />
+        </button>
+        <div className="mt-2 text-xs text-gray-400 transform -rotate-90 whitespace-nowrap">
+          Folders
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="h-full flex flex-col">
       {/* Header */}
-      <div className="p-4 border-b border-gray-200">
+      <div className="p-4 border-b border-gray-200 flex items-center justify-between">
         <h2 className="text-lg font-semibold text-gray-900">Folders</h2>
+        <button
+          onClick={onToggleCollapse}
+          className="p-1 hover:bg-gray-100 rounded-md transition-colors duration-200"
+          title="Collapse navigation"
+        >
+          <ChevronLeftIcon className="w-4 h-4 text-gray-500" />
+        </button>
       </div>
 
       {/* Chat History List */}
@@ -57,7 +89,9 @@ export default function LeftNavMenu() {
                   <p className="text-xs text-gray-500 mb-2 line-clamp-2">
                     {chat.preview}
                   </p>
-                  <span className="text-xs text-gray-400">{chat.timestamp}</span>
+                  <span className="text-xs text-gray-400">
+                    {chat.timestamp}
+                  </span>
                 </div>
               </div>
               {index < chatHistory.length - 1 && (
@@ -71,19 +105,7 @@ export default function LeftNavMenu() {
       {/* New Chat Button - Moved to bottom */}
       <div className="p-4 border-t border-gray-200">
         <button className="w-full bg-blue-600 text-white py-2 px-4 rounded-md hover:bg-blue-700 transition-colors duration-200 flex items-center justify-center gap-2">
-          <svg
-            className="w-4 h-4"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M12 4v16m8-8H4"
-            />
-          </svg>
+          <PlusCircleIcon className="w-4 h-4" />
           New Chat
         </button>
       </div>
