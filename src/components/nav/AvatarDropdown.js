@@ -116,13 +116,13 @@ export default function AvatarDropdown({ onClose }) {
   return (
     <div
       ref={dropdownRef}
-      className="absolute right-0 mt-2 w-48 bg-white rounded-lg shadow-lg border border-gray-200 py-1 z-50"
+      className="absolute left-0 bottom-full mb-2 w-48 bg-white rounded-lg shadow-lg border border-gray-200 py-1 z-[100]"
     >
       {menuItems.map((item, index) => (
         <button
           key={item.label}
           onClick={item.onClick}
-          className={`w-full flex items-center px-4 py-2 text-sm text-left hover:bg-gray-50 transition-colors duration-150 ${
+          className={`w-full flex items-center px-4 py-2 text-sm text-left hover:bg-gray-50 transition-colors duration-150 cursor-pointer ${
             item.isDestructive
               ? "text-red-600 hover:bg-red-50"
               : "text-gray-700"
