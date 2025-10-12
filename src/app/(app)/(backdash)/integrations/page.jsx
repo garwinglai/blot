@@ -1,7 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { createClient } from "@/utils/supabase/client";
 import {
   CheckCircleIcon,
   XCircleIcon,
@@ -10,13 +12,16 @@ import {
 } from "@heroicons/react/24/outline";
 
 export default function IntegrationsPage() {
-  // State to track connected integrations
+  const searchParams = useSearchParams();
   const [connectedIntegrations, setConnectedIntegrations] = useState({
     meta: false,
     instagram: false,
+    x: false,
   });
+  const [loading, setLoading] = useState(true);
+  const [message, setMessage] = useState({ type: '', text: '' });
 
-  // MVP Integrations - Meta and Instagram
+  // MVP Integrations - Meta, Instagram, and X
   const mvpIntegrations = [
     {
       id: "meta",
@@ -34,18 +39,18 @@ export default function IntegrationsPage() {
       features: ["Post organic content", "Stories management", "Instagram ads"],
       available: true,
     },
-  ];
-
-  // Coming Soon Integrations
-  const comingSoonIntegrations = [
     {
       id: "x",
       name: "X (Twitter)",
       description: "Post tweets and manage ad campaigns on X",
       icon: "𝕏", // X logo
       features: ["Tweet management", "Ad campaigns", "Analytics"],
-      available: false,
+      available: true,
     },
+  ];
+
+  // Coming Soon Integrations
+  const comingSoonIntegrations = [
     {
       id: "canva",
       name: "Canva",
@@ -88,24 +93,140 @@ export default function IntegrationsPage() {
     },
   ];
 
+  // Load connected integrations on mount
+  useEffect(() => {
+    const loadIntegrations = async () => {
+      try {
+        const supabase = createClient();
+        const { data: integrations, error } = await supabase
+          .from('user_integrations')
+          .select('platform, is_active')
+          .eq('is_active', true);
+        
+        if (error) throw error;
+
+        const connected = {
+          meta: false,
+          instagram: false,
+          x: false
+        };
+        
+        integrations?.forEach(int => {
+          connected[int.platform] = true;
+        });
+        
+        setConnectedIntegrations(connected);
+      } catch (error) {
+        console.error('Error loading integrations:', error);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    loadIntegrations();
+  }, []);
+
+  // Handle success/error messages from OAuth redirect
+  useEffect(() => {
+    const connected = searchParams.get('connected');
+    const error = searchParams.get('error');
+
+    if (connected === 'x') {
+      setMessage({ type: 'success', text: 'Successfully connected to X!' });
+      // Reload integrations
+      const supabase = createClient();
+      supabase.from('user_integrations')
+        .select('platform, is_active')
+        .eq('is_active', true)
+        .then(({ data }) => {
+          const conn = { meta: false, instagram: false, x: false };
+          data?.forEach(int => { conn[int.platform] = true; });
+          setConnectedIntegrations(conn);
+        });
+    } else if (error) {
+      const errorMessages = {
+        'x_not_configured': 'X integration is not configured. Please contact support.',
+        'invalid_state': 'Invalid session. Please try again.',
+        'token_exchange_failed': 'Failed to connect. Please try again.',
+        'oauth_access_denied': 'You denied access. Please try again if you want to connect.',
+      };
+      setMessage({ 
+        type: 'error', 
+        text: errorMessages[error] || 'Failed to connect. Please try again.' 
+      });
+    }
+
+    // Clear message after 5 seconds
+    if (connected || error) {
+      setTimeout(() => setMessage({ type: '', text: '' }), 5000);
+    }
+  }, [searchParams]);
+
   const handleConnect = (integrationId) => {
-    // TODO: Implement actual OAuth flow for connecting platforms
-    setConnectedIntegrations((prev) => ({
-      ...prev,
-      [integrationId]: true,
-    }));
+    if (integrationId === 'x') {
+      // Redirect to X OAuth flow
+      window.location.href = '/api/integrations/x/authorize';
+    } else {
+      // TODO: Implement OAuth for other platforms
+      setMessage({ 
+        type: 'info', 
+        text: `${integrationId.toUpperCase()} integration coming soon!` 
+      });
+      setTimeout(() => setMessage({ type: '', text: '' }), 3000);
+    }
   };
 
-  const handleDisconnect = (integrationId) => {
-    // TODO: Implement actual disconnect logic
-    setConnectedIntegrations((prev) => ({
-      ...prev,
-      [integrationId]: false,
-    }));
+  const handleDisconnect = async (integrationId) => {
+    try {
+      const supabase = createClient();
+      
+      // Soft delete - set is_active to false
+      const { error } = await supabase
+        .from('user_integrations')
+        .update({ is_active: false })
+        .eq('platform', integrationId);
+        
+      if (error) throw error;
+
+      setConnectedIntegrations((prev) => ({
+        ...prev,
+        [integrationId]: false,
+      }));
+
+      setMessage({ type: 'success', text: `Disconnected from ${integrationId.toUpperCase()}` });
+      setTimeout(() => setMessage({ type: '', text: '' }), 3000);
+    } catch (error) {
+      console.error('Error disconnecting:', error);
+      setMessage({ type: 'error', text: 'Failed to disconnect. Please try again.' });
+      setTimeout(() => setMessage({ type: '', text: '' }), 3000);
+    }
   };
+
+  if (loading) {
+    return (
+      <div className="p-8 max-w-7xl mx-auto">
+        <div className="flex items-center justify-center h-64">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="p-8 max-w-7xl mx-auto">
+      {/* Success/Error Message */}
+      {message.text && (
+        <div className={`mb-6 p-4 rounded-lg border ${
+          message.type === 'success' 
+            ? 'bg-green-50 border-green-200 text-green-800'
+            : message.type === 'error'
+            ? 'bg-red-50 border-red-200 text-red-800'
+            : 'bg-blue-50 border-blue-200 text-blue-800'
+        }`}>
+          <p className="font-medium">{message.text}</p>
+        </div>
+      )}
+
       {/* Header */}
       <div className="flex items-center justify-between mb-8">
         <div>
@@ -153,7 +274,7 @@ export default function IntegrationsPage() {
             Available Integrations
           </h2>
         </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {mvpIntegrations.map((integration) => {
             const isConnected = connectedIntegrations[integration.id];
             return (
