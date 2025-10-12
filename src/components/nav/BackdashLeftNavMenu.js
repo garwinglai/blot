@@ -51,14 +51,9 @@ export default function BackdashLeftNavMenu({ onToggleCollapse, isCollapsed }) {
 
   const navigationLinks = [
     {
-      name: "Campaigns",
-      href: "/campaigns/1",
-      icon: HomeIcon,
-    },
-    {
-      name: "Profile",
-      href: "/profile",
-      icon: UserIcon,
+      name: "Assets",
+      href: "/assets",
+      icon: PhotoIcon,
     },
     {
       name: "Billing",
@@ -71,14 +66,19 @@ export default function BackdashLeftNavMenu({ onToggleCollapse, isCollapsed }) {
       icon: SwatchIcon,
     },
     {
-      name: "Assets",
-      href: "/assets",
-      icon: PhotoIcon,
+      name: "Campaigns",
+      href: "/campaigns/1",
+      icon: HomeIcon,
     },
     {
       name: "Integrations",
       href: "/integrations",
       icon: LinkIcon,
+    },
+    {
+      name: "Profile",
+      href: "/profile",
+      icon: UserIcon,
     },
   ];
 

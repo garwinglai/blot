@@ -30,9 +30,9 @@ export default function AvatarDropdown({ onClose }) {
     };
   }, [onClose]);
 
-  const handleProfileClick = () => {
+  const handleAssetsClick = () => {
     onClose();
-    router.push("/profile");
+    router.push("/assets");
   };
 
   const handleBillingClick = () => {
@@ -45,14 +45,14 @@ export default function AvatarDropdown({ onClose }) {
     router.push("/branding");
   };
 
-  const handleAssetsClick = () => {
-    onClose();
-    router.push("/assets");
-  };
-
   const handleIntegrationsClick = () => {
     onClose();
     router.push("/integrations");
+  };
+
+  const handleProfileClick = () => {
+    onClose();
+    router.push("/profile");
   };
 
   const handleLogoutClick = async () => {
@@ -69,7 +69,7 @@ export default function AvatarDropdown({ onClose }) {
 
   const menuItems = [
     {
-      label: "Profile",
+      label: "Assets",
       icon: (
         <svg
           className="w-4 h-4"
@@ -81,11 +81,11 @@ export default function AvatarDropdown({ onClose }) {
             strokeLinecap="round"
             strokeLinejoin="round"
             strokeWidth={2}
-            d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"
+            d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"
           />
         </svg>
       ),
-      onClick: handleProfileClick,
+      onClick: handleAssetsClick,
     },
     {
       label: "Billing",
@@ -126,25 +126,6 @@ export default function AvatarDropdown({ onClose }) {
       onClick: handleBrandingClick,
     },
     {
-      label: "Assets",
-      icon: (
-        <svg
-          className="w-4 h-4"
-          fill="none"
-          stroke="currentColor"
-          viewBox="0 0 24 24"
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={2}
-            d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"
-          />
-        </svg>
-      ),
-      onClick: handleAssetsClick,
-    },
-    {
       label: "Integrations",
       icon: (
         <svg
@@ -162,6 +143,25 @@ export default function AvatarDropdown({ onClose }) {
         </svg>
       ),
       onClick: handleIntegrationsClick,
+    },
+    {
+      label: "Profile",
+      icon: (
+        <svg
+          className="w-4 h-4"
+          fill="none"
+          stroke="currentColor"
+          viewBox="0 0 24 24"
+        >
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth={2}
+            d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"
+          />
+        </svg>
+      ),
+      onClick: handleProfileClick,
     },
     {
       label: "Logout",
