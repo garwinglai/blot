@@ -24,7 +24,7 @@ export default function IntegrationsPage() {
   const mvpIntegrations = [
     {
       id: "meta",
-      name: "Meta (Facebook)",
+      name: "Meta",
       description: "Connect to Meta Business Suite for ads and organic posts",
       icon: "🔵", // Meta blue circle
       features: ["Post organic content", "Manage ad campaigns", "Analytics"],
@@ -40,7 +40,7 @@ export default function IntegrationsPage() {
     },
     {
       id: "x",
-      name: "X (Twitter)",
+      name: "X",
       description: "Post tweets and manage ad campaigns on X",
       icon: "𝕏", // X logo
       features: ["Tweet management", "Ad campaigns", "Analytics"],
@@ -268,7 +268,7 @@ export default function IntegrationsPage() {
             Available Integrations
           </h2>
         </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {mvpIntegrations.map((integration) => {
             const isConnected = connectedIntegrations[integration.id];
             return (
@@ -345,7 +345,7 @@ export default function IntegrationsPage() {
           <ClockIcon className="w-5 h-5 text-purple-600" />
           <h2 className="text-xl font-semibold text-gray-900">Coming Soon</h2>
         </div>
-        <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {comingSoonIntegrations.map((integration) => (
             <div
               key={integration.id}
