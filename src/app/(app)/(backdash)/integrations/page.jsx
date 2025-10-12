@@ -2,8 +2,8 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
 import { createClient } from "@/utils/supabase/client";
+import { openOAuthPopup } from "@/utils/oauth-popup";
 import {
   CheckCircleIcon,
   XCircleIcon,
@@ -12,7 +12,6 @@ import {
 } from "@heroicons/react/24/outline";
 
 export default function IntegrationsPage() {
-  const searchParams = useSearchParams();
   const [connectedIntegrations, setConnectedIntegrations] = useState({
     meta: false,
     instagram: false,
@@ -93,87 +92,79 @@ export default function IntegrationsPage() {
     },
   ];
 
-  // Load connected integrations on mount
+  // Load connected integrations (reusable function)
+  const loadIntegrations = async () => {
+    try {
+      const supabase = createClient();
+      const { data: integrations, error } = await supabase
+        .from('user_integrations')
+        .select('platform, is_active')
+        .eq('is_active', true);
+      
+      if (error) throw error;
+
+      const connected = {
+        meta: false,
+        instagram: false,
+        x: false
+      };
+      
+      integrations?.forEach(int => {
+        connected[int.platform] = true;
+      });
+      
+      setConnectedIntegrations(connected);
+    } catch (error) {
+      console.error('Error loading integrations:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Load on mount
   useEffect(() => {
-    const loadIntegrations = async () => {
-      try {
-        const supabase = createClient();
-        const { data: integrations, error } = await supabase
-          .from('user_integrations')
-          .select('platform, is_active')
-          .eq('is_active', true);
-        
-        if (error) throw error;
-
-        const connected = {
-          meta: false,
-          instagram: false,
-          x: false
-        };
-        
-        integrations?.forEach(int => {
-          connected[int.platform] = true;
-        });
-        
-        setConnectedIntegrations(connected);
-      } catch (error) {
-        console.error('Error loading integrations:', error);
-      } finally {
-        setLoading(false);
-      }
-    };
-
     loadIntegrations();
   }, []);
 
-  // Handle success/error messages from OAuth redirect
-  useEffect(() => {
-    const connected = searchParams.get('connected');
-    const error = searchParams.get('error');
-
-    if (connected === 'x') {
-      setMessage({ type: 'success', text: 'Successfully connected to X!' });
-      // Reload integrations
-      const supabase = createClient();
-      supabase.from('user_integrations')
-        .select('platform, is_active')
-        .eq('is_active', true)
-        .then(({ data }) => {
-          const conn = { meta: false, instagram: false, x: false };
-          data?.forEach(int => { conn[int.platform] = true; });
-          setConnectedIntegrations(conn);
-        });
-    } else if (error) {
-      const errorMessages = {
-        'x_not_configured': 'X integration is not configured. Please contact support.',
-        'invalid_state': 'Invalid session. Please try again.',
-        'token_exchange_failed': 'Failed to connect. Please try again.',
-        'oauth_access_denied': 'You denied access. Please try again if you want to connect.',
-      };
-      setMessage({ 
-        type: 'error', 
-        text: errorMessages[error] || 'Failed to connect. Please try again.' 
-      });
-    }
-
-    // Clear message after 5 seconds
-    if (connected || error) {
-      setTimeout(() => setMessage({ type: '', text: '' }), 5000);
-    }
-  }, [searchParams]);
 
   const handleConnect = (integrationId) => {
-    if (integrationId === 'x') {
-      // Redirect to X OAuth flow
-      window.location.href = '/api/integrations/x/authorize';
-    } else {
-      // TODO: Implement OAuth for other platforms
-      setMessage({ 
-        type: 'info', 
-        text: `${integrationId.toUpperCase()} integration coming soon!` 
-      });
-      setTimeout(() => setMessage({ type: '', text: '' }), 3000);
-    }
+    // Open OAuth in popup (works for any platform)
+    openOAuthPopup(integrationId, {
+      onSuccess: (data) => {
+        console.log('OAuth success:', data);
+        setMessage({ 
+          type: 'success', 
+          text: `Successfully connected to ${integrationId.toUpperCase()}!` 
+        });
+        setTimeout(() => setMessage({ type: '', text: '' }), 5000);
+        
+        // Reload integrations
+        loadIntegrations();
+      },
+      onError: (data) => {
+        console.error('OAuth error:', data);
+        const errorMessages = {
+          'x_not_configured': 'X integration is not configured. Please contact support.',
+          'invalid_state': 'Invalid session. Please try again.',
+          'token_exchange_failed': 'Failed to connect. Please try again.',
+          'oauth_access_denied': 'You denied access. Please try again if you want to connect.',
+          'missing_params': 'Connection failed. Please try again.',
+          'state_expired': 'Session expired. Please try again.',
+          'profile_fetch_failed': 'Could not fetch profile. Please try again.',
+          'save_failed': 'Failed to save connection. Please try again.',
+          'callback_failed': 'Connection failed. Please try again.',
+        };
+        
+        setMessage({ 
+          type: 'error', 
+          text: errorMessages[data.error] || 'Failed to connect. Please try again.' 
+        });
+        setTimeout(() => setMessage({ type: '', text: '' }), 5000);
+      },
+      onClose: () => {
+        console.log('OAuth popup closed');
+      }
+    });
   };
 
   const handleDisconnect = async (integrationId) => {

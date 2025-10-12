@@ -12,13 +12,13 @@ export async function GET(request) {
     if (error) {
       console.error('OAuth error from X:', error);
       return NextResponse.redirect(
-        new URL(`/integrations?error=oauth_${error}`, request.url)
+        new URL(`/integrations/callback-success?error=oauth_${error}&platform=x`, request.url)
       );
     }
 
     if (!code || !state) {
       return NextResponse.redirect(
-        new URL('/integrations?error=missing_params', request.url)
+        new URL('/integrations/callback-success?error=missing_params&platform=x', request.url)
       );
     }
 
@@ -35,7 +35,7 @@ export async function GET(request) {
     if (stateError || !stateData) {
       console.error('Invalid state token:', stateError);
       return NextResponse.redirect(
-        new URL('/integrations?error=invalid_state', request.url)
+        new URL('/integrations/callback-success?error=invalid_state&platform=x', request.url)
       );
     }
 
@@ -43,7 +43,7 @@ export async function GET(request) {
     if (new Date(stateData.expires_at) < new Date()) {
       await supabase.from('oauth_states').delete().eq('state', state);
       return NextResponse.redirect(
-        new URL('/integrations?error=state_expired', request.url)
+        new URL('/integrations/callback-success?error=state_expired&platform=x', request.url)
       );
     }
 
@@ -51,7 +51,7 @@ export async function GET(request) {
     if (!process.env.X_CLIENT_ID || !process.env.X_CLIENT_SECRET) {
       console.error('X credentials not configured');
       return NextResponse.redirect(
-        new URL('/integrations?error=x_not_configured', request.url)
+        new URL('/integrations/callback-success?error=x_not_configured&platform=x', request.url)
       );
     }
 
@@ -82,7 +82,7 @@ export async function GET(request) {
       const errorText = await tokenResponse.text();
       console.error('Token exchange failed:', errorText);
       return NextResponse.redirect(
-        new URL('/integrations?error=token_exchange_failed', request.url)
+        new URL('/integrations/callback-success?error=token_exchange_failed&platform=x', request.url)
       );
     }
 
@@ -98,7 +98,7 @@ export async function GET(request) {
     if (!profileResponse.ok) {
       console.error('Failed to fetch X profile');
       return NextResponse.redirect(
-        new URL('/integrations?error=profile_fetch_failed', request.url)
+        new URL('/integrations/callback-success?error=profile_fetch_failed&platform=x', request.url)
       );
     }
     
@@ -135,21 +135,21 @@ export async function GET(request) {
     if (insertError) {
       console.error('Error saving integration:', insertError);
       return NextResponse.redirect(
-        new URL('/integrations?error=save_failed', request.url)
+        new URL('/integrations/callback-success?error=save_failed&platform=x', request.url)
       );
     }
 
     // Clean up state
     await supabase.from('oauth_states').delete().eq('state', state);
 
-    // Redirect back to integrations page with success
+    // Redirect to success page (works for both popup and full-page flow)
     return NextResponse.redirect(
-      new URL('/integrations?connected=x', request.url)
+      new URL('/integrations/callback-success?platform=x', request.url)
     );
   } catch (error) {
     console.error('Error in X callback:', error);
     return NextResponse.redirect(
-      new URL('/integrations?error=callback_failed', request.url)
+      new URL('/integrations/callback-success?error=callback_failed&platform=x', request.url)
     );
   }
 }
