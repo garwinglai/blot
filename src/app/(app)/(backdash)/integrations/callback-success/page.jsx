@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 
-export default function CallbackSuccessPage() {
+function CallbackContent() {
   const searchParams = useSearchParams();
   const [status, setStatus] = useState('processing');
 
@@ -67,6 +67,18 @@ export default function CallbackSuccessPage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function CallbackSuccessPage() {
+  return (
+    <Suspense fallback={
+      <div className="h-screen flex items-center justify-center bg-white">
+        <div className="animate-spin rounded-full h-16 w-16 border-b-4 border-blue-600"></div>
+      </div>
+    }>
+      <CallbackContent />
+    </Suspense>
   );
 }
 
