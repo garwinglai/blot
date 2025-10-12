@@ -35,7 +35,7 @@ export default function NewCampaignPage() {
   };
 
   return (
-    <div className="p-8 max-w-4xl mx-auto">
+    <div className="p-4 sm:p-6 lg:p-8 max-w-3xl mx-auto w-full">
       <div className="text-center mb-8">
         <div className="inline-flex items-center justify-center w-16 h-16 bg-gradient-to-br from-blue-500 to-purple-600 rounded-2xl mb-4">
           <SparklesIcon className="w-8 h-8 text-white" />
@@ -109,7 +109,7 @@ export default function NewCampaignPage() {
       </div>
 
       {/* Quick Start Options */}
-      <div className="mt-8 grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className="mt-8 grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="bg-white rounded-lg border border-gray-200 p-4 hover:shadow-md transition-shadow cursor-pointer">
           <h3 className="font-semibold text-gray-900 mb-2">Social Media</h3>
           <p className="text-sm text-gray-600">

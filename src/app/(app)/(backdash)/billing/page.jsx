@@ -49,8 +49,8 @@ export default function Billing() {
   }
 
   return (
-    <div className=" bg-gray-50">
-      <div className="max-w-4xl mx-auto p-8">
+    <div className="bg-gray-50">
+      <div className="w-full p-4 sm:p-6 lg:p-8">
         <div className="mb-8">
           <h1 className="text-3xl font-bold text-gray-900 mb-2">
             Billing & Subscription
@@ -60,7 +60,7 @@ export default function Billing() {
           </p>
         </div>
 
-        <div className="grid gap-6 md:grid-cols-2">
+        <div className="grid gap-4 sm:gap-6 lg:grid-cols-2">
           {/* Current Plan */}
           <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
             <h2 className="text-xl font-semibold text-gray-900 mb-4">
@@ -104,11 +104,11 @@ export default function Billing() {
           </div>
 
           {/* Usage Stats */}
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 md:col-span-2">
+          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 lg:col-span-2">
             <h2 className="text-xl font-semibold text-gray-900 mb-4">
               Usage This Month
             </h2>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="grid grid-cols-3 gap-4">
               <div className="text-center">
                 <div className="text-2xl font-bold text-blue-600">0</div>
                 <div className="text-sm text-gray-500">API Calls</div>
@@ -125,7 +125,7 @@ export default function Billing() {
           </div>
 
           {/* Payment Methods */}
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 md:col-span-2">
+          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 lg:col-span-2">
             <h2 className="text-xl font-semibold text-gray-900 mb-4">
               Payment Methods
             </h2>

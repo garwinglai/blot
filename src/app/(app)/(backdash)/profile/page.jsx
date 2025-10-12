@@ -13,8 +13,8 @@ export default async function Profile() {
   } = await supabase.auth.getSession();
 
   return (
-    <div className=" bg-gray-50 p-8">
-      <div className="max-w-2xl mx-auto">
+    <div className="bg-gray-50 p-4 sm:p-6 lg:p-8">
+      <div className="max-w-2xl mx-auto w-full">
         <div className="bg-white rounded-lg shadow-md p-8">
           <h1 className="text-3xl font-bold mb-6">Profile</h1>
 
