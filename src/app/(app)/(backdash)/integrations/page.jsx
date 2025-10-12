@@ -9,6 +9,7 @@ import {
   XCircleIcon,
   ClockIcon,
   LinkIcon,
+  MagnifyingGlassIcon,
 } from "@heroicons/react/24/outline";
 
 export default function IntegrationsPage() {
@@ -19,6 +20,7 @@ export default function IntegrationsPage() {
   });
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState({ type: '', text: '' });
+  const [searchQuery, setSearchQuery] = useState('');
 
   // MVP Integrations - Meta, Instagram, and X
   const mvpIntegrations = [
@@ -196,6 +198,21 @@ export default function IntegrationsPage() {
     }
   };
 
+  // Filter integrations based on search
+  const filterIntegrations = (integrations) => {
+    if (!searchQuery.trim()) return integrations;
+    
+    const query = searchQuery.toLowerCase();
+    return integrations.filter(
+      (int) =>
+        int.name.toLowerCase().includes(query) ||
+        int.description.toLowerCase().includes(query)
+    );
+  };
+
+  const filteredMvpIntegrations = filterIntegrations(mvpIntegrations);
+  const filteredComingSoonIntegrations = filterIntegrations(comingSoonIntegrations);
+
   if (loading) {
     return (
       <div className="p-8 max-w-7xl mx-auto">
@@ -237,6 +254,20 @@ export default function IntegrationsPage() {
         </Link>
       </div>
 
+      {/* Search Bar */}
+      <div className="mb-6">
+        <div className="relative">
+          <MagnifyingGlassIcon className="w-5 h-5 text-gray-400 absolute left-3 top-1/2 transform -translate-y-1/2" />
+          <input
+            type="text"
+            placeholder="Search platforms..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+          />
+        </div>
+      </div>
+
       {/* Connected Integrations Status Banner */}
       <div className="bg-gradient-to-r from-blue-50 to-purple-50 rounded-xl border border-blue-200 p-6 mb-8">
         <div className="flex items-center justify-between">
@@ -268,8 +299,13 @@ export default function IntegrationsPage() {
             Available Integrations
           </h2>
         </div>
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          {mvpIntegrations.map((integration) => {
+        {filteredMvpIntegrations.length === 0 ? (
+          <div className="text-center py-12 bg-white rounded-xl border border-gray-200">
+            <p className="text-gray-500">No integrations found matching "{searchQuery}"</p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {filteredMvpIntegrations.map((integration) => {
             const isConnected = connectedIntegrations[integration.id];
             return (
               <div
@@ -335,18 +371,20 @@ export default function IntegrationsPage() {
                 )}
               </div>
             );
-          })}
-        </div>
+            })}
+          </div>
+        )}
       </div>
 
       {/* Coming Soon Integrations */}
+      {filteredComingSoonIntegrations.length > 0 && (
       <div>
         <div className="flex items-center gap-2 mb-4">
           <ClockIcon className="w-5 h-5 text-purple-600" />
           <h2 className="text-xl font-semibold text-gray-900">Coming Soon</h2>
         </div>
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          {comingSoonIntegrations.map((integration) => (
+          {filteredComingSoonIntegrations.map((integration) => (
             <div
               key={integration.id}
               className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 opacity-75 relative overflow-hidden"
@@ -388,6 +426,7 @@ export default function IntegrationsPage() {
           ))}
         </div>
       </div>
+      )}
 
       {/* Help Section */}
       <div className="mt-8 bg-blue-50 border border-blue-200 rounded-lg p-6">
