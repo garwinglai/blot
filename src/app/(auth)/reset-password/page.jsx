@@ -42,9 +42,9 @@ export default function ResetPassword() {
 
       if (user && user.aud === "authenticated") {
         // User is already logged in normally (not from reset link)
-        // Redirect them to dashboard instead of profile
-        console.log("User already authenticated, redirecting to dashboard");
-        router.push("/dashboard");
+        // Redirect them to first campaign instead of profile
+        console.log("User already authenticated, redirecting to campaigns");
+        router.push("/campaigns/1");
         return;
       }
 

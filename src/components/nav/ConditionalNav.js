@@ -20,7 +20,7 @@ export default function ConditionalNav() {
   ];
 
   // Define protected routes that should show NavBar
-  const protectedRoutes = ["/dashboard", "/profile", "/billing"];
+  const protectedRoutes = ["/campaigns/1", "/profile", "/billing", "/branding", "/assets", "/integrations"];
 
   // Check if current path is an auth route
   const isAuthRoute = authRoutes.some((route) => pathname.startsWith(route));

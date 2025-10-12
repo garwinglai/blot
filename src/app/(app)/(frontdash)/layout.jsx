@@ -1,7 +1,7 @@
 import ResizableLeftNavMenu from "@/components/nav/ResizableLeftNavMenu";
 import ResizableChatInterface from "@/components/chat/ResizableChatInterface";
 
-export default function AppLayout({ children }) {
+export default function FrontDashLayout({ children }) {
   return (
     <div className="flex h-full bg-gray-50">
       {/* Resizable Left Navigation Menu */}
@@ -17,3 +17,4 @@ export default function AppLayout({ children }) {
     </div>
   );
 }
+

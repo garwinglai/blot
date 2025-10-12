@@ -4,10 +4,10 @@ import { useRouter } from "next/navigation";
 
 /**
  * Custom hook to check authentication and redirect if user is already logged in
- * @param {string} redirectTo - Where to redirect if authenticated (default: "/dashboard")
+ * @param {string} redirectTo - Where to redirect if authenticated (default: "/campaigns/1")
  * @returns {boolean} - Whether the auth check is complete and user is not authenticated
  */
-export function useAuthRedirect(redirectTo = "/dashboard") {
+export function useAuthRedirect(redirectTo = "/campaigns/1") {
   const [isReady, setIsReady] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const router = useRouter();

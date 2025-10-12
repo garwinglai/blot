@@ -139,8 +139,8 @@ export default function SignIn() {
         return;
       }
 
-      // Success - redirect to original destination or dashboard
-      router.push("/dashboard");
+      // Success - redirect to first campaign
+      router.push("/campaigns/1");
       router.refresh();
     } catch (err) {
       console.error("Sign in error:", err);

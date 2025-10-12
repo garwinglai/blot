@@ -6,15 +6,15 @@ import { useAuthRedirect } from "../hooks/useAuthRedirect";
 import LoadingSpinner from "@/components/loading/LoadingSpinner";
 
 export default function Home() {
-  // Redirect authenticated users to dashboard
-  const { isReady, isAuthenticated } = useAuthRedirect("/dashboard");
+  // Redirect authenticated users to campaigns
+  const { isReady, isAuthenticated } = useAuthRedirect("/campaigns/1");
 
   // If user is authenticated, they will be redirected by useAuthRedirect
   // This return should not be reached for authenticated users
   if (isAuthenticated) {
     return (
       <div className="min-h-screen flex items-center justify-center">
-        <div className="text-lg">Redirecting to dashboard...</div>
+        <div className="text-lg">Redirecting to campaigns...</div>
       </div>
     );
   }

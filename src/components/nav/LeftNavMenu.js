@@ -6,11 +6,11 @@ import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { createClient } from "@/utils/supabase/client";
 import AvatarDropdown from "./AvatarDropdown";
-import FoldersList from "./FoldersList";
+import CampaignsList from "./CampaignsList";
 import {
   ChevronLeftIcon,
-  FolderIcon,
-  HomeIcon,
+  RectangleStackIcon,
+  PlusIcon,
 } from "@heroicons/react/24/outline";
 
 export default function LeftNavMenu({ onToggleCollapse, isCollapsed }) {
@@ -54,7 +54,7 @@ export default function LeftNavMenu({ onToggleCollapse, isCollapsed }) {
           className="p-3 hover:bg-gray-100 rounded-lg transition-colors duration-200 group cursor-pointer"
           title="Expand navigation"
         >
-          <FolderIcon className="w-6 h-6 text-gray-500 group-hover:text-blue-600" />
+          <RectangleStackIcon className="w-6 h-6 text-gray-500 group-hover:text-blue-600" />
         </button>
         <div className="mt-6 text-xs text-gray-400 transform -rotate-90 whitespace-nowrap">
           Campaigns
@@ -85,30 +85,22 @@ export default function LeftNavMenu({ onToggleCollapse, isCollapsed }) {
         </button>
       </div>
 
-      {/* Navigation Links */}
-      <div className="px-4 py-3 border-b border-gray-200">
-        <div className="space-y-2">
-          <Link
-            href="/dashboard"
-            className={`flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors duration-150 cursor-pointer ${
-              pathname === "/dashboard"
-                ? "bg-blue-100 text-blue-700 border border-blue-200"
-                : "text-gray-700 hover:bg-gray-100 hover:text-gray-900"
-            }`}
-          >
-            <HomeIcon className="w-4 h-4" />
-            Dashboard
-          </Link>
-        </div>
-      </div>
-
       {/* Campaign Section */}
       <div className="px-4 py-3 border-b border-gray-200">
-        <h3 className="text-sm font-semibold text-gray-900">Campaigns</h3>
+        <div className="flex items-center justify-between mb-3">
+          <h3 className="text-sm font-semibold text-gray-900">Campaigns</h3>
+        </div>
+        <Link
+          href="/campaigns/new"
+          className="flex items-center justify-center gap-2 w-full px-3 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-medium"
+        >
+          <PlusIcon className="w-4 h-4" />
+          New Campaign
+        </Link>
       </div>
 
-      {/* Folders List */}
-      <FoldersList />
+      {/* Campaigns List */}
+      <CampaignsList />
 
       {/* User Avatar - Moved to bottom */}
       <div className="px-4 py-3 border-t border-gray-200">

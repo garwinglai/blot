@@ -19,7 +19,7 @@ export default function NavBar() {
     setIsDropdownOpen(false);
   };
 
-  const isDashboard = pathname === "/dashboard";
+  const isCampaigns = pathname?.startsWith("/campaigns");
 
   return null;
 }
