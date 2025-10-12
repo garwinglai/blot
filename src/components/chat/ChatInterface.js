@@ -113,7 +113,7 @@ export default function ChatInterface({
                 <ChatBubbleLeftRightIcon className="text-blue-600 w-8 h-8" />
               </div>
               <h3 className="font-semibold text-gray-900 mb-3 text-base">
-                Hi! I'm Lumi
+                Hi! I&apos;m Lumi
               </h3>
               <p className="text-gray-600 mb-4 text-xs">
                 Your AI marketing assistant. I can help you create and optimize ad campaigns.

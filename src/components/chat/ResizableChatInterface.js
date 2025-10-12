@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
 import ChatInterface from "./ChatInterface";
 
 export default function ResizableChatInterface() {
@@ -26,7 +26,7 @@ export default function ResizableChatInterface() {
     document.body.style.userSelect = "none";
   };
 
-  const handleMouseMove = (e) => {
+  const handleMouseMove = useCallback((e) => {
     if (!isResizing) return;
 
     const deltaX = startXRef.current - e.clientX; // Inverted because we're dragging from the left
@@ -41,9 +41,9 @@ export default function ResizableChatInterface() {
     if (containerRef.current) {
       containerRef.current.style.width = `${newWidth}px`;
     }
-  };
+  }, [isResizing]);
 
-  const handleMouseUp = () => {
+  const handleMouseUp = useCallback(() => {
     // Sync the final width with React state
     if (containerRef.current) {
       const finalWidth = parseInt(containerRef.current.style.width);
@@ -53,7 +53,7 @@ export default function ResizableChatInterface() {
     setIsResizing(false);
     document.body.style.cursor = "";
     document.body.style.userSelect = "";
-  };
+  }, []);
 
   useEffect(() => {
     if (isResizing) {
@@ -65,7 +65,7 @@ export default function ResizableChatInterface() {
       document.removeEventListener("mousemove", handleMouseMove);
       document.removeEventListener("mouseup", handleMouseUp);
     };
-  }, [isResizing]);
+  }, [isResizing, handleMouseMove, handleMouseUp]);
 
   const toggleCollapse = () => {
     setIsCollapsed(!isCollapsed);
