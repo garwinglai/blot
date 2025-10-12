@@ -268,29 +268,6 @@ export default function IntegrationsPage() {
         </div>
       </div>
 
-      {/* Connected Integrations Status Banner */}
-      <div className="bg-gradient-to-r from-blue-50 to-purple-50 rounded-xl border border-blue-200 p-6 mb-8">
-        <div className="flex items-center justify-between">
-          <div>
-            <h3 className="text-lg font-semibold text-gray-900 mb-1">
-              Integration Status
-            </h3>
-            <p className="text-gray-600">
-              {Object.values(connectedIntegrations).filter(Boolean).length} of{" "}
-              {mvpIntegrations.length} available integrations connected
-            </p>
-          </div>
-          <div className="flex gap-4">
-            {Object.values(connectedIntegrations).filter(Boolean).length ===
-            mvpIntegrations.length ? (
-              <CheckCircleIcon className="w-12 h-12 text-green-500" />
-            ) : (
-              <ClockIcon className="w-12 h-12 text-blue-500" />
-            )}
-          </div>
-        </div>
-      </div>
-
       {/* Available Integrations */}
       <div className="mb-8">
         <div className="flex items-center gap-2 mb-4">
@@ -383,7 +360,7 @@ export default function IntegrationsPage() {
           <ClockIcon className="w-5 h-5 text-purple-600" />
           <h2 className="text-xl font-semibold text-gray-900">Coming Soon</h2>
         </div>
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
           {filteredComingSoonIntegrations.map((integration) => (
             <div
               key={integration.id}
