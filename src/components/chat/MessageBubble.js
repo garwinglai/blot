@@ -1,10 +1,41 @@
 "use client";
 
+import { useState, useEffect } from "react";
 import ReactMarkdown from "react-markdown";
 
 export default function MessageBubble({ message, userName = "You" }) {
   const isUser = message.type === "user";
   const displayName = isUser ? userName : "Lumi";
+  const [displayedContent, setDisplayedContent] = useState("");
+  const [isComplete, setIsComplete] = useState(isUser);
+
+  // Typewriter effect for AI messages only
+  useEffect(() => {
+    if (isUser) return;
+
+    let index = 0;
+    const content = message.content;
+    
+    // Show instantly if message is short
+    if (content.length < 50) {
+      setDisplayedContent(content);
+      setIsComplete(true);
+      return;
+    }
+
+    // Typewriter effect
+    const timer = setInterval(() => {
+      if (index < content.length) {
+        setDisplayedContent(content.slice(0, index + 1));
+        index++;
+      } else {
+        setIsComplete(true);
+        clearInterval(timer);
+      }
+    }, 15); // 15ms per character = ~67 chars/second
+
+    return () => clearInterval(timer);
+  }, [message.content, isUser]);
 
   return (
     <div className={`flex ${isUser ? "justify-end" : "justify-start"}`}>
@@ -38,8 +69,9 @@ export default function MessageBubble({ message, userName = "You" }) {
                 a: ({ href, children }) => <a href={href} className="text-blue-600 hover:underline font-medium" target="_blank" rel="noopener noreferrer">{children}</a>,
               }}
             >
-              {message.content}
+              {displayedContent}
             </ReactMarkdown>
+            {!isComplete && <span className="inline-block w-1 h-4 bg-gray-400 animate-pulse ml-0.5"></span>}
           </div>
         )}
         <p className={`text-xs mt-2 font-medium ${isUser ? "text-blue-100" : "text-gray-500"}`}>
