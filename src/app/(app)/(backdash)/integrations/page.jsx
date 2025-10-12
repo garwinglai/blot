@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { createClient } from "@/utils/supabase/client";
 import { openOAuthPopup } from "@/utils/oauth-popup";
@@ -18,7 +18,9 @@ export default function IntegrationsPage() {
     x: false,
   });
   const [loading, setLoading] = useState(true);
-  const [message, setMessage] = useState({ type: '', text: '' });
+  const [message, setMessage] = useState({ type: "", text: "" });
+  const [gridCols, setGridCols] = useState(3);
+  const containerRef = useRef(null);
 
   // MVP Integrations - Meta, Instagram, and X
   const mvpIntegrations = [
@@ -97,25 +99,25 @@ export default function IntegrationsPage() {
     try {
       const supabase = createClient();
       const { data: integrations, error } = await supabase
-        .from('user_integrations')
-        .select('platform, is_active')
-        .eq('is_active', true);
-      
+        .from("user_integrations")
+        .select("platform, is_active")
+        .eq("is_active", true);
+
       if (error) throw error;
 
       const connected = {
         meta: false,
         instagram: false,
-        x: false
+        x: false,
       };
-      
-      integrations?.forEach(int => {
+
+      integrations?.forEach((int) => {
         connected[int.platform] = true;
       });
-      
+
       setConnectedIntegrations(connected);
     } catch (error) {
-      console.error('Error loading integrations:', error);
+      console.error("Error loading integrations:", error);
     } finally {
       setLoading(false);
     }
@@ -126,60 +128,86 @@ export default function IntegrationsPage() {
     loadIntegrations();
   }, []);
 
+  // Detect container width and adjust grid columns
+  useEffect(() => {
+    if (!containerRef.current) return;
+
+    const updateGridCols = () => {
+      const width = containerRef.current?.offsetWidth || 0;
+      // 3 cols if width > 900px, 2 cols if 600-900px, 1 col if < 600px
+      if (width > 900) {
+        setGridCols(3);
+      } else if (width > 600) {
+        setGridCols(2);
+      } else {
+        setGridCols(1);
+      }
+    };
+
+    updateGridCols();
+
+    const observer = new ResizeObserver(updateGridCols);
+    observer.observe(containerRef.current);
+
+    return () => observer.disconnect();
+  }, []);
 
   const handleConnect = (integrationId) => {
     // Open OAuth in popup (works for any platform)
     openOAuthPopup(integrationId, {
       onSuccess: (data) => {
-        console.log('OAuth success:', data);
-        setMessage({ 
-          type: 'success', 
-          text: `Successfully connected to ${integrationId.toUpperCase()}!` 
+        console.log("OAuth success:", data);
+        setMessage({
+          type: "success",
+          text: `Successfully connected to ${integrationId.toUpperCase()}!`,
         });
-        setTimeout(() => setMessage({ type: '', text: '' }), 5000);
-        
+        setTimeout(() => setMessage({ type: "", text: "" }), 5000);
+
         // Reload integrations
         loadIntegrations();
       },
       onError: (data) => {
-        console.error('OAuth error:', data);
+        console.error("OAuth error:", data);
         const errorMessages = {
-          'x_not_configured': 'X integration is not configured. Please contact support.',
-          'invalid_state': 'Invalid session. Please try again.',
-          'token_exchange_failed': 'Failed to connect. Please try again.',
-          'oauth_access_denied': 'You denied access. Please try again if you want to connect.',
-          'missing_params': 'Connection failed. Please try again.',
-          'state_expired': 'Session expired. Please try again.',
-          'profile_fetch_failed': 'Could not fetch profile. Please try again.',
-          'save_failed': 'Failed to save connection. Please try again.',
-          'callback_failed': 'Connection failed. Please try again.',
+          x_not_configured:
+            "X integration is not configured. Please contact support.",
+          invalid_state: "Invalid session. Please try again.",
+          token_exchange_failed: "Failed to connect. Please try again.",
+          oauth_access_denied:
+            "You denied access. Please try again if you want to connect.",
+          missing_params: "Connection failed. Please try again.",
+          state_expired: "Session expired. Please try again.",
+          profile_fetch_failed: "Could not fetch profile. Please try again.",
+          save_failed: "Failed to save connection. Please try again.",
+          callback_failed: "Connection failed. Please try again.",
         };
-        
-        setMessage({ 
-          type: 'error', 
-          text: errorMessages[data.error] || 'Failed to connect. Please try again.' 
+
+        setMessage({
+          type: "error",
+          text:
+            errorMessages[data.error] || "Failed to connect. Please try again.",
         });
-        setTimeout(() => setMessage({ type: '', text: '' }), 5000);
+        setTimeout(() => setMessage({ type: "", text: "" }), 5000);
       },
       onClose: () => {
-        console.log('OAuth popup closed');
-      }
+        console.log("OAuth popup closed");
+      },
     });
   };
 
   const handleDisconnect = async (integrationId) => {
     try {
       const supabase = createClient();
-      
+
       // Soft delete - set is_active to false and record when
       const { error } = await supabase
-        .from('user_integrations')
-        .update({ 
+        .from("user_integrations")
+        .update({
           is_active: false,
-          disconnected_at: new Date().toISOString()
+          disconnected_at: new Date().toISOString(),
         })
-        .eq('platform', integrationId);
-        
+        .eq("platform", integrationId);
+
       if (error) throw error;
 
       setConnectedIntegrations((prev) => ({
@@ -187,12 +215,18 @@ export default function IntegrationsPage() {
         [integrationId]: false,
       }));
 
-      setMessage({ type: 'success', text: `Disconnected from ${integrationId.toUpperCase()}` });
-      setTimeout(() => setMessage({ type: '', text: '' }), 3000);
+      setMessage({
+        type: "success",
+        text: `Disconnected from ${integrationId.toUpperCase()}`,
+      });
+      setTimeout(() => setMessage({ type: "", text: "" }), 3000);
     } catch (error) {
-      console.error('Error disconnecting:', error);
-      setMessage({ type: 'error', text: 'Failed to disconnect. Please try again.' });
-      setTimeout(() => setMessage({ type: '', text: '' }), 3000);
+      console.error("Error disconnecting:", error);
+      setMessage({
+        type: "error",
+        text: "Failed to disconnect. Please try again.",
+      });
+      setTimeout(() => setMessage({ type: "", text: "" }), 3000);
     }
   };
 
@@ -207,16 +241,18 @@ export default function IntegrationsPage() {
   }
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8 w-full">
+    <div ref={containerRef} className="p-4 sm:p-6 lg:p-8 w-full">
       {/* Success/Error Message */}
       {message.text && (
-        <div className={`mb-6 p-4 rounded-lg border ${
-          message.type === 'success' 
-            ? 'bg-green-50 border-green-200 text-green-800'
-            : message.type === 'error'
-            ? 'bg-red-50 border-red-200 text-red-800'
-            : 'bg-blue-50 border-blue-200 text-blue-800'
-        }`}>
+        <div
+          className={`mb-6 p-4 rounded-lg border ${
+            message.type === "success"
+              ? "bg-green-50 border-green-200 text-green-800"
+              : message.type === "error"
+              ? "bg-red-50 border-red-200 text-red-800"
+              : "bg-blue-50 border-blue-200 text-blue-800"
+          }`}
+        >
           <p className="font-medium">{message.text}</p>
         </div>
       )}
@@ -226,7 +262,8 @@ export default function IntegrationsPage() {
         <div>
           <h1 className="text-3xl font-bold text-gray-900">Integrations</h1>
           <p className="text-gray-600 mt-2">
-            Connect platforms to enable AI-powered content management and advertising
+            Connect platforms to enable AI-powered content management and
+            advertising
           </p>
         </div>
         <Link
@@ -268,7 +305,10 @@ export default function IntegrationsPage() {
             Available Integrations
           </h2>
         </div>
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div 
+          className="grid gap-4"
+          style={{ gridTemplateColumns: `repeat(${gridCols}, minmax(0, 1fr))` }}
+        >
           {mvpIntegrations.map((integration) => {
             const isConnected = connectedIntegrations[integration.id];
             return (
@@ -291,7 +331,9 @@ export default function IntegrationsPage() {
                       ) : (
                         <div className="flex items-center gap-1 text-gray-400">
                           <XCircleIcon className="w-4 h-4" />
-                          <span className="text-sm font-medium">Not Connected</span>
+                          <span className="text-sm font-medium">
+                            Not Connected
+                          </span>
                         </div>
                       )}
                     </div>
@@ -306,7 +348,10 @@ export default function IntegrationsPage() {
                   </h4>
                   <ul className="space-y-1">
                     {integration.features.map((feature, idx) => (
-                      <li key={idx} className="text-xs text-gray-600 flex items-center gap-2">
+                      <li
+                        key={idx}
+                        className="text-xs text-gray-600 flex items-center gap-2"
+                      >
                         <span className="text-green-500">✓</span>
                         {feature}
                       </li>
@@ -345,7 +390,10 @@ export default function IntegrationsPage() {
           <ClockIcon className="w-5 h-5 text-purple-600" />
           <h2 className="text-xl font-semibold text-gray-900">Coming Soon</h2>
         </div>
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div 
+          className="grid gap-4"
+          style={{ gridTemplateColumns: `repeat(${gridCols}, minmax(0, 1fr))` }}
+        >
           {comingSoonIntegrations.map((integration) => (
             <div
               key={integration.id}
@@ -355,7 +403,7 @@ export default function IntegrationsPage() {
               <div className="absolute top-3 right-3 bg-purple-100 text-purple-700 text-xs font-semibold px-3 py-1 rounded-full">
                 Coming Soon
               </div>
-              
+
               <div className="mb-3">
                 <div className="text-4xl mb-2">{integration.icon}</div>
                 <h3 className="text-lg font-semibold text-gray-900">
@@ -371,7 +419,10 @@ export default function IntegrationsPage() {
                 </h4>
                 <ul className="space-y-1">
                   {integration.features.map((feature, idx) => (
-                    <li key={idx} className="text-xs text-gray-500 flex items-center gap-2">
+                    <li
+                      key={idx}
+                      className="text-xs text-gray-500 flex items-center gap-2"
+                    >
                       <span className="text-gray-400">○</span>
                       {feature}
                     </li>
@@ -396,20 +447,23 @@ export default function IntegrationsPage() {
         </h3>
         <ul className="text-sm text-blue-800 space-y-2">
           <li>
-            • <strong>Secure Connection:</strong> All integrations use OAuth 2.0 for secure authentication
+            • <strong>Secure Connection:</strong> All integrations use OAuth 2.0
+            for secure authentication
           </li>
           <li>
-            • <strong>Data Privacy:</strong> We only request necessary permissions for your selected features
+            • <strong>Data Privacy:</strong> We only request necessary
+            permissions for your selected features
           </li>
           <li>
-            • <strong>Easy Management:</strong> Connect or disconnect platforms anytime from this page
+            • <strong>Easy Management:</strong> Connect or disconnect platforms
+            anytime from this page
           </li>
           <li>
-            • <strong>AI-Powered:</strong> Once connected, our AI can manage content and campaigns on your behalf
+            • <strong>AI-Powered:</strong> Once connected, our AI can manage
+            content and campaigns on your behalf
           </li>
         </ul>
       </div>
     </div>
   );
 }
-
