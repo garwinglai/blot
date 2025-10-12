@@ -18,25 +18,24 @@ export default function MessageBubble({ message, userName = "You" }) {
         {isUser ? (
           <p className="text-sm whitespace-pre-wrap">{message.content}</p>
         ) : (
-          <div className="text-sm prose prose-sm max-w-none prose-headings:mt-3 prose-headings:mb-2 prose-p:my-2 prose-ul:my-2 prose-ol:my-2 prose-li:my-0.5">
+          <div className="text-sm space-y-3">
             <ReactMarkdown
               components={{
-                h1: ({ children }) => <h1 className="text-lg font-bold text-gray-900 border-b border-gray-200 pb-1">{children}</h1>,
-                h2: ({ children }) => <h2 className="text-base font-bold text-gray-900">{children}</h2>,
-                h3: ({ children }) => <h3 className="text-sm font-semibold text-gray-900">{children}</h3>,
-                p: ({ children }) => <p className="text-gray-900 leading-relaxed">{children}</p>,
-                ul: ({ children }) => <ul className="list-disc list-inside space-y-1 text-gray-900">{children}</ul>,
-                ol: ({ children }) => <ol className="list-decimal list-inside space-y-1 text-gray-900">{children}</ol>,
-                li: ({ children }) => <li className="text-gray-900">{children}</li>,
+                h2: ({ children }) => <h2 className="text-base font-semibold text-gray-900 mt-4 mb-2">{children}</h2>,
+                h3: ({ children }) => <h3 className="text-sm font-medium text-gray-900 mt-3 mb-1">{children}</h3>,
+                p: ({ children }) => <p className="text-gray-900 leading-relaxed mb-3">{children}</p>,
+                ul: ({ children }) => <ul className="space-y-1.5 ml-4">{children}</ul>,
+                ol: ({ children }) => <ol className="space-y-1.5 ml-4">{children}</ol>,
+                li: ({ children }) => <li className="text-gray-900 leading-relaxed">{children}</li>,
                 strong: ({ children }) => <strong className="font-semibold text-gray-900">{children}</strong>,
-                em: ({ children }) => <em className="italic text-gray-800">{children}</em>,
+                em: ({ children }) => <em className="italic">{children}</em>,
                 code: ({ inline, children }) => 
                   inline ? (
-                    <code className="bg-gray-100 text-gray-900 px-1.5 py-0.5 rounded text-xs font-mono">{children}</code>
+                    <code className="bg-blue-50 text-blue-900 px-1.5 py-0.5 rounded text-xs font-mono">{children}</code>
                   ) : (
-                    <code className="block bg-gray-100 text-gray-900 p-2 rounded text-xs font-mono overflow-x-auto">{children}</code>
+                    <code className="block bg-gray-50 text-gray-900 p-3 rounded text-xs font-mono overflow-x-auto my-2">{children}</code>
                   ),
-                a: ({ href, children }) => <a href={href} className="text-blue-600 hover:underline" target="_blank" rel="noopener noreferrer">{children}</a>,
+                a: ({ href, children }) => <a href={href} className="text-blue-600 hover:underline font-medium" target="_blank" rel="noopener noreferrer">{children}</a>,
               }}
             >
               {message.content}
