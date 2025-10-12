@@ -4,12 +4,19 @@ import { useState, useRef, useEffect } from "react";
 import ChatInterface from "./ChatInterface";
 
 export default function ResizableChatInterface() {
-  const [width, setWidth] = useState(400); // Default width in pixels
+  const [width, setWidth] = useState(null); // Will be set on mount
   const [isResizing, setIsResizing] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(false);
   const containerRef = useRef(null);
   const startXRef = useRef(0);
   const startWidthRef = useRef(0);
+
+  // Set initial width on mount
+  useEffect(() => {
+    if (width === null && typeof window !== 'undefined') {
+      setWidth(window.innerWidth / 4); // Default to 1/3 of page width
+    }
+  }, [width]);
 
   const handleMouseDown = (e) => {
     setIsResizing(true);
@@ -23,10 +30,12 @@ export default function ResizableChatInterface() {
     if (!isResizing) return;
 
     const deltaX = startXRef.current - e.clientX; // Inverted because we're dragging from the left
+    const minWidth = window.innerWidth / 4; // 1/4 of page width
+    const maxWidth = window.innerWidth / 2; // 1/2 of page width
     const newWidth = Math.max(
-      250,
-      Math.min(600, startWidthRef.current + deltaX)
-    ); // Min 250px, Max 600px
+      minWidth,
+      Math.min(maxWidth, startWidthRef.current + deltaX)
+    );
 
     // Direct DOM manipulation for immediate response - no React state updates during drag
     if (containerRef.current) {
@@ -40,7 +49,7 @@ export default function ResizableChatInterface() {
       const finalWidth = parseInt(containerRef.current.style.width);
       setWidth(finalWidth);
     }
-    
+
     setIsResizing(false);
     document.body.style.cursor = "";
     document.body.style.userSelect = "";
@@ -62,10 +71,15 @@ export default function ResizableChatInterface() {
     setIsCollapsed(!isCollapsed);
   };
 
+  // Don't render until width is set
+  if (width === null) {
+    return null;
+  }
+
   return (
     <div
       ref={containerRef}
-      className="relative bg-white border-l border-gray-200 flex-shrink-0 h-full transition-all duration-300"
+      className="relative bg-white border-l border-gray-200 h-full transition-all duration-300"
       style={{ width: isCollapsed ? "60px" : `${width}px` }}
     >
       {/* Drag Handle - only show when not collapsed */}
