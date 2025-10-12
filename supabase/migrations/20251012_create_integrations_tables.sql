@@ -10,6 +10,7 @@ create table if not exists public.user_integrations (
   token_expires_at timestamptz,
   scopes text[],
   connected_at timestamptz default now(),
+  disconnected_at timestamptz,
   last_synced_at timestamptz,
   is_active boolean default true,
   metadata jsonb default '{}'::jsonb,

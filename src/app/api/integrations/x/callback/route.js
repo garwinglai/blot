@@ -123,6 +123,7 @@ export async function GET(request) {
         token_expires_at: tokenExpiresAt,
         scopes: tokens.scope ? tokens.scope.split(' ') : [],
         connected_at: new Date().toISOString(),
+        disconnected_at: null, // Clear disconnect timestamp on reconnect
         is_active: true,
         metadata: {
           name: profile.name,

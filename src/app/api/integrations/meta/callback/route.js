@@ -98,6 +98,7 @@ export async function GET(request) {
         token_expires_at: null, // Meta tokens don't expire by default
         scopes: [],
         connected_at: new Date().toISOString(),
+        disconnected_at: null, // Clear disconnect timestamp on reconnect
         is_active: true,
         metadata: {
           name: profile.name

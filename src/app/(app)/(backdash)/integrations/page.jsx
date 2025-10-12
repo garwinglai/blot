@@ -171,10 +171,13 @@ export default function IntegrationsPage() {
     try {
       const supabase = createClient();
       
-      // Soft delete - set is_active to false
+      // Soft delete - set is_active to false and record when
       const { error } = await supabase
         .from('user_integrations')
-        .update({ is_active: false })
+        .update({ 
+          is_active: false,
+          disconnected_at: new Date().toISOString()
+        })
         .eq('platform', integrationId);
         
       if (error) throw error;
