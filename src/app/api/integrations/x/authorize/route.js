@@ -54,6 +54,13 @@ export async function GET(request) {
     // Build X OAuth URL
     const redirectUri = `${process.env.NEXT_PUBLIC_APP_URL || request.nextUrl.origin}/api/integrations/x/callback`;
     
+    console.log('X OAuth Debug:', {
+      redirectUri,
+      clientId: process.env.X_CLIENT_ID?.slice(0, 10) + '...',
+      appUrl: process.env.NEXT_PUBLIC_APP_URL,
+      origin: request.nextUrl.origin
+    });
+    
     const params = new URLSearchParams({
       response_type: 'code',
       client_id: process.env.X_CLIENT_ID,
@@ -65,6 +72,8 @@ export async function GET(request) {
     });
 
     const authUrl = `https://twitter.com/i/oauth2/authorize?${params}`;
+    
+    console.log('Redirecting to X:', authUrl.substring(0, 100) + '...');
     
     return NextResponse.redirect(authUrl);
   } catch (error) {
