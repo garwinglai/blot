@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { ChatBubbleLeftRightIcon, ChevronRightIcon } from "@heroicons/react/24/outline";
 import MessageBubble from "./MessageBubble";
 import LoadingBubble from "./LoadingBubble";
@@ -13,6 +13,12 @@ export default function ChatInterface({
   const [messages, setMessages] = useState([]);
   const [inputMessage, setInputMessage] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const messagesEndRef = useRef(null);
+
+  // Scroll to bottom when messages change (for user messages)
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages.length]);
 
   const handleSendMessage = async (message) => {
     if (!message.trim()) return;
@@ -147,6 +153,7 @@ export default function ChatInterface({
               <MessageBubble key={message.id} message={message} />
             ))}
             {isLoading && <LoadingBubble />}
+            <div ref={messagesEndRef} />
           </div>
         )}
       </div>

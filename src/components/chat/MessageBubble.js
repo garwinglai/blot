@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import ReactMarkdown from "react-markdown";
 
 export default function MessageBubble({ message, userName = "You" }) {
@@ -8,6 +8,7 @@ export default function MessageBubble({ message, userName = "You" }) {
   const displayName = isUser ? userName : "Lumi";
   const [displayedContent, setDisplayedContent] = useState("");
   const [isComplete, setIsComplete] = useState(isUser);
+  const messageRef = useRef(null);
 
   // Typewriter effect for AI messages only
   useEffect(() => {
@@ -28,6 +29,8 @@ export default function MessageBubble({ message, userName = "You" }) {
       if (index < content.length) {
         setDisplayedContent(content.slice(0, index + 1));
         index++;
+        // Scroll into view as content grows
+        messageRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
       } else {
         setIsComplete(true);
         clearInterval(timer);
@@ -38,7 +41,7 @@ export default function MessageBubble({ message, userName = "You" }) {
   }, [message.content, isUser]);
 
   return (
-    <div className={`flex ${isUser ? "justify-end" : "justify-start"}`}>
+    <div ref={messageRef} className={`flex ${isUser ? "justify-end" : "justify-start"}`}>
       <div
         className={`max-w-[85%] px-4 py-3 rounded-lg ${
           isUser
