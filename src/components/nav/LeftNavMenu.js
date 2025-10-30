@@ -70,8 +70,8 @@ export default function LeftNavMenu({ onToggleCollapse, isCollapsed }) {
         <Image
           src="/logo/lumi-logo.png"
           alt="Lumi"
-          width={80}
-          height={80}
+          width={100}
+          height={100}
           // className="h-8 w-auto"
           priority
         />
@@ -91,16 +91,16 @@ export default function LeftNavMenu({ onToggleCollapse, isCollapsed }) {
           <h3 className="text-sm font-semibold text-gray-900">Campaigns</h3>
         </div>
         <Link
-          href="/campaigns/new"
+          href="/campaigns/create"
           className="flex items-center justify-center gap-2 w-full px-3 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-medium"
         >
           <PlusIcon className="w-4 h-4" />
           New Campaign
         </Link>
       </div>
-
-      {/* Campaigns List */}
-      <CampaignsList />
+      <div className="flex-1 overflow-y-auto">
+        <CampaignsList />
+      </div>
 
       {/* User Avatar - Moved to bottom */}
       <div className="px-4 py-3 border-t border-gray-200">

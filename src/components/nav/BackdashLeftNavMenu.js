@@ -106,8 +106,8 @@ export default function BackdashLeftNavMenu({ onToggleCollapse, isCollapsed }) {
         <Image
           src="/logo/lumi-logo.png"
           alt="Lumi"
-          width={80}
-          height={80}
+          width={100}
+          height={100}
           priority
         />
 

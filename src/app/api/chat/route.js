@@ -30,12 +30,19 @@ export async function POST(request) {
 
     // Parse the request body
     const body = await request.json();
-    const { message } = body;
+    const { message, campaignId } = body;
 
     // Validate input
     if (!message || typeof message !== "string") {
       return NextResponse.json(
         { error: "Message is required and must be a string" },
+        { status: 400 }
+      );
+    }
+
+    if (!campaignId) {
+      return NextResponse.json(
+        { error: "Campaign ID is required" },
         { status: 400 }
       );
     }
@@ -49,6 +56,43 @@ export async function POST(request) {
     }
 
     console.log("💬 User message:", message.substring(0, 50) + "...");
+
+    // Verify campaign exists and belongs to user
+    const { data: campaign, error: campaignError } = await supabase
+      .from("campaigns")
+      .select("id")
+      .eq("id", campaignId)
+      .eq("user_id", user.id)
+      .single();
+
+    if (campaignError || !campaign) {
+      console.error("❌ Campaign not found or unauthorized:", campaignError);
+      return NextResponse.json(
+        { error: "Campaign not found or you don't have access to it" },
+        { status: 404 }
+      );
+    }
+
+    // Save user message to database
+    const { data: userMessage, error: userMsgError } = await supabase
+      .from("messages")
+      .insert({
+        campaign_id: campaignId,
+        role: "user",
+        content: message,
+      })
+      .select()
+      .single();
+
+    if (userMsgError) {
+      console.error("❌ Failed to save user message:", userMsgError);
+      return NextResponse.json(
+        { error: "Failed to save message" },
+        { status: 500 }
+      );
+    }
+
+    console.log("✅ User message saved to database");
 
     // Check if OpenAI API key is configured
     if (!process.env.OPENAI_API_KEY) {
@@ -69,11 +113,36 @@ export async function POST(request) {
       (msg) => msg._getType() === "ai"
     );
     const latestResponse = aiMessages[aiMessages.length - 1];
+    const aiContent = latestResponse?.content || "No response generated";
+
+    // Save AI response to database
+    const { data: assistantMessage, error: aiMsgError } = await supabase
+      .from("messages")
+      .insert({
+        campaign_id: campaignId,
+        role: "assistant",
+        content: aiContent,
+        metadata: {
+          step: result.currentStep,
+          messageCount: result.messages.length,
+        },
+      })
+      .select()
+      .single();
+
+    if (aiMsgError) {
+      console.error("❌ Failed to save AI message:", aiMsgError);
+      // Don't return error - user already got the response
+    } else {
+      console.log("✅ AI message saved to database");
+    }
 
     // Return the response
     return NextResponse.json({
       success: true,
-      response: latestResponse?.content || "No response generated",
+      response: aiContent,
+      userMessage,
+      assistantMessage,
       metadata: {
         step: result.currentStep,
         messageCount: result.messages.length,

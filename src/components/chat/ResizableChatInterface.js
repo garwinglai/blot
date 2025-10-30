@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect } from "react";
 import ChatInterface from "./ChatInterface";
 
-export default function ResizableChatInterface() {
+export default function ResizableChatInterface({ campaignId }) {
   const [width, setWidth] = useState(null);
   const [isCollapsed, setIsCollapsed] = useState(false);
   const containerRef = useRef(null);
@@ -98,6 +98,7 @@ export default function ResizableChatInterface() {
       {/* Chat Interface */}
       <div className="h-full overflow-hidden">
         <ChatInterface
+          campaignId={campaignId}
           onToggleCollapse={toggleCollapse}
           isCollapsed={isCollapsed}
         />

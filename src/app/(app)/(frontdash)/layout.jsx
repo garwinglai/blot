@@ -1,7 +1,19 @@
+"use client";
+
+import { useParams } from "next/navigation";
 import ResizableLeftNavMenu from "@/components/nav/ResizableLeftNavMenu";
 import ResizableChatInterface from "@/components/chat/ResizableChatInterface";
 
 export default function FrontDashLayout({ children }) {
+  // Get URL parameters
+  const { campaignId } = useParams(); // Gets dynamic route params like [campaignId]
+
+  // Example usage:
+  // const campaignId = params.campaignId; // From /campaigns/[campaignId]
+  // const queryParam = searchParams.get('paramName'); // From ?paramName=value
+
+  console.log("URL Params:", campaignId);
+
   return (
     <div className="flex h-full bg-gray-50">
       {/* Resizable Left Navigation Menu */}
@@ -13,8 +25,7 @@ export default function FrontDashLayout({ children }) {
       </div>
 
       {/* Resizable Chat Interface */}
-      <ResizableChatInterface />
+      {campaignId != "create" && <ResizableChatInterface campaignId={campaignId} />}
     </div>
   );
 }
-
