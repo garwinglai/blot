@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/utils/supabase/client";
-import { SparklesIcon, PaperAirplaneIcon } from "@heroicons/react/24/outline";
+import { SparklesIcon, ArrowUpIcon } from "@heroicons/react/24/outline";
 
 const NewCampaignPage = () => {
   console.log("campaign create page");
@@ -105,31 +105,38 @@ const NewCampaignPage = () => {
     }
   };
   return (
-    <div className="h-full flex items-center justify-center p-6">
-      <div className="w-full max-w-4xl">
+    <div className="h-full flex items-center justify-center">
+      <div className="w-full max-w-3xl">
         {/* Header */}
-        <div className="text-center mb-8 animate-[fadeIn_0.6s_ease-in-out]">
-          <div className="inline-flex items-center justify-center w-16 h-16 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full mb-4">
-            <SparklesIcon className="w-8 h-8 text-white" />
+        <div className="text-center mb-16 animate-[fadeIn_0.6s_ease-in-out]">
+          {/* Organic hand-drawn style circle */}
+          <div className="w-14 h-14 bg-primary mx-auto mb-8 flex items-center justify-center relative" style={{ borderRadius: '45% 55% 48% 52% / 55% 45% 52% 48%' }}>
+            <SparklesIcon className="w-7 h-7 text-white" />
+            {/* Playful accent dots */}
+            <div className="absolute -top-1 -right-1 w-2 h-2 bg-accent" style={{ borderRadius: '50% 50% 45% 55% / 45% 55% 50% 50%' }}></div>
+            <div className="absolute -bottom-1 -left-1 w-1.5 h-1.5 bg-accent-dark" style={{ borderRadius: '55% 45% 50% 50% / 50% 50% 55% 45%' }}></div>
           </div>
-          <h1 className="text-3xl font-bold text-gray-900 mb-2">
+          <h1 className="text-3xl font-light text-bg-dark tracking-tight mb-3">
             Ready to launch something great?
           </h1>
+          <p className="text-sm text-neutral-dark/60 font-light">Start by describing your campaign</p>
         </div>
 
         {/* Suggested Prompts */}
-        <div className="mb-6 animate-[fadeIn_0.8s_ease-in-out]">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <div className="mb-10 animate-[fadeIn_0.8s_ease-in-out]">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {suggestedPrompts.map((item, index) => (
               <button
                 key={index}
                 onClick={() => handlePromptClick(item.prompt)}
-                className="p-4 text-left bg-white border border-gray-200 rounded-xl hover:border-blue-300 hover:shadow-md transition-all duration-200 group"
+                className="p-5 text-left bg-white/60 rounded-2xl hover:bg-white hover:border-primary/30 transition-all duration-300 group border border-neutral-dark/10 relative"
               >
-                <h3 className="font-medium text-sm text-gray-900 mb-1 group-hover:text-blue-600 transition-colors">
+                {/* Tiny organic accent in corner */}
+                <div className="absolute top-2 right-2 w-1 h-1 bg-primary opacity-0 group-hover:opacity-100 transition-opacity duration-300" style={{ borderRadius: '40% 60% 50% 50% / 60% 40% 55% 45%' }}></div>
+                <h3 className="font-medium text-sm text-bg-dark mb-2 group-hover:text-primary transition-colors">
                   {item.title}
                 </h3>
-                <p className="text-xs text-gray-600 line-clamp-2">
+                <p className="text-xs text-neutral-dark/60 font-light line-clamp-2 leading-relaxed">
                   {item.prompt}
                 </p>
               </button>
@@ -142,52 +149,55 @@ const NewCampaignPage = () => {
           onSubmit={handleSubmit}
           className="animate-[fadeIn_1s_ease-in-out]"
         >
-          <div className="flex flex-col items-end bg-white border-2 p-2 border-gray-200 rounded-2xl shadow-lg focus-within:border-blue-400 transition-colors">
+          <div className="flex flex-col gap-4 bg-white/60 border border-neutral-dark/10 p-6 rounded-3xl focus-within:bg-white transition-colors duration-300">
             <textarea
               value={inputValue}
               onChange={(e) => setInputValue(e.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder="Create, post, manage my campaigns ..."
-              className="w-full p-2 resize-none focus:outline-none rounded-t-2xl"
+              placeholder="Describe your campaign..."
+              className="w-full p-0 resize-none focus:outline-none bg-transparent text-bg-dark placeholder:text-neutral-dark/50 font-light leading-relaxed"
               rows={4}
             />
 
-            <button
-              type="submit"
-              disabled={!inputValue.trim() || isSubmitting}
-              className="px-6 py-2.5 bg-gradient-to-r from-blue-500 to-purple-600 text-white rounded-lg hover:from-blue-600 hover:to-purple-700 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 font-medium shadow-md hover:shadow-lg flex items-center gap-2"
-            >
-              {isSubmitting ? (
-                <>
-                  <svg
-                    className="animate-spin h-4 w-4 text-white"
-                    xmlns="http://www.w3.org/2000/svg"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                  >
-                    <circle
-                      className="opacity-25"
-                      cx="12"
-                      cy="12"
-                      r="10"
-                      stroke="currentColor"
-                      strokeWidth="4"
-                    ></circle>
-                    <path
-                      className="opacity-75"
-                      fill="currentColor"
-                      d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                    ></path>
-                  </svg>
-                  Creating...
-                </>
-              ) : (
-                <div className="flex items-center gap-2">
-                  <PaperAirplaneIcon className="w-6 h-6" />
-                  <p className="text-sm italic">Shift + Enter</p>
-                </div>
-              )}
-            </button>
+            <div className="flex items-center justify-between pt-4 border-t border-neutral-dark/10">
+              <span className="text-xs text-neutral-dark/50 font-light italic">Shift + Enter to submit</span>
+              <button
+                type="submit"
+                disabled={!inputValue.trim() || isSubmitting}
+                className="px-6 py-2.5 bg-primary text-white rounded-full hover:bg-primary-light disabled:opacity-30 disabled:cursor-not-allowed transition-all duration-300 text-sm font-light flex items-center gap-2"
+              >
+                {isSubmitting ? (
+                  <>
+                    <svg
+                      className="animate-spin h-4 w-4 text-white"
+                      xmlns="http://www.w3.org/2000/svg"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                    >
+                      <circle
+                        className="opacity-25"
+                        cx="12"
+                        cy="12"
+                        r="10"
+                        stroke="currentColor"
+                        strokeWidth="4"
+                      ></circle>
+                      <path
+                        className="opacity-75"
+                        fill="currentColor"
+                        d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                      ></path>
+                    </svg>
+                    <span>Creating...</span>
+                  </>
+                ) : (
+                  <>
+                    <ArrowUpIcon className="w-4 h-4" />
+                    <span>Create Campaign</span>
+                  </>
+                )}
+              </button>
+            </div>
           </div>
         </form>
 

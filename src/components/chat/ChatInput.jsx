@@ -1,6 +1,6 @@
 "use client";
 
-import { PaperAirplaneIcon } from "@heroicons/react/24/outline";
+import { ArrowUpIcon } from "@heroicons/react/24/outline";
 
 export default function ChatInput({
   inputMessage,
@@ -15,22 +15,22 @@ export default function ChatInput({
   };
 
   return (
-    <div className="border-t border-gray-200 bg-white p-3">
-      <form onSubmit={handleSubmit} className="flex gap-2">
+    <div className="mt-6">
+      <form onSubmit={handleSubmit} className="relative">
         <input
           type="text"
           value={inputMessage}
           onChange={(e) => setInputMessage(e.target.value)}
           placeholder="Type your message..."
-          className="flex-1 px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+          className="w-full pl-4 pr-11 py-3 text-sm bg-white/80 rounded-2xl focus:outline-none focus:bg-white text-bg-dark placeholder:text-neutral-dark/50 transition-colors duration-300 border border-neutral-dark/10"
           disabled={isLoading}
         />
         <button
           type="submit"
           disabled={isLoading || !inputMessage.trim()}
-          className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+          className="absolute right-1 top-1/2 -translate-y-1/2 w-8 h-8 bg-bg-dark text-white hover:bg-bg-dark/80 disabled:opacity-30 disabled:cursor-not-allowed transition-all duration-300 flex items-center justify-center rounded-xl"
         >
-          <PaperAirplaneIcon className="w-4 h-4" />
+          <ArrowUpIcon className="w-4 h-4" />
         </button>
       </form>
     </div>

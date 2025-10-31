@@ -104,7 +104,7 @@ export default function BackdashLeftNavMenu({ onToggleCollapse, isCollapsed }) {
       {/* Header */}
       <div className="p-2 border-b border-gray-200 flex items-center justify-between">
         <Image
-          src="/logo/lumi-logo.png"
+          src="/logo/lumi_primary_logo_and_wordmark.png"
           alt="Lumi"
           width={100}
           height={100}
