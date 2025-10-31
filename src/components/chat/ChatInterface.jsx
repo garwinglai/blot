@@ -198,15 +198,15 @@ export default function ChatInterface({
   // Collapsed sidebar view
   if (isCollapsed) {
     return (
-      <div className="h-full flex flex-col items-center justify-center bg-white">
+      <div className="h-full flex flex-col items-center justify-center">
         <button
           onClick={onToggleCollapse}
-          className="p-3 hover:bg-gray-100 rounded-lg transition-colors group"
+          className="p-3 hover:bg-primary/10 rounded-2xl transition-all duration-200 group"
           title="Expand chat"
         >
-          <ChatBubbleLeftRightIcon className="w-6 h-6 text-gray-500 group-hover:text-blue-600" />
+          <ChatBubbleLeftRightIcon className="w-6 h-6 text-neutral-dark group-hover:text-primary" />
         </button>
-        <div className="mt-2 text-xs text-gray-400 transform -rotate-90 whitespace-nowrap">
+        <div className="mt-2 text-xs text-neutral-dark transform -rotate-90 whitespace-nowrap">
           Chat
         </div>
       </div>
@@ -214,33 +214,31 @@ export default function ChatInterface({
   }
 
   return (
-    <div className="h-full flex flex-col">
-      {/* Header */}
-      <div className="border-b border-gray-200 p-4 bg-white flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div>
-            <h1 className="text-lg font-semibold text-gray-900">Ask Lumi</h1>
-            <p className="text-xs text-gray-500">AI Marketing Assistant</p>
-          </div>
-        </div>
-        {onToggleCollapse && (
+    <div className="h-full flex flex-col px-6 py-8">
+      {/* Collapse button - only show when there are messages */}
+      {messages.length > 0 && onToggleCollapse && (
+        <div className="mb-4 flex justify-end">
           <button
             onClick={onToggleCollapse}
-            className="p-1 hover:bg-gray-100 rounded-md transition-colors"
+            className="p-2 hover:bg-bg-dark/5 rounded-full transition-all duration-300"
             title="Collapse chat"
           >
-            <ChevronRightIcon className="w-4 h-4 text-gray-500" />
+            <ChevronRightIcon className="w-3.5 h-3.5 text-neutral-dark/60" />
           </button>
-        )}
-      </div>
+        </div>
+      )}
 
       {/* Messages */}
-      <div className="flex-1 overflow-y-auto p-3">
+      <div className="flex-1 overflow-y-auto px-1 relative">
+        {/* Fade effect at top when there are messages */}
+        {messages.length > 0 && (
+          <div className="sticky top-0 left-0 right-0 h-16 bg-gradient-to-b from-bg-light via-bg-light/80 to-transparent pointer-events-none z-10" />
+        )}
         {isFetchingMessages ? (
           <div className="h-full flex items-center justify-center">
             <div className="text-center">
               <svg
-                className="animate-spin h-8 w-8 text-blue-600 mx-auto mb-2"
+                className="animate-spin h-8 w-8 text-primary mx-auto mb-2"
                 xmlns="http://www.w3.org/2000/svg"
                 fill="none"
                 viewBox="0 0 24 24"
@@ -259,55 +257,43 @@ export default function ChatInterface({
                   d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
                 ></path>
               </svg>
-              <p className="text-xs text-gray-500">Loading messages...</p>
+              <p className="text-xs text-neutral-dark">Loading messages...</p>
             </div>
           </div>
         ) : messages.length === 0 && !isLoading ? (
           <div className="h-full flex items-center justify-center">
-            <div className="text-center max-w-md px-4">
-              <div className="bg-gradient-to-br from-blue-100 to-purple-100 rounded-full mx-auto mb-4 flex items-center justify-center w-16 h-16">
-                <ChatBubbleLeftRightIcon className="text-blue-600 w-8 h-8" />
-              </div>
-              <h3 className="font-semibold text-gray-900 mb-3 text-base">
-                Hi! I&apos;m Lumi
-              </h3>
-              <p className="text-gray-600 mb-4 text-xs">
-                Your AI marketing assistant. I can help you create and optimize
-                ad campaigns.
-              </p>
-              <div className="space-y-2 text-left">
-                <p className="text-gray-500 font-medium mb-2 text-xs">
-                  Try asking:
-                </p>
+            <div className="text-center">
+              <h1 className="text-2xl font-medium text-bg-dark mb-2">Ask Lumi</h1>
+              <p className="text-sm text-neutral-dark/60">AI Assistant</p>
+              {onToggleCollapse && (
                 <button
-                  onClick={() =>
-                    setInputMessage("Create a Meta ad campaign for my business")
-                  }
-                  className="w-full text-left bg-white border border-gray-200 rounded-lg hover:border-blue-300 hover:bg-blue-50 transition-all text-gray-700 px-3 py-2 text-xs"
+                  onClick={onToggleCollapse}
+                  className="mt-8 p-2 hover:bg-bg-dark/5 rounded-full transition-all duration-300 inline-flex items-center justify-center"
+                  title="Collapse chat"
                 >
-                  Create a Meta ad campaign for my business
+                  <ChevronRightIcon className="w-4 h-4 text-neutral-dark/60" />
                 </button>
-                <button
-                  onClick={() => setInputMessage("Help me analyze my brand")}
-                  className="w-full text-left bg-white border border-gray-200 rounded-lg hover:border-blue-300 hover:bg-blue-50 transition-all text-gray-700 px-3 py-2 text-xs"
-                >
-                  Help me analyze my brand
-                </button>
-                <button
-                  onClick={() => setInputMessage("What can you do?")}
-                  className="w-full text-left bg-white border border-gray-200 rounded-lg hover:border-blue-300 hover:bg-blue-50 transition-all text-gray-700 px-3 py-2 text-xs"
-                >
-                  What can you do?
-                </button>
-              </div>
+              )}
             </div>
           </div>
         ) : (
           <div className="space-y-3">
-            {messages.map((message) => (
-              <MessageBubble key={message.id} message={message} />
-            ))}
-            {isLoading && <LoadingBubble />}
+            {messages.map((message, index) => {
+              // Find the index of the last assistant message
+              const lastAssistantIndex = messages.map(m => m.type).lastIndexOf('assistant');
+              const isLastAssistant = message.type === 'assistant' && index === lastAssistantIndex;
+
+              return (
+                <MessageBubble
+                  key={message.id}
+                  message={message}
+                  isLatest={isLastAssistant}
+                  isWaitingForNewResponse={isLoading}
+                />
+              );
+            })}
+            {/* Only show LoadingBubble if we're loading AND don't have a response yet */}
+            {isLoading && (messages.length === 0 || messages[messages.length - 1].type !== 'assistant') && <LoadingBubble />}
             <div ref={messagesEndRef} />
           </div>
         )}

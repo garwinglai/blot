@@ -19,11 +19,11 @@ export default function AssetsPage() {
   const assets = [
     {
       id: 1,
-      name: "lumi-logo.png",
+      name: "lumi_primary_logo_and_wordmark.png",
       type: "image",
       size: "245 KB",
       date: "Oct 10, 2024",
-      url: "/logo/lumi-logo.png",
+      url: "/logo/lumi_primary_logo_and_wordmark.png",
     },
     {
       id: 2,

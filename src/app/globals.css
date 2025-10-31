@@ -6,10 +6,25 @@
 }
 
 @theme inline {
-  /* --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono); */
+  /* Brand Colors */
+  --color-brand-red: #c41e3a;
+  --color-brand-red-dark: #8a0c1c;
+
+  /* Base Colors */
+  --color-bg-dark: #2a2a2e;
+  --color-bg-light: #faf8f5;
+
+  /* Neutrals */
+  --color-neutral-light: #d4d0ca;
+  --color-neutral-dark: #74747a;
+
+  /* Primary UI (Purple) */
+  --color-primary: #9b86bd;
+  --color-primary-light: #b8a5d6;
+
+  /* Secondary Accents (Green) */
+  --color-accent: #7b9e87;
+  --color-accent-dark: #6b8b73;
 }
 
 @media (prefers-color-scheme: dark) {

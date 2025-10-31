@@ -144,7 +144,7 @@ export default function CampaignsList() {
     return (
       <div className="p-6 mt-18 flex flex-col items-center justify-center">
         <svg
-          className="animate-spin h-8 w-8 text-blue-600 mb-2"
+          className="animate-spin h-8 w-8 text-primary mb-2"
           xmlns="http://www.w3.org/2000/svg"
           fill="none"
           viewBox="0 0 24 24"
@@ -163,7 +163,7 @@ export default function CampaignsList() {
             d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
           ></path>
         </svg>
-        <p className="text-xs text-gray-500">Loading campaigns...</p>
+        <p className="text-xs text-neutral-dark">Loading campaigns...</p>
       </div>
     );
   }
@@ -173,12 +173,12 @@ export default function CampaignsList() {
     return (
       <div className="p-6 mt-18 flex flex-col items-center justify-center text-center animate-[fadeIn_0.6s_ease-in-out]">
         <div className="animate-[bounce_2s_ease-in-out_infinite]">
-          <SparklesIcon className="w-12 h-12 text-gray-300 mb-3" />
+          <SparklesIcon className="w-12 h-12 text-neutral-light mb-3" />
         </div>
-        <p className="text-sm text-gray-500 animate-[fadeIn_0.8s_ease-in-out]">
+        <p className="text-sm text-neutral-dark animate-[fadeIn_0.8s_ease-in-out]">
           No campaigns yet
         </p>
-        <p className="text-xs text-gray-400 mt-1 animate-[fadeIn_1s_ease-in-out]">
+        <p className="text-xs text-neutral-dark/70 mt-1 animate-[fadeIn_1s_ease-in-out]">
           Create your first campaign to get started
         </p>
         <style jsx>{`
@@ -198,8 +198,8 @@ export default function CampaignsList() {
   }
 
   return (
-    <div className="p-3">
-      {campaigns.map((campaign, index) => {
+    <div className="space-y-0.5 px-1">
+      {campaigns.map((campaign) => {
         const isActive = pathname === `/campaigns/${campaign.id}`;
 
         // Format the updated_at timestamp
@@ -211,32 +211,34 @@ export default function CampaignsList() {
           : "";
 
         return (
-          <div key={campaign.id}>
-            <Link
-              href={`/campaigns/${campaign.id}`}
-              className={`block p-3 rounded-lg cursor-pointer transition-colors duration-150 group border ${
+          <Link
+            key={campaign.id}
+            href={`/campaigns/${campaign.id}`}
+            className={`block px-4 py-1.5 rounded-full cursor-pointer transition-all duration-300 group relative ${
+              isActive
+                ? "pl-6"
+                : "hover:bg-bg-dark/5"
+            }`}
+          >
+            {isActive && (
+              <>
+                {/* Prominent active indicator */}
+                <div className="absolute left-0 top-1/2 -translate-y-1/2 w-3 h-7" style={{ backgroundColor: '#C41E3A' }} />
+              </>
+            )}
+            <h3
+              className={`text-sm font-medium line-clamp-1 transition-colors ${
                 isActive
-                  ? "bg-blue-50 border-blue-200 shadow-sm"
-                  : "border-transparent hover:bg-gray-50 hover:border-gray-200 hover:shadow-sm"
+                  ? "text-bg-dark"
+                  : "text-neutral-dark group-hover:text-bg-dark"
               }`}
             >
-              <h3
-                className={`text-sm font-medium line-clamp-1 transition-colors mb-1 ${
-                  isActive
-                    ? "text-blue-700"
-                    : "text-gray-900 group-hover:text-blue-600"
-                }`}
-              >
-                {campaign.title}
-              </h3>
-              {updatedAt && (
-                <p className="text-xs text-gray-500">Updated {updatedAt}</p>
-              )}
-            </Link>
-            {index < campaigns.length - 1 && (
-              <div className="my-2 border-t border-gray-100"></div>
+              {campaign.title}
+            </h3>
+            {updatedAt && (
+              <p className="text-[10px] text-neutral-dark/50 mt-0.5">Updated {updatedAt}</p>
             )}
-          </div>
+          </Link>
         );
       })}
     </div>
