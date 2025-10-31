@@ -6,13 +6,14 @@ import ReactMarkdown from "react-markdown";
 export default function MessageBubble({ message, userName = "You" }) {
   const isUser = message.type === "user";
   const displayName = isUser ? userName : "Lumi";
-  const [displayedContent, setDisplayedContent] = useState("");
-  const [isComplete, setIsComplete] = useState(isUser);
+  const shouldTypewrite = !isUser && message.shouldTypewrite;
+  const [displayedContent, setDisplayedContent] = useState(shouldTypewrite ? "" : message.content);
+  const [isComplete, setIsComplete] = useState(!shouldTypewrite);
   const messageRef = useRef(null);
 
-  // Typewriter effect for AI messages only
+  // Typewriter effect for NEW AI messages only (not from database)
   useEffect(() => {
-    if (isUser) return;
+    if (!shouldTypewrite) return;
 
     let index = 0;
     const content = message.content;
@@ -38,7 +39,7 @@ export default function MessageBubble({ message, userName = "You" }) {
     }, 15); // 15ms per character = ~67 chars/second
 
     return () => clearInterval(timer);
-  }, [message.content, isUser]);
+  }, [message.content, shouldTypewrite]);
 
   return (
     <div ref={messageRef} className={`flex ${isUser ? "justify-end" : "justify-start"}`}>

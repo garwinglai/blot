@@ -68,7 +68,10 @@ export default async function Profile() {
           </div>
 
           <div className="mt-8 pt-6 border-t border-gray-200">
-            <Link href="/campaigns/1" className="text-blue-600 hover:underline">
+            <Link
+              href="/campaigns/create"
+              className="text-blue-600 hover:underline"
+            >
               ← Back to Campaigns
             </Link>
           </div>

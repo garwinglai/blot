@@ -7,7 +7,7 @@ import LoadingSpinner from "@/components/loading/LoadingSpinner";
 
 export default function Home() {
   // Redirect authenticated users to campaigns
-  const { isReady, isAuthenticated } = useAuthRedirect("/campaigns/1");
+  const { isReady, isAuthenticated } = useAuthRedirect("/campaigns/create");
 
   // If user is authenticated, they will be redirected by useAuthRedirect
   // This return should not be reached for authenticated users

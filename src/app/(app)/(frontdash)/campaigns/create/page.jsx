@@ -26,7 +26,7 @@ const NewCampaignPage = () => {
         "Create a Facebook ads campaign with a $100 budget to acquire more leads for a week.",
     },
     {
-      title: "Ask",
+      title: "Ask Lumi",
       prompt: "What can you do?",
     },
   ];

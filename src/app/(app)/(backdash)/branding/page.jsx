@@ -28,7 +28,7 @@ export default function BrandingPage() {
           </p>
         </div>
         <Link
-          href="/campaigns/1"
+          href="/campaigns/create"
           className="px-4 py-2 text-sm text-blue-600 hover:text-blue-700 border border-blue-600 rounded-lg hover:bg-blue-50 transition-colors"
         >
           ← Back to Campaigns

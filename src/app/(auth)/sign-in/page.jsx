@@ -140,7 +140,7 @@ export default function SignIn() {
       }
 
       // Success - redirect to first campaign
-      router.push("/campaigns/1");
+      router.push("/campaigns/create");
       router.refresh();
     } catch (err) {
       console.error("Sign in error:", err);

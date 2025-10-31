@@ -52,7 +52,7 @@ export default function BackdashLeftNavMenu({ onToggleCollapse, isCollapsed }) {
   const navigationLinks = [
     {
       name: "Campaigns",
-      href: "/campaigns/1",
+      href: "/campaigns/create",
       icon: HomeIcon,
     },
     {
@@ -126,8 +126,8 @@ export default function BackdashLeftNavMenu({ onToggleCollapse, isCollapsed }) {
           {navigationLinks.map((link, index) => {
             const Icon = link.icon;
             const isActive = pathname === link.href;
-            const isDashboard = link.href === "/campaigns/1";
-            
+            const isDashboard = link.href === "/campaigns/create";
+
             return (
               <div key={link.href}>
                 <Link
@@ -175,4 +175,3 @@ export default function BackdashLeftNavMenu({ onToggleCollapse, isCollapsed }) {
     </div>
   );
 }
-

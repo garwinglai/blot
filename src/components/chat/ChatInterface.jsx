@@ -2,15 +2,18 @@
 
 import { useState, useEffect, useRef } from "react";
 import { createClient } from "@/utils/supabase/client";
-import { ChatBubbleLeftRightIcon, ChevronRightIcon } from "@heroicons/react/24/outline";
+import {
+  ChatBubbleLeftRightIcon,
+  ChevronRightIcon,
+} from "@heroicons/react/24/outline";
 import MessageBubble from "./MessageBubble";
 import LoadingBubble from "./LoadingBubble";
 import ChatInput from "./ChatInput";
 
-export default function ChatInterface({ 
+export default function ChatInterface({
   campaignId,
-  onToggleCollapse = null, 
-  isCollapsed = false
+  onToggleCollapse = null,
+  isCollapsed = false,
 }) {
   const [messages, setMessages] = useState([]);
   const [inputMessage, setInputMessage] = useState("");
@@ -18,6 +21,7 @@ export default function ChatInterface({
   const [isFetchingMessages, setIsFetchingMessages] = useState(true);
   const messagesEndRef = useRef(null);
   const supabase = createClient();
+  const hasRetriedRef = useRef(false); // Prevent double retry in React Strict Mode
 
   // Fetch messages when campaignId changes
   useEffect(() => {
@@ -25,6 +29,9 @@ export default function ChatInterface({
       setIsFetchingMessages(false);
       return;
     }
+
+    // Reset retry flag when campaign changes
+    hasRetriedRef.current = false;
 
     const fetchMessages = async () => {
       setIsFetchingMessages(true);
@@ -45,13 +52,27 @@ export default function ChatInterface({
 
         if (messagesData) {
           // Transform messages to match the component's format
+          // Messages from database should NOT have typewriter effect
           const formattedMessages = messagesData.map((msg) => ({
             id: msg.id,
             type: msg.role, // 'user' or 'assistant'
             content: msg.content,
             timestamp: new Date(msg.created_at).toLocaleTimeString(),
+            shouldTypewrite: false, // No typewriter for messages loaded from DB
           }));
           setMessages(formattedMessages);
+
+          // Check if last message is from user and retry sending to AI
+          // Use ref to prevent double execution in React Strict Mode
+          if (formattedMessages.length > 0 && !hasRetriedRef.current) {
+            const lastMessage = formattedMessages[formattedMessages.length - 1];
+            if (lastMessage.type === "user") {
+              console.log("Last message is from user, retrying AI response...");
+              hasRetriedRef.current = true; // Mark as retried to prevent duplicate calls
+              // Automatically retry getting AI response
+              handleSendMessage(lastMessage.content, true);
+            }
+          }
         }
       } catch (error) {
         console.error("Unexpected error fetching messages:", error);
@@ -61,6 +82,13 @@ export default function ChatInterface({
     };
 
     fetchMessages();
+  }, [campaignId, supabase]);
+
+  useEffect(() => {
+    if (!campaignId) {
+      setIsFetchingMessages(false);
+      return;
+    }
 
     // Set up real-time subscription for new messages
     const channel = supabase
@@ -76,13 +104,19 @@ export default function ChatInterface({
         (payload) => {
           console.log("New message detected:", payload);
           const newMessage = payload.new;
-          const formattedMessage = {
-            id: newMessage.id,
-            type: newMessage.role,
-            content: newMessage.content,
-            timestamp: new Date(newMessage.created_at).toLocaleTimeString(),
-          };
-          setMessages((prev) => [...prev, formattedMessage]);
+
+          // Only add assistant messages from real-time subscription
+          // User messages are handled optimistically in the UI
+          if (newMessage.role === "assistant") {
+            const formattedMessage = {
+              id: newMessage.id,
+              type: newMessage.role,
+              content: newMessage.content,
+              timestamp: new Date(newMessage.created_at).toLocaleTimeString(),
+              shouldTypewrite: true, // Always typewrite for NEW assistant messages
+            };
+            setMessages((prev) => [...prev, formattedMessage]);
+          }
         }
       )
       .subscribe();
@@ -98,18 +132,22 @@ export default function ChatInterface({
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages.length]);
 
-  const handleSendMessage = async (message) => {
+  const handleSendMessage = async (message, isRetry = false) => {
     if (!message.trim() || !campaignId) return;
 
-    // Optimistically add user message to UI
-    const tempUserMessage = {
-      id: `temp-${Date.now()}`,
-      type: "user",
-      content: message,
-      timestamp: new Date().toLocaleTimeString(),
-    };
+    // Only add user message optimistically if this is NOT a retry
+    // (retry means the message already exists in the database)
+    if (!isRetry) {
+      const userMessage = {
+        id: `temp-${Date.now()}`,
+        type: "user",
+        content: message,
+        timestamp: new Date().toLocaleTimeString(),
+        shouldTypewrite: false,
+      };
+      setMessages((prev) => [...prev, userMessage]);
+    }
 
-    setMessages((prev) => [...prev, tempUserMessage]);
     setInputMessage("");
     setIsLoading(true);
 
@@ -117,9 +155,10 @@ export default function ChatInterface({
       const response = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ 
+        body: JSON.stringify({
           message,
           campaignId, // Pass campaignId to API
+          isRetry,
         }),
       });
 
@@ -129,21 +168,25 @@ export default function ChatInterface({
         throw new Error(data.error || "Failed to get response");
       }
 
-      // The real-time subscription will handle adding the actual messages
-      // from the database, so we remove the temporary message
-      setMessages((prev) => prev.filter((msg) => msg.id !== tempUserMessage.id));
-
+      // The API saves both user and assistant messages to Supabase
+      // The real-time subscription will add assistant messages with typewriter effect
+      // User messages stay as-is (they're already in the UI)
     } catch (error) {
       console.error("Error:", error);
 
-      // Remove temp message and show error
-      setMessages((prev) => prev.filter((msg) => msg.id !== tempUserMessage.id));
+      // Remove temp user message on error
+      if (!isRetry) {
+        setMessages((prev) =>
+          prev.filter((msg) => !msg.id.startsWith("temp-"))
+        );
+      }
 
       const errorMessage = {
         id: Date.now() + 1,
         type: "assistant",
         content: `Sorry, I encountered an error: ${error.message}`,
         timestamp: new Date().toLocaleTimeString(),
+        shouldTypewrite: false,
       };
 
       setMessages((prev) => [...prev, errorMessage]);
@@ -229,12 +272,17 @@ export default function ChatInterface({
                 Hi! I&apos;m Lumi
               </h3>
               <p className="text-gray-600 mb-4 text-xs">
-                Your AI marketing assistant. I can help you create and optimize ad campaigns.
+                Your AI marketing assistant. I can help you create and optimize
+                ad campaigns.
               </p>
               <div className="space-y-2 text-left">
-                <p className="text-gray-500 font-medium mb-2 text-xs">Try asking:</p>
+                <p className="text-gray-500 font-medium mb-2 text-xs">
+                  Try asking:
+                </p>
                 <button
-                  onClick={() => setInputMessage("Create a Meta ad campaign for my business")}
+                  onClick={() =>
+                    setInputMessage("Create a Meta ad campaign for my business")
+                  }
                   className="w-full text-left bg-white border border-gray-200 rounded-lg hover:border-blue-300 hover:bg-blue-50 transition-all text-gray-700 px-3 py-2 text-xs"
                 >
                   Create a Meta ad campaign for my business

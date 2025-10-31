@@ -44,7 +44,7 @@ export default function ResetPassword() {
         // User is already logged in normally (not from reset link)
         // Redirect them to first campaign instead of profile
         console.log("User already authenticated, redirecting to campaigns");
-        router.push("/campaigns/1");
+        router.push("/campaigns/create");
         return;
       }
 

@@ -1,9 +1,9 @@
 /**
  * Chat API Route
- * 
+ *
  * This endpoint receives messages from the frontend and processes them
  * through our LangGraph agent system.
- * 
+ *
  * POST /api/chat
  * Body: { message: string }
  */
@@ -18,8 +18,11 @@ export async function POST(request) {
 
     // Authenticate user
     const supabase = await createClient();
-    const { data: { user }, error: authError } = await supabase.auth.getUser();
-    
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser();
+
     if (authError || !user) {
       console.error("❌ Unauthorized chat request");
       return NextResponse.json(
@@ -30,15 +33,7 @@ export async function POST(request) {
 
     // Parse the request body
     const body = await request.json();
-    const { message, campaignId } = body;
-
-    // Validate input
-    if (!message || typeof message !== "string") {
-      return NextResponse.json(
-        { error: "Message is required and must be a string" },
-        { status: 400 }
-      );
-    }
+    const { message, campaignId, isRetry } = body;
 
     if (!campaignId) {
       return NextResponse.json(
@@ -46,16 +41,6 @@ export async function POST(request) {
         { status: 400 }
       );
     }
-
-    // Rate limiting check (optional but recommended)
-    if (message.length > 5000) {
-      return NextResponse.json(
-        { error: "Message too long (max 5000 characters)" },
-        { status: 400 }
-      );
-    }
-
-    console.log("💬 User message:", message.substring(0, 50) + "...");
 
     // Verify campaign exists and belongs to user
     const { data: campaign, error: campaignError } = await supabase
@@ -73,32 +58,42 @@ export async function POST(request) {
       );
     }
 
-    // Save user message to database
-    const { data: userMessage, error: userMsgError } = await supabase
-      .from("messages")
-      .insert({
-        campaign_id: campaignId,
-        role: "user",
-        content: message,
-      })
-      .select()
-      .single();
+    let userMessage = null;
+    console.log("retry", isRetry);
 
-    if (userMsgError) {
-      console.error("❌ Failed to save user message:", userMsgError);
-      return NextResponse.json(
-        { error: "Failed to save message" },
-        { status: 500 }
-      );
+    //Checking if it's a retry to openAI or first pass from create message so that it doesn't save duplicate.
+    if (!isRetry) {
+      // Save user message to database
+      const { data, error: userMsgError } = await supabase
+        .from("messages")
+        .insert({
+          campaign_id: campaignId,
+          role: "user",
+          content: message,
+        })
+        .select()
+        .single();
+
+      userMessage = data;
+
+      if (userMsgError) {
+        console.error("❌ Failed to save user message:", userMsgError);
+        return NextResponse.json(
+          { error: "Failed to save message" },
+          { status: 500 }
+        );
+      }
+
+      console.log("✅ User message saved to database");
     }
-
-    console.log("✅ User message saved to database");
-
     // Check if OpenAI API key is configured
     if (!process.env.OPENAI_API_KEY) {
       console.error("❌ OpenAI API key not configured");
       return NextResponse.json(
-        { error: "OpenAI API key not configured. Please add OPENAI_API_KEY to your .env.local file." },
+        {
+          error:
+            "OpenAI API key not configured. Please add OPENAI_API_KEY to your .env.local file.",
+        },
         { status: 500 }
       );
     }
@@ -109,9 +104,7 @@ export async function POST(request) {
     console.log("✅ Chat completed successfully");
 
     // Extract the AI's response from the final state
-    const aiMessages = result.messages.filter(
-      (msg) => msg._getType() === "ai"
-    );
+    const aiMessages = result.messages.filter((msg) => msg._getType() === "ai");
     const latestResponse = aiMessages[aiMessages.length - 1];
     const aiContent = latestResponse?.content || "No response generated";
 
@@ -129,6 +122,8 @@ export async function POST(request) {
       })
       .select()
       .single();
+
+    console.log("assistentMessage:", assistantMessage);
 
     if (aiMsgError) {
       console.error("❌ Failed to save AI message:", aiMsgError);
@@ -166,7 +161,6 @@ export async function POST(request) {
  */
 export async function GET() {
   return NextResponse.json({
-    status: "ok"
+    status: "ok",
   });
 }
-

@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 
 /**
  * Custom hook to check authentication and redirect if user is already logged in
- * @param {string} redirectTo - Where to redirect if authenticated (default: "/campaigns/1")
+ * @param {string} redirectTo - Where to redirect if authenticated (default: "/campaigns/create")
  * @returns {boolean} - Whether the auth check is complete and user is not authenticated
  */
 export function useAuthRedirect(redirectTo = "/campaigns/create") {

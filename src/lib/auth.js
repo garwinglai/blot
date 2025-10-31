@@ -8,7 +8,7 @@ import { redirect } from "next/navigation";
  */
 export async function requireAuth() {
   const supabase = await createClient();
-  
+
   try {
     const {
       data: { user },
