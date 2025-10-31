@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
  * @param {string} redirectTo - Where to redirect if authenticated (default: "/campaigns/1")
  * @returns {boolean} - Whether the auth check is complete and user is not authenticated
  */
-export function useAuthRedirect(redirectTo = "/campaigns/1") {
+export function useAuthRedirect(redirectTo = "/campaigns/create") {
   const [isReady, setIsReady] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const router = useRouter();

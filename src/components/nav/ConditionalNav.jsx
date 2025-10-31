@@ -20,13 +20,22 @@ export default function ConditionalNav() {
   ];
 
   // Define protected routes that should show NavBar
-  const protectedRoutes = ["/campaigns/1", "/profile", "/billing", "/branding", "/assets", "/integrations"];
+  const protectedRoutes = [
+    "/campaigns/create",
+    "/profile",
+    "/billing",
+    "/branding",
+    "/assets",
+    "/integrations",
+  ];
 
   // Check if current path is an auth route
   const isAuthRoute = authRoutes.some((route) => pathname.startsWith(route));
-  
+
   // Check if current path is a protected route
-  const isProtectedRoute = protectedRoutes.some((route) => pathname.startsWith(route));
+  const isProtectedRoute = protectedRoutes.some((route) =>
+    pathname.startsWith(route)
+  );
 
   useEffect(() => {
     const checkUser = async () => {

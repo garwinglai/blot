@@ -15,7 +15,7 @@ export default function CampaignsList() {
   useEffect(() => {
     const fetchCampaigns = async () => {
       setLoading(true);
-      
+
       try {
         // Get current user
         const {
@@ -55,26 +55,87 @@ export default function CampaignsList() {
     fetchCampaigns();
 
     // Set up real-time subscription for campaign changes
-    const channel = supabase
-      .channel("campaigns-changes")
-      .on(
-        "postgres_changes",
-        {
-          event: "*", // Listen to all events (INSERT, UPDATE, DELETE)
-          schema: "public",
-          table: "campaigns",
-        },
-        (payload) => {
-          console.log("Campaign change detected:", payload);
-          // Refetch campaigns when any change occurs
-          fetchCampaigns();
-        }
-      )
-      .subscribe();
+    const setupRealtimeSubscription = async () => {
+      // Get user ID for filtering
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+
+      if (!user) return;
+
+      const userId = user.id;
+
+      const channel = supabase
+        .channel("campaigns-changes")
+        .on(
+          "postgres_changes",
+          {
+            event: "*", // Listen to all events (INSERT, UPDATE, DELETE)
+            schema: "public",
+            table: "campaigns",
+            // Note: Not using filter here as it can cause issues with DELETE events
+          },
+          (payload) => {
+            console.log("Campaign change detected:", payload);
+            console.log("Event type:", payload.eventType);
+            console.log("Payload data:", payload);
+
+            // Handle different event types for optimized real-time updates
+            if (payload.eventType === "INSERT") {
+              // Check if it's the current user's campaign
+              if (payload.new?.user_id === userId) {
+                console.log("Adding new campaign:", payload.new);
+                setCampaigns((prev) => [payload.new, ...prev]);
+              }
+            } else if (payload.eventType === "UPDATE") {
+              // Check if it's the current user's campaign
+              if (payload.new?.user_id === userId) {
+                console.log("Updating campaign:", payload.new.id);
+                setCampaigns((prev) =>
+                  prev
+                    .map((campaign) =>
+                      campaign.id === payload.new.id ? payload.new : campaign
+                    )
+                    .sort(
+                      (a, b) => new Date(b.updated_at) - new Date(a.updated_at)
+                    )
+                );
+              }
+            } else if (payload.eventType === "DELETE") {
+              console.log("Deleting campaign:", payload.old);
+              // For DELETE, check if the campaign exists in our current list
+              // (which means it belongs to the current user)
+              const deletedId = payload.old?.id;
+              if (deletedId) {
+                setCampaigns((prev) => {
+                  const campaignExists = prev.some(
+                    (campaign) => campaign.id === deletedId
+                  );
+                  if (campaignExists) {
+                    console.log("Removing campaign from list:", deletedId);
+                    return prev.filter((campaign) => campaign.id !== deletedId);
+                  }
+                  console.log("Campaign not in list, ignoring delete");
+                  return prev;
+                });
+              }
+            }
+          }
+        )
+        .subscribe();
+
+      return channel;
+    };
+
+    const channelPromise = setupRealtimeSubscription();
 
     // Cleanup subscription on unmount
     return () => {
-      supabase.removeChannel(channel);
+      channelPromise.then((channel) => {
+        if (channel) {
+          supabase.removeChannel(channel);
+        }
+      });
     };
   }, [supabase]);
 
@@ -140,7 +201,7 @@ export default function CampaignsList() {
     <div className="p-3">
       {campaigns.map((campaign, index) => {
         const isActive = pathname === `/campaigns/${campaign.id}`;
-        
+
         // Format the updated_at timestamp
         const updatedAt = campaign.updated_at
           ? new Date(campaign.updated_at).toLocaleDateString("en-US", {

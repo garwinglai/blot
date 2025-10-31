@@ -1,18 +1,20 @@
 "use client";
 
-import { useParams } from "next/navigation";
+import { useParams, usePathname } from "next/navigation";
 import ResizableLeftNavMenu from "@/components/nav/ResizableLeftNavMenu";
 import ResizableChatInterface from "@/components/chat/ResizableChatInterface";
 
 export default function FrontDashLayout({ children }) {
   // Get URL parameters
-  const { campaignId } = useParams(); // Gets dynamic route params like [campaignId]
+  const params = useParams(); // Gets dynamic route params like [campaignId]
+  const pathname = usePathname(); // Gets the current pathname
+  const { campaignId } = params;
 
-  // Example usage:
-  // const campaignId = params.campaignId; // From /campaigns/[campaignId]
-  // const queryParam = searchParams.get('paramName'); // From ?paramName=value
+  console.log("URL Params:", params);
+  console.log("Pathname:", pathname);
 
-  console.log("URL Params:", campaignId);
+  // Check if we're on the create page
+  const isCreatePage = pathname?.includes("/create");
 
   return (
     <div className="flex h-full bg-gray-50">
@@ -24,8 +26,8 @@ export default function FrontDashLayout({ children }) {
         <div className="flex-1 overflow-y-auto">{children}</div>
       </div>
 
-      {/* Resizable Chat Interface */}
-      {campaignId != "create" && <ResizableChatInterface campaignId={campaignId} />}
+      {/* Resizable Chat Interface - Hide on create page */}
+      {!isCreatePage && <ResizableChatInterface campaignId={campaignId} />}
     </div>
   );
 }
