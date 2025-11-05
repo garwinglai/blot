@@ -11,9 +11,9 @@ export default function ResizableLeftNavMenu() {
   };
 
   return (
-    <div 
-      className="bg-white border-r border-gray-200 flex-shrink-0 h-full transition-all duration-300"
-      style={{ width: isCollapsed ? "60px" : "256px" }}
+    <div
+      className="bg-white/60 flex-shrink-0 h-full transition-all duration-300 shadow-[4px_0_12px_rgba(0,0,0,0.03)]"
+      style={{ width: isCollapsed ? "60px" : "280px" }}
     >
       <LeftNavMenu onToggleCollapse={toggleCollapse} isCollapsed={isCollapsed} />
     </div>

@@ -32,7 +32,7 @@ export default function PublicNav() {
             className="flex items-center gap-2 hover:opacity-80 transition-opacity duration-200"
           >
             <Image
-              src="/logo/lumi-logo.png"
+              src="/logo/lumi_primary_logo_and_wordmark.png"
               alt="Lumi AI"
               width={500}
               height={500}

@@ -48,15 +48,15 @@ export default function LeftNavMenu({ onToggleCollapse, isCollapsed }) {
 
   if (isCollapsed) {
     return (
-      <div className="h-full flex flex-col items-center justify-center bg-white">
+      <div className="h-full flex flex-col items-center justify-center">
         <button
           onClick={onToggleCollapse}
-          className="p-3 hover:bg-gray-100 rounded-lg transition-colors duration-200 group cursor-pointer"
+          className="p-3 hover:bg-primary/10 rounded-2xl transition-all duration-200 group cursor-pointer"
           title="Expand navigation"
         >
-          <RectangleStackIcon className="w-6 h-6 text-gray-500 group-hover:text-blue-600" />
+          <RectangleStackIcon className="w-6 h-6 text-neutral-dark group-hover:text-primary" />
         </button>
-        <div className="mt-6 text-xs text-gray-400 transform -rotate-90 whitespace-nowrap">
+        <div className="mt-6 text-xs text-neutral-dark transform -rotate-90 whitespace-nowrap">
           Campaigns
         </div>
       </div>
@@ -64,59 +64,61 @@ export default function LeftNavMenu({ onToggleCollapse, isCollapsed }) {
   }
 
   return (
-    <div className="h-full flex flex-col">
+    <div className="h-full flex flex-col px-6 py-8">
       {/* Header */}
-      <div className="p-2 border-b border-gray-200 flex items-center justify-between">
+      <div className="mb-12 flex items-center justify-between">
         <Image
-          src="/logo/lumi-logo.png"
+          src="/logo/lumi_primary_logo_and_wordmark.png"
           alt="Lumi"
-          width={100}
-          height={100}
-          // className="h-8 w-auto"
+          width={90}
+          height={90}
           priority
         />
 
         <button
           onClick={onToggleCollapse}
-          className="p-1 hover:bg-gray-100 rounded-md transition-colors duration-200 cursor-pointer"
+          className="p-2 hover:bg-bg-dark/5 rounded-full transition-all duration-300 cursor-pointer"
           title="Collapse navigation"
         >
-          <ChevronLeftIcon className="w-4 h-4 text-gray-500" />
+          <ChevronLeftIcon className="w-3.5 h-3.5 text-neutral-dark/60" />
         </button>
       </div>
 
       {/* Campaign Section */}
-      <div className="px-4 py-3 border-b border-gray-200">
-        <div className="flex items-center justify-between mb-3">
-          <h3 className="text-sm font-semibold text-gray-900">Campaigns</h3>
-        </div>
-        <Link
-          href="/campaigns/create"
-          className="flex items-center justify-center gap-2 w-full px-3 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-medium"
-        >
-          <PlusIcon className="w-4 h-4" />
-          New Campaign
+      <div className="mb-8 px-1">
+        <Link href="/campaigns/create" className="flex items-center gap-3 group">
+          <div
+            className="w-7 h-7 bg-bg-dark text-white hover:bg-bg-dark/80 transition-all duration-300 flex items-center justify-center"
+            style={{ borderRadius: '48% 52% 50% 50% / 52% 48% 52% 48%' }}
+          >
+            <PlusIcon className="w-4 h-4" />
+          </div>
+          <span className="text-sm font-semibold text-bg-dark">New Campaign</span>
         </Link>
+      </div>
+
+      <div className="mb-3 px-1">
+        <h3 className="text-[10px] font-medium text-neutral-dark/60 uppercase tracking-widest">Campaigns</h3>
       </div>
       <div className="flex-1 overflow-y-auto">
         <CampaignsList />
       </div>
 
       {/* User Avatar - Moved to bottom */}
-      <div className="px-4 py-3 border-t border-gray-200">
-        <div className="relative">
+      <div className="mt-auto pt-6 border-t border-neutral-dark/10">
+        <div className="relative mt-6">
           <button
             onClick={toggleDropdown}
-            className="w-full flex items-center gap-3 p-3 rounded-lg hover:bg-gray-50 transition-colors duration-200 cursor-pointer"
+            className="w-full flex items-center gap-3 p-2 rounded-full hover:bg-bg-dark/5 transition-all duration-300 cursor-pointer"
           >
-            <div className="flex items-center justify-center w-8 h-8 bg-gradient-to-r from-blue-500 to-purple-600 rounded-full text-white font-semibold text-sm">
+            <div className="flex items-center justify-center w-9 h-9 bg-bg-dark rounded-full text-white font-medium text-xs">
               {user?.email?.charAt(0).toUpperCase() || "U"}
             </div>
             <div className="flex-1 text-left">
-              <div className="text-sm font-medium text-gray-900 truncate">
+              <div className="text-sm font-medium text-bg-dark truncate">
                 {user?.email?.split("@")[0] || "User"}
               </div>
-              <div className="text-xs text-gray-500">{subscriptionMode}</div>
+              <div className="text-[10px] text-neutral-dark/60">{subscriptionMode}</div>
             </div>
           </button>
 

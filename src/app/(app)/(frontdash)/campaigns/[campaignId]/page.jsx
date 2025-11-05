@@ -199,7 +199,7 @@ export default function CampaignDetailPage() {
       <div className="h-full flex items-center justify-center">
         <div className="text-center">
           <svg
-            className="animate-spin h-10 w-10 text-blue-600 mx-auto mb-4"
+            className="animate-spin h-10 w-10 text-primary mx-auto mb-4"
             xmlns="http://www.w3.org/2000/svg"
             fill="none"
             viewBox="0 0 24 24"
@@ -218,7 +218,7 @@ export default function CampaignDetailPage() {
               d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
             ></path>
           </svg>
-          <p className="text-gray-600">Loading campaign...</p>
+          <p className="text-neutral-dark">Loading campaign...</p>
         </div>
       </div>
     );
@@ -230,16 +230,16 @@ export default function CampaignDetailPage() {
       <div className="h-full flex items-center justify-center">
         <div className="text-center max-w-md">
           <div className="text-6xl mb-4">🔍</div>
-          <h2 className="text-2xl font-bold text-gray-900 mb-2">
+          <h2 className="text-2xl font-bold text-bg-dark mb-2">
             Campaign Not Found
           </h2>
-          <p className="text-gray-600 mb-6">
+          <p className="text-neutral-dark mb-6">
             This campaign doesn&apos;t exist or you don&apos;t have access to
             it.
           </p>
           <button
             onClick={() => router.push("/campaigns")}
-            className="px-6 py-2.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+            className="px-6 py-2.5 bg-primary text-white rounded-2xl hover:bg-primary-light hover:shadow-lg transition-all shadow-md"
           >
             Back to Campaigns
           </button>
@@ -249,39 +249,41 @@ export default function CampaignDetailPage() {
   }
 
   return (
-    <div className="p-6 max-w-5xl mx-auto">
+    <div className="max-w-3xl">
       {/* Campaign Header */}
-      <div className="mb-6 flex items-center justify-between gap-4">
+      <div className="mb-16 flex items-start justify-between gap-6">
         <div className="flex-1">
           {isEditingTitle ? (
-            <div className="flex items-center gap-2">
+            <div className="flex flex-col gap-4">
               <input
                 ref={titleInputRef}
                 type="text"
                 value={editedTitle}
                 onChange={(e) => setEditedTitle(e.target.value)}
                 onKeyDown={handleTitleKeyDown}
-                className="flex-1 text-xl font-bold text-gray-900 border-b-1 border-blue-500 focus:outline-none bg-transparent"
+                className="text-3xl font-light text-bg-dark border-b border-neutral-dark/20 focus:outline-none focus:border-bg-dark bg-transparent pb-2 transition-colors duration-300"
                 disabled={isRenaming}
                 placeholder="Enter campaign name"
               />
-              <button
-                onClick={handleSaveTitle}
-                disabled={!editedTitle.trim() || isRenaming}
-                className="px-3 py-1 bg-blue-600 text-white text-sm rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-              >
-                {isRenaming ? "Saving..." : "Save"}
-              </button>
-              <button
-                onClick={handleCancelEdit}
-                disabled={isRenaming}
-                className="px-3 py-1 border border-gray-300 text-gray-700 text-sm rounded-lg hover:bg-gray-50 transition-colors disabled:opacity-50"
-              >
-                Cancel
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={handleSaveTitle}
+                  disabled={!editedTitle.trim() || isRenaming}
+                  className="px-5 py-2 bg-bg-dark text-white text-sm rounded-full hover:bg-bg-dark/90 disabled:opacity-40 disabled:cursor-not-allowed transition-all duration-300"
+                >
+                  {isRenaming ? "Saving..." : "Save"}
+                </button>
+                <button
+                  onClick={handleCancelEdit}
+                  disabled={isRenaming}
+                  className="px-5 py-2 text-neutral-dark text-sm hover:text-bg-dark transition-colors duration-300 disabled:opacity-40"
+                >
+                  Cancel
+                </button>
+              </div>
             </div>
           ) : (
-            <h1 className="text-3xl font-bold text-gray-900">
+            <h1 className="text-3xl font-light text-bg-dark tracking-tight">
               {campaign.title}
             </h1>
           )}
@@ -292,28 +294,28 @@ export default function CampaignDetailPage() {
           <div className="relative" ref={menuRef}>
             <button
               onClick={() => setShowMenu(!showMenu)}
-              className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
+              className="p-2 hover:bg-bg-dark/5 rounded-full transition-all duration-300"
               title="More options"
             >
-              <EllipsisVerticalIcon className="w-6 h-6 text-gray-600" />
+              <EllipsisVerticalIcon className="w-5 h-5 text-neutral-dark/60" />
             </button>
 
             {/* Dropdown menu */}
             {showMenu && (
-              <div className="absolute right-0 mt-2 w-48 bg-white rounded-lg shadow-lg border border-gray-200 py-1 z-10">
+              <div className="absolute right-0 mt-2 w-44 bg-white rounded-2xl shadow-lg py-1 z-10 border border-neutral-dark/10">
                 <button
                   onClick={handleRenameClick}
-                  className="w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"
+                  className="w-full px-4 py-2.5 text-left text-sm text-bg-dark hover:bg-bg-dark/5 flex items-center gap-3 transition-colors duration-300"
                 >
                   <PencilIcon className="w-4 h-4" />
-                  Rename Campaign
+                  <span>Rename</span>
                 </button>
                 <button
                   onClick={handleDeleteClick}
-                  className="w-full px-4 py-2 text-left text-sm text-red-600 hover:bg-red-50 flex items-center gap-2"
+                  className="w-full px-4 py-2.5 text-left text-sm text-brand-red hover:bg-red-50/50 flex items-center gap-3 transition-colors duration-300"
                 >
                   <TrashIcon className="w-4 h-4" />
-                  Delete Campaign
+                  <span>Delete</span>
                 </button>
               </div>
             )}
@@ -334,33 +336,31 @@ export default function CampaignDetailPage() {
         isLoading={isDeleting}
       />
 
-      {/* Details & Actions Combined */}
-      <div className="grid md:grid-cols-2 gap-6">
-        {/* Campaign Info */}
-        <div className="bg-white rounded-xl border border-gray-200 p-6">
-          <h2 className="text-sm font-semibold text-gray-700 uppercase tracking-wide mb-4">
-            Campaign Details
-          </h2>
+      {/* Campaign Details */}
+      <div className="space-y-12">
+        {/* Show creation date for new campaigns */}
+        {!campaign.startDate &&
+          !campaign.endDate &&
+          campaign.created_at && (
+            <div className="pb-8 border-b border-neutral-dark/10">
+              <div className="text-[10px] font-medium text-neutral-dark/60 uppercase tracking-widest mb-3">Created</div>
+              <p className="text-base text-bg-dark font-light">
+                {new Date(campaign.created_at).toLocaleDateString("en-US", {
+                  month: "long",
+                  day: "numeric",
+                  year: "numeric",
+                  hour: "numeric",
+                  minute: "2-digit",
+                })}
+              </p>
+            </div>
+          )}
 
-          <div className="space-y-4">
-            {/* Show creation date for new campaigns */}
-            {!campaign.startDate &&
-              !campaign.endDate &&
-              campaign.created_at && (
-                <div className="pt-2 border-t border-gray-100">
-                  <div className="text-xs text-gray-500 mb-1">Created</div>
-                  <p className="text-sm text-gray-700">
-                    {new Date(campaign.created_at).toLocaleDateString("en-US", {
-                      month: "long",
-                      day: "numeric",
-                      year: "numeric",
-                      hour: "numeric",
-                      minute: "2-digit",
-                    })}
-                  </p>
-                </div>
-              )}
-          </div>
+        {/* Placeholder for future data */}
+        <div className="py-12">
+          <p className="text-sm text-neutral-dark/60 font-light leading-relaxed">
+            Ask Lumi to help you build out your campaign details →
+          </p>
         </div>
       </div>
     </div>

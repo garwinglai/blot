@@ -64,14 +64,20 @@ export default function FrontDashLayout({ children }) {
   const isCreatePage = pathname?.includes("/create");
 
   return (
-    <div className="flex h-full bg-gray-50">
+    <div className="flex h-full bg-bg-light">
       {/* Resizable Left Navigation Menu */}
       <ResizableLeftNavMenu />
 
+      {/* Subtle separator */}
+      <div className="w-px bg-neutral-dark/10 my-12" />
+
       {/* Main Dashboard Content Area */}
-      <div className="flex-1 flex flex-col">
-        <div className="flex-1 overflow-y-auto">{children}</div>
+      <div className="flex-1 flex flex-col overflow-hidden">
+        <div className="flex-1 overflow-y-auto px-16 py-12">{children}</div>
       </div>
+
+      {/* Subtle separator */}
+      {!isCreatePage && <div className="w-px bg-neutral-dark/10 my-12" />}
 
       {/* Resizable Chat Interface - Hide on create page */}
       {!isCreatePage && <ResizableChatInterface campaignId={campaignId} />}

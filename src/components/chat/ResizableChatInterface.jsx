@@ -78,19 +78,19 @@ export default function ResizableChatInterface({ campaignId }) {
   return (
     <div
       ref={containerRef}
-      className="relative bg-white border-l border-gray-200 h-full"
+      className="relative bg-transparent h-full"
       style={{ width: isCollapsed ? "60px" : `${width}px` }}
     >
       {/* Drag Handle */}
       {!isCollapsed && (
         <div
-          className="absolute left-0 top-0 w-2 h-full bg-gray-100 hover:bg-blue-100 cursor-col-resize z-10 flex items-center justify-center group border-r border-gray-200"
+          className="absolute left-0 top-0 w-1 h-full hover:bg-bg-dark/10 cursor-col-resize z-10 flex items-center justify-center group transition-all duration-300"
           onMouseDown={handleMouseDown}
         >
-          <div className="flex flex-col space-y-1 opacity-40 group-hover:opacity-80 transition-opacity">
-            <div className="w-1 h-1 bg-gray-500 rounded-full"></div>
-            <div className="w-1 h-1 bg-gray-500 rounded-full"></div>
-            <div className="w-1 h-1 bg-gray-500 rounded-full"></div>
+          <div className="flex flex-col space-y-1.5 opacity-0 group-hover:opacity-30 transition-opacity duration-300">
+            <div className="w-0.5 h-0.5 bg-bg-dark rounded-full"></div>
+            <div className="w-0.5 h-0.5 bg-bg-dark rounded-full"></div>
+            <div className="w-0.5 h-0.5 bg-bg-dark rounded-full"></div>
           </div>
         </div>
       )}
