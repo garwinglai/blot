@@ -18,16 +18,15 @@ const NewCampaignPage = () => {
     {
       title: "Instagram",
       prompt:
-        "Create and run my Instagram for 3-weeks targeting Gen Z interested in fitness.",
-    },
-    {
-      title: "Facebook Ads",
-      prompt:
-        "Create a Facebook ads campaign with a $100 budget to acquire more leads for a week.",
+        "Create and schedule IG posts next 3 weeks. I run a fitness program for Gen Z.",
     },
     {
       title: "Ask Lumi",
       prompt: "What can you do?",
+    },
+    {
+      title: "Facebook Ads",
+      prompt: "Run Facebook ads for my software. $100 weekly budget.",
     },
   ];
 
@@ -118,18 +117,15 @@ const NewCampaignPage = () => {
         </div>
 
         {/* Suggested Prompts */}
-        <div className="mb-6 animate-[fadeIn_0.8s_ease-in-out]">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <div className="mb-12 animate-[fadeIn_0.8s_ease-in-out]">
+          <div className="flex flex-col gap-2">
             {suggestedPrompts.map((item, index) => (
               <button
                 key={index}
                 onClick={() => handlePromptClick(item.prompt)}
-                className="p-4 text-left bg-white border border-gray-200 rounded-xl hover:border-blue-300 hover:shadow-md transition-all duration-200 group"
+                className="p-2 w-fit text-left bg-white border border-gray-200 rounded-xl hover:border-blue-300 hover:shadow-md transition-all duration-200 group"
               >
-                <h3 className="font-medium text-sm text-gray-900 mb-1 group-hover:text-blue-600 transition-colors">
-                  {item.title}
-                </h3>
-                <p className="text-xs text-gray-600 line-clamp-2">
+                <p className="text-sm text-gray-600 line-clamp-2">
                   {item.prompt}
                 </p>
               </button>
