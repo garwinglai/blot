@@ -90,7 +90,6 @@ export default function CampaignsList() {
             } else if (payload.eventType === "UPDATE") {
               // Check if it's the current user's campaign
               if (payload.new?.user_id === userId) {
-                console.log("Updating campaign:", payload.new.id);
                 setCampaigns((prev) =>
                   prev
                     .map((campaign) =>
@@ -215,9 +214,7 @@ export default function CampaignsList() {
             key={campaign.id}
             href={`/campaigns/${campaign.id}`}
             className={`block px-3 py-1 rounded-lg cursor-pointer transition-all duration-300 group ${
-              isActive
-                ? "bg-white/20"
-                : "hover:bg-white/10"
+              isActive ? "bg-white/20" : "hover:bg-white/10"
             }`}
           >
             <h3
@@ -230,7 +227,9 @@ export default function CampaignsList() {
               {campaign.title}
             </h3>
             {updatedAt && (
-              <p className="text-[10px] text-neutral-light/50 mt-0.5">{updatedAt}</p>
+              <p className="text-[10px] text-neutral-light/50 mt-0.5">
+                {updatedAt}
+              </p>
             )}
           </Link>
         );

@@ -1,0 +1,9 @@
+{
+  "crons": [
+    {
+      "path": "/api/cron/execute-scheduled-posts",
+      "schedule": "*/10 * * * *"
+    }
+  ]
+}
+

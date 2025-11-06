@@ -11,8 +11,6 @@ import {
 } from "@heroicons/react/24/outline";
 
 export default function CampaignDetailPage() {
-  console.log("campaing id page");
-
   const params = useParams();
   const router = useRouter();
   const supabase = createClient();
@@ -339,22 +337,22 @@ export default function CampaignDetailPage() {
       {/* Campaign Details */}
       <div className="space-y-12">
         {/* Show creation date for new campaigns */}
-        {!campaign.startDate &&
-          !campaign.endDate &&
-          campaign.created_at && (
-            <div className="pb-8 border-b border-neutral-dark/10">
-              <div className="text-[10px] font-medium text-neutral-dark/60 uppercase tracking-widest mb-3">Created</div>
-              <p className="text-base text-bg-dark font-light">
-                {new Date(campaign.created_at).toLocaleDateString("en-US", {
-                  month: "long",
-                  day: "numeric",
-                  year: "numeric",
-                  hour: "numeric",
-                  minute: "2-digit",
-                })}
-              </p>
+        {!campaign.startDate && !campaign.endDate && campaign.created_at && (
+          <div className="pb-8 border-b border-neutral-dark/10">
+            <div className="text-[10px] font-medium text-neutral-dark/60 uppercase tracking-widest mb-3">
+              Created
             </div>
-          )}
+            <p className="text-base text-bg-dark font-light">
+              {new Date(campaign.created_at).toLocaleDateString("en-US", {
+                month: "long",
+                day: "numeric",
+                year: "numeric",
+                hour: "numeric",
+                minute: "2-digit",
+              })}
+            </p>
+          </div>
+        )}
 
         {/* Placeholder for future data */}
         <div className="py-12">

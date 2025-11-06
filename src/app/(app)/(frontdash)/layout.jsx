@@ -10,7 +10,7 @@ export default function FrontDashLayout({ children }) {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const router = useRouter();
-  
+
   // Get URL parameters
   const params = useParams(); // Gets dynamic route params like [campaignId]
   const pathname = usePathname(); // Gets the current pathname
@@ -42,9 +42,6 @@ export default function FrontDashLayout({ children }) {
 
     checkAuth();
   }, [router]);
-
-  console.log("URL Params:", params);
-  console.log("Pathname:", pathname);
 
   // Show loading state while checking authentication
   if (isLoading) {
