@@ -7,19 +7,20 @@ import { usePathname } from "next/navigation";
 export default function PublicNav() {
   const pathname = usePathname();
 
-  // Define auth routes where navbar should be hidden
-  const authRoutes = [
+  // Define routes where navbar should be hidden
+  const hiddenRoutes = [
     "/sign-in",
     "/sign-up",
     "/forgot-password",
     "/reset-password",
+    "/", // Hide on home page - it has its own nav
+    "/auth", // Hide on all auth pages
   ];
 
-  // Check if current path is an auth route
-  const isAuthRoute = authRoutes.some((route) => pathname.startsWith(route));
+  // Check if current path should hide navbar
+  const shouldHide = hiddenRoutes.some((route) => pathname === route || pathname.startsWith(route));
 
-  // Show minimal navbar with logo only on auth routes
-  if (isAuthRoute) {
+  if (shouldHide) {
     return null;
   }
   return (

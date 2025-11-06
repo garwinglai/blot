@@ -11,7 +11,7 @@ export default function ConditionalNav() {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  // Define auth routes that should show PublicNav
+  // Define auth routes that should NOT show any ConditionalNav (they have their own nav)
   const authRoutes = [
     "/sign-in",
     "/sign-up",
@@ -29,8 +29,8 @@ export default function ConditionalNav() {
     "/integrations",
   ];
 
-  // Check if current path is an auth route
-  const isAuthRoute = authRoutes.some((route) => pathname.startsWith(route));
+  // Check if current path is an auth route (exact match or starts with)
+  const isAuthRoute = authRoutes.some((route) => pathname === route || pathname.startsWith(route + "/"));
 
   // Check if current path is a protected route
   const isProtectedRoute = protectedRoutes.some((route) =>
@@ -65,9 +65,9 @@ export default function ConditionalNav() {
     return <NavBar />;
   }
 
-  // Show PublicNav for auth routes only if user is not authenticated
-  if (isAuthRoute && !user) {
-    return <PublicNav />;
+  // Auth pages have their own navigation, don't render anything here
+  if (isAuthRoute) {
+    return <React.Fragment></React.Fragment>;
   }
 
   // For home page and other public routes, show PublicNav if user is not authenticated
