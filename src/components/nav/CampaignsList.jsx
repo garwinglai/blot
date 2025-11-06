@@ -163,7 +163,7 @@ export default function CampaignsList() {
             d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
           ></path>
         </svg>
-        <p className="text-xs text-neutral-dark">Loading campaigns...</p>
+        <p className="text-xs text-neutral-light">Loading campaigns...</p>
       </div>
     );
   }
@@ -175,10 +175,10 @@ export default function CampaignsList() {
         <div className="animate-[bounce_2s_ease-in-out_infinite]">
           <SparklesIcon className="w-12 h-12 text-neutral-light mb-3" />
         </div>
-        <p className="text-sm text-neutral-dark animate-[fadeIn_0.8s_ease-in-out]">
+        <p className="text-sm text-neutral-light animate-[fadeIn_0.8s_ease-in-out]">
           No campaigns yet
         </p>
-        <p className="text-xs text-neutral-dark/70 mt-1 animate-[fadeIn_1s_ease-in-out]">
+        <p className="text-xs text-neutral-light/70 mt-1 animate-[fadeIn_1s_ease-in-out]">
           Create your first campaign to get started
         </p>
         <style jsx>{`
@@ -198,7 +198,7 @@ export default function CampaignsList() {
   }
 
   return (
-    <div className="space-y-0.5 px-1">
+    <div className="space-y-0">
       {campaigns.map((campaign) => {
         const isActive = pathname === `/campaigns/${campaign.id}`;
 
@@ -214,29 +214,23 @@ export default function CampaignsList() {
           <Link
             key={campaign.id}
             href={`/campaigns/${campaign.id}`}
-            className={`block px-4 py-1.5 rounded-full cursor-pointer transition-all duration-300 group relative ${
+            className={`block px-3 py-1 rounded-lg cursor-pointer transition-all duration-300 group ${
               isActive
-                ? "pl-6"
-                : "hover:bg-bg-dark/5"
+                ? "bg-white/20"
+                : "hover:bg-white/10"
             }`}
           >
-            {isActive && (
-              <>
-                {/* Prominent active indicator */}
-                <div className="absolute left-0 top-1/2 -translate-y-1/2 w-3 h-7" style={{ backgroundColor: '#C41E3A' }} />
-              </>
-            )}
             <h3
-              className={`text-sm font-medium line-clamp-1 transition-colors ${
+              className={`text-sm font-light line-clamp-1 transition-colors ${
                 isActive
-                  ? "text-bg-dark"
-                  : "text-neutral-dark group-hover:text-bg-dark"
+                  ? "text-white"
+                  : "text-neutral-light group-hover:text-white"
               }`}
             >
               {campaign.title}
             </h3>
             {updatedAt && (
-              <p className="text-[10px] text-neutral-dark/50 mt-0.5">Updated {updatedAt}</p>
+              <p className="text-[10px] text-neutral-light/50 mt-0.5">{updatedAt}</p>
             )}
           </Link>
         );

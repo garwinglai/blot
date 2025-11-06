@@ -1,14 +1,18 @@
 "use client";
 
-import Link from "next/link";
+import { useState, useRef, useEffect } from "react";
 import {
-  SwatchIcon,
   PlusIcon,
   PencilIcon,
   TrashIcon,
+  EllipsisVerticalIcon,
+  SwatchIcon,
+  DocumentTextIcon,
 } from "@heroicons/react/24/outline";
 
 export default function BrandingPage() {
+  const [openMenuId, setOpenMenuId] = useState(null);
+
   // Mock brand data - will be replaced with real data from database
   const brandColors = [
     { id: 1, name: "Primary Blue", hex: "#3B82F6", usage: "Buttons, Links" },
@@ -17,102 +21,188 @@ export default function BrandingPage() {
     { id: 4, name: "Success Green", hex: "#10B981", usage: "Success states" },
   ];
 
-  return (
-    <div className="p-4 sm:p-6 lg:p-8 w-full">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
-        <div>
-          <h1 className="text-3xl font-bold text-gray-900">Brand Identity</h1>
-          <p className="text-gray-600 mt-2">
-            Manage your brand colors and visual identity
-          </p>
-        </div>
-        <Link
-          href="/campaigns/create"
-          className="px-4 py-2 text-sm text-blue-600 hover:text-blue-700 border border-blue-600 rounded-lg hover:bg-blue-50 transition-colors"
+  // Color menu dropdown component
+  function ColorMenu({ onClose, onEdit, onDelete }) {
+    const menuRef = useRef(null);
+
+    useEffect(() => {
+      const handleClickOutside = (event) => {
+        if (menuRef.current && !menuRef.current.contains(event.target)) {
+          onClose();
+        }
+      };
+
+      const handleEscape = (event) => {
+        if (event.key === "Escape") {
+          onClose();
+        }
+      };
+
+      document.addEventListener("mousedown", handleClickOutside);
+      document.addEventListener("keydown", handleEscape);
+
+      return () => {
+        document.removeEventListener("mousedown", handleClickOutside);
+        document.removeEventListener("keydown", handleEscape);
+      };
+    }, [onClose]);
+
+    return (
+      <div
+        ref={menuRef}
+        className="absolute right-0 top-8 w-40 bg-white rounded-lg shadow-lg border border-gray-200 py-1 z-[100]"
+      >
+        <button
+          onClick={onEdit}
+          className="w-full flex items-center px-4 py-2 text-sm text-left hover:bg-gray-50 transition-colors duration-150 cursor-pointer text-gray-700"
         >
-          ← Back to Campaigns
-        </Link>
+          <PencilIcon className="w-4 h-4 mr-3 flex-shrink-0" />
+          Edit
+        </button>
+        <button
+          onClick={onDelete}
+          className="w-full flex items-center px-4 py-2 text-sm text-left hover:bg-red-50 transition-colors duration-150 cursor-pointer text-red-600"
+        >
+          <TrashIcon className="w-4 h-4 mr-3 flex-shrink-0" />
+          Delete
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="p-4 sm:p-6 lg:p-8 w-full pt-16 sm:pt-20 lg:pt-24">
+      {/* Header */}
+      <div className="mb-8">
+        <h1 className="text-3xl font-light text-bg-dark tracking-tight mb-3">Branding</h1>
+        <p className="text-neutral-dark mb-4">
+          Manage brand colours, visual identity, or anything else you'd like Lumi to always remember.
+        </p>
+        <ul className="text-sm text-neutral-dark font-light space-y-2">
+          <li>
+            • <span className="text-bg-dark">Brand colours:</span> Lumi will prioritise using your brand colours in all campaigns.
+          </li>
+          <li>
+            • <span className="text-bg-dark">Brand guidelines:</span> your brand guidelines will help curate Lumi's focus on your campaigns.
+          </li>
+          <li>
+            • <span className="text-bg-dark">Always evolving:</span> update your branding anytime to keep Lumi aligned with your vision.
+          </li>
+        </ul>
       </div>
 
       {/* Brand Colors Section */}
-      <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
-        <div className="flex items-center justify-between mb-6">
-          <div className="flex items-center gap-2">
-            <SwatchIcon className="w-5 h-5 text-blue-600" />
-            <h2 className="text-xl font-semibold text-gray-900">Brand Colors</h2>
-          </div>
-          <button className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors">
-            <PlusIcon className="w-4 h-4" />
-            Add Color
-          </button>
+      <div className="mb-12">
+        <div className="flex items-center gap-2 mb-4">
+          <SwatchIcon className="w-5 h-5 text-primary" />
+          <h2 className="text-xl font-light text-bg-dark">Brand colors</h2>
         </div>
-
-        <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4">
+        <div className="rounded-2xl border-2 border-neutral-dark/30 p-6">
+          {/* Colors Grid */}
+          <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4 mb-4">
           {brandColors.map((color) => (
             <div
               key={color.id}
-              className="border border-gray-200 rounded-lg p-4 hover:shadow-md transition-shadow"
+              className="bg-white border border-neutral-dark/10 rounded-2xl p-4 hover:border-primary/30 transition-all duration-300 relative"
             >
               <div className="flex items-start justify-between mb-3">
                 <div
-                  className="w-16 h-16 rounded-lg border-2 border-gray-200"
+                  className="w-16 h-16 rounded-xl border-2 border-neutral-dark/10"
                   style={{ backgroundColor: color.hex }}
                 ></div>
-                <div className="flex gap-1">
-                  <button className="p-1 hover:bg-gray-100 rounded transition-colors">
-                    <PencilIcon className="w-4 h-4 text-gray-500" />
+                <div className="relative">
+                  <button
+                    onClick={() => setOpenMenuId(openMenuId === color.id ? null : color.id)}
+                    className="p-1 hover:bg-gray-100 rounded-full transition-all duration-300"
+                  >
+                    <EllipsisVerticalIcon className="w-5 h-5 text-neutral-dark" />
                   </button>
-                  <button className="p-1 hover:bg-red-50 rounded transition-colors">
-                    <TrashIcon className="w-4 h-4 text-red-500" />
-                  </button>
+
+                  {openMenuId === color.id && (
+                    <ColorMenu
+                      onClose={() => setOpenMenuId(null)}
+                      onEdit={() => {
+                        console.log('Edit color:', color.id);
+                        setOpenMenuId(null);
+                      }}
+                      onDelete={() => {
+                        console.log('Delete color:', color.id);
+                        setOpenMenuId(null);
+                      }}
+                    />
+                  )}
                 </div>
               </div>
-              <h3 className="font-semibold text-gray-900 mb-1">{color.name}</h3>
-              <p className="text-sm text-gray-600 mb-2">{color.hex}</p>
-              <p className="text-xs text-gray-500">{color.usage}</p>
+              <h3 className="font-light text-bg-dark mb-1">{color.name}</h3>
+              <p className="text-sm text-neutral-dark">{color.hex}</p>
             </div>
           ))}
+        </div>
+
+        {/* Add Color Button */}
+        <button className="flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-primary/10 transition-all duration-300 font-light">
+          <div className="relative flex items-center justify-center w-4 h-4">
+            <div className="absolute inset-0 bg-primary/20 rounded-full animate-pulse"></div>
+            <div className="relative w-4 h-4 bg-primary rounded-full flex items-center justify-center">
+              <PlusIcon className="w-3 h-3 text-bg-light" strokeWidth={2.5} />
+            </div>
+          </div>
+          <span className="text-sm text-primary">Add color</span>
+        </button>
         </div>
       </div>
 
       {/* Brand Guidelines Section */}
-      <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-        <h2 className="text-xl font-semibold text-gray-900 mb-4">Brand Guidelines</h2>
-        <div className="space-y-4">
+      <div>
+        <div className="flex items-center gap-2 mb-4">
+          <DocumentTextIcon className="w-5 h-5 text-primary" />
+          <h2 className="text-xl font-light text-bg-dark">Brand guidelines</h2>
+        </div>
+        <div className="rounded-2xl border-2 border-neutral-dark/30 p-6">
+          <div className="space-y-6">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              Brand Voice
+            <label className="block text-sm font-light text-neutral-dark mb-2">
+              Brand voice
             </label>
             <textarea
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-              rows="3"
-              placeholder="Describe your brand voice and tone..."
+              className="w-full px-4 py-3 border border-neutral-dark/10 rounded-2xl focus:outline-none focus:ring-2 focus:ring-primary/30 bg-white/80 font-light transition-all duration-300 resize-none overflow-hidden"
+              rows="1"
+              placeholder="..."
+              onInput={(e) => {
+                e.target.style.height = 'auto';
+                e.target.style.height = e.target.scrollHeight + 'px';
+              }}
             />
           </div>
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              Target Audience
+            <label className="block text-sm font-light text-neutral-dark mb-2">
+              Target audience
             </label>
             <textarea
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-              rows="3"
-              placeholder="Describe your target audience..."
+              className="w-full px-4 py-3 border border-neutral-dark/10 rounded-2xl focus:outline-none focus:ring-2 focus:ring-primary/30 bg-white/80 font-light transition-all duration-300 resize-none overflow-hidden"
+              rows="1"
+              placeholder="..."
+              onInput={(e) => {
+                e.target.style.height = 'auto';
+                e.target.style.height = e.target.scrollHeight + 'px';
+              }}
             />
           </div>
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              Key Messaging
+            <label className="block text-sm font-light text-neutral-dark mb-2">
+              Key messaging
             </label>
             <textarea
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-              rows="3"
-              placeholder="What are your key brand messages?"
+              className="w-full px-4 py-3 border border-neutral-dark/10 rounded-2xl focus:outline-none focus:ring-2 focus:ring-primary/30 bg-white/80 font-light transition-all duration-300 resize-none overflow-hidden"
+              rows="1"
+              placeholder="..."
+              onInput={(e) => {
+                e.target.style.height = 'auto';
+                e.target.style.height = e.target.scrollHeight + 'px';
+              }}
             />
           </div>
-          <button className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors">
-            Save Guidelines
-          </button>
+          </div>
         </div>
       </div>
     </div>

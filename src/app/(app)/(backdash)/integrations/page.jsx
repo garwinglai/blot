@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import Link from "next/link";
 import { createClient } from "@/utils/supabase/client";
 import { openOAuthPopup } from "@/utils/oauth-popup";
 import {
@@ -9,7 +8,7 @@ import {
   XCircleIcon,
   ClockIcon,
   LinkIcon,
-  MagnifyingGlassIcon,
+  WrenchScrewdriverIcon,
 } from "@heroicons/react/24/outline";
 
 export default function IntegrationsPage() {
@@ -20,75 +19,70 @@ export default function IntegrationsPage() {
   });
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState({ type: '', text: '' });
-  const [searchQuery, setSearchQuery] = useState('');
 
-  // MVP Integrations - Meta, Instagram, and X
+  // MVP Integrations - X only
   const mvpIntegrations = [
-    {
-      id: "meta",
-      name: "Meta",
-      description: "Connect to Meta Business Suite for ads and organic posts",
-      icon: "🔵", // Meta blue circle
-      features: ["Post organic content", "Manage ad campaigns", "Analytics"],
-      available: true,
-    },
-    {
-      id: "instagram",
-      name: "Instagram",
-      description: "Manage Instagram posts, stories, and ad campaigns",
-      icon: "📷", // Camera
-      features: ["Post organic content", "Stories management", "Instagram ads"],
-      available: true,
-    },
     {
       id: "x",
       name: "X",
-      description: "Post tweets and manage ad campaigns on X",
-      icon: "𝕏", // X logo
+      logo: "/integrations/x.png",
       features: ["Tweet management", "Ad campaigns", "Analytics"],
       available: true,
     },
   ];
 
-  // Coming Soon Integrations
-  const comingSoonIntegrations = [
+  // Launching Soon Integrations
+  const launchingSoonIntegrations = [
     {
-      id: "canva",
-      name: "Canva",
-      description: "Create and edit designs directly from Lumi AI",
-      icon: "🎨", // Art palette
-      features: ["Design creation", "Template access", "Asset library"],
+      id: "meta",
+      name: "Meta",
+      logo: "/integrations/meta.png",
+      features: ["Post organic content", "Manage ad campaigns", "Analytics"],
       available: false,
     },
     {
+      id: "instagram",
+      name: "Instagram",
+      logo: "/integrations/instagram.png",
+      features: ["Post organic content", "Stories management", "Instagram ads"],
+      available: false,
+    },
+    {
+      id: "figma",
+      name: "Figma",
+      logo: "/integrations/figma.png",
+      features: ["Import design assets", "Use designs in ad creation", "Sync brand elements"],
+      available: false,
+    },
+  ];
+
+  // In the Works Integrations
+  const inTheWorksIntegrations = [
+    {
       id: "tiktok",
       name: "TikTok",
-      description: "Manage TikTok content and advertising",
-      icon: "🎵", // Musical note
+      logo: "/integrations/tiktok.png",
       features: ["Video posts", "TikTok ads", "Trend insights"],
+      available: false,
+    },
+    {
+      id: "canva",
+      name: "Canva",
+      logo: "/integrations/canva.png",
+      features: ["Design creation", "Template access", "Asset library"],
       available: false,
     },
     {
       id: "linkedin",
       name: "LinkedIn",
-      description: "Professional networking and B2B advertising",
-      icon: "💼", // Briefcase
+      logo: "/integrations/linkedin.png",
       features: ["Professional posts", "LinkedIn ads", "Company pages"],
-      available: false,
-    },
-    {
-      id: "pinterest",
-      name: "Pinterest",
-      description: "Visual discovery and advertising platform",
-      icon: "📌", // Pin
-      features: ["Pin management", "Board organization", "Pinterest ads"],
       available: false,
     },
     {
       id: "youtube",
       name: "YouTube",
-      description: "Video content and advertising platform",
-      icon: "▶️", // Play button
+      logo: "/integrations/youtube.png",
       features: ["Video uploads", "YouTube ads", "Channel management"],
       available: false,
     },
@@ -198,129 +192,99 @@ export default function IntegrationsPage() {
     }
   };
 
-  // Filter integrations based on search
-  const filterIntegrations = (integrations) => {
-    if (!searchQuery.trim()) return integrations;
-    
-    const query = searchQuery.toLowerCase();
-    return integrations.filter(
-      (int) =>
-        int.name.toLowerCase().includes(query) ||
-        int.description.toLowerCase().includes(query)
-    );
-  };
-
-  const filteredMvpIntegrations = filterIntegrations(mvpIntegrations);
-  const filteredComingSoonIntegrations = filterIntegrations(comingSoonIntegrations);
-
   if (loading) {
     return (
       <div className="p-8 max-w-7xl mx-auto">
         <div className="flex items-center justify-center h-64">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary"></div>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8 w-full">
+    <div className="p-4 sm:p-6 lg:p-8 w-full pt-16 sm:pt-20 lg:pt-24">
       {/* Success/Error Message */}
       {message.text && (
-        <div className={`mb-6 p-4 rounded-lg border ${
-          message.type === 'success' 
-            ? 'bg-green-50 border-green-200 text-green-800'
+        <div className={`mb-6 p-4 rounded-2xl border ${
+          message.type === 'success'
+            ? 'bg-accent/10 border-accent/20 text-accent-dark'
             : message.type === 'error'
-            ? 'bg-red-50 border-red-200 text-red-800'
-            : 'bg-blue-50 border-blue-200 text-blue-800'
+            ? 'bg-brand-red/10 border-brand-red/20 text-brand-red-dark'
+            : 'bg-primary/10 border-primary/20 text-primary'
         }`}>
-          <p className="font-medium">{message.text}</p>
+          <p className="font-light">{message.text}</p>
         </div>
       )}
 
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
-        <div>
-          <h1 className="text-3xl font-bold text-gray-900">Integrations</h1>
-          <p className="text-gray-600 mt-2">
-            Connect platforms to enable AI-powered content management and advertising
-          </p>
-        </div>
-        <Link
-          href="/campaigns/create"
-          className="px-4 py-2 text-sm text-blue-600 hover:text-blue-700 border border-blue-600 rounded-lg hover:bg-blue-50 transition-colors"
-        >
-          ← Back to Campaigns
-        </Link>
-      </div>
-
-      {/* Search Bar */}
-      <div className="mb-6">
-        <div className="relative">
-          <MagnifyingGlassIcon className="w-5 h-5 text-gray-400 absolute left-3 top-1/2 transform -translate-y-1/2" />
-          <input
-            type="text"
-            placeholder="Search platforms..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-          />
-        </div>
+      <div className="mb-8">
+        <h1 className="text-3xl font-light text-bg-dark tracking-tight mb-3">Integrations</h1>
+        <p className="text-neutral-dark mb-4">
+          Connect platforms to access the full benefit of Lumi's advertising and branding capabilities.
+        </p>
+        <ul className="text-sm text-neutral-dark font-light space-y-2">
+          <li>
+            • <span className="text-bg-dark">Secure connection:</span> all integrations use OAuth 2.0 and top industry protocols.
+          </li>
+          <li>
+            • <span className="text-bg-dark">Data privacy:</span> we only ever request necessary permissions for your selected features.
+          </li>
+          <li>
+            • <span className="text-bg-dark">Easy management:</span> connect or disconnect platforms anytime from this page.
+          </li>
+        </ul>
       </div>
 
       {/* Available Integrations */}
-      <div className="mb-8">
-        <div className="flex items-center gap-2 mb-4">
-          <LinkIcon className="w-5 h-5 text-blue-600" />
-          <h2 className="text-xl font-semibold text-gray-900">
-            Available Integrations
+      <div className="mb-12">
+        <div className="flex items-center gap-2 mb-6">
+          <LinkIcon className="w-5 h-5 text-primary" />
+          <h2 className="text-xl font-light text-bg-dark">
+            Available integrations
           </h2>
         </div>
-        {filteredMvpIntegrations.length === 0 ? (
-          <div className="text-center py-12 bg-white rounded-xl border border-gray-200">
-            <p className="text-gray-500">No integrations found matching "{searchQuery}"</p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            {filteredMvpIntegrations.map((integration) => {
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {mvpIntegrations.map((integration) => {
             const isConnected = connectedIntegrations[integration.id];
             return (
               <div
                 key={integration.id}
-                className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 hover:shadow-md transition-shadow"
+                className="bg-white/60 rounded-2xl border border-neutral-dark/10 p-6 hover:border-primary/30 hover:bg-white/80 transition-all duration-300"
               >
                 <div className="flex items-start justify-between mb-4">
                   <div className="flex items-center gap-3">
-                    <div className="text-4xl">{integration.icon}</div>
+                    <img
+                      src={integration.logo}
+                      alt={integration.name}
+                      className="w-12 h-12 object-contain"
+                    />
                     <div>
-                      <h3 className="text-lg font-semibold text-gray-900">
+                      <h3 className="text-lg font-light text-bg-dark">
                         {integration.name}
                       </h3>
                       {isConnected ? (
-                        <div className="flex items-center gap-1 text-green-600">
+                        <div className="flex items-center gap-1 text-accent">
                           <CheckCircleIcon className="w-4 h-4" />
-                          <span className="text-sm font-medium">Connected</span>
+                          <span className="text-sm font-light">Connected</span>
                         </div>
                       ) : (
-                        <div className="flex items-center gap-1 text-gray-400">
+                        <div className="flex items-center gap-1 text-neutral-dark/50">
                           <XCircleIcon className="w-4 h-4" />
-                          <span className="text-sm font-medium">Not Connected</span>
+                          <span className="text-sm font-light">Not Connected</span>
                         </div>
                       )}
                     </div>
                   </div>
                 </div>
-                <p className="text-gray-600 text-sm mb-4">
-                  {integration.description}
-                </p>
                 <div className="mb-4">
-                  <h4 className="text-xs font-semibold text-gray-700 mb-2">
+                  <h4 className="text-xs font-light text-bg-dark mb-2 tracking-wide">
                     Features:
                   </h4>
                   <ul className="space-y-1">
                     {integration.features.map((feature, idx) => (
-                      <li key={idx} className="text-xs text-gray-600 flex items-center gap-2">
-                        <span className="text-green-500">✓</span>
+                      <li key={idx} className="text-xs text-neutral-dark font-light flex items-center gap-2">
+                        <span className="text-neutral-dark">•</span>
                         {feature}
                       </li>
                     ))}
@@ -328,12 +292,12 @@ export default function IntegrationsPage() {
                 </div>
                 {isConnected ? (
                   <div className="flex gap-2">
-                    <button className="flex-1 px-4 py-2 bg-green-50 text-green-700 rounded-lg font-medium text-sm border border-green-200 cursor-default">
+                    <button className="flex-1 px-4 py-3 bg-accent/10 text-accent rounded-2xl font-light text-sm border border-accent/20 cursor-default">
                       Active
                     </button>
                     <button
                       onClick={() => handleDisconnect(integration.id)}
-                      className="px-4 py-2 bg-white text-red-600 rounded-lg font-medium text-sm border border-red-200 hover:bg-red-50 transition-colors"
+                      className="px-4 py-3 bg-white/80 text-brand-red rounded-2xl font-light text-sm border border-brand-red/20 hover:bg-brand-red/10 transition-all duration-300"
                     >
                       Disconnect
                     </button>
@@ -341,7 +305,7 @@ export default function IntegrationsPage() {
                 ) : (
                   <button
                     onClick={() => handleConnect(integration.id)}
-                    className="w-full px-4 py-2 bg-blue-600 text-white rounded-lg font-medium text-sm hover:bg-blue-700 transition-colors"
+                    className="w-full px-4 py-3 bg-primary text-white rounded-2xl font-light text-sm hover:bg-primary-light transition-all duration-300"
                   >
                     Connect {integration.name}
                   </button>
@@ -350,81 +314,103 @@ export default function IntegrationsPage() {
             );
             })}
           </div>
-        )}
       </div>
 
-      {/* Coming Soon Integrations */}
-      {filteredComingSoonIntegrations.length > 0 && (
-      <div>
-        <div className="flex items-center gap-2 mb-4">
-          <ClockIcon className="w-5 h-5 text-purple-600" />
-          <h2 className="text-xl font-semibold text-gray-900">Coming Soon</h2>
+      {/* Launching Soon Integrations */}
+      {launchingSoonIntegrations.length > 0 && (
+      <div className="mb-12">
+        <div className="flex items-center gap-2 mb-6">
+          <ClockIcon className="w-5 h-5 text-primary-light" />
+          <h2 className="text-xl font-light text-bg-dark">Launching soon</h2>
         </div>
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          {filteredComingSoonIntegrations.map((integration) => (
+          {launchingSoonIntegrations.map((integration) => (
             <div
               key={integration.id}
-              className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 opacity-75 relative overflow-hidden"
+              className="bg-white/40 rounded-2xl border border-neutral-dark/10 p-6 opacity-75"
             >
-              {/* Coming Soon Badge */}
-              <div className="absolute top-3 right-3 bg-purple-100 text-purple-700 text-xs font-semibold px-3 py-1 rounded-full">
-                Coming Soon
+              <div className="flex items-center gap-3 mb-4">
+                <img
+                  src={integration.logo}
+                  alt={integration.name}
+                  className="w-12 h-12 object-contain"
+                />
+                <div>
+                  <h3 className="text-lg font-light text-bg-dark">
+                    {integration.name}
+                  </h3>
+                  <div className="flex items-center gap-1 text-neutral-dark/50">
+                    <XCircleIcon className="w-4 h-4" />
+                    <span className="text-sm font-light">Not Connected</span>
+                  </div>
+                </div>
               </div>
-              
-              <div className="mb-3">
-                <div className="text-4xl mb-2">{integration.icon}</div>
-                <h3 className="text-lg font-semibold text-gray-900">
-                  {integration.name}
-                </h3>
-              </div>
-              <p className="text-gray-600 text-sm mb-4">
-                {integration.description}
-              </p>
-              <div className="mb-4">
-                <h4 className="text-xs font-semibold text-gray-700 mb-2">
+              <div>
+                <h4 className="text-xs font-light text-bg-dark mb-2 tracking-wide">
                   Planned Features:
                 </h4>
                 <ul className="space-y-1">
                   {integration.features.map((feature, idx) => (
-                    <li key={idx} className="text-xs text-gray-500 flex items-center gap-2">
-                      <span className="text-gray-400">○</span>
+                    <li key={idx} className="text-xs text-neutral-dark/70 font-light flex items-center gap-2">
+                      <span className="text-neutral-dark/50">•</span>
                       {feature}
                     </li>
                   ))}
                 </ul>
               </div>
-              <button
-                disabled
-                className="w-full px-4 py-2 bg-gray-100 text-gray-400 rounded-lg font-medium text-sm cursor-not-allowed"
-              >
-                Not Available Yet
-              </button>
             </div>
           ))}
         </div>
       </div>
       )}
 
-      {/* Help Section */}
-      <div className="mt-8 bg-blue-50 border border-blue-200 rounded-lg p-6">
-        <h3 className="text-sm font-semibold text-blue-900 mb-3">
-          🔐 How Integrations Work
-        </h3>
-        <ul className="text-sm text-blue-800 space-y-2">
-          <li>
-            • <strong>Secure Connection:</strong> All integrations use OAuth 2.0 for secure authentication
-          </li>
-          <li>
-            • <strong>Data Privacy:</strong> We only request necessary permissions for your selected features
-          </li>
-          <li>
-            • <strong>Easy Management:</strong> Connect or disconnect platforms anytime from this page
-          </li>
-          <li>
-            • <strong>AI-Powered:</strong> Once connected, our AI can manage content and campaigns on your behalf
-          </li>
-        </ul>
+      {/* In the Works Integrations */}
+      {inTheWorksIntegrations.length > 0 && (
+      <div>
+        <div className="flex items-center gap-2 mb-6">
+          <WrenchScrewdriverIcon className="w-5 h-5 text-neutral-dark/40" />
+          <h2 className="text-xl font-light text-bg-dark">In the works</h2>
+        </div>
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          {inTheWorksIntegrations.map((integration) => (
+            <div
+              key={integration.id}
+              className="bg-white/40 rounded-2xl border border-neutral-dark/10 p-6 opacity-75"
+            >
+              <div className="flex items-center gap-3 mb-4">
+                <img
+                  src={integration.logo}
+                  alt={integration.name}
+                  className="w-12 h-12 object-contain"
+                />
+                <div>
+                  <h3 className="text-lg font-light text-bg-dark">
+                    {integration.name}
+                  </h3>
+                  <div className="flex items-center gap-1 text-neutral-dark/50">
+                    <XCircleIcon className="w-4 h-4" />
+                    <span className="text-sm font-light">Not Connected</span>
+                  </div>
+                </div>
+              </div>
+              <div>
+                <h4 className="text-xs font-light text-bg-dark mb-2 tracking-wide">
+                  Planned Features:
+                </h4>
+                <ul className="space-y-1">
+                  {integration.features.map((feature, idx) => (
+                    <li key={idx} className="text-xs text-neutral-dark/70 font-light flex items-center gap-2">
+                      <span className="text-neutral-dark/50">•</span>
+                      {feature}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
+      )}
     </div>
   );
 }

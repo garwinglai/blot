@@ -76,9 +76,6 @@ export default function FrontDashLayout({ children }) {
         <div className="flex-1 overflow-y-auto px-16 py-12">{children}</div>
       </div>
 
-      {/* Subtle separator */}
-      {!isCreatePage && <div className="w-px bg-neutral-dark/10 my-12" />}
-
       {/* Resizable Chat Interface - Hide on create page */}
       {!isCreatePage && <ResizableChatInterface campaignId={campaignId} />}
     </div>

@@ -1,15 +1,37 @@
-import { Geist, Geist_Mono } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 import ConditionalNav from "@/components/nav/ConditionalNav";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
+const gtWalsheim = localFont({
+  src: [
+    {
+      path: "../../public/fonts/GT-Walsheim-Light.woff2",
+      weight: "300",
+      style: "normal",
+    },
+    {
+      path: "../../public/fonts/GT-Walsheim-Regular.woff2",
+      weight: "400",
+      style: "normal",
+    },
+    {
+      path: "../../public/fonts/GT-Walsheim-Medium.woff2",
+      weight: "500",
+      style: "normal",
+    },
+    {
+      path: "../../public/fonts/GT-Walsheim-Bold.woff2",
+      weight: "600",
+      style: "normal",
+    },
+    {
+      path: "../../public/fonts/GT-Walsheim-Bold.woff2",
+      weight: "700",
+      style: "normal",
+    },
+  ],
+  variable: "--font-gt-walsheim",
+  display: "swap",
 });
 
 export const metadata = {
@@ -25,7 +47,7 @@ export const metadata = {
 export default function RootLayout({ children }) {
   return (
     <html lang="en">
-      <body className="flex flex-col max-h-screen">
+      <body className={`${gtWalsheim.variable} font-sans flex flex-col max-h-screen`}>
         <ConditionalNav />
         <main className="h-screen">{children}</main>
       </body>

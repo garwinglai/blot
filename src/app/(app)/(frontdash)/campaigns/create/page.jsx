@@ -13,26 +13,7 @@ const NewCampaignPage = () => {
 
   const [inputValue, setInputValue] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
-
-  const suggestedPrompts = [
-    {
-      title: "Instagram",
-      prompt:
-        "Create and schedule IG posts next 3 weeks. I run a fitness program for Gen Z.",
-    },
-    {
-      title: "Ask Lumi",
-      prompt: "What can you do?",
-    },
-    {
-      title: "Facebook Ads",
-      prompt: "Run Facebook ads for my software. $100 weekly budget.",
-    },
-  ];
-
-  const handlePromptClick = (prompt) => {
-    setInputValue(prompt);
-  };
+  const [isAnimating, setIsAnimating] = useState(false);
 
   const handleKeyDown = (e) => {
     // Submit on Shift + Enter
@@ -47,6 +28,10 @@ const NewCampaignPage = () => {
     if (!inputValue.trim() || isSubmitting) return;
 
     setIsSubmitting(true);
+    setIsAnimating(true);
+
+    // Wait for animation to complete before creating campaign
+    await new Promise(resolve => setTimeout(resolve, 500));
 
     try {
       // Get current user
@@ -118,86 +103,61 @@ const NewCampaignPage = () => {
           <h1 className="text-3xl font-light text-bg-dark tracking-tight mb-3">
             Ready to launch something great?
           </h1>
-          <p className="text-sm text-neutral-dark/60 font-light">Start by describing your campaign</p>
-        </div>
-
-        {/* Suggested Prompts */}
-        <div className="mb-10 animate-[fadeIn_0.8s_ease-in-out]">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {suggestedPrompts.map((item, index) => (
-              <button
-                key={index}
-                onClick={() => handlePromptClick(item.prompt)}
-                className="p-5 text-left bg-white/60 rounded-2xl hover:bg-white hover:border-primary/30 transition-all duration-300 group border border-neutral-dark/10 relative"
-              >
-                {/* Tiny organic accent in corner */}
-                <div className="absolute top-2 right-2 w-1 h-1 bg-primary opacity-0 group-hover:opacity-100 transition-opacity duration-300" style={{ borderRadius: '40% 60% 50% 50% / 60% 40% 55% 45%' }}></div>
-                <h3 className="font-medium text-sm text-bg-dark mb-2 group-hover:text-primary transition-colors">
-                  {item.title}
-                </h3>
-                <p className="text-xs text-neutral-dark/60 font-light line-clamp-2 leading-relaxed">
-                  {item.prompt}
-                </p>
-              </button>
-            ))}
-          </div>
+          <p className="text-sm text-neutral-dark/60 font-light">Start by describing your campaign, detailing a goal, or just asking Lumi anything.</p>
         </div>
 
         {/* Input Form */}
         <form
           onSubmit={handleSubmit}
-          className="animate-[fadeIn_1s_ease-in-out]"
+          className={`animate-[fadeIn_1s_ease-in-out] ${isAnimating ? 'animate-[fadeOut_0.5s_ease-in-out_forwards]' : ''}`}
         >
-          <div className="flex flex-col gap-4 bg-white/60 border border-neutral-dark/10 p-6 rounded-3xl focus-within:bg-white transition-colors duration-300">
-            <textarea
-              value={inputValue}
-              onChange={(e) => setInputValue(e.target.value)}
-              onKeyDown={handleKeyDown}
-              placeholder="Describe your campaign..."
-              className="w-full p-0 resize-none focus:outline-none bg-transparent text-bg-dark placeholder:text-neutral-dark/50 font-light leading-relaxed"
-              rows={4}
-            />
-
-            <div className="flex items-center justify-between pt-4 border-t border-neutral-dark/10">
-              <span className="text-xs text-neutral-dark/50 font-light italic">Shift + Enter to submit</span>
+          <div className="relative bg-white/60 border border-neutral-dark/10 rounded-3xl focus-within:bg-white transition-colors duration-300 p-4">
+            <div className="flex items-end gap-3">
+              <textarea
+                value={inputValue}
+                onChange={(e) => setInputValue(e.target.value)}
+                onKeyDown={handleKeyDown}
+                onInput={(e) => {
+                  e.target.style.height = 'auto';
+                  e.target.style.height = e.target.scrollHeight + 'px';
+                }}
+                placeholder="Describe your campaign..."
+                className="flex-1 p-0 resize-none focus:outline-none bg-transparent text-bg-dark placeholder:text-neutral-dark/50 font-light leading-relaxed overflow-hidden max-h-32"
+                rows={1}
+              />
               <button
                 type="submit"
                 disabled={!inputValue.trim() || isSubmitting}
-                className="px-6 py-2.5 bg-primary text-white rounded-full hover:bg-primary-light disabled:opacity-30 disabled:cursor-not-allowed transition-all duration-300 text-sm font-light flex items-center gap-2"
+                className="flex-shrink-0 w-8 h-8 bg-primary text-white rounded-full hover:bg-primary-light disabled:opacity-30 disabled:cursor-not-allowed transition-all duration-300 flex items-center justify-center"
               >
                 {isSubmitting ? (
-                  <>
-                    <svg
-                      className="animate-spin h-4 w-4 text-white"
-                      xmlns="http://www.w3.org/2000/svg"
-                      fill="none"
-                      viewBox="0 0 24 24"
-                    >
-                      <circle
-                        className="opacity-25"
-                        cx="12"
-                        cy="12"
-                        r="10"
-                        stroke="currentColor"
-                        strokeWidth="4"
-                      ></circle>
-                      <path
-                        className="opacity-75"
-                        fill="currentColor"
-                        d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                      ></path>
-                    </svg>
-                    <span>Creating...</span>
-                  </>
+                  <svg
+                    className="animate-spin h-4 w-4 text-white"
+                    xmlns="http://www.w3.org/2000/svg"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                  >
+                    <circle
+                      className="opacity-25"
+                      cx="12"
+                      cy="12"
+                      r="10"
+                      stroke="currentColor"
+                      strokeWidth="4"
+                    ></circle>
+                    <path
+                      className="opacity-75"
+                      fill="currentColor"
+                      d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                    ></path>
+                  </svg>
                 ) : (
-                  <>
-                    <ArrowUpIcon className="w-4 h-4" />
-                    <span>Create Campaign</span>
-                  </>
+                  <ArrowUpIcon className="w-4 h-4" />
                 )}
               </button>
             </div>
           </div>
+          <p className="text-xs text-neutral-dark/50 font-light italic text-center mt-2">Shift + Enter to submit</p>
         </form>
 
         <style jsx>{`
@@ -209,6 +169,14 @@ const NewCampaignPage = () => {
             to {
               opacity: 1;
               transform: translateY(0);
+            }
+          }
+          @keyframes fadeOut {
+            from {
+              opacity: 1;
+            }
+            to {
+              opacity: 0;
             }
           }
         `}</style>

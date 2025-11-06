@@ -27,20 +27,20 @@ export default function Billing() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="text-lg">Loading...</div>
+      <div className="min-h-screen flex items-center justify-center bg-bg-light">
+        <div className="text-lg font-light text-neutral-dark">Loading...</div>
       </div>
     );
   }
 
   if (!user) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
+      <div className="min-h-screen flex items-center justify-center bg-bg-light">
         <div className="text-center">
-          <h1 className="text-2xl font-bold text-gray-900 mb-4">
+          <h1 className="text-2xl font-light text-bg-dark mb-4">
             Access Denied
           </h1>
-          <p className="text-gray-600">
+          <p className="text-neutral-dark">
             Please sign in to view your billing information.
           </p>
         </div>
@@ -49,106 +49,57 @@ export default function Billing() {
   }
 
   return (
-    <div className="bg-gray-50">
-      <div className="w-full p-4 sm:p-6 lg:p-8">
+    <div className="w-full">
+      <div className="w-full p-4 sm:p-6 lg:p-8 pt-16 sm:pt-20 lg:pt-24">
         <div className="mb-8">
-          <h1 className="text-3xl font-bold text-gray-900 mb-2">
-            Billing & Subscription
+          <h1 className="text-3xl font-light text-bg-dark tracking-tight mb-3">
+            Billing & subscription
           </h1>
-          <p className="text-gray-600">
+          <p className="text-neutral-dark mb-4">
             Manage your subscription and billing information.
           </p>
+          <ul className="text-sm text-neutral-dark font-light space-y-2">
+            <li>
+              • <span className="text-bg-dark">Early access:</span> you're using Lumi for free as an early adopter.
+            </li>
+            <li>
+              • <span className="text-bg-dark">Thank you:</span> we appreciate you trying out Lumi and helping us build something great.
+            </li>
+            <li>
+              • <span className="text-bg-dark">No charges:</span> your account will remain free during early access.
+            </li>
+          </ul>
         </div>
 
-        <div className="grid gap-4 sm:gap-6 lg:grid-cols-2">
-          {/* Current Plan */}
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-            <h2 className="text-xl font-semibold text-gray-900 mb-4">
-              Current Plan
+        <div className="max-w-2xl space-y-4">
+          {/* Plan */}
+          <div className="bg-white/60 rounded-2xl border border-neutral-dark/10 p-6">
+            <h2 className="text-xl font-light text-bg-dark mb-6">
+              Plan
             </h2>
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="text-lg font-medium text-gray-900">Free Plan</h3>
-                <p className="text-sm text-gray-500">Basic features included</p>
+                <h3 className="text-lg font-light text-bg-dark">Early access</h3>
+                <p className="text-sm text-neutral-dark">Free usage</p>
               </div>
-              <span className="text-2xl font-bold text-green-600">$0</span>
-            </div>
-            <div className="mt-4 pt-4 border-t border-gray-200">
-              <button className="w-full bg-blue-600 text-white py-2 px-4 rounded-md hover:bg-blue-700 transition-colors">
-                Upgrade Plan
-              </button>
-            </div>
-          </div>
-
-          {/* Billing Information */}
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-            <h2 className="text-xl font-semibold text-gray-900 mb-4">
-              Billing Information
-            </h2>
-            <div className="space-y-3">
-              <div>
-                <label className="block text-sm font-medium text-gray-700">
-                  Email
-                </label>
-                <p className="text-sm text-gray-900">{user.email}</p>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700">
-                  Member Since
-                </label>
-                <p className="text-sm text-gray-900">
-                  {new Date(user.created_at).toLocaleDateString()}
-                </p>
-              </div>
+              <span className="text-2xl font-light text-accent">$0</span>
             </div>
           </div>
 
           {/* Usage Stats */}
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 lg:col-span-2">
-            <h2 className="text-xl font-semibold text-gray-900 mb-4">
-              Usage This Month
+          <div className="bg-white/60 rounded-2xl border border-neutral-dark/10 p-6">
+            <h2 className="text-xl font-light text-bg-dark mb-6">
+              Usage this month
             </h2>
-            <div className="grid grid-cols-3 gap-4">
+            <div className="grid grid-cols-2 gap-4">
               <div className="text-center">
-                <div className="text-2xl font-bold text-blue-600">0</div>
-                <div className="text-sm text-gray-500">API Calls</div>
-              </div>
-              <div className="text-center">
-                <div className="text-2xl font-bold text-green-600">0</div>
-                <div className="text-sm text-gray-500">Projects</div>
+                <div className="text-3xl font-light text-primary mb-2">0</div>
+                <div className="text-sm text-neutral-dark font-light">API calls</div>
               </div>
               <div className="text-center">
-                <div className="text-2xl font-bold text-purple-600">0</div>
-                <div className="text-sm text-gray-500">Storage Used</div>
+                <div className="text-3xl font-light text-primary mb-2">0</div>
+                <div className="text-sm text-neutral-dark font-light">Storage used</div>
               </div>
-            </div>
-          </div>
-
-          {/* Payment Methods */}
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 lg:col-span-2">
-            <h2 className="text-xl font-semibold text-gray-900 mb-4">
-              Payment Methods
-            </h2>
-            <div className="text-center py-8">
-              <div className="text-gray-400 mb-4">
-                <svg
-                  className="w-12 h-12 mx-auto"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"
-                  />
-                </svg>
-              </div>
-              <p className="text-gray-500 mb-4">No payment methods on file</p>
-              <button className="bg-gray-100 text-gray-700 py-2 px-4 rounded-md hover:bg-gray-200 transition-colors">
-                Add Payment Method
-              </button>
             </div>
           </div>
         </div>

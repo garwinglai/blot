@@ -1,5 +1,4 @@
-import ResizableBackdashLeftNavMenu from "@/components/nav/ResizableBackdashLeftNavMenu";
-import ResizableChatInterface from "@/components/chat/ResizableChatInterface";
+import ResizableLeftNavMenu from "@/components/nav/ResizableLeftNavMenu";
 import { requireAuth } from "@/lib/auth";
 
 export default async function BackDashLayout({ children }) {
@@ -7,17 +6,17 @@ export default async function BackDashLayout({ children }) {
   await requireAuth();
 
   return (
-    <div className="flex h-full bg-gray-50">
-      {/* Resizable Left Navigation Menu for Settings */}
-      <ResizableBackdashLeftNavMenu />
+    <div className="flex h-full bg-bg-light">
+      {/* Resizable Left Navigation Menu */}
+      <ResizableLeftNavMenu />
+
+      {/* Vertical Divider */}
+      <div className="w-px bg-neutral-dark/5" />
 
       {/* Main Settings Content Area */}
       <div className="flex-1 flex flex-col">
         <div className="flex-1 overflow-y-auto">{children}</div>
       </div>
-
-      {/* Resizable Chat Interface */}
-      <ResizableChatInterface />
     </div>
   );
 }
