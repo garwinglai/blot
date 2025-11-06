@@ -2,15 +2,16 @@
  * Chat API Route
  *
  * This endpoint receives messages from the frontend and processes them
- * through our LangGraph agent system.
+ * through our LangGraph agent system with X posting capabilities.
  *
  * POST /api/chat
- * Body: { message: string }
+ * Body: { message: string, campaignId: string }
  */
 
 import { NextResponse } from "next/server";
 import { createClient } from "@/utils/supabase/server";
-import { runSimpleChat } from "@/lib/agents/simple-graph";
+import { runXPostingGraph } from "@/lib/agents/x-posting-graph";
+import { HumanMessage, AIMessage, SystemMessage } from "@langchain/core/messages";
 
 export async function POST(request) {
   try {
@@ -42,10 +43,10 @@ export async function POST(request) {
       );
     }
 
-    // Verify campaign exists and belongs to user
+    // Verify campaign exists and belongs to user, and fetch graph_state
     const { data: campaign, error: campaignError } = await supabase
       .from("campaigns")
-      .select("id")
+      .select("id, graph_state")
       .eq("id", campaignId)
       .eq("user_id", user.id)
       .single();
@@ -98,13 +99,78 @@ export async function POST(request) {
       );
     }
 
-    // Run the LangGraph workflow with authenticated user's ID
-    const result = await runSimpleChat(message, user.id);
+    // Create or restore graph state
+    let initialState;
+    if (campaign.graph_state) {
+      console.log("📦 Resuming from saved graph state");
+      // Resume from previous state
+      // Reconstruct LangChain message objects from saved state
+      const restoredMessages = campaign.graph_state.messages?.map((msg) => {
+        // Check if it's already a LangChain message object
+        if (typeof msg._getType === 'function') {
+          return msg;
+        }
+        // Reconstruct from serialized data based on message type
+        const msgType = msg.type || msg.constructor?.name?.toLowerCase() || '';
+        if (msgType.includes('human')) {
+          return new HumanMessage(msg.content);
+        } else if (msgType.includes('ai')) {
+          return new AIMessage(msg.content);
+        } else if (msgType.includes('system')) {
+          return new SystemMessage(msg.content);
+        }
+        // Default to HumanMessage if unknown
+        return new HumanMessage(msg.content || '');
+      }) || [];
+      
+      initialState = {
+        ...campaign.graph_state,
+        messages: [
+          ...restoredMessages,
+          new HumanMessage(message)
+        ],
+      };
+    } else {
+      console.log("🆕 Starting fresh graph state");
+      // Fresh start
+      initialState = {
+        messages: [new HumanMessage(message)],
+        userId: user.id,
+        campaignId: campaignId,
+        currentStep: "start",
+      };
+    }
 
-    console.log("✅ Chat completed successfully");
+    console.log("🚀 Running X Posting graph from step:", initialState.currentStep);
+
+    // Run the LangGraph workflow
+    const result = await runXPostingGraph(initialState);
+
+    console.log("✅ Chat completed successfully. Final step:", result.currentStep);
+
+    // Save updated graph state to campaign
+    // We save the entire state so we can resume conversations
+    const { error: updateError } = await supabase
+      .from("campaigns")
+      .update({ graph_state: result })
+      .eq("id", campaignId);
+
+    if (updateError) {
+      console.error("⚠️ Failed to save graph state:", updateError);
+      // Don't fail the request, just log it
+    } else {
+      console.log("✅ Graph state saved to campaign");
+    }
 
     // Extract the AI's response from the final state
-    const aiMessages = result.messages.filter((msg) => msg._getType() === "ai");
+    // Handle both fresh messages (with _getType method) and restored messages (plain objects)
+    const aiMessages = result.messages.filter((msg) => {
+      if (typeof msg._getType === 'function') {
+        return msg._getType() === "ai";
+      }
+      // For restored messages from DB, check the type or role property
+      return msg.type === "ai" || msg.role === "assistant" || msg.constructor?.name === "AIMessage";
+    });
     const latestResponse = aiMessages[aiMessages.length - 1];
     const aiContent = latestResponse?.content || "No response generated";
 
@@ -132,7 +198,7 @@ export async function POST(request) {
       console.log("✅ AI message saved to database");
     }
 
-    // Return the response
+    // Return the response with enhanced metadata
     return NextResponse.json({
       success: true,
       response: aiContent,
@@ -141,6 +207,9 @@ export async function POST(request) {
       metadata: {
         step: result.currentStep,
         messageCount: result.messages.length,
+        awaitingApproval: result.awaitingApproval,
+        intent: result.intent,
+        gatheringComplete: result.gatheringComplete,
       },
     });
   } catch (error) {

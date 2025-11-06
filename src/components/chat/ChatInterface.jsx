@@ -102,7 +102,6 @@ export default function ChatInterface({
           filter: `campaign_id=eq.${campaignId}`,
         },
         (payload) => {
-          console.log("New message detected:", payload);
           const newMessage = payload.new;
 
           // Only add assistant messages from real-time subscription
@@ -263,7 +262,9 @@ export default function ChatInterface({
         ) : messages.length === 0 && !isLoading ? (
           <div className="h-full flex items-center justify-center">
             <div className="text-center">
-              <h1 className="text-2xl font-medium text-bg-dark mb-2">Ask Lumi</h1>
+              <h1 className="text-2xl font-medium text-bg-dark mb-2">
+                Ask Lumi
+              </h1>
               <p className="text-sm text-neutral-dark/60">AI Assistant</p>
               {onToggleCollapse && (
                 <button
@@ -280,8 +281,11 @@ export default function ChatInterface({
           <div className="space-y-3">
             {messages.map((message, index) => {
               // Find the index of the last assistant message
-              const lastAssistantIndex = messages.map(m => m.type).lastIndexOf('assistant');
-              const isLastAssistant = message.type === 'assistant' && index === lastAssistantIndex;
+              const lastAssistantIndex = messages
+                .map((m) => m.type)
+                .lastIndexOf("assistant");
+              const isLastAssistant =
+                message.type === "assistant" && index === lastAssistantIndex;
 
               return (
                 <MessageBubble
@@ -293,7 +297,11 @@ export default function ChatInterface({
               );
             })}
             {/* Only show LoadingBubble if we're loading AND don't have a response yet */}
-            {isLoading && (messages.length === 0 || messages[messages.length - 1].type !== 'assistant') && <LoadingBubble />}
+            {isLoading &&
+              (messages.length === 0 ||
+                messages[messages.length - 1].type !== "assistant") && (
+                <LoadingBubble />
+              )}
             <div ref={messagesEndRef} />
           </div>
         )}

@@ -6,8 +6,6 @@ import { createClient } from "@/utils/supabase/client";
 import { SparklesIcon, ArrowUpIcon } from "@heroicons/react/24/outline";
 
 const NewCampaignPage = () => {
-  console.log("campaign create page");
-
   const router = useRouter();
   const supabase = createClient();
 
@@ -16,8 +14,8 @@ const NewCampaignPage = () => {
   const [isAnimating, setIsAnimating] = useState(false);
 
   const handleKeyDown = (e) => {
-    // Submit on Shift + Enter
-    if (e.key === "Enter" && e.shiftKey) {
+    // Submit on Enter (allow Shift + Enter for new lines)
+    if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault(); // Prevent default new line behavior
       handleSubmit(e);
     }
@@ -31,7 +29,7 @@ const NewCampaignPage = () => {
     setIsAnimating(true);
 
     // Wait for animation to complete before creating campaign
-    await new Promise(resolve => setTimeout(resolve, 500));
+    await new Promise((resolve) => setTimeout(resolve, 500));
 
     try {
       // Get current user
@@ -94,22 +92,36 @@ const NewCampaignPage = () => {
         {/* Header */}
         <div className="text-center mb-16 animate-[fadeIn_0.6s_ease-in-out]">
           {/* Organic hand-drawn style circle */}
-          <div className="w-14 h-14 bg-primary mx-auto mb-8 flex items-center justify-center relative" style={{ borderRadius: '45% 55% 48% 52% / 55% 45% 52% 48%' }}>
+          <div
+            className="w-14 h-14 bg-primary mx-auto mb-8 flex items-center justify-center relative"
+            style={{ borderRadius: "45% 55% 48% 52% / 55% 45% 52% 48%" }}
+          >
             <SparklesIcon className="w-7 h-7 text-white" />
             {/* Playful accent dots */}
-            <div className="absolute -top-1 -right-1 w-2 h-2 bg-accent" style={{ borderRadius: '50% 50% 45% 55% / 45% 55% 50% 50%' }}></div>
-            <div className="absolute -bottom-1 -left-1 w-1.5 h-1.5 bg-accent-dark" style={{ borderRadius: '55% 45% 50% 50% / 50% 50% 55% 45%' }}></div>
+            <div
+              className="absolute -top-1 -right-1 w-2 h-2 bg-accent"
+              style={{ borderRadius: "50% 50% 45% 55% / 45% 55% 50% 50%" }}
+            ></div>
+            <div
+              className="absolute -bottom-1 -left-1 w-1.5 h-1.5 bg-accent-dark"
+              style={{ borderRadius: "55% 45% 50% 50% / 50% 50% 55% 45%" }}
+            ></div>
           </div>
           <h1 className="text-3xl font-light text-bg-dark tracking-tight mb-3">
             Ready to launch something great?
           </h1>
-          <p className="text-sm text-neutral-dark/60 font-light">Start by describing your campaign, detailing a goal, or just asking Lumi anything.</p>
+          <p className="text-sm text-neutral-dark/60 font-light">
+            Start by describing your campaign, detailing a goal, or just asking
+            Lumi anything.
+          </p>
         </div>
 
         {/* Input Form */}
         <form
           onSubmit={handleSubmit}
-          className={`animate-[fadeIn_1s_ease-in-out] ${isAnimating ? 'animate-[fadeOut_0.5s_ease-in-out_forwards]' : ''}`}
+          className={`animate-[fadeIn_1s_ease-in-out] ${
+            isAnimating ? "animate-[fadeOut_0.5s_ease-in-out_forwards]" : ""
+          }`}
         >
           <div className="relative bg-white/60 border border-neutral-dark/10 rounded-3xl focus-within:bg-white transition-colors duration-300 p-4">
             <div className="flex items-end gap-3">
@@ -118,8 +130,8 @@ const NewCampaignPage = () => {
                 onChange={(e) => setInputValue(e.target.value)}
                 onKeyDown={handleKeyDown}
                 onInput={(e) => {
-                  e.target.style.height = 'auto';
-                  e.target.style.height = e.target.scrollHeight + 'px';
+                  e.target.style.height = "auto";
+                  e.target.style.height = e.target.scrollHeight + "px";
                 }}
                 placeholder="Describe your campaign..."
                 className="flex-1 p-0 resize-none focus:outline-none bg-transparent text-bg-dark placeholder:text-neutral-dark/50 font-light leading-relaxed overflow-hidden max-h-32"
@@ -157,7 +169,6 @@ const NewCampaignPage = () => {
               </button>
             </div>
           </div>
-          <p className="text-xs text-neutral-dark/50 font-light italic text-center mt-2">Shift + Enter to submit</p>
         </form>
 
         <style jsx>{`
