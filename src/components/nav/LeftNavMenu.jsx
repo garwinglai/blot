@@ -7,13 +7,7 @@ import { usePathname } from "next/navigation";
 import { createClient } from "@/utils/supabase/client";
 import AvatarDropdown from "./AvatarDropdown";
 import CampaignsList from "./CampaignsList";
-import {
-  PlusIcon,
-  PhotoIcon,
-  SwatchIcon,
-  LinkIcon,
-  ChevronDownIcon,
-} from "@heroicons/react/24/outline";
+import { ChevronDownIcon } from "@heroicons/react/24/outline";
 
 export default function LeftNavMenu() {
   const pathname = usePathname();
@@ -54,8 +48,8 @@ export default function LeftNavMenu() {
         <Image
           src="/logo/lumi_secondary_logo_and_wordmark.png"
           alt="Lumi"
-          width={90}
-          height={90}
+          width={110}
+          height={110}
           priority
         />
       </div>
@@ -63,13 +57,14 @@ export default function LeftNavMenu() {
       {/* Navigation Links */}
       <div className="mb-12 space-y-1">
         <Link href="/campaigns/create" className="flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-primary/10 transition-all duration-300 group">
-          <div className="relative flex items-center justify-center w-4 h-4">
-            <div className="absolute inset-0 bg-primary/20 rounded-full animate-pulse"></div>
-            <div className="relative w-4 h-4 bg-primary rounded-full flex items-center justify-center">
-              <PlusIcon className="w-3 h-3 text-bg-dark" strokeWidth={2.5} />
-            </div>
-          </div>
-          <span className="text-sm font-semibold text-primary">New campaign</span>
+          <Image
+            src="/icons/new_campaign_icon.png"
+            alt="New campaign"
+            width={20}
+            height={20}
+            className="flex-shrink-0"
+          />
+          <span className="text-base font-semibold text-primary-light">New campaign</span>
         </Link>
         <Link
           href="/assets"
@@ -79,8 +74,14 @@ export default function LeftNavMenu() {
               : 'text-neutral-light hover:bg-white/10 hover:text-white'
           }`}
         >
-          <PhotoIcon className="w-4 h-4" />
-          <span className="text-sm font-light">Assets</span>
+          <Image
+            src="/icons/assets_icon.png"
+            alt="Assets"
+            width={20}
+            height={20}
+            className="flex-shrink-0"
+          />
+          <span className="text-base font-light">Assets</span>
         </Link>
         <Link
           href="/branding"
@@ -90,8 +91,14 @@ export default function LeftNavMenu() {
               : 'text-neutral-light hover:bg-white/10 hover:text-white'
           }`}
         >
-          <SwatchIcon className="w-4 h-4" />
-          <span className="text-sm font-light">Branding</span>
+          <Image
+            src="/icons/branding_icon.png"
+            alt="Branding"
+            width={20}
+            height={20}
+            className="flex-shrink-0"
+          />
+          <span className="text-base font-light">Branding</span>
         </Link>
         <Link
           href="/integrations"
@@ -101,8 +108,14 @@ export default function LeftNavMenu() {
               : 'text-neutral-light hover:bg-white/10 hover:text-white'
           }`}
         >
-          <LinkIcon className="w-4 h-4" />
-          <span className="text-sm font-light">Integrations</span>
+          <Image
+            src="/icons/integrations_icon.png"
+            alt="Integrations"
+            width={20}
+            height={20}
+            className="flex-shrink-0"
+          />
+          <span className="text-base font-light">Integrations</span>
         </Link>
       </div>
 
@@ -114,15 +127,19 @@ export default function LeftNavMenu() {
       </div>
 
       {/* User Avatar - Moved to bottom */}
-      <div className="mt-auto pt-3 border-t border-white/10">
-        <div className="relative mt-3 px-1">
+      <div className="mt-auto pt-2 border-t border-white/10">
+        <div className="relative px-1">
           <button
             onClick={toggleDropdown}
             className="w-full flex items-center gap-3 px-2 py-2 rounded-lg hover:bg-white/10 transition-all duration-300 cursor-pointer"
           >
-            <div className="flex items-center justify-center w-9 h-9 bg-white/20 rounded-full text-white font-medium text-xs">
-              {user?.email?.charAt(0).toUpperCase() || "U"}
-            </div>
+            <Image
+              src="/icons/user_icon.png"
+              alt="User"
+              width={36}
+              height={36}
+              className="flex-shrink-0"
+            />
             <div className="flex-1 text-left">
               <div className="text-sm font-medium text-neutral-light truncate">
                 {user?.email?.split("@")[0] || "User"}

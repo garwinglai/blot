@@ -10,9 +10,16 @@ import {
   MagnifyingGlassIcon,
   ArrowUpTrayIcon,
 } from "@heroicons/react/24/outline";
+import InfoPopover from "@/components/ui/InfoPopover";
 
 export default function AssetsPage() {
   const [activeTab, setActiveTab] = useState("all");
+
+  const infoItems = [
+    { label: "Upload your assets", text: "upload your logo or other images you'd want to use in ads." },
+    { label: "AI-powered creation", text: "our AI can use your assets as a starting point for new campaigns." },
+    { label: "Always available", text: "your uploaded assets are ready to use across all campaigns." },
+  ];
 
   // Mock assets data - will be replaced with real data from database
   const assets = [
@@ -72,21 +79,11 @@ export default function AssetsPage() {
     <div className="p-4 sm:p-6 lg:p-8 w-full pt-16 sm:pt-20 lg:pt-24">
       {/* Header */}
       <div className="mb-8">
-        <h1 className="text-3xl font-light text-bg-dark tracking-tight mb-3">Assets</h1>
-        <p className="text-neutral-dark mb-4">
-          Manage your images, videos, and documents.
-        </p>
-        <ul className="text-sm text-neutral-dark font-light space-y-2">
-          <li>
-            • <span className="text-bg-dark">Upload your assets:</span> upload your logo or other images you'd want to use in ads.
-          </li>
-          <li>
-            • <span className="text-bg-dark">AI-powered creation:</span> our AI can use your assets as a starting point for new campaigns.
-          </li>
-          <li>
-            • <span className="text-bg-dark">Always available:</span> your uploaded assets are ready to use across all campaigns.
-          </li>
-        </ul>
+        <h1 className="text-3xl font-bold text-bg-dark tracking-tight mb-3">Assets</h1>
+        <div className="text-neutral-dark flex items-center gap-2">
+          <InfoPopover items={infoItems} />
+          <span>Manage your images, videos, and documents.</span>
+        </div>
       </div>
 
       {/* Upload Section */}
@@ -106,8 +103,7 @@ export default function AssetsPage() {
 
       {/* Assets Grid */}
       <div>
-        <div className="flex items-center gap-2 mb-4">
-          <PhotoIcon className="w-5 h-5 text-primary" />
+        <div className="mb-4">
           <h2 className="text-xl font-light text-bg-dark">
             Your assets
           </h2>

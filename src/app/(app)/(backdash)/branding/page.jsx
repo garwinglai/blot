@@ -9,9 +9,16 @@ import {
   SwatchIcon,
   DocumentTextIcon,
 } from "@heroicons/react/24/outline";
+import InfoPopover from "@/components/ui/InfoPopover";
 
 export default function BrandingPage() {
   const [openMenuId, setOpenMenuId] = useState(null);
+
+  const infoItems = [
+    { label: "Brand colours", text: "Lumi will prioritise using your brand colours in all campaigns." },
+    { label: "Brand guidelines", text: "your brand guidelines will help curate Lumi's focus on your campaigns." },
+    { label: "Always evolving", text: "update your branding anytime to keep Lumi aligned with your vision." },
+  ];
 
   // Mock brand data - will be replaced with real data from database
   const brandColors = [
@@ -74,27 +81,16 @@ export default function BrandingPage() {
     <div className="p-4 sm:p-6 lg:p-8 w-full pt-16 sm:pt-20 lg:pt-24">
       {/* Header */}
       <div className="mb-8">
-        <h1 className="text-3xl font-light text-bg-dark tracking-tight mb-3">Branding</h1>
-        <p className="text-neutral-dark mb-4">
-          Manage brand colours, visual identity, or anything else you'd like Lumi to always remember.
-        </p>
-        <ul className="text-sm text-neutral-dark font-light space-y-2">
-          <li>
-            • <span className="text-bg-dark">Brand colours:</span> Lumi will prioritise using your brand colours in all campaigns.
-          </li>
-          <li>
-            • <span className="text-bg-dark">Brand guidelines:</span> your brand guidelines will help curate Lumi's focus on your campaigns.
-          </li>
-          <li>
-            • <span className="text-bg-dark">Always evolving:</span> update your branding anytime to keep Lumi aligned with your vision.
-          </li>
-        </ul>
+        <h1 className="text-3xl font-bold text-bg-dark tracking-tight mb-3">Branding</h1>
+        <div className="text-neutral-dark flex items-center gap-2">
+          <InfoPopover items={infoItems} />
+          <span>Manage brand colours, visual identity, or anything else you'd like Lumi to always remember.</span>
+        </div>
       </div>
 
       {/* Brand Colors Section */}
       <div className="mb-12">
-        <div className="flex items-center gap-2 mb-4">
-          <SwatchIcon className="w-5 h-5 text-primary" />
+        <div className="mb-4">
           <h2 className="text-xl font-light text-bg-dark">Brand colors</h2>
         </div>
         <div className="rounded-2xl border-2 border-neutral-dark/30 p-6">
@@ -154,8 +150,7 @@ export default function BrandingPage() {
 
       {/* Brand Guidelines Section */}
       <div>
-        <div className="flex items-center gap-2 mb-4">
-          <DocumentTextIcon className="w-5 h-5 text-primary" />
+        <div className="mb-4">
           <h2 className="text-xl font-light text-bg-dark">Brand guidelines</h2>
         </div>
         <div className="rounded-2xl border-2 border-neutral-dark/30 p-6">

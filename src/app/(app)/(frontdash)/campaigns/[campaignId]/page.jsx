@@ -311,7 +311,7 @@ export default function CampaignDetailPage() {
   }
 
   return (
-    <div className="max-w-3xl">
+    <div className="max-w-3xl pt-4 sm:pt-8 lg:pt-12">
       {/* Campaign Header */}
       <div className="mb-16 flex items-start justify-between gap-6">
         <div className="flex-1">
@@ -345,7 +345,7 @@ export default function CampaignDetailPage() {
               </div>
             </div>
           ) : (
-            <h1 className="text-3xl font-light text-bg-dark tracking-tight">
+            <h1 className="text-3xl font-bold text-bg-dark tracking-tight">
               {campaign.title}
             </h1>
           )}

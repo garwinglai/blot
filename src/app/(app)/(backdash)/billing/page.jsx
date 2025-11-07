@@ -52,7 +52,7 @@ export default function Billing() {
     <div className="w-full">
       <div className="w-full p-4 sm:p-6 lg:p-8 pt-16 sm:pt-20 lg:pt-24">
         <div className="mb-8">
-          <h1 className="text-3xl font-light text-bg-dark tracking-tight mb-3">
+          <h1 className="text-3xl font-bold text-bg-dark tracking-tight mb-3">
             Billing & subscription
           </h1>
           <p className="text-neutral-dark mb-4">

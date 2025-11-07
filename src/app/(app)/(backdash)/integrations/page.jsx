@@ -10,6 +10,7 @@ import {
   LinkIcon,
   WrenchScrewdriverIcon,
 } from "@heroicons/react/24/outline";
+import InfoPopover from "@/components/ui/InfoPopover";
 
 export default function IntegrationsPage() {
   const [connectedIntegrations, setConnectedIntegrations] = useState({
@@ -19,6 +20,12 @@ export default function IntegrationsPage() {
   });
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState({ type: '', text: '' });
+
+  const infoItems = [
+    { label: "Secure connection", text: "all integrations use OAuth 2.0 and top industry protocols." },
+    { label: "Data privacy", text: "we only ever request necessary permissions for your selected features." },
+    { label: "Easy management", text: "connect or disconnect platforms anytime from this page." },
+  ];
 
   // MVP Integrations - X only
   const mvpIntegrations = [
@@ -219,27 +226,16 @@ export default function IntegrationsPage() {
 
       {/* Header */}
       <div className="mb-8">
-        <h1 className="text-3xl font-light text-bg-dark tracking-tight mb-3">Integrations</h1>
-        <p className="text-neutral-dark mb-4">
-          Connect platforms to access the full benefit of Lumi's advertising and branding capabilities.
-        </p>
-        <ul className="text-sm text-neutral-dark font-light space-y-2">
-          <li>
-            • <span className="text-bg-dark">Secure connection:</span> all integrations use OAuth 2.0 and top industry protocols.
-          </li>
-          <li>
-            • <span className="text-bg-dark">Data privacy:</span> we only ever request necessary permissions for your selected features.
-          </li>
-          <li>
-            • <span className="text-bg-dark">Easy management:</span> connect or disconnect platforms anytime from this page.
-          </li>
-        </ul>
+        <h1 className="text-3xl font-bold text-bg-dark tracking-tight mb-3">Integrations</h1>
+        <div className="text-neutral-dark flex items-center gap-2">
+          <InfoPopover items={infoItems} />
+          <span>Connect platforms to access the full benefit of Lumi's advertising and branding capabilities.</span>
+        </div>
       </div>
 
       {/* Available Integrations */}
       <div className="mb-12">
-        <div className="flex items-center gap-2 mb-6">
-          <LinkIcon className="w-5 h-5 text-primary" />
+        <div className="mb-6">
           <h2 className="text-xl font-light text-bg-dark">
             Available integrations
           </h2>
@@ -319,8 +315,7 @@ export default function IntegrationsPage() {
       {/* Launching Soon Integrations */}
       {launchingSoonIntegrations.length > 0 && (
       <div className="mb-12">
-        <div className="flex items-center gap-2 mb-6">
-          <ClockIcon className="w-5 h-5 text-primary-light" />
+        <div className="mb-6">
           <h2 className="text-xl font-light text-bg-dark">Launching soon</h2>
         </div>
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
@@ -367,8 +362,7 @@ export default function IntegrationsPage() {
       {/* In the Works Integrations */}
       {inTheWorksIntegrations.length > 0 && (
       <div>
-        <div className="flex items-center gap-2 mb-6">
-          <WrenchScrewdriverIcon className="w-5 h-5 text-neutral-dark/40" />
+        <div className="mb-6">
           <h2 className="text-xl font-light text-bg-dark">In the works</h2>
         </div>
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">

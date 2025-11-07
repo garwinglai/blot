@@ -87,8 +87,8 @@ const NewCampaignPage = () => {
     }
   };
   return (
-    <div className="h-full flex items-center justify-center">
-      <div className="w-full max-w-3xl">
+    <div className="h-full pt-16 sm:pt-20 lg:pt-24">
+      <div className="w-full max-w-3xl mx-auto">
         {/* Header */}
         <div className="text-center mb-16 animate-[fadeIn_0.6s_ease-in-out]">
           {/* Organic hand-drawn style circle */}

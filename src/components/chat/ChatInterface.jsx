@@ -2,19 +2,11 @@
 
 import { useState, useEffect, useRef } from "react";
 import { createClient } from "@/utils/supabase/client";
-import {
-  ChatBubbleLeftRightIcon,
-  ChevronRightIcon,
-} from "@heroicons/react/24/outline";
 import MessageBubble from "./MessageBubble";
 import LoadingBubble from "./LoadingBubble";
 import ChatInput from "./ChatInput";
 
-export default function ChatInterface({
-  campaignId,
-  onToggleCollapse = null,
-  isCollapsed = false,
-}) {
+export default function ChatInterface({ campaignId }) {
   const [messages, setMessages] = useState([]);
   const [inputMessage, setInputMessage] = useState("");
   const [isLoading, setIsLoading] = useState(false);
@@ -251,39 +243,8 @@ export default function ChatInterface({
     }
   };
 
-  // Collapsed sidebar view
-  if (isCollapsed) {
-    return (
-      <div className="h-full flex flex-col items-center justify-center">
-        <button
-          onClick={onToggleCollapse}
-          className="p-3 hover:bg-primary/10 rounded-2xl transition-all duration-200 group"
-          title="Expand chat"
-        >
-          <ChatBubbleLeftRightIcon className="w-6 h-6 text-neutral-dark group-hover:text-primary" />
-        </button>
-        <div className="mt-2 text-xs text-neutral-dark transform -rotate-90 whitespace-nowrap">
-          Chat
-        </div>
-      </div>
-    );
-  }
-
   return (
     <div className="h-full flex flex-col px-6 py-8">
-      {/* Collapse button - only show when there are messages */}
-      {messages.length > 0 && onToggleCollapse && (
-        <div className="mb-4 flex justify-end">
-          <button
-            onClick={onToggleCollapse}
-            className="p-2 hover:bg-bg-dark/5 rounded-full transition-all duration-300"
-            title="Collapse chat"
-          >
-            <ChevronRightIcon className="w-3.5 h-3.5 text-neutral-dark/60" />
-          </button>
-        </div>
-      )}
-
       {/* Messages */}
       <div className="flex-1 overflow-y-auto px-1 relative">
         {/* Fade effect at top when there are messages */}

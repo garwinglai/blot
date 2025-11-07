@@ -16,7 +16,7 @@ export default async function Profile() {
     <div className="p-4 sm:p-6 lg:p-8">
       <div className="max-w-2xl mx-auto w-full">
         <div className="bg-white/60 rounded-2xl border border-neutral-dark/10 p-8">
-          <h1 className="text-3xl font-light text-bg-dark tracking-tight mb-8">Profile</h1>
+          <h1 className="text-3xl font-bold text-bg-dark tracking-tight mb-8">Profile</h1>
 
           <div className="space-y-6">
             <div>

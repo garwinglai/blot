@@ -5,7 +5,6 @@ import ChatInterface from "./ChatInterface";
 
 export default function ResizableChatInterface({ campaignId }) {
   const [width, setWidth] = useState(null);
-  const [isCollapsed, setIsCollapsed] = useState(false);
   const containerRef = useRef(null);
   const isDraggingRef = useRef(false);
   const startXRef = useRef(0);
@@ -67,10 +66,6 @@ export default function ResizableChatInterface({ campaignId }) {
     e.preventDefault();
   };
 
-  const toggleCollapse = () => {
-    setIsCollapsed(!isCollapsed);
-  };
-
   if (width === null) {
     return null;
   }
@@ -79,25 +74,19 @@ export default function ResizableChatInterface({ campaignId }) {
     <div
       ref={containerRef}
       className="relative bg-transparent h-full"
-      style={{ width: isCollapsed ? "60px" : `${width}px` }}
+      style={{ width: `${width}px` }}
     >
       {/* Drag Handle */}
-      {!isCollapsed && (
-        <div
-          className="absolute left-0 top-0 w-3 h-full cursor-col-resize z-10 flex items-center justify-center group transition-all duration-200"
-          onMouseDown={handleMouseDown}
-        >
-          <div className="w-0.5 h-12 bg-neutral-dark/20 group-hover:bg-neutral-dark/40 rounded-full transition-all duration-200"></div>
-        </div>
-      )}
+      <div
+        className="absolute left-0 top-0 w-3 h-full cursor-col-resize z-10 flex items-center justify-center group transition-all duration-200"
+        onMouseDown={handleMouseDown}
+      >
+        <div className="w-0.5 h-12 bg-neutral-dark/20 group-hover:bg-neutral-dark/40 rounded-full transition-all duration-200"></div>
+      </div>
 
       {/* Chat Interface */}
       <div className="h-full overflow-hidden">
-        <ChatInterface
-          campaignId={campaignId}
-          onToggleCollapse={toggleCollapse}
-          isCollapsed={isCollapsed}
-        />
+        <ChatInterface campaignId={campaignId} />
       </div>
     </div>
   );
