@@ -18,6 +18,7 @@ export default function CampaignDetailPage() {
   const campaignId = params.campaignId;
   const [campaign, setCampaign] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [isGeneratingPost, setIsGeneratingPost] = useState(false);
 
   // Menu and modal states
   const [showMenu, setShowMenu] = useState(false);
@@ -72,6 +73,69 @@ export default function CampaignDetailPage() {
 
     fetchCampaign();
   }, [campaignId, supabase]);
+
+  // Real-time subscription for campaign updates
+  useEffect(() => {
+    if (!campaignId) return;
+
+    const channel = supabase
+      .channel(`campaign-${campaignId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "campaigns",
+          filter: `id=eq.${campaignId}`,
+        },
+        (payload) => {
+          console.log("Campaign updated:", payload);
+          const updatedCampaign = payload.new;
+          setCampaign(updatedCampaign);
+          
+          // Check if we're awaiting approval to stop generating animation
+          if (updatedCampaign.graph_state?.awaitingApproval) {
+            setIsGeneratingPost(false);
+          } else if (updatedCampaign.graph_state?.currentStep === "planning") {
+            setIsGeneratingPost(true);
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [campaignId, supabase]);
+
+  // Watch for new messages to detect when AI is generating
+  useEffect(() => {
+    if (!campaignId) return;
+
+    const messagesChannel = supabase
+      .channel(`messages-${campaignId}-campaign`)
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "messages",
+          filter: `campaign_id=eq.${campaignId}`,
+        },
+        (payload) => {
+          const newMessage = payload.new;
+          // If user sends a message while not awaiting approval, we're generating
+          if (newMessage.role === "user" && !campaign?.graph_state?.awaitingApproval) {
+            setIsGeneratingPost(true);
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(messagesChannel);
+    };
+  }, [campaignId, campaign?.graph_state?.awaitingApproval, supabase]);
 
   // Close menu when clicking outside
   useEffect(() => {
@@ -336,6 +400,94 @@ export default function CampaignDetailPage() {
 
       {/* Campaign Details */}
       <div className="space-y-12">
+        {/* Show post preview - either generating or awaiting approval */}
+        {(isGeneratingPost || (campaign.graph_state?.awaitingApproval && campaign.graph_state?.plan?.posts)) && (
+          <div className="pb-8 border-b border-neutral-dark/10">
+            <div className="flex items-center gap-3 mb-4">
+              <div className="text-[10px] font-medium text-neutral-dark/60 uppercase tracking-widest">
+                {isGeneratingPost ? 'Generating Post' : `Pending Post${campaign.graph_state?.plan?.posts?.length > 1 ? 's' : ''}`}
+              </div>
+              {isGeneratingPost && (
+                <div className="flex items-center gap-1">
+                  <span className="inline-block w-1.5 h-1.5 bg-primary rounded-full animate-pulse"></span>
+                  <span className="inline-block w-1.5 h-1.5 bg-primary rounded-full animate-pulse" style={{ animationDelay: '0.2s' }}></span>
+                  <span className="inline-block w-1.5 h-1.5 bg-primary rounded-full animate-pulse" style={{ animationDelay: '0.4s' }}></span>
+                </div>
+              )}
+            </div>
+            
+            {/* Show generating skeleton or actual posts */}
+            {isGeneratingPost && !campaign.graph_state?.plan?.posts ? (
+              <div className="bg-white border border-neutral-dark/10 rounded-2xl p-5 shadow-sm animate-pulse">
+                <div className="flex items-start justify-between mb-3">
+                  <div className="h-3 w-16 bg-neutral-dark/10 rounded"></div>
+                  <div className="h-3 w-24 bg-neutral-dark/10 rounded"></div>
+                </div>
+                <div className="space-y-2">
+                  <div className="h-3 w-full bg-neutral-dark/10 rounded"></div>
+                  <div className="h-3 w-5/6 bg-neutral-dark/10 rounded"></div>
+                  <div className="h-3 w-4/6 bg-neutral-dark/10 rounded"></div>
+                </div>
+              </div>
+            ) : campaign.graph_state?.plan?.posts && (
+              <div className="space-y-4">
+                {campaign.graph_state.plan.posts.map((post, index) => (
+                  <div 
+                    key={index}
+                    className="bg-white border border-neutral-dark/10 rounded-2xl p-5 shadow-sm transition-all duration-300 hover:shadow-md"
+                    style={{
+                      animation: 'fadeIn 0.5s ease-out'
+                    }}
+                  >
+                    <div className="flex items-start justify-between mb-3">
+                      <span className="text-xs font-medium text-neutral-dark/60">
+                        Post {index + 1}
+                      </span>
+                      <span className="text-xs text-neutral-dark/40">
+                        {post.scheduledFor === 'immediately' ? 'Ready to post' : new Date(post.scheduledFor).toLocaleDateString()}
+                      </span>
+                    </div>
+                    <p className="text-sm text-bg-dark leading-relaxed whitespace-pre-wrap">
+                      {post.content}
+                    </p>
+                    {campaign.graph_state?.requiredInfo && (
+                      <div className="mt-4 pt-4 border-t border-neutral-dark/5">
+                        <div className="grid grid-cols-2 gap-3 text-xs">
+                          <div>
+                            <span className="text-neutral-dark/60">Goal: </span>
+                            <span className="text-bg-dark">{campaign.graph_state.requiredInfo.contentGoal?.replace(/_/g, ' ')}</span>
+                          </div>
+                          <div>
+                            <span className="text-neutral-dark/60">Audience: </span>
+                            <span className="text-bg-dark">{campaign.graph_state.requiredInfo.targetAudience}</span>
+                          </div>
+                          <div>
+                            <span className="text-neutral-dark/60">Theme: </span>
+                            <span className="text-bg-dark">{campaign.graph_state.requiredInfo.contentThemes?.replace(/_/g, ' ')}</span>
+                          </div>
+                          <div>
+                            <span className="text-neutral-dark/60">Schedule: </span>
+                            <span className="text-bg-dark">{campaign.graph_state.requiredInfo.scheduleType}</span>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+            
+            {!isGeneratingPost && campaign.graph_state?.awaitingApproval && (
+              <div className="mt-4 flex items-start gap-2">
+                <div className="text-xs text-neutral-dark/60">
+                  <span className="inline-block w-2 h-2 bg-yellow-400 rounded-full mr-2 animate-pulse"></span>
+                  Awaiting your approval in chat →
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Show creation date for new campaigns */}
         {!campaign.startDate && !campaign.endDate && campaign.created_at && (
           <div className="pb-8 border-b border-neutral-dark/10">
@@ -355,28 +507,28 @@ export default function CampaignDetailPage() {
         )}
 
         {/* Placeholder for future data */}
-        <div className="py-12">
-          <p className="text-sm text-neutral-dark/60 font-light leading-relaxed">
-            Ask Lumi to help you build out your campaign details →
-          </p>
-        </div>
+        {!isGeneratingPost && (!campaign.graph_state?.awaitingApproval || !campaign.graph_state?.plan?.posts) && (
+          <div className="py-12">
+            <p className="text-sm text-neutral-dark/60 font-light leading-relaxed">
+              Ask Lumi to help you build out your campaign details →
+            </p>
+          </div>
+        )}
       </div>
+      
+      <style jsx>{`
+        @keyframes fadeIn {
+          from {
+            opacity: 0;
+            transform: translateY(10px);
+          }
+          to {
+            opacity: 1;
+            transform: translateY(0);
+          }
+        }
+      `}</style>
     </div>
   );
 }
 
-// Helper functions for status styling
-function getStatusColor(status) {
-  const colors = {
-    active: "bg-green-100 text-green-800",
-    paused: "bg-yellow-100 text-yellow-800",
-    draft: "bg-gray-100 text-gray-800",
-    completed: "bg-blue-100 text-blue-800",
-  };
-  return colors[status] || "bg-gray-100 text-gray-800";
-}
-
-function getStatusIcon(status) {
-  // You can add icons here if needed
-  return null;
-}

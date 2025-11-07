@@ -11,10 +11,10 @@ export default function ResizableChatInterface({ campaignId }) {
   const startXRef = useRef(0);
   const startWidthRef = useRef(0);
 
-  // Set initial width on mount
+  // Set initial width on mount (1/3 of page width)
   useEffect(() => {
     if (width === null && typeof window !== 'undefined') {
-      setWidth(window.innerWidth / 4);
+      setWidth(window.innerWidth / 3);
     }
   }, [width]);
 

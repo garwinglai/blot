@@ -59,6 +59,8 @@ export default function ChatInterface({
             content: msg.content,
             timestamp: new Date(msg.created_at).toLocaleTimeString(),
             shouldTypewrite: false, // No typewriter for messages loaded from DB
+            showApprovalButtons: msg.metadata?.showApprovalButtons || false,
+            postPreview: msg.metadata?.postPreview || null,
           }));
           setMessages(formattedMessages);
 
@@ -113,6 +115,8 @@ export default function ChatInterface({
               content: newMessage.content,
               timestamp: new Date(newMessage.created_at).toLocaleTimeString(),
               shouldTypewrite: true, // Always typewrite for NEW assistant messages
+              showApprovalButtons: newMessage.metadata?.showApprovalButtons || false,
+              postPreview: newMessage.metadata?.postPreview || null,
             };
             setMessages((prev) => [...prev, formattedMessage]);
           }
@@ -130,6 +134,59 @@ export default function ChatInterface({
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages.length]);
+
+  const handleButtonAction = async (action) => {
+    if (!campaignId) return;
+    
+    // Map button actions to message text
+    const actionMessages = {
+      approve: 'yes',
+      modify: 'modify',
+      cancel: 'cancel'
+    };
+    
+    const message = actionMessages[action];
+    if (!message) return;
+
+    // Don't show user message in UI for button clicks
+    // Just send directly to backend
+    setIsLoading(true);
+
+    try {
+      const response = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message,
+          campaignId,
+          isRetry: false,
+          isButtonAction: true, // Flag to indicate this is a button action
+        }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || "Failed to get response");
+      }
+
+      // The real-time subscription will handle adding the AI response
+    } catch (error) {
+      console.error("Error:", error);
+
+      const errorMessage = {
+        id: Date.now() + 1,
+        type: "assistant",
+        content: `Sorry, I encountered an error: ${error.message}`,
+        timestamp: new Date().toLocaleTimeString(),
+        shouldTypewrite: false,
+      };
+
+      setMessages((prev) => [...prev, errorMessage]);
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
   const handleSendMessage = async (message, isRetry = false) => {
     if (!message.trim() || !campaignId) return;
@@ -293,6 +350,7 @@ export default function ChatInterface({
                   message={message}
                   isLatest={isLastAssistant}
                   isWaitingForNewResponse={isLoading}
+                  onButtonAction={handleButtonAction}
                 />
               );
             })}

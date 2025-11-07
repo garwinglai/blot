@@ -11,7 +11,7 @@
 
 import { StateGraph, START, END } from "@langchain/langgraph";
 import { AgentState } from "./state.js";
-import { 
+import {
   intentClassifierAgent,
   infoGathererAgent,
   plannerAgent,
@@ -52,8 +52,11 @@ function entryRouter(state) {
     console.log("→ Routing to otherPlatform");
     return "otherPlatform";
   }
-  
-  if (state.intent === "marketing_advice") {
+
+  if (
+    state.intent === "marketing_advice" &&
+    state.currentStep !== "marketing_advice_complete"
+  ) {
     console.log("→ Routing to marketingSpecialist");
     return "marketingSpecialist";
   }
@@ -68,7 +71,7 @@ function entryRouter(state) {
  */
 function intentRouter(state) {
   console.log(`🔀 Routing based on intent: ${state.intent}`);
-  
+
   if (state.intent === "x_posting") return "infoGatherer";
   if (state.intent === "other_platform") return "otherPlatform";
   if (state.intent === "marketing_advice") return "marketingSpecialist";

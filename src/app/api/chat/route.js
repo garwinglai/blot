@@ -34,7 +34,7 @@ export async function POST(request) {
 
     // Parse the request body
     const body = await request.json();
-    const { message, campaignId, isRetry } = body;
+    const { message, campaignId, isRetry, isButtonAction } = body;
 
     if (!campaignId) {
       return NextResponse.json(
@@ -60,10 +60,11 @@ export async function POST(request) {
     }
 
     let userMessage = null;
-    console.log("retry", isRetry);
+    console.log("retry", isRetry, "isButtonAction", isButtonAction);
 
     //Checking if it's a retry to openAI or first pass from create message so that it doesn't save duplicate.
-    if (!isRetry) {
+    // Also skip saving if it's a button action (approve/modify/cancel)
+    if (!isRetry && !isButtonAction) {
       // Save user message to database
       const { data, error: userMsgError } = await supabase
         .from("messages")
@@ -86,6 +87,8 @@ export async function POST(request) {
       }
 
       console.log("✅ User message saved to database");
+    } else if (isButtonAction) {
+      console.log("⚡ Button action - skipping user message save");
     }
     // Check if OpenAI API key is configured
     if (!process.env.OPENAI_API_KEY) {
@@ -174,6 +177,10 @@ export async function POST(request) {
     const latestResponse = aiMessages[aiMessages.length - 1];
     const aiContent = latestResponse?.content || "No response generated";
 
+    // Check if the latest AI message has approval buttons
+    const showApprovalButtons = latestResponse?.additional_kwargs?.showApprovalButtons || false;
+    const postPreview = latestResponse?.additional_kwargs?.postPreview || null;
+
     // Save AI response to database
     const { data: assistantMessage, error: aiMsgError } = await supabase
       .from("messages")
@@ -184,6 +191,8 @@ export async function POST(request) {
         metadata: {
           step: result.currentStep,
           messageCount: result.messages.length,
+          showApprovalButtons,
+          postPreview,
         },
       })
       .select()

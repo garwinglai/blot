@@ -9,9 +9,19 @@ import { createClient } from "@/utils/supabase/server";
 // Initialize AI model
 function createModel() {
   return new ChatOpenAI({
-    modelName: "gpt-4o-mini",
+    modelName: "gpt-4o",
     temperature: 0.7,
     openAIApiKey: process.env.OPENAI_API_KEY,
+  });
+}
+
+// Initialize AI model with JSON mode for structured output
+function createJsonModel() {
+  return new ChatOpenAI({
+    modelName: "gpt-4o",
+    temperature: 0.7,
+    openAIApiKey: process.env.OPENAI_API_KEY,
+    response_format: { type: "json_object" },
   });
 }
 
@@ -24,6 +34,19 @@ export async function intentClassifierAgent(state) {
 
   const model = createModel();
   const messages = state.messages || [];
+  const previousIntent = state.intent;
+  const currentStep = state.currentStep;
+
+  // Build context-aware prompt
+  let contextHint = "";
+  if (
+    previousIntent === "other_platform" &&
+    currentStep === "other_platform_response"
+  ) {
+    contextHint = `\n\nIMPORTANT CONTEXT: The user previously asked about a platform that's not supported yet (Facebook/Instagram/etc). 
+I just offered to help them with X (Twitter) posting instead. 
+If the user responds with affirmative words like "ok", "yes", "sure", "sounds good", "let's do it", "go ahead", classify as "x_posting".`;
+  }
 
   const systemPrompt = new SystemMessage(
     `You are an intent classifier for a marketing AI. Analyze the user's message and determine their intent.
@@ -38,7 +61,7 @@ Look for keywords:
 - x_posting: "X", "Twitter", "tweet", "post to X", "schedule X posts"
 - other_platform: "Facebook", "Meta", "Instagram", "TikTok", "LinkedIn", "social media" (when not X-specific)
 - marketing_advice: "marketing strategy", "how do I", "should I", "what's the best way to", "advertising", "ads", "conversions", "funnel", "targeting", "reach", "engagement", "ROI", "brand strategy", "content strategy", "audience", "growth", "leads"
-- general_chat: questions about features, help, general conversation
+- general_chat: questions about features, help, general conversation${contextHint}
 
 Respond with ONLY the intent name, nothing else.`
   );
@@ -49,10 +72,185 @@ Respond with ONLY the intent name, nothing else.`
 
   console.log(`✅ Intent classified: ${intent}`);
 
-  return {
+  // If intent is x_posting, automatically set platform to 'x'
+  const updates = {
     intent,
     currentStep: "intent_classified",
   };
+
+  if (intent === "x_posting") {
+    updates.requiredInfo = {
+      platform: "x", // Auto-set platform when intent is x_posting
+    };
+
+    // If transitioning from other_platform to x_posting, reset gathering state
+    if (previousIntent === "other_platform") {
+      console.log("🔄 Transitioning from other_platform to x_posting");
+      updates.gatheringComplete = false;
+    }
+  }
+
+  return updates;
+}
+
+/**
+ * Helper: Simple keyword-based extraction when JSON parsing fails
+ * IMPORTANT: Only extract when explicitly stated - DO NOT infer or assume
+ */
+function simpleExtraction(text, currentInfo) {
+  const extracted = {};
+  const lower = text.toLowerCase();
+
+  // Extract scheduleType - only if explicitly stated
+  if (!currentInfo.scheduleType) {
+    if (
+      lower.includes("right now") ||
+      lower.includes("immediately") ||
+      lower.includes("post now")
+    ) {
+      extracted.scheduleType = "immediate";
+      // Default to 1 post if not specified
+      if (!currentInfo.immediateCount) {
+        extracted.immediateCount = 1;
+      }
+    } else if (
+      lower.includes("specific date") ||
+      lower.includes("specific time")
+    ) {
+      extracted.scheduleType = "specific_dates";
+    } else if (
+      lower.includes("daily") ||
+      lower.includes("weekly") ||
+      lower.includes("every day") ||
+      lower.includes("every week") ||
+      lower.includes("recurring")
+    ) {
+      extracted.scheduleType = "recurring";
+    }
+  }
+
+  // Extract contentGoal - ONLY if user explicitly states the goal
+  if (!currentInfo.contentGoal) {
+    // Must be very explicit - don't infer from context
+    if (
+      lower.includes("generate leads") ||
+      lower.includes("get leads") ||
+      lower.includes("lead generation")
+    ) {
+      extracted.contentGoal = "generate_leads";
+    } else if (
+      lower.includes("brand awareness") ||
+      lower.includes("build awareness") ||
+      lower.includes("increase awareness")
+    ) {
+      extracted.contentGoal = "build_brand_awareness";
+    } else if (
+      lower.includes("drive traffic") ||
+      lower.includes("get traffic") ||
+      lower.includes("website traffic")
+    ) {
+      extracted.contentGoal = "drive_traffic";
+    } else if (
+      lower.includes("engage audience") ||
+      lower.includes("engagement") ||
+      lower.includes("build community")
+    ) {
+      extracted.contentGoal = "engage_audience";
+    } else if (
+      lower.includes("product launch") ||
+      lower.includes("launch announcement")
+    ) {
+      extracted.contentGoal = "product_launch";
+    }
+    // If none of the above explicit phrases, leave as null - don't assume
+  }
+
+  // Extract targetAudience - only if explicitly stated
+  if (!currentInfo.targetAudience) {
+    if (
+      lower.includes("potential customers") ||
+      lower.includes("prospective customers")
+    ) {
+      extracted.targetAudience = "potential customers";
+    } else if (
+      lower.includes("current users") ||
+      lower.includes("existing users") ||
+      lower.includes("existing customers")
+    ) {
+      extracted.targetAudience = "current users";
+    } else if (
+      lower.includes("industry peers") ||
+      lower.includes("other founders") ||
+      lower.includes("industry professionals")
+    ) {
+      extracted.targetAudience = "industry peers";
+    }
+    // If not explicitly stated, leave as null
+  }
+
+  // Extract immediateCount for immediate posting
+  if (
+    extracted.scheduleType === "immediate" ||
+    currentInfo.scheduleType === "immediate"
+  ) {
+    const countMatch = text.match(/(\d+)\s*(post|tweet)/i);
+    if (countMatch) {
+      extracted.immediateCount = parseInt(countMatch[1]);
+    }
+  }
+
+  return extracted;
+}
+
+/**
+ * Helper: Generate user-friendly prompt for missing information
+ */
+function generateMissingInfoPrompt(missing) {
+  if (missing.length === 0) {
+    return "Great! I have all the information I need.";
+  }
+
+  const prompts = {
+    scheduleType:
+      "**Posting schedule**: When would you like to post?\n   - Right now\n   - Specific dates\n   - Recurring schedule",
+    immediateCount:
+      "**Number of posts**: How many posts should I create right now?",
+    specificDates:
+      "**Specific dates**: What dates and times should I post?\n   - Example: 'Nov 10 at 2pm, Nov 15 at 9am'",
+    "recurringPattern.frequency": "**Frequency**: How often? (daily or weekly)",
+    "recurringPattern.days":
+      "**Days**: Which days?\n   - Example: 'Monday and Wednesday' or 'weekdays'",
+    "recurringPattern.time":
+      "**Time**: What time should I post?\n   - Example: '2pm' or '9:00 AM'",
+    "recurringPattern.timezone":
+      "**Timezone**: What's your timezone?\n   - Example: 'America/Los_Angeles' or 'EST'",
+    "recurringPattern.volume": "**Posts per week**: How many posts per week?",
+    recurringPattern:
+      "**Recurring schedule**: Tell me the frequency (daily/weekly), days, and time",
+    startDate:
+      "**Start date**: When should I start posting?\n   - Example: 'tomorrow', 'Nov 10', 'next Monday'",
+    contentGoal:
+      "**Content goal**: What's the main goal?\n   - Generate leads\n   - Build brand awareness\n   - Drive traffic\n   - Engage audience\n   - Product launch",
+    targetAudience:
+      "**Target audience**: Who are you trying to reach?\n   - Example: potential customers, current users, industry peers",
+    contentThemes:
+      "**Content themes**: What marketing theme fits best?\n   - Value/Problem-Solution (logic-driven)\n   - Education/Thought Leadership (trust-building)\n   - Emotional/Lifestyle (aspirational)\n   - Community (belonging)\n   - Proof (social proof, testimonials)\n   - Urgency (FOMO, limited time)\n   - Innovation (curiosity, cutting-edge)\n   - Personalization (connection)\n   - Mission (cause-driven)\n   - Product-Led (feature showcase)",
+  };
+
+  // Check if this is initial ask or follow-up
+  const isInitialAsk = missing.length >= 4; // Likely first time if missing most info
+  const header = isInitialAsk
+    ? "Great! To help you schedule X posts, I need:\n\n"
+    : "Great! Here's what I still need to help you:\n\n";
+
+  let responseText = header;
+
+  missing.forEach((item, index) => {
+    const prompt = prompts[item] || `${item}`;
+    responseText += `${index + 1}. ${prompt}\n\n`;
+  });
+
+  return responseText.trim();
 }
 
 /**
@@ -62,99 +260,268 @@ Respond with ONLY the intent name, nothing else.`
 export async function infoGathererAgent(state) {
   console.log("📝 Info Gatherer: Collecting required information...");
 
-  const model = createModel();
+  // Use JSON mode to ensure structured output
+  const model = createJsonModel();
   const messages = state.messages || [];
   const requiredInfo = state.requiredInfo || {};
 
-  // Check what's missing
+  // Check what's missing based on schedule type
   const missing = [];
-  if (!requiredInfo.frequency) missing.push("frequency");
-  if (!requiredInfo.volume) missing.push("volume");
-  if (!requiredInfo.schedule) missing.push("schedule");
+
+  // Always need these (platform is auto-set by intentClassifier)
+  if (!requiredInfo.scheduleType) missing.push("scheduleType");
   if (!requiredInfo.contentGoal) missing.push("contentGoal");
   if (!requiredInfo.targetAudience) missing.push("targetAudience");
-  if (!requiredInfo.startDate) missing.push("startDate");
+  if (!requiredInfo.contentThemes) missing.push("contentThemes");
+
+  // Type-specific requirements
+  if (requiredInfo.scheduleType === "immediate") {
+    if (!requiredInfo.immediateCount) missing.push("immediateCount");
+  } else if (requiredInfo.scheduleType === "specific_dates") {
+    if (!requiredInfo.specificDates || requiredInfo.specificDates.length === 0)
+      missing.push("specificDates");
+  } else if (requiredInfo.scheduleType === "recurring") {
+    // For recurring, validate all required pattern fields
+    if (!requiredInfo.recurringPattern) {
+      missing.push("recurringPattern");
+    } else {
+      // Validate sub-fields of recurringPattern
+      if (!requiredInfo.recurringPattern.frequency)
+        missing.push("recurringPattern.frequency");
+      if (
+        !requiredInfo.recurringPattern.days ||
+        requiredInfo.recurringPattern.days.length === 0
+      )
+        missing.push("recurringPattern.days");
+      if (!requiredInfo.recurringPattern.time)
+        missing.push("recurringPattern.time");
+      if (!requiredInfo.recurringPattern.timezone)
+        missing.push("recurringPattern.timezone");
+      if (
+        requiredInfo.recurringPattern.frequency === "weekly" &&
+        !requiredInfo.recurringPattern.volume
+      ) {
+        missing.push("recurringPattern.volume");
+      }
+    }
+    if (!requiredInfo.startDate) missing.push("startDate");
+  }
 
   // Extract info from latest message using AI
   const systemPrompt = new SystemMessage(
     `You are gathering information for scheduling X posts. Extract structured data from the user's message.
 
 Current state:
-- Frequency: ${requiredInfo.frequency || "unknown"}
-- Volume: ${requiredInfo.volume || "unknown"}
-- Schedule: ${JSON.stringify(requiredInfo.schedule || {})}
+- Platform: ${requiredInfo.platform || "unknown"}
+- Schedule Type: ${requiredInfo.scheduleType || "unknown"}
 - Content Goal: ${requiredInfo.contentGoal || "unknown"}
 - Target Audience: ${requiredInfo.targetAudience || "unknown"}
-- Start Date: ${requiredInfo.startDate || "unknown"}
+- Content Themes: ${requiredInfo.contentThemes || "unknown"}
+${
+  requiredInfo.scheduleType === "immediate"
+    ? `- Immediate Count: ${requiredInfo.immediateCount || "unknown"}`
+    : ""
+}
+${
+  requiredInfo.scheduleType === "specific_dates"
+    ? `- Specific Dates: ${JSON.stringify(requiredInfo.specificDates || [])}`
+    : ""
+}
+${
+  requiredInfo.scheduleType === "recurring"
+    ? `- Recurring Pattern: ${JSON.stringify(
+        requiredInfo.recurringPattern || {}
+      )}
+- Start Date: ${requiredInfo.startDate || "unknown"}`
+    : ""
+}
 
 Missing information: ${missing.join(", ")}
 
-From the user's latest message, extract ANY of the following:
-1. Frequency: daily, weekly, 3x_week, 2x_week, etc (how often to post)
-2. Volume: number of posts per period (e.g., 3 posts per week)
-3. Schedule: specific times and days (e.g., "9am on weekdays", "Monday and Friday at 2pm")
-4. Content Goal: what they want to achieve with posts (e.g., "generate leads", "build brand awareness", "drive website traffic", "engage audience", "get sign-ups", "product launch", "thought leadership")
-5. Target Audience: who they're trying to reach (e.g., "potential customers", "cold leads", "warm leads", "current users", "industry professionals")
-6. Start date: when to start posting (e.g., "today", "tomorrow", "next Monday", a specific date)
+There are 3 types of posting schedules:
+1. **Immediate** - Post right now (user says "post now", "create a post", "post immediately")
+2. **Specific Dates** - Post at exact dates/times (user says "post on Nov 10 at 2pm", "post tomorrow at 9am and Friday at 3pm")
+3. **Recurring** - Repeat pattern (user says "post every Tuesday", "post 3 times a week", "post daily") Right now, only offer daily or weekly. Monthly is not supported, so let the user know if the users asks for monthly repeats.
 
-IMPORTANT: Respond with valid JSON only. No markdown, no extra text. Format:
+From the user's latest message, extract:
+
+1. **scheduleType**: "immediate", "specific_dates", or "recurring"
+
+2. **For immediate**: 
+   - immediateCount: how many posts (default to 1 if not specified)
+
+3. **For specific_dates**:
+   - specificDates: array of ISO timestamps
+
+4. **For recurring**:
+   - recurringPattern: {frequency: "daily"|"weekly", days: [0,1,2,3,4,5,6], time: "14:00", timezone: "America/Los_Angeles", volume: 3}
+     * days: array of day indices (0=Sunday, 1=Monday, 2=Tuesday, 3=Wednesday, 4=Thursday, 5=Friday, 6=Saturday)
+     * time: 24-hour format like "14:00" (convert from user's request like "2pm" -> "14:00")
+     * volume: total posts per week (e.g., 3 posts per week on Mon/Wed/Fri)
+     * For daily: days should be [0,1,2,3,4,5,6] (all days)
+     * For weekly: days should be specific days like [1,3,5] (Mon, Wed, Fri)
+   - startDate: ISO timestamp when to start
+
+5. **Always need**:
+   - contentGoal: "generate_leads", "build_brand_awareness", "drive_traffic", "engage_audience", "product_launch"
+   - targetAudience: "potential customers", "current users", etc.
+   - contentThemes: Marketing theme from these options:
+     * "value_problem_solution" - Logic-driven (B2B, SaaS)
+     * "education_thought_leadership" - Trust-building (high-consideration products)
+     * "emotional_lifestyle" - Aspirational (consumer brands)
+     * "community" - Belonging (startups, creators)
+     * "proof" - Social proof, testimonials (mature products)
+     * "urgency" - FOMO, limited time (launches, offers)
+     * "innovation" - Curiosity, cutting-edge (tech, AI, disruptive)
+     * "personalization" - Connection (early-stage, small biz)
+     * "mission" - Cause-driven (purpose-driven orgs)
+     * "product_led" - Feature showcase (visual, tech-heavy tools)
+
+IMPORTANT: 
+- All dates/times must be ISO timestamps
+- Respond with valid JSON only. No markdown.
+- If user asks for recommendations, provide strategic suggestions in your response
+- CRITICAL: Only extract information that is EXPLICITLY stated by the user. DO NOT infer, assume, or guess values. If unsure, leave as null and ask.
+
+**RESPONSE FORMATTING** - CRITICAL:
+Your "response" field MUST use this exact numbered list format (NO emojis, NO variations):
+
+REQUIRED FORMAT when asking for multiple items:
+"Great! To help you schedule X posts, I need:
+
+1. **Posting schedule**: When would you like to post?
+   - Right now
+   - Specific dates  
+   - Recurring schedule
+
+2. **Content goal**: What's the main goal?
+   - Generate leads
+   - Build brand awareness
+   - Drive traffic
+
+3. **Target audience**: Who are you trying to reach?
+   - Example: potential customers, current users"
+
+REQUIRED FORMAT when asking for remaining items:
+"Great! Here's what I still need to help you:
+
+1. **Content goal**: What's the main goal?
+
+2. **Target audience**: Who are you trying to reach?"
+
+FORMATTING RULES (MANDATORY):
+- Start each item with "1.", "2.", "3." etc.
+- Use **bold** for the question title
+- Add blank line between each numbered item
+- Sub-items use "   -" (3 spaces then dash)
+- NO emojis anywhere
+- NO text after the list
+
+IMPORTANT: Only extract information that is EXPLICITLY stated by the user. DO NOT infer, assume, or guess values.
+
+Format Example:
 {
   "extracted": {
-    "frequency": "weekly",
-    "volume": 3,
-    "schedule": {"time": "9:00 AM", "days": ["monday", "wednesday", "friday"]},
-    "contentGoal": "generate leads for my SaaS product",
+    "scheduleType": "recurring",
+    "recurringPattern": {
+      "frequency": "weekly",
+      "days": [1, 3, 5],
+      "time": "14:00",
+      "timezone": "America/Los_Angeles",
+      "volume": 3
+    },
+    "startDate": "2025-11-10T00:00:00.000Z",
+    "contentGoal": "generate_leads",
     "targetAudience": "potential customers",
-    "startDate": "2025-11-07"
+    "contentThemes": "value_problem_solution"
   },
-  "stillMissing": ["..."],
-  "response": "Perfect! I&apos;ll create posts to generate leads. What days and times work best?"
+  "stillMissing": [],
+  "response": "Perfect! I'll post 3 times weekly on Monday, Wednesday, and Friday at 2pm PT to generate leads for potential customers using value-driven, problem-solution content."
 }
 
-If everything is complete, set "stillMissing": []
-If information wasn&apos;t provided for a field, omit it from "extracted".
+Example when information is still missing:
+{
+  "extracted": {
+    "scheduleType": "immediate"
+  },
+  "stillMissing": ["immediateCount", "contentGoal", "targetAudience", "contentThemes"],
+  "response": "Great! Let's create some X posts right now. Here's what I still need to help you:\\n\\n1. **Number of posts**: How many posts should I create?\\n\\n2. **Content goal**: What's the main goal?\\n   - Generate leads\\n   - Build brand awareness\\n   - Drive traffic\\n\\n3. **Target audience**: Who are you trying to reach?\\n\\n4. **Content themes**: What marketing theme fits best?\\n   - Value/Problem-Solution\\n   - Education/Thought Leadership\\n   - Community\\n   - Innovation"
+}
 
-When asking for missing info, use natural language:
-- Instead of "themes", ask: "What&apos;s your goal with these posts?" or "What do you want to achieve?"
-- For audience, ask: "Who are you trying to reach?"
+If asking for recommendations, suggest optimial advice based on target audience, goals, and location.
 
-Keep your response friendly, conversational, and concise.`
+CRITICAL: Your entire response must be a valid JSON object with the three fields: "extracted", "stillMissing", and "response". 
+The "response" field contains your natural language message to the user.`
   );
 
   const fullMessages = [systemPrompt, ...messages];
   const response = await model.invoke(fullMessages);
+
+  console.log("response AI", response);
 
   let parsedResponse;
   try {
     // Try to extract JSON from the response
     const content = response.content.trim();
     const jsonMatch = content.match(/\{[\s\S]*\}/);
-    const jsonStr = jsonMatch ? jsonMatch[0] : content;
+    let jsonStr = jsonMatch ? jsonMatch[0] : content;
+    
+    // Decode HTML entities that LLM might include (from prompt examples)
+    jsonStr = jsonStr
+      .replace(/&apos;/g, "'")
+      .replace(/&quot;/g, '"')
+      .replace(/&amp;/g, '&')
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>');
+    
     parsedResponse = JSON.parse(jsonStr);
+
+    console.log("✅ Successfully parsed LLM response:", parsedResponse);
   } catch (e) {
-    console.error("Failed to parse info gatherer response:", e);
+    console.error("❌ Failed to parse info gatherer response:", e);
     console.error("Raw response:", response.content);
+
+    // Try simple keyword extraction as fallback
+    const simpleExtracted = simpleExtraction(response.content, requiredInfo);
+    console.log("🔄 Attempting simple extraction:", simpleExtracted);
+
+    // Generate structured fallback based on what's actually missing AFTER simple extraction
+    const updatedMissing = missing.filter((field) => {
+      if (field.includes(".")) {
+        const [parent, child] = field.split(".");
+        return !simpleExtracted[parent]?.[child];
+      }
+      return !simpleExtracted[field];
+    });
+
+    const fallbackResponse = generateMissingInfoPrompt(
+      updatedMissing.length > 0 ? updatedMissing : missing
+    );
+
     parsedResponse = {
-      extracted: {},
-      stillMissing: missing,
-      response: "I&apos;d be happy to help schedule X posts! Could you tell me:\n• How often? (daily, weekly, etc.)\n• What days/times?\n• How many posts?\n• What topics should I cover?",
+      extracted: simpleExtracted,
+      stillMissing: updatedMissing.length > 0 ? updatedMissing : missing,
+      response: fallbackResponse,
     };
   }
 
   // Process and normalize extracted data
   const processedExtracted = processExtractedInfo(parsedResponse.extracted);
+  console.log("📦 Processed extracted info:", processedExtracted);
 
   // Update required info with extracted data
   const updatedRequiredInfo = {
     ...requiredInfo,
-    platform: "x",
     ...processedExtracted,
   };
+  console.log("📝 Updated info:", updatedRequiredInfo);
 
   const gatheringComplete = parsedResponse.stillMissing.length === 0;
-
-  console.log(`✅ Info gathering ${gatheringComplete ? "complete" : "in progress"}`);
-  console.log("Updated info:", updatedRequiredInfo);
+  console.log(
+    `✅ Info gathering ${
+      gatheringComplete ? "complete" : "in progress"
+    } - Still missing: ${parsedResponse.stillMissing.join(", ") || "none"}`
+  );
 
   return {
     messages: [new AIMessage(parsedResponse.response)],
@@ -172,74 +539,162 @@ Keep your response friendly, conversational, and concise.`
 export async function plannerAgent(state) {
   console.log("📅 Planner: Generating posting schedule...");
 
-  const model = createModel();
+  const model = createJsonModel();
   const requiredInfo = state.requiredInfo;
 
+  // Build schedule description based on type
+  let scheduleDescription = "";
+  let postCount = 0;
+  
+  if (requiredInfo.scheduleType === "immediate") {
+    postCount = requiredInfo.immediateCount || 1;
+    scheduleDescription = `Post ${postCount} ${postCount === 1 ? 'time' : 'times'} immediately`;
+  } else if (requiredInfo.scheduleType === "specific_dates") {
+    postCount = requiredInfo.specificDates?.length || 0;
+    scheduleDescription = `Post on ${postCount} specific dates`;
+  } else if (requiredInfo.scheduleType === "recurring") {
+    const pattern = requiredInfo.recurringPattern;
+    postCount = pattern?.volume || 3;
+    const daysOfWeek = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+    const dayNames = pattern?.days?.map(d => daysOfWeek[d]).join(", ") || "specified days";
+    scheduleDescription = `Post ${postCount} times ${pattern?.frequency || 'weekly'} on ${dayNames} at ${pattern?.time || 'TBD'}`;
+  }
+
   const systemPrompt = new SystemMessage(
-    `You are a strategic content planner for X (Twitter) posts. Create a goal-driven posting schedule.
+    `You are a strategic content planner for X (Twitter) posts. Create goal-driven sample posts.
 
 User requirements:
-- Frequency: ${requiredInfo.frequency}
-- Volume: ${requiredInfo.volume} posts per period
-- Schedule: ${JSON.stringify(requiredInfo.schedule)}
+- Schedule Type: ${requiredInfo.scheduleType}
+- Schedule: ${scheduleDescription}
 - Content Goal: ${requiredInfo.contentGoal}
 - Target Audience: ${requiredInfo.targetAudience}
-- Start: ${requiredInfo.startDate}
-
-Generate:
-1. A clear, formatted posting schedule
-2. Sample posts optimized for their goal (keep under 280 characters each)
-3. Appropriate CTAs based on their goal
-4. Ask for user approval
+- Content Themes: ${requiredInfo.contentThemes}
+- Start Date: ${requiredInfo.startDate || "Right now"}
 
 Content Strategy by Goal:
-- "generate leads" / "get sign-ups": Include value prop, CTAs like "DM me", "Link in bio", problem-solution framing
-- "build brand awareness": Thought leadership, insights, questions to spark engagement, no hard sells
-- "drive traffic": Teaser content with "Read more" hooks, link indicators
-- "engage audience": Questions, polls, relatable content, community-building
-- "product launch": Excitement, features, benefits, early access, countdown vibes
+- "generate_leads": Include value prop, CTAs like "DM me", "Link in bio", problem-solution framing
+- "build_brand_awareness": Thought leadership, insights, questions to spark engagement, no hard sells
+- "drive_traffic": Teaser content with "Read more" hooks, link indicators, urgency
+- "engage_audience": Questions, polls, relatable content, community-building
+- "product_launch": Excitement, features, benefits, early access, countdown vibes
 
-Format your response like this:
+Content Themes:
+- "value_problem_solution": Focus on pain points and solutions
+- "education_thought_leadership": Share expertise and insights
+- "emotional_lifestyle": Aspirational, lifestyle content
+- "community": Build belonging and connection
+- "proof": Social proof, testimonials, results
+- "urgency": FOMO, limited time, act now
+- "innovation": Cutting-edge, curiosity-driven
+- "personalization": Personal connection and relatability
+- "mission": Cause-driven, purpose-focused
+- "product_led": Feature showcase, visual demos
 
-**Your X Posting Schedule**
+Generate ${postCount} sample posts optimized for their goal. Each post must:
+- Be under 280 characters
+- Match the content theme
+- Include appropriate CTAs for the goal
+- Be engaging for the target audience
 
-🎯 **Goal:** ${requiredInfo.contentGoal}
-👥 **Audience:** ${requiredInfo.targetAudience}
-📅 **Schedule:** ${requiredInfo.volume} posts ${requiredInfo.frequency}
-⏰ **Times:** ${requiredInfo.schedule?.time || 'TBD'} on ${requiredInfo.schedule?.days?.join(', ') || 'specified days'}
-🚀 **Starts:** ${requiredInfo.startDate}
+CRITICAL: Respond with valid JSON only.
 
-**Sample Posts (First Week):**
+RESPONSE FORMATTING - CRITICAL:
+Your "response" field must be clean and organized with proper spacing.
 
-1. [Date/Day] - [Goal-optimized tweet with appropriate CTA]
+Format:
+{
+  "posts": [
+    {
+      "content": "Your engaging X post here with appropriate CTA",
+      "scheduledFor": "immediately" or ISO timestamp
+    }
+  ],
+  "response": "Great! Here's your X posting plan:\\n\\n**Post Content:**\\n\\n[Post content here]\\n\\n**Details:**\\n- Goal: [goal]\\n- Audience: [audience]\\n- Schedule: [schedule]\\n\\nUse the buttons below to approve or make changes."
+}
 
-2. [Date/Day] - [Goal-optimized tweet with appropriate CTA]
+Example for immediate posting:
+{
+  "posts": [
+    {
+      "content": "🚀 College students! Get 50% off premium study tools this week only. Don't miss out → [link] #StudentDeals #LimitedTime",
+      "scheduledFor": "immediately"
+    }
+  ],
+  "response": "Great! Here's your X posting plan:\\n\\n**Post Content:**\\n\\n🚀 College students! Get 50% off premium study tools this week only. Don't miss out → [link] #StudentDeals #LimitedTime\\n\\n**Details:**\\n- Goal: drive_traffic\\n- Audience: college students\\n- Schedule: 1 post immediately\\n\\nUse the buttons below to approve or make changes."
+}
 
-3. [Date/Day] - [Goal-optimized tweet with appropriate CTA]
-
-I&apos;ll continue generating fresh, goal-aligned content for each scheduled post.
-
-Does this look good? Reply **"yes"** to activate, **"modify"** to make changes, or **"cancel"** to stop.`
+Example for multiple posts:
+{
+  "posts": [
+    {
+      "content": "Post 1 content here",
+      "scheduledFor": "2025-11-10T14:00:00.000Z"
+    },
+    {
+      "content": "Post 2 content here", 
+      "scheduledFor": "2025-11-12T14:00:00.000Z"
+    }
+  ],
+  "response": "Great! Here's your X posting plan:\\n\\n**Sample Posts:**\\n\\n1. Post 1 content here\\n\\n2. Post 2 content here\\n\\n**Details:**\\n- Goal: [goal]\\n- Audience: [audience]\\n- Schedule: [schedule]\\n\\nUse the buttons below to approve or make changes."
+}`
   );
 
   const response = await model.invoke([systemPrompt]);
 
-  // Also generate structured plan for execution
+  let parsedResponse;
+  try {
+    const content = response.content.trim();
+    const jsonMatch = content.match(/\{[\s\S]*\}/);
+    let jsonStr = jsonMatch ? jsonMatch[0] : content;
+    
+    // Decode HTML entities
+    jsonStr = jsonStr
+      .replace(/&apos;/g, "'")
+      .replace(/&quot;/g, '"')
+      .replace(/&amp;/g, '&')
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>');
+    
+    parsedResponse = JSON.parse(jsonStr);
+    console.log("✅ Successfully parsed planner response");
+  } catch (e) {
+    console.error("❌ Failed to parse planner response:", e);
+    console.error("Raw response:", response.content);
+    
+    // Fallback
+    parsedResponse = {
+      posts: [],
+      response: "I've created a posting plan for you.\n\nUse the buttons below to approve or make changes."
+    };
+  }
+
+  // Generate structured plan for execution
   const planData = {
-    frequency: requiredInfo.frequency,
-    volume: requiredInfo.volume,
-    schedule: requiredInfo.schedule,
+    scheduleType: requiredInfo.scheduleType,
+    immediateCount: requiredInfo.immediateCount,
+    specificDates: requiredInfo.specificDates,
+    recurringPattern: requiredInfo.recurringPattern,
+    startDate: requiredInfo.startDate,
+    endDate: requiredInfo.endDate,
     contentGoal: requiredInfo.contentGoal,
     targetAudience: requiredInfo.targetAudience,
-    startDate: requiredInfo.startDate,
-    duration: requiredInfo.duration || 'ongoing',
-    posts: [], // Will be populated by executor
+    contentThemes: requiredInfo.contentThemes,
+    posts: parsedResponse.posts || [],
   };
 
-  console.log("✅ Plan generated");
+  console.log("✅ Plan generated:", planData);
+
+  // Create message with metadata for buttons
+  const messageWithButtons = new AIMessage({
+    content: parsedResponse.response,
+    additional_kwargs: {
+      showApprovalButtons: true,
+      postPreview: parsedResponse.posts
+    }
+  });
 
   return {
-    messages: [new AIMessage(response.content)],
+    messages: [messageWithButtons],
     plan: planData,
     awaitingApproval: true,
     currentStep: "plan_presented",
@@ -259,18 +714,37 @@ export async function approvalHandlerAgent(state) {
   let approved = null;
   let responseMessage = "";
 
-  if (latestMessage.includes("yes") || latestMessage.includes("approve") || latestMessage.includes("looks good") || latestMessage.includes("perfect")) {
+  if (
+    latestMessage.includes("yes") ||
+    latestMessage.includes("approve") ||
+    latestMessage.includes("looks good") ||
+    latestMessage.includes("perfect")
+  ) {
     approved = true;
     responseMessage = "Great! Setting up your X posting schedule now...";
-  } else if (latestMessage.includes("modify") || latestMessage.includes("change") || latestMessage.includes("different") || latestMessage.includes("adjust")) {
+  } else if (
+    latestMessage.includes("modify") ||
+    latestMessage.includes("change") ||
+    latestMessage.includes("different") ||
+    latestMessage.includes("adjust") ||
+    latestMessage.includes("edit")
+  ) {
     approved = "modify";
-    responseMessage = "No problem! What would you like to change?";
-  } else if (latestMessage.includes("cancel") || latestMessage.includes("stop") || latestMessage.includes("no") || latestMessage.includes("nevermind")) {
+    responseMessage = "Sure! Tell me what changes you'd like to make to the post.";
+  } else if (
+    latestMessage.includes("cancel") ||
+    latestMessage.includes("stop") ||
+    latestMessage.includes("no") ||
+    latestMessage.includes("nevermind") ||
+    latestMessage.includes("deny")
+  ) {
     approved = false;
-    responseMessage = "Okay, I&apos;ve cancelled the posting schedule. Let me know if you need anything else!";
+    responseMessage =
+      "Okay, I've cancelled the posting schedule. Let me know if you need anything else!";
   } else {
     // Unclear response - ask for clarification
-    responseMessage = "I&apos;m not sure about that. Could you reply with **yes** to activate, **modify** to make changes, or **cancel** to stop?";
+    responseMessage =
+      "I'm not sure about that. Use the buttons to approve or make changes, or let me know what you'd like to do.";
   }
 
   console.log(`✅ Approval decision: ${approved}`);
@@ -279,7 +753,14 @@ export async function approvalHandlerAgent(state) {
     messages: [new AIMessage(responseMessage)],
     approved,
     awaitingApproval: approved === null, // Keep waiting if unclear
-    currentStep: approved === true ? "approved" : approved === "modify" ? "modifying" : approved === false ? "cancelled" : "awaiting_clarification",
+    currentStep:
+      approved === true
+        ? "approved"
+        : approved === "modify"
+        ? "modifying"
+        : approved === false
+        ? "cancelled"
+        : "awaiting_clarification",
   };
 }
 
@@ -417,7 +898,7 @@ export async function marketingSpecialistAgent(state) {
 
   // Fetch user's business context from database
   let businessContext = "";
-  
+
   try {
     // Get user's profile and branding info (if they've set it up)
     const { data: profile } = await supabase
@@ -425,7 +906,7 @@ export async function marketingSpecialistAgent(state) {
       .select("*")
       .eq("id", userId)
       .single();
-    
+
     if (profile) {
       businessContext = `
 User's Business Context:
@@ -459,17 +940,9 @@ Your expertise includes:
 - Customer acquisition & retention
 - Marketing analytics & ROI
 
-Guidelines:
-1. Provide strategic, actionable advice based on the user's business context
-2. Ask clarifying questions when needed to give better advice
-3. Use frameworks and proven marketing principles
-4. Be specific and tactical - give concrete next steps
-5. Consider their budget, resources, and business stage
-6. If they haven't provided business info, ask about it to personalize advice
-7. Keep responses concise but thorough
-8. Use bullet points for clarity when listing strategies
 
-Tone: Professional yet approachable, like a senior marketing consultant who genuinely wants to help.`
+Tone: Professional yet approachable, like a senior marketing consultant who genuinely wants to help.
+Length: Keep it very short. 1 paragraph.`
   );
 
   const fullMessages = [systemPrompt, ...messages];
@@ -514,34 +987,37 @@ Be conversational and encouraging!`
 
 /**
  * Helper: Process extracted info to normalize dates and times
+ * - Converts dates to ISO timestamps
+ * - Does NOT set defaults (let the agent ask for missing info)
  */
 function processExtractedInfo(extracted) {
   const processed = { ...extracted };
-  
+
   // Process startDate - convert to ISO timestamp
   if (extracted.startDate) {
     processed.startDate = parseToTimestamp(extracted.startDate);
   }
-  
-  // Process schedule - convert to timestamps if future scheduling
-  if (extracted.schedule) {
-    const schedule = extracted.schedule;
-    
-    // Check if this is "immediate" posting (today, now, right now, immediately)
-    const immediateKeywords = ['now', 'immediately', 'right now', 'asap'];
-    const scheduleStr = JSON.stringify(schedule).toLowerCase();
-    const isImmediate = immediateKeywords.some(keyword => scheduleStr.includes(keyword));
-    
-    if (isImmediate) {
-      // For immediate posts, set schedule to null and startDate to now
-      processed.schedule = null;
-      processed.startDate = new Date().toISOString();
-    } else {
-      // For future scheduling, convert to proper timestamps
-      processed.schedule = normalizeSchedule(schedule);
-    }
+
+  // Process endDate - convert to ISO timestamp
+  if (extracted.endDate) {
+    processed.endDate = parseToTimestamp(extracted.endDate);
   }
-  
+
+  // Process specific dates - ensure they're all ISO timestamps
+  if (extracted.specificDates && Array.isArray(extracted.specificDates)) {
+    processed.specificDates = extracted.specificDates.map((date) =>
+      parseToTimestamp(date)
+    );
+  }
+
+  // Process recurring pattern - convert what we have, don't add defaults
+  if (extracted.recurringPattern) {
+    processed.recurringPattern = {
+      ...extracted.recurringPattern,
+      // Note: We do NOT set defaults here. Let the agent ask for missing info!
+    };
+  }
+
   return processed;
 }
 
@@ -550,114 +1026,98 @@ function processExtractedInfo(extracted) {
  */
 function parseToTimestamp(dateStr) {
   if (!dateStr) return null;
-  
+
   const now = new Date();
   const lower = dateStr.toLowerCase().trim();
-  
+
   // Handle "today"
-  if (lower === 'today' || lower === 'now') {
+  if (lower === "today" || lower === "now") {
     return now.toISOString();
   }
-  
+
   // Handle "tomorrow"
-  if (lower === 'tomorrow') {
+  if (lower === "tomorrow") {
     const tomorrow = new Date(now);
     tomorrow.setDate(tomorrow.getDate() + 1);
     return tomorrow.toISOString();
   }
-  
+
   // Handle "next Monday", "next week", etc.
-  if (lower.startsWith('next ')) {
-    const dayName = lower.replace('next ', '');
+  if (lower.startsWith("next ")) {
+    const dayName = lower.replace("next ", "");
     const dayMap = {
-      'monday': 1, 'mon': 1,
-      'tuesday': 2, 'tue': 2, 'tues': 2,
-      'wednesday': 3, 'wed': 3,
-      'thursday': 4, 'thu': 4, 'thur': 4, 'thurs': 4,
-      'friday': 5, 'fri': 5,
-      'saturday': 6, 'sat': 6,
-      'sunday': 0, 'sun': 0,
+      monday: 1,
+      mon: 1,
+      tuesday: 2,
+      tue: 2,
+      tues: 2,
+      wednesday: 3,
+      wed: 3,
+      thursday: 4,
+      thu: 4,
+      thur: 4,
+      thurs: 4,
+      friday: 5,
+      fri: 5,
+      saturday: 6,
+      sat: 6,
+      sunday: 0,
+      sun: 0,
     };
-    
+
     if (dayMap[dayName] !== undefined) {
       const targetDay = dayMap[dayName];
       const currentDay = now.getDay();
       let daysToAdd = targetDay - currentDay;
       if (daysToAdd <= 0) daysToAdd += 7;
-      
+
       const nextDate = new Date(now);
       nextDate.setDate(now.getDate() + daysToAdd);
       return nextDate.toISOString();
     }
-    
-    if (dayName === 'week') {
+
+    if (dayName === "week") {
       const nextWeek = new Date(now);
       nextWeek.setDate(now.getDate() + 7);
       return nextWeek.toISOString();
     }
   }
-  
+
   // Try to parse as ISO date or standard format
   const parsed = new Date(dateStr);
   if (!isNaN(parsed.getTime())) {
     return parsed.toISOString();
   }
-  
+
   // Default to today if can't parse
   return now.toISOString();
 }
 
 /**
- * Helper: Normalize schedule object with timestamps
- */
-function normalizeSchedule(schedule) {
-  if (!schedule) return null;
-  
-  const normalized = { ...schedule };
-  
-  // Ensure days is an array of day names or timestamps
-  if (schedule.days && Array.isArray(schedule.days)) {
-    // Convert day names like "today", "tomorrow" to timestamps
-    normalized.days = schedule.days.map(day => {
-      if (typeof day === 'string') {
-        // If it's a date-like string, convert to timestamp
-        const timestamp = parseToTimestamp(day);
-        return timestamp;
-      }
-      return day;
-    });
-  }
-  
-  // Keep time as is (e.g., "9:00 AM")
-  if (!schedule.time) {
-    normalized.time = "9:00 AM"; // Default time
-  }
-  
-  return normalized;
-}
-
-/**
  * Helper: Generate actual post schedule from plan with goal-aligned content
+ * Handles three types: immediate, specific_dates, recurring
  */
 function generatePostSchedule(plan) {
   console.log("Generating goal-driven post schedule from plan:", plan);
-  
+
   const posts = [];
-  const goal = plan.contentGoal || "engage audience";
+  const goal = plan.contentGoal || "engage_audience";
   const audience = plan.targetAudience || "potential customers";
-  const volume = plan.volume || 3;
-  
-  // Generate goal-specific content templates
-  const contentTemplates = getGoalAlignedContent(goal, audience);
-  
-  // Handle immediate posting (no schedule)
-  if (!plan.schedule || plan.schedule === null) {
+  const theme = plan.contentThemes || null;
+  const scheduleType = plan.scheduleType;
+
+  // Generate goal and theme-specific content templates
+  const contentTemplates = getGoalAlignedContent(goal, audience, theme);
+
+  // 1. IMMEDIATE POSTING - Post right now
+  if (scheduleType === "immediate") {
     console.log("Generating immediate posts");
+    const count = plan.immediateCount || 1;
     const now = new Date();
-    
-    for (let i = 0; i < volume; i++) {
+
+    for (let i = 0; i < count; i++) {
       // Space out immediate posts by 1 minute each
-      const postDate = new Date(now.getTime() + (i * 60000));
+      const postDate = new Date(now.getTime() + i * 60000);
       posts.push({
         content: contentTemplates[i % contentTemplates.length],
         scheduledFor: postDate.toISOString(),
@@ -665,77 +1125,202 @@ function generatePostSchedule(plan) {
         audience,
       });
     }
-    
+
     console.log(`Generated ${posts.length} immediate posts`);
     return posts;
   }
-  
-  // Handle future scheduling
-  const schedule = plan.schedule;
-  const startDate = new Date(plan.startDate);
-  
-  // Parse the time
-  const [timeStr, period] = schedule.time?.split(' ') || ["9:00", "AM"];
-  let [hours, minutes] = timeStr.split(':').map(Number);
-  if (period === 'PM' && hours !== 12) hours += 12;
-  if (period === 'AM' && hours === 12) hours = 0;
-  
-  // schedule.days now contains ISO timestamps
-  if (schedule.days && Array.isArray(schedule.days) && schedule.days.length > 0) {
-    // Days are already timestamps, use them directly
-    const scheduleDates = schedule.days.map(day => new Date(day));
-    
-    // Generate posts for each scheduled date
-    for (let i = 0; i < Math.min(scheduleDates.length, volume * 4); i++) {
-      const postDate = new Date(scheduleDates[i % scheduleDates.length]);
-      postDate.setHours(hours, minutes || 0, 0, 0);
-      
-      // If we need more posts than dates provided, repeat the pattern over weeks
-      if (i >= scheduleDates.length) {
-        const weeksToAdd = Math.floor(i / scheduleDates.length);
-        postDate.setDate(postDate.getDate() + (weeksToAdd * 7));
-      }
-      
+
+  // 2. SPECIFIC DATES - Post at exact dates/times
+  if (scheduleType === "specific_dates") {
+    console.log("Generating posts for specific dates");
+    const specificDates = plan.specificDates || [];
+
+    specificDates.forEach((dateStr, index) => {
       posts.push({
-        content: contentTemplates[i % contentTemplates.length],
-        scheduledFor: postDate.toISOString(),
+        content: contentTemplates[index % contentTemplates.length],
+        scheduledFor: dateStr, // Already ISO timestamp
         goal,
         audience,
       });
-      
-      if (posts.length >= volume * 4) break;
-    }
-  } else {
-    // Fallback: use frequency pattern if no specific days
-    console.log("No specific days provided, using frequency pattern");
-    const frequencyDays = plan.frequency === 'daily' ? 1 : 7 / volume;
-    
-    for (let i = 0; i < volume * 4; i++) {
-      const postDate = new Date(startDate);
-      postDate.setDate(startDate.getDate() + Math.floor(i * frequencyDays));
-      postDate.setHours(hours, minutes || 0, 0, 0);
-      
-      posts.push({
-        content: contentTemplates[i % contentTemplates.length],
-        scheduledFor: postDate.toISOString(),
-        goal,
-        audience,
-      });
-    }
+    });
+
+    console.log(`Generated ${posts.length} posts for specific dates`);
+    return posts;
   }
-  
-  console.log(`Generated ${posts.length} goal-aligned scheduled posts`);
+
+  // 3. RECURRING SCHEDULE - Repeat pattern
+  if (scheduleType === "recurring") {
+    console.log("Generating recurring posts");
+    const pattern = plan.recurringPattern;
+    const volume = pattern.volume || 1; // posts per period (week)
+    const startDate = new Date(plan.startDate);
+    const endDate = plan.endDate ? new Date(plan.endDate) : null;
+
+    // Parse time from pattern (24-hour format like "14:00")
+    const [hours, minutes] = pattern.time.split(":").map(Number);
+
+    if (pattern.frequency === "daily") {
+      // Post every day - pattern.days should be [0,1,2,3,4,5,6]
+      let currentDate = new Date(startDate);
+      currentDate.setHours(hours, minutes, 0, 0);
+
+      // Generate for next 4 weeks (or until endDate)
+      for (let i = 0; i < 28; i++) {
+        if (endDate && currentDate > endDate) break;
+
+        // Only post on days specified in pattern.days
+        if (pattern.days.includes(currentDate.getDay())) {
+          posts.push({
+            content: contentTemplates[i % contentTemplates.length],
+            scheduledFor: currentDate.toISOString(),
+            goal,
+            audience,
+          });
+        }
+
+        currentDate = new Date(currentDate);
+        currentDate.setDate(currentDate.getDate() + 1);
+      }
+    } else if (pattern.frequency === "weekly") {
+      // Post on specific days of the week - pattern.days is already day indices [1,3,5]
+      const targetDays = pattern.days; // Already numbers like [1, 3, 5]
+      let currentDate = new Date(startDate);
+      let postsGenerated = 0;
+      const maxPosts = volume * 12; // 12 weeks worth
+
+      while (postsGenerated < maxPosts) {
+        if (endDate && currentDate > endDate) break;
+
+        const currentDay = currentDate.getDay();
+        if (targetDays.includes(currentDay)) {
+          const postDate = new Date(currentDate);
+          postDate.setHours(hours, minutes, 0, 0);
+
+          posts.push({
+            content: contentTemplates[postsGenerated % contentTemplates.length],
+            scheduledFor: postDate.toISOString(),
+            goal,
+            audience,
+          });
+
+          postsGenerated++;
+        }
+
+        currentDate.setDate(currentDate.getDate() + 1);
+      }
+    } else if (pattern.frequency === "monthly") {
+      // Post on specific day of month
+      let currentDate = new Date(startDate);
+      const dayOfMonth = startDate.getDate();
+
+      for (let i = 0; i < 12; i++) {
+        // 12 months
+        if (endDate && currentDate > endDate) break;
+
+        const postDate = new Date(
+          currentDate.getFullYear(),
+          currentDate.getMonth() + i,
+          dayOfMonth,
+          hours,
+          minutes,
+          0,
+          0
+        );
+
+        posts.push({
+          content: contentTemplates[i % contentTemplates.length],
+          scheduledFor: postDate.toISOString(),
+          goal,
+          audience,
+        });
+      }
+    }
+
+    console.log(`Generated ${posts.length} recurring posts`);
+    return posts;
+  }
+
+  // Fallback: no posts
+  console.log("Warning: Unknown schedule type, no posts generated");
   return posts;
 }
 
 /**
- * Helper: Get content templates based on goal
+ * Helper: Get content templates based on goal and marketing theme
  */
-function getGoalAlignedContent(goal, audience) {
+function getGoalAlignedContent(goal, audience, theme = null) {
   const goalLower = goal.toLowerCase();
-  
+  const themeLower = theme ? theme.toLowerCase() : null;
+
+  // Theme-based content modifiers
+  const themeStyles = {
+    value_problem_solution: {
+      prefix: "Problem:",
+      hooks: [
+        "Struggling with",
+        "Most businesses waste",
+        "Here's the exact framework",
+      ],
+      tone: "logical, results-focused",
+    },
+    education_thought_leadership: {
+      prefix: "Insight:",
+      hooks: [
+        "After X years in",
+        "Here's what nobody tells you",
+        "The future of",
+      ],
+      tone: "authoritative, educational",
+    },
+    emotional_lifestyle: {
+      prefix: "Imagine:",
+      hooks: ["Picture this", "What if you could", "Transform your"],
+      tone: "aspirational, emotional",
+    },
+    community: {
+      prefix: "Question:",
+      hooks: ["Who else", "Tell me you", "Quick poll:"],
+      tone: "inclusive, conversational",
+    },
+    proof: {
+      prefix: "Results:",
+      hooks: ["Just helped a client", "Case study:", "We've helped 100+"],
+      tone: "data-driven, credibility-focused",
+    },
+    urgency: {
+      prefix: "Limited:",
+      hooks: ["T-minus", "Only X spots left", "Last chance"],
+      tone: "time-sensitive, FOMO",
+    },
+    innovation: {
+      prefix: "New:",
+      hooks: ["Game-changing", "Revolutionary", "The next generation of"],
+      tone: "cutting-edge, exciting",
+    },
+    personalization: {
+      prefix: "For you:",
+      hooks: ["Made specifically for", "Tailored to", "Your custom"],
+      tone: "personal, relatable",
+    },
+    mission: {
+      prefix: "Why:",
+      hooks: ["We believe", "Our mission", "Together we can"],
+      tone: "purpose-driven, inspirational",
+    },
+    product_led: {
+      prefix: "Feature:",
+      hooks: ["Check out this", "New feature alert", "Here's how it works"],
+      tone: "practical, showcase-focused",
+    },
+  };
+
   // Lead Generation / Sign-ups
-  if (goalLower.includes('lead') || goalLower.includes('sign-up') || goalLower.includes('signup') || goalLower.includes('conversion')) {
+  if (
+    goalLower.includes("lead") ||
+    goalLower.includes("sign-up") ||
+    goalLower.includes("signup") ||
+    goalLower.includes("conversion")
+  ) {
     return [
       `Struggling with [pain point]? We&apos;ve helped 100+ companies solve this. DM me for a free strategy session. 🚀`,
       `Here&apos;s the exact framework we use to [achieve result]. Want the full playbook? Link in bio. 📈`,
@@ -744,9 +1329,13 @@ function getGoalAlignedContent(goal, audience) {
       `Free resource alert: [Value prop] Download link in bio. Limited time only! 🎁`,
     ];
   }
-  
+
   // Brand Awareness / Thought Leadership
-  if (goalLower.includes('awareness') || goalLower.includes('thought leadership') || goalLower.includes('brand')) {
+  if (
+    goalLower.includes("awareness") ||
+    goalLower.includes("thought leadership") ||
+    goalLower.includes("brand")
+  ) {
     return [
       `Hot take: [Controversial but reasonable opinion]. What&apos;s your take? 🤔`,
       `The future of [industry] isn&apos;t what you think. Here&apos;s what I&apos;m seeing... 🔮`,
@@ -755,9 +1344,14 @@ function getGoalAlignedContent(goal, audience) {
       `Quick story: [Relatable experience that demonstrates expertise]. Anyone else experienced this? 📖`,
     ];
   }
-  
+
   // Drive Traffic / Website Visits
-  if (goalLower.includes('traffic') || goalLower.includes('website') || goalLower.includes('blog') || goalLower.includes('content')) {
+  if (
+    goalLower.includes("traffic") ||
+    goalLower.includes("website") ||
+    goalLower.includes("blog") ||
+    goalLower.includes("content")
+  ) {
     return [
       `Just published: The complete guide to [topic]. This took 40 hours to research. Worth every minute. 👇 [link placeholder]`,
       `5 mistakes everyone makes with [topic]. #3 will surprise you. Full breakdown on the blog → [link placeholder] 📝`,
@@ -766,9 +1360,13 @@ function getGoalAlignedContent(goal, audience) {
       `This changed my entire approach to [topic]. Read the full story: [link placeholder] 💡`,
     ];
   }
-  
+
   // Engagement / Community Building
-  if (goalLower.includes('engage') || goalLower.includes('community') || goalLower.includes('audience')) {
+  if (
+    goalLower.includes("engage") ||
+    goalLower.includes("community") ||
+    goalLower.includes("audience")
+  ) {
     return [
       `Quick poll: What&apos;s your biggest challenge with [relevant topic]? Drop a 🔥 if you&apos;ve dealt with this.`,
       `Unpopular opinion: [Interesting take]. Agree or disagree? Let&apos;s debate in the comments. 💬`,
@@ -777,9 +1375,13 @@ function getGoalAlignedContent(goal, audience) {
       `If you could change one thing about [industry/topic], what would it be? Genuinely curious. 🤔`,
     ];
   }
-  
+
   // Product Launch / Announcement
-  if (goalLower.includes('launch') || goalLower.includes('product') || goalLower.includes('announcement')) {
+  if (
+    goalLower.includes("launch") ||
+    goalLower.includes("product") ||
+    goalLower.includes("announcement")
+  ) {
     return [
       `Big news dropping soon... 👀 We&apos;ve been working on something game-changing. Reply "notify me" if you want first access.`,
       `Sneak peek: [Product feature] is almost ready. This is going to change how you [outcome]. Early access link in bio. 🎉`,
@@ -788,7 +1390,7 @@ function getGoalAlignedContent(goal, audience) {
       `[Product name] is LIVE! 🎊 [Brief description]. Special launch pricing for the first 100 users. Link in bio! 🔗`,
     ];
   }
-  
+
   // Default: Value-focused content
   return [
     `Here&apos;s what [audience] need to know about [topic]: [Key insight]. Game changer. 💡`,
@@ -798,4 +1400,3 @@ function getGoalAlignedContent(goal, audience) {
     `Your reminder that [motivational insight relevant to audience]. Keep going! 🚀`,
   ];
 }
-

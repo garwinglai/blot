@@ -1,6 +1,6 @@
 /**
  * State Schema for Marketing Agent with X Posting
- * 
+ *
  * This defines the "state" that flows through our agent workflow.
  * Think of it as the shared memory that all agents can read and write to.
  */
@@ -39,7 +39,7 @@ export const AgentState = Annotation.Root({
   }),
 
   // ===== INTENT & ROUTING =====
-  
+
   // User's intent: "x_posting" | "other_platform" | "general_chat" | "modify_plan"
   intent: Annotation({
     reducer: (state, update) => update ?? state,
@@ -47,19 +47,36 @@ export const AgentState = Annotation.Root({
   }),
 
   // ===== X POSTING FLOW =====
-  
+
   // Required information for scheduling posts
   requiredInfo: Annotation({
     reducer: (state, update) => ({ ...state, ...update }),
     default: () => ({
-      platform: null, // 'x'
-      frequency: null, // 'daily', 'weekly', '3x_week', etc
-      volume: null, // number of posts per period
-      schedule: null, // null for immediate posts, or { time: '9:00 AM', days: [ISO timestamps] } for future scheduling
-      contentGoal: null, // 'generate leads', 'build brand awareness', 'drive traffic', 'engage audience', 'product launch'
+      platform: null, // Auto-set to 'x' by intentClassifier when intent is x_posting
+
+      // Schedule type: 'immediate', 'specific_dates', 'recurring'
+      scheduleType: null,
+
+      //For immediate posting (post now) - folloiwing are required
+      immediateCount: null, // how many posts to create immediately
+
+      // For specific dates/times (array of ISO timestamps)
+      specificDates: null, // ['2025-11-10T14:00:00.000Z', '2025-11-15T10:00:00.000Z']
+
+      // For recurring schedule (repeat pattern)
+      // Format: { frequency: 'daily' | 'weekly', days: [0,1,2,3,4,5,6], time: '14:00', timezone: 'America/Los_Angeles', volume: 3 }
+      // days: array of day indices (0=Sunday, 1=Monday, ..., 6=Saturday)
+      // time: 24-hour format (e.g., '14:00' for 2pm)
+      // volume: total posts per week (for weekly scheduling)
+      recurringPattern: null,
+      startDate: null, // ISO timestamp - when recurring schedule starts
+      endDate: null, // ISO timestamp - when it ends (null = ongoing)
+
+
+      // Content strategy
+      contentGoal: null, // 'generate_leads', 'build_brand_awareness', 'drive_traffic', 'engage_audience', 'product_launch'
       targetAudience: null, // 'potential customers', 'current users', 'industry peers', 'cold leads', 'warm leads'
-      startDate: null, // ISO timestamp of when to start (e.g., '2025-11-07T00:00:00.000Z')
-      duration: null, // 'ongoing' or specific end date
+      contentThemes: null, // required - topics to post about - can have lumi or user generate.
     }),
   }),
 
@@ -123,4 +140,3 @@ export const AgentState = Annotation.Root({
     default: () => null,
   }),
 });
-

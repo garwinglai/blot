@@ -4,13 +4,25 @@ import { useState, useEffect, useRef } from "react";
 import ReactMarkdown from "react-markdown";
 import AnimatedLumiLogo from "./AnimatedLumiLogo";
 
-export default function MessageBubble({ message, userName = "You", isLatest = false, isWaitingForNewResponse = false }) {
+export default function MessageBubble({ message, userName = "You", isLatest = false, isWaitingForNewResponse = false, onButtonAction }) {
   const isUser = message.type === "user";
   const displayName = isUser ? userName : "Lumi";
   const shouldTypewrite = !isUser && message.shouldTypewrite;
   const [displayedContent, setDisplayedContent] = useState(shouldTypewrite ? "" : message.content);
   const [isComplete, setIsComplete] = useState(!shouldTypewrite);
+  const [isProcessing, setIsProcessing] = useState(false);
   const messageRef = useRef(null);
+  
+  // Check if this message should show approval buttons
+  const showApprovalButtons = message.showApprovalButtons && isComplete;
+  
+  const handleButtonClick = async (action) => {
+    setIsProcessing(true);
+    if (onButtonAction) {
+      await onButtonAction(action);
+    }
+    // Keep processing state - it will be cleared when new message arrives
+  };
 
   // Typewriter effect for NEW AI messages only (not from database)
   useEffect(() => {
@@ -75,6 +87,34 @@ export default function MessageBubble({ message, userName = "You", isLatest = fa
               </ReactMarkdown>
               {!isComplete && <span className="inline-block w-0.5 h-3.5 bg-bg-dark/40 animate-pulse ml-0.5"></span>}
             </div>
+            
+            {/* Approval Buttons */}
+            {showApprovalButtons && onButtonAction && (
+              <div className="flex gap-2 mt-4 animate-slide-down">
+                <button
+                  onClick={() => handleButtonClick('approve')}
+                  disabled={isProcessing || isWaitingForNewResponse}
+                  className="px-6 py-2.5 bg-bg-dark text-white text-sm rounded-full hover:bg-bg-dark/90 transition-all duration-300 shadow-sm hover:shadow-md disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {isProcessing ? 'Processing...' : 'Approve'}
+                </button>
+                <button
+                  onClick={() => handleButtonClick('modify')}
+                  disabled={isProcessing || isWaitingForNewResponse}
+                  className="px-6 py-2.5 bg-white text-bg-dark text-sm rounded-full border border-bg-dark/20 hover:bg-bg-dark/5 transition-all duration-300 shadow-sm hover:shadow-md disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  Modify
+                </button>
+                <button
+                  onClick={() => handleButtonClick('cancel')}
+                  disabled={isProcessing || isWaitingForNewResponse}
+                  className="px-6 py-2.5 bg-white text-neutral-dark text-sm rounded-full border border-neutral-dark/20 hover:bg-red-50 hover:text-brand-red hover:border-brand-red/30 transition-all duration-300 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  Cancel
+                </button>
+              </div>
+            )}
+            
             {isLatest && !isWaitingForNewResponse && (
               <div className="mt-2 animate-slide-down">
                 <AnimatedLumiLogo isLoading={!isComplete} />
