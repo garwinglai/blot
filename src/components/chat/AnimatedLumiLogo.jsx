@@ -1,8 +1,8 @@
 "use client";
 
-export default function AnimatedLumiLogo({ isLoading = false }) {
+export default function AnimatedLumiLogo({ isLoading = false, className = "w-6 h-6" }) {
   return (
-    <div className="inline-block w-6 h-6">
+    <div className={`inline-block ${className}`}>
       <svg
         viewBox="0 0 1058 1379"
         fill="none"
@@ -16,7 +16,7 @@ export default function AnimatedLumiLogo({ isLoading = false }) {
           className="origin-center transition-transform"
           style={{
             transformOrigin: '529px 689.5px', // Center of the ellipse
-            animation: isLoading ? 'pulse-expand 1.2s ease-in-out infinite' : 'none'
+            animation: isLoading ? 'pulse-expand 3.6s ease-in-out infinite' : 'none'
           }}
         />
         <path d="M298.282 182.408C291.783 51.4084 398.484 -5.4415 531.587 0.408203C667.282 6.37185 752.782 44.8696 759.127 159.241C763.996 247.027 657.254 318.073 531.587 318.073C405.92 318.073 298.282 270.129 298.282 182.408ZM531.586 90.2744C477.02 90.2744 442.787 99.5718 442.787 153.909C442.787 191.998 477.02 228.207 531.586 228.207C586.152 228.207 624.99 218.573 630.387 159.241C635.783 99.9092 586.152 90.2744 531.586 90.2744Z" fill="#8A0C1C"/>
@@ -26,13 +26,13 @@ export default function AnimatedLumiLogo({ isLoading = false }) {
 
       <style jsx>{`
         @keyframes pulse-expand {
-          0%, 100% {
-            transform: scale(1);
+          0% {
+            transform: scale(0.8);
           }
-          25% {
-            transform: scale(1.4);
+          50% {
+            transform: scale(1.3);
           }
-          75% {
+          100% {
             transform: scale(0.8);
           }
         }

@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/utils/supabase/client";
-import { SparklesIcon, ArrowUpIcon } from "@heroicons/react/24/outline";
+import { ArrowUpIcon } from "@heroicons/react/24/outline";
+import AnimatedLumiLogo from "@/components/chat/AnimatedLumiLogo";
 
 const NewCampaignPage = () => {
   const router = useRouter();
@@ -12,6 +13,39 @@ const NewCampaignPage = () => {
   const [inputValue, setInputValue] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isAnimating, setIsAnimating] = useState(false);
+
+  // Dynamic greeting based on time and day
+  const getGreeting = () => {
+    const hour = new Date().getHours();
+    const day = new Date().getDay(); // 0 = Sunday, 6 = Saturday
+
+    // Weekend greetings
+    if (day === 0 || day === 6) {
+      return "working on the weekend!";
+    }
+
+    // Time-based greetings
+    if (hour >= 5 && hour < 12) {
+      return "good morning";
+    } else if (hour >= 12 && hour < 17) {
+      return "good afternoon";
+    } else if (hour >= 17 && hour < 22) {
+      return "good evening";
+    }
+
+    // Other friendly greetings (random selection for variety)
+    const generalGreetings = [
+      "back at it!",
+      "great to see you",
+      "let's create something great",
+      "ready to make magic?",
+      "welcome back"
+    ];
+
+    return generalGreetings[Math.floor(Math.random() * generalGreetings.length)];
+  };
+
+  const [greeting] = useState(getGreeting());
 
   const handleKeyDown = (e) => {
     // Submit on Enter (allow Shift + Enter for new lines)
@@ -87,33 +121,28 @@ const NewCampaignPage = () => {
     }
   };
   return (
-    <div className="h-full pt-16 sm:pt-20 lg:pt-24">
+    <div className="h-full flex items-center justify-center">
       <div className="w-full max-w-3xl mx-auto">
         {/* Header */}
-        <div className="text-center mb-16 animate-[fadeIn_0.6s_ease-in-out]">
-          {/* Organic hand-drawn style circle */}
-          <div
-            className="w-14 h-14 bg-primary mx-auto mb-8 flex items-center justify-center relative"
-            style={{ borderRadius: "45% 55% 48% 52% / 55% 45% 52% 48%" }}
-          >
-            <SparklesIcon className="w-7 h-7 text-white" />
-            {/* Playful accent dots */}
-            <div
-              className="absolute -top-1 -right-1 w-2 h-2 bg-accent"
-              style={{ borderRadius: "50% 50% 45% 55% / 45% 55% 50% 50%" }}
-            ></div>
-            <div
-              className="absolute -bottom-1 -left-1 w-1.5 h-1.5 bg-accent-dark"
-              style={{ borderRadius: "55% 45% 50% 50% / 50% 50% 55% 45%" }}
-            ></div>
+        <div className={`mb-16 animate-[fadeIn_0.6s_ease-in-out] ${
+          isAnimating ? "animate-[fadeOut_0.5s_ease-in-out_forwards]" : ""
+        }`}>
+          <div className="flex items-end justify-center gap-1.5">
+            {/* Pulsing Lumi Logo */}
+            <div className="flex-shrink-0">
+              <AnimatedLumiLogo isLoading={true} className="w-[120px] h-[120px]" />
+            </div>
+
+            {/* Text content - subtitle aligned to logo bottom */}
+            <div className="flex flex-col justify-end text-left">
+              <h1 className="text-7xl font-bold text-bg-dark tracking-tight leading-none whitespace-nowrap mb-2">
+                {greeting}
+              </h1>
+              <p className="text-lg text-neutral-dark/60 font-light">
+                Ask Lumi anything to get started.
+              </p>
+            </div>
           </div>
-          <h1 className="text-3xl font-light text-bg-dark tracking-tight mb-3">
-            Ready to launch something great?
-          </h1>
-          <p className="text-sm text-neutral-dark/60 font-light">
-            Start by describing your campaign, detailing a goal, or just asking
-            Lumi anything.
-          </p>
         </div>
 
         {/* Input Form */}
@@ -133,14 +162,14 @@ const NewCampaignPage = () => {
                   e.target.style.height = "auto";
                   e.target.style.height = e.target.scrollHeight + "px";
                 }}
-                placeholder="Describe your campaign..."
+                placeholder="How can I help you today?"
                 className="flex-1 p-0 resize-none focus:outline-none bg-transparent text-bg-dark placeholder:text-neutral-dark/50 font-light leading-relaxed overflow-hidden max-h-32"
                 rows={1}
               />
               <button
                 type="submit"
                 disabled={!inputValue.trim() || isSubmitting}
-                className="flex-shrink-0 w-8 h-8 bg-primary text-white rounded-full hover:bg-primary-light disabled:opacity-30 disabled:cursor-not-allowed transition-all duration-300 flex items-center justify-center"
+                className="flex-shrink-0 w-8 h-8 bg-bg-dark text-white rounded-xl hover:bg-bg-dark/80 disabled:opacity-30 disabled:cursor-not-allowed transition-all duration-300 flex items-center justify-center"
               >
                 {isSubmitting ? (
                   <svg
