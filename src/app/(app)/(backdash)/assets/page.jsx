@@ -87,22 +87,18 @@ export default function AssetsPage() {
       </div>
 
       {/* Upload Section */}
-      <div className="rounded-xl border-2 border-neutral-dark/30 p-4 mb-8">
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-          <div className="flex-1">
-            <button className="w-full flex items-center justify-center gap-2 px-4 py-2 border border-neutral-dark/10 rounded-lg hover:bg-white/80 transition-all duration-300 bg-white/60">
-              <ArrowUpTrayIcon className="w-4 h-4 text-primary" />
-              <span className="text-sm font-light text-neutral-dark">Upload assets</span>
-            </button>
-          </div>
-          <p className="text-xs text-neutral-dark/70 text-center sm:text-left">
-            JPG, PNG, GIF, MP4, MOV, PDF (Max 50MB)
-          </p>
-        </div>
+      <div className="mb-8 max-w-xs">
+        <button className="w-full flex items-center justify-center gap-2 px-4 py-2 rounded-lg hover:bg-primary-light transition-all duration-300 bg-primary text-white mb-2">
+          <ArrowUpTrayIcon className="w-4 h-4 text-white" />
+          <span className="text-sm font-light">Upload assets</span>
+        </button>
+        <p className="text-xs text-neutral-dark/70 text-center">
+          JPG, PNG, GIF, MP4, MOV, PDF (Max 50MB)
+        </p>
       </div>
 
       {/* Assets Grid */}
-      <div>
+      <div className="max-w-5xl">
         <div className="mb-4">
           <h2 className="text-xl font-light text-bg-dark">
             Your assets
@@ -110,8 +106,8 @@ export default function AssetsPage() {
         </div>
         <div className="rounded-xl border-2 border-neutral-dark/30 p-6">
           {/* Search and Filter */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 mb-6">
-          <div className="flex-1 relative min-w-0">
+        <div className="mb-6">
+          <div className="relative min-w-0 max-w-2xl mb-3">
             <MagnifyingGlassIcon className="w-5 h-5 text-neutral-dark/50 absolute left-3 top-1/2 transform -translate-y-1/2" />
             <input
               type="text"
@@ -124,7 +120,7 @@ export default function AssetsPage() {
               onClick={() => setActiveTab("all")}
               className={`px-3 sm:px-4 py-2 rounded-lg text-sm font-light transition-all duration-300 whitespace-nowrap ${
                 activeTab === "all"
-                  ? "bg-primary text-white"
+                  ? "bg-neutral-dark/10 text-bg-dark"
                   : "text-neutral-dark hover:bg-white/80"
               }`}
             >
@@ -134,7 +130,7 @@ export default function AssetsPage() {
               onClick={() => setActiveTab("image")}
               className={`px-3 sm:px-4 py-2 rounded-lg text-sm font-light transition-all duration-300 whitespace-nowrap ${
                 activeTab === "image"
-                  ? "bg-primary text-white"
+                  ? "bg-neutral-dark/10 text-bg-dark"
                   : "text-neutral-dark hover:bg-white/80"
               }`}
             >
@@ -144,7 +140,7 @@ export default function AssetsPage() {
               onClick={() => setActiveTab("video")}
               className={`px-3 sm:px-4 py-2 rounded-lg text-sm font-light transition-all duration-300 whitespace-nowrap ${
                 activeTab === "video"
-                  ? "bg-primary text-white"
+                  ? "bg-neutral-dark/10 text-bg-dark"
                   : "text-neutral-dark hover:bg-white/80"
               }`}
             >
@@ -154,7 +150,7 @@ export default function AssetsPage() {
               onClick={() => setActiveTab("document")}
               className={`px-3 sm:px-4 py-2 rounded-lg text-sm font-light transition-all duration-300 whitespace-nowrap ${
                 activeTab === "document"
-                  ? "bg-primary text-white"
+                  ? "bg-neutral-dark/10 text-bg-dark"
                   : "text-neutral-dark hover:bg-white/80"
               }`}
             >

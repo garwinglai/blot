@@ -234,13 +234,13 @@ export default function IntegrationsPage() {
       </div>
 
       {/* Available Integrations */}
-      <div className="mb-12">
+      <div className="mb-12 max-w-3xl">
         <div className="mb-6">
           <h2 className="text-xl font-light text-bg-dark">
             Available integrations
           </h2>
         </div>
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
             {mvpIntegrations.map((integration) => {
             const isConnected = connectedIntegrations[integration.id];
             return (
@@ -248,43 +248,28 @@ export default function IntegrationsPage() {
                 key={integration.id}
                 className="bg-white/60 rounded-2xl border border-neutral-dark/10 p-6 hover:border-primary/30 hover:bg-white/80 transition-all duration-300"
               >
-                <div className="flex items-start justify-between mb-4">
-                  <div className="flex items-center gap-3">
-                    <img
-                      src={integration.logo}
-                      alt={integration.name}
-                      className="w-12 h-12 object-contain"
-                    />
-                    <div>
-                      <h3 className="text-lg font-light text-bg-dark">
-                        {integration.name}
-                      </h3>
-                      {isConnected ? (
-                        <div className="flex items-center gap-1 text-accent">
-                          <CheckCircleIcon className="w-4 h-4" />
-                          <span className="text-sm font-light">Connected</span>
-                        </div>
-                      ) : (
-                        <div className="flex items-center gap-1 text-neutral-dark/50">
-                          <XCircleIcon className="w-4 h-4" />
-                          <span className="text-sm font-light">Not Connected</span>
-                        </div>
-                      )}
-                    </div>
+                <div className="flex items-center gap-3 mb-4">
+                  <img
+                    src={integration.logo}
+                    alt={integration.name}
+                    className="w-12 h-12 object-contain"
+                  />
+                  <div>
+                    <h3 className="text-lg font-light text-bg-dark">
+                      {integration.name}
+                    </h3>
+                    {isConnected ? (
+                      <div className="flex items-center gap-1 text-accent">
+                        <CheckCircleIcon className="w-4 h-4" />
+                        <span className="text-sm font-light">Connected</span>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-1 text-neutral-dark/50">
+                        <XCircleIcon className="w-4 h-4" />
+                        <span className="text-sm font-light">Not Connected</span>
+                      </div>
+                    )}
                   </div>
-                </div>
-                <div className="mb-4">
-                  <h4 className="text-xs font-light text-bg-dark mb-2 tracking-wide">
-                    Features:
-                  </h4>
-                  <ul className="space-y-1">
-                    {integration.features.map((feature, idx) => (
-                      <li key={idx} className="text-xs text-neutral-dark font-light flex items-center gap-2">
-                        <span className="text-neutral-dark">•</span>
-                        {feature}
-                      </li>
-                    ))}
-                  </ul>
                 </div>
                 {isConnected ? (
                   <div className="flex gap-2">
@@ -314,9 +299,9 @@ export default function IntegrationsPage() {
 
       {/* Launching Soon Integrations */}
       {launchingSoonIntegrations.length > 0 && (
-      <div className="mb-12">
+      <div className="mb-12 max-w-3xl">
         <div className="mb-6">
-          <h2 className="text-xl font-light text-bg-dark">Launching soon</h2>
+          <h2 className="text-xl font-light text-bg-dark">Coming soon</h2>
         </div>
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
           {launchingSoonIntegrations.map((integration) => (
@@ -324,7 +309,7 @@ export default function IntegrationsPage() {
               key={integration.id}
               className="bg-white/40 rounded-2xl border border-neutral-dark/10 p-6 opacity-75"
             >
-              <div className="flex items-center gap-3 mb-4">
+              <div className="flex items-center gap-3">
                 <img
                   src={integration.logo}
                   alt={integration.name}
@@ -339,19 +324,6 @@ export default function IntegrationsPage() {
                     <span className="text-sm font-light">Not Connected</span>
                   </div>
                 </div>
-              </div>
-              <div>
-                <h4 className="text-xs font-light text-bg-dark mb-2 tracking-wide">
-                  Planned Features:
-                </h4>
-                <ul className="space-y-1">
-                  {integration.features.map((feature, idx) => (
-                    <li key={idx} className="text-xs text-neutral-dark/70 font-light flex items-center gap-2">
-                      <span className="text-neutral-dark/50">•</span>
-                      {feature}
-                    </li>
-                  ))}
-                </ul>
               </div>
             </div>
           ))}
@@ -361,7 +333,7 @@ export default function IntegrationsPage() {
 
       {/* In the Works Integrations */}
       {inTheWorksIntegrations.length > 0 && (
-      <div>
+      <div className="max-w-3xl">
         <div className="mb-6">
           <h2 className="text-xl font-light text-bg-dark">In the works</h2>
         </div>
@@ -371,7 +343,7 @@ export default function IntegrationsPage() {
               key={integration.id}
               className="bg-white/40 rounded-2xl border border-neutral-dark/10 p-6 opacity-75"
             >
-              <div className="flex items-center gap-3 mb-4">
+              <div className="flex items-center gap-3">
                 <img
                   src={integration.logo}
                   alt={integration.name}
@@ -386,19 +358,6 @@ export default function IntegrationsPage() {
                     <span className="text-sm font-light">Not Connected</span>
                   </div>
                 </div>
-              </div>
-              <div>
-                <h4 className="text-xs font-light text-bg-dark mb-2 tracking-wide">
-                  Planned Features:
-                </h4>
-                <ul className="space-y-1">
-                  {integration.features.map((feature, idx) => (
-                    <li key={idx} className="text-xs text-neutral-dark/70 font-light flex items-center gap-2">
-                      <span className="text-neutral-dark/50">•</span>
-                      {feature}
-                    </li>
-                  ))}
-                </ul>
               </div>
             </div>
           ))}

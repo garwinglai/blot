@@ -22,10 +22,10 @@ export default function BrandingPage() {
 
   // Mock brand data - will be replaced with real data from database
   const brandColors = [
-    { id: 1, name: "Primary Blue", hex: "#3B82F6", usage: "Buttons, Links" },
-    { id: 2, name: "Dark Blue", hex: "#1E40AF", usage: "Headers" },
-    { id: 3, name: "Light Gray", hex: "#F3F4F6", usage: "Backgrounds" },
-    { id: 4, name: "Success Green", hex: "#10B981", usage: "Success states" },
+    { id: 1, name: "Primary Blue", hex: "#3B82F6", rgb: "59, 130, 246", usage: "Buttons, Links" },
+    { id: 2, name: "Dark Blue", hex: "#1E40AF", rgb: "30, 64, 175", usage: "Headers" },
+    { id: 3, name: "Light Gray", hex: "#F3F4F6", rgb: "243, 244, 246", usage: "Backgrounds" },
+    { id: 4, name: "Success Green", hex: "#10B981", rgb: "16, 185, 129", usage: "Success states" },
   ];
 
   // Color menu dropdown component
@@ -89,7 +89,7 @@ export default function BrandingPage() {
       </div>
 
       {/* Brand Colors Section */}
-      <div className="mb-12">
+      <div className="mb-12 max-w-5xl">
         <div className="mb-4">
           <h2 className="text-xl font-light text-bg-dark">Brand colors</h2>
         </div>
@@ -99,17 +99,17 @@ export default function BrandingPage() {
           {brandColors.map((color) => (
             <div
               key={color.id}
-              className="bg-white border border-neutral-dark/10 rounded-2xl p-4 hover:border-primary/30 transition-all duration-300 relative"
+              className="bg-white border border-neutral-dark/10 rounded-2xl overflow-hidden hover:border-primary/30 transition-all duration-300 relative"
             >
-              <div className="flex items-start justify-between mb-3">
+              <div className="relative">
                 <div
-                  className="w-16 h-16 rounded-xl border-2 border-neutral-dark/10"
+                  className="w-full h-32 border-b-2 border-neutral-dark/10"
                   style={{ backgroundColor: color.hex }}
                 ></div>
-                <div className="relative">
+                <div className="absolute top-2 right-2">
                   <button
                     onClick={() => setOpenMenuId(openMenuId === color.id ? null : color.id)}
-                    className="p-1 hover:bg-gray-100 rounded-full transition-all duration-300"
+                    className="p-1 bg-white/90 hover:bg-white rounded-full transition-all duration-300 shadow-sm"
                   >
                     <EllipsisVerticalIcon className="w-5 h-5 text-neutral-dark" />
                   </button>
@@ -129,8 +129,11 @@ export default function BrandingPage() {
                   )}
                 </div>
               </div>
-              <h3 className="font-light text-bg-dark mb-1">{color.name}</h3>
-              <p className="text-sm text-neutral-dark">{color.hex}</p>
+              <div className="p-4">
+                <h3 className="font-light text-bg-dark mb-2">{color.name}</h3>
+                <p className="text-xs text-neutral-dark mb-1">{color.hex}</p>
+                <p className="text-xs text-neutral-dark">RGB({color.rgb})</p>
+              </div>
             </div>
           ))}
         </div>
@@ -149,7 +152,7 @@ export default function BrandingPage() {
       </div>
 
       {/* Brand Guidelines Section */}
-      <div>
+      <div className="max-w-5xl">
         <div className="mb-4">
           <h2 className="text-xl font-light text-bg-dark">Brand guidelines</h2>
         </div>
@@ -162,7 +165,7 @@ export default function BrandingPage() {
             <textarea
               className="w-full px-4 py-3 border border-neutral-dark/10 rounded-2xl focus:outline-none focus:ring-2 focus:ring-primary/30 bg-white/80 font-light transition-all duration-300 resize-none overflow-hidden"
               rows="1"
-              placeholder="..."
+              placeholder="Friendly, approachable, and empowering—we speak like a helpful guide..."
               onInput={(e) => {
                 e.target.style.height = 'auto';
                 e.target.style.height = e.target.scrollHeight + 'px';
@@ -176,7 +179,7 @@ export default function BrandingPage() {
             <textarea
               className="w-full px-4 py-3 border border-neutral-dark/10 rounded-2xl focus:outline-none focus:ring-2 focus:ring-primary/30 bg-white/80 font-light transition-all duration-300 resize-none overflow-hidden"
               rows="1"
-              placeholder="..."
+              placeholder="Small business owners aged 25-45 looking to grow their online presence..."
               onInput={(e) => {
                 e.target.style.height = 'auto';
                 e.target.style.height = e.target.scrollHeight + 'px';
@@ -190,7 +193,7 @@ export default function BrandingPage() {
             <textarea
               className="w-full px-4 py-3 border border-neutral-dark/10 rounded-2xl focus:outline-none focus:ring-2 focus:ring-primary/30 bg-white/80 font-light transition-all duration-300 resize-none overflow-hidden"
               rows="1"
-              placeholder="..."
+              placeholder="Affordable AI-powered marketing that saves time and drives real results..."
               onInput={(e) => {
                 e.target.style.height = 'auto';
                 e.target.style.height = e.target.scrollHeight + 'px';
