@@ -1,50 +1,38 @@
-import { useState } from "react";
+import { useBusinessData } from "./useBusinessData";
 
-// Mock brand data - will be replaced with real data from database
-const MOCK_BRAND_COLORS = [
-  { id: 1, name: "Primary Blue", hex: "#3B82F6", rgb: "59, 130, 246", usage: "Buttons, Links" },
-  { id: 2, name: "Dark Blue", hex: "#1E40AF", rgb: "30, 64, 175", usage: "Headers" },
-  { id: 3, name: "Light Gray", hex: "#F3F4F6", rgb: "243, 244, 246", usage: "Backgrounds" },
-  { id: 4, name: "Success Green", hex: "#10B981", rgb: "16, 185, 129", usage: "Success states" },
-];
-
+/**
+ * Styling-focused hook for brand colors
+ * Only handles visual/styling aspects (colors, design elements)
+ * All business logic is handled by useBusinessData
+ */
 export function useBranding() {
-  const [brandColors, setBrandColors] = useState(MOCK_BRAND_COLORS);
-  const [guidelines, setGuidelines] = useState({
-    brandVoice: "",
-    targetAudience: "",
-    keyMessaging: "",
-  });
+  const {
+    brandingData,
+    isLoading,
+    updateBrandingInfo,
+  } = useBusinessData();
 
+  // UI handlers for brand colors
   const handleAddColor = () => {
-    // TODO: Implement add color functionality (open modal)
+    // TODO: Implement add color modal
     console.log("Add color clicked");
   };
 
   const handleEditColor = (color) => {
-    // TODO: Implement edit color functionality (open modal)
+    // TODO: Implement edit color modal
     console.log("Edit color:", color);
   };
 
   const handleDeleteColor = (color) => {
-    // TODO: Implement delete color functionality (confirm + delete)
-    console.log("Delete color:", color);
-    setBrandColors(brandColors.filter((c) => c.id !== color.id));
-  };
-
-  const handleGuidelineChange = (field, value) => {
-    setGuidelines((prev) => ({
-      ...prev,
-      [field]: value,
-    }));
+    const updatedColors = brandingData.colors.filter((c) => c.id !== color.id);
+    updateBrandingInfo("colors", updatedColors);
   };
 
   return {
-    brandColors,
-    guidelines,
+    brandColors: brandingData.colors,
+    isLoading,
     handleAddColor,
     handleEditColor,
     handleDeleteColor,
-    handleGuidelineChange,
   };
 }

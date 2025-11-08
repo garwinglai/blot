@@ -251,7 +251,7 @@ If the user provided information for this field, extract it. Otherwise return nu
     "businessInfo.description": `Ask what their business does in a simple, clear way. Explain this answer helps generate curated marketing content. Mention they can use the skip button if they prefer. Keep it to one short question.`,
     "businessInfo.location": `Ask where they want to market to. If they want to bring customers to a physical location, ask for the address. If it's an online business, they can say "online business". Explain this helps generate targeted marketing content. Mention they can skip if they prefer. Keep it brief.`,
     "brandInfo.demographics": `Ask about their target audience/demographics. Examples: age, interests, profession. Mention they can skip. Keep it brief.`,
-    "brandInfo.targetLocations": `Ask what geographic markets they target. Examples: global, USA, specific regions. Mention they can skip. Keep it brief.`,
+    "brandInfo.targetLocations": `Ask what geographic markets they target. Make sure to provide examples like: global, USA, specific states. Mention they can skip. Keep it brief.`,
     "brandInfo.valueProposition": `Ask what key message or benefit they want to communicate in their marketing. What problem do they solve or what value do they provide to customers? Explain this helps create compelling ads that resonate with their audience. Mention they can skip. Keep it brief.`,
   };
 
