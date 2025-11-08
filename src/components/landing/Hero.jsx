@@ -11,7 +11,7 @@ export default function Hero() {
             One prompt,
           </h1>
           <Image
-            src="/icons/chat_dots_icon.png"
+            src="/icons/chat_dots_purple_icon.png"
             alt=""
             width={777}
             height={245}
