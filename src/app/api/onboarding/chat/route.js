@@ -113,6 +113,19 @@ export async function POST(request) {
         missingInfo: savedState.missingInfo || [],
       };
 
+      // Handle skip - set field to null BEFORE running graph
+      if (isSkip && skipField && skipContext) {
+        console.log(`⏭️ Processing skip for ${skipField} in ${skipContext}`);
+        if (skipContext === "businessInfo") {
+          initialState.businessInfo[skipField] = null;
+        } else if (skipContext === "brandInfo") {
+          initialState.brandInfo[skipField] = null;
+        }
+        console.log(
+          `✅ Set ${skipContext}.${skipField} = null for skip`
+        );
+      }
+
       console.log("✅ Restored state:", {
         messageCount: restoredMessages.length,
         currentStep: initialState.currentStep,
@@ -137,6 +150,17 @@ export async function POST(request) {
         currentStep: "start",
         missingInfo: [],
       };
+
+      // Handle skip for first-time users too
+      if (isSkip && skipField && skipContext) {
+        console.log(`⏭️ Processing skip for ${skipField} in ${skipContext}`);
+        if (skipContext === "businessInfo") {
+          initialState.businessInfo[skipField] = null;
+        } else if (skipContext === "brandInfo") {
+          initialState.brandInfo[skipField] = null;
+        }
+        console.log(`✅ Set ${skipContext}.${skipField} = null for skip`);
+      }
     }
 
     console.log(

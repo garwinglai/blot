@@ -156,32 +156,54 @@ export async function onboardingInfoGathererAgent(state) {
 
   // Only extract if NOT a skip message
   if (!isSkipMessage) {
+    // Create field-specific extraction prompts
+    const extractionInstructions = {
+      "businessInfo.name": `Extract the business name from the user's message.`,
+      "businessInfo.description": `Extract what the business does from the user's message. Accept any description of products, services, or business activities.`,
+      "businessInfo.location": `Extract the business location from the user's message. Valid responses include:
+- Physical addresses (e.g., "123 Main St, New York")
+- "online business" or "online" or "digital business" or any variation indicating online-only
+- City or region names
+Accept ANY response as valid - the user has answered the question. Return their answer as-is.`,
+      "brandInfo.demographics": `Extract target demographics/audience from the user's message.`,
+      "brandInfo.targetLocations": `Extract target geographic locations/markets from the user's message.`,
+      "brandInfo.valueProposition": `Extract their value proposition, key message, or what makes them unique from the user's message.`,
+    };
+
     // Extract information for the current field from latest message
     const extractionPrompt = new SystemMessage(
-      `Extract ${fieldConfig.label} from the user's latest message.
+      `${extractionInstructions[currentFieldPath] || `Extract ${fieldConfig.label} from the user's latest message.`}
 
 Respond with ONLY valid JSON:
 {
   "value": "extracted value or null if not provided"
 }
 
-If the user provided information for this field, extract it. Otherwise return null.`
+IMPORTANT: If the user has provided ANY response that attempts to answer the question, extract it. Only return null if they clearly did not provide relevant information.`
     );
 
-    const extractResponse = await model.invoke([extractionPrompt, ...messages]);
+    // Only pass the latest user message for extraction to avoid confusion
+    const latestUserMessage = messages[messages.length - 1];
+    const extractResponse = await model.invoke([
+      extractionPrompt,
+      latestUserMessage,
+    ]);
     console.log(`🔍 Extraction for ${fieldName}:`, extractResponse.content);
+    console.log(`📝 From user message:`, latestUserMessage.content);
 
     let extractedValue = null;
     try {
       const jsonContent = extractJSON(extractResponse.content);
+      console.log(`📄 Raw extraction JSON:`, jsonContent);
       const parsed = JSON.parse(jsonContent);
       extractedValue = parsed.value;
       console.log(`✅ Extracted "${fieldName}":`, extractedValue);
     } catch (error) {
       console.error(`❌ Parse error for ${fieldName}:`, error.message);
+      console.error(`❌ Raw response:`, extractResponse.content);
     }
 
-    // Update with extracted value
+    // Update with extracted value (or use raw message as fallback)
     if (extractedValue !== null) {
       if (infoType === "businessInfo") {
         updatedBusinessInfo[fieldName] = extractedValue;
@@ -189,6 +211,24 @@ If the user provided information for this field, extract it. Otherwise return nu
       } else if (infoType === "brandInfo") {
         updatedBrandInfo[fieldName] = extractedValue;
         console.log(`✅ Set brandInfo.${fieldName} = "${extractedValue}"`);
+      }
+    } else {
+      // FALLBACK: If extraction fails, use raw user message to prevent infinite loop
+      console.warn(`⚠️ Extraction returned null for ${currentFieldPath}`);
+      console.warn(`⚠️ User message was: "${latestMessage}"`);
+      console.warn(`⚠️ Using raw message as fallback to avoid getting stuck`);
+
+      const fallbackValue = latestMessage;
+      if (infoType === "businessInfo") {
+        updatedBusinessInfo[fieldName] = fallbackValue;
+        console.log(
+          `🔄 Fallback: Set businessInfo.${fieldName} = "${fallbackValue}"`
+        );
+      } else if (infoType === "brandInfo") {
+        updatedBrandInfo[fieldName] = fallbackValue;
+        console.log(
+          `🔄 Fallback: Set brandInfo.${fieldName} = "${fallbackValue}"`
+        );
       }
     }
   } else {
@@ -251,7 +291,7 @@ If the user provided information for this field, extract it. Otherwise return nu
     "businessInfo.description": `Ask what their business does in a simple, clear way. Explain this answer helps generate curated marketing content. Mention they can use the skip button if they prefer. Keep it to one short question.`,
     "businessInfo.location": `Ask where they want to market to. If they want to bring customers to a physical location, ask for the address. If it's an online business, they can say "online business". Explain this helps generate targeted marketing content. Mention they can skip if they prefer. Keep it brief.`,
     "brandInfo.demographics": `Ask about their target audience/demographics. Examples: age, interests, profession. Mention they can skip. Keep it brief.`,
-    "brandInfo.targetLocations": `Ask what geographic markets they target. Make sure to provide examples like: global, USA, specific states. Mention they can skip. Keep it brief.`,
+    "brandInfo.targetLocations": `Ask what geographic markets they target. Make sure to provide examples like: global, USA, specific states, or cities. Mention they can skip. Keep it brief.`,
     "brandInfo.valueProposition": `Ask what key message or benefit they want to communicate in their marketing. What problem do they solve or what value do they provide to customers? Explain this helps create compelling ads that resonate with their audience. Mention they can skip. Keep it brief.`,
   };
 

@@ -14,6 +14,8 @@ export default function OnboardingPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [user, setUser] = useState(null);
   const [onboardingComplete, setOnboardingComplete] = useState(false);
+  const [currentStep, setCurrentStep] = useState(0);
+  const [totalSteps, setTotalSteps] = useState(6); // Total fields to collect
   const messagesEndRef = useRef(null);
   const supabase = createClient();
   const router = useRouter();
@@ -62,7 +64,8 @@ export default function OnboardingPage() {
             content: msg.kwargs?.content || "",
             timestamp: new Date().toLocaleTimeString(),
             shouldTypewrite: false, // Don't typewrite restored messages
-            showSkipButton: msg.kwargs?.additional_kwargs?.showSkipButton || false,
+            showSkipButton:
+              msg.kwargs?.additional_kwargs?.showSkipButton || false,
             skipField: msg.kwargs?.additional_kwargs?.skipField,
             skipContext: msg.kwargs?.additional_kwargs?.skipContext,
           };
@@ -70,6 +73,16 @@ export default function OnboardingPage() {
 
         setMessages(restoredMessages);
         console.log(`✅ Restored ${restoredMessages.length} messages`);
+
+        // Restore progress
+        if (savedState.missingInfo) {
+          const completed = totalSteps - savedState.missingInfo.length;
+          setCurrentStep(completed);
+        }
+        if (savedState.onboardingComplete) {
+          setOnboardingComplete(true);
+          setCurrentStep(totalSteps);
+        }
       } else {
         // Fresh start - show welcome message
         console.log("🆕 Starting fresh onboarding");
@@ -82,6 +95,7 @@ export default function OnboardingPage() {
         };
 
         setMessages([welcomeMessage]);
+        setCurrentStep(0); // Start at step 0
       }
     }
 
@@ -93,17 +107,7 @@ export default function OnboardingPage() {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages.length]);
 
-  // Redirect when onboarding is complete
-  useEffect(() => {
-    if (onboardingComplete) {
-      // Wait 2 seconds to show completion message, then redirect
-      const timer = setTimeout(() => {
-        router.push("/campaigns/create");
-      }, 2000);
-
-      return () => clearTimeout(timer);
-    }
-  }, [onboardingComplete, router]);
+  // Note: Removed auto-redirect. User now clicks button to continue.
 
   const handleSendMessage = async (
     message,
@@ -168,10 +172,17 @@ export default function OnboardingPage() {
 
       setMessages((prev) => [...prev, aiMessage]);
 
+      // Update progress
+      if (data.metadata?.missingInfo) {
+        const completed = totalSteps - data.metadata.missingInfo.length;
+        setCurrentStep(completed);
+      }
+
       // Check if onboarding is complete
       if (data.metadata?.onboardingComplete) {
         console.log("✅ Onboarding complete!");
         setOnboardingComplete(true);
+        setCurrentStep(totalSteps);
       }
     } catch (error) {
       console.error("❌ Error in handleSendMessage:", error);
@@ -202,6 +213,10 @@ export default function OnboardingPage() {
     console.log(
       `⏭️ Skip clicked - Field: ${skipField}, Context: ${skipContext}`
     );
+    
+    // Immediately advance progress circle for better UX
+    setCurrentStep((prev) => Math.min(prev + 1, totalSteps));
+    
     await handleSendMessage("skip", true, skipField, skipContext);
   };
 
@@ -220,7 +235,7 @@ export default function OnboardingPage() {
     <div className="min-h-screen bg-bg-light">
       <div className="max-w-4xl mx-auto px-4 py-8">
         {/* Header */}
-        <div className="text-center mb-8">
+        <div className="text-center mb-4">
           <AnimatedLumiLogo size="medium" />
           <h1 className="text-3xl font-bold text-bg-dark mt-4">
             Welcome to Lumi
@@ -228,6 +243,22 @@ export default function OnboardingPage() {
           <p className="text-neutral-dark mt-2">
             Let&apos;s get to know your business
           </p>
+
+          {/* Progress Circles */}
+          <div className="flex items-center justify-center gap-2 mt-8">
+            {Array.from({ length: totalSteps }).map((_, index) => (
+              <div
+                key={index}
+                className={`w-2.5 h-2.5 rounded-full transition-all duration-300 ${
+                  index < currentStep
+                    ? "bg-primary scale-110"
+                    : index === currentStep
+                    ? "bg-primary/50 scale-125 animate-pulse"
+                    : "bg-neutral-light/50"
+                }`}
+              />
+            ))}
+          </div>
         </div>
 
         {/* Chat Container */}
@@ -261,15 +292,26 @@ export default function OnboardingPage() {
               </div>
             </div>
 
-            {/* Input */}
-            <div className="border-t border-neutral-light/20 px-6 py-4">
-              <ChatInput
-                inputMessage={inputMessage}
-                setInputMessage={setInputMessage}
-                isLoading={isLoading}
-                onSendMessage={handleSendMessage}
-              />
-            </div>
+            {/* Input or Completion Button */}
+            {!onboardingComplete ? (
+              <div className="border-t border-neutral-light/20 px-6 py-4">
+                <ChatInput
+                  inputMessage={inputMessage}
+                  setInputMessage={setInputMessage}
+                  isLoading={isLoading}
+                  onSendMessage={handleSendMessage}
+                />
+              </div>
+            ) : (
+              <div className="border-t border-neutral-light/20 px-6 py-6 text-center bg-gradient-to-t from-primary/5 to-white">
+                <button
+                  onClick={() => router.push("/campaigns/create")}
+                  className="px-12 py-4 bg-primary text-white rounded-full hover:bg-primary/90 transition-all duration-300 shadow-lg hover:shadow-xl font-medium text-base"
+                >
+                  Create your first campaign →
+                </button>
+              </div>
+            )}
           </div>
         </div>
 
