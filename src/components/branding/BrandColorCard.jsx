@@ -43,10 +43,19 @@ export default function BrandColorCard({ color, onEdit, onDelete }) {
           )}
         </div>
       </div>
-      <div className="p-4">
-        <h3 className="font-light text-bg-dark mb-2">{color.name}</h3>
-        <p className="text-xs text-neutral-dark mb-1">{color.hex}</p>
+      <div className="p-4 space-y-1.5">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-sm font-medium text-bg-dark font-mono">{color.hex}</p>
+          <span className="text-xs px-2 py-0.5 bg-primary/10 text-primary rounded-full capitalize whitespace-nowrap">
+            {color.role || "primary"}
+          </span>
+        </div>
         <p className="text-xs text-neutral-dark">RGB({color.rgb})</p>
+        {color.usage && (
+          <p className="text-xs text-neutral-dark italic line-clamp-2">
+            {color.usage}
+          </p>
+        )}
       </div>
     </div>
   );

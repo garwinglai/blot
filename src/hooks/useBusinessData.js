@@ -77,25 +77,46 @@ export function useBusinessData() {
           ? data.branding[0]
           : data.branding;
 
-        // Parse brand colors
-        let parsedColors = [];
+        // Parse brand colors (stored as array of objects with hex and role)
+        let colorObjects = [];
         if (branding.brand_colors) {
           try {
-            parsedColors =
+            let colorData =
               typeof branding.brand_colors === "string"
                 ? JSON.parse(branding.brand_colors)
                 : branding.brand_colors;
-            parsedColors = Array.isArray(parsedColors) ? parsedColors : [];
+            colorData = Array.isArray(colorData) ? colorData : [];
+
+            // Convert to color objects for UI
+            colorObjects = colorData.map((item, index) => {
+              // Handle both old format (string) and new format (object)
+              const hex = typeof item === "string" ? item : item.hex;
+              const role = typeof item === "object" ? item.role : "primary";
+              const usage = typeof item === "object" ? item.usage : "";
+
+              return {
+                id: Date.now() + index, // Generate unique ID
+                hex: hex,
+                rgb: hexToRgb(hex),
+                role: role,
+                usage: usage || "",
+              };
+            });
           } catch (e) {
             console.error("Error parsing brand colors:", e);
           }
         }
 
         setBrandingData({
-          colors: parsedColors,
+          colors: colorObjects,
           targetDemographics: branding.target_demographics || "",
           targetLocations: branding.target_locations || "",
           valueProposition: branding.value_proposition || "",
+        });
+
+        console.log("✅ Loaded branding data:", {
+          colors: colorObjects,
+          rawBrandColors: branding.brand_colors,
         });
       }
 
@@ -105,6 +126,13 @@ export function useBusinessData() {
       setError(err.message || "Failed to fetch business data");
       setIsLoading(false);
     }
+  };
+
+  // Helper function to convert hex to RGB
+  const hexToRgb = (hex) => {
+    const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
+    if (!result) return "0, 0, 0";
+    return `${parseInt(result[1], 16)}, ${parseInt(result[2], 16)}, ${parseInt(result[3], 16)}`;
   };
 
   // Fetch on mount
@@ -122,10 +150,15 @@ export function useBusinessData() {
 
   // Update branding info (local state)
   const updateBrandingInfo = (field, value) => {
-    setBrandingData((prev) => ({
-      ...prev,
-      [field]: value,
-    }));
+    console.log(`🔄 Updating branding field "${field}":`, value);
+    setBrandingData((prev) => {
+      const updated = {
+        ...prev,
+        [field]: value,
+      };
+      console.log("📊 Updated brandingData:", updated);
+      return updated;
+    });
   };
 
   // Save all changes to database
@@ -160,11 +193,24 @@ export function useBusinessData() {
         throw businessError;
       }
 
+      // Convert color objects to array with hex, role, and usage for database
+      const colorArray = brandingData.colors.map((color) => ({
+        hex: color.hex,
+        role: color.role || "primary",
+        usage: color.usage || "",
+      }));
+
+      console.log("💾 Saving colors to database:", {
+        brandingDataColors: brandingData.colors,
+        colorArray,
+        colorArrayJSON: JSON.stringify(colorArray),
+      });
+
       // Update branding
       const { error: brandingError } = await supabase.from("branding").upsert(
         {
           business_id: businessData.id,
-          brand_colors: JSON.stringify(brandingData.colors),
+          brand_colors: JSON.stringify(colorArray),
           target_demographics: brandingData.targetDemographics,
           target_locations: brandingData.targetLocations,
           value_proposition: brandingData.valueProposition,
@@ -176,10 +222,12 @@ export function useBusinessData() {
       );
 
       if (brandingError) {
+        console.error("❌ Branding save error:", brandingError);
         throw brandingError;
       }
 
-      console.log("✅ All data saved successfully");
+      console.log("✅ All data saved successfully to database");
+      console.log("📊 Final saved color array:", colorArray);
       return { success: true };
     } catch (err) {
       console.error("❌ Error saving data:", err);
