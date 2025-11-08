@@ -11,7 +11,7 @@ export default function InfoPopover({ items }) {
       <button
         onMouseEnter={() => setIsOpen(true)}
         onMouseLeave={() => setIsOpen(false)}
-        className="text-neutral-dark/60 hover:text-primary transition-colors duration-200 cursor-pointer"
+        className="inline-flex items-center justify-center text-neutral-dark/60 hover:text-primary transition-colors duration-200 cursor-pointer p-0"
         aria-label="More information"
       >
         <InformationCircleIcon className="w-5 h-5" />
