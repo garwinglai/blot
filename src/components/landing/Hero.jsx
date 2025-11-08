@@ -1,15 +1,27 @@
 import Link from "next/link";
+import Image from "next/image";
 import { ArrowRightIcon } from "@heroicons/react/24/outline";
 
 export default function Hero() {
   return (
     <section className="pt-40 pb-24 px-6 relative z-10">
       <div className="max-w-4xl mx-auto">
-        <h1 className="text-5xl sm:text-6xl md:text-7xl font-bold text-bg-dark tracking-tight leading-tight">
-          One prompt.
-        </h1>
-        <h1 className="text-5xl sm:text-6xl md:text-7xl font-bold text-bg-dark tracking-tight mb-4 leading-tight">
-          Curated ads everywhere.
+        <div className="flex items-baseline gap-6">
+          <h1 className="text-5xl sm:text-6xl md:text-7xl font-bold text-bg-dark tracking-tight leading-tight">
+            One prompt,
+          </h1>
+          <Image
+            src="/icons/chat_dots_icon.png"
+            alt=""
+            width={777}
+            height={245}
+            quality={100}
+            priority
+            className="flex-shrink-0 h-16 sm:h-20 md:h-24 w-auto"
+          />
+        </div>
+        <h1 className="text-5xl sm:text-6xl md:text-7xl font-bold text-bg-dark tracking-tight mb-4 leading-tight -mt-3">
+          curated ads everywhere.
         </h1>
 
         <p className="text-base text-neutral-dark font-light leading-relaxed mb-6 max-w-2xl">

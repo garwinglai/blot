@@ -5,6 +5,7 @@ import LoadingSpinner from "@/components/loading/LoadingSpinner";
 import LandingBackground from "@/components/landing/LandingBackground";
 import LandingNav from "@/components/nav/LandingNav";
 import Hero from "@/components/landing/Hero";
+import HowItWorks from "@/components/landing/HowItWorks";
 import IntegrationRibbon from "@/components/landing/IntegrationRibbon";
 import LandingFooter from "@/components/landing/LandingFooter";
 
@@ -28,6 +29,7 @@ export default function Home() {
       <LandingBackground />
       <LandingNav />
       <Hero />
+      <HowItWorks />
       <IntegrationRibbon />
       <LandingFooter />
     </div>
