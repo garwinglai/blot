@@ -7,6 +7,9 @@ import LandingNav from "@/components/nav/LandingNav";
 import Hero from "@/components/landing/Hero";
 import HowItWorks from "@/components/landing/HowItWorks";
 import IntegrationRibbon from "@/components/landing/IntegrationRibbon";
+import WhyLumi from "@/components/landing/WhyLumi";
+import Security from "@/components/landing/Security";
+import LandingCTA from "@/components/landing/LandingCTA";
 import LandingFooter from "@/components/landing/LandingFooter";
 
 export default function Home() {
@@ -31,6 +34,16 @@ export default function Home() {
       <Hero />
       <HowItWorks />
       <IntegrationRibbon />
+
+      {/* Side by side sections */}
+      <section className="py-24 px-6 relative z-10">
+        <div className="max-w-7xl mx-auto flex gap-12">
+          <WhyLumi />
+          <Security />
+        </div>
+      </section>
+
+      <LandingCTA />
       <LandingFooter />
     </div>
   );

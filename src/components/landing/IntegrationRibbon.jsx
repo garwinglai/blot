@@ -31,7 +31,7 @@ export default function IntegrationRibbon() {
                 alt={integration.alt}
                 width={48}
                 height={48}
-                className="opacity-40 hover:opacity-70 transition-opacity duration-300 grayscale"
+                className="opacity-100 hover:opacity-70 transition-opacity duration-300"
               />
             ))}
 

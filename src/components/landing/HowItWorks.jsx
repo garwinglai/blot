@@ -5,7 +5,7 @@ export default function HowItWorks() {
         <h2 className="text-3xl font-bold text-bg-dark mb-8">
           How it works
         </h2>
-        <p className="text-6xl font-bold text-brand-red">WIP</p>
+        <p className="text-6xl font-bold text-primary">WIP</p>
       </div>
     </section>
   );
