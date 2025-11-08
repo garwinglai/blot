@@ -26,13 +26,13 @@ export const OnboardingState = Annotation.Root({
   // ===== BUSINESS INFORMATION =====
   businessInfo: Annotation({
     reducer: (state, update) => ({ ...state, ...update }),
-    default: () => ({}),  // Empty object - fields will be undefined until set
+    default: () => ({}), // Empty object - fields will be undefined until set
   }),
 
   // ===== BRAND INFORMATION =====
   brandInfo: Annotation({
     reducer: (state, update) => ({ ...state, ...update }),
-    default: () => ({}),  // Empty object - fields will be undefined until set
+    default: () => ({}), // Empty object - fields will be undefined until set
   }),
 
   // Track which info we still need to gather (similar to x-posting)
@@ -65,4 +65,3 @@ export const OnboardingState = Annotation.Root({
     default: () => null,
   }),
 });
-

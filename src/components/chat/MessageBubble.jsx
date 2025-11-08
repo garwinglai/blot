@@ -34,20 +34,6 @@ export default function MessageBubble({
     isLatest &&
     !isWaitingForNewResponse;
 
-  // Debug logging for skip button
-  if (!isUser && message.showSkipButton) {
-    console.log("🎨 MessageBubble - Skip button check:", {
-      messageShowSkipButton: message.showSkipButton,
-      isComplete,
-      isLatest,
-      isWaitingForNewResponse,
-      hasOnSkipAction: !!onSkipAction,
-      willShow: showSkipButton,
-      skipField: message.skipField,
-      skipContext: message.skipContext,
-    });
-  }
-
   const handleButtonClick = async (action) => {
     setIsProcessing(true);
     if (onButtonAction) {

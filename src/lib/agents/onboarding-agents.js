@@ -58,7 +58,7 @@ export async function onboardingInfoGathererAgent(state) {
   const messages = state.messages || [];
   const businessInfo = state.businessInfo || {};
   const brandInfo = state.brandInfo || {};
-  
+
   console.log(`📥 Received state:`, {
     businessInfo,
     brandInfo,
@@ -78,7 +78,6 @@ export async function onboardingInfoGathererAgent(state) {
       label: "business location",
       required: false,
     },
-    { path: "brandInfo.colors", label: "brand colors", required: false },
     {
       path: "brandInfo.demographics",
       label: "target demographics",
@@ -106,7 +105,6 @@ export async function onboardingInfoGathererAgent(state) {
     missing.push("businessInfo.description");
   if (businessInfo.location === undefined)
     missing.push("businessInfo.location");
-  if (brandInfo.colors === undefined) missing.push("brandInfo.colors");
   if (brandInfo.demographics === undefined)
     missing.push("brandInfo.demographics");
   if (brandInfo.targetLocations === undefined)
@@ -139,13 +137,18 @@ export async function onboardingInfoGathererAgent(state) {
   const fieldConfig = allFields.find((f) => f.path === currentFieldPath);
   const canSkip = !fieldConfig.required;
 
-  console.log(`📍 Current field to handle: ${currentFieldPath} (canSkip: ${canSkip})`);
+  console.log(
+    `📍 Current field to handle: ${currentFieldPath} (canSkip: ${canSkip})`
+  );
 
   // Check if latest message is "skip" - these are handled by API setting field to null
-  const latestMessage = messages[messages.length - 1]?.content?.toLowerCase()?.trim() || "";
+  const latestMessage =
+    messages[messages.length - 1]?.content?.toLowerCase()?.trim() || "";
   const isSkipMessage = latestMessage === "skip";
 
-  console.log(`💬 Latest user message: "${latestMessage}" (isSkip: ${isSkipMessage})`);
+  console.log(
+    `💬 Latest user message: "${latestMessage}" (isSkip: ${isSkipMessage})`
+  );
 
   // Update the appropriate info object
   let updatedBusinessInfo = { ...businessInfo };
@@ -189,23 +192,34 @@ If the user provided information for this field, extract it. Otherwise return nu
       }
     }
   } else {
-    console.log(`⏭️ Skip message - field already set to null by API, skipping extraction`);
+    console.log(
+      `⏭️ Skip message - field already set to null by API, skipping extraction`
+    );
   }
 
   // Recalculate missing fields after update
   const updatedMissing = [];
-  if (updatedBusinessInfo.name === undefined) updatedMissing.push("businessInfo.name");
-  if (updatedBusinessInfo.description === undefined) updatedMissing.push("businessInfo.description");
-  if (updatedBusinessInfo.location === undefined) updatedMissing.push("businessInfo.location");
-  if (updatedBrandInfo.colors === undefined) updatedMissing.push("brandInfo.colors");
-  if (updatedBrandInfo.demographics === undefined) updatedMissing.push("brandInfo.demographics");
-  if (updatedBrandInfo.targetLocations === undefined) updatedMissing.push("brandInfo.targetLocations");
-  if (updatedBrandInfo.valueProposition === undefined) updatedMissing.push("brandInfo.valueProposition");
+  if (updatedBusinessInfo.name === undefined)
+    updatedMissing.push("businessInfo.name");
+  if (updatedBusinessInfo.description === undefined)
+    updatedMissing.push("businessInfo.description");
+  if (updatedBusinessInfo.location === undefined)
+    updatedMissing.push("businessInfo.location");
+  if (updatedBrandInfo.demographics === undefined)
+    updatedMissing.push("brandInfo.demographics");
+  if (updatedBrandInfo.targetLocations === undefined)
+    updatedMissing.push("brandInfo.targetLocations");
+  if (updatedBrandInfo.valueProposition === undefined)
+    updatedMissing.push("brandInfo.valueProposition");
 
-  console.log(`📊 After extraction - Missing fields (${updatedMissing.length}):`, updatedMissing);
+  console.log(
+    `📊 After extraction - Missing fields (${updatedMissing.length}):`,
+    updatedMissing
+  );
 
   // Check if we're complete after this update
-  const updatedGatheringComplete = updatedMissing.length === 0 && updatedBusinessInfo.name;
+  const updatedGatheringComplete =
+    updatedMissing.length === 0 && updatedBusinessInfo.name;
 
   if (updatedGatheringComplete) {
     console.log(`✅ All fields collected after this extraction!`);
@@ -224,20 +238,21 @@ If the user provided information for this field, extract it. Otherwise return nu
   const nextFieldConfig = allFields.find((f) => f.path === nextFieldPath);
   const nextCanSkip = !nextFieldConfig.required;
 
-  console.log(`📍 Next field to ask: ${nextFieldPath} (canSkip: ${nextCanSkip})`);
+  console.log(
+    `📍 Next field to ask: ${nextFieldPath} (canSkip: ${nextCanSkip})`
+  );
 
   // Generate conversational response asking for the NEXT field
   const conversationModel = createModel();
 
   // Create tailored prompts for each field
   const fieldPrompts = {
-    'businessInfo.name': `Ask for their business name. Be friendly and brief. This is required.`,
-    'businessInfo.description': `Ask what their business does in a simple, clear way. Explain it helps generate better marketing content. Mention they can use the skip button if they prefer. Keep it to one short question.`,
-    'businessInfo.location': `Ask if they have a physical location, if so what's the address. Explain this helps generate better marketing content. Mention they can skip if they prefer. Keep it brief.`,
-    'brandInfo.colors': `Ask about their brand colors. Explain it helps with consistent marketing content. Mention they can skip. Keep it brief.`,
-    'brandInfo.demographics': `Ask about their target audience/demographics. Examples: age, interests, profession. Mention they can skip. Keep it brief.`,
-    'brandInfo.targetLocations': `Ask what geographic markets they target. Examples: global, USA, specific regions. Mention they can skip. Keep it brief.`,
-    'brandInfo.valueProposition': `Ask what makes their business unique or special. Mention they can skip. Keep it brief.`,
+    "businessInfo.name": `Ask for their business name. Be friendly and brief. This is required.`,
+    "businessInfo.description": `Ask what their business does in a simple, clear way. Explain this answer helps generate curated marketing content. Mention they can use the skip button if they prefer. Keep it to one short question.`,
+    "businessInfo.location": `Ask where they want to market to. If they want to bring customers to a physical location, ask for the address. If it's an online business, they can say "online business". Explain this helps generate targeted marketing content. Mention they can skip if they prefer. Keep it brief.`,
+    "brandInfo.demographics": `Ask about their target audience/demographics. Examples: age, interests, profession. Mention they can skip. Keep it brief.`,
+    "brandInfo.targetLocations": `Ask what geographic markets they target. Examples: global, USA, specific regions. Mention they can skip. Keep it brief.`,
+    "brandInfo.valueProposition": `Ask what key message or benefit they want to communicate in their marketing. What problem do they solve or what value do they provide to customers? Explain this helps create compelling ads that resonate with their audience. Mention they can skip. Keep it brief.`,
   };
 
   const systemPrompt = new SystemMessage(
@@ -265,7 +280,10 @@ IMPORTANT:
       skipField: nextFieldName,
       skipContext: nextInfoType,
     };
-    console.log(`🔘 Skip button added for NEXT field ${nextFieldName}:`, aiMessage.additional_kwargs);
+    console.log(
+      `🔘 Skip button added for NEXT field ${nextFieldName}:`,
+      aiMessage.additional_kwargs
+    );
   } else {
     console.log(`⛔ No skip button (required field: ${nextFieldName})`);
   }
@@ -332,7 +350,6 @@ export async function onboardingSaverAgent(state) {
     const { error: brandError } = await supabase.from("branding").upsert(
       {
         business_id: businessProfile.id,
-        brand_colors: brandInfo.colors,
         target_demographics: brandInfo.demographics,
         target_locations: brandInfo.targetLocations,
         value_proposition: brandInfo.valueProposition,
@@ -372,7 +389,6 @@ Business: ${businessInfo.name}
 Description: ${businessInfo.description || "skipped"}
 Location: ${businessInfo.location || "skipped"}
 
-Brand Colors: ${brandInfo.colors || "skipped"}
 Demographics: ${brandInfo.demographics || "skipped"}
 Target Locations: ${brandInfo.targetLocations || "skipped"}
 Value Proposition: ${brandInfo.valueProposition || "skipped"}

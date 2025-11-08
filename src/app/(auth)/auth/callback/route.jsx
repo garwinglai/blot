@@ -46,7 +46,7 @@ async function GET(request) {
               nameParts.length > 1 ? nameParts.slice(1).join(" ") : null;
           }
 
-          const { error: profileError } = await supabase
+          const { data: profileData, error: profileError } = await supabase
             .from("user_profiles")
             .upsert(
               {
@@ -61,10 +61,34 @@ async function GET(request) {
                 onConflict: "user_id",
                 ignoreDuplicates: true, // Don't overwrite existing profiles
               }
-            );
+            )
+            .select("onboarding_completed")
+            .single();
 
           if (profileError) {
             console.error("⚠️ Error creating user profile:", profileError);
+          }
+
+          // Check if user has completed onboarding
+          const hasCompletedOnboarding = profileData?.onboarding_completed || false;
+          console.log("📋 Onboarding status:", { hasCompletedOnboarding });
+
+          // If onboarding not completed, redirect to onboarding page
+          if (!hasCompletedOnboarding) {
+            console.log("🎯 Redirecting to onboarding (not completed)");
+            const forwardedHost = request.headers.get("x-forwarded-host");
+            const isLocalEnv = process.env.NODE_ENV === "development";
+
+            let onboardingUrl;
+            if (isLocalEnv) {
+              onboardingUrl = `${origin}/onboarding`;
+            } else if (forwardedHost) {
+              onboardingUrl = `https://${forwardedHost}/onboarding`;
+            } else {
+              onboardingUrl = `${origin}/onboarding`;
+            }
+
+            return NextResponse.redirect(onboardingUrl);
           }
         }
 
@@ -86,7 +110,7 @@ async function GET(request) {
           redirectUrl = `${origin}${next}`;
         }
 
-        console.log("🔄 Redirecting to:", redirectUrl);
+        console.log("✅ Onboarding complete, redirecting to:", redirectUrl);
         return NextResponse.redirect(redirectUrl);
       } else {
         console.error("❌ Session exchange failed:", {

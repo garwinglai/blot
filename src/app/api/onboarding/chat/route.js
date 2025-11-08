@@ -74,75 +74,69 @@ export async function POST(request) {
     if (userProfile?.onboarding_state) {
       console.log("📦 Resuming from saved onboarding state");
 
-      // Reconstruct LangChain message objects from saved state
-      const restoredMessages =
-        userProfile.onboarding_state.messages?.map((msg) => {
-          // Check if it's already a LangChain message object
-          if (typeof msg._getType === "function") {
-            return msg;
-          }
-          // Reconstruct from serialized data based on message type
-          const msgType =
-            msg.type || msg.constructor?.name?.toLowerCase() || "";
-          if (msgType.includes("human")) {
-            return new HumanMessage(msg.content);
-          } else if (msgType.includes("ai")) {
-            return new AIMessage(msg.content);
-          } else if (msgType.includes("system")) {
-            return new SystemMessage(msg.content);
-          }
-          // Default to HumanMessage if unknown
-          return new HumanMessage(msg.content || "");
-        }) || [];
+      const savedState = userProfile.onboarding_state;
 
+      // Reconstruct LangChain message objects from saved state
+      const restoredMessages = (savedState.messages || []).map((msg) => {
+        const messageType = msg.kwargs?.content ? msg.id?.[2] : null;
+
+        if (messageType === "AIMessage") {
+          const aiMsg = new AIMessage(msg.kwargs.content);
+          // Restore additional_kwargs (skip button metadata, etc.)
+          if (msg.kwargs.additional_kwargs) {
+            aiMsg.additional_kwargs = msg.kwargs.additional_kwargs;
+          }
+          return aiMsg;
+        } else if (messageType === "HumanMessage") {
+          return new HumanMessage(msg.kwargs.content);
+        } else if (messageType === "SystemMessage") {
+          return new SystemMessage(msg.kwargs.content);
+        }
+
+        // Fallback: try to infer from structure
+        console.warn("⚠️ Unknown message type, attempting fallback:", msg);
+        return new HumanMessage(msg.kwargs?.content || "");
+      });
+
+      // Append the new user message to continue the conversation
+      restoredMessages.push(new HumanMessage(message));
+
+      // Restore the full state
       initialState = {
-        ...userProfile.onboarding_state,
-        messages: [...restoredMessages, new HumanMessage(message)],
+        messages: restoredMessages,
         userId: user.id,
-        // Ensure businessInfo and brandInfo exist
-        businessInfo: userProfile.onboarding_state.businessInfo || {},
-        brandInfo: userProfile.onboarding_state.brandInfo || {},
+        businessInfo: savedState.businessInfo || {},
+        brandInfo: savedState.brandInfo || {},
+        gatheringComplete: savedState.gatheringComplete || false,
+        onboardingComplete: savedState.onboardingComplete || false,
+        currentStep: savedState.currentStep || "gathering_info",
+        missingInfo: savedState.missingInfo || [],
       };
 
-      // Handle skip action by setting field to null
-      if (isSkip && skipField && skipContext) {
-        console.log(`⏭️ Skip action: ${skipContext}.${skipField}`);
-        if (skipContext === "businessInfo") {
-          initialState.businessInfo = {
-            ...initialState.businessInfo,
-            [skipField]: null,
-          };
-        } else if (skipContext === "brandInfo") {
-          initialState.brandInfo = {
-            ...initialState.brandInfo,
-            [skipField]: null,
-          };
-        }
-      }
+      console.log("✅ Restored state:", {
+        messageCount: restoredMessages.length,
+        currentStep: initialState.currentStep,
+        businessInfo: initialState.businessInfo,
+        brandInfo: initialState.brandInfo,
+      });
     } else {
       console.log("🆕 Starting fresh onboarding");
-      
-      // Fresh start - similar to x-posting initial state
+
+      // Fresh start - include initial greeting message
+      const initialGreeting = new AIMessage(
+        "Welcome to Lumi! 👋\n\nI'm here to help you get started. Let's learn about your business so I can create amazing marketing content for you.\n\nTo get started, can you tell me your business name?"
+      );
+
       initialState = {
-        messages: [new HumanMessage(message)],
+        messages: [initialGreeting, new HumanMessage(message)],
         userId: user.id,
-        businessInfo: {},  // Initialize empty business info
-        brandInfo: {},     // Initialize empty brand info
+        businessInfo: {}, // Initialize empty business info
+        brandInfo: {}, // Initialize empty brand info
         gatheringComplete: false,
         onboardingComplete: false,
         currentStep: "start",
         missingInfo: [],
       };
-
-      // Handle skip action for first-time users too
-      if (isSkip && skipField && skipContext) {
-        console.log(`⏭️ Skip action (new user): ${skipContext}.${skipField}`);
-        if (skipContext === "businessInfo") {
-          initialState.businessInfo[skipField] = null;
-        } else if (skipContext === "brandInfo") {
-          initialState.brandInfo[skipField] = null;
-        }
-      }
     }
 
     console.log(

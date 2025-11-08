@@ -32,6 +32,20 @@ export default function FrontDashLayout({ children }) {
           return;
         }
 
+        // Check if user has completed onboarding
+        const { data: userProfile } = await supabase
+          .from("user_profiles")
+          .select("onboarding_completed")
+          .eq("user_id", user.id)
+          .single();
+
+        // Redirect to onboarding if not completed
+        if (!userProfile?.onboarding_completed) {
+          console.log("📝 Onboarding not completed, redirecting...");
+          router.push("/onboarding");
+          return;
+        }
+
         setIsAuthenticated(true);
         setIsLoading(false);
       } catch (error) {

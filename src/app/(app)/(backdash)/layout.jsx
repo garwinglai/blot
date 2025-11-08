@@ -1,9 +1,24 @@
 import LeftNavMenu from "@/components/nav/LeftNavMenu";
 import { requireAuth } from "@/lib/auth";
+import { createClient } from "@/utils/supabase/server";
+import { redirect } from "next/navigation";
 
 export default async function BackDashLayout({ children }) {
   // Protect this layout - redirect to sign-in if not authenticated
-  await requireAuth();
+  const user = await requireAuth();
+
+  // Check if user has completed onboarding
+  const supabase = await createClient();
+  const { data: userProfile } = await supabase
+    .from("user_profiles")
+    .select("onboarding_completed")
+    .eq("user_id", user.id)
+    .single();
+
+  // Redirect to onboarding if not completed
+  if (!userProfile?.onboarding_completed) {
+    redirect("/onboarding");
+  }
 
   return (
     <div className="flex h-full bg-bg-light">

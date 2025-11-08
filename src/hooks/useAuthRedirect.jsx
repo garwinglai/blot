@@ -21,9 +21,31 @@ export function useAuthRedirect(redirectTo = "/campaigns/create") {
         } = await supabase.auth.getUser();
 
         if (user) {
-          console.log("User already authenticated, redirecting to", redirectTo);
+          console.log("User authenticated, checking onboarding status...");
           setIsAuthenticated(true);
-          router.push(redirectTo);
+
+          // Check if user has completed onboarding
+          const { data: profile, error: profileError } = await supabase
+            .from("user_profiles")
+            .select("onboarding_completed")
+            .eq("user_id", user.id)
+            .single();
+
+          if (profileError) {
+            console.error("Error fetching onboarding status:", profileError);
+            // If can't check, assume they need onboarding
+            router.push("/onboarding");
+            return;
+          }
+
+          // Redirect based on onboarding status
+          if (!profile?.onboarding_completed) {
+            console.log("Onboarding not completed, redirecting to /onboarding");
+            router.push("/onboarding");
+          } else {
+            console.log("Onboarding complete, redirecting to", redirectTo);
+            router.push(redirectTo);
+          }
           return;
         }
 

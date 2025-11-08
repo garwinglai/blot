@@ -41,9 +41,7 @@ function entryRouter(state) {
  * Info gathering router - checks if gathering is complete
  */
 function infoGatheringRouter(state) {
-  console.log(
-    `🔀 Info gathering routing: complete=${state.gatheringComplete}`
-  );
+  console.log(`🔀 Info gathering routing: complete=${state.gatheringComplete}`);
 
   if (state.gatheringComplete) {
     return "saver";
@@ -106,4 +104,3 @@ export async function runOnboardingGraph(initialState) {
 
   return result;
 }
-
