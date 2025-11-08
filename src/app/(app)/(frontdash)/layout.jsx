@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useParams, usePathname, useRouter } from "next/navigation";
 import { createClient } from "@/utils/supabase/client";
-import ResizableLeftNavMenu from "@/components/nav/ResizableLeftNavMenu";
+import LeftNavMenu from "@/components/nav/LeftNavMenu";
 import ResizableChatInterface from "@/components/chat/ResizableChatInterface";
 
 export default function FrontDashLayout({ children }) {
@@ -62,8 +62,13 @@ export default function FrontDashLayout({ children }) {
 
   return (
     <div className="flex h-full bg-bg-light">
-      {/* Resizable Left Navigation Menu */}
-      <ResizableLeftNavMenu />
+      {/* Left Navigation Menu */}
+      <div
+        className="bg-bg-dark flex-shrink-0 h-full shadow-[4px_0_12px_rgba(0,0,0,0.03)]"
+        style={{ width: "240px" }}
+      >
+        <LeftNavMenu />
+      </div>
 
       {/* Subtle separator */}
       <div className="w-px bg-neutral-dark/10 my-12" />

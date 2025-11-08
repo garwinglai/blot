@@ -1,4 +1,4 @@
-import ResizableLeftNavMenu from "@/components/nav/ResizableLeftNavMenu";
+import LeftNavMenu from "@/components/nav/LeftNavMenu";
 import { requireAuth } from "@/lib/auth";
 
 export default async function BackDashLayout({ children }) {
@@ -7,8 +7,13 @@ export default async function BackDashLayout({ children }) {
 
   return (
     <div className="flex h-full bg-bg-light">
-      {/* Resizable Left Navigation Menu */}
-      <ResizableLeftNavMenu />
+      {/* Left Navigation Menu */}
+      <div
+        className="bg-bg-dark flex-shrink-0 h-full shadow-[4px_0_12px_rgba(0,0,0,0.03)]"
+        style={{ width: "240px" }}
+      >
+        <LeftNavMenu />
+      </div>
 
       {/* Vertical Divider */}
       <div className="w-px bg-neutral-dark/5" />

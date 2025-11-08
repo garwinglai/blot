@@ -3,7 +3,7 @@
 import { useAuthRedirect } from "@/hooks/useAuthRedirect";
 import { useLogin } from "@/hooks/useLogin";
 import LoadingSpinner from "@/components/loading/LoadingSpinner";
-import LandingNav from "@/components/landing/LandingNav";
+import LandingNav from "@/components/nav/LandingNav";
 import LoginForm from "@/components/auth/LoginForm";
 import AuthMessage from "@/components/auth/AuthMessage";
 import AuthDivider from "@/components/auth/AuthDivider";

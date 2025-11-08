@@ -1,6 +1,5 @@
 import localFont from "next/font/local";
 import "./globals.css";
-import ConditionalNav from "@/components/nav/ConditionalNav";
 
 const gtWalsheim = localFont({
   src: [
@@ -48,7 +47,6 @@ export default function RootLayout({ children }) {
   return (
     <html lang="en">
       <body className={`${gtWalsheim.variable} font-sans flex flex-col max-h-screen`}>
-        <ConditionalNav />
         <main className="h-screen">{children}</main>
       </body>
     </html>
