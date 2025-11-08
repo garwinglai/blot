@@ -7,6 +7,13 @@
  * 3. Generate posting plan
  * 4. Get user approval
  * 5. Execute and schedule posts
+ * 
+ * CONVERSATION HISTORY:
+ * - ALL agents receive the FULL state, including complete message history
+ * - LangGraph's state management automatically passes state.messages to each node
+ * - Messages are accumulated using a concat reducer (see state.js)
+ * - This enables multi-turn conversations and context awareness
+ * - Each agent can access the entire conversation via state.messages
  */
 
 import { StateGraph, START, END } from "@langchain/langgraph";
@@ -109,8 +116,6 @@ function approvalRouter(state) {
  * Create the X Posting Marketing Agent graph
  */
 export function createXPostingGraph() {
-  console.log("📊 Creating X Posting Marketing Agent graph...");
-
   const graph = new StateGraph(AgentState);
 
   // Add all agent nodes
@@ -167,7 +172,6 @@ export function createXPostingGraph() {
   graph.addEdge("generalChat", END);
 
   const compiledGraph = graph.compile();
-  console.log("✅ X Posting Marketing Agent graph compiled");
 
   return compiledGraph;
 }
@@ -177,6 +181,11 @@ export function createXPostingGraph() {
  *
  * @param {Object} initialState - The state to start from
  * @returns {Object} - The final state after the graph completes
+ * 
+ * STATE MANAGEMENT:
+ * - initialState contains the full conversation history in state.messages
+ * - Each agent receives this complete history and can add to it
+ * - LangGraph automatically merges updates using the reducers defined in state.js
  */
 export async function runXPostingGraph(initialState) {
   const graph = createXPostingGraph();
@@ -185,11 +194,17 @@ export async function runXPostingGraph(initialState) {
     awaitingApproval: initialState.awaitingApproval,
     intent: initialState.intent,
     currentStep: initialState.currentStep,
+    messageCount: initialState.messages?.length || 0, // Track conversation length
   });
 
   // The entryRouter in the graph will handle routing based on state
+  // All agents receive the full state, including complete message history
   const result = await graph.invoke(initialState);
 
-  console.log("🏁 X Posting graph completed at step:", result.currentStep);
+  console.log("🏁 X Posting graph completed at step:", {
+    currentStep: result.currentStep,
+    messageCount: result.messages?.length || 0, // Track final message count
+  });
+  
   return result;
 }

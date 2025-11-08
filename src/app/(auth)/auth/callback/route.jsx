@@ -27,6 +27,46 @@ async function GET(request) {
           user: data.user ? data.user.id : "no user",
           session: data.session ? "session created" : "no session",
         });
+        console.log("Auth User Data:", data.user);
+        // Create or get user profile for onboarding tracking
+        if (data.user) {
+          // Extract name from OAuth metadata if available
+          const userMetadata = data.user.user_metadata || {};
+          const fullName = userMetadata.full_name || userMetadata.name || null;
+          const picture =
+            userMetadata.picture || userMetadata.avatar_url || null;
+
+          // Split full name into first and last name
+          let firstName = null;
+          let lastName = null;
+          if (fullName) {
+            const nameParts = fullName.trim().split(" ");
+            firstName = nameParts[0] || null;
+            lastName =
+              nameParts.length > 1 ? nameParts.slice(1).join(" ") : null;
+          }
+
+          const { error: profileError } = await supabase
+            .from("user_profiles")
+            .upsert(
+              {
+                user_id: data.user.id,
+                full_name: fullName,
+                f_name: firstName,
+                l_name: lastName,
+                email: data.user.email,
+                picture: picture,
+              },
+              {
+                onConflict: "user_id",
+                ignoreDuplicates: true, // Don't overwrite existing profiles
+              }
+            );
+
+          if (profileError) {
+            console.error("⚠️ Error creating user profile:", profileError);
+          }
+        }
 
         const forwardedHost = request.headers.get("x-forwarded-host");
         const isLocalEnv = process.env.NODE_ENV === "development";

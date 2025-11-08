@@ -3,6 +3,33 @@
  *
  * This defines the "state" that flows through our agent workflow.
  * Think of it as the shared memory that all agents can read and write to.
+ * 
+ * CRITICAL: HOW CONVERSATION HISTORY WORKS
+ * ========================================
+ * 
+ * 1. EVERY agent receives the FULL state (including all messages)
+ * 2. When an agent returns { messages: [new AIMessage("...")] }, LangGraph:
+ *    - Takes the existing state.messages array
+ *    - Concatenates the new messages
+ *    - Passes the updated (full) array to the next agent
+ * 
+ * 3. This means:
+ *    - infoGathererAgent sees ALL previous messages (user + AI)
+ *    - plannerAgent sees the full conversation history
+ *    - approvalHandlerAgent can review what was discussed
+ *    - executorAgent has complete context
+ * 
+ * 4. Example flow:
+ *    User: "post now, tomorrow, sunday"
+ *    messages = [HumanMessage("post now, tomorrow, sunday")]
+ *    
+ *    Agent: "What times for tomorrow and sunday?"
+ *    messages = [HumanMessage("..."), AIMessage("What times...")]
+ *    
+ *    User: "tomorrow at 2pm, sunday at 3pm"
+ *    messages = [HumanMessage("..."), AIMessage("..."), HumanMessage("tomorrow at 2pm...")]
+ *    
+ *    → infoGathererAgent receives ALL 3 messages and can merge the information!
  */
 
 import { Annotation } from "@langchain/langgraph";
@@ -10,18 +37,16 @@ import { Annotation } from "@langchain/langgraph";
 /**
  * AgentState - The core state object that flows through the graph
  * 
- * Each agent in the workflow receives this state, processes it,
- * and returns an updated version.
- * 
-{}
-}
+ * Each agent in the workflow receives this COMPLETE state, processes it,
+ * and returns partial updates that get merged via reducers.
  */
 
 export const AgentState = Annotation.Root({
-  // Messages array - holds the conversation history
+  // Messages array - holds the COMPLETE conversation history
   messages: Annotation({
     // The reducer function tells LangGraph how to merge updates
-    // Here we just append new messages to the existing array
+    // concat() appends new messages while preserving all existing ones
+    // This ensures every agent sees the full conversation history
     reducer: (state, update) => state.concat(update),
     default: () => [],
   }),

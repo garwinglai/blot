@@ -11,12 +11,14 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/utils/supabase/server";
 import { runXPostingGraph } from "@/lib/agents/x-posting-graph";
-import { HumanMessage, AIMessage, SystemMessage } from "@langchain/core/messages";
+import {
+  HumanMessage,
+  AIMessage,
+  SystemMessage,
+} from "@langchain/core/messages";
 
 export async function POST(request) {
   try {
-    console.log("📨 Received chat request");
-
     // Authenticate user
     const supabase = await createClient();
     const {
@@ -60,7 +62,7 @@ export async function POST(request) {
     }
 
     let userMessage = null;
-    console.log("retry", isRetry, "isButtonAction", isButtonAction);
+    console.log("retry: ", isRetry, "isButtonAction: ", isButtonAction);
 
     //Checking if it's a retry to openAI or first pass from create message so that it doesn't save duplicate.
     // Also skip saving if it's a button action (approve/modify/cancel)
@@ -85,14 +87,11 @@ export async function POST(request) {
           { status: 500 }
         );
       }
-
-      console.log("✅ User message saved to database");
     } else if (isButtonAction) {
       console.log("⚡ Button action - skipping user message save");
     }
     // Check if OpenAI API key is configured
     if (!process.env.OPENAI_API_KEY) {
-      console.error("❌ OpenAI API key not configured");
       return NextResponse.json(
         {
           error:
@@ -108,30 +107,29 @@ export async function POST(request) {
       console.log("📦 Resuming from saved graph state");
       // Resume from previous state
       // Reconstruct LangChain message objects from saved state
-      const restoredMessages = campaign.graph_state.messages?.map((msg) => {
-        // Check if it's already a LangChain message object
-        if (typeof msg._getType === 'function') {
-          return msg;
-        }
-        // Reconstruct from serialized data based on message type
-        const msgType = msg.type || msg.constructor?.name?.toLowerCase() || '';
-        if (msgType.includes('human')) {
-          return new HumanMessage(msg.content);
-        } else if (msgType.includes('ai')) {
-          return new AIMessage(msg.content);
-        } else if (msgType.includes('system')) {
-          return new SystemMessage(msg.content);
-        }
-        // Default to HumanMessage if unknown
-        return new HumanMessage(msg.content || '');
-      }) || [];
-      
+      const restoredMessages =
+        campaign.graph_state.messages?.map((msg) => {
+          // Check if it's already a LangChain message object
+          if (typeof msg._getType === "function") {
+            return msg;
+          }
+          // Reconstruct from serialized data based on message type
+          const msgType =
+            msg.type || msg.constructor?.name?.toLowerCase() || "";
+          if (msgType.includes("human")) {
+            return new HumanMessage(msg.content);
+          } else if (msgType.includes("ai")) {
+            return new AIMessage(msg.content);
+          } else if (msgType.includes("system")) {
+            return new SystemMessage(msg.content);
+          }
+          // Default to HumanMessage if unknown
+          return new HumanMessage(msg.content || "");
+        }) || [];
+
       initialState = {
         ...campaign.graph_state,
-        messages: [
-          ...restoredMessages,
-          new HumanMessage(message)
-        ],
+        messages: [...restoredMessages, new HumanMessage(message)],
       };
     } else {
       console.log("🆕 Starting fresh graph state");
@@ -144,12 +142,13 @@ export async function POST(request) {
       };
     }
 
-    console.log("🚀 Running X Posting graph from step:", initialState.currentStep);
+    console.log(
+      "🚀 Running X Posting graph from step:",
+      initialState.currentStep
+    );
 
     // Run the LangGraph workflow
     const result = await runXPostingGraph(initialState);
-
-    console.log("✅ Chat completed successfully. Final step:", result.currentStep);
 
     // Save updated graph state to campaign
     // We save the entire state so we can resume conversations
@@ -168,17 +167,22 @@ export async function POST(request) {
     // Extract the AI's response from the final state
     // Handle both fresh messages (with _getType method) and restored messages (plain objects)
     const aiMessages = result.messages.filter((msg) => {
-      if (typeof msg._getType === 'function') {
+      if (typeof msg._getType === "function") {
         return msg._getType() === "ai";
       }
       // For restored messages from DB, check the type or role property
-      return msg.type === "ai" || msg.role === "assistant" || msg.constructor?.name === "AIMessage";
+      return (
+        msg.type === "ai" ||
+        msg.role === "assistant" ||
+        msg.constructor?.name === "AIMessage"
+      );
     });
     const latestResponse = aiMessages[aiMessages.length - 1];
     const aiContent = latestResponse?.content || "No response generated";
 
     // Check if the latest AI message has approval buttons
-    const showApprovalButtons = latestResponse?.additional_kwargs?.showApprovalButtons || false;
+    const showApprovalButtons =
+      latestResponse?.additional_kwargs?.showApprovalButtons || false;
     const postPreview = latestResponse?.additional_kwargs?.postPreview || null;
 
     // Save AI response to database
