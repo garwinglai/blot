@@ -55,7 +55,7 @@ export default function AvatarDropdown({ onClose }) {
 
   const menuItems = [
     {
-      label: "Billing",
+      label: "Billing & subscription",
       icon: "/icons/billing_icon.png",
       onClick: handleBillingClick,
     },
@@ -83,7 +83,7 @@ export default function AvatarDropdown({ onClose }) {
           onClick={item.onClick}
           className={`w-full flex items-center gap-3 px-3 py-1.5 text-base text-left hover:bg-gray-50 transition-colors duration-150 cursor-pointer ${
             item.isDestructive
-              ? "text-red-600 hover:bg-red-50"
+              ? "text-brand-red hover:text-brand-red hover:bg-red-50"
               : "text-gray-700"
           }`}
         >

@@ -45,7 +45,7 @@ export default function CampaignDetailPage() {
   }
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8 w-full pt-20 sm:pt-24 lg:pt-28">
+    <div className="p-4 sm:p-6 lg:p-8 w-full pt-8 sm:pt-12 lg:pt-16">
       <div className="max-w-3xl">
         <CampaignHeader
           campaign={campaign}
