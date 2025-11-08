@@ -89,7 +89,7 @@ export default function OnboardingPage() {
         const welcomeMessage = {
           id: "welcome",
           type: "assistant",
-          content: `Welcome to Lumi! 👋\n\nI&apos;m here to help you get started. Let&apos;s learn about your business so I can create amazing marketing content for you.\n\nTo get started, can you tell me your business name?`,
+          content: `Welcome to Lumi.\n\nLet's build your brand profile. This informs all creative output—from messaging to targeting.\n\nWhat's your business name?`,
           timestamp: new Date().toLocaleTimeString(),
           shouldTypewrite: true,
         };
@@ -232,28 +232,29 @@ export default function OnboardingPage() {
   }
 
   return (
-    <div className="min-h-screen bg-bg-light">
-      <div className="max-w-4xl mx-auto px-4 py-8">
+    <div className="min-h-screen bg-bg-light flex items-center justify-center">
+      <div className="max-w-4xl w-full mx-auto px-4 py-8">
         {/* Header */}
-        <div className="text-center mb-4">
-          <AnimatedLumiLogo size="medium" />
-          <h1 className="text-3xl font-bold text-bg-dark mt-4">
-            Welcome to Lumi
-          </h1>
-          <p className="text-neutral-dark mt-2">
-            Let&apos;s get to know your business
-          </p>
+        <div className="flex items-end justify-center gap-5 mb-4">
+          <div className="text-right flex flex-col">
+            <h1 className="text-3xl font-bold text-bg-dark leading-tight">
+              Welcome to Lumi
+            </h1>
+            <p className="text-neutral-dark leading-tight">
+              Let&apos;s get to know your business
+            </p>
+          </div>
 
           {/* Progress Circles */}
-          <div className="flex items-center justify-center gap-2 mt-8">
+          <div className="inline-flex items-center gap-2 pl-5 pr-9 py-3 border-[6px] border-bg-dark rounded-tl-full rounded-tr-full rounded-br-full rounded-bl-none mb-1">
             {Array.from({ length: totalSteps }).map((_, index) => (
               <div
                 key={index}
-                className={`w-2.5 h-2.5 rounded-full transition-all duration-300 ${
+                className={`w-5 h-5 rounded-full transition-all duration-300 ${
                   index < currentStep
                     ? "bg-primary scale-110"
                     : index === currentStep
-                    ? "bg-primary/50 scale-125 animate-pulse"
+                    ? "bg-primary animate-pulse-scale"
                     : "bg-neutral-light/50"
                 }`}
               />
@@ -261,11 +262,25 @@ export default function OnboardingPage() {
           </div>
         </div>
 
+        <style jsx>{`
+          @keyframes pulse-scale {
+            0%, 100% {
+              transform: scale(1);
+            }
+            50% {
+              transform: scale(1.2);
+            }
+          }
+          .animate-pulse-scale {
+            animation: pulse-scale 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+          }
+        `}</style>
+
         {/* Chat Container */}
-        <div className="bg-white rounded-3xl shadow-sm border border-neutral-light/20 overflow-hidden">
-          <div className="h-[600px] flex flex-col">
+        <div className="rounded-3xl border border-neutral-light/40 overflow-hidden">
+          <div className="h-[600px] flex flex-col px-6 py-8">
             {/* Messages */}
-            <div className="flex-1 overflow-y-auto px-6 py-8">
+            <div className="flex-1 overflow-y-auto px-1">
               <div className="space-y-3">
                 {messages.map((message, index) => {
                   const isLastAssistant =
@@ -294,16 +309,14 @@ export default function OnboardingPage() {
 
             {/* Input or Completion Button */}
             {!onboardingComplete ? (
-              <div className="border-t border-neutral-light/20 px-6 py-4">
-                <ChatInput
-                  inputMessage={inputMessage}
-                  setInputMessage={setInputMessage}
-                  isLoading={isLoading}
-                  onSendMessage={handleSendMessage}
-                />
-              </div>
+              <ChatInput
+                inputMessage={inputMessage}
+                setInputMessage={setInputMessage}
+                isLoading={isLoading}
+                onSendMessage={handleSendMessage}
+              />
             ) : (
-              <div className="border-t border-neutral-light/20 px-6 py-6 text-center bg-gradient-to-t from-primary/5 to-white">
+              <div className="text-center mt-4">
                 <button
                   onClick={() => router.push("/campaigns/create")}
                   className="px-12 py-4 bg-primary text-white rounded-full hover:bg-primary/90 transition-all duration-300 shadow-lg hover:shadow-xl font-medium text-base"
@@ -313,11 +326,6 @@ export default function OnboardingPage() {
               </div>
             )}
           </div>
-        </div>
-
-        {/* Progress Indicator */}
-        <div className="mt-6 text-center text-sm text-neutral-dark">
-          <p>Step by step, we&apos;ll build your profile</p>
         </div>
       </div>
     </div>

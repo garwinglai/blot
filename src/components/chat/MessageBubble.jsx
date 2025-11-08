@@ -110,11 +110,18 @@ export default function MessageBubble({
                       {children}
                     </h3>
                   ),
-                  p: ({ children }) => (
-                    <p className="text-bg-dark leading-relaxed mb-4 last:mb-0">
-                      {children}
-                    </p>
-                  ),
+                  p: ({ children, node }) => {
+                    // Check if this is the last paragraph
+                    const isLast = !isComplete && node?.position?.end?.offset === displayedContent.length;
+                    return (
+                      <p className={`text-bg-dark leading-relaxed ${isLast ? 'mb-0 inline-block' : 'mb-4 last:mb-0'}`}>
+                        {children}
+                        {isLast && !isComplete && (
+                          <span className="inline-block w-0.5 h-3.5 bg-bg-dark/40 animate-pulse ml-0.5 align-text-bottom"></span>
+                        )}
+                      </p>
+                    );
+                  },
                   ul: ({ children }) => (
                     <ul className="space-y-2 ml-4 mb-4">{children}</ul>
                   ),
@@ -154,9 +161,6 @@ export default function MessageBubble({
               >
                 {displayedContent}
               </ReactMarkdown>
-              {!isComplete && (
-                <span className="inline-block w-0.5 h-3.5 bg-bg-dark/40 animate-pulse ml-0.5"></span>
-              )}
             </div>
 
             {/* Approval Buttons */}
@@ -219,8 +223,8 @@ export default function MessageBubble({
             )}
 
             {isLatest && !isWaitingForNewResponse && (
-              <div className="mt-2 animate-slide-down">
-                <AnimatedLumiLogo isLoading={!isComplete} />
+              <div className="mt-2 -ml-1 animate-slide-down">
+                <AnimatedLumiLogo isLoading={!isComplete && displayedContent.length === 0} />
               </div>
             )}
           </>
