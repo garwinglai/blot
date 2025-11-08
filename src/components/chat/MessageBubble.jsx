@@ -20,6 +20,7 @@ export default function MessageBubble({
   );
   const [isComplete, setIsComplete] = useState(!shouldTypewrite);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [skipped, setSkipped] = useState(false);
   const messageRef = useRef(null);
 
   // Check if this message should show approval buttons
@@ -27,12 +28,12 @@ export default function MessageBubble({
 
   // Check if this message should show skip button
   // Only show on the LATEST message to prevent clicking old skip buttons
+  // BUT if already skipped, keep showing it regardless of isLatest or isWaitingForNewResponse
   const showSkipButton =
     message.showSkipButton &&
     isComplete &&
     onSkipAction &&
-    isLatest &&
-    !isWaitingForNewResponse;
+    (skipped || (isLatest && !isWaitingForNewResponse));
 
   const handleButtonClick = async (action) => {
     setIsProcessing(true);
@@ -43,6 +44,8 @@ export default function MessageBubble({
   };
 
   const handleSkipClick = async () => {
+    if (skipped) return; // Prevent double-clicks
+    setSkipped(true);
     setIsProcessing(true);
     if (onSkipAction) {
       await onSkipAction(message.skipField, message.skipContext);
@@ -195,35 +198,20 @@ export default function MessageBubble({
               <div className="flex gap-2 mt-4 animate-slide-down">
                 <button
                   onClick={handleSkipClick}
-                  disabled={isProcessing || isWaitingForNewResponse}
-                  className="px-6 py-2.5 bg-white text-neutral-dark text-sm rounded-full border border-neutral-dark/20 hover:bg-neutral-light/50 transition-all duration-300 shadow-sm hover:shadow-md disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+                  disabled={skipped || isProcessing || isWaitingForNewResponse}
+                  className={`px-6 py-2.5 text-sm rounded-sm border transition-all duration-300 ${
+                    skipped
+                      ? "bg-brand-red border-brand-red text-bg-light cursor-default"
+                      : "bg-transparent border-brand-red text-brand-red hover:bg-brand-red/5 disabled:opacity-50 disabled:cursor-not-allowed"
+                  }`}
                 >
-                  {isProcessing ? (
-                    "Skipping..."
-                  ) : (
-                    <>
-                      <span>Skip</span>
-                      <svg
-                        className="w-4 h-4"
-                        fill="none"
-                        stroke="currentColor"
-                        viewBox="0 0 24 24"
-                      >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth={2}
-                          d="M13 5l7 7-7 7M5 5l7 7-7 7"
-                        />
-                      </svg>
-                    </>
-                  )}
+                  {skipped ? "skipped" : "skip for now"}
                 </button>
               </div>
             )}
 
             {isLatest && !isWaitingForNewResponse && (
-              <div className="mt-2 -ml-1 animate-slide-down">
+              <div className="mt-6 -ml-1 animate-slide-down">
                 <AnimatedLumiLogo isLoading={!isComplete && displayedContent.length === 0} />
               </div>
             )}

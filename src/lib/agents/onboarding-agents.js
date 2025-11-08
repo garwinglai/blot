@@ -285,14 +285,27 @@ IMPORTANT: If the user has provided ANY response that attempts to answer the que
   // Generate conversational response asking for the NEXT field
   const conversationModel = createModel();
 
+  // Check if we just collected business name (to show info message before description)
+  const justCollectedName = businessInfo.name === undefined && updatedBusinessInfo.name !== undefined;
+
+  if (justCollectedName && nextFieldPath === "businessInfo.description") {
+    console.log(`📋 Just collected business name - will include optional fields preamble with description question`);
+  }
+
   // Create tailored prompts for each field
   const fieldPrompts = {
     "businessInfo.name": `Ask for their business name. Direct and welcoming.`,
-    "businessInfo.description": `Ask what they do. Frame it as: this shapes your positioning and creative output. Skip available.`,
-    "businessInfo.location": `Ask for their primary market—physical address for brick-and-mortar, or indicate if digital. Frame it as: this drives geo-targeted creative. Skip available.`,
-    "brandInfo.demographics": `Ask for their core customer profile. Skip available.`,
-    "brandInfo.targetLocations": `Ask which markets they're targeting. Skip available.`,
-    "brandInfo.valueProposition": `Ask for their unique value proposition—what sets them apart. Frame it as: this informs all messaging. Skip available.`,
+    "businessInfo.description": justCollectedName
+      ? `First, include this exact preamble on its own line: "The following questions help curate marketing and branding for you, but can be skipped and returned to at a later time."
+
+Then add a blank line.
+
+Then ask what they do. Frame it as: this shapes your positioning and creative output.`
+      : `Ask what they do. Frame it as: this shapes your positioning and creative output.`,
+    "businessInfo.location": `Ask for their primary market—physical address for brick-and-mortar, or indicate if digital. Frame it as: this drives geo-targeted creative.`,
+    "brandInfo.demographics": `Ask for their core customer profile.`,
+    "brandInfo.targetLocations": `Ask which markets they're targeting.`,
+    "brandInfo.valueProposition": `Ask for their unique value proposition—what sets them apart. Frame it as: this informs all messaging.`,
   };
 
   const systemPrompt = new SystemMessage(
@@ -312,7 +325,7 @@ Voice & Tone:
 - Do NOT acknowledge previous responses or skips
 - Ask the question directly
 
-Output: 1-2 sentences maximum.`
+Output: Follow the task instructions exactly. If a preamble is specified, include it verbatim.`
   );
 
   // Don't pass full message history to avoid the AI acknowledging skips

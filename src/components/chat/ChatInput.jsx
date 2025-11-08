@@ -26,7 +26,7 @@ export default function ChatInput({
     <div className="mt-6">
       <form onSubmit={handleSubmit}>
         <div className="bg-white/60 border border-neutral-dark/10 rounded-2xl focus-within:bg-white transition-colors duration-300 p-3">
-          <div className="flex items-end gap-3">
+          <div className="flex items-center gap-3">
             <textarea
               value={inputMessage}
               onChange={(e) => setInputMessage(e.target.value)}
