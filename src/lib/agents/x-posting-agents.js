@@ -5,7 +5,7 @@
 import { ChatOpenAI } from "@langchain/openai";
 import { AIMessage, SystemMessage } from "@langchain/core/messages";
 import { createClient } from "@/utils/supabase/server";
-import { postToX } from "@/utils/x-api";
+import { postToX, refreshXToken } from "@/utils/x-api";
 
 // Initialize AI model
 function createModel() {
@@ -752,7 +752,7 @@ export async function executorAgent(state) {
     // Check if user has X connected
     const { data: integration, error: integrationError } = await supabase
       .from("user_integrations")
-      .select("*")
+      .select("id, access_token, refresh_token, token_expires_at")
       .eq("user_id", userId)
       .eq("platform", "x")
       .eq("is_active", true)
@@ -809,10 +809,53 @@ export async function executorAgent(state) {
     if (state.requiredInfo.scheduleType === "immediate") {
       console.log("📤 Posting immediately to X...");
 
+      // Check if token is expired and refresh if needed
+      let accessToken = integration.access_token;
+      const tokenExpiresAt = integration.token_expires_at;
+      
+      if (tokenExpiresAt && new Date(tokenExpiresAt) < new Date()) {
+        console.log("🔄 Access token expired, refreshing...");
+        
+        if (!integration.refresh_token) {
+          console.error("❌ No refresh token available");
+          return {
+            messages: [
+              new AIMessage(
+                "⚠️ Your X connection has expired and cannot be refreshed automatically. Please reconnect your X account in the Integrations page."
+              ),
+            ],
+            executionResult: { error: "Token expired, no refresh token" },
+            currentStep: "execution_failed",
+          };
+        }
+        
+        const refreshResult = await refreshXToken(
+          integration.refresh_token,
+          supabase,
+          integration.id
+        );
+        
+        if (!refreshResult.success) {
+          console.error("❌ Token refresh failed:", refreshResult.error);
+          return {
+            messages: [
+              new AIMessage(
+                "⚠️ Unable to refresh your X connection. Please reconnect your X account in the Integrations page."
+              ),
+            ],
+            executionResult: { error: "Token refresh failed" },
+            currentStep: "execution_failed",
+          };
+        }
+        
+        accessToken = refreshResult.accessToken;
+        console.log("✅ Token refreshed successfully");
+      }
+
       for (const post of insertedPosts) {
         try {
-          // Post to X API using the integration's access token
-          const postResult = await postToX(post.content, integration.access_token);
+          // Post to X API using the (potentially refreshed) access token
+          const postResult = await postToX(post.content, accessToken);
 
           if (postResult.success) {
             // Update post status to 'posted'

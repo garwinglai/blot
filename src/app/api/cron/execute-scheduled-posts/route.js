@@ -16,7 +16,7 @@
 
 import { NextResponse } from "next/server";
 import { createClient } from "@/utils/supabase/server";
-import { postToX } from "@/utils/x-api";
+import { postToX, refreshXToken } from "@/utils/x-api";
 
 export async function GET(request) {
   try {
@@ -42,6 +42,7 @@ export async function GET(request) {
         user_integrations (
           access_token,
           refresh_token,
+          token_expires_at,
           platform_username
         )
       `)
@@ -81,9 +82,31 @@ export async function GET(request) {
         console.log(`📤 Posting to X: ${post.id}`);
 
         // Get the access token from the integration
-        const accessToken = post.user_integrations?.access_token;
+        let accessToken = post.user_integrations?.access_token;
+        const refreshToken = post.user_integrations?.refresh_token;
+        const tokenExpiresAt = post.user_integrations?.token_expires_at;
+        const integrationId = post.integration_id;
+
         if (!accessToken) {
           throw new Error("No access token available for user integration");
+        }
+
+        // Check if token is expired and refresh if needed
+        if (tokenExpiresAt && new Date(tokenExpiresAt) < new Date()) {
+          console.log("🔄 Token expired, refreshing...");
+          
+          if (!refreshToken) {
+            throw new Error("Token expired and no refresh token available");
+          }
+          
+          const refreshResult = await refreshXToken(refreshToken, supabase, integrationId);
+          
+          if (!refreshResult.success) {
+            throw new Error(`Token refresh failed: ${refreshResult.error}`);
+          }
+          
+          accessToken = refreshResult.accessToken;
+          console.log("✅ Token refreshed successfully");
         }
 
         // Post to X API
