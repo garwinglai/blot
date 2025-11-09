@@ -2,6 +2,28 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/utils/supabase/client";
 
+async function generateCampaignTitle(userMessage) {
+  try {
+    const response = await fetch("/api/campaigns/generate-title", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: userMessage }),
+    });
+
+    const data = await response.json();
+
+    if (response.ok && data.title) {
+      return data.title;
+    }
+
+    // Fallback to truncated message if AI generation fails
+    return userMessage.substring(0, 100);
+  } catch (error) {
+    console.error("Error generating title:", error);
+    return userMessage.substring(0, 100);
+  }
+}
+
 export function useCreateCampaign() {
   const router = useRouter();
   const supabase = createClient();
@@ -41,12 +63,15 @@ export function useCreateCampaign() {
         return;
       }
 
+      // Generate AI title
+      const generatedTitle = await generateCampaignTitle(inputValue);
+
       // Create new campaign in Supabase
       const { data: newCampaign, error: campaignError } = await supabase
         .from("campaigns")
         .insert({
           user_id: user.id,
-          title: inputValue.substring(0, 100), // Use first 100 chars as title
+          title: generatedTitle,
         })
         .select()
         .single();

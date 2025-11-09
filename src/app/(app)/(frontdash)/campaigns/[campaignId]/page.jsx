@@ -403,9 +403,9 @@ export default function CampaignDetailPage() {
   }
 
   return (
-    <div className="max-w-3xl">
+    <div className="max-w-3xl pt-8 sm:pt-12 lg:pt-16">
       {/* Campaign Header */}
-      <div className="mb-16 flex items-start justify-between gap-6">
+      <div className="mb-8 flex items-start justify-between gap-6">
         <div className="flex-1">
           {isEditingTitle ? (
             <div className="flex flex-col gap-4">
@@ -415,7 +415,7 @@ export default function CampaignDetailPage() {
                 value={editedTitle}
                 onChange={(e) => setEditedTitle(e.target.value)}
                 onKeyDown={handleTitleKeyDown}
-                className="text-3xl font-light text-bg-dark border-b border-neutral-dark/20 focus:outline-none focus:border-bg-dark bg-transparent pb-2 transition-colors duration-300"
+                className="text-3xl font-bold text-bg-dark border-b border-neutral-dark/20 focus:outline-none focus:border-bg-dark bg-transparent pb-2 transition-colors duration-300"
                 disabled={isRenaming}
                 placeholder="Enter campaign name"
               />
@@ -437,7 +437,7 @@ export default function CampaignDetailPage() {
               </div>
             </div>
           ) : (
-            <h1 className="text-3xl font-light text-bg-dark tracking-tight">
+            <h1 className="text-3xl font-bold text-bg-dark tracking-tight">
               {campaign.title}
             </h1>
           )}
@@ -751,7 +751,7 @@ export default function CampaignDetailPage() {
           scheduledPosts.length === 0 && (
             <div className="py-12">
               <p className="text-sm text-neutral-dark/60 font-light leading-relaxed">
-                Ask Lumi to help you build out your campaign details →
+                Lumi will populate assets and campaign specifics here as you chat.
               </p>
             </div>
           )}
