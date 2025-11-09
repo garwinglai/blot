@@ -28,11 +28,11 @@ export default function IntegrationsPage() {
 
   if (loading) {
     return (
-      <div className="p-8 max-w-7xl mx-auto">
-        <div className="flex items-center justify-center h-64">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary" />
+      <BackdashPageContainer>
+        <div className="flex items-center justify-center py-20">
+          <div className="text-neutral-dark">Loading integrations...</div>
         </div>
-      </div>
+      </BackdashPageContainer>
     );
   }
 
