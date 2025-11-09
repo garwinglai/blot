@@ -19,6 +19,8 @@ export default function CampaignDetailPage() {
   const [campaign, setCampaign] = useState(null);
   const [loading, setLoading] = useState(true);
   const [isGeneratingPost, setIsGeneratingPost] = useState(false);
+  const [scheduledPosts, setScheduledPosts] = useState([]);
+  const [loadingPosts, setLoadingPosts] = useState(true);
 
   // Menu and modal states
   const [showMenu, setShowMenu] = useState(false);
@@ -74,6 +76,35 @@ export default function CampaignDetailPage() {
     fetchCampaign();
   }, [campaignId, supabase]);
 
+  // Fetch scheduled posts
+  useEffect(() => {
+    const fetchScheduledPosts = async () => {
+      if (!campaignId) return;
+      
+      setLoadingPosts(true);
+      
+      try {
+        const { data: postsData, error: postsError } = await supabase
+          .from("scheduled_posts")
+          .select("*")
+          .eq("campaign_id", campaignId)
+          .order("scheduled_for", { ascending: true });
+
+        if (postsError) {
+          console.error("Error fetching scheduled posts:", postsError);
+        } else {
+          setScheduledPosts(postsData || []);
+        }
+      } catch (error) {
+        console.error("Unexpected error fetching scheduled posts:", error);
+      } finally {
+        setLoadingPosts(false);
+      }
+    };
+
+    fetchScheduledPosts();
+  }, [campaignId, supabase]);
+
   // Real-time subscription for campaign updates
   useEffect(() => {
     if (!campaignId) return;
@@ -98,6 +129,9 @@ export default function CampaignDetailPage() {
             setIsGeneratingPost(false);
           } else if (updatedCampaign.graph_state?.currentStep === "planning") {
             setIsGeneratingPost(true);
+          } else if (updatedCampaign.graph_state?.currentStep === "execution_complete") {
+            // Execution complete - posts are now in scheduled_posts table
+            setIsGeneratingPost(false);
           }
         }
       )
@@ -105,6 +139,64 @@ export default function CampaignDetailPage() {
 
     return () => {
       supabase.removeChannel(channel);
+    };
+  }, [campaignId, supabase]);
+
+  // Real-time subscription for scheduled posts
+  useEffect(() => {
+    if (!campaignId) return;
+
+    const postsChannel = supabase
+      .channel(`scheduled-posts-${campaignId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "scheduled_posts",
+          filter: `campaign_id=eq.${campaignId}`,
+        },
+        (payload) => {
+          console.log("New scheduled post:", payload);
+          setScheduledPosts((prev) => [...prev, payload.new]);
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "scheduled_posts",
+          filter: `campaign_id=eq.${campaignId}`,
+        },
+        (payload) => {
+          console.log("Scheduled post updated:", payload);
+          setScheduledPosts((prev) =>
+            prev.map((post) =>
+              post.id === payload.new.id ? payload.new : post
+            )
+          );
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "DELETE",
+          schema: "public",
+          table: "scheduled_posts",
+          filter: `campaign_id=eq.${campaignId}`,
+        },
+        (payload) => {
+          console.log("Scheduled post deleted:", payload);
+          setScheduledPosts((prev) =>
+            prev.filter((post) => post.id !== payload.old.id)
+          );
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(postsChannel);
     };
   }, [campaignId, supabase]);
 
@@ -400,10 +492,31 @@ export default function CampaignDetailPage() {
 
       {/* Campaign Details */}
       <div className="space-y-12">
+        {/* Show creation date for new campaigns */}
+        {!campaign.startDate && !campaign.endDate && campaign.created_at && (
+          <div className="pb-8 border-b border-neutral-dark/10">
+            <div className="text-[10px] font-medium text-neutral-dark/60 uppercase tracking-widest mb-3">
+              Created
+            </div>
+            <p className="text-base text-bg-dark font-light">
+              {new Date(campaign.created_at).toLocaleDateString("en-US", {
+                month: "long",
+                day: "numeric",
+                year: "numeric",
+                hour: "numeric",
+                minute: "2-digit",
+              })}
+            </p>
+          </div>
+        )}
+
         {/* Show post preview - either generating or awaiting approval */}
+        {/* Hide pending posts if execution is complete to avoid double-showing with scheduled posts */}
         {(isGeneratingPost ||
           (campaign.graph_state?.awaitingApproval &&
-            campaign.graph_state?.plan?.posts)) && (
+            campaign.graph_state?.plan?.posts)) &&
+          campaign.graph_state?.currentStep !== "execution_complete" &&
+          !campaign.graph_state?.executionResult && (
           <div className="pb-8 border-b border-neutral-dark/10">
             <div className="flex items-center gap-3 mb-4">
               <div className="text-[10px] font-medium text-neutral-dark/60 uppercase tracking-widest">
@@ -529,28 +642,113 @@ export default function CampaignDetailPage() {
           </div>
         )}
 
-        {/* Show creation date for new campaigns */}
-        {!campaign.startDate && !campaign.endDate && campaign.created_at && (
+        {/* Scheduled Posts Section */}
+        {scheduledPosts.length > 0 && (
           <div className="pb-8 border-b border-neutral-dark/10">
-            <div className="text-[10px] font-medium text-neutral-dark/60 uppercase tracking-widest mb-3">
-              Created
+            <div className="text-[10px] font-medium text-neutral-dark/60 uppercase tracking-widest mb-4">
+              Scheduled Posts ({scheduledPosts.length})
             </div>
-            <p className="text-base text-bg-dark font-light">
-              {new Date(campaign.created_at).toLocaleDateString("en-US", {
-                month: "long",
-                day: "numeric",
-                year: "numeric",
-                hour: "numeric",
-                minute: "2-digit",
-              })}
-            </p>
+            <div className="space-y-4">
+              {scheduledPosts.map((post, index) => (
+                <div
+                  key={post.id}
+                  className="bg-white border border-neutral-dark/10 rounded-2xl p-5 shadow-sm transition-all duration-300 hover:shadow-md"
+                  style={{
+                    animation: "fadeIn 0.5s ease-out",
+                  }}
+                >
+                  <div className="flex items-start justify-between mb-3">
+                    <span className="text-xs font-medium text-neutral-dark/60">
+                      Post {index + 1}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`text-xs px-2 py-1 rounded-full ${
+                          post.status === "posted"
+                            ? "bg-green-100 text-green-700"
+                            : post.status === "failed"
+                            ? "bg-red-100 text-red-700"
+                            : "bg-blue-100 text-blue-700"
+                        }`}
+                      >
+                        {post.status}
+                      </span>
+                      <span className="text-xs text-neutral-dark/40">
+                        {new Date(post.scheduled_for).toLocaleString("en-US", {
+                          month: "short",
+                          day: "numeric",
+                          hour: "numeric",
+                          minute: "2-digit",
+                        })}
+                      </span>
+                    </div>
+                  </div>
+                  <p className="text-sm text-bg-dark leading-relaxed whitespace-pre-wrap">
+                    {post.content}
+                  </p>
+                  {post.metadata && (
+                    <div className="mt-4 pt-4 border-t border-neutral-dark/5">
+                      <div className="grid grid-cols-2 gap-3 text-xs">
+                        {post.metadata.goal && (
+                          <div>
+                            <span className="text-neutral-dark/60">
+                              Goal:{" "}
+                            </span>
+                            <span className="text-bg-dark">
+                              {post.metadata.goal.replace(/_/g, " ")}
+                            </span>
+                          </div>
+                        )}
+                        {post.metadata.audience && (
+                          <div>
+                            <span className="text-neutral-dark/60">
+                              Audience:{" "}
+                            </span>
+                            <span className="text-bg-dark">
+                              {post.metadata.audience}
+                            </span>
+                          </div>
+                        )}
+                        <div>
+                          <span className="text-neutral-dark/60">
+                            Platform:{" "}
+                          </span>
+                          <span className="text-bg-dark uppercase">
+                            {post.platform}
+                          </span>
+                        </div>
+                        {post.posted_at && (
+                          <div>
+                            <span className="text-neutral-dark/60">
+                              Posted:{" "}
+                            </span>
+                            <span className="text-bg-dark">
+                              {new Date(post.posted_at).toLocaleString(
+                                "en-US",
+                                {
+                                  month: "short",
+                                  day: "numeric",
+                                  hour: "numeric",
+                                  minute: "2-digit",
+                                }
+                              )}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
           </div>
         )}
 
         {/* Placeholder for future data */}
         {!isGeneratingPost &&
           (!campaign.graph_state?.awaitingApproval ||
-            !campaign.graph_state?.plan?.posts) && (
+            !campaign.graph_state?.plan?.posts) &&
+          scheduledPosts.length === 0 && (
             <div className="py-12">
               <p className="text-sm text-neutral-dark/60 font-light leading-relaxed">
                 Ask Lumi to help you build out your campaign details →
