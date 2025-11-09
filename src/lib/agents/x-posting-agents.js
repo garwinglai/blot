@@ -820,7 +820,7 @@ You&apos;re all set! 🚀`;
       executionResult: {
         success: true,
         postsScheduled: insertedPosts.length,
-        posts: insertedPosts,
+        postIds: insertedPosts.map((p) => p.id), // Only store IDs for reference
       },
       currentStep: "execution_complete",
     };
