@@ -10,6 +10,7 @@ export default function AssetsGrid({
   searchQuery,
   onSearchChange,
   onAssetClick,
+  onDeleteAsset,
 }) {
   return (
     <div className="max-w-5xl">
@@ -39,6 +40,7 @@ export default function AssetsGrid({
                 key={asset.id}
                 asset={asset}
                 onClick={() => onAssetClick?.(asset)}
+                onDelete={onDeleteAsset}
               />
             ))}
           </div>

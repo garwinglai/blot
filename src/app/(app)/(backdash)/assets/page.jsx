@@ -19,9 +19,24 @@ export default function AssetsPage() {
     searchQuery,
     setSearchQuery,
     filteredAssets,
+    isLoading,
+    isUploading,
     handleUpload,
+    handleFileChange,
     handleAssetClick,
+    handleDeleteAsset,
+    fileInputRef,
   } = useAssets();
+
+  if (isLoading) {
+    return (
+      <BackdashPageContainer>
+        <div className="flex items-center justify-center py-20">
+          <div className="text-neutral-dark">Loading assets...</div>
+        </div>
+      </BackdashPageContainer>
+    );
+  }
 
   return (
     <BackdashPageContainer>
@@ -31,7 +46,16 @@ export default function AssetsPage() {
         infoItems={INFO_ITEMS}
       />
 
-      <UploadButton onClick={handleUpload} />
+      {/* Hidden file input */}
+      <input
+        type="file"
+        ref={fileInputRef}
+        onChange={handleFileChange}
+        accept="image/jpeg,image/png,image/gif,image/webp,video/mp4,video/quicktime,video/x-msvideo,application/pdf"
+        className="hidden"
+      />
+
+      <UploadButton onClick={handleUpload} isUploading={isUploading} />
 
       <AssetsGrid
         assets={filteredAssets}
@@ -40,6 +64,7 @@ export default function AssetsPage() {
         searchQuery={searchQuery}
         onSearchChange={(e) => setSearchQuery(e.target.value)}
         onAssetClick={handleAssetClick}
+        onDeleteAsset={handleDeleteAsset}
       />
     </BackdashPageContainer>
   );

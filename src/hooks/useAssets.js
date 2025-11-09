@@ -1,48 +1,64 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 
-// Mock assets data - will be replaced with real data from database
-const MOCK_ASSETS = [
-  {
-    id: 1,
-    name: "lumi_primary_logo_and_wordmark.png",
-    type: "image",
-    size: "245 KB",
-    date: "Oct 10, 2024",
-    url: "/logo/lumi_primary_logo_and_wordmark.png",
-  },
-  {
-    id: 2,
-    name: "product-hero.jpg",
-    type: "image",
-    size: "1.2 MB",
-    date: "Oct 9, 2024",
-    url: null,
-  },
-  {
-    id: 3,
-    name: "brand-video.mp4",
-    type: "video",
-    size: "15.3 MB",
-    date: "Oct 8, 2024",
-    url: null,
-  },
-  {
-    id: 4,
-    name: "brand-guidelines.pdf",
-    type: "document",
-    size: "892 KB",
-    date: "Oct 7, 2024",
-    url: null,
-  },
-];
+function formatFileSize(bytes) {
+  if (bytes === 0) return "0 Bytes";
+  const k = 1024;
+  const sizes = ["Bytes", "KB", "MB", "GB"];
+  const i = Math.floor(Math.log(bytes) / Math.log(k));
+  return Math.round(bytes / Math.pow(k, i)) + " " + sizes[i];
+}
+
+function formatDate(dateString) {
+  const date = new Date(dateString);
+  return date.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+}
 
 export function useAssets() {
   const [activeTab, setActiveTab] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
+  const [assets, setAssets] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isUploading, setIsUploading] = useState(false);
+  const fileInputRef = useRef(null);
+
+  // Fetch assets on mount
+  useEffect(() => {
+    fetchAssets();
+  }, []);
+
+  const fetchAssets = async () => {
+    try {
+      setIsLoading(true);
+      const response = await fetch("/api/assets");
+      const data = await response.json();
+
+      if (response.ok) {
+        // Transform assets to match expected format
+        const transformedAssets = data.assets.map((asset) => ({
+          id: asset.id,
+          name: asset.file_name,
+          type: asset.file_type,
+          size: formatFileSize(asset.file_size),
+          date: formatDate(asset.created_at),
+          url: asset.url,
+          rawSize: asset.file_size,
+        }));
+        setAssets(transformedAssets);
+      }
+    } catch (error) {
+      console.error("Failed to fetch assets:", error);
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
   // Filter assets based on active tab and search query
   const filteredAssets = useMemo(() => {
-    let filtered = MOCK_ASSETS;
+    let filtered = assets;
 
     // Filter by type
     if (activeTab !== "all") {
@@ -58,16 +74,75 @@ export function useAssets() {
     }
 
     return filtered;
-  }, [activeTab, searchQuery]);
+  }, [assets, activeTab, searchQuery]);
 
   const handleUpload = () => {
-    // TODO: Implement upload functionality
-    console.log("Upload clicked");
+    fileInputRef.current?.click();
+  };
+
+  const handleFileChange = async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    try {
+      setIsUploading(true);
+
+      const formData = new FormData();
+      formData.append("file", file);
+
+      const response = await fetch("/api/assets/upload", {
+        method: "POST",
+        body: formData,
+      });
+
+      const data = await response.json();
+
+      if (response.ok) {
+        // Refresh assets list
+        await fetchAssets();
+      } else {
+        alert(data.error || "Failed to upload file");
+      }
+    } catch (error) {
+      console.error("Upload error:", error);
+      alert("Failed to upload file");
+    } finally {
+      setIsUploading(false);
+      // Reset file input
+      if (fileInputRef.current) {
+        fileInputRef.current.value = "";
+      }
+    }
   };
 
   const handleAssetClick = (asset) => {
-    // TODO: Implement asset click functionality (e.g., open modal)
-    console.log("Asset clicked:", asset);
+    // Open asset in new tab
+    if (asset.url) {
+      window.open(asset.url, "_blank");
+    }
+  };
+
+  const handleDeleteAsset = async (assetId) => {
+    if (!confirm("Are you sure you want to delete this asset?")) {
+      return;
+    }
+
+    try {
+      const response = await fetch(`/api/assets?id=${assetId}`, {
+        method: "DELETE",
+      });
+
+      if (response.ok) {
+        // Remove asset from state
+        setAssets((prev) => prev.filter((asset) => asset.id !== assetId));
+      } else {
+        const data = await response.json();
+        alert(data.error || "Failed to delete asset");
+      }
+    } catch (error) {
+      console.error("Delete error:", error);
+      alert("Failed to delete asset");
+    }
   };
 
   return {
@@ -76,7 +151,12 @@ export function useAssets() {
     searchQuery,
     setSearchQuery,
     filteredAssets,
+    isLoading,
+    isUploading,
     handleUpload,
+    handleFileChange,
     handleAssetClick,
+    handleDeleteAsset,
+    fileInputRef,
   };
 }
