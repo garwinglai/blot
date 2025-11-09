@@ -171,13 +171,19 @@ export async function POST(request) {
     // Run the LangGraph workflow
     const result = await runOnboardingGraph(initialState);
 
-    // Save updated onboarding state to user profile
+    // Save updated onboarding state to user profile (upsert to create if doesn't exist)
     const { error: updateError } = await supabase
       .from("user_profiles")
-      .update({
-        onboarding_state: result,
-      })
-      .eq("user_id", user.id);
+      .upsert(
+        {
+          user_id: user.id,
+          onboarding_state: result,
+          updated_at: new Date().toISOString(),
+        },
+        {
+          onConflict: "user_id",
+        }
+      );
 
     if (updateError) {
       console.error("⚠️ Failed to save onboarding state:", updateError);
