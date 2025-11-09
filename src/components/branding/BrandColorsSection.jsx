@@ -8,17 +8,19 @@ export default function BrandColorsSection({ colors, onAddColor, onEditColor, on
         <h2 className="text-xl font-light text-bg-dark">Brand colors</h2>
       </div>
       <div className="rounded-2xl border-2 border-neutral-dark/30 p-6">
-        {/* Colors Grid */}
-        <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4 mb-4">
-          {colors.map((color) => (
-            <BrandColorCard
-              key={color.id}
-              color={color}
-              onEdit={onEditColor}
-              onDelete={onDeleteColor}
-            />
-          ))}
-        </div>
+        {colors.length > 0 && (
+          /* Colors Grid */
+          <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4 mb-4">
+            {colors.map((color) => (
+              <BrandColorCard
+                key={color.id}
+                color={color}
+                onEdit={onEditColor}
+                onDelete={onDeleteColor}
+              />
+            ))}
+          </div>
+        )}
 
         {/* Add Color Button */}
         <button

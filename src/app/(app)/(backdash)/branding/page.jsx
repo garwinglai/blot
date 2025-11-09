@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import BackdashPageContainer from "@/components/layout/BackdashPageContainer";
 import PageHeader from "@/components/ui/PageHeader";
 import BrandColorsSection from "@/components/branding/BrandColorsSection";
@@ -26,6 +27,8 @@ const INFO_ITEMS = [
 ];
 
 export default function BrandingPage() {
+  const router = useRouter();
+
   // Business data and logic
   const {
     businessData,
@@ -50,6 +53,7 @@ export default function BrandingPage() {
 
   const [saveMessage, setSaveMessage] = useState("");
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  const [showLeaveWarning, setShowLeaveWarning] = useState(false);
 
   // Track unsaved changes
   const handleDataChange = (updateFn, ...args) => {
@@ -68,6 +72,97 @@ export default function BrandingPage() {
       setTimeout(() => setSaveMessage(""), 3000);
     }
   };
+
+  const handleLeaveWithoutSaving = () => {
+    setHasUnsavedChanges(false);
+    setShowLeaveWarning(false);
+    if (window.pendingNavigation) {
+      window.location.href = window.pendingNavigation;
+      window.pendingNavigation = null;
+    } else {
+      window.history.back();
+    }
+  };
+
+  const handleSaveAndLeaveToUrl = async () => {
+    const result = await saveAllData();
+    if (result?.success) {
+      setHasUnsavedChanges(false);
+      setShowLeaveWarning(false);
+      if (window.pendingNavigation) {
+        window.location.href = window.pendingNavigation;
+        window.pendingNavigation = null;
+      } else {
+        window.history.back();
+      }
+    }
+  };
+
+  // Warn about unsaved changes when leaving the page
+  useEffect(() => {
+    const handleBeforeUnload = (e) => {
+      if (hasUnsavedChanges) {
+        e.preventDefault();
+        e.returnValue = "";
+      }
+    };
+
+    window.addEventListener("beforeunload", handleBeforeUnload);
+
+    return () => {
+      window.removeEventListener("beforeunload", handleBeforeUnload);
+    };
+  }, [hasUnsavedChanges]);
+
+  // Intercept browser back button
+  useEffect(() => {
+    const handlePopState = (e) => {
+      if (hasUnsavedChanges) {
+        e.preventDefault();
+        window.history.pushState(null, "", window.location.href);
+        setShowLeaveWarning(true);
+      }
+    };
+
+    if (hasUnsavedChanges) {
+      window.history.pushState(null, "", window.location.href);
+      window.addEventListener("popstate", handlePopState);
+    }
+
+    return () => {
+      window.removeEventListener("popstate", handlePopState);
+    };
+  }, [hasUnsavedChanges]);
+
+  // Intercept navigation link clicks
+  useEffect(() => {
+    const handleLinkClick = (e) => {
+      if (!hasUnsavedChanges) return;
+
+      // Check if this is a navigation link
+      const target = e.target.closest("a");
+      if (!target) return;
+
+      const href = target.getAttribute("href");
+      if (!href || href.startsWith("#")) return;
+
+      // Prevent default navigation
+      e.preventDefault();
+      e.stopPropagation();
+
+      // Store the intended destination
+      window.pendingNavigation = href;
+
+      // Show warning modal
+      setShowLeaveWarning(true);
+    };
+
+    document.addEventListener("click", handleLinkClick, true);
+
+    return () => {
+      document.removeEventListener("click", handleLinkClick, true);
+    };
+  }, [hasUnsavedChanges]);
 
   if (isLoading) {
     return (
@@ -158,20 +253,7 @@ export default function BrandingPage() {
       {/* Save Button */}
       <div className="max-w-5xl mt-8">
         {hasUnsavedChanges && !saveMessage && (
-          <div className="mb-3 flex items-center gap-2 text-sm text-orange-600">
-            <svg
-              className="w-4 h-4"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
-              />
-            </svg>
+          <div className="mb-3 text-sm text-brand-red">
             <span>You have unsaved changes</span>
           </div>
         )}
@@ -179,10 +261,10 @@ export default function BrandingPage() {
           <button
             onClick={handleSave}
             disabled={isSaving}
-            className={`px-8 py-3 rounded-full transition-all duration-300 shadow-sm hover:shadow-md disabled:opacity-50 disabled:cursor-not-allowed font-light ${
+            className={`px-8 py-3 rounded-lg transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed font-light ${
               hasUnsavedChanges
-                ? "bg-orange-600 text-white hover:bg-orange-700"
-                : "bg-bg-dark text-white hover:bg-bg-dark/90"
+                ? "bg-bg-dark text-white hover:bg-bg-dark/90"
+                : "border-2 border-neutral-dark/30 text-neutral-dark hover:bg-neutral-light/10"
             }`}
           >
             {isSaving ? "Saving..." : "Save changes"}
@@ -211,6 +293,36 @@ export default function BrandingPage() {
         }}
         existingColor={editingColor}
       />
+
+      {/* Leave Warning Modal */}
+      {showLeaveWarning && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 animate-[fadeIn_0.2s_ease-out]">
+            <h3 className="text-xl font-medium text-bg-dark mb-3">
+              Unsaved changes
+            </h3>
+            <p className="text-sm text-neutral-dark mb-6">
+              You have unsaved changes. Would you like to save before leaving?
+            </p>
+            <div className="flex gap-3">
+              <button
+                onClick={handleSaveAndLeaveToUrl}
+                disabled={isSaving}
+                className="flex-1 px-4 py-2.5 bg-bg-dark text-white rounded-lg hover:bg-bg-dark/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed font-light"
+              >
+                {isSaving ? "Saving..." : "Save changes"}
+              </button>
+              <button
+                onClick={handleLeaveWithoutSaving}
+                disabled={isSaving}
+                className="flex-1 px-4 py-2.5 border-2 border-brand-red text-brand-red rounded-lg hover:bg-brand-red/5 transition-colors disabled:opacity-50 disabled:cursor-not-allowed font-light"
+              >
+                Leave without saving
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </BackdashPageContainer>
   );
 }
