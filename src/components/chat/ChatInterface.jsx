@@ -129,8 +129,23 @@ export default function ChatInterface({ campaignId }) {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages.length]);
 
-  const handleButtonAction = async (action) => {
+  const handleButtonAction = async (action, messageId) => {
     if (!campaignId) return;
+    
+    // Update the message immediately in local state to show the selection
+    setMessages((prev) =>
+      prev.map((msg) =>
+        msg.id === messageId
+          ? {
+              ...msg,
+              metadata: {
+                ...msg.metadata,
+                approvalAction: action,
+              },
+            }
+          : msg
+      )
+    );
     
     // Map button actions to message text
     const actionMessages = {
@@ -154,7 +169,9 @@ export default function ChatInterface({ campaignId }) {
           message,
           campaignId,
           isRetry: false,
-          isButtonAction: true, // Flag to indicate this is a button action
+          isButtonAction: true,
+          approvalMessageId: messageId, // Send the message ID that was approved/rejected
+          approvalAction: action, // Send the action taken
         }),
       });
 

@@ -36,13 +36,51 @@ export async function POST(request) {
 
     // Parse the request body
     const body = await request.json();
-    const { message, campaignId, isRetry, isButtonAction } = body;
+    const {
+      message,
+      campaignId,
+      isRetry,
+      isButtonAction,
+      approvalMessageId,
+      approvalAction,
+    } = body;
 
     if (!campaignId) {
       return NextResponse.json(
         { error: "Campaign ID is required" },
         { status: 400 }
       );
+    }
+
+    // If this is a button action with approval, update the message metadata
+    if (isButtonAction && approvalMessageId && approvalAction) {
+      console.log(
+        `💾 Saving approval action: ${approvalAction} for message: ${approvalMessageId}`
+      );
+
+      // Fetch current message to get metadata
+      const { data: currentMessage } = await supabase
+        .from("messages")
+        .select("metadata")
+        .eq("id", approvalMessageId)
+        .single();
+
+      // Update message with approval action in metadata
+      const { error: updateError } = await supabase
+        .from("messages")
+        .update({
+          metadata: {
+            ...(currentMessage?.metadata || {}),
+            approvalAction: approvalAction,
+          },
+        })
+        .eq("id", approvalMessageId);
+
+      if (updateError) {
+        console.error("⚠️ Failed to save approval action:", updateError);
+      } else {
+        console.log("✅ Approval action saved to database");
+      }
     }
 
     // Verify campaign exists and belongs to user, and fetch graph_state

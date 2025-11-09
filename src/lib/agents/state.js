@@ -153,8 +153,14 @@ export const AgentState = Annotation.Root({
     default: () => null,
   }),
 
-  // Brand context retrieved from the database
+  // Brand context retrieved from the database (colors, guidelines, etc.)
   brandContext: Annotation({
+    reducer: (state, update) => update ?? state,
+    default: () => null,
+  }),
+
+  // Business profile data from the database
+  businessProfile: Annotation({
     reducer: (state, update) => update ?? state,
     default: () => null,
   }),

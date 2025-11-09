@@ -15,16 +15,6 @@ export default function MessageBubble({
   const isUser = message.type === "user";
   const displayName = isUser ? userName : "Lumi";
   const shouldTypewrite = !isUser && message.shouldTypewrite;
-  const [displayedContent, setDisplayedContent] = useState(
-    shouldTypewrite ? "" : message.content
-  );
-  const [isComplete, setIsComplete] = useState(!shouldTypewrite);
-  const [isProcessing, setIsProcessing] = useState(false);
-  const [skipped, setSkipped] = useState(false);
-  const messageRef = useRef(null);
-
-  // Check if this message should show approval buttons
-  const showApprovalButtons = message.showApprovalButtons && isComplete;
   
   // Extract post preview text - handle array, object, and string formats
   let postPreview = message.metadata?.postPreview || message.postPreview;
@@ -38,6 +28,25 @@ export default function MessageBubble({
       postPreview = postPreview.content || postPreview.text || JSON.stringify(postPreview);
     }
   }
+  
+  // For approval messages, typewrite the post preview instead of the message content
+  const hasApprovalContent = message.showApprovalButtons && postPreview;
+  const contentToTypewrite = hasApprovalContent ? postPreview : message.content;
+  
+  const [displayedContent, setDisplayedContent] = useState(
+    shouldTypewrite ? "" : contentToTypewrite
+  );
+  const [isComplete, setIsComplete] = useState(!shouldTypewrite);
+  const [isProcessing, setIsProcessing] = useState(false);
+  // Initialize selectedAction from metadata if it exists (for persisting after refresh)
+  const [selectedAction, setSelectedAction] = useState(
+    message.metadata?.approvalAction || null
+  );
+  const [skipped, setSkipped] = useState(false);
+  const messageRef = useRef(null);
+
+  // Show approval UI if message has approval buttons (don't wait for completion)
+  const showApprovalUI = message.showApprovalButtons && postPreview;
 
   // Check if this message should show skip button
   // Only show on the LATEST message to prevent clicking old skip buttons
@@ -49,11 +58,16 @@ export default function MessageBubble({
     (skipped || (isLatest && !isWaitingForNewResponse));
 
   const handleButtonClick = async (action) => {
+    if (selectedAction) return; // Prevent clicking if already selected
+    
+    setSelectedAction(action);
     setIsProcessing(true);
+    
     if (onButtonAction) {
-      await onButtonAction(action);
+      await onButtonAction(action, message.id);
     }
-    // Keep processing state - it will be cleared when new message arrives
+    
+    setIsProcessing(false);
   };
 
   const handleSkipClick = async () => {
@@ -71,7 +85,7 @@ export default function MessageBubble({
     if (!shouldTypewrite) return;
 
     let index = 0;
-    const content = message.content;
+    const content = contentToTypewrite;
 
     // Show instantly if message is short
     if (content.length < 50) {
@@ -97,7 +111,7 @@ export default function MessageBubble({
     }, 15); // 15ms per character = ~67 chars/second
 
     return () => clearInterval(timer);
-  }, [message.content, shouldTypewrite]);
+  }, [contentToTypewrite, shouldTypewrite]);
 
   return (
     <div
@@ -113,8 +127,98 @@ export default function MessageBubble({
           </div>
         ) : (
           <>
-            {/* Only show AI message content if NOT showing approval buttons */}
-            {!showApprovalButtons && (
+            {/* Post Preview with Approval Buttons - Show immediately for approval messages */}
+            {showApprovalUI && onButtonAction ? (
+              <div className="w-full">
+                {/* Brief intro text */}
+                <p className="text-sm text-bg-dark mb-3">
+                  Here&apos;s your X post preview:
+                </p>
+                <div className="animate-slide-down">
+                  <div className="relative border border-bg-dark/20 rounded-lg p-4 bg-white hover:border-bg-dark/30 transition-colors group">
+                    {/* Post Preview Content with Typewriter */}
+                    <div className="pr-2 pb-2 min-h-[3rem]">
+                      <p className="text-sm text-bg-dark whitespace-pre-wrap leading-relaxed">
+                        {displayedContent}
+                        {!isComplete && (
+                          <span className="inline-block w-0.5 h-3.5 bg-bg-dark/40 animate-pulse ml-0.5 align-text-bottom"></span>
+                        )}
+                      </p>
+                    </div>
+
+                    {/* Approval Buttons - Show only after typing is complete */}
+                    {isComplete && (
+                      <div className="flex gap-1.5 justify-end mt-3 pt-3 border-t border-bg-dark/10 animate-fade-in">
+                        {/* Show both buttons if no action selected, or only the selected button */}
+                        {(!selectedAction || selectedAction === "approve") && (
+                          <button
+                            onClick={() => handleButtonClick("approve")}
+                            disabled={selectedAction !== null}
+                            className={`px-3 py-1.5 text-xs font-medium rounded transition-all flex items-center gap-1 ${
+                              selectedAction === "approve"
+                                ? "bg-green-100 text-green-800 cursor-default"
+                                : "text-green-700 hover:text-green-800 hover:bg-green-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                            }`}
+                            title={selectedAction === "approve" ? "Approved" : "Approve post"}
+                          >
+                            <svg
+                              className="w-3.5 h-3.5"
+                              fill="none"
+                              stroke="currentColor"
+                              viewBox="0 0 24 24"
+                            >
+                              <path
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                strokeWidth={2}
+                                d="M5 13l4 4L19 7"
+                              />
+                            </svg>
+                            {selectedAction === "approve"
+                              ? "Approved"
+                              : isProcessing
+                              ? "Processing..."
+                              : "Approve"}
+                          </button>
+                        )}
+                        {(!selectedAction || selectedAction === "cancel") && (
+                          <button
+                            onClick={() => handleButtonClick("cancel")}
+                            disabled={selectedAction !== null}
+                            className={`px-3 py-1.5 text-xs font-medium rounded transition-all flex items-center gap-1 ${
+                              selectedAction === "cancel"
+                                ? "bg-red-100 text-red-800 cursor-default"
+                                : "text-red-600 hover:text-red-700 hover:bg-red-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                            }`}
+                            title={selectedAction === "cancel" ? "Rejected" : "Reject post"}
+                          >
+                            <svg
+                              className="w-3.5 h-3.5"
+                              fill="none"
+                              stroke="currentColor"
+                              viewBox="0 0 24 24"
+                            >
+                              <path
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                strokeWidth={2}
+                                d="M6 18L18 6M6 6l12 12"
+                              />
+                            </svg>
+                            {selectedAction === "cancel"
+                              ? "Rejected"
+                              : isProcessing
+                              ? "Processing..."
+                              : "Reject"}
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ) : (
+              /* Regular AI message with markdown */
               <div className="text-sm font-light text-bg-dark w-full">
                 <ReactMarkdown
                   components={{
@@ -188,72 +292,6 @@ export default function MessageBubble({
               </div>
             )}
 
-            {/* Post Preview with Approval Buttons */}
-            {showApprovalButtons && onButtonAction && postPreview && (
-              <div className="w-full">
-                {/* Brief intro text */}
-                <p className="text-sm text-bg-dark mb-3">
-                  Here&apos;s your X post preview:
-                </p>
-              <div className="mt-4 animate-slide-down">
-                <div className="relative border border-bg-dark/20 rounded-lg p-4 bg-white hover:border-bg-dark/30 transition-colors group">
-                  {/* Post Preview Content */}
-                  <div className="pr-2 pb-2">
-                    <p className="text-sm text-bg-dark whitespace-pre-wrap leading-relaxed">
-                      {postPreview}
-                    </p>
-                  </div>
-
-                  {/* Approval Buttons - Bottom Right */}
-                  <div className="flex gap-1.5 justify-end mt-3 pt-3 border-t border-bg-dark/10">
-                    <button
-                      onClick={() => handleButtonClick("approve")}
-                      disabled={isProcessing || isWaitingForNewResponse}
-                      className="px-3 py-1.5 text-xs font-medium text-green-700 hover:text-green-800 hover:bg-green-50 rounded transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1"
-                      title="Approve post"
-                    >
-                      <svg
-                        className="w-3.5 h-3.5"
-                        fill="none"
-                        stroke="currentColor"
-                        viewBox="0 0 24 24"
-                      >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth={2}
-                          d="M5 13l4 4L19 7"
-                        />
-                      </svg>
-                      {isProcessing ? "Processing..." : "Approve"}
-                    </button>
-                    <button
-                      onClick={() => handleButtonClick("cancel")}
-                      disabled={isProcessing || isWaitingForNewResponse}
-                      className="px-3 py-1.5 text-xs font-medium text-red-600 hover:text-red-700 hover:bg-red-50 rounded transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1"
-                      title="Reject post"
-                    >
-                      <svg
-                        className="w-3.5 h-3.5"
-                        fill="none"
-                        stroke="currentColor"
-                        viewBox="0 0 24 24"
-                      >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth={2}
-                          d="M6 18L18 6M6 6l12 12"
-                        />
-                      </svg>
-                      Reject
-                    </button>
-                  </div>
-                </div>
-              </div>
-              </div>
-            )}
-
             {/* Skip Button */}
             {showSkipButton && (
               <div className="flex gap-2 mt-4 animate-slide-down">
@@ -294,6 +332,17 @@ export default function MessageBubble({
         }
         .animate-slide-down {
           animation: slide-down 0.4s ease-out forwards;
+        }
+        @keyframes fade-in {
+          from {
+            opacity: 0;
+          }
+          to {
+            opacity: 1;
+          }
+        }
+        .animate-fade-in {
+          animation: fade-in 0.3s ease-out forwards;
         }
       `}</style>
     </div>
