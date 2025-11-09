@@ -7,7 +7,7 @@
  * 3. Generate posting plan
  * 4. Get user approval
  * 5. Execute and schedule posts
- * 
+ *
  * CONVERSATION HISTORY:
  * - ALL agents receive the FULL state, including complete message history
  * - LangGraph's state management automatically passes state.messages to each node
@@ -181,7 +181,7 @@ export function createXPostingGraph() {
  *
  * @param {Object} initialState - The state to start from
  * @returns {Object} - The final state after the graph completes
- * 
+ *
  * STATE MANAGEMENT:
  * - initialState contains the full conversation history in state.messages
  * - Each agent receives this complete history and can add to it
@@ -205,6 +205,6 @@ export async function runXPostingGraph(initialState) {
     currentStep: result.currentStep,
     messageCount: result.messages?.length || 0, // Track final message count
   });
-  
+
   return result;
 }

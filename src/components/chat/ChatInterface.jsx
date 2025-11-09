@@ -53,6 +53,7 @@ export default function ChatInterface({ campaignId }) {
             shouldTypewrite: false, // No typewriter for messages loaded from DB
             showApprovalButtons: msg.metadata?.showApprovalButtons || false,
             postPreview: msg.metadata?.postPreview || null,
+            metadata: msg.metadata,
           }));
           setMessages(formattedMessages);
 
@@ -109,6 +110,7 @@ export default function ChatInterface({ campaignId }) {
               shouldTypewrite: true, // Always typewrite for NEW assistant messages
               showApprovalButtons: newMessage.metadata?.showApprovalButtons || false,
               postPreview: newMessage.metadata?.postPreview || null,
+              metadata: newMessage.metadata,
             };
             setMessages((prev) => [...prev, formattedMessage]);
           }

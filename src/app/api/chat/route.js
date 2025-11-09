@@ -113,18 +113,27 @@ export async function POST(request) {
           if (typeof msg._getType === "function") {
             return msg;
           }
-          // Reconstruct from serialized data based on message type
+
+          // LangChain serializes messages with a specific structure:
+          // { id: [...], lc: 1, type: "constructor", kwargs: { content: "...", ... } }
+          // Extract content from the correct location
+          const content = msg.kwargs?.content || msg.content || "";
+
+          // Determine message type from the serialized structure
+          // Check msg.id array (e.g., ["langchain_core", "messages", "HumanMessage"])
+          const idType = msg.id?.[2]?.toLowerCase() || "";
           const msgType =
             msg.type || msg.constructor?.name?.toLowerCase() || "";
-          if (msgType.includes("human")) {
-            return new HumanMessage(msg.content);
-          } else if (msgType.includes("ai")) {
-            return new AIMessage(msg.content);
-          } else if (msgType.includes("system")) {
-            return new SystemMessage(msg.content);
+
+          if (idType.includes("human") || msgType.includes("human")) {
+            return new HumanMessage(content);
+          } else if (idType.includes("ai") || msgType.includes("ai")) {
+            return new AIMessage(content);
+          } else if (idType.includes("system") || msgType.includes("system")) {
+            return new SystemMessage(content);
           }
           // Default to HumanMessage if unknown
-          return new HumanMessage(msg.content || "");
+          return new HumanMessage(content);
         }) || [];
 
       initialState = {
@@ -160,8 +169,6 @@ export async function POST(request) {
     if (updateError) {
       console.error("⚠️ Failed to save graph state:", updateError);
       // Don't fail the request, just log it
-    } else {
-      console.log("✅ Graph state saved to campaign");
     }
 
     // Extract the AI's response from the final state
@@ -201,8 +208,6 @@ export async function POST(request) {
       })
       .select()
       .single();
-
-    console.log("assistentMessage:", assistantMessage);
 
     if (aiMsgError) {
       console.error("❌ Failed to save AI message:", aiMsgError);

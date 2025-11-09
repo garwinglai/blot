@@ -21,6 +21,7 @@ function createJsonModel() {
     modelName: "gpt-4o",
     temperature: 0.7,
     openAIApiKey: process.env.OPENAI_API_KEY,
+  }).bind({
     response_format: { type: "json_object" },
   });
 }
@@ -31,7 +32,7 @@ function createJsonModel() {
  */
 export async function intentClassifierAgent(state) {
   console.log(
-    `🎯 Intent Classifier: Analyzing intent (${
+    `🎯 Intent Classifier Reached: Analyzing intent (${
       state.messages?.length || 0
     } messages in history)`
   );
@@ -113,7 +114,7 @@ Respond with ONLY the intent name, nothing else.`
  * - LangGraph's state management makes this easy to implement when needed
  */
 export async function infoGathererAgent(state) {
-  console.log("📝 Info Gatherer: Collecting required information...");
+  console.log("📝 Info Gatherer Reached: Collecting required information...");
 
   // VERIFICATION: Log that we're receiving the full conversation history
   console.log(
@@ -361,11 +362,11 @@ export async function infoGathererAgent(state) {
     
     Return only valid JSON. No markdown. No explanations.`
   );
+
   const fullMessages = [systemPrompt, ...messages];
-  console.log("FULL Messages:", fullMessages);
   const response = await model.invoke(fullMessages);
 
-  console.log("response AI", response);
+  console.log("response AI", response.content.trim());
 
   let parsedResponse;
   try {
@@ -389,8 +390,33 @@ export async function infoGathererAgent(state) {
     console.error("❌ Failed to parse info gatherer response:", e);
     console.error("Raw response:", response.content);
 
-    //TODO: handle the error.
+    // Fallback: Create a default response structure
+    parsedResponse = {
+      extracted: {},
+      stillMissing: missing, // Use the calculated missing fields
+      response:
+        "I apologize, but I encountered an error processing your request. Let me try again. To help you schedule X posts, could you please tell me:\n\n1. **When would you like to post?** (now, specific dates, or recurring schedule)\n2. **What's your main content goal?** (generate leads, build brand awareness, drive traffic, etc.)\n3. **Who is your target audience?**",
+    };
+
+    console.log("🔄 Using fallback response structure");
   }
+
+  // Ensure parsedResponse has the required structure
+  if (!parsedResponse || typeof parsedResponse !== "object") {
+    console.error("⚠️ Invalid response structure, using fallback");
+    parsedResponse = {
+      extracted: {},
+      stillMissing: missing,
+      response:
+        "I'm having trouble understanding. Could you please rephrase your request?",
+    };
+  }
+
+  // Ensure required fields exist
+  parsedResponse.extracted = parsedResponse.extracted || {};
+  parsedResponse.stillMissing = parsedResponse.stillMissing || [];
+  parsedResponse.response =
+    parsedResponse.response || "How can I help you with X posting?";
 
   // Process and normalize extracted data
   const processedExtracted = processExtractedInfo(parsedResponse.extracted);
@@ -425,7 +451,7 @@ export async function infoGathererAgent(state) {
  */
 export async function plannerAgent(state) {
   console.log(
-    `📅 Planner: Generating post content (${
+    `📅 Planner Reached: Generating post content (${
       state.messages?.length || 0
     } messages in history)`
   );
@@ -562,7 +588,7 @@ Example with multiple posts:
  * Processes user's approval/rejection/modification request
  */
 export async function approvalHandlerAgent(state) {
-  console.log("✅ Approval Handler: Processing user decision...");
+  console.log("✅ Approval Handler Reached: Processing user decision...");
 
   const messages = state.messages || [];
   const latestMessage = messages[messages.length - 1].content.toLowerCase();
@@ -626,7 +652,7 @@ export async function approvalHandlerAgent(state) {
  * Actually creates and schedules the posts in the database
  */
 export async function executorAgent(state) {
-  console.log("🚀 Executor: Scheduling posts...");
+  console.log("🚀 Executor Reached: Scheduling posts...");
 
   const supabase = await createClient();
   const userId = state.userId;
@@ -729,7 +755,7 @@ You&apos;re all set! 🚀`;
  * Handles requests for platforms not yet supported
  */
 export async function otherPlatformAgent(state) {
-  console.log("🚧 Other Platform: Not yet supported...");
+  console.log("🚧 Other Platform Reached: Not yet supported...");
 
   return {
     messages: [
@@ -746,7 +772,7 @@ export async function otherPlatformAgent(state) {
  * Provides expert marketing advice personalized to user's business
  */
 export async function marketingSpecialistAgent(state) {
-  console.log("🎯 Marketing Specialist: Providing marketing advice...");
+  console.log("🎯 Marketing Specialist Reached: Providing marketing advice...");
 
   const supabase = await createClient();
   const model = createModel();
@@ -816,7 +842,7 @@ Length: Keep it very short. 1 paragraph.`
  * Handles general questions and casual conversation
  */
 export async function generalChatAgent(state) {
-  console.log("💬 General Chat: Responding...");
+  console.log("💬 General Chat Reached: Responding...");
 
   const model = createModel();
   const messages = state.messages || [];
