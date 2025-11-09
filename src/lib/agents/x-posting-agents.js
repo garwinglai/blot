@@ -5,6 +5,7 @@
 import { ChatOpenAI } from "@langchain/openai";
 import { AIMessage, SystemMessage } from "@langchain/core/messages";
 import { createClient } from "@/utils/supabase/server";
+import { postToX } from "@/utils/x-api";
 
 // Initialize AI model
 function createModel() {
@@ -803,6 +804,51 @@ export async function executorAgent(state) {
 
     console.log(`✅ Scheduled ${insertedPosts.length} posts`);
 
+    // If schedule type is immediate, post to X right away
+    let immediatePostResults = [];
+    if (state.requiredInfo.scheduleType === "immediate") {
+      console.log("📤 Posting immediately to X...");
+
+      for (const post of insertedPosts) {
+        try {
+          // Post to X API using the integration's access token
+          const postResult = await postToX(post.content, integration.access_token);
+
+          if (postResult.success) {
+            // Update post status to 'posted'
+            await supabase
+              .from("scheduled_posts")
+              .update({
+                status: "posted",
+                posted_at: new Date().toISOString(),
+                platform_post_id: postResult.postId,
+                platform_response: postResult.response,
+              })
+              .eq("id", post.id);
+
+            console.log(`✅ Successfully posted immediately: ${post.id}`);
+            immediatePostResults.push({ success: true, postId: post.id });
+          } else {
+            throw new Error(postResult.error || "Failed to post to X");
+          }
+        } catch (error) {
+          console.error(`❌ Failed to post immediately ${post.id}:`, error);
+
+          // Update post status to 'failed'
+          await supabase
+            .from("scheduled_posts")
+            .update({
+              status: "failed",
+              error_message: error.message,
+              retry_count: 1,
+            })
+            .eq("id", post.id);
+
+          immediatePostResults.push({ success: false, postId: post.id, error: error.message });
+        }
+      }
+    }
+
     // Format start date/time for success message
     const startInfo = state.requiredInfo.scheduleType === "immediate"
       ? "now"
@@ -815,7 +861,41 @@ export async function executorAgent(state) {
         })
       : "soon";
 
-    const successMessage = `✅ **Schedule Activated!**
+    // Customize success message based on whether posts were posted immediately
+    let successMessage;
+    if (state.requiredInfo.scheduleType === "immediate") {
+      const successfulPosts = immediatePostResults.filter(r => r.success).length;
+      const failedPosts = immediatePostResults.filter(r => !r.success).length;
+
+      if (failedPosts === 0) {
+        successMessage = `✅ **Posted Successfully!**
+
+Your ${insertedPosts.length === 1 ? "post is" : `${insertedPosts.length} posts are`} now live on X!
+
+**What&apos;s next:**
+- View your ${insertedPosts.length === 1 ? "post" : "posts"} on X
+- Check engagement in your campaign dashboard
+- I&apos;ll track performance for you
+
+You&apos;re all set! 🚀`;
+      } else if (successfulPosts > 0) {
+        successMessage = `⚠️ **Partially Posted**
+
+${successfulPosts} ${successfulPosts === 1 ? "post" : "posts"} posted successfully, but ${failedPosts} failed.
+
+Check your campaign dashboard for details. You can retry the failed posts from there.`;
+      } else {
+        successMessage = `❌ **Posting Failed**
+
+Unable to post to X at this time. This could be due to:
+- X API rate limits
+- Connection issues
+- Token expiration
+
+Your posts are saved and you can retry from your campaign dashboard.`;
+      }
+    } else {
+      successMessage = `✅ **Schedule Activated!**
 
 I&apos;ve scheduled ${insertedPosts.length} X ${insertedPosts.length === 1 ? "post" : "posts"} starting ${startInfo}.
 
@@ -825,6 +905,7 @@ I&apos;ve scheduled ${insertedPosts.length} X ${insertedPosts.length === 1 ? "po
 - I&apos;ll notify you when each post goes live
 
 You&apos;re all set! 🚀`;
+    }
 
     return {
       messages: [new AIMessage(successMessage)],
@@ -832,6 +913,9 @@ You&apos;re all set! 🚀`;
         success: true,
         postsScheduled: insertedPosts.length,
         postIds: insertedPosts.map((p) => p.id), // Only store IDs for reference
+        immediatelyPosted: state.requiredInfo.scheduleType === "immediate"
+          ? immediatePostResults.filter(r => r.success).length
+          : 0,
       },
       currentStep: "execution_complete",
       // Keep plan.posts for reference, but clear workflow flags
