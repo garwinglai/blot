@@ -147,12 +147,6 @@ export const AgentState = Annotation.Root({
     default: () => "start",
   }),
 
-  // User's connected integrations (from DB)
-  connectedIntegrations: Annotation({
-    reducer: (state, update) => update ?? state,
-    default: () => null,
-  }),
-
   // Brand context retrieved from the database (colors, guidelines, etc.)
   brandContext: Annotation({
     reducer: (state, update) => update ?? state,
@@ -161,12 +155,6 @@ export const AgentState = Annotation.Root({
 
   // Business profile data from the database
   businessProfile: Annotation({
-    reducer: (state, update) => update ?? state,
-    default: () => null,
-  }),
-
-  // Final result or error
-  result: Annotation({
     reducer: (state, update) => update ?? state,
     default: () => null,
   }),
