@@ -69,7 +69,7 @@ export default function OnboardingChat({
           <div className="text-center mt-4">
             <button
               onClick={() => router.push("/campaigns/create")}
-              className="px-12 py-4 bg-primary text-white rounded-full hover:bg-primary/90 transition-all duration-300 shadow-lg hover:shadow-xl font-medium text-base"
+              className="px-12 py-4 bg-primary text-white rounded-md hover:bg-primary/90 transition-all duration-300 shadow-lg hover:shadow-xl font-medium text-base"
             >
               Create your first campaign →
             </button>

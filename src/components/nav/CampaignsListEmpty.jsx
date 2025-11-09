@@ -1,11 +1,6 @@
-import { SparklesIcon } from "@heroicons/react/24/outline";
-
 export default function CampaignsListEmpty() {
   return (
     <div className="p-6 mt-18 flex flex-col items-center justify-center text-center animate-[fadeIn_0.6s_ease-in-out]">
-      <div className="animate-[bounce_2s_ease-in-out_infinite]">
-        <SparklesIcon className="w-12 h-12 text-neutral-light mb-3" />
-      </div>
       <p className="text-sm text-neutral-light animate-[fadeIn_0.8s_ease-in-out]">
         No campaigns yet
       </p>

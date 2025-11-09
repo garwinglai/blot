@@ -113,6 +113,20 @@ export default function MessageBubble({
     return () => clearInterval(timer);
   }, [contentToTypewrite, shouldTypewrite]);
 
+  // Auto-scroll when skip button appears
+  useEffect(() => {
+    if (showSkipButton && !skipped) {
+      // Small delay to ensure button is rendered before scrolling
+      const timer = setTimeout(() => {
+        messageRef.current?.scrollIntoView({
+          behavior: "smooth",
+          block: "end",
+        });
+      }, 50);
+      return () => clearTimeout(timer);
+    }
+  }, [showSkipButton, skipped]);
+
   return (
     <div
       ref={messageRef}
@@ -309,10 +323,11 @@ export default function MessageBubble({
               </div>
             )}
 
-            {isLatest && !isWaitingForNewResponse && (
+            {/* Lantern - always shows on latest message */}
+            {isLatest && (
               <div className="mt-6 -ml-1 animate-slide-down">
                 <AnimatedLumiLogo
-                  isLoading={!isComplete && displayedContent.length === 0}
+                  isLoading={isWaitingForNewResponse || (!isComplete && displayedContent.length === 0)}
                 />
               </div>
             )}
