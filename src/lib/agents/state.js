@@ -3,32 +3,32 @@
  *
  * This defines the "state" that flows through our agent workflow.
  * Think of it as the shared memory that all agents can read and write to.
- * 
+ *
  * CRITICAL: HOW CONVERSATION HISTORY WORKS
  * ========================================
- * 
+ *
  * 1. EVERY agent receives the FULL state (including all messages)
  * 2. When an agent returns { messages: [new AIMessage("...")] }, LangGraph:
  *    - Takes the existing state.messages array
  *    - Concatenates the new messages
  *    - Passes the updated (full) array to the next agent
- * 
+ *
  * 3. This means:
  *    - infoGathererAgent sees ALL previous messages (user + AI)
  *    - plannerAgent sees the full conversation history
  *    - approvalHandlerAgent can review what was discussed
  *    - executorAgent has complete context
- * 
+ *
  * 4. Example flow:
  *    User: "post now, tomorrow, sunday"
  *    messages = [HumanMessage("post now, tomorrow, sunday")]
- *    
+ *
  *    Agent: "What times for tomorrow and sunday?"
  *    messages = [HumanMessage("..."), AIMessage("What times...")]
- *    
+ *
  *    User: "tomorrow at 2pm, sunday at 3pm"
  *    messages = [HumanMessage("..."), AIMessage("..."), HumanMessage("tomorrow at 2pm...")]
- *    
+ *
  *    → infoGathererAgent receives ALL 3 messages and can merge the information!
  */
 
@@ -36,7 +36,7 @@ import { Annotation } from "@langchain/langgraph";
 
 /**
  * AgentState - The core state object that flows through the graph
- * 
+ *
  * Each agent in the workflow receives this COMPLETE state, processes it,
  * and returns partial updates that get merged via reducers.
  */
@@ -89,6 +89,8 @@ export const AgentState = Annotation.Root({
       specificDates: null, // ['2025-11-10T14:00:00.000Z', '2025-11-15T10:00:00.000Z']
 
       // For recurring schedule (repeat pattern)
+      //TODO: Update Time Format @Owen
+
       // Format: { frequency: 'daily' | 'weekly', days: [0,1,2,3,4,5,6], time: '14:00', timezone: 'America/Los_Angeles', volume: 3 }
       // days: array of day indices (0=Sunday, 1=Monday, ..., 6=Saturday)
       // time: 24-hour format (e.g., '14:00' for 2pm)
@@ -96,7 +98,6 @@ export const AgentState = Annotation.Root({
       recurringPattern: null,
       startDate: null, // ISO timestamp - when recurring schedule starts
       endDate: null, // ISO timestamp - when it ends (null = ongoing)
-
 
       // Content strategy
       contentGoal: null, // 'generate_leads', 'build_brand_awareness', 'drive_traffic', 'engage_audience', 'product_launch'
