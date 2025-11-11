@@ -148,12 +148,14 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
--- Add updated_at triggers
+-- Add updated_at triggers (drop first to avoid duplicates)
+DROP TRIGGER IF EXISTS update_subscriptions_updated_at ON subscriptions;
 CREATE TRIGGER update_subscriptions_updated_at 
 BEFORE UPDATE ON subscriptions
 FOR EACH ROW 
 EXECUTE FUNCTION update_updated_at_column();
 
+DROP TRIGGER IF EXISTS update_user_profiles_updated_at ON user_profiles;
 CREATE TRIGGER update_user_profiles_updated_at 
 BEFORE UPDATE ON user_profiles
 FOR EACH ROW 
