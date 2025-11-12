@@ -12,7 +12,7 @@
  */
 
 import { NextResponse } from "next/server";
-import { createClient } from "@/utils/supabase/server";
+import { createClient as createServerClient } from "@supabase/supabase-js";
 import Stripe from "stripe";
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY, {
@@ -42,7 +42,17 @@ export async function POST(request) {
 
   console.log(`🔔 Webhook received: ${event.type}`);
 
-  const supabase = await createClient();
+  // Use service role client to bypass RLS (webhooks are server-side only)
+  const supabase = createServerClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL,
+    process.env.SUPABASE_SERVICE_ROLE_KEY,
+    {
+      auth: {
+        autoRefreshToken: false,
+        persistSession: false,
+      },
+    }
+  );
 
   try {
     switch (event.type) {
