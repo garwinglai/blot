@@ -49,6 +49,7 @@ export function useBilling() {
         setUser(currentUser);
 
         // Fetch user profile with subscription info
+        // Note: If migration not applied yet, these columns may not exist
         const { data: profile, error: profileError } = await supabase
           .from("user_profiles")
           .select(
@@ -58,11 +59,13 @@ export function useBilling() {
           .single();
 
         if (profileError) {
-          console.error("Error fetching profile:", profileError);
+          // If columns don't exist yet (migration not applied), use defaults
+          console.warn("Profile fetch error (migration may not be applied):", profileError.message);
+          // Continue with default Free plan
         }
 
-        // Set plan based on database
-        if (profile) {
+        // Set plan based on database (or use defaults if migration not applied)
+        if (profile && profile.subscription_plan) {
           const isPro =
             profile.subscription_plan === "pro" &&
             profile.subscription_status === "active";
@@ -79,13 +82,16 @@ export function useBilling() {
         }
 
         // Fetch current period usage using the database function
+        // Note: If migration not applied, this function won't exist
         const { data: usageData, error: usageError } = await supabase.rpc(
           "get_current_period_usage",
           { p_user_id: currentUser.id }
         );
 
         if (usageError) {
-          console.error("Error fetching usage:", usageError);
+          // If function doesn't exist yet (migration not applied), use defaults
+          console.warn("Usage fetch error (migration may not be applied):", usageError.message);
+          // Continue with default usage (0 tokens)
         } else if (usageData && usageData.length > 0) {
           const totalTokens = parseInt(usageData[0].total_tokens) || 0;
           const tokenLimit =
