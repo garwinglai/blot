@@ -1,8 +1,35 @@
 "use client";
 
+import { useState } from "react";
 import { XMarkIcon, CheckIcon } from "@heroicons/react/24/outline";
 
 export default function UpgradeDrawer({ isOpen, onClose }) {
+  const [isLoading, setIsLoading] = useState(false);
+
+  const handleSubscribe = async () => {
+    setIsLoading(true);
+
+    try {
+      const response = await fetch("/api/stripe/create-checkout-session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || "Failed to create checkout session");
+      }
+
+      // Redirect to Stripe Checkout
+      window.location.href = data.url;
+    } catch (error) {
+      console.error("Error:", error);
+      alert(`Failed to start checkout: ${error.message}`);
+      setIsLoading(false);
+    }
+  };
+
   return (
     <>
       {/* Backdrop */}
@@ -50,8 +77,12 @@ export default function UpgradeDrawer({ isOpen, onClose }) {
             </div>
 
             {/* CTA Button */}
-            <button className="w-full py-2.5 bg-bg-dark text-white rounded-full text-sm font-medium hover:bg-bg-dark/90 transition-all duration-300">
-              Subscribe to Pro
+            <button
+              onClick={handleSubscribe}
+              disabled={isLoading}
+              className="w-full py-2.5 bg-bg-dark text-white rounded-full text-sm font-medium hover:bg-bg-dark/90 transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {isLoading ? "Redirecting to checkout..." : "Subscribe to Pro"}
             </button>
           </div>
 

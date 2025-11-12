@@ -1,0 +1,176 @@
+/**
+ * Stripe Webhook Handler
+ * 
+ * POST /api/webhooks/stripe
+ * 
+ * Handles Stripe webhook events for subscription lifecycle:
+ * - checkout.session.completed: User completed payment
+ * - customer.subscription.created: Subscription created
+ * - customer.subscription.updated: Subscription changed
+ * - customer.subscription.deleted: Subscription canceled
+ * - invoice.payment_failed: Payment failed
+ */
+
+import { NextResponse } from "next/server";
+import { createClient } from "@/utils/supabase/server";
+import Stripe from "stripe";
+
+const stripe = new Stripe(process.env.STRIPE_SECRET_KEY, {
+  apiVersion: "2024-11-20.acacia",
+});
+
+export async function POST(request) {
+  const body = await request.text();
+  const signature = request.headers.get("stripe-signature");
+
+  let event;
+
+  try {
+    // Verify webhook signature
+    event = stripe.webhooks.constructEvent(
+      body,
+      signature,
+      process.env.STRIPE_WEBHOOK_SECRET
+    );
+  } catch (err) {
+    console.error("❌ Webhook signature verification failed:", err.message);
+    return NextResponse.json(
+      { error: `Webhook Error: ${err.message}` },
+      { status: 400 }
+    );
+  }
+
+  console.log(`🔔 Webhook received: ${event.type}`);
+
+  const supabase = await createClient();
+
+  try {
+    switch (event.type) {
+      case "checkout.session.completed": {
+        const session = event.data.object;
+        const userId = session.metadata.user_id;
+
+        console.log("✅ Checkout completed for user:", userId);
+
+        // Update user profile with subscription info
+        await supabase
+          .from("user_profiles")
+          .update({
+            stripe_customer_id: session.customer,
+            stripe_subscription_id: session.subscription,
+            subscription_plan: "pro",
+            subscription_status: "active",
+          })
+          .eq("id", userId);
+
+        break;
+      }
+
+      case "customer.subscription.created":
+      case "customer.subscription.updated": {
+        const subscription = event.data.object;
+        const userId = subscription.metadata.user_id;
+
+        console.log(
+          `📝 Subscription ${event.type === "customer.subscription.created" ? "created" : "updated"} for user:`,
+          userId
+        );
+
+        // Upsert subscription record
+        await supabase.from("subscriptions").upsert({
+          user_id: userId,
+          stripe_subscription_id: subscription.id,
+          stripe_customer_id: subscription.customer,
+          stripe_price_id: subscription.items.data[0].price.id,
+          plan_name: subscription.metadata.plan || "pro",
+          status: subscription.status,
+          base_price: subscription.items.data[0].price.unit_amount / 100,
+          currency: subscription.currency,
+          current_period_start: new Date(
+            subscription.current_period_start * 1000
+          ).toISOString(),
+          current_period_end: new Date(
+            subscription.current_period_end * 1000
+          ).toISOString(),
+          cancel_at_period_end: subscription.cancel_at_period_end,
+          canceled_at: subscription.canceled_at
+            ? new Date(subscription.canceled_at * 1000).toISOString()
+            : null,
+          metadata: subscription.metadata,
+        });
+
+        // Update user profile
+        await supabase
+          .from("user_profiles")
+          .update({
+            stripe_subscription_id: subscription.id,
+            subscription_plan: subscription.metadata.plan || "pro",
+            subscription_status: subscription.status,
+          })
+          .eq("id", userId);
+
+        break;
+      }
+
+      case "customer.subscription.deleted": {
+        const subscription = event.data.object;
+        const userId = subscription.metadata.user_id;
+
+        console.log("🗑️ Subscription deleted for user:", userId);
+
+        // Update user profile to free plan
+        await supabase
+          .from("user_profiles")
+          .update({
+            stripe_subscription_id: null,
+            subscription_plan: "free",
+            subscription_status: "canceled",
+          })
+          .eq("id", userId);
+
+        // Update subscription record
+        await supabase
+          .from("subscriptions")
+          .update({
+            status: "canceled",
+            canceled_at: new Date().toISOString(),
+          })
+          .eq("stripe_subscription_id", subscription.id);
+
+        break;
+      }
+
+      case "invoice.payment_failed": {
+        const invoice = event.data.object;
+        const subscription = await stripe.subscriptions.retrieve(
+          invoice.subscription
+        );
+        const userId = subscription.metadata.user_id;
+
+        console.log("💳 Payment failed for user:", userId);
+
+        // Update status to past_due
+        await supabase
+          .from("user_profiles")
+          .update({
+            subscription_status: "past_due",
+          })
+          .eq("id", userId);
+
+        break;
+      }
+
+      default:
+        console.log(`ℹ️ Unhandled event type: ${event.type}`);
+    }
+
+    return NextResponse.json({ received: true });
+  } catch (error) {
+    console.error("❌ Webhook handler error:", error);
+    return NextResponse.json(
+      { error: "Webhook handler failed", details: error.message },
+      { status: 500 }
+    );
+  }
+}
+
