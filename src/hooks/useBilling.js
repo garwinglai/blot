@@ -55,7 +55,7 @@ export function useBilling() {
           .select(
             "subscription_plan, subscription_status, stripe_customer_id, stripe_subscription_id"
           )
-          .eq("id", currentUser.id)
+          .eq("user_id", currentUser.id)
           .single();
 
         if (profileError) {
@@ -165,7 +165,7 @@ export function useBilling() {
           event: "UPDATE",
           schema: "public",
           table: "user_profiles",
-          filter: `id=eq.${user.id}`,
+          filter: `user_id=eq.${user.id}`,
         },
         (payload) => {
           console.log("User profile updated:", payload);

@@ -125,9 +125,18 @@ export default function Billing() {
         infoItems={INFO_ITEMS}
       />
 
-      <PlanCard plan={plan} onUpgrade={() => setIsUpgradeDrawerOpen(true)} />
-
-      <UsageStatsCard usage={usage} />
+      {/* Plan and Usage in Flex Row */}
+      <div className="flex gap-6 mb-12">
+        <div className="flex-1">
+          <PlanCard
+            plan={plan}
+            onUpgrade={() => setIsUpgradeDrawerOpen(true)}
+          />
+        </div>
+        <div className="flex-1">
+          <UsageStatsCard usage={usage} />
+        </div>
+      </div>
 
       <PaymentHistoryCard invoices={invoices} />
 

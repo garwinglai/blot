@@ -34,7 +34,7 @@ export async function POST(request) {
     const { data: profile } = await supabase
       .from("user_profiles")
       .select("stripe_customer_id, subscription_plan, subscription_status")
-      .eq("id", user.id)
+      .eq("user_id", user.id)
       .single();
 
     if (profile?.subscription_plan === "pro" && profile?.subscription_status === "active") {
@@ -61,7 +61,7 @@ export async function POST(request) {
       await supabase
         .from("user_profiles")
         .update({ stripe_customer_id: customerId })
-        .eq("id", user.id);
+        .eq("user_id", user.id);
 
       console.log("✅ Stripe customer created:", customerId);
     }

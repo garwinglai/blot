@@ -68,7 +68,7 @@ export async function POST(request) {
         });
 
         // Update user profile with subscription info
-        const { error: checkoutError } = await supabase
+        const { data: updateData, error: checkoutError } = await supabase
           .from("user_profiles")
           .update({
             stripe_customer_id: session.customer,
@@ -76,14 +76,20 @@ export async function POST(request) {
             subscription_plan: "pro",
             subscription_status: "active",
           })
-          .eq("id", userId);
+          .eq("user_id", userId)
+          .select();
 
         if (checkoutError) {
           console.error("❌ Error updating profile after checkout:", checkoutError);
           throw checkoutError;
         }
 
-        console.log("✅ User profile updated after checkout");
+        console.log("✅ User profile updated after checkout:", {
+          userId,
+          customerId: session.customer,
+          subscriptionId: session.subscription,
+          rowsUpdated: updateData?.length || 0,
+        });
 
         break;
       }
@@ -151,22 +157,29 @@ export async function POST(request) {
 
         console.log("✅ Subscription record saved");
 
-        // Update user profile
-        const { error: profileError } = await supabase
-          .from("user_profiles")
-          .update({
-            stripe_subscription_id: subscription.id,
-            subscription_plan: subscription.metadata.plan || "pro",
-            subscription_status: subscription.status,
-          })
-          .eq("id", userId);
+        // Only update user profile if subscription is active
+        // Don't update during intermediate states (incomplete, etc.)
+        if (subscription.status === "active") {
+          const { error: profileError } = await supabase
+            .from("user_profiles")
+            .update({
+              stripe_subscription_id: subscription.id,
+              subscription_plan: subscription.metadata.plan || "pro",
+              subscription_status: "active",
+            })
+            .eq("user_id", userId);
 
-        if (profileError) {
-          console.error("❌ Error updating user profile:", profileError);
-          throw profileError;
+          if (profileError) {
+            console.error("❌ Error updating user profile:", profileError);
+            throw profileError;
+          }
+
+          console.log("✅ User profile updated to active");
+        } else {
+          console.log(
+            `ℹ️ Subscription status is ${subscription.status}, not updating user profile`
+          );
         }
-
-        console.log("✅ User profile updated");
 
         break;
       }
@@ -185,7 +198,7 @@ export async function POST(request) {
             subscription_plan: "free",
             subscription_status: "canceled",
           })
-          .eq("id", userId);
+          .eq("user_id", userId);
 
         // Update subscription record
         await supabase
@@ -214,7 +227,7 @@ export async function POST(request) {
           .update({
             subscription_status: "past_due",
           })
-          .eq("id", userId);
+          .eq("user_id", userId);
 
         break;
       }

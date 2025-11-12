@@ -5,7 +5,7 @@ export default function UsageStatsCard({ usage }) {
   const excessTokens = Math.max(0, tokensUsed - tokensLimit);
 
   return (
-    <div className="mb-12">
+    <div>
       <div className="mb-4">
         <h2 className="text-xl font-light text-bg-dark">Usage this month</h2>
       </div>
@@ -13,7 +13,12 @@ export default function UsageStatsCard({ usage }) {
         {/* Token Usage */}
         <div className="mb-6">
           <div className="flex items-baseline justify-between mb-2">
-            <h3 className="text-sm font-medium text-bg-dark">AI Tokens</h3>
+            <h3 className="text-sm font-medium text-bg-dark">
+              wabi sabis{" "}
+              <span className="text-xs font-light text-neutral-dark/60">
+                (credit)
+              </span>
+            </h3>
             <div className="text-right">
               <span className="text-2xl font-light text-bg-dark">
                 {tokensUsed.toLocaleString()}

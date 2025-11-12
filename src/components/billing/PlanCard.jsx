@@ -2,7 +2,7 @@ export default function PlanCard({ plan, onUpgrade }) {
   const isFree = plan.name === "Free" || plan.price === 0;
 
   return (
-    <div className="mb-12">
+    <div>
       <div className="mb-4">
         <h2 className="text-xl font-light text-bg-dark">Current plan</h2>
       </div>
