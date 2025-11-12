@@ -51,9 +51,14 @@ export async function POST(request) {
         const userId = session.metadata.user_id;
 
         console.log("✅ Checkout completed for user:", userId);
+        console.log("Session data:", {
+          customer: session.customer,
+          subscription: session.subscription,
+          mode: session.mode,
+        });
 
         // Update user profile with subscription info
-        await supabase
+        const { error: checkoutError } = await supabase
           .from("user_profiles")
           .update({
             stripe_customer_id: session.customer,
@@ -62,6 +67,13 @@ export async function POST(request) {
             subscription_status: "active",
           })
           .eq("id", userId);
+
+        if (checkoutError) {
+          console.error("❌ Error updating profile after checkout:", checkoutError);
+          throw checkoutError;
+        }
+
+        console.log("✅ User profile updated after checkout");
 
         break;
       }
@@ -76,31 +88,61 @@ export async function POST(request) {
           userId
         );
 
-        // Upsert subscription record
-        await supabase.from("subscriptions").upsert({
-          user_id: userId,
-          stripe_subscription_id: subscription.id,
-          stripe_customer_id: subscription.customer,
-          stripe_price_id: subscription.items.data[0].price.id,
-          plan_name: subscription.metadata.plan || "pro",
+        // Debug: Log subscription object
+        console.log("Subscription data:", {
+          id: subscription.id,
           status: subscription.status,
-          base_price: subscription.items.data[0].price.unit_amount / 100,
-          currency: subscription.currency,
-          current_period_start: new Date(
-            subscription.current_period_start * 1000
-          ).toISOString(),
-          current_period_end: new Date(
-            subscription.current_period_end * 1000
-          ).toISOString(),
-          cancel_at_period_end: subscription.cancel_at_period_end,
-          canceled_at: subscription.canceled_at
-            ? new Date(subscription.canceled_at * 1000).toISOString()
-            : null,
+          current_period_start: subscription.current_period_start,
+          current_period_end: subscription.current_period_end,
           metadata: subscription.metadata,
         });
 
+        // Safely convert timestamps (they're Unix timestamps in seconds)
+        const currentPeriodStart = subscription.current_period_start
+          ? new Date(subscription.current_period_start * 1000).toISOString()
+          : new Date().toISOString();
+
+        const currentPeriodEnd = subscription.current_period_end
+          ? new Date(subscription.current_period_end * 1000).toISOString()
+          : new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(); // Default: 30 days from now
+
+        const canceledAt = subscription.canceled_at
+          ? new Date(subscription.canceled_at * 1000).toISOString()
+          : null;
+
+        // Upsert subscription record
+        const { error: subError } = await supabase
+          .from("subscriptions")
+          .upsert(
+            {
+              user_id: userId,
+              stripe_subscription_id: subscription.id,
+              stripe_customer_id: subscription.customer,
+              stripe_price_id: subscription.items.data[0].price.id,
+              plan_name: subscription.metadata.plan || "pro",
+              status: subscription.status,
+              base_price: subscription.items.data[0].price.unit_amount / 100,
+              currency: subscription.currency,
+              current_period_start: currentPeriodStart,
+              current_period_end: currentPeriodEnd,
+              cancel_at_period_end: subscription.cancel_at_period_end || false,
+              canceled_at: canceledAt,
+              metadata: subscription.metadata,
+            },
+            {
+              onConflict: "stripe_subscription_id",
+            }
+          );
+
+        if (subError) {
+          console.error("❌ Error upserting subscription:", subError);
+          throw subError;
+        }
+
+        console.log("✅ Subscription record saved");
+
         // Update user profile
-        await supabase
+        const { error: profileError } = await supabase
           .from("user_profiles")
           .update({
             stripe_subscription_id: subscription.id,
@@ -108,6 +150,13 @@ export async function POST(request) {
             subscription_status: subscription.status,
           })
           .eq("id", userId);
+
+        if (profileError) {
+          console.error("❌ Error updating user profile:", profileError);
+          throw profileError;
+        }
+
+        console.log("✅ User profile updated");
 
         break;
       }
