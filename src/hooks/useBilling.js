@@ -1,6 +1,13 @@
 import { useState, useEffect } from "react";
 import { createClient } from "@/utils/supabase/client";
 
+import {
+  PLAN_LIMITS,
+  PLAN_PRICES,
+  PLAN_NAMES,
+  PLAN_DESCRIPTIONS,
+} from "@/constants/plans";
+
 export function useBilling() {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -66,18 +73,24 @@ export function useBilling() {
 
         // Set plan based on database (or use defaults if migration not applied)
         if (profile && profile.subscription_plan) {
-          const isPro =
-            profile.subscription_plan === "pro" &&
-            profile.subscription_status === "active";
+          const planName = profile.subscription_plan || "free";
+          const isActive = profile.subscription_status === "active" || planName === "free";
 
           setPlan({
-            name: isPro ? "Pro" : "Free",
-            description: isPro
-              ? "Full access to all features"
-              : "Early access - free while in beta",
-            price: isPro ? 28 : 0,
+            name: PLAN_NAMES[planName] || PLAN_NAMES.free,
+            description: PLAN_DESCRIPTIONS[planName] || PLAN_DESCRIPTIONS.free,
+            price: PLAN_PRICES[planName] || PLAN_PRICES.free,
             billingPeriod: "month",
             status: profile.subscription_status || "free",
+          });
+        } else {
+          // Default to free plan if no profile data
+          setPlan({
+            name: PLAN_NAMES.free,
+            description: PLAN_DESCRIPTIONS.free,
+            price: PLAN_PRICES.free,
+            billingPeriod: "month",
+            status: "free",
           });
         }
 
@@ -94,18 +107,15 @@ export function useBilling() {
           // Continue with default usage (0 tokens)
         } else if (usageData && usageData.length > 0) {
           const totalTokens = parseInt(usageData[0].total_tokens) || 0;
-          const tokenLimit =
-            profile?.subscription_plan === "pro" ? 1000 : 100;
-          const overage = Math.max(0, totalTokens - tokenLimit);
-          const overageCharge = overage * 0.04;
-          const baseCharge =
-            profile?.subscription_plan === "pro" ? 28 : 0;
-
+          const planName = profile?.subscription_plan || "free";
+          const tokenLimit = PLAN_LIMITS[planName] || PLAN_LIMITS.free;
+          
+          // For flat pricing, no overage charges - just track usage vs limit
           setUsage({
             tokensUsed: totalTokens,
             tokensLimit: tokenLimit,
-            tokensOverage: overage,
-            estimatedCharge: baseCharge + overageCharge,
+            tokensOverage: 0, // No overage with flat pricing
+            estimatedCharge: PLAN_PRICES[planName] || 0,
             billingPeriodStart:
               usageData[0].billing_period_start ||
               new Date(
@@ -121,6 +131,25 @@ export function useBilling() {
                 0
               ).toISOString(),
           });
+        } else {
+          // Default usage if no data
+          const planName = profile?.subscription_plan || "free";
+          setUsage({
+            tokensUsed: 0,
+            tokensLimit: PLAN_LIMITS[planName] || PLAN_LIMITS.free,
+            tokensOverage: 0,
+            estimatedCharge: PLAN_PRICES[planName] || 0,
+            billingPeriodStart: new Date(
+              new Date().getFullYear(),
+              new Date().getMonth(),
+              1
+            ).toISOString(),
+            billingPeriodEnd: new Date(
+              new Date().getFullYear(),
+              new Date().getMonth() + 1,
+              0
+            ).toISOString(),
+          });
         }
 
         // Fetch subscription history for invoices
@@ -134,13 +163,17 @@ export function useBilling() {
           console.error("Error fetching subscriptions:", subError);
         } else if (subscriptionData) {
           // Convert subscription records to invoice format
-          const invoiceList = subscriptionData.map((sub) => ({
-            id: sub.id,
-            date: sub.current_period_start,
-            description: `${sub.plan_name === "pro" ? "Pro" : "Free"} Plan`,
-            amount: sub.base_price || 0,
-            status: sub.status === "active" ? "paid" : sub.status,
-          }));
+          const invoiceList = subscriptionData.map((sub) => {
+            const planName = sub.plan_name || "free";
+            const displayName = PLAN_NAMES[planName] || "Free";
+            return {
+              id: sub.id,
+              date: sub.current_period_start,
+              description: `${displayName} Plan`,
+              amount: sub.base_price || 0,
+              status: sub.status === "active" ? "paid" : sub.status,
+            };
+          });
           setInvoices(invoiceList);
         }
       } catch (error) {
@@ -172,16 +205,13 @@ export function useBilling() {
           const updated = payload.new;
 
           // Update plan in real-time
-          const isPro =
-            updated.subscription_plan === "pro" &&
-            updated.subscription_status === "active";
+          const planName = updated.subscription_plan || "free";
+          const isActive = updated.subscription_status === "active" || planName === "free";
 
           setPlan({
-            name: isPro ? "Pro" : "Free",
-            description: isPro
-              ? "Full access to all features"
-              : "Early access - free while in beta",
-            price: isPro ? 28 : 0,
+            name: PLAN_NAMES[planName] || PLAN_NAMES.free,
+            description: PLAN_DESCRIPTIONS[planName] || PLAN_DESCRIPTIONS.free,
+            price: PLAN_PRICES[planName] || PLAN_PRICES.free,
             billingPeriod: "month",
             status: updated.subscription_status || "free",
           });
@@ -189,7 +219,7 @@ export function useBilling() {
           // Update token limit based on plan
           setUsage((prev) => ({
             ...prev,
-            tokensLimit: isPro ? 1000 : 100,
+            tokensLimit: PLAN_LIMITS[planName] || PLAN_LIMITS.free,
           }));
         }
       )

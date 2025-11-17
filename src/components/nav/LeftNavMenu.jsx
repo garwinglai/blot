@@ -8,6 +8,7 @@ import { createClient } from "@/utils/supabase/client";
 import AvatarDropdown from "./AvatarDropdown";
 import CampaignsList from "./CampaignsList";
 import { ChevronDownIcon } from "@heroicons/react/24/outline";
+import { PLAN_NAMES } from "@/constants/plans";
 
 export default function LeftNavMenu() {
   const pathname = usePathname();
@@ -16,21 +17,66 @@ export default function LeftNavMenu() {
   const [subscriptionMode, setSubscriptionMode] = useState("Free");
 
   useEffect(() => {
+    const supabase = createClient();
+    let channel;
+
     const getUser = async () => {
       try {
-        const supabase = createClient();
         const {
           data: { user: currentUser },
         } = await supabase.auth.getUser();
         setUser(currentUser);
-        // TODO: Fetch actual subscription mode from your backend
-        setSubscriptionMode("Pro"); // Placeholder
+
+        if (currentUser) {
+          // Fetch subscription plan from user profile
+          const { data: profile, error } = await supabase
+            .from("user_profiles")
+            .select("subscription_plan")
+            .eq("user_id", currentUser.id)
+            .single();
+
+          if (!error && profile) {
+            const planName = profile.subscription_plan || "free";
+            const displayName = PLAN_NAMES[planName] || PLAN_NAMES.free;
+            setSubscriptionMode(displayName);
+          } else {
+            setSubscriptionMode(PLAN_NAMES.free);
+          }
+
+          // Set up real-time subscription for plan updates
+          channel = supabase
+            .channel(`user-profile-changes-${currentUser.id}`)
+            .on(
+              "postgres_changes",
+              {
+                event: "UPDATE",
+                schema: "public",
+                table: "user_profiles",
+                filter: `user_id=eq.${currentUser.id}`,
+              },
+              (payload) => {
+                if (payload.new.subscription_plan) {
+                  const planName = payload.new.subscription_plan || "free";
+                  const displayName = PLAN_NAMES[planName] || PLAN_NAMES.free;
+                  setSubscriptionMode(displayName);
+                }
+              }
+            )
+            .subscribe();
+        }
       } catch (error) {
         console.error("Error fetching user:", error);
+        setSubscriptionMode(PLAN_NAMES.free);
       }
     };
 
     getUser();
+
+    return () => {
+      if (channel) {
+        supabase.removeChannel(channel);
+      }
+    };
   }, []);
 
   const toggleDropdown = () => {

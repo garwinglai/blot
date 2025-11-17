@@ -3,7 +3,7 @@
  * 
  * POST /api/stripe/create-checkout-session
  * 
- * Creates a Stripe Checkout session for Pro plan subscription
+ * Creates a Stripe Checkout session for subscription plans (starter, pro, business)
  */
 
 import { NextResponse } from "next/server";
@@ -30,16 +30,48 @@ export async function POST(request) {
       );
     }
 
-    // Check if user already has a subscription
+    // Parse request body to get plan
+    const body = await request.json();
+    const { plan = "starter" } = body; // 'starter', 'pro', or 'business'
+
+    // Map plan to Stripe Price ID
+    // Supports both new naming (STRIPE_PRICE_ID_STARTER, etc.) and legacy (STRIPE_PRICE_ID_BASE)
+    const priceIdMap = {
+      starter: process.env.STRIPE_PRICE_ID_STARTER,
+      pro: process.env.STRIPE_PRICE_ID_PRO || process.env.STRIPE_PRICE_ID_BASE, // Fallback to legacy BASE
+      business: process.env.STRIPE_PRICE_ID_BUSINESS,
+    };
+
+    const priceId = priceIdMap[plan];
+    if (!priceId) {
+      console.error("❌ Missing Stripe Price ID for plan:", plan);
+      console.error("Available plans in map:", Object.keys(priceIdMap));
+      console.error("Environment variables:", {
+        starter: process.env.STRIPE_PRICE_ID_STARTER ? "set" : "missing",
+        pro: process.env.STRIPE_PRICE_ID_PRO ? "set" : process.env.STRIPE_PRICE_ID_BASE ? "using BASE (legacy)" : "missing",
+        business: process.env.STRIPE_PRICE_ID_BUSINESS ? "set" : "missing",
+      });
+      
+      return NextResponse.json(
+        { 
+          error: "Invalid plan selected or Stripe Price ID not configured",
+          details: `Price ID for plan "${plan}" is not set. Please configure STRIPE_PRICE_ID_${plan.toUpperCase()} in your environment variables. You need to create separate Stripe Price IDs for each plan (starter, pro, business) in your Stripe Dashboard.`
+        },
+        { status: 400 }
+      );
+    }
+
+    // Check if user already has an active subscription
     const { data: profile } = await supabase
       .from("user_profiles")
       .select("stripe_customer_id, subscription_plan, subscription_status")
       .eq("user_id", user.id)
       .single();
 
-    if (profile?.subscription_plan === "pro" && profile?.subscription_status === "active") {
+    // Allow upgrade/downgrade, but prevent duplicate active subscriptions
+    if (profile?.subscription_plan === plan && profile?.subscription_status === "active") {
       return NextResponse.json(
-        { error: "You already have an active Pro subscription" },
+        { error: `You already have an active ${plan} subscription` },
         { status: 400 }
       );
     }
@@ -73,7 +105,7 @@ export async function POST(request) {
       payment_method_types: ["card"],
       line_items: [
         {
-          price: process.env.STRIPE_PRICE_ID_BASE, // $28/month base license
+          price: priceId,
           quantity: 1,
         },
       ],
@@ -81,16 +113,17 @@ export async function POST(request) {
       cancel_url: `${process.env.NEXT_PUBLIC_APP_URL}/billing?upgrade=canceled`,
       metadata: {
         user_id: user.id,
+        plan: plan,
       },
       subscription_data: {
         metadata: {
           user_id: user.id,
-          plan: "pro",
+          plan: plan,
         },
       },
     });
 
-    console.log("✅ Checkout session created:", session.id);
+    console.log("✅ Checkout session created:", session.id, "for plan:", plan);
 
     return NextResponse.json({
       success: true,
@@ -108,4 +141,3 @@ export async function POST(request) {
     );
   }
 }
-

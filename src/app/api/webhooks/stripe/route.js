@@ -14,6 +14,7 @@
 import { NextResponse } from "next/server";
 import { createClient as createServerClient } from "@supabase/supabase-js";
 import Stripe from "stripe";
+import { PLAN_LIMITS } from "@/constants/plans";
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY, {
   apiVersion: "2024-11-20.acacia",
@@ -67,14 +68,19 @@ export async function POST(request) {
           mode: session.mode,
         });
 
+        // Get plan from session metadata
+        const plan = session.metadata?.plan || "pro";
+        const limit = PLAN_LIMITS[plan] || PLAN_LIMITS.free;
+
         // Update user profile with subscription info
         const { data: updateData, error: checkoutError } = await supabase
           .from("user_profiles")
           .update({
             stripe_customer_id: session.customer,
             stripe_subscription_id: session.subscription,
-            subscription_plan: "pro",
+            subscription_plan: plan,
             subscription_status: "active",
+            monthly_token_limit: limit, // Set the limit based on plan
           })
           .eq("user_id", userId)
           .select();
@@ -126,6 +132,10 @@ export async function POST(request) {
           ? new Date(subscription.canceled_at * 1000).toISOString()
           : null;
 
+        // Get plan and limit from subscription metadata
+        const plan = subscription.metadata.plan || "pro";
+        const limit = PLAN_LIMITS[plan] || PLAN_LIMITS.free;
+
         // Upsert subscription record
         const { error: subError } = await supabase
           .from("subscriptions")
@@ -135,7 +145,8 @@ export async function POST(request) {
               stripe_subscription_id: subscription.id,
               stripe_customer_id: subscription.customer,
               stripe_price_id: subscription.items.data[0].price.id,
-              plan_name: subscription.metadata.plan || "pro",
+              plan_name: plan,
+              monthly_token_limit: limit, // Set the limit based on plan
               status: subscription.status,
               base_price: subscription.items.data[0].price.unit_amount / 100,
               currency: subscription.currency,
@@ -164,8 +175,9 @@ export async function POST(request) {
             .from("user_profiles")
             .update({
               stripe_subscription_id: subscription.id,
-              subscription_plan: subscription.metadata.plan || "pro",
+              subscription_plan: plan,
               subscription_status: "active",
+              monthly_token_limit: limit, // Set the limit based on plan
             })
             .eq("user_id", userId);
 
@@ -197,6 +209,7 @@ export async function POST(request) {
             stripe_subscription_id: null,
             subscription_plan: "free",
             subscription_status: "canceled",
+            monthly_token_limit: PLAN_LIMITS.free, // Reset to free tier limit
           })
           .eq("user_id", userId);
 

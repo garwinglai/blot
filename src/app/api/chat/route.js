@@ -11,6 +11,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/utils/supabase/server";
 import { runXPostingGraph } from "@/lib/agents/x-posting-graph";
+import { checkUsageLimit } from "@/utils/usage-check";
 import {
   HumanMessage,
   AIMessage,
@@ -31,6 +32,36 @@ export async function POST(request) {
       return NextResponse.json(
         { error: "Unauthorized - Please sign in to use chat" },
         { status: 401 }
+      );
+    }
+
+    // Check usage limit BEFORE processing
+    const usageCheck = await checkUsageLimit(user.id);
+
+    if (!usageCheck.allowed) {
+      console.log(`🚫 Usage limit exceeded for user ${user.id}:`, {
+        currentUsage: usageCheck.currentUsage,
+        limit: usageCheck.limit,
+        plan: usageCheck.plan,
+      });
+
+      return NextResponse.json(
+        {
+          error: "Usage limit exceeded",
+          message: `You've used ${usageCheck.currentUsage.toLocaleString()} of ${usageCheck.limit.toLocaleString()} tokens this month. Please upgrade to continue using Blot.`,
+          currentUsage: usageCheck.currentUsage,
+          limit: usageCheck.limit,
+          plan: usageCheck.plan,
+          upgradeRequired: true,
+        },
+        { status: 403 }
+      );
+    }
+
+    // Log usage status if approaching limit (optional, for monitoring)
+    if (usageCheck.percentage > 80) {
+      console.log(
+        `⚠️ User ${user.id} is at ${usageCheck.percentage.toFixed(1)}% of limit (${usageCheck.currentUsage}/${usageCheck.limit})`
       );
     }
 

@@ -39,7 +39,7 @@ export default function Billing() {
     if (upgradeStatus === "success") {
       setShowNotification({
         type: "success",
-        message: "Welcome to Pro! Your subscription is now active.",
+        message: "Subscription activated! Your plan is now active.",
       });
       // Clear URL param after 5 seconds
       setTimeout(() => {
@@ -144,6 +144,7 @@ export default function Billing() {
       <UpgradeDrawer
         isOpen={isUpgradeDrawerOpen}
         onClose={() => setIsUpgradeDrawerOpen(false)}
+        currentPlan={plan?.name}
       />
 
       <style jsx>{`

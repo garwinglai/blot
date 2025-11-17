@@ -2,17 +2,28 @@
 
 import { useState } from "react";
 import { XMarkIcon, CheckIcon } from "@heroicons/react/24/outline";
+import {
+  PLAN_LIMITS,
+  PLAN_PRICES,
+  PLAN_NAMES,
+  PLAN_DESCRIPTIONS,
+  PLAN_FEATURES,
+  PAID_PLANS,
+} from "@/constants/plans";
 
-export default function UpgradeDrawer({ isOpen, onClose }) {
+export default function UpgradeDrawer({ isOpen, onClose, currentPlan }) {
   const [isLoading, setIsLoading] = useState(false);
+  const [selectedPlan, setSelectedPlan] = useState(null);
 
-  const handleSubscribe = async () => {
+  const handleSubscribe = async (plan) => {
     setIsLoading(true);
+    setSelectedPlan(plan);
 
     try {
       const response = await fetch("/api/stripe/create-checkout-session", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ plan }),
       });
 
       const data = await response.json();
@@ -27,6 +38,7 @@ export default function UpgradeDrawer({ isOpen, onClose }) {
       console.error("Error:", error);
       alert(`Failed to start checkout: ${error.message}`);
       setIsLoading(false);
+      setSelectedPlan(null);
     }
   };
 
@@ -48,7 +60,7 @@ export default function UpgradeDrawer({ isOpen, onClose }) {
       >
         {/* Header */}
         <div className="sticky top-0 bg-bg-light border-b border-neutral-dark/10 px-6 py-4 flex items-center justify-between">
-          <h2 className="text-lg font-medium text-bg-dark">Upgrade to Pro</h2>
+          <h2 className="text-lg font-medium text-bg-dark">Upgrade Plan</h2>
           <button
             onClick={onClose}
             className="p-1.5 hover:bg-bg-dark/5 rounded-full transition-all duration-300"
@@ -60,45 +72,72 @@ export default function UpgradeDrawer({ isOpen, onClose }) {
 
         {/* Content */}
         <div className="px-6 py-6">
-          {/* Pro Plan Card */}
-          <div className="bg-white rounded-xl border border-neutral-dark/10 p-5 mb-6">
-            <div className="flex items-baseline gap-2 mb-4">
-              <span className="text-3xl font-light text-bg-dark">$28</span>
-              <span className="text-sm text-neutral-dark/60">/month</span>
-            </div>
+          <h3 className="text-lg font-medium text-bg-dark mb-6">
+            Choose Your Plan
+          </h3>
 
-            {/* Features List */}
-            <div className="space-y-2 mb-6">
-              <Feature text="1,000 free AI tokens/month" />
-              <Feature text="$0.04 per token after limit" />
-              <Feature text="Unlimited posts & campaigns" />
-              <Feature text="Advanced analytics" />
-              <Feature text="Priority support" />
-            </div>
+          {/* Plans Grid */}
+          <div className="grid grid-cols-1 gap-4 mb-6">
+            {PAID_PLANS.map((plan) => {
+              const isCurrentPlan = currentPlan?.toLowerCase() === plan;
+              const isSelected = selectedPlan === plan;
 
-            {/* CTA Button */}
-            <button
-              onClick={handleSubscribe}
-              disabled={isLoading}
-              className="w-full py-2.5 bg-bg-dark text-white rounded-full text-sm font-medium hover:bg-bg-dark/90 transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {isLoading ? "Redirecting to checkout..." : "Subscribe to Pro"}
-            </button>
-          </div>
+              return (
+                <div
+                  key={plan}
+                  className={`border-2 rounded-xl p-5 transition-all ${
+                    isCurrentPlan
+                      ? "border-primary bg-primary/5"
+                      : "border-neutral-dark/10 hover:border-primary/50 bg-white"
+                  } ${isSelected ? "opacity-50" : ""}`}
+                >
+                  <div className="flex items-start justify-between mb-4">
+                    <div className="flex-1">
+                      <h4 className="text-lg font-medium text-bg-dark mb-1">
+                        {PLAN_NAMES[plan]}
+                      </h4>
+                      <p className="text-sm text-neutral-dark/60 mb-3">
+                        {PLAN_DESCRIPTIONS[plan]}
+                      </p>
+                      <div className="space-y-1.5">
+                        {PLAN_FEATURES[plan].map((feature, index) => (
+                          <div key={index} className="flex items-start gap-2">
+                            <CheckIcon className="w-4 h-4 text-primary flex-shrink-0 mt-0.5" />
+                            <span className="text-xs text-bg-dark">{feature}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="text-right ml-4">
+                      <div className="text-2xl font-light text-bg-dark mb-1">
+                        ${PLAN_PRICES[plan]}
+                      </div>
+                      <div className="text-xs text-neutral-dark/60">/month</div>
+                    </div>
+                  </div>
 
-          {/* Usage Billing Info */}
-          <div className="bg-white/60 rounded-xl border border-neutral-dark/10 p-4 mb-6">
-            <h4 className="text-xs font-medium text-bg-dark mb-2 uppercase tracking-wide">
-              Usage Billing
-            </h4>
-            <div className="space-y-1.5 text-xs text-neutral-dark/80">
-              <p>Base: $28/month with 1,000 free tokens</p>
-              <p>Overage: $0.04 per additional token</p>
-            </div>
+                  <button
+                    onClick={() => handleSubscribe(plan)}
+                    disabled={isCurrentPlan || isLoading}
+                    className={`w-full py-2.5 rounded-lg text-sm font-medium transition-colors ${
+                      isCurrentPlan
+                        ? "bg-gray-200 text-gray-500 cursor-not-allowed"
+                        : "bg-primary text-white hover:bg-primary-light"
+                    } ${isLoading && isSelected ? "opacity-50" : ""}`}
+                  >
+                    {isCurrentPlan
+                      ? "Current Plan"
+                      : isLoading && isSelected
+                      ? "Processing..."
+                      : "Subscribe"}
+                  </button>
+                </div>
+              );
+            })}
           </div>
 
           {/* FAQ */}
-          <div className="space-y-3">
+          <div className="space-y-3 border-t border-neutral-dark/10 pt-6">
             <h4 className="text-xs font-medium text-bg-dark uppercase tracking-wide">
               FAQ
             </h4>
@@ -107,8 +146,12 @@ export default function UpgradeDrawer({ isOpen, onClose }) {
               answer="Yes, cancel anytime. Access continues until period ends."
             />
             <FAQItem
-              question="What if I go over 1,000 tokens?"
-              answer="$0.04 per token. Real-time tracking available."
+              question="What happens if I exceed my token limit?"
+              answer="Your account will be paused. Upgrade to a higher tier to continue using Blot."
+            />
+            <FAQItem
+              question="Can I change plans later?"
+              answer="Yes, you can upgrade or downgrade at any time. Changes take effect immediately."
             />
           </div>
         </div>
