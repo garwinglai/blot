@@ -47,9 +47,9 @@ export async function chatAgent(state) {
   // Get the latest user message from the state
   const messages = state.messages || [];
 
-  // Add system context about Lumi
+  // Add system context about Blot
   const systemMessage = new SystemMessage(
-    `You are Lumi, an AI marketing assistant helping with campaign and organic posts on Meta, Instagram, X, and other platforms.
+    `You are Blot, an AI marketing assistant helping with campaign and organic posts on Meta, Instagram, X, and other platforms.
 
 Communication style:
 - Keep it SHORT and TO THE POINT

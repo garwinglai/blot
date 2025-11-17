@@ -309,7 +309,7 @@ Then ask what they do. Frame it as: this shapes your positioning and creative ou
   };
 
   const systemPrompt = new SystemMessage(
-    `You are a creative director onboarding a new client for Lumi.
+    `You are a creative director onboarding a new client for Blot.
 
 Task: ${fieldPrompts[nextFieldPath]}
 

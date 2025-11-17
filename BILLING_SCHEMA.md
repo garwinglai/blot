@@ -6,7 +6,7 @@ This document describes the database schema for Stripe billing integration with 
 
 ## Pricing Model
 
-- **Base Plan:** $28/month (Lumi Pro)
+- **Base Plan:** $28/month (Blot Pro)
 - **Included Usage:** 1,000 wabi_sabi tokens/month
 - **Overage Pricing:** $0.04 per token after 1,000
 

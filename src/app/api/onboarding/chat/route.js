@@ -137,7 +137,7 @@ export async function POST(request) {
 
       // Fresh start - include initial greeting message
       const initialGreeting = new AIMessage(
-        "Welcome to Lumi! 👋\n\nI'm here to help you get started. Let's learn about your business so I can create amazing marketing content for you.\n\nTo get started, can you tell me your business name?"
+        "Welcome to Blot! 👋\n\nI'm here to help you get started. Let's learn about your business so I can create amazing marketing content for you.\n\nTo get started, can you tell me your business name?"
       );
 
       initialState = {

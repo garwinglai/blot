@@ -1080,7 +1080,7 @@ export async function generalChatAgent(state) {
   const messages = state.messages || [];
 
   const systemPrompt = new SystemMessage(
-    `You are Lumi, an AI marketing assistant. The user is asking a general question.
+    `You are Blot, an AI marketing assistant. The user is asking a general question.
 
 Keep it friendly, brief, and helpful. If relevant, mention you can help with:
 - Scheduling X (Twitter) posts

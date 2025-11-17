@@ -1,4 +1,4 @@
-import AnimatedLumiLogo from "@/components/chat/AnimatedLumiLogo";
+import AnimatedBlotLogo from "@/components/chat/AnimatedBlotLogo";
 
 export default function CreateCampaignHeader({ greeting, isAnimating }) {
   return (
@@ -8,9 +8,9 @@ export default function CreateCampaignHeader({ greeting, isAnimating }) {
       }`}
     >
       <div className="flex items-end justify-center gap-1.5">
-        {/* Pulsing Lumi Logo */}
+        {/* Pulsing Blot Logo */}
         <div className="flex-shrink-0">
-          <AnimatedLumiLogo isLoading={true} className="w-[120px] h-[120px]" />
+          <AnimatedBlotLogo isLoading={true} className="w-[120px] h-[120px]" />
         </div>
 
         {/* Text content - subtitle aligned to logo bottom */}
@@ -19,7 +19,7 @@ export default function CreateCampaignHeader({ greeting, isAnimating }) {
             {greeting}
           </h1>
           <p className="text-lg text-neutral-dark/60 font-light">
-            Ask Lumi anything to get started.
+            Ask Blot anything to get started.
           </p>
         </div>
       </div>

@@ -34,8 +34,8 @@ const gtWalsheim = localFont({
 });
 
 export const metadata = {
-  title: "Lumi | AI Marketing Assistant",
-  description: "AI Marketing Assistant App | Lumi",
+  title: "Blot | AI Marketing Assistant",
+  description: "AI Marketing Assistant App | Blot",
   icons: {
     icon: '/favicon.png',
     shortcut: '/favicon.png',

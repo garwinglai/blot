@@ -300,7 +300,7 @@ export default function ChatInterface({ campaignId }) {
           <div className="h-full flex items-center justify-center">
             <div className="text-center">
               <h1 className="text-2xl font-medium text-bg-dark mb-2">
-                Ask Lumi
+                Ask Blot
               </h1>
               <p className="text-sm text-neutral-dark/60">AI Assistant</p>
               {onToggleCollapse && (

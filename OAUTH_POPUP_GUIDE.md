@@ -276,5 +276,5 @@ NEXT_PUBLIC_APP_URL=https://your-app.vercel.app
 
 ---
 
-**Built with ❤️ for Lumi AI**
+**Built with ❤️ for Blot**
 

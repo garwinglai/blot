@@ -42,7 +42,7 @@ export default function IntegrationsPage() {
 
       <PageHeader
         title="Integrations"
-        subtitle="Connect platforms to access the full benefit of Lumi's advertising and branding capabilities."
+        subtitle="Connect platforms to access the full benefit of Blot's advertising and branding capabilities."
         infoItems={INFO_ITEMS}
       />
 

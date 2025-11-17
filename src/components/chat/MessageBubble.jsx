@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import ReactMarkdown from "react-markdown";
-import AnimatedLumiLogo from "./AnimatedLumiLogo";
+import AnimatedBlotLogo from "./AnimatedBlotLogo";
 
 export default function MessageBubble({
   message,
@@ -13,7 +13,7 @@ export default function MessageBubble({
   onSkipAction,
 }) {
   const isUser = message.type === "user";
-  const displayName = isUser ? userName : "Lumi";
+  const displayName = isUser ? userName : "Blot";
   const shouldTypewrite = !isUser && message.shouldTypewrite;
   
   // Extract post preview text - handle array, object, and string formats
@@ -326,7 +326,7 @@ export default function MessageBubble({
             {/* Lantern - always shows on latest message */}
             {isLatest && (
               <div className="mt-6 -ml-1 animate-slide-down">
-                <AnimatedLumiLogo
+                <AnimatedBlotLogo
                   isLoading={isWaitingForNewResponse || (!isComplete && displayedContent.length === 0)}
                 />
               </div>

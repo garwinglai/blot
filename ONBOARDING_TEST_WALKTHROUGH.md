@@ -9,13 +9,13 @@
 **UI Shows:**
 ```
 ┌─────────────────────────────────────────┐
-│         Welcome to Lumi                 │
+│         Welcome to Blot                 │
 │    Let's get to know your business      │
 └─────────────────────────────────────────┘
 
 ┌─────────────────────────────────────────┐
-│ Lumi                                    │
-│ Welcome to Lumi! 👋                     │
+│ Blot                                    │
+│ Welcome to Blot! 👋                     │
 │                                         │
 │ I'm here to help you get started.      │
 │ Let's learn about your business so I   │
@@ -54,7 +54,7 @@ missing: ['businessInfo.description', 'businessInfo.location', ...]
 **Response:**
 ```
 ┌─────────────────────────────────────────┐
-│ Lumi                                    │
+│ Blot                                    │
 │ Great! Now, what does Acme Corp do?    │
 │ You can skip if you'd like.            │
 │                                         │
@@ -82,7 +82,7 @@ missing: ['businessInfo.location', 'brandInfo.colors', ...]
 **Response:**
 ```
 ┌─────────────────────────────────────────┐
-│ Lumi                                    │
+│ Blot                                    │
 │ Awesome! Where is your business         │
 │ located? You can skip if you'd like.   │
 │                                         │
@@ -106,7 +106,7 @@ missing: ['brandInfo.colors', 'brandInfo.demographics', ...]
 **Response:** Transitions to brand questions
 ```
 ┌─────────────────────────────────────────┐
-│ Lumi                                    │
+│ Blot                                    │
 │ Perfect! Now let's talk about your     │
 │ brand. What are your brand colors?     │
 │ You can skip if you'd like.            │
@@ -149,7 +149,7 @@ missing: ['businessInfo.location', 'brandInfo.colors', ...]
 **Response:**
 ```
 ┌─────────────────────────────────────────┐
-│ Lumi                                    │
+│ Blot                                    │
 │ No problem! Where is your business     │
 │ located? You can skip if you'd like.   │
 │                                         │
@@ -173,7 +173,7 @@ missing: ['brandInfo.colors', ...]
 **Response:** Moves to brand questions
 ```
 ┌─────────────────────────────────────────┐
-│ Lumi                                    │
+│ Blot                                    │
 │ Great! Now let's learn about your      │
 │ brand. What are your brand colors?     │
 │ You can skip if you'd like.            │
@@ -213,7 +213,7 @@ gatheringComplete: true
 **Response:** Completion message
 ```
 ┌─────────────────────────────────────────┐
-│ Lumi                                    │
+│ Blot                                    │
 │ 🎉 All set! Your profile has been      │
 │ saved. You're ready to create your     │
 │ first campaign!                         │

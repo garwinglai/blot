@@ -12,7 +12,7 @@ export default function OnboardingHeader({ currentStep }) {
       <div className="flex items-end justify-center gap-5 mb-4">
         <div className="text-right flex flex-col">
           <h1 className="text-3xl font-bold text-bg-dark leading-tight">
-            Welcome to Lumi
+            Welcome to Blot
           </h1>
           <p className="text-neutral-dark leading-tight">
             Let&apos;s get to know your business

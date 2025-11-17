@@ -15,11 +15,11 @@ import { useBilling } from "@/hooks/useBilling";
 const INFO_ITEMS = [
   {
     label: "Early access",
-    text: "you're using Lumi for free as an early adopter.",
+    text: "you're using Blot for free as an early adopter.",
   },
   {
     label: "Thank you",
-    text: "we appreciate you trying out Lumi and helping us build something great.",
+    text: "we appreciate you trying out Blot and helping us build something great.",
   },
   {
     label: "No charges",

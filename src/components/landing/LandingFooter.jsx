@@ -8,13 +8,13 @@ export default function LandingFooter() {
       <div className="max-w-4xl mx-auto text-center">
         <Image
           src="/logo/lumi_primary_logo_and_wordmark.png"
-          alt="Lumi"
+          alt="Blot"
           width={50}
           height={50}
           className="mx-auto mb-4"
         />
         <div className="text-xs text-neutral-dark/60 font-light">
-          © {currentYear} Lumi Labs
+          © {currentYear} Blot
         </div>
       </div>
     </footer>

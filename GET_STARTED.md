@@ -1,4 +1,4 @@
-# 🚀 Get Started with LangGraph in Lumi
+# 🚀 Get Started with LangGraph in Blot
 
 ## You're All Set! Here's What to Do Next:
 
@@ -28,7 +28,7 @@ Expected output:
 ```
 ✅ OpenAI API key found
 🚀 Running LangGraph workflow...
-🤖 Lumi AI Response: [Your AI response]
+🤖 Blot AI Response: [Your AI response]
 ✅ Test completed successfully!
 ```
 
@@ -68,13 +68,13 @@ Your chat interface now:
 Once your OpenAI key is configured, try:
 
 1. **"Hello, introduce yourself"**
-   - See the AI explain Lumi's capabilities
+   - See the AI explain Blot's capabilities
 
 2. **"I want to create Meta ads for my coffee shop"**
    - See how it responds with marketing advice
 
 3. **"What can you help me with?"**
-   - Learn about Lumi's features
+   - Learn about Blot's features
 
 ---
 
@@ -167,7 +167,7 @@ This will enable:
 
 ## 🎉 You're Ready!
 
-Your Lumi AI now has:
+Your Blot AI now has:
 - ✅ LangGraph agent system
 - ✅ OpenAI GPT-4 integration
 - ✅ Stateful conversation management

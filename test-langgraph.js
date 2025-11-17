@@ -46,7 +46,7 @@ async function testLangGraph() {
     const aiMessages = result.messages.filter(msg => msg._getType() === 'ai');
     const response = aiMessages[aiMessages.length - 1];
 
-    console.log(`\n🤖 Lumi AI Response:\n`);
+    console.log(`\n🤖 Blot AI Response:\n`);
     console.log(response.content);
     console.log('\n' + '='.repeat(50));
     

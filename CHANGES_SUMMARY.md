@@ -2,7 +2,7 @@
 
 ## What We Built
 
-Successfully integrated **LangGraph + OpenAI** into Lumi AI, creating an agentic system that can process natural language requests and respond intelligently through your chat interface.
+Successfully integrated **LangGraph + OpenAI** into Blot, creating an agentic system that can process natural language requests and respond intelligently through your chat interface.
 
 ---
 
@@ -17,7 +17,7 @@ Successfully integrated **LangGraph + OpenAI** into Lumi AI, creating an agentic
 
 #### `simple-chat-agent.js` - Chat Agent
 - LangGraph node that calls OpenAI GPT-4o-mini
-- Configured with Lumi's personality (marketing assistant)
+- Configured with Blot's personality (marketing assistant)
 - Handles errors gracefully
 - Returns updated state with AI responses
 
@@ -145,7 +145,7 @@ Expected output:
 ```
 ✅ OpenAI API key found
 🚀 Running LangGraph workflow...
-🤖 Lumi AI Response: [AI response here]
+🤖 Blot AI Response: [AI response here]
 ✅ Test completed successfully!
 ```
 
@@ -164,7 +164,7 @@ curl http://localhost:3000/api/chat
 # Send message
 curl -X POST http://localhost:3000/api/chat \
   -H "Content-Type: application/json" \
-  -d '{"message": "Hello Lumi!"}'
+  -d '{"message": "Hello Blot!"}'
 ```
 
 ---

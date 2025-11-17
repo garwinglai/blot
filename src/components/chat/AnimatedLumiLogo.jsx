@@ -1,6 +1,6 @@
 "use client";
 
-export default function AnimatedLumiLogo({ isLoading = false, className = "w-6 h-6" }) {
+export default function AnimatedBlotLogo({ isLoading = false, className = "w-6 h-6" }) {
   return (
     <div className={`inline-block ${className}`}>
       <svg

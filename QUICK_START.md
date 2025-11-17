@@ -49,7 +49,7 @@ Expected response:
 ```bash
 curl -X POST http://localhost:3000/api/chat \
   -H "Content-Type: application/json" \
-  -d '{"message": "Hello Lumi!"}'
+  -d '{"message": "Hello Blot!"}'
 ```
 
 ## What Each File Does
@@ -125,5 +125,5 @@ This will let users say things like:
 - "Analyze my brand and suggest improvements"
 - "Schedule 5 Instagram posts for next week"
 
-And Lumi will autonomously handle the entire workflow! 🎯
+And Blot will autonomously handle the entire workflow! 🎯
 

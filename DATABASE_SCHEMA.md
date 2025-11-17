@@ -1,4 +1,4 @@
-# Lumi Database Schema
+# Blot Database Schema
 
 ## Onboarding & Business Tables
 

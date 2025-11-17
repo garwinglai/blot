@@ -4,7 +4,7 @@
 
 export const TOTAL_ONBOARDING_STEPS = 6;
 
-export const WELCOME_MESSAGE_TEXT = `Welcome to Lumi.
+export const WELCOME_MESSAGE_TEXT = `Welcome to Blot.
 
 Let's build your brand profile. This informs all creative output—from messaging to targeting.
 

@@ -1,4 +1,4 @@
-# Lumi AI
+# Blot
 
 A Next.js application with Supabase authentication.
 
@@ -23,8 +23,8 @@ A Next.js application with Supabase authentication.
 1. Clone the repository:
 
 ```bash
-git clone https://github.com/garwinglai/lumi-ai.git
-cd lumi-ai
+git clone https://github.com/garwinglai/blot.git
+cd blot
 ```
 
 2. Install dependencies:

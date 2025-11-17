@@ -25,7 +25,7 @@ export default function CampaignDetailsSection({ campaign, isGeneratingPost }) {
           !campaign.graph_state?.plan?.posts) && (
           <div className="py-12">
             <p className="text-sm text-neutral-dark/60 font-light leading-relaxed">
-              Ask Lumi to help you build out your campaign details →
+              Ask Blot to help you build out your campaign details →
             </p>
           </div>
         )}

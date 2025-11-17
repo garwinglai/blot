@@ -751,7 +751,7 @@ export default function CampaignDetailPage() {
           scheduledPosts.length === 0 && (
             <div className="py-12">
               <p className="text-sm text-neutral-dark/60 font-light leading-relaxed">
-                Lumi will populate assets and campaign specifics here as you chat.
+                Blot will populate assets and campaign specifics here as you chat.
               </p>
             </div>
           )}

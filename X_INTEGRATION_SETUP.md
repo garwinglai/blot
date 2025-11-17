@@ -166,7 +166,7 @@ export async function POST(request) {
       'Content-Type': 'application/json'
     },
     body: JSON.stringify({
-      text: "Hello from Lumi AI!"
+      text: "Hello from Blot!"
     })
   });
   

@@ -1,12 +1,12 @@
 "use client";
 
-import AnimatedLumiLogo from "./AnimatedLumiLogo";
+import AnimatedBlotLogo from "./AnimatedBlotLogo";
 
 export default function LoadingBubble() {
   return (
     <div className="flex justify-start mb-4">
       <div>
-        <AnimatedLumiLogo isLoading={true} />
+        <AnimatedBlotLogo isLoading={true} />
       </div>
     </div>
   );

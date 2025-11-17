@@ -47,7 +47,7 @@ export default function LeftNavMenu() {
       <div className="mb-10 px-3">
         <Image
           src="/logo/lumi_secondary_logo_and_wordmark.png"
-          alt="Lumi"
+          alt="Blot"
           width={110}
           height={110}
           priority

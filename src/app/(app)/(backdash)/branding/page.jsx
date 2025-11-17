@@ -13,15 +13,15 @@ import { useBrandingPage } from "@/hooks/useBrandingPage";
 const INFO_ITEMS = [
   {
     label: "Brand colours",
-    text: "Lumi will prioritise using your brand colours in all campaigns.",
+    text: "Blot will prioritise using your brand colours in all campaigns.",
   },
   {
     label: "Brand guidelines",
-    text: "your brand guidelines will help curate Lumi's focus on your campaigns.",
+    text: "your brand guidelines will help curate Blot's focus on your campaigns.",
   },
   {
     label: "Always evolving",
-    text: "update your branding anytime to keep Lumi aligned with your vision.",
+    text: "update your branding anytime to keep Blot aligned with your vision.",
   },
 ];
 
@@ -62,7 +62,7 @@ export default function BrandingPage() {
     <BackdashPageContainer>
       <PageHeader
         title="Branding"
-        subtitle="Manage business info, brand colours, and guidelines that Lumi will use to create your campaigns."
+        subtitle="Manage business info, brand colours, and guidelines that Blot will use to create your campaigns."
         infoItems={INFO_ITEMS}
       />
 

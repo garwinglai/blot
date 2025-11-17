@@ -8,7 +8,7 @@ export default function LandingNav({ showAuthButtons = true }) {
         <Link href="/">
           <Image
             src="/logo/lumi_secondary_logo_and_wordmark.png"
-            alt="Lumi"
+            alt="Blot"
             width={100}
             height={100}
             priority

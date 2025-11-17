@@ -102,7 +102,7 @@ export const AgentState = Annotation.Root({
       // Content strategy
       contentGoal: null, // 'generate_leads', 'build_brand_awareness', 'drive_traffic', 'engage_audience', 'product_launch'
       targetAudience: null, // 'potential customers', 'current users', 'industry peers', 'cold leads', 'warm leads'
-      contentThemes: null, // required - topics to post about - can have lumi or user generate.
+      contentThemes: null, // required - topics to post about - can have blot or user generate.
     }),
   }),
 

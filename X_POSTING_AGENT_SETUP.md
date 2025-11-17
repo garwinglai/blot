@@ -87,14 +87,14 @@ The `vercel.json` file is configured to run the post executor every 10 minutes.
 
 **User:** "Schedule weekly X posts"
 
-**Lumi:** "I'd be happy to help schedule weekly X posts! To create the best posting schedule, I need:
+**Blot:** "I'd be happy to help schedule weekly X posts! To create the best posting schedule, I need:
 - How many posts per week?
 - What days/times work best?
 - Any themes or topics I should focus on?"
 
 **User:** "3 times a week on Monday, Wednesday, Friday at 9am. Focus on marketing tips."
 
-**Lumi:** "Here's your posting schedule:
+**Blot:** "Here's your posting schedule:
 
 **Your X Posting Schedule**
 
@@ -113,7 +113,7 @@ Does this look good? Reply **yes** to activate, **modify** to make changes, or *
 
 **User:** "yes"
 
-**Lumi:** "✅ **Schedule Activated!**
+**Blot:** "✅ **Schedule Activated!**
 
 I've scheduled 12 X posts starting 2025-11-07.
 

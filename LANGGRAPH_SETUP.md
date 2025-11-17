@@ -1,4 +1,4 @@
-# LangGraph + OpenAI Setup Guide for Lumi
+# LangGraph + OpenAI Setup Guide for Blot
 
 ## 🎯 What We Built
 

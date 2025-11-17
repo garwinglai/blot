@@ -1,6 +1,6 @@
 # Onboarding System Setup Guide
 
-This guide explains the AI-powered onboarding system for Lumi.
+This guide explains the AI-powered onboarding system for Blot.
 
 ## Overview
 
