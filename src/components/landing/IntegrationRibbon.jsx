@@ -54,6 +54,13 @@ export default function IntegrationRibbon() {
               ))}
             </div>
           </div>
+
+          {/* Footer text */}
+          <div className="mt-20 text-center">
+            <p className="text-sm text-neutral-dark/70 font-light">
+              Developed by Blot Studios.
+            </p>
+          </div>
         </div>
       </div>
     </section>

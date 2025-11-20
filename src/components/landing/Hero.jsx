@@ -27,7 +27,7 @@ export default function Hero() {
         </p>
 
         <p className="text-base font-light leading-relaxed max-w-2xl" style={{ color: '#9B86BD' }}>
-          <br />Waitlist opening soon.  <br />Launching in January 2026.
+          <br />Waitlist opening tomorrow, November 20th.  <br />Launching in January 2026.
         </p>
       </div>
     </section>
