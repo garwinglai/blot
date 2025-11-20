@@ -16,7 +16,7 @@ const otherIntegrations = [
 
 export default function IntegrationRibbon() {
   return (
-    <section className="py-12 px-6 relative z-10">
+    <section className="py-6 px-6 relative z-10">
       <div className="max-w-6xl mx-auto">
         <div className="flex flex-col items-center gap-6">
           <p className="text-sm text-neutral-dark/70 font-light tracking-wide">
@@ -53,18 +53,6 @@ export default function IntegrationRibbon() {
                 />
               ))}
             </div>
-          </div>
-
-          {/* Blot Trail logo at the bottom */}
-          <div className="mt-8">
-            <Image
-              src="/logo/Blot_Trail.png"
-              alt="Blot"
-              width={1585}
-              height={182}
-              quality={100}
-              className="h-8 w-auto"
-            />
           </div>
         </div>
       </div>
