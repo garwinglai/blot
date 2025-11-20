@@ -34,12 +34,21 @@ const gtWalsheim = localFont({
 });
 
 export const metadata = {
-  title: "Blot | AI Marketing Assistant",
+  title: "Blot",
   description: "AI Marketing Assistant App | Blot",
   icons: {
-    icon: '/favicon.png',
-    shortcut: '/favicon.png',
-    apple: '/favicon.png',
+    icon: [
+      {
+        url: '/favicon-light.png',
+        media: '(prefers-color-scheme: dark)',
+      },
+      {
+        url: '/favicon-dark.png',
+        media: '(prefers-color-scheme: light)',
+      },
+    ],
+    shortcut: '/favicon-dark.png',
+    apple: '/favicon-dark.png',
   },
 };
 
