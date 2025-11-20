@@ -3,14 +3,9 @@
 import { useAuthRedirect } from "../hooks/useAuthRedirect";
 import LoadingSpinner from "@/components/loading/LoadingSpinner";
 import LandingBackground from "@/components/landing/LandingBackground";
-import LandingNav from "@/components/nav/LandingNav";
 import Hero from "@/components/landing/Hero";
-import HowItWorks from "@/components/landing/HowItWorks";
 import IntegrationRibbon from "@/components/landing/IntegrationRibbon";
-import WhyBlot from "@/components/landing/WhyBlot";
-import Security from "@/components/landing/Security";
-import LandingCTA from "@/components/landing/LandingCTA";
-import LandingFooter from "@/components/landing/LandingFooter";
+import Image from "next/image";
 
 export default function Home() {
   const { isReady, isAuthenticated } = useAuthRedirect("/campaigns/create");
@@ -29,22 +24,21 @@ export default function Home() {
 
   return (
     <div className="min-h-screen bg-bg-light relative overflow-hidden">
+      {/* Top bar with logo */}
+      <div className="fixed top-0 left-0 right-0 z-50 px-12 py-2" style={{ backgroundColor: '#2A2A2E' }}>
+        <Image
+          src="/logo/Blot_LogoAndWordmark.png"
+          alt="Blot"
+          width={140}
+          height={45}
+          priority
+          className="h-10 w-auto"
+        />
+      </div>
+
       <LandingBackground />
-      <LandingNav />
       <Hero />
-      <HowItWorks />
       <IntegrationRibbon />
-
-      {/* Side by side sections */}
-      <section className="py-24 px-6 relative z-10">
-        <div className="max-w-7xl mx-auto flex gap-12">
-          <WhyBlot />
-          <Security />
-        </div>
-      </section>
-
-      <LandingCTA />
-      <LandingFooter />
     </div>
   );
 }

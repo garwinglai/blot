@@ -20,35 +20,50 @@ export default function IntegrationRibbon() {
       <div className="max-w-6xl mx-auto">
         <div className="flex flex-col items-center gap-6">
           <p className="text-sm text-neutral-dark/70 font-light tracking-wide">
-            Connected with what you use, with more coming soon.
+            Connected with
           </p>
-          <div className="flex items-center justify-center gap-12 flex-wrap">
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-8 sm:gap-12">
             {/* Primary integrations */}
-            {primaryIntegrations.map((integration) => (
-              <Image
-                key={integration.alt}
-                src={integration.src}
-                alt={integration.alt}
-                width={48}
-                height={48}
-                className="opacity-100 hover:opacity-70 transition-opacity duration-300"
-              />
-            ))}
+            <div className="flex items-center justify-center gap-8 flex-wrap">
+              {primaryIntegrations.map((integration) => (
+                <Image
+                  key={integration.alt}
+                  src={integration.src}
+                  alt={integration.alt}
+                  width={48}
+                  height={48}
+                  className="opacity-100 hover:opacity-70 transition-opacity duration-300"
+                />
+              ))}
+            </div>
 
-            {/* Vertical separator */}
-            <div className="h-12 w-px bg-neutral-dark/20"></div>
+            {/* Vertical separator - hidden on mobile */}
+            <div className="hidden sm:block h-12 w-px bg-neutral-dark/20"></div>
 
             {/* Other integrations */}
-            {otherIntegrations.map((integration) => (
-              <Image
-                key={integration.alt}
-                src={integration.src}
-                alt={integration.alt}
-                width={48}
-                height={48}
-                className="opacity-40 hover:opacity-70 transition-opacity duration-300 grayscale"
-              />
-            ))}
+            <div className="flex items-center justify-center gap-8 flex-wrap">
+              {otherIntegrations.map((integration) => (
+                <Image
+                  key={integration.alt}
+                  src={integration.src}
+                  alt={integration.alt}
+                  width={48}
+                  height={48}
+                  className="opacity-40 hover:opacity-70 transition-opacity duration-300 grayscale"
+                />
+              ))}
+            </div>
+          </div>
+
+          {/* Blot Trail logo at the bottom */}
+          <div className="mt-8">
+            <Image
+              src="/logo/Blot_Trail.png"
+              alt="Blot"
+              width={80}
+              height={30}
+              className="h-6 w-auto"
+            />
           </div>
         </div>
       </div>
