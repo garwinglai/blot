@@ -60,9 +60,10 @@ export default function IntegrationRibbon() {
             <Image
               src="/logo/Blot_Trail.png"
               alt="Blot"
-              width={80}
-              height={30}
-              className="h-6 w-auto"
+              width={1585}
+              height={182}
+              quality={100}
+              className="h-8 w-auto"
             />
           </div>
         </div>
