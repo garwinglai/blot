@@ -11,12 +11,12 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/utils/supabase/server";
 import { runXPostingGraph } from "@/lib/agents/x-posting-graph";
-import { checkUsageLimit } from "@/utils/usage-check";
 import {
   HumanMessage,
   AIMessage,
   SystemMessage,
 } from "@langchain/core/messages";
+import { checkUsageLimit } from "@/utils/usage-check";
 
 export async function POST(request) {
   try {
@@ -261,13 +261,27 @@ export async function POST(request) {
       latestResponse?.additional_kwargs?.showApprovalButtons || false;
     const postPreview = latestResponse?.additional_kwargs?.postPreview || null;
 
-    // Save AI response to database
+    // Extract token usage from graph result
+    const tokenUsage = result.tokenUsage || { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 };
+    console.log("🔍 Graph result tokenUsage:", tokenUsage);
+    console.log("🔍 Full result keys:", Object.keys(result));
+    
+    // Estimate user message tokens (rough approximation: ~4 chars per token)
+    const userMessageTokens = userMessage ? Math.ceil(message.length / 4) : 0;
+    const aiTokensPrompt = tokenUsage.prompt_tokens || 0;
+    const aiTokensCompletion = tokenUsage.completion_tokens || 0;
+    const aiTokensTotal = tokenUsage.total_tokens || 0;
+
+    // Save AI response to database with token tracking
     const { data: assistantMessage, error: aiMsgError } = await supabase
       .from("messages")
       .insert({
         campaign_id: campaignId,
         role: "assistant",
         content: aiContent,
+        tokens_prompt: aiTokensPrompt,
+        tokens_completion: aiTokensCompletion,
+        tokens_total: aiTokensTotal,
         metadata: {
           step: result.currentStep,
           messageCount: result.messages.length,
@@ -284,6 +298,96 @@ export async function POST(request) {
     } else {
       console.log("✅ AI message saved to database");
     }
+
+    // Update user message with token tracking (if it was saved)
+    if (userMessage && !isRetry && !isButtonAction) {
+      const { error: userMsgTokenError } = await supabase
+        .from("messages")
+        .update({
+          tokens_prompt: userMessageTokens,
+          tokens_completion: 0,
+          tokens_total: userMessageTokens,
+        })
+        .eq("id", userMessage.id);
+
+      if (userMsgTokenError) {
+        console.error("❌ Failed to update user message tokens:", userMsgTokenError);
+      } else {
+        console.log(`✅ User message tokens saved: ${userMessageTokens}`);
+      }
+    }
+
+    // Update campaign total tokens
+    const { data: campaignData, error: campaignDataError } = await supabase
+      .from("campaigns")
+      .select("total_tokens")
+      .eq("id", campaignId)
+      .single();
+
+    if (campaignDataError) {
+      console.error("❌ Failed to fetch campaign data:", campaignDataError);
+    } else {
+      const currentCampaignTokens = campaignData?.total_tokens || 0;
+      const newTotalTokens = currentCampaignTokens + aiTokensTotal + (userMessageTokens || 0);
+
+      const { error: campaignUpdateError } = await supabase
+        .from("campaigns")
+        .update({ total_tokens: newTotalTokens })
+        .eq("id", campaignId);
+
+      if (campaignUpdateError) {
+        console.error("❌ Failed to update campaign tokens:", campaignUpdateError);
+      } else {
+        console.log(`✅ Campaign tokens updated: ${newTotalTokens} total (added ${aiTokensTotal + (userMessageTokens || 0)})`);
+      }
+    }
+
+    // Get user's subscription plan for usage tracking
+    const { data: profile } = await supabase
+      .from("user_profiles")
+      .select("subscription_plan")
+      .eq("user_id", user.id)
+      .single();
+
+    const subscriptionPlan = profile?.subscription_plan || "free";
+
+    // Get current billing period (start of current month)
+    const now = new Date();
+    const billingPeriodStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
+    const billingPeriodEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59).toISOString();
+
+    // Insert usage_tracking record for this chat interaction
+    // Note: usage_tracking uses individual records per event, not aggregated
+    const totalTokensForPeriod = aiTokensTotal + (userMessageTokens || 0);
+    
+    // Insert a new usage tracking record for this chat interaction
+    const { error: usageError } = await supabase
+      .from("usage_tracking")
+      .insert({
+        user_id: user.id,
+        event_type: "wabi_sabi", // Token consumption event type
+        token_usage: totalTokensForPeriod, // Total tokens used in this interaction
+        source: "openai", // AI model source
+        billing_period_start: billingPeriodStart,
+        billing_period_end: billingPeriodEnd,
+        subscription_plan: subscriptionPlan,
+        source_metadata: {
+          campaign_id: campaignId,
+          message_count: result.messages.length,
+          tokens_prompt: aiTokensPrompt,
+          tokens_completion: aiTokensCompletion,
+          user_message_tokens: userMessageTokens,
+        },
+      });
+
+    if (usageError) {
+      console.error("❌ Failed to save usage tracking:", usageError);
+      // Don't fail the request, just log it
+    } else {
+      console.log(`✅ Usage tracking saved: ${totalTokensForPeriod} tokens`);
+    }
+
+    console.log(`📊 Token usage tracked: ${totalTokensForPeriod} tokens (${aiTokensPrompt} prompt + ${aiTokensCompletion} completion)`);
 
     // Return the response with enhanced metadata
     return NextResponse.json({

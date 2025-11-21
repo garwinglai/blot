@@ -54,12 +54,11 @@ Tracks wabi_sabi token consumption:
 | `id` | UUID | Primary key |
 | `user_id` | UUID | References auth.users |
 | `event_type` | TEXT | 'wabi_sabi' |
-| `quantity` | INTEGER | Tokens consumed |
+| `token_usage` | INTEGER | Tokens consumed |
 | `source` | TEXT | 'openai', 'claude', 'gemini', 'sora' |
 | `source_metadata` | JSONB | Model, feature details |
 | `billing_period_start` | TIMESTAMPTZ | Period start |
 | `billing_period_end` | TIMESTAMPTZ | Period end |
-| `stripe_meter_event_id` | TEXT | Stripe event ID |
 | `synced_to_stripe` | BOOLEAN | Sync status |
 | `synced_at` | TIMESTAMPTZ | When synced |
 
@@ -116,7 +115,7 @@ const { error } = await supabase
   .insert({
     user_id: userId,
     event_type: 'wabi_sabi',
-    quantity: 150, // 150 tokens consumed
+    token_usage: 150, // 150 tokens consumed
     source: 'openai',
     source_metadata: {
       model: 'gpt-4o',

@@ -87,7 +87,6 @@ CREATE TABLE IF NOT EXISTS usage_tracking (
   billing_period_end TIMESTAMPTZ NOT NULL,
   
   -- Stripe metering (for future integration)
-  stripe_meter_event_id TEXT,
   synced_to_stripe BOOLEAN DEFAULT FALSE,
   synced_at TIMESTAMPTZ,
   

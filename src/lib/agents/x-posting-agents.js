@@ -6,6 +6,7 @@ import { ChatOpenAI } from "@langchain/openai";
 import { AIMessage, SystemMessage } from "@langchain/core/messages";
 import { createClient } from "@/utils/supabase/server";
 import { postToX, refreshXToken } from "@/utils/x-api";
+import { extractTokenUsage } from "./token-tracker";
 
 // Initialize AI model
 function createModel() {
@@ -76,12 +77,18 @@ Respond with ONLY the intent name, nothing else.`
   const response = await model.invoke(fullMessages);
   const intent = response.content.trim().toLowerCase();
 
+  // Extract token usage
+  const tokenUsage = extractTokenUsage(response);
+  console.log("🔍 Intent Classifier Token Usage:", tokenUsage);
+  console.log("🔍 Response metadata:", response.response_metadata);
+
   console.log(`✅ Intent classified: ${intent}`);
 
   // If intent is x_posting, automatically set platform to 'x'
   const updates = {
     intent,
     currentStep: "intent_classified",
+    tokenUsage, // Track tokens
   };
 
   if (intent === "x_posting") {
@@ -407,6 +414,9 @@ export async function infoGathererAgent(state) {
   const fullMessages = [systemPrompt, ...messages];
   const response = await model.invoke(fullMessages);
 
+  // Extract token usage
+  const tokenUsage = extractTokenUsage(response);
+
   console.log("response AI", response.content.trim());
 
   let parsedResponse;
@@ -485,6 +495,7 @@ export async function infoGathererAgent(state) {
     currentStep: gatheringComplete ? "info_complete" : "gathering_info",
     businessProfile, // Store in state for planner to use
     brandContext, // Store in state for planner to use
+    tokenUsage, // Track tokens
   };
 }
 
@@ -620,6 +631,9 @@ Example with multiple posts:
   const fullMessages = [systemPrompt, ...messages]; // Pass full conversation history
   const response = await model.invoke(fullMessages);
 
+  // Extract token usage
+  const tokenUsage = extractTokenUsage(response);
+
   let parsedResponse;
   try {
     const content = response.content.trim();
@@ -669,6 +683,7 @@ Example with multiple posts:
     plan: planData,
     awaitingApproval: true,
     currentStep: "plan_presented",
+    tokenUsage, // Track tokens
   };
 }
 
@@ -1094,9 +1109,15 @@ Be conversational and encouraging!`
   const fullMessages = [systemPrompt, ...messages];
   const response = await model.invoke(fullMessages);
 
+  // Extract token usage
+  const tokenUsage = extractTokenUsage(response);
+  console.log("🔍 General Chat Token Usage:", tokenUsage);
+  console.log("🔍 Response metadata:", response.response_metadata);
+
   return {
     messages: [new AIMessage(response.content)],
     currentStep: "general_chat_complete",
+    tokenUsage, // Track tokens
   };
 }
 

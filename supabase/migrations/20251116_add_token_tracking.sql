@@ -57,7 +57,7 @@ BEGIN
   RETURN QUERY
   SELECT 
     COALESCE(ut.subscription_plan, 'free') as plan_name,
-    COALESCE(SUM(ut.quantity), 0)::BIGINT as total_tokens,
+    COALESCE(SUM(ut.token_usage), 0)::BIGINT as total_tokens,
     COUNT(*)::BIGINT as usage_count
   FROM usage_tracking ut
   WHERE ut.user_id = p_user_id
@@ -91,7 +91,7 @@ RETURNS TABLE (
 BEGIN
   RETURN QUERY
   SELECT 
-    COALESCE(SUM(ut.quantity), 0)::BIGINT as total_tokens,
+    COALESCE(SUM(ut.token_usage), 0)::BIGINT as total_tokens,
     COUNT(*)::BIGINT as total_events,
     MIN(ut.created_at) as first_usage_date,
     MAX(ut.created_at) as last_usage_date
