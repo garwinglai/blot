@@ -7,7 +7,7 @@ export default function LandingNav({ showAuthButtons = true }) {
       <div className="max-w-6xl mx-auto px-6 py-2 flex items-center justify-between">
         <Link href="/">
           <Image
-            src="/logo/lumi_secondary_logo_and_wordmark.png"
+            src="/logo/Blot_LogoAndWordmark.png"
             alt="Blot"
             width={100}
             height={100}

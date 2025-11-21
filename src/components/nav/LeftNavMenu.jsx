@@ -92,7 +92,7 @@ export default function LeftNavMenu() {
       {/* Header */}
       <div className="mb-10 px-3">
         <Image
-          src="/logo/lumi_secondary_logo_and_wordmark.png"
+          src="/logo/Blot_LogoAndWordmark.png"
           alt="Blot"
           width={110}
           height={110}

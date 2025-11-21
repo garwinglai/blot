@@ -24,7 +24,11 @@ export default function LogIn() {
   } = useLogin();
 
   if (!isReady) {
-    return <LoadingSpinner message="Checking authentication..." />;
+    return (
+      <div className="h-screen bg-bg-light overflow-hidden flex items-center justify-center">
+        <LoadingSpinner message="Checking authentication..." />
+      </div>
+    );
   }
 
   return (
