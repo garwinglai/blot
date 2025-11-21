@@ -15,6 +15,7 @@ export default function LeftNavMenu() {
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [user, setUser] = useState(null);
   const [subscriptionMode, setSubscriptionMode] = useState("Free");
+  const [isAdmin, setIsAdmin] = useState(false);
 
   useEffect(() => {
     const supabase = createClient();
@@ -28,10 +29,10 @@ export default function LeftNavMenu() {
         setUser(currentUser);
 
         if (currentUser) {
-          // Fetch subscription plan from user profile
+          // Fetch subscription plan and admin status from user profile
           const { data: profile, error } = await supabase
             .from("user_profiles")
-            .select("subscription_plan")
+            .select("subscription_plan, is_admin")
             .eq("user_id", currentUser.id)
             .single();
 
@@ -39,8 +40,10 @@ export default function LeftNavMenu() {
             const planName = profile.subscription_plan || "free";
             const displayName = PLAN_NAMES[planName] || PLAN_NAMES.free;
             setSubscriptionMode(displayName);
+            setIsAdmin(profile?.is_admin || false);
           } else {
             setSubscriptionMode(PLAN_NAMES.free);
+            setIsAdmin(false);
           }
 
           // Set up real-time subscription for plan updates
@@ -195,7 +198,7 @@ export default function LeftNavMenu() {
             <ChevronDownIcon className="w-4 h-4 text-neutral-light/60" />
           </button>
 
-          {isDropdownOpen && <AvatarDropdown onClose={closeDropdown} />}
+          {isDropdownOpen && <AvatarDropdown onClose={closeDropdown} isAdmin={isAdmin} />}
         </div>
       </div>
     </div>

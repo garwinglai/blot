@@ -4,8 +4,9 @@ import { useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/utils/supabase/client";
 import Image from "next/image";
+import { Cog6ToothIcon } from "@heroicons/react/24/outline";
 
-export default function AvatarDropdown({ onClose }) {
+export default function AvatarDropdown({ onClose, isAdmin = false }) {
   const router = useRouter();
   const dropdownRef = useRef(null);
 
@@ -41,6 +42,11 @@ export default function AvatarDropdown({ onClose }) {
     router.push("/profile");
   };
 
+  const handleConsoleClick = () => {
+    onClose();
+    router.push("/admin/dashboard");
+  };
+
   const handleLogoutClick = async () => {
     try {
       const supabase = createClient();
@@ -64,6 +70,17 @@ export default function AvatarDropdown({ onClose }) {
       icon: "/icons/profile_icon.png",
       onClick: handleProfileClick,
     },
+    // Only show Console menu item if user is admin
+    ...(isAdmin
+      ? [
+          {
+            label: "Console",
+            icon: null, // Use Heroicon instead
+            onClick: handleConsoleClick,
+            isIconComponent: true,
+          },
+        ]
+      : []),
     {
       label: "Logout",
       icon: "/icons/logout_icon.png",
@@ -87,13 +104,17 @@ export default function AvatarDropdown({ onClose }) {
               : "text-gray-700"
           }`}
         >
-          <Image
-            src={item.icon}
-            alt={item.label}
-            width={20}
-            height={20}
-            className="flex-shrink-0"
-          />
+          {item.isIconComponent ? (
+            <Cog6ToothIcon className="w-5 h-5 flex-shrink-0" />
+          ) : (
+            <Image
+              src={item.icon}
+              alt={item.label}
+              width={20}
+              height={20}
+              className="flex-shrink-0"
+            />
+          )}
           <span className="font-light">{item.label}</span>
         </button>
       ))}
