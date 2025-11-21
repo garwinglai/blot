@@ -1,5 +1,7 @@
 "use client";
 
+import { Analytics } from "@vercel/analytics/react";
+import { SpeedInsights } from "@vercel/speed-insights/next";
 import { useAuthRedirect } from "../hooks/useAuthRedirect";
 import LoadingSpinner from "@/components/loading/LoadingSpinner";
 import LandingBackground from "@/components/landing/LandingBackground";
@@ -39,6 +41,8 @@ export default function Home() {
       <LandingBackground />
       <Hero />
       <IntegrationRibbon />
+      <Analytics />
+      <SpeedInsights />
     </div>
   );
 }

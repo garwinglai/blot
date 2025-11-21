@@ -38,18 +38,21 @@ export default function AdminSignIn() {
 
     try {
       const supabase = createClient();
-      
+
       // Attempt to sign in
-      const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
-        email,
-        password,
-      });
+      const { data: authData, error: authError } =
+        await supabase.auth.signInWithPassword({
+          email,
+          password,
+        });
 
       if (authError) {
         // Check if user doesn't exist
-        if (authError.message.includes("Invalid login credentials") || 
-            authError.message.includes("Email not confirmed") ||
-            authError.code === "invalid_credentials") {
+        if (
+          authError.message.includes("Invalid login credentials") ||
+          authError.message.includes("Email not confirmed") ||
+          authError.code === "invalid_credentials"
+        ) {
           setAlertMessage("Incorrect email or email not found.");
           setShowUserSignUpLink(true);
         } else {
@@ -84,11 +87,13 @@ export default function AdminSignIn() {
 
         if (profile?.is_admin) {
           // User is admin, navigate to admin dashboard
-          router.push("/admin/dashboard")
+          router.push("/admin/dashboard");
           router.refresh();
         } else {
           // User exists but is not admin
-          setAlertMessage("You do not have admin access. This is an admin-only area.");
+          setAlertMessage(
+            "You do not have admin access. This is an admin-only area."
+          );
           setShowUserSignInLink(true);
           // Sign out the user since they shouldn't be logged in here
           await supabase.auth.signOut();
@@ -109,16 +114,21 @@ export default function AdminSignIn() {
       <div className="h-full pt-24 px-6 flex items-center justify-center bg-bg-light overflow-y-auto">
         <div className="w-full max-w-md py-8">
           <div className="bg-bg-light border-2 border-bg-dark rounded-xl p-8">
-            <h1 className="text-2xl font-medium text-bg-dark mb-6">Admin Sign In</h1>
+            <h1 className="text-2xl font-medium text-bg-dark mb-6">
+              Admin Sign In
+            </h1>
 
             <AuthMessage type="error" message={error} />
-            
+
             {alertMessage && (
               <div className="mb-4 p-4 bg-yellow-50 border border-yellow-200 rounded-lg">
                 <p className="text-sm text-yellow-800">{alertMessage}</p>
                 {showUserSignInLink && (
                   <p className="mt-2 text-sm">
-                    <Link href="/sign-in" className="text-bg-dark hover:underline font-medium">
+                    <Link
+                      href="/sign-in"
+                      className="text-bg-dark hover:underline font-medium"
+                    >
                       Go to user sign-in page →
                     </Link>
                   </p>
@@ -126,7 +136,10 @@ export default function AdminSignIn() {
                 {showUserSignUpLink && (
                   <p className="mt-2 text-sm">
                     If you meant to login to the user area,{" "}
-                    <Link href="/sign-up" className="text-bg-dark hover:underline font-medium">
+                    <Link
+                      href="/sign-up"
+                      className="text-bg-dark hover:underline font-medium"
+                    >
                       go to user sign-up page →
                     </Link>
                   </p>
@@ -142,16 +155,17 @@ export default function AdminSignIn() {
               loading={loading}
               onSubmit={handleEmailLogin}
             />
-
-            <p className="mt-6 text-center text-sm text-neutral-dark font-light">
-              <Link href="/sign-in" className="text-bg-dark hover:underline font-medium">
-                Go to user sign-in page
-              </Link>
-            </p>
           </div>
+          <p className="mt-6 text-center text-sm text-neutral-dark font-light">
+            <Link
+              href="/sign-in"
+              className="text-bg-dark hover:underline font-medium"
+            >
+              Go to user sign-in page
+            </Link>
+          </p>
         </div>
       </div>
     </div>
   );
 }
-
