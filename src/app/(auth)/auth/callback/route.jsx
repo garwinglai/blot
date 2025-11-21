@@ -56,6 +56,8 @@ async function GET(request) {
                 l_name: lastName,
                 email: data.user.email,
                 picture: picture,
+                is_admin: false, // Explicitly set default
+                role: 'user', // Explicitly set default
               },
               {
                 onConflict: "user_id",
