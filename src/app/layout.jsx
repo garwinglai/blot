@@ -39,23 +39,31 @@ export const metadata = {
   icons: {
     icon: [
       {
-        url: '/favicon-light.png',
-        media: '(prefers-color-scheme: dark)',
+        url: "/favicon-light.png",
+        media: "(prefers-color-scheme: dark)",
       },
       {
-        url: '/favicon-dark.png',
-        media: '(prefers-color-scheme: light)',
+        url: "/favicon-dark.png",
+        media: "(prefers-color-scheme: light)",
       },
     ],
-    shortcut: '/favicon-dark.png',
-    apple: '/favicon-dark.png',
+    shortcut: "/favicon-dark.png",
+    apple: "/favicon-dark.png",
   },
 };
 
 export default function RootLayout({ children }) {
   return (
     <html lang="en">
-      <body className={`${gtWalsheim.variable} font-sans flex flex-col max-h-screen`}>
+      <head>
+        <meta
+          name="facebook-domain-verification"
+          content="28knlvfq4wyfa76udn85423gqgqh1f"
+        />
+      </head>
+      <body
+        className={`${gtWalsheim.variable} font-sans flex flex-col max-h-screen`}
+      >
         <main className="h-screen">{children}</main>
       </body>
     </html>
