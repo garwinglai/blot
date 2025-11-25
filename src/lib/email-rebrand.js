@@ -30,7 +30,7 @@ export async function sendRebrandAnnouncementEmail(email) {
     const { data, error } = await resend.emails.send({
       from: process.env.RESEND_FROM_EMAIL || "Blot <onboarding@resend.dev>",
       to: [email],
-      subject: "We've rebranded to Blot 🎨",
+      subject: "Following up on your waitlist signup",
       html: `
         <!DOCTYPE html>
         <html>
@@ -195,4 +195,3 @@ You're receiving this because you signed up for our waitlist.
     return { success: false, error: error.message };
   }
 }
-
