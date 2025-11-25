@@ -33,7 +33,7 @@ export default function Hero() {
       if (response.ok) {
         setMessage({
           type: "success",
-          text: "Successfully joined the waitlist!",
+          text: "Successfully joined the waitlist! Check email.",
         });
         setEmail("");
       } else {

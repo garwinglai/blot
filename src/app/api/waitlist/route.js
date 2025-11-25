@@ -1,5 +1,6 @@
 import { supabase } from '@/lib/supabase';
 import { NextResponse } from 'next/server';
+import { sendWaitlistConfirmationEmail } from '@/lib/email';
 
 export async function POST(request) {
   try {
@@ -33,6 +34,18 @@ export async function POST(request) {
         { error: 'Failed to join waitlist. Please try again.' },
         { status: 500 }
       );
+    }
+
+    // Send confirmation email (non-blocking - don't fail if email fails)
+    try {
+      const emailResult = await sendWaitlistConfirmationEmail(email.toLowerCase().trim());
+      if (!emailResult.success) {
+        console.warn('Failed to send waitlist confirmation email:', emailResult.error);
+        // Continue anyway - user is still added to waitlist
+      }
+    } catch (emailError) {
+      console.error('Error sending waitlist confirmation email:', emailError);
+      // Continue anyway - user is still added to waitlist
     }
 
     return NextResponse.json(
