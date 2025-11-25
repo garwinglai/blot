@@ -101,48 +101,50 @@ export default function Hero() {
             >
               Join Waitlist
             </button>
-          ) : message.type === 'success' ? (
-            <p className="text-sm font-medium" style={{ color: '#9B86BD' }}>
+          ) : 
+          ) : ( */}
+          {message.type === "success" ? (
+            <p className="text-sm font-medium" style={{ color: "#9B86BD" }}>
               {message.text}
             </p>
-          ) : ( */}
-          <form
-            onSubmit={handleSubmit}
-            className="flex flex-col gap-3 max-w-md"
-          >
-            <div className="flex gap-2">
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="Enter your email"
-                required
-                disabled={isSubmitting}
-                className="flex-1 px-4 py-3 border border-neutral-dark/20 rounded-lg focus:outline-none focus:ring-2 focus:ring-bg-dark/50 disabled:opacity-50"
-              />
-              <button
-                type="submit"
-                disabled={isSubmitting}
-                style={buttonStyle}
-                className="px-6 py-3 text-white font-medium rounded-lg transition-all duration-300 hover:scale-105 disabled:opacity-50 disabled:hover:scale-100"
-              >
-                {isSubmitting ? "Joining..." : "Join Waitlist"}
-              </button>
-            </div>
-            {message.type === "error" && (
-              <p
-                className="text-sm"
-                style={{
-                  color: message.text.includes("already on the waitlist")
-                    ? "#9B86BD"
-                    : "#dc2626",
-                }}
-              >
-                {message.text}
-              </p>
-            )}
-          </form>
-          {/* )} */}
+          ) : (
+            <form
+              onSubmit={handleSubmit}
+              className="flex flex-col gap-3 max-w-md"
+            >
+              <div className="flex gap-2">
+                <input
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="Enter your email"
+                  required
+                  disabled={isSubmitting}
+                  className="flex-1 px-4 py-3 border border-neutral-dark/20 rounded-lg focus:outline-none focus:ring-2 focus:ring-bg-dark/50 disabled:opacity-50"
+                />
+                <button
+                  type="submit"
+                  disabled={isSubmitting}
+                  style={buttonStyle}
+                  className="px-6 py-3 text-white font-medium rounded-lg transition-all duration-300 hover:scale-105 disabled:opacity-50 disabled:hover:scale-100"
+                >
+                  {isSubmitting ? "Joining..." : "Join Waitlist"}
+                </button>
+              </div>
+              {message.type === "error" && (
+                <p
+                  className="text-sm"
+                  style={{
+                    color: message.text.includes("already on the waitlist")
+                      ? "#9B86BD"
+                      : "#dc2626",
+                  }}
+                >
+                  {message.text}
+                </p>
+              )}
+            </form>
+          )}
         </div>
 
         <p
