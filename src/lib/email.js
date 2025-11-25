@@ -55,8 +55,8 @@ export async function sendWaitlistConfirmationEmail(email) {
                         <img 
                           src="${logoUrl}" 
                           alt="Blot" 
-                          width="128" 
-                          height="40" 
+                          width="120" 
+                          height="35" 
                           style="height: 45px; width: auto; max-width: 140px; display: block; margin: 0 auto; border: 0; vertical-align: middle;" 
                         />
                       </td>
@@ -88,6 +88,17 @@ export async function sendWaitlistConfirmationEmail(email) {
                           <p style="font-size: 16px; line-height: 1.6; color: #4a4a4a; margin: 0;">
                             Blot is your full-stack marketing agent. Tell it your marketing goals and vision, and it'll execute for you. Email lead generation, asset creation, ad posting, ad optimization — all with a single prompt.
                           </p>
+                        </div>
+                        
+                        <!-- Blot Trail Logo -->
+                        <div style="margin: 32px 0; text-align: center;">
+                          <img 
+                            src="${appUrl}/logo/Blot_Trail.png" 
+                            alt="Blot Trail" 
+                            width="1585" 
+                            height="182" 
+                            style="height: auto; width: 100%; max-width: 400px; display: block; margin: 0 auto; border: 0;" 
+                          />
                         </div>
                         
                         <p style="font-size: 16px; line-height: 1.6; color: #4a4a4a; margin: 32px 0 0 0;">
@@ -129,19 +140,6 @@ export async function sendWaitlistConfirmationEmail(email) {
                     <!-- Divider -->
                     <tr>
                       <td style="padding-top: 48px; border-top: 1px solid #e5e5e5;"></td>
-                    </tr>
-                    
-                    <!-- Blot Trail Logo -->
-                    <tr>
-                      <td style="padding-top: 12px; text-align: center;">
-                        <img 
-                          src="${appUrl}/logo/Blot_Trail.png" 
-                          alt="Blot Trail" 
-                          width="1585" 
-                          height="182" 
-                          style="height: auto; width: 100%; max-width: 400px; display: block; margin: 0 auto; border: 0;" 
-                        />
-                      </td>
                     </tr>
                     
                     <!-- Footer -->
