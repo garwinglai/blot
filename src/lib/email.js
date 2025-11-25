@@ -55,8 +55,8 @@ export async function sendWaitlistConfirmationEmail(email) {
                         <img 
                           src="${logoUrl}" 
                           alt="Blot" 
-                          width="140" 
-                          height="45" 
+                          width="128" 
+                          height="40" 
                           style="height: 45px; width: auto; max-width: 140px; display: block; margin: 0 auto; border: 0; vertical-align: middle;" 
                         />
                       </td>
