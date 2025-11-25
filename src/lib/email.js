@@ -35,7 +35,7 @@ export async function sendWaitlistConfirmationEmail(email) {
     const { data, error } = await resend.emails.send({
       from: process.env.RESEND_FROM_EMAIL || "Blot <onboarding@resend.dev>",
       to: [email],
-      subject: "You're on the waitlist 🎉",
+      subject: "You're on the waitlist",
       html: `
         <!DOCTYPE html>
         <html>
