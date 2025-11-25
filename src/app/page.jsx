@@ -21,7 +21,11 @@ export default function Home() {
   }
 
   if (!isReady) {
-    return <LoadingSpinner />;
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-bg-light">
+        <LoadingSpinner />
+      </div>
+    );
   }
 
   return (

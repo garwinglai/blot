@@ -27,7 +27,7 @@ export async function sendWaitlistConfirmationEmail(email) {
     }
 
     const appUrl = getAppUrl();
-    const logoUrl = `${appUrl}/logo/Blot_Logo_Circular.png`;
+    const logoUrl = `${appUrl}/logo/Blot_LogoAndWordmark.png`;
     
     // Log the URL for debugging (remove in production if needed)
     console.log("Email logo URL:", logoUrl);
@@ -55,9 +55,9 @@ export async function sendWaitlistConfirmationEmail(email) {
                         <img 
                           src="${logoUrl}" 
                           alt="Blot" 
-                          width="60" 
-                          height="60" 
-                          style="height: 60px; width: 60px; display: block; margin: 0 auto; border: 0;" 
+                          width="140" 
+                          height="45" 
+                          style="height: 45px; width: auto; max-width: 140px; display: block; margin: 0 auto; border: 0;" 
                         />
                       </td>
                     </tr>
@@ -91,16 +91,59 @@ export async function sendWaitlistConfirmationEmail(email) {
                           We'll be in touch soon!
                         </p>
                         
-                        <p style="font-size: 16px; line-height: 1.6; color: #1a1a1a; margin: 32px 0 0 0;">
-                          Best,<br />
-                          <span style="color: #4a4a4a;">Garwing, CEO</span>
-                        </p>
+                        <table role="presentation" style="margin: 32px 0 0 0; border-collapse: collapse;">
+                          <tr>
+                            <td>
+                              <p style="font-size: 16px; line-height: 1.6; color: #1a1a1a; margin: 0 0 12px 0;">
+                                Best,
+                              </p>
+                            </td>
+                          </tr>
+                          <tr>
+                            <td>
+                              <table role="presentation" style="border-collapse: collapse;">
+                                <tr>
+                                  <td style="padding-right: 12px; vertical-align: middle;">
+                                    <img 
+                                      src="${appUrl}/founders/gar.jpg" 
+                                      alt="Garwing" 
+                                      width="48" 
+                                      height="48" 
+                                      style="width: 48px; height: 48px; border-radius: 50%; object-fit: cover; display: block; border: 0;" 
+                                    />
+                                  </td>
+                                  <td style="vertical-align: middle;">
+                                    <span style="font-size: 16px; line-height: 1.6; color: #4a4a4a;">Garwing, CEO</span>
+                                  </td>
+                                </tr>
+                              </table>
+                            </td>
+                          </tr>
+                        </table>
+                      </td>
+                    </tr>
+                    
+                    <!-- Divider -->
+                    <tr>
+                      <td style="padding-top: 48px; border-top: 1px solid #e5e5e5;"></td>
+                    </tr>
+                    
+                    <!-- Blot Trail Logo -->
+                    <tr>
+                      <td style="padding-top: 24px; text-align: center;">
+                        <img 
+                          src="${appUrl}/logo/Blot_Trail.png" 
+                          alt="Blot Trail" 
+                          width="1585" 
+                          height="182" 
+                          style="height: auto; width: 100%; max-width: 400px; display: block; margin: 0 auto; border: 0;" 
+                        />
                       </td>
                     </tr>
                     
                     <!-- Footer -->
                     <tr>
-                      <td style="padding-top: 48px; border-top: 1px solid #e5e5e5; text-align: center;">
+                      <td style="padding-top: 24px; text-align: center;">
                         <p style="font-size: 14px; color: #999; margin: 0;">
                           You're receiving this because you signed up for the Blot waitlist.
                         </p>
