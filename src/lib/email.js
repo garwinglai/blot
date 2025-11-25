@@ -28,7 +28,7 @@ export async function sendWaitlistConfirmationEmail(email) {
 
     const appUrl = getAppUrl();
     const logoUrl = `${appUrl}/logo/Blot_LogoAndWordmark.png`;
-    
+
     // Log the URL for debugging (remove in production if needed)
     console.log("Email logo URL:", logoUrl);
 
@@ -51,15 +51,18 @@ export async function sendWaitlistConfirmationEmail(email) {
                   <table role="presentation" style="max-width: 600px; margin: 0 auto; width: 100%;">
                     <!-- Logo -->
                     <tr>
-                      <td style="padding-bottom: 40px; text-align: center;">
+                      <td style="padding: 20px; background-color: rgb(42, 42, 46); text-align: center; vertical-align: middle;">
                         <img 
                           src="${logoUrl}" 
                           alt="Blot" 
                           width="140" 
                           height="45" 
-                          style="height: 45px; width: auto; max-width: 140px; display: block; margin: 0 auto; border: 0;" 
+                          style="height: 45px; width: auto; max-width: 140px; display: block; margin: 0 auto; border: 0; vertical-align: middle;" 
                         />
                       </td>
+                    </tr>
+                    <tr>
+                      <td style="padding-bottom: 20px;"></td>
                     </tr>
                     
                     <!-- Main Content -->
@@ -113,7 +116,7 @@ export async function sendWaitlistConfirmationEmail(email) {
                                     />
                                   </td>
                                   <td style="vertical-align: middle;">
-                                    <span style="font-size: 16px; line-height: 1.6; color: #4a4a4a;">Garwing, CEO</span>
+                                    <span style="font-size: 16px; line-height: 1.6; color: #4a4a4a;">Garwing, ceo</span>
                                   </td>
                                 </tr>
                               </table>
@@ -130,7 +133,7 @@ export async function sendWaitlistConfirmationEmail(email) {
                     
                     <!-- Blot Trail Logo -->
                     <tr>
-                      <td style="padding-top: 24px; text-align: center;">
+                      <td style="padding-top: 12px; text-align: center;">
                         <img 
                           src="${appUrl}/logo/Blot_Trail.png" 
                           alt="Blot Trail" 
@@ -188,4 +191,3 @@ You're receiving this because you signed up for the Blot waitlist.
     return { success: false, error: error.message };
   }
 }
-
