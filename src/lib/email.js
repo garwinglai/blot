@@ -171,7 +171,7 @@ Blot is your full-stack marketing agent. Tell it your marketing goals and vision
 We'll be in touch soon!
 
 Best,
-Garwing, CEO
+Garwing, ceo
 
 You're receiving this because you signed up for the Blot waitlist.
       `.trim(),

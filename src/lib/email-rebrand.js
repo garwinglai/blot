@@ -130,7 +130,7 @@ export async function sendRebrandAnnouncementEmail(email) {
                                     />
                                   </td>
                                   <td style="vertical-align: middle;">
-                                    <span style="font-size: 16px; line-height: 1.6; color: #4a4a4a;">Garwing, CEO</span>
+                                    <span style="font-size: 16px; line-height: 1.6; color: #4a4a4a;">Garwing, ceo</span>
                                   </td>
                                 </tr>
                               </table>
@@ -178,7 +178,7 @@ Blot is your full-stack marketing agent. Tell it your marketing goals and vision
 We'll be in touch soon!
 
 Best,
-Garwing, CEO
+Garwing, ceo
 
 You're receiving this because you signed up for our waitlist.
       `.trim(),
