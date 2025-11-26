@@ -8,6 +8,7 @@ export default function AdminEmailPage() {
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState({ type: "", text: "" });
   const [results, setResults] = useState(null);
+  const [progress, setProgress] = useState({ current: 0, total: 0 });
 
   const handleTestEmail = async (e) => {
     e.preventDefault();
@@ -58,8 +59,19 @@ export default function AdminEmailPage() {
     setLoading(true);
     setMessage({ type: "", text: "" });
     setResults(null);
+    setProgress({ current: 0, total: 0 });
 
     try {
+      // Estimate total emails from Supabase
+      const supabase = createClient();
+      const { count } = await supabase
+        .from("waitlist")
+        .select("*", { count: "exact", head: true });
+      
+      const totalEmails = count || 0;
+      setProgress({ current: 0, total: totalEmails });
+
+      // Start sending emails
       const response = await fetch("/api/admin/email", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -74,6 +86,7 @@ export default function AdminEmailPage() {
           text: data.message || "Emails sent successfully!",
         });
         setResults(data);
+        setProgress({ current: data.sent, total: totalEmails });
       } else {
         setMessage({
           type: "error",
@@ -91,6 +104,7 @@ export default function AdminEmailPage() {
       console.error("Error:", error);
     } finally {
       setLoading(false);
+      setProgress({ current: 0, total: 0 });
     }
   };
 
@@ -148,6 +162,36 @@ export default function AdminEmailPage() {
             {loading ? "Sending..." : "Send to All Contacts"}
           </button>
         </div>
+
+        {/* Progress Display */}
+        {loading && progress.total > 0 && (
+          <div className="bg-white rounded-lg shadow p-6 mb-6">
+            <div className="flex items-center gap-3 mb-4">
+              <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-600"></div>
+              <h3 className="text-lg font-semibold">Sending Emails...</h3>
+            </div>
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-sm text-gray-600">
+                <span>Sending to {progress.total} contacts</span>
+              </div>
+              <div className="w-full bg-gray-200 rounded-full h-2.5">
+                <div
+                  className="bg-blue-600 h-2.5 rounded-full transition-all duration-300 animate-pulse"
+                  style={{ width: "50%" }}
+                ></div>
+              </div>
+              <p className="text-sm text-gray-700 font-medium mt-3">
+                Rate: 2 emails every 3 seconds
+              </p>
+              <p className="text-sm text-gray-600">
+                Estimated time: ~{Math.ceil((progress.total / 2) * 3 / 60)} minutes
+              </p>
+              <p className="text-xs text-amber-600 mt-2">
+                ⚠️ Please keep this page open until sending completes
+              </p>
+            </div>
+          </div>
+        )}
 
         {/* Message Display */}
         {message.text && (

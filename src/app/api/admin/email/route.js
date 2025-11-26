@@ -99,9 +99,10 @@ export async function POST(request) {
         const results = [];
         const errors = [];
 
-        // Send emails in batches to avoid rate limits
-        for (let i = 0; i < uniqueEmails.length; i += 10) {
-          const batch = uniqueEmails.slice(i, i + 10);
+        // Send emails in batches of 2 every 3 seconds to avoid rate limits
+        // Resend allows 2 requests per second, so 2 per 3 seconds is safe
+        for (let i = 0; i < uniqueEmails.length; i += 2) {
+          const batch = uniqueEmails.slice(i, i + 2);
           const batchPromises = batch.map(async (email) => {
             const result = await sendRebrandAnnouncementEmail(email);
             return { email, ...result };
@@ -116,9 +117,11 @@ export async function POST(request) {
             }
           });
 
-          // Small delay between batches to avoid rate limits (1 second)
-          if (i + 10 < uniqueEmails.length) {
-            await new Promise((resolve) => setTimeout(resolve, 1000));
+          console.log(`Progress: Sent ${results.length}/${uniqueEmails.length} emails`);
+
+          // Wait 3 seconds between batches (2 emails per 3 seconds = well within rate limit)
+          if (i + 2 < uniqueEmails.length) {
+            await new Promise((resolve) => setTimeout(resolve, 3000));
           }
         }
 
