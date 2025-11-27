@@ -88,8 +88,8 @@ export default function Hero() {
 
         <p className="text-base text-neutral-dark font-light leading-relaxed max-w-2xl">
           <br />
-          AI that helps you create clear, on-brand marketing — simply, calmly,
-          and without the noise.
+          Your full-stack AI growth assistant - Blot finds leads, creates
+          content, runs campaigns, and tells you how to grow.
         </p>
 
         <div className="mt-6">
