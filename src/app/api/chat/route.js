@@ -10,7 +10,7 @@
 
 import { NextResponse } from "next/server";
 import { createClient } from "@/utils/supabase/server";
-import { runXPostingGraph } from "@/lib/agents/x-posting-graph";
+import { runXPostingGraph } from "@/lib/agents/graphs/social-posting-graph";
 import {
   HumanMessage,
   AIMessage,

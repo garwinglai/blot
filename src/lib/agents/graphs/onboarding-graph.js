@@ -1,5 +1,5 @@
 /**
- * Onboarding Agent Graph
+ * Onboarding Graph
  *
  * This graph handles the onboarding flow:
  * 1. Collect business information (name, description, location)
@@ -9,11 +9,11 @@
  */
 
 import { StateGraph, START, END } from "@langchain/langgraph";
-import { OnboardingState } from "./onboarding-state.js";
+import { OnboardingState } from "../states/onboarding-state.js";
 import {
   onboardingInfoGathererAgent,
   onboardingSaverAgent,
-} from "./onboarding-agents.js";
+} from "../domains/onboarding/agents.js";
 
 /**
  * Entry router - determines where to start based on onboarding progress
@@ -46,7 +46,6 @@ function infoGatheringRouter(state) {
   if (state.gatheringComplete) {
     return "saver";
   }
-  // Stay in gathering - will end and wait for next user message
   return END;
 }
 
@@ -55,23 +54,16 @@ function infoGatheringRouter(state) {
  */
 export function createOnboardingGraph() {
   const graph = new StateGraph(OnboardingState)
-    // Add agent nodes
     .addNode("infoGatherer", onboardingInfoGathererAgent)
     .addNode("saver", onboardingSaverAgent)
-
-    // Entry point with conditional routing
     .addConditionalEdges(START, entryRouter, {
       infoGatherer: "infoGatherer",
       saver: "saver",
     })
-
-    // Info gatherer can go to saver or END
     .addConditionalEdges("infoGatherer", infoGatheringRouter, {
       saver: "saver",
       [END]: END,
     })
-
-    // Saver always ends
     .addEdge("saver", END);
 
   return graph.compile();
@@ -104,3 +96,4 @@ export async function runOnboardingGraph(initialState) {
 
   return result;
 }
+

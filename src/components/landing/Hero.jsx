@@ -88,7 +88,7 @@ export default function Hero() {
 
         <p className="text-base text-neutral-dark font-light leading-relaxed max-w-2xl">
           <br />
-          Your full-stack AI growth assistant - Blot researches your market, finds leads, creates
+          Blot grows your business on autopilot - researches your market, finds leads, creates
           content, runs campaigns, and tells you how to grow.
         </p>
 

@@ -3,58 +3,23 @@
  *
  * This agent conversationally collects business and brand information
  * from users during the onboarding process.
- *
- * Flow similar to X Posting agents:
- * 1. Router determines which field to ask for next
- * 2. Info gatherer collects and extracts one field at a time
- * 3. Saver persists to database when complete
  */
 
-import { ChatOpenAI } from "@langchain/openai";
+import { createModel, createPreciseJsonModel } from "../../core/models.js";
+import { extractJSON } from "../../core/utils.js";
 import { AIMessage, SystemMessage } from "@langchain/core/messages";
 import { createClient } from "@/utils/supabase/server";
-
-// Initialize AI model
-function createModel() {
-  return new ChatOpenAI({
-    modelName: "gpt-4o",
-    temperature: 0.7,
-    openAIApiKey: process.env.OPENAI_API_KEY,
-  });
-}
-
-// Initialize AI model with JSON mode for structured output
-function createJsonModel() {
-  return new ChatOpenAI({
-    modelName: "gpt-4o",
-    temperature: 0.3,
-    openAIApiKey: process.env.OPENAI_API_KEY,
-    response_format: { type: "json_object" },
-  });
-}
-
-// Helper function to extract JSON from markdown code blocks
-function extractJSON(content) {
-  // Remove markdown code blocks if present
-  const jsonMatch = content.match(/```(?:json)?\s*\n?([\s\S]*?)\n?```/);
-  if (jsonMatch) {
-    return jsonMatch[1].trim();
-  }
-  // Return as-is if no markdown wrapper
-  return content.trim();
-}
 
 /**
  * ONBOARDING INFO GATHERER
  * Collects business and brand information conversationally
- * Works similar to x-posting info gatherer - tracks missing fields and asks one at a time
  */
 export async function onboardingInfoGathererAgent(state) {
   console.log(`\n═══════════════════════════════════════`);
   console.log(`📝 Onboarding Info Gatherer - ENTRY`);
   console.log(`═══════════════════════════════════════`);
 
-  const model = createJsonModel();
+  const model = createPreciseJsonModel();
   const messages = state.messages || [];
   const businessInfo = state.businessInfo || {};
   const brandInfo = state.brandInfo || {};
@@ -68,49 +33,22 @@ export async function onboardingInfoGathererAgent(state) {
   // Define all required and optional fields in order
   const allFields = [
     { path: "businessInfo.name", label: "business name", required: true },
-    {
-      path: "businessInfo.description",
-      label: "business description",
-      required: false,
-    },
-    {
-      path: "businessInfo.location",
-      label: "business location",
-      required: false,
-    },
-    {
-      path: "brandInfo.demographics",
-      label: "target demographics",
-      required: false,
-    },
-    {
-      path: "brandInfo.targetLocations",
-      label: "target locations",
-      required: false,
-    },
-    {
-      path: "brandInfo.valueProposition",
-      label: "value proposition",
-      required: false,
-    },
+    { path: "businessInfo.description", label: "business description", required: false },
+    { path: "businessInfo.location", label: "business location", required: false },
+    { path: "brandInfo.demographics", label: "target demographics", required: false },
+    { path: "brandInfo.targetLocations", label: "target locations", required: false },
+    { path: "brandInfo.valueProposition", label: "value proposition", required: false },
   ];
 
   // Check what's missing (undefined = not yet asked)
-  // Important: We check === undefined, not falsy (!field)
-  // Because null means "skipped" and should NOT be in missing array
   const missing = [];
 
   if (businessInfo.name === undefined) missing.push("businessInfo.name");
-  if (businessInfo.description === undefined)
-    missing.push("businessInfo.description");
-  if (businessInfo.location === undefined)
-    missing.push("businessInfo.location");
-  if (brandInfo.demographics === undefined)
-    missing.push("brandInfo.demographics");
-  if (brandInfo.targetLocations === undefined)
-    missing.push("brandInfo.targetLocations");
-  if (brandInfo.valueProposition === undefined)
-    missing.push("brandInfo.valueProposition");
+  if (businessInfo.description === undefined) missing.push("businessInfo.description");
+  if (businessInfo.location === undefined) missing.push("businessInfo.location");
+  if (brandInfo.demographics === undefined) missing.push("brandInfo.demographics");
+  if (brandInfo.targetLocations === undefined) missing.push("brandInfo.targetLocations");
+  if (brandInfo.valueProposition === undefined) missing.push("brandInfo.valueProposition");
 
   console.log(`📊 Current State Check:`, {
     businessInfo,
@@ -137,18 +75,13 @@ export async function onboardingInfoGathererAgent(state) {
   const fieldConfig = allFields.find((f) => f.path === currentFieldPath);
   const canSkip = !fieldConfig.required;
 
-  console.log(
-    `📍 Current field to handle: ${currentFieldPath} (canSkip: ${canSkip})`
-  );
+  console.log(`📍 Current field to handle: ${currentFieldPath} (canSkip: ${canSkip})`);
 
-  // Check if latest message is "skip" - these are handled by API setting field to null
-  const latestMessage =
-    messages[messages.length - 1]?.content?.toLowerCase()?.trim() || "";
+  // Check if latest message is "skip"
+  const latestMessage = messages[messages.length - 1]?.content?.toLowerCase()?.trim() || "";
   const isSkipMessage = latestMessage === "skip";
 
-  console.log(
-    `💬 Latest user message: "${latestMessage}" (isSkip: ${isSkipMessage})`
-  );
+  console.log(`💬 Latest user message: "${latestMessage}" (isSkip: ${isSkipMessage})`);
 
   // Update the appropriate info object
   let updatedBusinessInfo = { ...businessInfo };
@@ -170,7 +103,6 @@ Accept ANY response as valid - the user has answered the question. Return their 
       "brandInfo.valueProposition": `Extract their value proposition, key message, or what makes them unique from the user's message.`,
     };
 
-    // Extract information for the current field from latest message
     const extractionPrompt = new SystemMessage(
       `${extractionInstructions[currentFieldPath] || `Extract ${fieldConfig.label} from the user's latest message.`}
 
@@ -182,25 +114,18 @@ Respond with ONLY valid JSON:
 IMPORTANT: If the user has provided ANY response that attempts to answer the question, extract it. Only return null if they clearly did not provide relevant information.`
     );
 
-    // Only pass the latest user message for extraction to avoid confusion
     const latestUserMessage = messages[messages.length - 1];
-    const extractResponse = await model.invoke([
-      extractionPrompt,
-      latestUserMessage,
-    ]);
+    const extractResponse = await model.invoke([extractionPrompt, latestUserMessage]);
     console.log(`🔍 Extraction for ${fieldName}:`, extractResponse.content);
-    console.log(`📝 From user message:`, latestUserMessage.content);
 
     let extractedValue = null;
     try {
       const jsonContent = extractJSON(extractResponse.content);
-      console.log(`📄 Raw extraction JSON:`, jsonContent);
       const parsed = JSON.parse(jsonContent);
       extractedValue = parsed.value;
       console.log(`✅ Extracted "${fieldName}":`, extractedValue);
     } catch (error) {
       console.error(`❌ Parse error for ${fieldName}:`, error.message);
-      console.error(`❌ Raw response:`, extractResponse.content);
     }
 
     // Update with extracted value (or use raw message as fallback)
@@ -213,53 +138,30 @@ IMPORTANT: If the user has provided ANY response that attempts to answer the que
         console.log(`✅ Set brandInfo.${fieldName} = "${extractedValue}"`);
       }
     } else {
-      // FALLBACK: If extraction fails, use raw user message to prevent infinite loop
+      // FALLBACK: Use raw user message to prevent infinite loop
       console.warn(`⚠️ Extraction returned null for ${currentFieldPath}`);
-      console.warn(`⚠️ User message was: "${latestMessage}"`);
-      console.warn(`⚠️ Using raw message as fallback to avoid getting stuck`);
-
       const fallbackValue = latestMessage;
       if (infoType === "businessInfo") {
         updatedBusinessInfo[fieldName] = fallbackValue;
-        console.log(
-          `🔄 Fallback: Set businessInfo.${fieldName} = "${fallbackValue}"`
-        );
       } else if (infoType === "brandInfo") {
         updatedBrandInfo[fieldName] = fallbackValue;
-        console.log(
-          `🔄 Fallback: Set brandInfo.${fieldName} = "${fallbackValue}"`
-        );
       }
     }
   } else {
-    console.log(
-      `⏭️ Skip message - field already set to null by API, skipping extraction`
-    );
+    console.log(`⏭️ Skip message - field already set to null by API`);
   }
 
   // Recalculate missing fields after update
   const updatedMissing = [];
-  if (updatedBusinessInfo.name === undefined)
-    updatedMissing.push("businessInfo.name");
-  if (updatedBusinessInfo.description === undefined)
-    updatedMissing.push("businessInfo.description");
-  if (updatedBusinessInfo.location === undefined)
-    updatedMissing.push("businessInfo.location");
-  if (updatedBrandInfo.demographics === undefined)
-    updatedMissing.push("brandInfo.demographics");
-  if (updatedBrandInfo.targetLocations === undefined)
-    updatedMissing.push("brandInfo.targetLocations");
-  if (updatedBrandInfo.valueProposition === undefined)
-    updatedMissing.push("brandInfo.valueProposition");
-
-  console.log(
-    `📊 After extraction - Missing fields (${updatedMissing.length}):`,
-    updatedMissing
-  );
+  if (updatedBusinessInfo.name === undefined) updatedMissing.push("businessInfo.name");
+  if (updatedBusinessInfo.description === undefined) updatedMissing.push("businessInfo.description");
+  if (updatedBusinessInfo.location === undefined) updatedMissing.push("businessInfo.location");
+  if (updatedBrandInfo.demographics === undefined) updatedMissing.push("brandInfo.demographics");
+  if (updatedBrandInfo.targetLocations === undefined) updatedMissing.push("brandInfo.targetLocations");
+  if (updatedBrandInfo.valueProposition === undefined) updatedMissing.push("brandInfo.valueProposition");
 
   // Check if we're complete after this update
-  const updatedGatheringComplete =
-    updatedMissing.length === 0 && updatedBusinessInfo.name;
+  const updatedGatheringComplete = updatedMissing.length === 0 && updatedBusinessInfo.name;
 
   if (updatedGatheringComplete) {
     console.log(`✅ All fields collected after this extraction!`);
@@ -272,27 +174,17 @@ IMPORTANT: If the user has provided ANY response that attempts to answer the que
     };
   }
 
-  // Determine NEXT field to ask for (first in updated missing list)
+  // Determine NEXT field to ask for
   const nextFieldPath = updatedMissing[0];
   const [nextInfoType, nextFieldName] = nextFieldPath.split(".");
   const nextFieldConfig = allFields.find((f) => f.path === nextFieldPath);
   const nextCanSkip = !nextFieldConfig.required;
 
-  console.log(
-    `📍 Next field to ask: ${nextFieldPath} (canSkip: ${nextCanSkip})`
-  );
-
-  // Generate conversational response asking for the NEXT field
+  // Generate conversational response
   const conversationModel = createModel();
 
-  // Check if we just collected business name (to show info message before description)
   const justCollectedName = businessInfo.name === undefined && updatedBusinessInfo.name !== undefined;
 
-  if (justCollectedName && nextFieldPath === "businessInfo.description") {
-    console.log(`📋 Just collected business name - will include optional fields preamble with description question`);
-  }
-
-  // Create tailored prompts for each field
   const fieldPrompts = {
     "businessInfo.name": `Ask for their business name. Direct and welcoming.`,
     "businessInfo.description": justCollectedName
@@ -328,11 +220,9 @@ Voice & Tone:
 Output: Follow the task instructions exactly. If a preamble is specified, include it verbatim.`
   );
 
-  // Don't pass full message history to avoid the AI acknowledging skips
-  // Just generate a fresh question for the next field
   const conversationResponse = await conversationModel.invoke([systemPrompt]);
 
-  // Create AI message with skip button metadata for NEXT field
+  // Create AI message with skip button metadata
   const aiMessage = new AIMessage(conversationResponse.content);
   if (nextCanSkip) {
     aiMessage.additional_kwargs = {
@@ -340,12 +230,6 @@ Output: Follow the task instructions exactly. If a preamble is specified, includ
       skipField: nextFieldName,
       skipContext: nextInfoType,
     };
-    console.log(
-      `🔘 Skip button added for NEXT field ${nextFieldName}:`,
-      aiMessage.additional_kwargs
-    );
-  } else {
-    console.log(`⛔ No skip button (required field: ${nextFieldName})`);
   }
 
   const returnState = {
@@ -406,7 +290,7 @@ export async function onboardingSaverAgent(state) {
 
     console.log("✅ Business profile saved:", businessProfile.id);
 
-    // Upsert branding information (linked to business_id)
+    // Upsert branding information
     const { error: brandError } = await supabase.from("branding").upsert(
       {
         business_id: businessProfile.id,
@@ -493,3 +377,4 @@ Keep it brief—2-3 sentences maximum.`
     };
   }
 }
+

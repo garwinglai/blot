@@ -1,33 +1,26 @@
 /**
- * X Posting Marketing Agent Graph
+ * Social Posting Graph
  *
- * This graph handles the full flow of scheduling X posts:
+ * This graph handles the full flow of scheduling social media posts:
  * 1. Classify user intent
  * 2. Gather required information (conversational)
  * 3. Generate posting plan
  * 4. Get user approval
  * 5. Execute and schedule posts
  *
- * CONVERSATION HISTORY:
- * - ALL agents receive the FULL state, including complete message history
- * - LangGraph's state management automatically passes state.messages to each node
- * - Messages are accumulated using a concat reducer (see state.js)
- * - This enables multi-turn conversations and context awareness
- * - Each agent can access the entire conversation via state.messages
+ * Works across all platforms (X, LinkedIn, Meta, etc.)
  */
 
 import { StateGraph, START, END } from "@langchain/langgraph";
-import { AgentState } from "./state.js";
-import {
-  intentClassifierAgent,
-  infoGathererAgent,
-  plannerAgent,
-  approvalHandlerAgent,
-  executorAgent,
-  otherPlatformAgent,
-  marketingSpecialistAgent,
-  generalChatAgent,
-} from "./x-posting-agents.js";
+import { PostingState } from "../states/posting-state.js";
+import { intentClassifierAgent } from "../nodes/intent-classifier.js";
+import { generalChatAgent } from "../nodes/general-chat.js";
+import { marketingSpecialistAgent } from "../nodes/marketing-specialist.js";
+import { otherPlatformAgent } from "../nodes/other-platform.js";
+import { infoGathererAgent } from "../domains/posting/shared/info-gatherer.js";
+import { plannerAgent } from "../domains/posting/shared/planner.js";
+import { approvalHandlerAgent } from "../domains/posting/shared/approval-handler.js";
+import { xExecutorAgent } from "../domains/posting/platforms/x/executor.js";
 
 /**
  * Entry router - determines where to start based on conversation state
@@ -96,7 +89,6 @@ function infoGatheringRouter(state) {
   if (state.gatheringComplete) {
     return "planner";
   }
-  // Stay in info gathering - will end and wait for next user message
   return END;
 }
 
@@ -108,29 +100,26 @@ function approvalRouter(state) {
 
   if (state.approved === true) return "executor";
   if (state.approved === "modify") return "infoGatherer";
-  // User cancelled or rejected, or unclear response
   return END;
 }
 
 /**
- * Create the X Posting Marketing Agent graph
+ * Create the Social Posting graph
  */
-export function createXPostingGraph() {
-  const graph = new StateGraph(AgentState);
+export function createSocialPostingGraph() {
+  const graph = new StateGraph(PostingState);
 
   // Add all agent nodes
   graph.addNode("intentClassifier", intentClassifierAgent);
   graph.addNode("infoGatherer", infoGathererAgent);
   graph.addNode("planner", plannerAgent);
   graph.addNode("approvalHandler", approvalHandlerAgent);
-  graph.addNode("executor", executorAgent);
+  graph.addNode("executor", xExecutorAgent); // Currently X-only, will be dynamic
   graph.addNode("otherPlatform", otherPlatformAgent);
   graph.addNode("marketingSpecialist", marketingSpecialistAgent);
   graph.addNode("generalChat", generalChatAgent);
 
   // Define the flow
-
-  // Start with entry router that checks state to determine where to begin
   graph.addConditionalEdges(START, entryRouter, {
     intentClassifier: "intentClassifier",
     infoGatherer: "infoGatherer",
@@ -139,7 +128,6 @@ export function createXPostingGraph() {
     marketingSpecialist: "marketingSpecialist",
   });
 
-  // Route based on intent
   graph.addConditionalEdges("intentClassifier", intentRouter, {
     infoGatherer: "infoGatherer",
     otherPlatform: "otherPlatform",
@@ -147,64 +135,51 @@ export function createXPostingGraph() {
     generalChat: "generalChat",
   });
 
-  // Info gatherer routes based on completeness
   graph.addConditionalEdges("infoGatherer", infoGatheringRouter, {
     planner: "planner",
     [END]: END,
   });
 
-  // Planner always goes to END (wait for user approval)
   graph.addEdge("planner", END);
 
-  // Approval handler routes based on decision
   graph.addConditionalEdges("approvalHandler", approvalRouter, {
     executor: "executor",
     infoGatherer: "infoGatherer",
     [END]: END,
   });
 
-  // Executor goes to END (completion)
   graph.addEdge("executor", END);
-
-  // Other platform, marketing specialist, and general chat go to END
   graph.addEdge("otherPlatform", END);
   graph.addEdge("marketingSpecialist", END);
   graph.addEdge("generalChat", END);
 
-  const compiledGraph = graph.compile();
-
-  return compiledGraph;
+  return graph.compile();
 }
 
 /**
  * Helper function to run the graph with proper state management
- *
- * @param {Object} initialState - The state to start from
- * @returns {Object} - The final state after the graph completes
- *
- * STATE MANAGEMENT:
- * - initialState contains the full conversation history in state.messages
- * - Each agent receives this complete history and can add to it
- * - LangGraph automatically merges updates using the reducers defined in state.js
  */
-export async function runXPostingGraph(initialState) {
-  const graph = createXPostingGraph();
+export async function runSocialPostingGraph(initialState) {
+  const graph = createSocialPostingGraph();
 
-  console.log("🚀 Running X Posting graph with state:", {
+  console.log("🚀 Running Social Posting graph with state:", {
     awaitingApproval: initialState.awaitingApproval,
     intent: initialState.intent,
     currentStep: initialState.currentStep,
-    messageCount: initialState.messages?.length || 0, // Track conversation length
+    messageCount: initialState.messages?.length || 0,
   });
 
-  // The entryRouter in the graph will handle routing based on state
-  // All agents receive the full state, including complete message history
   const result = await graph.invoke(initialState);
 
-  console.log("🏁 X Posting graph completed at step:", {
+  console.log("🏁 Social Posting graph completed at step:", {
     currentStep: result.currentStep,
-    messageCount: result.messages?.length || 0, // Track final message count
+    messageCount: result.messages?.length || 0,
   });
 
   return result;
 }
+
+// Backwards compatibility exports
+export const createXPostingGraph = createSocialPostingGraph;
+export const runXPostingGraph = runSocialPostingGraph;
+

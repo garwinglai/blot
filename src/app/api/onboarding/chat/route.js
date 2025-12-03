@@ -10,7 +10,7 @@
 
 import { NextResponse } from "next/server";
 import { createClient } from "@/utils/supabase/server";
-import { runOnboardingGraph } from "@/lib/agents/onboarding-graph";
+import { runOnboardingGraph } from "@/lib/agents/graphs/onboarding-graph";
 import {
   HumanMessage,
   AIMessage,
