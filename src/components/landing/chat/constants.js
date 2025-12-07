@@ -1,3 +1,6 @@
+// Chat demo constants and configuration
+// Moved from landing/constants.js for better organization
+
 // Mock asset library for filtering
 export const ASSET_LIBRARY = [
   "PrimaryLogo",
@@ -71,6 +74,7 @@ export const CHAT_PROMPTS = [
   },
 ];
 
+// Animation timing configuration
 export const TYPING_CONFIG = {
   TYPING_SPEED: 50,
   DELETING_SPEED: 25,
@@ -80,3 +84,19 @@ export const TYPING_CONFIG = {
   HIGHLIGHT_DELAY: 500,
   SELECT_DELAY: 400,
 };
+
+// Animation phases
+export const PHASE = {
+  TYPING_BEFORE: "typing_before",
+  TYPING_SIMPLE: "typing_simple",
+  SHOWING_POPUP: "showing_popup",
+  FILTERING: "filtering",
+  HIGHLIGHTING: "highlighting",
+  SELECTING: "selecting",
+  TYPING_AFTER: "typing_after",
+  PAUSING: "pausing",
+  DELETING: "deleting",
+};
+
+// Max assets to show in dropdown (matches branding which has 3 options)
+export const MAX_ASSET_OPTIONS = 2;

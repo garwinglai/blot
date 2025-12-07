@@ -1,39 +1,17 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useCallback } from "react";
 import { ChevronDownIcon } from "@heroicons/react/24/outline";
 import Link from "next/link";
-
-const socials = [
-  {
-    name: "Twitter/X",
-    href: "https://twitter.com/Blot_dev",
-  },
-  {
-    name: "LinkedIn",
-    href: "https://www.linkedin.com/company/blotdev",
-  },
-];
+import { useClickOutside } from "../hooks";
+import { SOCIALS } from "../data";
 
 export default function SocialsDropdown() {
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef(null);
 
-  useEffect(() => {
-    const handleClickOutside = (event) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
-        setIsOpen(false);
-      }
-    };
-
-    if (isOpen) {
-      document.addEventListener("mousedown", handleClickOutside);
-    }
-
-    return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
-    };
-  }, [isOpen]);
+  const handleClose = useCallback(() => setIsOpen(false), []);
+  useClickOutside(dropdownRef, handleClose, isOpen);
 
   return (
     <div className="relative" ref={dropdownRef}>
@@ -42,12 +20,14 @@ export default function SocialsDropdown() {
         className="flex items-center gap-1 text-sm text-ink hover:text-slate transition-colors"
       >
         Our Socials
-        <ChevronDownIcon className={`w-4 h-4 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+        <ChevronDownIcon
+          className={`w-4 h-4 transition-transform ${isOpen ? "rotate-180" : ""}`}
+        />
       </button>
 
       {isOpen && (
         <div className="absolute top-full mt-2 left-0 bg-paper border border-silver/30 rounded-lg shadow-lg py-2 w-48 z-50">
-          {socials.map((social) => (
+          {SOCIALS.map((social) => (
             <Link
               key={social.name}
               href={social.href}

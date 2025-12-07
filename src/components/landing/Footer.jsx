@@ -1,21 +1,9 @@
 import Image from "next/image";
 import Link from "next/link";
+import { SOCIALS } from "./data";
 
 export default function Footer() {
   const currentYear = new Date().getFullYear();
-
-  const socials = [
-    {
-      name: "Twitter/X",
-      href: "https://twitter.com/Blot_dev",
-      icon: "/integrations/greyscale/twitter_greyscale.png",
-    },
-    {
-      name: "LinkedIn",
-      href: "https://www.linkedin.com/company/blotdev",
-      icon: "/integrations/greyscale/linkedin_greyscale.png",
-    },
-  ];
 
   return (
     <footer className="py-8 px-6 bg-paper border-t border-silver/30">
@@ -31,7 +19,7 @@ export default function Footer() {
         <p className="text-sm text-slate">Developed by Blot Studios.</p>
 
         <div className="flex items-center gap-6 mt-2">
-          {socials.map((social) => (
+          {SOCIALS.map((social) => (
             <Link
               key={social.name}
               href={social.href}
@@ -50,9 +38,7 @@ export default function Footer() {
           ))}
         </div>
 
-        <p className="text-xs text-slate/60 mt-1">
-          © {currentYear} Blot Studios
-        </p>
+        <p className="text-xs text-slate/60 mt-1">© {currentYear} Blot Studios</p>
       </div>
     </footer>
   );
