@@ -19,11 +19,9 @@ export default function TopNav({ onOpenWaitlist }) {
 
   return (
     <nav
-      className="fixed top-0 left-0 right-0 z-50 transition-all duration-200 border-b"
-      style={{
-        backgroundColor: isScrolled ? 'rgba(250, 248, 245, 1)' : 'transparent',
-        borderBottomColor: isScrolled ? 'rgba(80, 84, 89, 0.2)' : 'transparent'
-      }}
+      className={`fixed top-0 left-0 right-0 z-50 transition-all duration-200 border-b ${
+        isScrolled ? 'bg-paper border-graphite/20' : 'bg-transparent border-transparent'
+      }`}
     >
       <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
         <Link href="/" className="hover:opacity-90 transition-opacity">

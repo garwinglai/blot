@@ -3,11 +3,7 @@
 import { useState } from "react";
 import { useAuthRedirect } from "../hooks/useAuthRedirect";
 import LoadingSpinner from "@/components/loading/LoadingSpinner";
-import TopNav from "@/components/landing/TopNav";
-import Hero from "@/components/landing/Hero";
-import ChatDemo from "@/components/landing/ChatDemo";
-import Footer from "@/components/landing/Footer";
-import WaitlistModal from "@/components/landing/WaitlistModal";
+import { TopNav, Hero, ChatDemo, Footer, WaitlistModal } from "@/components/landing";
 
 export default function Home() {
   const { isReady, isAuthenticated } = useAuthRedirect("/campaigns/create");
@@ -33,10 +29,10 @@ export default function Home() {
     <>
       <TopNav onOpenWaitlist={() => setIsModalOpen(true)} />
 
-      <div className="bg-paper">
+      <div className="bg-paper dot-grid">
         <div className="flex flex-col justify-center" style={{ minHeight: '80vh' }}>
           <Hero onOpenWaitlist={() => setIsModalOpen(true)} />
-          <ChatDemo />
+          <ChatDemo onOpenWaitlist={() => setIsModalOpen(true)} />
         </div>
         <Footer />
       </div>
