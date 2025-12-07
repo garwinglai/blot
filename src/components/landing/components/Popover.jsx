@@ -1,12 +1,26 @@
 const POPOVER_CONFIG = {
   attach: {
-    content: "Attach your own assets or let Blot generate them",
+    content: (
+      <>
+        Attach your own assets or let Blot generate them.
+        <br />
+        <br />
+        Use <span className="text-plum">@&#123;Asset&#125;</span> to reference an asset in the chat to incorporate it.
+      </>
+    ),
   },
   branding: {
-    content: "Define your brand style and Blot applies it everywhere",
+    content: (
+      <>
+        Define your brand style and Blot applies it everywhere.
+        <br />
+        <br />
+        Use <span className="text-plum">#&#123;Branding&#125;</span> to emphasize a certain aspect of your branding.
+      </>
+    ),
   },
   model: {
-    content: "Powered by top AI models trained on marketing",
+    content: "Blot works with a selection of leading AI models to provide the best experiences.",
   },
 };
 

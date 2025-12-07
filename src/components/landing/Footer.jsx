@@ -8,12 +8,12 @@ export default function Footer() {
     {
       name: "Twitter/X",
       href: "https://twitter.com/Blot_dev",
-      icon: "/integrations/greyscale/x.png",
+      icon: "/integrations/greyscale/twitter_greyscale.png",
     },
     {
       name: "LinkedIn",
       href: "https://www.linkedin.com/company/blotdev",
-      icon: "/integrations/greyscale/linkedin.png",
+      icon: "/integrations/greyscale/linkedin_greyscale.png",
     },
   ];
 
