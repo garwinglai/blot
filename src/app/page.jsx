@@ -1,16 +1,17 @@
 "use client";
 
-import { Analytics } from "@vercel/analytics/react";
-import { SpeedInsights } from "@vercel/speed-insights/next";
+import { useState } from "react";
 import { useAuthRedirect } from "../hooks/useAuthRedirect";
 import LoadingSpinner from "@/components/loading/LoadingSpinner";
-import LandingBackground from "@/components/landing/LandingBackground";
+import TopNav from "@/components/landing/TopNav";
 import Hero from "@/components/landing/Hero";
-import IntegrationRibbon from "@/components/landing/IntegrationRibbon";
-import Image from "next/image";
+import ChatDemo from "@/components/landing/ChatDemo";
+import Footer from "@/components/landing/Footer";
+import WaitlistModal from "@/components/landing/WaitlistModal";
 
 export default function Home() {
   const { isReady, isAuthenticated } = useAuthRedirect("/campaigns/create");
+  const [isModalOpen, setIsModalOpen] = useState(false);
 
   if (isAuthenticated) {
     return (
@@ -22,31 +23,28 @@ export default function Home() {
 
   if (!isReady) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-bg-light">
+      <div className="min-h-screen flex items-center justify-center bg-paper">
         <LoadingSpinner />
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-bg-light relative overflow-hidden">
-      {/* Top bar with logo */}
-      <div className="fixed top-0 left-0 right-0 z-50 px-12 py-2" style={{ backgroundColor: '#2A2A2E' }}>
-        <Image
-          src="/logo/Blot_LogoAndWordmark.png"
-          alt="Blot"
-          width={140}
-          height={45}
-          priority
-          className="h-10 w-auto"
-        />
+    <>
+      <TopNav onOpenWaitlist={() => setIsModalOpen(true)} />
+
+      <div className="bg-paper">
+        <div className="flex flex-col justify-center" style={{ minHeight: '80vh' }}>
+          <Hero onOpenWaitlist={() => setIsModalOpen(true)} />
+          <ChatDemo />
+        </div>
+        <Footer />
       </div>
 
-      <LandingBackground />
-      <Hero />
-      <IntegrationRibbon />
-      <Analytics />
-      <SpeedInsights />
-    </div>
+      <WaitlistModal
+        isOpen={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+      />
+    </>
   );
 }

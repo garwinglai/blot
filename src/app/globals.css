@@ -1,87 +1,19 @@
 @import "tailwindcss";
 
-:root {
-  /* --background: #ffffff;
-  --foreground: #171717; */
-}
-
 @theme inline {
   /* Brand Colors */
-  --color-brand-red: #c41e3a;
-  --color-brand-red-dark: #8a0c1c;
-
-  /* Base Colors */
-  --color-bg-dark: #2a2a2e;
-  --color-bg-light: #faf8f5;
-
-  /* Neutrals */
-  --color-neutral-light: #d4d0ca;
-  --color-neutral-dark: #74747a;
-
-  /* Primary UI (Purple) */
-  --color-primary: #9b86bd;
-  --color-primary-light: #b8a5d6;
-
-  /* Secondary Accents (Green) */
-  --color-accent: #7b9e87;
-  --color-accent-dark: #6b8b73;
+  --color-paper: #faf8f5;
+  --color-ink: #2a2a2e;
+  --color-plum: #795da5;
+  --color-graphite: #7d8791;
+  --color-sketch: #b0b7bf;
 
   /* Typography */
   --font-sans: var(--font-gt-walsheim), ui-sans-serif, system-ui, sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    /* --background: #0a0a0a;
-    --foreground: #ededed; */
-  }
-}
-
 body {
-  background: var(--background);
-  color: var(--foreground);
-}
-
-/* Global cursor pointer for interactive elements */
-button,
-[role="button"],
-input[type="button"],
-input[type="submit"],
-input[type="reset"],
-a,
-[href],
-[onclick],
-[tabindex]:not([tabindex="-1"]),
-select,
-textarea,
-label[for],
-.cursor-pointer,
-.cursor-pointer * {
-  cursor: pointer !important;
-}
-
-/* Ensure pointer cursor on hover for all interactive elements */
-button:hover,
-[role="button"]:hover,
-input[type="button"]:hover,
-input[type="submit"]:hover,
-input[type="reset"]:hover,
-a:hover,
-[href]:hover,
-[onclick]:hover,
-select:hover,
-textarea:hover,
-label[for]:hover,
-.cursor-pointer:hover,
-.cursor-pointer:hover * {
-  cursor: pointer !important;
-}
-
-/* Disable pointer for disabled elements */
-button:disabled,
-input:disabled,
-select:disabled,
-textarea:disabled,
-[disabled] {
-  cursor: not-allowed !important;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
