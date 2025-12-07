@@ -5,7 +5,6 @@ import Image from "next/image";
 import Link from "next/link";
 import Button from "@/components/ui/Button";
 import { Bars3Icon, XMarkIcon } from "@heroicons/react/24/outline";
-import FeaturesDropdown from "./components/FeaturesDropdown";
 import SocialsDropdown from "./components/SocialsDropdown";
 import ContactDropdown from "./components/ContactDropdown";
 
@@ -29,26 +28,25 @@ export default function TopNav({ onOpenWaitlist }) {
       }`}
     >
       <div className="max-w-7xl mx-auto px-6 py-2.5 flex items-center justify-between">
-        <div className="flex items-center gap-8">
-          <Link href="/" className="hover:opacity-90 transition-opacity">
-            <Image
-              src="/logo/Blottie_Wordmark_Primary.png"
-              alt="Blot"
-              width={110}
-              height={34}
-              priority
-              className="h-8 w-auto"
-            />
-          </Link>
+        {/* Left side: Logo */}
+        <Link href="/" className="hover:opacity-90 transition-opacity">
+          <Image
+            src="/logo/Blottie_Wordmark_Primary.png"
+            alt="Blot"
+            width={110}
+            height={34}
+            priority
+            className="h-8 w-auto"
+          />
+        </Link>
 
+        {/* Right side: Dropdowns + Join Waitlist */}
+        <div className="flex items-center gap-6">
           <div className="hidden md:flex items-center gap-6">
-            <FeaturesDropdown />
             <SocialsDropdown />
             <ContactDropdown />
           </div>
-        </div>
 
-        <div className="flex items-center gap-3">
           <Button
             variant="secondary"
             size="sm"
@@ -75,7 +73,6 @@ export default function TopNav({ onOpenWaitlist }) {
       {isMobileMenuOpen && (
         <div className="md:hidden border-t border-silver/30 bg-paper">
           <div className="max-w-7xl mx-auto px-6 py-4 flex flex-col gap-4">
-            <FeaturesDropdown />
             <SocialsDropdown />
             <ContactDropdown />
           </div>

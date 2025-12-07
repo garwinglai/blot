@@ -73,31 +73,31 @@ export default function WaitlistModal({ isOpen, onClose }) {
           {message.type === "success" ? (
             <p className="text-sm font-medium text-plum">{message.text}</p>
           ) : (
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <Input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="Enter your email"
-                required
-                disabled={isSubmitting}
-              />
-
-              {message.type === "error" && (
-                <p className="text-sm text-red-500">{message.text}</p>
-              )}
-
-              <div className="flex justify-center">
+            <form onSubmit={handleSubmit} className="space-y-3">
+              <div className="flex gap-2">
+                <Input
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="Enter your email"
+                  required
+                  disabled={isSubmitting}
+                  className="flex-1"
+                />
                 <Button
                   type="submit"
                   disabled={isSubmitting}
                   loading={isSubmitting}
                   variant="secondary"
-                  className="px-8"
+                  className="px-6"
                 >
                   Join
                 </Button>
               </div>
+
+              {message.type === "error" && (
+                <p className="text-sm text-red-500">{message.text}</p>
+              )}
             </form>
           )}
         </div>

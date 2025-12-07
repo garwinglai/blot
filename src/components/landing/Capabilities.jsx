@@ -1,25 +1,34 @@
-import { CAPABILITIES } from "./data";
+import Image from "next/image";
+import { CAPABILITIES, INTEGRATIONS } from "./data";
 
-export default function Capabilities() {
+/**
+ * Capabilities - Connected to ribbon and bento box grid
+ * @param {Object} props
+ * @param {React.RefObject} props.connectedToRef - Ref for measuring Connected to ribbon height
+ */
+export default function Capabilities({ connectedToRef }) {
   return (
-    <section id="capabilities" className="py-20 px-6 bg-paper">
+    <section id="capabilities" className="relative z-20 pt-2 pb-20 px-6">
       <div className="max-w-7xl mx-auto">
-        <div className="relative mb-12">
-          {/* Bracket decoration - behind text */}
-          <div className="absolute top-1/2 left-0 right-0 pointer-events-none">
-            <div className="flex">
-              <div className="w-0.5 h-4 bg-ink"></div>
-              <div className="flex-1 h-0.5 bg-ink"></div>
-              <div className="w-0.5 h-4 bg-ink"></div>
-            </div>
-          </div>
+        {/* Connected to - icons only on mobile, icons + names on desktop */}
+        <div ref={connectedToRef} className="flex flex-wrap items-center justify-center gap-x-6 gap-y-3 mb-8">
+          <span className="text-sm text-slate">Connected to</span>
 
-          {/* Text on top */}
-          <div className="relative flex justify-center">
-            <h2 className="text-3xl font-semibold text-ink bg-paper px-6 relative z-10">
-              Blot does it all
-            </h2>
-          </div>
+          {INTEGRATIONS.map((integration) => (
+            <div key={integration.name} className="flex items-center gap-2 opacity-50">
+              <Image
+                src={integration.icon}
+                alt={integration.name}
+                width={20}
+                height={20}
+              />
+              <span className="text-sm text-slate font-medium hidden md:inline">
+                {integration.name}
+              </span>
+            </div>
+          ))}
+
+          <span className="text-sm text-slate">+ more</span>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-5 gap-6 auto-rows-fr">

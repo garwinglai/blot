@@ -1,6 +1,4 @@
 import Image from "next/image";
-import Link from "next/link";
-import { SOCIALS } from "./data";
 
 export default function Footer() {
   const currentYear = new Date().getFullYear();
@@ -17,26 +15,6 @@ export default function Footer() {
         />
 
         <p className="text-sm text-slate">Developed by Blot Studios.</p>
-
-        <div className="flex items-center gap-6 mt-2">
-          {SOCIALS.map((social) => (
-            <Link
-              key={social.name}
-              href={social.href}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="opacity-50 hover:opacity-100 transition-opacity"
-              aria-label={social.name}
-            >
-              <Image
-                src={social.icon}
-                alt={social.name}
-                width={20}
-                height={20}
-              />
-            </Link>
-          ))}
-        </div>
 
         <p className="text-xs text-slate/60 mt-1">© {currentYear} Blot Studios</p>
       </div>
