@@ -18,7 +18,7 @@ export default function Footer() {
   ];
 
   return (
-    <footer className="py-8 px-6 bg-paper border-t border-sketch/30">
+    <footer className="py-8 px-6 bg-paper border-t border-silver/30">
       <div className="max-w-7xl mx-auto flex flex-col items-center gap-3">
         <Image
           src="/logo/Blottie_Primary.png"
@@ -28,7 +28,7 @@ export default function Footer() {
           className="opacity-80"
         />
 
-        <p className="text-sm text-graphite">Developed by Blot Studios.</p>
+        <p className="text-sm text-slate">Developed by Blot Studios.</p>
 
         <div className="flex items-center gap-6 mt-2">
           {socials.map((social) => (
@@ -50,7 +50,7 @@ export default function Footer() {
           ))}
         </div>
 
-        <p className="text-xs text-graphite/60 mt-1">
+        <p className="text-xs text-slate/60 mt-1">
           © {currentYear} Blot Studios
         </p>
       </div>

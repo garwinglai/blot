@@ -14,7 +14,7 @@ export default function CTA({ onOpenWaitlist }) {
           </button>
           <a
             href="mailto:team@blot.dev"
-            className="px-8 py-3 bg-paper text-ink text-lg font-medium rounded-lg border border-ink transition-all duration-200 hover:bg-sketch/5"
+            className="px-8 py-3 bg-paper text-ink text-lg font-medium rounded-lg border border-ink transition-all duration-200 hover:bg-silver/5"
           >
             Contact Us
           </a>

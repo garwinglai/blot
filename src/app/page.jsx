@@ -29,13 +29,13 @@ export default function Home() {
     <>
       <TopNav onOpenWaitlist={() => setIsModalOpen(true)} />
 
-      <div className="bg-paper dot-grid">
+      <div className="bg-paper">
         <div className="flex flex-col justify-center" style={{ minHeight: '80vh' }}>
           <Hero onOpenWaitlist={() => setIsModalOpen(true)} />
           <ChatDemo onOpenWaitlist={() => setIsModalOpen(true)} />
         </div>
-        <Capabilities />
         <ConnectedWith />
+        <Capabilities />
         <CTA onOpenWaitlist={() => setIsModalOpen(true)} />
         <Footer />
       </div>

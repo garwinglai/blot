@@ -54,7 +54,7 @@ export default function Capabilities() {
               key={capability.title}
               className={`${
                 capability.size === "large" ? "md:col-span-3" : "md:col-span-2"
-              } bg-paper border border-graphite/20 rounded-xl p-8 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg`}
+              } bg-paper border border-slate/20 rounded-xl p-8 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg`}
             >
               <div className={capability.comingSoon ? "flex items-center gap-3 mb-3" : "mb-3"}>
                 <h3 className="text-2xl font-semibold text-ink">
@@ -66,7 +66,7 @@ export default function Capabilities() {
                   </span>
                 )}
               </div>
-              <p className="text-graphite leading-relaxed">
+              <p className="text-slate leading-relaxed">
                 {capability.description}
               </p>
             </div>

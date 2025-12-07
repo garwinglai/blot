@@ -5,8 +5,10 @@
   --color-paper: #faf8f5;
   --color-ink: #2a2a2e;
   --color-plum: #795da5;
-  --color-graphite: #7d8791;
-  --color-sketch: #b0b7bf;
+  --color-grape: #bba8cF;
+  --color-apricot: #F4A798;
+  --color-slate: #7d8791;
+  --color-silver: #b0b7bf;
 
   /* Typography */
   --font-sans: var(--font-gt-walsheim), ui-sans-serif, system-ui, sans-serif;

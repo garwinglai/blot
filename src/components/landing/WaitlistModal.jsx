@@ -60,13 +60,13 @@ export default function WaitlistModal({ isOpen, onClose }) {
             className="p-1 hover:bg-ink/10 rounded transition-colors"
             aria-label="Close modal"
           >
-            <XMarkIcon className="w-5 h-5 text-graphite" />
+            <XMarkIcon className="w-5 h-5 text-slate" />
           </button>
         </div>
 
         {/* Content */}
         <div className="space-y-4">
-          <p className="text-graphite">
+          <p className="text-slate">
             Sign up now for free usage during our Early Access release.
           </p>
 

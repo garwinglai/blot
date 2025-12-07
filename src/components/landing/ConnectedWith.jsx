@@ -27,8 +27,8 @@ export default function ConnectedWith() {
   return (
     <section className="pt-0 pb-16 px-6 bg-paper">
       <div className="max-w-7xl mx-auto">
-        <h2 className="text-lg text-graphite text-center mb-6">
-          And is connected to
+        <h2 className="text-lg text-slate text-center mb-6">
+          Connected to
         </h2>
 
         <div className="flex flex-wrap items-center justify-center gap-x-12 gap-y-8">
@@ -49,6 +49,10 @@ export default function ConnectedWith() {
             </div>
           ))}
         </div>
+
+        <p className="text-sm text-slate text-center mt-6">
+          With more coming soon
+        </p>
       </div>
     </section>
   );
