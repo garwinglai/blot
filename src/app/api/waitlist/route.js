@@ -24,8 +24,8 @@ export async function POST(request) {
       // Check if email already exists (duplicate key error)
       if (error.code === '23505') {
         return NextResponse.json(
-          { error: 'This email is already on the waitlist!' },
-          { status: 409 }
+          { alreadyExists: true, message: "You're already on the waitlist, we'll keep you updated!" },
+          { status: 200 }
         );
       }
 

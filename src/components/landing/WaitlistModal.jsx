@@ -28,10 +28,11 @@ export default function WaitlistModal({ isOpen, onClose }) {
       if (response.ok) {
         setMessage({
           type: "success",
-          text: "Successfully joined! Check your email.",
+          text: data.alreadyExists
+            ? data.message
+            : "Successfully joined! Check your email.",
         });
         setEmail("");
-        setTimeout(() => onClose(), 2000);
       } else {
         setMessage({
           type: "error",

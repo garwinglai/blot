@@ -3,9 +3,10 @@ import { NextResponse } from "next/server";
 export function middleware(request) {
   const { pathname } = request.nextUrl;
 
-  // Allow only the landing page and static assets
+  // Allow only the landing page, waitlist API, and static assets
   if (
     pathname === "/" ||
+    pathname.startsWith("/api/waitlist") ||
     pathname.startsWith("/_next") ||
     pathname.startsWith("/logo") ||
     pathname.startsWith("/images") ||
