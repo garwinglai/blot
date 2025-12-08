@@ -1,5 +1,5 @@
-// Integration platforms displayed in ConnectedWith section
-// Used by: ConnectedWith
+// Integration platforms displayed in Capabilities section
+// Used by: Capabilities
 
 export const INTEGRATIONS = [
   {
