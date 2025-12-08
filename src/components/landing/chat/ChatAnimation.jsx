@@ -307,7 +307,7 @@ export default function ChatAnimation({ containerRef, isActive = true }) {
 
   return (
     <>
-      <p className="text-lg">{renderDisplayText()}</p>
+      <p className="text-base md:text-lg leading-snug">{renderDisplayText()}</p>
 
       {showPopup && popupPosition !== null && (
         <AutocompleteDropdown

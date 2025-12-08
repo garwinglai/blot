@@ -6,7 +6,7 @@ import { CONFIG } from "./data";
 
 export default function Hero({ onOpenWaitlist }) {
   return (
-    <section className="pb-8 px-6">
+    <section className="pt-16 md:pt-0 pb-8 px-6">
       <div className="max-w-4xl mx-auto flex flex-col items-center">
         {/* Announcement bubble */}
         <button
