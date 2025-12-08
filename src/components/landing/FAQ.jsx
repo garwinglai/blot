@@ -126,7 +126,7 @@ function FoundersNote() {
       <AnimatedBorder />
 
       <h2 className="text-xs text-slate mb-6 uppercase tracking-[0.2em]">
-        A note from the founders
+        A note from the team
       </h2>
 
       <div className="space-y-4 text-sm text-slate leading-relaxed">

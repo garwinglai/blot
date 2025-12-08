@@ -48,8 +48,8 @@ export default function Capabilities({ connectedToRef }) {
                   {capability.title}
                 </h3>
                 {capability.comingSoon && (
-                  <span className="px-2.5 py-0.5 bg-plum/10 text-plum text-xs font-medium rounded-md whitespace-nowrap">
-                    Coming soon
+                  <span className="px-2.5 py-0.5 bg-grape text-paper text-xs font-medium rounded-md whitespace-nowrap">
+                    Release 1.0 
                   </span>
                 )}
               </div>
