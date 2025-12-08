@@ -49,7 +49,7 @@ function HeroSection({ belowFoldHeight, onOpenWaitlist }) {
         className="relative z-30 flex flex-col"
         style={{ minHeight: belowFoldHeight ? `calc(100vh - ${belowFoldHeight}px)` : "85vh" }}
       >
-        <div className="flex-1" />
+        <div className="flex-1 min-h-20" />
         <Hero onOpenWaitlist={onOpenWaitlist} />
         <ChatDemo onOpenWaitlist={onOpenWaitlist} />
         <div className="flex-[0.3] min-h-4 max-h-8 md:flex-[0.5] md:max-h-16" />
