@@ -4,6 +4,7 @@ import { useState } from "react";
 import { XMarkIcon } from "@heroicons/react/24/outline";
 import Button from "@/components/ui/Button";
 import Input from "@/components/ui/Input";
+import { CONFIG } from "./data";
 
 export default function WaitlistModal({ isOpen, onClose }) {
   const [email, setEmail] = useState("");
@@ -59,7 +60,7 @@ export default function WaitlistModal({ isOpen, onClose }) {
       >
         {/* Header */}
         <div className="flex items-center justify-between mb-4">
-          <h2 className="text-xl font-semibold text-ink">Launching January 2026</h2>
+          <h2 className="text-xl font-semibold text-ink">Launching {CONFIG.launchDate}</h2>
           <button
             onClick={onClose}
             className="p-1 hover:bg-ink/10 rounded transition-colors"

@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { ChevronRightIcon } from "@heroicons/react/24/outline";
+import { CONFIG } from "./data";
 
 export default function Hero({ onOpenWaitlist }) {
   return (
@@ -13,10 +14,10 @@ export default function Hero({ onOpenWaitlist }) {
           className="mb-16 md:mb-20 px-4 py-2 rounded-xl border border-silver/30 bg-silver/5 hover:bg-silver/15 hover:border-silver/50 transition-all duration-200 flex items-center gap-3 group"
         >
           <span className="px-2.5 py-0.5 rounded-md bg-plum text-paper text-xs font-medium">
-            Early Access
+            {CONFIG.phase}
           </span>
           <span className="text-sm text-slate font-medium">
-            Launching January 2026
+            Launching {CONFIG.launchDate}
           </span>
           <ChevronRightIcon className="w-4 h-4 text-slate group-hover:translate-x-0.5 transition-transform" />
         </button>

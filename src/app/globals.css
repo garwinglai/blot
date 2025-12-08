@@ -20,27 +20,70 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Dot grid background */
+/* ==========================================================================
+   Backgrounds
+   ========================================================================== */
+
 .dot-grid {
   background-image: radial-gradient(circle, rgba(42, 42, 46, 0.08) 1px, transparent 1px);
   background-size: 24px 24px;
 }
 
-/* Dot pulse animation for HowItWorks section */
-/* Ink dots that grow as pulse travels through */
+/* ==========================================================================
+   Animations: HowItWorks Dots
+   Ink dots pulse/grow as the animation wave travels through
+   ========================================================================== */
+
 @keyframes dot-pulse {
-  0%, 8%, 100% {
-    transform: scale(1);
-  }
-  2% {
-    transform: scale(2);
-  }
-  4% {
-    transform: scale(1.5);
-  }
+  0%, 25%, 100% { transform: scale(1); }
+  6% { transform: scale(2); }
+  12% { transform: scale(1.5); }
 }
 
 .animate-dot-pulse {
   background-color: var(--color-ink);
-  animation: dot-pulse 12s linear infinite;
+  animation: dot-pulse 4s linear infinite;
 }
+
+/* ==========================================================================
+   Animations: Shimmer Effects
+   Apricot highlight traveling along grape-colored lines/borders
+   ========================================================================== */
+
+/* Horizontal: left to right */
+@keyframes shimmer-horizontal {
+  0%, 100% { width: 0%; left: 0; opacity: 0; }
+  5% { opacity: 0.8; }
+  15% { width: 25%; left: 0; }
+  50% { width: 0%; left: 100%; opacity: 0; }
+}
+
+/* Horizontal: right to left */
+@keyframes shimmer-horizontal-reverse {
+  0%, 100% { width: 0%; right: 0; opacity: 0; }
+  5% { opacity: 0.8; }
+  15% { width: 25%; right: 0; }
+  50% { width: 0%; right: 100%; opacity: 0; }
+}
+
+/* Vertical: top to bottom */
+@keyframes shimmer-vertical {
+  0%, 100% { height: 0%; top: 0; opacity: 0; }
+  5% { opacity: 0.8; }
+  15% { height: 25%; top: 0; }
+  50% { height: 0%; top: 100%; opacity: 0; }
+}
+
+/* Vertical: bottom to top */
+@keyframes shimmer-vertical-reverse {
+  0%, 100% { height: 0%; bottom: 0; opacity: 0; }
+  5% { opacity: 0.8; }
+  15% { height: 25%; bottom: 0; }
+  50% { height: 0%; bottom: 100%; opacity: 0; }
+}
+
+/* Utility classes for FAQ section */
+.animate-faq-shimmer { animation: shimmer-horizontal linear infinite; }
+.animate-faq-shimmer-reverse { animation: shimmer-horizontal-reverse linear infinite; }
+.animate-faq-shimmer-vertical { animation: shimmer-vertical linear infinite; }
+.animate-faq-shimmer-vertical-reverse { animation: shimmer-vertical-reverse linear infinite; }

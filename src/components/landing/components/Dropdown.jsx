@@ -1,0 +1,62 @@
+"use client";
+
+import { useState, useRef, useCallback } from "react";
+import { ChevronDownIcon } from "@heroicons/react/24/outline";
+import Link from "next/link";
+import { useClickOutside } from "../hooks";
+
+/**
+ * Generic dropdown component for navigation menus
+ * @param {string} title - Button text
+ * @param {Array} items - Array of { label, href, external? }
+ * @param {string} className - Optional additional classes for the wrapper
+ */
+export default function Dropdown({ title, items, className = "" }) {
+  const [isOpen, setIsOpen] = useState(false);
+  const dropdownRef = useRef(null);
+
+  const handleClose = useCallback(() => setIsOpen(false), []);
+  useClickOutside(dropdownRef, handleClose, isOpen);
+
+  return (
+    <div className={`relative ${className}`} ref={dropdownRef}>
+      <button
+        onClick={() => setIsOpen(!isOpen)}
+        className="flex items-center gap-1 text-sm text-ink hover:text-slate transition-colors"
+      >
+        {title}
+        <ChevronDownIcon
+          className={`w-4 h-4 transition-transform ${isOpen ? "rotate-180" : ""}`}
+        />
+      </button>
+
+      {isOpen && (
+        <div className="absolute top-full mt-2 left-0 bg-paper border border-silver/30 rounded-lg shadow-lg py-2 w-48 z-50">
+          {items.map((item) =>
+            item.external ? (
+              <Link
+                key={item.label}
+                href={item.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-3 px-4 py-2 text-sm text-slate hover:bg-silver/10 hover:text-ink transition-colors"
+                onClick={() => setIsOpen(false)}
+              >
+                {item.label}
+              </Link>
+            ) : (
+              <a
+                key={item.label}
+                href={item.href}
+                className="flex items-center gap-3 px-4 py-2 text-sm text-slate hover:bg-silver/10 hover:text-ink transition-colors"
+                onClick={() => setIsOpen(false)}
+              >
+                {item.label}
+              </a>
+            )
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
