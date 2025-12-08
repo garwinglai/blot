@@ -50,8 +50,13 @@ export default function WaitlistModal({ isOpen, onClose }) {
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 bg-ink/50 flex items-center justify-center z-[100] p-4">
-      <div className="bg-paper rounded-md shadow-lg w-full max-w-md p-6 relative">
+    <div className="fixed inset-0 bg-ink/80 flex items-center justify-center z-[100] p-4">
+      <div
+        className="bg-paper rounded-md w-full max-w-md p-6 relative"
+        style={{
+          boxShadow: `0 0 100px 40px rgba(210, 180, 195, 0.6)`,
+        }}
+      >
         {/* Header */}
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-xl font-semibold text-ink">Launching January 2026</h2>

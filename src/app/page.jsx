@@ -10,6 +10,7 @@ import {
   ChatDemo,
   Capabilities,
   CapabilitiesDivider,
+  HowItWorks,
   CTA,
   Footer,
   WaitlistModal,
@@ -99,6 +100,7 @@ export default function Home() {
 
         {/* Below the fold - solid paper background */}
         <Capabilities connectedToRef={connectedToRef} />
+        <HowItWorks />
         <CTA onOpenWaitlist={() => setIsModalOpen(true)} />
         <Footer />
       </div>

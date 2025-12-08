@@ -1,10 +1,13 @@
 export default function CTA({ onOpenWaitlist }) {
   return (
-    <section className="py-32 px-6 bg-paper">
+    <section className="py-24 px-6 bg-paper">
       <div className="max-w-2xl mx-auto text-center">
-        <h2 className="text-5xl font-bold text-ink mb-6">
-          Let's grow.
-        </h2>
+        <p className="text-slate text-sm leading-relaxed mb-6">
+          We're putting the finishing touches on Blot.{" "}
+          <span className="text-ink font-medium">Launching January 2026.</span>
+          <br className="hidden sm:block" />{" "}
+          Join the waitlist for updates and free Early Access.
+        </p>
         <div className="flex items-center justify-center gap-4">
           <button
             onClick={onOpenWaitlist}
