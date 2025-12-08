@@ -4,23 +4,18 @@ export function middleware(request) {
   const { pathname } = request.nextUrl;
 
   // Allow only the landing page and static assets
-  const allowedPaths = [
-    "/",
-    "/api", // Keep API routes if needed
-  ];
-
-  const isAllowed =
-    allowedPaths.some((path) => pathname === path || pathname.startsWith(path + "/")) ||
+  if (
+    pathname === "/" ||
     pathname.startsWith("/_next") ||
     pathname.startsWith("/logo") ||
     pathname.startsWith("/images") ||
-    pathname.includes(".");
-
-  if (!isAllowed) {
-    return NextResponse.redirect(new URL("/", request.url));
+    pathname.includes(".")
+  ) {
+    return NextResponse.next();
   }
 
-  return NextResponse.next();
+  // Redirect everything else to landing page
+  return NextResponse.redirect(new URL("/", request.url));
 }
 
 export const config = {
