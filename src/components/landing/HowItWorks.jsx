@@ -98,15 +98,12 @@ export default function HowItWorks() {
                 {/* Divider */}
                 <div className="w-8 h-px bg-grape/40 my-3" />
 
-                {/* Bullet points */}
-                <ul className="text-sm text-slate space-y-1.5 text-left">
-                  {step.bullets.map((bullet, i) => (
-                    <li key={i} className="flex items-start gap-2">
-                      <span className="text-grape mt-0.5">•</span>
-                      <span>{bullet}</span>
-                    </li>
+                {/* Description text */}
+                <div className="text-sm text-slate space-y-1.5 text-left">
+                  {step.bullets.map((text, i) => (
+                    <p key={i}>{text}</p>
                   ))}
-                </ul>
+                </div>
               </div>
             ))}
           </div>
