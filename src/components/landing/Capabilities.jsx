@@ -12,7 +12,7 @@ export default function Capabilities({ connectedToRef }) {
       <div className="max-w-7xl mx-auto">
         {/* Connected to - icons only on mobile, icons + names on desktop */}
         <div ref={connectedToRef} className="flex flex-wrap items-center justify-center gap-x-6 gap-y-3 mb-8">
-          <span className="text-sm text-slate">Connected to</span>
+          <span className="text-sm text-slate w-full text-center md:w-auto">Connected to</span>
 
           {INTEGRATIONS.map((integration) => (
             <div key={integration.name} className="flex items-center gap-2 opacity-50">

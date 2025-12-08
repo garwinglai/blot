@@ -39,7 +39,7 @@ export default function ChatDemo({ onOpenWaitlist }) {
           className="chat-bubble bg-ink px-6 pt-4 pb-3 flex flex-col border border-slate relative"
         >
           {/* Input area */}
-          <div onClick={handleClick} className="cursor-text min-h-[56px]">
+          <div onClick={handleClick} className="cursor-text min-h-[96px] md:min-h-[56px]">
             {isUserTyping ? (
               <ChatInput
                 containerRef={chatBubbleRef}

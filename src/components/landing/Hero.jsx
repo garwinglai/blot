@@ -11,7 +11,7 @@ export default function Hero({ onOpenWaitlist }) {
         {/* Announcement bubble */}
         <button
           onClick={onOpenWaitlist}
-          className="mb-16 md:mb-20 px-4 py-2 rounded-xl border border-silver/30 bg-silver/5 hover:bg-silver/15 hover:border-silver/50 transition-all duration-200 flex items-center gap-3 group"
+          className="mb-10 md:mb-20 px-4 py-2 rounded-xl border border-silver/30 bg-silver/5 hover:bg-silver/15 hover:border-silver/50 transition-all duration-200 flex items-center gap-3 group"
         >
           <span className="px-2.5 py-0.5 rounded-md bg-grape text-paper text-xs font-medium">
             {CONFIG.phase}
