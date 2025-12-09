@@ -1,128 +1,119 @@
 # Blot
 
-A Next.js application with Supabase authentication.
+Your companion for serious growth. AI-powered marketing platform.
 
-## Features
+## Tech Stack
 
-- ✅ Email/Password Authentication
-- ✅ Google OAuth Integration
-- ✅ Password Reset Flow
-- ✅ Protected Routes with Middleware
-- ✅ Server-Side Authentication
-- ✅ Email Verification
+- **Framework**: Next.js 15 (App Router)
+- **Database**: Supabase (PostgreSQL)
+- **AI**: LangGraph + OpenAI
+- **Styling**: Tailwind CSS 4
+- **Email**: Resend
+- **Payments**: Stripe
+- **Deployment**: Vercel
 
 ## Getting Started
 
-### Prerequisites
-
-- Node.js 18+ installed
-- Supabase account and project
-
-### Installation
-
-1. Clone the repository:
-
-```bash
-git clone https://github.com/garwinglai/blot.git
-cd blot
-```
-
-2. Install dependencies:
-
 ```bash
 npm install
-```
-
-3. Create `.env.local` file:
-
-```bash
-cp .env.example .env.local
-```
-
-4. Add your Supabase credentials to `.env.local`:
-
-```
-NEXT_PUBLIC_SUPABASE_URL=your_supabase_project_url
-NEXT_PUBLIC_SUPABASE_ANON_KEY=your_supabase_anon_key
-```
-
-5. Run the development server:
-
-```bash
 npm run dev
 ```
 
-6. Open [http://localhost:3000](http://localhost:3000) in your browser.
-
-## Authentication
-
-### Protected Routes
-
-Protected routes are defined in `middleware.js`. Add your protected routes to the `PROTECTED_ROUTES` array:
-
-```javascript
-const PROTECTED_ROUTES = [
-  "/dashboard",
-  "/profile",
-  "/settings",
-  // Add more here
-];
-```
-
-### Using the Auth Helper
-
-For server components, use the `requireAuth()` helper from `lib/auth.js`:
-
-```javascript
-import { requireAuth } from "../../lib/auth";
-
-export default async function ProtectedPage() {
-  const user = await requireAuth(); // Redirects to /sign-in if not authenticated
-
-  return <div>Welcome {user.email}</div>;
-}
-```
-
-### Available Auth Helpers
-
-- `requireAuth()` - Require authentication, redirect if not logged in
+Open [http://localhost:3000](http://localhost:3000)
 
 ## Project Structure
 
 ```
 src/
 ├── app/
-│   ├── (auth)/           # Auth route group
-│   │   ├── sign-in/      # Sign in page
-│   │   ├── sign-up/      # Sign up page
-│   │   ├── forgot-password/
-│   │   └── reset-password/
-│   ├── dashboard/        # Protected dashboard
-│   ├── profile/          # Protected profile page
-│   └── page.js           # Home page
-├── lib/
-│   └── auth.js           # Reusable auth helpers
-└── utils/
-    └── supabase/
-        ├── client.js     # Client-side Supabase
-        ├── server.js     # Server-side Supabase
-        └── middleware.js # Middleware helper
+│   ├── page.jsx            # Landing page route
+│   ├── layout.jsx          # Root layout
+│   └── api/waitlist/       # Waitlist API
+│
+├── components/
+│   ├── ui/                 # Reusable primitives
+│   │   ├── Button/
+│   │   ├── Input/
+│   │   └── Dropdown/
+│   │
+│   ├── features/landing/   # Landing page components
+│   │   ├── TopNav/
+│   │   ├── Hero/
+│   │   ├── ChatDemo/
+│   │   ├── Capabilities/
+│   │   ├── HowItWorks/
+│   │   ├── FAQ/
+│   │   ├── CTA/
+│   │   ├── Footer/
+│   │   └── WaitlistModal/
+│   │
+│   └── layout/             # Layout components
+│
+├── services/
+│   ├── database/           # Supabase clients
+│   │   ├── supabase.js     # Main client
+│   │   ├── client.js       # Browser client (SSR)
+│   │   └── server.js       # Server client (SSR)
+│   └── email/
+│       └── resend.js       # Email service
+│
+├── hooks/                  # React hooks
+├── content/                # Static content & config
+└── middleware.js           # Route handling
+
+public/
+├── blottie/                # Character illustrations
+├── favicon/                # Favicons
+├── fonts/                  # GT Walsheim
+├── integrations/           # Integration logos
+├── logo/                   # Brand logos
+└── textures/               # Background textures
+```
+
+## Key Patterns
+
+### Barrel exports
+```js
+// Component folder structure
+Hero/
+├── Hero.jsx
+├── HeroBackground.jsx
+└── index.js              // export { default as Hero } from "./Hero"
+```
+
+### UI components
+```jsx
+import { Button, Input, Modal } from "@/components/ui"
+```
+
+### Services
+```jsx
+import { supabase, sendWaitlistConfirmationEmail } from "@/services"
+```
+
+### Content & config
+```jsx
+import { CONFIG, CAPABILITIES } from "@/content"
+```
+
+## Scripts
+
+```bash
+npm run dev       # Development server
+npm run build     # Production build
+npm run lint      # Run ESLint
+```
+
+## Environment Variables
+
+```
+NEXT_PUBLIC_SUPABASE_URL=
+NEXT_PUBLIC_SUPABASE_ANON_KEY=
+OPENAI_API_KEY=
+RESEND_API_KEY=
+STRIPE_SECRET_KEY=
 ```
 
 ## Deployment
 
-This app is configured for deployment on Vercel:
-
-1. Push to GitHub
-2. Import project in Vercel
-3. Add environment variables
-4. Deploy
-
-## Environment Variables
-
-- `NEXT_PUBLIC_SUPABASE_URL` - Your Supabase project URL
-- `NEXT_PUBLIC_SUPABASE_ANON_KEY` - Your Supabase anonymous key
-
-## License
-
-MIT
+Push to `master` to deploy on Vercel.

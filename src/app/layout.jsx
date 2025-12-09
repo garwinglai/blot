@@ -40,16 +40,16 @@ export const metadata = {
   icons: {
     icon: [
       {
-        url: "/favicon-light.png",
+        url: "/favicon/light.png",
         media: "(prefers-color-scheme: dark)",
       },
       {
-        url: "/favicon-dark.png",
+        url: "/favicon/dark.png",
         media: "(prefers-color-scheme: light)",
       },
     ],
-    shortcut: "/favicon-dark.png",
-    apple: "/favicon-dark.png",
+    shortcut: "/favicon/dark.png",
+    apple: "/favicon/dark.png",
   },
 };
 
@@ -57,14 +57,9 @@ export default function RootLayout({ children }) {
   return (
     <html lang="en">
       <head>
-        <meta
-          name="facebook-domain-verification"
-          content="28knlvfq4wyfa76udn85423gqgqh1f"
-        />
+        <meta name="facebook-domain-verification" content="28knlvfq4wyfa76udn85423gqgqh1f" />
       </head>
-      <body
-        className={`${gtWalsheim.variable} font-sans flex flex-col max-h-screen`}
-      >
+      <body className={`${gtWalsheim.variable} font-sans flex flex-col max-h-screen`}>
         {/* <!-- Meta Pixel Code --> */}
         <Script
           id="facebook-pixel"
