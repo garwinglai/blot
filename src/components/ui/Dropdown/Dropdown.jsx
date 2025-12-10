@@ -10,8 +10,9 @@ import { useClickOutside } from "@/hooks";
  * @param {string} title - Button text
  * @param {Array} items - Array of { label, href, external? }
  * @param {string} className - Optional additional classes for the wrapper
+ * @param {boolean} isActive - Whether this dropdown is currently active (for nav glow effect)
  */
-export default function Dropdown({ title, items, className = "" }) {
+export default function Dropdown({ title, items, className = "", isActive = false }) {
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef(null);
 
@@ -24,25 +25,43 @@ export default function Dropdown({ title, items, className = "" }) {
         onClick={() => setIsOpen(!isOpen)}
         className="flex items-center gap-1 text-sm text-ink hover:text-slate transition-colors"
       >
-        {title}
+        <span className={isActive ? "nav-glow-text" : ""}>{title}</span>
         <ChevronDownIcon className={`w-4 h-4 transition-transform ${isOpen ? "rotate-180" : ""}`} />
       </button>
 
       {isOpen && (
-        <div className="absolute top-full mt-2 left-0 bg-paper border border-silver/30 rounded-lg shadow-lg py-2 w-48 z-50">
-          {items.map((item) =>
-            item.external ? (
-              <Link
-                key={item.label}
-                href={item.href}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center gap-3 px-4 py-2 text-sm text-slate hover:bg-silver/10 hover:text-ink transition-colors"
-                onClick={() => setIsOpen(false)}
-              >
-                {item.label}
-              </Link>
-            ) : (
+        <div className="absolute top-full mt-2 left-0 bg-paper border border-silver/30 rounded-lg shadow-lg py-2 min-w-max z-50">
+          {items.map((item) => {
+            if (item.comingSoon) {
+              return (
+                <div
+                  key={item.label}
+                  className="flex items-center justify-between gap-4 px-4 py-2 text-sm text-slate/50 cursor-not-allowed"
+                >
+                  <span>{item.label}</span>
+                  <span className="bg-grape text-paper text-xs px-2 py-0.5 rounded-md whitespace-nowrap">
+                    Coming Soon
+                  </span>
+                </div>
+              );
+            }
+
+            if (item.external) {
+              return (
+                <Link
+                  key={item.label}
+                  href={item.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center gap-3 px-4 py-2 text-sm text-slate hover:bg-silver/10 hover:text-ink transition-colors"
+                  onClick={() => setIsOpen(false)}
+                >
+                  {item.label}
+                </Link>
+              );
+            }
+
+            return (
               <a
                 key={item.label}
                 href={item.href}
@@ -51,8 +70,8 @@ export default function Dropdown({ title, items, className = "" }) {
               >
                 {item.label}
               </a>
-            )
-          )}
+            );
+          })}
         </div>
       )}
     </div>

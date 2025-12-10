@@ -9,6 +9,14 @@ This document defines how the Blot codebase is organized. Follow these patterns 
 ```
 src/
 ├── app/                    # Routes ONLY - thin wrappers
+│   ├── (platform)/         # Route group for logged-in pages
+│   │   ├── layout.jsx      # Shared platform layout (PlatformNav)
+│   │   ├── home/
+│   │   ├── settings/
+│   │   ├── brand/kit|assets|competitors/
+│   │   ├── ads/analysis|recommendations/
+│   │   └── emails/leads|campaigns/
+│   └── page.jsx            # Landing page
 ├── components/
 │   ├── ui/                 # Reusable primitives (Button, Input, Modal)
 │   └── features/           # Feature-specific components
@@ -45,21 +53,34 @@ src/
 - Import: `import { Button, Modal } from '@/components/ui'`
 
 **`features/`** - Feature-specific components
-- Organized by feature: `landing/`, `auth/`, `dashboard/`
+- Organized by feature: `landing/`, `platform/`, `home/`, `settings/`, `brand/`, `ads/`, `emails/`
 - Each feature can have sub-components in folders
 - Structure:
   ```
-  features/landing/
-  ├── LandingPage.jsx       # Main component
-  ├── Hero/
-  │   ├── Hero.jsx
-  │   ├── HeroBackground.jsx
+  features/
+  ├── landing/              # Public landing page
+  │   ├── LandingPage.jsx
+  │   ├── Hero/
   │   └── index.js
-  ├── ChatDemo/
-  │   ├── ChatDemo.jsx
-  │   ├── ChatInput.jsx
+  ├── platform/             # Shared platform components
+  │   ├── PlatformNav/      # Main navigation with dropdowns
+  │   ├── layouts/          # CenteredLayout, SideNavLayout
   │   └── index.js
-  └── index.js
+  ├── home/                 # Home page (chat-first)
+  │   ├── HomePage.jsx
+  │   └── index.js
+  ├── settings/             # Settings (left nav + content)
+  │   ├── SettingsPage.jsx
+  │   └── index.js
+  ├── brand/                # Brand Kit, Assets, Competitors
+  │   ├── BrandKitPage.jsx
+  │   ├── AssetsPage.jsx
+  │   ├── CompetitorsPage.jsx
+  │   └── index.js
+  ├── ads/                  # Ad Analysis, Recommendations
+  │   └── index.js
+  └── emails/               # Leads, Campaigns
+      └── index.js
   ```
 
 ### Component File Rules

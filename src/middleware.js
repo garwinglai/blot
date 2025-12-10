@@ -15,6 +15,20 @@ export function middleware(request) {
     return NextResponse.next();
   }
 
+  // Allow platform routes in development
+  if (process.env.NODE_ENV === "development") {
+    if (
+      pathname.startsWith("/home") ||
+      pathname.startsWith("/settings") ||
+      pathname.startsWith("/brand") ||
+      pathname.startsWith("/ads") ||
+      pathname.startsWith("/emails") ||
+      pathname.startsWith("/onboarding")
+    ) {
+      return NextResponse.next();
+    }
+  }
+
   // Redirect everything else to landing page
   return NextResponse.redirect(new URL("/", request.url));
 }

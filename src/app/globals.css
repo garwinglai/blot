@@ -87,3 +87,112 @@ body {
 .animate-faq-shimmer-reverse { animation: shimmer-horizontal-reverse linear infinite; }
 .animate-faq-shimmer-vertical { animation: shimmer-vertical linear infinite; }
 .animate-faq-shimmer-vertical-reverse { animation: shimmer-vertical-reverse linear infinite; }
+
+/* ==========================================================================
+   Animations: Nav Active Glow Effect
+   Organic color morphing with hue rotation
+   ========================================================================== */
+
+@keyframes nav-glow-morph {
+  0% {
+    background-position: 0% 50%;
+    filter: hue-rotate(0deg);
+  }
+  25% {
+    background-position: 50% 100%;
+    filter: hue-rotate(-15deg);
+  }
+  50% {
+    background-position: 100% 50%;
+    filter: hue-rotate(0deg);
+  }
+  75% {
+    background-position: 50% 0%;
+    filter: hue-rotate(15deg);
+  }
+  100% {
+    background-position: 0% 50%;
+    filter: hue-rotate(0deg);
+  }
+}
+
+/* Glowing text effect for active nav items */
+.nav-glow-text {
+  position: relative;
+  font-weight: 600;
+  background: linear-gradient(
+    135deg,
+    var(--color-plum) 0%,
+    var(--color-apricot) 25%,
+    var(--color-grape) 50%,
+    var(--color-apricot) 75%,
+    var(--color-plum) 100%
+  );
+  background-size: 300% 300%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: nav-glow-morph 6s ease-in-out infinite;
+}
+
+/* Glowing underline bar */
+.nav-glow-bar {
+  position: relative;
+  overflow: visible;
+}
+
+.nav-glow-bar::before {
+  content: '';
+  position: absolute;
+  inset: -1px 0;
+  background: linear-gradient(
+    135deg,
+    var(--color-plum) 0%,
+    var(--color-apricot) 25%,
+    var(--color-grape) 50%,
+    var(--color-apricot) 75%,
+    var(--color-plum) 100%
+  );
+  background-size: 300% 300%;
+  filter: blur(2px);
+  opacity: 0.4;
+  border-radius: 100px;
+  z-index: -1;
+  animation: nav-glow-morph 6s ease-in-out infinite;
+}
+
+.nav-glow-bar::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    135deg,
+    var(--color-plum) 0%,
+    var(--color-apricot) 25%,
+    var(--color-grape) 50%,
+    var(--color-apricot) 75%,
+    var(--color-plum) 100%
+  );
+  background-size: 300% 300%;
+  border-radius: 100px;
+  animation: nav-glow-morph 6s ease-in-out infinite;
+}
+
+/* ==========================================================================
+   Animations: Nav Breadcrumb Slide-in
+   ========================================================================== */
+
+@keyframes breadcrumb-slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.nav-breadcrumb-animate {
+  animation: breadcrumb-slide-in 0.3s ease-out forwards;
+}
