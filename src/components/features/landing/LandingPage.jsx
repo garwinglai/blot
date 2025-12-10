@@ -11,6 +11,7 @@ import { FAQ } from "./FAQ";
 import { CTA } from "./CTA";
 import { Footer } from "./Footer";
 import { WaitlistModal } from "./WaitlistModal";
+import { LoginModal } from "@/components/features/auth";
 
 // Fold calculation: Position hero so bento grid peeks above the fold
 // 116px = DIVIDER (24px) + CONNECTED_TO (52px) + BENTO_PEEK (40px)
@@ -48,14 +49,18 @@ function HeroSection({ onOpenWaitlist }) {
 }
 
 export default function LandingPage() {
-  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isWaitlistOpen, setIsWaitlistOpen] = useState(false);
+  const [isLoginOpen, setIsLoginOpen] = useState(false);
 
-  const openWaitlist = () => setIsModalOpen(true);
-  const closeWaitlist = () => setIsModalOpen(false);
+  const openWaitlist = () => setIsWaitlistOpen(true);
+  const closeWaitlist = () => setIsWaitlistOpen(false);
+
+  const openLogin = () => setIsLoginOpen(true);
+  const closeLogin = () => setIsLoginOpen(false);
 
   return (
     <>
-      <TopNav onOpenWaitlist={openWaitlist} />
+      <TopNav onOpenWaitlist={openWaitlist} onOpenLogin={openLogin} />
 
       <div className="bg-paper relative">
         <PaperTexture />
@@ -73,7 +78,8 @@ export default function LandingPage() {
         <Footer />
       </div>
 
-      <WaitlistModal isOpen={isModalOpen} onClose={closeWaitlist} />
+      <WaitlistModal isOpen={isWaitlistOpen} onClose={closeWaitlist} />
+      <LoginModal isOpen={isLoginOpen} onClose={closeLogin} />
     </>
   );
 }

@@ -8,7 +8,7 @@ import { Bars3Icon, XMarkIcon } from "@heroicons/react/24/outline";
 import SocialsDropdown from "./SocialsDropdown";
 import ContactDropdown from "./ContactDropdown";
 
-export default function TopNav({ onOpenWaitlist }) {
+export default function TopNav({ onOpenWaitlist, onOpenLogin }) {
   const [isScrolled, setIsScrolled] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
@@ -45,6 +45,12 @@ export default function TopNav({ onOpenWaitlist }) {
           <div className="hidden md:flex items-center gap-6">
             <SocialsDropdown />
             <ContactDropdown />
+            <button
+              onClick={onOpenLogin}
+              className="text-sm text-ink hover:text-slate transition-colors"
+            >
+              Login
+            </button>
           </div>
 
           <Button variant="secondary" size="sm" onClick={onOpenWaitlist}>
@@ -71,6 +77,15 @@ export default function TopNav({ onOpenWaitlist }) {
           <div className="max-w-7xl mx-auto px-6 py-4 flex flex-col gap-4">
             <SocialsDropdown />
             <ContactDropdown />
+            <button
+              onClick={() => {
+                onOpenLogin();
+                setIsMobileMenuOpen(false);
+              }}
+              className="text-sm text-ink hover:text-slate transition-colors text-left"
+            >
+              Login
+            </button>
           </div>
         </div>
       )}

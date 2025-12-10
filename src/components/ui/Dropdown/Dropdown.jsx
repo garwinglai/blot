@@ -39,7 +39,7 @@ export default function Dropdown({ title, items, className = "", isActive = fals
                   className="flex items-center justify-between gap-4 px-4 py-2 text-sm text-slate/50 cursor-not-allowed"
                 >
                   <span>{item.label}</span>
-                  <span className="bg-grape text-paper text-xs px-2 py-0.5 rounded-md whitespace-nowrap">
+                  <span className="border border-silver text-slate text-xs px-2 py-0.5 rounded-md whitespace-nowrap">
                     Coming Soon
                   </span>
                 </div>
@@ -53,7 +53,7 @@ export default function Dropdown({ title, items, className = "", isActive = fals
                   href={item.href}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex items-center gap-3 px-4 py-2 text-sm text-slate hover:bg-silver/10 hover:text-ink transition-colors"
+                  className="flex items-center gap-3 px-4 py-2 text-sm text-ink hover:text-slate transition-colors"
                   onClick={() => setIsOpen(false)}
                 >
                   {item.label}
@@ -65,7 +65,7 @@ export default function Dropdown({ title, items, className = "", isActive = fals
               <a
                 key={item.label}
                 href={item.href}
-                className="flex items-center gap-3 px-4 py-2 text-sm text-slate hover:bg-silver/10 hover:text-ink transition-colors"
+                className="flex items-center gap-3 px-4 py-2 text-sm text-ink hover:text-slate transition-colors"
                 onClick={() => setIsOpen(false)}
               >
                 {item.label}

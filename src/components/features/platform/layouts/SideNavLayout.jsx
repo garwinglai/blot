@@ -3,37 +3,86 @@
 import Link from "next/link";
 import { PageTransition } from "@/components/ui";
 
-export default function SideNavLayout({ children, navItems = [], title = "" }) {
+function GlowSidebar() {
+  return <span className="w-0.5 h-4 mr-2 nav-glow-bar shrink-0" />;
+}
+
+export default function SideNavLayout({
+  children,
+  navItems = [],
+  title = "",
+  activeSection = null,
+}) {
   return (
     <PageTransition>
-      <div className="flex min-h-[calc(100vh-4rem)]">
-        {/* Side Navigation */}
-        <aside className="w-64 border-r border-slate/20 px-4 py-8">
-          {title && (
-            <h1 className="text-lg font-semibold text-ink mb-6 px-3">{title}</h1>
-          )}
-          <nav className="space-y-1">
-            {navItems.map((item) => (
-              <Link
-                key={item.label}
-                href={item.comingSoon ? "#" : item.href}
-                className={`block px-3 py-2 text-sm rounded-md transition-colors ${
-                  item.comingSoon
-                    ? "text-slate/50 cursor-not-allowed"
-                    : "text-ink hover:bg-ink/5 hover:text-plum"
-                }`}
-              >
-                {item.label}
-                {item.comingSoon && (
-                  <span className="ml-2 text-xs text-slate/50">(soon)</span>
-                )}
-              </Link>
-            ))}
-          </nav>
-        </aside>
+      <div className="flex justify-center min-h-[calc(100vh-4rem)] pt-24">
+        {/* Centered container - 50% width on large screens */}
+        <div className="w-full max-w-3xl">
+          <div className="flex items-stretch">
+            {/* Side Navigation */}
+            <aside className="w-48 shrink-0 px-4">
+              {title && (
+                <h1 className="text-xl font-semibold text-ink mb-6 px-3">{title}</h1>
+              )}
+              <nav className="space-y-1">
+                {navItems.map((item) => {
+                  const isActive = item.section === activeSection;
 
-        {/* Main Content */}
-        <main className="flex-1 px-8 py-8">{children}</main>
+                  // Coming Soon items are not clickable
+                  if (item.comingSoon) {
+                    return (
+                      <div
+                        key={item.label}
+                        className="flex items-center justify-between gap-2 px-3 py-2 text-base text-slate/50 cursor-not-allowed"
+                      >
+                        <span>{item.label}</span>
+                        <span className="border border-silver text-slate text-xs px-2 py-0.5 rounded-md whitespace-nowrap">
+                          Coming Soon
+                        </span>
+                      </div>
+                    );
+                  }
+
+                  // Support both href navigation and onClick handlers
+                  const Component = item.onClick ? "button" : Link;
+                  const props = item.onClick
+                    ? { onClick: item.onClick, type: "button" }
+                    : { href: item.href };
+
+                  return (
+                    <Component
+                      key={item.label}
+                      {...props}
+                      className={`relative flex items-center px-3 py-2 text-base transition-colors text-left ${
+                        isActive
+                          ? "font-semibold"
+                          : "text-ink hover:text-slate"
+                      }`}
+                    >
+                      {isActive && <GlowSidebar />}
+                      {isActive ? (
+                        <span className="nav-glow-text">{item.label}</span>
+                      ) : (
+                        item.label
+                      )}
+                    </Component>
+                  );
+                })}
+              </nav>
+            </aside>
+
+            {/* Divider - stretches to match tallest column */}
+            <div className="w-px bg-slate/20 shrink-0" />
+
+            {/* Main Content - mirrors aside structure for alignment */}
+            <main className="flex-1 px-8">
+              {/* Spacer matches title height + margin */}
+              {title && <div className="text-xl mb-6 invisible" aria-hidden="true">&nbsp;</div>}
+              {/* Content area - py-2 matches nav item padding */}
+              <div className="py-2">{children}</div>
+            </main>
+          </div>
+        </div>
       </div>
     </PageTransition>
   );

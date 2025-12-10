@@ -20,13 +20,18 @@ src/
 ├── components/
 │   ├── ui/                 # Reusable primitives (Button, Input, Modal)
 │   └── features/           # Feature-specific components
-├── lib/                    # Non-React business logic
-│   ├── api/                # API helper functions
-│   ├── utils/              # Pure utility functions
-│   └── agents/             # LangGraph AI system
+├── lib/                    # Pure utilities (no external deps)
+│   └── utils/              # cn.js, formatters, helpers
+├── services/               # External service clients
+│   ├── database/           # Supabase clients (see below)
+│   └── email/              # Resend email client
 ├── hooks/                  # Global React hooks
 ├── data/                   # Static data & config
 └── middleware.js           # Route protection
+
+supabase/                   # Root-level (NOT in src/)
+├── config.toml             # Supabase CLI project config
+└── migrations/             # SQL migration files
 ```
 
 ---
@@ -53,7 +58,7 @@ src/
 - Import: `import { Button, Modal } from '@/components/ui'`
 
 **`features/`** - Feature-specific components
-- Organized by feature: `landing/`, `platform/`, `home/`, `settings/`, `brand/`, `ads/`, `emails/`
+- Organized by feature: `landing/`, `platform/`, `auth/`, `home/`, `settings/`, `brand/`, `ads/`, `emails/`
 - Each feature can have sub-components in folders
 - Structure:
   ```
@@ -61,6 +66,9 @@ src/
   ├── landing/              # Public landing page
   │   ├── LandingPage.jsx
   │   ├── Hero/
+  │   └── index.js
+  ├── auth/                 # Authentication (LoginModal, etc.)
+  │   ├── LoginModal/
   │   └── index.js
   ├── platform/             # Shared platform components
   │   ├── PlatformNav/      # Main navigation with dropdowns
@@ -73,11 +81,8 @@ src/
   │   ├── SettingsPage.jsx
   │   └── index.js
   ├── brand/                # Brand Kit, Assets, Competitors
-  │   ├── BrandKitPage.jsx
-  │   ├── AssetsPage.jsx
-  │   ├── CompetitorsPage.jsx
   │   └── index.js
-  ├── ads/                  # Ad Analysis, Recommendations
+  ├── ads/                  # Ad Analysis, Generator
   │   └── index.js
   └── emails/               # Leads, Campaigns
       └── index.js
@@ -90,15 +95,28 @@ src/
 - Always include `index.js` for clean exports
 
 ### Lib (`lib/`)
+- Pure utility functions with no external dependencies
+- `lib/utils/cn.js` - Tailwind class merging (clsx + tailwind-merge)
+- `lib/utils/` - formatters, helpers, pure functions
 
-**`lib/supabase.js`** - Client setup
-**`lib/email.js`** - Email client
-**`lib/api/`** - Functions that call APIs
-  - `waitlist.js`, `campaigns.js`, `integrations.js`
-  - Components call these, not Supabase directly
-**`lib/utils/`** - Pure utility functions
+### Services (`services/`)
+External service integrations:
 
-### AI Agents (`lib/agents/`)
+**`services/database/`** - Supabase clients
+- `supabase.js` - Direct client (simple queries, no auth)
+- `client.js` - Browser SSR client (`createBrowserClient`)
+- `server.js` - Server SSR client (with cookies for auth)
+
+**`services/email/`** - Resend email service
+- `resend.js` - Email sending functions
+
+**Import pattern:**
+```jsx
+import { supabase, createBrowserClient, createServerClient } from '@/services'
+import { sendWaitlistConfirmationEmail } from '@/services'
+```
+
+### AI Agents (future: `lib/agents/`)
 
 ```
 agents/
@@ -135,7 +153,7 @@ domains/onboarding/
 | Add a new page | `app/` (wrapper) + `components/features/` (UI) |
 | Add reusable UI element | `components/ui/` |
 | Add feature-specific UI | `components/features/[feature]/` |
-| Add API integration | `lib/api/` |
+| Add external service | `services/` |
 | Add new AI agent | `lib/agents/domains/` |
 | Add shared AI logic | `lib/agents/core/` or `nodes/` |
 | Add React hook | `hooks/` |
@@ -162,10 +180,11 @@ import { Button, Modal, Input } from '@/components/ui'
 import { LandingPage } from '@/components/features/landing'
 import { Campaigns } from '@/components/features/dashboard'
 
-// API functions
-import { addToWaitlist } from '@/lib/api/waitlist'
+// Services
+import { supabase, createBrowserClient } from '@/services'
+import { sendWaitlistConfirmationEmail } from '@/services'
 
-// Agents
+// Agents (future)
 import { onboardingAgent } from '@/lib/agents/domains/onboarding'
 
 // Hooks
