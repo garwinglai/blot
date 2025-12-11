@@ -1,0 +1,82 @@
+import { colornames } from "color-name-list";
+import nearestColor from "nearest-color";
+
+// Build color map from the library (use a subset for performance)
+// color-name-list has 30,000+ colors - we'll use all of them for best matches
+const colors = colornames.reduce((acc, { name, hex }) => {
+  acc[name] = hex;
+  return acc;
+}, {});
+
+const nearest = nearestColor.from(colors);
+
+/**
+ * Get the closest color name for a hex value
+ * @param {string} hex - Hex color (with or without #)
+ * @returns {string} Color name like "Electric Violet"
+ */
+export function getColorName(hex) {
+  if (!hex) return "Unknown";
+  const match = nearest(hex);
+  return match?.name || "Unknown";
+}
+
+/**
+ * Convert hex to RGB object
+ * @param {string} hex - Hex color (with or without #)
+ * @returns {{ r: number, g: number, b: number } | null}
+ */
+export function hexToRgb(hex) {
+  if (!hex) return null;
+  const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
+  if (!result) return null;
+  return {
+    r: parseInt(result[1], 16),
+    g: parseInt(result[2], 16),
+    b: parseInt(result[3], 16),
+  };
+}
+
+/**
+ * Format RGB as string
+ * @param {{ r: number, g: number, b: number }} rgb
+ * @returns {string} Like "rgb(123, 104, 238)"
+ */
+export function formatRgb(rgb) {
+  if (!rgb) return "";
+  return `rgb(${rgb.r}, ${rgb.g}, ${rgb.b})`;
+}
+
+/**
+ * Migrate old role-based color format to new order-based format
+ * Old: [{ role: "primary", hex: "#..." }, ...]
+ * New: [{ hex: "#..." }, ...]
+ * @param {Array} colors - Array of color objects
+ * @returns {Array} Migrated array with just hex values
+ */
+export function migrateColors(colors) {
+  if (!colors?.length) return [];
+  // If already new format (no role), return as-is
+  if (!colors[0].role) return colors;
+  // Convert role-based to order-based
+  const roleOrder = ["primary", "secondary", "accent1", "accent2", "accent3"];
+  return roleOrder
+    .map((role) => colors.find((c) => c.role === role))
+    .filter(Boolean)
+    .map(({ hex }) => ({ hex }));
+}
+
+/**
+ * Check if a color is too light (close to white/background)
+ * Used to add outline to light-colored splats for visibility
+ * @param {string} hex - Hex color (with or without #)
+ * @returns {boolean} True if color is too light
+ */
+export function isLightColor(hex) {
+  if (!hex) return false;
+  const rgb = hexToRgb(hex);
+  if (!rgb) return false;
+  // Calculate luminance (perceived brightness)
+  const luminance = (0.299 * rgb.r + 0.587 * rgb.g + 0.114 * rgb.b) / 255;
+  return luminance > 0.85; // Threshold for "too light"
+}
