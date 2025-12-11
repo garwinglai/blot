@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@/services/database/server";
+import { getAuthUser } from "@/lib/utils/withAuth";
 import {
   exchangeCodeForToken,
   getFigmaUser,
@@ -35,12 +35,9 @@ export async function GET(request) {
   }
 
   try {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
+    const { user, error, supabase } = await getAuthUser();
 
-    if (!user) {
+    if (error) {
       return NextResponse.redirect(new URL("/login", request.url));
     }
 

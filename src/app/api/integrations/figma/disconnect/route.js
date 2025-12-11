@@ -1,15 +1,12 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@/services/database/server";
+import { getAuthUser } from "@/lib/utils/withAuth";
 
 export async function POST(request) {
   try {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
+    const { user, error, supabase } = await getAuthUser();
 
-    if (!user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (error) {
+      return NextResponse.json({ error }, { status: 401 });
     }
 
     const { providers } = await request.json();

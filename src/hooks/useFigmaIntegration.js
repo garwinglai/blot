@@ -1,70 +1,67 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useCallback, useRef } from "react";
+import useSWR from "swr";
 import { createClient } from "@/services/database/client";
 
+// Fetcher function for SWR
+const fetchIntegration = async () => {
+  const supabase = createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+
+  if (!user) {
+    return null;
+  }
+
+  const { data, error: fetchError } = await supabase
+    .from("user_integrations")
+    .select("*")
+    .eq("user_id", user.id)
+    .eq("platform", "figma")
+    .eq("is_active", true)
+    .single();
+
+  // Handle various "no data" scenarios gracefully
+  if (fetchError) {
+    // PGRST116 = no rows returned (expected when not connected)
+    // 42P01 = table doesn't exist (need to run migrations)
+    if (fetchError.code === "PGRST116" || fetchError.code === "42P01") {
+      return null;
+    }
+    throw fetchError;
+  }
+
+  return data || null;
+};
+
 export function useFigmaIntegration() {
-  const [integration, setIntegration] = useState(null);
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [syncing, setSyncing] = useState(false);
   const [justConnected, setJustConnected] = useState(false);
 
-  // Fetch integration status on mount
-  useEffect(() => {
-    fetchIntegration();
-  }, []);
+  // Track if OAuth callback has already been processed (prevents double-fetch)
+  const oauthProcessedRef = useRef(false);
 
-  const fetchIntegration = async () => {
-    try {
-      setLoading(true);
-      const supabase = createClient();
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-
-      if (!user) {
-        setIntegration(null);
-        return;
-      }
-
-      const { data, error: fetchError } = await supabase
-        .from("user_integrations")
-        .select("*")
-        .eq("user_id", user.id)
-        .eq("platform", "figma")
-        .eq("is_active", true)
-        .single();
-
-      // Handle various "no data" scenarios gracefully
-      if (fetchError) {
-        // PGRST116 = no rows returned (expected when not connected)
-        // 42P01 = table doesn't exist (need to run migrations)
-        if (fetchError.code === "PGRST116" || fetchError.code === "42P01") {
-          setIntegration(null);
-          return;
-        }
-        throw fetchError;
-      }
-
-      setIntegration(data || null);
-    } catch (err) {
+  // SWR for data fetching with caching
+  const { data: integration, isLoading, mutate } = useSWR("figma-integration", fetchIntegration, {
+    revalidateOnFocus: false,
+    revalidateOnReconnect: false,
+    dedupingInterval: 60000, // Don't refetch within 60 seconds
+    onError: (err) => {
       // Don't show error for empty results
-      if (err?.code === "PGRST116") {
-        setIntegration(null);
-        return;
+      if (err?.code !== "PGRST116") {
+        console.error("Failed to fetch integration:", err);
+        setError(err?.message || "Failed to fetch integration");
       }
-      console.error("Failed to fetch integration:", err);
-      setError(err?.message || "Failed to fetch integration");
-    } finally {
-      setLoading(false);
-    }
-  };
+    },
+  });
 
   // Start OAuth flow
   const connect = useCallback(async () => {
     try {
       setError(null);
+      oauthProcessedRef.current = false; // Reset for new OAuth flow
+
       const response = await fetch("/api/integrations/figma/connect");
       const data = await response.json();
 
@@ -86,9 +83,10 @@ export function useFigmaIntegration() {
 
       // Listen for message from popup
       const handleMessage = async (event) => {
-        if (event.data?.type === 'figma-oauth-success') {
+        if (event.data?.type === 'figma-oauth-success' && !oauthProcessedRef.current) {
+          oauthProcessedRef.current = true;
           window.removeEventListener('message', handleMessage);
-          await fetchIntegration();
+          await mutate();
           setJustConnected(true);
         } else if (event.data?.type === 'figma-oauth-error') {
           window.removeEventListener('message', handleMessage);
@@ -102,14 +100,17 @@ export function useFigmaIntegration() {
         if (popup?.closed) {
           clearInterval(pollTimer);
           window.removeEventListener('message', handleMessage);
-          // Refetch integration status
-          await fetchIntegration();
+          // Only refetch if message handler didn't already handle it
+          if (!oauthProcessedRef.current) {
+            oauthProcessedRef.current = true;
+            await mutate();
+          }
         }
       }, 500);
     } catch (err) {
       setError(err.message);
     }
-  }, []);
+  }, [mutate]);
 
   // Sync a file (takes file key and name directly)
   const syncFile = useCallback(async (fileKey, fileName) => {
@@ -130,7 +131,7 @@ export function useFigmaIntegration() {
       }
 
       // Refetch integration to get updated metadata
-      await fetchIntegration();
+      await mutate();
 
       return data;
     } catch (err) {
@@ -139,7 +140,7 @@ export function useFigmaIntegration() {
     } finally {
       setSyncing(false);
     }
-  }, []);
+  }, [mutate]);
 
   // Disconnect
   const disconnect = useCallback(async () => {
@@ -158,11 +159,12 @@ export function useFigmaIntegration() {
         throw new Error(data.error || "Failed to disconnect");
       }
 
-      setIntegration(null);
+      // Update cache to null
+      mutate(null, false);
     } catch (err) {
       setError(err.message);
     }
-  }, []);
+  }, [mutate]);
 
   // Computed values
   const isConnected = !!integration;
@@ -173,7 +175,7 @@ export function useFigmaIntegration() {
     // State
     integration,
     isConnected,
-    loading,
+    loading: isLoading,
     error,
     justConnected,
     clearJustConnected: () => setJustConnected(false),
@@ -183,7 +185,7 @@ export function useFigmaIntegration() {
     disconnect,
     syncFile,
     syncing,
-    refetch: fetchIntegration,
+    refetch: mutate,
 
     // Data
     selectedFile,

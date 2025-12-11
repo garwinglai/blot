@@ -16,16 +16,22 @@ src/
 │   │   ├── brand/kit|assets|competitors/
 │   │   ├── ads/analysis|recommendations/
 │   │   └── emails/leads|campaigns/
+│   ├── api/                # API routes
+│   │   ├── brand-kit/      # Brand kit CRUD
+│   │   ├── integrations/   # OAuth & integrations
+│   │   └── waitlist/       # Waitlist signup
 │   └── page.jsx            # Landing page
 ├── components/
-│   ├── ui/                 # Reusable primitives (Button, Input, Modal)
+│   ├── ui/                 # Reusable primitives
+│   ├── layout/             # Layout components (CenteredLayout, SideNavLayout)
 │   └── features/           # Feature-specific components
 ├── lib/                    # Pure utilities (no external deps)
-│   └── utils/              # cn.js, formatters, helpers
+│   └── utils/              # cn.js, withAuth.js, auth.js, typography.js
 ├── services/               # External service clients
-│   ├── database/           # Supabase clients (see below)
-│   └── email/              # Resend email client
-├── hooks/                  # Global React hooks
+│   ├── database/           # Supabase clients (client.js, server.js)
+│   ├── email/              # Resend email client
+│   └── integrations/       # Third-party APIs (Figma)
+├── hooks/                  # Global React hooks (with SWR caching)
 ├── data/                   # Static data & config
 └── middleware.js           # Route protection
 
@@ -53,9 +59,19 @@ supabase/                   # Root-level (NOT in src/)
 ### Components (`components/`)
 
 **`ui/`** - Reusable primitives used everywhere
-- Button, Input, Modal, Dropdown, etc.
+- Button, Input, Dropdown, Divider
+- Chip (SelectableChip) - selectable option chips
+- Icons (GoogleIcon, SyncIcon) - shared SVG icons
+- AnimatedBorder - shimmer/glow border effect with variants
+- GlowEffect - gradient glow background
+- PageTransition - Framer Motion page transitions
 - Each component gets a folder with `index.js` export
-- Import: `import { Button, Modal } from '@/components/ui'`
+- Import: `import { Button, Input, Divider, SelectableChip, GoogleIcon } from '@/components/ui'`
+
+**`layout/`** - Shared layout components
+- CenteredLayout - centered content with max-width
+- SideNavLayout - left sidebar navigation pattern (settings, brand kit)
+- Import: `import { SideNavLayout, CenteredLayout } from '@/components/layout'`
 
 **`features/`** - Feature-specific components
 - Organized by feature: `landing/`, `platform/`, `auth/`, `home/`, `settings/`, `brand/`, `ads/`, `emails/`
@@ -66,23 +82,36 @@ supabase/                   # Root-level (NOT in src/)
   ├── landing/              # Public landing page
   │   ├── LandingPage.jsx
   │   ├── Hero/
+  │   ├── ChatDemo/
+  │   ├── FAQ/
   │   └── index.js
   ├── auth/                 # Authentication (LoginModal, etc.)
   │   ├── LoginModal/
   │   └── index.js
   ├── platform/             # Shared platform components
-  │   ├── PlatformNav/      # Main navigation with dropdowns
-  │   ├── layouts/          # CenteredLayout, SideNavLayout
+  │   ├── PlatformNav/      # Main navigation with dropdowns (RAF debounced scroll)
   │   └── index.js
   ├── home/                 # Home page (chat-first)
   │   ├── HomePage.jsx
+  │   ├── HomeChatInput.jsx # Chat input with glow effect
   │   └── index.js
-  ├── settings/             # Settings (left nav + content)
-  │   ├── SettingsPage.jsx
+  ├── settings/             # Settings (lazy loaded sections)
+  │   ├── SettingsPage.jsx  # Main wrapper with dynamic imports
+  │   ├── AccountSection/   # User profile, password reset
+  │   ├── IntegrationsSection/  # Figma, etc.
+  │   ├── BillingSection/   # Plan & payment
+  │   ├── components/       # Shared (SettingsField)
+  │   ├── utils/            # Helpers (formatLastSynced)
+  │   ├── FigmaFilePicker/
+  │   ├── DisconnectModal/
   │   └── index.js
-  ├── brand/                # Brand Kit, Assets, Competitors
+  ├── brand/                # Brand Kit (lazy loaded sections)
+  │   ├── BrandKitPage.jsx  # Main wrapper with dynamic imports
+  │   ├── BrandColorsSection/
+  │   ├── TypographySection/  # Includes Google Fonts loading
+  │   ├── BrandVoiceSection/
   │   └── index.js
-  ├── ads/                  # Ad Analysis, Generator
+  ├── ads/                  # Ad Analysis, Recommendations
   │   └── index.js
   └── emails/               # Leads, Campaigns
       └── index.js
@@ -95,54 +124,123 @@ supabase/                   # Root-level (NOT in src/)
 - Always include `index.js` for clean exports
 
 ### Lib (`lib/`)
-- Pure utility functions with no external dependencies
+Pure utility functions:
 - `lib/utils/cn.js` - Tailwind class merging (clsx + tailwind-merge)
-- `lib/utils/` - formatters, helpers, pure functions
+- `lib/utils/auth.js` - Validation helpers (validateEmail, validatePassword)
+- `lib/utils/authErrors.js` - Auth error message mapping
+- `lib/utils/typography.js` - Typography parsing/formatting for storage
+- `lib/utils/withAuth.js` - Server-only auth helper for API routes
 
 ### Services (`services/`)
 External service integrations:
 
 **`services/database/`** - Supabase clients
-- `supabase.js` - Direct client (simple queries, no auth)
 - `client.js` - Browser SSR client (`createBrowserClient`)
 - `server.js` - Server SSR client (with cookies for auth)
 
 **`services/email/`** - Resend email service
 - `resend.js` - Email sending functions
 
+**`services/integrations/`** - Third-party APIs
+- `figma.js` - Figma API client
+
 **Import pattern:**
 ```jsx
-import { supabase, createBrowserClient, createServerClient } from '@/services'
-import { sendWaitlistConfirmationEmail } from '@/services'
-```
-
-### AI Agents (future: `lib/agents/`)
-
-```
-agents/
-├── core/           # Shared infrastructure (LLM config, token tracking)
-├── nodes/          # Reusable AI building blocks
-├── states/         # Data schemas per workflow
-├── graphs/         # Reusable workflow templates
-└── domains/        # Specialized agents (one per feature)
-```
-
-**Each domain has 4 files:**
-```
-domains/onboarding/
-├── agent.js        # Graph definition - wires nodes together
-├── prompts.js      # System prompts, personality
-├── tools.js        # Actions the agent can take
-└── index.js        # Export
+import { createClient } from '@/services/database/client'  // Browser
+import { createClient } from '@/services/database/server'  // Server/API
+import { sendWaitlistConfirmationEmail } from '@/services/email'
 ```
 
 ### Hooks (`hooks/`)
-- Global React hooks used across features
-- `useClickOutside.js`, `useAuth.js`, etc.
+Global React hooks - all data hooks use SWR for caching:
+
+| Hook | SWR Key | Purpose |
+|------|---------|---------|
+| `useUser.js` | `"user"` | Current user data with OAuth detection |
+| `useBrandKit.js` | `"brand-kit"` | Brand kit data with auto-save |
+| `useFigmaIntegration.js` | `"figma-integration"` | Figma connection state |
+| `useEmailAuth.js` | - | Email auth actions |
+| `useGoogleAuth.js` | - | Google OAuth actions |
+| `useClickOutside.js` | - | Click outside detection |
+
+**SWR Configuration (all data hooks):**
+```javascript
+{
+  revalidateOnFocus: false,
+  revalidateOnReconnect: false,
+  dedupingInterval: 60000, // 60 seconds
+}
+```
+
+### API Routes (`app/api/`)
+- Use `getAuthUser()` from `@/lib/utils/withAuth` for auth
+- Pattern:
+  ```javascript
+  import { getAuthUser } from "@/lib/utils/withAuth";
+
+  export async function GET() {
+    const { user, error, supabase } = await getAuthUser();
+    if (error) return NextResponse.json({ error }, { status: 401 });
+    // ... use supabase client for queries
+  }
+  ```
 
 ### Data (`data/`)
 - Static data, configs, constants
+- `navigation.js` - NAV_SECTIONS for platform nav
 - `integrations.js`, `socials.js`, etc.
+
+---
+
+## Performance Patterns
+
+### Lazy Loading (Settings & Brand Kit)
+Use `next/dynamic` to load sections on-demand:
+```jsx
+import dynamic from "next/dynamic";
+
+const AccountSection = dynamic(
+  () => import("./AccountSection").then((m) => m.AccountSection),
+  { loading: () => <div className="py-8 text-slate">Loading...</div> }
+);
+
+// For modals (no SSR needed):
+const Modal = dynamic(
+  () => import("./Modal").then((m) => m.Modal),
+  { ssr: false }
+);
+```
+
+### RAF Scroll Debounce
+For scroll listeners, use requestAnimationFrame:
+```jsx
+useEffect(() => {
+  let ticking = false;
+  const handleScroll = () => {
+    if (!ticking) {
+      requestAnimationFrame(() => {
+        setIsScrolled(window.scrollY > 0);
+        ticking = false;
+      });
+      ticking = true;
+    }
+  };
+  window.addEventListener("scroll", handleScroll, { passive: true });
+  return () => window.removeEventListener("scroll", handleScroll);
+}, []);
+```
+
+### SWR Caching
+All data hooks use SWR for instant data on revisit:
+```jsx
+import useSWR from "swr";
+
+const { data, error, isLoading, mutate } = useSWR("cache-key", fetcher, {
+  revalidateOnFocus: false,
+  revalidateOnReconnect: false,
+  dedupingInterval: 60000,
+});
+```
 
 ---
 
@@ -154,10 +252,9 @@ domains/onboarding/
 | Add reusable UI element | `components/ui/` |
 | Add feature-specific UI | `components/features/[feature]/` |
 | Add external service | `services/` |
-| Add new AI agent | `lib/agents/domains/` |
-| Add shared AI logic | `lib/agents/core/` or `nodes/` |
 | Add React hook | `hooks/` |
 | Add static data/config | `data/` |
+| Add utility function | `lib/utils/` |
 
 ---
 
@@ -174,22 +271,29 @@ domains/onboarding/
 
 ```jsx
 // UI components
-import { Button, Modal, Input } from '@/components/ui'
+import { Button, Input, Dropdown, Divider, SelectableChip } from '@/components/ui'
+import { GoogleIcon, SyncIcon, AnimatedBorder, GlowEffect } from '@/components/ui'
+
+// Layout components
+import { SideNavLayout, CenteredLayout } from '@/components/layout'
 
 // Feature components
 import { LandingPage } from '@/components/features/landing'
-import { Campaigns } from '@/components/features/dashboard'
+import { SettingsPage } from '@/components/features/settings'
 
 // Services
-import { supabase, createBrowserClient } from '@/services'
-import { sendWaitlistConfirmationEmail } from '@/services'
+import { createClient } from '@/services/database/client'  // Browser
+import { createClient } from '@/services/database/server'  // Server/API
 
-// Agents (future)
-import { onboardingAgent } from '@/lib/agents/domains/onboarding'
+// Auth helper (API routes only)
+import { getAuthUser } from '@/lib/utils/withAuth'
 
-// Hooks
-import { useClickOutside } from '@/hooks/useClickOutside'
+// Utilities
+import { cn, validateEmail, parseTypographyFromStorage } from '@/lib/utils'
+
+// Hooks (with SWR caching)
+import { useUser, useBrandKit, useFigmaIntegration } from '@/hooks'
 
 // Data
-import { integrations } from '@/data/integrations'
+import { NAV_SECTIONS } from '@/data/navigation'
 ```

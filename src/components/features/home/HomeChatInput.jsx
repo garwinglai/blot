@@ -9,7 +9,7 @@ import { GlowEffect } from "@/components/ui";
 const GLOW_COLORS = ["#795da5", "#bba8cF", "#F4A798", "#795da5"];
 const BUBBLE_RADIUS = "12px 12px 12px 0";
 
-export default function ChatInput({ onSubmit }) {
+export default function HomeChatInput({ onSubmit }) {
   const [value, setValue] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 

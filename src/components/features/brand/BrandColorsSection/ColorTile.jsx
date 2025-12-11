@@ -3,36 +3,13 @@
 import { useState, useRef } from "react";
 import { BLOB_SHAPES } from "./BlobShapes";
 import { useClickOutside } from "@/hooks";
+import { AnimatedBorder } from "@/components/ui";
 import {
   getColorName,
   hexToRgb,
   isLightColor,
 } from "@/utils/colorName";
 import ColorPickerModal from "./ColorPickerModal";
-
-// Animated gradient border edges (grape/apricot shimmer pattern)
-const TILE_BORDER_EDGES = [
-  { position: "top-0 left-0 right-0 h-px", animation: "animate-faq-shimmer", delay: 0, duration: 5 },
-  { position: "top-0 right-0 bottom-0 w-px", animation: "animate-faq-shimmer-vertical", delay: 1.2, duration: 6 },
-  { position: "bottom-0 left-0 right-0 h-px", animation: "animate-faq-shimmer-reverse", delay: 2.4, duration: 4 },
-  { position: "top-0 left-0 bottom-0 w-px", animation: "animate-faq-shimmer-vertical-reverse", delay: 3.6, duration: 5 },
-];
-
-function AnimatedTileBorder() {
-  return (
-    <div className="absolute inset-0 rounded-xl overflow-hidden pointer-events-none">
-      <div className="absolute inset-0 border border-grape/40 rounded-xl" />
-      {TILE_BORDER_EDGES.map((edge, i) => (
-        <div key={i} className={`absolute ${edge.position} bg-grape/40 overflow-hidden`}>
-          <div
-            className={`absolute inset-0 bg-apricot ${edge.animation}`}
-            style={{ animationDelay: `${edge.delay}s`, animationDuration: `${edge.duration}s` }}
-          />
-        </div>
-      ))}
-    </div>
-  );
-}
 
 export default function ColorTile({
   color, // { hex, blobIndex } or null
@@ -105,7 +82,7 @@ export default function ColorTile({
   return (
     <div ref={tileRef} className="relative">
       {/* Animated gradient border */}
-      <AnimatedTileBorder />
+      <AnimatedBorder rounded="rounded-xl" />
 
       <div
         className={`

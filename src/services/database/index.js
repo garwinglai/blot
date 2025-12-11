@@ -1,4 +1,3 @@
-// Database services - Supabase
-export { supabase } from "./supabase";
+// Database services - Supabase clients
 export { createClient as createBrowserClient } from "./client";
 export { createClient as createServerClient } from "./server";

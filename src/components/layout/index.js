@@ -1,2 +1,3 @@
 // Layout components barrel exports
-// Add layout components here as they are created
+export { default as CenteredLayout } from "./CenteredLayout";
+export { default as SideNavLayout } from "./SideNavLayout";

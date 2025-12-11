@@ -1,6 +1,6 @@
 "use client";
 
-import { CenteredLayout } from "@/components/features/platform";
+import { CenteredLayout } from "@/components/layout";
 
 export default function CompetitorsPage() {
   return (

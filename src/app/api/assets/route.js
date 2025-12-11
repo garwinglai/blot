@@ -1,0 +1,162 @@
+import { getAuthUser } from "@/lib/utils/withAuth";
+import { NextResponse } from "next/server";
+
+// GET - List all user assets with signed URLs
+export async function GET() {
+  try {
+    const { user, error, supabase } = await getAuthUser();
+    if (error) return NextResponse.json({ error }, { status: 401 });
+
+    // Fetch user's assets
+    const { data: assets, error: fetchError } = await supabase
+      .from("assets")
+      .select("*")
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: false });
+
+    if (fetchError) {
+      console.error("Failed to fetch assets:", fetchError);
+      return NextResponse.json(
+        { error: "Failed to fetch assets" },
+        { status: 500 }
+      );
+    }
+
+    // Generate signed URLs for each asset
+    const assetsWithUrls = await Promise.all(
+      assets.map(async (asset) => {
+        const { data: signedUrlData } = await supabase.storage
+          .from("assets")
+          .createSignedUrl(asset.storage_path, 31536000); // 1 year
+
+        return {
+          ...asset,
+          url: signedUrlData?.signedUrl || null,
+        };
+      })
+    );
+
+    return NextResponse.json({ assets: assetsWithUrls });
+  } catch (error) {
+    console.error("Assets GET error:", error);
+    return NextResponse.json(
+      { error: "Internal server error" },
+      { status: 500 }
+    );
+  }
+}
+
+// PATCH - Rename an asset
+export async function PATCH(request) {
+  try {
+    const { user, error, supabase } = await getAuthUser();
+    if (error) return NextResponse.json({ error }, { status: 401 });
+
+    const { id, file_name } = await request.json();
+
+    if (!id || !file_name) {
+      return NextResponse.json(
+        { error: "Missing id or file_name" },
+        { status: 400 }
+      );
+    }
+
+    // Sanitize filename: replace spaces and special chars with underscores
+    const sanitizedName = file_name
+      .trim()
+      .replace(/[^a-zA-Z0-9.\-]/g, "_")
+      .replace(/_+/g, "_"); // Collapse multiple underscores
+
+    if (!sanitizedName || sanitizedName === "_") {
+      return NextResponse.json(
+        { error: "Invalid filename" },
+        { status: 400 }
+      );
+    }
+
+    // Update the asset (RLS ensures user can only update their own)
+    const { data: asset, error: updateError } = await supabase
+      .from("assets")
+      .update({ file_name: sanitizedName, updated_at: new Date().toISOString() })
+      .eq("id", id)
+      .eq("user_id", user.id)
+      .select()
+      .single();
+
+    if (updateError) {
+      console.error("Failed to rename asset:", updateError);
+      return NextResponse.json(
+        { error: "Failed to rename asset" },
+        { status: 500 }
+      );
+    }
+
+    return NextResponse.json({ asset });
+  } catch (error) {
+    console.error("Assets PATCH error:", error);
+    return NextResponse.json(
+      { error: "Internal server error" },
+      { status: 500 }
+    );
+  }
+}
+
+// DELETE - Delete an asset
+export async function DELETE(request) {
+  try {
+    const { user, error, supabase } = await getAuthUser();
+    if (error) return NextResponse.json({ error }, { status: 401 });
+
+    const { searchParams } = new URL(request.url);
+    const id = searchParams.get("id");
+
+    if (!id) {
+      return NextResponse.json({ error: "Missing asset id" }, { status: 400 });
+    }
+
+    // First get the asset to find storage path
+    const { data: asset, error: fetchError } = await supabase
+      .from("assets")
+      .select("storage_path")
+      .eq("id", id)
+      .eq("user_id", user.id)
+      .single();
+
+    if (fetchError || !asset) {
+      return NextResponse.json({ error: "Asset not found" }, { status: 404 });
+    }
+
+    // Delete from storage
+    const { error: storageError } = await supabase.storage
+      .from("assets")
+      .remove([asset.storage_path]);
+
+    if (storageError) {
+      console.error("Storage delete error:", storageError);
+      // Continue to delete DB record even if storage fails
+    }
+
+    // Delete from database
+    const { error: deleteError } = await supabase
+      .from("assets")
+      .delete()
+      .eq("id", id)
+      .eq("user_id", user.id);
+
+    if (deleteError) {
+      console.error("Database delete error:", deleteError);
+      return NextResponse.json(
+        { error: "Failed to delete asset" },
+        { status: 500 }
+      );
+    }
+
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    console.error("Assets DELETE error:", error);
+    return NextResponse.json(
+      { error: "Internal server error" },
+      { status: 500 }
+    );
+  }
+}

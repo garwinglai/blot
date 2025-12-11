@@ -1,14 +1,14 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@/services/database/server";
+import { getAuthUser } from "@/lib/utils/withAuth";
+import { parseTypographyFromStorage, formatTypographyForStorage } from "@/lib/utils/typography";
 
 // GET /api/brand-kit - Fetch user's brand kit
 export async function GET() {
   try {
-    const supabase = await createClient();
-    const { data: { user }, error: authError } = await supabase.auth.getUser();
+    const { user, error, supabase } = await getAuthUser();
 
-    if (authError || !user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (error) {
+      return NextResponse.json({ error }, { status: 401 });
     }
 
     // Find or create business_profiles
@@ -66,27 +66,10 @@ export async function GET() {
       return NextResponse.json({ error: "Failed to fetch branding" }, { status: 500 });
     }
 
-    // Parse typography from stored format [mode, ...values] back to { mode, values }
-    const storedTypography = branding.typography_styles || [];
-    let typography_styles;
-    if (storedTypography.length > 0 && (storedTypography[0] === "styles" || storedTypography[0] === "fonts")) {
-      // New format: [mode, ...values]
-      typography_styles = {
-        mode: storedTypography[0],
-        values: storedTypography.slice(1),
-      };
-    } else {
-      // Old format: plain array of style names, treat as styles mode
-      typography_styles = {
-        mode: "styles",
-        values: storedTypography,
-      };
-    }
-
     return NextResponse.json({
       id: branding.id,
       brand_colors: branding.brand_colors || [],
-      typography_styles,
+      typography_styles: parseTypographyFromStorage(branding.typography_styles),
       brand_voice: branding.brand_voice || [],
     });
   } catch (error) {
@@ -98,11 +81,10 @@ export async function GET() {
 // POST /api/brand-kit - Update brand kit
 export async function POST(request) {
   try {
-    const supabase = await createClient();
-    const { data: { user }, error: authError } = await supabase.auth.getUser();
+    const { user, error, supabase } = await getAuthUser();
 
-    if (authError || !user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (error) {
+      return NextResponse.json({ error }, { status: 401 });
     }
 
     const body = await request.json();
@@ -124,13 +106,7 @@ export async function POST(request) {
     const updateData = { updated_at: new Date().toISOString() };
     if (brand_colors !== undefined) updateData.brand_colors = brand_colors;
     if (typography_styles !== undefined) {
-      // Convert { mode, values } to [mode, ...values] for DB storage
-      if (typography_styles.mode && Array.isArray(typography_styles.values)) {
-        updateData.typography_styles = [typography_styles.mode, ...typography_styles.values];
-      } else {
-        // Fallback for old format (plain array)
-        updateData.typography_styles = typography_styles;
-      }
+      updateData.typography_styles = formatTypographyForStorage(typography_styles);
     }
     if (brand_voice !== undefined) updateData.brand_voice = brand_voice;
 
@@ -147,25 +123,10 @@ export async function POST(request) {
       return NextResponse.json({ error: "Failed to update branding" }, { status: 500 });
     }
 
-    // Parse typography from stored format [mode, ...values] back to { mode, values }
-    const storedTypography = branding.typography_styles || [];
-    let parsedTypography;
-    if (storedTypography.length > 0 && (storedTypography[0] === "styles" || storedTypography[0] === "fonts")) {
-      parsedTypography = {
-        mode: storedTypography[0],
-        values: storedTypography.slice(1),
-      };
-    } else {
-      parsedTypography = {
-        mode: "styles",
-        values: storedTypography,
-      };
-    }
-
     return NextResponse.json({
       id: branding.id,
       brand_colors: branding.brand_colors || [],
-      typography_styles: parsedTypography,
+      typography_styles: parseTypographyFromStorage(branding.typography_styles),
       brand_voice: branding.brand_voice || [],
     });
   } catch (error) {

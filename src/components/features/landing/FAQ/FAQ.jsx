@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { ChevronDownIcon } from "@heroicons/react/24/outline";
+import { AnimatedBorder } from "@/components/ui";
 import { CONFIG } from "@/content";
 
 // FAQ data with staggered animation timings for organic feel
@@ -27,34 +28,6 @@ const FAQS = [
     answer:
       "Everyone! Growing is hard, Blot isn't. Whether you're a small business looking for new customers, a local shop wanting to run local campaigns, or a startup founder who needs marketing but can't dedicate time to it — Blot adapts to you.",
     shimmer: { delay: 1.8, duration: 7 },
-  },
-];
-
-// Animated border edge configurations (clockwise from top)
-const BORDER_EDGES = [
-  {
-    position: "top-0 left-0 right-0 h-px",
-    animation: "animate-faq-shimmer",
-    delay: 0,
-    duration: 7,
-  },
-  {
-    position: "top-0 right-0 bottom-0 w-px",
-    animation: "animate-faq-shimmer-vertical",
-    delay: 1.5,
-    duration: 8,
-  },
-  {
-    position: "bottom-0 left-0 right-0 h-px",
-    animation: "animate-faq-shimmer-reverse",
-    delay: 3,
-    duration: 6,
-  },
-  {
-    position: "top-0 left-0 bottom-0 w-px",
-    animation: "animate-faq-shimmer-vertical-reverse",
-    delay: 4.5,
-    duration: 9,
   },
 ];
 
@@ -102,22 +75,6 @@ function FAQItem({ number, question, answer, shimmer, isLast }) {
   );
 }
 
-function AnimatedBorder() {
-  return (
-    <div className="absolute inset-0 rounded-2xl overflow-hidden pointer-events-none">
-      <div className="absolute inset-0 border border-grape/40 rounded-2xl" />
-
-      {BORDER_EDGES.map((edge, i) => (
-        <div key={i} className={`absolute ${edge.position} bg-grape/40 overflow-hidden`}>
-          <div
-            className={`absolute inset-0 bg-apricot ${edge.animation}`}
-            style={{ animationDelay: `${edge.delay}s`, animationDuration: `${edge.duration}s` }}
-          />
-        </div>
-      ))}
-    </div>
-  );
-}
 
 function FAQList() {
   return (
@@ -143,7 +100,7 @@ function FAQList() {
 function FoundersNote() {
   return (
     <div className="relative p-6 rounded-2xl">
-      <AnimatedBorder />
+      <AnimatedBorder rounded="rounded-2xl" />
 
       <h2 className="text-xs text-slate mb-6 uppercase tracking-[0.2em]">A note from the team</h2>
 

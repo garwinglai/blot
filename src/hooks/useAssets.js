@@ -1,0 +1,206 @@
+"use client";
+
+import { useState, useMemo, useRef, useCallback } from "react";
+import useSWR from "swr";
+
+// Utilities
+function formatFileSize(bytes) {
+  if (bytes === 0) return "0 B";
+  const k = 1024;
+  const sizes = ["B", "KB", "MB", "GB"];
+  const i = Math.floor(Math.log(bytes) / Math.log(k));
+  return Math.round(bytes / Math.pow(k, i)) + " " + sizes[i];
+}
+
+function formatDate(dateString) {
+  const date = new Date(dateString);
+  return date.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+}
+
+// Fetcher for SWR
+const fetchAssets = async () => {
+  const response = await fetch("/api/assets");
+  if (!response.ok) throw new Error("Failed to fetch assets");
+  const data = await response.json();
+  return data.assets || [];
+};
+
+export function useAssets() {
+  const [activeTab, setActiveTab] = useState("all");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [isUploading, setIsUploading] = useState(false);
+  const fileInputRef = useRef(null);
+
+  // SWR for data fetching with caching
+  const { data: assets = [], error, isLoading, mutate } = useSWR(
+    "assets",
+    fetchAssets,
+    {
+      revalidateOnFocus: false,
+      revalidateOnReconnect: false,
+      dedupingInterval: 60000,
+    }
+  );
+
+  // Transform assets for display
+  const transformedAssets = useMemo(() => {
+    return assets.map((asset) => ({
+      id: asset.id,
+      name: asset.file_name,
+      type: asset.file_type,
+      size: formatFileSize(asset.file_size),
+      date: formatDate(asset.created_at),
+      url: asset.url,
+      mimeType: asset.mime_type,
+      rawSize: asset.file_size,
+    }));
+  }, [assets]);
+
+  // Filter assets based on active tab and search query
+  const filteredAssets = useMemo(() => {
+    let filtered = transformedAssets;
+
+    // Filter by type
+    if (activeTab !== "all") {
+      filtered = filtered.filter((asset) => asset.type === activeTab);
+    }
+
+    // Filter by search query
+    if (searchQuery.trim()) {
+      const query = searchQuery.toLowerCase();
+      filtered = filtered.filter((asset) =>
+        asset.name.toLowerCase().includes(query)
+      );
+    }
+
+    return filtered;
+  }, [transformedAssets, activeTab, searchQuery]);
+
+  // Upload handler
+  const handleUpload = useCallback(() => {
+    fileInputRef.current?.click();
+  }, []);
+
+  const handleFileChange = useCallback(async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    try {
+      setIsUploading(true);
+
+      const formData = new FormData();
+      formData.append("file", file);
+
+      const response = await fetch("/api/assets/upload", {
+        method: "POST",
+        body: formData,
+      });
+
+      const data = await response.json();
+
+      if (response.ok && data.asset) {
+        // Optimistically add to cache
+        mutate((prev) => [data.asset, ...(prev || [])], false);
+      } else {
+        throw new Error(data.error || "Failed to upload file");
+      }
+    } catch (error) {
+      console.error("Upload error:", error);
+      alert(error.message || "Failed to upload file");
+    } finally {
+      setIsUploading(false);
+      // Reset file input
+      if (fileInputRef.current) {
+        fileInputRef.current.value = "";
+      }
+    }
+  }, [mutate]);
+
+  // Rename handler
+  const handleRename = useCallback(async (assetId, newName) => {
+    try {
+      const response = await fetch("/api/assets", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: assetId, file_name: newName }),
+      });
+
+      const data = await response.json();
+
+      if (response.ok && data.asset) {
+        // Update cache with new name
+        mutate(
+          (prev) =>
+            prev?.map((a) =>
+              a.id === assetId ? { ...a, file_name: data.asset.file_name } : a
+            ),
+          false
+        );
+        return data.asset.file_name; // Return sanitized name
+      } else {
+        throw new Error(data.error || "Failed to rename asset");
+      }
+    } catch (error) {
+      console.error("Rename error:", error);
+      throw error;
+    }
+  }, [mutate]);
+
+  // Delete handler
+  const handleDelete = useCallback(async (assetId) => {
+    try {
+      // Optimistically remove from cache
+      mutate((prev) => prev?.filter((a) => a.id !== assetId), false);
+
+      const response = await fetch(`/api/assets?id=${assetId}`, {
+        method: "DELETE",
+      });
+
+      if (!response.ok) {
+        // Revert on failure
+        mutate();
+        const data = await response.json();
+        throw new Error(data.error || "Failed to delete asset");
+      }
+    } catch (error) {
+      console.error("Delete error:", error);
+      alert(error.message || "Failed to delete asset");
+    }
+  }, [mutate]);
+
+  // Open asset in new tab
+  const handleOpen = useCallback((asset) => {
+    if (asset.url) {
+      window.open(asset.url, "_blank");
+    }
+  }, []);
+
+  return {
+    // State
+    activeTab,
+    setActiveTab,
+    searchQuery,
+    setSearchQuery,
+
+    // Data
+    assets: filteredAssets,
+    isLoading,
+    isUploading,
+    error,
+
+    // Actions
+    handleUpload,
+    handleFileChange,
+    handleRename,
+    handleDelete,
+    handleOpen,
+    refetch: mutate,
+
+    // Refs
+    fileInputRef,
+  };
+}

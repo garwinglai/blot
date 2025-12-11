@@ -1,0 +1,140 @@
+# Blot Database Schema
+
+Supabase PostgreSQL database schema for Blot.
+
+---
+
+## Tables
+
+### `waitlist`
+Email waitlist signups from landing page.
+
+| Column | Type | Description |
+|--------|------|-------------|
+| id | uuid | Primary key |
+| email | text | User email (unique) |
+| created_at | timestamptz | Signup timestamp |
+
+---
+
+### `business_profiles`
+One per user - stores business context.
+
+| Column | Type | Description |
+|--------|------|-------------|
+| id | uuid | Primary key |
+| user_id | uuid | FK to auth.users (unique) |
+| business_name | text | Company/brand name |
+| industry | text | Business industry |
+| created_at | timestamptz | Created timestamp |
+| updated_at | timestamptz | Last updated |
+
+---
+
+### `branding`
+Brand kit data - colors, typography, voice.
+
+| Column | Type | Description |
+|--------|------|-------------|
+| id | uuid | Primary key |
+| business_id | uuid | FK to business_profiles |
+| brand_colors | jsonb | Array of hex colors |
+| typography_styles | jsonb | `[mode, ...values]` format |
+| brand_voice | jsonb | Array of voice attributes |
+| created_at | timestamptz | Created timestamp |
+| updated_at | timestamptz | Last updated |
+
+**Typography Format:**
+```json
+// Stored as: ["fonts", "Inter", "Roboto"]
+// or: ["styles", "Bold Headlines", "Clean Body"]
+// Client receives: { mode: "fonts", values: ["Inter", "Roboto"] }
+```
+
+---
+
+### `user_integrations`
+OAuth tokens and integration state.
+
+| Column | Type | Description |
+|--------|------|-------------|
+| id | uuid | Primary key |
+| user_id | uuid | FK to auth.users |
+| platform | text | Integration name (e.g., "figma") |
+| platform_user_id | text | User ID on platform |
+| platform_username | text | Username/handle |
+| access_token | text | Encrypted OAuth token |
+| refresh_token | text | Refresh token (if applicable) |
+| token_expires_at | timestamptz | Token expiration |
+| scopes | jsonb | Granted permissions |
+| connected_at | timestamptz | Initial connection time |
+| disconnected_at | timestamptz | When disconnected (soft delete) |
+| is_active | boolean | Active status |
+| metadata | jsonb | Platform-specific data |
+| created_at | timestamptz | Created timestamp |
+| updated_at | timestamptz | Last updated |
+
+**Unique:** `(user_id, platform)`
+
+---
+
+### `brand_assets`
+Synced assets from integrations.
+
+| Column | Type | Description |
+|--------|------|-------------|
+| id | uuid | Primary key |
+| user_id | uuid | FK to auth.users |
+| source | text | Source platform (e.g., "figma") |
+| source_id | text | External asset ID |
+| asset_type | text | Type (color, font, style, etc.) |
+| name | text | Asset name |
+| value | jsonb | Asset data |
+| synced_at | timestamptz | Last sync time |
+| created_at | timestamptz | Created timestamp |
+
+---
+
+## Row Level Security (RLS)
+
+All tables have RLS enabled. Users can only access their own data:
+
+```sql
+-- Example policy pattern
+CREATE POLICY "Users can view own data"
+ON table_name FOR SELECT
+USING (auth.uid() = user_id);
+
+CREATE POLICY "Users can insert own data"
+ON table_name FOR INSERT
+WITH CHECK (auth.uid() = user_id);
+
+CREATE POLICY "Users can update own data"
+ON table_name FOR UPDATE
+USING (auth.uid() = user_id);
+```
+
+---
+
+## Relationships
+
+```
+auth.users
+    │
+    ├── business_profiles (1:1)
+    │       │
+    │       └── branding (1:1)
+    │
+    ├── user_integrations (1:N)
+    │
+    └── brand_assets (1:N)
+```
+
+---
+
+## Notes
+
+- All timestamps use `timestamptz` (timezone-aware)
+- UUIDs are auto-generated with `gen_random_uuid()`
+- `created_at` defaults to `now()`
+- Soft deletes use `is_active = false` or `disconnected_at`

@@ -1,16 +1,28 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
+import useSWR from "swr";
+
+// Fetcher function for SWR
+const fetchBrandKit = async () => {
+  const response = await fetch("/api/brand-kit");
+  const data = await response.json();
+  if (!response.ok) {
+    throw new Error(data.error || "Failed to fetch brand kit");
+  }
+  return data;
+};
 
 export function useBrandKit() {
-  const [brandKit, setBrandKit] = useState(null);
   const [localChanges, setLocalChanges] = useState(null);
-  const [loading, setLoading] = useState(true);
   const [saveStatus, setSaveStatus] = useState("saved"); // "saved" | "saving" | "error"
-  const [error, setError] = useState(null);
 
-  // Track the original data to detect changes
-  const originalDataRef = useRef(null);
+  // SWR for data fetching with caching
+  const { data: brandKit, error, isLoading, mutate } = useSWR("brand-kit", fetchBrandKit, {
+    revalidateOnFocus: false,
+    revalidateOnReconnect: false,
+    dedupingInterval: 60000, // Don't refetch within 60 seconds
+  });
 
   // Debounce timer ref for auto-save
   const saveTimeoutRef = useRef(null);
@@ -18,10 +30,36 @@ export function useBrandKit() {
   // Ref to track latest localChanges for async save
   const localChangesRef = useRef(null);
 
-  // Fetch brand kit on mount
-  useEffect(() => {
-    fetchBrandKit();
-  }, []);
+  // Auto-save function (silent, updates status)
+  const autoSave = useCallback(async () => {
+    const changesToSave = localChangesRef.current;
+    if (!changesToSave) return;
+
+    setSaveStatus("saving");
+
+    try {
+      const response = await fetch("/api/brand-kit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(changesToSave),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || "Failed to save brand kit");
+      }
+
+      // Update SWR cache with new data
+      mutate(data, false);
+      setLocalChanges(null);
+      localChangesRef.current = null;
+      setSaveStatus("saved");
+    } catch (err) {
+      console.error("Failed to save brand kit:", err);
+      setSaveStatus("error");
+    }
+  }, [mutate]);
 
   // Auto-save effect - triggers when localChanges updates
   useEffect(() => {
@@ -45,86 +83,35 @@ export function useBrandKit() {
         clearTimeout(saveTimeoutRef.current);
       }
     };
-  }, [localChanges]);
-
-  const fetchBrandKit = async () => {
-    try {
-      setLoading(true);
-      setError(null);
-
-      const response = await fetch("/api/brand-kit");
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || "Failed to fetch brand kit");
-      }
-
-      setBrandKit(data);
-      setLocalChanges(null);
-      originalDataRef.current = data;
-    } catch (err) {
-      console.error("Failed to fetch brand kit:", err);
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  // Auto-save function (silent, updates status)
-  const autoSave = async () => {
-    const changesToSave = localChangesRef.current;
-    if (!changesToSave) return;
-
-    setSaveStatus("saving");
-
-    try {
-      const response = await fetch("/api/brand-kit", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(changesToSave),
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || "Failed to save brand kit");
-      }
-
-      setBrandKit(data);
-      setLocalChanges(null);
-      localChangesRef.current = null;
-      originalDataRef.current = data;
-      setSaveStatus("saved");
-    } catch (err) {
-      console.error("Failed to save brand kit:", err);
-      setSaveStatus("error");
-    }
-  };
+  }, [localChanges, autoSave]);
 
   // Update colors (local only, triggers auto-save via effect)
   const updateColors = useCallback((colors) => {
-    setBrandKit((prev) => ({ ...prev, brand_colors: colors }));
+    // Optimistically update SWR cache
+    mutate((prev) => ({ ...prev, brand_colors: colors }), false);
     setLocalChanges((prev) => ({ ...prev, brand_colors: colors }));
-  }, []);
+  }, [mutate]);
 
   // Update typography (local only, triggers auto-save via effect)
   const updateTypography = useCallback((styles) => {
-    setBrandKit((prev) => ({ ...prev, typography_styles: styles }));
+    // Optimistically update SWR cache
+    mutate((prev) => ({ ...prev, typography_styles: styles }), false);
     setLocalChanges((prev) => ({ ...prev, typography_styles: styles }));
-  }, []);
+  }, [mutate]);
 
   // Update voice (local only, triggers auto-save via effect)
   const updateVoice = useCallback((voice) => {
-    setBrandKit((prev) => ({ ...prev, brand_voice: voice }));
+    // Optimistically update SWR cache
+    mutate((prev) => ({ ...prev, brand_voice: voice }), false);
     setLocalChanges((prev) => ({ ...prev, brand_voice: voice }));
-  }, []);
+  }, [mutate]);
 
   return {
     // State
     brandKit,
-    loading,
+    loading: isLoading,
     saveStatus,
-    error,
+    error: error?.message || null,
 
     // Data shortcuts
     colors: brandKit?.brand_colors || [],
@@ -135,6 +122,6 @@ export function useBrandKit() {
     updateColors,
     updateTypography,
     updateVoice,
-    refetch: fetchBrandKit,
+    refetch: mutate,
   };
 }

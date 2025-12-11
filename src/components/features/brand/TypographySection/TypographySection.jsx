@@ -1,8 +1,12 @@
 "use client";
 
-import { useState } from "react";
-import { SelectableChip } from "../SelectableChip";
+import { useState, useEffect } from "react";
+import { SelectableChip } from "@/components/ui";
 import FontPickerModal from "./FontPickerModal";
+
+// Google Fonts URL for typography style chip previews (12 fonts for 4x3 grid)
+const TYPOGRAPHY_PREVIEW_FONTS_URL =
+  "https://fonts.googleapis.com/css2?family=Playfair+Display&family=Inter&family=Montserrat&family=Cormorant+Garamond&family=Oswald&family=Quicksand&family=Fredoka&family=Cormorant&family=JetBrains+Mono&family=Caveat&family=Bebas+Neue&family=Nunito&display=swap";
 
 // Typography styles with their representative fonts (12 options for 4x3 grid)
 const TYPOGRAPHY_STYLES = [
@@ -38,6 +42,17 @@ function migrateTypography(data) {
 
 export default function TypographySection({ selected, onUpdate }) {
   const [showFontPicker, setShowFontPicker] = useState(false);
+
+  // Load Google Fonts for typography preview chips
+  useEffect(() => {
+    const link = document.createElement("link");
+    link.href = TYPOGRAPHY_PREVIEW_FONTS_URL;
+    link.rel = "stylesheet";
+    document.head.appendChild(link);
+    return () => {
+      document.head.removeChild(link);
+    };
+  }, []);
 
   // Migrate data to new format
   const typography = migrateTypography(selected);

@@ -1,30 +1,27 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { SideNavLayout } from "@/components/features/platform";
+import { useState } from "react";
+import dynamic from "next/dynamic";
+import { SideNavLayout } from "@/components/layout";
 import { useBrandKit } from "@/hooks";
-import { BrandColorsSection } from "./BrandColorsSection";
-import { TypographySection } from "./TypographySection";
-import { BrandVoiceSection } from "./BrandVoiceSection";
 
-// Google Fonts URL for typography style chip previews (12 fonts for 4x3 grid)
-const TYPOGRAPHY_PREVIEW_FONTS_URL =
-  "https://fonts.googleapis.com/css2?family=Playfair+Display&family=Inter&family=Montserrat&family=Cormorant+Garamond&family=Oswald&family=Quicksand&family=Fredoka&family=Cormorant&family=JetBrains+Mono&family=Caveat&family=Bebas+Neue&family=Nunito&display=swap";
+// Lazy load sections - only load what's needed
+const BrandColorsSection = dynamic(
+  () => import("./BrandColorsSection").then((m) => m.BrandColorsSection),
+  { loading: () => <div className="py-8 text-slate">Loading...</div> }
+);
+const TypographySection = dynamic(
+  () => import("./TypographySection").then((m) => m.default),
+  { loading: () => <div className="py-8 text-slate">Loading...</div> }
+);
+const BrandVoiceSection = dynamic(
+  () => import("./BrandVoiceSection").then((m) => m.BrandVoiceSection),
+  { loading: () => <div className="py-8 text-slate">Loading...</div> }
+);
 
 export default function BrandKitPage() {
   const [activeSection, setActiveSection] = useState("colors");
   const brandKit = useBrandKit();
-
-  // Load Google Fonts for typography preview chips
-  useEffect(() => {
-    const link = document.createElement("link");
-    link.href = TYPOGRAPHY_PREVIEW_FONTS_URL;
-    link.rel = "stylesheet";
-    document.head.appendChild(link);
-    return () => {
-      document.head.removeChild(link);
-    };
-  }, []);
 
   // Build nav items with "To Add" badges (only after loading)
   const isLoaded = !brandKit.loading;

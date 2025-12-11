@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { supabase, sendWaitlistConfirmationEmail } from "@/services";
+import { createClient } from "@/services/database/server";
+import { sendWaitlistConfirmationEmail } from "@/services";
 
 export async function POST(request) {
   try {
@@ -11,6 +12,7 @@ export async function POST(request) {
     }
 
     // Insert email into waitlist table
+    const supabase = await createClient();
     const { data, error } = await supabase
       .from("waitlist")
       .insert([{ email: email.toLowerCase().trim() }])
