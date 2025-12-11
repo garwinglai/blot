@@ -33,7 +33,7 @@ export default function SideNavLayout({
                     return (
                       <div
                         key={item.label}
-                        className="flex items-center justify-between gap-2 px-3 py-2 text-base text-slate/50 cursor-not-allowed"
+                        className="flex items-center justify-between gap-2 px-3 py-2 text-base text-slate/50"
                       >
                         <span>{item.label}</span>
                         <span className="border border-silver text-slate text-xs px-2 py-0.5 rounded-md whitespace-nowrap">
