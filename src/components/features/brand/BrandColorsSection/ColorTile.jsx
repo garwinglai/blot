@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useRef } from "react";
-import { HexColorPicker, HexColorInput } from "react-colorful";
 import { BLOB_SHAPES } from "./BlobShapes";
 import { useClickOutside } from "@/hooks";
 import {
@@ -36,57 +35,46 @@ function AnimatedTileBorder() {
 }
 
 export default function ColorTile({
-  color, // { hex } or null
-  slotIndex, // 0-4
-  isAddTile, // true if this is the "+" tile
-  onColorChange,
+  color, // { hex, blobIndex } or null
+  slotIndex, // 0-4 (used for blob selection fallback)
+  isLarge, // true for primary (large tiles), false for accents (small tiles)
   onDelete,
   onAdd,
-  isDragging,
 }) {
   const [showPicker, setShowPicker] = useState(false);
-  const [localColor, setLocalColor] = useState(color?.hex || "#7b68ee");
   const tileRef = useRef(null);
 
-  const isLarge = slotIndex < 2;
-  const BlobShape = BLOB_SHAPES[slotIndex % BLOB_SHAPES.length];
+  // Use color's blobIndex if available, fallback to slotIndex
+  const blobIndex = color?.blobIndex ?? slotIndex;
+  const BlobShape = BLOB_SHAPES[blobIndex % BLOB_SHAPES.length];
 
   // Color info
   const colorName = color?.hex ? getColorName(color.hex) : null;
   const rgb = color?.hex ? hexToRgb(color.hex) : null;
   const needsOutline = isLightColor(color?.hex);
 
-
   useClickOutside(tileRef, () => {
     if (showPicker) setShowPicker(false);
   });
 
-  const handleColorChange = (newHex) => {
-    setLocalColor(newHex);
-    if (!isAddTile) {
-      onColorChange(slotIndex, newHex);
-    }
-  };
-
   const handleDelete = (e) => {
     e.stopPropagation();
-    onDelete(slotIndex);
+    onDelete();
     setShowPicker(false);
   };
 
-  // Size classes - wider tiles to fit color names
+  // Size classes - proportional widths so rows align (2 large = 3 small + gaps)
   const tileClasses = isLarge
-    ? "w-52 h-56" // 208×224px
-    : "w-44 h-48"; // 176×192px
+    ? "w-[242px] h-56" // 242×224px - large tiles (primary)
+    : "w-[156px] h-56"; // 156×224px - small tiles (accents)
 
-  // Larger splat sizes - fill more of the tile space
+  // Blob sizes - larger for primary, smaller for accents
   const blobClasses = isLarge ? "w-28 h-28" : "w-20 h-20";
 
-  // Add tile (empty slot) - opens modal color picker
-  if (isAddTile) {
+  // Empty slot - show add button
+  if (!color) {
     return (
       <>
-        {/* Empty state tile - click to add */}
         <button
           onClick={() => setShowPicker(true)}
           className={`
@@ -101,7 +89,6 @@ export default function ColorTile({
           <span className="text-sm">Add color</span>
         </button>
 
-        {/* Color picker modal */}
         <ColorPickerModal
           isOpen={showPicker}
           onClose={() => setShowPicker(false)}
@@ -116,13 +103,7 @@ export default function ColorTile({
 
   // Filled color tile
   return (
-    <div
-      ref={tileRef}
-      className={`
-        relative
-        ${isDragging ? "opacity-50" : ""}
-      `}
-    >
+    <div ref={tileRef} className="relative">
       {/* Animated gradient border */}
       <AnimatedTileBorder />
 
@@ -132,12 +113,10 @@ export default function ColorTile({
           rounded-xl
           flex flex-col items-center
           pt-3 pb-3 px-3
-          ${isDragging ? "shadow-lg scale-105" : ""}
-          cursor-grab active:cursor-grabbing
           relative
         `}
       >
-        {/* Delete button - always visible, simple X */}
+        {/* Delete button */}
         <button
           onClick={handleDelete}
           className="absolute top-1.5 right-1.5 text-slate/60 hover:text-ink transition-colors z-10 w-5 h-5 flex items-center justify-center"
@@ -145,17 +124,16 @@ export default function ColorTile({
           <span className="text-base leading-none">×</span>
         </button>
 
-        {/* Blob shape - clickable to edit, no hover scale */}
-        <button
-          onClick={() => setShowPicker(!showPicker)}
-          className={`${blobClasses} flex-shrink-0`}
-        >
-          <BlobShape
-            fill={color?.hex || "#C4C4C4"}
-            stroke={needsOutline ? "#1a1a1a" : undefined}
-            className="w-full h-full"
-          />
-        </button>
+        {/* Blob shape - centered in available space above info */}
+        <div className="flex-1 flex items-center justify-center">
+          <div className={blobClasses}>
+            <BlobShape
+              fill={color.hex}
+              stroke={needsOutline ? "#1a1a1a" : undefined}
+              className="w-full h-full"
+            />
+          </div>
+        </div>
 
         {/* Color info - pushed to bottom, left-justified with labels */}
         <div className="mt-auto text-left w-full">
@@ -171,7 +149,7 @@ export default function ColorTile({
             </div>
             <div className="flex items-baseline">
               <span className="text-slate/70 uppercase tracking-wider text-[10px] w-10 flex-shrink-0">HEX</span>
-              <span className="text-sm text-ink/80 uppercase truncate">{color?.hex || "..."}</span>
+              <span className="text-sm text-ink/80 uppercase truncate">{color.hex}</span>
             </div>
             <div className="flex items-baseline">
               <span className="text-slate/70 uppercase tracking-wider text-[10px] w-10 flex-shrink-0">RGB</span>
@@ -180,22 +158,6 @@ export default function ColorTile({
           </div>
         </div>
       </div>
-
-      {/* Color picker popover for editing */}
-      {showPicker && (
-        <div className="absolute top-full left-1/2 -translate-x-1/2 mt-2 z-50 bg-paper rounded-lg shadow-lg border border-silver/30 p-3">
-          <HexColorPicker color={color?.hex || localColor} onChange={handleColorChange} />
-          <div className="mt-3 flex items-center gap-2">
-            <span className="text-xs text-slate">#</span>
-            <HexColorInput
-              color={color?.hex || localColor}
-              onChange={handleColorChange}
-              className="flex-1 px-2 py-1 text-sm text-ink bg-silver/30 rounded border-none focus:outline-none focus:ring-1 focus:ring-plum/50 uppercase"
-              prefixed={false}
-            />
-          </div>
-        </div>
-      )}
     </div>
   );
 }

@@ -66,10 +66,27 @@ export async function GET() {
       return NextResponse.json({ error: "Failed to fetch branding" }, { status: 500 });
     }
 
+    // Parse typography from stored format [mode, ...values] back to { mode, values }
+    const storedTypography = branding.typography_styles || [];
+    let typography_styles;
+    if (storedTypography.length > 0 && (storedTypography[0] === "styles" || storedTypography[0] === "fonts")) {
+      // New format: [mode, ...values]
+      typography_styles = {
+        mode: storedTypography[0],
+        values: storedTypography.slice(1),
+      };
+    } else {
+      // Old format: plain array of style names, treat as styles mode
+      typography_styles = {
+        mode: "styles",
+        values: storedTypography,
+      };
+    }
+
     return NextResponse.json({
       id: branding.id,
       brand_colors: branding.brand_colors || [],
-      typography_styles: branding.typography_styles || [],
+      typography_styles,
       brand_voice: branding.brand_voice || [],
     });
   } catch (error) {
@@ -106,7 +123,15 @@ export async function POST(request) {
     // Build update object with only provided fields
     const updateData = { updated_at: new Date().toISOString() };
     if (brand_colors !== undefined) updateData.brand_colors = brand_colors;
-    if (typography_styles !== undefined) updateData.typography_styles = typography_styles;
+    if (typography_styles !== undefined) {
+      // Convert { mode, values } to [mode, ...values] for DB storage
+      if (typography_styles.mode && Array.isArray(typography_styles.values)) {
+        updateData.typography_styles = [typography_styles.mode, ...typography_styles.values];
+      } else {
+        // Fallback for old format (plain array)
+        updateData.typography_styles = typography_styles;
+      }
+    }
     if (brand_voice !== undefined) updateData.brand_voice = brand_voice;
 
     // Update branding record
@@ -122,10 +147,25 @@ export async function POST(request) {
       return NextResponse.json({ error: "Failed to update branding" }, { status: 500 });
     }
 
+    // Parse typography from stored format [mode, ...values] back to { mode, values }
+    const storedTypography = branding.typography_styles || [];
+    let parsedTypography;
+    if (storedTypography.length > 0 && (storedTypography[0] === "styles" || storedTypography[0] === "fonts")) {
+      parsedTypography = {
+        mode: storedTypography[0],
+        values: storedTypography.slice(1),
+      };
+    } else {
+      parsedTypography = {
+        mode: "styles",
+        values: storedTypography,
+      };
+    }
+
     return NextResponse.json({
       id: branding.id,
       brand_colors: branding.brand_colors || [],
-      typography_styles: branding.typography_styles || [],
+      typography_styles: parsedTypography,
       brand_voice: branding.brand_voice || [],
     });
   } catch (error) {

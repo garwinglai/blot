@@ -1,42 +1,184 @@
 "use client";
 
+import { useState } from "react";
 import { SelectableChip } from "../SelectableChip";
+import FontPickerModal from "./FontPickerModal";
 
+// Typography styles with their representative fonts (12 options for 4x3 grid)
 const TYPOGRAPHY_STYLES = [
-  "Serif",
-  "Sans-Serif",
-  "Modern",
-  "Classic",
-  "Bold",
-  "Minimal",
-  "Playful",
-  "Elegant",
-  "Technical",
-  "Hand-drawn",
+  { label: "Serif", font: "Playfair Display" },
+  { label: "Sans-Serif", font: "Inter" },
+  { label: "Modern", font: "Montserrat" },
+  { label: "Classic", font: "Cormorant Garamond" },
+  { label: "Bold", font: "Oswald" },
+  { label: "Minimal", font: "Quicksand" },
+  { label: "Playful", font: "Fredoka" },
+  { label: "Elegant", font: "Cormorant" },
+  { label: "Technical", font: "JetBrains Mono" },
+  { label: "Hand-drawn", font: "Caveat" },
+  { label: "Retro", font: "Bebas Neue" },
+  { label: "Friendly", font: "Nunito" },
 ];
 
+// Helper to migrate old array format to new object format
+function migrateTypography(data) {
+  if (!data) {
+    return { mode: "styles", values: [] };
+  }
+  // Already new format
+  if (data.mode && Array.isArray(data.values)) {
+    return data;
+  }
+  // Old format: plain array of strings
+  if (Array.isArray(data)) {
+    return { mode: "styles", values: data };
+  }
+  return { mode: "styles", values: [] };
+}
+
 export default function TypographySection({ selected, onUpdate }) {
-  const selectedSet = new Set(selected || []);
+  const [showFontPicker, setShowFontPicker] = useState(false);
 
-  const handleToggle = (style) => {
-    const newSelected = selectedSet.has(style)
-      ? (selected || []).filter((s) => s !== style)
-      : [...(selected || []), style];
+  // Migrate data to new format
+  const typography = migrateTypography(selected);
+  const { mode, values } = typography;
 
-    onUpdate(newSelected);
+  const stylesSet = new Set(mode === "styles" ? values : []);
+  const selectedFonts = mode === "fonts" ? values : [];
+
+  const handleStyleToggle = (styleLabel) => {
+    // If currently in fonts mode, switch to styles mode
+    if (mode === "fonts") {
+      onUpdate({ mode: "styles", values: [styleLabel] });
+      return;
+    }
+
+    // Toggle style in styles mode
+    const isSelected = stylesSet.has(styleLabel);
+
+    // If already selected, allow deselection
+    if (isSelected) {
+      onUpdate({ mode: "styles", values: values.filter((s) => s !== styleLabel) });
+      return;
+    }
+
+    // If not selected and already at max, don't allow more
+    if (values.length >= 5) return;
+
+    onUpdate({ mode: "styles", values: [...values, styleLabel] });
+  };
+
+  const handleAddFont = (fontName) => {
+    // If currently in styles mode, switch to fonts mode
+    if (mode === "styles") {
+      onUpdate({ mode: "fonts", values: [fontName] });
+      return;
+    }
+
+    // Add font (max 2)
+    if (selectedFonts.length < 2 && !selectedFonts.includes(fontName)) {
+      onUpdate({ mode: "fonts", values: [...selectedFonts, fontName] });
+    }
+  };
+
+  const handleRemoveFont = (fontName) => {
+    const newFonts = selectedFonts.filter((f) => f !== fontName);
+    // If no fonts left, stay in fonts mode with empty array
+    onUpdate({ mode: "fonts", values: newFonts });
   };
 
   return (
-    <div className="flex flex-wrap gap-2">
-      {TYPOGRAPHY_STYLES.map((style) => (
-        <SelectableChip
-          key={style}
-          label={style}
-          selected={selectedSet.has(style)}
-          disabled={false}
-          onClick={() => handleToggle(style)}
-        />
-      ))}
+    <div className="space-y-6">
+      {/* Style Descriptors Section */}
+      <div>
+        <h4 className="text-xs uppercase tracking-wider text-slate/60 mb-3">
+          Describe your style (pick up to 5)
+        </h4>
+        <div className="grid grid-cols-4 gap-2">
+          {TYPOGRAPHY_STYLES.map((style) => {
+            const isSelected = stylesSet.has(style.label);
+            const atMax = mode === "styles" && values.length >= 5;
+            const disabledByFonts = mode === "fonts" && selectedFonts.length > 0;
+            return (
+              <SelectableChip
+                key={style.label}
+                label={style.label}
+                fontFamily={style.font}
+                selected={isSelected}
+                disabled={disabledByFonts || (atMax && !isSelected)}
+                onClick={() => handleStyleToggle(style.label)}
+                fullWidth
+              />
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Divider */}
+      <div className="flex items-center gap-3">
+        <div className="flex-1 border-t border-silver/30" />
+        <span className="text-xs text-slate/60 uppercase tracking-wider">or choose specific font(s)</span>
+        <div className="flex-1 border-t border-silver/30" />
+      </div>
+
+      {/* Font Selection Section */}
+      <div>
+        <h4 className="text-xs uppercase tracking-wider text-slate/60 mb-3">
+          Selected ({selectedFonts.length}/2)
+        </h4>
+        <div className="flex flex-wrap gap-2">
+          {/* Selected fonts */}
+          {selectedFonts.map((fontName) => (
+            <div
+              key={fontName}
+              className="flex items-center gap-2 px-4 py-2 bg-plum text-paper rounded-md text-sm"
+              style={{ fontFamily: `"${fontName}", sans-serif` }}
+            >
+              <span>{fontName}</span>
+              <button
+                onClick={() => handleRemoveFont(fontName)}
+                className="text-paper/70 hover:text-paper transition-colors"
+              >
+                ×
+              </button>
+            </div>
+          ))}
+
+          {/* Add font button */}
+          {selectedFonts.length < 2 && (
+            <button
+              onClick={() => setShowFontPicker(true)}
+              disabled={mode === "styles" && values.length > 0}
+              className={`
+                px-4 py-2 rounded-md text-sm font-medium transition-all duration-200
+                border-2 border-dashed
+                ${mode === "styles" && values.length > 0
+                  ? "border-silver/30 text-slate/40 cursor-not-allowed"
+                  : "border-silver/50 text-slate hover:border-slate/50 hover:text-ink"
+                }
+              `}
+            >
+              + Add font
+            </button>
+          )}
+        </div>
+        {mode === "fonts" && selectedFonts.length > 0 && (
+          <p className="text-xs text-slate/60 mt-2">
+            Using specific fonts
+          </p>
+        )}
+      </div>
+
+      {/* Font Picker Modal */}
+      <FontPickerModal
+        isOpen={showFontPicker}
+        onClose={() => setShowFontPicker(false)}
+        onSelect={(fontName) => {
+          handleAddFont(fontName);
+          setShowFontPicker(false);
+        }}
+        selectedFonts={selectedFonts}
+      />
     </div>
   );
 }

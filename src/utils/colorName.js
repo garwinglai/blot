@@ -48,22 +48,47 @@ export function formatRgb(rgb) {
 }
 
 /**
- * Migrate old role-based color format to new order-based format
- * Old: [{ role: "primary", hex: "#..." }, ...]
- * New: [{ hex: "#..." }, ...]
- * @param {Array} colors - Array of color objects
- * @returns {Array} Migrated array with just hex values
+ * Migrate colors to new primary/accents structure
+ * Handles: null, old role-based array, old flat array, new structure
+ * @param {Object|Array} colors - Colors in any format
+ * @returns {Object} { primary: [null|{hex,blobIndex}, ...], accents: [...] }
  */
 export function migrateColors(colors) {
-  if (!colors?.length) return [];
-  // If already new format (no role), return as-is
-  if (!colors[0].role) return colors;
-  // Convert role-based to order-based
-  const roleOrder = ["primary", "secondary", "accent1", "accent2", "accent3"];
-  return roleOrder
-    .map((role) => colors.find((c) => c.role === role))
-    .filter(Boolean)
-    .map(({ hex }) => ({ hex }));
+  // Handle null/undefined - return empty structure
+  if (!colors) {
+    return { primary: [null, null], accents: [null, null, null] };
+  }
+
+  // Already new format
+  if (colors.primary && colors.accents) {
+    return colors;
+  }
+
+  // Handle old array formats
+  let oldArray = [];
+
+  if (Array.isArray(colors)) {
+    // Old role-based format: [{ role: "primary", hex }, ...]
+    if (colors[0]?.role) {
+      const roleOrder = ["primary", "secondary", "accent1", "accent2", "accent3"];
+      oldArray = roleOrder
+        .map((role) => colors.find((c) => c.role === role))
+        .map((c, i) => (c ? { hex: c.hex, blobIndex: i } : null));
+    } else {
+      // Old flat array: [{ hex, blobIndex }, ...]
+      oldArray = colors.map((c, i) => (c ? { hex: c.hex, blobIndex: c.blobIndex ?? i } : null));
+    }
+  }
+
+  // Pad array to 5 elements
+  while (oldArray.length < 5) {
+    oldArray.push(null);
+  }
+
+  return {
+    primary: [oldArray[0], oldArray[1]],
+    accents: [oldArray[2], oldArray[3], oldArray[4]],
+  };
 }
 
 /**
