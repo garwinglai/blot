@@ -5,3 +5,6 @@ export { useFigmaIntegration } from "./useFigmaIntegration";
 export { useBrandKit } from "./useBrandKit";
 export { useUser } from "./useUser";
 export { useAssets } from "./useAssets";
+export { default as useChat } from "./useChat";
+export { default as useConversations } from "./useConversations";
+export { default as useIntegrations } from "./useIntegrations";

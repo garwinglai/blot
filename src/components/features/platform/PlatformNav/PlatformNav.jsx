@@ -85,7 +85,7 @@ export default function PlatformNav() {
         <div className={`hidden md:flex items-center absolute left-1/2 -translate-x-1/2 ${
           breadcrumb ? "gap-4" : "gap-6"
         }`}>
-          <NavLink href="/home" isActive={pathname === "/home"}>
+          <NavLink href="/home" isActive={pathname === "/home" || pathname.startsWith("/home/")}>
             Home
           </NavLink>
           {renderNavSection("ads")}

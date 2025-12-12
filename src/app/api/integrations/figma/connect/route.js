@@ -1,6 +1,44 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
-import { getFigmaUser } from "@/services/integrations/figma";
+import { getFigmaUser, buildFigmaAuthUrl } from "@/services/integrations/figma";
+import { randomBytes } from "crypto";
+
+/**
+ * GET: Start OAuth flow - returns the Figma authorization URL
+ */
+export async function GET() {
+  try {
+    const { user, error } = await getAuthUser();
+
+    if (error) {
+      return NextResponse.json({ error }, { status: 401 });
+    }
+
+    // Generate state parameter for CSRF protection
+    const state = randomBytes(32).toString("hex");
+    const authUrl = buildFigmaAuthUrl(state);
+
+    // Create response with OAuth URL
+    const response = NextResponse.json({ url: authUrl });
+
+    // Store state in cookie for verification in callback
+    response.cookies.set("figma_oauth_state", state, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      maxAge: 60 * 10, // 10 minutes
+      path: "/",
+    });
+
+    return response;
+  } catch (error) {
+    console.error("Figma connect error:", error);
+    return NextResponse.json(
+      { error: error.message || "Failed to start Figma connection" },
+      { status: 500 }
+    );
+  }
+}
 
 /**
  * POST: Connect Figma using Personal Access Token
