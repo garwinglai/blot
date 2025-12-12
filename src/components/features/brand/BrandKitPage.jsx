@@ -11,7 +11,7 @@ const BrandColorsSection = dynamic(
   { loading: () => <div className="py-8 text-slate">Loading...</div> }
 );
 const TypographySection = dynamic(
-  () => import("./TypographySection").then((m) => m.default),
+  () => import("./TypographySection").then((m) => m.TypographySection),
   { loading: () => <div className="py-8 text-slate">Loading...</div> }
 );
 const BrandVoiceSection = dynamic(

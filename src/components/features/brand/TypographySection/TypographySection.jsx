@@ -42,6 +42,7 @@ function migrateTypography(data) {
 
 export default function TypographySection({ selected, onUpdate }) {
   const [showFontPicker, setShowFontPicker] = useState(false);
+  const [showSwitchConfirm, setShowSwitchConfirm] = useState(false);
 
   // Load Google Fonts for typography preview chips
   useEffect(() => {
@@ -160,23 +161,46 @@ export default function TypographySection({ selected, onUpdate }) {
           ))}
 
           {/* Add font button */}
-          {selectedFonts.length < 2 && (
+          {selectedFonts.length < 2 && !showSwitchConfirm && (
             <button
-              onClick={() => setShowFontPicker(true)}
-              disabled={mode === "styles" && values.length > 0}
-              className={`
-                px-4 py-2 rounded-md text-sm font-medium transition-all duration-200
-                border-2 border-dashed
-                ${mode === "styles" && values.length > 0
-                  ? "border-silver/30 text-slate/40 cursor-not-allowed"
-                  : "border-silver/50 text-slate hover:border-slate/50 hover:text-ink"
+              onClick={() => {
+                if (mode === "styles" && values.length > 0) {
+                  setShowSwitchConfirm(true);
+                } else {
+                  setShowFontPicker(true);
                 }
-              `}
+              }}
+              className="px-4 py-2 rounded-md text-sm font-medium transition-all duration-200 border-2 border-dashed border-silver/50 text-slate hover:border-slate/50 hover:text-ink"
             >
               + Add font
             </button>
           )}
         </div>
+
+        {/* Switch confirmation */}
+        {showSwitchConfirm && (
+          <div className="flex items-center gap-3 mt-3 p-3 bg-silver/20 rounded-md">
+            <p className="text-sm text-slate flex-1">
+              This will clear your style selections. Continue?
+            </p>
+            <button
+              onClick={() => setShowSwitchConfirm(false)}
+              className="px-3 py-1.5 text-sm text-slate hover:text-ink transition-colors"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={() => {
+                setShowSwitchConfirm(false);
+                setShowFontPicker(true);
+              }}
+              className="px-3 py-1.5 text-sm bg-plum text-paper rounded-md hover:bg-plum/90 transition-colors"
+            >
+              Continue
+            </button>
+          </div>
+        )}
+
         {mode === "fonts" && selectedFonts.length > 0 && (
           <p className="text-xs text-slate/60 mt-2">
             Using specific fonts

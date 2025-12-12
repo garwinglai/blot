@@ -32,6 +32,7 @@ const fetchAssets = async () => {
 export function useAssets() {
   const [activeTab, setActiveTab] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
+  const [sortBy, setSortBy] = useState("newest");
   const [isUploading, setIsUploading] = useState(false);
   const fileInputRef = useRef(null);
 
@@ -57,10 +58,11 @@ export function useAssets() {
       url: asset.url,
       mimeType: asset.mime_type,
       rawSize: asset.file_size,
+      rawDate: new Date(asset.created_at).getTime(),
     }));
   }, [assets]);
 
-  // Filter assets based on active tab and search query
+  // Filter and sort assets
   const filteredAssets = useMemo(() => {
     let filtered = transformedAssets;
 
@@ -77,14 +79,35 @@ export function useAssets() {
       );
     }
 
-    return filtered;
-  }, [transformedAssets, activeTab, searchQuery]);
+    // Sort assets
+    const sorted = [...filtered];
+    switch (sortBy) {
+      case "newest":
+        sorted.sort((a, b) => b.rawDate - a.rawDate);
+        break;
+      case "oldest":
+        sorted.sort((a, b) => a.rawDate - b.rawDate);
+        break;
+      case "name-asc":
+        sorted.sort((a, b) => a.name.localeCompare(b.name));
+        break;
+      case "name-desc":
+        sorted.sort((a, b) => b.name.localeCompare(a.name));
+        break;
+      case "size-desc":
+        sorted.sort((a, b) => b.rawSize - a.rawSize);
+        break;
+      case "size-asc":
+        sorted.sort((a, b) => a.rawSize - b.rawSize);
+        break;
+      default:
+        break;
+    }
 
-  // Upload handler
-  const handleUpload = useCallback(() => {
-    fileInputRef.current?.click();
-  }, []);
+    return sorted;
+  }, [transformedAssets, activeTab, searchQuery, sortBy]);
 
+  // File change handler (triggered by file input)
   const handleFileChange = useCallback(async (event) => {
     const file = event.target.files?.[0];
     if (!file) return;
@@ -185,6 +208,8 @@ export function useAssets() {
     setActiveTab,
     searchQuery,
     setSearchQuery,
+    sortBy,
+    setSortBy,
 
     // Data
     assets: filteredAssets,
@@ -193,7 +218,6 @@ export function useAssets() {
     error,
 
     // Actions
-    handleUpload,
     handleFileChange,
     handleRename,
     handleDelete,

@@ -5,6 +5,7 @@ export { Divider } from "./Divider";
 export { SelectableChip } from "./Chip";
 export { PageTransition } from "./PageTransition";
 export { GlowEffect } from "./GlowEffect";
+export { GradientTile } from "./GradientTile";
 
 // Icons
 export { GoogleIcon, SyncIcon } from "./Icons";

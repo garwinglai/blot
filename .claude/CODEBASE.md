@@ -64,9 +64,10 @@ supabase/                   # Root-level (NOT in src/)
 - Icons (GoogleIcon, SyncIcon) - shared SVG icons
 - AnimatedBorder - shimmer/glow border effect with variants
 - GlowEffect - gradient glow background
+- GradientTile - container with gradient border (opacity, hoverEffect props)
 - PageTransition - Framer Motion page transitions
 - Each component gets a folder with `index.js` export
-- Import: `import { Button, Input, Divider, SelectableChip, GoogleIcon } from '@/components/ui'`
+- Import: `import { Button, Input, Divider, SelectableChip, GradientTile } from '@/components/ui'`
 
 **`layout/`** - Shared layout components
 - CenteredLayout - centered content with max-width
@@ -105,11 +106,20 @@ supabase/                   # Root-level (NOT in src/)
   │   ├── FigmaFilePicker/
   │   ├── DisconnectModal/
   │   └── index.js
-  ├── brand/                # Brand Kit (lazy loaded sections)
+  ├── brand/                # Brand Kit & Assets
   │   ├── BrandKitPage.jsx  # Main wrapper with dynamic imports
   │   ├── BrandColorsSection/
   │   ├── TypographySection/  # Includes Google Fonts loading
   │   ├── BrandVoiceSection/
+  │   ├── AssetsPage/       # Assets management
+  │   │   ├── AssetsPage.jsx      # Main page (~70 lines)
+  │   │   ├── AssetsToolbar.jsx   # Filter tabs, search, sort
+  │   │   ├── AssetsUploadArea.jsx # Upload zone with gradient border
+  │   │   ├── AssetsContent.jsx   # Loading/empty/grid states
+  │   │   ├── AssetGrid.jsx       # Grid layout
+  │   │   ├── AssetCard.jsx       # Individual asset card
+  │   │   ├── UploadZone.jsx      # Upload button + file input
+  │   │   └── index.js
   │   └── index.js
   ├── ads/                  # Ad Analysis, Recommendations
   │   └── index.js

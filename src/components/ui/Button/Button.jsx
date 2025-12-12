@@ -9,7 +9,7 @@ export default function Button({
   onClick,
   ...props
 }) {
-  const baseStyles = "font-medium transition-colors rounded-md";
+  const baseStyles = "inline-flex items-center justify-center whitespace-nowrap font-medium transition-colors rounded-md";
 
   const variants = {
     primary: "bg-plum text-paper hover:bg-plum/90 disabled:bg-plum/50",
