@@ -73,11 +73,12 @@ supabase/                   # Root-level (NOT in src/)
 - Chip (SelectableChip) - selectable option chips
 - Icons (GoogleIcon, SyncIcon) - shared SVG icons
 - AnimatedBorder - shimmer/glow border effect with variants
+- AnimatedDots - loading indicator with animated dots
 - GlowEffect - gradient glow background
 - GradientTile - container with gradient border (opacity, hoverEffect props)
 - PageTransition - Framer Motion page transitions
 - Each component gets a folder with `index.js` export
-- Import: `import { Button, Input, Divider, SelectableChip, GradientTile } from '@/components/ui'`
+- Import: `import { Button, Input, Divider, SelectableChip, GradientTile, AnimatedDots } from '@/components/ui'`
 
 **`layout/`** - Shared layout components
 - CenteredLayout - centered content with max-width
@@ -154,14 +155,18 @@ supabase/                   # Root-level (NOT in src/)
       │   ├── LeadsPage.jsx       # Page wrapper with search form + table
       │   ├── LeadsEmptyState.jsx # First-time user view
       │   ├── SearchSelector.jsx  # Dropdown to switch between searches
+      │   ├── SearchHeader.jsx    # Search info header (name, date, query)
       │   └── index.js
       ├── LeadsSearchForm/  # Multi-step search wizard
       │   ├── LeadsSearchForm.jsx # Expandable form container
-      │   ├── QueryStep.jsx       # Step 1: Natural language query
-      │   ├── ColumnsStep.jsx     # Step 2: Select enrichment columns
-      │   ├── ConfirmStep.jsx     # Step 3: Review & confirm
+      │   ├── QueryInput.jsx      # Step 1: Natural language query
+      │   ├── ColumnsSelector.jsx # Step 2: Select enrichment columns
+      │   ├── SearchSummary.jsx   # Step 3: Review & confirm
       │   ├── SearchProgress.jsx  # Progress indicator during search
+      │   ├── StepIndicator.jsx   # Step navigation dots
+      │   ├── StepContent.jsx     # Step content wrapper
       │   ├── WizardActions.jsx   # Back/Next/Submit buttons
+      │   ├── CollapsedButton.jsx # Collapsed state button
       │   ├── useQueryRefinement.js # AI query refinement hook
       │   └── index.js
       ├── LeadsTable/       # Results table
@@ -187,6 +192,8 @@ Pure utility functions:
 - `lib/utils/typography.js` - Typography parsing/formatting for storage
 - `lib/utils/withAuth.js` - Server-only auth helper for API routes
 - `lib/utils/sse.js` - SSE stream parsing for chat streaming
+- `lib/utils/formatDate.js` - Date formatting for UI display
+- `lib/utils/transformExaEnrichments.js` - Exa enrichment data transformation
 - `lib/ai/` - AI chat system (system prompt builder, Claude API calls)
 - `lib/ai/leads.js` - AI query refinement for lead searches
 
@@ -270,6 +277,7 @@ Global React hooks - all data hooks use SWR for caching:
 - Static data, configs, constants
 - `navigation.js` - NAV_SECTIONS for platform nav
 - `leadEnrichments.js` - Enrichment templates, column definitions, label mapping
+- `leadExamples.js` - Example queries for lead search form
 - `integrations.js`, `socials.js`, etc.
 
 ---
@@ -408,7 +416,8 @@ import { createWebset, getWebset, getWebsetItems } from '@/services/exa'
 import { getAuthUser } from '@/lib/utils/withAuth'
 
 // Utilities
-import { cn, validateEmail, parseTypographyFromStorage } from '@/lib/utils'
+import { cn, validateEmail, parseTypographyFromStorage, formatDate } from '@/lib/utils'
+import { transformExaItemsToLeads } from '@/lib/utils'  // For API routes
 
 // Hooks (with SWR caching)
 import { useUser, useBrandKit, useFigmaIntegration, useLeads, useLeadSearch } from '@/hooks'

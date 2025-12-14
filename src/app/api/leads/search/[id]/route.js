@@ -1,4 +1,5 @@
 import { getAuthUser } from "@/lib/utils/withAuth";
+import { transformExaItemsToLeads } from "@/lib/utils";
 import { getWebset, getWebsetItems, deleteWebset, cancelWebset } from "@/services/exa";
 import { NextResponse } from "next/server";
 
@@ -51,40 +52,8 @@ export async function GET(request, { params }) {
     if (webset.status === "idle") {
       const items = await getWebsetItems(search.webset_id);
 
-      // Transform leads - store enrichments as object keyed by enrichmentId
-      const leads = items.map((item) => {
-        const enrichmentsArr = item.enrichments || [];
-
-        // Convert array to object keyed by enrichmentId for reliable lookup
-        const enrichmentsObj = {};
-        for (const e of enrichmentsArr) {
-          enrichmentsObj[e.enrichmentId] = {
-            format: e.format,
-            result: e.result,
-            status: e.status,
-            reasoning: e.reasoning, // Useful for debugging/display
-          };
-        }
-
-        // Extract common fields for easy querying (find by format)
-        const emailEnrichment = enrichmentsArr.find((e) => e.format === "email");
-        const phoneEnrichment = enrichmentsArr.find((e) => e.format === "phone");
-        const websiteEnrichment = enrichmentsArr.find(
-          (e) => e.format === "url" && e.enrichmentId !== enrichmentsArr.find((x) => x.format === "url" && x.result?.[0]?.includes("linkedin"))?.enrichmentId
-        );
-
-        return {
-          user_id: user.id,
-          search_id: id,
-          exa_item_id: item.id,
-          url: item.url || websiteEnrichment?.result?.[0] || null,
-          title: item.title || "Unknown Company",
-          email: emailEnrichment?.result?.[0] || null,
-          phone: phoneEnrichment?.result?.[0] || null,
-          enrichments: enrichmentsObj, // Object keyed by enrichmentId
-          verified: item.verified || false,
-        };
-      });
+      // Transform Exa items to lead records
+      const leads = transformExaItemsToLeads(items, user.id, id);
 
       if (leads.length > 0) {
         const { error: insertError } = await supabase.from("leads").insert(leads);

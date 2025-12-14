@@ -12,3 +12,4 @@ export { GoogleIcon, SyncIcon } from "./Icons";
 
 // Animated effects
 export { AnimatedBorder, BORDER_EDGES } from "./AnimatedBorder";
+export { AnimatedDots } from "./AnimatedDots";

@@ -2,31 +2,11 @@
 
 import { useState, useEffect, useRef } from "react";
 import { ChevronDownIcon } from "@heroicons/react/24/outline";
-
-const EXAMPLES = [
-  "Coffee shops in Brooklyn with good reviews",
-  "Toy stores and gift shops in Portland",
-  "Food festivals and markets happening in Texas",
-  "Local bakeries and cafes in Seattle",
-  "Wedding venues with outdoor space in Colorado",
-];
+import { AnimatedDots } from "@/components/ui";
+import { LEAD_QUERY_EXAMPLES } from "@/data/leadExamples";
 
 // Chat bubble style radius - curved except bottom-left
 const BUBBLE_RADIUS = "12px 12px 12px 0";
-
-// Animated dots for loading state
-function AnimatedDots() {
-  const [dots, setDots] = useState(".");
-
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setDots((prev) => (prev.length >= 3 ? "." : prev + "."));
-    }, 400);
-    return () => clearInterval(interval);
-  }, []);
-
-  return <span className="inline-block w-4 text-left">{dots}</span>;
-}
 
 export function QueryInput({
   query,
@@ -138,7 +118,7 @@ export function QueryInput({
       {/* Collapsible examples */}
       {showExamples && (
         <div className="flex flex-col gap-1">
-          {EXAMPLES.map((example, i) => (
+          {LEAD_QUERY_EXAMPLES.map((example, i) => (
             <button
               key={i}
               onClick={() => {

@@ -7,7 +7,8 @@ import { GradientTile } from "@/components/ui";
 import { useLeads } from "@/hooks";
 import { LeadsEmptyState } from "./LeadsEmptyState";
 import { LeadsSearchForm } from "../LeadsSearchForm";
-import { SearchSelector, SearchHeader } from "./SearchSelector";
+import { SearchSelector } from "./SearchSelector";
+import { SearchHeader } from "./SearchHeader";
 import { LeadsTable } from "../LeadsTable";
 
 export function LeadsPage() {
