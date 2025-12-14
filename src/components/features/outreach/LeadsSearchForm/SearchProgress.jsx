@@ -88,7 +88,7 @@ export function SearchProgress({ search, onComplete, onCancel }) {
             <ProgressDots progress={progress} />
 
             <p className="text-xs text-slate/60 mt-4">
-              You can leave this page — we&apos;ll notify you when done
+              Feel free and grab a coffee.  Or if needed, you can safely leave this page and we'll finish the search in the background.
             </p>
           </>
         )}
