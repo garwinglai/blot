@@ -1,4 +1,4 @@
 // Services barrel exports
 export { createBrowserClient, createServerClient } from "./database";
 export { sendWaitlistConfirmationEmail } from "./email";
-export * from "./integrations";
+export { fetchUserData } from "./data-context";

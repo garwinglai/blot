@@ -40,42 +40,15 @@ export async function POST(request) {
       );
     }
 
-    console.log("[Figma Sync] Integration found:", {
-      id: integration.id,
-      platform_username: integration.platform_username,
-      scopes: integration.scopes,
-      token_expires_at: integration.token_expires_at,
-      connected_at: integration.connected_at,
-    });
-
     // Ensure token is valid
     const accessToken = await ensureValidToken(integration, supabase);
-    console.log("[Figma Sync] Using token, expires at:", integration.token_expires_at);
-
-    // Test: Try getting user info first to verify token works
-    const testResponse = await fetch("https://api.figma.com/v1/me", {
-      headers: { Authorization: `Bearer ${accessToken}` },
-    });
-    console.log("[Figma Sync] Token test (/me):", testResponse.status);
-    if (testResponse.ok) {
-      const userData = await testResponse.json();
-      console.log("[Figma Sync] Token works! User:", userData.handle || userData.email);
-    } else {
-      console.log("[Figma Sync] Token test failed:", await testResponse.text());
-    }
 
     // Fetch full file data
     const fileData = await getFigmaFile(accessToken, fileKey);
 
     // Extract styles
-    console.log("[Figma Sync] File styles:", Object.keys(fileData.styles || {}).length, "styles found");
-    console.log("[Figma Sync] Styles:", JSON.stringify(fileData.styles, null, 2));
-
     const colors = extractColorsFromFile(fileData);
     const typography = extractTypographyFromFile(fileData);
-
-    console.log("[Figma Sync] Extracted colors:", colors.length);
-    console.log("[Figma Sync] Extracted typography:", typography.length);
 
     // Delete existing brand assets for this user from Figma
     await supabase
@@ -128,7 +101,6 @@ export async function POST(request) {
         .insert(brandAssets);
 
       if (insertError) {
-        console.error("Insert error:", insertError);
         throw new Error("Failed to save brand assets");
       }
     }
@@ -155,7 +127,6 @@ export async function POST(request) {
       },
     });
   } catch (error) {
-    console.error("Figma sync error:", error);
     return NextResponse.json(
       { error: error.message || "Failed to sync from Figma" },
       { status: 500 }

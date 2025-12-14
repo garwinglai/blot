@@ -1,11 +1,2 @@
-export {
-  buildFigmaAuthUrl,
-  exchangeCodeForToken,
-  refreshAccessToken,
-  getFigmaUser,
-  getFigmaFileStyles,
-  getFigmaFile,
-  extractColorsFromFile,
-  extractTypographyFromFile,
-  ensureValidToken,
-} from "./figma";
+// Integrations - Coming Soon
+// Figma code archived in _archive/_blot/figma/

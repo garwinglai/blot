@@ -46,6 +46,20 @@ export default function Dropdown({ title, items, className = "", isActive = fals
               );
             }
 
+            if (item.inProgress) {
+              return (
+                <div
+                  key={item.label}
+                  className="flex items-center justify-between gap-4 px-4 py-2 text-sm text-slate/50"
+                >
+                  <span>{item.label}</span>
+                  <span className="border border-apricot/50 text-apricot text-xs px-2 py-0.5 rounded-md whitespace-nowrap">
+                    In Progress
+                  </span>
+                </div>
+              );
+            }
+
             if (item.external) {
               return (
                 <Link

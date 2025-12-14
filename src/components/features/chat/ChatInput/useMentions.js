@@ -9,7 +9,7 @@ import { filterOptions } from './utils/filterOptions';
 export function useMentions({ assets, brandKit, integrations }) {
   const [trigger, setTrigger] = useState(null);
   const [query, setQuery] = useState('');
-  const [highlightedIndex, setHighlightedIndex] = useState(0);
+  const [highlightedIndex, setHighlightedIndex] = useState(-1);
   const [selectedMentions, setSelectedMentions] = useState({
     assets: [],
     brand: [],
@@ -32,7 +32,7 @@ export function useMentions({ assets, brandKit, integrations }) {
     if (parsed.active) {
       setTrigger(parsed);
       setQuery(parsed.query);
-      setHighlightedIndex(0);
+      setHighlightedIndex(-1);
     } else {
       setTrigger(null);
       setQuery('');
@@ -78,7 +78,7 @@ export function useMentions({ assets, brandKit, integrations }) {
       setHighlightedIndex(i => (i - 1 + options.length) % options.length);
       return true;
     }
-    if (e.key === 'Enter' && trigger) {
+    if (e.key === 'Enter' && trigger && highlightedIndex >= 0) {
       e.preventDefault();
       return { select: options[highlightedIndex] };
     }
@@ -86,7 +86,7 @@ export function useMentions({ assets, brandKit, integrations }) {
       setTrigger(null);
       return true;
     }
-    if (e.key === 'Tab' && trigger && options.length > 0) {
+    if (e.key === 'Tab' && trigger && highlightedIndex >= 0) {
       e.preventDefault();
       return { select: options[highlightedIndex] };
     }

@@ -11,6 +11,7 @@ import { FAQ } from "./FAQ";
 import { CTA } from "./CTA";
 import { Footer } from "./Footer";
 import { WaitlistModal } from "./WaitlistModal";
+import { CookieBanner } from "./CookieBanner";
 import { LoginModal } from "@/components/features/auth";
 
 // Fold calculation: Position hero so bento grid peeks above the fold
@@ -80,6 +81,7 @@ export default function LandingPage() {
 
       <WaitlistModal isOpen={isWaitlistOpen} onClose={closeWaitlist} />
       <LoginModal isOpen={isLoginOpen} onClose={closeLogin} />
+      <CookieBanner />
     </>
   );
 }

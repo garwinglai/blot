@@ -95,6 +95,53 @@ Synced assets from integrations.
 
 ---
 
+### `conversations`
+Chat conversation threads.
+
+| Column | Type | Description |
+|--------|------|-------------|
+| id | uuid | Primary key |
+| user_id | uuid | FK to auth.users |
+| title | text | Conversation title (auto-generated) |
+| total_tokens | integer | Token usage counter |
+| created_at | timestamptz | Created timestamp |
+| updated_at | timestamptz | Last updated |
+
+---
+
+### `chat_messages`
+Individual chat messages within conversations.
+
+| Column | Type | Description |
+|--------|------|-------------|
+| id | uuid | Primary key |
+| conversation_id | uuid | FK to conversations |
+| role | text | "user" or "assistant" |
+| content | text | Message content |
+| metadata | jsonb | Mentions, attachments, etc. |
+| tokens_prompt | integer | Prompt tokens used |
+| tokens_completion | integer | Completion tokens used |
+| tokens_total | integer | Total tokens used |
+| created_at | timestamptz | Created timestamp |
+
+---
+
+### `assets`
+User-uploaded assets for @ mentions.
+
+| Column | Type | Description |
+|--------|------|-------------|
+| id | uuid | Primary key |
+| user_id | uuid | FK to auth.users |
+| file_name | text | Original filename |
+| file_type | text | Category (image, document, etc.) |
+| mime_type | text | MIME type |
+| storage_path | text | Supabase storage path |
+| size_bytes | integer | File size |
+| created_at | timestamptz | Upload timestamp |
+
+---
+
 ## Row Level Security (RLS)
 
 All tables have RLS enabled. Users can only access their own data:
@@ -127,7 +174,13 @@ auth.users
     │
     ├── user_integrations (1:N)
     │
-    └── brand_assets (1:N)
+    ├── brand_assets (1:N)
+    │
+    ├── assets (1:N)
+    │
+    └── conversations (1:N)
+            │
+            └── chat_messages (1:N)
 ```
 
 ---

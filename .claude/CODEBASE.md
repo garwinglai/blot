@@ -18,6 +18,8 @@ src/
 │   │   └── emails/leads|campaigns/
 │   ├── api/                # API routes
 │   │   ├── brand-kit/      # Brand kit CRUD
+│   │   ├── chat/           # Chat AI routes (POST, streaming)
+│   │   ├── conversations/  # Conversation CRUD
 │   │   ├── integrations/   # OAuth & integrations
 │   │   └── waitlist/       # Waitlist signup
 │   └── page.jsx            # Landing page
@@ -25,15 +27,21 @@ src/
 │   ├── ui/                 # Reusable primitives
 │   ├── layout/             # Layout components (CenteredLayout, SideNavLayout)
 │   └── features/           # Feature-specific components
-├── lib/                    # Pure utilities (no external deps)
-│   └── utils/              # cn.js, withAuth.js, auth.js, typography.js
+├── lib/                    # Pure utilities
+│   ├── utils/              # cn.js, withAuth.js, auth.js, typography.js, sse.js
+│   └── ai/                 # AI chat system (system prompt, API calls)
 ├── services/               # External service clients
 │   ├── database/           # Supabase clients (client.js, server.js)
 │   ├── email/              # Resend email client
-│   └── integrations/       # Third-party APIs (Figma)
+│   ├── integrations/       # Third-party APIs (Figma)
+│   ├── data-context.js     # Shared user data fetching for AI context
+│   └── index.js            # Barrel export
 ├── hooks/                  # Global React hooks (with SWR caching)
 ├── data/                   # Static data & config
 └── middleware.js           # Route protection
+
+public/
+└── blottie/                # Blottie mascot illustrations (SVG/PNG)
 
 supabase/                   # Root-level (NOT in src/)
 ├── config.toml             # Supabase CLI project config
@@ -94,7 +102,23 @@ supabase/                   # Root-level (NOT in src/)
   │   └── index.js
   ├── home/                 # Home page (chat-first)
   │   ├── HomePage.jsx
-  │   ├── HomeChatInput.jsx # Chat input with glow effect
+  │   ├── HomeChatInput.jsx # Chat input wrapper
+  │   ├── HomeChatLibrary.jsx # Conversation history sidebar
+  │   ├── HomeGreeting.jsx  # Initial greeting state
+  │   └── index.js
+  ├── chat/                 # Chat system components
+  │   ├── ChatInput/        # Main chat input
+  │   │   ├── ChatInput.jsx
+  │   │   ├── MentionDropdown.jsx
+  │   │   ├── MentionHintButton.jsx
+  │   │   ├── ModelSelector.jsx
+  │   │   ├── useMentions.js
+  │   │   └── index.js
+  │   ├── ChatMessage/      # Message display
+  │   │   ├── ChatMessage.jsx
+  │   │   ├── ThinkingIndicator.jsx
+  │   │   ├── parseContent.js
+  │   │   └── index.js
   │   └── index.js
   ├── settings/             # Settings (lazy loaded sections)
   │   ├── SettingsPage.jsx  # Main wrapper with dynamic imports
@@ -140,6 +164,8 @@ Pure utility functions:
 - `lib/utils/authErrors.js` - Auth error message mapping
 - `lib/utils/typography.js` - Typography parsing/formatting for storage
 - `lib/utils/withAuth.js` - Server-only auth helper for API routes
+- `lib/utils/sse.js` - SSE stream parsing for chat streaming
+- `lib/ai/` - AI chat system (system prompt builder, Claude API calls)
 
 ### Services (`services/`)
 External service integrations:
@@ -169,6 +195,10 @@ Global React hooks - all data hooks use SWR for caching:
 | `useUser.js` | `"user"` | Current user data with OAuth detection |
 | `useBrandKit.js` | `"brand-kit"` | Brand kit data with auto-save |
 | `useFigmaIntegration.js` | `"figma-integration"` | Figma connection state |
+| `useChat.js` | `/api/conversations/{id}` | Chat messages + SSE streaming |
+| `useConversations.js` | `"/api/conversations"` | Conversations list CRUD |
+| `useIntegrations.js` | `"user-integrations"` | Active integrations for mentions |
+| `useAssets.js` | `"user-assets"` | User assets for @ mentions |
 | `useEmailAuth.js` | - | Email auth actions |
 | `useGoogleAuth.js` | - | Google OAuth actions |
 | `useClickOutside.js` | - | Click outside detection |

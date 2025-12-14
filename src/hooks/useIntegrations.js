@@ -36,7 +36,7 @@ const fetchIntegrations = async () => {
  * Hook for fetching user's connected integrations
  * Used for / mentions in chat
  */
-export default function useIntegrations() {
+export function useIntegrations() {
   const { data: integrations, isLoading, error, mutate } = useSWR(
     "user-integrations",
     fetchIntegrations,

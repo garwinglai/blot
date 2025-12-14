@@ -27,14 +27,15 @@ export default function HomePage({ conversationId = null }) {
     clearCurrentConversation,
   } = useConversations(conversationId);
 
-  const { messages, isLoading, isFetchingConversation, streamingContent, error, sendMessage, clearMessages } = useChat(currentId);
+  const { messages, conversationData, isLoading, isFetchingConversation, streamingContent, error, sendMessage, clearMessages } = useChat(currentId);
 
   // Fetch user integrations for / mentions
   const { integrations } = useIntegrations();
 
   // Show active chat view if we have a conversation selected (even while loading or streaming)
   // Include isSending to prevent flash back to greeting during new conversation creation
-  const hasActiveConversation = currentId && (messages.length > 0 || isFetchingConversation || streamingContent || isLoading || isSending);
+  // Include conversationData check to bridge the gap between SWR completing and setMessages running
+  const hasActiveConversation = currentId && (messages.length > 0 || isFetchingConversation || conversationData?.messages?.length > 0 || streamingContent || isLoading || isSending);
 
   // Auto-scroll to bottom when messages change or streaming updates
   useEffect(() => {
@@ -70,8 +71,8 @@ export default function HomePage({ conversationId = null }) {
   };
 
   const handleNewChat = () => {
-    clearCurrentConversation();
-    clearMessages();
+    // Hard navigation to avoid stale props during client-side routing
+    window.location.href = "/home";
   };
 
   const handleSelectConversation = (id) => {
@@ -95,8 +96,8 @@ export default function HomePage({ conversationId = null }) {
               disabled={isLoading}
             />
 
-            {/* Previous conversations - bottom right tile - always reserve space */}
-            <div className="flex justify-end mt-3 h-8">
+            {/* Previous conversations - bottom left - always reserve space */}
+            <div className="flex justify-start mt-3 h-8">
               {conversations.length > 0 && (
                 <button
                   onClick={() => setShowLibrary(true)}
@@ -165,13 +166,7 @@ export default function HomePage({ conversationId = null }) {
 
             {/* Footer actions */}
             <div className="flex items-center justify-between mt-3">
-              <button
-                onClick={handleNewChat}
-                className="text-xs text-slate hover:text-ink transition-colors"
-              >
-                New conversation
-              </button>
-              {conversations.length > 0 && (
+              {conversations.length > 0 ? (
                 <button
                   onClick={() => setShowLibrary(true)}
                   className="flex items-center gap-2 px-3 py-1.5 text-xs text-slate hover:text-ink border border-slate/30 hover:border-slate/50 rounded-md transition-all"
@@ -179,7 +174,15 @@ export default function HomePage({ conversationId = null }) {
                   <ClockIcon className="w-3.5 h-3.5" />
                   <span>Previous</span>
                 </button>
+              ) : (
+                <div />
               )}
+              <button
+                onClick={handleNewChat}
+                className="text-xs text-slate hover:text-ink transition-colors"
+              >
+                New conversation
+              </button>
             </div>
           </div>
         </div>

@@ -2,68 +2,34 @@
 
 import { motion } from "motion/react";
 import ThinkingIndicator from "./ThinkingIndicator";
+import { parseContent } from "./parseContent";
 
-/**
- * Parse content to highlight @, #, / mentions
- */
-function parseContent(content) {
-  const mentionRegex = /([@#/])([^\s]+)/g;
-  const parts = [];
-  let lastIndex = 0;
-  let match;
-
-  while ((match = mentionRegex.exec(content)) !== null) {
-    // Add text before mention
-    if (match.index > lastIndex) {
-      parts.push({
-        type: "text",
-        content: content.slice(lastIndex, match.index),
-      });
-    }
-
-    // Add mention
-    const trigger = match[1];
-    const mentionType =
-      trigger === "@" ? "asset" : trigger === "#" ? "brand" : "integration";
-    parts.push({
-      type: "mention",
-      trigger,
-      mentionType,
-      content: match[0],
-    });
-
-    lastIndex = match.index + match[0].length;
-  }
-
-  // Add remaining text
-  if (lastIndex < content.length) {
-    parts.push({
-      type: "text",
-      content: content.slice(lastIndex),
-    });
-  }
-
-  return parts;
-}
-
-const MENTION_COLORS = {
+// User messages: grape for @ and #, gradient for /
+// AI messages: plum for @ and #, gradient for /
+const USER_MENTION_COLORS = {
   asset: "text-grape",
   brand: "text-grape",
   integration: "nav-glow-text",
 };
 
+const AI_MENTION_COLORS = {
+  asset: "text-plum",
+  brand: "text-plum",
+  integration: "nav-glow-text",
+};
+
 function MessageContent({ content, isUser }) {
   const parts = parseContent(content);
+  const colors = isUser ? USER_MENTION_COLORS : AI_MENTION_COLORS;
 
   return (
     <p className="whitespace-pre-wrap leading-relaxed">
       {parts.map((part, index) => {
         if (part.type === "mention") {
-          // Always use colored mentions - grape for @ and #, gradient for /
           return (
             <span
               key={index}
-              className={`font-medium ${MENTION_COLORS[part.mentionType]}`}
+              className={`font-medium ${colors[part.mentionType]}`}
             >
               {part.content}
             </span>

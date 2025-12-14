@@ -1,4 +1,5 @@
 import Image from "next/image";
+import Link from "next/link";
 
 export default function Footer() {
   const currentYear = new Date().getFullYear();
@@ -10,7 +11,23 @@ export default function Footer() {
 
         <p className="text-sm text-slate">Developed by Blot Studios.</p>
 
-        <p className="text-xs text-slate/60 mt-1">© {currentYear} Blot Studios</p>
+        <div className="flex items-center gap-4 mt-1">
+          <Link
+            href="/privacy"
+            className="text-xs text-slate/60 hover:text-slate transition-colors"
+          >
+            Privacy Policy
+          </Link>
+          <span className="text-slate/30">|</span>
+          <Link
+            href="/terms"
+            className="text-xs text-slate/60 hover:text-slate transition-colors"
+          >
+            Terms of Service
+          </Link>
+        </div>
+
+        <p className="text-xs text-slate/60">© {currentYear} Blot Studios</p>
       </div>
     </footer>
   );

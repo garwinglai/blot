@@ -2,10 +2,13 @@
 
 import { useState, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { ArrowUpIcon, ChevronDownIcon } from "@heroicons/react/24/outline";
+import { ArrowUpIcon } from "@heroicons/react/24/outline";
 import { GlowEffect } from "@/components/ui";
 import { useMentions } from "./useMentions";
 import MentionDropdown from "./MentionDropdown";
+import MentionSearchModal from "./MentionSearchModal";
+import MentionHintButton from "./MentionHintButton";
+import ModelSelector from "./ModelSelector";
 
 const GLOW_COLORS = ["#795da5", "#bba8cF", "#F4A798", "#795da5"];
 
@@ -27,109 +30,6 @@ const MENTION_HINTS = [
   },
 ];
 
-const MODELS = [
-  {
-    id: "splot-4.5",
-    name: "Splot 4.5",
-    note: "Custom built on Claude by Anthropic",
-    available: true,
-  },
-  {
-    id: "smudge-5",
-    name: "Smudge 5",
-    note: "In Development",
-    available: false,
-  },
-];
-
-function MentionHintButton({ hint, onClick }) {
-  const [showTooltip, setShowTooltip] = useState(false);
-
-  // / gets the animated nav-glow effect, @ and # get grape
-  const triggerClass = hint.trigger === '/' ? 'nav-glow-text' : 'text-grape';
-
-  return (
-    <div className="relative">
-      <button
-        type="button"
-        onClick={onClick}
-        onMouseEnter={() => setShowTooltip(true)}
-        onMouseLeave={() => setShowTooltip(false)}
-        className="flex items-center gap-1 px-2 py-1 text-xs border border-paper/30 hover:border-paper/50 rounded transition-all"
-      >
-        <span className={triggerClass}>{hint.trigger}</span>
-        <span className="text-paper/60">{hint.label}</span>
-      </button>
-
-      <AnimatePresence>
-        {showTooltip && (
-          <motion.div
-            initial={{ opacity: 0, y: -4 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -4 }}
-            className="absolute top-full left-0 mt-2 px-2 py-1 text-xs text-paper bg-ink border border-slate/30 rounded whitespace-nowrap z-50"
-          >
-            {hint.tooltip}
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
-  );
-}
-
-function ModelSelector({ selectedModel, onSelect }) {
-  const [isOpen, setIsOpen] = useState(false);
-  const dropdownRef = useRef(null);
-
-  const selected = MODELS.find((m) => m.id === selectedModel) || MODELS[0];
-
-  return (
-    <div className="relative" ref={dropdownRef}>
-      <button
-        type="button"
-        onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center gap-1.5 px-2 py-1 text-xs text-slate/70 hover:text-slate transition-colors"
-      >
-        <span>Model:</span>
-        <span className="text-paper/90">{selected.name}</span>
-        <ChevronDownIcon className={`w-3 h-3 transition-transform ${isOpen ? "rotate-180" : ""}`} />
-      </button>
-
-      <AnimatePresence>
-        {isOpen && (
-          <motion.div
-            initial={{ opacity: 0, y: -4 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -4 }}
-            className="absolute top-full right-0 mt-2 bg-ink border border-slate/30 rounded overflow-hidden z-50"
-          >
-            {MODELS.map((model) => (
-              <button
-                key={model.id}
-                onClick={() => {
-                  if (model.available) {
-                    onSelect(model.id);
-                    setIsOpen(false);
-                  }
-                }}
-                disabled={!model.available}
-                className={`flex items-center gap-3 px-3 py-1.5 text-left whitespace-nowrap transition-colors ${
-                  model.available
-                    ? "hover:bg-slate/20 cursor-pointer"
-                    : "cursor-not-allowed"
-                } ${model.id === selectedModel ? "bg-slate/20" : ""}`}
-              >
-                <span className={`text-xs ${model.available ? "text-paper" : "text-paper/50"}`}>{model.name}</span>
-                <span className={`text-xs ${model.available ? "text-slate/60" : "text-paper/40"}`}>{model.note}</span>
-              </button>
-            ))}
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
-  );
-}
-
 export default function ChatInput({
   onSubmit,
   assets = [],
@@ -141,6 +41,8 @@ export default function ChatInput({
   const [value, setValue] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [selectedModel, setSelectedModel] = useState("splot-4.5");
+  const [searchModalOpen, setSearchModalOpen] = useState(false);
+  const [searchModalType, setSearchModalType] = useState(null);
   const inputRef = useRef(null);
   const containerRef = useRef(null);
   const [dropdownLeft, setDropdownLeft] = useState(0);
@@ -231,6 +133,30 @@ export default function ChatInput({
     inputRef.current?.focus();
   };
 
+  // Handle selection from the search modal
+  const handleModalSelect = (option) => {
+    // Get the trigger character for this option type
+    const triggerChar = option.type === 'asset' ? '@'
+                      : option.type === 'brand' ? '#'
+                      : '/';
+
+    // If there's an active trigger, replace it; otherwise append
+    if (trigger) {
+      const newText = selectOption(option, value, trigger.triggerIndex);
+      setValue(newText);
+    } else {
+      // Append mention at cursor or end
+      const cursorPos = inputRef.current?.selectionStart ?? value.length;
+      const before = value.slice(0, cursorPos);
+      const after = value.slice(cursorPos);
+      const needsSpace = before.length > 0 && !before.endsWith(' ');
+      setValue(`${before}${needsSpace ? ' ' : ''}${triggerChar}${option.label} ${after}`);
+    }
+
+    setSearchModalOpen(false);
+    inputRef.current?.focus();
+  };
+
   // Render styled text overlay with mentions colored
   const renderStyledOverlay = () => {
     // Parse text to find and color all mentions (@, #, /)
@@ -306,6 +232,7 @@ export default function ChatInput({
   };
 
   return (
+    <>
     <div className="relative" ref={containerRef}>
       {/* Glow effect */}
       <motion.div
@@ -361,8 +288,8 @@ export default function ChatInput({
                 hasMore={hasMore}
                 leftOffset={dropdownLeft}
                 onShowMore={() => {
-                  // TODO: Open modal with full search
-                  console.log('Show more clicked for', trigger.type);
+                  setSearchModalType(trigger.type);
+                  setSearchModalOpen(true);
                 }}
               />
             )}
@@ -376,14 +303,6 @@ export default function ChatInput({
               <MentionHintButton
                 key={hint.trigger}
                 hint={hint}
-                onClick={() => {
-                  setValue((prev) => prev + hint.trigger);
-                  inputRef.current?.focus();
-                  // Trigger the mention dropdown
-                  setTimeout(() => {
-                    handleInputChange(value + hint.trigger, value.length + 1);
-                  }, 0);
-                }}
               />
             ))}
           </div>
@@ -406,5 +325,16 @@ export default function ChatInput({
         </div>
       </motion.div>
     </div>
+
+    {/* Mention search modal */}
+    <MentionSearchModal
+      isOpen={searchModalOpen}
+      onClose={() => setSearchModalOpen(false)}
+      onSelect={handleModalSelect}
+      triggerType={searchModalType}
+      assets={assets}
+      integrations={integrations}
+    />
+    </>
   );
 }

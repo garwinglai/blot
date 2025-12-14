@@ -17,14 +17,6 @@ export default function MentionDropdown({
                     : triggerType === 'brand' ? '#'
                     : '/';
 
-  // Integration gets the nav glow effect, @ and # get grape
-  const getTriggerClass = (isHighlighted) => {
-    if (triggerType === 'integration') {
-      return isHighlighted ? 'nav-glow-text' : 'text-plum';
-    }
-    return 'text-grape';
-  };
-
   return (
     <motion.div
       initial={{ opacity: 0, y: 4 }}
@@ -35,7 +27,7 @@ export default function MentionDropdown({
       style={{ left: `${leftOffset}px` }}
     >
       {options.map((option, index) => {
-        const isHighlighted = index === highlightedIndex;
+        const isHighlighted = highlightedIndex >= 0 && index === highlightedIndex;
         return (
           <button
             key={option.id}
@@ -44,7 +36,8 @@ export default function MentionDropdown({
               isHighlighted ? 'bg-slate/20' : 'hover:bg-slate/10'
             }`}
           >
-            <span className={getTriggerClass(isHighlighted)}>{triggerChar}</span><span className={isHighlighted ? 'text-plum' : 'text-ink'}>{option.label}</span>
+            <span className="text-ink">{triggerChar}</span>
+            <span className={isHighlighted ? 'text-plum' : 'text-ink'}>{option.label}</span>
           </button>
         );
       })}

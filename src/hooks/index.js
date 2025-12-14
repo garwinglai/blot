@@ -1,10 +1,9 @@
 export { useClickOutside } from "./useClickOutside";
 export { useGoogleAuth } from "./useGoogleAuth";
 export { useEmailAuth } from "./useEmailAuth";
-export { useFigmaIntegration } from "./useFigmaIntegration";
 export { useBrandKit } from "./useBrandKit";
 export { useUser } from "./useUser";
 export { useAssets } from "./useAssets";
-export { default as useChat } from "./useChat";
-export { default as useConversations } from "./useConversations";
-export { default as useIntegrations } from "./useIntegrations";
+export { useChat } from "./useChat";
+export { useConversations } from "./useConversations";
+export { useIntegrations } from "./useIntegrations";

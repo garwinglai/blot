@@ -10,7 +10,7 @@ const fetcher = (url) => fetch(url).then((r) => r.json());
  * Hook for managing conversations list
  * @param {string|null} initialId - Conversation ID from URL params
  */
-export default function useConversations(initialId = null) {
+export function useConversations(initialId = null) {
   const router = useRouter();
   const [currentId, setCurrentId] = useState(initialId);
 
@@ -59,7 +59,8 @@ export default function useConversations(initialId = null) {
   }, [router]);
 
   const selectConversation = useCallback((id) => {
-    setCurrentId(id);
+    // Only navigate - the useEffect above will sync currentId from URL params
+    // This prevents double state updates that cause double fetches
     router.push(`/home/${id}`);
   }, [router]);
 
@@ -114,7 +115,8 @@ export default function useConversations(initialId = null) {
   );
 
   const clearCurrentConversation = useCallback(() => {
-    setCurrentId(null);
+    // Only navigate - the useEffect above will sync currentId from URL params (null)
+    // This prevents double state updates that cause double renders
     router.push("/home");
   }, [router]);
 

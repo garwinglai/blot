@@ -93,6 +93,15 @@ body {
    Organic color morphing with hue rotation
    ========================================================================== */
 
+:root {
+  --nav-glow-opacity: 1;
+}
+
+/* Dim nav glow when overlay is active */
+.overlay-active {
+  --nav-glow-opacity: 0.5;
+}
+
 @keyframes nav-glow-morph {
   0% {
     background-position: 0% 50%;
@@ -133,6 +142,8 @@ body {
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   animation: nav-glow-morph 6s ease-in-out infinite;
+  opacity: var(--nav-glow-opacity);
+  transition: opacity 0.2s ease;
 }
 
 /* Glowing underline bar */
@@ -155,10 +166,11 @@ body {
   );
   background-size: 300% 300%;
   filter: blur(2px);
-  opacity: 0.4;
+  opacity: calc(0.4 * var(--nav-glow-opacity));
   border-radius: 100px;
   z-index: -1;
   animation: nav-glow-morph 6s ease-in-out infinite;
+  transition: opacity 0.2s ease;
 }
 
 .nav-glow-bar::after {
@@ -176,6 +188,8 @@ body {
   background-size: 300% 300%;
   border-radius: 100px;
   animation: nav-glow-morph 6s ease-in-out infinite;
+  opacity: var(--nav-glow-opacity);
+  transition: opacity 0.2s ease;
 }
 
 /* ==========================================================================
