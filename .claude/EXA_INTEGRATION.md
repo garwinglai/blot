@@ -127,6 +127,48 @@ GET /websets/{id}/items
 
 ## Part 2: Current Blot.dev Architecture
 
+> **Reference**: See [CODEBASE.md](./CODEBASE.md) for full conventions
+
+### Codebase Organization Rules
+
+**Routes are THIN** - just import and render:
+```jsx
+// app/(platform)/outreach/leads/page.jsx
+import { LeadsPage } from '@/components/features/outreach'
+export default function LeadsRoute() {
+  return <LeadsPage />
+}
+```
+
+**Components follow folder pattern**:
+- Each component gets a folder with `index.js` export
+- Files do ONE thing, 50-80 lines max
+- Break up larger components
+
+**Services for external APIs**:
+```jsx
+import { createWebset, getWebset } from '@/services/exa'
+```
+
+**Hooks use SWR with standard config**:
+```jsx
+const { data, isLoading, mutate } = useSWR("key", fetcher, {
+  revalidateOnFocus: false,
+  revalidateOnReconnect: false,
+  dedupingInterval: 60000,
+});
+```
+
+**API routes use `getAuthUser()`**:
+```jsx
+import { getAuthUser } from "@/lib/utils/withAuth";
+export async function GET() {
+  const { user, error, supabase } = await getAuthUser();
+  if (error) return NextResponse.json({ error }, { status: 401 });
+  // ...
+}
+```
+
 ### Existing Infrastructure
 
 **AI Chat System** (src/lib/ai/):
@@ -143,12 +185,14 @@ GET /websets/{id}/items
 - No `leads` table exists yet
 - Existing patterns: `assets`, `branding`, `conversations`, `chat_messages`
 - RLS security policies on all tables
+- Migrations in `supabase/migrations/` (root-level)
 
 **UI Patterns** (from Assets page):
 - Grid/table display with filtering and sorting
 - Upload/import functionality
 - Inline editing and deletion
 - Search and filter toolbar
+- Component structure: `AssetsPage/` folder with `AssetsToolbar`, `AssetsContent`, `AssetGrid`, `AssetCard`
 
 ---
 
@@ -435,14 +479,20 @@ CREATE TABLE leads (
 
 ## Part 7: Implementation Checklist
 
+> **Updated** to follow [CODEBASE.md](./CODEBASE.md) patterns
+
 ### Phase 1: Backend Setup
 - [ ] Add `exa-js` package to dependencies
 - [ ] Add `EXA_API_KEY` to `.env.local`
-- [ ] Create `src/services/exa/` service layer
-- [ ] Create database migration for `lead_searches` and `leads` tables
+- [ ] Create `src/services/exa/` following services pattern:
+  - [ ] `client.js` - Exa SDK initialization
+  - [ ] `websets.js` - Webset CRUD operations
+  - [ ] `index.js` - Barrel export
+- [ ] Create migration in `supabase/migrations/` (root-level, NOT in src/)
 - [ ] Apply migration to Supabase
 
 ### Phase 2: API Routes
+All routes use `getAuthUser()` from `@/lib/utils/withAuth`:
 - [ ] `POST /api/leads/search` - Create new lead search
 - [ ] `GET /api/leads/search/[id]` - Poll search status
 - [ ] `GET /api/leads` - List user's leads (with search_id filter)
@@ -450,136 +500,274 @@ CREATE TABLE leads (
 - [ ] `DELETE /api/leads/search/[id]` - Delete entire search
 - [ ] `GET /api/leads/export` - Export leads as CSV/JSON
 
-### Phase 3: UI Components
-- [ ] `LeadsPage.jsx` - Main container with state management
+### Phase 3: UI Components (Feature Structure)
+Following component folder pattern with `index.js` exports:
+
+**LeadsPage/** (main wrapper ~70 lines):
+- [ ] `LeadsPage.jsx` - Main container, dynamic imports for sections
 - [ ] `LeadsEmptyState.jsx` - First-time user view
-- [ ] `LeadsSearchWizard.jsx` - Multi-step search creation
-- [ ] `LeadsTemplateSelector.jsx` - Template/column picker
-- [ ] `LeadsProgress.jsx` - Search in-progress state
-- [ ] `LeadsTable.jsx` - Results table with dynamic columns
-- [ ] `LeadsToolbar.jsx` - Filter, sort, export actions
-- [ ] `useLeads.js` - SWR hook for leads data
-- [ ] `useLeadSearch.js` - Hook for search creation/polling
+- [ ] `LeadsContent.jsx` - Loading/empty/data state management
+- [ ] `index.js`
 
-### Phase 4: Claude Integration
-- [ ] Update system prompt to mention Leads feature
-- [ ] Add context building for `@leads` mention (future)
+**LeadsSearchWizard/** (multi-step flow):
+- [ ] `LeadsSearchWizard.jsx` - Wizard container with step state
+- [ ] `QueryStep.jsx` - Query input step
+- [ ] `ColumnsStep.jsx` - Template/column selection
+- [ ] `ConfirmStep.jsx` - Review & confirm
+- [ ] `StepIndicator.jsx` - Progress dots
+- [ ] `index.js`
 
-### Phase 5: Usage Tracking (Future)
-- [ ] Track searches per user per month
-- [ ] Integrate with subscription plan limits
-- [ ] Add Stripe metered billing for extra searches
+**LeadsTable/** (results display):
+- [ ] `LeadsTable.jsx` - Table container
+- [ ] `LeadsToolbar.jsx` - Filter, sort, export (like AssetsToolbar)
+- [ ] `LeadsRow.jsx` - Individual row with hover actions
+- [ ] `LeadsColumnHeader.jsx` - Sortable headers
+- [ ] `index.js`
+
+**LeadsProgress/** (loading state):
+- [ ] `LeadsProgress.jsx` - Custom progress indicator
+- [ ] `index.js`
+
+### Phase 4: Hooks (SWR Caching)
+Following existing hook patterns:
+- [ ] `useLeads.js` - SWR key: `"user-leads"`, config matches useBrandKit pattern
+- [ ] `useLeadSearch.js` - SWR key: `"lead-search-{id}"`, polling support
+
+```javascript
+// Hook template (per CODEBASE.md)
+const { data, error, isLoading, mutate } = useSWR("cache-key", fetcher, {
+  revalidateOnFocus: false,
+  revalidateOnReconnect: false,
+  dedupingInterval: 60000,
+});
+```
+
+### Phase 5: Claude Integration
+- [ ] Update `src/lib/ai/prompts.js` to mention Leads feature
+- [ ] Add context building for `@leads` mention in `src/lib/ai/context.js` (future)
 
 ### Phase 6: Navigation Rename
 - [ ] Rename `src/app/(platform)/emails/` → `src/app/(platform)/outreach/`
 - [ ] Rename `src/components/features/emails/` → `src/components/features/outreach/`
-- [ ] Update navigation labels
+- [ ] Update `src/data/navigation.js` NAV_SECTIONS
+- [ ] Update barrel export in `src/components/features/outreach/index.js`
+
+### Phase 7: Usage Tracking (Future)
+- [ ] Track searches per user per month
+- [ ] Integrate with subscription plan limits
+- [ ] Add Stripe metered billing for extra searches
 
 ---
 
 ## Part 8: Files to Create/Modify
 
+> **Updated** to align with [CODEBASE.md](./CODEBASE.md) conventions
+
 ### New Files
+
+Following the codebase organization patterns:
+
 ```
-src/services/exa/
-├── client.js              # Exa SDK init
-├── websets.js             # Webset CRUD operations
-└── index.js               # Exports
+src/services/exa/                    # External service clients (per CODEBASE.md)
+├── client.js                        # Exa SDK initialization
+├── websets.js                       # Webset CRUD operations
+└── index.js                         # Barrel export
 
-src/app/api/leads/
-├── route.js               # GET leads list
-├── [id]/route.js          # DELETE single lead
-├── search/route.js        # POST create search
-├── search/[id]/route.js   # GET search status, DELETE search
-└── export/route.js        # GET export CSV/JSON
+src/app/api/leads/                   # API routes (thin, auth with getAuthUser)
+├── route.js                         # GET leads list
+├── [id]/route.js                    # DELETE single lead
+├── search/
+│   ├── route.js                     # POST create search
+│   └── [id]/route.js                # GET search status, DELETE search
+└── export/route.js                  # GET export CSV/JSON
 
-src/components/features/outreach/
-├── LeadsPage.jsx          # REPLACE existing placeholder
-├── LeadsEmptyState.jsx    # Empty state component
-├── LeadsSearchWizard.jsx  # Multi-step wizard
-├── LeadsTemplateSelector.jsx
-├── LeadsProgress.jsx      # Loading/progress view
-├── LeadsTable.jsx         # Results table
-├── LeadsToolbar.jsx       # Actions bar
-└── LeadsRow.jsx           # Individual table row
+src/components/features/outreach/    # Feature-specific components
+├── LeadsPage/                       # Folder per component (50-80 line rule)
+│   ├── LeadsPage.jsx                # Main wrapper (~70 lines like AssetsPage)
+│   ├── LeadsEmptyState.jsx          # First-time user view
+│   ├── LeadsContent.jsx             # Loading/empty/data states
+│   └── index.js
+├── LeadsSearchWizard/               # Multi-step wizard components
+│   ├── LeadsSearchWizard.jsx        # Wizard container
+│   ├── QueryStep.jsx                # Step 1: Query input
+│   ├── ColumnsStep.jsx              # Step 2: Template/column selection
+│   ├── ConfirmStep.jsx              # Step 3: Confirmation
+│   ├── StepIndicator.jsx            # Dot progress indicator
+│   └── index.js
+├── LeadsTable/                      # Results table components
+│   ├── LeadsTable.jsx               # Table container
+│   ├── LeadsToolbar.jsx             # Filter, sort, export
+│   ├── LeadsRow.jsx                 # Individual row
+│   ├── LeadsColumnHeader.jsx        # Sortable header
+│   └── index.js
+├── LeadsProgress/                   # Progress/loading state
+│   ├── LeadsProgress.jsx            # Progress display
+│   └── index.js
+└── index.js                         # Barrel export for feature
 
-src/hooks/
-├── useLeads.js            # Leads data hook
-└── useLeadSearch.js       # Search management hook
+src/hooks/                           # Global hooks with SWR caching
+├── useLeads.js                      # SWR key: "user-leads"
+└── useLeadSearch.js                 # SWR key: "lead-search-{id}"
 
-supabase/migrations/
-└── XXXXXX_create_leads_tables.sql
+supabase/migrations/                 # Root-level (NOT in src/)
+└── YYYYMMDDHHMMSS_create_leads_tables.sql
 ```
 
 ### Modified Files
 ```
-src/lib/ai/prompts.js      # Add Leads awareness to Claude
-package.json               # Add exa-js
-.env.local                 # Add EXA_API_KEY
+src/lib/ai/prompts.js                # Add Leads awareness to Claude
+src/app/(platform)/layout.jsx        # Navigation rename: emails → outreach
+src/data/navigation.js               # Update NAV_SECTIONS
+package.json                         # Add exa-js
+.env.local                           # Add EXA_API_KEY
 ```
+
+### Route Files (Thin Wrappers)
+```jsx
+// src/app/(platform)/outreach/leads/page.jsx
+import { LeadsPage } from '@/components/features/outreach'
+export default function LeadsRoute() {
+  return <LeadsPage />
+}
+```
+
+### Import Patterns (per CODEBASE.md)
+
+```jsx
+// UI components (primitives)
+import { Button, Input, Dropdown, Divider } from '@/components/ui'
+
+// Feature components
+import { LeadsPage, LeadsSearchWizard } from '@/components/features/outreach'
+
+// Services (external APIs)
+import { createWebset, getWebset, getWebsetItems } from '@/services/exa'
+import { createClient } from '@/services/database/client'  // Browser
+import { createClient } from '@/services/database/server'  // Server/API
+
+// Auth helper (API routes only)
+import { getAuthUser } from '@/lib/utils/withAuth'
+
+// Utilities
+import { cn } from '@/lib/utils'
+
+// Hooks (with SWR caching)
+import { useLeads, useLeadSearch } from '@/hooks'
+
+// Data/config
+import { NAV_SECTIONS } from '@/data/navigation'
+```
+
+### Naming Conventions
+
+| Type | Convention | Example |
+|------|------------|---------|
+| Component folders | PascalCase | `LeadsPage/`, `LeadsSearchWizard/` |
+| Component files | PascalCase | `LeadsPage.jsx`, `QueryStep.jsx` |
+| Non-component files | camelCase | `client.js`, `websets.js` |
+| Index files | lowercase | `index.js` |
+| Hooks | camelCase with `use` prefix | `useLeads.js`, `useLeadSearch.js` |
+| API routes | lowercase | `route.js`, `[id]/route.js` |
 
 ---
 
 ## Part 9: UI/UX Design Guidelines
 
 > **Goal**: Keep the Leads feature feeling like native Blot—calm, slightly playful, never generic or "plugged in."
+>
+> **Key Reference Files:**
+> - `src/components/features/brand/AssetsPage/` — Grid layout, toolbar, cards
+> - `src/components/features/settings/SettingsPage.jsx` — Side nav, lazy loading
+> - `src/components/features/home/HomePage.jsx` — Empty states, transitions
+> - `src/components/ui/` — Button, Input, GradientTile, AnimatedBorder, GlowEffect
 
-### Design Philosophy: Figma + Notion Influence
+---
 
-**From Figma:**
-- Visual restraint: neutral palettes, minimal shadows, generous whitespace
-- Typography as identity: precise letter-spacing, meaningful size hierarchy
-- Micro-interactions: 160ms transitions, smooth hover states, subtle transforms
-- Sophisticated progress indicators over generic spinners
+### Page Layout Decision: CenteredLayout
 
-**From Notion:**
-- "Hide complexity until needed" — powerful controls revealed progressively
-- Monochrome illustrations that blend into interface (not cartoonish)
-- Calm empty states with short, unobtrusive messaging
-- Everything feels manipulable (hover hints, drag affordances)
+The Leads page should use **CenteredLayout** (like AssetsPage), not SideNavLayout:
+- CenteredLayout: `max-w-4xl` centered content, ideal for data-focused pages
+- Wrap main content area in **GradientTile** for the signature Blot look
 
-### Blot's Existing Design Language
+```jsx
+// LeadsPage.jsx structure
+<CenteredLayout>
+  <div className="py-8">
+    {/* Header */}
+    <header className="mb-8">
+      <h1 className="text-3xl font-semibold text-ink mb-2">Leads</h1>
+      <p className="text-slate">Find and manage your prospects.</p>
+    </header>
 
-**Colors** (use these, don't introduce new ones):
-- `paper` (#faf8f5) — warm cream background
-- `ink` (#2a2a2e) — primary text
-- `plum` (#795da5) — primary brand/actions
-- `grape` (#bba8cF) — soft secondary
-- `apricot` (#F4A798) — warm accent
-- `slate` (#7d8791) — secondary text
-- `silver` (#b0b7bf) — borders, subtle backgrounds
+    {/* Main content wrapped in GradientTile */}
+    <GradientTile className="overflow-hidden min-h-[400px]">
+      <LeadsToolbar />
+      <div className="p-4">
+        <LeadsContent />
+      </div>
+    </GradientTile>
+  </div>
+</CenteredLayout>
+```
 
-**Animation Timing:**
-- Quick micro-interactions: 150ms ease-out
-- Moderate transitions: 300ms ease-out
-- Breathing/pulsing: 2.5-5s ease-in-out infinite
-- Scale transforms for tactile feedback: `active:scale-95`
+---
 
-**Border Radius Convention:**
-- `rounded-md` (6px) — buttons, inputs
-- `rounded-lg` (8px) — cards
-- `rounded-xl` (12px) — larger containers
-- `rounded-full` — circular elements
+### Blot's Design System (Actual Values)
+
+**Colors** (from globals.css):
+```css
+--color-paper: #faf8f5;     /* Off-white background */
+--color-ink: #2a2a2e;       /* Dark text/primary */
+--color-plum: #795da5;      /* Purple primary */
+--color-grape: #bba8cF;     /* Light purple accent */
+--color-apricot: #F4A798;   /* Coral/orange accent */
+--color-slate: #7d8791;     /* Gray text/secondary */
+--color-silver: #b0b7bf;    /* Light gray borders */
+```
+
+**Opacity Patterns** (used throughout codebase):
+```jsx
+bg-silver/30       // Backgrounds, inputs
+bg-silver/50       // Tab containers
+border-silver/30   // Subtle borders
+border-silver/50   // Medium borders
+text-slate/60      // Secondary descriptions
+text-slate/50      // Tertiary text
+hover:bg-ink/10    // Ghost button hover
+```
+
+**Animation Timing** (from actual components):
+- Page transitions: `duration: 0.3, ease: "easeOut"` with y: 8px offset
+- Micro-interactions: `duration: 0.15` or `transition-colors`
+- Shimmer/glow: 4-6s durations with staggered delays
+- Button press: `animate={{ scale: 0.98 }}` with 0.15s
+
+**Border Radius** (actual usage):
+- `rounded-md` — Buttons, inputs, small cards
+- `rounded-lg` — Dropdown menus, form containers
+- `rounded-xl` — GradientTile, large cards, modals
+- `rounded-full` — Circular buttons, spinners
 
 ---
 
 ### Component-Specific Guidelines
 
-#### 1. Empty State (First-Time User)
+#### 1. Page Header (Consistent Pattern)
 
-**DO:**
-- Simple, warm illustration OR subtle icon (not a cartoon character)
-- Short headline: "Find your next leads"
-- One-line description in `text-slate`
-- Single prominent CTA button in `bg-plum`
-- Generous whitespace (`py-16` or more)
+```jsx
+// From AssetsPage - use this exact pattern
+<header className="mb-8">
+  <h1 className="text-3xl font-semibold text-ink mb-2">Leads</h1>
+  <p className="text-slate">Find and manage your prospects.</p>
+  <p className="text-slate/60 text-sm mt-1">
+    Search for companies, people, or organizations
+  </p>
+</header>
+```
 
-**DON'T:**
-- Generic "No data" messaging
-- Multiple CTAs competing for attention
-- Heavy illustrations that feel out-of-place
+#### 2. Empty State (Two Distinct States)
 
-**Blot Pattern** (from AssetsContent.jsx):
+**Initial Empty State** (no searches yet):
 ```jsx
 <div className="flex flex-col items-center justify-center py-16 text-center">
   <p className="text-slate">No leads yet</p>
@@ -590,218 +778,792 @@ package.json               # Add exa-js
 </div>
 ```
 
-#### 2. Loading/Progress States
-
-**For searches (2-60+ seconds):**
-- Use a **custom progress indicator**, not a generic spinner
-- Show actual progress: "Found 16 of ~50 leads"
-- Use Blot's gradient animation (plum → grape) like ThinkingIndicator
-- Allow user to leave page with reassurance
-
-**Custom Progress Bar (Blot-style):**
+**No Results State** (search returned 0):
 ```jsx
-<motion.div
-  className="h-1 rounded-full bg-silver/30 overflow-hidden"
->
-  <motion.div
-    className="h-full rounded-full"
-    style={{
-      background: "linear-gradient(90deg, #795da5 0%, #bba8cF 100%)",
-    }}
-    animate={{ width: `${progress}%` }}
-    transition={{ duration: 0.3, ease: "easeOut" }}
-  />
-</motion.div>
+<div className="flex flex-col items-center justify-center py-16 text-center">
+  <p className="text-slate">No leads match your criteria</p>
+  <button
+    onClick={onNewSearch}
+    className="text-sm text-plum hover:text-plum/80 mt-2 transition-colors"
+  >
+    Try a different search
+  </button>
+</div>
 ```
 
-**Skeleton Loading (if needed for table):**
-- Use subtle pulse animation, NOT shimmer (too flashy)
-- Match the exact layout of final content
-- Light gray boxes: `bg-silver/30` with `animate-pulse`
-- Duration: only use if load time is 1-10 seconds
+#### 3. Loading States (Match Existing Patterns)
 
-**DON'T:**
-- Use browser-default spinners
-- Use bright colored loading bars
-- Show nothing during async operations
-
-#### 3. Multi-Step Wizard (Search Creation)
-
-**Structure:**
-- 3 steps max: Query → Columns → Confirm
-- Clear step indicator at top (not numbered, use subtle dots or line)
-- Each step is self-contained with all needed context
-- Back button always available
-- Progress feels lightweight, not bureaucratic
-
-**Step Indicator (Blot-style):**
+**Spinner** (from AssetsContent):
 ```jsx
-<div className="flex items-center justify-center gap-2 mb-8">
-  {steps.map((step, i) => (
-    <div
-      key={i}
-      className={`
-        w-2 h-2 rounded-full transition-all duration-300
-        ${i === current ? 'bg-plum w-6' : i < current ? 'bg-plum' : 'bg-silver'}
-      `}
+// Standard Blot spinner - silver border with plum top
+<div className="flex items-center justify-center py-20">
+  <div className="w-8 h-8 border-2 border-silver border-t-plum rounded-full animate-spin" />
+</div>
+```
+
+**Progress for Long Operations** (Exa searches take 10-60s):
+```jsx
+<div className="flex flex-col items-center justify-center py-16 text-center">
+  {/* Spinner */}
+  <div className="w-8 h-8 border-2 border-silver border-t-plum rounded-full animate-spin mb-4" />
+
+  {/* Progress text */}
+  <p className="text-ink font-medium">Finding your leads...</p>
+  <p className="text-sm text-slate mt-1">Found {count} of ~{target} leads</p>
+
+  {/* Progress bar (optional) */}
+  <div className="w-48 h-1 rounded-full bg-silver/30 overflow-hidden mt-4">
+    <motion.div
+      className="h-full rounded-full"
+      style={{ background: "linear-gradient(90deg, #795da5 0%, #bba8cF 100%)" }}
+      animate={{ width: `${progress}%` }}
+      transition={{ duration: 0.3, ease: "easeOut" }}
     />
+  </div>
+
+  {/* Reassurance */}
+  <p className="text-xs text-slate/60 mt-4">
+    You can leave this page — we'll notify you when done
+  </p>
+</div>
+```
+
+**Lazy-loaded Section Loading** (from SettingsPage):
+```jsx
+const LeadsSearchWizard = dynamic(
+  () => import("./LeadsSearchWizard").then((m) => m.LeadsSearchWizard),
+  { loading: () => <div className="py-8 text-slate">Loading...</div> }
+);
+```
+
+#### 4. Toolbar (Match AssetsToolbar Pattern)
+
+```jsx
+<div className="border-b border-silver/50 p-4">
+  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+
+    {/* Left: Filter tabs in grouped container */}
+    <div className="flex gap-1 bg-silver/50 rounded-lg p-1">
+      {TABS.map((tab) => (
+        <button
+          key={tab.key}
+          onClick={() => setActiveTab(tab.key)}
+          className={`px-4 py-1.5 text-sm font-medium rounded-md transition-colors ${
+            activeTab === tab.key
+              ? "bg-paper text-ink shadow-sm"
+              : "text-slate hover:text-ink"
+          }`}
+        >
+          {tab.label}
+        </button>
+      ))}
+    </div>
+
+    {/* Right: Search + Sort + Export */}
+    <div className="flex items-center gap-3">
+      {/* Search input */}
+      <div className="relative">
+        <MagnifyingGlassIcon className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate" />
+        <input
+          type="text"
+          placeholder="Search..."
+          className="w-full sm:w-48 pl-9 pr-3 py-1.5 bg-silver/30 border border-silver/50 rounded-lg text-sm text-ink placeholder:text-slate outline-none focus:border-slate transition-colors"
+        />
+      </div>
+
+      {/* Sort dropdown */}
+      <div className="relative">
+        <select className="appearance-none pl-3 pr-8 py-1.5 bg-silver/30 border border-silver/50 rounded-lg text-sm text-ink outline-none focus:border-slate transition-colors cursor-pointer">
+          <option>Newest</option>
+          <option>Company A-Z</option>
+        </select>
+        <ChevronUpDownIcon className="absolute right-2 top-1/2 -translate-y-1/2 w-4 h-4 text-slate pointer-events-none" />
+      </div>
+
+      {/* Export button */}
+      <Dropdown
+        title="Export"
+        items={[
+          { label: "CSV", onClick: exportCSV },
+          { label: "JSON", onClick: exportJSON },
+        ]}
+      />
+    </div>
+  </div>
+</div>
+```
+
+#### 5. Multi-Step Wizard (Search Creation)
+
+**Modal-Based Flow** (like HomeChatLibrary):
+```jsx
+<AnimatePresence>
+  {showWizard && (
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      className="fixed inset-0 bg-ink/50 z-[60] flex items-center justify-center p-4"
+      onClick={onClose}
+    >
+      <motion.div
+        initial={{ scale: 0.95, opacity: 0 }}
+        animate={{ scale: 1, opacity: 1 }}
+        exit={{ scale: 0.95, opacity: 0 }}
+        transition={{ type: "spring", damping: 25 }}
+        onClick={(e) => e.stopPropagation()}
+        className="relative w-full max-w-lg"
+      >
+        {/* Glow border */}
+        <div className="absolute -inset-[1px] rounded-xl overflow-hidden">
+          <GlowEffect colors={["#795da5", "#bba8cF", "#F4A798"]} mode="rotate" blur="softest" duration={5} />
+        </div>
+
+        {/* Content */}
+        <div className="relative bg-paper rounded-xl overflow-hidden">
+          {/* Header with close */}
+          <div className="px-6 py-4 border-b border-silver/30">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-medium text-ink">New Lead Search</h2>
+              <button onClick={onClose} className="text-slate hover:text-ink transition-colors p-1">
+                <XMarkIcon className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Step indicator */}
+            <div className="flex items-center gap-2 mt-4">
+              {[0, 1, 2].map((i) => (
+                <div
+                  key={i}
+                  className={`h-1 rounded-full transition-all duration-300 ${
+                    i === step ? 'bg-plum flex-1' : i < step ? 'bg-plum w-8' : 'bg-silver/50 w-8'
+                  }`}
+                />
+              ))}
+            </div>
+          </div>
+
+          {/* Step content with transitions */}
+          <div className="p-6">
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={step}
+                initial={{ opacity: 0, x: 20 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -20 }}
+                transition={{ duration: 0.2 }}
+              >
+                {stepContent}
+              </motion.div>
+            </AnimatePresence>
+          </div>
+
+          {/* Footer with navigation */}
+          <div className="px-6 py-4 border-t border-silver/30 flex items-center justify-between">
+            {step > 0 ? (
+              <Button variant="ghost" onClick={goBack}>Back</Button>
+            ) : <div />}
+            <Button variant="primary" onClick={goNext}>
+              {step === 2 ? 'Find Leads' : 'Continue'}
+            </Button>
+          </div>
+        </div>
+      </motion.div>
+    </motion.div>
+  )}
+</AnimatePresence>
+```
+
+#### 6. Template/Column Selector
+
+**Use SelectableChip for Templates**:
+```jsx
+<div className="space-y-4">
+  <h3 className="text-sm font-medium text-ink">Quick Templates</h3>
+  <div className="grid grid-cols-3 gap-2">
+    {TEMPLATES.map((template) => (
+      <SelectableChip
+        key={template.key}
+        label={template.label}
+        selected={selectedTemplate === template.key}
+        onClick={() => setSelectedTemplate(template.key)}
+        fullWidth
+      />
+    ))}
+  </div>
+</div>
+```
+
+**Custom Column Checkboxes**:
+```jsx
+<div className="space-y-3">
+  <h3 className="text-sm font-medium text-ink">Columns to Include</h3>
+  {COLUMNS.map((col) => (
+    <label key={col.key} className="flex items-center gap-3 cursor-pointer group">
+      <div className={`
+        w-5 h-5 rounded border-2 flex items-center justify-center transition-all
+        ${col.required || selectedCols.has(col.key)
+          ? 'bg-plum border-plum'
+          : 'border-silver group-hover:border-slate'
+        }
+        ${col.required ? 'opacity-70 cursor-not-allowed' : ''}
+      `}>
+        {(col.required || selectedCols.has(col.key)) && (
+          <CheckIcon className="w-3 h-3 text-paper" />
+        )}
+      </div>
+      <span className="text-sm text-ink">{col.label}</span>
+      {col.required && (
+        <span className="text-xs text-slate/60">(required)</span>
+      )}
+    </label>
   ))}
 </div>
 ```
 
-**Navigation Buttons:**
-- "Back" as ghost/outline: `variant="ghost"` or `variant="outline"`
-- "Continue/Next" as primary: `variant="primary"` (bg-plum)
-- Final action more prominent: slightly larger or with icon
+#### 7. Confirmation Step (Usage Tracking)
 
-**Transition Between Steps:**
 ```jsx
-<motion.div
-  key={currentStep}
-  initial={{ opacity: 0, x: 20 }}
-  animate={{ opacity: 1, x: 0 }}
-  exit={{ opacity: 0, x: -20 }}
-  transition={{ duration: 0.2 }}
->
-  {stepContent}
-</motion.div>
-```
-
-#### 4. Template/Column Selector
-
-**Template Cards:**
-- Use existing card pattern from AssetsPage
-- Hover state: `hover:border-slate hover:shadow-sm`
-- Selected state: `border-plum bg-plum/5`
-- Subtle icon for each template (Heroicons outline)
-
-**Checkbox List for Columns:**
-- Custom checkboxes using Blot colors, not browser defaults
-- Checked: `bg-plum border-plum` with white checkmark
-- Unchecked: `border-silver bg-paper`
-- Disabled (email always on): `bg-plum/50 cursor-not-allowed`
-
-**Custom Checkbox:**
-```jsx
-<label className="flex items-center gap-3 cursor-pointer group">
-  <div className={`
-    w-5 h-5 rounded border-2 flex items-center justify-center transition-all
-    ${checked
-      ? 'bg-plum border-plum'
-      : 'border-silver group-hover:border-slate'
-    }
-    ${disabled ? 'opacity-50 cursor-not-allowed' : ''}
-  `}>
-    {checked && <CheckIcon className="w-3 h-3 text-paper" />}
-  </div>
-  <span className="text-sm text-ink">{label}</span>
-</label>
-```
-
-#### 5. Results Table
-
-**Table Philosophy:**
-- Clean, minimal — no zebra stripes (hard to manage with hover states)
-- Subtle borders: `border-silver/50`
-- Generous padding: `px-4 py-3` per cell
-- Fixed header on scroll
-
-**Row Hover States:**
-- Background: `hover:bg-silver/20` (subtle, not stark)
-- Reveal action buttons on hover (like AssetCard pattern)
-- Instant hover, 150ms transition out
-
-**Row Actions (Hover-Revealed):**
-```jsx
-<tr className="group border-b border-silver/30 hover:bg-silver/10 transition-colors">
-  <td>...</td>
-  <td>...</td>
-  <td className="text-right">
-    <div className="opacity-0 group-hover:opacity-100 transition-opacity">
-      <button className="p-1 text-slate hover:text-ink">
-        <TrashIcon className="w-4 h-4" />
-      </button>
+<div className="space-y-4">
+  <div className="space-y-2">
+    <h3 className="text-sm font-medium text-ink">Search Summary</h3>
+    <div className="bg-silver/20 rounded-lg p-4 space-y-2">
+      <p className="text-sm text-ink">
+        <span className="text-slate">Query:</span> {query}
+      </p>
+      <p className="text-sm text-ink">
+        <span className="text-slate">Columns:</span> {columns.join(', ')}
+      </p>
+      <p className="text-sm text-ink">
+        <span className="text-slate">Max results:</span> {maxResults}
+      </p>
     </div>
-  </td>
-</tr>
-```
+  </div>
 
-**Column Headers:**
-- `text-xs font-medium text-slate uppercase tracking-wide`
-- Sortable columns: show chevron on hover, filled when active
-
-**Email/URL Cells:**
-- Truncate with ellipsis: `truncate max-w-[200px]`
-- Copy button on hover (subtle, right-aligned within cell)
-- Links in `text-plum hover:underline`
-
-**Empty Table State:**
-- If search completed with 0 results: helpful message
-- "No leads matched your criteria. Try broadening your search."
-- Button to start new search
-
-#### 6. Confirmation Modal/Step
-
-**Usage Tracking Display:**
-```jsx
-<div className="bg-silver/20 border border-silver/30 rounded-lg px-4 py-3">
-  <p className="text-sm text-ink">
-    This uses <span className="font-medium">1 of 2</span> monthly searches
-  </p>
-  <p className="text-xs text-slate mt-1">1 remaining after this</p>
+  {/* Usage warning */}
+  <div className="bg-apricot/10 border border-apricot/30 rounded-lg px-4 py-3">
+    <p className="text-sm text-ink">
+      This uses <span className="font-medium">1 of {remaining + 1}</span> monthly searches
+    </p>
+    <p className="text-xs text-slate mt-1">
+      {remaining} remaining after this search
+    </p>
+  </div>
 </div>
 ```
 
-**Final CTA:**
-- More prominent than other buttons
-- Consider icon: magnifying glass or sparkle
-- Slight scale on hover: `hover:scale-[1.02]`
+#### 8. Results Table
 
-#### 7. Export Dropdown
+**Table Container inside GradientTile**:
+```jsx
+<div className="overflow-x-auto">
+  <table className="w-full">
+    <thead>
+      <tr className="border-b border-silver/50">
+        {columns.map((col) => (
+          <th
+            key={col.key}
+            className="px-4 py-3 text-left text-xs font-medium text-slate uppercase tracking-wide"
+          >
+            <button className="flex items-center gap-1 hover:text-ink transition-colors">
+              {col.label}
+              {sortBy === col.key && (
+                <ChevronUpIcon className={`w-3 h-3 ${sortDir === 'desc' ? 'rotate-180' : ''}`} />
+              )}
+            </button>
+          </th>
+        ))}
+        <th className="w-12" /> {/* Actions column */}
+      </tr>
+    </thead>
+    <tbody>
+      {leads.map((lead) => (
+        <tr
+          key={lead.id}
+          className="group border-b border-silver/30 hover:bg-silver/10 transition-colors"
+        >
+          <td className="px-4 py-3 text-sm text-ink truncate max-w-[200px]">
+            {lead.company}
+          </td>
+          <td className="px-4 py-3 text-sm">
+            <a href={`mailto:${lead.email}`} className="text-plum hover:underline">
+              {lead.email}
+            </a>
+          </td>
+          {/* ... other columns */}
+          <td className="px-4 py-3 text-right">
+            <div className="opacity-0 group-hover:opacity-100 transition-opacity">
+              <button className="p-1.5 text-slate hover:text-ink rounded-md hover:bg-silver/30 transition-colors">
+                <TrashIcon className="w-4 h-4" />
+              </button>
+            </div>
+          </td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+</div>
+```
 
-**Follow existing Dropdown pattern:**
-- Positioned below button with `mt-2`
-- `bg-paper border border-silver/30 rounded-lg shadow-lg`
-- Items: `px-4 py-2 text-sm hover:bg-silver/10`
-- Icons left-aligned: CSV icon, JSON icon
+**Pagination (if needed)**:
+```jsx
+<div className="px-4 py-3 border-t border-silver/30 flex items-center justify-between">
+  <p className="text-sm text-slate">
+    Showing {startIndex + 1}-{endIndex} of {total}
+  </p>
+  <div className="flex items-center gap-1">
+    <button
+      disabled={page === 1}
+      className="px-3 py-1.5 text-sm text-ink rounded-md hover:bg-silver/30 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+    >
+      Previous
+    </button>
+    <button
+      disabled={page === totalPages}
+      className="px-3 py-1.5 text-sm text-ink rounded-md hover:bg-silver/30 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+    >
+      Next
+    </button>
+  </div>
+</div>
+```
 
-#### 8. Toolbar (Filter/Sort/Export)
+---
 
-**Match AssetsToolbar pattern:**
-- Flex row with gap-4
-- Search input with magnifying glass icon (left)
-- Sort dropdown (right)
-- Export button (right)
-- Responsive: stack on mobile
+### User Flow: Complete Journey (All States)
+
+> **Design Principle**: The Leads page is **self-contained** — no Claude AI integration.
+> Claude on Home can reference existing leads (`@leads`) but cannot trigger searches.
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                         LEADS PAGE - STATE MACHINE                          │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+                              ┌──────────────┐
+                              │  FIRST VISIT │
+                              │ (no searches)│
+                              └──────┬───────┘
+                                     │
+                    ┌────────────────┼────────────────┐
+                    ▼                                 ▼
+           ┌────────────────┐               ┌────────────────┐
+           │  NEW SEARCH    │               │ RETURNING USER │
+           │   (wizard)     │               │ (has searches) │
+           └───────┬────────┘               └───────┬────────┘
+                   │                                │
+                   ▼                                ▼
+           ┌────────────────┐               ┌────────────────┐
+           │   PROGRESS     │               │  SEARCH LIST   │
+           │  (polling)     │               │   + RESULTS    │
+           └───────┬────────┘               └───────┬────────┘
+                   │                                │
+                   ├──────────► SUCCESS ◄──────────┤
+                   │                                │
+                   └──────────► FAILURE ◄──────────┘
+```
+
+---
+
+### STATE 1: First Visit (No Searches Ever)
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│  Leads                                                                       │
+│  Find and manage your prospects.                                            │
+│  ─────────────────────────────────────────────────────────────────────────  │
+│                                                                              │
+│  ┌─────────────────────────────────────────────────────────────────────────┐│
+│  │                         [GradientTile]                                  ││
+│  │                                                                         ││
+│  │                                                                         ││
+│  │                        No leads yet                                     ││
+│  │                                                                         ││
+│  │            Describe who you're looking for and                          ││
+│  │            we'll find companies, people, or contacts                    ││
+│  │                                                                         ││
+│  │                    [New Search] (plum button)                           ││
+│  │                                                                         ││
+│  │                                                                         ││
+│  └─────────────────────────────────────────────────────────────────────────┘│
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+---
+
+### STATE 2: Returning User (Has Past Searches)
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│  Leads                                                                       │
+│  Find and manage your prospects.                                            │
+│  ─────────────────────────────────────────────────────────────────────────  │
+│                                                                              │
+│  ┌─────────────────────────────────────────────────────────────────────────┐│
+│  │  TOOLBAR                                                                ││
+│  │  ┌─────────────────────┐                                                ││
+│  │  │[All Leads][By Search▼]│  🔍 Search...  Sort ▼  Export ▼  [+ New]    ││
+│  │  └─────────────────────┘                                                ││
+│  ├─────────────────────────────────────────────────────────────────────────┤│
+│  │                                                                         ││
+│  │  ┌─────────────────────────────────────────────────────────────────┐   ││
+│  │  │ SEARCH HISTORY (collapsible sidebar or dropdown)                │   ││
+│  │  │                                                                 │   ││
+│  │  │  ▸ AI startups in SF (47 leads) — Dec 12                       │   ││
+│  │  │  ▸ Coffee suppliers Portland (23 leads) — Dec 10               │   ││
+│  │  │  ▸ Marketing agencies Austin (31 leads) — Dec 8                │   ││
+│  │  │                                                                 │   ││
+│  │  └─────────────────────────────────────────────────────────────────┘   ││
+│  │                                                                         ││
+│  │  ─────────────────────────────────────────────────────────────────────  ││
+│  │                                                                         ││
+│  │  TABLE (showing selected search or all leads)                           ││
+│  │  ┌────────────┬──────────────────┬─────────────────┬──────────┬─────┐  ││
+│  │  │ COMPANY    │ EMAIL            │ LINKEDIN        │ SOURCE   │     │  ││
+│  │  ├────────────┼──────────────────┼─────────────────┼──────────┼─────┤  ││
+│  │  │ Acme Corp  │ john@acme.com    │ linkedin.com/...│ Search 1 │ 🗑  │  ││
+│  │  │ Beta Inc   │ jane@beta.io     │ linkedin.com/...│ Search 1 │ 🗑  │  ││
+│  │  │ Gamma LLC  │ info@gamma.co    │ linkedin.com/...│ Search 2 │ 🗑  │  ││
+│  │  └────────────┴──────────────────┴─────────────────┴──────────┴─────┘  ││
+│  │                                                                         ││
+│  │  Showing 1-25 of 101 leads                    [← Previous] [Next →]    ││
+│  │                                                                         ││
+│  └─────────────────────────────────────────────────────────────────────────┘│
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+---
+
+### STATE 3: Viewing a Specific Search
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│  Leads › AI startups in SF                                    [← All Leads] │
+│  47 leads found on Dec 12, 2024                                             │
+│  ─────────────────────────────────────────────────────────────────────────  │
+│                                                                              │
+│  ┌─────────────────────────────────────────────────────────────────────────┐│
+│  │  SEARCH DETAILS CARD                                                    ││
+│  │  ┌─────────────────────────────────────────────────────────────────┐   ││
+│  │  │  Query: "AI startups in San Francisco with < 50 employees"      │   ││
+│  │  │  Columns: Email, LinkedIn, Company Size, Funding Stage          │   ││
+│  │  │  Results: 47 verified leads                                     │   ││
+│  │  │                                                                 │   ││
+│  │  │  [Export CSV] [Export JSON] [Delete Search]                     │   ││
+│  │  └─────────────────────────────────────────────────────────────────┘   ││
+│  │                                                                         ││
+│  │  ─────────────────────────────────────────────────────────────────────  ││
+│  │                                                                         ││
+│  │  🔍 Filter these results...                           Sort: Newest ▼   ││
+│  │                                                                         ││
+│  │  ┌────────────┬──────────────────┬─────────────────┬──────────┬─────┐  ││
+│  │  │ COMPANY    │ EMAIL            │ LINKEDIN        │ SIZE     │     │  ││
+│  │  ├────────────┼──────────────────┼─────────────────┼──────────┼─────┤  ││
+│  │  │ Acme AI    │ founder@acme.ai  │ linkedin.com/...│ 12       │ 🗑  │  ││
+│  │  │ Neural Co  │ ceo@neural.co    │ linkedin.com/...│ 28       │ 🗑  │  ││
+│  │  └────────────┴──────────────────┴─────────────────┴──────────┴─────┘  ││
+│  │                                                                         ││
+│  └─────────────────────────────────────────────────────────────────────────┘│
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+---
+
+### STATE 4: Search In Progress
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│  Leads                                                                       │
+│  Find and manage your prospects.                                            │
+│  ─────────────────────────────────────────────────────────────────────────  │
+│                                                                              │
+│  ┌─────────────────────────────────────────────────────────────────────────┐│
+│  │                         [GradientTile]                                  ││
+│  │                                                                         ││
+│  │                      (○) spinner (plum accent)                          ││
+│  │                                                                         ││
+│  │                    Finding your leads...                                ││
+│  │                                                                         ││
+│  │                   "AI startups in San Francisco"                        ││
+│  │                                                                         ││
+│  │                    Found 23 of ~50 leads                                ││
+│  │                                                                         ││
+│  │              ████████████░░░░░░░░░░░░░░░ 46%                            ││
+│  │                                                                         ││
+│  │         You can leave this page — we'll notify you when done            ││
+│  │                                                                         ││
+│  │                        [Cancel Search]                                  ││
+│  │                                                                         ││
+│  └─────────────────────────────────────────────────────────────────────────┘│
+│                                                                              │
+│  ┌─────────────────────────────────────────────────────────────────────────┐│
+│  │  Previous Searches                                                      ││
+│  │  ▸ Coffee suppliers Portland (23 leads)                                 ││
+│  │  ▸ Marketing agencies Austin (31 leads)                                 ││
+│  └─────────────────────────────────────────────────────────────────────────┘│
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+---
+
+### STATE 5: Search Complete (Success)
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│  Leads                                                                       │
+│  Find and manage your prospects.                                            │
+│  ─────────────────────────────────────────────────────────────────────────  │
+│                                                                              │
+│  ┌─────────────────────────────────────────────────────────────────────────┐│
+│  │                     SUCCESS BANNER (dismissible)                        ││
+│  │  ┌─────────────────────────────────────────────────────────────────┐   ││
+│  │  │  ✓ Found 47 leads for "AI startups in San Francisco"       [×] │   ││
+│  │  └─────────────────────────────────────────────────────────────────┘   ││
+│  │                                                                         ││
+│  │  ... (transitions to STATE 3: Viewing specific search)                  ││
+│  │                                                                         ││
+│  └─────────────────────────────────────────────────────────────────────────┘│
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+---
+
+### STATE 6: Search Failed
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│  Leads                                                                       │
+│  Find and manage your prospects.                                            │
+│  ─────────────────────────────────────────────────────────────────────────  │
+│                                                                              │
+│  ┌─────────────────────────────────────────────────────────────────────────┐│
+│  │                         [GradientTile]                                  ││
+│  │                                                                         ││
+│  │                    Search couldn't complete                             ││
+│  │                                                                         ││
+│  │          Your criteria might be too specific, or there was              ││
+│  │          an issue connecting to our data provider.                      ││
+│  │                                                                         ││
+│  │                [Try Again] [Modify Search] [Contact Support]            ││
+│  │                                                                         ││
+│  └─────────────────────────────────────────────────────────────────────────┘│
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+---
+
+### STATE 7: No Results Found
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│  Leads › Unicorn AI companies in Antarctica                   [← All Leads] │
+│  0 leads found on Dec 12, 2024                                              │
+│  ─────────────────────────────────────────────────────────────────────────  │
+│                                                                              │
+│  ┌─────────────────────────────────────────────────────────────────────────┐│
+│  │                         [GradientTile]                                  ││
+│  │                                                                         ││
+│  │                    No leads matched your criteria                       ││
+│  │                                                                         ││
+│  │             Try broadening your search or adjusting filters.            ││
+│  │                                                                         ││
+│  │           Examples that work well:                                      ││
+│  │           • "SaaS companies in Austin with 10-50 employees"             ││
+│  │           • "Marketing agencies in New York"                            ││
+│  │           • "E-commerce startups that raised Series A"                  ││
+│  │                                                                         ││
+│  │                        [New Search]                                     ││
+│  │                                                                         ││
+│  └─────────────────────────────────────────────────────────────────────────┘│
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+---
+
+### WIZARD MODAL: New Search (3 Steps)
+
+**Step 1: Query**
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│  New Lead Search                                                       [×]  │
+│  ═══ ─── ───  (step 1 of 3)                                                │
+│  ───────────────────────────────────────────────────────────────────────── │
+│                                                                             │
+│  Who are you looking for?                                                   │
+│                                                                             │
+│  ┌─────────────────────────────────────────────────────────────────────┐   │
+│  │ Describe in natural language...                                     │   │
+│  │                                                                     │   │
+│  │ e.g. "AI startups in San Francisco with less than 50 employees"    │   │
+│  │                                                                     │   │
+│  └─────────────────────────────────────────────────────────────────────┘   │
+│                                                                             │
+│  Examples:                                                                  │
+│  • Marketing agencies in Austin with 10-50 employees                       │
+│  • SaaS companies that raised Series A in 2024                             │
+│  • Freelance designers specializing in branding                            │
+│                                                                             │
+│  ───────────────────────────────────────────────────────────────────────── │
+│                                                      [Continue →]          │
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+**Step 2: Columns**
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│  New Lead Search                                                       [×]  │
+│  ═══ ═══ ───  (step 2 of 3)                                                │
+│  ───────────────────────────────────────────────────────────────────────── │
+│                                                                             │
+│  What information do you need?                                              │
+│                                                                             │
+│  Quick Templates                                                            │
+│  ┌─────────────┐ ┌─────────────┐ ┌─────────────┐                           │
+│  │   Sales     │ │  Research   │ │   Custom    │                           │
+│  │ Prospecting │ │             │ │             │                           │
+│  └─────────────┘ └─────────────┘ └─────────────┘                           │
+│                                                                             │
+│  Columns to include:                                                        │
+│  ☑ Email (required)                                                        │
+│  ☐ Phone                                                                   │
+│  ☑ LinkedIn URL                                                            │
+│  ☑ Website                                                                 │
+│  ☐ Company Description                                                     │
+│  ☐ Employee Count                                                          │
+│  ☐ Location                                                                │
+│  ☐ Founding Year                                                           │
+│                                                                             │
+│  How many leads?  [50 ▼]  (max 100)                                        │
+│                                                                             │
+│  ───────────────────────────────────────────────────────────────────────── │
+│  [← Back]                                            [Continue →]          │
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+**Step 3: Confirm**
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│  New Lead Search                                                       [×]  │
+│  ═══ ═══ ═══  (step 3 of 3)                                                │
+│  ───────────────────────────────────────────────────────────────────────── │
+│                                                                             │
+│  Review your search                                                         │
+│                                                                             │
+│  ┌─────────────────────────────────────────────────────────────────────┐   │
+│  │  Query                                                              │   │
+│  │  AI startups in San Francisco with less than 50 employees           │   │
+│  │                                                                     │   │
+│  │  Columns                                                            │   │
+│  │  Email, LinkedIn URL, Website                                       │   │
+│  │                                                                     │   │
+│  │  Max Results                                                        │   │
+│  │  50 leads                                                           │   │
+│  └─────────────────────────────────────────────────────────────────────┘   │
+│                                                                             │
+│  ┌─────────────────────────────────────────────────────────────────────┐   │
+│  │  ⚠ This uses 1 of your 2 monthly searches                          │   │
+│  │    1 search remaining after this                                    │   │
+│  └─────────────────────────────────────────────────────────────────────┘   │
+│                                                                             │
+│  ───────────────────────────────────────────────────────────────────────── │
+│  [← Back]                                            [Find Leads]          │
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+---
+
+### Claude Integration (Home Chat)
+
+**What Claude CAN do:**
+```
+User: "Can you help me analyze my leads?"
+
+Claude: "I can see you have 3 lead searches:
+
+• AI startups in SF (47 leads) — Dec 12
+• Coffee suppliers Portland (23 leads) — Dec 10
+• Marketing agencies Austin (31 leads) — Dec 8
+
+What would you like to know? I can help you:
+- Summarize patterns across your leads
+- Suggest outreach messaging based on your #brand voice
+- Identify which leads might be best fits
+
+Just reference them with @leads in your message."
+```
+
+**What Claude CANNOT do:**
+```
+User: "Find me some leads for software companies"
+
+Claude: "I can't run lead searches directly, but I can help you
+think through your criteria before you search.
+
+→ Go to Leads (/outreach/leads)
+
+What kind of software companies are you looking for?
+I can help you craft a good query:
+- What industry or niche?
+- What company size?
+- Any geographic focus?
+- What stage (startup, enterprise, etc.)?"
+```
 
 ---
 
 ### Animations & Micro-Interactions
 
-**Button Press:**
-```jsx
-className="active:scale-95 transition-transform"
-```
-
-**Card Selection:**
-```jsx
-<motion.div
-  whileHover={{ y: -2 }}
-  whileTap={{ scale: 0.98 }}
-  transition={{ duration: 0.15 }}
-/>
-```
-
-**Fade In List Items (stagger):**
+**Page Transition** (PageTransition component):
 ```jsx
 <motion.div
   initial={{ opacity: 0, y: 8 }}
   animate={{ opacity: 1, y: 0 }}
-  transition={{ delay: index * 0.05 }}
-/>
+  exit={{ opacity: 0, y: -8 }}
+  transition={{ duration: 0.3, ease: "easeOut" }}
+>
 ```
 
-**Success State (search complete):**
+**Modal Entrance** (spring physics):
+```jsx
+<motion.div
+  initial={{ scale: 0.95, opacity: 0 }}
+  animate={{ scale: 1, opacity: 1 }}
+  exit={{ scale: 0.95, opacity: 0 }}
+  transition={{ type: "spring", damping: 25 }}
+>
+```
+
+**Button Press** (from chat input):
+```jsx
+<motion.div
+  animate={{ scale: isSubmitting ? 0.98 : 1 }}
+  transition={{ duration: 0.15, ease: "easeOut" }}
+>
+```
+
+**Conversation List Hover** (from HomeChatLibrary):
+```jsx
+<motion.div
+  whileHover={{ backgroundColor: "rgba(0, 0, 0, 0.04)", x: 4 }}
+  transition={{ duration: 0.15 }}
+>
+```
+
+**Staggered List Items**:
+```jsx
+{items.map((item, i) => (
+  <motion.div
+    key={item.id}
+    initial={{ opacity: 0, y: 8 }}
+    animate={{ opacity: 1, y: 0 }}
+    transition={{ delay: i * 0.05 }}
+  >
+    {item.content}
+  </motion.div>
+))}
+```
+
+**Success State**:
 ```jsx
 <motion.div
   initial={{ scale: 0.9, opacity: 0 }}
@@ -809,46 +1571,78 @@ className="active:scale-95 transition-transform"
   transition={{ type: "spring", stiffness: 300, damping: 20 }}
 >
   <CheckCircleIcon className="w-12 h-12 text-plum" />
+  <p className="text-ink mt-2">Found {count} leads!</p>
 </motion.div>
 ```
 
 ---
 
-### Things to Avoid (Anti-Patterns)
+### Anti-Patterns to Avoid
 
-| Don't | Do Instead |
-|-------|------------|
-| Browser-default checkboxes | Custom styled checkboxes in Blot colors |
-| Generic gray spinner | Gradient progress bar or ThinkingIndicator |
-| Bright blue links | Links in `text-plum` |
-| Heavy drop shadows | Subtle `shadow-sm` or `shadow-lg` only |
-| Zebra-striped tables | Clean white with hover highlight |
-| Multiple font sizes competing | Stick to established hierarchy |
-| Cartoon illustrations | Subtle icons or abstract shapes |
-| "Loading..." text alone | Progress context + visual indicator |
-| Instant state changes | Always transition (150-300ms) |
-
----
-
-### Accessibility Considerations
-
-- Focus states: use `focus:ring-2 focus:ring-plum` (already in system)
-- Keyboard navigation for wizard steps (Tab, Enter, Escape)
-- ARIA labels for icon-only buttons
-- Color contrast: plum on paper passes WCAG AA
-- Reduce motion: respect `prefers-reduced-motion`
+| ❌ Don't | ✅ Do Instead |
+|----------|---------------|
+| Browser-default checkboxes | Custom checkboxes with plum fill |
+| Generic gray spinner | `border-silver border-t-plum animate-spin` |
+| Bright blue links | `text-plum hover:underline` |
+| Heavy box-shadows | `shadow-sm` or `shadow-lg` only (sparingly) |
+| Zebra-striped tables | Clean bg-paper with `hover:bg-silver/10` |
+| Multiple competing font sizes | Stick to text-3xl → text-lg → text-sm hierarchy |
+| Cartoon illustrations | Heroicons outline style |
+| "Loading..." text alone | Spinner + contextual progress text |
+| Instant state changes | Always use `transition-colors` or motion |
+| Modals without escape/click-outside | Always implement close affordances |
+| Coming Soon without visual distinction | Use `border border-apricot/50 text-apricot` badge |
 
 ---
 
-### Summary: The Blot Feel
+### Accessibility Requirements
 
-When implementing the Leads feature, ask:
+**Focus States** (already in Button/Input):
+```jsx
+focus:outline-none focus:ring-2 focus:ring-plum focus:border-transparent
+```
 
-1. **Does this feel native?** Like it was always part of Blot, not bolted on
-2. **Is it calm?** Not demanding attention, not flashy
-3. **Is it warm?** The cream/plum palette should feel inviting
-4. **Is it sophisticated?** Subtle animations, thoughtful spacing
-5. **Does it reveal complexity progressively?** Simple by default, powerful on demand
+**Keyboard Navigation**:
+- Wizard: Tab through fields, Enter to continue, Escape to close
+- Table: Tab through rows, Enter to view details
+- Modal: Focus trap inside, Escape to close
+
+**ARIA Labels** (for icon-only buttons):
+```jsx
+<button aria-label="Delete lead" className="...">
+  <TrashIcon className="w-4 h-4" />
+</button>
+```
+
+**Reduced Motion**:
+```jsx
+// Respect user preference
+const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+<motion.div
+  initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
+  animate={{ opacity: 1, y: 0 }}
+  transition={{ duration: prefersReducedMotion ? 0 : 0.3 }}
+>
+```
+
+---
+
+### Summary: Implementation Checklist for UI
+
+Before shipping the Leads feature, verify:
+
+- [ ] **Layout**: Uses CenteredLayout with GradientTile wrapper
+- [ ] **Header**: Matches AssetsPage pattern (text-3xl, text-slate descriptions)
+- [ ] **Empty states**: Both "no searches" and "no results" variants
+- [ ] **Loading**: Spinner uses `border-silver border-t-plum` pattern
+- [ ] **Toolbar**: Tabs in grouped container, search/sort/export on right
+- [ ] **Table**: Hover reveals actions, links in text-plum
+- [ ] **Wizard modal**: GlowEffect border, step indicator, proper transitions
+- [ ] **Buttons**: Use Button component with correct variants
+- [ ] **Colors**: Only paper, ink, plum, grape, apricot, slate, silver
+- [ ] **Animations**: 0.15-0.3s durations, easeOut timing
+- [ ] **Accessibility**: Focus rings, keyboard nav, ARIA labels
 
 ---
 

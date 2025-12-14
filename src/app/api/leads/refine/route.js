@@ -1,0 +1,45 @@
+/**
+ * Lead Query Refinement API
+ * POST /api/leads/refine - Refine a search query using Claude
+ */
+
+import { NextResponse } from "next/server";
+import { getAuthUser } from "@/lib/utils/withAuth";
+import { refineLeadQuery } from "@/lib/ai";
+
+export async function POST(request) {
+  try {
+    // Authenticate user
+    const { user, error: authError } = await getAuthUser();
+
+    if (authError || !user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    // Parse request body
+    const { query } = await request.json();
+
+    if (!query || query.trim().length < 5) {
+      return NextResponse.json(
+        { error: "Query must be at least 5 characters" },
+        { status: 400 }
+      );
+    }
+
+    // Refine the query using Claude
+    const result = await refineLeadQuery(query.trim());
+
+    return NextResponse.json({
+      original: query,
+      refined: result.query,
+      explanation: result.explanation,
+      tooVague: result.tooVague,
+    });
+  } catch (error) {
+    console.error("Refine API Error:", error);
+    return NextResponse.json(
+      { error: "Failed to refine query", details: error.message },
+      { status: 500 }
+    );
+  }
+}

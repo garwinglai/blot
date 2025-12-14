@@ -142,6 +142,63 @@ User-uploaded assets for @ mentions.
 
 ---
 
+## Outreach Tables (Exa Integration)
+
+### `lead_searches`
+Tracks Exa webset searches for lead generation.
+
+| Column | Type | Description |
+|--------|------|-------------|
+| id | uuid | Primary key |
+| user_id | uuid | FK to auth.users |
+| webset_id | text | Exa webset ID |
+| query | text | Natural language search query |
+| name | text | User-friendly name (auto-generated or edited) |
+| status | text | pending, running, completed, failed |
+| exa_status | text | Exa API status (running, idle, etc.) |
+| result_count | integer | Number of leads found |
+| enrichment_ids | jsonb | Enrichment config with stable IDs |
+| enrichment_config | jsonb | Legacy enrichment config (deprecated) |
+| created_at | timestamptz | Created timestamp |
+| completed_at | timestamptz | When search completed |
+
+**Enrichment IDs Format:**
+```json
+[
+  { "id": "enr_abc123", "description": "Primary contact email", "format": "email" },
+  { "id": "enr_def456", "description": "LinkedIn page", "format": "url" },
+  { "id": "enr_ghi789", "description": "What they do", "format": "text" }
+]
+```
+
+---
+
+### `leads`
+Individual lead records from Exa searches.
+
+| Column | Type | Description |
+|--------|------|-------------|
+| id | uuid | Primary key |
+| user_id | uuid | FK to auth.users |
+| search_id | uuid | FK to lead_searches |
+| exa_item_id | text | Exa item ID |
+| url | text | Lead website URL |
+| title | text | Company/Lead name |
+| enrichments | jsonb | Enrichment results keyed by ID |
+| verified | boolean | Exa verification status |
+| created_at | timestamptz | Created timestamp |
+
+**Enrichments Format:**
+```json
+{
+  "enr_abc123": { "result": ["john@company.com"], "status": "success" },
+  "enr_def456": { "result": ["https://linkedin.com/company/..."], "status": "success" },
+  "enr_ghi789": { "result": ["AI-powered marketing platform"], "status": "success" }
+}
+```
+
+---
+
 ## Row Level Security (RLS)
 
 All tables have RLS enabled. Users can only access their own data:
@@ -158,6 +215,10 @@ WITH CHECK (auth.uid() = user_id);
 
 CREATE POLICY "Users can update own data"
 ON table_name FOR UPDATE
+USING (auth.uid() = user_id);
+
+CREATE POLICY "Users can delete own data"
+ON table_name FOR DELETE
 USING (auth.uid() = user_id);
 ```
 
@@ -178,9 +239,13 @@ auth.users
     │
     ├── assets (1:N)
     │
-    └── conversations (1:N)
+    ├── conversations (1:N)
+    │       │
+    │       └── chat_messages (1:N)
+    │
+    └── lead_searches (1:N)
             │
-            └── chat_messages (1:N)
+            └── leads (1:N)
 ```
 
 ---
@@ -191,3 +256,4 @@ auth.users
 - UUIDs are auto-generated with `gen_random_uuid()`
 - `created_at` defaults to `now()`
 - Soft deletes use `is_active = false` or `disconnected_at`
+- Leads enrichments are keyed by Exa enrichment ID for stable lookups

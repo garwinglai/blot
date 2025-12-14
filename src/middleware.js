@@ -59,7 +59,7 @@ export async function middleware(request) {
   }
 
   // Platform routes: require authentication
-  const platformRoutes = ["/home", "/settings", "/brand", "/ads", "/emails", "/onboarding"];
+  const platformRoutes = ["/home", "/settings", "/brand", "/ads", "/outreach", "/onboarding"];
   const isPlatformRoute = platformRoutes.some((route) => pathname.startsWith(route));
 
   if (isPlatformRoute) {

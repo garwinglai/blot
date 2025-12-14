@@ -1,4 +1,4 @@
-import { CampaignsPage } from "@/components/features/emails";
+import { CampaignsPage } from "@/components/features/outreach";
 
 export default function Campaigns() {
   return <CampaignsPage />;

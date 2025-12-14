@@ -6,3 +6,4 @@ export { createChatModel, createFastModel } from "./models";
 export { buildMentionContext } from "./context";
 export { buildSystemPrompt, MARKETING_SYSTEM_PROMPT } from "./prompts";
 export { chat, chatStream, generateTitle } from "./chat";
+export { refineLeadQuery } from "./leads";

@@ -75,6 +75,21 @@ export default function Dropdown({ title, items, className = "", isActive = fals
               );
             }
 
+            if (item.onClick) {
+              return (
+                <button
+                  key={item.label}
+                  onClick={() => {
+                    item.onClick();
+                    setIsOpen(false);
+                  }}
+                  className="w-full text-left px-4 py-2 text-sm text-ink hover:text-slate transition-colors"
+                >
+                  {item.label}
+                </button>
+              );
+            }
+
             return (
               <a
                 key={item.label}

@@ -15,12 +15,13 @@ src/
 │   │   ├── settings/
 │   │   ├── brand/kit|assets|competitors/
 │   │   ├── ads/analysis|recommendations/
-│   │   └── emails/leads|campaigns/
+│   │   └── outreach/leads|campaigns/   # Lead generation (Exa)
 │   ├── api/                # API routes
 │   │   ├── brand-kit/      # Brand kit CRUD
 │   │   ├── chat/           # Chat AI routes (POST, streaming)
 │   │   ├── conversations/  # Conversation CRUD
 │   │   ├── integrations/   # OAuth & integrations
+│   │   ├── leads/          # Lead search & export (Exa integration)
 │   │   └── waitlist/       # Waitlist signup
 │   └── page.jsx            # Landing page
 ├── components/
@@ -29,10 +30,11 @@ src/
 │   └── features/           # Feature-specific components
 ├── lib/                    # Pure utilities
 │   ├── utils/              # cn.js, withAuth.js, auth.js, typography.js, sse.js
-│   └── ai/                 # AI chat system (system prompt, API calls)
+│   └── ai/                 # AI chat system + lead query refinement
 ├── services/               # External service clients
 │   ├── database/           # Supabase clients (client.js, server.js)
 │   ├── email/              # Resend email client
+│   ├── exa/                # Exa Websets API (lead generation)
 │   ├── integrations/       # Third-party APIs (Figma)
 │   ├── data-context.js     # Shared user data fetching for AI context
 │   └── index.js            # Barrel export
@@ -57,10 +59,10 @@ supabase/                   # Root-level (NOT in src/)
 - All logic lives in `components/features/`
 - Example:
   ```jsx
-  // app/campaigns/page.jsx
-  import { Campaigns } from '@/components/features/dashboard'
-  export default function CampaignsPage() {
-    return <Campaigns />
+  // app/(platform)/outreach/leads/page.jsx
+  import { LeadsPage } from '@/components/features/outreach'
+  export default function LeadsRoute() {
+    return <LeadsPage />
   }
   ```
 
@@ -83,7 +85,7 @@ supabase/                   # Root-level (NOT in src/)
 - Import: `import { SideNavLayout, CenteredLayout } from '@/components/layout'`
 
 **`features/`** - Feature-specific components
-- Organized by feature: `landing/`, `platform/`, `auth/`, `home/`, `settings/`, `brand/`, `ads/`, `emails/`
+- Organized by feature: `landing/`, `platform/`, `auth/`, `home/`, `settings/`, `brand/`, `ads/`, `outreach/`
 - Each feature can have sub-components in folders
 - Structure:
   ```
@@ -147,7 +149,27 @@ supabase/                   # Root-level (NOT in src/)
   │   └── index.js
   ├── ads/                  # Ad Analysis, Recommendations
   │   └── index.js
-  └── emails/               # Leads, Campaigns
+  └── outreach/             # Lead Generation (Exa integration)
+      ├── LeadsPage/        # Main leads page
+      │   ├── LeadsPage.jsx       # Page wrapper with search form + table
+      │   ├── LeadsEmptyState.jsx # First-time user view
+      │   ├── SearchSelector.jsx  # Dropdown to switch between searches
+      │   └── index.js
+      ├── LeadsSearchForm/  # Multi-step search wizard
+      │   ├── LeadsSearchForm.jsx # Expandable form container
+      │   ├── QueryStep.jsx       # Step 1: Natural language query
+      │   ├── ColumnsStep.jsx     # Step 2: Select enrichment columns
+      │   ├── ConfirmStep.jsx     # Step 3: Review & confirm
+      │   ├── SearchProgress.jsx  # Progress indicator during search
+      │   ├── WizardActions.jsx   # Back/Next/Submit buttons
+      │   ├── useQueryRefinement.js # AI query refinement hook
+      │   └── index.js
+      ├── LeadsTable/       # Results table
+      │   ├── LeadsTable.jsx      # Table with dynamic columns
+      │   ├── LeadsToolbar.jsx    # Search filter + Export CSV
+      │   ├── LeadsRow.jsx        # Individual row with cell rendering
+      │   └── index.js
+      ├── CampaignsPage.jsx # Placeholder for future campaigns
       └── index.js
   ```
 
@@ -166,6 +188,7 @@ Pure utility functions:
 - `lib/utils/withAuth.js` - Server-only auth helper for API routes
 - `lib/utils/sse.js` - SSE stream parsing for chat streaming
 - `lib/ai/` - AI chat system (system prompt builder, Claude API calls)
+- `lib/ai/leads.js` - AI query refinement for lead searches
 
 ### Services (`services/`)
 External service integrations:
@@ -177,6 +200,11 @@ External service integrations:
 **`services/email/`** - Resend email service
 - `resend.js` - Email sending functions
 
+**`services/exa/`** - Exa Websets API (lead generation)
+- `client.js` - Exa SDK singleton (`getExaClient`)
+- `websets.js` - Webset CRUD operations (create, get, getItems, delete, cancel)
+- `index.js` - Barrel export
+
 **`services/integrations/`** - Third-party APIs
 - `figma.js` - Figma API client
 
@@ -185,6 +213,7 @@ External service integrations:
 import { createClient } from '@/services/database/client'  // Browser
 import { createClient } from '@/services/database/server'  // Server/API
 import { sendWaitlistConfirmationEmail } from '@/services/email'
+import { createWebset, getWebset, getWebsetItems } from '@/services/exa'
 ```
 
 ### Hooks (`hooks/`)
@@ -199,6 +228,8 @@ Global React hooks - all data hooks use SWR for caching:
 | `useConversations.js` | `"/api/conversations"` | Conversations list CRUD |
 | `useIntegrations.js` | `"user-integrations"` | Active integrations for mentions |
 | `useAssets.js` | `"user-assets"` | User assets for @ mentions |
+| `useLeads.js` | `"/api/leads"` | Leads + searches + CRUD utilities |
+| `useLeadSearch.js` | `"/api/leads/search/{id}"` | Poll specific search status |
 | `useEmailAuth.js` | - | Email auth actions |
 | `useGoogleAuth.js` | - | Google OAuth actions |
 | `useClickOutside.js` | - | Click outside detection |
@@ -225,10 +256,56 @@ Global React hooks - all data hooks use SWR for caching:
   }
   ```
 
+**Leads API Routes (`app/api/leads/`):**
+- `POST /search` - Create new lead search (triggers Exa webset)
+- `GET /search/[id]` - Poll search status + progress
+- `PATCH /search/[id]` - Rename search
+- `DELETE /search/[id]` - Delete search and all leads
+- `GET /` - List leads (optional `?search_id=` filter)
+- `DELETE /[id]` - Delete individual lead
+- `POST /refine` - AI query refinement
+- `GET /export` - Export leads as CSV
+
 ### Data (`data/`)
 - Static data, configs, constants
 - `navigation.js` - NAV_SECTIONS for platform nav
+- `leadEnrichments.js` - Enrichment templates, column definitions, label mapping
 - `integrations.js`, `socials.js`, etc.
+
+---
+
+## Feature: Outreach (Exa Integration)
+
+Lead generation powered by Exa Websets API.
+
+### Architecture
+```
+User Query → AI Refinement (Claude) → Exa Webset → Poll Status → Store Results
+```
+
+### Key Files
+- **Services:** `src/services/exa/` - Exa API client
+- **AI:** `src/lib/ai/leads.js` - Query refinement with Claude
+- **Data:** `src/data/leadEnrichments.js` - Enrichment config + `getShortLabel()`
+- **Hooks:** `useLeads.js`, `useLeadSearch.js`
+- **Components:** `src/components/features/outreach/`
+
+### Enrichment Templates
+Pre-configured column sets in `leadEnrichments.js`:
+- **Basic Contact:** Email, Phone, Website, Location
+- **Full Outreach:** Email, Phone, Website, LinkedIn, Location, Description
+- **Research:** Email, Website, Description, Industry, Size, Location
+- **Social & PR:** Email, Website, LinkedIn, Twitter, Description
+
+### Data Flow
+1. User enters natural language query
+2. AI refines query for better Exa results
+3. User selects enrichment columns (template or custom)
+4. API creates Exa webset with enrichments
+5. Frontend polls for completion (3-second intervals)
+6. Results stored in `leads` table with `enrichments` JSONB
+7. Table displays dynamic columns based on search config
+8. Export generates CSV with matching column headers
 
 ---
 
@@ -320,10 +397,12 @@ import { SideNavLayout, CenteredLayout } from '@/components/layout'
 // Feature components
 import { LandingPage } from '@/components/features/landing'
 import { SettingsPage } from '@/components/features/settings'
+import { LeadsPage, LeadsSearchForm, LeadsTable } from '@/components/features/outreach'
 
 // Services
 import { createClient } from '@/services/database/client'  // Browser
 import { createClient } from '@/services/database/server'  // Server/API
+import { createWebset, getWebset, getWebsetItems } from '@/services/exa'
 
 // Auth helper (API routes only)
 import { getAuthUser } from '@/lib/utils/withAuth'
@@ -332,8 +411,9 @@ import { getAuthUser } from '@/lib/utils/withAuth'
 import { cn, validateEmail, parseTypographyFromStorage } from '@/lib/utils'
 
 // Hooks (with SWR caching)
-import { useUser, useBrandKit, useFigmaIntegration } from '@/hooks'
+import { useUser, useBrandKit, useFigmaIntegration, useLeads, useLeadSearch } from '@/hooks'
 
 // Data
 import { NAV_SECTIONS } from '@/data/navigation'
+import { ALL_ENRICHMENTS, ENRICHMENT_TEMPLATES, getShortLabel } from '@/data/leadEnrichments'
 ```

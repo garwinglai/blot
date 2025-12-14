@@ -89,7 +89,7 @@ export default function PlatformNav() {
             Home
           </NavLink>
           {renderNavSection("ads")}
-          {renderNavSection("emails")}
+          {renderNavSection("outreach")}
           {renderNavSection("brand")}
         </div>
 
@@ -126,7 +126,7 @@ export default function PlatformNav() {
               Home
             </Link>
             <Dropdown title={NAV_SECTIONS.ads.title} items={NAV_SECTIONS.ads.items} />
-            <Dropdown title={NAV_SECTIONS.emails.title} items={NAV_SECTIONS.emails.items} />
+            <Dropdown title={NAV_SECTIONS.outreach.title} items={NAV_SECTIONS.outreach.items} />
             <Dropdown title={NAV_SECTIONS.brand.title} items={NAV_SECTIONS.brand.items} />
           </div>
         </div>

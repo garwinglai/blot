@@ -7,11 +7,11 @@ export const NAV_SECTIONS = {
       { label: "Generator", href: "/ads/generator", comingSoon: true },
     ],
   },
-  emails: {
-    title: "Emails",
+  outreach: {
+    title: "Outreach",
     items: [
-      { label: "Leads", href: "/emails/leads", inProgress: true },
-      { label: "Campaigns", href: "/emails/campaigns", inProgress: true },
+      { label: "Leads", href: "/outreach/leads" },
+      { label: "Campaigns", href: "/outreach/campaigns", comingSoon: true },
     ],
   },
   brand: {
