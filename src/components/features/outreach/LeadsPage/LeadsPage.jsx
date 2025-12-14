@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useSWRConfig } from "swr";
+import { motion, AnimatePresence } from "framer-motion";
 import { CenteredLayout } from "@/components/layout";
 import { GradientTile } from "@/components/ui";
 import { useLeads } from "@/hooks";
@@ -102,24 +103,39 @@ export function LeadsPage() {
               )}
 
               <GradientTile className="overflow-hidden" plain={filteredLeads.length === 0}>
-                {filteredLeads.length > 0 && currentSearch ? (
-                  <>
-                    {/* Search info header inside tile */}
-                    <SearchHeader
-                      search={currentSearch}
-                      mutate={mutate}
-                    />
-                    <LeadsTable
+                <AnimatePresence mode="wait">
+                  {filteredLeads.length > 0 && currentSearch ? (
+                    <motion.div
                       key={effectiveSearchId}
-                      leads={filteredLeads}
-                      search={currentSearch}
-                      selectedSearchId={effectiveSearchId}
-                      mutate={mutate}
-                    />
-                  </>
-                ) : (
-                  <LeadsEmptyState />
-                )}
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: 0.2 }}
+                    >
+                      {/* Search info header inside tile */}
+                      <SearchHeader
+                        search={currentSearch}
+                        mutate={mutate}
+                      />
+                      <LeadsTable
+                        leads={filteredLeads}
+                        search={currentSearch}
+                        selectedSearchId={effectiveSearchId}
+                        mutate={mutate}
+                      />
+                    </motion.div>
+                  ) : (
+                    <motion.div
+                      key="empty"
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: 0.2 }}
+                    >
+                      <LeadsEmptyState />
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </GradientTile>
             </div>
           </>

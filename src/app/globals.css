@@ -146,6 +146,38 @@ body {
   transition: opacity 0.2s ease;
 }
 
+/* Glowing dot for progress indicators */
+.nav-glow-dot {
+  background: linear-gradient(
+    135deg,
+    var(--color-plum) 0%,
+    var(--color-apricot) 25%,
+    var(--color-grape) 50%,
+    var(--color-apricot) 75%,
+    var(--color-plum) 100%
+  );
+  background-size: 300% 300%;
+  animation: nav-glow-morph 6s ease-in-out infinite;
+}
+
+/* Glowing border for loading state */
+.nav-glow-border {
+  position: relative;
+  border: 2px solid transparent;
+  background:
+    linear-gradient(var(--color-paper), var(--color-paper)) padding-box,
+    linear-gradient(
+      135deg,
+      var(--color-plum) 0%,
+      var(--color-apricot) 25%,
+      var(--color-grape) 50%,
+      var(--color-apricot) 75%,
+      var(--color-plum) 100%
+    ) border-box;
+  background-size: 100% 100%, 300% 300%;
+  animation: nav-glow-morph 6s ease-in-out infinite;
+}
+
 /* Glowing underline bar */
 .nav-glow-bar {
   position: relative;

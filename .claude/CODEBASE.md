@@ -80,6 +80,13 @@ supabase/                   # Root-level (NOT in src/)
 - Each component gets a folder with `index.js` export
 - Import: `import { Button, Input, Divider, SelectableChip, GradientTile, AnimatedDots } from '@/components/ui'`
 
+**CSS Glow Classes** (in `globals.css`) - Animated gradient effects:
+- `.nav-glow-text` - Gradient text with shimmer animation (for nav items, headings)
+- `.nav-glow-dot` - Solid gradient fill with animation (for progress dots)
+- `.nav-glow-border` - Gradient border with animation (for loading states)
+- `.nav-glow-bar` - Gradient underline bar
+- All use `nav-glow-morph` keyframe animation (6s ease-in-out infinite)
+
 **`layout/`** - Shared layout components
 - CenteredLayout - centered content with max-width
 - SideNavLayout - left sidebar navigation pattern (settings, brand kit)
@@ -162,7 +169,7 @@ supabase/                   # Root-level (NOT in src/)
       │   ├── QueryInput.jsx      # Step 1: Natural language query
       │   ├── ColumnsSelector.jsx # Step 2: Select enrichment columns
       │   ├── SearchSummary.jsx   # Step 3: Review & confirm
-      │   ├── SearchProgress.jsx  # Progress indicator during search
+      │   ├── SearchProgress.jsx  # Progress dots with nav-glow gradient
       │   ├── StepIndicator.jsx   # Step navigation dots
       │   ├── StepContent.jsx     # Step content wrapper
       │   ├── WizardActions.jsx   # Back/Next/Submit buttons
@@ -236,12 +243,12 @@ Global React hooks - all data hooks use SWR for caching:
 | `useIntegrations.js` | `"user-integrations"` | Active integrations for mentions |
 | `useAssets.js` | `"user-assets"` | User assets for @ mentions |
 | `useLeads.js` | `"/api/leads"` | Leads + searches + CRUD utilities |
-| `useLeadSearch.js` | `"/api/leads/search/{id}"` | Poll specific search status |
+| `useLeadSearch.js` | `"/api/leads/search/{id}"` | Poll specific search status (revalidateOnFocus: true) |
 | `useEmailAuth.js` | - | Email auth actions |
 | `useGoogleAuth.js` | - | Google OAuth actions |
 | `useClickOutside.js` | - | Click outside detection |
 
-**SWR Configuration (all data hooks):**
+**SWR Configuration (most data hooks):**
 ```javascript
 {
   revalidateOnFocus: false,
@@ -249,6 +256,8 @@ Global React hooks - all data hooks use SWR for caching:
   dedupingInterval: 60000, // 60 seconds
 }
 ```
+
+**Exception: `useLeadSearch`** - Uses `revalidateOnFocus: true` and `revalidateOnReconnect: true` to catch completed searches when user returns to tab. Also uses dynamic `refreshInterval` that polls every 3s while search is running.
 
 ### API Routes (`app/api/`)
 - Use `getAuthUser()` from `@/lib/utils/withAuth` for auth
@@ -366,6 +375,25 @@ const { data, error, isLoading, mutate } = useSWR("cache-key", fetcher, {
   dedupingInterval: 60000,
 });
 ```
+
+### Framer Motion Transitions
+Use `AnimatePresence` for smooth enter/exit animations when content changes:
+```jsx
+import { motion, AnimatePresence } from "framer-motion";
+
+<AnimatePresence mode="wait">
+  <motion.div
+    key={uniqueKey}  // Important: triggers animation on key change
+    initial={{ opacity: 0 }}
+    animate={{ opacity: 1 }}
+    exit={{ opacity: 0 }}
+    transition={{ duration: 0.2 }}
+  >
+    {content}
+  </motion.div>
+</AnimatePresence>
+```
+Used in: LeadsPage (table content transitions), SearchProgress (progress states)
 
 ---
 

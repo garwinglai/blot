@@ -11,15 +11,20 @@ function ProgressDots({ progress }) {
   const filledCount = Math.floor((progress / 100) * DOT_COUNT);
 
   return (
-    <div className="flex items-center gap-2.5 mt-4">
+    <div className="flex items-center gap-3 mt-6">
       {Array.from({ length: DOT_COUNT }).map((_, i) => {
         const isFilled = i < filledCount;
+        const isLoading = i === filledCount; // Next dot to be filled
 
         return (
           <div
             key={i}
-            className={`w-2.5 h-2.5 rounded-sm ${
-              isFilled ? "bg-ink" : "bg-transparent border border-ink/40"
+            className={`w-5 h-5 rounded-sm ${
+              isFilled
+                ? "nav-glow-dot"
+                : isLoading
+                  ? "bg-transparent nav-glow-border"
+                  : "bg-transparent border border-ink/40"
             }`}
           />
         );
@@ -87,8 +92,10 @@ export function SearchProgress({ search, onComplete, onCancel }) {
 
             <ProgressDots progress={progress} />
 
-            <p className="text-xs text-slate/60 mt-4">
-              Feel free and grab a coffee.  Or if needed, you can safely leave this page and we'll finish the search in the background.
+            <p className="text-xs text-slate/60 mt-6">
+              If needed, you can safely leave this page.
+              <br />
+              The search will continue in the background.
             </p>
           </>
         )}

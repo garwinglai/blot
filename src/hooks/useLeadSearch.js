@@ -18,8 +18,9 @@ export function useLeadSearch(searchId) {
         if (data?.exa_status === "running") return 3000;
         return 0;
       },
-      revalidateOnFocus: false,
-      revalidateOnReconnect: false,
+      // Re-fetch when user returns to tab (important for catching completed searches)
+      revalidateOnFocus: true,
+      revalidateOnReconnect: true,
     }
   );
 

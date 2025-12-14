@@ -53,7 +53,7 @@ export function SearchSelector({
 
         {/* Dropdown - only show other searches, not the current one */}
         {isOpen && (
-          <div className="absolute top-full left-0 mt-1 min-w-48 bg-paper border border-silver/50 rounded-lg shadow-lg py-1 z-10">
+          <div className="absolute top-full left-0 mt-1 w-max min-w-48 max-w-sm bg-paper border border-silver/50 rounded-lg shadow-lg py-1 z-10">
             {searches
               .filter((search) => search.id !== currentSearch.id)
               .map((search) => (
