@@ -5,5 +5,6 @@ export { parseTypographyFromStorage, formatTypographyForStorage } from "./typogr
 export { parseSSEStream } from "./sse";
 export { formatDate } from "./formatDate";
 export { transformExaItemToLead, transformExaItemsToLeads } from "./transformExaEnrichments";
+export { checkDailyLimit, incrementUsage, getUsageStats } from "./rateLimit";
 
 // Note: getAuthUser is server-only - import directly from "@/lib/utils/withAuth"

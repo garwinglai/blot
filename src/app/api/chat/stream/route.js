@@ -6,12 +6,25 @@
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { chatStream, generateTitle } from "@/lib/ai";
 import { fetchUserData } from "@/services/data-context";
+import { checkDailyLimit, incrementUsage } from "@/lib/utils/rateLimit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function POST(request) {
   try {
+    // Check rate limit before processing
+    const tokenLimit = checkDailyLimit("chat_tokens");
+    if (!tokenLimit.allowed) {
+      return new Response(
+        JSON.stringify({
+          error: "Daily token limit reached",
+          message: `Platform has used ${tokenLimit.current.toLocaleString()} of ${tokenLimit.limit.toLocaleString()} daily tokens. Try again tomorrow.`,
+        }),
+        { status: 429, headers: { "Content-Type": "application/json" } }
+      );
+    }
+
     // Authenticate user
     const { user, error: authError, supabase } = await getAuthUser();
 
@@ -109,6 +122,11 @@ export async function POST(request) {
                 encoder.encode(`data: ${JSON.stringify({ type: "chunk", content: chunk.content })}\n\n`)
               );
             }
+          }
+
+          // Track token usage for rate limiting
+          if (tokens.total > 0) {
+            incrementUsage("chat_tokens", tokens.total);
           }
 
           // Save complete assistant message

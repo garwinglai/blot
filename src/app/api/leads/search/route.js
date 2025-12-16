@@ -1,6 +1,7 @@
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { createWebset } from "@/services/exa";
 import { NextResponse } from "next/server";
+import { checkDailyLimit, incrementUsage } from "@/lib/utils/rateLimit";
 
 /**
  * Generate a short name from a search query
@@ -40,6 +41,18 @@ function generateSearchName(query) {
  * POST /api/leads/search - Create a new lead search
  */
 export async function POST(request) {
+  // Check rate limit before processing
+  const exaLimit = checkDailyLimit("exa_searches");
+  if (!exaLimit.allowed) {
+    return NextResponse.json(
+      {
+        error: "Daily search limit reached",
+        message: `Platform has used ${exaLimit.current} of ${exaLimit.limit} daily searches. Try again tomorrow.`,
+      },
+      { status: 429 }
+    );
+  }
+
   const { user, error, supabase } = await getAuthUser();
   if (error) return NextResponse.json({ error }, { status: 401 });
 
@@ -63,6 +76,9 @@ export async function POST(request) {
       enrichments,
       entityType,
     });
+
+    // Track Exa usage for rate limiting
+    incrementUsage("exa_searches");
 
     // Save search to database with enrichment_ids mapping
     const { data: search, error: dbError } = await supabase

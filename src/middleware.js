@@ -63,12 +63,6 @@ export async function middleware(request) {
   const isPlatformRoute = platformRoutes.some((route) => pathname.startsWith(route));
 
   if (isPlatformRoute) {
-    // In development, allow access without auth for easier testing
-    if (process.env.NODE_ENV === "development") {
-      return response;
-    }
-
-    // In production, require auth
     if (!user) {
       return NextResponse.redirect(new URL("/", request.url));
     }

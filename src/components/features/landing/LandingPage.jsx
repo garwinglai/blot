@@ -61,7 +61,7 @@ export default function LandingPage() {
 
   return (
     <>
-      <TopNav onOpenWaitlist={openWaitlist} onOpenLogin={openLogin} />
+      <TopNav onOpenWaitlist={openWaitlist} />
 
       <div className="bg-paper relative">
         <PaperTexture />
@@ -76,7 +76,7 @@ export default function LandingPage() {
         <HowItWorks />
         <FAQ />
         <CTA onOpenWaitlist={openWaitlist} />
-        <Footer />
+        <Footer onOpenLogin={openLogin} />
       </div>
 
       <WaitlistModal isOpen={isWaitlistOpen} onClose={closeWaitlist} />
