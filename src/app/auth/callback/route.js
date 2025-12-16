@@ -2,7 +2,7 @@ import { createServerClient } from "@/services";
 import { NextResponse } from "next/server";
 
 // Early testers allowed to access the platform
-const ALLOWED_EMAILS = ["owen@blot.dev", "garwing@blot.dev"];
+const ALLOWED_EMAILS = ["owen@blot.dev", "garwing@blot.dev", "ianbishop360@gmail.com"];
 
 export async function GET(request) {
   const { searchParams, origin } = new URL(request.url);

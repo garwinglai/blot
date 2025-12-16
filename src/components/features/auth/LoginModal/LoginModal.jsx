@@ -28,10 +28,13 @@ export default function LoginModal({ isOpen, onClose }) {
         {/* Header */}
         <div className="mb-6">
           <h2 className="text-xl font-semibold text-ink mb-2">
-            Blot Team Login
+            Early Tester Login
           </h2>
           <p className="text-sm text-slate">
-            Wow, you found this! If you aren't on the Blot Team this won't work, but make sure to join the waitlist and you'll have access soon.
+            Wow you found this! 
+            <br />
+            <br />
+            If you aren't a Blot Early Tester, this won't work, but make sure to join the waitlist and you'll have access soon.
           </p>
         </div>
 
