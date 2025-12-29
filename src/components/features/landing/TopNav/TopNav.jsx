@@ -43,6 +43,12 @@ export default function TopNav({ onOpenWaitlist }) {
         {/* Right side: Dropdowns + Join Waitlist */}
         <div className="flex items-center gap-6">
           <div className="hidden md:flex items-center gap-6">
+            <Link
+              href="/blog"
+              className="text-sm text-ink hover:text-plum transition-colors"
+            >
+              Blog
+            </Link>
             <SocialsDropdown />
             <ContactDropdown />
           </div>
@@ -69,6 +75,13 @@ export default function TopNav({ onOpenWaitlist }) {
       {isMobileMenuOpen && (
         <div className="md:hidden border-t border-silver/30 bg-paper">
           <div className="max-w-7xl mx-auto px-6 py-4 flex flex-col gap-4">
+            <Link
+              href="/blog"
+              className="text-sm text-ink hover:text-plum transition-colors"
+              onClick={() => setIsMobileMenuOpen(false)}
+            >
+              Blog
+            </Link>
             <SocialsDropdown />
             <ContactDropdown />
           </div>
