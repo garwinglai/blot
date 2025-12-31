@@ -38,6 +38,8 @@ export async function getPublishedBlogs() {
     publishedDate: page.properties["Published Date"]?.date?.start || null,
     updatedDate: page.properties["Updated Date"]?.date?.start || null,
     coverImage: page.properties["Cover Image"]?.url || null,
+    tags: page.properties.Tag?.multi_select?.map((t) => t.name) || [],
+    readTime: page.properties["Read Time"]?.number || null,
   }));
 }
 
@@ -71,6 +73,8 @@ export async function getBlogBySlug(slug) {
     publishedDate: page.properties["Published Date"]?.date?.start || null,
     updatedDate: page.properties["Updated Date"]?.date?.start || null,
     coverImage: page.properties["Cover Image"]?.url || null,
+    tags: page.properties.Tag?.multi_select?.map((t) => t.name) || [],
+    readTime: page.properties["Read Time"]?.number || null,
     content: blocks,
   };
 }

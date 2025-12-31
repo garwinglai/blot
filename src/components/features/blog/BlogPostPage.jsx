@@ -49,7 +49,7 @@ export default async function BlogPostPage({ params }) {
           <img
             src={blog.coverImage}
             alt={blog.title}
-            className="w-full h-full object-contain"
+            className="w-full h-full object-cover"
           />
         </div>
       )}
@@ -65,6 +65,25 @@ export default async function BlogPostPage({ params }) {
         )}
 
         <div className="mt-6 flex flex-wrap items-center gap-4 text-sm text-slate/70">
+          {blog.readTime && (
+            <div className="flex items-center gap-2">
+              <svg
+                className="w-4 h-4"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={1.5}
+                  d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z"
+                />
+              </svg>
+              <span>{blog.readTime} min read</span>
+            </div>
+          )}
+
           {blog.publishedDate && (
             <div className="flex items-center gap-2">
               <svg
