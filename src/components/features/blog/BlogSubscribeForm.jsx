@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { Button, Input } from "@/components/ui";
+import { Button, Input, GlowEffect } from "@/components/ui";
+
+const GLOW_COLORS = ["#795da5", "#bba8cF", "#F4A798", "#795da5"];
 
 /**
  * Validate email format
@@ -46,9 +48,7 @@ export default function BlogSubscribeForm() {
       if (response.ok) {
         setMessage({
           type: "success",
-          text: data.alreadyExists
-            ? "You're already subscribed!"
-            : "Successfully subscribed!",
+          text: data.alreadyExists ? "You're already subscribed!" : "Successfully subscribed!",
         });
         setEmail("");
       } else {
@@ -82,15 +82,21 @@ export default function BlogSubscribeForm() {
             disabled={isSubmitting}
             className="flex-1"
           />
-          <Button
-            type="submit"
-            disabled={isSubmitting}
-            loading={isSubmitting}
-            variant="secondary"
-            className="px-8 whitespace-nowrap"
-          >
-            Subscribe
-          </Button>
+          {/* Button with glow border */}
+          <div className="relative">
+            <div className="absolute -inset-1 rounded-md overflow-hidden">
+              <GlowEffect colors={GLOW_COLORS} mode="rotate" blur="soft" duration={4} />
+            </div>
+            <Button
+              type="submit"
+              disabled={isSubmitting}
+              loading={isSubmitting}
+              variant="secondary"
+              className="relative px-8 whitespace-nowrap"
+            >
+              Subscribe
+            </Button>
+          </div>
         </form>
       )}
       {message.type === "error" && (

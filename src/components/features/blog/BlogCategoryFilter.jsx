@@ -9,39 +9,30 @@ const CATEGORIES = ["All", "Product", "Team", "Marketing"];
 export default function BlogCategoryFilter({ blogs }) {
   const [activeCategory, setActiveCategory] = useState("All");
 
-  // Debug: Log blogs and their tags
-  console.log("All blogs:", blogs.map((b) => ({ title: b.title, tags: b.tags })));
-
   const filteredBlogs =
     activeCategory === "All"
       ? blogs
       : blogs.filter((blog) =>
-          blog.tags?.some(
-            (tag) => tag.toLowerCase() === activeCategory.toLowerCase()
-          )
+          blog.tags?.some((tag) => tag.toLowerCase() === activeCategory.toLowerCase())
         );
-
-  console.log("Active category:", activeCategory);
-  console.log("Filtered blogs:", filteredBlogs.length);
 
   return (
     <>
       {/* Category Tabs */}
-      <div className="flex flex-wrap gap-2 mb-8">
+      <div className="flex flex-wrap gap-2 mb-4">
         {CATEGORIES.map((category) => (
           <button
             key={category}
             onClick={() => setActiveCategory(category)}
-            className={`px-4 py-2 rounded-full text-xs font-medium transition-colors ${
-              activeCategory === category
-                ? "bg-plum text-white"
-                : "bg-silver/20 text-slate hover:bg-silver/30"
+            className={`px-4 py-2 rounded-md text-xs font-medium transition-colors ${
+              activeCategory === category ? "bg-ink text-white" : " text-slate hover:bg-silver/30"
             }`}
           >
             {category}
           </button>
         ))}
       </div>
+      <hr className="border-t border-silver/30 mb-8" />
 
       {/* Blog Grid */}
       {filteredBlogs.length === 0 ? (
