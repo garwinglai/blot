@@ -5,7 +5,9 @@ import { NotionRenderer } from "./NotionRenderer";
 
 function formatDate(dateString) {
   if (!dateString) return null;
-  return new Date(dateString).toLocaleDateString("en-US", {
+  // Parse as local date to avoid timezone shift (Notion dates are date-only)
+  const [year, month, day] = dateString.split("-").map(Number);
+  return new Date(year, month - 1, day).toLocaleDateString("en-US", {
     year: "numeric",
     month: "long",
     day: "numeric",
@@ -45,7 +47,7 @@ export default async function BlogPostPage({ params }) {
 
       {/* Cover Image */}
       {blog.coverImage && (
-        <div className="w-full h-64 md:h-80 relative rounded-xl overflow-hidden mb-8 bg-silver/10">
+        <div className="w-full aspect-[2.35/1] relative rounded-xl overflow-hidden mb-8 bg-silver/10">
           <img
             src={blog.coverImage}
             alt={blog.title}
@@ -62,6 +64,21 @@ export default async function BlogPostPage({ params }) {
 
         {blog.description && (
           <p className="mt-4 text-lg text-slate">{blog.description}</p>
+        )}
+
+        {blog.writtenBy && (
+          <div className="mt-4 flex items-center gap-2">
+            {blog.writtenByAvatar && (
+              <img
+                src={blog.writtenByAvatar}
+                alt={blog.writtenBy}
+                className="w-8 h-8 rounded-full object-cover"
+              />
+            )}
+            <p className="text-sm text-slate">
+              {blog.writtenBy}{blog.position && `, ${blog.position}`}
+            </p>
+          </div>
         )}
 
         <div className="mt-6 flex flex-wrap items-center gap-4 text-sm text-slate/70">

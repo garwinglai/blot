@@ -37,9 +37,12 @@ export async function getPublishedBlogs() {
     description: page.properties.Description?.rich_text[0]?.plain_text || "",
     publishedDate: page.properties["Published Date"]?.date?.start || null,
     updatedDate: page.properties["Updated Date"]?.date?.start || null,
-    coverImage: page.properties["Cover Image"]?.url || null,
+    coverImage: page.properties["Cover Image"]?.files[0]?.file?.url || page.properties["Cover Image"]?.files[0]?.external?.url || null,
     tags: page.properties.Tag?.multi_select?.map((t) => t.name) || [],
     readTime: page.properties["Read Time"]?.number || null,
+    writtenBy: page.properties["Written By"]?.people[0]?.name || null,
+    writtenByAvatar: page.properties["Written By"]?.people[0]?.avatar_url || null,
+    position: page.properties["Position"]?.rich_text[0]?.plain_text || null,
   }));
 }
 
@@ -72,9 +75,12 @@ export async function getBlogBySlug(slug) {
     description: page.properties.Description?.rich_text[0]?.plain_text || "",
     publishedDate: page.properties["Published Date"]?.date?.start || null,
     updatedDate: page.properties["Updated Date"]?.date?.start || null,
-    coverImage: page.properties["Cover Image"]?.url || null,
+    coverImage: page.properties["Cover Image"]?.files[0]?.file?.url || page.properties["Cover Image"]?.files[0]?.external?.url || null,
     tags: page.properties.Tag?.multi_select?.map((t) => t.name) || [],
     readTime: page.properties["Read Time"]?.number || null,
+    writtenBy: page.properties["Written By"]?.people[0]?.name || null,
+    writtenByAvatar: page.properties["Written By"]?.people[0]?.avatar_url || null,
+    position: page.properties["Position"]?.rich_text[0]?.plain_text || null,
     content: blocks,
   };
 }

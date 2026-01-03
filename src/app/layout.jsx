@@ -1,5 +1,6 @@
 import localFont from "next/font/local";
 import Script from "next/script";
+import { Analytics } from "@vercel/analytics/react";
 import "./globals.css";
 
 const gtWalsheim = localFont({
@@ -90,6 +91,7 @@ export default function RootLayout({ children }) {
         </noscript>
         {/* <!-- End Meta Pixel Code --> */}
         <main className="h-screen">{children}</main>
+        <Analytics />
       </body>
     </html>
   );

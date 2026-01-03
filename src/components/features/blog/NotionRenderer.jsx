@@ -5,7 +5,7 @@ export function NotionRenderer({ blocks }) {
   const groupedBlocks = groupListItems(blocks);
 
   return (
-    <div className="prose prose-lg max-w-none">
+    <div className="text-ink max-w-none">
       {groupedBlocks.map((block, index) => {
         if (block.type === "bulleted_list") {
           return (

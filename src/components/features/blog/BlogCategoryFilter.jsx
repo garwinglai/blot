@@ -17,7 +17,7 @@ export default function BlogCategoryFilter({ blogs }) {
         );
 
   return (
-    <>
+    <div className="text-ink">
       {/* Category Tabs */}
       <div className="flex flex-wrap gap-2 mb-4">
         {CATEGORIES.map((category) => (
@@ -44,6 +44,6 @@ export default function BlogCategoryFilter({ blogs }) {
           ))}
         </div>
       )}
-    </>
+    </div>
   );
 }
