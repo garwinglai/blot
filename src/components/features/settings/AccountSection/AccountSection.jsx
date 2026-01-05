@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@/components/ui";
 import AccountSectionOAuth from "./AccountSectionOAuth";
 import AccountSectionEmail from "./AccountSectionEmail";
 
@@ -31,12 +32,9 @@ export default function AccountSection({
 
       {/* Sign Out */}
       <div className="pt-8">
-        <button
-          onClick={onLogout}
-          className="px-4 py-2 rounded-md bg-apricot text-paper hover:bg-apricot/80 transition-colors"
-        >
+        <Button onClick={onLogout} variant="danger">
           Sign out
-        </button>
+        </Button>
       </div>
     </div>
   );

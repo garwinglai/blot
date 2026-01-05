@@ -4,8 +4,7 @@ import { useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { XMarkIcon, TrashIcon } from "@heroicons/react/24/outline";
 import { GlowEffect } from "@/components/ui";
-
-const GLOW_COLORS = ["#795da5", "#bba8cF", "#F4A798", "#795da5"];
+import { GLOW_COLORS } from "@/constants/glowColors";
 
 export default function HomeChatLibrary({
   isOpen,
@@ -119,7 +118,7 @@ export default function HomeChatLibrary({
                             e.stopPropagation();
                             onDelete(conv.id);
                           }}
-                          className="opacity-0 group-hover:opacity-100 p-1.5 text-slate hover:text-red-500 transition-all"
+                          className="opacity-0 group-hover:opacity-100 p-1.5 text-slate hover:text-apricot transition-all"
                           aria-label="Delete conversation"
                         >
                           <TrashIcon className="w-4 h-4" />

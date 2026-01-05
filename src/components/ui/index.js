@@ -1,11 +1,19 @@
 export { Button } from "./Button";
 export { Input } from "./Input";
+export { TextArea } from "./TextArea";
 export { Dropdown } from "./Dropdown";
 export { Divider } from "./Divider";
 export { SelectableChip } from "./Chip";
 export { PageTransition } from "./PageTransition";
 export { GlowEffect } from "./GlowEffect";
 export { GradientTile } from "./GradientTile";
+export { SectionHeader } from "./SectionHeader";
+export { Modal } from "./Modal";
+export { AddButton } from "./AddButton";
+export { EmptyState } from "./EmptyState";
+export { ErrorMessage } from "./ErrorMessage";
+export { LoadingPlaceholder } from "./LoadingPlaceholder";
+export { ComingSoonPage } from "./ComingSoonPage";
 
 // Icons
 export { GoogleIcon, SyncIcon } from "./Icons";

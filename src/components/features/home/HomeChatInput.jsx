@@ -4,9 +4,7 @@ import { useState } from "react";
 import { motion } from "motion/react";
 import { ArrowUpIcon } from "@heroicons/react/24/outline";
 import { GlowEffect } from "@/components/ui";
-
-// Brand colors: plum, grape, apricot
-const GLOW_COLORS = ["#795da5", "#bba8cF", "#F4A798", "#795da5"];
+import { GLOW_COLORS } from "@/constants/glowColors";
 const BUBBLE_RADIUS = "12px 12px 12px 0";
 
 export default function HomeChatInput({ onSubmit }) {
@@ -65,7 +63,7 @@ export default function HomeChatInput({ onSubmit }) {
           onKeyDown={handleKeyDown}
           placeholder="Ask anything..."
           className="w-full bg-transparent text-paper text-lg outline-none border-none placeholder:text-slate"
-          style={{ caretColor: "#faf8f5" }}
+          style={{ caretColor: "var(--color-paper)" }}
         />
 
         <div className="flex items-center justify-end mt-4">

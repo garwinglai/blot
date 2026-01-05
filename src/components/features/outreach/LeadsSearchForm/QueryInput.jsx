@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import { ChevronDownIcon } from "@heroicons/react/24/outline";
-import { AnimatedDots } from "@/components/ui";
+import { AnimatedDots, ErrorMessage } from "@/components/ui";
 import { LEAD_QUERY_EXAMPLES } from "@/data/leadExamples";
 
 // Chat bubble style radius - curved except bottom-left
@@ -74,7 +74,7 @@ export function QueryInput({
           rows={2}
           disabled={isRefining || isTypewriting}
           className="w-full px-5 pt-4 pb-2 bg-transparent text-paper placeholder:text-slate outline-none resize-none disabled:opacity-70"
-          style={{ caretColor: "#faf8f5" }}
+          style={{ caretColor: "var(--color-paper)" }}
         />
         {/* Bottom row with refine button */}
         <div className="flex items-center justify-end px-4 pb-3">
@@ -100,9 +100,7 @@ export function QueryInput({
       )}
 
       {/* Error message - query too far off */}
-      {refinementError && (
-        <p className="text-xs text-red-400">{refinementError}</p>
-      )}
+      <ErrorMessage message={refinementError} className="text-xs" />
 
       {/* Examples dropdown toggle - below left */}
       <button

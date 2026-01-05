@@ -2,17 +2,7 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { getBlogBySlug } from "@/services/notion";
 import { NotionRenderer } from "./NotionRenderer";
-
-function formatDate(dateString) {
-  if (!dateString) return null;
-  // Parse as local date to avoid timezone shift (Notion dates are date-only)
-  const [year, month, day] = dateString.split("-").map(Number);
-  return new Date(year, month - 1, day).toLocaleDateString("en-US", {
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-  });
-}
+import { formatDate } from "@/lib/utils/formatDate";
 
 export default async function BlogPostPage({ params }) {
   const { slug } = await params;
@@ -116,7 +106,7 @@ export default async function BlogPostPage({ params }) {
                   d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"
                 />
               </svg>
-              <time>{formatDate(blog.publishedDate)}</time>
+              <time>{formatDate(blog.publishedDate, { longMonth: true })}</time>
             </div>
           )}
 
@@ -135,7 +125,7 @@ export default async function BlogPostPage({ params }) {
                   d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
                 />
               </svg>
-              <span>Updated {formatDate(blog.updatedDate)}</span>
+              <span>Updated {formatDate(blog.updatedDate, { longMonth: true })}</span>
             </div>
           )}
         </div>

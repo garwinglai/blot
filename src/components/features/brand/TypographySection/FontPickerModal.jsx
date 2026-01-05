@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import { Modal } from "@/components/ui";
 
 // Curated Google Fonts organized by category
 const GOOGLE_FONTS = [
@@ -139,76 +140,61 @@ export default function FontPickerModal({ isOpen, onClose, onSelect, selectedFon
     }
   }, [isOpen]);
 
-  if (!isOpen) return null;
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
-      {/* Backdrop */}
-      <div className="absolute inset-0 bg-ink/20 backdrop-blur-sm" onClick={onClose} />
-
-      {/* Modal */}
-      <div className="relative bg-paper rounded-2xl shadow-xl border border-silver/30 w-full max-w-md mx-4 overflow-hidden">
-        {/* Title */}
-        <div className="px-6 pt-6 pb-4">
-          <h3 className="text-lg font-medium text-ink text-center">Pick a font</h3>
-        </div>
-
-        <div className="border-t border-silver/30" />
-
-        {/* Search */}
-        <div className="px-6 py-4">
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search fonts..."
-            className="w-full bg-silver/20 rounded-lg px-4 py-2 text-sm text-ink placeholder:text-slate/40 focus:outline-none focus:ring-2 focus:ring-plum/50"
-          />
-        </div>
-
-        {/* Category Pills */}
-        <div className="px-6 pb-4 flex flex-wrap gap-2">
-          {CATEGORIES.map((cat) => (
-            <button
-              key={cat.id}
-              onClick={() => setCategory(cat.id)}
-              className={`
-                px-3 py-1 rounded-md text-xs font-medium transition-colors
-                ${category === cat.id
-                  ? "bg-ink text-paper"
-                  : "bg-silver/30 text-slate hover:bg-silver/50"
-                }
-              `}
-            >
-              {cat.label}
-            </button>
-          ))}
-        </div>
-
-        {/* Font List */}
-        <div
-          ref={listRef}
-          className="px-6 pb-6 max-h-64 overflow-y-auto"
-        >
-          {filteredFonts.length === 0 ? (
-            <p className="text-sm text-slate/60 text-center py-4">No fonts found</p>
-          ) : (
-            <div className="space-y-1">
-              {filteredFonts.map((font) => (
-                <button
-                  key={font.name}
-                  data-font={font.name}
-                  onClick={() => onSelect(font.name)}
-                  className="w-full text-left px-3 py-2 rounded-lg text-sm text-ink hover:bg-silver/30 transition-colors"
-                  style={{ fontFamily: `"${font.name}", sans-serif` }}
-                >
-                  {font.name}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+    <Modal isOpen={isOpen} onClose={onClose} title="Pick a font">
+      {/* Search */}
+      <div className="mb-4">
+        <input
+          type="text"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search fonts..."
+          className="w-full bg-silver/20 rounded-lg px-4 py-2 text-sm text-ink placeholder:text-slate/40 focus:outline-none focus:ring-2 focus:ring-plum/50"
+        />
       </div>
-    </div>
+
+      {/* Category Pills */}
+      <div className="mb-4 flex flex-wrap gap-2">
+        {CATEGORIES.map((cat) => (
+          <button
+            key={cat.id}
+            onClick={() => setCategory(cat.id)}
+            className={`
+              px-3 py-1 rounded-md text-xs font-medium transition-colors
+              ${category === cat.id
+                ? "bg-ink text-paper"
+                : "bg-silver/30 text-slate hover:bg-silver/50"
+              }
+            `}
+          >
+            {cat.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Font List */}
+      <div
+        ref={listRef}
+        className="max-h-64 overflow-y-auto"
+      >
+        {filteredFonts.length === 0 ? (
+          <p className="text-sm text-slate/60 text-center py-4">No fonts found</p>
+        ) : (
+          <div className="space-y-1">
+            {filteredFonts.map((font) => (
+              <button
+                key={font.name}
+                data-font={font.name}
+                onClick={() => onSelect(font.name)}
+                className="w-full text-left px-3 py-2 rounded-lg text-sm text-ink hover:bg-silver/30 transition-colors"
+                style={{ fontFamily: `"${font.name}", sans-serif` }}
+              >
+                {font.name}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </Modal>
   );
 }

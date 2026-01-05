@@ -1,9 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Button, Input, GlowEffect } from "@/components/ui";
-
-const GLOW_COLORS = ["#795da5", "#bba8cF", "#F4A798", "#795da5"];
+import { Button, Input, GlowEffect, ErrorMessage } from "@/components/ui";
+import { GLOW_COLORS } from "@/constants/glowColors";
 
 /**
  * Validate email format
@@ -68,9 +67,9 @@ export default function BlogSubscribeForm() {
   };
 
   return (
-    <div className="mb-12 p-6 rounded-xl bg-grape/10 border border-grape/20">
+    <div className="mb-12">
       {message.type === "success" ? (
-        <p className="text-center font-medium text-plum">{message.text}</p>
+        <p className="font-medium text-plum">{message.text}</p>
       ) : (
         <form onSubmit={handleSubmit} className="flex flex-col sm:flex-row gap-3">
           <Input
@@ -82,11 +81,15 @@ export default function BlogSubscribeForm() {
             disabled={isSubmitting}
             className="flex-1"
           />
-          {/* Button with glow border */}
-          <div className="relative">
-            <div className="absolute -inset-1 rounded-md overflow-hidden">
-              <GlowEffect colors={GLOW_COLORS} mode="rotate" blur="soft" duration={4} />
-            </div>
+          {/* Button with glow - matching leads page style */}
+          <div className="relative inline-block">
+            <GlowEffect
+              colors={GLOW_COLORS}
+              mode="rotate"
+              blur="medium"
+              duration={5}
+              className="rounded-lg"
+            />
             <Button
               type="submit"
               disabled={isSubmitting}
@@ -100,7 +103,7 @@ export default function BlogSubscribeForm() {
         </form>
       )}
       {message.type === "error" && (
-        <p className="mt-2 text-sm text-red-500 text-center">{message.text}</p>
+        <ErrorMessage message={message.text} className="mt-2" />
       )}
     </div>
   );

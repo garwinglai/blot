@@ -1,5 +1,6 @@
 "use client";
 
+import { ErrorMessage } from "@/components/ui";
 import { SettingsField } from "../components";
 
 export default function AccountSectionEmail({ email, onResetPassword, resetStatus }) {
@@ -22,7 +23,7 @@ export default function AccountSectionEmail({ email, onResetPassword, resetStatu
         {resetStatus === "sent" ? (
           <p className="text-sm text-slate">Reset link sent to your email</p>
         ) : resetStatus === "error" ? (
-          <p className="text-sm text-red-500">Failed to send reset link</p>
+          <ErrorMessage message="Failed to send reset link" />
         ) : (
           <button
             onClick={onResetPassword}

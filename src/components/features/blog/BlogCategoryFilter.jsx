@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { SelectableChip, Divider } from "@/components/ui";
 import BlogCard from "./BlogCard";
 import BlogEmptyState from "./BlogEmptyState";
 
@@ -21,18 +22,15 @@ export default function BlogCategoryFilter({ blogs }) {
       {/* Category Tabs */}
       <div className="flex flex-wrap gap-2 mb-4">
         {CATEGORIES.map((category) => (
-          <button
+          <SelectableChip
             key={category}
+            label={category}
+            selected={activeCategory === category}
             onClick={() => setActiveCategory(category)}
-            className={`px-4 py-2 rounded-md text-xs font-medium transition-colors ${
-              activeCategory === category ? "bg-ink text-white" : " text-slate hover:bg-silver/30"
-            }`}
-          >
-            {category}
-          </button>
+          />
         ))}
       </div>
-      <hr className="border-t border-silver/30 mb-8" />
+      <Divider label="" className="mb-8 mt-0" />
 
       {/* Blog Grid */}
       {filteredBlogs.length === 0 ? (

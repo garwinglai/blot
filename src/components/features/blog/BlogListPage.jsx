@@ -7,7 +7,7 @@ export default async function BlogListPage() {
   const blogs = await getPublishedBlogs();
 
   return (
-    <div className="max-w-4xl mx-auto px-6 py-12">
+    <div className="max-w-4xl mx-auto px-6 pt-24 pb-12">
       <header className="mb-8 flex flex-col md:flex-row md:items-center md:gap-8">
         <div className="flex-1">
           <h1 className="text-4xl font-bold text-ink">

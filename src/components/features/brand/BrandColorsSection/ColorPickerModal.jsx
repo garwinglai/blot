@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Modal, Divider } from "@/components/ui";
 
 // Simple color words - typography-first approach
 const COLORS = [
@@ -38,21 +39,10 @@ export default function ColorPickerModal({ isOpen, onClose, onSelect }) {
     if (e.key === "Enter") handleHexSubmit();
   };
 
-  if (!isOpen) return null;
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
-      {/* Backdrop */}
-      <div className="absolute inset-0 bg-ink/20 backdrop-blur-sm" onClick={onClose} />
-
-      {/* Modal */}
-      <div className="relative bg-paper rounded-2xl shadow-xl border border-silver/30 w-full max-w-sm mx-4 p-6">
-        {/* Title */}
-        <h3 className="text-lg font-medium text-ink text-center mb-4">Pick a color</h3>
-        <div className="border-t border-silver/30 mb-5" />
-
-        {/* Color Words - wrapped into rows */}
-        <div className="flex flex-wrap justify-center gap-x-4 gap-y-3 mb-6">
+    <Modal isOpen={isOpen} onClose={onClose} title="Pick a color" maxWidth="max-w-sm">
+      {/* Color Words - wrapped into rows */}
+      <div className="flex flex-wrap justify-center gap-x-4 gap-y-3 mb-6">
           {COLORS.map((color) => (
             <button
               key={color.hex}
@@ -72,11 +62,7 @@ export default function ColorPickerModal({ isOpen, onClose, onSelect }) {
         </div>
 
         {/* Divider with "or" */}
-        <div className="flex items-center gap-3 mb-5">
-          <div className="flex-1 border-t border-silver/30" />
-          <span className="text-xs text-slate/60 uppercase tracking-wider">or enter a hex</span>
-          <div className="flex-1 border-t border-silver/30" />
-        </div>
+        <Divider label="or enter a hex" className="mb-5 mt-0" />
 
         {/* Hex Input */}
         <div className="flex items-center gap-2">
@@ -103,7 +89,6 @@ export default function ColorPickerModal({ isOpen, onClose, onSelect }) {
             </svg>
           </button>
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 }

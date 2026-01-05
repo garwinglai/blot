@@ -4,13 +4,12 @@ import { useState, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { ArrowUpIcon } from "@heroicons/react/24/outline";
 import { GlowEffect } from "@/components/ui";
+import { GLOW_COLORS } from "@/constants/glowColors";
 import { useMentions } from "./useMentions";
 import MentionDropdown from "./MentionDropdown";
 import MentionSearchModal from "./MentionSearchModal";
 import MentionHintButton from "./MentionHintButton";
 import ModelSelector from "./ModelSelector";
-
-const GLOW_COLORS = ["#795da5", "#bba8cF", "#F4A798", "#795da5"];
 
 const MENTION_HINTS = [
   {
@@ -275,7 +274,7 @@ export default function ChatInput({
             disabled={disabled || isSubmitting}
             rows={1}
             className="w-full bg-transparent text-transparent text-lg outline-none border-none placeholder:text-slate resize-none min-h-[28px] max-h-[200px]"
-            style={{ caretColor: "#faf8f5" }}
+            style={{ caretColor: "var(--color-paper)" }}
           />
           {/* Mention dropdown - positioned relative to input-wrapper */}
           <AnimatePresence>

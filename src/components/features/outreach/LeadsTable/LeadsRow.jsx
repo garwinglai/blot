@@ -109,7 +109,7 @@ export function LeadsRow({ lead, columns, mutate }) {
         <div className="opacity-0 group-hover:opacity-100 transition-opacity">
           <button
             onClick={handleDelete}
-            className="p-1.5 text-slate hover:text-red-500 rounded-md hover:bg-silver/30 transition-colors"
+            className="p-1.5 text-slate hover:text-apricot rounded-md hover:bg-silver/30 transition-colors"
             aria-label="Delete lead"
           >
             <TrashIcon className="w-4 h-4" />
