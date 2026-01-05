@@ -3,7 +3,10 @@
 import { useState } from "react";
 import dynamic from "next/dynamic";
 import { SideNavLayout } from "@/components/layout";
+import { ErrorMessage } from "@/components/ui";
 import { useBrandKit } from "@/hooks";
+import { ImportHero } from "./ImportHero";
+import { useImportBrand } from "./BrandKitPage/useImportBrand";
 
 // Lazy load sections - only load what's needed
 const BrandColorsSection = dynamic(
@@ -22,6 +25,7 @@ const BrandVoiceSection = dynamic(
 export default function BrandKitPage() {
   const [activeSection, setActiveSection] = useState("colors");
   const brandKit = useBrandKit();
+  const { handleImport, isImporting } = useImportBrand(brandKit);
 
   // Build nav items with "To Add" badges (only after loading)
   const isLoaded = !brandKit.loading;
@@ -58,10 +62,13 @@ export default function BrandKitPage() {
         </div>
       ) : brandKit.error ? (
         <div className="py-8">
-          <p className="text-apricot">Failed to load brand kit. Please try again.</p>
+          <ErrorMessage message="Failed to load brand kit. Please try again." />
         </div>
       ) : (
         <div className="space-y-8">
+          {/* Import Hero */}
+          <ImportHero onImport={handleImport} isLoading={isImporting} />
+
           {/* Colors Section */}
           {activeSection === "colors" && (
             <>
@@ -125,7 +132,7 @@ export default function BrandKitPage() {
               {brandKit.saveStatus === "saving" && "Saving..."}
               {brandKit.saveStatus === "saved" && "Saved"}
               {brandKit.saveStatus === "error" && (
-                <span className="text-apricot">Failed to save</span>
+                <ErrorMessage message="Failed to save" />
               )}
             </p>
           </div>

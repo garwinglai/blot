@@ -1,8 +1,7 @@
 "use client";
 
 import { Button, GlowEffect } from "@/components/ui";
-
-const GLOW_COLORS = ["#795da5", "#bba8cF", "#F4A798", "#795da5"];
+import { GLOW_COLORS } from "@/constants/glowColors";
 
 export function CollapsedButton({ showGlow, onClick }) {
   return (

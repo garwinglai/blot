@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { motion } from "framer-motion";
-import { GradientTile } from "@/components/ui";
+import { GradientTile, ErrorMessage } from "@/components/ui";
 import { createLeadSearch } from "@/hooks";
 import { buildEnrichmentConfig } from "@/data/leadEnrichments";
 import { useQueryRefinement } from "./useQueryRefinement";
@@ -139,7 +139,7 @@ export function LeadsSearchForm({ onSearchCreated, onSearchStart, onSearchComple
             setMaxResults={setMaxResults}
           />
 
-          {error && <p className="text-sm text-red-500 mt-4">{error}</p>}
+          <ErrorMessage message={error} className="mt-4" />
 
           <WizardActions
             step={step}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { SelectableChip } from "@/components/ui";
+import { SelectableChip, Divider, AddButton } from "@/components/ui";
 import FontPickerModal from "./FontPickerModal";
 
 // Google Fonts URL for typography style chip previews (12 fonts for 4x3 grid)
@@ -131,11 +131,7 @@ export default function TypographySection({ selected, onUpdate }) {
       </div>
 
       {/* Divider */}
-      <div className="flex items-center gap-3">
-        <div className="flex-1 border-t border-silver/30" />
-        <span className="text-xs text-slate/60 uppercase tracking-wider">or choose specific font(s)</span>
-        <div className="flex-1 border-t border-silver/30" />
-      </div>
+      <Divider label="or choose specific font(s)" className="my-0" />
 
       {/* Font Selection Section */}
       <div>
@@ -162,7 +158,7 @@ export default function TypographySection({ selected, onUpdate }) {
 
           {/* Add font button */}
           {selectedFonts.length < 2 && !showSwitchConfirm && (
-            <button
+            <AddButton
               onClick={() => {
                 if (mode === "styles" && values.length > 0) {
                   setShowSwitchConfirm(true);
@@ -170,10 +166,9 @@ export default function TypographySection({ selected, onUpdate }) {
                   setShowFontPicker(true);
                 }
               }}
-              className="px-4 py-2 rounded-md text-sm font-medium transition-all duration-200 border-2 border-dashed border-silver/50 text-slate hover:border-slate/50 hover:text-ink"
             >
               + Add font
-            </button>
+            </AddButton>
           )}
         </div>
 

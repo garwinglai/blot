@@ -1,15 +1,5 @@
 import Link from "next/link";
-
-function formatDate(dateString) {
-  if (!dateString) return null;
-  // Parse as local date to avoid timezone shift (Notion dates are date-only)
-  const [year, month, day] = dateString.split("-").map(Number);
-  return new Date(year, month - 1, day).toLocaleDateString("en-US", {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
-}
+import { formatDate } from "@/lib/utils/formatDate";
 
 export default function BlogCard({ blog }) {
   return (

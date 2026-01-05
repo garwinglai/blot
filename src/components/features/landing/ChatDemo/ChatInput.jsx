@@ -137,7 +137,7 @@ export default function ChatInput({ containerRef, onOpenWaitlist, onBlur }) {
           onKeyDown={handleKeyDown}
           autoFocus
           className="w-full bg-transparent text-transparent text-lg outline-none border-none"
-          style={{ caretColor: "#faf8f5" }}
+          style={{ caretColor: "var(--color-paper)" }}
         />
       </div>
 
