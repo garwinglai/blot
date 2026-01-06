@@ -8,12 +8,14 @@
 const DAILY_LIMITS = {
   CHAT_TOKENS: 100000, // 100k tokens/day total for Claude
   EXA_SEARCHES: 10, // 10 lead searches/day total
+  FAL_GENERATIONS: 20, // 20 ad generations/day total
 };
 
 // In-memory usage tracking
 let usage = {
   chat_tokens: 0,
   exa_searches: 0,
+  fal_generations: 0,
   date: new Date().toISOString().split("T")[0], // YYYY-MM-DD
 };
 
@@ -26,6 +28,7 @@ function resetIfNewDay() {
     usage = {
       chat_tokens: 0,
       exa_searches: 0,
+      fal_generations: 0,
       date: today,
     };
     console.log(`[RateLimit] Daily counters reset for ${today}`);
@@ -79,6 +82,11 @@ export function getUsageStats() {
       used: usage.exa_searches,
       limit: DAILY_LIMITS.EXA_SEARCHES,
       remaining: Math.max(0, DAILY_LIMITS.EXA_SEARCHES - usage.exa_searches),
+    },
+    fal_generations: {
+      used: usage.fal_generations,
+      limit: DAILY_LIMITS.FAL_GENERATIONS,
+      remaining: Math.max(0, DAILY_LIMITS.FAL_GENERATIONS - usage.fal_generations),
     },
   };
 }
