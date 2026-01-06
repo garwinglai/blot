@@ -4,6 +4,7 @@ export const NAV_SECTIONS = {
     title: "Ads",
     items: [
       { label: "Generator", href: "/ads/generator" },
+      { label: "Gallery", href: "/ads/gallery" },
       { label: "Analysis", href: "/ads/analysis", comingSoon: true },
     ],
   },

@@ -16,3 +16,8 @@ export {
   exportLeads,
 } from "./useLeads";
 export { useLeadSearch } from "./useLeadSearch";
+export { useAdGenerator } from "./useAdGenerator";
+export { useAds, useAd } from "./useAds";
+export { useAdLayers } from "./useAdLayers";
+export { useAdEditor } from "./useAdEditor";
+export { useAdHistory } from "./useAdHistory";
