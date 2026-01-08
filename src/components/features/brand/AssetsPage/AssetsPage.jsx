@@ -49,8 +49,6 @@ export function AssetsPage() {
         {/* Main Assets Tile */}
         <GradientTile className="overflow-hidden min-h-[400px]">
           <AssetsToolbar
-            activeTab={activeTab}
-            onTabChange={setActiveTab}
             searchQuery={searchQuery}
             onSearchChange={setSearchQuery}
             sortBy={sortBy}

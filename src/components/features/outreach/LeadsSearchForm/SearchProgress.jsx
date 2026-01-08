@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { motion } from "framer-motion";
 import { Button } from "@/components/ui";
 import { useLeadSearch } from "@/hooks";
@@ -34,35 +34,56 @@ function ProgressDots({ progress }) {
 }
 
 export function SearchProgress({ search, onComplete, onCancel }) {
-  const { isCompleted, isFailed, search: liveSearch } = useLeadSearch(search?.id);
-  const [fakeProgress, setFakeProgress] = useState(10);
+  const { isCompleted, isFailed, progress: exaProgress } = useLeadSearch(search?.id);
+  const [fakeProgress, setFakeProgress] = useState(0);
 
-  // Simulate progress when we don't have real data
+  // Check if Exa is responding with progress data (even if completion is 0)
+  const hasExaData = exaProgress !== null && exaProgress !== undefined;
+
+  // Only use fake progress if Exa isn't responding at all
+  // Once Exa starts responding, trust its completion value
   useEffect(() => {
-    if (isCompleted || isFailed) return;
+    if (isCompleted || isFailed || hasExaData) return;
 
     const interval = setInterval(() => {
       setFakeProgress((prev) => {
-        if (prev >= 90) return prev;
-        const increment = prev < 50 ? 8 : prev < 70 ? 4 : 2;
-        return Math.min(prev + increment, 90);
+        if (prev >= 80) return prev; // Cap at 80% (4 dots) until real completion
+        const increment = prev < 40 ? 5 : prev < 60 ? 3 : 2;
+        return Math.min(prev + increment, 80);
       });
-    }, 2000);
+    }, 3000);
 
     return () => clearInterval(interval);
-  }, [isCompleted, isFailed]);
+  }, [isCompleted, isFailed, hasExaData]);
 
-  const realProgress = liveSearch?.progress?.percent || 0;
-  const progress = realProgress > 0 ? realProgress : fakeProgress;
+  // Get real progress from Exa API
+  const realCompletion = exaProgress?.completion || 0;
+  const timeLeft = exaProgress?.timeLeft;
+
+  // Use Exa's progress if available, otherwise use fake progress
+  const progress = hasExaData ? realCompletion : fakeProgress;
+
+  // Format time remaining message
+  const foundCount = exaProgress?.found || 0;
+  const getTimeMessage = () => {
+    // Still searching, no results yet
+    if (foundCount === 0) return "Calculating estimated completion time";
+    // Have results, show time estimate
+    if (!timeLeft || timeLeft <= 0) return "This should just take a minute";
+    if (timeLeft < 60) return "Almost there!";
+    const minutes = Math.ceil(timeLeft / 60);
+    return `Should finish up in ${minutes} minute${minutes > 1 ? "s" : ""}`;
+  };
 
   // Call onComplete when search finishes
-  // Only depend on isCompleted to prevent multiple calls from onComplete reference changes
+  // Use a ref to track if we've already called onComplete to prevent duplicate calls
+  const hasCalledComplete = useRef(false);
   useEffect(() => {
-    if (isCompleted) {
+    if (isCompleted && !hasCalledComplete.current) {
+      hasCalledComplete.current = true;
       onComplete?.();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isCompleted]);
+  }, [isCompleted, onComplete]);
 
   return (
     <motion.div
@@ -88,7 +109,7 @@ export function SearchProgress({ search, onComplete, onCancel }) {
         ) : (
           <>
             <p className="nav-glow-text text-lg">Finding your leads</p>
-            <p className="text-sm text-slate mt-1">This should just take a minute</p>
+            <p className="text-sm text-slate mt-1">{getTimeMessage()}</p>
 
             <ProgressDots progress={progress} />
 

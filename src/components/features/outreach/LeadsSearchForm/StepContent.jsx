@@ -11,6 +11,10 @@ const STEP_TITLES = {
   3: "Ready to search?",
 };
 
+const STEP_SUBTITLES = {
+  2: "Select the columns of data you want",
+};
+
 const slideVariants = {
   enter: (direction) => ({ opacity: 0, x: direction > 0 ? 10 : -10 }),
   center: { opacity: 1, x: 0 },
@@ -39,9 +43,13 @@ export function StepContent({
         exit="exit"
         transition={{ duration: 0.15 }}
       >
-        <h3 className="text-lg font-medium text-ink mb-4">
+        <h3 className="text-lg font-medium text-ink mb-1">
           {STEP_TITLES[step]}
         </h3>
+        {STEP_SUBTITLES[step] && (
+          <p className="text-sm text-slate mb-4">{STEP_SUBTITLES[step]}</p>
+        )}
+        {!STEP_SUBTITLES[step] && <div className="mb-3" />}
 
         {step === 1 && (
           <QueryInput

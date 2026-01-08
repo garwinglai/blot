@@ -1,4 +1,5 @@
 import { getAuthUser } from "@/lib/utils/withAuth";
+import { sanitizeFilename, getUniqueFilename } from "@/lib/utils/filename";
 import { NextResponse } from "next/server";
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
@@ -21,20 +22,6 @@ function getFileType(mimeType) {
     }
   }
   return null;
-}
-
-function sanitizeFilename(filename) {
-  // Remove extension, sanitize, then add extension back
-  const lastDot = filename.lastIndexOf(".");
-  const name = lastDot > 0 ? filename.slice(0, lastDot) : filename;
-  const ext = lastDot > 0 ? filename.slice(lastDot) : "";
-
-  const sanitized = name
-    .replace(/[^a-zA-Z0-9\-]/g, "_")
-    .replace(/_+/g, "_")
-    .replace(/^_|_$/g, ""); // Remove leading/trailing underscores
-
-  return (sanitized || "asset") + ext.toLowerCase();
 }
 
 export async function POST(request) {
@@ -69,10 +56,15 @@ export async function POST(request) {
       );
     }
 
-    // Sanitize filename
+    // Sanitize filename and check for duplicates
     const sanitizedName = sanitizeFilename(file.name);
+    const { filename: uniqueName, wasRenamed } = await getUniqueFilename(
+      supabase,
+      user.id,
+      sanitizedName
+    );
     const timestamp = Date.now();
-    const storagePath = `${user.id}/${timestamp}_${sanitizedName}`;
+    const storagePath = `${user.id}/${timestamp}_${uniqueName}`;
 
     // Convert file to buffer
     const arrayBuffer = await file.arrayBuffer();
@@ -114,7 +106,7 @@ export async function POST(request) {
       .from("assets")
       .insert({
         user_id: user.id,
-        file_name: sanitizedName,
+        file_name: uniqueName,
         file_type: fileType,
         file_size: file.size,
         storage_path: storagePath,
@@ -139,6 +131,8 @@ export async function POST(request) {
         ...asset,
         url: signedUrlData.signedUrl,
       },
+      wasRenamed,
+      originalName: wasRenamed ? sanitizedName : undefined,
     });
   } catch (error) {
     console.error("Upload error:", error);

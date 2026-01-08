@@ -120,6 +120,11 @@ export function useAssets() {
       if (response.ok && data.asset) {
         // Optimistically add to cache
         mutate((prev) => [data.asset, ...(prev || [])], false);
+
+        // Show message if file was renamed due to duplicate
+        if (data.wasRenamed) {
+          alert(`A file named "${data.originalName}" already exists. Saved as "${data.asset.file_name}" instead.`);
+        }
       } else {
         throw new Error(data.error || "Failed to upload file");
       }
@@ -155,7 +160,13 @@ export function useAssets() {
             ),
           false
         );
-        return data.asset.file_name; // Return sanitized name
+
+        // Show message if file was renamed due to duplicate
+        if (data.wasRenamed) {
+          alert(`"${data.originalName}" already exists. Saved as "${data.asset.file_name}" instead.`);
+        }
+
+        return data.asset.file_name; // Return sanitized/unique name
       } else {
         throw new Error(data.error || "Failed to rename asset");
       }

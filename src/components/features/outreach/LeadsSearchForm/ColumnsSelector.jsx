@@ -100,36 +100,35 @@ export function ColumnsSelector({
         ))}
       </div>
 
-      {/* Divider */}
-      <div className="border-t border-silver/30" />
-
       {/* Count selection */}
       <div>
-        <p className="text-xs font-medium text-slate/70 uppercase tracking-wide mb-3">
-          And how many?
+        <h4 className="text-lg font-medium text-ink mb-1">And how many?</h4>
+        <p className="text-sm text-slate mb-3">
+          Options for larger scrapes will release with the full version
         </p>
-        <div className="flex items-center gap-1 text-sm">
-          <span className="text-slate">Get</span>
-          {MAX_RESULTS_OPTIONS.map((count, index) => (
-            <span key={count} className="flex items-center">
+        <div className="flex items-center gap-2 text-sm">
+          {MAX_RESULTS_OPTIONS.map((count) => {
+            const isDisabled = count > 25;
+            const isSelected = maxResults === count;
+            return (
               <button
-                onClick={() => setMaxResults(count)}
+                key={count}
+                onClick={() => !isDisabled && setMaxResults(count)}
+                disabled={isDisabled}
                 className={`
-                  px-1 transition-colors cursor-pointer
-                  ${maxResults === count
-                    ? "text-plum font-medium"
-                    : "text-slate/60 hover:text-plum"
+                  px-2 py-1 transition-colors
+                  ${isDisabled
+                    ? "text-slate/30 cursor-not-allowed"
+                    : isSelected
+                      ? "bg-ink text-paper cursor-pointer"
+                      : "text-slate hover:text-ink cursor-pointer"
                   }
                 `}
               >
-                {count}
+                [{count}]
               </button>
-              {index < MAX_RESULTS_OPTIONS.length - 1 && (
-                <span className="text-slate/40">·</span>
-              )}
-            </span>
-          ))}
-          <span className="text-slate">leads</span>
+            );
+          })}
         </div>
       </div>
     </div>

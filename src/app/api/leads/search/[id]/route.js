@@ -39,12 +39,15 @@ export async function GET(request, { params }) {
     // Poll Exa for status
     const webset = await getWebset(search.webset_id);
 
+    // Progress is nested in searches[0].progress
+    const progress = webset.searches?.[0]?.progress || webset.progress || null;
+
     // If still running, return current status
     if (webset.status === "running") {
       return NextResponse.json({
         search,
         exa_status: webset.status,
-        progress: webset.progress || null,
+        progress,
       });
     }
 
