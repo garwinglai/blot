@@ -1,5 +1,3 @@
-export { default as CampaignsPage } from "./CampaignsPage";
-
 // LeadsPage components
 export { LeadsPage, LeadsEmptyState } from "./LeadsPage";
 

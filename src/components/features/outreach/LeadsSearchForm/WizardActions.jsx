@@ -32,7 +32,7 @@ export function WizardActions({
 
         {step === 1 && (
           <Button
-            variant="muted"
+            variant="secondary"
             onClick={onNext}
             disabled={!canProceed || isStep1Busy}
           >
@@ -41,14 +41,14 @@ export function WizardActions({
         )}
 
         {step === 2 && (
-          <Button variant="muted" onClick={onNext} disabled={!canSubmit}>
+          <Button variant="secondary" onClick={onNext} disabled={!canSubmit}>
             Next
           </Button>
         )}
 
         {step === 3 && (
           <Button
-            variant="primary"
+            variant="secondary"
             onClick={onSubmit}
             disabled={!canSubmit || isSubmitting}
           >

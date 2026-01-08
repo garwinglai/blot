@@ -5,9 +5,9 @@ import { checkDailyLimit, incrementUsage } from "@/lib/utils/rateLimit";
 
 /**
  * Generate a short name from a search query
- * Extracts key terms and creates a concise label
+ * Extracts key terms and creates a concise label (max 30 chars, no mid-word cuts)
  */
-function generateSearchName(query) {
+function generateSearchName(query, maxLength = 30) {
   // Common words to filter out
   const stopWords = new Set([
     "find", "me", "get", "list", "of", "the", "a", "an", "and", "or", "in", "at",
@@ -22,19 +22,33 @@ function generateSearchName(query) {
     .split(/\s+/)
     .filter((w) => w.length > 2 && !stopWords.has(w));
 
-  // Take first 3-4 meaningful words
-  const keyWords = words.slice(0, 4);
-
-  if (keyWords.length === 0) {
-    return query.slice(0, 25);
+  if (words.length === 0) {
+    // Fallback: use original query, but respect word boundaries
+    const fallbackWords = query.trim().split(/\s+/);
+    return fitWordsToLength(fallbackWords, maxLength);
   }
 
   // Capitalize first letter of each word
-  const name = keyWords
-    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-    .join(" ");
+  const capitalizedWords = words.map((w) => w.charAt(0).toUpperCase() + w.slice(1));
 
-  return name.slice(0, 30);
+  return fitWordsToLength(capitalizedWords, maxLength);
+}
+
+/**
+ * Fit as many complete words as possible within maxLength
+ */
+function fitWordsToLength(words, maxLength) {
+  let result = "";
+  for (const word of words) {
+    const candidate = result ? `${result} ${word}` : word;
+    if (candidate.length <= maxLength) {
+      result = candidate;
+    } else {
+      break;
+    }
+  }
+  // If even the first word is too long, truncate it
+  return result || words[0]?.slice(0, maxLength) || "Search";
 }
 
 /**

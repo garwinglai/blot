@@ -20,9 +20,10 @@ export function GradientTile({
   opacity = 40,
   hoverEffect = false,
   plain = false,
+  inline = false,
 }) {
   return (
-    <div className={`relative ${hoverEffect ? "group" : ""}`}>
+    <div className={`relative ${hoverEffect ? "group" : ""} ${inline ? "inline-block" : ""}`}>
       {/* Border - gradient or plain */}
       {plain ? (
         <div className="absolute -inset-[1px] rounded-xl bg-silver/30" />

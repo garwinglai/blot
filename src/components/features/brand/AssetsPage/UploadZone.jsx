@@ -16,8 +16,8 @@ export function UploadZone({ onFileChange, fileInputRef, isUploading }) {
           inline-flex items-center justify-center whitespace-nowrap font-medium transition-all rounded-md
           px-4 py-2 text-base cursor-pointer select-none
           ${isUploading
-            ? "bg-plum/50 text-paper cursor-not-allowed"
-            : "bg-plum text-paper hover:bg-plum/90 active:scale-95 active:bg-plum/80"
+            ? "bg-ink/50 text-paper cursor-not-allowed"
+            : "bg-ink text-paper hover:bg-ink/80 active:scale-95 active:bg-ink/70"
           }
         `}
       >

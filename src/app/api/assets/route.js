@@ -1,4 +1,5 @@
 import { getAuthUser } from "@/lib/utils/withAuth";
+import { sanitizeFilename, getUniqueFilename } from "@/lib/utils/filename";
 import { NextResponse } from "next/server";
 
 // GET - List all user assets with signed URLs
@@ -61,23 +62,19 @@ export async function PATCH(request) {
       );
     }
 
-    // Sanitize filename: replace spaces and special chars with underscores
-    const sanitizedName = file_name
-      .trim()
-      .replace(/[^a-zA-Z0-9.\-]/g, "_")
-      .replace(/_+/g, "_"); // Collapse multiple underscores
-
-    if (!sanitizedName || sanitizedName === "_") {
-      return NextResponse.json(
-        { error: "Invalid filename" },
-        { status: 400 }
-      );
-    }
+    // Sanitize and get unique filename
+    const sanitizedName = sanitizeFilename(file_name);
+    const { filename: uniqueName, wasRenamed } = await getUniqueFilename(
+      supabase,
+      user.id,
+      sanitizedName,
+      id // Exclude current asset from duplicate check
+    );
 
     // Update the asset (RLS ensures user can only update their own)
     const { data: asset, error: updateError } = await supabase
       .from("assets")
-      .update({ file_name: sanitizedName, updated_at: new Date().toISOString() })
+      .update({ file_name: uniqueName, updated_at: new Date().toISOString() })
       .eq("id", id)
       .eq("user_id", user.id)
       .select()
@@ -91,7 +88,11 @@ export async function PATCH(request) {
       );
     }
 
-    return NextResponse.json({ asset });
+    return NextResponse.json({
+      asset,
+      wasRenamed,
+      originalName: wasRenamed ? sanitizedName : undefined,
+    });
   } catch (error) {
     console.error("Assets PATCH error:", error);
     return NextResponse.json(

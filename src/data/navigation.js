@@ -5,7 +5,6 @@ export const NAV_SECTIONS = {
     items: [
       { label: "Generator", href: "/ads/generator" },
       { label: "Gallery", href: "/ads/gallery" },
-      { label: "Analysis", href: "/ads/analysis", comingSoon: true },
     ],
   },
   outreach: {
@@ -20,7 +19,6 @@ export const NAV_SECTIONS = {
     items: [
       { label: "Brand Kit", href: "/brand/kit" },
       { label: "Assets", href: "/brand/assets" },
-      { label: "Competitors", href: "/brand/competitors", comingSoon: true },
     ],
   },
 };

@@ -90,7 +90,7 @@ export function LeadsPage() {
             {/* Main Content */}
             <div>
               <h2 className="text-sm font-medium text-slate uppercase tracking-wide mb-3">
-                Your Leads
+                Your Leads Lists
               </h2>
 
               {/* Search selector dropdown - only show if multiple completed searches */}

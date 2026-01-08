@@ -13,12 +13,12 @@ export default function Button({
 
   const variants = {
     primary: "bg-plum text-paper hover:bg-plum/90 disabled:bg-plum/50",
-    secondary: "bg-ink text-paper hover:bg-ink/90 disabled:bg-ink/50",
+    secondary: "bg-ink text-paper hover:bg-ink/80 disabled:bg-ink/50",
     muted: "bg-grape text-paper hover:bg-grape/90 disabled:bg-grape/30 disabled:text-paper/50",
     outline:
       "border-2 border-ink text-ink hover:bg-ink hover:text-paper disabled:border-ink/50 disabled:text-ink/50",
     ghost: "text-ink hover:bg-ink/10 disabled:text-ink/50",
-    danger: "bg-apricot text-paper hover:bg-apricot/80 disabled:bg-apricot/50",
+    danger: "border-2 border-apricot text-apricot hover:bg-apricot hover:text-paper disabled:bg-apricot/50",
   };
 
   const sizes = {
