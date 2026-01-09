@@ -72,43 +72,42 @@ function deduplicateByDomain(results) {
 export async function searchCompanyUrls({ query, count = 10 }) {
   const exa = getExaClient();
 
+  // Request slightly more to account for filtering/dedup (~30% buffer)
+  const requestCount = Math.ceil(count * 1.3);
+
   console.log("\n" + "=".repeat(60));
-  console.log("[Exa] 🔍 SEARCH PHASE");
+  console.log("[Exa] 🔍 SEARCH");
   console.log("=".repeat(60));
   console.log(`  Query: "${query}"`);
-  console.log(`  Requested: ${count} results`);
+  console.log(`  Requesting: ${requestCount} results (for ${count} leads)`);
 
   const searchStart = Date.now();
 
-  // Exa semantic search with company category filter
   const response = await exa.search(query, {
-    type: "auto", // neural + keyword hybrid
-    numResults: Math.ceil(count * 2), // overfetch for filtering
-    category: "company", // focus on company pages
+    type: "auto",
+    numResults: requestCount,
+    category: "company",
   });
 
   const searchTime = ((Date.now() - searchStart) / 1000).toFixed(1);
 
   if (!response.results || response.results.length === 0) {
-    console.log("  ⚠️ No results returned from Exa");
+    console.log("  ⚠️ No results from Exa");
     return [];
   }
 
-  // Transform results
-  let results = response.results.map((r) => ({
+  // Transform, filter, and dedupe
+  const results = response.results.map((r) => ({
     url: r.url,
     title: r.title,
     score: r.score,
   }));
 
-  // Filter and dedupe
   const filtered = filterCompanyResults(results);
   const deduped = deduplicateByDomain(filtered);
   const final = deduped.slice(0, count);
 
-  console.log(`  ✅ Found ${response.results.length} results in ${searchTime}s`);
-  console.log(`  ⏭️  After filtering: ${filtered.length} company pages`);
-  console.log(`  📋 Using top ${final.length} unique domains`);
+  console.log(`  ✅ Found ${response.results.length} → ${final.length} unique companies (${searchTime}s)`);
 
   return final;
 }

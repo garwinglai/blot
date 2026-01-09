@@ -39,8 +39,8 @@ export async function extractCompanyData({ urls, enrichments }) {
       });
 
       const extracted = response.data || response;
-      if (extracted && (extracted.company_name || extracted.email)) {
-        console.log(`    ✅ ${extracted.company_name || "Unknown"} - ${extracted.email || "no email"}`);
+      if (extracted && extracted.company_name) {
+        console.log(`    ✅ ${extracted.company_name}`);
         return {
           url,
           ...extracted,
@@ -51,7 +51,6 @@ export async function extractCompanyData({ urls, enrichments }) {
         return {
           url,
           company_name: null,
-          email: null,
           extractionSuccess: false,
         };
       }
@@ -61,7 +60,6 @@ export async function extractCompanyData({ urls, enrichments }) {
       return {
         url,
         company_name: null,
-        email: null,
         extractionSuccess: false,
         extractionError: error.message,
       };
@@ -73,7 +71,7 @@ export async function extractCompanyData({ urls, enrichments }) {
 
   // Filter out failed extractions
   const successfulResults = results.filter(
-    (r) => r.extractionSuccess && (r.company_name || r.email)
+    (r) => r.extractionSuccess && r.company_name
   );
   const failCount = results.length - successfulResults.length;
 

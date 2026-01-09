@@ -22,7 +22,7 @@ export const ENRICHMENT_TEMPLATES = {
     key: "research",
     label: "Research",
     description: "Learn about them first",
-    columns: ["email", "website", "description", "industry", "employees", "location"],
+    columns: ["email", "website", "description", "industry", "location"],
   },
   social: {
     key: "social",
@@ -49,7 +49,6 @@ export const ALL_ENRICHMENTS = [
     label: "Email",
     format: "email",
     description: "Primary contact email",
-    required: true,
     category: "contact",
   },
   {
@@ -110,13 +109,6 @@ export const ALL_ENRICHMENTS = [
     label: "Industry",
     format: "text",
     description: "Category or type",
-    category: "details",
-  },
-  {
-    key: "employees",
-    label: "Size",
-    format: "number",
-    description: "Number of employees",
     category: "details",
   },
   {

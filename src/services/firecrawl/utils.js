@@ -13,7 +13,6 @@ const SCHEMA_MAPPING = {
   instagram: { type: "string", description: "Instagram profile URL" },
   description: { type: "string", description: "Brief description of what the company does" },
   industry: { type: "string", description: "Business industry or category" },
-  employees: { type: "number", description: "Approximate number of employees" },
   location: { type: "string", description: "Company headquarters location (City, Country)" },
   founded: { type: "number", description: "Year the company was founded" },
 };
@@ -36,7 +35,7 @@ export function buildExtractionSchema(enrichments) {
   return {
     type: "object",
     properties,
-    required: ["company_name", "email"],
+    required: ["company_name"],
   };
 }
 
