@@ -9,7 +9,7 @@ import { generateSearchName, transformFirecrawlLead } from "@/lib/utils/leadTran
  */
 export async function POST(request) {
   // Check rate limit before processing
-  const searchLimit = checkDailyLimit("exa_searches");
+  const searchLimit = checkDailyLimit("lead_searches");
   if (!searchLimit.allowed) {
     return NextResponse.json(
       {
@@ -53,7 +53,7 @@ export async function POST(request) {
     if (dbError) throw dbError;
 
     // Track usage for rate limiting
-    incrementUsage("exa_searches");
+    incrementUsage("lead_searches");
 
     // Perform Firecrawl search + extraction
     // This is synchronous - we wait for results

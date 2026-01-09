@@ -75,24 +75,13 @@ export async function searchCompanyUrls({ query, count = 10 }) {
   // Request slightly more to account for filtering/dedup (~30% buffer)
   const requestCount = Math.ceil(count * 1.3);
 
-  console.log("\n" + "=".repeat(60));
-  console.log("[Exa] 🔍 SEARCH");
-  console.log("=".repeat(60));
-  console.log(`  Query: "${query}"`);
-  console.log(`  Requesting: ${requestCount} results (for ${count} leads)`);
-
-  const searchStart = Date.now();
-
   const response = await exa.search(query, {
     type: "auto",
     numResults: requestCount,
     category: "company",
   });
 
-  const searchTime = ((Date.now() - searchStart) / 1000).toFixed(1);
-
   if (!response.results || response.results.length === 0) {
-    console.log("  ⚠️ No results from Exa");
     return [];
   }
 
@@ -105,9 +94,6 @@ export async function searchCompanyUrls({ query, count = 10 }) {
 
   const filtered = filterCompanyResults(results);
   const deduped = deduplicateByDomain(filtered);
-  const final = deduped.slice(0, count);
 
-  console.log(`  ✅ Found ${response.results.length} → ${final.length} unique companies (${searchTime}s)`);
-
-  return final;
+  return deduped.slice(0, count);
 }
