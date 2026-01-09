@@ -40,6 +40,7 @@ export function useImportBrand(brandKit) {
 }
 
 function applyImportedData(data, brandKit) {
+  // Business context
   if (data.business_name || data.industry || data.business_description) {
     brandKit.updateBusiness({
       ...brandKit.business,
@@ -50,32 +51,28 @@ function applyImportedData(data, brandKit) {
     });
   }
 
-  // Handle colors array from AI analysis
+  // Colors - AI returns [PRIMARY, SECONDARY] hex codes
+  // Convert to { primary: [{ hex }], secondary: [{ hex }] } format
   if (Array.isArray(data.colors) && data.colors.length) {
-    const names = ["Primary", "Secondary", "Accent", "Background", "Text"];
-    const colorsArray = data.colors.map((hex, i) => ({
-      hex,
-      name: names[i] || `Color ${i + 1}`,
-    }));
-    brandKit.updateColors(colorsArray);
+    brandKit.updateColors({
+      primary: data.colors[0] ? [{ hex: data.colors[0] }] : [null],
+      secondary: data.colors[1] ? [{ hex: data.colors[1] }] : [null],
+    });
   }
 
-  // Visual style
-  if (data.visual_style_tags?.length) brandKit.updateVisualStyleTags(data.visual_style_tags);
-
-  // Typography hints (convert to {mode, values} format)
-  // AI returns: ["Serif", "Modern", "Elegant"]
-  // Component expects: { mode: "styles", values: ["Serif", "Modern", "Elegant"] }
+  // Typography hints - convert to {mode, values} format
+  // AI returns: ["Serif", "Modern", "Bold"]
+  // Component expects: { mode: "styles", values: ["Serif", "Modern", "Bold"] }
   if (data.typography_hints?.length) {
     brandKit.updateTypography({ mode: "styles", values: data.typography_hints });
   }
 
-  // Messaging
-  if (data.tagline) brandKit.updateTagline(data.tagline);
-  if (data.value_props?.length) brandKit.updateValueProps(data.value_props);
-  if (data.words_to_avoid?.length) brandKit.updateWordsToAvoid(data.words_to_avoid);
+  // Words to avoid
+  if (data.words_to_avoid?.length) {
+    brandKit.updateWordsToAvoid(data.words_to_avoid);
+  }
 
-  // Voice (convert object to flat array of selected values)
+  // Voice - convert object to flat array of selected values
   // AI returns: {"Energy": "Calm", "Formality": "Professional", ...}
   // Component expects: ["Calm", "Professional", ...]
   if (data.voice && Object.keys(data.voice).length) {

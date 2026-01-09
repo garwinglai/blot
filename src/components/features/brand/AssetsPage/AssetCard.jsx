@@ -64,7 +64,7 @@ export function AssetCard({ asset, onRename, onDelete, onOpen }) {
     <div className="group relative bg-paper border border-silver rounded-xl overflow-hidden transition-all hover:border-slate hover:shadow-sm">
       {/* Preview */}
       <div
-        className="aspect-square bg-silver/50 flex items-center justify-center cursor-pointer overflow-hidden"
+        className="aspect-square bg-silver/50 flex items-center justify-center cursor-pointer overflow-hidden relative"
         onClick={() => onOpen(asset)}
       >
         {isImage && asset.url ? (
@@ -75,6 +75,12 @@ export function AssetCard({ asset, onRename, onDelete, onOpen }) {
           />
         ) : (
           <DocumentIcon className="w-12 h-12 text-slate" />
+        )}
+        {/* Logo badge */}
+        {asset.isLogo && (
+          <span className="absolute top-2 right-2 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider bg-plum text-white rounded-full">
+            Logo
+          </span>
         )}
       </div>
 

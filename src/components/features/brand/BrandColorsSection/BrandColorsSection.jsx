@@ -6,14 +6,7 @@ import { migrateColors } from "@/utils/colorName";
 
 export default function BrandColorsSection({ colors: rawColors, onUpdate }) {
   // Migrate to new primary/secondary structure (2 colors only)
-  const colors = useMemo(() => {
-    const migrated = migrateColors(rawColors);
-    // Ensure we have primary and secondary arrays
-    return {
-      primary: migrated.primary?.[0] ? [migrated.primary[0]] : [null],
-      secondary: migrated.primary?.[1] ? [migrated.primary[1]] : (migrated.accents?.[0] ? [migrated.accents[0]] : [null]),
-    };
-  }, [rawColors]);
+  const colors = useMemo(() => migrateColors(rawColors), [rawColors]);
 
   const handleAdd = (section, hex) => {
     const newColors = {

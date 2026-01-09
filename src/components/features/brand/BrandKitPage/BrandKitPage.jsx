@@ -27,10 +27,21 @@ const MessagingSection = dynamic(
   () => import("../MessagingSection").then((m) => m.MessagingSection),
   { loading: () => <div className="py-4 text-slate">Loading...</div> }
 );
+const LogoSection = dynamic(
+  () => import("../LogoSection").then((m) => m.LogoSection),
+  { loading: () => <div className="py-4 text-slate">Loading...</div> }
+);
 
 export default function BrandKitPage() {
   const brandKit = useBrandKit();
   const { handleImport, isImporting } = useImportBrand(brandKit);
+
+  // Check if brand kit has existing data (business name or colors set)
+  const hasExistingData = Boolean(
+    brandKit.business?.business_name ||
+    brandKit.colors?.primary?.[0]?.hex ||
+    brandKit.colors?.secondary?.[0]?.hex
+  );
 
   if (brandKit.loading) {
     return (
@@ -62,7 +73,7 @@ export default function BrandKitPage() {
         </header>
 
         {/* Import Hero - Primary action */}
-        <ImportHero onImport={handleImport} isLoading={isImporting} />
+        <ImportHero onImport={handleImport} isLoading={isImporting} hasExistingData={hasExistingData} />
 
         {/* Continuous scroll sections */}
         <div className="space-y-6 mt-6">
@@ -73,6 +84,10 @@ export default function BrandKitPage() {
               business={brandKit.business}
               onUpdate={brandKit.updateBusiness}
             />
+            <div className="mt-8 pt-6 border-t border-silver/30">
+              <h3 className="text-sm font-medium text-ink mb-3">Your Logo</h3>
+              <LogoSection />
+            </div>
             <div className="mt-8 pt-6 border-t border-silver/30">
               <MessagingSection
                 wordsToAvoid={brandKit.wordsToAvoid}

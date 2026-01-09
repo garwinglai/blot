@@ -51,6 +51,7 @@ export function useAssets() {
       mimeType: asset.mime_type,
       rawSize: asset.file_size,
       rawDate: new Date(asset.created_at).getTime(),
+      isLogo: asset.is_logo || false,
     }));
   }, [assets]);
 

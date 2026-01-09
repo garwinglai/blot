@@ -5,11 +5,14 @@
 
 import { createFastModel } from "./models";
 import { HumanMessage, SystemMessage } from "@langchain/core/messages";
-import { VISUAL_STYLE_TAGS, INDUSTRIES, VOICE_SPECTRUMS } from "@/data/brandOptions";
+import { INDUSTRIES, VOICE_SPECTRUMS } from "@/data/brandOptions";
 
-const ANALYSIS_SYSTEM_PROMPT = `You analyze website content to extract a comprehensive brand profile.
+// Typography options that match the UI (8 options)
+const TYPOGRAPHY_OPTIONS = ["Serif", "Sans-Serif", "Modern", "Bold", "Minimal", "Playful", "Technical", "Hand-drawn"];
 
-From the provided content (crawled from multiple pages), extract ALL of the following:
+const ANALYSIS_SYSTEM_PROMPT = `You analyze website content to extract a brand profile.
+
+From the provided website content, extract:
 
 ## Business Context
 1. Business name (from title, logo, or prominent headings)
@@ -17,35 +20,23 @@ From the provided content (crawled from multiple pages), extract ALL of the foll
 3. Business description (2-3 sentences about what they do)
 4. Target audience (who they're speaking to)
 
-## Visual Identity
-5. Visual style tags (pick 2-4 that match their aesthetic)
-6. Brand colors - Extract up to 5 hex codes. IMPORTANT: Look beyond just black/white!
-   - PRIMARY: The main brand color - look for the dominant non-neutral color used in buttons, links, headers, or navigation. This is rarely black or white.
-   - SECONDARY: A supporting brand color - often a complementary or contrasting hue.
-   - ACCENT: Highlight color for CTAs or emphasis.
-   - BACKGROUND: Page background (white/off-white is fine here).
-   - TEXT: Primary text color (dark gray/black is fine here).
-
-   Where to find brand colors:
-   - Hex codes in the HTML/CSS (e.g., #FF5733, #8B0000)
-   - RGB values (e.g., rgb(139, 0, 0))
-   - Look at the "Color hints" section at the end - these are actual colors from the page
-   - Button and link colors are usually the primary brand color
-   - If you see red, blue, green, purple, orange, etc. - use those for PRIMARY/SECONDARY, not black/white
-
-   AVOID making PRIMARY or SECONDARY be #000000 (black), #FFFFFF (white), or very close to those unless the brand truly uses those as their signature colors.
-7. Typography style (pick 1-3 from: Serif, Sans-Serif, Modern, Classic, Bold, Minimal, Playful, Elegant, Technical, Hand-drawn, Retro, Friendly)
+## Visual Style
+5. Typography style (pick 1-3 from: ${TYPOGRAPHY_OPTIONS.join(", ")})
 
 ## Voice & Messaging
-8. Tagline or slogan (if found)
-9. Value propositions (3-5 key benefits they emphasize)
-10. Words to avoid (based on their tone - words that would feel off-brand)
-11. Voice characteristics - for each spectrum, pick the option that best fits:
+6. Words to avoid (based on their tone - words that would feel off-brand)
+7. Voice characteristics - for each spectrum, pick the option that best fits:
 ${VOICE_SPECTRUMS.map((s) => `    - ${s.label}: ${s.options.join(" | ")}`).join("\n")}
+
+## Fallback Color Extraction (only if not already extracted)
+8. If you see hex color codes mentioned in the content, extract:
+   - PRIMARY: The main brand color (dominant non-neutral color)
+   - SECONDARY: A supporting brand color
+   Return as array of hex codes like ["#FF5733", "#3498DB"]
+   AVOID black (#000000), white (#FFFFFF), or grays unless truly signature colors.
 
 ## Reference Data
 Industries: ${INDUSTRIES.join(", ")}
-Visual style tags: ${VISUAL_STYLE_TAGS.map((t) => t.id).join(", ")}
 
 Output valid JSON only:
 {
@@ -53,11 +44,7 @@ Output valid JSON only:
   "industry": "string from list or null",
   "business_description": "string or null",
   "target_audience": "string or null",
-  "visual_style_tags": ["array of tag ids, 2-4 items"],
-  "colors": ["array of hex codes, up to 5"],
-  "typography_hints": ["array of 1-3 style labels from the list above"],
-  "tagline": "string or null",
-  "value_props": ["array of 3-5 value propositions"],
+  "typography_hints": ["1-3 style labels from the list"],
   "words_to_avoid": ["array of words/phrases that feel off-brand"],
   "voice": {
     "Energy": "Calm|Balanced|Energetic",
@@ -66,6 +53,7 @@ Output valid JSON only:
     "Presence": "Approachable|Confident|Authoritative",
     "Expression": "Minimal|Refined|Bold"
   },
+  "colors": ["PRIMARY hex", "SECONDARY hex"],
   "confidence": "low|medium|high"
 }
 
@@ -296,11 +284,8 @@ ${truncatedContent}
       industry: null,
       business_description: null,
       target_audience: null,
-      visual_style_tags: [],
       colors: [],
       typography_hints: [],
-      tagline: null,
-      value_props: [],
       words_to_avoid: [],
       voice: {},
       confidence: "low",

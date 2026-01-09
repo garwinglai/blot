@@ -48,20 +48,28 @@ export function formatRgb(rgb) {
 }
 
 /**
- * Migrate colors to new primary/accents structure
+ * Migrate colors to new primary/secondary structure
  * Handles: null, old role-based array, old flat array, new structure
  * @param {Object|Array} colors - Colors in any format
- * @returns {Object} { primary: [null|{hex,blobIndex}, ...], accents: [...] }
+ * @returns {Object} { primary: [{hex}|null], secondary: [{hex}|null] }
  */
 export function migrateColors(colors) {
   // Handle null/undefined - return empty structure
   if (!colors) {
-    return { primary: [null, null], accents: [null, null, null] };
+    return { primary: [null], secondary: [null] };
   }
 
-  // Already new format
-  if (colors.primary && colors.accents) {
+  // New format: { primary: [{hex}], secondary: [{hex}] }
+  if (colors.primary && colors.secondary) {
     return colors;
+  }
+
+  // Legacy format with accents
+  if (colors.primary && colors.accents) {
+    return {
+      primary: colors.primary?.[0] ? [colors.primary[0]] : [null],
+      secondary: colors.primary?.[1] ? [colors.primary[1]] : (colors.accents?.[0] ? [colors.accents[0]] : [null]),
+    };
   }
 
   // Handle old array formats
@@ -80,14 +88,14 @@ export function migrateColors(colors) {
     }
   }
 
-  // Pad array to 5 elements
-  while (oldArray.length < 5) {
+  // Pad array to at least 2 elements
+  while (oldArray.length < 2) {
     oldArray.push(null);
   }
 
   return {
-    primary: [oldArray[0], oldArray[1]],
-    accents: [oldArray[2], oldArray[3], oldArray[4]],
+    primary: oldArray[0] ? [oldArray[0]] : [null],
+    secondary: oldArray[1] ? [oldArray[1]] : [null],
   };
 }
 

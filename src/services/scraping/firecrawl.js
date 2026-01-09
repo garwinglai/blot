@@ -14,9 +14,22 @@ const client = new Firecrawl({ apiKey: process.env.FIRECRAWL_API_KEY });
  * @returns {Promise<object>} Crawl result with markdown and HTML content
  */
 export async function crawlWebsite(url, options = {}) {
-  const result = await client.crawlUrl(url, {
+  const result = await client.crawl(url, {
     limit: options.limit || 5,
     scrapeOptions: { formats: ["markdown", "html"] },
+  });
+  return result;
+}
+
+/**
+ * Scrape a single page with branding extraction
+ * Uses Firecrawl's branding format for CSS-aware color/logo/font detection
+ * @param {string} url - URL to scrape
+ * @returns {Promise<object>} Scrape result with branding and markdown
+ */
+export async function scrapeWithBranding(url) {
+  const result = await client.scrape(url, {
+    formats: ["branding", "markdown"],
   });
   return result;
 }
