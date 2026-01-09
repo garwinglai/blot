@@ -1,51 +1,40 @@
 "use client";
 
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useCallback, useRef, useState, useEffect } from "react";
 import useSWR from "swr";
 
-// Fetcher function for SWR
 const fetchBrandKit = async () => {
   const response = await fetch("/api/brand-kit");
   const data = await response.json();
-  if (!response.ok) {
-    throw new Error(data.error || "Failed to fetch brand kit");
-  }
+  if (!response.ok) throw new Error(data.error || "Failed to fetch brand kit");
   return data;
 };
 
 export function useBrandKit() {
   const [localChanges, setLocalChanges] = useState(null);
-  const [saveStatus, setSaveStatus] = useState("saved"); // "saved" | "saving" | "error"
+  const [saveStatus, setSaveStatus] = useState("saved");
+  const saveTimeoutRef = useRef(null);
+  const localChangesRef = useRef(null);
 
-  // SWR for data fetching with caching
   const { data: brandKit, error, isLoading, mutate } = useSWR("brand-kit", fetchBrandKit, {
     revalidateOnFocus: false,
     revalidateOnReconnect: false,
     dedupingInterval: 60000,
   });
 
-  const saveTimeoutRef = useRef(null);
-  const localChangesRef = useRef(null);
-
-  // Auto-save function
   const autoSave = useCallback(async () => {
     const changesToSave = localChangesRef.current;
     if (!changesToSave) return;
 
     setSaveStatus("saving");
-
     try {
       const response = await fetch("/api/brand-kit", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(changesToSave),
       });
-
       const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || "Failed to save brand kit");
-      }
+      if (!response.ok) throw new Error(data.error || "Failed to save brand kit");
 
       mutate(data, false);
       setLocalChanges(null);
@@ -57,90 +46,37 @@ export function useBrandKit() {
     }
   }, [mutate]);
 
-  // Auto-save effect
   useEffect(() => {
     if (!localChanges) return;
-
     localChangesRef.current = localChanges;
-
-    if (saveTimeoutRef.current) {
-      clearTimeout(saveTimeoutRef.current);
-    }
-
-    saveTimeoutRef.current = setTimeout(() => {
-      autoSave();
-    }, 800);
-
-    return () => {
-      if (saveTimeoutRef.current) {
-        clearTimeout(saveTimeoutRef.current);
-      }
-    };
+    if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
+    saveTimeoutRef.current = setTimeout(autoSave, 800);
+    return () => saveTimeoutRef.current && clearTimeout(saveTimeoutRef.current);
   }, [localChanges, autoSave]);
 
-  // === Business Context ===
-  const updateBusiness = useCallback((business) => {
-    mutate((prev) => ({ ...prev, business }), false);
-    setLocalChanges((prev) => ({ ...prev, business }));
-  }, [mutate]);
-
-  // === Visual Identity ===
-  const updateColors = useCallback((colors) => {
-    mutate((prev) => ({ ...prev, brand_colors: colors }), false);
-    setLocalChanges((prev) => ({ ...prev, brand_colors: colors }));
-  }, [mutate]);
-
-  const updateTypography = useCallback((styles) => {
-    mutate((prev) => ({ ...prev, typography_styles: styles }), false);
-    setLocalChanges((prev) => ({ ...prev, typography_styles: styles }));
-  }, [mutate]);
-
-  // === Voice ===
-  const updateVoice = useCallback((voice) => {
-    mutate((prev) => ({ ...prev, brand_voice: voice }), false);
-    setLocalChanges((prev) => ({ ...prev, brand_voice: voice }));
-  }, [mutate]);
-
-  // === Messaging ===
-  const updateWordsToAvoid = useCallback((words) => {
-    mutate((prev) => ({ ...prev, words_to_avoid: words }), false);
-    setLocalChanges((prev) => ({ ...prev, words_to_avoid: words }));
+  // Generic update function
+  const update = useCallback((key, value) => {
+    mutate((prev) => ({ ...prev, [key]: value }), false);
+    setLocalChanges((prev) => ({ ...prev, [key]: value }));
   }, [mutate]);
 
   return {
-    // State
     brandKit,
     loading: isLoading,
     saveStatus,
     error: error?.message || null,
-
-    // Data shortcuts - Business
+    // Data shortcuts
     business: brandKit?.business || {},
-
-    // Data shortcuts - Visual
     colors: brandKit?.brand_colors || [],
     typography: brandKit?.typography_styles || [],
-
-    // Data shortcuts - Voice
     voice: brandKit?.brand_voice || [],
-
-    // Data shortcuts - Messaging
     wordsToAvoid: brandKit?.words_to_avoid || [],
-
-    // Actions - Business
-    updateBusiness,
-
-    // Actions - Visual
-    updateColors,
-    updateTypography,
-
-    // Actions - Voice
-    updateVoice,
-
-    // Actions - Messaging
-    updateWordsToAvoid,
-
-    // Utilities
+    // Actions
+    updateBusiness: useCallback((v) => update("business", v), [update]),
+    updateColors: useCallback((v) => update("brand_colors", v), [update]),
+    updateTypography: useCallback((v) => update("typography_styles", v), [update]),
+    updateVoice: useCallback((v) => update("brand_voice", v), [update]),
+    updateWordsToAvoid: useCallback((v) => update("words_to_avoid", v), [update]),
     refetch: mutate,
   };
 }
