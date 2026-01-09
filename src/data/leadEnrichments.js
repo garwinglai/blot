@@ -65,14 +65,6 @@ export const ALL_ENRICHMENTS = [
     description: "Website URL",
     category: "contact",
   },
-  {
-    key: "location",
-    label: "Location",
-    format: "text",
-    description: "Address or city",
-    category: "contact",
-  },
-
   // Social - online presence
   {
     key: "linkedin",
@@ -112,11 +104,11 @@ export const ALL_ENRICHMENTS = [
     category: "details",
   },
   {
-    key: "founded",
-    label: "Founded",
-    format: "number",
-    description: "Year started",
-    category: "other",
+    key: "location",
+    label: "Location",
+    format: "text",
+    description: "Address or city",
+    category: "details",
   },
 ];
 
@@ -125,7 +117,6 @@ export const ENRICHMENT_CATEGORIES = {
   contact: { label: "Contact" },
   social: { label: "Social" },
   details: { label: "Details" },
-  other: { label: "Other" },
 };
 
 // Max results options

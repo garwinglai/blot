@@ -5,7 +5,8 @@
 
 import { getExaClient } from "./client";
 
-// Domains to skip (not company sites)
+// Domains to skip (directories, social, job sites - not company homepages)
+// Note: excludeDomains not supported with category:"company", so we filter manually
 const SKIP_DOMAINS = [
   "yelp.com",
   "tripadvisor.com",
@@ -33,15 +34,13 @@ const SKIP_DOMAINS = [
 ];
 
 /**
- * Filter search results to exclude non-company pages
+ * Filter out non-company domains
  */
-function filterCompanyResults(results) {
-  return results.filter((result) => {
-    if (!result.url) return false;
+function filterSkipDomains(results) {
+  return results.filter((r) => {
     try {
-      const url = new URL(result.url);
-      const hostname = url.hostname.toLowerCase();
-      return !SKIP_DOMAINS.some((domain) => hostname.includes(domain));
+      const hostname = new URL(r.url).hostname.toLowerCase();
+      return !SKIP_DOMAINS.some((d) => hostname.includes(d));
     } catch {
       return false;
     }
@@ -72,13 +71,14 @@ function deduplicateByDomain(results) {
 export async function searchCompanyUrls({ query, count = 10 }) {
   const exa = getExaClient();
 
-  // Request slightly more to account for filtering/dedup (~30% buffer)
-  const requestCount = Math.ceil(count * 1.3);
+  // Request more to account for filtering/dedup
+  const requestCount = Math.ceil(count * 1.5);
 
   const response = await exa.search(query, {
     type: "auto",
     numResults: requestCount,
     category: "company",
+    useAutoprompt: true,
   });
 
   if (!response.results || response.results.length === 0) {
@@ -92,8 +92,7 @@ export async function searchCompanyUrls({ query, count = 10 }) {
     score: r.score,
   }));
 
-  const filtered = filterCompanyResults(results);
+  const filtered = filterSkipDomains(results);
   const deduped = deduplicateByDomain(filtered);
-
   return deduped.slice(0, count);
 }

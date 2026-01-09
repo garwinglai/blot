@@ -1,28 +1,24 @@
 /**
  * Lead Search Pipeline
- * Light Query Refinement → Exa Search → Firecrawl Extraction
+ * Exa Search → Firecrawl Extraction
  */
 
 import { searchCompanyUrls } from "@/services/exa";
 import { extractCompanyData } from "./extract";
-import { lightRefineQuery } from "@/lib/ai/leads";
 
 /**
  * Search for leads using Exa and extract data with Firecrawl
  *
  * Flow:
- * 1. Light AI refinement (cleanup query for better search)
- * 2. Exa semantic search (finds company URLs)
- * 3. Firecrawl extraction (gets structured data)
- * 4. Return first N successful extractions
+ * 1. Exa semantic search with useAutoprompt (finds company URLs)
+ * 2. Firecrawl extraction (gets structured data)
+ * 3. Return first N successful extractions
  */
 export async function searchAndExtract({ query, count = 10, enrichments }) {
-  // Light auto-refinement for better Exa results
-  const refinedQuery = await lightRefineQuery(query);
-
   // Exa Search (with small buffer for extraction failures)
+  // useAutoprompt handles query expansion automatically
   const searchCount = Math.ceil(count * 1.2);
-  const searchResults = await searchCompanyUrls({ query: refinedQuery, count: searchCount });
+  const searchResults = await searchCompanyUrls({ query, count: searchCount });
 
   if (searchResults.length === 0) {
     return {

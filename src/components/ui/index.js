@@ -15,6 +15,14 @@ export { ErrorMessage } from "./ErrorMessage";
 export { LoadingPlaceholder } from "./LoadingPlaceholder";
 export { ComingSoonPage } from "./ComingSoonPage";
 
+// New UI primitives
+export { SearchInput } from "./SearchInput";
+export { SelectDropdown } from "./SelectDropdown";
+export { TagChip } from "./TagChip";
+export { EditableText } from "./EditableText";
+export { LoadingSpinner } from "./LoadingSpinner";
+export { ProgressDots } from "./ProgressDots";
+
 // Icons
 export { GoogleIcon, SyncIcon } from "./Icons";
 
