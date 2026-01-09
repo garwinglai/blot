@@ -6,6 +6,23 @@
 import { createFastModel } from "./models";
 import { HumanMessage, SystemMessage } from "@langchain/core/messages";
 
+/**
+ * Light refinement prompt - runs automatically on every search
+ * Quick cleanup to improve Exa search results
+ */
+const LIGHT_REFINE_PROMPT = `You lightly clean up search queries for a company search API.
+Make minimal changes to improve search quality:
+- Expand common abbreviations (NYC → New York City, SF → San Francisco, LA → Los Angeles)
+- Add implicit context when obvious (startups → startup companies)
+- For startup/tech searches, clarify to exclude government agencies, educational institutions, and non-profits
+- Keep the query natural and concise
+
+Output ONLY the refined query text, nothing else. No explanations.`;
+
+/**
+ * Deep refinement prompt - runs on user request via "Optimise" button
+ * More thorough rewrite with explanation
+ */
 const REFINE_SYSTEM_PROMPT = `You refine natural language queries for lead/prospect search.
 Users could be looking for anything: local businesses, events, suppliers, retail stores, restaurants, service providers, organizations, venues, people, or companies of any size.
 
@@ -60,5 +77,28 @@ export async function refineLeadQuery(userQuery) {
       explanation: "Query looks good as-is.",
       tooVague: false,
     };
+  }
+}
+
+/**
+ * Light query refinement - runs automatically before every search
+ * Quick cleanup to improve Exa results (~0.5s with Haiku)
+ * @param {string} query - The user's search query
+ * @returns {Promise<string>} - Refined query
+ */
+export async function lightRefineQuery(query) {
+  try {
+    const model = createFastModel();
+
+    const response = await model.invoke([
+      new SystemMessage(LIGHT_REFINE_PROMPT),
+      new HumanMessage(query),
+    ]);
+
+    const refined = response.content?.trim();
+    return refined || query;
+  } catch (error) {
+    console.error("Light refinement failed, using original query:", error);
+    return query;
   }
 }

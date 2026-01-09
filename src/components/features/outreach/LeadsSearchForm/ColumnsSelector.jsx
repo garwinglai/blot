@@ -25,7 +25,7 @@ export function ColumnsSelector({
     setSelectedColumns(newSet);
   };
 
-  // Get required enrichments (email)
+  // Get required enrichments (company_name only)
   const requiredEnrichments = ALL_ENRICHMENTS.filter((e) => e.required);
 
   // Group optional enrichments by category

@@ -23,7 +23,7 @@ export function LeadsSearchForm({ onSearchCreated, onSearchStart, onSearchComple
 
   // Form state
   const [query, setQuery] = useState("");
-  const [selectedColumns, setSelectedColumns] = useState(new Set(["email"]));
+  const [selectedColumns, setSelectedColumns] = useState(new Set());
   const [maxResults, setMaxResults] = useState(null);
 
   // Refinement state via hook

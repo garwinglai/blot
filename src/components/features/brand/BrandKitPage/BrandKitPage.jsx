@@ -55,17 +55,10 @@ export default function BrandKitPage() {
   return (
     <PageTransition>
       <div className="max-w-4xl mx-auto px-4 pt-24 pb-12">
-        {/* Header with save status */}
-        <header className="mb-6 flex items-center justify-between">
-          <div>
-            <h1 className="text-2xl font-semibold text-ink">Brand Kit</h1>
-            <p className="text-slate mt-1">The foundation for all your marketing</p>
-          </div>
-          <span className="text-sm text-slate/60">
-            {brandKit.saveStatus === "saving" && "Saving..."}
-            {brandKit.saveStatus === "saved" && "Saved"}
-            {brandKit.saveStatus === "error" && "Error saving"}
-          </span>
+        {/* Header */}
+        <header className="mb-6">
+          <h1 className="text-2xl font-semibold text-ink">Brand Kit</h1>
+          <p className="text-slate mt-1">The foundation for all your marketing</p>
         </header>
 
         {/* Import Hero - Primary action */}
@@ -82,11 +75,7 @@ export default function BrandKitPage() {
             />
             <div className="mt-8 pt-6 border-t border-silver/30">
               <MessagingSection
-                tagline={brandKit.tagline}
-                valueProps={brandKit.valueProps}
                 wordsToAvoid={brandKit.wordsToAvoid}
-                onUpdateTagline={brandKit.updateTagline}
-                onUpdateValueProps={brandKit.updateValueProps}
                 onUpdateWordsToAvoid={brandKit.updateWordsToAvoid}
               />
             </div>
@@ -118,6 +107,13 @@ export default function BrandKitPage() {
               onUpdate={brandKit.updateVoice}
             />
           </GradientTile>
+        </div>
+
+        {/* Save status at bottom */}
+        <div className="mt-6 text-center text-sm text-slate/60">
+          {brandKit.saveStatus === "saving" && "Saving..."}
+          {brandKit.saveStatus === "saved" && "Saved"}
+          {brandKit.saveStatus === "error" && "Error saving"}
         </div>
       </div>
     </PageTransition>

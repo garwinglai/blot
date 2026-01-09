@@ -6,22 +6,18 @@ import FontPickerModal from "./FontPickerModal";
 
 // Google Fonts URL for typography style chip previews
 const TYPOGRAPHY_PREVIEW_FONTS_URL =
-  "https://fonts.googleapis.com/css2?family=Playfair+Display&family=Inter&family=Montserrat&family=Cormorant+Garamond&family=Oswald&family=Quicksand&family=Fredoka&family=Cormorant&family=JetBrains+Mono&family=Caveat&family=Bebas+Neue&family=Nunito&display=swap";
+  "https://fonts.googleapis.com/css2?family=Playfair+Display&family=Inter&family=Montserrat&family=Oswald&family=Quicksand&family=Fredoka&family=JetBrains+Mono&family=Caveat&display=swap";
 
-// Typography styles with their representative fonts
+// Typography styles with their representative fonts (8 options)
 const TYPOGRAPHY_STYLES = [
   { label: "Serif", font: "Playfair Display" },
   { label: "Sans-Serif", font: "Inter" },
   { label: "Modern", font: "Montserrat" },
-  { label: "Classic", font: "Cormorant Garamond" },
   { label: "Bold", font: "Oswald" },
   { label: "Minimal", font: "Quicksand" },
   { label: "Playful", font: "Fredoka" },
-  { label: "Elegant", font: "Cormorant" },
   { label: "Technical", font: "JetBrains Mono" },
   { label: "Hand-drawn", font: "Caveat" },
-  { label: "Retro", font: "Bebas Neue" },
-  { label: "Friendly", font: "Nunito" },
 ];
 
 // Helper to migrate old array format to new object format
@@ -63,7 +59,7 @@ export default function TypographySection({ selected, onUpdate }) {
       return;
     }
 
-    if (values.length >= 5) return;
+    if (values.length >= 3) return;
     onUpdate({ mode: "styles", values: [...values, styleLabel] });
   };
 
@@ -87,12 +83,12 @@ export default function TypographySection({ selected, onUpdate }) {
       {/* Style Descriptors - bracket style like leads columns */}
       <div>
         <h4 className="text-xs uppercase tracking-wider text-slate/60 mb-3">
-          Your fonts (pick up to 5)
+          Your fonts (pick up to 3)
         </h4>
         <div className="grid grid-cols-4 gap-x-6 gap-y-2">
           {TYPOGRAPHY_STYLES.map((style) => {
             const isSelected = stylesSet.has(style.label);
-            const atMax = mode === "styles" && values.length >= 5;
+            const atMax = mode === "styles" && values.length >= 3;
             const disabledByFonts = mode === "fonts" && selectedFonts.length > 0;
             const disabled = disabledByFonts || (atMax && !isSelected);
 

@@ -121,7 +121,7 @@ export function SearchProgress({ search, isSearching, onComplete, onCancel }) {
             <ProgressDots progress={progress} />
 
             <p className="text-xs text-slate/60 mt-6">
-              This usually takes just a minute or two.
+              This usually takes just about a minute.
             </p>
           </>
         )}

@@ -21,7 +21,7 @@ export async function GET(request) {
     // Get search config for enrichment columns
     const { data: search, error: searchError } = await supabase
       .from("lead_searches")
-      .select("enrichment_ids, enrichment_config, name, query")
+      .select("enrichment_config, name, query")
       .eq("id", searchId)
       .eq("user_id", user.id)
       .single();
@@ -30,7 +30,7 @@ export async function GET(request) {
       return NextResponse.json({ error: "Search not found" }, { status: 404 });
     }
 
-    const enrichmentConfig = search.enrichment_ids || search.enrichment_config;
+    const enrichmentConfig = search.enrichment_config;
 
     if (!enrichmentConfig?.length) {
       return NextResponse.json({ error: "No columns configured for this search" }, { status: 400 });
@@ -50,17 +50,19 @@ export async function GET(request) {
       return NextResponse.json({ error: "No leads to export" }, { status: 404 });
     }
 
-    // Build headers using same short labels as UI
-    const headers = enrichmentConfig.map((e) => getShortLabel(e.description));
+    // Build headers: Company first, then enrichment columns
+    const headers = ["Company", ...enrichmentConfig.map((e) => e.label || getShortLabel(e.description))];
     const csvRows = [headers.join(",")];
 
-    // Build rows with only enrichment values
+    // Build rows - enrichments stored directly as enrichments[key] = value
     leads.forEach((lead) => {
-      const row = enrichmentConfig.map((config) => {
-        const enrichment = lead.enrichments?.[config.id];
-        const value = enrichment?.result?.[0] || "";
-        return escapeCSV(String(value));
-      });
+      const row = [
+        escapeCSV(lead.title || ""),
+        ...enrichmentConfig.map((config) => {
+          const value = lead.enrichments?.[config.key] || lead[config.key] || "";
+          return escapeCSV(String(value));
+        })
+      ];
       csvRows.push(row.join(","));
     });
 
