@@ -42,13 +42,15 @@ export default function WordsToAvoid({ words = [], onChange }) {
           </span>
         ))}
       </div>
-      <Input
-        type="text"
-        value={input}
-        onChange={(e) => setInput(e.target.value)}
-        onKeyDown={handleKeyDown}
-        placeholder="Type and press Enter to add"
-      />
+      <div className="w-1/2">
+        <Input
+          type="text"
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          onKeyDown={handleKeyDown}
+          placeholder="Type and press Enter to add"
+        />
+      </div>
     </div>
   );
 }

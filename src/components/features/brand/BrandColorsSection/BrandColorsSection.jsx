@@ -28,6 +28,20 @@ export default function BrandColorsSection({ colors: rawColors, onUpdate }) {
     onUpdate(newColors);
   };
 
+  const handleUpdateName = (section, slotIndex, customName) => {
+    const newColors = {
+      primary: [...colors.primary],
+      accents: [...colors.accents],
+    };
+    if (newColors[section][slotIndex]) {
+      newColors[section][slotIndex] = {
+        ...newColors[section][slotIndex],
+        customName,
+      };
+      onUpdate(newColors);
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* PRIMARY Section */}
@@ -42,6 +56,7 @@ export default function BrandColorsSection({ colors: rawColors, onUpdate }) {
               isLarge
               onAdd={(hex) => handleAdd("primary", i, hex)}
               onDelete={() => handleDelete("primary", i)}
+              onUpdateName={(name) => handleUpdateName("primary", i, name)}
             />
           ))}
         </div>
@@ -58,6 +73,7 @@ export default function BrandColorsSection({ colors: rawColors, onUpdate }) {
               slotIndex={i + 2}
               onAdd={(hex) => handleAdd("accents", i, hex)}
               onDelete={() => handleDelete("accents", i)}
+              onUpdateName={(name) => handleUpdateName("accents", i, name)}
             />
           ))}
         </div>

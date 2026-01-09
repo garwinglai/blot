@@ -3,7 +3,6 @@
 import { useState, useRef } from "react";
 import { BLOB_SHAPES } from "./BlobShapes";
 import { useClickOutside } from "@/hooks";
-import { AnimatedBorder } from "@/components/ui";
 import {
   getColorName,
   hexToRgb,
@@ -12,27 +11,56 @@ import {
 import ColorPickerModal from "./ColorPickerModal";
 
 export default function ColorTile({
-  color, // { hex, blobIndex } or null
+  color, // { hex, blobIndex, customName? } or null
   slotIndex, // 0-4 (used for blob selection fallback)
   isLarge, // true for primary (large tiles), false for accents (small tiles)
   onDelete,
   onAdd,
+  onUpdateName, // callback to update custom name
 }) {
   const [showPicker, setShowPicker] = useState(false);
+  const [isEditingName, setIsEditingName] = useState(false);
+  const [editedName, setEditedName] = useState("");
   const tileRef = useRef(null);
+  const nameInputRef = useRef(null);
 
   // Use color's blobIndex if available, fallback to slotIndex
   const blobIndex = color?.blobIndex ?? slotIndex;
   const BlobShape = BLOB_SHAPES[blobIndex % BLOB_SHAPES.length];
 
-  // Color info
-  const colorName = color?.hex ? getColorName(color.hex) : null;
+  // Color info - use custom name if set, otherwise auto-generated
+  const autoColorName = color?.hex ? getColorName(color.hex) : null;
+  const displayName = color?.customName || autoColorName;
   const rgb = color?.hex ? hexToRgb(color.hex) : null;
   const needsOutline = isLightColor(color?.hex);
 
   useClickOutside(tileRef, () => {
     if (showPicker) setShowPicker(false);
+    if (isEditingName) {
+      setIsEditingName(false);
+    }
   });
+
+  const handleStartEditName = () => {
+    setEditedName(displayName || "");
+    setIsEditingName(true);
+    setTimeout(() => nameInputRef.current?.focus(), 0);
+  };
+
+  const handleSaveName = () => {
+    if (onUpdateName && editedName.trim() !== autoColorName) {
+      onUpdateName(editedName.trim() || null); // null to clear custom name
+    }
+    setIsEditingName(false);
+  };
+
+  const handleNameKeyDown = (e) => {
+    if (e.key === "Enter") {
+      handleSaveName();
+    } else if (e.key === "Escape") {
+      setIsEditingName(false);
+    }
+  };
 
   const handleDelete = (e) => {
     e.stopPropagation();
@@ -40,10 +68,8 @@ export default function ColorTile({
     setShowPicker(false);
   };
 
-  // Size classes - proportional widths so rows align (2 large = 3 small + gaps)
-  const tileClasses = isLarge
-    ? "w-[242px] h-56" // 242×224px - large tiles (primary)
-    : "w-[156px] h-56"; // 156×224px - small tiles (accents)
+  // Size classes - all tiles same width for consistent layout
+  const tileClasses = "w-[242px] h-56"; // 242×224px - same size for all tiles
 
   // Blob sizes - larger for primary, smaller for accents
   const blobClasses = isLarge ? "w-28 h-28" : "w-20 h-20";
@@ -56,9 +82,9 @@ export default function ColorTile({
           onClick={() => setShowPicker(true)}
           className={`
             ${tileClasses}
-            rounded-xl border-2 border-dashed border-silver/50
+            border border-dashed border-silver
             flex flex-col items-center justify-center gap-2
-            text-slate/50 hover:text-slate hover:border-slate/50
+            text-slate/50 hover:text-slate hover:border-slate
             transition-colors duration-200 hover:bg-silver/10
           `}
         >
@@ -81,13 +107,10 @@ export default function ColorTile({
   // Filled color tile
   return (
     <div ref={tileRef} className="relative">
-      {/* Animated gradient border */}
-      <AnimatedBorder rounded="rounded-xl" />
-
       <div
         className={`
           ${tileClasses}
-          rounded-xl
+          border border-silver
           flex flex-col items-center
           pt-3 pb-3 px-3
           relative
@@ -113,16 +136,38 @@ export default function ColorTile({
         </div>
 
         {/* Color info - pushed to bottom, left-justified with labels */}
-        <div className="mt-auto text-left w-full">
-          {/* Gradient divider line - swatch feel */}
-          <div className="relative h-px w-full mb-2 overflow-hidden">
-            <div className="absolute inset-0 bg-gradient-to-r from-grape/60 via-apricot/60 to-grape/60" />
-          </div>
+        <div className="mt-auto text-left w-full -mx-3 px-3">
+          {/* Divider line - edge to edge */}
+          <div className="h-px w-[calc(100%+1.5rem)] -ml-3 mb-2 bg-silver" />
 
           <div className="space-y-0.5">
-            <div className="flex items-baseline">
+            <div className="flex items-center">
               <span className="text-slate/70 uppercase tracking-wider text-[10px] w-10 flex-shrink-0">NAME</span>
-              <span className="text-sm font-medium text-ink truncate">{colorName || "..."}</span>
+              {isEditingName ? (
+                <input
+                  ref={nameInputRef}
+                  type="text"
+                  value={editedName}
+                  onChange={(e) => setEditedName(e.target.value)}
+                  onKeyDown={handleNameKeyDown}
+                  onBlur={handleSaveName}
+                  className="text-sm font-medium text-ink bg-transparent border-b border-ink outline-none flex-1 min-w-0"
+                />
+              ) : (
+                <div className="flex items-center gap-1 flex-1 min-w-0">
+                  <span className="text-sm font-medium text-ink truncate">{displayName || "..."}</span>
+                  {onUpdateName && (
+                    <button
+                      onClick={handleStartEditName}
+                      className="text-slate/50 hover:text-ink transition-colors flex-shrink-0"
+                    >
+                      <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+                      </svg>
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
             <div className="flex items-baseline">
               <span className="text-slate/70 uppercase tracking-wider text-[10px] w-10 flex-shrink-0">HEX</span>

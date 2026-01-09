@@ -3,8 +3,12 @@ import useSWR from "swr";
 const fetcher = (url) => fetch(url).then((r) => r.json());
 
 /**
- * Hook to poll a specific lead search for status updates
- * @param {string|null} searchId - Search ID to poll
+ * Hook to fetch a specific lead search and its leads
+ *
+ * With Firecrawl, searches complete synchronously in the POST handler.
+ * This hook just fetches the cached results.
+ *
+ * @param {string|null} searchId - Search ID to fetch
  * @returns {Object} SWR response with search and leads
  */
 export function useLeadSearch(searchId) {
@@ -12,13 +16,7 @@ export function useLeadSearch(searchId) {
     searchId ? `/api/leads/search/${searchId}` : null,
     fetcher,
     {
-      // Poll every 3 seconds while search is running
-      refreshInterval: (data) => {
-        if (data?.search?.status === "running") return 3000;
-        if (data?.exa_status === "running") return 3000;
-        return 0;
-      },
-      // Re-fetch when user returns to tab (important for catching completed searches)
+      // Re-fetch when user returns to tab
       revalidateOnFocus: true,
       revalidateOnReconnect: true,
     }
@@ -27,10 +25,7 @@ export function useLeadSearch(searchId) {
   return {
     search: data?.search || null,
     leads: data?.leads || [],
-    exa_status: data?.exa_status,
-    progress: data?.progress,
     isLoading,
-    isRunning: data?.search?.status === "running" || data?.exa_status === "running",
     isCompleted: data?.search?.status === "completed",
     isFailed: data?.search?.status === "failed",
     error: error || data?.error,
