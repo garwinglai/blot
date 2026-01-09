@@ -1,1 +1,1 @@
-export { crawlWebsite } from "./firecrawl";
+export { crawlWebsite, scrapeWithBranding } from "./firecrawl";

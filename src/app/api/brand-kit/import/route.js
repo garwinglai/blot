@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
-import { crawlWebsite } from "@/services/scraping";
-import { analyzeBrandFromContent, extractLogoUrl } from "@/lib/ai/brandAnalysis";
+import { scrapeWithBranding } from "@/services/scraping";
+import { analyzeBrandFromContent } from "@/lib/ai/brandAnalysis";
 
 // Helper to get file extension from URL or content-type
 function getImageExtension(url, contentType) {
@@ -87,7 +87,7 @@ async function fetchAndSaveLogo(logoUrl, userId, businessName, supabase) {
       return null;
     }
 
-    // Save metadata to database
+    // Save metadata to database with is_logo flag
     const { data: asset, error: dbError } = await supabase
       .from("assets")
       .insert({
@@ -97,6 +97,7 @@ async function fetchAndSaveLogo(logoUrl, userId, businessName, supabase) {
         file_size: buffer.length,
         storage_path: storagePath,
         mime_type: contentType || "image/png",
+        is_logo: true,
       })
       .select()
       .single();
@@ -145,32 +146,47 @@ export async function POST(request) {
       return NextResponse.json({ error: "Invalid URL format" }, { status: 400 });
     }
 
-    // Crawl the website (multiple pages)
-    const crawlData = await crawlWebsite(url, { limit: 10 });
+    // Scrape homepage with branding format
+    const scrapeResult = await scrapeWithBranding(url);
 
-    if (!crawlData.success) {
+    // Firecrawl returns Document directly (not wrapped in success object)
+    if (!scrapeResult || (!scrapeResult.markdown && !scrapeResult.branding)) {
       return NextResponse.json(
-        { error: "Failed to crawl website" },
+        { error: "Failed to scrape website" },
         { status: 500 }
       );
     }
 
-    // Firecrawl strips the <head> section, so fetch raw HTML for logo extraction
-    let logoUrl = null;
-    try {
-      const rawHtmlResponse = await fetch(url, {
-        headers: { "User-Agent": "Mozilla/5.0 (compatible; Blot.dev/1.0)" },
-      });
-      if (rawHtmlResponse.ok) {
-        const rawHtml = await rawHtmlResponse.text();
-        logoUrl = extractLogoUrl(rawHtml, url);
-      }
-    } catch {
-      // Silently fail - logo extraction is optional
-    }
+    // Extract branding data from Firecrawl (colors, logo, fonts)
+    const branding = scrapeResult.branding || {};
 
-    // Analyze with Claude - passing all crawled pages
-    const analysis = await analyzeBrandFromContent(crawlData);
+    // Get logo URL from branding, fallback to images.logo or favicon
+    const logoUrl = branding.logo || branding.images?.logo || branding.images?.favicon || null;
+
+    // Analyze text content with Claude for business context, voice, words to avoid
+    const crawlData = {
+      data: [{
+        markdown: scrapeResult.markdown || "",
+        html: "",
+        metadata: scrapeResult.metadata || { sourceURL: url },
+      }],
+    };
+    const textAnalysis = await analyzeBrandFromContent(crawlData);
+
+    // Combine branding extraction with text analysis
+    // Branding format provides: colors, logo, fonts
+    // Claude provides: business context, voice, words to avoid, typography hints
+    const analysis = {
+      ...textAnalysis,
+      // Override colors with branding extraction (CSS-aware, more accurate)
+      colors: branding.colors?.primary
+        ? [branding.colors.primary, branding.colors.secondary || branding.colors.accent].filter(Boolean)
+        : textAnalysis.colors,
+      // Include detected fonts from branding
+      detected_fonts: branding.typography?.fontFamilies
+        ? Object.values(branding.typography.fontFamilies)
+        : [],
+    };
 
     // Fetch and save logo if found
     let savedLogo = null;
@@ -186,9 +202,10 @@ export async function POST(request) {
     return NextResponse.json({
       success: true,
       url,
-      pagesAnalyzed: crawlData.data?.length || 1,
+      pagesAnalyzed: 1,
       analysis,
       logo: savedLogo,
+      branding, // Include raw branding data for debugging
     });
   } catch (error) {
     console.error("Brand import error:", error);

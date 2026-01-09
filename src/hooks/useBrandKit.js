@@ -95,11 +95,6 @@ export function useBrandKit() {
     setLocalChanges((prev) => ({ ...prev, typography_styles: styles }));
   }, [mutate]);
 
-  const updateVisualStyleTags = useCallback((tags) => {
-    mutate((prev) => ({ ...prev, visual_style_tags: tags }), false);
-    setLocalChanges((prev) => ({ ...prev, visual_style_tags: tags }));
-  }, [mutate]);
-
   // === Voice ===
   const updateVoice = useCallback((voice) => {
     mutate((prev) => ({ ...prev, brand_voice: voice }), false);
@@ -107,16 +102,6 @@ export function useBrandKit() {
   }, [mutate]);
 
   // === Messaging ===
-  const updateTagline = useCallback((tagline) => {
-    mutate((prev) => ({ ...prev, tagline }), false);
-    setLocalChanges((prev) => ({ ...prev, tagline }));
-  }, [mutate]);
-
-  const updateValueProps = useCallback((valueProps) => {
-    mutate((prev) => ({ ...prev, value_props: valueProps }), false);
-    setLocalChanges((prev) => ({ ...prev, value_props: valueProps }));
-  }, [mutate]);
-
   const updateWordsToAvoid = useCallback((words) => {
     mutate((prev) => ({ ...prev, words_to_avoid: words }), false);
     setLocalChanges((prev) => ({ ...prev, words_to_avoid: words }));
@@ -135,14 +120,11 @@ export function useBrandKit() {
     // Data shortcuts - Visual
     colors: brandKit?.brand_colors || [],
     typography: brandKit?.typography_styles || [],
-    visualStyleTags: brandKit?.visual_style_tags || [],
 
     // Data shortcuts - Voice
     voice: brandKit?.brand_voice || [],
 
     // Data shortcuts - Messaging
-    tagline: brandKit?.tagline || "",
-    valueProps: brandKit?.value_props || [],
     wordsToAvoid: brandKit?.words_to_avoid || [],
 
     // Actions - Business
@@ -151,14 +133,11 @@ export function useBrandKit() {
     // Actions - Visual
     updateColors,
     updateTypography,
-    updateVisualStyleTags,
 
     // Actions - Voice
     updateVoice,
 
     // Actions - Messaging
-    updateTagline,
-    updateValueProps,
     updateWordsToAvoid,
 
     // Utilities
