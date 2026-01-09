@@ -12,36 +12,23 @@ export function LeadsTable({ leads, selectedSearchId, search, mutate }) {
   const [searchQuery, setSearchQuery] = useState("");
   const [currentPage, setCurrentPage] = useState(0);
 
-  // Generate columns from search.enrichment_ids (contains enrichmentId for reliable lookup)
+  // Generate columns from search enrichment config
   const columns = useMemo(() => {
-    // Use enrichment_ids if available (new structure with stable IDs)
-    if (search?.enrichment_ids?.length) {
-      return search.enrichment_ids.map((e, idx) => ({
-        key: `enrichment_${idx}`,
-        enrichmentId: e.id, // The stable identifier for lookup
-        label: getShortLabel(e.description),
-        format: e.format,
-        description: e.description,
-      }));
-    }
+    const companyColumn = { key: "company_name", label: "Company", format: "text" };
 
-    // Fallback to enrichment_config for backwards compatibility
     if (search?.enrichment_config?.length) {
-      return search.enrichment_config.map((e, idx) => ({
-        key: `enrichment_${idx}`,
-        label: getShortLabel(e.description),
-        format: e.format,
-        description: e.description,
-        index: idx, // Legacy index-based lookup
-      }));
+      const enrichmentCols = search.enrichment_config
+        .filter((e) => e.key !== "company_name")
+        .map((e) => ({
+          key: e.key,
+          enrichmentKey: e.key,
+          label: e.label || getShortLabel(e.description),
+          format: e.format,
+        }));
+      return [companyColumn, ...enrichmentCols];
     }
 
-    // Default columns when no config
-    return [
-      { key: "title", label: "Company", format: "text" },
-      { key: "email", label: "Email", format: "email" },
-      { key: "verified", label: "Verified", format: "boolean" },
-    ];
+    return [companyColumn, { key: "email", label: "Email", format: "email" }];
   }, [search]);
 
   // Filter leads by search query, sort by newest

@@ -102,9 +102,9 @@ export function ColumnsSelector({
 
       {/* Count selection */}
       <div>
-        <h4 className="text-lg font-medium text-ink mb-1">And how many?</h4>
+        <h4 className="text-lg font-medium text-ink mb-1">Up to how many?</h4>
         <p className="text-sm text-slate mb-3">
-          Options for larger scrapes will release with the full version
+          We filter for quality, so fewer high-relevance leads may return
         </p>
         <div className="flex items-center gap-2 text-sm">
           {MAX_RESULTS_OPTIONS.map((count) => {

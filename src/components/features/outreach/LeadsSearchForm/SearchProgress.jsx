@@ -3,7 +3,6 @@
 import { useEffect, useState, useRef } from "react";
 import { motion } from "framer-motion";
 import { Button } from "@/components/ui";
-import { useLeadSearch } from "@/hooks";
 
 const DOT_COUNT = 5;
 
@@ -33,57 +32,55 @@ function ProgressDots({ progress }) {
   );
 }
 
-export function SearchProgress({ search, onComplete, onCancel }) {
-  const { isCompleted, isFailed, progress: exaProgress } = useLeadSearch(search?.id);
+/**
+ * SearchProgress - Shows progress during a lead search
+ *
+ * With Firecrawl, the search happens synchronously in the API call.
+ * This component shows a loading state while waiting, then immediately
+ * completes when the API returns.
+ */
+export function SearchProgress({ search, isSearching, onComplete, onCancel }) {
   const [fakeProgress, setFakeProgress] = useState(0);
+  const hasCalledComplete = useRef(false);
 
-  // Check if Exa is responding with progress data (even if completion is 0)
-  const hasExaData = exaProgress !== null && exaProgress !== undefined;
+  // Check if search is completed
+  const isCompleted = search?.status === "completed";
+  const isFailed = search?.status === "failed";
 
-  // Only use fake progress if Exa isn't responding at all
-  // Once Exa starts responding, trust its completion value
+  // Animate progress while searching
   useEffect(() => {
-    if (isCompleted || isFailed || hasExaData) return;
+    if (isCompleted || isFailed || !isSearching) return;
 
     const interval = setInterval(() => {
       setFakeProgress((prev) => {
-        if (prev >= 80) return prev; // Cap at 80% (4 dots) until real completion
-        const increment = prev < 40 ? 5 : prev < 60 ? 3 : 2;
+        if (prev >= 80) return prev; // Cap at 80% until real completion
+        const increment = prev < 40 ? 8 : prev < 60 ? 5 : 3;
         return Math.min(prev + increment, 80);
       });
-    }, 3000);
+    }, 4000);
 
     return () => clearInterval(interval);
-  }, [isCompleted, isFailed, hasExaData]);
+  }, [isCompleted, isFailed, isSearching]);
 
-  // Get real progress from Exa API
-  const realCompletion = exaProgress?.completion || 0;
-  const timeLeft = exaProgress?.timeLeft;
-
-  // Use Exa's progress if available, otherwise use fake progress
-  const progress = hasExaData ? realCompletion : fakeProgress;
-
-  // Format time remaining message
-  const foundCount = exaProgress?.found || 0;
-  const getTimeMessage = () => {
-    // Still searching, no results yet
-    if (foundCount === 0) return "Calculating estimated completion time";
-    // Have results, show time estimate
-    if (!timeLeft || timeLeft <= 0) return "This should just take a minute";
-    if (timeLeft < 60) return "Almost there!";
-    const minutes = Math.ceil(timeLeft / 60);
-    return `Should finish up in ${minutes} minute${minutes > 1 ? "s" : ""}`;
-  };
+  // Jump to 100% when complete
+  useEffect(() => {
+    if (isCompleted) {
+      setFakeProgress(100);
+    }
+  }, [isCompleted]);
 
   // Call onComplete when search finishes
-  // Use a ref to track if we've already called onComplete to prevent duplicate calls
-  const hasCalledComplete = useRef(false);
   useEffect(() => {
     if (isCompleted && !hasCalledComplete.current) {
       hasCalledComplete.current = true;
-      onComplete?.();
+      // Small delay so user sees 100% before closing
+      setTimeout(() => {
+        onComplete?.();
+      }, 500);
     }
   }, [isCompleted, onComplete]);
+
+  const progress = isCompleted ? 100 : fakeProgress;
 
   return (
     <motion.div
@@ -97,8 +94,8 @@ export function SearchProgress({ search, onComplete, onCancel }) {
           <>
             <p className="text-ink font-medium">Search couldn&apos;t complete</p>
             <p className="text-sm text-slate mt-1">
-              Your criteria might be too specific, or there was an issue
-              connecting to our data provider.
+              There was an issue finding results for your search.
+              Try adjusting your criteria or search again.
             </p>
             <div className="flex items-center gap-3 mt-4">
               <Button variant="primary" onClick={onCancel}>
@@ -106,17 +103,25 @@ export function SearchProgress({ search, onComplete, onCancel }) {
               </Button>
             </div>
           </>
+        ) : isCompleted ? (
+          <>
+            <p className="nav-glow-text text-lg">Found your leads!</p>
+            <p className="text-sm text-slate mt-1">
+              {search?.result_count || 0} results found
+            </p>
+            <ProgressDots progress={100} />
+          </>
         ) : (
           <>
             <p className="nav-glow-text text-lg">Finding your leads</p>
-            <p className="text-sm text-slate mt-1">{getTimeMessage()}</p>
+            <p className="text-sm text-slate mt-1">
+              Searching and extracting company data...
+            </p>
 
             <ProgressDots progress={progress} />
 
             <p className="text-xs text-slate/60 mt-6">
-              If needed, you can safely leave this page.
-              <br />
-              The search will continue in the background.
+              This usually takes just a minute or two.
             </p>
           </>
         )}

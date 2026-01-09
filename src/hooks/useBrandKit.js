@@ -21,16 +21,13 @@ export function useBrandKit() {
   const { data: brandKit, error, isLoading, mutate } = useSWR("brand-kit", fetchBrandKit, {
     revalidateOnFocus: false,
     revalidateOnReconnect: false,
-    dedupingInterval: 60000, // Don't refetch within 60 seconds
+    dedupingInterval: 60000,
   });
 
-  // Debounce timer ref for auto-save
   const saveTimeoutRef = useRef(null);
-
-  // Ref to track latest localChanges for async save
   const localChangesRef = useRef(null);
 
-  // Auto-save function (silent, updates status)
+  // Auto-save function
   const autoSave = useCallback(async () => {
     const changesToSave = localChangesRef.current;
     if (!changesToSave) return;
@@ -50,7 +47,6 @@ export function useBrandKit() {
         throw new Error(data.error || "Failed to save brand kit");
       }
 
-      // Update SWR cache with new data
       mutate(data, false);
       setLocalChanges(null);
       localChangesRef.current = null;
@@ -61,19 +57,16 @@ export function useBrandKit() {
     }
   }, [mutate]);
 
-  // Auto-save effect - triggers when localChanges updates
+  // Auto-save effect
   useEffect(() => {
     if (!localChanges) return;
 
-    // Update ref for async access
     localChangesRef.current = localChanges;
 
-    // Clear existing timeout
     if (saveTimeoutRef.current) {
       clearTimeout(saveTimeoutRef.current);
     }
 
-    // Debounce: wait 800ms after last change before saving
     saveTimeoutRef.current = setTimeout(() => {
       autoSave();
     }, 800);
@@ -85,25 +78,48 @@ export function useBrandKit() {
     };
   }, [localChanges, autoSave]);
 
-  // Update colors (local only, triggers auto-save via effect)
+  // === Business Context ===
+  const updateBusiness = useCallback((business) => {
+    mutate((prev) => ({ ...prev, business }), false);
+    setLocalChanges((prev) => ({ ...prev, business }));
+  }, [mutate]);
+
+  // === Visual Identity ===
   const updateColors = useCallback((colors) => {
-    // Optimistically update SWR cache
     mutate((prev) => ({ ...prev, brand_colors: colors }), false);
     setLocalChanges((prev) => ({ ...prev, brand_colors: colors }));
   }, [mutate]);
 
-  // Update typography (local only, triggers auto-save via effect)
   const updateTypography = useCallback((styles) => {
-    // Optimistically update SWR cache
     mutate((prev) => ({ ...prev, typography_styles: styles }), false);
     setLocalChanges((prev) => ({ ...prev, typography_styles: styles }));
   }, [mutate]);
 
-  // Update voice (local only, triggers auto-save via effect)
+  const updateVisualStyleTags = useCallback((tags) => {
+    mutate((prev) => ({ ...prev, visual_style_tags: tags }), false);
+    setLocalChanges((prev) => ({ ...prev, visual_style_tags: tags }));
+  }, [mutate]);
+
+  // === Voice ===
   const updateVoice = useCallback((voice) => {
-    // Optimistically update SWR cache
     mutate((prev) => ({ ...prev, brand_voice: voice }), false);
     setLocalChanges((prev) => ({ ...prev, brand_voice: voice }));
+  }, [mutate]);
+
+  // === Messaging ===
+  const updateTagline = useCallback((tagline) => {
+    mutate((prev) => ({ ...prev, tagline }), false);
+    setLocalChanges((prev) => ({ ...prev, tagline }));
+  }, [mutate]);
+
+  const updateValueProps = useCallback((valueProps) => {
+    mutate((prev) => ({ ...prev, value_props: valueProps }), false);
+    setLocalChanges((prev) => ({ ...prev, value_props: valueProps }));
+  }, [mutate]);
+
+  const updateWordsToAvoid = useCallback((words) => {
+    mutate((prev) => ({ ...prev, words_to_avoid: words }), false);
+    setLocalChanges((prev) => ({ ...prev, words_to_avoid: words }));
   }, [mutate]);
 
   return {
@@ -113,15 +129,39 @@ export function useBrandKit() {
     saveStatus,
     error: error?.message || null,
 
-    // Data shortcuts
+    // Data shortcuts - Business
+    business: brandKit?.business || {},
+
+    // Data shortcuts - Visual
     colors: brandKit?.brand_colors || [],
     typography: brandKit?.typography_styles || [],
+    visualStyleTags: brandKit?.visual_style_tags || [],
+
+    // Data shortcuts - Voice
     voice: brandKit?.brand_voice || [],
 
-    // Actions
+    // Data shortcuts - Messaging
+    tagline: brandKit?.tagline || "",
+    valueProps: brandKit?.value_props || [],
+    wordsToAvoid: brandKit?.words_to_avoid || [],
+
+    // Actions - Business
+    updateBusiness,
+
+    // Actions - Visual
     updateColors,
     updateTypography,
+    updateVisualStyleTags,
+
+    // Actions - Voice
     updateVoice,
+
+    // Actions - Messaging
+    updateTagline,
+    updateValueProps,
+    updateWordsToAvoid,
+
+    // Utilities
     refetch: mutate,
   };
 }

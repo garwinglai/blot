@@ -62,45 +62,27 @@ export function LeadsRow({ lead, columns, mutate }) {
     }
   };
 
-  // Get value from enrichments by enrichmentId (enrichments stored as object keyed by ID)
-  const getEnrichmentValue = (column) => {
-    // New structure: enrichments is an object keyed by enrichmentId
-    if (column.enrichmentId) {
-      const enrichment = lead.enrichments?.[column.enrichmentId];
-      if (!enrichment?.result?.length) return null;
-      return enrichment.result[0];
-    }
-
-    // Legacy fallback: enrichments as array with index
-    if (column.index !== undefined && Array.isArray(lead.enrichments)) {
-      const enrichment = lead.enrichments[column.index];
-      if (!enrichment?.result?.length) return null;
-      return enrichment.result[0];
-    }
-
-    return null;
+  // Get enrichment value by key
+  const getEnrichmentValue = (key) => {
+    const value = lead.enrichments?.[key];
+    return value ?? null;
   };
 
   return (
     <tr className="group border-b border-silver/30 hover:bg-silver/10 transition-colors">
       {columns.map((col) => {
-        // Check if this is a special fallback column
+        // Get value: check lead fields first, then enrichments
         let value;
-        if (col.key === "title") {
-          value = lead.title;
+        if (col.key === "company_name") {
+          value = lead.title || getEnrichmentValue("company_name");
         } else if (col.key === "email") {
-          value = lead.email;
-        } else if (col.key === "verified") {
-          value = lead.verified;
+          value = lead.email || getEnrichmentValue("email");
         } else {
-          value = getEnrichmentValue(col);
+          value = getEnrichmentValue(col.enrichmentKey || col.key);
         }
 
         return (
-          <td
-            key={col.key}
-            className="px-3 py-3 text-sm max-w-[180px] truncate"
-          >
+          <td key={col.key} className="px-3 py-3 text-sm max-w-[180px] truncate">
             {renderCell(col.format, value)}
           </td>
         );

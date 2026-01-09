@@ -2,11 +2,9 @@
 export { createBrowserClient, createServerClient } from "./database";
 export { sendWaitlistConfirmationEmail } from "./email";
 export { fetchUserData } from "./data-context";
+export { getExaClient, searchCompanyUrls } from "./exa";
 export {
-  getExaClient,
-  createWebset,
-  getWebset,
-  getWebsetItems,
-  deleteWebset,
-  cancelWebset,
-} from "./exa";
+  getFirecrawlClient,
+  extractCompanyData,
+  searchAndExtract,
+} from "./firecrawl";

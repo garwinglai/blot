@@ -1,10 +1,11 @@
 import { getAuthUser } from "@/lib/utils/withAuth";
-import { transformExaItemsToLeads } from "@/lib/utils";
-import { getWebset, getWebsetItems, deleteWebset, cancelWebset } from "@/services/exa";
 import { NextResponse } from "next/server";
 
 /**
- * GET /api/leads/search/[id] - Get search status and poll for completion
+ * GET /api/leads/search/[id] - Get search status and leads
+ *
+ * With Firecrawl, searches complete synchronously in the POST handler.
+ * This endpoint just returns the cached results.
  */
 export async function GET(request, { params }) {
   const { user, error, supabase } = await getAuthUser();
@@ -25,88 +26,18 @@ export async function GET(request, { params }) {
       return NextResponse.json({ error: "Search not found" }, { status: 404 });
     }
 
-    // If already completed or failed, return cached data
-    if (search.status === "completed" || search.status === "failed") {
-      const { data: leads } = await supabase
-        .from("leads")
-        .select("*")
-        .eq("search_id", id)
-        .order("created_at", { ascending: false });
+    // Get leads for this search
+    const { data: leads } = await supabase
+      .from("leads")
+      .select("*")
+      .eq("search_id", id)
+      .order("created_at", { ascending: false });
 
-      return NextResponse.json({ search, leads: leads || [] });
-    }
-
-    // Poll Exa for status
-    const webset = await getWebset(search.webset_id);
-
-    // Progress is nested in searches[0].progress
-    const progress = webset.searches?.[0]?.progress || webset.progress || null;
-
-    // If still running, return current status
-    if (webset.status === "running") {
-      return NextResponse.json({
-        search,
-        exa_status: webset.status,
-        progress,
-      });
-    }
-
-    // If idle (complete), fetch items and save
-    if (webset.status === "idle") {
-      const items = await getWebsetItems(search.webset_id);
-
-      // Transform Exa items to lead records
-      const leads = transformExaItemsToLeads(items, user.id, id);
-
-      if (leads.length > 0) {
-        const { error: insertError } = await supabase.from("leads").insert(leads);
-        if (insertError) {
-          console.error("Error inserting leads:", insertError);
-        }
-      }
-
-      // Update search status
-      const { error: updateError } = await supabase
-        .from("lead_searches")
-        .update({
-          status: "completed",
-          result_count: leads.length,
-          completed_at: new Date().toISOString(),
-        })
-        .eq("id", id);
-
-      if (updateError) {
-        console.error("Error updating search status:", updateError);
-      }
-
-      return NextResponse.json({
-        search: {
-          ...search,
-          status: "completed",
-          result_count: leads.length,
-        },
-        leads,
-      });
-    }
-
-    // Handle failed status
-    if (webset.status === "failed") {
-      await supabase
-        .from("lead_searches")
-        .update({ status: "failed" })
-        .eq("id", id);
-
-      return NextResponse.json({
-        search: { ...search, status: "failed" },
-        error: "Search failed",
-      });
-    }
-
-    return NextResponse.json({ search, exa_status: webset.status });
+    return NextResponse.json({ search, leads: leads || [] });
   } catch (err) {
-    console.error("Error polling search:", err);
+    console.error("Error fetching search:", err);
     return NextResponse.json(
-      { error: err.message || "Failed to poll search" },
+      { error: err.message || "Failed to fetch search" },
       { status: 500 }
     );
   }
@@ -153,7 +84,7 @@ export async function DELETE(request, { params }) {
   const { id } = await params;
 
   try {
-    // Get search to verify ownership and get webset_id
+    // Get search to verify ownership
     const { data: search, error: searchError } = await supabase
       .from("lead_searches")
       .select("*")
@@ -163,24 +94,6 @@ export async function DELETE(request, { params }) {
 
     if (searchError || !search) {
       return NextResponse.json({ error: "Search not found" }, { status: 404 });
-    }
-
-    // Cancel/delete from Exa if still running
-    if (search.status === "running" && search.webset_id) {
-      try {
-        await cancelWebset(search.webset_id);
-      } catch (e) {
-        console.warn("Could not cancel webset:", e.message);
-      }
-    }
-
-    // Try to delete webset from Exa
-    if (search.webset_id) {
-      try {
-        await deleteWebset(search.webset_id);
-      } catch (e) {
-        console.warn("Could not delete webset:", e.message);
-      }
     }
 
     // Delete from DB (leads will cascade delete due to ON DELETE CASCADE)

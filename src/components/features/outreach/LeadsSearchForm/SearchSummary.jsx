@@ -25,7 +25,7 @@ export function SearchSummary({ query, selectedColumns, maxResults }) {
         <p className="text-xs font-medium text-slate/70 uppercase tracking-wide mb-1">
           Count
         </p>
-        <p className="text-ink">{maxResults} leads</p>
+        <p className="text-ink">Up to {maxResults} leads</p>
       </div>
     </div>
   );

@@ -110,6 +110,7 @@ export function LeadsSearchForm({ onSearchCreated, onSearchStart, onSearchComple
       {showProgress ? (
         <SearchProgress
           search={activeSearch}
+          isSearching={isSubmitting}
           onComplete={handleProgressComplete}
           onCancel={handleProgressCancel}
         />

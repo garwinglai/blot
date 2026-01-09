@@ -7,7 +7,8 @@
 // Daily limits for the whole platform during early testing
 const DAILY_LIMITS = {
   CHAT_TOKENS: 100000, // 100k tokens/day total for Claude
-  EXA_SEARCHES: 10, // 10 lead searches/day total
+  EXA_SEARCHES: 100, // 100 lead searches/day (Exa Search API is cheap)
+  FIRECRAWL_SEARCHES: 50, // 50 lead searches/day with Firecrawl (legacy)
   FAL_GENERATIONS: 20, // 20 ad generations/day total
 };
 
@@ -15,6 +16,7 @@ const DAILY_LIMITS = {
 let usage = {
   chat_tokens: 0,
   exa_searches: 0,
+  firecrawl_searches: 0,
   fal_generations: 0,
   date: new Date().toISOString().split("T")[0], // YYYY-MM-DD
 };
@@ -28,6 +30,7 @@ function resetIfNewDay() {
     usage = {
       chat_tokens: 0,
       exa_searches: 0,
+      firecrawl_searches: 0,
       fal_generations: 0,
       date: today,
     };
@@ -82,6 +85,11 @@ export function getUsageStats() {
       used: usage.exa_searches,
       limit: DAILY_LIMITS.EXA_SEARCHES,
       remaining: Math.max(0, DAILY_LIMITS.EXA_SEARCHES - usage.exa_searches),
+    },
+    firecrawl_searches: {
+      used: usage.firecrawl_searches,
+      limit: DAILY_LIMITS.FIRECRAWL_SEARCHES,
+      remaining: Math.max(0, DAILY_LIMITS.FIRECRAWL_SEARCHES - usage.firecrawl_searches),
     },
     fal_generations: {
       used: usage.fal_generations,

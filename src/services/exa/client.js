@@ -4,7 +4,6 @@ let exaClient = null;
 
 /**
  * Get singleton Exa client instance
- * @returns {Exa} Exa client
  */
 export function getExaClient() {
   if (!exaClient) {

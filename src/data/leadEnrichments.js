@@ -34,6 +34,15 @@ export const ENRICHMENT_TEMPLATES = {
 
 // All available enrichments for custom selection
 export const ALL_ENRICHMENTS = [
+  // Company name - always required
+  {
+    key: "company_name",
+    label: "Company",
+    format: "text",
+    description: "Business or company name",
+    required: true,
+    category: "contact",
+  },
   // Contact - ways to reach them
   {
     key: "email",
@@ -140,18 +149,24 @@ export const DEFAULT_MAX_RESULTS = 25;
  */
 export function getTemplateEnrichments(templateKey) {
   const template = ENRICHMENT_TEMPLATES[templateKey];
-  return template?.enrichments || [];
+  if (!template) return [];
+  // Return full enrichment configs for the template's columns
+  return ALL_ENRICHMENTS.filter(
+    (e) => template.columns.includes(e.key) || e.required
+  );
 }
 
 /**
- * Convert selected enrichment keys to Exa enrichment configs
+ * Convert selected enrichment keys to enrichment configs
  * @param {Set|Array} selectedKeys - Selected enrichment keys
- * @returns {Array} Exa enrichment configs
+ * @returns {Array} Enrichment configs with key, label, description, format
  */
 export function buildEnrichmentConfig(selectedKeys) {
   const keys = Array.isArray(selectedKeys) ? selectedKeys : Array.from(selectedKeys);
   return ALL_ENRICHMENTS.filter((e) => keys.includes(e.key) || e.required).map(
     (e) => ({
+      key: e.key,
+      label: e.label,
       description: e.description,
       format: e.format,
     })

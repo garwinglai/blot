@@ -22,7 +22,9 @@ export default function IndustryDropdown({ value, onChange }) {
         onClick={() => setIsOpen(!isOpen)}
         className="w-full px-3 py-2 rounded-md border border-silver bg-paper text-ink text-sm text-left focus:outline-none focus:ring-2 focus:ring-plum"
       >
-        {value || "Select industry..."}
+        <span className={value ? "text-ink" : "text-slate"}>
+          {value || "Select industry..."}
+        </span>
       </button>
 
       {isOpen && (
