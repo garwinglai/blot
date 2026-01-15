@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useRef, useEffect } from "react";
 import { useBrandKit } from "./useBrandKit";
 
 /**
@@ -22,10 +22,26 @@ export function useAdGenerator() {
   const [typewriterText, setTypewriterText] = useState(null);
   const [isTypewriting, setIsTypewriting] = useState(false);
 
+  // Ref to track mounted state and cleanup timeouts
+  const isMountedRef = useRef(true);
+  const typewriterTimeoutRef = useRef(null);
+
+  // Cleanup on unmount
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      if (typewriterTimeoutRef.current) {
+        clearTimeout(typewriterTimeoutRef.current);
+      }
+    };
+  }, []);
+
   // Result state
   const [generatedAd, setGeneratedAd] = useState(null);
   const [layers, setLayers] = useState(null);
   const [error, setError] = useState(null);
+  const [warning, setWarning] = useState(null); // Non-critical issues
 
   // Get brand kit for context (always used internally)
   const { brandKit, loading: brandLoading } = useBrandKit();
@@ -94,11 +110,19 @@ export function useAdGenerator() {
         // Calculate duration based on text length
         const typewriterDuration = data.enhancedPrompt.length * 25 + 100;
 
+        // Clear any existing timeout
+        if (typewriterTimeoutRef.current) {
+          clearTimeout(typewriterTimeoutRef.current);
+        }
+
         // After typewriter completes, set the final value
-        setTimeout(() => {
-          setIsTypewriting(false);
-          setTypewriterText(null);
-          setPrompt(data.enhancedPrompt);
+        // Only update state if component is still mounted
+        typewriterTimeoutRef.current = setTimeout(() => {
+          if (isMountedRef.current) {
+            setIsTypewriting(false);
+            setTypewriterText(null);
+            setPrompt(data.enhancedPrompt);
+          }
         }, typewriterDuration);
 
         return data.enhancedPrompt;
@@ -192,7 +216,13 @@ export function useAdGenerator() {
 
       const recData = await recResponse.json();
 
-      if (!recResponse.ok || !recData.textLayers?.length) {
+      if (!recResponse.ok) {
+        console.log("Text recommendations request failed:", recData.error || "Unknown error");
+        setWarning("Text suggestions unavailable - you can add text manually in the editor");
+        return [];
+      }
+
+      if (!recData.textLayers?.length) {
         console.log("No text recommendations available");
         return [];
       }
@@ -224,6 +254,7 @@ export function useAdGenerator() {
       return addedLayers;
     } catch (err) {
       console.error("Failed to get text recommendations:", err);
+      setWarning("Text suggestions unavailable - you can add text manually in the editor");
       return [];
     }
   }, [prompt]);
@@ -288,6 +319,7 @@ export function useAdGenerator() {
     setGeneratedAd(null);
     setLayers(null);
     setError(null);
+    setWarning(null);
     setTypewriterText(null);
     setIsTypewriting(false);
   }, []);
@@ -299,7 +331,20 @@ export function useAdGenerator() {
     setGeneratedAd(null);
     setLayers(null);
     setError(null);
+    setWarning(null);
   }, []);
+
+  // Clear warning after a delay (auto-dismiss)
+  useEffect(() => {
+    if (warning) {
+      const timeout = setTimeout(() => {
+        if (isMountedRef.current) {
+          setWarning(null);
+        }
+      }, 8000); // Auto-dismiss after 8 seconds
+      return () => clearTimeout(timeout);
+    }
+  }, [warning]);
 
   return {
     // Prompt state
@@ -327,6 +372,8 @@ export function useAdGenerator() {
     generatedAd,
     layers,
     error,
+    warning,
+    clearWarning: () => setWarning(null),
 
     // Actions
     enhancePrompt,

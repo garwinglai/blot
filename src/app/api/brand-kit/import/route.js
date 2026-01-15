@@ -3,6 +3,70 @@ import { getAuthUser } from "@/lib/utils/withAuth";
 import { scrapeWithBranding } from "@/services/scraping";
 import { analyzeBrandFromContent } from "@/lib/ai/brandAnalysis";
 
+/**
+ * SSRF Protection - Block requests to internal/private networks
+ */
+const BLOCKED_HOSTS = [
+  "localhost",
+  "127.0.0.1",
+  "0.0.0.0",
+  "::1",
+  "[::1]",
+];
+
+const BLOCKED_PREFIXES = [
+  "10.",
+  "192.168.",
+  "172.16.",
+  "172.17.",
+  "172.18.",
+  "172.19.",
+  "172.20.",
+  "172.21.",
+  "172.22.",
+  "172.23.",
+  "172.24.",
+  "172.25.",
+  "172.26.",
+  "172.27.",
+  "172.28.",
+  "172.29.",
+  "172.30.",
+  "172.31.",
+  "169.254.", // Link-local
+  "fc00:", // IPv6 private
+  "fd00:", // IPv6 private
+  "fe80:", // IPv6 link-local
+];
+
+function isBlockedUrl(url) {
+  try {
+    const parsed = new URL(url);
+    const hostname = parsed.hostname.toLowerCase();
+
+    // Check exact matches
+    if (BLOCKED_HOSTS.includes(hostname)) {
+      return true;
+    }
+
+    // Check prefix matches (private IP ranges)
+    for (const prefix of BLOCKED_PREFIXES) {
+      if (hostname.startsWith(prefix)) {
+        return true;
+      }
+    }
+
+    // Block .local domains
+    if (hostname.endsWith(".local") || hostname.endsWith(".internal")) {
+      return true;
+    }
+
+    return false;
+  } catch {
+    return true; // Block on parse error
+  }
+}
+
 // Helper to get file extension from URL or content-type
 function getImageExtension(url, contentType) {
   // Try from content-type first
@@ -26,26 +90,64 @@ function getImageExtension(url, contentType) {
   return ext?.toLowerCase() || ".png"; // Default to png
 }
 
-// Fetch logo and save to assets
+/**
+ * Logo import error codes for debugging
+ */
+const LOGO_ERROR = {
+  FETCH_TIMEOUT: "fetch_timeout",
+  FETCH_FAILED: "fetch_failed",
+  TOO_LARGE: "too_large",
+  TOO_SMALL: "too_small",
+  INVALID_TYPE: "invalid_type",
+  UPLOAD_FAILED: "upload_failed",
+  URL_GENERATION_FAILED: "url_generation_failed",
+  DB_INSERT_FAILED: "db_insert_failed",
+};
+
+/**
+ * Fetch logo and save to assets
+ * Returns { success, data, error } for better error tracking
+ */
 async function fetchAndSaveLogo(logoUrl, userId, businessName, supabase) {
   try {
-    const response = await fetch(logoUrl, {
-      headers: {
-        "User-Agent": "Mozilla/5.0 (compatible; Blot.dev/1.0)",
-      },
-    });
+    // Add timeout to prevent hanging on slow/unresponsive servers
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 10000); // 10 second timeout
+
+    let response;
+    try {
+      response = await fetch(logoUrl, {
+        headers: {
+          "User-Agent": "Mozilla/5.0 (compatible; Blot.dev/1.0)",
+        },
+        signal: controller.signal,
+      });
+      clearTimeout(timeoutId);
+    } catch (fetchError) {
+      clearTimeout(timeoutId);
+      const errorCode = fetchError.name === "AbortError" ? LOGO_ERROR.FETCH_TIMEOUT : LOGO_ERROR.FETCH_FAILED;
+      console.error(`[Logo Import] ${errorCode}:`, fetchError.message);
+      return { success: false, data: null, error: { code: errorCode, message: fetchError.message } };
+    }
 
     if (!response.ok) {
       console.error("[Logo Import] Failed to fetch:", response.status);
-      return null;
+      return { success: false, data: null, error: { code: LOGO_ERROR.FETCH_FAILED, message: `HTTP ${response.status}` } };
     }
 
     const contentType = response.headers.get("content-type");
     const buffer = Buffer.from(await response.arrayBuffer());
 
-    // Skip if too large (over 5MB) or too small (likely broken)
-    if (buffer.length > 5 * 1024 * 1024 || buffer.length < 100) {
-      return null;
+    // Skip if too large (over 5MB)
+    if (buffer.length > 5 * 1024 * 1024) {
+      console.warn("[Logo Import] Logo too large:", buffer.length);
+      return { success: false, data: null, error: { code: LOGO_ERROR.TOO_LARGE, message: `${(buffer.length / 1024 / 1024).toFixed(2)}MB exceeds 5MB limit` } };
+    }
+
+    // Skip if too small (likely broken)
+    if (buffer.length < 100) {
+      console.warn("[Logo Import] Logo too small:", buffer.length);
+      return { success: false, data: null, error: { code: LOGO_ERROR.TOO_SMALL, message: `${buffer.length} bytes (minimum 100)` } };
     }
 
     const ext = getImageExtension(logoUrl, contentType);
@@ -60,7 +162,8 @@ async function fetchAndSaveLogo(logoUrl, userId, businessName, supabase) {
     // Determine file type for database
     const isValidImage = contentType?.startsWith("image/") || ext !== ".ico";
     if (!isValidImage) {
-      return null;
+      console.warn("[Logo Import] Invalid image type:", contentType);
+      return { success: false, data: null, error: { code: LOGO_ERROR.INVALID_TYPE, message: `Content-Type: ${contentType}` } };
     }
 
     // Upload to Supabase storage
@@ -73,7 +176,7 @@ async function fetchAndSaveLogo(logoUrl, userId, businessName, supabase) {
 
     if (uploadError) {
       console.error("[Logo Import] Storage upload error:", uploadError);
-      return null;
+      return { success: false, data: null, error: { code: LOGO_ERROR.UPLOAD_FAILED, message: uploadError.message } };
     }
 
     // Generate signed URL
@@ -84,7 +187,7 @@ async function fetchAndSaveLogo(logoUrl, userId, businessName, supabase) {
     if (urlError) {
       console.error("[Logo Import] Signed URL error:", urlError);
       await supabase.storage.from("assets").remove([storagePath]);
-      return null;
+      return { success: false, data: null, error: { code: LOGO_ERROR.URL_GENERATION_FAILED, message: urlError.message } };
     }
 
     // Save metadata to database with is_logo flag
@@ -105,17 +208,21 @@ async function fetchAndSaveLogo(logoUrl, userId, businessName, supabase) {
     if (dbError) {
       console.error("[Logo Import] Database insert error:", dbError);
       await supabase.storage.from("assets").remove([storagePath]);
-      return null;
+      return { success: false, data: null, error: { code: LOGO_ERROR.DB_INSERT_FAILED, message: dbError.message } };
     }
 
     return {
-      id: asset.id,
-      file_name: fileName,
-      url: signedUrlData.signedUrl,
+      success: true,
+      data: {
+        id: asset.id,
+        file_name: fileName,
+        url: signedUrlData.signedUrl,
+      },
+      error: null,
     };
   } catch (error) {
-    console.error("[Logo Import] Error:", error.message);
-    return null;
+    console.error("[Logo Import] Unexpected error:", error.message);
+    return { success: false, data: null, error: { code: "unexpected", message: error.message } };
   }
 }
 
@@ -144,6 +251,14 @@ export async function POST(request) {
       new URL(url);
     } catch {
       return NextResponse.json({ error: "Invalid URL format" }, { status: 400 });
+    }
+
+    // SSRF Protection - Block internal/private network requests
+    if (isBlockedUrl(url)) {
+      return NextResponse.json(
+        { error: "Cannot import from internal or private network addresses" },
+        { status: 400 }
+      );
     }
 
     // Scrape homepage with branding format
@@ -189,9 +304,9 @@ export async function POST(request) {
     };
 
     // Fetch and save logo if found
-    let savedLogo = null;
+    let logoResult = { success: false, data: null, error: null };
     if (logoUrl) {
-      savedLogo = await fetchAndSaveLogo(
+      logoResult = await fetchAndSaveLogo(
         logoUrl,
         user.id,
         analysis?.business_name,
@@ -204,7 +319,8 @@ export async function POST(request) {
       url,
       pagesAnalyzed: 1,
       analysis,
-      logo: savedLogo,
+      logo: logoResult.data, // Backward compatible - null if failed
+      logoError: logoResult.error, // New: structured error info for debugging
       branding, // Include raw branding data for debugging
     });
   } catch (error) {

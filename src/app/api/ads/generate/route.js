@@ -1,163 +1,231 @@
+/**
+ * Ad Generation API
+ *
+ * POST /api/ads/generate
+ *
+ * Generates premium, cohesive ads using the pipeline.
+ * Requires a brand kit to be set up first.
+ */
+
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
-import { checkDailyLimit, incrementUsage } from "@/lib/utils/rateLimit";
-import { generateImage, generateWithReferences, IMAGE_SIZES } from "@/services/fal";
+import { runPipeline, getPipelineSteps } from "@/lib/ads/pipeline/pipeline";
 
 /**
- * POST /api/ads/generate
- * Generate an ad image using fal.ai Flux Pro
+ * GET - Return pipeline info
+ */
+export async function GET() {
+  return NextResponse.json({
+    steps: getPipelineSteps(),
+    description: "Ad Generation Pipeline - Premium cohesive ads",
+  });
+}
+
+/**
+ * POST - Generate ad
  */
 export async function POST(request) {
-  // Check rate limit before processing
-  const falLimit = checkDailyLimit("fal_generations");
-  if (!falLimit.allowed) {
-    return NextResponse.json(
-      {
-        error: "Daily generation limit reached",
-        message: `Platform has used ${falLimit.current} of ${falLimit.limit} daily generations. Try again tomorrow.`,
-      },
-      { status: 429 }
-    );
-  }
-
-  const { user, error, supabase } = await getAuthUser();
-  if (error) return NextResponse.json({ error }, { status: 401 });
-
   try {
+    const { user, error, supabase } = await getAuthUser();
+    if (error) {
+      return NextResponse.json({ error }, { status: 401 });
+    }
+
+    // BUG-3: Wrap request.json() in try/catch for proper error handling
+    let body;
+    try {
+      body = await request.json();
+    } catch (e) {
+      return NextResponse.json(
+        { error: "Invalid JSON body" },
+        { status: 400 }
+      );
+    }
+
     const {
-      prompt,
-      imageSize = "landscape",
-      referenceImageUrls = [],
-    } = await request.json();
+      branding_id,
+      product_focus,
+      ad_goal = "awareness",
+      platform = "instagram",
+      format = "square",
+      promo_text,
+      custom_instructions,
+    } = body;
 
-    console.log("Generate request:", {
-      prompt: prompt?.substring(0, 50) + "...",
-      imageSize,
-      referenceImageUrls,
-      hasReferences: referenceImageUrls?.length > 0,
+    // Validate required fields
+    if (!branding_id) {
+      return NextResponse.json(
+        { error: "branding_id is required" },
+        { status: 400 }
+      );
+    }
+
+    // Validate ad_goal
+    const validGoals = ["awareness", "conversion", "promo"];
+    if (!validGoals.includes(ad_goal)) {
+      return NextResponse.json(
+        { error: `ad_goal must be one of: ${validGoals.join(", ")}` },
+        { status: 400 }
+      );
+    }
+
+    // Validate platform
+    const validPlatforms = ["instagram", "facebook", "google", "linkedin", "twitter"];
+    if (!validPlatforms.includes(platform)) {
+      return NextResponse.json(
+        { error: `platform must be one of: ${validPlatforms.join(", ")}` },
+        { status: 400 }
+      );
+    }
+
+    // Validate format
+    const validFormats = ["square", "portrait", "landscape", "story"];
+    if (!validFormats.includes(format)) {
+      return NextResponse.json(
+        { error: `format must be one of: ${validFormats.join(", ")}` },
+        { status: 400 }
+      );
+    }
+
+    console.log(`[Generate] Starting for branding ${branding_id}, goal: ${ad_goal}, format: ${format}`);
+
+    // Fetch brand kit with all related data
+    const brandKit = await fetchBrandKit(branding_id, user.id, supabase);
+
+    if (!brandKit) {
+      return NextResponse.json(
+        { error: "Brand kit not found or access denied" },
+        { status: 404 }
+      );
+    }
+
+    console.log(`[Generate] Brand: ${brandKit.business_name}, Assets: ${brandKit.assets?.length || 0}`);
+
+    // Run the pipeline
+    const result = await runPipeline(
+      {
+        brandKit,
+        product_focus,
+        ad_goal,
+        platform,
+        format,
+        promo_text,
+        custom_instructions,
+      },
+      supabase,
+      user.id
+    );
+
+    console.log(`[Generate] Complete: ${result.id} in ${result.duration_ms}ms`);
+
+    // Return result
+    return NextResponse.json({
+      success: true,
+      ad_id: result.id,
+      status: result.status,
+      duration_ms: result.duration_ms,
+      // Include key outputs for client
+      analysis: result.context.analysis,
+      creative_direction: result.context.creativeDirection,
+      layout: result.context.layout,
+      copy: result.context.copy,
+      hero: result.context.hero,
+      // Phase 3: Visual generation
+      background: result.context.background,
+      elements: result.context.elements,
+      composite: result.context.composite ? {
+        layerCount: result.context.composite.layerCount,
+        width: result.context.composite.width,
+        height: result.context.composite.height,
+        // Note: buffer not included in response (too large)
+      } : null,
+      quality_scores: result.context.qualityScores,
+      // Phase 4: Typography
+      typography: result.context.typography ? {
+        techniques: result.context.typography.techniques,
+        fontsUsed: result.context.typography.fontsUsed,
+        layerCount: result.context.typography.layers?.all?.length || 0,
+        // Note: buffers not included in response
+      } : null,
+      // Phase 5: Color Grading
+      color_grade: result.context.colorGrade ? {
+        applied: result.context.colorGrade.applied,
+        decisions: result.context.colorGrade.decisions,
+      } : null,
+      // ENH-10: Include quality warnings if any quality checks failed after retries
+      quality_warnings: result.context._qualityWarnings?.length > 0
+        ? result.context._qualityWarnings
+        : undefined,
     });
-
-    if (!prompt || prompt.trim().length < 3) {
-      return NextResponse.json(
-        { error: "Prompt must be at least 3 characters" },
-        { status: 400 }
-      );
-    }
-
-    // Validate image size
-    const sizeConfig = IMAGE_SIZES[imageSize];
-    if (!sizeConfig) {
-      return NextResponse.json(
-        { error: "Invalid image size" },
-        { status: 400 }
-      );
-    }
-
-    // Check if we have reference images
-    const hasReferences = referenceImageUrls && referenceImageUrls.length > 0;
-
-    // Append instruction to avoid generating text in the image
-    // Text will be added as editable layers after generation
-    const generationPrompt = `${prompt}. IMPORTANT: Do not include any text, words, letters, or typography in the image. Create a clean visual without any text overlays.`;
-
-    // Create initial ad record with 'generating' status
-    const { data: ad, error: insertError } = await supabase
-      .from("generated_ads")
-      .insert({
-        user_id: user.id,
-        original_prompt: prompt,
-        status: "generating",
-        image_width: sizeConfig.width,
-        image_height: sizeConfig.height,
-        metadata: {
-          imageSize,
-          hasReferences,
-          referenceCount: referenceImageUrls.length,
-        },
-      })
-      .select()
-      .single();
-
-    if (insertError) throw insertError;
-
-    // Generate image with fal.ai
-    // With references: uses nano-banana-pro/edit
-    // Without references: uses nano-banana-pro
-    const result = hasReferences
-      ? await generateWithReferences({
-          prompt: generationPrompt,
-          imageUrls: referenceImageUrls,
-          imageSize,
-        })
-      : await generateImage({
-          prompt: generationPrompt,
-          imageSize,
-        });
-
-    // Track usage after successful generation
-    incrementUsage("fal_generations");
-
-    console.log("fal.ai result:", JSON.stringify(result, null, 2));
-
-    if (!result.images || result.images.length === 0) {
-      throw new Error("No images returned from generation");
-    }
-
-    const generatedImage = result.images[0];
-
-    // Upload image to Supabase storage
-    // Note: Using 'generated' bucket and 'source.png' to avoid ad-blocker false positives
-    const storagePath = `${user.id}/${ad.id}/source.png`;
-
-    // Fetch image and upload to storage
-    const imageResponse = await fetch(generatedImage.url);
-    const imageBlob = await imageResponse.blob();
-
-    const { error: uploadError } = await supabase.storage
-      .from("creatives")
-      .upload(storagePath, imageBlob, {
-        contentType: "image/png",
-        upsert: true,
-      });
-
-    if (uploadError) {
-      console.error("Storage upload error:", uploadError);
-      // Continue without storage - use fal.ai URL directly
-    }
-
-    // Generate signed URL for the stored image (or use public URL since bucket is public)
-    let imageUrl = generatedImage.url;
-    if (!uploadError) {
-      const { data: publicUrlData } = supabase.storage
-        .from("creatives")
-        .getPublicUrl(storagePath);
-
-      if (publicUrlData?.publicUrl) {
-        imageUrl = publicUrlData.publicUrl;
-      }
-    }
-
-    // Update ad record with image URL and status
-    const { data: updatedAd, error: updateError } = await supabase
-      .from("generated_ads")
-      .update({
-        image_url: imageUrl,
-        storage_path: uploadError ? null : storagePath,
-        status: "generated",
-        fal_request_id: result.requestId,
-      })
-      .eq("id", ad.id)
-      .select()
-      .single();
-
-    if (updateError) throw updateError;
-
-    return NextResponse.json({ ad: updatedAd });
-  } catch (err) {
-    console.error("Error generating ad:", err);
+  } catch (error) {
+    console.error("[Generate] Error:", error);
     return NextResponse.json(
-      { error: err.message || "Failed to generate ad" },
+      { error: error.message || "Failed to generate ad" },
       { status: 500 }
     );
   }
+}
+
+/**
+ * Fetch complete brand kit with all related data
+ */
+async function fetchBrandKit(brandingId, userId, supabase) {
+  // Fetch branding record
+  const { data: branding, error: brandingError } = await supabase
+    .from("branding")
+    .select("*")
+    .eq("id", brandingId)
+    .eq("user_id", userId)
+    .single();
+
+  if (brandingError || !branding) {
+    console.error("[Generate] Branding fetch error:", brandingError?.message);
+    return null;
+  }
+
+  // Fetch assets (BUG-5: Handle error properly)
+  const { data: assets, error: assetsError } = await supabase
+    .from("assets")
+    .select("*")
+    .eq("user_id", userId)
+    .order("created_at", { ascending: false });
+
+  if (assetsError) {
+    console.warn("[Generate] Assets fetch failed:", assetsError.message);
+  }
+
+  // Get logo asset
+  const logoAsset = assets?.find((a) => a.is_logo || a.asset_category === "logo");
+
+  // Build complete brand kit
+  const brandKit = {
+    id: branding.id,
+    business_name: branding.business_name,
+    business_type: branding.business_type,
+    industry: branding.industry,
+    tagline: branding.tagline,
+    value_proposition: branding.value_proposition,
+    website_url: branding.website_url,
+
+    // Colors
+    colors: branding.colors || [],
+
+    // Voice
+    voice: branding.voice || {},
+
+    // Enhanced fields
+    visual_profile: branding.visual_profile || {},
+    ad_guidance: branding.ad_guidance || {},
+    scraped_pages: branding.scraped_pages || [],
+
+    // Assets
+    assets: assets || [],
+    logo_url: logoAsset?.public_url || branding.homepage_screenshot_url || null,
+    has_product_images: assets?.some((a) =>
+      a.asset_category === "product" || a.metadata?.category === "product"
+    ) || false,
+    photography_style: assets?.find((a) => a.metadata?.photography_style)?.metadata?.photography_style || null,
+  };
+
+  return brandKit;
 }

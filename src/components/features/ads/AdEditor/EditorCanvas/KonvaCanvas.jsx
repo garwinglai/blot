@@ -11,6 +11,7 @@ import BrushLayer from "./BrushLayer";
  */
 export default function KonvaCanvas({
   stageRef,
+  brushLayerRef,
   canvasWidth,
   canvasHeight,
   scale,
@@ -75,6 +76,7 @@ export default function KonvaCanvas({
       {/* Brush layer for painting masks */}
       <Layer>
         <BrushLayer
+          ref={brushLayerRef}
           isActive={brushMode}
           brushSize={brushSize}
           canvasWidth={canvasWidth}

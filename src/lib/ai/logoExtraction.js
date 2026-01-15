@@ -10,8 +10,9 @@ export function extractLogoUrl(html, baseUrl) {
   if (!html) return null;
 
   // Helper to extract src from an img tag
+  // Handles both single and double quotes
   const extractSrc = (imgTag) => {
-    const srcMatch = imgTag.match(/src="([^"]+)"/i);
+    const srcMatch = imgTag.match(/src=["']([^"']+)["']/i);
     return srcMatch?.[1] || null;
   };
 
@@ -51,22 +52,22 @@ export function extractLogoUrl(html, baseUrl) {
   const linkTags = html.match(/<link[^>]+>/gi) || [];
   for (const tag of linkTags) {
     if (/apple-touch-icon/i.test(tag)) {
-      const hrefMatch = tag.match(/href="([^"]+)"/i);
+      const hrefMatch = tag.match(/href=["']([^"']+)["']/i);
       if (hrefMatch?.[1]) return resolveUrl(hrefMatch[1]);
     }
   }
 
   // 4. Favicon (good fallback)
   for (const tag of linkTags) {
-    if (/rel="(?:shortcut )?icon"/i.test(tag)) {
-      const hrefMatch = tag.match(/href="([^"]+)"/i);
+    if (/rel=["'](?:shortcut )?icon["']/i.test(tag)) {
+      const hrefMatch = tag.match(/href=["']([^"']+)["']/i);
       if (hrefMatch?.[1]) return resolveUrl(hrefMatch[1]);
     }
   }
 
   // 5. Any img with just "logo" in class (less reliable)
   for (const tag of imgTags) {
-    if (/class="[^"]*logo[^"]*"/i.test(tag)) {
+    if (/class=["'][^"']*logo[^"']*["']/i.test(tag)) {
       const src = extractSrc(tag);
       if (src) return resolveUrl(src);
     }

@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 import { Button } from "@/components/ui";
-import { SparklesIcon, PaintBrushIcon } from "@heroicons/react/24/outline";
+import { SparklesIcon, PaintBrushIcon, ClockIcon } from "@heroicons/react/24/outline";
 import EditSuggestions from "./EditSuggestions";
 
 /**
@@ -59,10 +59,39 @@ export default function AIEditPanel({
   const [prompt, setPrompt] = useState("");
   const [isEditing, setIsEditing] = useState(false);
   const [error, setError] = useState(null);
+  const [elapsedTime, setElapsedTime] = useState(0);
+  const timerRef = useRef(null);
+
+  // Timer for elapsed time during editing
+  useEffect(() => {
+    if (isEditing) {
+      setElapsedTime(0);
+      timerRef.current = setInterval(() => {
+        setElapsedTime((prev) => prev + 1);
+      }, 1000);
+    } else {
+      if (timerRef.current) {
+        clearInterval(timerRef.current);
+        timerRef.current = null;
+      }
+    }
+    return () => {
+      if (timerRef.current) {
+        clearInterval(timerRef.current);
+      }
+    };
+  }, [isEditing]);
 
   // Handle inpainting with mask
   const handleInpaint = useCallback(async () => {
-    if (!prompt.trim() || !maskLines?.length) return;
+    if (!prompt.trim()) {
+      setError("Please enter a prompt describing what you want to change");
+      return;
+    }
+    if (!maskLines?.length) {
+      setError("Please paint a selection on the canvas first");
+      return;
+    }
 
     setIsEditing(true);
     setError(null);
@@ -177,8 +206,23 @@ export default function AIEditPanel({
               className="w-full bg-violet hover:bg-violet/90"
               size="sm"
             >
-              {isEditing ? "Applying..." : "Apply to Selection"}
+              {isEditing ? (
+                <span className="flex items-center justify-center gap-2">
+                  <span className="animate-spin w-4 h-4 border-2 border-white/30 border-t-white rounded-full" />
+                  <span>Generating... {elapsedTime}s</span>
+                </span>
+              ) : (
+                "Apply to Selection"
+              )}
             </Button>
+
+            {/* Estimated time hint during editing */}
+            {isEditing && (
+              <div className="flex items-center justify-center gap-1 text-xs text-slate/70">
+                <ClockIcon className="w-3 h-3" />
+                <span>Usually takes 20-40 seconds</span>
+              </div>
+            )}
           </div>
         )}
 

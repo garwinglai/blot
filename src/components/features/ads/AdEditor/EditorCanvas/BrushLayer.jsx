@@ -1,19 +1,19 @@
 "use client";
 
-import { useRef, useState, useEffect } from "react";
+import { useRef, useState, useEffect, useImperativeHandle, forwardRef } from "react";
 import { Line, Circle } from "react-konva";
 
 /**
  * Brush layer for painting selection masks
  * Users can paint areas they want to edit with AI
  */
-export default function BrushLayer({
+const BrushLayer = forwardRef(function BrushLayer({
   isActive,
   brushSize = 40,
   canvasWidth,
   canvasHeight,
   onMaskChange,
-}) {
+}, ref) {
   const [lines, setLines] = useState([]);
   const [isDrawing, setIsDrawing] = useState(false);
   const [cursorPos, setCursorPos] = useState(null);
@@ -83,17 +83,12 @@ export default function BrushLayer({
     onMaskChange?.(null);
   };
 
-  // Expose clear function
-  useEffect(() => {
-    if (window) {
-      window.clearBrushMask = clearMask;
-    }
-    return () => {
-      if (window) {
-        delete window.clearBrushMask;
-      }
-    };
-  }, []);
+  // Expose clear function via ref instead of global window mutation
+  // This prevents conflicts when multiple BrushLayer instances exist
+  useImperativeHandle(ref, () => ({
+    clearMask,
+    getLines: () => lines,
+  }), [lines]);
 
   return (
     <>
@@ -141,4 +136,6 @@ export default function BrushLayer({
       )}
     </>
   );
-}
+});
+
+export default BrushLayer;

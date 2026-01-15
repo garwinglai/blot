@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { motion } from "motion/react";
-import { PageTransition, ErrorMessage } from "@/components/ui";
+import { PageTransition, ErrorMessage, WarningMessage } from "@/components/ui";
 import { CenteredLayout } from "@/components/layout";
 import { useAdGenerator, useAssets } from "@/hooks";
 import AdPromptInput from "./AdPromptInput";
@@ -27,6 +27,8 @@ export default function GeneratorPage() {
     generatedAd,
     layers,
     error,
+    warning,
+    clearWarning,
     enhancePrompt,
     generate,
     prepareEditor,
@@ -149,6 +151,15 @@ export default function GeneratorPage() {
 
             {/* Error Display */}
             {error && <ErrorMessage message={error} className="mt-4" />}
+
+            {/* Warning Display (non-critical issues) */}
+            {warning && (
+              <WarningMessage
+                message={warning}
+                onDismiss={clearWarning}
+                className="mt-4"
+              />
+            )}
           </div>
         </div>
       </CenteredLayout>

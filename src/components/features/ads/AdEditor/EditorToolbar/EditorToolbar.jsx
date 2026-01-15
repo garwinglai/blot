@@ -1,7 +1,8 @@
 "use client";
 
+import { useState } from "react";
 import { Button } from "@/components/ui";
-import { PaintBrushIcon, CursorArrowRaysIcon } from "@heroicons/react/24/outline";
+import { PaintBrushIcon, CursorArrowRaysIcon, ExclamationTriangleIcon } from "@heroicons/react/24/outline";
 import ZoomControls from "./ZoomControls";
 import TransformTools from "./TransformTools";
 import AddAssetButton from "./AddAssetButton";
@@ -28,6 +29,21 @@ export default function EditorToolbar({
   hasMask,
   onClearMask,
 }) {
+  const [showClearConfirm, setShowClearConfirm] = useState(false);
+
+  const handleClearClick = () => {
+    setShowClearConfirm(true);
+  };
+
+  const handleConfirmClear = () => {
+    onClearMask?.();
+    setShowClearConfirm(false);
+  };
+
+  const handleCancelClear = () => {
+    setShowClearConfirm(false);
+  };
+
   return (
     <div className="flex items-center justify-between gap-4 p-2 bg-silver/10 rounded-lg">
       <div className="flex items-center gap-2">
@@ -79,15 +95,39 @@ export default function EditorToolbar({
         )}
 
         {/* Clear Mask (shown when mask exists) */}
-        {hasMask && (
+        {hasMask && !showClearConfirm && (
           <Button
             variant="ghost"
             size="sm"
-            onClick={onClearMask}
+            onClick={handleClearClick}
             className="text-red-500 hover:text-red-600"
           >
             Clear Selection
           </Button>
+        )}
+
+        {/* Clear Confirmation */}
+        {showClearConfirm && (
+          <div className="flex items-center gap-2 px-2 py-1 bg-red-50 border border-red-200 rounded-lg">
+            <ExclamationTriangleIcon className="w-4 h-4 text-red-500" />
+            <span className="text-xs text-red-700">Clear selection?</span>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={handleConfirmClear}
+              className="text-red-600 hover:bg-red-100 px-2 py-0.5 text-xs"
+            >
+              Yes
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={handleCancelClear}
+              className="text-slate hover:bg-silver/20 px-2 py-0.5 text-xs"
+            >
+              No
+            </Button>
+          </div>
         )}
 
         {/* Add Asset & Text Buttons (in select mode) */}

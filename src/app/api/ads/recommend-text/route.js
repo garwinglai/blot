@@ -120,21 +120,36 @@ Choose appropriate text colors that contrast well with the image background in t
     const width = imageWidth || 1024;
     const height = imageHeight || 768;
 
-    const textLayers = textRecommendations.textElements.map((element, index) => ({
-      content: element.content,
-      role: element.role,
-      x: Math.round((element.position.xPercent / 100) * width),
-      y: Math.round((element.position.yPercent / 100) * height),
-      style: {
-        fontSize: element.style.fontSize || 32,
-        fontWeight: element.style.fontWeight || "600",
-        fill: element.style.fill || "#ffffff",
-        fontFamily: "Inter, sans-serif",
-        align: "center",
-        lineHeight: 1.2,
-      },
-      order: index,
-    }));
+    const textLayers = textRecommendations.textElements.map((element, index) => {
+      // Clamp percentages to valid range (0-100) to prevent off-canvas text
+      const xPercent = Math.max(0, Math.min(100, element.position.xPercent || 50));
+      const yPercent = Math.max(0, Math.min(100, element.position.yPercent || 10));
+
+      // Calculate position with margin to keep text visible
+      const margin = 50; // pixels from edge
+      let x = Math.round((xPercent / 100) * width);
+      let y = Math.round((yPercent / 100) * height);
+
+      // Clamp to ensure text stays within visible area
+      x = Math.max(margin, Math.min(width - margin, x));
+      y = Math.max(margin, Math.min(height - margin, y));
+
+      return {
+        content: element.content,
+        role: element.role,
+        x,
+        y,
+        style: {
+          fontSize: element.style.fontSize || 32,
+          fontWeight: element.style.fontWeight || "600",
+          fill: element.style.fill || "#ffffff",
+          fontFamily: "Inter, sans-serif",
+          align: "center",
+          lineHeight: 1.2,
+        },
+        order: index,
+      };
+    });
 
     return NextResponse.json({ textLayers });
   } catch (err) {
