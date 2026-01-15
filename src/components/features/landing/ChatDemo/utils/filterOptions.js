@@ -1,4 +1,9 @@
-import { ASSET_LIBRARY, BRANDING_OPTIONS, MAX_ASSET_OPTIONS } from "../constants";
+import {
+  ASSET_LIBRARY,
+  INTEGRATION_OPTIONS,
+  MAX_ASSET_OPTIONS,
+  MAX_INTEGRATION_OPTIONS,
+} from "../constants";
 
 /**
  * Get filtered assets based on filter text
@@ -15,15 +20,28 @@ export function getFilteredAssets(filter) {
 }
 
 /**
+ * Get filtered integrations based on filter text
+ * @param {string} filter - Filter text to match against integration names
+ * @returns {string[]} - Filtered array of integration names
+ */
+export function getFilteredIntegrations(filter) {
+  if (!filter) {
+    return INTEGRATION_OPTIONS.slice(0, MAX_INTEGRATION_OPTIONS);
+  }
+  return INTEGRATION_OPTIONS.filter((integration) =>
+    integration.toLowerCase().startsWith(filter.toLowerCase())
+  ).slice(0, MAX_INTEGRATION_OPTIONS);
+}
+
+/**
  * Get filtered options for user typing autocomplete
- * @param {string} triggerType - 'asset' or 'branding'
+ * @param {string} triggerType - 'asset' or 'integration'
  * @param {string} filterText - Text to filter by
  * @returns {string[]} - Filtered options
  */
 export function getUserFilteredOptions(triggerType, filterText) {
-  if (triggerType === "branding") {
-    if (!filterText) return BRANDING_OPTIONS;
-    return BRANDING_OPTIONS.filter((opt) => opt.toLowerCase().startsWith(filterText.toLowerCase()));
+  if (triggerType === "integration") {
+    return getFilteredIntegrations(filterText);
   } else {
     return getFilteredAssets(filterText);
   }

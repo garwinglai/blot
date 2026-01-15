@@ -2,8 +2,8 @@
 
 import { useState, useEffect, useRef } from "react";
 import AutocompleteDropdown from "./AutocompleteDropdown";
-import { getFilteredAssets, calcPopupPosition } from "./utils";
-import { CHAT_PROMPTS, TYPING_CONFIG, BRANDING_OPTIONS, PHASE } from "./constants";
+import { getFilteredAssets, getFilteredIntegrations, calcPopupPosition } from "./utils";
+import { CHAT_PROMPTS, TYPING_CONFIG, INTEGRATION_OPTIONS, PHASE } from "./constants";
 
 const {
   TYPING_SPEED,
@@ -87,8 +87,8 @@ export default function ChatAnimation({ containerRef, isActive = true }) {
         } else {
           timer = setTimeout(() => {
             setShowPopup(true);
-            if (prompt.type === "branding") {
-              setPopupOptions(BRANDING_OPTIONS);
+            if (prompt.type === "integration") {
+              setPopupOptions(INTEGRATION_OPTIONS);
             } else {
               setPopupOptions(getFilteredAssets(""));
             }
@@ -102,19 +102,18 @@ export default function ChatAnimation({ containerRef, isActive = true }) {
           setPhase(PHASE.TYPING_SIMPLE);
           break;
         }
-        if (prompt.type === "branding") {
-          timer = setTimeout(() => {
-            setPhase(PHASE.HIGHLIGHTING);
-          }, HIGHLIGHT_DELAY);
-        } else {
-          timer = setTimeout(() => {
+        // Both asset and integration types can have filter sequences
+        timer = setTimeout(() => {
+          if (prompt.filterSequence) {
             setPhase(PHASE.FILTERING);
-          }, FILTER_TYPE_DELAY);
-        }
+          } else {
+            setPhase(PHASE.HIGHLIGHTING);
+          }
+        }, FILTER_TYPE_DELAY);
         break;
 
       case PHASE.FILTERING:
-        if (prompt.type !== "asset" || !prompt.filterSequence) {
+        if (!prompt.filterSequence) {
           setPhase(PHASE.HIGHLIGHTING);
           break;
         }
@@ -122,7 +121,11 @@ export default function ChatAnimation({ containerRef, isActive = true }) {
           timer = setTimeout(() => {
             const newFilter = prompt.filterSequence[filterIndex];
             setFilterText(newFilter);
-            setPopupOptions(getFilteredAssets(newFilter));
+            if (prompt.type === "integration") {
+              setPopupOptions(getFilteredIntegrations(newFilter));
+            } else {
+              setPopupOptions(getFilteredAssets(newFilter));
+            }
             setFilterIndex(filterIndex + 1);
           }, FILTER_TYPE_DELAY);
         } else {
@@ -139,7 +142,7 @@ export default function ChatAnimation({ containerRef, isActive = true }) {
         }
         {
           const selectedName =
-            prompt.type === "asset" ? prompt.selectedAsset : prompt.selectedBranding;
+            prompt.type === "asset" ? prompt.selectedAsset : prompt.selectedIntegration;
           const idx = popupOptions.findIndex((opt) => opt === selectedName);
           setHighlightedIndex(idx >= 0 ? idx : 0);
           timer = setTimeout(() => {
@@ -185,7 +188,7 @@ export default function ChatAnimation({ containerRef, isActive = true }) {
             setDisplayedText(prompt.text);
           } else {
             const selectedName =
-              prompt.type === "asset" ? prompt.selectedAsset : prompt.selectedBranding;
+              prompt.type === "asset" ? prompt.selectedAsset : prompt.selectedIntegration;
             const fullRef = `${prompt.refTrigger}${selectedName}`;
             const fullLen =
               prompt.beforeRef.length + fullRef.length + (prompt.afterRef?.length || 0);
@@ -222,9 +225,12 @@ export default function ChatAnimation({ containerRef, isActive = true }) {
   ]);
 
   // Render the display text with proper coloring
+  // @ references use text-grape, / references use nav-glow-text
   const renderDisplayText = () => {
     const prompt = currentPrompt;
     const parts = [];
+    const isIntegration = prompt.type === "integration";
+    const refColorClass = isIntegration ? "nav-glow-text" : "text-grape";
 
     parts.push(
       <span key="prefix" className="text-silver">
@@ -240,8 +246,8 @@ export default function ChatAnimation({ containerRef, isActive = true }) {
       );
     }
 
-    if ((prompt.type === "asset" || prompt.type === "branding") && prompt.beforeRef) {
-      const selectedName = prompt.type === "asset" ? prompt.selectedAsset : prompt.selectedBranding;
+    if ((prompt.type === "asset" || prompt.type === "integration") && prompt.beforeRef) {
+      const selectedName = prompt.type === "asset" ? prompt.selectedAsset : prompt.selectedIntegration;
 
       if (phase === PHASE.DELETING) {
         const fullRef = `${prompt.refTrigger}${selectedName}`;
@@ -260,7 +266,7 @@ export default function ChatAnimation({ containerRef, isActive = true }) {
             </span>
           );
           parts.push(
-            <span key="ref" className="text-grape">
+            <span key="ref" className={refColorClass}>
               {fullRef}
             </span>
           );
@@ -277,7 +283,7 @@ export default function ChatAnimation({ containerRef, isActive = true }) {
             </span>
           );
           parts.push(
-            <span key="ref" className="text-grape">
+            <span key="ref" className={refColorClass}>
               {fullRef.substring(0, refRemaining)}
             </span>
           );
@@ -306,7 +312,7 @@ export default function ChatAnimation({ containerRef, isActive = true }) {
           </span>
         );
         parts.push(
-          <span key="trigger" ref={triggerRef} className="text-grape">
+          <span key="trigger" ref={triggerRef} className={refColorClass}>
             {prompt.refTrigger}
             {filterText}
           </span>
@@ -318,7 +324,7 @@ export default function ChatAnimation({ containerRef, isActive = true }) {
           </span>
         );
         parts.push(
-          <span key="ref" className="text-grape">
+          <span key="ref" className={refColorClass}>
             {prompt.refTrigger}
             {selectedName}
           </span>

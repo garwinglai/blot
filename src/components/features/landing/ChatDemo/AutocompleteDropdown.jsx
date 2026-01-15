@@ -3,6 +3,7 @@
 /**
  * Autocomplete dropdown for chat demo
  * Used by both animation mode and user typing mode
+ * Supports @ (assets) and / (integrations) with different styling
  */
 export default function AutocompleteDropdown({
   options,
@@ -15,6 +16,7 @@ export default function AutocompleteDropdown({
   className = "",
 }) {
   if (position === null) return null;
+
 
   return (
     <div
@@ -33,11 +35,15 @@ export default function AutocompleteDropdown({
               : undefined
           }
           className={`px-2 py-1 text-xs cursor-pointer transition-colors border-b border-slate/30 last:border-b-0 ${
-            highlightedIndex === index ? "bg-slate/20 text-plum" : "text-ink hover:bg-slate/10"
+            highlightedIndex === index ? "bg-slate/20" : "hover:bg-slate/10"
           }`}
         >
-          {triggerChar}
-          {option}
+          <span
+            className={highlightedIndex === index ? "text-plum" : "text-ink"}
+          >
+            {triggerChar}
+            {option}
+          </span>
         </div>
       ))}
       {showMoreOption && (

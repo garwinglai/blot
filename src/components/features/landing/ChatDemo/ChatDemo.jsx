@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef } from "react";
-import { ChevronDownIcon, ArrowUpIcon } from "@heroicons/react/24/outline";
+import { ArrowUpIcon } from "@heroicons/react/24/outline";
 import PopoverButton from "./PopoverButton";
 import ChatAnimation from "./ChatAnimation";
 import ChatInput from "./ChatInput";
@@ -62,23 +62,16 @@ export default function ChatDemo({ onOpenWaitlist }) {
                 onToggle={togglePopover}
               />
               <PopoverButton
-                type="branding"
-                icon="#"
-                label="Branding"
+                type="integration"
+                icon="/"
+                label="Integrations"
                 activePopover={activePopover}
                 onToggle={togglePopover}
               />
             </div>
 
             <div className="flex items-center gap-2">
-              <PopoverButton
-                type="model"
-                label="Model"
-                icon={<ChevronDownIcon className="w-4 h-4" />}
-                iconPosition="right"
-                activePopover={activePopover}
-                onToggle={togglePopover}
-              />
+              <span className="text-xs text-slate px-2 py-1">Blot 4.5</span>
               <button
                 onClick={handleSubmitClick}
                 className="flex items-center justify-center w-9 h-9 rounded-full bg-paper text-ink transition-opacity hover:opacity-90"

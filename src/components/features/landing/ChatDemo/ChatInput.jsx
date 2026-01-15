@@ -11,7 +11,7 @@ import {
 
 /**
  * User typing input mode for ChatDemo
- * Handles real user input with @ and # autocomplete
+ * Handles real user input with @ and / autocomplete
  */
 export default function ChatInput({ containerRef, onOpenWaitlist, onBlur }) {
   const inputRef = useRef(null);
@@ -96,7 +96,7 @@ export default function ChatInput({ containerRef, onOpenWaitlist, onBlur }) {
 
   const handleOptionSelect = (option) => {
     const beforeTrigger = userInput.substring(0, triggerIndex);
-    const triggerChar = triggerType === "asset" ? "@" : "#";
+    const triggerChar = triggerType === "asset" ? "@" : "/";
     const newValue = `${beforeTrigger}${triggerChar}${option} `;
     setUserInput(newValue);
     setTriggerType(null);
@@ -106,18 +106,30 @@ export default function ChatInput({ containerRef, onOpenWaitlist, onBlur }) {
   };
 
   // Render styled text overlay
+  // @ references use text-grape, / references use nav-glow-text
   const renderStyledInput = () => {
     const parts = parseUserInputForDisplay(userInput, triggerIndex);
-    return parts.map((part) => (
-      <span
-        key={part.key}
-        className={`${part.type === "reference" ? "text-grape" : "text-paper"} ${
-          part.isActiveTrigger ? "user-trigger-char" : ""
-        }`}
-      >
-        {part.text}
-      </span>
-    ));
+    return parts.map((part) => {
+      let colorClass = "text-paper";
+      if (part.type === "reference") {
+        colorClass = part.isIntegration ? "nav-glow-text" : "text-grape";
+      }
+      return (
+        <span
+          key={part.key}
+          className={`${colorClass} ${part.isActiveTrigger ? "user-trigger-char" : ""}`}
+        >
+          {part.text}
+        </span>
+      );
+    });
+  };
+
+  // Get the trigger character for the dropdown
+  const getTriggerChar = () => {
+    if (triggerType === "asset") return "@";
+    if (triggerType === "integration") return "/";
+    return "@";
   };
 
   return (
@@ -146,7 +158,7 @@ export default function ChatInput({ containerRef, onOpenWaitlist, onBlur }) {
         <AutocompleteDropdown
           options={popupOptions}
           highlightedIndex={highlightedIndex}
-          triggerChar={triggerType === "asset" ? "@" : "#"}
+          triggerChar={getTriggerChar()}
           showMoreOption={triggerType === "asset"}
           position={popupPosition}
           onSelect={handleOptionSelect}

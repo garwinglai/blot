@@ -10,24 +10,14 @@ const POPOVER_CONFIG = {
       </>
     ),
   },
-  branding: {
+  integration: {
     content: (
       <>
-        Define your brand style and Blot applies it everywhere.
+        Connect your favorite tools and platforms.
         <br />
         <br />
-        Use <span className="text-plum">#Branding</span> to emphasize a certain aspect of your
-        branding.
-      </>
-    ),
-  },
-  model: {
-    content: (
-      <>
-        Blot leverages a range of leading AI models from OpenAI, Anthropic, and more.
-        <br />
-        <br />
-        In-house models are also currently in development for bespoke use cases.
+        Use <span className="nav-glow-text">/Integration</span> to sync with Figma, Google, Meta,
+        and more.
       </>
     ),
   },
@@ -36,12 +26,11 @@ const POPOVER_CONFIG = {
 export default function Popover({ type }) {
   const config = POPOVER_CONFIG[type];
 
-  // Model popover should right-align to avoid bleeding off the right edge
-  const positionClass = type === "model" ? "right-0" : "left-0";
+  if (!config) return null;
 
   return (
     <div
-      className={`absolute bottom-full mb-2 ${positionClass} bg-paper border border-silver/30 rounded-lg shadow-sm px-4 py-3 w-64 z-30`}
+      className="absolute bottom-full mb-2 left-0 bg-paper border border-silver/30 rounded-lg shadow-sm px-4 py-3 w-64 z-30"
     >
       <p className="text-sm text-ink leading-relaxed">{config.content}</p>
     </div>

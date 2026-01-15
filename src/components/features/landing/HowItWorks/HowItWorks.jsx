@@ -10,29 +10,29 @@ import Image from "next/image";
 const STEPS = [
   {
     image: "/blottie/coffee.png",
-    alt: "Blottie with coffee",
-    title: "Share your brand",
+    alt: "Blottie learning your brand",
+    title: "We learn your brand",
     bullets: [
-      "Connect your accounts and tell us about your business",
-      "Blot learns your style, voice, and goals",
-    ],
-  },
-  {
-    image: "/blottie/construction.png",
-    alt: "Blottie working",
-    title: "Blot gets to work",
-    bullets: [
-      "Ads, emails, leads — Blot handles it all",
-      "Clear recommendations, no dashboards to learn",
+      "Drop your URL, we handle the rest",
+      "Colors, fonts, logos, voice — captured instantly",
     ],
   },
   {
     image: "/blottie/chart.png",
-    alt: "Blottie with chart",
-    title: "You grow",
+    alt: "Blottie finding leads",
+    title: "We find your leads",
     bullets: [
-      "Focus on your business, Blot handles the growth",
-      "We keep shipping new tools to help you scale",
+      "Search by role, industry, company size",
+      "Enriched profiles ready for outreach",
+    ],
+  },
+  {
+    image: "/blottie/construction.png",
+    alt: "Blottie creating ads",
+    title: "We create your ads",
+    bullets: [
+      "On-brand visuals from a single prompt",
+      "Edit, refine, and launch in minutes",
     ],
   },
 ];

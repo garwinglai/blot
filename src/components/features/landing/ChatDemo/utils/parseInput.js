@@ -1,26 +1,26 @@
 /**
- * Parse user input to find active @ or # triggers
+ * Parse user input to find active @ or / triggers
  * @param {string} text - The user input text
  * @returns {Object} - Parse result with trigger info or { active: false }
  */
 export function parseUserInput(text) {
-  // Find the last @ or # that's not already completed
+  // Find the last @ or / that's not already completed
   const atIndex = text.lastIndexOf("@");
-  const hashIndex = text.lastIndexOf("#");
+  const slashIndex = text.lastIndexOf("/");
 
   // Determine which trigger is active (the later one in the string)
   let triggerIndex = -1;
   let triggerType = null;
   let triggerChar = "";
 
-  if (atIndex > hashIndex) {
+  if (atIndex > slashIndex) {
     triggerIndex = atIndex;
     triggerType = "asset";
     triggerChar = "@";
-  } else if (hashIndex > atIndex) {
-    triggerIndex = hashIndex;
-    triggerType = "branding";
-    triggerChar = "#";
+  } else if (slashIndex > atIndex) {
+    triggerIndex = slashIndex;
+    triggerType = "integration";
+    triggerChar = "/";
   }
 
   if (triggerIndex === -1) {
@@ -45,7 +45,9 @@ export function parseUserInput(text) {
 }
 
 /**
- * Render user input text with colored @ and # references
+ * Render user input text with colored @ and / references
+ * @ references are purple (text-grape)
+ * / references use shimmer effect (nav-glow-text)
  * @param {string} userInput - The user input text
  * @param {number} activeTriggerIndex - Index of the active trigger (-1 if none)
  * @returns {React.ReactNode[]} - Array of styled span elements
@@ -60,7 +62,7 @@ export function parseUserInputForDisplay(userInput, activeTriggerIndex = -1) {
   while (i < userInput.length) {
     const char = userInput[i];
 
-    if (char === "@" || char === "#") {
+    if (char === "@" || char === "/") {
       // Find the end of this reference (next space or end of string)
       let endIndex = i + 1;
       while (endIndex < userInput.length && userInput[endIndex] !== " ") {
@@ -69,21 +71,24 @@ export function parseUserInputForDisplay(userInput, activeTriggerIndex = -1) {
 
       // Check if this is the active trigger (for positioning the popup)
       const isActiveTrigger = i === activeTriggerIndex;
+      // Determine if this is an integration (/) or asset (@)
+      const isIntegration = char === "/";
 
       parts.push({
         key: partIndex++,
         text: userInput.substring(i, endIndex),
         type: "reference",
         isActiveTrigger,
+        isIntegration,
       });
       i = endIndex;
     } else {
-      // Find the next @ or # or end of string
+      // Find the next @ or / or end of string
       let endIndex = i + 1;
       while (
         endIndex < userInput.length &&
         userInput[endIndex] !== "@" &&
-        userInput[endIndex] !== "#"
+        userInput[endIndex] !== "/"
       ) {
         endIndex++;
       }
@@ -93,6 +98,7 @@ export function parseUserInputForDisplay(userInput, activeTriggerIndex = -1) {
         text: userInput.substring(i, endIndex),
         type: "text",
         isActiveTrigger: false,
+        isIntegration: false,
       });
       i = endIndex;
     }

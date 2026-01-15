@@ -3,28 +3,25 @@
 
 export const CAPABILITIES = [
   {
-    title: "Watches your ads",
+    id: "brand",
+    title: "Brand Intelligence",
     description:
-      "Connect your Google or Meta ads and Blot gets to work — finding what's landing, what's not, and where people drop off. No dashboards to learn, just clear advice.",
-    size: "large",
+      "Drop your URL. We scrape your website, extract colors, fonts, logos, tone of voice — your entire brand DNA in seconds.",
+    position: "left-top",
   },
   {
-    title: "Finds your people",
+    id: "leads",
+    title: "Lead Discovery",
     description:
-      "Need emails for potential customers? Vendors? Partners? Just describe who you're looking for and Blot builds the list.",
-    size: "small",
+      "Find your perfect customers. Search by industry, role, company size. Enriched profiles ready for outreach.",
+    position: "left-bottom",
   },
   {
-    title: "Sends your emails",
+    id: "ads",
+    title: "Ad Generation",
     description:
-      "Re-engage past customers or reach out cold — Blot writes the copy, sends the emails, and tracks what's working. You approve, we do the rest.",
-    size: "small",
-  },
-  {
-    title: "Creates your campaigns",
-    description:
-      "Blot closes the loop — generating ads, posting them, and optimizing based on what's actually working. Continuous improvement, hands-free.",
-    size: "large",
-    comingSoon: true,
+      "From prompt to campaign. On-brand visuals, compelling copy, ready to launch. Edit typography, swap images, perfect every detail.",
+    position: "right-full",
+    isHero: true,
   },
 ];

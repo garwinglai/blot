@@ -4,73 +4,81 @@
 // Mock asset library for filtering
 export const ASSET_LIBRARY = [
   "PrimaryLogo",
-  "JanuaryPromo",
-  "JanuaryPromo2",
-  "DealOfTheWeekBanner",
-  "DecemberLogoChange",
-  "DoneBanner",
-  "DecemberPromo",
-  "DealsDailyAd",
+  "HeroImage",
   "ProductShot",
   "TeamPhoto",
-  "HeroImage",
   "SummerSale",
   "WinterCampaign",
   "BlackFridayAd",
   "NewYearBanner",
 ];
 
-// Branding options (simpler, fixed list)
-export const BRANDING_OPTIONS = ["BrandColours", "BrandVoice", "BrandGoals"];
+// Integration options for / mentions
+export const INTEGRATION_OPTIONS = ["Figma", "Google", "Meta"];
 
-// Enhanced prompts with @ and # references
-// type: 'asset' for @, 'branding' for #, 'simple' for plain text
+// Enhanced prompts with @ and / references
+// type: 'asset' for @, 'integration' for /, 'simple' for plain text
+// Prompts 0 and 2 use /Figma to showcase shimmer effect on load
 export const CHAT_PROMPTS = [
-  // 1. Normal
+  // 0. Integration / - Figma (first to showcase shimmer)
   {
-    type: "simple",
-    text: "optimize my current Facebook ads...",
+    type: "integration",
+    beforeRef: "export my ad designs to ",
+    refTrigger: "/",
+    filterSequence: ["F", "Fi", "Fig"],
+    selectedIntegration: "Figma",
+    afterRef: " for team review...",
   },
-  // 2. Normal
-  {
-    type: "simple",
-    text: "find me an email list for potential customers...",
-  },
-  // 3. Asset @
+  // 1. Asset @ - Image gen
   {
     type: "asset",
     beforeRef: "create a Facebook ad using ",
     refTrigger: "@",
-    filterSequence: ["D", "De", "Dec"],
-    selectedAsset: "DecemberPromo",
-    afterRef: " for the holidays...",
+    filterSequence: ["H", "He", "Her"],
+    selectedAsset: "HeroImage",
+    afterRef: " for our summer sale...",
   },
-  // 4. Normal
+  // 2. Integration / - Figma (third position to showcase shimmer again)
+  {
+    type: "integration",
+    beforeRef: "sync my campaign assets with ",
+    refTrigger: "/",
+    filterSequence: ["F", "Fi", "Fig"],
+    selectedIntegration: "Figma",
+    afterRef: " for the design team...",
+  },
+  // 3. Simple - Lead scraping
   {
     type: "simple",
-    text: "research my target market demographics...",
+    text: "find me leads for SaaS founders in San Francisco...",
   },
-  // 5. Branding #
-  {
-    type: "branding",
-    beforeRef: "analyze if my ",
-    refTrigger: "#",
-    selectedBranding: "BrandVoice",
-    afterRef: " stands out from competitors...",
-  },
-  // 6. Asset @
+  // 4. Asset @ - Image gen
   {
     type: "asset",
-    beforeRef: "generate email copy featuring ",
+    beforeRef: "generate an Instagram story with ",
     refTrigger: "@",
     filterSequence: ["P", "Pr", "Pro"],
     selectedAsset: "ProductShot",
-    afterRef: " for our newsletter...",
+    afterRef: " for our new launch...",
   },
-  // 7. Normal
+  // 5. Simple - Lead scraping
   {
     type: "simple",
-    text: "create a content calendar for next month...",
+    text: "scrape decision makers at e-commerce companies...",
+  },
+  // 6. Integration / - Meta
+  {
+    type: "integration",
+    beforeRef: "push this campaign to ",
+    refTrigger: "/",
+    filterSequence: ["M", "Me", "Met"],
+    selectedIntegration: "Meta",
+    afterRef: " Ads Manager...",
+  },
+  // 7. Simple - Lead scraping
+  {
+    type: "simple",
+    text: "get me marketing directors at Series A startups...",
   },
 ];
 
@@ -98,5 +106,6 @@ export const PHASE = {
   DELETING: "deleting",
 };
 
-// Max assets to show in dropdown (matches branding which has 3 options)
+// Max assets/integrations to show in dropdown
 export const MAX_ASSET_OPTIONS = 2;
+export const MAX_INTEGRATION_OPTIONS = 2;
