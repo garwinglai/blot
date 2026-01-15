@@ -7,6 +7,8 @@ import { Hero, HeroBackground } from "./Hero";
 import { ChatDemo } from "./ChatDemo";
 import { Capabilities, CapabilitiesDivider } from "./Capabilities";
 import { HowItWorks } from "./HowItWorks";
+import { PoweredBy } from "./PoweredBy";
+import { Tagline } from "./Tagline";
 import { FAQ } from "./FAQ";
 import { CTA } from "./CTA";
 import { Footer } from "./Footer";
@@ -73,8 +75,10 @@ export default function LandingPage() {
         </div>
 
         <Capabilities />
-        <HowItWorks />
+        <Tagline />
+        <PoweredBy />
         <FAQ />
+        <HowItWorks />
         <CTA onOpenWaitlist={openWaitlist} />
         <Footer onOpenLogin={openLogin} />
       </div>
