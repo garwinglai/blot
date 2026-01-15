@@ -69,15 +69,7 @@ export default function TextLayer({
     textarea.focus();
     setIsEditing(true);
 
-    const handleBlur = () => {
-      const newText = textarea.value;
-      if (newText !== layer.content) {
-        onTextChange?.(newText);
-      }
-      document.body.removeChild(textarea);
-      setIsEditing(false);
-    };
-
+    // Define handlers that can reference each other for proper cleanup
     const handleKeyDown = (e) => {
       if (e.key === "Escape") {
         textarea.blur();
@@ -85,6 +77,23 @@ export default function TextLayer({
       if (e.key === "Enter" && !e.shiftKey) {
         textarea.blur();
       }
+    };
+
+    const handleBlur = () => {
+      // Remove event listeners BEFORE removing from DOM to prevent memory leaks
+      textarea.removeEventListener("blur", handleBlur);
+      textarea.removeEventListener("keydown", handleKeyDown);
+
+      const newText = textarea.value;
+      if (newText !== layer.content) {
+        onTextChange?.(newText);
+      }
+
+      // Now safe to remove from DOM
+      if (textarea.parentNode) {
+        document.body.removeChild(textarea);
+      }
+      setIsEditing(false);
     };
 
     textarea.addEventListener("blur", handleBlur);
@@ -118,6 +127,16 @@ export default function TextLayer({
         onTap={onSelect}
         onDblClick={handleDoubleClick}
         onDblTap={handleDoubleClick}
+        onMouseEnter={(e) => {
+          // Change cursor to text cursor on hover to indicate editability
+          const stage = e.target.getStage();
+          if (stage) stage.container().style.cursor = "text";
+        }}
+        onMouseLeave={(e) => {
+          // Reset cursor
+          const stage = e.target.getStage();
+          if (stage) stage.container().style.cursor = "default";
+        }}
         onDragEnd={(e) => {
           const node = e.target;
           onDragEnd?.({

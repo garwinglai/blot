@@ -5,6 +5,7 @@
 
 import { createFastModel } from "./models";
 import { HumanMessage, SystemMessage } from "@langchain/core/messages";
+import { safeJsonParse } from "../ads/pipeline/utils/jsonParser";
 
 /**
  * Deep refinement prompt - runs on user request via "Optimize" button
@@ -44,24 +45,20 @@ export async function refineLeadQuery(userQuery) {
     new HumanMessage(userQuery),
   ]);
 
-  try {
-    const content = response.content;
-    const jsonMatch = content.match(/\{[\s\S]*\}/);
-    if (!jsonMatch) {
-      throw new Error("No JSON found in response");
-    }
-    const result = JSON.parse(jsonMatch[0]);
+  // Use robust JSON parser that handles nested objects correctly
+  const result = safeJsonParse(response.content, null, "Lead query refinement");
+  if (result) {
     return {
       query: result.query || userQuery,
       explanation: result.explanation || "Query looks good as-is.",
       tooVague: result.tooVague || false,
     };
-  } catch (error) {
-    console.error("Failed to parse refine response:", error);
-    return {
-      query: userQuery,
-      explanation: "Query looks good as-is.",
-      tooVague: false,
-    };
   }
+
+  // Fallback if parsing fails
+  return {
+    query: userQuery,
+    explanation: "Query looks good as-is.",
+    tooVague: false,
+  };
 }

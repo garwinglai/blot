@@ -25,6 +25,7 @@ export default function EditorCanvas({
   onTextChange,
   zoom = 1,
   stageRef,
+  brushLayerRef,
   brushMode = false,
   brushSize = 40,
   onMaskChange,
@@ -68,6 +69,7 @@ export default function EditorCanvas({
     >
       <KonvaCanvas
         stageRef={stageRef}
+        brushLayerRef={brushLayerRef}
         canvasWidth={canvasWidth}
         canvasHeight={canvasHeight}
         scale={scale}

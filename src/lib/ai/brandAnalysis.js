@@ -7,6 +7,7 @@ import { createFastModel } from "./models";
 import { HumanMessage, SystemMessage } from "@langchain/core/messages";
 import { ANALYSIS_SYSTEM_PROMPT } from "./analysisPrompts";
 import { extractColorHints } from "./colorAnalysis";
+import { parseJsonFromResponse } from "../ads/pipeline/utils/jsonParser";
 
 // Re-export logoExtraction for backwards compatibility
 export { extractLogoUrl } from "./logoExtraction";
@@ -60,8 +61,21 @@ export async function analyzeBrandFromContent(crawlData) {
   const model = createFastModel();
   const { content, metadata, pageCount } = combinePageContent(crawlData);
 
-  // Limit content to avoid token limits (~30k chars = ~7.5k tokens)
-  const truncatedContent = content.slice(0, 30000);
+  // SCRAPE-5: Content truncation with warning
+  const MAX_CONTENT_LENGTH = 30000;
+  const wasTruncated = content.length > MAX_CONTENT_LENGTH;
+  const truncatedContent = content.slice(0, MAX_CONTENT_LENGTH);
+
+  if (wasTruncated) {
+    const truncatedChars = content.length - MAX_CONTENT_LENGTH;
+    const truncatedPercent = ((truncatedChars / content.length) * 100).toFixed(1);
+    console.warn(
+      `[BrandAnalysis] Content truncated: ${content.length.toLocaleString()} chars → ${MAX_CONTENT_LENGTH.toLocaleString()} chars ` +
+      `(${truncatedPercent}% removed). Some brand information may be missing.`
+    );
+  } else {
+    console.log(`[BrandAnalysis] Content length: ${content.length.toLocaleString()} chars (within limit)`);
+  }
 
   const userMessage = `
 Website: ${metadata.sourceURL || "unknown"}
@@ -80,9 +94,8 @@ ${truncatedContent}
   ]);
 
   try {
-    const jsonMatch = response.content.match(/\{[\s\S]*\}/);
-    if (!jsonMatch) throw new Error("No JSON found in response");
-    return JSON.parse(jsonMatch[0]);
+    // Use robust JSON parser that handles nested objects correctly
+    return parseJsonFromResponse(response.content, "Brand analysis");
   } catch (error) {
     console.error("Failed to parse brand analysis response:", error);
     return {

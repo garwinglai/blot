@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useRef } from "react";
 import { Button, LoadingPlaceholder } from "@/components/ui";
 import { useAdLayers, useAdEditor } from "@/hooks";
 import LayerPanel from "./LayerPanel";
@@ -18,6 +18,7 @@ export default function AdEditor({ ad, onBack }) {
   const [brushMode, setBrushMode] = useState(false);
   const [brushSize, setBrushSize] = useState(40);
   const [maskLines, setMaskLines] = useState(null);
+  const brushLayerRef = useRef(null);
 
   const {
     layers,
@@ -39,12 +40,12 @@ export default function AdEditor({ ad, onBack }) {
     setMaskLines(lines);
   }, []);
 
-  // Clear the mask
+  // Clear the mask using ref instead of global window mutation
   const handleClearMask = useCallback(() => {
     setMaskLines(null);
-    // Call the global clear function if it exists
-    if (window.clearBrushMask) {
-      window.clearBrushMask();
+    // Clear via ref - no more global window pollution
+    if (brushLayerRef.current?.clearMask) {
+      brushLayerRef.current.clearMask();
     }
   }, []);
 
@@ -159,6 +160,7 @@ export default function AdEditor({ ad, onBack }) {
               onTextChange={updateTextContent}
               zoom={zoom}
               stageRef={stageRef}
+              brushLayerRef={brushLayerRef}
               brushMode={brushMode}
               brushSize={brushSize}
               onMaskChange={handleMaskChange}

@@ -12,6 +12,7 @@ export { Modal } from "./Modal";
 export { AddButton } from "./AddButton";
 export { EmptyState } from "./EmptyState";
 export { ErrorMessage } from "./ErrorMessage";
+export { WarningMessage } from "./WarningMessage";
 export { LoadingPlaceholder } from "./LoadingPlaceholder";
 export { ComingSoonPage } from "./ComingSoonPage";
 
