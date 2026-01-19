@@ -79,7 +79,7 @@ export async function POST(request) {
     }
 
     // Validate format
-    const validFormats = ["square", "portrait", "landscape", "story"];
+    const validFormats = ["square", "landscape", "portrait"];
     if (!validFormats.includes(format)) {
       return NextResponse.json(
         { error: `format must be one of: ${validFormats.join(", ")}` },

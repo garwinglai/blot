@@ -63,7 +63,7 @@ export async function uploadImagesToFal(imageUrls) {
  * Using aspect ratios supported by nano-banana-pro
  */
 export const IMAGE_SIZES = {
-  standard: { label: "Standard (1:1)", value: "1:1", width: 1024, height: 1024 },
+  square: { label: "Square (1:1)", value: "1:1", width: 1024, height: 1024 },
   landscape: { label: "Landscape (4:3)", value: "4:3", width: 1024, height: 768 },
   portrait: { label: "Portrait (3:4)", value: "3:4", width: 768, height: 1024 },
 };

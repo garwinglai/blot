@@ -1,5 +1,6 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  outputFileTracingRoot: "/Users/obishop/Desktop/blot",
   images: {
     remotePatterns: [
       {

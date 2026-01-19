@@ -52,6 +52,10 @@ CRITICAL RULES:
 - SKIP tiny images or low-quality images
 - Prioritize product shots and lifestyle images with actual products visible
 - Be conservative - only mark as "product" if you can clearly see a product
+- Look for ACTUAL PHYSICAL PRODUCTS in the image, not just lifestyle scenes
+- A product image should show the item clearly enough to identify what's being sold
+- Lifestyle images with products visible but not focal should be marked as "lifestyle", not "product"
+- Social media content (TikTok/Instagram embeds with UI elements) should be marked as "decorative" to skip them
 
 Output valid JSON array only. Use the image index (0-based) to identify each image:
 [
@@ -230,6 +234,50 @@ function getMostFrequent(arr) {
 }
 
 /**
+ * Score an image URL based on how likely it is to be a product image
+ * Higher scores = more likely to be actual products
+ * @param {string} url - Image URL to score
+ * @returns {number} Score 0-100
+ */
+function scoreImageUrlForProducts(url) {
+  const lowerUrl = url.toLowerCase();
+  let score = 50; // baseline
+
+  // HIGH PRIORITY: Shopify CDN product images (+40-50)
+  if (lowerUrl.includes('cdn.shopify.com') || lowerUrl.includes('cdn/shop')) {
+    score += 50;
+  }
+
+  // HIGH PRIORITY: Strong product indicators (+30-40)
+  if (lowerUrl.includes('/product')) score += 40;
+  if (lowerUrl.includes('/shop')) score += 35;
+  if (lowerUrl.includes('/collection')) score += 35;
+  if (lowerUrl.includes('/item')) score += 30;
+  if (lowerUrl.includes('/merchandise')) score += 30;
+
+  // MEDIUM PRIORITY: Likely product indicators (+10-20)
+  if (lowerUrl.match(/\d+x\d+\.(jpg|png|webp)/)) score += 15; // Sized images
+  if (lowerUrl.includes('_product_')) score += 15;
+  if (lowerUrl.includes('product-')) score += 15;
+
+  // LOW PRIORITY: Red flags for non-products (-40 to -70)
+  if (lowerUrl.includes('embedsocial.com')) score -= 70; // Social media embeds
+  if (lowerUrl.includes('cloudfront.net')) score -= 60; // Often social CDN
+  if (lowerUrl.includes('tiktok')) score -= 60;
+  if (lowerUrl.includes('instagram')) score -= 60;
+  if (lowerUrl.includes('facebook')) score -= 60;
+  if (lowerUrl.includes('youtube')) score -= 60;
+  if (lowerUrl.includes('/video')) score -= 50;
+  if (lowerUrl.includes('/hero')) score -= 30;
+  if (lowerUrl.includes('/banner')) score -= 30;
+  if (lowerUrl.includes('/social')) score -= 40;
+  if (lowerUrl.includes('slideshow')) score -= 30;
+  if (lowerUrl.includes('carousel')) score -= 20;
+
+  return Math.max(0, Math.min(100, score));
+}
+
+/**
  * Classify images using Claude Vision
  * @param {string[]} imageUrls - Array of image URLs from Firecrawl
  * @param {Object} businessContext - Context about the business
@@ -245,19 +293,24 @@ export async function classifyImages(imageUrls, businessContext = {}) {
 
   const maxImages = businessContext.maxImages || 5;
 
-  console.log(`[ImageClassification] Starting with ${imageUrls.length} images`);
-
   // Pre-filter by size/type - now returns objects with metadata
   const filteredImages = await filterImagesBySize(imageUrls);
-  console.log(`[ImageClassification] After filtering: ${filteredImages.length} images`);
 
   if (filteredImages.length === 0) {
     return { images: [], photography_style: null };
   }
 
-  // Limit to top 15 images for cost efficiency
-  const imagesToAnalyze = filteredImages.slice(0, 15);
-  console.log(`[ImageClassification] Analyzing ${imagesToAnalyze.length} images with Claude Vision`);
+  // Score and sort images by product likelihood
+  const scoredImages = filteredImages.map(img => ({
+    ...img,
+    productScore: scoreImageUrlForProducts(img.url)
+  }));
+
+  // Sort by product score (highest first)
+  scoredImages.sort((a, b) => b.productScore - a.productScore);
+
+  // Take top 15 images for analysis (avoid Claude Vision dimension limits)
+  const imagesToAnalyze = scoredImages.slice(0, 15);
 
   try {
     const model = createVisionModel();
@@ -300,7 +353,7 @@ Return ONLY valid JSON array.`,
     );
 
     if (classifications.length === 0) {
-      console.log("[ImageClassification] No images classified");
+      console.log("[ImageClassification] No images classified by Claude Vision");
       return { images: [], photography_style: null };
     }
 
@@ -321,7 +374,7 @@ Return ONLY valid JSON array.`,
       };
     }).filter((c) => c.url); // Remove any with invalid indices
 
-    // Sort by relevance and take top N (default 5, V4 uses 10)
+    // Sort by relevance and take top N (default 5)
     const topImages = imagesWithUrls
       .sort((a, b) => (b.relevance || 0) - (a.relevance || 0))
       .slice(0, maxImages);
@@ -332,7 +385,7 @@ Return ONLY valid JSON array.`,
       .map((c) => c.photography_style);
     const photographyStyle = getMostFrequent(styles);
 
-    console.log(`[ImageClassification] Found ${topImages.length} valid images, style: ${photographyStyle}`);
+    console.log(`[ImageClassification] Saved ${topImages.length} images (${imageUrls.length} scraped → ${filteredImages.length} filtered → ${imagesToAnalyze.length} analyzed)`);
 
     return {
       images: topImages,

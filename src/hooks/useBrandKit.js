@@ -71,12 +71,16 @@ export function useBrandKit() {
     typography: brandKit?.typography_styles || [],
     voice: brandKit?.brand_voice || [],
     wordsToAvoid: brandKit?.words_to_avoid || [],
+    tagline: brandKit?.tagline || "",
+    valueProps: brandKit?.value_props || [],
     // Actions
     updateBusiness: useCallback((v) => update("business", v), [update]),
     updateColors: useCallback((v) => update("brand_colors", v), [update]),
     updateTypography: useCallback((v) => update("typography_styles", v), [update]),
     updateVoice: useCallback((v) => update("brand_voice", v), [update]),
     updateWordsToAvoid: useCallback((v) => update("words_to_avoid", v), [update]),
+    updateTagline: useCallback((v) => update("tagline", v), [update]),
+    updateValueProps: useCallback((v) => update("value_props", v), [update]),
     refetch: mutate,
   };
 }

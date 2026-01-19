@@ -15,8 +15,6 @@ const fetchAssets = async () => {
 const CATEGORY_LABELS = {
   product: "Product",
   hero: "Hero",
-  lifestyle: "Lifestyle",
-  screenshot: "Screenshot",
 };
 
 export function ProductImagesSection() {
@@ -25,9 +23,9 @@ export function ProductImagesSection() {
     revalidateOnFocus: false,
   });
 
-  // Find product images (product, hero, lifestyle, screenshot categories)
+  // Find product and lifestyle images (not general, not logo)
   const productImages = assets.filter((a) =>
-    ["product", "hero", "lifestyle", "screenshot"].includes(a.asset_category)
+    ["product", "lifestyle"].includes(a.asset_category)
   );
 
   if (isLoading) {
@@ -49,7 +47,7 @@ export function ProductImagesSection() {
   if (productImages.length === 0) {
     return (
       <div className="text-center py-6 px-4 bg-silver/10 rounded-lg border-2 border-dashed border-silver">
-        <p className="text-sm text-slate mb-2">No product images found</p>
+        <p className="text-sm text-slate mb-2">No images found</p>
         <p className="text-xs text-slate/70">
           Import from your website above to detect product shots, or{" "}
           <Link href="/brand/assets" className="text-plum hover:underline">
@@ -60,13 +58,13 @@ export function ProductImagesSection() {
     );
   }
 
-  // Show up to 5 images in the preview
-  const previewImages = productImages.slice(0, 5);
-  const hasMore = productImages.length > 5;
+  // Show up to 3 images in the preview
+  const previewImages = productImages.slice(0, 3);
+  const hasMore = productImages.length > 3;
 
   return (
     <div className="space-y-3">
-      <div className="grid grid-cols-5 gap-2">
+      <div className="grid grid-cols-3 gap-2">
         {previewImages.map((img) => (
           <div
             key={img.id}
@@ -97,7 +95,7 @@ export function ProductImagesSection() {
 
       <div className="flex items-center justify-between">
         <p className="text-xs text-slate">
-          {productImages.length} product {productImages.length === 1 ? "image" : "images"} found
+          {productImages.length} {productImages.length === 1 ? "image" : "images"} found
         </p>
         <Link
           href="/brand/assets"

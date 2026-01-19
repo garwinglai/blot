@@ -10,31 +10,24 @@
 export const AD_FORMATS = {
   square: {
     key: "square",
-    width: 1024,
-    height: 1024,
+    width: 1080,
+    height: 1080,
     label: "Square (1:1)",
     platforms: ["Instagram", "Facebook"],
   },
+  landscape: {
+    key: "landscape",
+    width: 1200,
+    height: 628,
+    label: "Landscape (1.91:1)",
+    platforms: ["Facebook", "LinkedIn", "Twitter"],
+  },
   portrait: {
     key: "portrait",
-    width: 1024,
-    height: 1280,
+    width: 1080,
+    height: 1350,
     label: "Portrait (4:5)",
     platforms: ["Instagram Feed", "Pinterest"],
-  },
-  wide: {
-    key: "wide",
-    width: 1820,
-    height: 1024,
-    label: "Wide (16:9)",
-    platforms: ["YouTube", "LinkedIn", "Twitter"],
-  },
-  story: {
-    key: "story",
-    width: 1080,
-    height: 1920,
-    label: "Story (9:16)",
-    platforms: ["Instagram Story", "TikTok"],
   },
 };
 
