@@ -15,6 +15,8 @@ export function AssetsPage() {
     setSearchQuery,
     sortBy,
     setSortBy,
+    category,
+    setCategory,
     assets,
     isLoading,
     isUploading,
@@ -22,6 +24,7 @@ export function AssetsPage() {
     handleRename,
     handleDelete,
     handleOpen,
+    handleCategoryChange,
     fileInputRef,
   } = useAssets();
 
@@ -53,6 +56,8 @@ export function AssetsPage() {
             onSearchChange={setSearchQuery}
             sortBy={sortBy}
             onSortChange={setSortBy}
+            category={category}
+            onCategoryChange={setCategory}
           />
           <div className="p-4">
             <AssetsContent
@@ -63,6 +68,7 @@ export function AssetsPage() {
               onRename={handleRename}
               onDelete={handleDelete}
               onOpen={handleOpen}
+              onCategoryChange={handleCategoryChange}
             />
           </div>
         </GradientTile>

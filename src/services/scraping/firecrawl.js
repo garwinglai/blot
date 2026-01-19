@@ -63,7 +63,7 @@ export async function scrapeWithBranding(url) {
 export async function scrapeWithScreenshot(url) {
   try {
     const result = await client.scrape(url, {
-      formats: ["branding", "markdown", "links"],
+      formats: ["branding", "markdown", "images", "html"],
       actions: [{ type: "screenshot" }],
     });
 
@@ -71,10 +71,32 @@ export async function scrapeWithScreenshot(url) {
       throw new Error("Firecrawl returned empty result");
     }
 
+    // Extract images from result.images (dedicated format for image detection)
+    // Firecrawl's 'images' format uses advanced detection (rendered content, CSS, data attributes)
+    let images = [];
+
+    // Primary source: result.images (dedicated format)
+    if (result.images && Array.isArray(result.images)) {
+      images = result.images.filter(url =>
+        url &&
+        typeof url === 'string' &&
+        url.startsWith('https://') // Ensure HTTPS for Claude Vision
+      );
+    }
+
+    // Also add branding images if available
+    if (result.branding?.images) {
+      Object.values(result.branding.images).forEach(imgUrl => {
+        if (imgUrl && typeof imgUrl === 'string' && imgUrl.startsWith('https://') && !images.includes(imgUrl)) {
+          images.push(imgUrl);
+        }
+      });
+    }
+
     return {
       markdown: result.markdown,
       branding: result.branding,
-      images: result.links?.images || [],
+      images,
       screenshot: result.screenshot || null,
       metadata: result.metadata || {},
     };
@@ -102,12 +124,22 @@ export async function scrapeMultiplePages(urls, options = {}) {
       urls.map(async (url) => {
         try {
           const result = await client.scrape(url, {
-            formats: options.includeImages ? ["markdown", "links"] : ["markdown"],
+            formats: options.includeImages ? ["markdown", "images"] : ["markdown"],
           });
+
+          // Extract images from result.images if includeImages is true
+          let images = [];
+          if (options.includeImages && result.images && Array.isArray(result.images)) {
+            images = result.images.filter(url =>
+              url &&
+              typeof url === 'string' &&
+              url.startsWith('https://') // Ensure HTTPS for Claude Vision
+            );
+          }
 
           return {
             markdown: result?.markdown || "",
-            images: result?.links?.images || [],
+            images,
             success: true,
           };
         } catch (error) {

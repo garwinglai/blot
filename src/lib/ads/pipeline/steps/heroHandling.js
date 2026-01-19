@@ -154,7 +154,6 @@ function getProductImages(brandKit) {
     for (const asset of brandKit.assets) {
       if (asset.asset_category === "product" ||
           asset.metadata?.category === "product" ||
-          asset.metadata?.category === "hero" ||
           asset.metadata?.category === "lifestyle") {
         images.push({
           url: asset.public_url || asset.url,

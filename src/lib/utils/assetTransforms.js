@@ -20,17 +20,37 @@ export function transformAssetForDisplay(asset) {
     rawSize: asset.file_size,
     rawDate: new Date(asset.created_at).getTime(),
     isLogo: asset.is_logo || false,
+    assetCategory: asset.asset_category || null,
+    description: asset.description || null,
   };
 }
 
 /**
- * Filter assets by type and search query
+ * Filter assets by type, category, and search query
  */
-export function filterAssets(assets, { activeTab, searchQuery }) {
+export function filterAssets(assets, { activeTab, searchQuery, category }) {
   let filtered = assets;
 
   if (activeTab !== "all") {
     filtered = filtered.filter((asset) => asset.type === activeTab);
+  }
+
+  // Filter by category
+  if (category && category !== "all") {
+    if (category === "logo") {
+      filtered = filtered.filter((asset) => asset.isLogo || asset.assetCategory === "logo");
+    } else if (category === "product") {
+      filtered = filtered.filter((asset) => asset.assetCategory === "product");
+    } else if (category === "lifestyle") {
+      filtered = filtered.filter((asset) => asset.assetCategory === "lifestyle");
+    } else if (category === "general") {
+      // General includes: explicitly "general", null/undefined, or any legacy categories
+      filtered = filtered.filter((asset) =>
+        asset.assetCategory === "general" ||
+        !asset.assetCategory ||
+        (asset.assetCategory !== "logo" && asset.assetCategory !== "product" && asset.assetCategory !== "lifestyle")
+      );
+    }
   }
 
   if (searchQuery.trim()) {

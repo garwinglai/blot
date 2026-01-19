@@ -3,7 +3,7 @@
 import { AssetGrid } from "./AssetGrid";
 import { LoadingSpinner } from "@/components/ui";
 
-export function AssetsContent({ isLoading, assets, searchQuery, onClearSearch, onRename, onDelete, onOpen }) {
+export function AssetsContent({ isLoading, assets, searchQuery, onClearSearch, onRename, onDelete, onOpen, onCategoryChange }) {
   const hasAssets = assets.length > 0;
   const showEmptyState = !isLoading && !hasAssets && !searchQuery;
   const showNoResults = !isLoading && !hasAssets && searchQuery;
@@ -34,5 +34,5 @@ export function AssetsContent({ isLoading, assets, searchQuery, onClearSearch, o
     );
   }
 
-  return <AssetGrid assets={assets} onRename={onRename} onDelete={onDelete} onOpen={onOpen} />;
+  return <AssetGrid assets={assets} onRename={onRename} onDelete={onDelete} onOpen={onOpen} onCategoryChange={onCategoryChange} />;
 }

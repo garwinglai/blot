@@ -11,10 +11,8 @@
  */
 export const CANVAS_FORMATS = {
   square: { width: 1080, height: 1080, aspect: "1:1" },
-  portrait: { width: 1080, height: 1350, aspect: "4:5" },
   landscape: { width: 1200, height: 628, aspect: "1.91:1" },
-  story: { width: 1080, height: 1920, aspect: "9:16" },
-  wide: { width: 1920, height: 1080, aspect: "16:9" },
+  portrait: { width: 1080, height: 1350, aspect: "4:5" },
 };
 
 /**

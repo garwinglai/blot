@@ -25,10 +25,23 @@ export function useImportBrand(brandKit) {
         applyImportedData(data.analysis, brandKit);
       }
 
-      // If a logo was saved, invalidate assets cache so it appears on the Assets page
-      if (data.logo) {
-        mutate("assets");
-      }
+      // Invalidate caches to refresh UI
+      // - brand-kit: refresh brand kit display
+      // - assets: refresh assets page (logo + product images)
+      // Always mutate both caches to ensure UI updates immediately
+      mutate("brand-kit");
+      mutate("assets");
+
+      // Log import summary for debugging
+      console.log(`[Brand Import Success]
+        - Pages analyzed: ${data.pagesAnalyzed || 1}
+        - Logo: ${data.logo ? "✓" : "✗"}
+        - Product images: ${data.productImages?.length || 0}
+        - Photography style: ${data.photography_style || "none"}
+        - Business type: ${data.business_type || "unknown"}
+      `);
+
+      return data;
     } catch (error) {
       console.error("Import failed:", error);
     } finally {
@@ -65,6 +78,16 @@ function applyImportedData(data, brandKit) {
   // Component expects: { mode: "styles", values: ["Serif", "Modern", "Bold"] }
   if (data.typography_hints?.length) {
     brandKit.updateTypography({ mode: "styles", values: data.typography_hints });
+  }
+
+  // Tagline
+  if (data.tagline) {
+    brandKit.updateTagline(data.tagline);
+  }
+
+  // Value propositions
+  if (data.value_props?.length) {
+    brandKit.updateValueProps(data.value_props);
   }
 
   // Words to avoid
