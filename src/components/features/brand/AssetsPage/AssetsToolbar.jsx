@@ -2,29 +2,44 @@
 
 import { SearchInput, SelectDropdown } from "@/components/ui";
 
-const SORT_OPTIONS = [
-  { key: "newest", label: "Newest first" },
-  { key: "oldest", label: "Oldest first" },
-  { key: "name-asc", label: "Name A-Z" },
-  { key: "name-desc", label: "Name Z-A" },
-  { key: "size-desc", label: "Largest first" },
-  { key: "size-asc", label: "Smallest first" },
+const CATEGORY_OPTIONS = [
+  { key: "all", label: "All" },
+  { key: "logo", label: "Logos" },
+  { key: "product", label: "Products" },
+  { key: "lifestyle", label: "Lifestyle" },
+  { key: "general", label: "General" },
 ];
 
-export function AssetsToolbar({ searchQuery, onSearchChange, sortBy, onSortChange }) {
+export function AssetsToolbar({ searchQuery, onSearchChange, sortBy, onSortChange, category, onCategoryChange }) {
   return (
     <div className="border-b border-silver/50 p-4">
-      <div className="flex items-center gap-3">
-        <SearchInput
-          value={searchQuery}
-          onChange={onSearchChange}
-          placeholder="Search..."
-        />
-        <SelectDropdown
-          value={sortBy}
-          onChange={onSortChange}
-          options={SORT_OPTIONS}
-        />
+      {/* Single row: Search/Sort on left, Category pills on right */}
+      <div className="flex items-center justify-between gap-4">
+        {/* Left: Search and sort */}
+        <div className="flex items-center gap-3 flex-1">
+          <SearchInput
+            value={searchQuery}
+            onChange={onSearchChange}
+            placeholder="Search..."
+          />
+        </div>
+
+        {/* Right: Category filter pills */}
+        <div className="flex items-center gap-2">
+          {CATEGORY_OPTIONS.map(cat => (
+            <button
+              key={cat.key}
+              onClick={() => onCategoryChange(cat.key)}
+              className={`px-3 py-1.5 text-sm rounded transition-colors ${
+                category === cat.key
+                  ? "bg-ink text-white"
+                  : "bg-silver/50 text-slate hover:bg-silver"
+              }`}
+            >
+              {cat.label}
+            </button>
+          ))}
+        </div>
       </div>
     </div>
   );

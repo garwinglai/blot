@@ -15,6 +15,7 @@ export function useAssets() {
   const [activeTab, setActiveTab] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [sortBy, setSortBy] = useState("newest");
+  const [category, setCategory] = useState("all");
   const [isUploading, setIsUploading] = useState(false);
   const fileInputRef = useRef(null);
 
@@ -27,9 +28,9 @@ export function useAssets() {
   // Transform and filter assets
   const filteredAssets = useMemo(() => {
     const transformed = assets.map(transformAssetForDisplay);
-    const filtered = filterAssets(transformed, { activeTab, searchQuery });
+    const filtered = filterAssets(transformed, { activeTab, searchQuery, category });
     return sortAssets(filtered, sortBy);
-  }, [assets, activeTab, searchQuery, sortBy]);
+  }, [assets, activeTab, searchQuery, sortBy, category]);
 
   const handleFileChange = useCallback(async (event) => {
     const file = event.target.files?.[0];
@@ -90,13 +91,32 @@ export function useAssets() {
     if (asset.url) window.open(asset.url, "_blank");
   }, []);
 
+  const handleCategoryChange = useCallback(async (assetId, newCategory) => {
+    // Optimistic update
+    mutate((prev) => prev?.map((a) => (a.id === assetId ? { ...a, asset_category: newCategory, is_logo: newCategory === "logo" } : a)), false);
+
+    const response = await fetch("/api/assets/category", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: assetId, asset_category: newCategory }),
+    });
+
+    if (!response.ok) {
+      // Rollback on error
+      mutate();
+      const data = await response.json();
+      throw new Error(data.error || "Failed to update category");
+    }
+  }, [mutate]);
+
   return {
     activeTab, setActiveTab,
     searchQuery, setSearchQuery,
     sortBy, setSortBy,
+    category, setCategory,
     assets: filteredAssets,
     isLoading, isUploading, error,
-    handleFileChange, handleRename, handleDelete, handleOpen,
+    handleFileChange, handleRename, handleDelete, handleOpen, handleCategoryChange,
     refetch: mutate,
     fileInputRef,
   };

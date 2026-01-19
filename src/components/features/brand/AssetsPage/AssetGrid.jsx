@@ -7,7 +7,7 @@ import { AssetCard } from "./AssetCard";
 // Number of items to show in the first row (matches lg:grid-cols-4)
 const ITEMS_PER_ROW = 4;
 
-export function AssetGrid({ assets, onRename, onDelete, onOpen }) {
+export function AssetGrid({ assets, onRename, onDelete, onOpen, onCategoryChange }) {
   const [isExpanded, setIsExpanded] = useState(false);
 
   const hasMoreItems = assets.length > ITEMS_PER_ROW;
@@ -24,6 +24,7 @@ export function AssetGrid({ assets, onRename, onDelete, onOpen }) {
             onRename={onRename}
             onDelete={onDelete}
             onOpen={onOpen}
+            onCategoryChange={onCategoryChange}
           />
         ))}
       </div>

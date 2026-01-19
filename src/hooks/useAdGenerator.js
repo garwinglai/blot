@@ -161,20 +161,25 @@ export function useAdGenerator() {
     if (options.imageSize) setImageSize(options.imageSize);
     if (options.referenceImageUrls) setReferenceImageUrls(options.referenceImageUrls);
 
+    // Validate brandKit is loaded before generating
+    if (!brandKit?.id) {
+      throw new Error("Brand kit not loaded. Please set up your brand first.");
+    }
+
     try {
       console.log("Generating with:", {
-        prompt: promptToUse,
-        imageSize: sizeToUse,
-        referenceImageUrls: refs,
+        branding_id: brandKit.id,
+        format: sizeToUse,
+        custom_instructions: promptToUse,
       });
 
       const response = await fetch("/api/ads/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          prompt: promptToUse,
-          imageSize: sizeToUse,
-          referenceImageUrls: refs,
+          branding_id: brandKit.id,
+          format: sizeToUse,
+          custom_instructions: promptToUse,
         }),
       });
 
@@ -195,7 +200,7 @@ export function useAdGenerator() {
     } finally {
       setIsGenerating(false);
     }
-  }, [prompt, imageSize, referenceImageUrls]);
+  }, [prompt, imageSize, referenceImageUrls, brandKit]);
 
   /**
    * Get text recommendations from Claude and add as layers

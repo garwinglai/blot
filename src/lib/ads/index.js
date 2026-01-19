@@ -44,6 +44,3 @@ export {
   recommendLayout,
   calculateTextWidth,
 } from "./layouts.js";
-
-// Renderer
-export { renderAd, buildLayerConfig, registerFont } from "./renderer.js";

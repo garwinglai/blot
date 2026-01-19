@@ -31,6 +31,10 @@ const LogoSection = dynamic(
   () => import("../LogoSection").then((m) => m.LogoSection),
   { loading: () => <div className="py-4 text-slate">Loading...</div> }
 );
+const ProductImagesSection = dynamic(
+  () => import("../ProductImagesSection").then((m) => m.ProductImagesSection),
+  { loading: () => <div className="py-4 text-slate">Loading...</div> }
+);
 
 export default function BrandKitPage() {
   const brandKit = useBrandKit();
@@ -85,8 +89,18 @@ export default function BrandKitPage() {
               onUpdate={brandKit.updateBusiness}
             />
             <div className="mt-8 pt-6 border-t border-silver/30">
-              <h3 className="text-sm font-medium text-ink mb-3">Your Logo</h3>
-              <LogoSection />
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                {/* Logo Section */}
+                <div>
+                  <h3 className="text-sm font-medium text-ink mb-3">Your Logo</h3>
+                  <LogoSection />
+                </div>
+                {/* Product Images Section */}
+                <div>
+                  <h3 className="text-sm font-medium text-ink mb-3">Your Images</h3>
+                  <ProductImagesSection />
+                </div>
+              </div>
             </div>
             <div className="mt-8 pt-6 border-t border-silver/30">
               <MessagingSection

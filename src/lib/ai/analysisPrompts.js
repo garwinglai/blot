@@ -21,12 +21,14 @@ From the provided website content, extract:
 5. Typography style (pick 1-3 from: ${TYPOGRAPHY_OPTIONS.join(", ")})
 
 ## Voice & Messaging
-6. Words to avoid (based on their tone - words that would feel off-brand)
-7. Voice characteristics - for each spectrum, pick the option that best fits:
+6. Tagline (1-2 sentence brand slogan if clearly present on homepage or hero section)
+7. Value propositions (3-5 key benefits/differentiators they emphasize)
+8. Words to avoid (based on their tone - words that would feel off-brand)
+9. Voice characteristics - for each spectrum, pick the option that best fits:
 ${VOICE_SPECTRUMS.map((s) => `    - ${s.label}: ${s.options.join(" | ")}`).join("\n")}
 
 ## Fallback Color Extraction (only if not already extracted)
-8. If you see hex color codes mentioned in the content, extract:
+10. If you see hex color codes mentioned in the content, extract:
    - PRIMARY: The main brand color (dominant non-neutral color)
    - SECONDARY: A supporting brand color
    Return as array of hex codes like ["#FF5733", "#3498DB"]
@@ -42,6 +44,8 @@ Output valid JSON only:
   "business_description": "string or null",
   "target_audience": "string or null",
   "typography_hints": ["1-3 style labels from the list"],
+  "tagline": "string or null",
+  "value_props": ["array of 3-5 key benefits/differentiators"],
   "words_to_avoid": ["array of words/phrases that feel off-brand"],
   "voice": {
     "Energy": "Calm|Balanced|Energetic",

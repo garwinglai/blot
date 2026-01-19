@@ -137,10 +137,7 @@ export async function smartCrawlBrand(url, options = {}) {
   const maxAdditionalPages = options.maxAdditionalPages || 3;
   const startTime = Date.now();
 
-  console.log(`[SmartCrawl] Starting smart crawl for ${url}`);
-
   // Step 1: Crawl homepage with full extraction (including screenshot)
-  console.log("[SmartCrawl] Step 1: Crawling homepage with screenshot...");
   const homepageResult = await scrapeWithScreenshot(url);
 
   if (!homepageResult || (!homepageResult.markdown && !homepageResult.branding)) {
@@ -165,7 +162,6 @@ export async function smartCrawlBrand(url, options = {}) {
   crawlResult.timing.homepage = Date.now() - startTime;
 
   // Step 2: Analyze homepage to determine business type and additional pages
-  console.log("[SmartCrawl] Step 2: Analyzing homepage for business type...");
   const analysisStart = Date.now();
 
   const pageAnalysis = await analyzeHomepageForPages(
@@ -176,12 +172,8 @@ export async function smartCrawlBrand(url, options = {}) {
   crawlResult.pageAnalysis = pageAnalysis;
   crawlResult.timing.analysis = Date.now() - analysisStart;
 
-  console.log(`[SmartCrawl] Business type: ${pageAnalysis.business_type}, Product-centric: ${pageAnalysis.is_product_centric}`);
-
   // Step 3: Crawl additional pages if suggested
   if (pageAnalysis.additional_pages && pageAnalysis.additional_pages.length > 0) {
-    console.log(`[SmartCrawl] Step 3: Crawling ${Math.min(pageAnalysis.additional_pages.length, maxAdditionalPages)} additional pages...`);
-
     const additionalStart = Date.now();
     const pagesToCrawl = pageAnalysis.additional_pages
       .slice(0, maxAdditionalPages)
@@ -191,8 +183,6 @@ export async function smartCrawlBrand(url, options = {}) {
       .filter((pageUrl) => pageUrl !== url && !pageUrl.endsWith(new URL(url).pathname));
 
     if (pagesToCrawl.length > 0) {
-      console.log(`[SmartCrawl] Crawling pages: ${pagesToCrawl.join(", ")}`);
-
       const additionalResults = await scrapeMultiplePages(pagesToCrawl, {
         includeImages: pageAnalysis.is_product_centric,
       });
@@ -221,7 +211,7 @@ export async function smartCrawlBrand(url, options = {}) {
 
   crawlResult.timing.total = Date.now() - startTime;
 
-  console.log(`[SmartCrawl] Complete. Crawled ${crawlResult.scrapedUrls.length} pages, found ${crawlResult.allImages.length} images in ${crawlResult.timing.total}ms`);
+  console.log(`[SmartCrawl] Crawled ${crawlResult.scrapedUrls.length} pages, found ${crawlResult.allImages.length} images`);
 
   return crawlResult;
 }
