@@ -1,0 +1,107 @@
+/**
+ * Integration definitions for all supported platforms
+ * Add new integrations here - UI will automatically support them
+ */
+
+export const INTEGRATIONS = {
+  meta: {
+    id: "meta",
+    name: "Meta Ads",
+    description: "Run ads, analyze campaigns and optimize spend",
+    logo: "/integrations/greyscale/meta_greyscale.png",
+    connectUrl: "/api/integrations/meta/connect",
+    disconnectUrl: "/api/integrations/meta/disconnect",
+    refreshUrl: "/api/integrations/meta/refresh-accounts",
+    requiresAdAccount: true,
+    setupSteps: [
+      {
+        title: "Go to Meta Business Suite",
+        description: "Visit business.facebook.com and sign in with your Facebook account.",
+        link: "https://business.facebook.com",
+        linkText: "Open Meta Business Suite",
+      },
+      {
+        title: "Create a Business Portfolio",
+        description: "If you don't have one, click 'Create Account' and follow the setup wizard.",
+      },
+      {
+        title: "Set up an Ad Account",
+        description: "Go to Business Settings → Ad Accounts → Add. Create a new ad account or claim an existing one.",
+      },
+      {
+        title: "Add a Payment Method",
+        description: "In your ad account, go to Payment Settings and add a credit card or PayPal.",
+      },
+      {
+        title: "Return here and refresh",
+        description: "Once your ad account is ready, click the button below to verify the connection.",
+      },
+    ],
+  },
+  google: {
+    id: "google",
+    name: "Google Ads",
+    description: "Track performance and conversions",
+    logo: "/integrations/greyscale/google_greyscale.png",
+    comingSoon: true,
+  },
+  linkedin: {
+    id: "linkedin",
+    name: "LinkedIn",
+    description: "Organic posts and ad campaigns",
+    logo: "/integrations/greyscale/linkedin_greyscale.png",
+    comingSoon: true,
+  },
+  twitter: {
+    id: "twitter",
+    name: "X",
+    description: "Organic posts and engagement",
+    logo: "/integrations/greyscale/twitter_greyscale.png",
+    comingSoon: true,
+  },
+  figma: {
+    id: "figma",
+    name: "Figma",
+    description: "Extract colors, typography, and brand insights",
+    logo: "/integrations/greyscale/figma_greyscale.png",
+    comingSoon: true,
+  },
+};
+
+/**
+ * Get integration status from user data
+ */
+export function getIntegrationStatus(integration, userIntegration) {
+  if (!userIntegration) return "disconnected";
+  if (integration.requiresAdAccount && userIntegration.metadata?.setup_required) {
+    return "setup_required";
+  }
+  return "connected";
+}
+
+/**
+ * Get all integrations grouped by status
+ */
+export function groupIntegrations(userIntegrations = []) {
+  const connected = [];
+  const available = [];
+  const comingSoon = [];
+
+  Object.values(INTEGRATIONS).forEach((integration) => {
+    if (integration.comingSoon) {
+      comingSoon.push({ ...integration, status: "coming_soon" });
+      return;
+    }
+
+    const userInt = userIntegrations.find((u) => u.platform === integration.id);
+    const status = getIntegrationStatus(integration, userInt);
+
+    if (status === "connected") {
+      connected.push({ ...integration, status, userIntegration: userInt });
+    } else {
+      available.push({ ...integration, status, userIntegration: userInt });
+    }
+  });
+
+  return { connected, available, comingSoon };
+}
