@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useState, useEffect } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import dynamic from "next/dynamic";
 import { SideNavLayout } from "@/components/layout";
 import { createClient } from "@/services/database/client";
@@ -23,11 +23,20 @@ const BillingSection = dynamic(
 
 export default function SettingsPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [activeSection, setActiveSection] = useState("account");
   const [resetStatus, setResetStatus] = useState(null);
 
   // User data from hook
   const { user, loading, isOAuthUser, userName } = useUser();
+
+  // Switch to integrations tab when returning from OAuth callback
+  useEffect(() => {
+    const integration = searchParams.get("integration");
+    if (integration) {
+      setActiveSection("integrations");
+    }
+  }, [searchParams]);
 
   const handleLogout = async () => {
     const supabase = createClient();
@@ -58,6 +67,7 @@ export default function SettingsPage() {
       setResetStatus("error");
     }
   };
+
 
   const navItems = [
     { label: "Account", section: "account", onClick: () => setActiveSection("account") },

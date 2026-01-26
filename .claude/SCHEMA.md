@@ -60,21 +60,34 @@ OAuth tokens and integration state.
 |--------|------|-------------|
 | id | uuid | Primary key |
 | user_id | uuid | FK to auth.users |
-| platform | text | Integration name (e.g., "figma") |
+| platform | text | Integration name ("meta", "figma", etc.) |
 | platform_user_id | text | User ID on platform |
 | platform_username | text | Username/handle |
-| access_token | text | Encrypted OAuth token |
-| refresh_token | text | Refresh token (if applicable) |
+| access_token | text | OAuth token (nullable, cleared on disconnect) |
+| refresh_token | text | Refresh token (nullable, cleared on disconnect) |
 | token_expires_at | timestamptz | Token expiration |
 | scopes | jsonb | Granted permissions |
+| ad_account_id | text | Platform ad account ID (e.g., Meta: act_xxxxx) |
 | connected_at | timestamptz | Initial connection time |
 | disconnected_at | timestamptz | When disconnected (soft delete) |
 | is_active | boolean | Active status |
 | metadata | jsonb | Platform-specific data |
+| last_synced_at | timestamptz | Last data sync timestamp |
 | created_at | timestamptz | Created timestamp |
 | updated_at | timestamptz | Last updated |
 
 **Unique:** `(user_id, platform)`
+
+**Metadata Examples:**
+```json
+// Meta integration
+{
+  "setup_required": false,
+  "ad_accounts": [
+    { "id": "act_123", "name": "My Business", "currency": "USD" }
+  ]
+}
+```
 
 ---
 
