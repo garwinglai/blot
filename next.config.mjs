@@ -13,6 +13,11 @@ const nextConfig = {
         hostname: "fal.media",
         pathname: "/**",
       },
+      {
+        protocol: "https",
+        hostname: "picsum.photos",
+        pathname: "/**",
+      },
     ],
   },
 };

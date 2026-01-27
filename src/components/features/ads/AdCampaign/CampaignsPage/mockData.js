@@ -13,6 +13,11 @@ export const MOCK_CAMPAIGNS = [
     lifetimeBudget: null,
     startTime: "2026-01-15T00:00:00Z",
     endTime: "2026-02-15T00:00:00Z",
+    images: [
+      "https://picsum.photos/seed/camp1a/200/200",
+      "https://picsum.photos/seed/camp1b/200/200",
+      "https://picsum.photos/seed/camp1c/200/200",
+    ],
     insights: {
       spend: 12450, // cents
       impressions: 45230,
@@ -31,6 +36,10 @@ export const MOCK_CAMPAIGNS = [
     lifetimeBudget: null,
     startTime: "2026-01-01T00:00:00Z",
     endTime: null,
+    images: [
+      "https://picsum.photos/seed/camp2a/200/200",
+      "https://picsum.photos/seed/camp2b/200/200",
+    ],
     insights: {
       spend: 8920,
       impressions: 125400,
@@ -49,6 +58,15 @@ export const MOCK_CAMPAIGNS = [
     lifetimeBudget: null,
     startTime: "2026-01-10T00:00:00Z",
     endTime: null,
+    images: [
+      "https://picsum.photos/seed/camp3a/200/200",
+      "https://picsum.photos/seed/camp3b/200/200",
+      "https://picsum.photos/seed/camp3c/200/200",
+      "https://picsum.photos/seed/camp3d/200/200",
+      "https://picsum.photos/seed/camp3e/200/200",
+      "https://picsum.photos/seed/camp3f/200/200",
+      "https://picsum.photos/seed/camp3g/200/200",
+    ],
     insights: {
       spend: 35200,
       impressions: 89000,
@@ -67,6 +85,7 @@ export const MOCK_CAMPAIGNS = [
     lifetimeBudget: null,
     startTime: null,
     endTime: null,
+    images: [],
     insights: {
       spend: 0,
       impressions: 0,
@@ -85,6 +104,9 @@ export const MOCK_CAMPAIGNS = [
     lifetimeBudget: null,
     startTime: "2026-01-20T00:00:00Z",
     endTime: null,
+    images: [
+      "https://picsum.photos/seed/camp5a/200/200",
+    ],
     insights: {
       spend: 4560,
       impressions: 32100,

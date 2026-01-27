@@ -23,14 +23,14 @@ export default function CampaignFilters({ activeFilter, onFilterChange, campaign
           <button
             key={filter.id}
             onClick={() => onFilterChange(filter.id)}
-            className={`px-4 py-2 text-sm rounded-lg transition-colors ${
+            className={`px-3 py-1.5 text-sm rounded transition-colors ${
               isActive
-                ? "bg-plum text-white"
-                : "bg-silver/30 text-slate hover:bg-silver/50"
+                ? "bg-ink text-white"
+                : "bg-silver/50 text-slate hover:bg-silver"
             }`}
           >
             {filter.label}
-            <span className={`ml-2 ${isActive ? "text-white/70" : "text-slate/50"}`}>
+            <span className={`ml-1.5 ${isActive ? "text-white/70" : "text-slate/50"}`}>
               {count}
             </span>
           </button>

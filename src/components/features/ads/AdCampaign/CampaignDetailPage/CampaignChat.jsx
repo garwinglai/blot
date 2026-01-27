@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { PaperAirplaneIcon } from "@heroicons/react/24/solid";
+import { ArrowUpIcon } from "@heroicons/react/24/outline";
+import { GlowEffect } from "@/components/ui";
+import { GLOW_COLORS } from "@/constants/glowColors";
 
 const SUGGESTED_PROMPTS = [
   "How can I improve this campaign's CTR?",
@@ -14,18 +16,21 @@ export default function CampaignChat({ campaign }) {
 
   const handleSubmit = (e) => {
     e.preventDefault();
+    if (!message.trim()) return;
     // TODO: Integrate with chat API
     console.log("Send message:", message, "for campaign:", campaign.id);
     setMessage("");
   };
 
   return (
-    <div className="h-[600px] flex flex-col border border-slate/20 rounded-xl bg-paper">
+    <div className="h-[600px] flex flex-col rounded-xl bg-gradient-to-b from-plum/[0.03] via-paper to-paper">
+      {/* Header */}
       <div className="p-4 border-b border-slate/10">
         <h3 className="font-medium text-ink">Chat with Blot</h3>
         <p className="text-xs text-slate">Get AI-powered advice for this campaign</p>
       </div>
 
+      {/* Messages area */}
       <div className="flex-1 p-4 overflow-y-auto">
         <div className="space-y-3">
           <p className="text-sm text-slate">
@@ -46,24 +51,43 @@ export default function CampaignChat({ campaign }) {
         </div>
       </div>
 
-      <form onSubmit={handleSubmit} className="p-4 border-t border-slate/10">
-        <div className="flex gap-2">
-          <input
-            type="text"
-            value={message}
-            onChange={(e) => setMessage(e.target.value)}
-            placeholder="Ask about this campaign..."
-            className="flex-1 px-4 py-2 text-sm border border-slate/20 rounded-lg focus:outline-none focus:border-plum"
-          />
-          <button
-            type="submit"
-            disabled={!message.trim()}
-            className="p-2 bg-plum text-white rounded-lg hover:bg-plum/90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-          >
-            <PaperAirplaneIcon className="w-5 h-5" />
-          </button>
-        </div>
-      </form>
+      {/* Input area */}
+      <div className="p-4 border-t border-slate/10">
+        <form onSubmit={handleSubmit}>
+          <div className="relative">
+            {/* Glow effect */}
+            <GlowEffect
+              colors={GLOW_COLORS}
+              mode="rotate"
+              blur="medium"
+              duration={5}
+              className="rounded-xl"
+            />
+            
+            {/* Black input box */}
+            <div 
+              className="relative bg-ink px-4 py-3 flex items-center gap-2 border border-slate/50"
+              style={{ borderRadius: "12px 12px 12px 0" }}
+            >
+              <input
+                type="text"
+                value={message}
+                onChange={(e) => setMessage(e.target.value)}
+                placeholder="Ask about this campaign..."
+                className="flex-1 bg-transparent text-paper text-sm outline-none placeholder:text-slate"
+              />
+              <button
+                type="submit"
+                disabled={!message.trim()}
+                className="flex items-center justify-center w-8 h-8 rounded-full bg-paper text-ink transition-all hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
+                aria-label="Send message"
+              >
+                <ArrowUpIcon className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
     </div>
   );
 }
