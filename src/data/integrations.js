@@ -13,6 +13,30 @@ export const INTEGRATIONS = {
     disconnectUrl: "/api/integrations/meta/disconnect",
     refreshUrl: "/api/integrations/meta/refresh-accounts",
     requiresAdAccount: true,
+    // Shown BEFORE OAuth to set expectations
+    preConnectInfo: {
+      title: "Before you connect",
+      description: "To run ads with Blot, you'll need the following:",
+      requirements: [
+        {
+          title: "A Facebook account",
+          description: "Any personal Facebook account works to get started.",
+          link: "https://www.facebook.com/r.php",
+          linkText: "Create Facebook account",
+        },
+        {
+          title: "A Meta Business Suite account",
+          description: "Free business account to manage your ads.",
+          link: "https://business.facebook.com/overview",
+          linkText: "Set up Business Suite",
+        },
+        {
+          title: "An Ad Account with payment method",
+          description: "Where your ads will be billed. You can create this after connecting.",
+        },
+      ],
+    },
+    // Shown AFTER OAuth if no ad accounts found
     setupSteps: [
       {
         title: "Go to Meta Business Suite",

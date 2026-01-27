@@ -8,7 +8,7 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getAuthUser } from "@/lib/utils/withAuth";
-import { buildAuthUrl } from "@/services/meta";
+import { buildAuthUrl } from "@/services/integrations";
 
 export async function GET() {
   try {

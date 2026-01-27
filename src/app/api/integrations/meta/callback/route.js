@@ -13,7 +13,7 @@ import {
   exchangeCodeForToken,
   getLongLivedToken,
   createMetaClient,
-} from "@/services/meta";
+} from "@/services/integrations";
 
 export async function GET(request) {
   const { searchParams } = new URL(request.url);

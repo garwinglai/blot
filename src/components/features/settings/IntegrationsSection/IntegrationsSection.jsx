@@ -3,6 +3,7 @@
 import useIntegrationActions from "./useIntegrationActions";
 import IntegrationGroup from "./IntegrationGroup";
 import IntegrationSetupModal from "./IntegrationSetupModal";
+import PreConnectModal from "./PreConnectModal";
 import NotificationBanner from "./NotificationBanner";
 
 export default function IntegrationsSection() {
@@ -12,6 +13,9 @@ export default function IntegrationsSection() {
     comingSoon,
     activeSetup,
     setActiveSetup,
+    preConnectModal,
+    setPreConnectModal,
+    startOAuth,
     notification,
     syncing,
     connecting,
@@ -34,6 +38,12 @@ export default function IntegrationsSection() {
       <IntegrationGroup title="Connected" items={connected} handlers={handlers} states={states} />
       <IntegrationGroup title="Available" items={available} handlers={handlers} states={states} />
       <IntegrationGroup title="Coming Soon" items={comingSoon} handlers={handlers} states={states} />
+
+      <PreConnectModal
+        integration={preConnectModal}
+        onContinue={() => startOAuth(preConnectModal)}
+        onClose={() => setPreConnectModal(null)}
+      />
 
       <IntegrationSetupModal
         integration={activeSetup}

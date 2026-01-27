@@ -3,4 +3,4 @@ export {
   exchangeCodeForToken,
   getLongLivedToken,
   buildAuthUrl,
-} from "./client";
+} from "./oauth";
