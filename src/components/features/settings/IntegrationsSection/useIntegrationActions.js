@@ -9,6 +9,7 @@ export default function useIntegrationActions() {
   const searchParams = useSearchParams();
   const { integrations, refetch } = useIntegrations();
   const [activeSetup, setActiveSetup] = useState(null);
+  const [preConnectModal, setPreConnectModal] = useState(null); // Integration to show pre-connect info for
   const [syncing, setSyncing] = useState({});
   const [connecting, setConnecting] = useState({});
   const [disconnecting, setDisconnecting] = useState({});
@@ -48,8 +49,10 @@ export default function useIntegrationActions() {
     if (integration) refetch();
   }, [searchParams, refetch]);
 
-  const handleConnect = useCallback((integration) => {
+  // Start OAuth popup flow
+  const startOAuth = useCallback((integration) => {
     setConnecting((prev) => ({ ...prev, [integration.id]: true }));
+    setPreConnectModal(null); // Close pre-connect modal if open
 
     const width = 600, height = 700;
     const left = window.screenX + (window.outerWidth - width) / 2;
@@ -83,6 +86,15 @@ export default function useIntegrationActions() {
     }, 500);
   }, [showNotification]);
 
+  // Handle connect button click - show pre-connect modal if needed, otherwise start OAuth
+  const handleConnect = useCallback((integration) => {
+    if (integration.preConnectInfo) {
+      setPreConnectModal(integration);
+    } else {
+      startOAuth(integration);
+    }
+  }, [startOAuth]);
+
   const handleDisconnect = useCallback(async (integration) => {
     setDisconnecting((prev) => ({ ...prev, [integration.id]: true }));
     try {
@@ -109,6 +121,9 @@ export default function useIntegrationActions() {
     ...grouped,
     activeSetup,
     setActiveSetup,
+    preConnectModal,
+    setPreConnectModal,
+    startOAuth,
     notification,
     syncing,
     connecting,

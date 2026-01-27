@@ -1,2 +1,13 @@
-// Integrations - Coming Soon
-// Figma code archived in _archive/_blot/figma/
+// Meta
+export {
+  createMetaClient,
+  exchangeCodeForToken,
+  getLongLivedToken,
+  buildAuthUrl,
+} from "./meta";
+
+// Google (future)
+// export { ... } from "./google";
+
+// LinkedIn (future)
+// export { ... } from "./linkedin";

@@ -8,7 +8,7 @@
 
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
-import { createMetaClient } from "@/services/meta";
+import { createMetaClient } from "@/services/integrations";
 
 export async function POST() {
   try {
