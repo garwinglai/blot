@@ -14,7 +14,7 @@ export default function CampaignDetailPage({ campaignId }) {
   if (!campaign) {
     return (
       <CenteredLayout>
-        <div className="py-8 text-center">
+        <div className="text-center">
           <p className="text-slate">Campaign not found</p>
           <Link href="/ads/campaign" className="text-plum hover:underline mt-4 inline-block">
             Back to campaigns
@@ -25,44 +25,44 @@ export default function CampaignDetailPage({ campaignId }) {
   }
 
   return (
-    <CenteredLayout className="max-w-6xl">
-      <div className="py-8">
-        <Header campaign={campaign} />
-        <div className="flex gap-6">
-          <div className="flex-1">
-            <CampaignInsights campaign={campaign} />
-          </div>
-          <div className="w-[380px] shrink-0">
-            <CampaignChat campaign={campaign} />
-          </div>
+    <CenteredLayout>
+      <Header campaign={campaign} />
+      <div className="flex gap-6">
+        <div className="flex-1">
+          <CampaignInsights campaign={campaign} />
+        </div>
+        <div className="w-px bg-slate/15 shrink-0" />
+        <div className="w-[320px] shrink-0">
+          <CampaignChat campaign={campaign} />
         </div>
       </div>
     </CenteredLayout>
   );
 }
 
+const STATUS_STYLES = {
+  active: { text: "text-emerald-600", dot: "bg-emerald-600" },
+  paused: { text: "text-amber-600", dot: "bg-amber-600" },
+  draft: { text: "text-slate", dot: "bg-slate" },
+};
+
 function Header({ campaign }) {
-  const statusColors = {
-    active: "bg-emerald-100 text-emerald-700",
-    paused: "bg-amber-100 text-amber-700",
-    draft: "bg-slate/20 text-slate",
-  };
+  const styles = STATUS_STYLES[campaign.status.toLowerCase()] || STATUS_STYLES.draft;
 
   return (
     <header className="mb-8">
       <Link 
         href="/ads/campaign" 
-        className="inline-flex items-center gap-2 text-sm text-slate hover:text-ink transition-colors mb-4"
+        className="inline-flex items-center gap-2 text-sm text-slate hover:text-ink transition-colors mb-8"
       >
         <ArrowLeftIcon className="w-4 h-4" />
         Back to campaigns
       </Link>
-      <div className="flex items-center gap-3">
-        <h1 className="text-3xl font-semibold text-ink">{campaign.name}</h1>
-        <span className={`px-2.5 py-1 text-xs rounded-full ${statusColors[campaign.status.toLowerCase()]}`}>
-          {campaign.status}
-        </span>
-      </div>
+      <span className={`flex items-center gap-1.5 text-sm font-light mb-2 ${styles.text}`}>
+        <span className={`w-2 h-2 rounded-full ${styles.dot}`} />
+        {campaign.status}
+      </span>
+      <h1 className="text-3xl font-semibold text-ink">{campaign.name}</h1>
       <p className="text-slate mt-1">{campaign.objective}</p>
     </header>
   );
