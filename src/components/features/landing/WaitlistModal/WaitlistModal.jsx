@@ -58,7 +58,7 @@ export default function WaitlistModal({ isOpen, onClose }) {
       >
         {/* Header */}
         <div className="flex items-center justify-between mb-4">
-          <h2 className="text-xl font-semibold text-ink">Launching {CONFIG.launchDate}</h2>
+          <h2 className="text-xl font-semibold text-ink">Launching {CONFIG.launchDateString}</h2>
           <button
             onClick={onClose}
             className="p-1 hover:bg-ink/10 rounded transition-colors"

@@ -73,7 +73,7 @@ export async function sendWaitlistConfirmationEmail(email) {
                         </h1>
                         
                         <p style="font-size: 16px; line-height: 1.6; color: #4a4a4a; margin: 0 0 24px 0;">
-                          We're launching in <strong>January 2026</strong>, and as a waitlist member, you'll get:
+                          We're launching in <strong>February 2026</strong>, and as a waitlist member, you'll get:
                         </p>
                         
                         <ul style="font-size: 16px; line-height: 1.8; color: #4a4a4a; margin: 0 0 32px 0; padding-left: 24px;">
@@ -149,7 +149,7 @@ export async function sendWaitlistConfirmationEmail(email) {
       text: `
 Thanks for joining the waitlist
 
-We're launching in January 2026, and as a waitlist member, you'll get:
+We're launching in February 2026, and as a waitlist member, you'll get:
 • 2 months free when we launch
 • Early access to new features
 

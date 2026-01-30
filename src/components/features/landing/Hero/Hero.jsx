@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { ChevronRightIcon } from "@heroicons/react/24/outline";
 import { CONFIG } from "@/content";
+import { CountdownTimer } from "@/components/ui";
 
 export default function Hero({ onOpenWaitlist }) {
   return (
@@ -16,7 +17,9 @@ export default function Hero({ onOpenWaitlist }) {
           <span className="px-2.5 py-0.5 rounded-md bg-grape text-paper text-xs font-medium">
             {CONFIG.phase}
           </span>
-          <span className="text-sm text-slate font-medium">Launching {CONFIG.launchDate}</span>
+          <span className="text-sm text-slate font-medium">
+            Launching in <CountdownTimer targetDate={CONFIG.launchDate} variant="compact" />
+          </span>
           <ChevronRightIcon className="w-4 h-4 text-slate group-hover:translate-x-0.5 transition-transform" />
         </button>
 

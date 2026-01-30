@@ -9,7 +9,7 @@ import { CONFIG } from "@/content";
 const FAQS = [
   {
     question: "When does Blot launch?",
-    answer: `${CONFIG.phase} opens ${CONFIG.launchDate}, with new features rolling out shortly after. We'll run ${CONFIG.phase} through ${CONFIG.fullLaunchDate}, when the full platform officially launches. Join the waitlist to be first in.`,
+    answer: `${CONFIG.phase} opens ${CONFIG.launchDateString}, with new features rolling out shortly after. We'll run ${CONFIG.phase} through ${CONFIG.fullLaunchDate}, when the full platform officially launches. Join the waitlist to be first in.`,
     shimmer: { delay: 0, duration: 8 },
   },
   {
