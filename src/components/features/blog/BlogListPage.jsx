@@ -19,7 +19,7 @@ export default async function BlogListPage() {
         </div>
         <div className="hidden md:block flex-shrink-0">
           <Image
-            src="/blottie/coffee_mug_bean.png"
+            src="/blottie/coffee.png"
             alt="Blottie with coffee"
             width={120}
             height={120}
