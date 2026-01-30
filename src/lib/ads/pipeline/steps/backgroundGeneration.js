@@ -1,19 +1,26 @@
 /**
  * Step 6: Background Generation
  *
- * Generates a living, textured background using Fal/Flux.
- * NOT flat gradients - subtle texture, light rays, color variation.
+ * Generates backgrounds using Fal/Flux with two modes:
+ *
+ * 1. CLEAN backgrounds (DEFAULT):
+ *    - Simple gradients, subtle textures, atmospheric/organic effects
+ *    - Prevents realistic scenes (furniture, rooms, interiors)
+ *    - Brand-contextual elements (e.g., warm glow for pet brands, dewy mist for skincare)
+ *
+ * 2. TEXTURED backgrounds (legacy, opt-in):
+ *    - Paper/fabric/concrete textures with depth
+ *    - Only for brands where realistic textures are on-brand
  *
  * Key principles:
  * - Match brand colors as guidance
- * - Photography mood from visual profile
- * - Lighting direction from creative direction
+ * - Use creative direction's background_approach for style decisions
  * - Professional advertising feel
  *
- * NEW: ControlNet Integration
+ * ControlNet Integration:
  * - Uses depth masks for layout-aware generation
  * - Text zones get flat/simple backgrounds (easier to read text)
- * - Hero zones get detailed/complex backgrounds (visual interest)
+ * - Hero zones get more detail (visual interest)
  */
 
 import { getFalClient } from "@/services/fal/client";
@@ -38,6 +45,8 @@ function getFormatFromCanvas(canvas) {
  * Select the best template based on layout configuration
  * Maps layout structure to predefined templates
  *
+ * IMPROVED: Now considers actual text width to avoid mask/layout mismatch
+ *
  * @param {Object} layout - Layout from layout design step
  * @returns {string|null} Template key or null if no match
  */
@@ -49,8 +58,20 @@ function selectTemplateFromLayout(layout) {
   const headline = { x: 0.5, y: 0.5, ...(layout.headline || {}) };
   const product = { x: 0.5, y: 0.5, ...(layout.product || {}) };
 
-  // Text at top, product at bottom
-  if (headline.y < 0.3 && product.y > 0.4) {
+  // NEW: Calculate actual space usage, not just position
+  const textMaxWidth = layout.headline?.max_width || 0.5;
+
+  // NEW: Check if layout is centered (balanced)
+  const isCentered = Math.abs(headline.x - 0.5) < 0.15 && Math.abs(product.x - 0.5) < 0.2;
+
+  if (isCentered) {
+    // Centered layouts: use full-canvas soft gradient or minimal mask
+    console.log("[Background] Centered layout detected, using centered-minimal template");
+    return "centered-minimal";
+  }
+
+  // Text at top, product at bottom (most common portrait)
+  if (headline.y < 0.25 && product.y > 0.4) {
     return "text-top-hero-bottom";
   }
 
@@ -59,13 +80,22 @@ function selectTemplateFromLayout(layout) {
     return "text-bottom-hero-top";
   }
 
-  // Text on left side
-  if (headline.x < 0.35 && product.x > 0.5) {
+  // Text on left side - IMPROVED: only use if text actually takes significant width
+  // Previous bug: selected left-right when text was at x=0.08 with max_width=0.4
+  // This meant 40% width starting at 8% = 8-48% of canvas, but mask was 0-40%
+  if (headline.x < 0.3 && product.x > 0.5 && textMaxWidth > 0.35) {
+    console.log("[Background] Using text-left-hero-right (text width sufficient)");
     return "text-left-hero-right";
   }
 
+  // NEW: For narrow left text, use top-bottom instead (better visual result)
+  if (headline.x < 0.3 && product.x > 0.5 && textMaxWidth <= 0.35) {
+    console.log("[Background] Narrow left text, using top-bottom gradient instead");
+    return "text-top-hero-bottom";
+  }
+
   // Text behind product (overlay style)
-  if (layout.text_behind_product) {
+  if (layout.text_behind_product && layout.text_behind_product.length > 0) {
     return "bold-overlay";
   }
 
@@ -74,13 +104,8 @@ function selectTemplateFromLayout(layout) {
     return "full-bleed";
   }
 
-  // Centered minimal for clean layouts
-  if (headline.x > 0.35 && headline.x < 0.65 && headline.y > 0.3 && headline.y < 0.6) {
-    return "centered-minimal";
-  }
-
-  // Default to text-top-hero-bottom as most common layout
-  return "text-top-hero-bottom";
+  // Default to centered-minimal for unknown layouts (safest option)
+  return "centered-minimal";
 }
 
 /**
@@ -129,7 +154,7 @@ function validateFalResponse(result, context = "generation") {
 }
 
 /**
- * Background style templates based on brand energy
+ * Background style templates based on brand energy (LEGACY - used only for "textured" type)
  */
 const BACKGROUND_STYLES = {
   minimal: {
@@ -148,6 +173,36 @@ const BACKGROUND_STYLES = {
     detail: "rich details, multiple focal points",
   },
 };
+
+/**
+ * CLEAN background styles - default for most ads
+ * Simple, uncluttered backgrounds that let the product shine
+ */
+const CLEAN_BACKGROUND_STYLES = {
+  gradient: "smooth color gradient, seamless color transition, soft blend between tones",
+  subtle_texture: "subtle noise texture, soft matte finish, gentle paper grain, smooth surface",
+  atmospheric: "soft atmospheric depth, gentle light diffusion, ethereal glow, ambient lighting",
+  organic: "soft organic shapes, natural bokeh effect, gentle blur transitions, smooth flowing forms",
+};
+
+/**
+ * Negative prompts to prevent realistic scenes and complex backgrounds
+ */
+const CLEAN_BACKGROUND_NEGATIVES = [
+  "no furniture",
+  "no rooms",
+  "no interiors",
+  "no couches",
+  "no chairs",
+  "no realistic scenes",
+  "no lifestyle imagery",
+  "no environments",
+  "no close-up fabric detail",
+  "no wood grain detail",
+  "NOT photorealistic scene",
+  "NOT interior design",
+  "NOT home decor",
+];
 
 /**
  * Lighting direction descriptions for prompts
@@ -169,19 +224,90 @@ const COLOR_MOODS = {
 };
 
 /**
- * Build a background generation prompt
+ * Build a CLEAN background prompt - simple, uncluttered, design-focused
+ * This is the DEFAULT for most ads.
+ * @param {Object} context - Pipeline context
  */
-function buildBackgroundPrompt(context) {
-  const { creativeDirection, analysis, brandKit } = context;
+function buildCleanBackgroundPrompt(context) {
+  const { creativeDirection, brandKit, _qualityAdjustments } = context;
+  const adjustments = _qualityAdjustments || {};
+  const bgApproach = creativeDirection.background_approach || {};
+
+  // Get the style and contextual elements from creative direction
+  const style = bgApproach.style || "gradient";
+  const contextualElements = bgApproach.contextual_elements || "";
+
+  // Get base style description
+  const baseStyle = CLEAN_BACKGROUND_STYLES[style] || CLEAN_BACKGROUND_STYLES.gradient;
+
+  // Get brand colors
+  const brandColors = brandKit.colors || [];
+  const primaryColor = brandColors.find(c => c.role === "primary")?.hex ||
+    brandColors[0]?.hex;
+  const accentColor = brandColors.find(c => c.role === "accent")?.hex ||
+    brandColors[1]?.hex;
+
+  // Build color guidance
+  let colorGuidance;
+  if (primaryColor) {
+    colorGuidance = `color palette harmonizing with ${primaryColor}`;
+    if (accentColor) {
+      colorGuidance += `, subtle accent hints of ${accentColor}`;
+    }
+  } else {
+    colorGuidance = "professional, harmonious color palette";
+  }
+
+  // Get color mood
+  const colorMood = creativeDirection.color_approach?.background_mood || "neutral";
+  const moodDesc = COLOR_MOODS[colorMood] || COLOR_MOODS.neutral;
+
+  // Build prompt parts
+  const promptParts = [
+    "Clean advertising background",
+    baseStyle,
+    contextualElements, // Brand-specific atmospheric/organic additions from creative direction
+    colorGuidance,
+    moodDesc,
+    "flat design aesthetic",
+    "minimalist composition",
+    "smooth transitions",
+    "no text, no logos, no products, no people",
+    ...CLEAN_BACKGROUND_NEGATIVES,
+    "high quality, smooth edges, professional finish",
+  ].filter(Boolean);
+
+  // Apply quality adjustments if present
+  if (adjustments.increaseWarmth) {
+    promptParts.push("warm golden undertones", "cozy warmth");
+  }
+  if (adjustments.softenBackground) {
+    promptParts.push("extra soft", "gentle blur", "dreamy quality");
+  }
+
+  const prompt = promptParts.join(", ");
+  console.log(`[Background] Using CLEAN background style: ${style}`);
+
+  return prompt;
+}
+
+/**
+ * Build a TEXTURED background prompt (legacy behavior)
+ * Only used when background_approach.type === "textured"
+ * @param {Object} context - Pipeline context including optional _qualityAdjustments
+ */
+function buildTexturedBackgroundPrompt(context) {
+  const { creativeDirection, analysis, brandKit, _qualityAdjustments } = context;
+  const adjustments = _qualityAdjustments || {};
 
   const density = brandKit.visual_profile?.density || "moderate";
-  const styleTemplate = BACKGROUND_STYLES[density] || BACKGROUND_STYLES.moderate;
+  const styleTemplate = { ...BACKGROUND_STYLES[density] || BACKGROUND_STYLES.moderate };
 
   const lightingDir = creativeDirection.lighting_direction || "top-left";
   const lightingDesc = LIGHTING_DIRECTIONS[lightingDir] || LIGHTING_DIRECTIONS["top-left"];
 
   const colorMood = creativeDirection.color_approach?.background_mood || "neutral";
-  const colorDesc = COLOR_MOODS[colorMood] || COLOR_MOODS.neutral;
+  let colorDesc = COLOR_MOODS[colorMood] || COLOR_MOODS.neutral;
 
   // Get brand colors for STRONG guidance - brand colors should dominate
   const brandColors = brandKit.colors || [];
@@ -207,21 +333,90 @@ function buildBackgroundPrompt(context) {
   // Get industry/category context
   const industry = analysis.brand_summary?.core_offering || brandKit.industry || "product";
 
+  // Build additional prompts based on quality adjustments
+  const additionalPrompts = [];
+  const negativePrompts = [];
+
+  // Log when adjustments are being applied
+  if (Object.keys(adjustments).length > 0) {
+    console.log(`[Background] Applying quality adjustments: ${Object.keys(adjustments).join(", ")}`);
+  }
+
+  // Soften background - avoid industrial/harsh styles
+  if (adjustments.softenBackground) {
+    additionalPrompts.push("soft organic textures", "warm and inviting atmosphere", "gentle gradients");
+    negativePrompts.push("NOT industrial", "NOT concrete", "NOT machinery", "NOT harsh", "NOT cold metal");
+  }
+
+  // Avoid specific styles identified in quality issues
+  if (adjustments.avoidStyles?.length > 0) {
+    negativePrompts.push(...adjustments.avoidStyles.map(s => `NOT ${s}`));
+  }
+
+  // Increase warmth for cold/sterile backgrounds
+  if (adjustments.increaseWarmth) {
+    additionalPrompts.push("warm golden tones", "cozy atmosphere", "inviting warmth");
+    colorGuidance += ", warm undertones";
+  }
+
+  // Enhance focal area for better visual hierarchy
+  if (adjustments.enhanceFocalArea) {
+    additionalPrompts.push("clear visual focal region", "defined center of interest", "subtle vignette effect");
+    styleTemplate.detail = (styleTemplate.detail || "") + ", clear visual hierarchy";
+  }
+
+  // Increase luxury/premium feel
+  if (adjustments.increaseLuxury) {
+    additionalPrompts.push("premium quality", "sophisticated elegance", "luxurious finish");
+    styleTemplate.texture = (styleTemplate.texture || "") + ", high-end materials";
+  }
+
+  // Simplify busy/cluttered backgrounds
+  if (adjustments.simplifyBackground) {
+    additionalPrompts.push("minimal design", "clean composition", "uncluttered");
+    negativePrompts.push("NOT busy", "NOT cluttered", "NOT complex patterns");
+  }
+
   // Build the prompt with stronger brand color requirements
-  const prompt = [
+  const promptParts = [
     `Abstract advertising background for ${industry} brand`,
     styleTemplate.texture,
     styleTemplate.lighting,
     lightingDesc,
     colorGuidance,
     styleTemplate.detail,
+    ...additionalPrompts,
     "professional advertising quality",
     "no text, no logos, no products, no people",
+    ...negativePrompts,
     "subtle depth and dimension",
     "8k, high quality, commercial photography style",
-  ].join(", ");
+  ].filter(Boolean);
+
+  const prompt = promptParts.join(", ");
+  console.log(`[Background] Using TEXTURED background style`);
 
   return prompt;
+}
+
+/**
+ * Build a background generation prompt
+ * Routes to clean or textured based on creative direction
+ * @param {Object} context - Pipeline context including optional _qualityAdjustments
+ */
+function buildBackgroundPrompt(context) {
+  const { creativeDirection, analysis, brandKit, _qualityAdjustments } = context;
+  const adjustments = _qualityAdjustments || {};
+
+  // Check background type from creative direction (default to "clean")
+  const bgType = creativeDirection?.background_approach?.type || "clean";
+
+  if (bgType === "clean") {
+    return buildCleanBackgroundPrompt(context);
+  }
+
+  // Fall back to textured for legacy or explicitly textured requests
+  return buildTexturedBackgroundPrompt(context);
 }
 
 /**
@@ -230,12 +425,20 @@ function buildBackgroundPrompt(context) {
  * @returns {Promise<Object>} Background data
  */
 export async function generateBackground(context) {
-  const { canvas, creativeDirection, brandKit, layout } = context;
+  const { canvas, creativeDirection, brandKit, layout, _qualityAdjustments } = context;
 
-  console.log("[Background] Generating living background...");
+  // Log background type and if this is a regeneration
+  const bgType = creativeDirection?.background_approach?.type || "clean";
+  const bgStyle = creativeDirection?.background_approach?.style || "gradient";
+
+  if (_qualityAdjustments && Object.keys(_qualityAdjustments).length > 0) {
+    console.log(`[Background] Regenerating ${bgType} background with quality adjustments...`);
+  } else {
+    console.log(`[Background] Generating ${bgType} background (style: ${bgStyle})...`);
+  }
 
   const prompt = buildBackgroundPrompt(context);
-  console.log(`[Background] Prompt: ${prompt.slice(0, 100)}...`);
+  console.log(`[Background] Prompt: ${prompt.slice(0, 150)}...`);
 
   // Check if we should use ControlNet for layout-aware generation
   const useControlNet = shouldUseControlNet(context);

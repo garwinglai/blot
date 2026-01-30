@@ -6,7 +6,7 @@
  */
 
 import sharp from "sharp";
-import { getGoogleFontsUrl, FONTS, getFontWithFallbacks } from "../fonts/library";
+import { getGoogleFontsUrl, FONTS, getFontWithFallbacks, generateEmbeddedFontCSS } from "../fonts/library";
 
 /**
  * Render typography to PNG buffer
@@ -23,7 +23,9 @@ export async function renderTypography(typography, canvas) {
 
   // Collect all fonts needed
   const fontsUsed = collectFonts(typography);
-  const fontStyleTag = generateFontStyleTag(fontsUsed);
+
+  // Generate embedded font CSS (async - fetches and embeds fonts as base64)
+  const fontStyleTag = await generateFontStyleTag(fontsUsed);
 
   // Render headline
   if (typography.headline) {
@@ -64,6 +66,20 @@ export async function renderTypography(typography, canvas) {
     });
   }
 
+  // Render promo badge (e.g., "10% OFF")
+  if (typography.promo && typography.promo.text && typography.promo.enabled !== false) {
+    const promoSvg = renderPromoBadgeSvg(typography.promo, fontStyleTag);
+    const promoBuffer = await svgToBuffer(promoSvg);
+
+    layers.push({
+      type: "promo",
+      buffer: promoBuffer,
+      position: typography.promo.position || { x: 0, y: 0 },
+      zIndex: 10, // Promo badges should be on top
+    });
+    console.log(`[Typography Renderer] Rendered promo badge: "${typography.promo.text}"`);
+  }
+
   console.log(`[Typography Renderer] Rendered ${layers.length} text layers`);
 
   return {
@@ -92,19 +108,39 @@ function collectFonts(typography) {
     fonts.add(typography.cta.font);
   }
 
+  if (typography.promo?.font) {
+    fonts.add(typography.promo.font);
+  }
+
   return Array.from(fonts);
 }
 
 /**
- * Generate font import style tag for SVG
+ * Generate font style tag for SVG with embedded fonts
+ *
+ * CRITICAL: Sharp/libvips cannot fetch external URLs, so we embed fonts as base64.
+ * This function is now async to allow font fetching.
+ *
+ * @param {string[]} fontNames - Array of font names to embed
+ * @returns {Promise<string>} Style tag with embedded @font-face declarations
  */
-function generateFontStyleTag(fontNames) {
+async function generateFontStyleTag(fontNames) {
   if (fontNames.length === 0) return "";
 
+  // Embed fonts as base64 so Sharp can render them
+  const embeddedCSS = await generateEmbeddedFontCSS(fontNames);
+
+  if (embeddedCSS) {
+    return `<style>${embeddedCSS}</style>`;
+  }
+
+  // Fallback to @import URL (will fail in Sharp but works in browsers)
+  console.warn("[Typography] Font embedding failed, falling back to @import URL");
   const googleFontsUrl = getGoogleFontsUrl(fontNames);
+  const escapedUrl = googleFontsUrl.replace(/&/g, "&amp;");
 
   return `<style>
-    @import url('${googleFontsUrl}');
+    @import url('${escapedUrl}');
   </style>`;
 }
 
@@ -177,6 +213,9 @@ function calculateSafeLetterSpacing(text, requestedSpacing, fontSize, maxWidth, 
 
   const originalSpacing = parseLetterSpacingInternal(requestedSpacing, fontSize);
 
+  // SAFETY: Minimum letter gap to prevent overlap (maximum compression allowed)
+  const MIN_LETTER_GAP = -0.5; // Max compression: -0.5px per character gap
+
   // Measure approximate text width
   const { width: baseTextWidth } = measureTextInternal(text, fontSize, font);
 
@@ -187,20 +226,41 @@ function calculateSafeLetterSpacing(text, requestedSpacing, fontSize, maxWidth, 
 
   // If within bounds, use requested spacing
   if (totalWidth <= maxWidth) {
-    return { spacing: originalSpacing, adjusted: false };
+    // Still enforce minimum floor even if within bounds
+    let safeSpacing = originalSpacing;
+    if (originalSpacing < 0) {
+      safeSpacing = Math.max(MIN_LETTER_GAP, originalSpacing);
+    }
+    return { spacing: safeSpacing, adjusted: safeSpacing !== originalSpacing };
   }
 
-  // Calculate maximum safe spacing
+  // Calculate maximum safe spacing that would fit
   const availableForSpacing = maxWidth - baseTextWidth;
   const maxSafeSpacing = gapCount > 0 ? availableForSpacing / gapCount : 0;
 
-  // Don't go below 0 (tight spacing) - only reduce wide spacing
-  const safeSpacing = Math.max(0, Math.min(originalSpacing, maxSafeSpacing));
+  // Determine safe spacing based on whether original was positive or negative
+  let safeSpacing;
+  if (originalSpacing >= 0) {
+    // Positive spacing (wide): reduce toward 0 to fit
+    safeSpacing = Math.min(originalSpacing, maxSafeSpacing);
+  } else {
+    // Negative spacing (tight): enforce minimum floor to prevent overlap
+    safeSpacing = Math.max(MIN_LETTER_GAP, Math.min(originalSpacing, maxSafeSpacing));
+  }
+
+  // Final safety check: never let compression exceed 2% of font size
+  const maxNegativeSpacing = fontSize * -0.02;
+  if (safeSpacing < maxNegativeSpacing) {
+    console.log(
+      `[Typography] Clamping extreme negative spacing: ${safeSpacing.toFixed(1)}px → ${maxNegativeSpacing.toFixed(1)}px`
+    );
+    safeSpacing = maxNegativeSpacing;
+  }
 
   if (safeSpacing !== originalSpacing) {
-    console.warn(
-      `[Typography] Letter spacing overflow detected for "${text.substring(0, 20)}...": ` +
-      `reduced from ${originalSpacing.toFixed(1)}px to ${safeSpacing.toFixed(1)}px to fit ${maxWidth}px width`
+    console.log(
+      `[Typography] Letter spacing adjusted for "${text.substring(0, 20)}...": ` +
+      `${originalSpacing.toFixed(1)}px → ${safeSpacing.toFixed(1)}px to fit ${maxWidth}px width`
     );
   }
 
@@ -301,11 +361,17 @@ function renderHeadlineSvg(headline, canvasWidth, canvasHeight, fontStyleTag) {
     // TYPO-3: Use font with system fallbacks in case Google Fonts fail to load
     const fontFamily = getFontWithFallbacks(font);
 
+    // FIX: Add baseline offset - SVG y coordinate is the text baseline, not top
+    // Ascender height is approximately 85% of fontSize for most fonts
+    // This ensures text positioned at y=100 has its TOP at 100, not its baseline
+    const baselineOffset = fontSize * 0.85;
+    const adjustedY = posY + baselineOffset;
+
     textElements += `
       ${filterDef}
       <text
         x="${posX}"
-        y="${posY}"
+        y="${adjustedY}"
         font-family="${fontFamily}"
         font-weight="${fontWeight}"
         font-size="${fontSize}"
@@ -353,11 +419,15 @@ function renderSubheadSvg(subhead, canvasWidth, canvasHeight, fontStyleTag) {
   // TYPO-3: Use font with system fallbacks
   const fontFamily = getFontWithFallbacks(font);
 
+  // FIX: Add baseline offset - SVG y coordinate is the text baseline, not top
+  const baselineOffset = fontSize * 0.85;
+  const adjustedY = posY + baselineOffset;
+
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${canvasWidth}" height="${canvasHeight}">
     ${fontStyleTag}
     <text
       x="${posX}"
-      y="${posY}"
+      y="${adjustedY}"
       font-family="${fontFamily}"
       font-weight="${fontWeight}"
       font-size="${fontSize}"
@@ -416,6 +486,143 @@ function renderCtaSvg(cta, fontStyleTag) {
       font-size="${fontSize}"
       fill="${color}"
     >${escapeXml(text)}</text>
+  </svg>`;
+}
+
+/**
+ * Render promo badge as SVG (e.g., "10% OFF", "SALE", etc.)
+ * Supports circle, rectangle, and ribbon styles
+ */
+function renderPromoBadgeSvg(promo, fontStyleTag) {
+  const {
+    text,
+    emphasis, // The key number/percent to highlight
+    font = "Inter",
+    fontWeight = 800,
+    fontSize = 24,
+    color = "#FFFFFF",
+    background = "#FF0000", // Default red for promos
+    style = "circle", // "circle" | "rectangle" | "ribbon"
+    padding = 20,
+  } = promo;
+
+  // Use font with system fallbacks
+  const fontFamily = getFontWithFallbacks(font);
+
+  // Calculate badge dimensions based on text
+  const textLength = text.length;
+  const baseSize = Math.max(fontSize * 3, textLength * fontSize * 0.5 + padding * 2);
+
+  let badgeElement = "";
+  let textElement = "";
+  let svgWidth = baseSize;
+  let svgHeight = baseSize;
+
+  if (style === "circle") {
+    const radius = baseSize / 2;
+    svgWidth = baseSize;
+    svgHeight = baseSize;
+
+    badgeElement = `<circle
+      cx="${radius}"
+      cy="${radius}"
+      r="${radius - 2}"
+      fill="${background}"
+      stroke="#FFFFFF"
+      stroke-width="2"
+    />`;
+
+    // For circle, we may need to split text if it has emphasis
+    if (emphasis && text.includes(emphasis)) {
+      const emphasisSize = fontSize * 1.5;
+      const restText = text.replace(emphasis, "").trim();
+
+      textElement = `
+        <text
+          x="${radius}"
+          y="${radius - 5}"
+          text-anchor="middle"
+          dominant-baseline="middle"
+          font-family="${fontFamily}"
+          font-weight="${fontWeight}"
+          font-size="${emphasisSize}"
+          fill="${color}"
+        >${escapeXml(emphasis)}</text>
+        <text
+          x="${radius}"
+          y="${radius + emphasisSize * 0.5}"
+          text-anchor="middle"
+          dominant-baseline="middle"
+          font-family="${fontFamily}"
+          font-weight="${fontWeight - 100}"
+          font-size="${fontSize * 0.7}"
+          fill="${color}"
+        >${escapeXml(restText)}</text>
+      `;
+    } else {
+      textElement = `<text
+        x="${radius}"
+        y="${radius}"
+        text-anchor="middle"
+        dominant-baseline="middle"
+        font-family="${fontFamily}"
+        font-weight="${fontWeight}"
+        font-size="${fontSize}"
+        fill="${color}"
+      >${escapeXml(text)}</text>`;
+    }
+  } else if (style === "rectangle") {
+    const rectWidth = textLength * fontSize * 0.6 + padding * 2;
+    const rectHeight = fontSize + padding;
+    svgWidth = rectWidth;
+    svgHeight = rectHeight;
+
+    badgeElement = `<rect
+      x="0"
+      y="0"
+      width="${rectWidth}"
+      height="${rectHeight}"
+      rx="4"
+      fill="${background}"
+    />`;
+
+    textElement = `<text
+      x="${rectWidth / 2}"
+      y="${rectHeight / 2 + fontSize * 0.35}"
+      text-anchor="middle"
+      font-family="${fontFamily}"
+      font-weight="${fontWeight}"
+      font-size="${fontSize}"
+      fill="${color}"
+    >${escapeXml(text)}</text>`;
+  } else if (style === "ribbon") {
+    const ribbonWidth = textLength * fontSize * 0.6 + padding * 2;
+    const ribbonHeight = fontSize + padding;
+    const tailSize = 10;
+    svgWidth = ribbonWidth + tailSize;
+    svgHeight = ribbonHeight;
+
+    // Ribbon shape with pointed end
+    badgeElement = `<polygon
+      points="0,0 ${ribbonWidth},0 ${ribbonWidth + tailSize},${ribbonHeight / 2} ${ribbonWidth},${ribbonHeight} 0,${ribbonHeight}"
+      fill="${background}"
+    />`;
+
+    textElement = `<text
+      x="${ribbonWidth / 2}"
+      y="${ribbonHeight / 2 + fontSize * 0.35}"
+      text-anchor="middle"
+      font-family="${fontFamily}"
+      font-weight="${fontWeight}"
+      font-size="${fontSize}"
+      fill="${color}"
+    >${escapeXml(text)}</text>`;
+  }
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${svgWidth}" height="${svgHeight}">
+    ${fontStyleTag}
+    ${badgeElement}
+    ${textElement}
   </svg>`;
 }
 
@@ -539,25 +746,34 @@ export function renderTextWithReflection(text, options = {}) {
 
 /**
  * Convert SVG string to PNG buffer using Sharp
+ *
+ * Uses higher DPI (150) for sharper text rendering, then resizes
+ * back to target dimensions. This gives us quality without dimension mismatch.
  */
 async function svgToBuffer(svgString, width, height) {
   try {
-    // SVG to buffer
     const svgBuffer = Buffer.from(svgString);
 
-    const options = {};
+    // Use higher density for sharper text rendering
+    // density: 150 means 150/72 = ~2.08x scale during rasterization
+    const options = { density: 150 };
+
+    let pipeline = sharp(svgBuffer, options).png();
+
+    // CRITICAL: Resize back to target dimensions after high-DPI render
+    // Without this, a 1080x1080 SVG at 150 DPI becomes ~2250x2250 PNG
     if (width && height) {
-      options.density = 150; // Higher DPI for quality
+      pipeline = pipeline.resize(width, height, {
+        fit: "fill", // Exact dimensions, no aspect ratio preservation needed (it's already correct)
+        kernel: "lanczos3", // High-quality downscaling for sharp text
+      });
     }
 
-    const pngBuffer = await sharp(svgBuffer, options)
-      .png()
-      .toBuffer();
-
+    const pngBuffer = await pipeline.toBuffer();
     return pngBuffer;
   } catch (error) {
     console.error("[Typography Renderer] SVG conversion failed:", error.message);
-    // Return transparent placeholder (note: await is required!)
+    // Return transparent placeholder
     return await sharp({
       create: {
         width: width || 100,

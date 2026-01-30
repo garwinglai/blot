@@ -369,6 +369,34 @@ export async function runQualityCheck(checkpoint, context, imageUrls = []) {
       .replace("{elements_description}", JSON.stringify(context.elements?.map((e) => e.type) || []));
   }
 
+  // Context-aware prompt adjustments - skip irrelevant criteria
+  const hasProductHero = context.hero?.type !== "typography" && context.hero?.image_url;
+
+  if (checkpoint === CHECKPOINTS.POST_COMPOSITE && !hasProductHero) {
+    // Replace "Product Prominence" with "Visual Focal Point" when no product
+    prompt = prompt.replace(
+      /### 5\. Product Prominence[\s\S]*?Score 80-100: Product commands attention/,
+      `### 5. Visual Focal Point
+- Does the ad have a clear focal point?
+- Is there an obvious visual hierarchy?
+- Does the design draw the eye effectively?
+Score 0-30: No clear focal point
+Score 30-60: Focal point unclear
+Score 60-80: Good visual hierarchy
+Score 80-100: Compelling focal point`
+    );
+    // Update the output JSON field name
+    prompt = prompt.replace(/"product_prominence_score":/g, '"visual_focal_score":');
+  }
+
+  if (checkpoint === CHECKPOINTS.TYPOGRAPHY && !hasProductHero) {
+    // Remove "text-behind-product" reference since there's no product
+    prompt = prompt.replace(
+      /2\. Does text-behind-product integration look natural\?/,
+      "2. Is text well-integrated with the background?"
+    );
+  }
+
   try {
     const model = createVisionModel();
 
@@ -400,12 +428,18 @@ export async function runQualityCheck(checkpoint, context, imageUrls = []) {
     );
 
     // Use robust JSON parser that handles nested objects correctly
-    const scores = parseJsonFromResponse(response.content, `Quality check ${checkpoint}`);
+    let scores = parseJsonFromResponse(response.content, `Quality check ${checkpoint}`);
 
-    console.log(`[Quality] ${config.name}: ${scores.pass ? "PASSED" : "FAILED"} (${scores.overall_score || "N/A"})`);
+    // Normalize response to ensure overall_score and pass exist
+    scores = normalizeQualityResponse(scores, checkpoint);
+
+    // Improved logging with consistent format
+    const passStatus = scores.pass ? "PASSED" : "FAILED";
+    console.log(`[Quality] ${config.name}: ${passStatus} (score: ${scores.overall_score})`);
 
     if (scores.issues?.length > 0) {
-      console.log(`[Quality] Issues: ${scores.issues.join(", ")}`);
+      const issuePreview = scores.issues.slice(0, 3).join("; ");
+      console.log(`[Quality] Issues (${scores.issues.length}): ${issuePreview}${scores.issues.length > 3 ? "..." : ""}`);
     }
 
     return {
@@ -439,6 +473,51 @@ export async function runQualityCheck(checkpoint, context, imageUrls = []) {
         : ["Check API credentials and rate limits", "Verify image format"],
     };
   }
+}
+
+/**
+ * Normalize quality check response to ensure required fields exist
+ * Calculates overall_score from component scores if missing
+ *
+ * @param {Object} scores - Raw scores from Claude response
+ * @param {string} checkpoint - Which checkpoint this is for
+ * @returns {Object} Normalized scores with guaranteed overall_score and pass fields
+ */
+function normalizeQualityResponse(scores, checkpoint) {
+  // Ensure overall_score exists and is valid
+  if (typeof scores.overall_score !== "number" || isNaN(scores.overall_score)) {
+    // Map checkpoints to their component score fields
+    const componentFields = {
+      [CHECKPOINTS.PRE_COMPOSITE]: ["background_score", "elements_score", "cohesion_score"],
+      [CHECKPOINTS.POST_COMPOSITE]: ["lighting_consistency_score", "edge_quality_score", "color_unity_score", "depth_believability_score", "product_prominence_score"],
+      [CHECKPOINTS.TYPOGRAPHY]: ["hierarchy_score", "integration_score", "brand_match_score", "craftsmanship_score", "legibility_score", "copy_typography_alignment_score"],
+      [CHECKPOINTS.FINAL]: ["human_designed_score", "color_grading_score", "text_integration_score", "brand_alignment_score", "brand_color_usage_score", "client_ready_score"],
+    };
+
+    const fields = componentFields[checkpoint] || [];
+    const validScores = fields
+      .map(f => scores[f])
+      .filter(s => typeof s === "number" && !isNaN(s));
+
+    if (validScores.length > 0) {
+      scores.overall_score = Math.round(validScores.reduce((a, b) => a + b, 0) / validScores.length);
+      console.log(`[Quality] Calculated overall_score from ${validScores.length} components: ${scores.overall_score}`);
+    } else {
+      scores.overall_score = 0;
+      console.warn(`[Quality] No valid component scores found, setting overall_score to 0`);
+    }
+  }
+
+  // Ensure pass is boolean based on threshold
+  if (typeof scores.pass !== "boolean") {
+    scores.pass = scores.overall_score >= 70;
+  }
+
+  // Ensure issues and suggestions are arrays
+  scores.issues = Array.isArray(scores.issues) ? scores.issues : [];
+  scores.suggestions = Array.isArray(scores.suggestions) ? scores.suggestions : [];
+
+  return scores;
 }
 
 /**

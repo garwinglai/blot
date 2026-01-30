@@ -1,259 +1,115 @@
-# Blot Database Schema
+# Supabase Schema
 
-Supabase PostgreSQL database schema for Blot.
+Query:
+SELECT 
+  table_name,
+  column_name,
+  data_type,
+  is_nullable
+FROM information_schema.columns 
+WHERE table_schema = 'public'
+ORDER BY table_name, ordinal_position;
 
----
-
-## Tables
-
-### `waitlist`
-Email waitlist signups from landing page.
-
-| Column | Type | Description |
-|--------|------|-------------|
-| id | uuid | Primary key |
-| email | text | User email (unique) |
-| created_at | timestamptz | Signup timestamp |
-
----
-
-### `business_profiles`
-One per user - stores business context.
-
-| Column | Type | Description |
-|--------|------|-------------|
-| id | uuid | Primary key |
-| user_id | uuid | FK to auth.users (unique) |
-| business_name | text | Company/brand name |
-| industry | text | Business industry |
-| created_at | timestamptz | Created timestamp |
-| updated_at | timestamptz | Last updated |
-
----
-
-### `branding`
-Brand kit data - colors, typography, voice.
-
-| Column | Type | Description |
-|--------|------|-------------|
-| id | uuid | Primary key |
-| business_id | uuid | FK to business_profiles |
-| brand_colors | jsonb | Array of hex colors |
-| typography_styles | jsonb | `[mode, ...values]` format |
-| brand_voice | jsonb | Array of voice attributes |
-| created_at | timestamptz | Created timestamp |
-| updated_at | timestamptz | Last updated |
-
-**Typography Format:**
-```json
-// Stored as: ["fonts", "Inter", "Roboto"]
-// or: ["styles", "Bold Headlines", "Clean Body"]
-// Client receives: { mode: "fonts", values: ["Inter", "Roboto"] }
-```
-
----
-
-### `user_integrations`
-OAuth tokens and integration state.
-
-| Column | Type | Description |
-|--------|------|-------------|
-| id | uuid | Primary key |
-| user_id | uuid | FK to auth.users |
-| platform | text | Integration name (e.g., "figma") |
-| platform_user_id | text | User ID on platform |
-| platform_username | text | Username/handle |
-| access_token | text | Encrypted OAuth token |
-| refresh_token | text | Refresh token (if applicable) |
-| token_expires_at | timestamptz | Token expiration |
-| scopes | jsonb | Granted permissions |
-| connected_at | timestamptz | Initial connection time |
-| disconnected_at | timestamptz | When disconnected (soft delete) |
-| is_active | boolean | Active status |
-| metadata | jsonb | Platform-specific data |
-| created_at | timestamptz | Created timestamp |
-| updated_at | timestamptz | Last updated |
-
-**Unique:** `(user_id, platform)`
-
----
-
-### `brand_assets`
-Synced assets from integrations.
-
-| Column | Type | Description |
-|--------|------|-------------|
-| id | uuid | Primary key |
-| user_id | uuid | FK to auth.users |
-| source | text | Source platform (e.g., "figma") |
-| source_id | text | External asset ID |
-| asset_type | text | Type (color, font, style, etc.) |
-| name | text | Asset name |
-| value | jsonb | Asset data |
-| synced_at | timestamptz | Last sync time |
-| created_at | timestamptz | Created timestamp |
-
----
-
-### `conversations`
-Chat conversation threads.
-
-| Column | Type | Description |
-|--------|------|-------------|
-| id | uuid | Primary key |
-| user_id | uuid | FK to auth.users |
-| title | text | Conversation title (auto-generated) |
-| total_tokens | integer | Token usage counter |
-| created_at | timestamptz | Created timestamp |
-| updated_at | timestamptz | Last updated |
-
----
-
-### `chat_messages`
-Individual chat messages within conversations.
-
-| Column | Type | Description |
-|--------|------|-------------|
-| id | uuid | Primary key |
-| conversation_id | uuid | FK to conversations |
-| role | text | "user" or "assistant" |
-| content | text | Message content |
-| metadata | jsonb | Mentions, attachments, etc. |
-| tokens_prompt | integer | Prompt tokens used |
-| tokens_completion | integer | Completion tokens used |
-| tokens_total | integer | Total tokens used |
-| created_at | timestamptz | Created timestamp |
-
----
-
-### `assets`
-User-uploaded assets for @ mentions.
-
-| Column | Type | Description |
-|--------|------|-------------|
-| id | uuid | Primary key |
-| user_id | uuid | FK to auth.users |
-| file_name | text | Original filename |
-| file_type | text | Category (image, document, etc.) |
-| mime_type | text | MIME type |
-| storage_path | text | Supabase storage path |
-| size_bytes | integer | File size |
-| created_at | timestamptz | Upload timestamp |
-
----
-
-## Outreach Tables (Exa Integration)
-
-### `lead_searches`
-Tracks Exa webset searches for lead generation.
-
-| Column | Type | Description |
-|--------|------|-------------|
-| id | uuid | Primary key |
-| user_id | uuid | FK to auth.users |
-| webset_id | text | Exa webset ID |
-| query | text | Natural language search query |
-| name | text | User-friendly name (auto-generated or edited) |
-| status | text | pending, running, completed, failed |
-| exa_status | text | Exa API status (running, idle, etc.) |
-| result_count | integer | Number of leads found |
-| enrichment_ids | jsonb | Enrichment config with stable IDs |
-| enrichment_config | jsonb | Legacy enrichment config (deprecated) |
-| created_at | timestamptz | Created timestamp |
-| completed_at | timestamptz | When search completed |
-
-**Enrichment IDs Format:**
-```json
-[
-  { "id": "enr_abc123", "description": "Primary contact email", "format": "email" },
-  { "id": "enr_def456", "description": "LinkedIn page", "format": "url" },
-  { "id": "enr_ghi789", "description": "What they do", "format": "text" }
-]
-```
-
----
-
-### `leads`
-Individual lead records from Exa searches.
-
-| Column | Type | Description |
-|--------|------|-------------|
-| id | uuid | Primary key |
-| user_id | uuid | FK to auth.users |
-| search_id | uuid | FK to lead_searches |
-| exa_item_id | text | Exa item ID |
-| url | text | Lead website URL |
-| title | text | Company/Lead name |
-| enrichments | jsonb | Enrichment results keyed by ID |
-| verified | boolean | Exa verification status |
-| created_at | timestamptz | Created timestamp |
-
-**Enrichments Format:**
-```json
-{
-  "enr_abc123": { "result": ["john@company.com"], "status": "success" },
-  "enr_def456": { "result": ["https://linkedin.com/company/..."], "status": "success" },
-  "enr_ghi789": { "result": ["AI-powered marketing platform"], "status": "success" }
-}
-```
-
----
-
-## Row Level Security (RLS)
-
-All tables have RLS enabled. Users can only access their own data:
-
-```sql
--- Example policy pattern
-CREATE POLICY "Users can view own data"
-ON table_name FOR SELECT
-USING (auth.uid() = user_id);
-
-CREATE POLICY "Users can insert own data"
-ON table_name FOR INSERT
-WITH CHECK (auth.uid() = user_id);
-
-CREATE POLICY "Users can update own data"
-ON table_name FOR UPDATE
-USING (auth.uid() = user_id);
-
-CREATE POLICY "Users can delete own data"
-ON table_name FOR DELETE
-USING (auth.uid() = user_id);
-```
-
----
-
-## Relationships
-
-```
-auth.users
-    │
-    ├── business_profiles (1:1)
-    │       │
-    │       └── branding (1:1)
-    │
-    ├── user_integrations (1:N)
-    │
-    ├── brand_assets (1:N)
-    │
-    ├── assets (1:N)
-    │
-    ├── conversations (1:N)
-    │       │
-    │       └── chat_messages (1:N)
-    │
-    └── lead_searches (1:N)
-            │
-            └── leads (1:N)
-```
-
----
-
-## Notes
-
-- All timestamps use `timestamptz` (timezone-aware)
-- UUIDs are auto-generated with `gen_random_uuid()`
-- `created_at` defaults to `now()`
-- Soft deletes use `is_active = false` or `disconnected_at`
-- Leads enrichments are keyed by Exa enrichment ID for stable lookups
+Result:
+| table_name          | column_name             | data_type                | is_nullable |
+| ------------------- | ----------------------- | ------------------------ | ----------- |
+| ad_generation_steps | id                      | uuid                     | NO          |
+| ad_generation_steps | ad_id                   | uuid                     | NO          |
+| ad_generation_steps | step_name               | text                     | NO          |
+| ad_generation_steps | step_order              | integer                  | NO          |
+| ad_generation_steps | input_data              | jsonb                    | YES         |
+| ad_generation_steps | output_data             | jsonb                    | YES         |
+| ad_generation_steps | duration_ms             | integer                  | YES         |
+| ad_generation_steps | status                  | text                     | YES         |
+| ad_generation_steps | error_message           | text                     | YES         |
+| ad_generation_steps | metadata                | jsonb                    | YES         |
+| ad_generation_steps | created_at              | timestamp with time zone | YES         |
+| ad_generation_steps | completed_at            | timestamp with time zone | YES         |
+| ad_layers           | id                      | uuid                     | NO          |
+| ad_layers           | ad_id                   | uuid                     | NO          |
+| ad_layers           | layer_order             | integer                  | NO          |
+| ad_layers           | name                    | text                     | NO          |
+| ad_layers           | image_url               | text                     | NO          |
+| ad_layers           | storage_path            | text                     | YES         |
+| ad_layers           | is_visible              | boolean                  | YES         |
+| ad_layers           | opacity                 | real                     | YES         |
+| ad_layers           | transform               | jsonb                    | YES         |
+| ad_layers           | layer_type              | text                     | YES         |
+| ad_layers           | metadata                | jsonb                    | YES         |
+| ad_layers           | created_at              | timestamp with time zone | YES         |
+| ad_layers           | updated_at              | timestamp with time zone | YES         |
+| ad_layers           | blur_amount             | integer                  | YES         |
+| ad_layers           | shadow_config           | jsonb                    | YES         |
+| ad_layers           | typography_spec         | jsonb                    | YES         |
+| ad_layers           | depth_level             | integer                  | YES         |
+| ad_layers           | bleeds_edge             | boolean                  | YES         |
+| assets              | id                      | uuid                     | NO          |
+| assets              | user_id                 | uuid                     | NO          |
+| assets              | file_name               | text                     | NO          |
+| assets              | file_type               | text                     | NO          |
+| assets              | file_size               | bigint                   | NO          |
+| assets              | storage_path            | text                     | NO          |
+| assets              | mime_type               | text                     | NO          |
+| assets              | created_at              | timestamp with time zone | YES         |
+| assets              | updated_at              | timestamp with time zone | YES         |
+| assets              | is_logo                 | boolean                  | YES         |
+| assets              | asset_category          | text                     | YES         |
+| assets              | source_url              | text                     | YES         |
+| assets              | description             | text                     | YES         |
+| assets              | resolution_score        | integer                  | YES         |
+| branding            | id                      | uuid                     | NO          |
+| branding            | business_id             | uuid                     | NO          |
+| branding            | created_at              | timestamp with time zone | YES         |
+| branding            | updated_at              | timestamp with time zone | YES         |
+| branding            | brand_colors            | jsonb                    | YES         |
+| branding            | typography_styles       | ARRAY                    | YES         |
+| branding            | brand_voice             | ARRAY                    | YES         |
+| branding            | visual_style_tags       | ARRAY                    | YES         |
+| branding            | tagline                 | text                     | YES         |
+| branding            | value_props             | jsonb                    | YES         |
+| branding            | words_to_avoid          | ARRAY                    | YES         |
+| branding            | photography_style       | text                     | YES         |
+| branding            | tone_descriptors        | jsonb                    | YES         |
+| branding            | visual_profile          | jsonb                    | YES         |
+| branding            | ad_guidance             | jsonb                    | YES         |
+| branding            | scraped_pages           | ARRAY                    | YES         |
+| branding            | homepage_screenshot_url | text                     | YES         |
+| branding            | key_materials           | jsonb                    | YES         |
+| business_profiles   | id                      | uuid                     | NO          |
+| business_profiles   | user_id                 | uuid                     | NO          |
+| business_profiles   | created_at              | timestamp with time zone | YES         |
+| business_profiles   | updated_at              | timestamp with time zone | YES         |
+| business_profiles   | business_name           | character varying        | YES         |
+| business_profiles   | industry                | character varying        | YES         |
+| business_profiles   | target_audience         | text                     | YES         |
+| business_profiles   | business_description    | text                     | YES         |
+| business_profiles   | source_url              | text                     | YES         |
+| business_profiles   | last_scraped_at         | timestamp with time zone | YES         |
+| business_profiles   | business_type           | text                     | YES         |
+| business_profiles   | industry_category       | text                     | YES         |
+| business_profiles   | has_product_images      | boolean                  | YES         |
+| chat_messages       | id                      | uuid                     | NO          |
+| chat_messages       | conversation_id         | uuid                     | NO          |
+| chat_messages       | role                    | text                     | NO          |
+| chat_messages       | content                 | text                     | NO          |
+| chat_messages       | tokens_prompt           | integer                  | YES         |
+| chat_messages       | tokens_completion       | integer                  | YES         |
+| chat_messages       | tokens_total            | integer                  | YES         |
+| chat_messages       | metadata                | jsonb                    | YES         |
+| chat_messages       | created_at              | timestamp with time zone | YES         |
+| conversations       | id                      | uuid                     | NO          |
+| conversations       | user_id                 | uuid                     | NO          |
+| conversations       | title                   | text                     | YES         |
+| conversations       | total_tokens            | integer                  | YES         |
+| conversations       | metadata                | jsonb                    | YES         |
+| conversations       | created_at              | timestamp with time zone | YES         |
+| conversations       | updated_at              | timestamp with time zone | YES         |
+| generated_ads       | id                      | uuid                     | NO          |
+| generated_ads       | user_id                 | uuid                     | NO          |
+| generated_ads       | title                   | text                     | YES         |
+| generated_ads       | original_prompt         | text                     | NO          |
+| generated_ads       | enhanced_prompt         | text                     | YES         |
+| generated_ads       | image_url               | text                     | YES         |
+| generated_ads       | image_width             | integer                  | YES         |
+| generated_ads       | image_height            | integer                  | YES         |
+| generated_ads       | storage_path            | text                     | YES         |

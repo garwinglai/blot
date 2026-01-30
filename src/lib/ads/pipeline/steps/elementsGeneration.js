@@ -10,6 +10,7 @@
 import { getFalClient } from "@/services/fal/client";
 import sharp from "sharp";
 import { subscribeWithTimeout } from "../utils/falTimeout";
+import Anthropic from "@anthropic-ai/sdk";
 
 /**
  * Validate FAL API response and extract images
@@ -40,75 +41,117 @@ function validateFalResponse(result, context = "generation") {
 }
 
 /**
- * Element type mappings by industry/product
- * These help Claude suggest relevant floating elements
+ * Use Claude to generate contextually relevant element types based on brand
+ * This replaces the hardcoded ELEMENT_MAPPINGS approach for better brand relevance
+ *
+ * @param {Object} context - Pipeline context with brandKit, analysis, creativeDirection
+ * @param {number} count - Number of element types to generate
+ * @returns {Promise<string[]>} Array of element type descriptions
  */
-const ELEMENT_MAPPINGS = {
-  // Food & Beverage
-  coffee: ["coffee beans", "roasted beans", "coffee grounds", "steam wisps"],
-  tea: ["tea leaves", "dried herbs", "flower petals", "steam"],
-  beverage: ["ice cubes", "water droplets", "bubbles", "citrus slices"],
-  food: ["fresh ingredients", "herbs", "spices", "garnishes"],
-  bakery: ["flour dust", "wheat grains", "sugar crystals", "nuts"],
-  chocolate: ["cocoa beans", "chocolate shavings", "cocoa powder"],
+async function generateElementTypesWithAI(context, count = 3) {
+  const { brandKit, analysis, creativeDirection } = context;
 
-  // Beauty & Skincare
-  skincare: ["botanical leaves", "flower petals", "water droplets", "natural stones"],
-  beauty: ["rose petals", "gold flakes", "crystals", "soft fabrics"],
-  cosmetics: ["powder dust", "glitter particles", "brush strokes"],
-  haircare: ["flower blossoms", "natural oils", "leaves"],
+  // Get product details for better context
+  const productDetails = analysis?.product_details || {};
+  const materials = productDetails.materials?.join(", ") || "";
+  const useCase = productDetails.use_case || "";
+  const lifestyle = analysis?.brand_summary?.lifestyle_context || "";
 
-  // Health & Wellness
-  supplements: ["capsules", "natural ingredients", "herbs", "fruits"],
-  fitness: ["energy particles", "motion blur", "dynamic shapes"],
-  wellness: ["zen stones", "bamboo", "water ripples", "lotus flowers"],
+  // Get creative direction suggestions as guidance (if available)
+  const suggestedElements = creativeDirection?.element_suggestions || [];
+  const suggestionsText = suggestedElements.length > 0
+    ? `\nSUGGESTED ELEMENTS (use as inspiration):\n${suggestedElements.map((s) => `- ${s.type} (${s.purpose})`).join("\n")}`
+    : "";
 
-  // Fashion & Lifestyle
-  fashion: ["fabric swatches", "thread", "buttons", "sequins"],
-  jewelry: ["gemstones", "gold particles", "diamonds", "pearls"],
-  luxury: ["gold leaf", "marble texture", "silk fabric", "crystals"],
+  const anthropic = new Anthropic();
 
-  // Tech & Modern
-  tech: ["geometric shapes", "light particles", "circuit patterns", "glass fragments"],
-  saas: ["abstract shapes", "gradients", "data visualization elements"],
-  modern: ["minimal geometric shapes", "clean lines", "abstract forms"],
+  const prompt = `You are an expert at selecting photogenic floating elements for premium advertising photography.
 
-  // Home & Living
-  home: ["fabric textures", "natural materials", "wooden elements"],
-  furniture: ["wood grain", "leather texture", "metal accents"],
-  plants: ["leaves", "petals", "botanical elements", "soil particles"],
+BRAND:
+- Name: ${brandKit?.business_name || "Unknown"}
+- Industry: ${brandKit?.industry || "General"}
+- What they sell: ${analysis?.brand_summary?.core_offering || "Products/Services"}
+- Target customer: ${analysis?.brand_summary?.target_audience || "General consumers"}
+- Brand vibe: ${analysis?.brand_summary?.brand_personality?.join(", ") || "Professional"}
 
-  // Default
-  default: ["abstract shapes", "light particles", "soft gradients", "geometric forms"],
-};
+PRODUCT DETAILS (use these for relevance):
+- Materials: ${materials || "Not specified"}
+- Use case: ${useCase || "General use"}
+- Lifestyle context: ${lifestyle || "Not specified"}
+${suggestionsText}
+
+STYLE:
+- Energy: ${creativeDirection?.energy_level || "moderate"}
+- Mood: ${creativeDirection?.color_approach?.background_mood || "neutral"}
+
+Generate exactly ${count} PHOTOGENIC floating elements that DIRECTLY RELATE to this specific product.
+
+RULES:
+1. Elements must be PHYSICAL OBJECTS that can be photographed (no text, no UI, no abstract concepts)
+2. Elements must DIRECTLY relate to the product's materials, use case, or lifestyle
+3. Each element must be a SINGLE, SPECIFIC object (not a category)
+4. Think: What would a professional photographer place around THIS SPECIFIC product?
+5. AVOID generic items that could go with any brand
+
+CRITICAL - Elements must pass this test:
+"Would someone looking at this element immediately think of ${brandKit?.business_name || "this brand"}'s products?"
+
+BAD examples for a dog bed brand:
+- "wheat sheaf" ❌ (no connection to dogs or beds)
+- "rolled blanket" ❌ (too generic, not dog-specific)
+- "random bowl" ❌ (not contextual)
+
+GOOD examples for a dog bed brand:
+- "soft plush dog toy" ✓ (relates to dogs, comfort)
+- "wooden dog bone treat" ✓ (dog-specific)
+- "cozy fleece fabric swatch" ✓ (relates to bed materials)
+
+Return ONLY a JSON array with ${count} specific element descriptions:
+["element 1", "element 2", "element 3"]`;
+
+  try {
+    const response = await anthropic.messages.create({
+      model: "claude-sonnet-4-20250514",
+      max_tokens: 256,
+      messages: [{ role: "user", content: prompt }],
+    });
+
+    const text = response.content[0]?.text || "[]";
+
+    // Extract JSON array from response
+    const jsonMatch = text.match(/\[[\s\S]*\]/);
+    if (jsonMatch) {
+      const elements = JSON.parse(jsonMatch[0]);
+      if (Array.isArray(elements) && elements.length > 0) {
+        console.log(`[Elements] AI generated element types: ${elements.join(", ")}`);
+        return elements;
+      }
+    }
+
+    throw new Error("Invalid AI response format");
+  } catch (error) {
+    console.warn(`[Elements] AI element generation failed, using fallback: ${error.message}`);
+    // Fallback to creative direction suggestions or generic elements
+    if (creativeDirection?.element_suggestions?.length > 0) {
+      return creativeDirection.element_suggestions.map((s) => s.type);
+    }
+    return ["soft ambient light glow", "gentle color gradient orb", "subtle depth blur"];
+  }
+}
 
 /**
  * Get relevant elements for a brand/product
+ * Always uses AI to generate contextually perfect element types based on full brand context
+ *
+ * @param {Object} context - Pipeline context
+ * @param {number} count - Number of elements needed
+ * @returns {Promise<string[]>} Array of element type descriptions
  */
-function getRelevantElements(context) {
-  const { analysis, brandKit, creativeDirection } = context;
-
-  const industry = (brandKit.industry || "").toLowerCase();
-  const offering = (analysis.brand_summary?.core_offering || "").toLowerCase();
-  const businessType = (brandKit.business_type || "").toLowerCase();
-
-  // Find matching element set
-  for (const [key, elements] of Object.entries(ELEMENT_MAPPINGS)) {
-    if (
-      industry.includes(key) ||
-      offering.includes(key) ||
-      businessType.includes(key)
-    ) {
-      return elements;
-    }
-  }
-
-  // Check creative direction suggestions
-  if (creativeDirection.element_suggestions?.length > 0) {
-    return creativeDirection.element_suggestions.map((s) => s.type);
-  }
-
-  return ELEMENT_MAPPINGS.default;
+async function getRelevantElements(context, count = 3) {
+  // Always use AI generation for best results
+  // Creative direction suggestions are too vague for image generation
+  // (e.g., "Limited-time indicator" is text, not a visual element)
+  return await generateElementTypesWithAI(context, count);
 }
 
 /**
@@ -206,6 +249,21 @@ function buildElementPrompt(elementType, context, backgroundAnalysis = null) {
 export async function generateElements(context) {
   const { layout, creativeDirection } = context;
 
+  // Check if elements should be skipped
+  const skipElements = creativeDirection?.skip_elements === true;
+  const designApproach = creativeDirection?.design_approach;
+
+  // Skip elements for minimal designs or when explicitly disabled
+  if (skipElements) {
+    console.log("[Elements] Skipping element generation (skip_elements: true)");
+    return { elements: [] };
+  }
+
+  if (designApproach === "minimal") {
+    console.log("[Elements] Skipping element generation (minimal design approach)");
+    return { elements: [] };
+  }
+
   // Get element specifications from layout
   const elementSpecs = layout.background_elements || [];
 
@@ -227,8 +285,8 @@ export async function generateElements(context) {
     );
   }
 
-  // Get relevant element types for this brand
-  const relevantElements = getRelevantElements(context);
+  // Get relevant element types for this brand using AI
+  const relevantElements = await getRelevantElements(context, elementSpecs.length);
 
   try {
     const fal = getFalClient();
@@ -245,8 +303,7 @@ export async function generateElements(context) {
       console.log(`[Elements] Generating: ${elementType}`);
 
       try {
-        // Generate element with transparency (MED-3: with timeout wrapper)
-        // Using recraft for better transparency handling
+        // Generate element with Recraft (won't have transparency - Recraft v3 doesn't support it)
         const result = await subscribeWithTimeout(
           fal,
           "fal-ai/recraft-v3",
@@ -264,12 +321,55 @@ export async function generateElements(context) {
 
         // Validate FAL response
         const images = validateFalResponse(result, `element ${elementType}`);
+        const generatedUrl = images[0].url;
+
+        // Remove background using BiRefNet for proper transparency
+        // Recraft v3 doesn't support transparent backgrounds, so we remove it after
+        console.log(`[Elements] Removing background from ${elementType}...`);
+        let finalUrl = generatedUrl;
+        try {
+          const bgRemoved = await subscribeWithTimeout(
+            fal,
+            "fal-ai/birefnet",
+            {
+              input: {
+                image_url: generatedUrl,
+                model: "General Use (Light)",
+                operating_resolution: "1024x1024",
+                output_format: "png",
+              },
+            },
+            { operation: `Background removal (${elementType})`, timeout: 30000 }
+          );
+          const bgRemovedData = bgRemoved.data || bgRemoved;
+          if (bgRemovedData.image?.url) {
+            finalUrl = bgRemovedData.image.url;
+            console.log(`[Elements] Background removed for ${elementType}`);
+          }
+        } catch (bgError) {
+          console.warn(`[Elements] Background removal failed for ${elementType}, using original:`, bgError.message);
+        }
+
+        // Validate transparency on final image
+        let hasTransparency = true;
+        try {
+          const imageBuffer = await fetch(finalUrl).then((r) => r.arrayBuffer()).then(Buffer.from);
+          const transparencyCheck = await validateElementTransparency(imageBuffer);
+          hasTransparency = transparencyCheck.valid;
+          if (!transparencyCheck.valid) {
+            console.warn(`[Elements] Transparency validation failed for ${elementType}: ${transparencyCheck.reason}`);
+          }
+        } catch (valError) {
+          console.warn(`[Elements] Transparency validation error for ${elementType}:`, valError.message);
+        }
+
         generatedElements.push({
           ...spec,
-          url: images[0].url,
+          url: finalUrl,
           type: elementType,
           prompt,
           generated: true,
+          hasTransparency,
         });
       } catch (elementError) {
         console.error(`[Elements] Failed to generate ${elementType}:`, elementError.message);

@@ -158,7 +158,8 @@ export const DEFAULT_SPECS = {
     fadeHeight: 0.5, // percentage of text height
   },
   letterSpacing: {
-    tight: "-0.03em",
+    tight: "0",           // Changed: was -0.03em, now 0 (no overlap risk)
+    snug: "-0.01em",      // New: very subtle tightening that's safe
     normal: "0",
     wide: "0.1em",
     ultra_wide: "0.3em",

@@ -160,6 +160,18 @@ async function finalQualityCheck(context) {
 }
 
 /**
+ * Maps quality checkpoints to the generator steps that should be re-run on failure
+ * When a quality check fails, these generators are re-run with adjustment flags
+ * before re-evaluating quality on the new output
+ */
+const QUALITY_GENERATOR_MAP = {
+  preComposite: ["background_generation", "elements_generation"],
+  postComposite: ["elements_generation", "composite"], // Now regenerates elements too!
+  typography: ["typography", "typography_merge"],
+  final: null, // Final is advisory-only, no re-run
+};
+
+/**
  * Pipeline step definitions with metadata
  *
  * failHard: If true, quality check failure will trigger retry
@@ -255,6 +267,38 @@ function applyQualityAdjustments(context, issues) {
       adjustments._qualityAdjustments.increaseCohesion = true;
       console.log("[Pipeline] Adjustment: Increasing cohesion");
     }
+
+    // Background style issues - industrial/concrete/harsh
+    if (issueLower.includes("industrial") || issueLower.includes("concrete") || issueLower.includes("harsh")) {
+      adjustments._qualityAdjustments.softenBackground = true;
+      adjustments._qualityAdjustments.avoidStyles = adjustments._qualityAdjustments.avoidStyles || [];
+      adjustments._qualityAdjustments.avoidStyles.push("industrial", "concrete", "machinery", "harsh");
+      console.log("[Pipeline] Adjustment: Softening background, avoiding industrial styles");
+    }
+
+    // Warmth issues - cold/sterile backgrounds
+    if (issueLower.includes("cold") || issueLower.includes("sterile") || issueLower.includes("lacks warmth") || issueLower.includes("unwelcoming")) {
+      adjustments._qualityAdjustments.increaseWarmth = true;
+      console.log("[Pipeline] Adjustment: Increasing background warmth");
+    }
+
+    // Focal point issues
+    if (issueLower.includes("focal point") || issueLower.includes("focal area") || issueLower.includes("visual hierarchy")) {
+      adjustments._qualityAdjustments.enhanceFocalArea = true;
+      console.log("[Pipeline] Adjustment: Enhancing focal area in background");
+    }
+
+    // Luxury/premium issues
+    if (issueLower.includes("luxury") || issueLower.includes("premium") || issueLower.includes("sophisticated") || issueLower.includes("high-end")) {
+      adjustments._qualityAdjustments.increaseLuxury = true;
+      console.log("[Pipeline] Adjustment: Increasing luxury feel");
+    }
+
+    // Busy/cluttered background issues
+    if (issueLower.includes("busy") || issueLower.includes("cluttered") || issueLower.includes("distracting")) {
+      adjustments._qualityAdjustments.simplifyBackground = true;
+      console.log("[Pipeline] Adjustment: Simplifying background");
+    }
   }
 
   return { ...context, ...adjustments };
@@ -339,7 +383,9 @@ async function runStep(step, context, supabase, adId, attempt = 1) {
         status: "completed",
         completed_at: new Date().toISOString(),
         metadata: attempt > 1 ? { retry_attempts: attempt - 1 } : null,
-      }).catch((err) => console.error(`[Pipeline] Failed to log step: ${err.message}`));
+      }).then(({ error }) => {
+        if (error) console.error(`[Pipeline] Failed to log step: ${error.message}`);
+      });
     }
 
     return result;
@@ -361,7 +407,9 @@ async function runStep(step, context, supabase, adId, attempt = 1) {
           status: "retrying",
           error_message: error.message,
           metadata: { attempt, reason: "transient_error" },
-        }).catch((err) => console.warn(`[Pipeline] Step logging failed: ${err.message}`));
+        }).then(({ error }) => {
+          if (error) console.warn(`[Pipeline] Step logging failed: ${error.message}`);
+        });
       }
 
       // Wait before retrying
@@ -381,7 +429,9 @@ async function runStep(step, context, supabase, adId, attempt = 1) {
         status: "failed",
         error_message: error.message,
         metadata: attempt > 1 ? { final_attempt: attempt, exhausted_retries: true } : null,
-      }).catch((err) => console.warn(`[Pipeline] Step logging failed: ${err.message}`));
+      }).then(({ error }) => {
+          if (error) console.warn(`[Pipeline] Step logging failed: ${error.message}`);
+        });
     }
 
     throw error;
@@ -390,6 +440,9 @@ async function runStep(step, context, supabase, adId, attempt = 1) {
 
 /**
  * Run a step with quality check retry logic
+ * When quality fails, re-runs the associated generator steps (not just the quality check)
+ * to actually fix the issues before re-evaluating
+ *
  * @param {Object} step - Step definition
  * @param {Object} context - Pipeline context
  * @param {Object} supabase - Supabase client
@@ -409,36 +462,58 @@ async function runStepWithRetry(step, context, supabase, adId, retryCount = 0) {
       const maxRetries = step.maxRetries || 1;
 
       if (retryCount < maxRetries) {
-        console.log(`[Pipeline] Quality check failed for ${step.name}, retrying (${retryCount + 1}/${maxRetries})...`);
+        console.log(`[Pipeline] Quality check failed for ${step.name}, attempting regeneration (${retryCount + 1}/${maxRetries})...`);
 
         // Apply adjustments based on issues
         const adjustedContext = applyQualityAdjustments(updatedContext, qualityResult.issues || []);
 
-        // Retry the step
-        return runStepWithRetry(step, adjustedContext, supabase, adId, retryCount + 1);
+        // Get the generator steps to re-run from the mapping
+        const generatorSteps = QUALITY_GENERATOR_MAP[step.qualityCheckpoint];
+
+        if (generatorSteps && generatorSteps.length > 0) {
+          // Re-run generator steps with adjusted context
+          let regenContext = adjustedContext;
+          for (const genStepName of generatorSteps) {
+            const genStep = PIPELINE_STEPS.find(s => s.name === genStepName);
+            if (genStep) {
+              console.log(`[Pipeline] Re-running ${genStepName} with quality adjustments...`);
+              const genResult = await runStep(genStep, regenContext, supabase, adId);
+              regenContext = { ...regenContext, ...genResult };
+            }
+          }
+
+          // Now re-run the quality check on the NEW output
+          return runStepWithRetry(step, regenContext, supabase, adId, retryCount + 1);
+        } else {
+          // No generator to re-run (like final check) - quality is advisory only
+          console.log(`[Pipeline] No generator to re-run for ${step.qualityCheckpoint}, quality is advisory only`);
+        }
       }
 
-      // Max retries exceeded - log warning but continue
+      // Max retries exceeded or no generators - log warning but continue
       console.warn(`[Pipeline] Quality check failed after ${maxRetries} retries for ${step.name}. Continuing with best effort.`);
 
-      // ENH-10: Track quality warnings for API response
+      // Track quality warnings for API response
       updatedContext._qualityWarnings = updatedContext._qualityWarnings || [];
       updatedContext._qualityWarnings.push({
         checkpoint: step.qualityCheckpoint,
         step: step.name,
         issues: qualityResult.issues || [],
-        score: qualityResult.score,
+        score: qualityResult.overall_score,
       });
 
       // Log the quality failure but don't throw
       if (adId && supabase) {
-        await supabase.from("ad_generation_steps").insert({
+        const { error: insertError } = await supabase.from("ad_generation_steps").insert({
           ad_id: adId,
           step_name: `${step.name}_quality_failed`,
           step_order: step.order,
           status: "quality_warning",
           error_message: `Quality check failed: ${(qualityResult.issues || []).join(", ")}`,
-        }).catch((err) => console.warn(`[Pipeline] Step logging failed: ${err.message}`));
+        });
+        if (insertError) {
+          console.warn(`[Pipeline] Step logging failed: ${insertError.message}`);
+        }
       }
     }
   }
@@ -490,6 +565,7 @@ export async function runPipeline(params, supabase, userId) {
       status: "generating",
       platform,
       format,
+      original_prompt: `${ad_goal} ad for ${brandKit.business_name}${product_focus ? ` - ${product_focus}` : ""}`,
       pipeline_data: {
         started_at: new Date().toISOString(),
         params: { ad_goal, product_focus, promo_text, custom_instructions },
@@ -577,20 +653,70 @@ export async function runPipeline(params, supabase, userId) {
 
     // Save final composite to storage
     let imageUrl = null;
-    if (context.composite?.buffer) {
-      imageUrl = await saveComposite(context.composite.buffer, supabase, userId, adId);
-      if (imageUrl) {
-        console.log(`[Pipeline] Saved final image: ${imageUrl}`);
-      } else {
-        console.warn("[Pipeline] Failed to save final image to storage");
-      }
+
+    // Validate buffer before save
+    if (!context.composite?.buffer || context.composite.buffer.length === 0) {
+      console.error("[Pipeline] CRITICAL: No valid composite buffer to save");
+      // Update status to reflect the actual failure
+      await supabase
+        .from("generated_ads")
+        .update({
+          status: "partial_failure",
+          pipeline_data: {
+            ...adRecord.pipeline_data,
+            completed_at: new Date().toISOString(),
+            total_duration_ms: totalDuration,
+            failure_reason: "no_composite_buffer",
+          },
+        })
+        .eq("id", adId);
+
+      return {
+        id: adId,
+        status: "partial_failure",
+        duration_ms: totalDuration,
+        image_url: null,
+        error: "Pipeline completed but no valid image buffer was produced",
+        context,
+      };
     }
 
+    // Buffer exists - attempt to save
+    imageUrl = await saveComposite(context.composite.buffer, supabase, userId, adId);
+
+    // Handle save failure
+    if (!imageUrl) {
+      console.error("[Pipeline] CRITICAL: Failed to save final image to storage");
+      await supabase
+        .from("generated_ads")
+        .update({
+          status: "partial_failure",
+          pipeline_data: {
+            ...adRecord.pipeline_data,
+            completed_at: new Date().toISOString(),
+            total_duration_ms: totalDuration,
+            failure_reason: "image_save_failed",
+          },
+        })
+        .eq("id", adId);
+
+      return {
+        id: adId,
+        status: "partial_failure",
+        duration_ms: totalDuration,
+        image_url: null,
+        error: "Failed to save generated image to storage",
+        context,
+      };
+    }
+
+    console.log(`[Pipeline] Saved final image: ${imageUrl}`);
+
     // Update ad record with image URL and metadata
-    await supabase
+    const { error: updateError } = await supabase
       .from("generated_ads")
       .update({
-        status: "completed",
+        status: "generated",
         image_url: imageUrl,
         image_width: context.canvas?.width,
         image_height: context.canvas?.height,
@@ -604,26 +730,41 @@ export async function runPipeline(params, supabase, userId) {
       })
       .eq("id", adId);
 
+    if (updateError) {
+      console.error(`[Pipeline] Failed to update ad record:`, updateError.message, updateError.code);
+    } else {
+      console.log(`[Pipeline] Updated ad ${adId} status to generated`);
+    }
+
     return {
       id: adId,
-      status: "completed",
+      status: "generated",
       duration_ms: totalDuration,
       image_url: imageUrl,
       context,
     };
   } catch (error) {
-    // Update ad record with failure
-    await supabase
-      .from("generated_ads")
-      .update({
-        status: "failed",
-        pipeline_data: {
-          ...adRecord.pipeline_data,
-          failed_at: new Date().toISOString(),
-          error: error.message,
-        },
-      })
-      .eq("id", adId);
+    // Update ad record with failure - wrap in try/catch to prevent silent failures
+    // If this DB update also fails, we at least log it so status doesn't stay "generating"
+    try {
+      await supabase
+        .from("generated_ads")
+        .update({
+          status: "failed",
+          pipeline_data: {
+            ...adRecord.pipeline_data,
+            failed_at: new Date().toISOString(),
+            error: error.message,
+            error_stack: error.stack?.substring(0, 500), // Include stack for debugging
+          },
+        })
+        .eq("id", adId);
+      console.log(`[Pipeline] Updated ad ${adId} status to failed`);
+    } catch (dbError) {
+      // Log but don't throw - we still want to propagate the original error
+      console.error(`[Pipeline] CRITICAL: Failed to update ad status to failed:`, dbError.message);
+      console.error(`[Pipeline] Original error was:`, error.message);
+    }
 
     throw error;
   }

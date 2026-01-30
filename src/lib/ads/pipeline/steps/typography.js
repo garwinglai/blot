@@ -608,6 +608,48 @@ export async function generateSpecialEffect(context, effectType, decisions = {})
 export async function compositeTypography(compositeBuffer, typographyLayers, context) {
   const sharp = (await import("sharp")).default;
 
+  // Get base image dimensions for layer size detection
+  const baseMetadata = await sharp(compositeBuffer).metadata();
+  const baseWidth = baseMetadata.width;
+  const baseHeight = baseMetadata.height;
+
+  // Helper to prepare layers - handles both full-canvas and content-sized layers
+  async function prepareTypographyLayer(layer, layerIndex) {
+    if (!layer.buffer) return null;
+
+    const metadata = await sharp(layer.buffer).metadata();
+    const isFullCanvas = metadata.width >= baseWidth * 0.9 && metadata.height >= baseHeight * 0.9;
+
+    console.log(`[Typography Composite] Layer ${layerIndex}: ${metadata.width}x${metadata.height}, base: ${baseWidth}x${baseHeight}, fullCanvas: ${isFullCanvas}`);
+
+    // CRITICAL: If layer is larger than base, resize it to fit
+    let buffer = layer.buffer;
+    if (metadata.width > baseWidth || metadata.height > baseHeight) {
+      console.log(`[Typography Composite] Layer ${layerIndex} exceeds canvas, resizing to fit`);
+      buffer = await sharp(layer.buffer)
+        .resize(Math.min(metadata.width, baseWidth), Math.min(metadata.height, baseHeight), {
+          fit: "inside",
+          background: { r: 0, g: 0, b: 0, alpha: 0 },
+        })
+        .toBuffer();
+    }
+
+    if (isFullCanvas) {
+      // Full-canvas layer (headline/subhead): position already baked into SVG
+      return { input: buffer, top: 0, left: 0 };
+    } else {
+      // Content-sized layer (CTA button): apply position
+      // Clamp position to prevent overflow
+      const top = Math.max(0, Math.min(baseHeight - metadata.height, Math.round(layer.position?.y || 0)));
+      const left = Math.max(0, Math.min(baseWidth - metadata.width, Math.round(layer.position?.x || 0)));
+      return {
+        input: buffer,
+        top,
+        left,
+      };
+    }
+  }
+
   // Start with existing composite
   let composite = sharp(compositeBuffer);
 
@@ -617,16 +659,12 @@ export async function compositeTypography(compositeBuffer, typographyLayers, con
   // Note: In current architecture, these appear AFTER the product because
   // we're compositing on top of an already-finished composite.
   // True behind-product effect requires refactoring composite.js
+  let layerIndex = 0;
   if (typographyLayers.behindProduct?.length > 0) {
     console.log(`[Typography Composite] Adding ${typographyLayers.behindProduct.length} behind-product layers (visual only - not truly behind)`);
     for (const layer of typographyLayers.behindProduct) {
-      if (layer.buffer) {
-        layers.push({
-          input: layer.buffer,
-          top: Math.round(layer.position?.y || 0),
-          left: Math.round(layer.position?.x || 0),
-        });
-      }
+      const prepared = await prepareTypographyLayer(layer, layerIndex++);
+      if (prepared) layers.push(prepared);
     }
   }
 
@@ -634,13 +672,8 @@ export async function compositeTypography(compositeBuffer, typographyLayers, con
   if (typographyLayers.inFront?.length > 0) {
     console.log(`[Typography Composite] Adding ${typographyLayers.inFront.length} in-front layers`);
     for (const layer of typographyLayers.inFront) {
-      if (layer.buffer) {
-        layers.push({
-          input: layer.buffer,
-          top: Math.round(layer.position?.y || 0),
-          left: Math.round(layer.position?.x || 0),
-        });
-      }
+      const prepared = await prepareTypographyLayer(layer, layerIndex++);
+      if (prepared) layers.push(prepared);
     }
   }
 

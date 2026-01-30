@@ -14,8 +14,31 @@ import { createCanvas } from "canvas";
 import { getTemplate, getFormatDimensions } from "./templates.js";
 
 /**
- * Paint a soft gradient zone (instead of hard rectangle)
- * Creates a smooth transition between colors
+ * Blend two colors by a ratio (0 = color1, 1 = color2)
+ */
+function blendColors(color1, color2, ratio) {
+  // Parse hex colors
+  const c1 = color1.startsWith("#") ? parseInt(color1.slice(1), 16) : 0;
+  const c2 = color2.startsWith("#") ? parseInt(color2.slice(1), 16) : 0xffffff;
+
+  const r1 = (c1 >> 16) & 255;
+  const g1 = (c1 >> 8) & 255;
+  const b1 = c1 & 255;
+
+  const r2 = (c2 >> 16) & 255;
+  const g2 = (c2 >> 8) & 255;
+  const b2 = c2 & 255;
+
+  const r = Math.round(r1 + (r2 - r1) * ratio);
+  const g = Math.round(g1 + (g2 - g1) * ratio);
+  const b = Math.round(b1 + (b2 - b1) * ratio);
+
+  return `rgb(${r}, ${g}, ${b})`;
+}
+
+/**
+ * Paint a TRULY soft gradient zone (smooth S-curve transition)
+ * Creates gradual blend without harsh boundaries
  */
 function paintSoftGradient(ctx, x, y, w, h, startColor, endColor, direction = "vertical") {
   let gradient;
@@ -26,10 +49,15 @@ function paintSoftGradient(ctx, x, y, w, h, startColor, endColor, direction = "v
     gradient = ctx.createLinearGradient(x, y, x + w, y);
   }
 
-  // Soft transition: hold color for 30%, then blend over 40%, then hold
+  // TRUE soft gradient: smooth S-curve transition across full range
+  // This prevents harsh color bands in generated backgrounds
   gradient.addColorStop(0, startColor);
-  gradient.addColorStop(0.3, startColor);
-  gradient.addColorStop(0.7, endColor);
+  gradient.addColorStop(0.15, startColor);                              // Brief hold for text readability
+  gradient.addColorStop(0.30, blendColors(startColor, endColor, 0.2));  // 20% blend
+  gradient.addColorStop(0.45, blendColors(startColor, endColor, 0.45)); // 45% blend
+  gradient.addColorStop(0.55, blendColors(startColor, endColor, 0.55)); // 55% blend
+  gradient.addColorStop(0.70, blendColors(startColor, endColor, 0.8));  // 80% blend
+  gradient.addColorStop(0.85, endColor);                                // Brief hold for hero area
   gradient.addColorStop(1, endColor);
 
   ctx.fillStyle = gradient;

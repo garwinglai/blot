@@ -329,7 +329,10 @@ export async function applyLevels(imageBuffer, options = {}) {
 }
 
 /**
- * Apply vignette effect
+ * Apply vignette effect using direct pixel manipulation
+ *
+ * This approach darkens pixels based on distance from center,
+ * avoiding the multiply-on-black bug that corrupts images.
  *
  * @param {Buffer} imageBuffer - Image to vignette
  * @param {Object} options - Vignette options
@@ -338,81 +341,60 @@ export async function applyLevels(imageBuffer, options = {}) {
 export async function applyVignette(imageBuffer, options = {}) {
   const {
     intensity = 0.3, // 0-1, how dark the edges get
-    radius = 0.7, // 0-1, how far vignette extends
+    radius = 0.7, // 0-1, how far vignette extends (0 = center, 1 = edges)
     softness = 0.5, // 0-1, transition softness
   } = options;
 
   try {
-    const metadata = await sharp(imageBuffer).metadata();
-    const { width, height } = metadata;
+    // Get raw pixel data
+    const { data, info } = await sharp(imageBuffer)
+      .raw()
+      .toBuffer({ resolveWithObject: true });
 
-    // Create vignette mask
+    const { width, height, channels } = info;
+    const pixels = Buffer.from(data);
     const centerX = width / 2;
     const centerY = height / 2;
     const maxRadius = Math.sqrt(centerX * centerX + centerY * centerY);
     const innerRadius = maxRadius * radius;
 
-    // Create radial gradient mask
-    const maskData = Buffer.alloc(width * height);
-
+    // Process each pixel - darken based on distance from center
     for (let y = 0; y < height; y++) {
       for (let x = 0; x < width; x++) {
         const dx = x - centerX;
         const dy = y - centerY;
         const distance = Math.sqrt(dx * dx + dy * dy);
 
-        // Calculate vignette value
-        let value = 255;
+        // Calculate darkening factor (1.0 = no change, 0.0 = black)
+        let darken = 1.0;
         if (distance > innerRadius) {
           const fadeRange = maxRadius - innerRadius;
           const fadeProgress = (distance - innerRadius) / fadeRange;
           const adjustedProgress = Math.pow(fadeProgress, 1 / (softness + 0.5));
-          value = Math.round(255 * (1 - adjustedProgress * intensity));
+          darken = 1 - adjustedProgress * intensity;
         }
 
-        maskData[y * width + x] = value;
+        // Apply darkening to RGB channels only
+        const idx = (y * width + x) * channels;
+        pixels[idx] = Math.round(pixels[idx] * darken);         // R
+        pixels[idx + 1] = Math.round(pixels[idx + 1] * darken); // G
+        pixels[idx + 2] = Math.round(pixels[idx + 2] * darken); // B
+        // Alpha (idx + 3) unchanged if present
       }
     }
 
-    // Create mask image
-    const maskBuffer = await sharp(maskData, {
-      raw: { width, height, channels: 1 },
+    // Reconstruct image from modified pixels
+    const result = await sharp(pixels, {
+      raw: { width, height, channels },
     })
       .png()
       .toBuffer();
 
-    // Apply mask using composite with multiply blend
-    const result = await sharp(imageBuffer)
-      .composite([
-        {
-          input: await sharp({
-            create: {
-              width,
-              height,
-              channels: 4,
-              background: { r: 0, g: 0, b: 0, alpha: 1 },
-            },
-          })
-            .composite([
-              {
-                input: maskBuffer,
-                blend: "dest-in",
-              },
-            ])
-            .png()
-            .toBuffer(),
-          blend: "multiply",
-        },
-      ])
-      .png()
-      .toBuffer();
-
     console.log(`[ColorGrade] Applied vignette at ${intensity * 100}%`);
-
     return result;
   } catch (error) {
     console.error("[ColorGrade] Vignette failed:", error.message);
-    return imageBuffer;
+    return imageBuffer; // Return original on failure
   }
 }
 

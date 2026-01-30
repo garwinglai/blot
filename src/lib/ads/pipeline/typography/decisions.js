@@ -13,6 +13,24 @@ import { FONTS } from "../fonts/library";
 import { parseJsonFromResponse } from "../utils/jsonParser";
 
 /**
+ * Check if text contains promotional keywords that serve as a CTA
+ * Used to prevent duplicate CTA elements (promo badge + CTA button)
+ *
+ * @param {string} text - Text to check
+ * @returns {boolean} - True if text contains promotional CTA-like keywords
+ */
+function isPromotionalText(text) {
+  if (!text) return false;
+  const promotionalKeywords = [
+    'shop', 'buy', 'get', 'order', 'save', 'sale', 'off', 'now',
+    'free', 'deal', 'discount', 'limited', 'today', 'act', 'grab',
+    'claim', 'unlock', 'try', 'start', 'join', 'sign up', 'subscribe'
+  ];
+  const lowerText = text.toLowerCase();
+  return promotionalKeywords.some(kw => lowerText.includes(kw));
+}
+
+/**
  * Validate and correct font weight for a given font
  *
  * Many fonts only support a subset of weights (e.g., Bebas Neue only has 400).
@@ -151,10 +169,31 @@ export async function generateTypographyDecisions(context) {
     industry: brandKit?.industry,
   });
 
-  // Get brand colors for text
+  // Get brand colors for text - prioritize using actual brand colors
   const brandColors = brandKit?.colors || [];
-  const primaryColor = brandColors.find((c) => c.role === "primary")?.hex || "#000000";
-  const accentColor = brandColors.find((c) => c.role === "accent")?.hex || primaryColor;
+  const primaryBrandColor = brandColors.find((c) => c.role === "primary")?.hex;
+  const accentBrandColor = brandColors.find((c) => c.role === "accent")?.hex;
+
+  // Derive text colors intelligently from brand or visual profile
+  // Priority: 1) Brand primary, 2) Brand accent, 3) Visual profile dominant, 4) Smart default
+  const visualProfile = brandKit?.visual_profile || {};
+  const dominantColor = visualProfile.dominant_color || visualProfile.primary_color;
+
+  // Determine if we're likely on a light or dark background based on brand mood
+  const backgroundMood = creativeDirection?.color_approach?.background_mood || "neutral";
+  const isLikelyLightBg = backgroundMood === "warm" || backgroundMood === "neutral";
+
+  // Choose text color: use brand color if available, otherwise derive from background mood
+  const primaryColor = primaryBrandColor ||
+    accentBrandColor ||
+    dominantColor ||
+    (isLikelyLightBg ? "#1A1A1A" : "#FFFFFF"); // Dark text on light, light text on dark
+
+  const accentColor = accentBrandColor ||
+    primaryBrandColor ||
+    (isLikelyLightBg ? "#2D2D2D" : "#F5F5F5");
+
+  console.log(`[Typography] Using text colors: primary=${primaryColor}, accent=${accentColor} (from ${primaryBrandColor ? "brand" : "derived"})`);
 
   // Use Claude to make typography decisions
   const model = new ChatAnthropic({
@@ -173,6 +212,16 @@ export async function generateTypographyDecisions(context) {
     adGoal: creativeDirection?.ad_goal || "awareness",
     copyStyle: detectCopyStyle(copy?.headline?.full_text),
   });
+
+  // Get available weights for each font (so Claude knows what's valid)
+  const primaryFontWeights = FONTS[basePairing.primary]?.weights || [400, 700];
+  const secondaryFontWeights = FONTS[basePairing.secondary]?.weights || [400, 700];
+
+  // Determine thin/bold weights based on what's actually available
+  const primaryThinWeight = primaryFontWeights.find(w => w <= 400) || primaryFontWeights[0];
+  const primaryBoldWeight = primaryFontWeights.find(w => w >= 700) || primaryFontWeights[primaryFontWeights.length - 1];
+  const secondaryThinWeight = secondaryFontWeights.find(w => w <= 400) || secondaryFontWeights[0];
+  const secondaryBoldWeight = secondaryFontWeights.find(w => w >= 700) || secondaryFontWeights[secondaryFontWeights.length - 1];
 
   const systemPrompt = `You are a senior typographer and creative director at a top advertising agency. Your job is to transform plain ad copy into DESIGNED typography that looks crafted, not typed.
 
@@ -219,12 +268,14 @@ DO NOT make all lines the same size. Create OBVIOUS visual hierarchy.
 
 ## Input Context:
 - Brand energy: ${brandEnergy}
-- Primary font: ${basePairing.primary}
-- Secondary font: ${basePairing.secondary}
+- Primary font: ${basePairing.primary} (available weights: ${primaryFontWeights.join(", ")})
+- Secondary font: ${basePairing.secondary} (available weights: ${secondaryFontWeights.join(", ")})
 - Primary color: ${primaryColor}
 - Accent color: ${accentColor}
 - Has hero image: ${context.hero?.image_url ? "yes" : "no"}
 - Canvas: ${canvas.width}x${canvas.height}
+
+IMPORTANT: Only use weights that are listed above for each font. Do NOT request weights that aren't available.
 
 Output JSON with per-line treatment decisions.`;
 
@@ -241,7 +292,9 @@ Explain WHY these words matter most for this ad.
 ## Step 2: Design Typography
 For each line/word, decide:
 - Which font (${basePairing.primary} or ${basePairing.secondary})?
-- Which weight (use 300-400 for thin, 700-900 for bold)?
+- Which weight? Use ONLY available weights:
+  - ${basePairing.primary}: thin=${primaryThinWeight}, bold=${primaryBoldWeight} (available: ${primaryFontWeights.join(", ")})
+  - ${basePairing.secondary}: thin=${secondaryThinWeight}, bold=${secondaryBoldWeight} (available: ${secondaryFontWeights.join(", ")})
 - Which color (use ${primaryColor} for main, ${accentColor} for emphasis)?
 - Which case (uppercase creates impact, lowercase is friendlier)?
 - Letter spacing (tight, normal, wide, ultra_wide)?
@@ -372,10 +425,38 @@ function enhanceDecisions(decisions, context) {
     const subheadWeight = decisions.subhead.weight || decisions.subhead.fontWeight || 400;
     const subheadWeightValidation = validateFontWeight(subheadFont, subheadWeight);
     decisions.subhead.fontWeight = subheadWeightValidation.weight;
+
+    // CRITICAL: Ensure subhead.text is populated from copy data
+    // Claude may not include this in the response, causing subhead to not render
+    if (!decisions.subhead.text && context.copy?.subhead?.full_text) {
+      decisions.subhead.text = context.copy.subhead.full_text;
+      console.log(`[Typography] Populated subhead.text from copy: "${decisions.subhead.text.substring(0, 50)}..."`);
+    }
+  } else if (context.copy?.subhead?.full_text) {
+    // If Claude didn't include subhead at all but copy has it, create minimal subhead
+    decisions.subhead = {
+      text: context.copy.subhead.full_text,
+      font: "Inter",
+      fontWeight: 400,
+      fontSize: Math.round(canvas.width * 0.025),
+      color: "rgba(255,255,255,0.85)",
+      letterSpacing: "0.02em",
+    };
+    console.log(`[Typography] Created subhead from copy (Claude omitted it)`);
+  }
+
+  // Check if promo badge will serve as the main CTA (mutual exclusivity)
+  const promoText = context.copy?.promo?.text;
+  const promoEnabled = context.copy?.promo?.enabled;
+  const promoIsMainCTA = promoEnabled && promoText && isPromotionalText(promoText);
+
+  if (promoIsMainCTA) {
+    console.log(`[Typography] Promo badge "${promoText}" contains CTA keywords - skipping separate CTA button`);
   }
 
   // Calculate CTA size and validate font weight
-  if (decisions.cta) {
+  // Skip CTA if promo badge is serving as the main CTA
+  if (decisions.cta && !promoIsMainCTA) {
     decisions.cta.fontSize = Math.round(canvas.width * 0.02); // ~22px for 1080px
 
     // Validate CTA font weight
@@ -383,31 +464,166 @@ function enhanceDecisions(decisions, context) {
     const ctaWeight = decisions.cta.weight || decisions.cta.fontWeight || 600;
     const ctaWeightValidation = validateFontWeight(ctaFont, ctaWeight);
     decisions.cta.fontWeight = ctaWeightValidation.weight;
+
+    // Ensure CTA text is populated from copy data
+    if (!decisions.cta.text && context.copy?.cta?.text) {
+      decisions.cta.text = context.copy.cta.text;
+    }
+  } else if (context.copy?.cta?.text && !promoIsMainCTA) {
+    // If Claude didn't include CTA at all but copy has it, create minimal CTA
+    // Only if promo badge isn't already serving as CTA
+    decisions.cta = {
+      text: context.copy.cta.text,
+      font: "Inter",
+      fontWeight: 600,
+      fontSize: Math.round(canvas.width * 0.02),
+      color: "#FFFFFF",
+      background: context.brandKit?.primary_color || "#000000",
+      padding: { x: 24, y: 12 },
+      borderRadius: 8,
+    };
+    console.log(`[Typography] Created CTA from copy (Claude omitted it)`);
+  } else if (promoIsMainCTA && decisions.cta) {
+    // Remove CTA if promo is serving as main CTA
+    decisions.cta = null;
   }
 
   // Calculate positions based on layout
   // Note: layout uses max_width, not width
+  // FIX: Apply position clamping and safe maxWidth calculation
+  const RIGHT_MARGIN = 40; // Minimum margin from right edge
+  const TOP_MARGIN = 0.08; // 8% from top for text (accounts for baseline)
+  const BOTTOM_MARGIN = 0.92; // 92% max Y position
+
   if (layout?.headline) {
+    // Clamp positions to safe zone for text
+    const safeX = Math.max(0.05, Math.min(0.95, layout.headline.x));
+    const safeY = Math.max(TOP_MARGIN, Math.min(BOTTOM_MARGIN, layout.headline.y));
+
+    const posX = Math.round(safeX * canvas.width);
+    const posY = Math.round(safeY * canvas.height);
+
+    // Safe maxWidth: don't exceed canvas minus position minus margin
+    const requestedMaxWidth = Math.round((layout.headline.max_width || 0.5) * canvas.width);
+    const safeMaxWidth = Math.min(requestedMaxWidth, canvas.width - posX - RIGHT_MARGIN);
+
     decisions.headline.position = {
-      x: Math.round(layout.headline.x * canvas.width),
-      y: Math.round(layout.headline.y * canvas.height),
-      maxWidth: Math.round((layout.headline.max_width || 0.5) * canvas.width),
+      x: posX,
+      y: posY,
+      maxWidth: safeMaxWidth,
     };
   }
 
   if (layout?.subhead) {
+    // Clamp positions to safe zone for text
+    const safeX = Math.max(0.05, Math.min(0.95, layout.subhead.x));
+    const safeY = Math.max(TOP_MARGIN, Math.min(BOTTOM_MARGIN, layout.subhead.y));
+
+    const posX = Math.round(safeX * canvas.width);
+    const posY = Math.round(safeY * canvas.height);
+
+    // Safe maxWidth: don't exceed canvas minus position minus margin
+    const requestedMaxWidth = Math.round((layout.subhead.max_width || 0.4) * canvas.width);
+    const safeMaxWidth = Math.min(requestedMaxWidth, canvas.width - posX - RIGHT_MARGIN);
+
     decisions.subhead.position = {
-      x: Math.round(layout.subhead.x * canvas.width),
-      y: Math.round(layout.subhead.y * canvas.height),
-      maxWidth: Math.round((layout.subhead.max_width || 0.4) * canvas.width),
+      x: posX,
+      y: posY,
+      maxWidth: safeMaxWidth,
     };
   }
 
   if (layout?.cta) {
+    // Clamp CTA positions
+    const safeX = Math.max(0.05, Math.min(0.95, layout.cta.x));
+    const safeY = Math.max(0.1, Math.min(0.95, layout.cta.y));
+
     decisions.cta.position = {
-      x: Math.round(layout.cta.x * canvas.width),
-      y: Math.round(layout.cta.y * canvas.height),
+      x: Math.round(safeX * canvas.width),
+      y: Math.round(safeY * canvas.height),
     };
+  }
+
+  // Add promo badge if copy has promo data and layout has promo_badge position
+  if (context.copy?.promo?.enabled && context.copy.promo.text) {
+    const promoBadge = layout?.promo_badge || {};
+    const promoStyle = promoBadge.style || "circle";
+
+    decisions.promo = {
+      text: context.copy.promo.text,
+      emphasis: context.copy.promo.emphasis, // The key number like "10%"
+      enabled: true,
+      style: promoStyle,
+      font: "Inter",
+      fontWeight: 800,
+      fontSize: Math.round(canvas.width * 0.022), // ~24px for 1080px canvas
+      color: "#FFFFFF",
+      background: context.brandKit?.primary_color || "#FF0000",
+      position: promoBadge.x !== undefined && promoBadge.y !== undefined
+        ? {
+            x: Math.round(promoBadge.x * canvas.width),
+            y: Math.round(promoBadge.y * canvas.height),
+          }
+        : { x: Math.round(canvas.width * 0.85), y: Math.round(canvas.height * 0.15) },
+    };
+    console.log(`[Typography] Added promo badge: "${context.copy.promo.text}" (style: ${promoStyle})`);
+  }
+
+  // FIX: Validate positions to prevent overlapping elements
+  decisions = validateAndFixPositions(decisions, canvas);
+
+  return decisions;
+}
+
+/**
+ * Validate and fix text element positions to prevent overlapping
+ * FIX: Collision detection and auto-adjustment
+ */
+function validateAndFixPositions(decisions, canvas) {
+  const MIN_GAP = 20; // Minimum pixels between elements
+
+  // Estimate headline height based on lines and font sizes
+  let headlineHeight = 0;
+  if (decisions.headline?.lines) {
+    for (const line of decisions.headline.lines) {
+      const fontSize = line.fontSize || 48;
+      const lineHeight = line.lineHeight || 1.1;
+      headlineHeight += fontSize * lineHeight;
+    }
+  }
+
+  const headlineTop = decisions.headline?.position?.y || 100;
+  const headlineBottom = headlineTop + headlineHeight;
+
+  // Check subhead collision with headline
+  if (decisions.subhead?.position && headlineHeight > 0) {
+    const subheadTop = decisions.subhead.position.y;
+    if (subheadTop < headlineBottom + MIN_GAP) {
+      console.log(`[Typography] Fixing overlap: subhead ${subheadTop}px < headline bottom ${Math.round(headlineBottom)}px`);
+      decisions.subhead.position.y = Math.round(headlineBottom + MIN_GAP);
+    }
+  }
+
+  // Check CTA collision with subhead
+  if (decisions.cta?.position && decisions.subhead?.position) {
+    const subheadFontSize = decisions.subhead.fontSize || 24;
+    const subheadBottom = decisions.subhead.position.y + subheadFontSize * 1.2;
+    const ctaTop = decisions.cta.position.y;
+    if (ctaTop < subheadBottom + MIN_GAP) {
+      console.log(`[Typography] Fixing overlap: CTA ${ctaTop}px < subhead bottom ${Math.round(subheadBottom)}px`);
+      decisions.cta.position.y = Math.round(subheadBottom + MIN_GAP);
+    }
+  }
+
+  // Ensure nothing goes below canvas (with margin)
+  const maxY = canvas.height - 50; // 50px bottom margin
+  if (decisions.cta?.position?.y > maxY) {
+    console.log(`[Typography] Clamping CTA to canvas bottom: ${decisions.cta.position.y}px > ${maxY}px`);
+    decisions.cta.position.y = maxY;
+  }
+  if (decisions.subhead?.position?.y > maxY - 40) {
+    console.log(`[Typography] Clamping subhead to canvas bottom`);
+    decisions.subhead.position.y = maxY - 40;
   }
 
   return decisions;
@@ -415,10 +631,12 @@ function enhanceDecisions(decisions, context) {
 
 /**
  * Normalize letter spacing value
+ * Updated: tight now maps to 0 (was -0.03em) to prevent letter overlap
  */
 function normalizeLetterSpacing(value) {
   const mappings = {
-    tight: "-0.03em",
+    tight: "0",           // Changed: was -0.03em, now 0 (no overlap risk)
+    snug: "-0.01em",      // New: very subtle tightening that's safe
     normal: "0",
     wide: "0.1em",
     ultra_wide: "0.3em",

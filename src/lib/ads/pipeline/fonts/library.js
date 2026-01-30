@@ -433,6 +433,150 @@ export function getGoogleFontsUrl(fontNames) {
 }
 
 /**
+ * Font embedding cache - stores fetched fonts as base64
+ * This allows Sharp/libvips to render fonts since they're embedded in SVG
+ */
+const fontCache = new Map();
+
+/**
+ * Fetch a Google Font and return as base64 data
+ * Sharp's SVG renderer (libvips) has no network capability,
+ * so fonts must be embedded as base64 for rendering to work.
+ *
+ * @param {string} fontName - Font name (e.g., "Playfair Display")
+ * @param {number} weight - Font weight (e.g., 400, 700)
+ * @returns {Promise<Object|null>} Font data with base64 or null if failed
+ */
+export async function fetchFontAsBase64(fontName, weight = 400) {
+  const cacheKey = `${fontName}:${weight}`;
+
+  // Return cached font if available
+  if (fontCache.has(cacheKey)) {
+    return fontCache.get(cacheKey);
+  }
+
+  try {
+    // Get CSS from Google Fonts
+    const encodedName = encodeURIComponent(fontName.replace(/ /g, "+"));
+    const cssUrl = `https://fonts.googleapis.com/css2?family=${encodedName}:wght@${weight}&display=swap`;
+
+    const cssResponse = await fetch(cssUrl, {
+      headers: {
+        // Chrome user-agent to get WOFF2 format (modern, smallest)
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+      },
+    });
+
+    if (!cssResponse.ok) {
+      console.warn(`[Fonts] Failed to fetch CSS for ${fontName}:${weight} - ${cssResponse.status}`);
+      return null;
+    }
+
+    const css = await cssResponse.text();
+
+    // Extract WOFF2 font URL from CSS
+    // Google Fonts CSS contains: src: url(...) format('woff2');
+    const fontUrlMatch = css.match(/src:\s*url\(([^)]+)\)\s*format\(['"]woff2['"]\)/);
+    if (!fontUrlMatch) {
+      // Try WOFF fallback
+      const woffMatch = css.match(/src:\s*url\(([^)]+)\)\s*format\(['"]woff['"]\)/);
+      if (!woffMatch) {
+        console.warn(`[Fonts] Could not find font URL in CSS for ${fontName}:${weight}`);
+        return null;
+      }
+    }
+
+    const fontUrl = fontUrlMatch ? fontUrlMatch[1] : css.match(/src:\s*url\(([^)]+)\)/)?.[1];
+    if (!fontUrl) {
+      console.warn(`[Fonts] No font URL found for ${fontName}:${weight}`);
+      return null;
+    }
+
+    // Fetch the actual font file
+    const fontResponse = await fetch(fontUrl);
+    if (!fontResponse.ok) {
+      console.warn(`[Fonts] Failed to fetch font file for ${fontName}:${weight} - ${fontResponse.status}`);
+      return null;
+    }
+
+    const fontBuffer = await fontResponse.arrayBuffer();
+    const base64 = Buffer.from(fontBuffer).toString("base64");
+
+    const result = {
+      fontName,
+      weight,
+      base64,
+      format: fontUrlMatch ? "woff2" : "woff",
+      size: Math.round(base64.length / 1024),
+    };
+
+    // Cache the result
+    fontCache.set(cacheKey, result);
+    console.log(`[Fonts] Cached ${fontName}:${weight} (${result.size}KB ${result.format})`);
+
+    return result;
+  } catch (error) {
+    console.error(`[Fonts] Error fetching ${fontName}:${weight}:`, error.message);
+    return null;
+  }
+}
+
+/**
+ * Generate embedded @font-face CSS for SVG
+ * This embeds fonts as base64 so Sharp can render them
+ *
+ * @param {string[]} fontNames - Array of font names to embed
+ * @returns {Promise<string>} CSS with @font-face declarations
+ */
+export async function generateEmbeddedFontCSS(fontNames) {
+  if (!fontNames || fontNames.length === 0) {
+    return "";
+  }
+
+  const fontFaces = [];
+
+  for (const fontName of fontNames) {
+    const font = FONTS[fontName];
+    if (!font || !font.googleFont) {
+      continue;
+    }
+
+    // Get the weights this font supports (limit to common ones for performance)
+    const weightsToFetch = font.weights.filter((w) => [400, 500, 600, 700].includes(w));
+
+    for (const weight of weightsToFetch) {
+      const fontData = await fetchFontAsBase64(fontName, weight);
+      if (fontData) {
+        fontFaces.push(`
+          @font-face {
+            font-family: '${fontData.fontName}';
+            font-weight: ${fontData.weight};
+            font-style: normal;
+            src: url('data:font/${fontData.format};base64,${fontData.base64}') format('${fontData.format}');
+          }
+        `);
+      }
+    }
+  }
+
+  if (fontFaces.length === 0) {
+    console.warn("[Fonts] No fonts could be embedded - using system fallbacks");
+    return "";
+  }
+
+  console.log(`[Fonts] Embedded ${fontFaces.length} font-faces for ${fontNames.join(", ")}`);
+  return fontFaces.join("\n");
+}
+
+/**
+ * Clear the font cache (useful for testing)
+ */
+export function clearFontCache() {
+  fontCache.clear();
+  console.log("[Fonts] Cache cleared");
+}
+
+/**
  * TYPO-3: System font fallbacks by category
  * Used when Google Fonts fail to load in SVG rendering
  */

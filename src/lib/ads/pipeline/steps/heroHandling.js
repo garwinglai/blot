@@ -84,6 +84,12 @@ export async function handleHero(context) {
   // Check for product images
   const productImages = getProductImages(brandKit);
 
+  // Log when strategy doesn't match available assets
+  if (productImages.length === 0 && heroStrategy === "product") {
+    console.warn(`[Hero] Strategy is "product" but no product images found in ${brandKit.assets?.length || 0} assets`);
+    console.warn(`[Hero] Asset categories: ${brandKit.assets?.map(a => a.asset_category).filter(Boolean).join(", ") || "none"}`);
+  }
+
   if (productImages.length > 0 && heroStrategy === "product") {
     // Select best product image
     const selection = await selectBestProductImage(
@@ -145,30 +151,52 @@ export async function handleHero(context) {
 
 /**
  * Get product images from brand kit
+ * Prioritizes actual "product" category images over "lifestyle"/"hero" images
  */
 function getProductImages(brandKit) {
-  const images = [];
+  const productImages = [];
+  const fallbackImages = [];  // lifestyle, hero - only used if no product images
 
   // Check assets for product images
   if (brandKit.assets) {
     for (const asset of brandKit.assets) {
-      if (asset.asset_category === "product" ||
-          asset.metadata?.category === "product" ||
-          asset.metadata?.category === "lifestyle") {
-        images.push({
-          url: asset.public_url || asset.url,
-          nobg_url: asset.nobg_public_url,
-          category: asset.metadata?.category || "product",
-          quality: asset.metadata?.quality || "medium",
-          relevance: asset.metadata?.relevance || 5,
-          description: asset.metadata?.description,
-          photography_style: asset.metadata?.photography_style,
-        });
+      // Skip assets without URLs
+      if (!asset.public_url) {
+        console.warn(`[Hero] Asset "${asset.file_name}" (${asset.id}) has no URL, skipping`);
+        continue;
+      }
+
+      const imageData = {
+        url: asset.public_url,
+        nobg_url: null,  // Background removal not currently stored in DB
+        category: asset.asset_category || "product",
+        quality: asset.resolution_score > 70 ? "high" : asset.resolution_score > 40 ? "medium" : "low",
+        relevance: asset.resolution_score || 50,  // Use resolution as proxy for relevance
+        description: asset.description || null,
+        photography_style: null,  // Not tracked in DB
+      };
+
+      // Prioritize actual product images over lifestyle/hero
+      if (asset.asset_category === "product") {
+        productImages.push(imageData);
+      } else if (asset.asset_category === "lifestyle" || asset.asset_category === "hero") {
+        fallbackImages.push(imageData);
       }
     }
   }
 
-  return images;
+  // Return product images if available, otherwise fall back to lifestyle/hero
+  if (productImages.length > 0) {
+    console.log(`[Hero] Found ${productImages.length} product images, prioritizing over ${fallbackImages.length} lifestyle/hero images`);
+    return productImages;
+  }
+
+  if (fallbackImages.length > 0) {
+    console.log(`[Hero] No product images found, using ${fallbackImages.length} lifestyle/hero images as fallback`);
+    return fallbackImages;
+  }
+
+  return [];
 }
 
 /**

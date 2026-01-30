@@ -27,7 +27,7 @@ export function createFastModel() {
   return new ChatAnthropic({
     modelName: "claude-haiku-4-5-20251001",
     temperature: 0.5,
-    maxTokens: 1024,
+    maxTokens: 4096, // Increased from 1024 - creative direction JSON needs more tokens
     anthropicApiKey: process.env.ANTHROPIC_API_KEY,
   });
 }

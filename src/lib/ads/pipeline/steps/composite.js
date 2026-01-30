@@ -37,10 +37,13 @@ import {
   deriveAmbientShadowColor,
   analyzeLayerFull,
   matchLayerFull,
+  matchLayerFullAlphaSafe,
   getLuminance,
   getContrastRatio,
   getColorStrategyForEnergy,
 } from "../cohesion/colorMatch";
+import { getFalClient } from "@/services/fal/client";
+import { subscribeWithTimeout } from "../utils/falTimeout";
 
 /**
  * COMP-1: Helper to hint garbage collection by releasing buffer references
@@ -175,6 +178,100 @@ async function fetchImageBuffer(url) {
   } catch (error) {
     console.error(`[Composite] Failed to fetch ${url}:`, error.message);
     return null;
+  }
+}
+
+/**
+ * Remove background from product image using BiRefNet
+ * Creates alpha channel for proper edge feathering during compositing
+ *
+ * @param {string} imageUrl - URL of the product image
+ * @returns {Promise<Buffer|null>} Processed image buffer or null on failure
+ */
+async function removeProductBackground(imageUrl) {
+  try {
+    const fal = getFalClient();
+
+    console.log("[Composite] Removing background from product image...");
+
+    const bgRemoved = await subscribeWithTimeout(
+      fal,
+      "fal-ai/birefnet",
+      {
+        input: {
+          image_url: imageUrl,
+          model: "General Use (Heavy)", // Heavy model for better product isolation
+          operating_resolution: "1024x1024",
+          output_format: "png",
+        },
+      },
+      { operation: "Product background removal", timeout: 45000 }
+    );
+
+    const bgRemovedData = bgRemoved.data || bgRemoved;
+    if (bgRemovedData.image?.url) {
+      console.log("[Composite] Product background removed successfully");
+
+      // Fetch the processed image as buffer
+      const response = await fetch(bgRemovedData.image.url);
+      const buffer = Buffer.from(await response.arrayBuffer());
+
+      return buffer;
+    }
+
+    throw new Error("No image URL in BiRefNet response");
+  } catch (error) {
+    console.warn("[Composite] Product background removal failed, using original:", error.message);
+    return null;
+  }
+}
+
+/**
+ * Clean background removal artifacts from product images
+ *
+ * BiRefNet can leave edge artifacts:
+ * 1. Grey/white halos from premultiplied alpha
+ * 2. Semi-transparent edge pixels with original background color
+ *
+ * This function:
+ * 1. Erodes alpha slightly to remove fringe pixels
+ * 2. Cleans up edge artifacts for clean compositing
+ *
+ * @param {Buffer} buffer - Image buffer from BiRefNet
+ * @returns {Promise<Buffer>} Cleaned image buffer
+ */
+async function cleanProductEdges(buffer) {
+  try {
+    const metadata = await sharp(buffer).metadata();
+
+    if (!metadata.hasAlpha) {
+      return buffer;
+    }
+
+    // Step 1: Extract channels
+    const rgb = await sharp(buffer).removeAlpha().toBuffer();
+    const alpha = await sharp(buffer).extractChannel(3).toBuffer();
+
+    // Step 2: Erode alpha to remove fringe pixels
+    // blur → threshold removes semi-transparent edge pixels that contain background color
+    const erodedAlpha = await sharp(alpha)
+      .blur(0.8)           // Slightly more aggressive than element cleaning
+      .threshold(30)       // Remove pixels below 30/255 transparency
+      .blur(0.5)           // Soften the result for natural edges
+      .toBuffer();
+
+    // Step 3: Recombine with eroded alpha
+    // The eroded alpha removes the grey fringe pixels entirely
+    const result = await sharp(rgb)
+      .joinChannel(erodedAlpha)
+      .png()
+      .toBuffer();
+
+    console.log("[Composite] Cleaned product edges (removed grey halos)");
+    return result;
+  } catch (error) {
+    console.warn("[Composite] Product edge cleaning failed:", error.message);
+    return buffer;
   }
 }
 
@@ -335,10 +432,24 @@ async function positionElement(imageBuffer, spec, canvasWidth, canvasHeight, opt
 
   // Calculate scaled dimensions
   const scale = spec.scale || 0.5;
-  const targetWidth = Math.round(canvasWidth * scale);
-  const targetHeight = Math.round((metadata.height / metadata.width) * targetWidth);
+  let targetWidth = Math.round(canvasWidth * scale);
+  let targetHeight = Math.round((metadata.height / metadata.width) * targetWidth);
 
-  // Resize
+  // CLAMP: Ensure element fits within canvas bounds (Sharp composite requirement)
+  // This preserves creative positioning - elements can still bleed off edges,
+  // they just get trimmed at the canvas boundary during composite
+  if (targetWidth > canvasWidth) {
+    const ratio = canvasWidth / targetWidth;
+    targetWidth = canvasWidth;
+    targetHeight = Math.round(targetHeight * ratio);
+  }
+  if (targetHeight > canvasHeight) {
+    const ratio = canvasHeight / targetHeight;
+    targetHeight = canvasHeight;
+    targetWidth = Math.round(targetWidth * ratio);
+  }
+
+  // Resize (now guaranteed to fit canvas)
   let resized = await sharp(imageBuffer)
     .resize(targetWidth, targetHeight, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } })
     .toBuffer();
@@ -346,6 +457,17 @@ async function positionElement(imageBuffer, spec, canvasWidth, canvasHeight, opt
   // Apply edge feathering for smoother integration
   if (featherEdge) {
     resized = await addEdgeFeather(resized, featherRadius);
+
+    // Re-check dimensions after feathering (can expand slightly due to blur)
+    const featheredMeta = await sharp(resized).metadata();
+    if (featheredMeta.width > canvasWidth || featheredMeta.height > canvasHeight) {
+      resized = await sharp(resized)
+        .resize(Math.min(featheredMeta.width, canvasWidth), Math.min(featheredMeta.height, canvasHeight), {
+          fit: "inside",
+          background: { r: 0, g: 0, b: 0, alpha: 0 },
+        })
+        .toBuffer();
+    }
   }
 
   // Calculate position based on anchor
@@ -679,13 +801,41 @@ export async function compositeAd(context, options = {}) {
   };
 
   // Layer 4-5: Product with ambient occlusion, shadow, and specular highlight
-  if (hero?.image_url && hero.type !== "typography") {
+  if (hero?.type === "typography") {
+    console.log("[Composite] Typography-first layout, skipping product layer");
+  } else if (!hero?.image_url) {
+    console.warn(`[Composite] WARNING: No product image URL. hero.type="${hero?.type}", hero.image_url=${hero?.image_url}`);
+  } else if (hero?.image_url) {
     let heroBuffer = await fetchImageBuffer(hero.image_url);
+    let heroHasAlpha = false;
+
     if (heroBuffer) {
-      // Full layer matching for product (temp, luminosity, saturation) - uses quality adjustment flags
-      if (backgroundAnalysis) {
+      // Always apply background removal to product images for clean compositing
+      // This creates an alpha channel enabling proper edge feathering
+      const bgRemovedBuffer = await removeProductBackground(hero.image_url);
+      if (bgRemovedBuffer) {
+        // FIX: Clean edges FIRST before any color operations
+        // This removes grey halos from BiRefNet background removal
+        heroBuffer = await cleanProductEdges(bgRemovedBuffer);
+        heroHasAlpha = true;
+        console.log("[Composite] Using background-removed product image with cleaned edges");
+      }
+
+      // NOW apply color matching to cleaned image (after edge cleaning)
+      // Use alpha-safe version for products to prevent grey halos on transparent areas
+      if (backgroundAnalysis && heroHasAlpha) {
+        // Alpha-safe matching: separates RGB from alpha, applies matching only to RGB
+        // This prevents Sharp's modulate/recomb from affecting transparent pixels
+        heroBuffer = await matchLayerFullAlphaSafe(heroBuffer, backgroundAnalysis, {
+          tempIntensity: colorMatchIntensity * 0.6, // Reduced to preserve product look
+          luminosityIntensity: luminosityMatchIntensity * 0.4, // Much less darkening
+          saturationIntensity: saturationMatchIntensity * 0.5,
+        });
+        console.log("[Composite] Applied alpha-safe color matching to product");
+      } else if (backgroundAnalysis) {
+        // Non-alpha layers use standard matching
         heroBuffer = await matchLayerFull(heroBuffer, backgroundAnalysis, {
-          tempIntensity: colorMatchIntensity * 0.9, // Slightly less than elements to preserve product look
+          tempIntensity: colorMatchIntensity * 0.9,
           luminosityIntensity: luminosityMatchIntensity * 0.8,
           saturationIntensity: saturationMatchIntensity * 0.75,
         });
@@ -729,15 +879,19 @@ export async function compositeAd(context, options = {}) {
         });
       }
 
-      // Add product
-      const productPositioned = await positionElement(heroBuffer, productSpec, width, height);
+      // Add product with edge feathering if we have alpha channel from background removal
+      const productPositioned = await positionElement(heroBuffer, productSpec, width, height, {
+        featherEdge: heroHasAlpha, // Enable feathering if background was removed
+        featherRadius: heroHasAlpha ? 2 : 0,
+        blendMode: "over",
+      });
       layers.push({
         input: productPositioned.buffer,
         top: Math.round(productPositioned.top),
         left: Math.round(productPositioned.left),
       });
       compositedLayers.product = true;
-      console.log("[Composite] Added product layer");
+      console.log(`[Composite] Added product layer${heroHasAlpha ? " with edge feathering" : ""}`);
     } else {
       // HIGH-3: Fail the step if product layer is critical but missing
       // For product-focused ads (not typography-first), this is a critical failure

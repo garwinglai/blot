@@ -75,6 +75,8 @@ IMPORTANT: Respect the brand's ad_guidance rules if provided - these are brand-s
     "color_strategy": "monochrome" | "accent_hero" | "gradient" | "brand_heavy"
   },
 
+  "skip_elements": boolean,  // true if minimal/clean design doesn't need floating elements
+
   "element_suggestions": [
     {
       "type": "what kind of floating element",
@@ -83,8 +85,35 @@ IMPORTANT: Respect the brand's ad_guidance rules if provided - these are brand-s
     }
   ],
 
+  "background_approach": {
+    "type": "clean" | "textured",
+    "style": "gradient" | "subtle_texture" | "atmospheric" | "organic",
+    "contextual_elements": "brand-specific elements that enhance the background (see guidelines below)",
+    "reasoning": "why this background style fits the brand"
+  },
+
   "cohesion_notes": "specific notes on how to make everything feel unified"
 }
+
+## Background Approach Guidelines (CRITICAL):
+- DEFAULT to "clean" type - most ads need clean, uncluttered backgrounds
+- Only use "textured" for artisanal, craft, or natural materials brands where realistic textures are on-brand
+- Choose contextual_elements that are ABSTRACT and RELEVANT to the brand:
+  - Pet products: "soft warm glow, cozy ambient lighting, gentle fur-like softness"
+  - Skincare/Beauty: "dewy mist, water droplet bokeh, fresh morning light"
+  - Food/Beverage: "soft steam wisps, warm appetizing glow, gentle bubble hints"
+  - Tech/Modern: "clean light rays, subtle particle glow, smooth gradients"
+  - Fashion: "soft studio lighting, elegant gradient transitions"
+  - Fitness/Sports: "energetic light streaks, dynamic gradient flow"
+  - Home/Lifestyle: "warm ambient glow, soft natural light, cozy warmth"
+- NEVER suggest realistic scenes, furniture, rooms, or environments
+- Keep contextual_elements ABSTRACT - they should suggest mood, not specific objects
+
+## Element Guidelines:
+- Set skip_elements: true for minimal designs where floating elements would clutter
+- Only suggest elements that DIRECTLY relate to the brand's products/materials
+- Elements should ADD to the visual story, not distract from it
+- For "minimal" design_approach, skip_elements should typically be true
 
 Make decisions that are SPECIFIC to this brand. A pet brand should feel different from a skincare brand.`;
 
@@ -114,6 +143,7 @@ export async function generateCreativeDirection(context) {
     const creativeDirection = parseJsonFromResponse(response.content, "Creative direction");
 
     console.log(`[CreativeDir] Concept: ${creativeDirection.concept_type}, Energy: ${creativeDirection.energy_level}, Hero: ${creativeDirection.hero_strategy}`);
+    console.log(`[CreativeDir] Background: ${creativeDirection.background_approach?.type || "clean"} / ${creativeDirection.background_approach?.style || "gradient"}`);
 
     return { creativeDirection };
   } catch (error) {
@@ -150,7 +180,14 @@ export async function generateCreativeDirection(context) {
           shadow_style: "subtle",
           color_strategy: "accent_hero",
         },
+        skip_elements: brandKit.visual_profile?.density === "minimal", // Skip for minimal designs
         element_suggestions: [],
+        background_approach: {
+          type: "clean",
+          style: "gradient",
+          contextual_elements: "soft professional lighting, clean color transitions",
+          reasoning: "Default to clean gradient for versatility",
+        },
         cohesion_notes: "Use consistent lighting and color temperature",
       },
     };

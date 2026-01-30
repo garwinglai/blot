@@ -502,19 +502,58 @@ export async function analyzeLayer(imageBuffer) {
 }
 
 /**
- * Get luminance of a hex color (0-1)
+ * Get luminance of a color (0-1)
  * Uses WCAG formula for perceptual accuracy
  *
- * @param {string} hexColor - Hex color string
+ * Supports multiple color formats:
+ * - Hex: #FFFFFF, #FFF, FFFFFF
+ * - RGBA: rgba(255, 255, 255, 0.85)
+ * - RGB: rgb(255, 255, 255)
+ *
+ * @param {string} color - Color string in any supported format
  * @returns {number} Luminance value 0-1
  */
-export function getLuminance(hexColor) {
-  const hex = hexColor.replace("#", "");
-  const r = parseInt(hex.substring(0, 2), 16) / 255;
-  const g = parseInt(hex.substring(2, 4), 16) / 255;
-  const b = parseInt(hex.substring(4, 6), 16) / 255;
+export function getLuminance(color) {
+  if (!color || typeof color !== "string") {
+    console.warn("[ColorMatch] getLuminance: invalid color input:", color);
+    return 0.5; // Return mid-gray luminance as safe fallback
+  }
 
-  // Apply gamma correction
+  let r, g, b;
+
+  // Try to parse rgba() or rgb() format
+  const rgbaMatch = color.match(/rgba?\s*\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*[\d.]+)?\s*\)/i);
+  if (rgbaMatch) {
+    r = parseInt(rgbaMatch[1], 10) / 255;
+    g = parseInt(rgbaMatch[2], 10) / 255;
+    b = parseInt(rgbaMatch[3], 10) / 255;
+  } else {
+    // Assume hex format
+    let hex = color.replace("#", "");
+
+    // Handle shorthand hex (#FFF -> #FFFFFF)
+    if (hex.length === 3) {
+      hex = hex[0] + hex[0] + hex[1] + hex[1] + hex[2] + hex[2];
+    }
+
+    // Validate hex length
+    if (hex.length !== 6 || !/^[0-9a-fA-F]{6}$/.test(hex)) {
+      console.warn("[ColorMatch] getLuminance: invalid hex color:", color);
+      return 0.5; // Return mid-gray luminance as safe fallback
+    }
+
+    r = parseInt(hex.substring(0, 2), 16) / 255;
+    g = parseInt(hex.substring(2, 4), 16) / 255;
+    b = parseInt(hex.substring(4, 6), 16) / 255;
+  }
+
+  // Validate parsed values
+  if (isNaN(r) || isNaN(g) || isNaN(b)) {
+    console.warn("[ColorMatch] getLuminance: failed to parse color:", color);
+    return 0.5;
+  }
+
+  // Apply gamma correction (sRGB to linear)
   const [rL, gL, bL] = [r, g, b].map((c) => {
     return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
   });
@@ -577,7 +616,7 @@ export async function sampleBackgroundLuminance(buffer, region) {
  * @returns {Object} { color, enhanced, shadow?, outline? }
  */
 export function ensureTextContrast(textColor, bgLuminance, options = {}) {
-  const { minRatio = 4.5, preferShadow = true } = options;
+  const { minRatio = 4.5, preferShadow = true, brandColors = [] } = options;
 
   const textLum = getLuminance(textColor);
   const ratio = getContrastRatio(textLum, bgLuminance);
@@ -589,11 +628,52 @@ export function ensureTextContrast(textColor, bgLuminance, options = {}) {
 
   console.log(`[ColorMatch] Low contrast detected (${ratio.toFixed(2)}:1), enhancing text`);
 
-  // Determine if text is light or dark
-  const isLightText = textLum > 0.5;
+  // Determine if background is light or dark
   const isLightBg = bgLuminance > 0.5;
 
-  // Light text on light background - add dark shadow
+  // TRY BRAND COLORS FIRST - better than defaulting to black/white
+  if (brandColors && brandColors.length > 0) {
+    for (const brandColor of brandColors) {
+      const colorHex = brandColor.hex || brandColor;
+      if (!colorHex) continue;
+
+      const brandLum = getLuminance(colorHex);
+      const brandRatio = getContrastRatio(brandLum, bgLuminance);
+
+      if (brandRatio >= minRatio) {
+        console.log(`[ColorMatch] Using brand color ${colorHex} for contrast (ratio: ${brandRatio.toFixed(2)}:1)`);
+        return {
+          color: colorHex,
+          enhanced: true,
+          ratio: brandRatio,
+          reason: "brand_color_contrast",
+        };
+      }
+    }
+    console.log(`[ColorMatch] No brand colors met contrast ratio ${minRatio}:1`);
+  }
+
+  // TRY ADJUSTING ORIGINAL COLOR LUMINANCE (keep hue/saturation)
+  const adjustedColor = adjustColorLuminance(textColor, isLightBg ? 0.15 : 0.85);
+  if (adjustedColor) {
+    const adjustedLum = getLuminance(adjustedColor);
+    const adjustedRatio = getContrastRatio(adjustedLum, bgLuminance);
+
+    if (adjustedRatio >= minRatio) {
+      console.log(`[ColorMatch] Adjusted original color to ${adjustedColor} (ratio: ${adjustedRatio.toFixed(2)}:1)`);
+      return {
+        color: adjustedColor,
+        enhanced: true,
+        ratio: adjustedRatio,
+        reason: "luminance_adjusted",
+      };
+    }
+  }
+
+  // Determine if text is light or dark
+  const isLightText = textLum > 0.5;
+
+  // Light text on light background - add dark shadow or darken
   if (isLightText && isLightBg) {
     if (preferShadow) {
       return {
@@ -609,19 +689,19 @@ export function ensureTextContrast(textColor, bgLuminance, options = {}) {
         reason: "light_on_light_shadow",
       };
     }
-    // Or darken the text
+    // Darken to a dark gray instead of pure black (more refined)
     return {
-      color: "#000000",
+      color: "#1A1A1A",
       enhanced: true,
       ratio,
       reason: "light_on_light_darkened",
     };
   }
 
-  // Dark text on dark background - add light outline or switch to white
+  // Dark text on dark background - switch to off-white
   if (!isLightText && !isLightBg) {
     return {
-      color: "#FFFFFF",
+      color: "#F5F5F5", // Off-white instead of pure white
       enhanced: true,
       ratio,
       shadow: {
@@ -647,6 +727,84 @@ export function ensureTextContrast(textColor, bgLuminance, options = {}) {
     },
     reason: "contrast_enhanced",
   };
+}
+
+/**
+ * Adjust a color's luminance while preserving hue and saturation
+ *
+ * @param {string} hexColor - Hex color to adjust
+ * @param {number} targetLuminance - Target luminance (0-1)
+ * @returns {string|null} Adjusted hex color or null if failed
+ */
+function adjustColorLuminance(hexColor, targetLuminance) {
+  try {
+    // Parse hex to RGB
+    const hex = hexColor.replace("#", "");
+    const r = parseInt(hex.substring(0, 2), 16);
+    const g = parseInt(hex.substring(2, 4), 16);
+    const b = parseInt(hex.substring(4, 6), 16);
+
+    // Convert to HSL
+    const rNorm = r / 255;
+    const gNorm = g / 255;
+    const bNorm = b / 255;
+
+    const max = Math.max(rNorm, gNorm, bNorm);
+    const min = Math.min(rNorm, gNorm, bNorm);
+    const l = (max + min) / 2;
+
+    let h = 0;
+    let s = 0;
+
+    if (max !== min) {
+      const d = max - min;
+      s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+
+      switch (max) {
+        case rNorm:
+          h = ((gNorm - bNorm) / d + (gNorm < bNorm ? 6 : 0)) / 6;
+          break;
+        case gNorm:
+          h = ((bNorm - rNorm) / d + 2) / 6;
+          break;
+        case bNorm:
+          h = ((rNorm - gNorm) / d + 4) / 6;
+          break;
+      }
+    }
+
+    // Adjust lightness toward target (blend 70% toward target)
+    const newL = l + (targetLuminance - l) * 0.7;
+
+    // Convert back to RGB
+    const hslToRgb = (h, s, l) => {
+      let r, g, b;
+      if (s === 0) {
+        r = g = b = l;
+      } else {
+        const hue2rgb = (p, q, t) => {
+          if (t < 0) t += 1;
+          if (t > 1) t -= 1;
+          if (t < 1 / 6) return p + (q - p) * 6 * t;
+          if (t < 1 / 2) return q;
+          if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
+          return p;
+        };
+        const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+        const p = 2 * l - q;
+        r = hue2rgb(p, q, h + 1 / 3);
+        g = hue2rgb(p, q, h);
+        b = hue2rgb(p, q, h - 1 / 3);
+      }
+      return [Math.round(r * 255), Math.round(g * 255), Math.round(b * 255)];
+    };
+
+    const [newR, newG, newB] = hslToRgb(h, s, newL);
+    return `#${newR.toString(16).padStart(2, "0")}${newG.toString(16).padStart(2, "0")}${newB.toString(16).padStart(2, "0")}`;
+  } catch (error) {
+    console.warn(`[ColorMatch] Failed to adjust luminance for ${hexColor}:`, error.message);
+    return null;
+  }
 }
 
 /**
@@ -789,6 +947,168 @@ export async function matchLayerFull(layerBuffer, backgroundAnalysis, options = 
     result = await matchSaturation(result, backgroundAnalysis.saturation, saturationIntensity);
   }
 
+  return result;
+}
+
+/**
+ * Alpha-safe color temperature matching
+ *
+ * Sharp's recomb() doesn't respect alpha channels - it applies to ALL pixels
+ * including transparent ones, causing grey halos on background-removed images.
+ *
+ * This function separates RGB and Alpha, applies color matching only to RGB,
+ * then recombines with original alpha.
+ *
+ * @param {Buffer} layerBuffer - Layer with alpha channel
+ * @param {Object} targetTemp - Target color temperature
+ * @param {number} intensity - Matching intensity
+ * @returns {Promise<Buffer>} Color-matched layer with preserved alpha
+ */
+export async function matchColorTempAlphaSafe(layerBuffer, targetTemp, intensity = 0.5) {
+  try {
+    const metadata = await sharp(layerBuffer).metadata();
+
+    // If no alpha channel, use standard method
+    if (!metadata.hasAlpha) {
+      return matchColorTemp(layerBuffer, targetTemp, intensity);
+    }
+
+    // Extract RGB and Alpha separately
+    const rgb = await sharp(layerBuffer).removeAlpha().toBuffer();
+    const alpha = await sharp(layerBuffer).extractChannel(3).toBuffer();
+
+    // Apply color temp only to RGB
+    const adjustedRgb = await matchColorTemp(rgb, targetTemp, intensity);
+
+    // Recombine with original alpha
+    const result = await sharp(adjustedRgb)
+      .joinChannel(alpha)
+      .png()
+      .toBuffer();
+
+    return result;
+  } catch (error) {
+    console.error("[ColorMatch] Alpha-safe color temp match failed:", error.message);
+    return layerBuffer;
+  }
+}
+
+/**
+ * Alpha-safe luminosity matching
+ *
+ * Sharp's modulate() doesn't respect alpha - it applies brightness to all pixels,
+ * making transparent areas visible as grey when darkening.
+ *
+ * @param {Buffer} layerBuffer - Layer with alpha channel
+ * @param {Object} targetLuminosity - Target luminosity
+ * @param {number} intensity - Matching intensity
+ * @returns {Promise<Buffer>} Luminosity-matched layer with preserved alpha
+ */
+export async function matchLuminosityAlphaSafe(layerBuffer, targetLuminosity, intensity = 0.3) {
+  try {
+    const metadata = await sharp(layerBuffer).metadata();
+
+    // If no alpha channel, use standard method
+    if (!metadata.hasAlpha) {
+      return matchLuminosity(layerBuffer, targetLuminosity, intensity);
+    }
+
+    // Extract RGB and Alpha separately
+    const rgb = await sharp(layerBuffer).removeAlpha().toBuffer();
+    const alpha = await sharp(layerBuffer).extractChannel(3).toBuffer();
+
+    // Apply luminosity only to RGB
+    const adjustedRgb = await matchLuminosity(rgb, targetLuminosity, intensity);
+
+    // Recombine with original alpha
+    const result = await sharp(adjustedRgb)
+      .joinChannel(alpha)
+      .png()
+      .toBuffer();
+
+    return result;
+  } catch (error) {
+    console.error("[ColorMatch] Alpha-safe luminosity match failed:", error.message);
+    return layerBuffer;
+  }
+}
+
+/**
+ * Alpha-safe saturation matching
+ *
+ * @param {Buffer} layerBuffer - Layer with alpha channel
+ * @param {Object} targetSat - Target saturation
+ * @param {number} intensity - Matching intensity
+ * @returns {Promise<Buffer>} Saturation-matched layer with preserved alpha
+ */
+export async function matchSaturationAlphaSafe(layerBuffer, targetSat, intensity = 0.3) {
+  try {
+    const metadata = await sharp(layerBuffer).metadata();
+
+    // If no alpha channel, use standard method
+    if (!metadata.hasAlpha) {
+      return matchSaturation(layerBuffer, targetSat, intensity);
+    }
+
+    // Extract RGB and Alpha separately
+    const rgb = await sharp(layerBuffer).removeAlpha().toBuffer();
+    const alpha = await sharp(layerBuffer).extractChannel(3).toBuffer();
+
+    // Apply saturation only to RGB
+    const adjustedRgb = await matchSaturation(rgb, targetSat, intensity);
+
+    // Recombine with original alpha
+    const result = await sharp(adjustedRgb)
+      .joinChannel(alpha)
+      .png()
+      .toBuffer();
+
+    return result;
+  } catch (error) {
+    console.error("[ColorMatch] Alpha-safe saturation match failed:", error.message);
+    return layerBuffer;
+  }
+}
+
+/**
+ * Full layer matching with alpha preservation
+ *
+ * Use this for product images and other layers with alpha channels
+ * to prevent grey halos from color operations on transparent areas.
+ *
+ * @param {Buffer} layerBuffer - Layer with alpha channel
+ * @param {Object} backgroundAnalysis - Analysis of background
+ * @param {Object} options - Matching options
+ * @returns {Promise<Buffer>} Fully matched layer with preserved alpha
+ */
+export async function matchLayerFullAlphaSafe(layerBuffer, backgroundAnalysis, options = {}) {
+  const {
+    tempIntensity = 0.4,
+    luminosityIntensity = 0.3,
+    saturationIntensity = 0.25,
+    matchTemp = true,
+    matchLum = true,
+    matchSat = true,
+  } = options;
+
+  let result = layerBuffer;
+
+  // Match color temperature first (alpha-safe)
+  if (matchTemp && backgroundAnalysis.colorTemp) {
+    result = await matchColorTempAlphaSafe(result, backgroundAnalysis.colorTemp, tempIntensity);
+  }
+
+  // Then match luminosity (alpha-safe)
+  if (matchLum && backgroundAnalysis.luminosity) {
+    result = await matchLuminosityAlphaSafe(result, backgroundAnalysis.luminosity, luminosityIntensity);
+  }
+
+  // Finally match saturation (alpha-safe)
+  if (matchSat && backgroundAnalysis.saturation) {
+    result = await matchSaturationAlphaSafe(result, backgroundAnalysis.saturation, saturationIntensity);
+  }
+
+  console.log("[ColorMatch] Applied alpha-safe full layer matching");
   return result;
 }
 

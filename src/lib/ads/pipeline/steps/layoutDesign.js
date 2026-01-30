@@ -44,6 +44,54 @@ Aspect: {aspect}
 4. INTEGRATION: Text can overlap/interact with images
 5. EDGE BLEEDS: Elements touching edges create depth
 
+## CRITICAL: TEXT-PRODUCT INTEGRATION (YOU MUST CHOOSE ONE)
+
+The "integration" field controls how headline text relates to the product image.
+**You MUST explicitly set this field** - it creates the visual sophistication of professional ads.
+
+### Integration Options Explained:
+
+**"separate"** - Text and product occupy their own spaces
+- USE WHEN: Product details must be fully visible, minimal/clean aesthetic, medical/technical products
+- VISUAL: Text on one side, product on other (or top/bottom split)
+- This is the SAFEST but also most BORING option - avoid overusing it
+
+**"overlaps_product"** - Headline text partially overlaps the product edge
+- USE WHEN: Bold/modern brands, short headlines (2-4 words), creating visual tension and energy
+- VISUAL: Text extends into product space, creating depth and dynamism
+- EXAMPLE: Nike "Just Do It" overlapping a shoe, Apple text crossing device edges
+- REQUIRES: headline.z_index > product.z_index (text renders in front)
+
+**"behind_product"** - Large text renders BEHIND the product
+- USE WHEN: Premium/luxury brands, dramatic effect, hero word emphasis, fashion/lifestyle
+- VISUAL: Big semi-transparent word behind product, headline above/below
+- EXAMPLE: Large "COMFORT" at 60% opacity behind a mattress product
+- REQUIRES: Populate text_behind_product array with specs (see below)
+
+### Decision Guide:
+| Brand Energy | Design Approach | Recommended Integration |
+|--------------|-----------------|-------------------------|
+| calm         | minimal         | separate                |
+| moderate     | feature-focused | separate OR overlaps    |
+| energetic    | bold            | overlaps_product        |
+| premium      | luxury          | behind_product          |
+| dynamic      | modern          | overlaps_product        |
+
+### IMPORTANT - Avoid Boring Defaults:
+- DO NOT always use "separate" - this creates generic, template-like ads
+- For modern/bold brands, prefer "overlaps_product" for visual interest
+- For premium brands, try "behind_product" for dramatic effect
+- If the headline is SHORT (2-4 words), overlapping almost always looks better
+
+## Depth for Visual Interest (IMPORTANT):
+For background_elements, create visual depth by using BOTH depth values when you have 2+ elements:
+- "far" elements: Blurred (blur: 6-12), lower opacity (0.3-0.6), often at edges/corners, z_index: 1-2
+- "near" elements: Sharper (blur: 2-4), higher opacity (0.6-0.9), closer to product area, z_index: 2-3
+Include at least one of each depth when using 2+ background elements - this creates parallax depth.
+If element_suggestions from creative direction specify placement, map them:
+- "far-background" → depth: "far"
+- "near-product" → depth: "near"
+
 ## Your Task:
 Design element positions using NORMALIZED COORDINATES (0.0 to 1.0):
 - x, y = position of element anchor point
@@ -68,7 +116,7 @@ Design element positions using NORMALIZED COORDINATES (0.0 to 1.0):
     "y": 0.0-1.0,
     "max_width": 0.3-0.9,
     "anchor": "top-left" | "top-center" | "center" | "bottom-left",
-    "integration": "separate" | "overlaps_product" | "behind_product",
+    "integration": "REQUIRED - choose: separate | overlaps_product | behind_product",
     "z_index": 6
   },
 
@@ -119,13 +167,28 @@ Design element positions using NORMALIZED COORDINATES (0.0 to 1.0):
     }
   ],
 
-  "text_behind_product": [],
+  "text_behind_product": [
+    // ONLY populate if integration="behind_product" - example:
+    {
+      "text": "HERO_WORD",  // Single impactful word from headline
+      "x": 0.5,
+      "y": 0.5,
+      "font_size_ratio": 0.25,  // 25% of canvas width = BIG
+      "opacity": 0.15,  // Semi-transparent (0.1-0.3)
+      "color": "brand_primary",  // Use brand color
+      "anchor": "center",
+      "z_index": 2  // BEHIND product (product is z_index 5)
+    }
+  ],
 
   "composition_notes": "specific notes for the compositor"
 }
 
-Be CREATIVE with positioning. Don't default to centered everything.
-Consider the format: square allows more centered layouts, portrait needs vertical flow, landscape needs horizontal balance.`;
+## FINAL REMINDER:
+- BE CREATIVE - don't always put text on left and product on right
+- SET integration FIELD - it's what separates amateur from pro ads
+- For bold/energetic brands, USE overlaps_product or behind_product
+- SHORT headlines (2-4 words) look great overlapping the product edge`;
 
 /**
  * Design a custom layout for the ad
@@ -175,6 +238,25 @@ export async function designLayout(context) {
 
     // Validate and fix any missing required fields
     layout = validateLayout(layout, canvas);
+
+    // Apply intelligent integration default if Claude didn't set it
+    if (layout._integrationDefaulted && layout.headline) {
+      const designApproach = creativeDirection?.design_approach || "dynamic";
+      const energyLevel = creativeDirection?.energy_level || "moderate";
+
+      if (designApproach === "bold" || energyLevel === "energetic") {
+        layout.headline.integration = "overlaps_product";
+        console.log("[Layout] Intelligent default: overlaps_product (bold/energetic design)");
+      } else if (designApproach === "minimal" || energyLevel === "calm") {
+        layout.headline.integration = "separate";
+        console.log("[Layout] Intelligent default: separate (minimal/calm design)");
+      } else {
+        // For dynamic/moderate designs, add variety
+        layout.headline.integration = Math.random() > 0.4 ? "overlaps_product" : "separate";
+        console.log(`[Layout] Intelligent default: ${layout.headline.integration} (dynamic variety)`);
+      }
+      delete layout._integrationDefaulted;
+    }
 
     // Run composition validation for design quality
     const compositionResult = validateComposition(layout, canvas);
@@ -319,11 +401,18 @@ function validateAnchor(anchor, defaultAnchor = "center") {
 
 /**
  * MED-1: Validate element position spec
+ * @param {Object} spec - Element spec from Claude
+ * @param {string} elementName - Name for logging
+ * @param {Object} defaults - Default values
+ * @param {Object} options - Validation options
+ * @param {boolean} options.requiresAnchor - Whether this element type uses anchor positioning
  */
-function validateElementSpec(spec, elementName, defaults) {
+function validateElementSpec(spec, elementName, defaults, options = {}) {
+  const { requiresAnchor = true } = options;
+
   if (!spec) return defaults;
 
-  return {
+  const result = {
     ...defaults,
     ...spec,
     x: clampValue(spec.x ?? defaults.x, -0.2, 1.2, `${elementName}.x`),
@@ -331,7 +420,6 @@ function validateElementSpec(spec, elementName, defaults) {
     scale: spec.scale !== undefined
       ? clampValue(spec.scale, 0.05, 1.5, `${elementName}.scale`)
       : defaults.scale,
-    anchor: validateAnchor(spec.anchor, defaults.anchor),
     z_index: spec.z_index !== undefined
       ? clampValue(spec.z_index, 0, 20, `${elementName}.z_index`)
       : defaults.z_index,
@@ -342,6 +430,133 @@ function validateElementSpec(spec, elementName, defaults) {
       ? clampValue(spec.max_width, 0.1, 1.0, `${elementName}.max_width`)
       : defaults.max_width,
   };
+
+  // Only validate anchor for elements that use anchor positioning
+  if (requiresAnchor) {
+    result.anchor = validateAnchor(spec.anchor, defaults.anchor || "center");
+  }
+
+  return result;
+}
+
+/**
+ * Ensure background elements have depth variety for visual interest
+ * If all elements have the same depth, intelligently reassign one using heuristics
+ *
+ * Heuristics for choosing which element should be "near":
+ * - Smaller scale → more likely near (foreground objects appear smaller)
+ * - Less blur → more likely near (foreground is sharper)
+ * - Closer to center/product → more likely near
+ * - NOT bleeding edge → more likely near (near elements rarely touch edges)
+ *
+ * @param {Array} elements - background_elements array
+ * @param {Object} productSpec - product position for proximity calculation
+ * @returns {Array} Elements with depth variety ensured
+ */
+function ensureDepthVariety(elements, productSpec) {
+  if (!elements || elements.length < 2) {
+    return elements; // Need at least 2 elements for variety
+  }
+
+  const depths = elements.map(e => e.depth || "far");
+  const allSameDepth = depths.every(d => d === depths[0]);
+
+  if (!allSameDepth) {
+    // Log the depth distribution for visibility
+    const farCount = depths.filter(d => d === "far").length;
+    const nearCount = depths.filter(d => d === "near").length;
+    console.log(`[Layout] Element depths: ${farCount} far, ${nearCount} near ✓`);
+    return elements; // Already has variety
+  }
+
+  const currentDepth = depths[0] || "far";
+  const targetDepth = currentDepth === "far" ? "near" : "far";
+
+  console.log(`[Layout] All ${elements.length} elements are "${currentDepth}" depth, selecting one for "${targetDepth}"`);
+
+  // Score each element for how suitable it is as a "near" element
+  // Higher score = better candidate for "near"
+  const scored = elements.map((elem, index) => {
+    let nearScore = 0;
+
+    // Smaller scale = more likely near (foreground objects appear smaller in frame)
+    const scale = elem.scale || 0.2;
+    if (scale < 0.2) nearScore += 3;
+    else if (scale < 0.3) nearScore += 2;
+    else if (scale < 0.4) nearScore += 1;
+
+    // Less blur = more likely near (foreground is sharper)
+    const blur = elem.blur || 0;
+    if (blur < 4) nearScore += 3;
+    else if (blur < 6) nearScore += 2;
+    else if (blur < 8) nearScore += 1;
+
+    // Higher opacity = more likely near (foreground is more prominent)
+    const opacity = elem.opacity || 1;
+    if (opacity > 0.7) nearScore += 2;
+    else if (opacity > 0.5) nearScore += 1;
+
+    // Not bleeding edge = more likely near (near elements rarely touch canvas edges)
+    if (!elem.bleeds_edge) nearScore += 2;
+
+    // Closer to product position = more likely near
+    if (productSpec) {
+      const productX = productSpec.x || 0.5;
+      const productY = productSpec.y || 0.5;
+      const elemX = elem.x || 0.5;
+      const elemY = elem.y || 0.5;
+      const distance = Math.sqrt(Math.pow(elemX - productX, 2) + Math.pow(elemY - productY, 2));
+
+      if (distance < 0.3) nearScore += 3;
+      else if (distance < 0.5) nearScore += 1;
+    }
+
+    // Higher z_index = more likely near (already positioned forward)
+    const zIndex = elem.z_index || 1;
+    if (zIndex >= 3) nearScore += 2;
+    else if (zIndex >= 2) nearScore += 1;
+
+    return { index, nearScore, elem };
+  });
+
+  // Sort by score - highest score is best candidate for "near"
+  scored.sort((a, b) => b.nearScore - a.nearScore);
+
+  // Determine which element to change based on target depth
+  let candidateIndex;
+  if (targetDepth === "near") {
+    // Need a "near" element - pick the one with highest nearScore
+    candidateIndex = scored[0].index;
+  } else {
+    // Need a "far" element - pick the one with lowest nearScore (least suitable for near)
+    candidateIndex = scored[scored.length - 1].index;
+  }
+
+  // Apply the change
+  const candidate = elements[candidateIndex];
+  const oldDepth = candidate.depth || "far";
+  candidate.depth = targetDepth;
+
+  // Adjust blur and opacity to match new depth
+  if (targetDepth === "near") {
+    // Make it sharper and more prominent
+    candidate.blur = Math.min(candidate.blur || 8, 4);
+    candidate.opacity = Math.max(candidate.opacity || 0.5, 0.7);
+    candidate.z_index = Math.max(candidate.z_index || 1, 2);
+  } else {
+    // Make it blurrier and more subtle
+    candidate.blur = Math.max(candidate.blur || 2, 6);
+    candidate.opacity = Math.min(candidate.opacity || 0.8, 0.6);
+    candidate.z_index = Math.min(candidate.z_index || 3, 2);
+  }
+
+  console.log(
+    `[Layout] Changed element "${candidate.type || 'unknown'}" from "${oldDepth}" to "${targetDepth}" depth ` +
+    `(score: ${scored.find(s => s.index === candidateIndex).nearScore}, ` +
+    `blur: ${candidate.blur}, opacity: ${candidate.opacity.toFixed(1)})`
+  );
+
+  return elements;
 }
 
 /**
@@ -357,10 +572,19 @@ function validateLayout(layout, canvas) {
   layout.headline = validateElementSpec(layout.headline, "headline", {
     x: 0.08, y: 0.15, max_width: 0.5, anchor: "top-left", z_index: 6,
   });
-  // Preserve integration field
+  // Handle integration field with intelligent defaults based on design approach
   if (layout.headline && !layout.headline.integration) {
+    // Claude should have set this - log warning
+    console.warn("[Layout] Integration field missing - Claude should have chosen one");
+    // Default based on layout context (passed separately to allow design-aware defaulting)
     layout.headline.integration = "separate";
+    layout._integrationDefaulted = true;  // Flag for later intelligent override
   }
+
+  // Validate subhead element (Issue 1 fix - was missing validation)
+  layout.subhead = validateElementSpec(layout.subhead, "subhead", {
+    x: 0.08, y: 0.65, max_width: 0.4, anchor: "top-left", z_index: 7,
+  });
 
   layout.cta = validateElementSpec(layout.cta, "cta", {
     x: 0.08, y: 0.85, anchor: "bottom-left", z_index: 8,
@@ -377,12 +601,15 @@ function validateLayout(layout, canvas) {
   if (!layout.background_elements) {
     layout.background_elements = [];
   } else {
-    // Validate each background element
+    // Validate each background element (no anchor needed - uses direct x,y positioning)
     layout.background_elements = layout.background_elements.map((elem, i) =>
       validateElementSpec(elem, `background_element[${i}]`, {
         x: 0.5, y: 0.5, scale: 0.2, z_index: 1, blur: 0, opacity: 1,
-      })
+      }, { requiresAnchor: false })
     );
+
+    // Ensure depth variety for visual interest (parallax effect)
+    layout.background_elements = ensureDepthVariety(layout.background_elements, layout.product);
   }
 
   if (!layout.text_behind_product) {
@@ -393,19 +620,174 @@ function validateLayout(layout, canvas) {
 }
 
 /**
+ * Get a balanced centered layout for minimal/feature-focused designs
+ * @param {Object} canvas - Canvas dimensions
+ * @param {Object} _creativeDirection - Creative direction (unused, kept for signature consistency)
+ * @param {string} promo_text - Promo text if any
+ */
+function getBalancedLayout(canvas, _creativeDirection, promo_text) {
+  const isPortrait = canvas.height > canvas.width;
+
+  return {
+    layout_name: "Balanced Centered",
+    layout_reasoning: "Clean centered layout with balanced visual weight",
+
+    product: {
+      x: 0.5,
+      y: isPortrait ? 0.45 : 0.5,
+      scale: 0.45,
+      anchor: "center",
+      rotation: 0,
+      z_index: 5,
+    },
+
+    headline: {
+      x: 0.5,
+      y: isPortrait ? 0.08 : 0.1,
+      max_width: 0.85,
+      anchor: "top-center",
+      integration: "separate",
+      z_index: 6,
+    },
+
+    subhead: {
+      x: 0.5,
+      y: isPortrait ? 0.82 : 0.78,
+      max_width: 0.75,
+      anchor: "top-center",
+      z_index: 7,
+    },
+
+    cta: {
+      x: 0.5,
+      y: isPortrait ? 0.92 : 0.88,
+      style: "button",
+      anchor: "bottom-center",
+      z_index: 8,
+    },
+
+    logo: {
+      x: 0.5,
+      y: 0.96,
+      scale: 0.08,
+      anchor: "bottom-center",
+      z_index: 9,
+    },
+
+    promo_badge: {
+      enabled: !!promo_text,
+      x: 0.85,
+      y: 0.15,
+      style: "circle",
+      anchor: "center",
+      z_index: 10,
+    },
+
+    background_elements: [], // Minimal design = no floating elements
+    text_behind_product: [],
+    composition_notes: "Balanced centered layout for clean minimal designs",
+  };
+}
+
+/**
+ * Get an overlapping modern layout for bold/energetic designs
+ * Text overlaps product edge for visual tension and dynamism
+ * @param {Object} canvas - Canvas dimensions
+ * @param {Object} _creativeDirection - Creative direction
+ * @param {string} promo_text - Promo text if any
+ */
+function getOverlappingLayout(canvas, _creativeDirection, promo_text) {
+  const isPortrait = canvas.height > canvas.width;
+
+  return {
+    layout_name: "Overlapping Modern",
+    layout_reasoning: "Text overlaps product edge for modern, bold aesthetic with visual tension",
+
+    product: {
+      x: isPortrait ? 0.5 : 0.55,
+      y: 0.5,
+      scale: 0.5,
+      anchor: "center",
+      rotation: 0,
+      z_index: 5,
+    },
+
+    headline: {
+      x: isPortrait ? 0.5 : 0.35,
+      y: isPortrait ? 0.18 : 0.25,
+      max_width: isPortrait ? 0.85 : 0.55,
+      anchor: isPortrait ? "top-center" : "center-left",
+      integration: "overlaps_product",  // KEY: Text overlaps product for visual interest
+      z_index: 6,
+    },
+
+    subhead: {
+      x: isPortrait ? 0.5 : 0.35,
+      y: isPortrait ? 0.8 : 0.75,
+      max_width: isPortrait ? 0.7 : 0.45,
+      anchor: isPortrait ? "top-center" : "center-left",
+      z_index: 7,
+    },
+
+    cta: {
+      x: isPortrait ? 0.5 : 0.35,
+      y: isPortrait ? 0.92 : 0.88,
+      style: "button",
+      anchor: isPortrait ? "bottom-center" : "center-left",
+      z_index: 8,
+    },
+
+    logo: {
+      x: 0.92,
+      y: 0.08,
+      scale: 0.08,
+      anchor: "top-right",
+      z_index: 9,
+    },
+
+    promo_badge: {
+      enabled: !!promo_text,
+      x: isPortrait ? 0.85 : 0.8,
+      y: isPortrait ? 0.35 : 0.15,
+      style: "circle",
+      anchor: "center",
+      z_index: 10,
+    },
+
+    background_elements: [],
+    text_behind_product: [],
+    composition_notes: "Headline overlaps product creating visual tension and modern feel",
+  };
+}
+
+/**
  * Get a sensible default layout based on format
  */
 function getDefaultLayout(canvas, creativeDirection, promo_text) {
   const isPortrait = canvas.height > canvas.width;
   const isLandscape = canvas.width > canvas.height;
 
-  // Base layout - product right, text left
+  // Select layout based on creative direction
+  const designApproach = creativeDirection?.design_approach || "dynamic";
+  const energyLevel = creativeDirection?.energy_level || "moderate";
+
+  // Use balanced layout for minimal or feature-focused designs
+  if (designApproach === "minimal" || designApproach === "feature-focused") {
+    return getBalancedLayout(canvas, creativeDirection, promo_text);
+  }
+
+  // Use integrated/overlapping layout for bold/energetic designs
+  if (designApproach === "bold" || energyLevel === "energetic") {
+    return getOverlappingLayout(canvas, creativeDirection, promo_text);
+  }
+
+  // Dynamic layout with improved positioning (less lopsided)
   const layout = {
-    layout_name: "Classic Product Focus",
-    layout_reasoning: "Clean, professional layout with clear hierarchy",
+    layout_name: "Dynamic Product Focus",
+    layout_reasoning: "Balanced asymmetric layout with visual weight distribution",
 
     product: {
-      x: isLandscape ? 0.7 : 0.55,
+      x: isLandscape ? 0.6 : 0.5,  // Changed: was 0.7/0.55, now more centered
       y: isPortrait ? 0.45 : 0.5,
       scale: isPortrait ? 0.45 : 0.5,
       anchor: "center",
@@ -414,27 +796,27 @@ function getDefaultLayout(canvas, creativeDirection, promo_text) {
     },
 
     headline: {
-      x: 0.08,
-      y: isPortrait ? 0.12 : 0.2,
-      max_width: isLandscape ? 0.4 : 0.5,
-      anchor: "top-left",
+      x: isLandscape ? 0.08 : 0.5,  // Left for landscape, center for portrait/square
+      y: isPortrait ? 0.08 : 0.15,
+      max_width: isLandscape ? 0.45 : 0.8,
+      anchor: isLandscape ? "top-left" : "top-center",
       integration: "separate",
       z_index: 6,
     },
 
     subhead: {
-      x: 0.08,
-      y: isPortrait ? 0.75 : 0.65,
-      max_width: 0.4,
-      anchor: "top-left",
+      x: isLandscape ? 0.08 : 0.5,
+      y: isPortrait ? 0.78 : 0.72,
+      max_width: isLandscape ? 0.4 : 0.7,
+      anchor: isLandscape ? "top-left" : "top-center",
       z_index: 7,
     },
 
     cta: {
-      x: 0.08,
-      y: isPortrait ? 0.88 : 0.82,
+      x: isLandscape ? 0.08 : 0.5,
+      y: isPortrait ? 0.9 : 0.85,
       style: "button",
-      anchor: "bottom-left",
+      anchor: isLandscape ? "bottom-left" : "bottom-center",
       z_index: 8,
     },
 
@@ -455,9 +837,10 @@ function getDefaultLayout(canvas, creativeDirection, promo_text) {
       z_index: 10,
     },
 
-    background_elements: [
+    // Conditional elements based on design approach
+    background_elements: creativeDirection?.skip_elements === true ? [] : [
       {
-        type: "shape",
+        type: "contextual",
         depth: "far",
         x: 0.1,
         y: 0.3,
@@ -468,7 +851,7 @@ function getDefaultLayout(canvas, creativeDirection, promo_text) {
         z_index: 1,
       },
       {
-        type: "particle",
+        type: "contextual",
         depth: "near",
         x: 0.85,
         y: 0.2,
@@ -481,7 +864,7 @@ function getDefaultLayout(canvas, creativeDirection, promo_text) {
     ],
 
     text_behind_product: [],
-    composition_notes: "Standard layout with product focus",
+    composition_notes: "Dynamic layout with balanced visual weight",
   };
 
   // Adjust for typography-first approach
