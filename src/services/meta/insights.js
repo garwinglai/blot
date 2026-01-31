@@ -1,0 +1,464 @@
+/**
+ * Meta Marketing API - Advanced Insights Operations
+ * Handles fetching insights with breakdowns for detailed analytics
+ *
+ * Breakdowns allow analyzing performance by demographics, placements, devices, etc.
+ * API Reference: https://developers.facebook.com/docs/marketing-api/insights/
+ * Breakdowns Reference: https://developers.facebook.com/docs/marketing-api/insights/breakdowns/
+ */
+
+import { createMetaClient } from "@/services/integrations/meta";
+
+// Core metrics that are always useful
+const CORE_METRICS = [
+  "spend",
+  "reach",
+  "impressions",
+  "frequency",
+  "clicks",
+  "unique_clicks",
+  "ctr",
+  "unique_ctr",
+  "cpc",
+  "cpm",
+  "cpp",
+];
+
+// Action/conversion metrics
+const ACTION_METRICS = [
+  "actions",
+  "action_values",
+  "conversions",
+  "conversion_values",
+  "cost_per_action_type",
+  "cost_per_conversion",
+  "purchase_roas",
+];
+
+// Video metrics
+const VIDEO_METRICS = [
+  "video_play_actions",
+  "video_p25_watched_actions",
+  "video_p50_watched_actions",
+  "video_p75_watched_actions",
+  "video_p100_watched_actions",
+  "video_avg_time_watched_actions",
+  "cost_per_thruplay",
+];
+
+// Link/landing page metrics
+const LINK_METRICS = [
+  "inline_link_clicks",
+  "inline_link_click_ctr",
+  "outbound_clicks",
+  "outbound_clicks_ctr",
+  "cost_per_inline_link_click",
+  "cost_per_outbound_click",
+];
+
+// Quality/ranking metrics
+const QUALITY_METRICS = [
+  "quality_ranking",
+  "engagement_rate_ranking",
+  "conversion_rate_ranking",
+];
+
+// All available metrics combined
+const ALL_METRICS = [
+  ...CORE_METRICS,
+  ...ACTION_METRICS,
+  ...VIDEO_METRICS,
+  ...LINK_METRICS,
+  ...QUALITY_METRICS,
+].join(",");
+
+// Available breakdown types
+export const BREAKDOWN_TYPES = {
+  // Demographics
+  AGE: "age",
+  GENDER: "gender",
+  AGE_GENDER: ["age", "gender"],
+
+  // Geographic
+  COUNTRY: "country",
+  REGION: "region",
+  DMA: "dma", // Designated Market Area (US only)
+
+  // Delivery
+  PUBLISHER_PLATFORM: "publisher_platform",
+  PLATFORM_POSITION: "platform_position",
+  DEVICE_PLATFORM: "device_platform",
+  IMPRESSION_DEVICE: "impression_device",
+
+  // Time
+  HOURLY: "hourly_stats_aggregated_by_advertiser_time_zone",
+
+  // Product (for catalog ads)
+  PRODUCT_ID: "product_id",
+};
+
+// Valid breakdown combinations
+const VALID_COMBINATIONS = [
+  ["age"],
+  ["gender"],
+  ["age", "gender"],
+  ["country"],
+  ["region"],
+  ["publisher_platform"],
+  ["publisher_platform", "platform_position"],
+  ["publisher_platform", "platform_position", "device_platform"],
+  ["device_platform"],
+  ["impression_device"],
+  ["product_id"],
+];
+
+// Date presets available
+export const DATE_PRESETS = {
+  TODAY: "today",
+  YESTERDAY: "yesterday",
+  LAST_3_DAYS: "last_3d",
+  LAST_7_DAYS: "last_7d",
+  LAST_14_DAYS: "last_14d",
+  LAST_28_DAYS: "last_28d",
+  LAST_30_DAYS: "last_30d",
+  LAST_90_DAYS: "last_90d",
+  THIS_WEEK_MON_TODAY: "this_week_mon_today",
+  LAST_WEEK_MON_SUN: "last_week_mon_sun",
+  THIS_MONTH: "this_month",
+  LAST_MONTH: "last_month",
+  THIS_QUARTER: "this_quarter",
+  LAST_QUARTER: "last_quarter",
+  THIS_YEAR: "this_year",
+  LAST_YEAR: "last_year",
+  MAXIMUM: "maximum", // Up to 37 months
+};
+
+/**
+ * Get insights with optional breakdowns
+ * @param {string} accessToken - Meta access token
+ * @param {string} objectId - Campaign, AdSet, Ad, or Ad Account ID
+ * @param {Object} options - Query options
+ * @returns {Promise<Object>} Insights data with breakdowns
+ */
+export async function getInsightsWithBreakdowns(accessToken, objectId, options = {}) {
+  const client = createMetaClient(accessToken);
+
+  const params = {
+    fields: options.fields || ALL_METRICS,
+    date_preset: options.datePreset || DATE_PRESETS.LAST_30_DAYS,
+  };
+
+  // Add breakdowns if specified
+  if (options.breakdowns) {
+    const breakdownArray = Array.isArray(options.breakdowns)
+      ? options.breakdowns
+      : [options.breakdowns];
+    params.breakdowns = breakdownArray.join(",");
+  }
+
+  // Add time range if specified (overrides date_preset)
+  if (options.timeRange) {
+    delete params.date_preset;
+    params.time_range = JSON.stringify(options.timeRange);
+  }
+
+  // Add time increment for daily/weekly breakdowns
+  if (options.timeIncrement) {
+    params.time_increment = options.timeIncrement;
+  }
+
+  // Add level for aggregation
+  if (options.level) {
+    params.level = options.level;
+  }
+
+  // Add filtering
+  if (options.filtering) {
+    params.filtering = JSON.stringify(options.filtering);
+  }
+
+  // Add sorting
+  if (options.sort) {
+    params.sort = options.sort;
+  }
+
+  // Add limit
+  if (options.limit) {
+    params.limit = options.limit;
+  }
+
+  try {
+    const response = await client.request(`/${objectId}/insights`, { params });
+
+    return {
+      data: transformInsightsData(response.data || []),
+      paging: response.paging || null,
+      summary: response.summary || null,
+    };
+  } catch (err) {
+    console.error(`[Meta] Failed to fetch insights for ${objectId}:`, err.message);
+    throw err;
+  }
+}
+
+/**
+ * Get insights broken down by age and gender
+ */
+export async function getInsightsByDemographics(accessToken, objectId, options = {}) {
+  return getInsightsWithBreakdowns(accessToken, objectId, {
+    ...options,
+    breakdowns: ["age", "gender"],
+  });
+}
+
+/**
+ * Get insights broken down by country
+ */
+export async function getInsightsByCountry(accessToken, objectId, options = {}) {
+  return getInsightsWithBreakdowns(accessToken, objectId, {
+    ...options,
+    breakdowns: ["country"],
+  });
+}
+
+/**
+ * Get insights broken down by placement (platform + position)
+ */
+export async function getInsightsByPlacement(accessToken, objectId, options = {}) {
+  return getInsightsWithBreakdowns(accessToken, objectId, {
+    ...options,
+    breakdowns: ["publisher_platform", "platform_position"],
+  });
+}
+
+/**
+ * Get insights broken down by device
+ */
+export async function getInsightsByDevice(accessToken, objectId, options = {}) {
+  return getInsightsWithBreakdowns(accessToken, objectId, {
+    ...options,
+    breakdowns: ["device_platform"],
+  });
+}
+
+/**
+ * Get daily insights over time
+ */
+export async function getDailyInsights(accessToken, objectId, options = {}) {
+  return getInsightsWithBreakdowns(accessToken, objectId, {
+    ...options,
+    timeIncrement: 1, // Daily
+  });
+}
+
+/**
+ * Get weekly insights over time
+ */
+export async function getWeeklyInsights(accessToken, objectId, options = {}) {
+  return getInsightsWithBreakdowns(accessToken, objectId, {
+    ...options,
+    timeIncrement: 7, // Weekly
+  });
+}
+
+/**
+ * Get monthly insights over time
+ */
+export async function getMonthlyInsights(accessToken, objectId, options = {}) {
+  return getInsightsWithBreakdowns(accessToken, objectId, {
+    ...options,
+    timeIncrement: "monthly",
+  });
+}
+
+/**
+ * Get insights at ad level for a campaign (with deduplication)
+ */
+export async function getCampaignInsightsByAd(accessToken, campaignId, options = {}) {
+  return getInsightsWithBreakdowns(accessToken, campaignId, {
+    ...options,
+    level: "ad",
+    fields: [
+      "ad_id",
+      "ad_name",
+      "adset_id",
+      "adset_name",
+      ...CORE_METRICS,
+      ...ACTION_METRICS.slice(0, 3), // Limit for performance
+    ].join(","),
+  });
+}
+
+/**
+ * Get insights at ad set level for a campaign
+ */
+export async function getCampaignInsightsByAdSet(accessToken, campaignId, options = {}) {
+  return getInsightsWithBreakdowns(accessToken, campaignId, {
+    ...options,
+    level: "adset",
+    fields: [
+      "adset_id",
+      "adset_name",
+      ...CORE_METRICS,
+      ...ACTION_METRICS.slice(0, 3),
+    ].join(","),
+  });
+}
+
+/**
+ * Get account-level insights summary
+ */
+export async function getAccountInsights(accessToken, adAccountId, options = {}) {
+  return getInsightsWithBreakdowns(accessToken, adAccountId, {
+    ...options,
+    fields: [
+      "account_id",
+      "account_name",
+      "account_currency",
+      ...CORE_METRICS,
+      ...ACTION_METRICS,
+    ].join(","),
+  });
+}
+
+/**
+ * Transform insights data for consistency
+ */
+function transformInsightsData(data) {
+  return data.map((row) => ({
+    // Date range
+    dateStart: row.date_start,
+    dateStop: row.date_stop,
+
+    // IDs (when using level breakdown)
+    accountId: row.account_id || null,
+    campaignId: row.campaign_id || null,
+    adsetId: row.adset_id || null,
+    adId: row.ad_id || null,
+
+    // Names
+    accountName: row.account_name || null,
+    campaignName: row.campaign_name || null,
+    adsetName: row.adset_name || null,
+    adName: row.ad_name || null,
+
+    // Currency
+    currency: row.account_currency || null,
+
+    // Breakdown dimensions
+    age: row.age || null,
+    gender: row.gender || null,
+    country: row.country || null,
+    region: row.region || null,
+    publisherPlatform: row.publisher_platform || null,
+    platformPosition: row.platform_position || null,
+    devicePlatform: row.device_platform || null,
+    impressionDevice: row.impression_device || null,
+
+    // Core metrics (convert to cents where applicable)
+    spend: row.spend ? Math.round(parseFloat(row.spend) * 100) : 0,
+    reach: row.reach ? parseInt(row.reach, 10) : 0,
+    impressions: row.impressions ? parseInt(row.impressions, 10) : 0,
+    frequency: row.frequency ? parseFloat(row.frequency) : 0,
+    clicks: row.clicks ? parseInt(row.clicks, 10) : 0,
+    uniqueClicks: row.unique_clicks ? parseInt(row.unique_clicks, 10) : 0,
+    ctr: row.ctr ? parseFloat(row.ctr) : 0,
+    uniqueCtr: row.unique_ctr ? parseFloat(row.unique_ctr) : 0,
+    cpc: row.cpc ? Math.round(parseFloat(row.cpc) * 100) : 0,
+    cpm: row.cpm ? Math.round(parseFloat(row.cpm) * 100) : 0,
+    cpp: row.cpp ? Math.round(parseFloat(row.cpp) * 100) : 0,
+
+    // Link metrics
+    inlineLinkClicks: row.inline_link_clicks ? parseInt(row.inline_link_clicks, 10) : 0,
+
+    // Actions (keep raw for flexibility)
+    actions: row.actions || [],
+    actionValues: row.action_values || [],
+    costPerActionType: row.cost_per_action_type || [],
+
+    // Conversions
+    conversions: row.conversions || [],
+    conversionValues: row.conversion_values || [],
+
+    // ROAS
+    purchaseRoas: row.purchase_roas || [],
+
+    // Video (keep raw arrays)
+    videoPlayActions: row.video_play_actions || [],
+    videoP25WatchedActions: row.video_p25_watched_actions || [],
+    videoP50WatchedActions: row.video_p50_watched_actions || [],
+    videoP75WatchedActions: row.video_p75_watched_actions || [],
+    videoP100WatchedActions: row.video_p100_watched_actions || [],
+
+    // Quality rankings
+    qualityRanking: row.quality_ranking || null,
+    engagementRateRanking: row.engagement_rate_ranking || null,
+    conversionRateRanking: row.conversion_rate_ranking || null,
+
+    // Raw data for advanced use
+    raw: row,
+  }));
+}
+
+/**
+ * Helper to extract action value by type
+ */
+export function extractActionValue(actions, actionType) {
+  if (!actions || !Array.isArray(actions)) return 0;
+  const action = actions.find((a) => a.action_type === actionType);
+  return action ? parseInt(action.value, 10) : 0;
+}
+
+/**
+ * Helper to extract cost per action by type
+ */
+export function extractCostPerAction(costPerActionType, actionType) {
+  if (!costPerActionType || !Array.isArray(costPerActionType)) return 0;
+  const cost = costPerActionType.find((c) => c.action_type === actionType);
+  return cost ? Math.round(parseFloat(cost.value) * 100) : 0;
+}
+
+/**
+ * Common action types for reference
+ */
+export const ACTION_TYPES = {
+  // Engagement
+  LINK_CLICK: "link_click",
+  PAGE_ENGAGEMENT: "page_engagement",
+  POST_ENGAGEMENT: "post_engagement",
+  POST_REACTION: "post_reaction",
+  COMMENT: "comment",
+  POST: "post",
+  VIDEO_VIEW: "video_view",
+  PHOTO_VIEW: "photo_view",
+
+  // Conversions
+  PURCHASE: "purchase",
+  OMNI_PURCHASE: "omni_purchase",
+  LEAD: "lead",
+  COMPLETE_REGISTRATION: "complete_registration",
+  ADD_TO_CART: "add_to_cart",
+  INITIATE_CHECKOUT: "initiate_checkout",
+  ADD_PAYMENT_INFO: "add_payment_info",
+  ADD_TO_WISHLIST: "add_to_wishlist",
+  VIEW_CONTENT: "view_content",
+  SEARCH: "search",
+
+  // App
+  APP_INSTALL: "app_install",
+  MOBILE_APP_INSTALL: "mobile_app_install",
+  APP_CUSTOM_EVENT: "app_custom_event",
+
+  // Page/Profile
+  PAGE_LIKE: "like",
+  PAGE_FOLLOW: "follow",
+
+  // Messaging
+  ONSITE_CONVERSION_MESSAGING_CONVERSATION_STARTED_7D:
+    "onsite_conversion.messaging_conversation_started_7d",
+  MESSAGING_FIRST_REPLY: "onsite_conversion.messaging_first_reply",
+
+  // Other
+  LANDING_PAGE_VIEW: "landing_page_view",
+  OUTBOUND_CLICK: "outbound_click",
+};

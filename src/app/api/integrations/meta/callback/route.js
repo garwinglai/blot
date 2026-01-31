@@ -73,14 +73,39 @@ export async function GET(request) {
       metaClient.getAdAccounts(),
     ]);
 
+    console.log("meData: ", meData)
+    console.log("adAccountsData: ", adAccountsData);
+
+
     const adAccounts = adAccountsData.data || [];
     const hasAdAccounts = adAccounts.length > 0;
+    const hasSingleAccount = adAccounts.length === 1;
 
     // Calculate token expiration
     const expiresAt = new Date();
     expiresAt.setSeconds(expiresAt.getSeconds() + longLived.expiresIn);
 
-    // Upsert integration record
+    // Determine if setup is required:
+    // - No ad accounts: need to create one
+    // - Multiple ad accounts: need to select one
+    // - Single ad account: auto-select it
+    const needsAccountSelection = hasAdAccounts && !hasSingleAccount;
+    const setupRequired = !hasAdAccounts || needsAccountSelection;
+
+    // First, delete any existing Meta integrations for this user
+    // This handles reconnection cleanly - user will re-select their accounts
+    const { error: deleteError } = await supabase
+      .from("user_integrations")
+      .delete()
+      .eq("user_id", user.id)
+      .eq("platform", "meta");
+
+    if (deleteError) {
+      console.error("[Meta Callback] Failed to clear old integrations:", deleteError);
+      // Continue anyway - insert might still work
+    }
+
+    // Build the integration record
     const integrationData = {
       user_id: user.id,
       platform: "meta",
@@ -89,37 +114,52 @@ export async function GET(request) {
       access_token: longLived.accessToken,
       token_expires_at: expiresAt.toISOString(),
       scopes: ["ads_management", "ads_read", "business_management"],
-      ad_account_id: hasAdAccounts ? adAccounts[0].id : null,
+      // Only auto-select if there's exactly one account
+      ad_account_id: hasSingleAccount ? adAccounts[0].id : null,
       is_active: true,
       connected_at: new Date().toISOString(),
       metadata: {
-        setup_required: !hasAdAccounts,
+        setup_required: setupRequired,
+        needs_account_selection: needsAccountSelection,
         ad_accounts: adAccounts.map((a) => ({
           id: a.id,
           name: a.name,
           status: a.account_status,
           currency: a.currency,
         })),
+        // Store account name if single account
+        ...(hasSingleAccount && {
+          ad_account_name: adAccounts[0].name,
+          ad_account_currency: adAccounts[0].currency,
+          ad_account_status: adAccounts[0].account_status,
+        }),
       },
     };
 
-    const { error: upsertError } = await supabase
+    // Insert new integration record
+    const { error: insertError } = await supabase
       .from("user_integrations")
-      .upsert(integrationData, {
-        onConflict: "user_id,platform",
-      });
+      .insert(integrationData);
 
-    if (upsertError) {
-      console.error("[Meta Callback] Failed to save integration:", upsertError);
+    if (insertError) {
+      console.error("[Meta Callback] Failed to save integration:", insertError);
       return NextResponse.redirect(
         new URL("/settings/oauth-callback?error=meta_save_failed", baseUrl)
       );
     }
 
     // Redirect to oauth-callback page (works for both popup and redirect flows)
-    const redirectUrl = hasAdAccounts
-      ? "/settings/oauth-callback?integration=meta&status=connected"
-      : "/settings/oauth-callback?integration=meta&status=setup_required";
+    let redirectUrl;
+    if (!hasAdAccounts) {
+      // No ad accounts - need to create one
+      redirectUrl = "/settings/oauth-callback?integration=meta&status=setup_required";
+    } else if (needsAccountSelection) {
+      // Multiple accounts - need to select one
+      redirectUrl = "/settings/oauth-callback?integration=meta&status=select_account";
+    } else {
+      // Single account - auto-selected, fully connected
+      redirectUrl = "/settings/oauth-callback?integration=meta&status=connected";
+    }
 
     return NextResponse.redirect(new URL(redirectUrl, baseUrl));
   } catch (err) {

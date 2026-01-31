@@ -1,0 +1,140 @@
+/**
+ * Get Meta integration for authenticated user
+ * Shared utility for Meta API routes
+ */
+
+import { getAuthUser } from "@/lib/utils/withAuth";
+
+/**
+ * Get the user's Meta integration with validation
+ * @param {string} adAccountId - Optional specific ad account ID to use
+ * @returns {Object} { user, integration, supabase, error, status }
+ */
+export async function getMetaIntegration(adAccountId = null) {
+  const { user, error: authError, supabase } = await getAuthUser();
+
+  if (authError || !user) {
+    return {
+      user: null,
+      integration: null,
+      supabase: null,
+      error: "Unauthorized",
+      status: 401,
+    };
+  }
+
+  // Build the query
+  let query = supabase
+    .from("user_integrations")
+    .select("*")
+    .eq("user_id", user.id)
+    .eq("platform", "meta")
+    .eq("is_active", true)
+    .not("ad_account_id", "is", null);
+
+  // If specific ad account requested, filter by it
+  if (adAccountId) {
+    query = query.eq("ad_account_id", adAccountId);
+  }
+
+  // Get the integration(s)
+  const { data: integrations, error: fetchError } = await query;
+
+  if (fetchError) {
+    console.error("[getMetaIntegration] Fetch error:", fetchError);
+    return {
+      user,
+      integration: null,
+      supabase,
+      error: "Failed to fetch Meta integration.",
+      status: 500,
+    };
+  }
+
+  if (!integrations || integrations.length === 0) {
+    // Check if there's an integration pending account selection
+    const { data: pendingIntegration } = await supabase
+      .from("user_integrations")
+      .select("*")
+      .eq("user_id", user.id)
+      .eq("platform", "meta")
+      .eq("is_active", true)
+      .is("ad_account_id", null)
+      .single();
+
+    if (pendingIntegration) {
+      return {
+        user,
+        integration: null,
+        supabase,
+        error: "Please select an ad account to use.",
+        status: 400,
+      };
+    }
+
+    return {
+      user,
+      integration: null,
+      supabase,
+      error: "Meta integration not found. Please connect your Meta account.",
+      status: 404,
+    };
+  }
+
+  // Use the first integration if multiple (or the specific one if adAccountId was provided)
+  const integration = integrations[0];
+
+  if (!integration.access_token) {
+    return {
+      user,
+      integration: null,
+      supabase,
+      error: "No access token. Please reconnect Meta.",
+      status: 400,
+    };
+  }
+
+  // Check if token is expired
+  if (new Date(integration.token_expires_at) < new Date()) {
+    return {
+      user,
+      integration: null,
+      supabase,
+      error: "Token expired. Please reconnect Meta.",
+      status: 401,
+    };
+  }
+
+  return {
+    user,
+    integration,
+    supabase,
+    error: null,
+    status: 200,
+  };
+}
+
+/**
+ * Handle Meta API errors consistently
+ */
+export function handleMetaError(err) {
+  console.error("[Meta API Error]:", err);
+
+  // Token expired
+  if (err.code === 190) {
+    return { error: "Token expired. Please reconnect Meta.", status: 401 };
+  }
+
+  // Rate limited
+  if (err.code === 80004 || err.code === 613) {
+    return { error: "Rate limited. Please try again later.", status: 429 };
+  }
+
+  // Permission error
+  if (err.code === 200) {
+    return { error: "Permission denied. Check your Meta permissions.", status: 403 };
+  }
+
+  // Generic error
+  return { error: err.message || "Failed to fetch data from Meta", status: 500 };
+}

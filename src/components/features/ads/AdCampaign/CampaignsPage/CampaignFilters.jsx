@@ -14,7 +14,7 @@ export default function CampaignFilters({ activeFilter, onFilterChange, campaign
   };
 
   return (
-    <div className="flex gap-2 mb-6">
+    <div className="flex gap-2">
       {FILTERS.map((filter) => {
         const count = getCounts(filter.id);
         const isActive = activeFilter === filter.id;

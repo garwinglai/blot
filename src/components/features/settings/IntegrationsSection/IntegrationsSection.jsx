@@ -5,6 +5,7 @@ import IntegrationGroup from "./IntegrationGroup";
 import IntegrationSetupModal from "./IntegrationSetupModal";
 import PreConnectModal from "./PreConnectModal";
 import NotificationBanner from "./NotificationBanner";
+import AdAccountSelectorModal from "./AdAccountSelectorModal";
 
 export default function IntegrationsSection() {
   const {
@@ -13,6 +14,9 @@ export default function IntegrationsSection() {
     comingSoon,
     activeSetup,
     setActiveSetup,
+    accountSelector,
+    setAccountSelector,
+    handleAccountSelected,
     preConnectModal,
     setPreConnectModal,
     startOAuth,
@@ -25,8 +29,23 @@ export default function IntegrationsSection() {
     handleSync,
   } = useIntegrationActions();
 
-  const handlers = { onConnect: handleConnect, onDisconnect: handleDisconnect, onSync: handleSync, onSetup: setActiveSetup };
+  const handlers = { 
+    onConnect: handleConnect, 
+    onDisconnect: handleDisconnect, 
+    onSync: handleSync, 
+    onSetup: setActiveSetup,
+    onSelectAccount: setAccountSelector,
+  };
   const states = { syncing, connecting, disconnecting };
+
+  // Get ad accounts for the account selector modal
+  const getAdAccountsForSelector = () => {
+    if (!accountSelector) return [];
+    // Find the user integration for this platform
+    const allIntegrations = [...connected, ...available];
+    const integration = allIntegrations.find((i) => i.id === accountSelector.id);
+    return integration?.userIntegration?.metadata?.ad_accounts || [];
+  };
 
   return (
     <div>
@@ -50,6 +69,13 @@ export default function IntegrationsSection() {
         onClose={() => setActiveSetup(null)}
         onRefresh={() => handleSync(activeSetup)}
         syncing={syncing[activeSetup?.id]}
+      />
+
+      <AdAccountSelectorModal
+        integration={accountSelector}
+        adAccounts={getAdAccountsForSelector()}
+        onSelect={handleAccountSelected}
+        onClose={() => setAccountSelector(null)}
       />
     </div>
   );
