@@ -42,7 +42,7 @@ export default function CampaignCard({ campaign, accountStatus }) {
   return (
     <Link
       href={`/ads/campaign/${id}`}
-      className="block p-4 rounded-xl border border-slate/20 hover:border-plum/30 hover:bg-plum/5 transition-colors"
+      className="flex flex-col h-full p-4 rounded-xl border border-slate/20 hover:border-plum/30 hover:bg-plum/5 transition-colors"
     >
       {/* Status badge */}
       <div className="mb-1">
@@ -74,19 +74,40 @@ export default function CampaignCard({ campaign, accountStatus }) {
         )}
       </div>
 
-      {/* Campaign name and objective */}
-      <h3 className="text-base font-medium text-ink mb-1 line-clamp-2">{name}</h3>
-      <p className="text-sm text-slate mb-4">{objective}</p>
+      {/* Campaign name and objective - flex-grow to push metrics to bottom */}
+      <div className="flex-grow">
+        <h3 className="text-base font-medium text-ink mb-1 line-clamp-2 overflow-hidden">{name}</h3>
+        <p className="text-sm text-slate">{objective}</p>
+      </div>
 
       {/* Metrics grid - 5 metrics in 2 rows */}
-      <div className="grid grid-cols-3 gap-3 pt-4 border-t border-slate/10">
-        <MetricItem label="Spend" value={formatCurrency(insights?.spend)} />
-        <MetricItem label="Results" value={formatNumber(insights?.conversions)} />
-        <MetricItem label="Cost/Result" value={formatCurrency(insights?.costPerResult)} />
-      </div>
-      <div className="grid grid-cols-2 gap-3 mt-3">
-        <MetricItem label="Impressions" value={formatNumber(insights?.impressions)} />
-        <MetricItem label="Clicks" value={formatNumber(insights?.clicks)} />
+      <div className="mt-4 pt-4 border-t border-slate/10 relative">
+        <div className="grid grid-cols-3 gap-3">
+          <MetricItem label="Spend" value={formatCurrency(insights?.spend)} />
+          <MetricItem label="Results" value={formatNumber(insights?.conversions)} />
+          <MetricItem label="Cost/Result" value={formatCurrency(insights?.costPerResult)} />
+        </div>
+        <div className="grid grid-cols-2 gap-3 mt-3">
+          <MetricItem label="Impressions" value={formatNumber(insights?.impressions)} />
+          <MetricItem label="Clicks" value={formatNumber(insights?.clicks)} />
+        </div>
+        
+        {/* Metrics explanation tooltip */}
+        <div className="absolute bottom-0 right-0 group">
+          <InformationCircleIcon className="w-4 h-4 text-slate/40 hover:text-slate/60" />
+          <div className="absolute bottom-full right-0 mb-2 z-20 hidden group-hover:block">
+            <div className="bg-ink text-white text-xs p-3 rounded-lg shadow-lg w-56">
+              <p className="font-medium mb-2">Metrics Guide</p>
+              <ul className="space-y-1.5">
+                <li><span className="text-white/70">Spend:</span> Total amount spent</li>
+                <li><span className="text-white/70">Results:</span> Total conversions/actions</li>
+                <li><span className="text-white/70">Cost/Result:</span> Avg. cost per conversion</li>
+                <li><span className="text-white/70">Impressions:</span> Times ad was shown</li>
+                <li><span className="text-white/70">Clicks:</span> Total link clicks</li>
+              </ul>
+            </div>
+          </div>
+        </div>
       </div>
     </Link>
   );

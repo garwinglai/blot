@@ -20,8 +20,14 @@ export async function GET(request, { params }) {
     return NextResponse.json({ error: "Campaign ID is required" }, { status: 400 });
   }
 
+  // Parse query parameters
+  const { searchParams } = new URL(request.url);
+  const datePreset = searchParams.get("datePreset");
+
   try {
-    const campaign = await getCampaign(integration.access_token, id);
+    const campaign = await getCampaign(integration.access_token, id, {
+      datePreset: datePreset || undefined,
+    });
 
     return NextResponse.json({ campaign });
   } catch (err) {

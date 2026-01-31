@@ -411,16 +411,20 @@ export async function getCampaignInsights(accessToken, campaignId, options = {})
  * Fetch a single campaign by ID
  * @param {string} accessToken - Meta access token
  * @param {string} campaignId - Campaign ID
+ * @param {Object} options - Query options
+ * @param {string} options.datePreset - Date preset for insights
  * @returns {Promise<Object>} - Transformed campaign object
  */
-export async function getCampaign(accessToken, campaignId) {
+export async function getCampaign(accessToken, campaignId, options = {}) {
   const client = createMetaClient(accessToken);
   
   const campaign = await client.request(`/${campaignId}`, {
     params: { fields: CAMPAIGN_FIELDS },
   });
   
-  const insights = await getCampaignInsights(accessToken, campaignId);
+  const insights = await getCampaignInsights(accessToken, campaignId, {
+    datePreset: options.datePreset,
+  });
   
   return transformCampaign(campaign, insights);
 }

@@ -15,6 +15,7 @@ const AD_FIELDS = [
   "account_id",
   "campaign_id",
   "adset_id",
+  "adset{id,name}",
   "name",
 
   // Status
@@ -290,7 +291,8 @@ function transformAd(ad, insights = null, creativeDetails = null) {
     id: ad.id,
     accountId: ad.account_id,
     campaignId: ad.campaign_id,
-    adsetId: ad.adset_id,
+    adsetId: ad.adset_id || ad.adset?.id,
+    adsetName: ad.adset?.name || null,
     name: ad.name,
 
     // Status
@@ -402,7 +404,25 @@ export async function getAdsByCampaign(accessToken, campaignId, options = {}) {
   }
 
   const response = await client.request(`/${campaignId}/ads`, { params });
-  return (response.data || []).map((ad) => transformAd(ad, null));
+  const ads = response.data || [];
+
+  // Optionally fetch insights
+  if (options.includeInsights !== false) {
+    const adsWithInsights = await Promise.all(
+      ads.map(async (ad) => {
+        try {
+          const insights = await getAdInsights(accessToken, ad.id, options.datePreset);
+          return transformAd(ad, insights);
+        } catch (err) {
+          console.warn(`[Meta] Failed to fetch insights for ad ${ad.id}:`, err.message);
+          return transformAd(ad, null);
+        }
+      })
+    );
+    return adsWithInsights;
+  }
+
+  return ads.map((ad) => transformAd(ad, null));
 }
 
 /**

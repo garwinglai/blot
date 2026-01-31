@@ -8,6 +8,7 @@ const fetcher = (url) => fetch(url).then((r) => r.json());
  * @param {string} options.adsetId - Filter by ad set ID
  * @param {string} options.campaignId - Filter by campaign ID
  * @param {string} options.status - Filter by status (e.g., "ACTIVE,PAUSED")
+ * @param {string} options.datePreset - Date preset for insights
  * @param {boolean} options.includeInsights - Include performance insights (default: true)
  * @returns {Object} SWR response with ads
  */
@@ -23,6 +24,9 @@ export function useMetaAds(options = {}) {
   if (options.status) {
     params.set("status", options.status);
   }
+  if (options.datePreset) {
+    params.set("datePreset", options.datePreset);
+  }
   if (options.includeInsights === false) {
     params.set("includeInsights", "false");
   }
@@ -33,7 +37,8 @@ export function useMetaAds(options = {}) {
   const { data, error, isLoading, mutate } = useSWR(url, fetcher, {
     revalidateOnFocus: false,
     revalidateOnReconnect: false,
-    dedupingInterval: 60000,
+    dedupingInterval: 0,
+    revalidateIfStale: true,
   });
 
   return {
