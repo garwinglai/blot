@@ -19,7 +19,7 @@ export default function EmptyState({ type }) {
           Link your Meta Ads account to see your campaigns, track performance, and get AI-powered optimization advice.
         </p>
         <Link
-          href="/settings"
+          href="/settings?tab=integrations"
           className="inline-flex px-6 py-2.5 bg-plum text-white rounded-lg hover:bg-plum/90 transition-colors"
         >
           Connect Meta

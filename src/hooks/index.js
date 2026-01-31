@@ -21,6 +21,21 @@ export { useAdLayers } from "./useAdLayers";
 export { useAdEditor } from "./useAdEditor";
 export { useAdHistory } from "./useAdHistory";
 
+// Meta Marketing API hooks
+export { useMetaAccounts } from "./useMetaAccounts";
+export { useMetaCampaigns, useMetaCampaign } from "./useMetaCampaigns";
+export { useMetaAdSets, useMetaAdSet } from "./useMetaAdSets";
+export { useMetaAds, useMetaAd } from "./useMetaAds";
+export {
+  useMetaInsights,
+  useMetaDemographics,
+  useMetaCountryBreakdown,
+  useMetaPlacementBreakdown,
+  useMetaDeviceBreakdown,
+  useMetaDailyInsights,
+  useMetaAccountSummary,
+} from "./useMetaInsights";
+
 // New shared hooks
 export { useDropdown } from "./useDropdown";
 export { useTypewriter } from "./useTypewriter";

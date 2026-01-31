@@ -9,6 +9,7 @@ export default function useIntegrationActions() {
   const searchParams = useSearchParams();
   const { integrations, refetch } = useIntegrations();
   const [activeSetup, setActiveSetup] = useState(null);
+  const [accountSelector, setAccountSelector] = useState(null); // Integration needing account selection
   const [preConnectModal, setPreConnectModal] = useState(null); // Integration to show pre-connect info for
   const [syncing, setSyncing] = useState({});
   const [connecting, setConnecting] = useState({});
@@ -28,12 +29,34 @@ export default function useIntegrationActions() {
     if (event.origin !== window.location.origin) return;
     if (event.data?.type !== "oauth_callback") return;
 
-    const { integration, status, error } = event.data;
+    const { integration, status, error, message } = event.data;
     if (integration) setConnecting((prev) => ({ ...prev, [integration]: false }));
-    if (status === "setup_required" && integration) setActiveSetup(INTEGRATIONS[integration]);
+    
+    // Handle different statuses
+    if (status === "setup_required" && integration) {
+      setActiveSetup(INTEGRATIONS[integration]);
+    } else if (status === "select_account" && integration) {
+      // Need to select an ad account - show selector after refetch
+      refetch().then(() => {
+        setAccountSelector(INTEGRATIONS[integration]);
+      });
+      return; // Early return to avoid double refetch
+    }
+    
     refetch();
-    if (error) console.error("[OAuth] Error:", error, event.data.message);
-  }, [refetch]);
+
+    // Handle errors with user-friendly notifications
+    if (error) {
+      // User denied the OAuth request - this is expected, not a real error
+      if (error === "meta_denied" || message === "user_denied") {
+        showNotification("Connection cancelled", "info");
+      } else {
+        // Actual errors
+        console.error("[OAuth] Error:", error, message);
+        showNotification(`Connection failed: ${message || error}`, "error");
+      }
+    }
+  }, [refetch, showNotification]);
 
   // Listen for popup messages
   useEffect(() => {
@@ -45,7 +68,11 @@ export default function useIntegrationActions() {
   useEffect(() => {
     const integration = searchParams.get("integration");
     const status = searchParams.get("status");
-    if (integration && status === "setup_required") setActiveSetup(INTEGRATIONS[integration]);
+    if (integration && status === "setup_required") {
+      setActiveSetup(INTEGRATIONS[integration]);
+    } else if (integration && status === "select_account") {
+      setAccountSelector(INTEGRATIONS[integration]);
+    }
     if (integration) refetch();
   }, [searchParams, refetch]);
 
@@ -58,10 +85,24 @@ export default function useIntegrationActions() {
     const left = window.screenX + (window.outerWidth - width) / 2;
     const top = window.screenY + (window.outerHeight - height) / 2;
 
+    // Explicit popup features to ensure it opens as a popup, not a tab
+    const features = [
+      `width=${width}`,
+      `height=${height}`,
+      `left=${left}`,
+      `top=${top}`,
+      "menubar=no",
+      "toolbar=no",
+      "location=yes",
+      "status=no",
+      "resizable=yes",
+      "scrollbars=yes",
+    ].join(",");
+
     const popup = window.open(
       integration.connectUrl,
       `${integration.id}_oauth`,
-      `width=${width},height=${height},left=${left},top=${top},popup=yes`
+      features
     );
     popupRef.current = popup;
 
@@ -117,10 +158,20 @@ export default function useIntegrationActions() {
     }
   }, [refetch]);
 
+  // Handle account selection complete
+  const handleAccountSelected = useCallback(() => {
+    setAccountSelector(null);
+    refetch();
+    showNotification("Ad account connected successfully", "info");
+  }, [refetch, showNotification]);
+
   return {
     ...grouped,
     activeSetup,
     setActiveSetup,
+    accountSelector,
+    setAccountSelector,
+    handleAccountSelected,
     preConnectModal,
     setPreConnectModal,
     startOAuth,

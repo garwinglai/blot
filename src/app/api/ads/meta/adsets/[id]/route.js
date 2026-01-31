@@ -1,0 +1,31 @@
+/**
+ * Meta Single Ad Set API
+ * GET /api/ads/meta/adsets/[id] - Get a single ad set by ID
+ */
+
+import { NextResponse } from "next/server";
+import { getMetaIntegration, handleMetaError } from "@/lib/utils/getMetaIntegration";
+import { getAdSet } from "@/services/meta";
+
+export async function GET(request, { params }) {
+  const { integration, error, status } = await getMetaIntegration();
+
+  if (error) {
+    return NextResponse.json({ error }, { status });
+  }
+
+  const { id } = await params;
+
+  if (!id) {
+    return NextResponse.json({ error: "Ad Set ID is required" }, { status: 400 });
+  }
+
+  try {
+    const adset = await getAdSet(integration.access_token, id);
+
+    return NextResponse.json({ adset });
+  } catch (err) {
+    const { error: errMsg, status: errStatus } = handleMetaError(err);
+    return NextResponse.json({ error: errMsg }, { status: errStatus });
+  }
+}

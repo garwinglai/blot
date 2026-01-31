@@ -98,6 +98,10 @@ export const INTEGRATIONS = {
 export function getIntegrationStatus(integration, userIntegration) {
   if (!userIntegration) return "disconnected";
   if (integration.requiresAdAccount && userIntegration.metadata?.setup_required) {
+    // Distinguish between needing to create an account vs selecting one
+    if (userIntegration.metadata?.needs_account_selection) {
+      return "select_account";
+    }
     return "setup_required";
   }
   return "connected";
@@ -120,7 +124,9 @@ export function groupIntegrations(userIntegrations = []) {
     const userInt = userIntegrations.find((u) => u.platform === integration.id);
     const status = getIntegrationStatus(integration, userInt);
 
-    if (status === "connected") {
+    // Connected includes: fully connected, needs account selection, or needs setup
+    // (these all have a userIntegration record)
+    if (status === "connected" || status === "select_account" || status === "setup_required") {
       connected.push({ ...integration, status, userIntegration: userInt });
     } else {
       available.push({ ...integration, status, userIntegration: userInt });

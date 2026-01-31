@@ -4,7 +4,7 @@ import CampaignCard from "./CampaignCard";
 
 const STATUS_ORDER = { draft: 0, active: 1, paused: 2 };
 
-export default function CampaignList({ campaigns, sortByStatus = false }) {
+export default function CampaignList({ campaigns, sortByStatus = false, accountStatus }) {
   const sortedCampaigns = sortByStatus
     ? [...campaigns].sort((a, b) => {
         const orderA = STATUS_ORDER[a.status.toLowerCase()] ?? 3;
@@ -16,7 +16,7 @@ export default function CampaignList({ campaigns, sortByStatus = false }) {
   return (
     <div className="grid grid-cols-3 gap-4">
       {sortedCampaigns.map((campaign) => (
-        <CampaignCard key={campaign.id} campaign={campaign} />
+        <CampaignCard key={campaign.id} campaign={campaign} accountStatus={accountStatus} />
       ))}
     </div>
   );

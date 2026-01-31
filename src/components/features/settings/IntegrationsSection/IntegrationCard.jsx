@@ -39,6 +39,7 @@ function getStyles(status) {
   if (status === "coming_soon") return "bg-silver/30 opacity-50";
   if (status === "connected") return "";
   if (status === "setup_required") return "border border-apricot/50 bg-apricot/5";
+  if (status === "select_account") return "border border-plum/50 bg-plum/5";
   return "border border-slate/30";
 }
 
@@ -47,6 +48,7 @@ function StatusLabel({ status, username, connecting }) {
   if (status === "coming_soon") return <span className="text-xs text-slate">Coming soon</span>;
   if (status === "connected" && username) return <p className="text-xs text-slate truncate">Connected as {username}</p>;
   if (status === "setup_required") return <span className="text-xs text-apricot">Setup required</span>;
+  if (status === "select_account") return <span className="text-xs text-plum">Select ad account</span>;
   return null;
 }
 
@@ -61,6 +63,19 @@ function ActionButtons({ integration, handlers, status, connecting, disconnectin
         </button>
         <button onClick={() => handlers.onConnect?.(integration)} disabled={connecting} className="px-3 py-1.5 text-sm text-slate rounded-md hover:bg-ink/5 disabled:opacity-50">
           {connecting ? <AnimatedDots /> : "Reconnect"}
+        </button>
+      </div>
+    );
+  }
+
+  if (status === "select_account") {
+    return (
+      <div className="relative mt-3 flex gap-2">
+        <button onClick={() => handlers.onSelectAccount?.(integration)} disabled={connecting} className="flex-1 px-3 py-1.5 text-sm text-plum border border-plum/50 rounded-md hover:bg-plum/10 disabled:opacity-50">
+          Select Account
+        </button>
+        <button onClick={() => handlers.onDisconnect?.(integration)} disabled={disconnecting} className="px-3 py-1.5 text-sm text-slate rounded-md hover:bg-ink/5 disabled:opacity-50">
+          {disconnecting ? <AnimatedDots /> : "Disconnect"}
         </button>
       </div>
     );

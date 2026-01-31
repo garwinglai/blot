@@ -30,10 +30,15 @@ export default function SettingsPage() {
   // User data from hook
   const { user, loading, isOAuthUser, userName } = useUser();
 
-  // Switch to integrations tab when returning from OAuth callback
+  // Switch to specific tab based on URL params
   useEffect(() => {
+    const tab = searchParams.get("tab");
     const integration = searchParams.get("integration");
-    if (integration) {
+    
+    if (tab && ["account", "integrations", "billing"].includes(tab)) {
+      setActiveSection(tab);
+    } else if (integration) {
+      // Legacy: switch to integrations when returning from OAuth callback
       setActiveSection("integrations");
     }
   }, [searchParams]);
