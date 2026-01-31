@@ -23,21 +23,21 @@ export default function CampaignChat({ campaign }) {
   };
 
   return (
-    <div className="h-[600px] flex flex-col rounded-xl bg-gradient-to-b from-plum/[0.03] via-paper to-paper">
+    <div className="sticky top-8 h-[calc(100vh-8rem)] flex flex-col rounded-xl border border-slate/10 bg-gradient-to-b from-plum/[0.02] to-paper">
       {/* Header */}
       <div className="p-4 border-b border-slate/10">
         <h3 className="font-medium text-ink">Chat with Blot</h3>
         <p className="text-xs text-slate">Get AI-powered advice for this campaign</p>
       </div>
 
-      {/* Messages area */}
-      <div className="flex-1 p-4 overflow-y-auto">
+      {/* Messages area - centered content */}
+      <div className="flex-1 flex flex-col justify-center p-4 overflow-y-auto">
         <div className="space-y-3">
-          <p className="text-sm text-slate">
+          <p className="text-sm text-slate text-center">
             Hi! I can help you optimize <span className="text-ink font-medium">{campaign.name}</span>. 
             What would you like to know?
           </p>
-          <div className="space-y-2">
+          <div className="space-y-2 mt-4">
             {SUGGESTED_PROMPTS.map((prompt) => (
               <button
                 key={prompt}

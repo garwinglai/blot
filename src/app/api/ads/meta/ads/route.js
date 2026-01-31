@@ -24,10 +24,15 @@ export async function GET(request) {
   const adsetId = searchParams.get("adsetId");
   const campaignId = searchParams.get("campaignId");
   const statusFilter = searchParams.get("status");
+  const datePreset = searchParams.get("datePreset");
   const includeInsights = searchParams.get("includeInsights") !== "false";
 
   try {
     const options = { includeInsights };
+    
+    if (datePreset) {
+      options.datePreset = datePreset;
+    }
 
     if (statusFilter) {
       options.status = statusFilter.split(",").map((s) => s.trim().toUpperCase());

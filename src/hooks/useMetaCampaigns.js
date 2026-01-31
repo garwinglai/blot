@@ -54,18 +54,28 @@ export function useMetaCampaigns(options = {}) {
 /**
  * Hook to fetch a single Meta campaign by ID
  * @param {string} campaignId - Campaign ID
+ * @param {Object} options - Query options
+ * @param {string} options.datePreset - Date preset for insights
  * @returns {Object} SWR response with campaign
  */
-export function useMetaCampaign(campaignId) {
-  const { data, error, isLoading, mutate } = useSWR(
-    campaignId ? `/api/ads/meta/campaigns/${campaignId}` : null,
-    fetcher,
-    {
-      revalidateOnFocus: false,
-      revalidateOnReconnect: false,
-      dedupingInterval: 60000,
-    }
-  );
+export function useMetaCampaign(campaignId, options = {}) {
+  const params = new URLSearchParams();
+  
+  if (options.datePreset) {
+    params.set("datePreset", options.datePreset);
+  }
+  
+  const queryString = params.toString();
+  const url = campaignId 
+    ? `/api/ads/meta/campaigns/${campaignId}${queryString ? `?${queryString}` : ""}`
+    : null;
+
+  const { data, error, isLoading, mutate } = useSWR(url, fetcher, {
+    revalidateOnFocus: false,
+    revalidateOnReconnect: false,
+    dedupingInterval: 0,
+    revalidateIfStale: true,
+  });
 
   return {
     campaign: data?.campaign || null,
