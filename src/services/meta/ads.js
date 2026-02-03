@@ -23,8 +23,8 @@ const AD_FIELDS = [
   "configured_status",
   "effective_status",
 
-  // Creative (most important for AI analysis)
-  "creative",
+  // Creative with inline expansion (gets thumbnail, copy, CTA in single request)
+  "creative{id,name,title,body,image_url,thumbnail_url,call_to_action_type,object_story_spec}",
 
   // Preview
   "preview_shareable_link",
@@ -265,6 +265,32 @@ function extractQualityRankings(insights) {
 }
 
 /**
+ * Calculate cost per result from actions
+ */
+function calculateCostPerResult(insights) {
+  if (!insights) return 0;
+  const spend = parseFloat(insights.spend || 0);
+  const conversions = extractConversions(insights.actions);
+  if (conversions === 0) return 0;
+  return Math.round((spend / conversions) * 100);
+}
+
+/**
+ * Extract conversions from actions array
+ */
+function extractConversions(actions) {
+  if (!actions || !Array.isArray(actions)) return 0;
+  const conversionTypes = ["purchase", "complete_registration", "lead", "subscribe"];
+  for (const type of conversionTypes) {
+    const action = actions.find((a) => a.action_type === type);
+    if (action) return parseInt(action.value, 10);
+  }
+  // Fallback to link_click or landing_page_view
+  const click = actions.find((a) => a.action_type === "link_click");
+  return click ? parseInt(click.value, 10) : 0;
+}
+
+/**
  * Interpret Meta's ranking values
  */
 function interpretRanking(ranking) {
@@ -346,12 +372,18 @@ function transformAd(ad, insights = null, creativeDetails = null) {
           cpm: Math.round(parseFloat(insights.cpm || 0) * 100),
           cpp: Math.round(parseFloat(insights.cpp || 0) * 100),
           actions: insights.actions || [],
+          conversions: extractConversions(insights.actions),
           purchaseRoas: insights.purchase_roas?.[0]?.value
             ? parseFloat(insights.purchase_roas[0].value)
             : 0,
+          costPerResult: calculateCostPerResult(insights),
           videoViews: insights.video_play_actions
             ? parseInt(insights.video_play_actions[0]?.value || 0, 10)
             : 0,
+          // Quality rankings for UI badges
+          qualityRanking: insights.quality_ranking || null,
+          engagementRateRanking: insights.engagement_rate_ranking || null,
+          conversionRateRanking: insights.conversion_rate_ranking || null,
         }
       : null,
   };

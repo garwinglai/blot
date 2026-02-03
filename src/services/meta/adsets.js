@@ -132,6 +132,31 @@ const ADSET_INSIGHTS_FIELDS = [
 ].join(",");
 
 /**
+ * Extract conversions from actions array
+ */
+function extractConversions(actions) {
+  if (!actions || !Array.isArray(actions)) return 0;
+  const conversionTypes = ["purchase", "complete_registration", "lead", "subscribe"];
+  for (const type of conversionTypes) {
+    const action = actions.find((a) => a.action_type === type);
+    if (action) return parseInt(action.value, 10);
+  }
+  const click = actions.find((a) => a.action_type === "link_click");
+  return click ? parseInt(click.value, 10) : 0;
+}
+
+/**
+ * Calculate cost per result from insights
+ */
+function calculateCostPerResult(insights) {
+  if (!insights) return 0;
+  const spend = parseFloat(insights.spend || 0);
+  const conversions = extractConversions(insights.actions);
+  if (conversions === 0) return 0;
+  return Math.round((spend / conversions) * 100);
+}
+
+/**
  * Map effective_status to simplified UI status
  */
 function mapStatus(effectiveStatus) {
@@ -358,6 +383,8 @@ function transformAdSet(adset, insights = null) {
           cpc: Math.round(parseFloat(insights.cpc || 0) * 100),
           cpm: Math.round(parseFloat(insights.cpm || 0) * 100),
           cpp: Math.round(parseFloat(insights.cpp || 0) * 100),
+          conversions: extractConversions(insights.actions),
+          costPerResult: calculateCostPerResult(insights),
           qualityRanking: insights.quality_ranking || null,
           engagementRateRanking: insights.engagement_rate_ranking || null,
           conversionRateRanking: insights.conversion_rate_ranking || null,

@@ -13,11 +13,6 @@ export function useAdsTableState(ads) {
     return [...new Set(ads.map((ad) => ad.status))].sort();
   }, [ads]);
 
-  const adsetOptions = useMemo(() => {
-    if (!ads.length) return [];
-    return [...new Set(ads.map((ad) => ad.adsetName).filter(Boolean))].sort();
-  }, [ads]);
-
   // Apply filters and sorting
   const processedAds = useMemo(() => {
     let result = [...ads];
@@ -29,7 +24,9 @@ export function useAdsTableState(ads) {
       if (!column) return;
       result = result.filter((ad) => {
         const value = column.accessor(ad);
-        return typeof value === "string" ? value.toLowerCase().includes(filterValue.toLowerCase()) : true;
+        if (column.filterType === "select") return String(value) === filterValue;
+        if (typeof value === "string") return value.toLowerCase().includes(filterValue.toLowerCase());
+        return true;
       });
     });
 
@@ -40,11 +37,16 @@ export function useAdsTableState(ads) {
         result.sort((a, b) => {
           const aVal = column.accessor(a);
           const bVal = column.accessor(b);
-          if (typeof aVal === "string") {
+          const aNum = aVal != null && aVal !== "" ? Number(aVal) : NaN;
+          const bNum = bVal != null && bVal !== "" ? Number(bVal) : NaN;
+          if (!Number.isNaN(aNum) && !Number.isNaN(bNum)) {
+            return sortConfig.direction === "asc" ? aNum - bNum : bNum - aNum;
+          }
+          if (typeof aVal === "string" && typeof bVal === "string") {
             const cmp = aVal.localeCompare(bVal);
             return sortConfig.direction === "asc" ? cmp : -cmp;
           }
-          return sortConfig.direction === "asc" ? aVal - bVal : bVal - aVal;
+          return 0;
         });
       }
     }
@@ -59,7 +61,6 @@ export function useAdsTableState(ads) {
 
   const getOptionsForColumn = (columnId) => {
     if (columnId === "status") return statusOptions;
-    if (columnId === "adsetName") return adsetOptions;
     return null;
   };
 

@@ -160,14 +160,26 @@ function mapObjective(objective) {
 
 /**
  * Extract conversions count from actions array
+ * Prioritizes purchase actions, falls back to leads, then link clicks
  */
 function extractConversions(actions) {
   if (!actions || !Array.isArray(actions)) return 0;
   
-  const conversionTypes = ["purchase", "lead", "complete_registration", "add_to_cart"];
-  return actions
-    .filter((a) => conversionTypes.some((type) => a.action_type?.includes(type)))
-    .reduce((sum, a) => sum + parseInt(a.value || 0, 10), 0);
+  // Priority order: purchases > leads > link clicks
+  const priorityTypes = [
+    ["purchase", "omni_purchase"],
+    ["lead", "complete_registration"],
+    ["link_click", "landing_page_view"],
+  ];
+  
+  for (const types of priorityTypes) {
+    const count = actions
+      .filter((a) => types.some((t) => a.action_type === t || a.action_type?.includes(t)))
+      .reduce((sum, a) => sum + parseInt(a.value || 0, 10), 0);
+    if (count > 0) return count;
+  }
+  
+  return 0;
 }
 
 /**
@@ -192,12 +204,21 @@ function extractCostPerResult(costPerActionType) {
 
 /**
  * Extract ROAS value from purchase_roas array
+ * Meta returns this in different formats, so we try multiple approaches
  */
 function extractRoas(purchaseRoas) {
-  if (!purchaseRoas || !Array.isArray(purchaseRoas)) return 0;
-  // Look for the overall ROAS value
-  const roasEntry = purchaseRoas.find((r) => r.action_type === "omni_purchase" || r.action_type === "purchase");
-  return roasEntry ? parseFloat(roasEntry.value || 0) : 0;
+  if (!purchaseRoas || !Array.isArray(purchaseRoas) || purchaseRoas.length === 0) return 0;
+  
+  // Try to find specific action types first
+  const roasEntry = purchaseRoas.find(
+    (r) => r.action_type === "omni_purchase" || r.action_type === "purchase"
+  );
+  if (roasEntry?.value) return parseFloat(roasEntry.value);
+  
+  // Fallback: just take the first entry's value (common format)
+  if (purchaseRoas[0]?.value) return parseFloat(purchaseRoas[0].value);
+  
+  return 0;
 }
 
 /**
