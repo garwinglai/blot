@@ -5,7 +5,7 @@
 
 import { NextResponse } from "next/server";
 import { getMetaIntegration, handleMetaError } from "@/lib/utils/getMetaIntegration";
-import { getCampaign } from "@/services/meta";
+import { getCampaign, getAdAccountSpendingStatus } from "@/services/meta";
 
 export async function GET(request, { params }) {
   const { integration, error, status } = await getMetaIntegration();
@@ -20,7 +20,6 @@ export async function GET(request, { params }) {
     return NextResponse.json({ error: "Campaign ID is required" }, { status: 400 });
   }
 
-  // Parse query parameters
   const { searchParams } = new URL(request.url);
   const datePreset = searchParams.get("datePreset");
 
@@ -29,7 +28,20 @@ export async function GET(request, { params }) {
       datePreset: datePreset || undefined,
     });
 
-    return NextResponse.json({ campaign });
+    const accountId = campaign.accountId?.startsWith("act_") ? campaign.accountId : `act_${campaign.accountId}`;
+    const accountStatus = await getAdAccountSpendingStatus(integration.access_token, accountId);
+
+    return NextResponse.json({
+      campaign,
+      accountStatus: {
+        canDeliver: accountStatus.canDeliver,
+        deliveryIssue: accountStatus.deliveryIssue,
+        isSpendLimitReached: accountStatus.isSpendLimitReached,
+        spendCap: accountStatus.spendCap,
+        amountSpent: accountStatus.amountSpent,
+        accountStatus: accountStatus.accountStatus,
+      },
+    });
   } catch (err) {
     const { error: errMsg, status: errStatus } = handleMetaError(err);
     return NextResponse.json({ error: errMsg }, { status: errStatus });

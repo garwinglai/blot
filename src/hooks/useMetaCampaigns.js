@@ -79,6 +79,7 @@ export function useMetaCampaign(campaignId, options = {}) {
 
   return {
     campaign: data?.campaign || null,
+    accountStatus: data?.accountStatus || null,
     isLoading,
     error: error || data?.error,
     mutate,

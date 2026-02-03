@@ -23,3 +23,24 @@ export function formatDate(dateString) {
     year: "numeric",
   });
 }
+
+/**
+ * Extract results (conversions) count from an insight row's actions array.
+ * Prioritizes purchase, then lead/registration, then link clicks.
+ */
+export function extractResultsFromInsightRow(row) {
+  const actions = row?.actions || [];
+  if (!Array.isArray(actions) || actions.length === 0) return 0;
+  const priorityTypes = [
+    ["purchase", "omni_purchase"],
+    ["lead", "complete_registration"],
+    ["link_click", "landing_page_view"],
+  ];
+  for (const types of priorityTypes) {
+    const count = actions
+      .filter((a) => types.some((t) => (a.action_type || "").includes(t)))
+      .reduce((sum, a) => sum + parseInt(a.value || 0, 10), 0);
+    if (count > 0) return count;
+  }
+  return 0;
+}
