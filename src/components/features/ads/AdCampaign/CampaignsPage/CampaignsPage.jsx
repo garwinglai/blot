@@ -10,7 +10,6 @@ import { GLOW_COLORS } from "@/constants/glowColors";
 import CampaignFilters from "./CampaignFilters";
 import CampaignList from "./CampaignList";
 import EmptyState from "./EmptyState";
-import DebugPanel from "./DebugPanel";
 import AdAccountSwitcher from "../AdAccountSwitcher";
 import DatePresetFilter from "../DatePresetFilter";
 
@@ -112,8 +111,6 @@ export default function CampaignsPage() {
             />
           </>
         )}
-
-        <DebugPanel selectedAccountId={selectedAccountId} />
       </div>
     </CenteredLayout>
   );

@@ -14,7 +14,7 @@ export default function CampaignList({ campaigns, sortByStatus = false, accountS
     : campaigns;
 
   return (
-    <div className="grid grid-cols-3 gap-4">
+    <div className="grid grid-cols-3 gap-4 items-stretch">
       {sortedCampaigns.map((campaign) => (
         <CampaignCard key={campaign.id} campaign={campaign} accountStatus={accountStatus} />
       ))}
