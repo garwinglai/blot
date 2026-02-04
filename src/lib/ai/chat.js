@@ -65,14 +65,16 @@ export async function chat({ message, mentions, userData, history = [] }) {
  * @param {Object} params.mentions - { assets: [], brand: [], integrations: [] }
  * @param {Object} params.userData - User's data for context
  * @param {Array} params.history - Previous messages in conversation
+ * @param {string} [params.systemPrompt] - Optional override (e.g. campaign analyst prompt); when set, mentions/userData are not used for system
  * @returns {AsyncGenerator<{ content: string, done: boolean, tokens?: Object }>}
  */
-export async function* chatStream({ message, mentions, userData, history = [] }) {
+export async function* chatStream({ message, mentions, userData, history = [], systemPrompt: systemPromptOverride }) {
   const model = createChatModel();
 
-  // Build context from mentions
-  const mentionContext = buildMentionContext(mentions, userData);
-  const systemPrompt = buildSystemPrompt(mentionContext);
+  const systemPrompt = systemPromptOverride ?? (() => {
+    const mentionContext = buildMentionContext(mentions, userData);
+    return buildSystemPrompt(mentionContext);
+  })();
 
   // Convert history to LangChain message format
   const historyMessages = history.map(msg => {

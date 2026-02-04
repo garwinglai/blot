@@ -76,8 +76,14 @@ export function useChat(conversationId) {
         });
 
         if (!response.ok) {
-          const errorData = await response.json();
-          throw new Error(errorData.error || "Failed to send message");
+          let errorMessage = "Failed to send message";
+          try {
+            const errorData = await response.json();
+            errorMessage = errorData.message || errorData.error || errorMessage;
+          } catch (_) {
+            // Non-JSON or empty body
+          }
+          throw new Error(errorMessage);
         }
 
         const reader = response.body.getReader();
@@ -121,6 +127,8 @@ export function useChat(conversationId) {
     setError(null);
   }, []);
 
+  const clearError = useCallback(() => setError(null), []);
+
   return {
     messages,
     conversationData,
@@ -130,5 +138,6 @@ export function useChat(conversationId) {
     error,
     sendMessage,
     clearMessages,
+    clearError,
   };
 }

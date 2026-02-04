@@ -4,8 +4,9 @@
  */
 
 import { getAuthUser } from "@/lib/utils/withAuth";
-import { chatStream, generateTitle } from "@/lib/ai";
+import { chatStream, generateTitle, buildCampaignAnalystPrompt } from "@/lib/ai";
 import { fetchUserData } from "@/services/data-context";
+import { fetchCampaignContext } from "@/services/meta";
 import { checkDailyLimit, incrementUsage } from "@/lib/utils/rateLimit";
 
 export const runtime = "nodejs";
@@ -45,10 +46,10 @@ export async function POST(request) {
       );
     }
 
-    // Verify conversation belongs to user
+    // Verify conversation belongs to user (include metadata for campaign-scoped chats)
     const { data: conversation, error: convError } = await supabase
       .from("conversations")
-      .select("id, title")
+      .select("id, title, metadata")
       .eq("id", conversationId)
       .eq("user_id", user.id)
       .single();
@@ -67,8 +68,16 @@ export async function POST(request) {
       .eq("conversation_id", conversationId)
       .order("created_at", { ascending: true });
 
-    // Fetch user data for context
-    const userData = await fetchUserData(supabase, user.id, mentions);
+    const campaignId = conversation.metadata?.campaign_id;
+    let systemPromptOverride;
+
+    if (campaignId) {
+      const { summary } = await fetchCampaignContext(campaignId, {});
+      systemPromptOverride = buildCampaignAnalystPrompt(summary || "");
+    }
+
+    // Fetch user data for context (only used when not campaign-scoped)
+    const userData = systemPromptOverride ? null : await fetchUserData(supabase, user.id, mentions);
 
     // Save user message first
     const { data: userMessage, error: userMsgError } = await supabase
@@ -104,12 +113,13 @@ export async function POST(request) {
           let fullContent = "";
           let tokens = { prompt: 0, completion: 0, total: 0 };
 
-          // Stream AI response
+          // Stream AI response (campaign-scoped uses analyst system prompt; else default mention-based)
           const responseStream = chatStream({
             message: content,
             mentions,
             userData,
             history: history || [],
+            ...(systemPromptOverride && { systemPrompt: systemPromptOverride }),
           });
 
           for await (const chunk of responseStream) {

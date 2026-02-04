@@ -4,10 +4,9 @@ import { useRef, useEffect } from "react";
 import { AnimatePresence } from "motion/react";
 import { ChatMessage } from "../ChatMessage";
 
-export default function ChatHistory({ messages = [], isLoading = false, streamingContent = "" }) {
+export default function ChatHistory({ messages = [], isLoading = false, streamingContent = "", variant }) {
   const containerRef = useRef(null);
 
-  // Auto-scroll to bottom when new messages arrive or streaming content updates
   useEffect(() => {
     if (containerRef.current) {
       containerRef.current.scrollTop = containerRef.current.scrollHeight;
@@ -15,23 +14,19 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
   }, [messages, isLoading, streamingContent]);
 
   return (
-    <div
-      ref={containerRef}
-      className="space-y-4 px-1 py-4"
-    >
+    <div ref={containerRef} className="space-y-4 px-1 py-4">
       <AnimatePresence mode="popLayout">
         {messages.map((message) => (
-          <ChatMessage key={message.id} message={message} />
+          <ChatMessage key={message.id} message={message} variant={variant} />
         ))}
-        {/* Show streaming content as it comes in */}
         {streamingContent && (
           <ChatMessage
             key="streaming"
             message={{ role: "assistant", content: streamingContent }}
             isStreaming
+            variant={variant}
           />
         )}
-        {/* Show thinking indicator only when loading but no streaming yet */}
         {isLoading && !streamingContent && (
           <ChatMessage key="thinking" isThinking />
         )}

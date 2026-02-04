@@ -1,13 +1,13 @@
 /**
  * Conversations API Route
- * GET /api/conversations - List user's conversations
- * POST /api/conversations - Create new conversation
+ * GET /api/conversations - List user's conversations (optional ?campaignId= to filter)
+ * POST /api/conversations - Create new conversation (optional body: { campaignId } for campaign scope)
  */
 
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
 
-export async function GET() {
+export async function GET(request) {
   try {
     const { user, error: authError, supabase } = await getAuthUser();
 
@@ -18,11 +18,20 @@ export async function GET() {
       );
     }
 
-    const { data: conversations, error } = await supabase
+    const { searchParams } = new URL(request.url);
+    const campaignId = searchParams.get("campaignId");
+
+    let query = supabase
       .from("conversations")
-      .select("id, title, total_tokens, created_at, updated_at")
+      .select("id, title, total_tokens, metadata, created_at, updated_at")
       .eq("user_id", user.id)
       .order("updated_at", { ascending: false });
+
+    if (campaignId) {
+      query = query.contains("metadata", { campaign_id: campaignId });
+    }
+
+    const { data: conversations, error } = await query;
 
     if (error) {
       console.error("Failed to fetch conversations:", error);
@@ -43,7 +52,7 @@ export async function GET() {
   }
 }
 
-export async function POST() {
+export async function POST(request) {
   try {
     const { user, error: authError, supabase } = await getAuthUser();
 
@@ -54,11 +63,22 @@ export async function POST() {
       );
     }
 
+    let campaignId = null;
+    try {
+      const body = await request.json();
+      campaignId = body?.campaignId ?? null;
+    } catch {
+      // No body or invalid JSON — create normal (home) conversation
+    }
+
+    const insertPayload = { user_id: user.id };
+    if (campaignId && typeof campaignId === "string") {
+      insertPayload.metadata = { type: "campaign", campaign_id: campaignId };
+    }
+
     const { data: conversation, error } = await supabase
       .from("conversations")
-      .insert({
-        user_id: user.id,
-      })
+      .insert(insertPayload)
       .select()
       .single();
 

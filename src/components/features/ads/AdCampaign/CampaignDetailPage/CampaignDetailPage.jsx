@@ -53,7 +53,7 @@ export default function CampaignDetailPage({ campaignId }) {
         <div className="w-px bg-slate/15 shrink-0" />
         
         {/* Right side: Chat (full height) */}
-        <div className="w-[380px] shrink-0">
+        <div className="w-[400px] shrink-0">
           <CampaignChat campaign={campaign} />
         </div>
       </div>

@@ -18,6 +18,9 @@ export {
   getAdAccountSpendingStatus,
 } from "./campaigns";
 
+// Campaign context for AI (chat) — fetches campaign + builds prompt summary
+export { fetchCampaignContext } from "./campaignContext";
+
 // Ad Set level operations (targeting, optimization, delivery)
 export {
   getAdSets,

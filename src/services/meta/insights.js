@@ -222,6 +222,16 @@ export async function getInsightsByCountry(accessToken, objectId, options = {}) 
 }
 
 /**
+ * Get insights broken down by region (state/province)
+ */
+export async function getInsightsByRegion(accessToken, objectId, options = {}) {
+  return getInsightsWithBreakdowns(accessToken, objectId, {
+    ...options,
+    breakdowns: ["region"],
+  });
+}
+
+/**
  * Get insights broken down by placement (platform + position)
  */
 export async function getInsightsByPlacement(accessToken, objectId, options = {}) {
