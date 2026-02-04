@@ -2,7 +2,7 @@
 
 import { useState, useRef, useEffect } from "react";
 import { CenteredLayout } from "@/components/layout";
-import { ClockIcon } from "@heroicons/react/24/outline";
+import { ClockIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import { useUser, useAssets, useBrandKit, useChat, useConversations, useIntegrations } from "@/hooks";
 import { ChatInput, ChatHistory } from "@/components/features/chat";
 import HomeGreeting from "./HomeGreeting";
@@ -27,7 +27,7 @@ export default function HomePage({ conversationId = null }) {
     clearCurrentConversation,
   } = useConversations(conversationId);
 
-  const { messages, conversationData, isLoading, isFetchingConversation, streamingContent, error, sendMessage, clearMessages } = useChat(currentId);
+  const { messages, conversationData, isLoading, isFetchingConversation, streamingContent, error, sendMessage, clearMessages, clearError } = useChat(currentId);
 
   // Fetch user integrations for / mentions
   const { integrations } = useIntegrations();
@@ -150,8 +150,16 @@ export default function HomePage({ conversationId = null }) {
         <div className="relative bg-paper px-6 pb-6 pt-2">
           {/* Error display */}
           {error && (
-            <div className="max-w-2xl mx-auto px-4 py-2 mb-4 text-sm text-apricot bg-apricot/10 rounded-lg">
-              {error}
+            <div className="max-w-2xl mx-auto px-4 py-2 pr-10 mb-4 text-sm text-apricot bg-apricot/10 rounded-lg relative">
+              <p>{error}</p>
+              <button
+                type="button"
+                onClick={clearError}
+                className="absolute top-2 right-2 p-0.5 rounded hover:bg-apricot/20 text-apricot transition-colors"
+                aria-label="Dismiss error"
+              >
+                <XMarkIcon className="w-4 h-4" />
+              </button>
             </div>
           )}
 

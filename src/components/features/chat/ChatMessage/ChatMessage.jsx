@@ -1,11 +1,10 @@
 "use client";
 
 import { motion } from "motion/react";
+import ReactMarkdown from "react-markdown";
 import ThinkingIndicator from "./ThinkingIndicator";
 import { parseContent } from "./parseContent";
 
-// User messages: grape for @ and #, gradient for /
-// AI messages: plum for @ and #, gradient for /
 const USER_MENTION_COLORS = {
   asset: "text-grape",
   brand: "text-grape",
@@ -18,12 +17,32 @@ const AI_MENTION_COLORS = {
   integration: "nav-glow-text",
 };
 
-function MessageContent({ content, isUser }) {
+/** Campaign chat: small type, markdown (bold, lists). Home chat: plain text + mentions. */
+function MessageContent({ content, isUser, variant }) {
+  if (variant === "campaign") {
+    const textColor = isUser ? "text-paper" : "text-ink";
+    return (
+      <div className={`text-sm leading-relaxed ${textColor} [&_strong]:font-semibold [&_ul]:list-disc [&_ul]:list-inside [&_ul]:my-2 [&_li]:my-0.5`}>
+        <ReactMarkdown
+          components={{
+            p: ({ children }) => <p className="mb-4 last:mb-0">{children}</p>,
+            strong: ({ children }) => <strong className="font-semibold">{children}</strong>,
+            ul: ({ children }) => <ul className="list-disc list-inside my-2">{children}</ul>,
+            ol: ({ children }) => <ol className="list-decimal list-inside my-2">{children}</ol>,
+            li: ({ children }) => <li>{children}</li>,
+          }}
+        >
+          {content}
+        </ReactMarkdown>
+      </div>
+    );
+  }
+
   const parts = parseContent(content);
   const colors = isUser ? USER_MENTION_COLORS : AI_MENTION_COLORS;
-
+  const textColor = isUser ? "text-paper" : "text-ink";
   return (
-    <p className="whitespace-pre-wrap leading-relaxed">
+    <p className={`whitespace-pre-wrap leading-relaxed ${textColor}`}>
       {parts.map((part, index) => {
         if (part.type === "mention") {
           return (
@@ -41,10 +60,9 @@ function MessageContent({ content, isUser }) {
   );
 }
 
-export default function ChatMessage({ message, isThinking = false, isStreaming = false }) {
+export default function ChatMessage({ message, isThinking = false, isStreaming = false, variant }) {
   const isUser = message?.role === "user";
 
-  // Thinking indicator (before response starts)
   if (isThinking) {
     return (
       <motion.div
@@ -69,10 +87,10 @@ export default function ChatMessage({ message, isThinking = false, isStreaming =
         className="py-2"
       >
         <div
-          className="inline-block bg-ink text-paper px-4 py-3 max-w-[85%]"
+          className={`inline-block bg-ink text-paper px-4 py-3 max-w-[85%] ${variant === "campaign" ? "text-sm" : ""}`}
           style={{ borderRadius: "12px 12px 12px 0" }}
         >
-          <MessageContent content={message.content} isUser={true} />
+          <MessageContent content={message.content} isUser={true} variant={variant} />
         </div>
       </motion.div>
     );
@@ -86,8 +104,8 @@ export default function ChatMessage({ message, isThinking = false, isStreaming =
       transition={{ duration: 0.15 }}
       className="py-3"
     >
-      <div className="text-ink leading-relaxed">
-        <MessageContent content={message.content} isUser={false} />
+      <div className={variant === "campaign" ? "text-ink text-sm" : "text-ink leading-relaxed"}>
+        <MessageContent content={message.content} isUser={false} variant={variant} />
         {isStreaming && (
           <motion.span
             className="inline-block w-2 h-4 bg-plum ml-0.5"

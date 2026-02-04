@@ -2,15 +2,21 @@
 
 import { formatCurrency, FrequencyBadge, RowFunnel } from "../shared";
 
+const GENDER_LABELS = { 1: "Male", 2: "Female" };
+
 function targetingOneLiner(targeting) {
   if (!targeting) return null;
   const age = `${targeting.ageMin ?? 18}-${targeting.ageMax ?? 65}`;
+  const genders = (targeting.genders || []).map((g) => GENDER_LABELS[g] || g);
+  const genderStr = genders.length ? genders.join(", ") : "All genders";
   const locs = (targeting.locations || [])
     .slice(0, 4)
     .map((l) => l.value || l.key || l.name)
     .filter(Boolean);
   const locStr = locs.length ? locs.join(", ") : null;
-  return locStr ? `${age}, ${locStr}` : age;
+  const parts = [age, genderStr];
+  if (locStr) parts.push(locStr);
+  return parts.join(" · ");
 }
 
 function Metric({ label, value, valueClass = "text-ink" }) {
