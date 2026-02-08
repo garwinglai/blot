@@ -3,6 +3,7 @@
 import { useState, useRef, useEffect } from "react";
 import { XMarkIcon } from "@heroicons/react/24/outline";
 import { useUser, useAssets, useBrandKit, useChat, useConversations, useIntegrations } from "@/hooks";
+import { useHomeNav } from "@/contexts/HomeNavContext";
 import { ChatInput, ChatHistory } from "@/components/features/chat";
 import HomeGreeting from "./HomeGreeting";
 import HomeChatLibrary from "./HomeChatLibrary";
@@ -15,12 +16,19 @@ export default function HomePage({ conversationId = null }) {
   const [showLibrary, setShowLibrary] = useState(false);
   const [showBrandKit, setShowBrandKit] = useState(false);
   const [isSending, setIsSending] = useState(false);
+  const [prefillText, setPrefillText] = useState(null);
   const messagesEndRef = useRef(null);
 
   const {
     conversations, currentId, createConversation, navigateToConversation,
     selectConversation, deleteConversation, resetConversation,
   } = useConversations(conversationId);
+
+  const { register } = useHomeNav();
+  useEffect(() => {
+    register?.(resetConversation);
+    return () => register?.(null);
+  }, [register, resetConversation]);
 
   const {
     messages, conversationData, isLoading, isFetchingConversation,
@@ -38,7 +46,7 @@ export default function HomePage({ conversationId = null }) {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, isLoading, streamingContent, thinkingContent]);
 
-  const handleSend = async (content, mentions, model, imageModel) => {
+  const handleSend = async (content, mentions, model, imageModel, aspectRatio) => {
     setIsSending(true);
     try {
       let convId = currentId;
@@ -46,11 +54,10 @@ export default function HomePage({ conversationId = null }) {
         const newConv = await createConversation({ navigate: false });
         if (!newConv) return;
         convId = newConv.id;
-        // Set currentId + URL BEFORE sendMessage so UI enters active chat mode
         navigateToConversation(convId);
       }
       if (convId) {
-        await sendMessage(content, mentions, convId, model, imageModel);
+        await sendMessage(content, mentions, convId, model, imageModel, aspectRatio);
       }
     } finally {
       setIsSending(false);
@@ -69,7 +76,14 @@ export default function HomePage({ conversationId = null }) {
         <div className="w-full max-w-2xl">
           <HomeGreeting userName={userName} />
           <div className="mt-8">
-            <ChatInput onSubmit={handleSend} assets={assets} integrations={integrations} disabled={isLoading} />
+            <ChatInput
+              onSubmit={handleSend}
+              assets={assets}
+              integrations={integrations}
+              disabled={isLoading}
+              prefillText={prefillText}
+              onPrefillConsumed={() => setPrefillText(null)}
+            />
             <HomeFooter
               hasActiveConversation={false}
               conversations={conversations}
@@ -80,6 +94,7 @@ export default function HomePage({ conversationId = null }) {
               onToggleBrandKit={() => setShowBrandKit(!showBrandKit)}
               onCloseBrandKit={() => setShowBrandKit(false)}
               onNewChat={resetConversation}
+              onSelectPrompt={(text) => setPrefillText(text)}
             />
           </div>
         </div>

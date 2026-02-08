@@ -3,6 +3,20 @@ import { NAV_SECTIONS } from "@/data/navigation";
 // Extract breadcrumb info from pathname
 export function getActiveBreadcrumb(pathname) {
   const segments = pathname.split("/").filter(Boolean);
+
+  // Special case: /home/[id] (chat conversation)
+  if (segments[0] === "home" && segments.length === 2) {
+    return {
+      parent: "home",
+      parentTitle: "Home",
+      childLabel: "Chat",
+      items: [
+        { label: "Home", href: "/home" },
+        { label: "Chat", href: pathname },
+      ],
+    };
+  }
+
   if (segments.length < 2) return null;
 
   const [parent] = segments;

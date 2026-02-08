@@ -90,7 +90,7 @@ export default function AdPromptInput({
 }) {
   const [value, setValue] = useState("");
   const [displayText, setDisplayText] = useState("");
-  const [imageSize, setImageSize] = useState("landscape");
+  const [imageSize, setImageSize] = useState("square");
   const typewriterRef = useRef(null);
   const [trigger, setTrigger] = useState(null);
   const [query, setQuery] = useState("");
@@ -373,7 +373,7 @@ export default function AdPromptInput({
   };
 
   const selectedSizeLabel =
-    SIZE_OPTIONS.find((opt) => opt.value === imageSize)?.label || "Landscape";
+    SIZE_OPTIONS.find((opt) => opt.value === imageSize)?.label || "Square (1:1)";
 
   const isLoading = isGenerating || isEnhancing || isTypewriting;
   const canSubmit = textValue.trim().length > 0 && !isLoading;

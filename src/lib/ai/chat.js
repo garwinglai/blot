@@ -6,7 +6,7 @@
 import { generateTextWithFallback, streamTextWithFallback } from "./router";
 import { buildMentionContext } from "./context";
 import { buildSystemPrompt } from "./prompts";
-import { blotCampaignTools, buildPendingActionFromToolCall } from "./tools/blotCampaignTools";
+import { buildBlotTools, buildPendingActionFromToolCall } from "./tools/blotCampaignTools";
 
 // ── Helpers ──────────────────────────────────────────────────────────
 
@@ -18,9 +18,11 @@ const TOOL_THINKING_STEPS = {
   generate_ad_image: "Generating image...",
 };
 
-/** Build messages array from history + new user message. */
+/** Build messages array from history + new user message. Filter out empty content (Anthropic rejects it). */
 function toMessages(history, userMessage) {
-  const msgs = history.map((m) => ({ role: m.role, content: m.content }));
+  const msgs = history
+    .filter((m) => m.content && m.content.trim())
+    .map((m) => ({ role: m.role, content: m.content }));
   msgs.push({ role: "user", content: userMessage });
   return msgs;
 }
@@ -85,14 +87,17 @@ export async function* chatStream({ message, mentions, userData, history = [], s
 
 // ── Streaming chat with campaign action tools ────────────────────────
 
-export async function* chatStreamWithTools({ message, history = [], systemPrompt: systemPromptOverride, model: preferredModel }) {
+export async function* chatStreamWithTools({ message, history = [], systemPrompt: systemPromptOverride, model: preferredModel, imageModel = null, aspectRatio = null }) {
+  const tools = buildBlotTools(imageModel, aspectRatio);
+  // openrouter/auto doesn't reliably support tool calling — fall back to chat chain primary
+  const toolSafeModel = preferredModel === "auto" ? null : preferredModel;
   const { result } = streamTextWithFallback("chat", {
     system: systemPromptOverride,
     messages: toMessages(history, message),
-    tools: blotCampaignTools,
-    maxSteps: 3,
+    tools,
+    maxSteps: 1,
     maxTokens: 16000,
-  }, preferredModel);
+  }, toolSafeModel);
 
   let fullContent = "";
   let pendingAction = null;
@@ -105,12 +110,34 @@ export async function* chatStreamWithTools({ message, history = [], systemPrompt
       fullContent += part.text;
       yield { content: part.text, done: false };
     } else if (part.type === "tool-call") {
+      console.log(`[Chat] tool-call: ${part.toolName}`);
       const isProposal = part.toolName.startsWith("propose_");
       if (isProposal && !toolStepEmitted) {
         pendingAction = buildPendingActionFromToolCall(part);
         toolStepEmitted = true;
       }
       yield { thinking: TOOL_THINKING_STEPS[part.toolName] || "Working..." };
+    } else if (part.type === "tool-result") {
+      // Handle immediate-execution tool results directly (don't rely on maxSteps)
+      const output = typeof part.output === "string" ? part.output : JSON.stringify(part.output);
+      console.log(`[Chat] tool-result: ${part.toolName} | output=${output?.slice(0, 200)}`);
+
+      if (part.toolName === "generate_ad_image") {
+        try {
+          const parsed = JSON.parse(output);
+          if (parsed.image_url) {
+            const markdown = `\n\n![Generated image](${parsed.image_url})\n\n`;
+            fullContent += markdown;
+            yield { content: markdown, done: false };
+          } else if (parsed.error) {
+            const errMsg = `\n\nImage generation failed: ${parsed.error}`;
+            fullContent += errMsg;
+            yield { content: errMsg, done: false };
+          }
+        } catch (_) {}
+      }
+    } else if (part.type === "error") {
+      console.error(`[Chat] stream error:`, part.error);
     }
   }
 

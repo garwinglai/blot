@@ -47,6 +47,7 @@ export async function generateTextWithFallback(tier, options) {
     }
 
     try {
+      console.log(`[Router] generateText → ${key} (${config.label})`);
       const result = await generateText({ ...options, model: config.model });
       return result;
     } catch (err) {
@@ -79,13 +80,18 @@ export function streamTextWithFallback(tier, options, preferredModel) {
   const key = preferredModel && MODELS[preferredModel] ? preferredModel : chain[0];
   const config = MODELS[key];
 
+  console.log(`[Router] streamText → ${key} (${config.label}) | preferred=${preferredModel || "none"} tier=${tier}`);
+
+  // Caller providerOptions override config (e.g. disabling thinking for tool streams)
+  const hasTools = options.tools && Object.keys(options.tools).length > 0;
+  const mergedProviderOptions = hasTools
+    ? { ...config.providerOptions, ...options.providerOptions }
+    : { ...options.providerOptions, ...config.providerOptions };
+
   const result = streamText({
     ...options,
     model: config.model,
-    providerOptions: {
-      ...options.providerOptions,
-      ...config.providerOptions,
-    },
+    providerOptions: mergedProviderOptions,
   });
 
   return { result, config, modelKey: key };

@@ -2,7 +2,7 @@
 
 import { useState, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { ArrowUpIcon } from "@heroicons/react/24/outline";
+import { ArrowUpIcon, ChevronDownIcon } from "@heroicons/react/24/outline";
 import { GlowEffect } from "@/components/ui";
 import { GLOW_COLORS } from "@/constants/glowColors";
 import { useMentions } from "./useMentions";
@@ -11,16 +11,18 @@ import MentionSearchModal from "./MentionSearchModal";
 import MentionHintButton from "./MentionHintButton";
 import ModelSelector from "./ModelSelector";
 
+const ASPECT_RATIOS = [
+  { id: "square",       label: "aspect 1:1" },
+  { id: "portrait_4x5", label: "aspect 4:5" },
+  { id: "story",        label: "aspect 9:16" },
+  { id: "landscape",    label: "aspect 16:9" },
+];
+
 const MENTION_HINTS = [
   {
     trigger: "@",
     label: "assets",
     tooltip: "Use @ to reference your uploaded assets",
-  },
-  {
-    trigger: "/",
-    label: "integrations",
-    tooltip: "Use / to pull data from connected integrations",
   },
 ];
 
@@ -30,16 +32,21 @@ export default function ChatInput({
   integrations = [],
   disabled = false,
   placeholder = "Ask anything...",
+  prefillText = null,
+  onPrefillConsumed = null,
 }) {
   const [value, setValue] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [autoMode, setAutoMode] = useState(true);
   const [selectedModel, setSelectedModel] = useState("auto");
   const [selectedImageModel, setSelectedImageModel] = useState("auto");
+  const [aspectRatio, setAspectRatio] = useState("square");
+  const [aspectDropdownOpen, setAspectDropdownOpen] = useState(false);
   const [searchModalOpen, setSearchModalOpen] = useState(false);
   const [searchModalType, setSearchModalType] = useState(null);
   const inputRef = useRef(null);
   const containerRef = useRef(null);
+  const aspectRef = useRef(null);
   const [dropdownLeft, setDropdownLeft] = useState(0);
 
   const {
@@ -53,6 +60,15 @@ export default function ChatInput({
     handleKeyDown: mentionKeyDown,
     resetMentions,
   } = useMentions({ assets, integrations });
+
+  // Apply prefill from outside (e.g. suggestive prompts)
+  useEffect(() => {
+    if (prefillText) {
+      setValue(prefillText);
+      onPrefillConsumed?.();
+      inputRef.current?.focus();
+    }
+  }, [prefillText, onPrefillConsumed]);
 
   // Calculate dropdown position based on trigger location
   useEffect(() => {
@@ -86,7 +102,7 @@ export default function ChatInput({
     try {
       const model = autoMode ? "auto" : selectedModel;
       const imageModel = autoMode ? "auto" : selectedImageModel;
-      await onSubmit(messageContent, messageMentions, model, imageModel);
+      await onSubmit(messageContent, messageMentions, model, imageModel, aspectRatio);
     } finally {
       setIsSubmitting(false);
     }
@@ -291,17 +307,43 @@ export default function ChatInput({
         </div>
 
         <div className="flex items-center justify-between mt-4">
-          {/* Mention hint buttons */}
-          <div className="flex gap-2">
+          <div className="flex items-center gap-2">
             {MENTION_HINTS.map((hint) => (
-              <MentionHintButton
-                key={hint.trigger}
-                hint={hint}
-              />
+              <MentionHintButton key={hint.trigger} hint={hint} />
             ))}
+            <div className="relative" ref={aspectRef}>
+              <button
+                type="button"
+                onClick={() => setAspectDropdownOpen(!aspectDropdownOpen)}
+                className="flex items-center gap-1 px-2 py-1 text-xs border border-paper/30 rounded text-paper/60 hover:text-paper transition-colors"
+              >
+                <span>{ASPECT_RATIOS.find((r) => r.id === aspectRatio)?.label ?? "aspect 1:1"}</span>
+                <ChevronDownIcon className={`w-3 h-3 transition-transform ${aspectDropdownOpen ? "rotate-180" : ""}`} />
+              </button>
+              <AnimatePresence>
+                {aspectDropdownOpen && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: 4 }}
+                    className="absolute bottom-full left-0 mb-2 bg-ink border border-slate/30 rounded-lg overflow-hidden z-50 min-w-[100px]"
+                  >
+                    {ASPECT_RATIOS.map((r) => (
+                      <button
+                        key={r.id}
+                        onClick={() => { setAspectRatio(r.id); setAspectDropdownOpen(false); }}
+                        className={`flex items-center w-full px-3 py-1.5 text-left text-xs transition-colors hover:bg-slate/20 ${
+                          r.id === aspectRatio ? "text-paper font-medium bg-slate/15" : "text-paper/70"
+                        }`}
+                      >
+                        {r.label}
+                      </button>
+                    ))}
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
           </div>
-
-          {/* Model selector and submit */}
           <div className="flex items-center gap-2">
             <ModelSelector
               autoMode={autoMode}
