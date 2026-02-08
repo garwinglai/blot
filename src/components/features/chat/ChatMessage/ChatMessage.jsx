@@ -4,52 +4,61 @@ import { motion } from "motion/react";
 import ReactMarkdown from "react-markdown";
 import ThinkingIndicator from "./ThinkingIndicator";
 import { parseContent } from "./parseContent";
+import { ApprovalCard } from "../ApprovalCard";
 
 const USER_MENTION_COLORS = {
   asset: "text-grape",
-  brand: "text-grape",
   integration: "nav-glow-text",
 };
 
 const AI_MENTION_COLORS = {
   asset: "text-plum",
-  brand: "text-plum",
   integration: "nav-glow-text",
 };
 
-/** Campaign chat: small type, markdown (bold, lists). Home chat: plain text + mentions. */
+/** Markdown rendering for AI messages (shared across variants). */
+const markdownComponents = {
+  p: ({ children }) => <p className="mb-4 last:mb-0">{children}</p>,
+  strong: ({ children }) => <strong className="font-semibold">{children}</strong>,
+  ul: ({ children }) => <ul className="list-disc list-inside my-2">{children}</ul>,
+  ol: ({ children }) => <ol className="list-decimal list-inside my-2">{children}</ol>,
+  li: ({ children }) => <li className="my-0.5">{children}</li>,
+  h2: ({ children }) => <h2 className="text-base font-semibold mt-5 mb-2">{children}</h2>,
+  h3: ({ children }) => <h3 className="text-sm font-semibold mt-4 mb-1.5">{children}</h3>,
+  hr: () => <hr className="my-4 border-slate/20" />,
+};
+
 function MessageContent({ content, isUser, variant }) {
-  if (variant === "campaign") {
-    const textColor = isUser ? "text-paper" : "text-ink";
+  const isCampaign = variant === "campaign";
+
+  // AI messages: always use markdown rendering
+  if (!isUser) {
+    const textColor = "text-ink";
     return (
-      <div className={`text-sm leading-relaxed ${textColor} [&_strong]:font-semibold [&_ul]:list-disc [&_ul]:list-inside [&_ul]:my-2 [&_li]:my-0.5`}>
-        <ReactMarkdown
-          components={{
-            p: ({ children }) => <p className="mb-4 last:mb-0">{children}</p>,
-            strong: ({ children }) => <strong className="font-semibold">{children}</strong>,
-            ul: ({ children }) => <ul className="list-disc list-inside my-2">{children}</ul>,
-            ol: ({ children }) => <ol className="list-decimal list-inside my-2">{children}</ol>,
-            li: ({ children }) => <li>{children}</li>,
-          }}
-        >
-          {content}
-        </ReactMarkdown>
+      <div className={`leading-relaxed ${textColor} ${isCampaign ? "text-sm" : ""} [&_strong]:font-semibold [&_ul]:list-disc [&_ul]:list-inside [&_ul]:my-2 [&_li]:my-0.5`}>
+        <ReactMarkdown components={markdownComponents}>{content}</ReactMarkdown>
       </div>
     );
   }
 
+  // User messages in campaign chat: also markdown
+  if (isCampaign) {
+    return (
+      <div className="text-sm leading-relaxed text-paper [&_strong]:font-semibold">
+        <ReactMarkdown components={markdownComponents}>{content}</ReactMarkdown>
+      </div>
+    );
+  }
+
+  // User messages in home chat: plain text with mention highlighting
   const parts = parseContent(content);
-  const colors = isUser ? USER_MENTION_COLORS : AI_MENTION_COLORS;
-  const textColor = isUser ? "text-paper" : "text-ink";
+  const colors = USER_MENTION_COLORS;
   return (
-    <p className={`whitespace-pre-wrap leading-relaxed ${textColor}`}>
+    <p className="whitespace-pre-wrap leading-relaxed text-paper">
       {parts.map((part, index) => {
         if (part.type === "mention") {
           return (
-            <span
-              key={index}
-              className={`font-medium ${colors[part.mentionType]}`}
-            >
+            <span key={index} className={`font-medium ${colors[part.mentionType]}`}>
               {part.content}
             </span>
           );
@@ -60,7 +69,7 @@ function MessageContent({ content, isUser, variant }) {
   );
 }
 
-export default function ChatMessage({ message, isThinking = false, isStreaming = false, variant }) {
+export default function ChatMessage({ message, isThinking = false, isStreaming = false, variant, thinkingStep, thinkingContent }) {
   const isUser = message?.role === "user";
 
   if (isThinking) {
@@ -70,7 +79,7 @@ export default function ChatMessage({ message, isThinking = false, isStreaming =
         animate={{ opacity: 1 }}
         className="py-2"
       >
-        <ThinkingIndicator />
+        <ThinkingIndicator step={thinkingStep} content={thinkingContent} />
       </motion.div>
     );
   }
@@ -96,7 +105,9 @@ export default function ChatMessage({ message, isThinking = false, isStreaming =
     );
   }
 
-  // AI message - left justified, no bubble, just text
+  // AI message - left justified, no bubble, just text; show ApprovalCard when pending_action
+  const pendingAction = message.metadata?.pending_action;
+
   return (
     <motion.div
       initial={{ opacity: 0 }}
@@ -114,6 +125,7 @@ export default function ChatMessage({ message, isThinking = false, isStreaming =
           />
         )}
       </div>
+      {pendingAction && <ApprovalCard pendingAction={pendingAction} />}
     </motion.div>
   );
 }

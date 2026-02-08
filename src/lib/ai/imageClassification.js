@@ -3,22 +3,8 @@
  * Analyzes images from website scrapes to identify product images
  */
 
-import { ChatAnthropic } from "@langchain/anthropic";
-import { HumanMessage, SystemMessage } from "@langchain/core/messages";
+import { generateTextWithFallback } from "./router";
 import { safeJsonArrayParse } from "../ads/pipeline/utils/jsonParser";
-
-/**
- * Create a vision-capable model (Claude Sonnet 4)
- * Sonnet has good vision capabilities at reasonable cost
- */
-function createVisionModel() {
-  return new ChatAnthropic({
-    modelName: "claude-sonnet-4-20250514",
-    temperature: 0.3,
-    maxTokens: 2048,
-    anthropicApiKey: process.env.ANTHROPIC_API_KEY,
-  });
-}
 
 /**
  * System prompt for image classification
@@ -313,9 +299,7 @@ export async function classifyImages(imageUrls, businessContext = {}) {
   const imagesToAnalyze = scoredImages.slice(0, 15);
 
   try {
-    const model = createVisionModel();
-
-    // Build multi-modal message with image URLs
+    // Build multi-modal message content
     const contentParts = [
       {
         type: "text",
@@ -328,26 +312,22 @@ Return ONLY valid JSON array.`,
       },
     ];
 
-    // Add image URLs (Claude Vision can fetch from URLs directly)
+    // Add image URLs
     for (let i = 0; i < imagesToAnalyze.length; i++) {
-      contentParts.push({
-        type: "text",
-        text: `Image ${i}:`,
-      });
-      contentParts.push({
-        type: "image_url",
-        image_url: { url: imagesToAnalyze[i].url },
-      });
+      contentParts.push({ type: "text", text: `Image ${i}:` });
+      contentParts.push({ type: "image", image: imagesToAnalyze[i].url });
     }
 
-    const response = await model.invoke([
-      new SystemMessage(IMAGE_CLASSIFICATION_PROMPT),
-      new HumanMessage({ content: contentParts }),
-    ]);
+    const { text: responseText } = await generateTextWithFallback("vision", {
+      system: IMAGE_CLASSIFICATION_PROMPT,
+      messages: [{ role: "user", content: contentParts }],
+      temperature: 0.3,
+      maxTokens: 2048,
+    });
 
     // Use robust JSON array parser that handles nested objects correctly
     const classifications = safeJsonArrayParse(
-      response.content,
+      responseText,
       [],
       "Image classification"
     );

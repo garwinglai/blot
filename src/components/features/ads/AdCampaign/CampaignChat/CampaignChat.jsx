@@ -9,7 +9,7 @@ import { ChatHistory } from "@/components/features/chat";
 import { useChat } from "@/hooks";
 import { useCampaignConversation } from "./useCampaignConversation";
 import AssetsHint from "./AssetsHint";
-import TypewriterPrompts from "./TypewriterPrompts";
+import TypewriterPrompts, { useTypewriterStream } from "./TypewriterPrompts";
 
 const MAX_TEXTAREA_HEIGHT_PX = 120;
 
@@ -18,7 +18,10 @@ export default function CampaignChat({ campaign }) {
   const textareaRef = useRef(null);
 
   const { conversationId, createConversation, isLoading: isLoadingConv } = useCampaignConversation(campaign?.id);
-  const { messages, isLoading: isLoadingChat, streamingContent, error, sendMessage, clearError } = useChat(conversationId);
+  const { messages, isLoading: isLoadingChat, streamingContent, thinkingStep, error, sendMessage, clearError } = useChat(conversationId);
+
+  // Buffer streaming chunks into a smooth typewriter reveal
+  const typewriterContent = useTypewriterStream(streamingContent);
 
   const hasMessages = conversationId && (messages.length > 0 || streamingContent || isLoadingChat);
   const scrollContainerRef = useRef(null);
@@ -159,7 +162,8 @@ export default function CampaignChat({ campaign }) {
               <ChatHistory
                 messages={messages}
                 isLoading={isLoadingChat}
-                streamingContent={streamingContent}
+                streamingContent={typewriterContent}
+                thinkingStep={thinkingStep}
                 variant="campaign"
               />
               <div ref={messagesEndRef} />

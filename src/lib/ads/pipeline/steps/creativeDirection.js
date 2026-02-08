@@ -10,8 +10,8 @@
  * - Color approach for the ad
  */
 
-import { createFastModel } from "@/lib/ai/models";
-import { HumanMessage, SystemMessage } from "@langchain/core/messages";
+import { generateText } from "ai";
+import { fastModel } from "@/lib/ai/models";
 import { parseJsonFromResponse } from "../utils/jsonParser";
 
 const CREATIVE_DIRECTION_PROMPT = `You are a creative director deciding the visual approach for an ad.
@@ -96,8 +96,6 @@ Make decisions that are SPECIFIC to this brand. A pet brand should feel differen
 export async function generateCreativeDirection(context) {
   const { analysis, brandKit, canvas } = context;
 
-  const model = createFastModel();
-
   const prompt = CREATIVE_DIRECTION_PROMPT
     .replace("{analysis}", JSON.stringify(analysis, null, 2))
     .replace("{visual_profile}", JSON.stringify(brandKit.visual_profile || {}, null, 2))
@@ -105,13 +103,15 @@ export async function generateCreativeDirection(context) {
     .replace("{canvas}", JSON.stringify(canvas, null, 2));
 
   try {
-    const response = await model.invoke([
-      new SystemMessage("You are an expert creative director. Output ONLY valid JSON."),
-      new HumanMessage(prompt),
-    ]);
+    const { text } = await generateText({
+      model: fastModel,
+      system: "You are an expert creative director. Output ONLY valid JSON.",
+      prompt,
+      maxTokens: 2048,
+    });
 
     // Use robust JSON parser that handles nested objects correctly
-    const creativeDirection = parseJsonFromResponse(response.content, "Creative direction");
+    const creativeDirection = parseJsonFromResponse(text, "Creative direction");
 
     console.log(`[CreativeDir] Concept: ${creativeDirection.concept_type}, Energy: ${creativeDirection.energy_level}, Hero: ${creativeDirection.hero_strategy}`);
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 
 const PROMPTS = [
   "How can I grow this campaign?",
@@ -18,6 +18,45 @@ const TYPE_MS = 45;
 const PAUSE_AT_END_MS = 500;
 const DELETE_MS = 28;
 const PAUSE_BETWEEN_MS = 280;
+
+/**
+ * Hook that buffers streaming text and reveals it at a smooth,
+ * consistent typewriter speed instead of bursty SSE chunks.
+ * Returns the portion of rawContent to display.
+ */
+export function useTypewriterStream(
+  rawContent,
+  { charsPerTick = 3, tickMs = 20 } = {}
+) {
+  const [displayedLen, setDisplayedLen] = useState(0);
+  const targetRef = useRef(0);
+  const active = !!rawContent;
+
+  targetRef.current = active ? rawContent.length : 0;
+
+  useEffect(() => {
+    if (!active) {
+      setDisplayedLen(0);
+      return;
+    }
+
+    const id = setInterval(() => {
+      setDisplayedLen((prev) => {
+        if (prev >= targetRef.current) return prev;
+        return Math.min(prev + charsPerTick, targetRef.current);
+      });
+    }, tickMs);
+
+    return () => clearInterval(id);
+  }, [active, charsPerTick, tickMs]);
+
+  if (!active) return "";
+  // Always show at least 1 char when active to prevent layout flash
+  return rawContent.slice(
+    0,
+    Math.max(displayedLen, Math.min(1, rawContent.length))
+  );
+}
 
 export default function TypewriterPrompts() {
   const [promptIndex, setPromptIndex] = useState(0);

@@ -11,7 +11,7 @@ const ASSET_TABS = [
 ];
 
 /**
- * Modal for searching and selecting mentions (@assets, #brand, /integrations)
+ * Modal for searching and selecting mentions (@assets, /integrations)
  */
 export default function MentionSearchModal({
   isOpen,
@@ -161,15 +161,15 @@ export default function MentionSearchModal({
     );
   }
 
-  // Simple list view for brand/integrations
+  // Simple list view for integrations
   const data = { assets, integrations };
   const allOptions = getAllOptions(triggerType, data);
   const filteredOptions = search
     ? allOptions.filter(o => o.label.toLowerCase().includes(search.toLowerCase()))
     : allOptions;
 
-  const triggerChar = triggerType === "brand" ? "#" : "/";
-  const title = triggerType === "brand" ? "Select brand element" : "Select integration";
+  const triggerChar = "/";
+  const title = "Select integration";
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">

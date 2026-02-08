@@ -1,0 +1,92 @@
+/**
+ * AI Model Router
+ * Provides generateTextWithFallback and streamTextWithFallback that
+ * automatically retry across a chain of models when one fails.
+ */
+
+import { generateText, streamText } from "ai";
+import { MODELS, CHAINS } from "./modelRegistry";
+
+// ── Helpers ──────────────────────────────────────────────────────────
+
+/** Check if an error is worth retrying on a different model */
+function isRetryable(err) {
+  const code = err?.statusCode || err?.status;
+  const msg = err?.message || "";
+  return (
+    code === 429 ||                        // rate limited
+    code === 402 ||                        // payment / credits
+    code === 503 ||                        // service unavailable
+    code === 500 ||                        // server error
+    msg.includes("credit balance") ||
+    msg.includes("rate limit") ||
+    msg.includes("overloaded") ||
+    msg.includes("quota")
+  );
+}
+
+// ── Non-streaming with fallback ──────────────────────────────────────
+
+/**
+ * generateText with automatic fallback across a model chain.
+ * @param {"fast"|"vision"|"premium"|"chat"} tier — which fallback chain to use
+ * @param {object} options — same options as Vercel AI SDK generateText (minus model)
+ * @returns {Promise<object>} generateText result from the first model that succeeds
+ */
+export async function generateTextWithFallback(tier, options) {
+  const chain = CHAINS[tier];
+  if (!chain?.length) throw new Error(`[Router] Unknown tier: ${tier}`);
+
+  let lastError;
+
+  for (const key of chain) {
+    const config = MODELS[key];
+    if (!config) {
+      console.warn(`[Router] Unknown model key: ${key}, skipping`);
+      continue;
+    }
+
+    try {
+      const result = await generateText({ ...options, model: config.model });
+      return result;
+    } catch (err) {
+      lastError = err;
+      console.warn(`[Router] ${key} failed: ${err.message}. ${isRetryable(err) ? "Trying next..." : "Not retryable."}`);
+      if (!isRetryable(err)) throw err;
+    }
+  }
+
+  throw lastError;
+}
+
+// ── Streaming with fallback + reasoning ──────────────────────────────
+
+/**
+ * streamText using the primary model in a chain, with its provider-specific
+ * reasoning config injected automatically.
+ *
+ * Returns { result, config, modelKey } so the caller knows whether
+ * reasoning tokens will stream (config.reasoningStreams).
+ *
+ * @param {"chat"|"fast"|"vision"|"premium"} tier
+ * @param {object} options — same options as Vercel AI SDK streamText (minus model + providerOptions)
+ * @param {string} [preferredModel] — optional model key to use instead of the chain's primary
+ */
+export function streamTextWithFallback(tier, options, preferredModel) {
+  const chain = CHAINS[tier];
+  if (!chain?.length) throw new Error(`[Router] Unknown tier: ${tier}`);
+
+  const key = preferredModel && MODELS[preferredModel] ? preferredModel : chain[0];
+  const config = MODELS[key];
+
+  const result = streamText({
+    ...options,
+    model: config.model,
+    providerOptions: {
+      ...options.providerOptions,
+      ...config.providerOptions,
+    },
+  });
+
+  return { result, config, modelKey: key };
+}

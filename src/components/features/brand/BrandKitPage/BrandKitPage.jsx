@@ -38,7 +38,7 @@ const ProductImagesSection = dynamic(
 
 export default function BrandKitPage() {
   const brandKit = useBrandKit();
-  const { handleImport, isImporting } = useImportBrand(brandKit);
+  const { handleImport, isImporting, importError, progress, clearError } = useImportBrand(brandKit);
 
   // Check if brand kit has existing data (business name or colors set)
   const hasExistingData = Boolean(
@@ -77,7 +77,7 @@ export default function BrandKitPage() {
         </header>
 
         {/* Import Hero - Primary action */}
-        <ImportHero onImport={handleImport} isLoading={isImporting} hasExistingData={hasExistingData} />
+        <ImportHero onImport={handleImport} isLoading={isImporting} hasExistingData={hasExistingData} error={importError} onClearError={clearError} progress={progress} />
 
         {/* Continuous scroll sections */}
         <div className="space-y-6 mt-6">

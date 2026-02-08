@@ -11,9 +11,8 @@
  * - FINAL: Overall quality and "would this pass as human-designed?"
  */
 
-import { ChatAnthropic } from "@langchain/anthropic";
-import { HumanMessage, SystemMessage } from "@langchain/core/messages";
-import { invokeWithTimeout } from "../utils/claudeTimeout";
+import { generateText } from "ai";
+import { chatModel } from "@/lib/ai/models";
 import { parseJsonFromResponse } from "../utils/jsonParser";
 
 /**
@@ -300,31 +299,7 @@ Score 80-100: Proud to present
  * QC-1: Cached vision model instance for quality checks
  * Reusing the same model across multiple checkpoints improves efficiency
  */
-let cachedVisionModel = null;
-
-/**
- * Create or return cached vision model for quality checks
- * QC-1: Model is now cached to avoid re-creation overhead on each checkpoint
- */
-function createVisionModel() {
-  if (!cachedVisionModel) {
-    cachedVisionModel = new ChatAnthropic({
-      modelName: "claude-sonnet-4-20250514",
-      temperature: 0.2, // Low temp for consistent evaluation
-      maxTokens: 2048,
-      anthropicApiKey: process.env.ANTHROPIC_API_KEY,
-    });
-    console.log("[Quality] Created vision model instance (will be reused)");
-  }
-  return cachedVisionModel;
-}
-
-/**
- * Clear the cached model (useful for testing or resetting state)
- */
-export function clearCachedVisionModel() {
-  cachedVisionModel = null;
-}
+// No cached model needed — Vercel AI SDK model refs are lightweight references
 
 /**
  * Run a quality checkpoint
@@ -370,37 +345,25 @@ export async function runQualityCheck(checkpoint, context, imageUrls = []) {
   }
 
   try {
-    const model = createVisionModel();
-
-    // Build message content
-    const content = [
-      { type: "text", text: prompt },
-    ];
-
-    // Add images if provided
+    // Build message content with images
+    const content = [{ type: "text", text: prompt }];
     for (const url of imageUrls) {
       if (url) {
-        content.push({
-          type: "image_url",
-          image_url: { url },
-        });
+        content.push({ type: "image", image: url });
       }
     }
 
-    const response = await invokeWithTimeout(
-      model,
-      [
-        new SystemMessage("You are a senior creative director reviewing ad quality. Be critical but constructive. Output ONLY valid JSON."),
-        new HumanMessage({ content }),
-      ],
-      {
-        timeout: 60000,
-        operation: `Quality check ${checkpoint}`,
-      }
-    );
+    const { text: responseText } = await generateText({
+      model: chatModel,
+      system: "You are a senior creative director reviewing ad quality. Be critical but constructive. Output ONLY valid JSON.",
+      messages: [{ role: "user", content }],
+      temperature: 0.2,
+      maxTokens: 2048,
+      abortSignal: AbortSignal.timeout(60000),
+    });
 
     // Use robust JSON parser that handles nested objects correctly
-    const scores = parseJsonFromResponse(response.content, `Quality check ${checkpoint}`);
+    const scores = parseJsonFromResponse(responseText, `Quality check ${checkpoint}`);
 
     console.log(`[Quality] ${config.name}: ${scores.pass ? "PASSED" : "FAILED"} (${scores.overall_score || "N/A"})`);
 

@@ -4,7 +4,6 @@
 
 const TRIGGERS = {
   '@': 'asset',
-  '#': 'brand',
   '/': 'integration',
 };
 

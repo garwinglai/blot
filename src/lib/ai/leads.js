@@ -3,8 +3,7 @@
  * Query refinement for the manual "Optimize" button
  */
 
-import { createFastModel } from "./models";
-import { HumanMessage, SystemMessage } from "@langchain/core/messages";
+import { generateTextWithFallback } from "./router";
 import { safeJsonParse } from "../ads/pipeline/utils/jsonParser";
 
 /**
@@ -38,15 +37,14 @@ Output valid JSON only:
  * @returns {Promise<{query: string, explanation: string, tooVague: boolean}>}
  */
 export async function refineLeadQuery(userQuery) {
-  const model = createFastModel();
-
-  const response = await model.invoke([
-    new SystemMessage(REFINE_SYSTEM_PROMPT),
-    new HumanMessage(userQuery),
-  ]);
+  const { text } = await generateTextWithFallback("fast", {
+    system: REFINE_SYSTEM_PROMPT,
+    prompt: userQuery,
+    maxTokens: 512,
+  });
 
   // Use robust JSON parser that handles nested objects correctly
-  const result = safeJsonParse(response.content, null, "Lead query refinement");
+  const result = safeJsonParse(text, null, "Lead query refinement");
   if (result) {
     return {
       query: result.query || userQuery,

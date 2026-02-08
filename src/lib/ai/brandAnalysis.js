@@ -3,8 +3,7 @@
  * Extracts comprehensive brand profile from crawled website content
  */
 
-import { createFastModel } from "./models";
-import { HumanMessage, SystemMessage } from "@langchain/core/messages";
+import { generateTextWithFallback } from "./router";
 import { ANALYSIS_SYSTEM_PROMPT } from "./analysisPrompts";
 import { extractColorHints } from "./colorAnalysis";
 import { parseJsonFromResponse } from "../ads/pipeline/utils/jsonParser";
@@ -58,7 +57,6 @@ function combinePageContent(crawlData) {
  * @returns {Promise<object>} Extracted brand profile
  */
 export async function analyzeBrandFromContent(crawlData) {
-  const model = createFastModel();
   const { content, metadata, pageCount } = combinePageContent(crawlData);
 
   // SCRAPE-5: Content truncation with warning
@@ -88,14 +86,15 @@ Content from website:
 ${truncatedContent}
 `;
 
-  const response = await model.invoke([
-    new SystemMessage(ANALYSIS_SYSTEM_PROMPT),
-    new HumanMessage(userMessage),
-  ]);
+  const { text } = await generateTextWithFallback("fast", {
+    system: ANALYSIS_SYSTEM_PROMPT,
+    prompt: userMessage,
+    maxTokens: 4096,
+  });
 
   try {
     // Use robust JSON parser that handles nested objects correctly
-    return parseJsonFromResponse(response.content, "Brand analysis");
+    return parseJsonFromResponse(text, "Brand analysis");
   } catch (error) {
     console.error("Failed to parse brand analysis response:", error);
     return {

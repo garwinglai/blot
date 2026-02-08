@@ -4,10 +4,51 @@
  */
 
 /**
+ * Fetch brand kit as a text summary for system prompt injection.
+ * @param {object} supabase - Supabase client
+ * @param {string} userId - User ID
+ * @returns {Promise<string|null>} Formatted brand context or null
+ */
+export async function fetchBrandContext(supabase, userId) {
+  const { data: bp } = await supabase
+    .from("business_profiles")
+    .select("id, business_name, industry, target_audience")
+    .eq("user_id", userId)
+    .single();
+
+  if (!bp) return null;
+
+  const { data: branding } = await supabase
+    .from("branding")
+    .select("brand_colors, brand_voice, typography_styles")
+    .eq("business_id", bp.id)
+    .single();
+
+  const lines = [];
+  if (bp.business_name) lines.push(`Business: ${bp.business_name}`);
+  if (bp.industry) lines.push(`Industry: ${bp.industry}`);
+  if (bp.target_audience) lines.push(`Audience: ${bp.target_audience}`);
+
+  if (branding?.brand_voice?.length) {
+    lines.push(`Voice: ${branding.brand_voice.join(", ")}`);
+  }
+
+  const colors = branding?.brand_colors;
+  if (colors?.primary?.[0]?.hex || colors?.secondary?.[0]?.hex) {
+    const swatches = [];
+    if (colors.primary?.[0]?.hex) swatches.push(`Primary: ${colors.primary[0].hex}`);
+    if (colors.secondary?.[0]?.hex) swatches.push(`Secondary: ${colors.secondary[0].hex}`);
+    lines.push(`Colors: ${swatches.join(", ")}`);
+  }
+
+  return lines.length > 0 ? lines.join("\n") : null;
+}
+
+/**
  * Fetch user data needed for chat context
  * @param {object} supabase - Supabase client
  * @param {string} userId - User ID
- * @param {object} mentions - Mentioned items { assets: [], brand: [], integrations: [] }
+ * @param {object} mentions - Mentioned items { assets: [], integrations: [] }
  * @returns {Promise<object>} User data for context
  */
 export async function fetchUserData(supabase, userId, mentions) {

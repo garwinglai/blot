@@ -1,33 +1,16 @@
 /**
- * AI Model Factory
- * Centralized model creation for Claude
+ * AI Model References
+ * Backward-compatible exports that delegate to the model registry.
+ * Existing call sites can keep importing chatModel / fastModel unchanged.
  */
 
-import { ChatAnthropic } from "@langchain/anthropic";
+import { MODELS } from "./modelRegistry";
 
-/**
- * Create the main chat model (Claude Sonnet 4)
- * Best balance of quality and speed for conversations
- */
-export function createChatModel() {
-  return new ChatAnthropic({
-    modelName: "claude-sonnet-4-20250514",
-    temperature: 0.7,
-    maxTokens: 4096,
-    anthropicApiKey: process.env.ANTHROPIC_API_KEY,
-  });
-}
+/** Main chat model — Claude Sonnet 4 (direct Anthropic, reasoning) */
+export const chatModel = MODELS["claude-sonnet"].model;
 
-/**
- * Create a fast model (Claude Haiku 4.5)
- * For high-volume tasks like title generation
- * Matches Sonnet 4 on coding at 1/3 the cost, 4-5x faster
- */
-export function createFastModel() {
-  return new ChatAnthropic({
-    modelName: "claude-haiku-4-5-20251001",
-    temperature: 0.5,
-    maxTokens: 1024,
-    anthropicApiKey: process.env.ANTHROPIC_API_KEY,
-  });
-}
+/** Fast model — o4-mini via OpenRouter (cheap reasoning) */
+export const fastModel = MODELS["o4-mini"].model;
+
+/** Vision model — GPT-5.2 via OpenRouter (strong multimodal) */
+export const visionModel = MODELS["gpt-5.2"].model;

@@ -22,16 +22,29 @@ export function createMetaClient(accessToken) {
       });
     }
 
-    const response = await fetch(url.toString(), {
+    const fetchOptions = {
       method: options.method || "GET",
-      headers: { "Content-Type": "application/json", ...options.headers },
-      ...(options.body && options.method !== "GET" && { body: JSON.stringify(options.body) }),
-    });
+      headers: { ...options.headers },
+    };
+
+    // Meta Graph API POST endpoints expect form-encoded data
+    if (options.body && fetchOptions.method !== "GET") {
+      const formBody = new URLSearchParams();
+      for (const [key, value] of Object.entries(options.body)) {
+        if (value != null) formBody.append(key, typeof value === "object" ? JSON.stringify(value) : String(value));
+      }
+      fetchOptions.headers["Content-Type"] = "application/x-www-form-urlencoded";
+      fetchOptions.body = formBody.toString();
+    }
+
+    const response = await fetch(url.toString(), fetchOptions);
 
     const data = await response.json();
     if (data.error) {
+      console.error("[Meta API Error Detail]:", JSON.stringify(data.error));
       const error = new Error(data.error.message || "Meta API error");
       error.code = data.error.code;
+      error.subcode = data.error.error_subcode;
       throw error;
     }
     return data;

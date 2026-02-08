@@ -7,8 +7,8 @@
  * - Emphasis words identified for typography treatment
  */
 
-import { createChatModel } from "@/lib/ai/models";
-import { HumanMessage, SystemMessage } from "@langchain/core/messages";
+import { generateText } from "ai";
+import { chatModel } from "@/lib/ai/models";
 import { parseJsonFromResponse } from "../utils/jsonParser";
 
 const COPY_GENERATION_PROMPT = `You are writing ad copy that will be DESIGNED, not just typed.
@@ -101,8 +101,6 @@ export async function generateCopy(context) {
     brandKit,
   } = context;
 
-  const model = createChatModel();
-
   // Extract words to avoid from brand kit
   const wordsToAvoid = brandKit?.words_to_avoid?.filter(Boolean)?.slice(0, 10)?.join(", ") || "none";
 
@@ -132,13 +130,15 @@ export async function generateCopy(context) {
     .replace("{words_to_avoid}", wordsToAvoid);
 
   try {
-    const response = await model.invoke([
-      new SystemMessage("You are an expert copywriter. Write copy that sounds HUMAN and BRAND-SPECIFIC. Output ONLY valid JSON."),
-      new HumanMessage(prompt),
-    ]);
+    const { text } = await generateText({
+      model: chatModel,
+      system: "You are an expert copywriter. Write copy that sounds HUMAN and BRAND-SPECIFIC. Output ONLY valid JSON.",
+      prompt,
+      maxTokens: 2048,
+    });
 
     // Use robust JSON parser that handles nested objects correctly
-    const copy = parseJsonFromResponse(response.content, "Copy generation");
+    const copy = parseJsonFromResponse(text, "Copy generation");
 
     // Post-process: validate and truncate copy if it exceeds limits
     if (copy.headline?.full_text) {

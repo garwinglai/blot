@@ -1,15 +1,8 @@
 /**
- * Mention option utilities for @assets, #brand, /integrations
+ * Mention option utilities for @assets, /integrations
  */
 
 const MAX_VISIBLE = 2;
-
-// Static brand options
-const BRAND_OPTIONS = [
-  { id: 'colors', label: 'Colors', type: 'brand', meta: 'Brand colors palette' },
-  { id: 'voice', label: 'Voice', type: 'brand', meta: 'Brand voice & tone' },
-  { id: 'typography', label: 'Typography', type: 'brand', meta: 'Font styles' },
-];
 
 /**
  * Get all options for a trigger type (used by modal)
@@ -23,9 +16,6 @@ export function getAllOptions(type, data) {
         type: 'asset',
         meta: a.file_type || 'file',
       }));
-
-    case 'brand':
-      return BRAND_OPTIONS;
 
     case 'integration':
       return (data.integrations || [])
@@ -44,20 +34,11 @@ export function getAllOptions(type, data) {
 
 /**
  * Filter and return matching options for dropdown
- * - Brand: shows all 3 options (no "see more")
- * - Assets/Integrations: max 2 visible with "see more"
+ * Max 2 visible with "see more"
  */
 export function filterOptions(type, query, data) {
   const all = getAllOptions(type, data);
   const filtered = all.filter(o => o.label.toLowerCase().includes(query.toLowerCase()));
-
-  // Brand shows all options (only 3), others limited to MAX_VISIBLE
-  if (type === 'brand') {
-    return {
-      options: filtered,
-      hasMore: false,
-    };
-  }
 
   return {
     options: filtered.slice(0, MAX_VISIBLE),

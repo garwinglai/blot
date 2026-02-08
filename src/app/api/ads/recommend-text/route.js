@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
-import { HumanMessage } from "@langchain/core/messages";
-import { createFastModel } from "@/lib/ai/models";
+import { generateTextWithFallback } from "@/lib/ai/router";
 
 /**
  * POST /api/ads/recommend-text
@@ -26,9 +25,6 @@ export async function POST(request) {
     const imageBuffer = await imageResponse.arrayBuffer();
     const base64Image = Buffer.from(imageBuffer).toString("base64");
     const mimeType = imageResponse.headers.get("content-type") || "image/png";
-
-    // Use Claude to analyze and suggest text
-    const model = createFastModel();
 
     const prompt = `You are a marketing designer helping create ad copy. Analyze this ad image and the user's original prompt to suggest text overlays.
 
@@ -73,23 +69,16 @@ Respond ONLY with valid JSON in this exact format:
 
 Choose appropriate text colors that contrast well with the image background in that region.`;
 
-    const message = new HumanMessage({
-      content: [
-        {
-          type: "image_url",
-          image_url: {
-            url: `data:${mimeType};base64,${base64Image}`,
-          },
-        },
-        {
-          type: "text",
-          text: prompt,
-        },
-      ],
+    const { text: responseText } = await generateTextWithFallback("fast", {
+      messages: [{
+        role: "user",
+        content: [
+          { type: "image", image: `data:${mimeType};base64,${base64Image}` },
+          { type: "text", text: prompt },
+        ],
+      }],
+      maxTokens: 1024,
     });
-
-    const response = await model.invoke([message]);
-    const responseText = response.content;
 
     // Parse the JSON response
     let textRecommendations;

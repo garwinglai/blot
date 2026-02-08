@@ -5,8 +5,8 @@
  * This creates the "designed" feel vs "typed in a box" feel.
  */
 
-import { ChatAnthropic } from "@langchain/anthropic";
-import { HumanMessage, SystemMessage } from "@langchain/core/messages";
+import { generateText } from "ai";
+import { chatModel } from "@/lib/ai/models";
 import { TREATMENTS, suggestTreatments, filterConflicts } from "./treatments";
 import { selectPairing, getMixedFontSuggestion } from "../fonts/pairings";
 import { FONTS } from "../fonts/library";
@@ -156,14 +156,6 @@ export async function generateTypographyDecisions(context) {
   const primaryColor = brandColors.find((c) => c.role === "primary")?.hex || "#000000";
   const accentColor = brandColors.find((c) => c.role === "accent")?.hex || primaryColor;
 
-  // Use Claude to make typography decisions
-  const model = new ChatAnthropic({
-    modelName: "claude-sonnet-4-20250514",
-    temperature: 0.7,
-    maxTokens: 2048,
-    anthropicApiKey: process.env.ANTHROPIC_API_KEY,
-  });
-
   // Get suggested treatments based on brand and copy
   const suggestedTreatments = suggestTreatments({
     brandEnergy,
@@ -303,13 +295,16 @@ For each line/word, decide:
 }`;
 
   try {
-    const response = await model.invoke([
-      new SystemMessage(systemPrompt),
-      new HumanMessage(userPrompt),
-    ]);
+    const { text } = await generateText({
+      model: chatModel,
+      system: systemPrompt,
+      prompt: userPrompt,
+      temperature: 0.7,
+      maxTokens: 2048,
+    });
 
     // Use robust JSON parser that handles nested objects correctly
-    const decisions = parseJsonFromResponse(response.content, "Typography decisions");
+    const decisions = parseJsonFromResponse(text, "Typography decisions");
 
     console.log(`[Typography] Applied treatments: ${decisions.headline?.treatments?.join(", ")}`);
     console.log(`[Typography] Rationale: ${decisions.rationale}`);

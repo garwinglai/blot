@@ -16,6 +16,12 @@ export {
   getCampaign,
   getCampaignInsights,
   getAdAccountSpendingStatus,
+  createCampaign,
+  copyCampaign,
+  asyncCopyCampaign,
+  updateCampaign,
+  archiveCampaign,
+  bulkUpdateCampaigns,
 } from "./campaigns";
 
 // Campaign context for AI (chat) — fetches campaign + builds prompt summary
@@ -28,6 +34,12 @@ export {
   getAdSet,
   getAdSetInsights,
   getDeliveryEstimate,
+  createAdSet,
+  copyAdSet,
+  updateAdSet,
+  archiveAdSet,
+  bulkUpdateAdSets,
+  bulkUpdateAdSetsByCampaign,
 } from "./adsets";
 
 // Ad level operations (creatives, copy, CTAs)
@@ -39,6 +51,14 @@ export {
   getAdInsights,
   getCreative,
   getAdPreviews,
+  createAd,
+  copyAd,
+  updateAd,
+  archiveAd,
+  bulkUpdateAds,
+  bulkUpdateAdsByAdSet,
+  bulkUpdateAdsByCampaign,
+  createCreative,
 } from "./ads";
 
 // Advanced insights with breakdowns

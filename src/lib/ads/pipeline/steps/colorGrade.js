@@ -11,8 +11,8 @@
  * 4. Shadow/highlight consistency
  */
 
-import { ChatAnthropic } from "@langchain/anthropic";
-import { HumanMessage, SystemMessage } from "@langchain/core/messages";
+import { generateText } from "ai";
+import { chatModel } from "@/lib/ai/models";
 import { applyColorGrade, recommendColorGrade, applyVignette, GRADE_PRESETS } from "../cohesion/colorGrading";
 import { applyGrainOverlay, recommendGrainStyle } from "../cohesion/grainOverlay";
 import { applyColorTempShift, recommendColorTemp } from "../cohesion/colorMatch";
@@ -244,13 +244,6 @@ async function decideGrading(context) {
  * (Optional, for premium/complex cases)
  */
 async function analyzeAndSuggestGrading(compositeUrl, context) {
-  const model = new ChatAnthropic({
-    modelName: "claude-sonnet-4-20250514",
-    temperature: 0.3,
-    maxTokens: 1024,
-    anthropicApiKey: process.env.ANTHROPIC_API_KEY,
-  });
-
   const systemPrompt = `You are a color grading specialist. Analyze the ad composite and suggest color grading to create cohesion.
 
 ## Available Presets:
@@ -285,13 +278,16 @@ Suggest color grading:
 }`;
 
   try {
-    const response = await model.invoke([
-      new SystemMessage(systemPrompt),
-      new HumanMessage(userPrompt),
-    ]);
+    const { text } = await generateText({
+      model: chatModel,
+      system: systemPrompt,
+      prompt: userPrompt,
+      temperature: 0.3,
+      maxTokens: 1024,
+    });
 
     // Use safe JSON parser that handles failures gracefully
-    return safeJsonParse(response.content, null, "Color grade AI");
+    return safeJsonParse(text, null, "Color grade AI");
   } catch (error) {
     console.error("[ColorGrade] AI analysis failed:", error.message);
     return null;

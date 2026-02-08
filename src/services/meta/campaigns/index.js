@@ -1,0 +1,21 @@
+/**
+ * Campaign operations - public API
+ * Re-exports only; no tokens or internal helpers exposed.
+ */
+
+export {
+  getCampaigns,
+  getCampaign,
+  getCampaignInsights,
+  getAdAccountSpendingStatus,
+} from "./read";
+
+export {
+  createCampaign,
+  copyCampaign,
+  updateCampaign,
+  archiveCampaign,
+  bulkUpdateCampaigns,
+} from "./write";
+
+export { asyncCopyCampaign } from "./asyncCopy";

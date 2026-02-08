@@ -14,6 +14,8 @@ export function useChat(conversationId) {
   const [messages, setMessages] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
   const [streamingContent, setStreamingContent] = useState("");
+  const [thinkingStep, setThinkingStep] = useState(null);
+  const [thinkingContent, setThinkingContent] = useState("");
   const [error, setError] = useState(null);
 
   // Keep a ref to the current conversationId for use in callbacks
@@ -22,6 +24,9 @@ export function useChat(conversationId) {
     conversationIdRef.current = conversationId;
   }, [conversationId]);
 
+  // Track whether a send is in-flight (ref so it's synchronous)
+  const activeSendRef = useRef(false);
+
   // Fetch existing messages when conversation changes
   const { data: conversationData, isLoading: isFetchingConversation } = useSWR(
     conversationId ? `/api/conversations/${conversationId}` : null,
@@ -29,18 +34,19 @@ export function useChat(conversationId) {
     { revalidateOnFocus: false }
   );
 
-  // Sync messages from fetched data
+  // Sync messages from fetched data — skip during active send to avoid
+  // overwriting optimistic messages with stale server data
   useEffect(() => {
+    if (activeSendRef.current) return;
     if (conversationData?.messages) {
       setMessages(conversationData.messages);
     } else if (!conversationId) {
-      // Only clear messages when there's no conversation selected
       setMessages([]);
     }
   }, [conversationData, conversationId]);
 
   const sendMessage = useCallback(
-    async (content, mentions = { assets: [], brand: [], integrations: [] }, overrideConversationId = null) => {
+    async (content, mentions = { assets: [], brand: [], integrations: [] }, overrideConversationId = null, model = null) => {
       // Use override if provided (for new conversations), otherwise use current
       const activeConversationId = overrideConversationId || conversationIdRef.current;
 
@@ -48,6 +54,9 @@ export function useChat(conversationId) {
         console.error("sendMessage: No conversation ID or empty content", { activeConversationId, content });
         return null;
       }
+
+      // Guard SWR sync from overwriting our optimistic messages
+      activeSendRef.current = true;
 
       // Add optimistic user message IMMEDIATELY (before any network call)
       const optimisticId = `optimistic-${Date.now()}`;
@@ -62,6 +71,8 @@ export function useChat(conversationId) {
 
       setIsLoading(true);
       setStreamingContent("");
+      setThinkingStep(null);
+      setThinkingContent("");
       setError(null);
 
       try {
@@ -72,6 +83,7 @@ export function useChat(conversationId) {
             conversationId: activeConversationId,
             content,
             mentions,
+            ...(model && { model }),
           }),
         });
 
@@ -91,17 +103,25 @@ export function useChat(conversationId) {
 
         const result = await parseSSEStream(reader, {
           onUserMessage: (message) => {
-            // Replace optimistic message with real one from server
             setMessages((prev) =>
               prev.map((m) => (m.id === optimisticId ? message : m))
             );
           },
+          onThinking: (step) => setThinkingStep(step),
+          onThinkingDelta: (delta) => {
+            setThinkingContent((prev) => prev + delta);
+          },
           onChunk: (chunk) => {
+            if (!streamedContent) {
+              setThinkingStep(null);
+              setThinkingContent("");
+            }
             streamedContent += chunk;
             setStreamingContent(streamedContent);
           },
           onDone: (message) => {
-            // Replace streaming content with final message
+            setThinkingStep(null);
+            setThinkingContent("");
             setStreamingContent("");
             setMessages((prev) => [...prev, message]);
           },
@@ -111,11 +131,14 @@ export function useChat(conversationId) {
       } catch (err) {
         console.error("sendMessage error:", err);
         setError(err.message);
+        setThinkingStep(null);
+        setThinkingContent("");
         setStreamingContent("");
         // Remove optimistic message on error
         setMessages((prev) => prev.filter((m) => m.id !== optimisticId));
         return null;
       } finally {
+        activeSendRef.current = false;
         setIsLoading(false);
       }
     },
@@ -135,6 +158,8 @@ export function useChat(conversationId) {
     isLoading,
     isFetchingConversation,
     streamingContent,
+    thinkingStep,
+    thinkingContent,
     error,
     sendMessage,
     clearMessages,

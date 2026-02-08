@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
-import { createFastModel } from "@/lib/ai/models";
+import { generateTextWithFallback } from "@/lib/ai/router";
 import { AD_PROMPT_ENHANCER, buildAdPromptEnhancement } from "@/lib/ai/prompts";
-import { HumanMessage, SystemMessage } from "@langchain/core/messages";
 
 /**
  * POST /api/ads/enhance-prompt
@@ -23,15 +22,12 @@ export async function POST(request) {
     }
 
     // Use fast model (Haiku) for prompt enhancement
-    const model = createFastModel();
-
-    const messages = [
-      new SystemMessage(AD_PROMPT_ENHANCER),
-      new HumanMessage(buildAdPromptEnhancement(prompt, brandContext)),
-    ];
-
-    const response = await model.invoke(messages);
-    const enhancedPrompt = response.content.trim();
+    const { text } = await generateTextWithFallback("fast", {
+      system: AD_PROMPT_ENHANCER,
+      prompt: buildAdPromptEnhancement(prompt, brandContext),
+      maxTokens: 1024,
+    });
+    const enhancedPrompt = text.trim();
 
     return NextResponse.json({ enhancedPrompt });
   } catch (err) {
