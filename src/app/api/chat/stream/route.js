@@ -1,20 +1,27 @@
 /**
  * Streaming Chat API Route
  * POST /api/chat/stream - Send a message and stream AI response via SSE
+ * Thin wrapper: auth, validation, load context, then delegate to streamHandler.
  */
 
 import { getAuthUser } from "@/lib/utils/withAuth";
-import { chatStream, generateTitle, buildCampaignAnalystPrompt } from "@/lib/ai";
-import { fetchUserData } from "@/services/data-context";
+import { buildCampaignAnalystPrompt, buildHomeActionsPrompt } from "@/lib/ai";
+import { checkDailyLimit } from "@/lib/utils/rateLimit";
+import { fetchUserData, fetchBrandContext } from "@/services/data-context";
 import { fetchCampaignContext } from "@/services/meta";
-import { checkDailyLimit, incrementUsage } from "@/lib/utils/rateLimit";
+import { runStreamController } from "./streamHandler";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+const SSE_HEADERS = {
+  "Content-Type": "text/event-stream",
+  "Cache-Control": "no-cache",
+  Connection: "keep-alive",
+};
+
 export async function POST(request) {
   try {
-    // Check rate limit before processing
     const tokenLimit = checkDailyLimit("chat_tokens");
     if (!tokenLimit.allowed) {
       return new Response(
@@ -26,9 +33,7 @@ export async function POST(request) {
       );
     }
 
-    // Authenticate user
     const { user, error: authError, supabase } = await getAuthUser();
-
     if (authError || !user) {
       return new Response(JSON.stringify({ error: "Unauthorized" }), {
         status: 401,
@@ -36,9 +41,7 @@ export async function POST(request) {
       });
     }
 
-    // Parse request body
-    const { conversationId, content, mentions } = await request.json();
-
+    const { conversationId, content, mentions, model } = await request.json();
     if (!conversationId || !content) {
       return new Response(
         JSON.stringify({ error: "conversationId and content are required" }),
@@ -46,10 +49,9 @@ export async function POST(request) {
       );
     }
 
-    // Verify conversation belongs to user (include metadata for campaign-scoped chats)
     const { data: conversation, error: convError } = await supabase
       .from("conversations")
-      .select("id, title, metadata")
+      .select("id, title, total_tokens, metadata")
       .eq("id", conversationId)
       .eq("user_id", user.id)
       .single();
@@ -61,7 +63,6 @@ export async function POST(request) {
       );
     }
 
-    // Get conversation history
     const { data: history } = await supabase
       .from("chat_messages")
       .select("role, content")
@@ -70,16 +71,16 @@ export async function POST(request) {
 
     const campaignId = conversation.metadata?.campaign_id;
     let systemPromptOverride;
-
     if (campaignId) {
       const { summary } = await fetchCampaignContext(campaignId, {});
       systemPromptOverride = buildCampaignAnalystPrompt(summary || "");
+    } else {
+      const brandContext = await fetchBrandContext(supabase, user.id);
+      systemPromptOverride = buildHomeActionsPrompt(brandContext);
     }
 
-    // Fetch user data for context (only used when not campaign-scoped)
     const userData = systemPromptOverride ? null : await fetchUserData(supabase, user.id, mentions);
 
-    // Save user message first
     const { data: userMessage, error: userMsgError } = await supabase
       .from("chat_messages")
       .insert({
@@ -99,92 +100,25 @@ export async function POST(request) {
       );
     }
 
-    // Create readable stream for SSE
     const encoder = new TextEncoder();
-
     const stream = new ReadableStream({
       async start(controller) {
         try {
-          // Send user message ID first
-          controller.enqueue(
-            encoder.encode(`data: ${JSON.stringify({ type: "user_message", message: userMessage })}\n\n`)
-          );
-
-          let fullContent = "";
-          let tokens = { prompt: 0, completion: 0, total: 0 };
-
-          // Stream AI response (campaign-scoped uses analyst system prompt; else default mention-based)
-          const responseStream = chatStream({
-            message: content,
-            mentions,
-            userData,
+          await runStreamController({
+            controller,
+            encoder,
+            userMessage,
+            content,
             history: history || [],
-            ...(systemPromptOverride && { systemPrompt: systemPromptOverride }),
+            systemPromptOverride: systemPromptOverride || null,
+            userData,
+            mentions: mentions || {},
+            useTools: Boolean(systemPromptOverride),
+            model: model || null,
+            conversationId,
+            conversation,
+            supabase,
           });
-
-          for await (const chunk of responseStream) {
-            if (chunk.done) {
-              fullContent = chunk.content;
-              tokens = chunk.tokens || tokens;
-            } else {
-              // Send each chunk as it arrives
-              controller.enqueue(
-                encoder.encode(`data: ${JSON.stringify({ type: "chunk", content: chunk.content })}\n\n`)
-              );
-            }
-          }
-
-          // Track token usage for rate limiting
-          if (tokens.total > 0) {
-            incrementUsage("chat_tokens", tokens.total);
-          }
-
-          // Save complete assistant message
-          const { data: assistantMessage, error: aiMsgError } = await supabase
-            .from("chat_messages")
-            .insert({
-              conversation_id: conversationId,
-              role: "assistant",
-              content: fullContent,
-              tokens_prompt: tokens.prompt,
-              tokens_completion: tokens.completion,
-              tokens_total: tokens.total,
-            })
-            .select()
-            .single();
-
-          if (aiMsgError) {
-            console.error("Failed to save assistant message:", aiMsgError);
-          }
-
-          // Update conversation total tokens
-          await supabase
-            .from("conversations")
-            .update({
-              total_tokens: (conversation.total_tokens || 0) + tokens.total,
-              updated_at: new Date().toISOString(),
-            })
-            .eq("id", conversationId);
-
-          // Generate title if first message
-          if (!conversation.title && history?.length === 0) {
-            try {
-              const title = await generateTitle(content);
-              await supabase
-                .from("conversations")
-                .update({ title })
-                .eq("id", conversationId);
-            } catch (titleError) {
-              console.error("Failed to generate title:", titleError);
-            }
-          }
-
-          // Send done event with assistant message
-          controller.enqueue(
-            encoder.encode(`data: ${JSON.stringify({ type: "done", message: assistantMessage, tokens })}\n\n`)
-          );
-
-          controller.close();
         } catch (error) {
           console.error("Streaming error:", error);
           controller.enqueue(
@@ -195,13 +129,7 @@ export async function POST(request) {
       },
     });
 
-    return new Response(stream, {
-      headers: {
-        "Content-Type": "text/event-stream",
-        "Cache-Control": "no-cache",
-        "Connection": "keep-alive",
-      },
-    });
+    return new Response(stream, { headers: SSE_HEADERS });
   } catch (error) {
     console.error("Chat Stream API Error:", error);
     return new Response(

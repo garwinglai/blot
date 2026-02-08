@@ -16,8 +16,8 @@
  * - Negative space distribution
  */
 
-import { createFastModel } from "@/lib/ai/models";
-import { HumanMessage, SystemMessage } from "@langchain/core/messages";
+import { generateText } from "ai";
+import { fastModel } from "@/lib/ai/models";
 import { validateComposition } from "../cohesion/compositionValidation";
 import { parseJsonFromResponse } from "../utils/jsonParser";
 
@@ -141,8 +141,6 @@ export async function designLayout(context) {
     promo_text,
   } = context;
 
-  const model = createFastModel();
-
   const prompt = LAYOUT_DESIGN_PROMPT
     .replace("{creative_direction}", JSON.stringify(creativeDirection, null, 2))
     .replace("{analysis}", JSON.stringify(analysis, null, 2))
@@ -153,13 +151,15 @@ export async function designLayout(context) {
     .replace("{has_product_images}", analysis.available_assets?.has_product_images || false);
 
   try {
-    const response = await model.invoke([
-      new SystemMessage("You are an expert layout designer. Output ONLY valid JSON."),
-      new HumanMessage(prompt),
-    ]);
+    const { text } = await generateText({
+      model: fastModel,
+      system: "You are an expert layout designer. Output ONLY valid JSON.",
+      prompt,
+      maxTokens: 2048,
+    });
 
     // Use robust JSON parser that handles nested objects correctly
-    let layout = parseJsonFromResponse(response.content, "Layout design");
+    let layout = parseJsonFromResponse(text, "Layout design");
 
     // Add promo badge if promo_text provided
     if (promo_text && !layout.promo_badge?.enabled) {

@@ -1,26 +1,24 @@
 /**
- * Hook for managing mention state (@assets, #brand, /integrations)
+ * Hook for managing mention state (@assets, /integrations)
  */
 
 import { useState, useMemo, useCallback } from 'react';
 import { parseInput } from './utils/parseInput';
 import { filterOptions } from './utils/filterOptions';
 
-export function useMentions({ assets, brandKit, integrations }) {
+export function useMentions({ assets, integrations }) {
   const [trigger, setTrigger] = useState(null);
   const [query, setQuery] = useState('');
   const [highlightedIndex, setHighlightedIndex] = useState(-1);
   const [selectedMentions, setSelectedMentions] = useState({
     assets: [],
-    brand: [],
     integrations: [],
   });
 
   const data = useMemo(() => ({
     assets: assets || [],
-    brandKit,
     integrations: integrations || [],
-  }), [assets, brandKit, integrations]);
+  }), [assets, integrations]);
 
   const { options, hasMore } = useMemo(() => {
     if (!trigger) return { options: [], hasMore: false };
@@ -41,9 +39,7 @@ export function useMentions({ assets, brandKit, integrations }) {
 
   const selectOption = useCallback((option, inputText, triggerIndex) => {
     // Track the mention
-    const mentionKey = option.type === 'asset' ? 'assets'
-                     : option.type === 'brand' ? 'brand'
-                     : 'integrations';
+    const mentionKey = option.type === 'asset' ? 'assets' : 'integrations';
 
     setSelectedMentions(prev => ({
       ...prev,
@@ -53,9 +49,7 @@ export function useMentions({ assets, brandKit, integrations }) {
     // Build new input text with mention inserted
     const prefix = inputText.slice(0, triggerIndex);
     const suffix = inputText.slice(triggerIndex + 1 + query.length);
-    const triggerChar = option.type === 'asset' ? '@'
-                      : option.type === 'brand' ? '#'
-                      : '/';
+    const triggerChar = option.type === 'asset' ? '@' : '/';
     const newText = `${prefix}${triggerChar}${option.label} ${suffix}`;
 
     // Clear trigger state
@@ -94,7 +88,7 @@ export function useMentions({ assets, brandKit, integrations }) {
   }, [options, highlightedIndex, trigger]);
 
   const resetMentions = useCallback(() => {
-    setSelectedMentions({ assets: [], brand: [], integrations: [] });
+    setSelectedMentions({ assets: [], integrations: [] });
   }, []);
 
   return {

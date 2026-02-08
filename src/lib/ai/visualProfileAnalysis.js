@@ -9,22 +9,8 @@
  * - Recommended settings for ad generation
  */
 
-import { ChatAnthropic } from "@langchain/anthropic";
-import { HumanMessage, SystemMessage } from "@langchain/core/messages";
+import { generateTextWithFallback } from "./router";
 import { parseJsonFromResponse } from "../ads/pipeline/utils/jsonParser";
-
-/**
- * Create a vision-capable model for screenshot analysis
- * Using Sonnet 4 for good vision + reasonable cost
- */
-function createVisionModel() {
-  return new ChatAnthropic({
-    modelName: "claude-sonnet-4-20250514",
-    temperature: 0.3,
-    maxTokens: 2048,
-    anthropicApiKey: process.env.ANTHROPIC_API_KEY,
-  });
-}
 
 /**
  * System prompt for visual profile extraction
@@ -123,30 +109,25 @@ export async function analyzeVisualProfile(screenshotUrl, context = {}) {
   console.log(`[VisualProfile] Analyzing screenshot for ${context.business_name || "unknown business"}`);
 
   try {
-    const model = createVisionModel();
-
     const contextText = context.business_name
       ? `Business: ${context.business_name}\nType: ${context.business_type || "unknown"}\n\n`
       : "";
 
-    const response = await model.invoke([
-      new SystemMessage(VISUAL_PROFILE_PROMPT),
-      new HumanMessage({
+    const { text: responseText } = await generateTextWithFallback("vision", {
+      system: VISUAL_PROFILE_PROMPT,
+      messages: [{
+        role: "user",
         content: [
-          {
-            type: "text",
-            text: `${contextText}Analyze this homepage screenshot and extract the visual profile.`,
-          },
-          {
-            type: "image_url",
-            image_url: { url: screenshotUrl },
-          },
+          { type: "text", text: `${contextText}Analyze this homepage screenshot and extract the visual profile.` },
+          { type: "image", image: screenshotUrl },
         ],
-      }),
-    ]);
+      }],
+      temperature: 0.3,
+      maxTokens: 2048,
+    });
 
     // Use robust JSON parser that handles nested objects correctly
-    const profile = parseJsonFromResponse(response.content, "Visual profile");
+    const profile = parseJsonFromResponse(responseText, "Visual profile");
 
     // Validate required fields
     const requiredFields = ["density", "color_scheme", "layout_tendency"];

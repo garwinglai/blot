@@ -88,8 +88,9 @@ export default function PlatformNav() {
           <NavLink href="/home" isActive={pathname === "/home" || pathname.startsWith("/home/")}>
             Home
           </NavLink>
-          {renderNavSection("ads")}
-          {renderNavSection("outreach")}
+          <NavLink href="/ads/campaign" isActive={pathname.startsWith("/ads/campaign")}>
+            Campaigns
+          </NavLink>
           {renderNavSection("brand")}
         </div>
 
@@ -125,8 +126,12 @@ export default function PlatformNav() {
             >
               Home
             </Link>
-            <Dropdown title={NAV_SECTIONS.ads.title} items={NAV_SECTIONS.ads.items} />
-            <Dropdown title={NAV_SECTIONS.outreach.title} items={NAV_SECTIONS.outreach.items} />
+            <Link
+              href="/ads/campaign"
+              className="text-sm text-ink hover:text-slate transition-colors"
+            >
+              Campaigns
+            </Link>
             <Dropdown title={NAV_SECTIONS.brand.title} items={NAV_SECTIONS.brand.items} />
           </div>
         </div>

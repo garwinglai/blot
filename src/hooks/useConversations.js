@@ -40,11 +40,13 @@ export function useConversations(initialId = null) {
       }
 
       const { conversation } = await response.json();
-      setCurrentId(conversation.id);
-      // Only navigate if requested (skip during message send to avoid remount)
       if (navigate) {
+        // Full navigation — set state and push route
+        setCurrentId(conversation.id);
         router.push(`/home/${conversation.id}`);
       }
+      // When navigate: false, caller controls when to set currentId
+      // (prevents SWR from fetching empty conversation and overwriting optimistic messages)
       mutate(); // Refresh the list
       return conversation;
     } catch (err) {
@@ -53,10 +55,11 @@ export function useConversations(initialId = null) {
     }
   }, [mutate, router]);
 
-  // Navigate to a conversation URL (use after operations complete)
+  // Update state + URL silently without triggering Next.js navigation (no blink)
   const navigateToConversation = useCallback((id) => {
-    router.push(`/home/${id}`);
-  }, [router]);
+    setCurrentId(id);
+    window.history.replaceState(null, "", `/home/${id}`);
+  }, []);
 
   const selectConversation = useCallback((id) => {
     // Only navigate - the useEffect above will sync currentId from URL params
@@ -120,6 +123,12 @@ export function useConversations(initialId = null) {
     router.push("/home");
   }, [router]);
 
+  // Reset without navigation (silent URL update, no blink)
+  const resetConversation = useCallback(() => {
+    setCurrentId(null);
+    window.history.replaceState(null, "", "/home");
+  }, []);
+
   return {
     conversations,
     currentConversation,
@@ -132,6 +141,7 @@ export function useConversations(initialId = null) {
     updateConversationTitle,
     deleteConversation,
     clearCurrentConversation,
+    resetConversation,
     refresh: mutate,
   };
 }

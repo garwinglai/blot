@@ -18,11 +18,6 @@ const MENTION_HINTS = [
     tooltip: "Use @ to reference your uploaded assets",
   },
   {
-    trigger: "#",
-    label: "brand",
-    tooltip: "Use # to include brand colors, voice, or typography",
-  },
-  {
     trigger: "/",
     label: "integrations",
     tooltip: "Use / to pull data from connected integrations",
@@ -32,14 +27,13 @@ const MENTION_HINTS = [
 export default function ChatInput({
   onSubmit,
   assets = [],
-  brandKit = null,
   integrations = [],
   disabled = false,
   placeholder = "Ask anything...",
 }) {
   const [value, setValue] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [selectedModel, setSelectedModel] = useState("splot-4.5");
+  const [selectedModel, setSelectedModel] = useState("auto");
   const [searchModalOpen, setSearchModalOpen] = useState(false);
   const [searchModalType, setSearchModalType] = useState(null);
   const inputRef = useRef(null);
@@ -56,7 +50,7 @@ export default function ChatInput({
     selectOption,
     handleKeyDown: mentionKeyDown,
     resetMentions,
-  } = useMentions({ assets, brandKit, integrations });
+  } = useMentions({ assets, integrations });
 
   // Calculate dropdown position based on trigger location
   useEffect(() => {
@@ -88,7 +82,7 @@ export default function ChatInput({
     setIsSubmitting(true);
 
     try {
-      await onSubmit(messageContent, messageMentions);
+      await onSubmit(messageContent, messageMentions, selectedModel);
     } finally {
       setIsSubmitting(false);
     }
@@ -135,9 +129,7 @@ export default function ChatInput({
   // Handle selection from the search modal
   const handleModalSelect = (option) => {
     // Get the trigger character for this option type
-    const triggerChar = option.type === 'asset' ? '@'
-                      : option.type === 'brand' ? '#'
-                      : '/';
+    const triggerChar = option.type === 'asset' ? '@' : '/';
 
     // If there's an active trigger, replace it; otherwise append
     if (trigger) {
@@ -158,10 +150,9 @@ export default function ChatInput({
 
   // Render styled text overlay with mentions colored
   const renderStyledOverlay = () => {
-    // Parse text to find and color all mentions (@, #, /)
-    // Regex matches @word, #word, or /word followed by space or end
-    // Using [^\s]+ to match any non-whitespace chars (handles underscores, dots, filenames)
-    const mentionRegex = /([@#/])([^\s]+)(?=\s|$)/g;
+    // Parse text to find and color all mentions (@ and /)
+    // Regex matches @word or /word followed by space or end
+    const mentionRegex = /([@/])([^\s]+)(?=\s|$)/g;
     const parts = [];
     let lastIndex = 0;
     let match;

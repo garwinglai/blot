@@ -7,8 +7,8 @@
  * - If typography-first: skip hero, text becomes dominant
  */
 
-import { createChatModel } from "@/lib/ai/models";
-import { HumanMessage, SystemMessage } from "@langchain/core/messages";
+import { generateText } from "ai";
+import { chatModel } from "@/lib/ai/models";
 import { safeJsonParse } from "../utils/jsonParser";
 
 /**
@@ -190,8 +190,6 @@ async function selectBestProductImage(images, productFocus, brandName, adGoal) {
   }
 
   // Use Claude to select best image
-  const model = createChatModel();
-
   const prompt = PRODUCT_SELECTION_PROMPT
     .replace("{product_images}", JSON.stringify(images.map((img, i) => ({
       index: i,
@@ -207,13 +205,15 @@ async function selectBestProductImage(images, productFocus, brandName, adGoal) {
     .replace("{ad_goal}", adGoal || "awareness");
 
   try {
-    const response = await model.invoke([
-      new SystemMessage("Select the best product image. Output ONLY valid JSON."),
-      new HumanMessage(prompt),
-    ]);
+    const { text } = await generateText({
+      model: chatModel,
+      system: "Select the best product image. Output ONLY valid JSON.",
+      prompt,
+      maxTokens: 1024,
+    });
 
     // Use safe JSON parser that handles failures gracefully
-    const selection = safeJsonParse(response.content, null, "Hero selection");
+    const selection = safeJsonParse(text, null, "Hero selection");
     if (selection) {
       const selectedImage = images[selection.selected_index] || images[0];
 

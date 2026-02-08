@@ -8,8 +8,8 @@
  * - Key constraints and opportunities
  */
 
-import { createFastModel } from "@/lib/ai/models";
-import { HumanMessage, SystemMessage } from "@langchain/core/messages";
+import { generateText } from "ai";
+import { fastModel } from "@/lib/ai/models";
 import { parseJsonFromResponse } from "../utils/jsonParser";
 
 const ANALYSIS_PROMPT = `You are analyzing a brand kit and ad request to prepare for ad generation.
@@ -83,8 +83,6 @@ export async function analyzeRequest(context) {
     custom_instructions,
   } = context;
 
-  const model = createFastModel();
-
   // Build brand kit summary for prompt
   const brandKitSummary = {
     business_name: brandKit.business_name,
@@ -112,13 +110,15 @@ export async function analyzeRequest(context) {
     .replace("{custom_instructions}", custom_instructions || "none");
 
   try {
-    const response = await model.invoke([
-      new SystemMessage("You are an expert ad strategist. Output ONLY valid JSON."),
-      new HumanMessage(prompt),
-    ]);
+    const { text } = await generateText({
+      model: fastModel,
+      system: "You are an expert ad strategist. Output ONLY valid JSON.",
+      prompt,
+      maxTokens: 2048,
+    });
 
     // Use robust JSON parser that handles nested objects correctly
-    const analysis = parseJsonFromResponse(response.content, "Request analysis");
+    const analysis = parseJsonFromResponse(text, "Request analysis");
 
     console.log(`[Analyze] Brand: ${analysis.brand_summary?.name}, Approach: ${analysis.recommended_approach}`);
 

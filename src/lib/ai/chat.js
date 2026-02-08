@@ -1,137 +1,135 @@
 /**
- * Main Chat Function
- * Handles sending messages to Claude and getting responses
+ * Main Chat Functions
+ * Uses the model router for automatic provider config + fallback.
  */
 
-import { HumanMessage, AIMessage, SystemMessage } from "@langchain/core/messages";
-import { createChatModel, createFastModel } from "./models";
+import { generateTextWithFallback, streamTextWithFallback } from "./router";
 import { buildMentionContext } from "./context";
 import { buildSystemPrompt } from "./prompts";
+import { blotCampaignTools, buildPendingActionFromToolCall } from "./tools/blotCampaignTools";
 
-/**
- * Send a message and get a response from Claude
- * @param {Object} params
- * @param {string} params.message - User's message
- * @param {Object} params.mentions - { assets: [], brand: [], integrations: [] }
- * @param {Object} params.userData - User's data for context
- * @param {Array} params.history - Previous messages in conversation
- * @returns {Promise<{ content: string, tokens: { prompt: number, completion: number, total: number } }>}
- */
+// ── Helpers ──────────────────────────────────────────────────────────
+
+const TOOL_THINKING_STEPS = {
+  propose_create_campaign: "Setting up new campaign...",
+  propose_duplicate_campaign: "Duplicating campaign...",
+  propose_update_campaign: "Preparing updates...",
+  propose_push_campaign: "Preparing to push live...",
+};
+
+/** Build messages array from history + new user message. */
+function toMessages(history, userMessage) {
+  const msgs = history.map((m) => ({ role: m.role, content: m.content }));
+  msgs.push({ role: "user", content: userMessage });
+  return msgs;
+}
+
+// ── Non-streaming chat ──────────────────────────────────────────────
+
 export async function chat({ message, mentions, userData, history = [] }) {
-  const model = createChatModel();
-
-  // Build context from mentions
   const mentionContext = buildMentionContext(mentions, userData);
   const systemPrompt = buildSystemPrompt(mentionContext);
 
-  // Convert history to LangChain message format
-  const historyMessages = history.map(msg => {
-    if (msg.role === 'user') {
-      return new HumanMessage(msg.content);
-    } else if (msg.role === 'assistant') {
-      return new AIMessage(msg.content);
-    }
-    return null;
-  }).filter(Boolean);
-
-  // Build message array
-  const messages = [
-    new SystemMessage(systemPrompt),
-    ...historyMessages,
-    new HumanMessage(message),
-  ];
-
-  // Get response from Claude
-  const response = await model.invoke(messages);
-
-  // Extract token usage
-  const tokens = {
-    prompt: response.usage_metadata?.input_tokens || 0,
-    completion: response.usage_metadata?.output_tokens || 0,
-    total: (response.usage_metadata?.input_tokens || 0) +
-           (response.usage_metadata?.output_tokens || 0),
-  };
+  const { text, usage } = await generateTextWithFallback("chat", {
+    system: systemPrompt,
+    messages: toMessages(history, message),
+  });
 
   return {
-    content: response.content,
-    tokens,
+    content: text,
+    tokens: {
+      prompt: usage?.promptTokens || 0,
+      completion: usage?.completionTokens || 0,
+      total: usage?.totalTokens || 0,
+    },
   };
 }
 
-/**
- * Send a message and get a streaming response from Claude
- * @param {Object} params
- * @param {string} params.message - User's message
- * @param {Object} params.mentions - { assets: [], brand: [], integrations: [] }
- * @param {Object} params.userData - User's data for context
- * @param {Array} params.history - Previous messages in conversation
- * @param {string} [params.systemPrompt] - Optional override (e.g. campaign analyst prompt); when set, mentions/userData are not used for system
- * @returns {AsyncGenerator<{ content: string, done: boolean, tokens?: Object }>}
- */
-export async function* chatStream({ message, mentions, userData, history = [], systemPrompt: systemPromptOverride }) {
-  const model = createChatModel();
+// ── Streaming chat (no tools) ───────────────────────────────────────
 
+export async function* chatStream({ message, mentions, userData, history = [], systemPrompt: systemPromptOverride, model: preferredModel }) {
   const systemPrompt = systemPromptOverride ?? (() => {
     const mentionContext = buildMentionContext(mentions, userData);
     return buildSystemPrompt(mentionContext);
   })();
 
-  // Convert history to LangChain message format
-  const historyMessages = history.map(msg => {
-    if (msg.role === 'user') {
-      return new HumanMessage(msg.content);
-    } else if (msg.role === 'assistant') {
-      return new AIMessage(msg.content);
-    }
-    return null;
-  }).filter(Boolean);
+  const { result } = streamTextWithFallback("chat", {
+    system: systemPrompt,
+    messages: toMessages(history, message),
+    maxTokens: 16000,
+  }, preferredModel);
 
-  // Build message array
-  const messages = [
-    new SystemMessage(systemPrompt),
-    ...historyMessages,
-    new HumanMessage(message),
-  ];
+  let fullContent = "";
 
-  // Stream response from Claude
-  let fullContent = '';
-  let tokens = { prompt: 0, completion: 0, total: 0 };
-
-  const stream = await model.stream(messages);
-
-  for await (const chunk of stream) {
-    if (chunk.content) {
-      fullContent += chunk.content;
-      yield { content: chunk.content, done: false };
-    }
-
-    // Capture tokens from last chunk if available
-    if (chunk.usage_metadata) {
-      tokens = {
-        prompt: chunk.usage_metadata.input_tokens || 0,
-        completion: chunk.usage_metadata.output_tokens || 0,
-        total: (chunk.usage_metadata.input_tokens || 0) + (chunk.usage_metadata.output_tokens || 0),
-      };
+  for await (const part of result.fullStream) {
+    if (part.type === "reasoning-delta") {
+      yield { thinking_delta: part.text };
+    } else if (part.type === "text-delta") {
+      fullContent += part.text;
+      yield { content: part.text, done: false };
     }
   }
 
-  // Yield final result with full content and tokens
-  yield { content: fullContent, done: true, tokens };
+  const usage = await result.usage;
+  yield {
+    content: fullContent,
+    done: true,
+    tokens: {
+      prompt: usage?.promptTokens || 0,
+      completion: usage?.completionTokens || 0,
+      total: usage?.totalTokens || 0,
+    },
+  };
 }
 
-/**
- * Generate a title for a conversation based on first message
- * Uses Haiku 4.5 for speed and cost efficiency
- * @param {string} firstMessage - The first user message
- * @returns {Promise<string>} Generated title
- */
+// ── Streaming chat with campaign action tools ────────────────────────
+
+export async function* chatStreamWithTools({ message, history = [], systemPrompt: systemPromptOverride, model: preferredModel }) {
+  const { result } = streamTextWithFallback("chat", {
+    system: systemPromptOverride,
+    messages: toMessages(history, message),
+    tools: blotCampaignTools,
+    maxSteps: 2,
+    maxTokens: 16000,
+  }, preferredModel);
+
+  let fullContent = "";
+  let pendingAction = null;
+  let toolStepEmitted = false;
+
+  for await (const part of result.fullStream) {
+    if (part.type === "reasoning-delta") {
+      yield { thinking_delta: part.text };
+    } else if (part.type === "text-delta") {
+      fullContent += part.text;
+      yield { content: part.text, done: false };
+    } else if (part.type === "tool-call" && !toolStepEmitted) {
+      pendingAction = buildPendingActionFromToolCall(part);
+      yield { thinking: TOOL_THINKING_STEPS[part.toolName] || "Planning action..." };
+      toolStepEmitted = true;
+    }
+  }
+
+  const usage = await result.usage;
+  yield {
+    content: fullContent,
+    done: true,
+    tokens: {
+      prompt: usage?.promptTokens || 0,
+      completion: usage?.completionTokens || 0,
+      total: usage?.totalTokens || 0,
+    },
+    pendingAction: pendingAction || undefined,
+  };
+}
+
+// ── Title generation (fast model, no thinking) ──────────────────────
+
 export async function generateTitle(firstMessage) {
-  const model = createFastModel();
-
-  const response = await model.invoke([
-    new SystemMessage("Generate a short, descriptive title (3-6 words) for a conversation that starts with this message. Just return the title, nothing else."),
-    new HumanMessage(firstMessage),
-  ]);
-
-  return response.content.trim();
+  const { text } = await generateTextWithFallback("fast", {
+    system: "Generate a short, descriptive title (3-6 words) for a conversation that starts with this message. Just return the title, nothing else.",
+    prompt: firstMessage,
+    maxTokens: 64,
+  });
+  return text.trim();
 }

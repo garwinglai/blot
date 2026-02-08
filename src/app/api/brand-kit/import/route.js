@@ -532,199 +532,228 @@ async function fetchAndSaveLogo(logoUrl, userId, businessName, supabase) {
   }
 }
 
-// POST /api/brand-kit/import - Crawl website and analyze brand
+/**
+ * Classify product images with AI and save them to storage
+ * Wraps classifyImages + fetchAndSaveProductImage for parallel execution
+ */
+async function classifyAndSaveImages(allImages, analysis, userId, supabase) {
+  const { images, photography_style: detectedStyle } = await classifyImages(
+    allImages,
+    {
+      business_name: analysis.business_name,
+      industry: analysis.industry,
+      maxImages: 5,
+    }
+  );
+
+  const savedImages = await Promise.allSettled(
+    images.map((img, index) =>
+      fetchAndSaveProductImage(img.url, img, userId, index, supabase)
+    )
+  );
+
+  const productImages = savedImages
+    .filter(result => result.status === "fulfilled" && result.value.success)
+    .map(result => result.value.data);
+
+  return { productImages, photography_style: detectedStyle };
+}
+
+// POST /api/brand-kit/import - Crawl website and analyze brand (streams progress)
 export async function POST(request) {
+  // Validate auth + input before starting the stream
+  const { user, error: authError, supabase } = await getAuthUser();
+  if (authError) {
+    return NextResponse.json({ error: authError }, { status: 401 });
+  }
+
+  const body = await request.json();
+  let { url } = body;
+
+  if (!url) {
+    return NextResponse.json({ error: "URL is required" }, { status: 400 });
+  }
+
+  if (!url.startsWith("http://") && !url.startsWith("https://")) {
+    url = `https://${url}`;
+  }
+
   try {
-    const { user, error, supabase } = await getAuthUser();
-    if (error) {
-      return NextResponse.json({ error }, { status: 401 });
-    }
+    new URL(url);
+  } catch {
+    return NextResponse.json({ error: "Invalid URL format" }, { status: 400 });
+  }
 
-    const body = await request.json();
-    let { url } = body;
-
-    if (!url) {
-      return NextResponse.json({ error: "URL is required" }, { status: 400 });
-    }
-
-    // Add https:// if no protocol specified
-    if (!url.startsWith("http://") && !url.startsWith("https://")) {
-      url = `https://${url}`;
-    }
-
-    // Validate URL format
-    try {
-      new URL(url);
-    } catch {
-      return NextResponse.json({ error: "Invalid URL format" }, { status: 400 });
-    }
-
-    // SSRF Protection - Block internal/private network requests
-    if (isBlockedUrl(url)) {
-      return NextResponse.json(
-        { error: "Cannot import from internal or private network addresses" },
-        { status: 400 }
-      );
-    }
-
-    // Scrape website with smartCrawl (multi-page)
-    const crawlResult = await smartCrawlBrand(url, { maxAdditionalPages: 3 });
-
-    if (!crawlResult || !crawlResult.homepage) {
-      return NextResponse.json(
-        { error: "Failed to crawl website" },
-        { status: 500 }
-      );
-    }
-
-    // Extract branding data from homepage (colors, logo, fonts)
-    const branding = crawlResult.homepage.branding || {};
-    const logoUrl = branding.logo || branding.images?.logo || branding.images?.favicon || null;
-
-    // Combine markdown from all pages for Claude analysis
-    const allMarkdown = [
-      crawlResult.homepage.markdown || "",
-      ...(crawlResult.additionalPages || []).map(p => p.markdown || "")
-    ].join("\n\n---\n\n");
-
-    const crawlData = {
-      data: [{
-        markdown: allMarkdown,
-        html: "",
-        metadata: crawlResult.homepage.metadata || { sourceURL: url },
-      }],
-    };
-
-    // Analyze text content with Claude for business context, voice, tagline, value props
-    const textAnalysis = await analyzeBrandFromContent(crawlData);
-
-    // Combine branding extraction with text analysis
-    const analysis = {
-      ...textAnalysis,
-      // Override colors with Firecrawl branding extraction (CSS-aware, more accurate)
-      colors: branding.colors?.primary
-        ? [branding.colors.primary, branding.colors.secondary || branding.colors.accent].filter(Boolean)
-        : textAnalysis.colors,
-      // Include detected fonts from branding
-      detected_fonts: branding.typography?.fontFamilies
-        ? Object.values(branding.typography.fontFamilies)
-        : [],
-    };
-
-    // Get business_profiles record to update business_type
-    const { data: businessProfile, error: bpError } = await supabase
-      .from("business_profiles")
-      .select("id")
-      .eq("user_id", user.id)
-      .single();
-
-    if (bpError) {
-      console.error("[Brand Import] Failed to fetch business profile:", bpError);
-    }
-
-    // Analyze homepage screenshot with Claude Vision for visual profile
-    let visualProfile = {};
-    let adGuidance = {};
-    if (crawlResult.homepage.screenshot) {
-      try {
-        const visualAnalysis = await analyzeVisualProfile(crawlResult.homepage.screenshot);
-        visualProfile = visualAnalysis.visual_profile || {};
-        adGuidance = visualAnalysis.ad_guidance || {};
-      } catch (error) {
-        console.error("[Brand Import] Visual profile analysis failed:", error.message);
-      }
-    }
-
-    // Classify product images with Claude Vision
-    let productImages = [];
-    let photography_style = null;
-    if (crawlResult.allImages && crawlResult.allImages.length > 0) {
-      try {
-        const { images, photography_style: detectedStyle } = await classifyImages(
-          crawlResult.allImages,
-          {
-            business_name: analysis.business_name,
-            industry: analysis.industry,
-            maxImages: 5, // Save top 5 product images (pre-sorted by URL scoring)
-          }
-        );
-        photography_style = detectedStyle;
-
-        // Fetch and save classified images
-        const savedImages = await Promise.allSettled(
-          images.map((img, index) =>
-            fetchAndSaveProductImage(img.url, img, user.id, index, supabase)
-          )
-        );
-
-        productImages = savedImages
-          .filter(result => result.status === "fulfilled" && result.value.success)
-          .map(result => result.value.data);
-      } catch (error) {
-        console.error("[Brand Import] Image classification failed:", error.message);
-      }
-    }
-
-    // Update business_profiles with business_type and has_product_images
-    if (businessProfile) {
-      await supabase
-        .from("business_profiles")
-        .update({
-          business_type: crawlResult.pageAnalysis?.business_type || null,
-          has_product_images: productImages.length > 0,
-        })
-        .eq("id", businessProfile.id);
-    }
-
-    // Update branding with visual profile, photography style, and scraped pages
-    const { data: brandingRecord } = await supabase
-      .from("branding")
-      .select("id")
-      .eq("business_id", businessProfile?.id)
-      .single();
-
-    if (brandingRecord) {
-      await supabase
-        .from("branding")
-        .update({
-          photography_style,
-          visual_profile: visualProfile,
-          ad_guidance: adGuidance,
-          scraped_pages: crawlResult.scrapedUrls || [url],
-          homepage_screenshot_url: crawlResult.homepage.screenshot || null,
-        })
-        .eq("id", brandingRecord.id);
-    }
-
-    // Fetch and save logo if found
-    let logoResult = { success: false, data: null, error: null };
-    if (logoUrl) {
-      logoResult = await fetchAndSaveLogo(
-        logoUrl,
-        user.id,
-        analysis?.business_name,
-        supabase
-      );
-    }
-
-    return NextResponse.json({
-      success: true,
-      url,
-      pagesAnalyzed: crawlResult.scrapedUrls?.length || 1,
-      analysis,
-      logo: logoResult.data,
-      logoError: logoResult.error,
-      productImages,
-      photography_style,
-      business_type: crawlResult.pageAnalysis?.business_type,
-      visualProfile,
-      timing: crawlResult.timing,
-    });
-  } catch (error) {
-    console.error("Brand import error:", error);
+  if (isBlockedUrl(url)) {
     return NextResponse.json(
-      { error: error.message || "Failed to import brand" },
-      { status: 500 }
+      { error: "Cannot import from internal or private network addresses" },
+      { status: 400 }
     );
   }
+
+  // Stream progress events as newline-delimited JSON
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream({
+    async start(controller) {
+      const send = (event) => {
+        controller.enqueue(encoder.encode(JSON.stringify(event) + "\n"));
+      };
+
+      try {
+        // ── Phase 1: Crawl ──
+        send({ type: "progress", step: "crawl", status: "Crawling website..." });
+
+        const crawlResult = await smartCrawlBrand(url, { maxAdditionalPages: 3 });
+
+        if (!crawlResult || !crawlResult.homepage) {
+          send({ type: "error", error: "Failed to crawl website" });
+          controller.close();
+          return;
+        }
+
+        const pagesCount = crawlResult.scrapedUrls?.length || 1;
+        const imagesCount = crawlResult.allImages?.length || 0;
+        send({ type: "progress", step: "crawl", status: `Crawled ${pagesCount} pages, found ${imagesCount} images`, done: true });
+
+        const branding = crawlResult.homepage.branding || {};
+        const logoUrl = branding.logo || branding.images?.logo || branding.images?.favicon || null;
+
+        const allMarkdown = [
+          crawlResult.homepage.markdown || "",
+          ...(crawlResult.additionalPages || []).map(p => p.markdown || "")
+        ].join("\n\n---\n\n");
+
+        const crawlData = {
+          data: [{
+            markdown: allMarkdown,
+            html: "",
+            metadata: crawlResult.homepage.metadata || { sourceURL: url },
+          }],
+        };
+
+        // ── Phase 2: Parallel AI analysis ──
+        send({ type: "progress", step: "analysis", status: "Analyzing brand content..." });
+
+        const [textAnalysis, visualResult, businessProfileResult] = await Promise.all([
+          analyzeBrandFromContent(crawlData),
+          crawlResult.homepage.screenshot
+            ? analyzeVisualProfile(crawlResult.homepage.screenshot)
+                .catch((err) => {
+                  console.error("[Brand Import] Visual profile analysis failed:", err.message);
+                  return { visual_profile: {}, ad_guidance: {} };
+                })
+            : Promise.resolve({ visual_profile: {}, ad_guidance: {} }),
+          supabase.from("business_profiles").select("id").eq("user_id", user.id).single(),
+        ]);
+
+        const contentLength = allMarkdown.length.toLocaleString();
+        send({ type: "progress", step: "analysis", status: `Brand analysis complete (${contentLength} chars analyzed)`, done: true });
+
+        const visualProfile = visualResult.visual_profile || {};
+        const adGuidance = visualResult.ad_guidance || {};
+        const businessProfile = businessProfileResult.data;
+
+        if (businessProfileResult.error) {
+          console.error("[Brand Import] Failed to fetch business profile:", businessProfileResult.error);
+        }
+
+        const analysis = {
+          ...textAnalysis,
+          colors: branding.colors?.primary
+            ? [branding.colors.primary, branding.colors.secondary || branding.colors.accent].filter(Boolean)
+            : textAnalysis.colors,
+          detected_fonts: branding.typography?.fontFamilies
+            ? Object.values(branding.typography.fontFamilies)
+            : [],
+        };
+
+        // ── Phase 3: Images + logo ──
+        const hasImages = crawlResult.allImages && crawlResult.allImages.length > 0;
+
+        if (hasImages || logoUrl) {
+          send({ type: "progress", step: "images", status: `Classifying ${imagesCount} images...` });
+        }
+
+        const [imageClassResult, logoResult] = await Promise.all([
+          hasImages
+            ? classifyAndSaveImages(crawlResult.allImages, analysis, user.id, supabase)
+                .catch((err) => {
+                  console.error("[Brand Import] Image classification failed:", err.message);
+                  return { productImages: [], photography_style: null };
+                })
+            : Promise.resolve({ productImages: [], photography_style: null }),
+          logoUrl
+            ? fetchAndSaveLogo(logoUrl, user.id, analysis?.business_name, supabase)
+            : Promise.resolve({ success: false, data: null, error: null }),
+        ]);
+
+        const { productImages, photography_style } = imageClassResult;
+
+        if (hasImages || logoUrl) {
+          const parts = [];
+          if (productImages.length > 0) parts.push(`${productImages.length} product images saved`);
+          if (logoResult.success) parts.push("logo imported");
+          send({ type: "progress", step: "images", status: parts.length > 0 ? parts.join(", ") : "No product images found", done: true });
+        }
+
+        // ── Phase 4: DB updates ──
+        send({ type: "progress", step: "saving", status: "Saving to brand kit..." });
+
+        const dbUpdates = [];
+        if (businessProfile) {
+          dbUpdates.push(
+            supabase.from("business_profiles").update({
+              business_type: crawlResult.pageAnalysis?.business_type || null,
+              has_product_images: productImages.length > 0,
+            }).eq("id", businessProfile.id)
+          );
+          dbUpdates.push(
+            supabase.from("branding").select("id").eq("business_id", businessProfile.id).single()
+              .then(({ data: brandingRecord }) => {
+                if (brandingRecord) {
+                  return supabase.from("branding").update({
+                    photography_style,
+                    visual_profile: visualProfile,
+                    ad_guidance: adGuidance,
+                    scraped_pages: crawlResult.scrapedUrls || [url],
+                    homepage_screenshot_url: crawlResult.homepage.screenshot || null,
+                  }).eq("id", brandingRecord.id);
+                }
+              })
+          );
+        }
+        if (dbUpdates.length > 0) await Promise.all(dbUpdates);
+
+        send({ type: "progress", step: "saving", status: "Saved", done: true });
+
+        // ── Final result ──
+        send({
+          type: "result",
+          success: true,
+          url,
+          pagesAnalyzed: pagesCount,
+          analysis,
+          logo: logoResult.data,
+          logoError: logoResult.error,
+          productImages,
+          photography_style,
+          business_type: crawlResult.pageAnalysis?.business_type,
+          visualProfile,
+          timing: crawlResult.timing,
+        });
+      } catch (err) {
+        console.error("Brand import error:", err);
+        send({ type: "error", error: err.message || "Failed to import brand" });
+      } finally {
+        controller.close();
+      }
+    },
+  });
+
+  return new Response(stream, {
+    headers: {
+      "Content-Type": "application/x-ndjson",
+      "Cache-Control": "no-cache",
+    },
+  });
 }

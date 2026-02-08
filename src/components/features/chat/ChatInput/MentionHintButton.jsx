@@ -6,7 +6,7 @@ import { motion, AnimatePresence } from "motion/react";
 export default function MentionHintButton({ hint }) {
   const [showTooltip, setShowTooltip] = useState(false);
 
-  // / gets the animated nav-glow effect, @ and # get grape
+  // / gets the animated nav-glow effect, @ gets grape
   const triggerClass = hint.trigger === "/" ? "nav-glow-text" : "text-grape";
 
   return (

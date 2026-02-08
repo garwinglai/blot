@@ -2,13 +2,18 @@ import { useState } from "react";
 import { mutate } from "swr";
 
 /**
- * Hook for handling brand import from URL
+ * Hook for handling brand import from URL with streaming progress
  */
 export function useImportBrand(brandKit) {
   const [isImporting, setIsImporting] = useState(false);
+  const [importError, setImportError] = useState(null);
+  const [progress, setProgress] = useState([]);
 
   const handleImport = async (url) => {
     setIsImporting(true);
+    setImportError(null);
+    setProgress([]);
+
     try {
       const response = await fetch("/api/brand-kit/import", {
         method: "POST",
@@ -16,40 +21,80 @@ export function useImportBrand(brandKit) {
         body: JSON.stringify({ url }),
       });
 
+      // Non-streaming errors (auth, validation) return JSON
       if (!response.ok) {
-        throw new Error(`Import failed: ${response.status}`);
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(errorData.error || `Import failed (${response.status})`);
       }
 
-      const data = await response.json();
-      if (data.analysis) {
-        applyImportedData(data.analysis, brandKit);
+      // Read streaming progress events (newline-delimited JSON)
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let resultData = null;
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop(); // keep incomplete line in buffer
+
+        for (const line of lines) {
+          if (!line.trim()) continue;
+          try {
+            const event = JSON.parse(line);
+
+            if (event.type === "progress") {
+              setProgress((prev) => {
+                // Update existing step or add new one
+                const idx = prev.findIndex((p) => p.step === event.step);
+                if (idx >= 0) {
+                  const updated = [...prev];
+                  updated[idx] = event;
+                  return updated;
+                }
+                return [...prev, event];
+              });
+            } else if (event.type === "result") {
+              resultData = event;
+            } else if (event.type === "error") {
+              throw new Error(event.error);
+            }
+          } catch (parseErr) {
+            if (parseErr.message && !parseErr.message.includes("JSON")) {
+              throw parseErr; // re-throw non-parse errors (e.g. from "error" event)
+            }
+          }
+        }
       }
 
-      // Invalidate caches to refresh UI
-      // - brand-kit: refresh brand kit display
-      // - assets: refresh assets page (logo + product images)
-      // Always mutate both caches to ensure UI updates immediately
-      mutate("brand-kit");
+      // Apply the result
+      if (resultData?.analysis) {
+        applyImportedData(resultData.analysis, brandKit);
+      }
+
       mutate("assets");
 
-      // Log import summary for debugging
       console.log(`[Brand Import Success]
-        - Pages analyzed: ${data.pagesAnalyzed || 1}
-        - Logo: ${data.logo ? "✓" : "✗"}
-        - Product images: ${data.productImages?.length || 0}
-        - Photography style: ${data.photography_style || "none"}
-        - Business type: ${data.business_type || "unknown"}
+        - Pages analyzed: ${resultData?.pagesAnalyzed || 1}
+        - Logo: ${resultData?.logo ? "yes" : "no"}
+        - Product images: ${resultData?.productImages?.length || 0}
+        - Photography style: ${resultData?.photography_style || "none"}
+        - Business type: ${resultData?.business_type || "unknown"}
       `);
 
-      return data;
+      return resultData;
     } catch (error) {
       console.error("Import failed:", error);
+      setImportError(error.message || "Failed to analyze website. Please check the URL and try again.");
     } finally {
       setIsImporting(false);
     }
   };
 
-  return { handleImport, isImporting };
+  return { handleImport, isImporting, importError, progress, clearError: () => setImportError(null) };
 }
 
 function applyImportedData(data, brandKit) {
@@ -64,8 +109,7 @@ function applyImportedData(data, brandKit) {
     });
   }
 
-  // Colors - AI returns [PRIMARY, SECONDARY] hex codes
-  // Convert to { primary: [{ hex }], secondary: [{ hex }] } format
+  // Colors
   if (Array.isArray(data.colors) && data.colors.length) {
     brandKit.updateColors({
       primary: data.colors[0] ? [{ hex: data.colors[0] }] : [null],
@@ -73,9 +117,7 @@ function applyImportedData(data, brandKit) {
     });
   }
 
-  // Typography hints - convert to {mode, values} format
-  // AI returns: ["Serif", "Modern", "Bold"]
-  // Component expects: { mode: "styles", values: ["Serif", "Modern", "Bold"] }
+  // Typography hints
   if (data.typography_hints?.length) {
     brandKit.updateTypography({ mode: "styles", values: data.typography_hints });
   }
@@ -95,9 +137,7 @@ function applyImportedData(data, brandKit) {
     brandKit.updateWordsToAvoid(data.words_to_avoid);
   }
 
-  // Voice - convert object to flat array of selected values
-  // AI returns: {"Energy": "Calm", "Formality": "Professional", ...}
-  // Component expects: ["Calm", "Professional", ...]
+  // Voice
   if (data.voice && Object.keys(data.voice).length) {
     const voiceValues = Object.values(data.voice);
     brandKit.updateVoice(voiceValues);

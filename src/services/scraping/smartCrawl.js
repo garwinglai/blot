@@ -9,8 +9,7 @@
  */
 
 import { scrapeWithScreenshot, scrapeMultiplePages } from "./firecrawl";
-import { createFastModel } from "@/lib/ai/models";
-import { HumanMessage, SystemMessage } from "@langchain/core/messages";
+import { generateTextWithFallback } from "@/lib/ai/router";
 
 /**
  * System prompt for analyzing homepage and suggesting additional pages to crawl
@@ -62,8 +61,6 @@ Output ONLY valid JSON:
  * @returns {Promise<object>} Page suggestions and business type
  */
 async function analyzeHomepageForPages(markdown, baseUrl) {
-  const model = createFastModel();
-
   // Truncate markdown to avoid token limits
   const truncatedContent = markdown.slice(0, 20000);
 
@@ -75,17 +72,18 @@ ${truncatedContent}
 Analyze this homepage and suggest additional pages to crawl for comprehensive brand extraction.`;
 
   try {
-    const response = await model.invoke([
-      new SystemMessage(PAGE_SUGGESTION_PROMPT),
-      new HumanMessage(userMessage),
-    ]);
+    const { text } = await generateTextWithFallback("fast", {
+      system: PAGE_SUGGESTION_PROMPT,
+      prompt: userMessage,
+      maxTokens: 1024,
+    });
 
     // Guard against null/undefined response content
-    if (!response?.content) {
+    if (!text) {
       throw new Error("Empty response from Claude");
     }
 
-    const jsonMatch = response.content.match(/\{[\s\S]*\}/);
+    const jsonMatch = text.match(/\{[\s\S]*\}/);
     if (!jsonMatch) {
       throw new Error("No JSON found in response");
     }

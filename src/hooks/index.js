@@ -22,6 +22,7 @@ export { useAdEditor } from "./useAdEditor";
 export { useAdHistory } from "./useAdHistory";
 
 // Meta Marketing API hooks
+export { useExecuteBlotAction } from "./useExecuteBlotAction";
 export { useMetaAccounts } from "./useMetaAccounts";
 export { useMetaCampaigns, useMetaCampaign } from "./useMetaCampaigns";
 export { useMetaAdSets, useMetaAdSet } from "./useMetaAdSets";

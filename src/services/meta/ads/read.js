@@ -1,0 +1,124 @@
+/**
+ * Meta Marketing API - Ad read operations (internal)
+ */
+
+import { createMetaClient } from "@/services/integrations/meta";
+import { AD_FIELDS, CREATIVE_FIELDS, AD_INSIGHTS_FIELDS } from "./fields";
+import { transformAd, extractCreativeDetails } from "./transform";
+
+export async function getAds(accessToken, adsetId, options = {}) {
+  const client = createMetaClient(accessToken);
+  const params = { fields: AD_FIELDS };
+  if (options.status) params.effective_status = JSON.stringify(options.status);
+
+  const response = await client.request(`/${adsetId}/ads`, { params });
+  const ads = response.data || [];
+
+  if (options.includeInsights !== false) {
+    const adsWithInsights = await Promise.all(
+      ads.map(async (ad) => {
+        try {
+          const insights = await getAdInsights(accessToken, ad.id, options.datePreset);
+          return transformAd(ad, insights);
+        } catch (err) {
+          console.warn(`[Meta] Failed to fetch insights for ad:`, err.message);
+          return transformAd(ad, null);
+        }
+      })
+    );
+    return adsWithInsights;
+  }
+  return ads.map((ad) => transformAd(ad, null));
+}
+
+export async function getAdsByCampaign(accessToken, campaignId, options = {}) {
+  const client = createMetaClient(accessToken);
+  const params = { fields: AD_FIELDS };
+  if (options.status) params.effective_status = JSON.stringify(options.status);
+
+  const response = await client.request(`/${campaignId}/ads`, { params });
+  const ads = response.data || [];
+
+  if (options.includeInsights !== false) {
+    const adsWithInsights = await Promise.all(
+      ads.map(async (ad) => {
+        try {
+          const insights = await getAdInsights(accessToken, ad.id, options.datePreset);
+          return transformAd(ad, insights);
+        } catch (err) {
+          console.warn(`[Meta] Failed to fetch insights for ad:`, err.message);
+          return transformAd(ad, null);
+        }
+      })
+    );
+    return adsWithInsights;
+  }
+  return ads.map((ad) => transformAd(ad, null));
+}
+
+export async function getAdsByAccount(accessToken, adAccountId, options = {}) {
+  const client = createMetaClient(accessToken);
+  const params = { fields: AD_FIELDS };
+  if (options.status) params.effective_status = JSON.stringify(options.status);
+  const response = await client.request(`/${adAccountId}/ads`, { params });
+  return (response.data || []).map((ad) => transformAd(ad, null));
+}
+
+export async function getAd(accessToken, adId) {
+  const client = createMetaClient(accessToken);
+  const ad = await client.request(`/${adId}`, { params: { fields: AD_FIELDS } });
+  const insights = await getAdInsights(accessToken, adId);
+  let creativeDetails = null;
+  if (ad.creative?.id) {
+    creativeDetails = await getCreative(accessToken, ad.creative.id);
+  }
+  return transformAd(ad, insights, creativeDetails);
+}
+
+export async function getAdInsights(accessToken, adId, datePreset = "maximum") {
+  const client = createMetaClient(accessToken);
+  try {
+    const response = await client.request(`/${adId}/insights`, {
+      params: { fields: AD_INSIGHTS_FIELDS, date_preset: datePreset },
+    });
+    return response.data?.[0] || null;
+  } catch (err) {
+    if (err.code === 100) return null;
+    throw err;
+  }
+}
+
+export async function getCreative(accessToken, creativeId) {
+  const client = createMetaClient(accessToken);
+  try {
+    const creative = await client.request(`/${creativeId}`, {
+      params: { fields: CREATIVE_FIELDS },
+    });
+    return extractCreativeDetails(creative);
+  } catch (err) {
+    console.warn(`[Meta] Failed to fetch creative:`, err.message);
+    return null;
+  }
+}
+
+export async function getAdPreviews(accessToken, creativeId, formats = ["DESKTOP_FEED_STANDARD", "MOBILE_FEED_STANDARD", "INSTAGRAM_STANDARD"]) {
+  const client = createMetaClient(accessToken);
+  try {
+    const previews = await Promise.all(
+      formats.map(async (format) => {
+        try {
+          const response = await client.request(`/${creativeId}/previews`, {
+            params: { ad_format: format },
+          });
+          return { format, body: response.data?.[0]?.body || null };
+        } catch {
+          return { format, body: null };
+        }
+      })
+    );
+    return previews.filter((p) => p.body !== null);
+  } catch (err) {
+    console.warn(`[Meta] Failed to fetch previews:`, err.message);
+    return [];
+  }
+}

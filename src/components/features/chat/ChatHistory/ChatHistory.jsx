@@ -4,14 +4,14 @@ import { useRef, useEffect } from "react";
 import { AnimatePresence } from "motion/react";
 import { ChatMessage } from "../ChatMessage";
 
-export default function ChatHistory({ messages = [], isLoading = false, streamingContent = "", variant }) {
+export default function ChatHistory({ messages = [], isLoading = false, streamingContent = "", thinkingStep, thinkingContent, variant }) {
   const containerRef = useRef(null);
 
   useEffect(() => {
     if (containerRef.current) {
       containerRef.current.scrollTop = containerRef.current.scrollHeight;
     }
-  }, [messages, isLoading, streamingContent]);
+  }, [messages, isLoading, streamingContent, thinkingContent]);
 
   return (
     <div ref={containerRef} className="space-y-4 px-1 py-4">
@@ -28,7 +28,7 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
           />
         )}
         {isLoading && !streamingContent && (
-          <ChatMessage key="thinking" isThinking />
+          <ChatMessage key="thinking" isThinking thinkingStep={thinkingStep} thinkingContent={thinkingContent} />
         )}
       </AnimatePresence>
     </div>

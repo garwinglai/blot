@@ -13,9 +13,7 @@ export default function MentionDropdown({
 }) {
   if (!options?.length) return null;
 
-  const triggerChar = triggerType === 'asset' ? '@'
-                    : triggerType === 'brand' ? '#'
-                    : '/';
+  const triggerChar = triggerType === 'asset' ? '@' : '/';
 
   return (
     <motion.div

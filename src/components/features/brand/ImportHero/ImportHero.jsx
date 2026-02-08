@@ -2,29 +2,125 @@
 
 import { useState } from "react";
 import { Divider } from "@/components/ui";
+import { CheckIcon } from "@heroicons/react/24/outline";
 
-export default function ImportHero({ onImport, isLoading, hasExistingData = false }) {
+/** Basic check that a string looks like a valid URL / domain */
+function isValidUrl(input) {
+  const trimmed = input.trim();
+  if (!trimmed) return false;
+
+  const withProtocol =
+    trimmed.startsWith("http://") || trimmed.startsWith("https://")
+      ? trimmed
+      : `https://${trimmed}`;
+
+  try {
+    const parsed = new URL(withProtocol);
+    return parsed.hostname.includes(".");
+  } catch {
+    return false;
+  }
+}
+
+/** All steps shown as a checklist from the start */
+const ALL_STEPS = [
+  { key: "crawl", label: "Smart Crawl", estimate: "~10s" },
+  { key: "analysis", label: "Brand Analysis", estimate: "~5s" },
+  { key: "images", label: "Image Classification", estimate: "~3s per image" },
+  { key: "saving", label: "Saving", estimate: "~1s" },
+];
+
+function ProgressChecklist({ progress }) {
+  // Build a map of step key -> progress data for quick lookup
+  const progressMap = {};
+  for (const p of progress) {
+    progressMap[p.step] = p;
+  }
+
+  return (
+    <div className="space-y-3">
+      {ALL_STEPS.map(({ key, label, estimate }) => {
+        const data = progressMap[key];
+        const isDone = data?.done;
+        const isActive = data && !data.done;
+        const isPending = !data;
+
+        return (
+          <div key={key} className="flex items-start gap-2.5">
+            {/* Indicator */}
+            <div className="mt-0.5 flex-shrink-0">
+              {isDone ? (
+                <div className="w-4 h-4 rounded-full bg-ink flex items-center justify-center">
+                  <CheckIcon className="w-2.5 h-2.5 text-paper" />
+                </div>
+              ) : isActive ? (
+                <div className="w-4 h-4 rounded-full border-2 border-slate/30 border-t-ink animate-spin" />
+              ) : (
+                <div className="w-4 h-4 rounded-full border border-silver" />
+              )}
+            </div>
+
+            {/* Label + status */}
+            <div className="min-w-0">
+              <span className={`text-xs font-medium ${isPending ? "text-slate/40" : "text-ink"}`}>
+                {label}
+                {!isDone && (
+                  <span className={`font-normal ml-1.5 ${isPending ? "text-slate/30" : "text-slate/50"}`}>
+                    {estimate}
+                  </span>
+                )}
+              </span>
+              {data?.status && (
+                <p className={`text-xs mt-0.5 ${isDone ? "text-slate/60" : "text-slate"}`}>
+                  {data.status}
+                </p>
+              )}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+export default function ImportHero({ onImport, isLoading, hasExistingData = false, error, onClearError, progress = [] }) {
   const [url, setUrl] = useState("");
+  const [validationError, setValidationError] = useState(null);
+
+  const displayError = error || validationError;
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (url.trim() && !isLoading) {
-      onImport(url.trim());
+    setValidationError(null);
+    onClearError?.();
+
+    const trimmed = url.trim();
+    if (!trimmed || isLoading) return;
+
+    if (!isValidUrl(trimmed)) {
+      setValidationError("Please enter a valid URL (e.g. yoursite.com)");
+      return;
     }
+
+    onImport(trimmed);
+  };
+
+  const handleChange = (e) => {
+    setUrl(e.target.value);
+    if (validationError) setValidationError(null);
+    if (error) onClearError?.();
   };
 
   const dividerLabel = hasExistingData ? "or edit manually" : "or set up manually";
 
-  // Show analyzing state
+  // Show analyzing state with progress
   if (isLoading) {
     return (
       <div className="mb-8">
         <div className="max-w-sm">
-          <div className="bg-paper rounded-xl px-6 py-8 border border-silver flex flex-col items-center justify-center text-center">
-            <p className="nav-glow-text text-lg">Analyzing...</p>
-            <p className="text-sm text-slate mt-2">
-              This'll just take a moment
-            </p>
+          <div className="bg-paper rounded-xl px-6 py-6 border border-silver">
+            <p className="text-sm font-medium text-ink mb-4">Analyzing your brand</p>
+            <ProgressChecklist progress={progress} />
           </div>
         </div>
         <Divider label={dividerLabel} />
@@ -52,9 +148,11 @@ export default function ImportHero({ onImport, isLoading, hasExistingData = fals
             <input
               type="text"
               value={url}
-              onChange={(e) => setUrl(e.target.value)}
+              onChange={handleChange}
               placeholder="yoursite.com"
-              className="flex-1 bg-transparent text-slate text-sm px-3 py-2 rounded-lg border border-silver outline-none placeholder:text-slate/60 focus:border-slate"
+              className={`flex-1 bg-transparent text-slate text-sm px-3 py-2 rounded-lg border outline-none placeholder:text-slate/60 focus:border-slate ${
+                displayError ? "border-apricot/60" : "border-silver"
+              }`}
             />
             <button
               type="submit"
@@ -64,6 +162,11 @@ export default function ImportHero({ onImport, isLoading, hasExistingData = fals
               Analyze
             </button>
           </form>
+
+          {/* Error message */}
+          {displayError && (
+            <p className="text-xs text-apricot mt-2">{displayError}</p>
+          )}
         </div>
       </div>
 

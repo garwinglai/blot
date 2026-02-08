@@ -3,8 +3,7 @@
  * Uses Claude to generate ad copy and select appropriate layouts
  */
 
-import { createFastModel } from "./models.js";
-import { HumanMessage, SystemMessage } from "@langchain/core/messages";
+import { generateTextWithFallback } from "./router";
 import { LAYOUT_OPTIONS } from "@/services/masks/templates.js";
 import { FONT_PERSONALITIES } from "@/lib/fonts.js";
 import { parseJsonFromResponse } from "../ads/pipeline/utils/jsonParser";
@@ -147,18 +146,17 @@ function buildUserPrompt({ brandContext, adContext, format }) {
  * @returns {Promise<Object>} Generated copy, layout, visual direction, and font personality
  */
 export async function generateAdCopy({ brandContext, adContext, format = "square" }) {
-  const model = createFastModel();
-
   const userPrompt = buildUserPrompt({ brandContext, adContext, format });
 
-  const response = await model.invoke([
-    new SystemMessage(AD_COPY_SYSTEM_PROMPT),
-    new HumanMessage(userPrompt),
-  ]);
+  const { text: responseText } = await generateTextWithFallback("fast", {
+    system: AD_COPY_SYSTEM_PROMPT,
+    prompt: userPrompt,
+    maxTokens: 1024,
+  });
 
   try {
     // Use robust JSON parser that handles nested objects correctly
-    const result = parseJsonFromResponse(response.content, "Ad copy generation");
+    const result = parseJsonFromResponse(responseText, "Ad copy generation");
 
     // Validate required fields
     if (!result.headline || !result.layout || !result.visualDirection) {
