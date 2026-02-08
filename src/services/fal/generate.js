@@ -60,47 +60,91 @@ export async function uploadImagesToFal(imageUrls) {
 
 /**
  * Image size options for ad generation
- * Using aspect ratios supported by nano-banana-pro
  */
 export const IMAGE_SIZES = {
-  square: { label: "Square (1:1)", value: "1:1", width: 1024, height: 1024 },
-  landscape: { label: "Landscape (4:3)", value: "4:3", width: 1024, height: 768 },
-  portrait: { label: "Portrait (3:4)", value: "3:4", width: 768, height: 1024 },
+  square:      { label: "Square (1:1)",     value: "1:1",    width: 1024, height: 1024 },
+  portrait_4x5:{ label: "Portrait (4:5)",   value: "4:5",    width: 1024, height: 1280 },
+  story:       { label: "Story (9:16)",     value: "9:16",   width: 1080, height: 1920 },
+  landscape:   { label: "Landscape (16:9)", value: "16:9",   width: 1920, height: 1080 },
 };
 
 /**
- * Generate an ad image using nano-banana-pro
- * Better at following instructions and avoiding unwanted text
+ * Fal model endpoints mapped by model key.
+ * "style" values map to these when auto-routing.
+ */
+const FAL_MODELS = {
+  "recraft-v3":     "fal-ai/recraft-v3",
+  "flux-pro":       "fal-ai/flux-pro/v1.1",
+  "nano-banana-pro": "fal-ai/nano-banana-pro",
+};
+
+/** Map AI-chosen style → best Fal model */
+const STYLE_TO_MODEL = {
+  photo:   "flux-pro",        // photorealistic: headshots, real estate, lifestyle, product
+  design:  "recraft-v3",      // graphic design: Canva-style ads, text-heavy, logos, static
+  concept: "nano-banana-pro", // quick concepts, brainstorming, iteration
+};
+
+/**
+ * Resolve which Fal endpoint to use.
+ * @param {string|null} userModel - Manual selection from dropdown (e.g. "recraft-v3") or "auto"/null
+ * @param {string} style - AI-chosen style hint: "photo" | "design" | "concept"
+ * @returns {{ key: string, endpoint: string }}
+ */
+function resolveImageModel(userModel, style) {
+  // Manual selection takes priority
+  if (userModel && userModel !== "auto" && FAL_MODELS[userModel]) {
+    return { key: userModel, endpoint: FAL_MODELS[userModel] };
+  }
+  // Auto: route by style
+  const key = STYLE_TO_MODEL[style] || "recraft-v3";
+  return { key, endpoint: FAL_MODELS[key] };
+}
+
+/**
+ * Generate an image using the appropriate Fal model.
  * @param {Object} options
  * @param {string} options.prompt - The image generation prompt
  * @param {string} options.imageSize - Size key from IMAGE_SIZES
- * @param {number} options.numImages - Number of images to generate (default: 1)
- * @returns {Promise<Object>} Generation result with image URL
+ * @param {string} [options.style] - AI-chosen style: "photo" | "design" | "concept"
+ * @param {string} [options.modelId] - Manual model override from user dropdown
+ * @param {number} [options.numImages] - Number of images (default: 1)
+ * @returns {Promise<Object>} Generation result with image URL and model used
  */
-export async function generateImage({ prompt, imageSize = "landscape", numImages = 1 }) {
+export async function generateImage({ prompt, imageSize = "square", style = "design", modelId = null, numImages = 1 }) {
   const fal = getFalClient();
+  const sizeConfig = IMAGE_SIZES[imageSize] || IMAGE_SIZES.square;
+  const { key, endpoint } = resolveImageModel(modelId, style);
 
-  // Get aspect ratio from IMAGE_SIZES, default to 4:3
-  const sizeConfig = IMAGE_SIZES[imageSize] || IMAGE_SIZES.landscape;
+  console.log(`[generateImage] model=${key} endpoint=${endpoint} style=${style}`);
 
-  const result = await fal.subscribe("fal-ai/nano-banana-pro", {
-    input: {
-      prompt,
-      num_images: numImages,
-      aspect_ratio: sizeConfig.value,
-      resolution: "1K",
-      output_format: "png",
-    },
-    logs: true,
-  });
+  // Recraft v3 uses a different input schema
+  const isRecraft = endpoint.includes("recraft");
+  const input = isRecraft
+    ? {
+        prompt,
+        image_size: { width: sizeConfig.width, height: sizeConfig.height },
+        output_format: "png",
+      }
+    : {
+        prompt,
+        num_images: numImages,
+        aspect_ratio: sizeConfig.value,
+        resolution: "1K",
+        output_format: "png",
+      };
 
-  // Handle both response structures (result.data.images or result.images)
+  const result = await fal.subscribe(endpoint, { input, logs: true });
+
+  // Debug: log raw Fal response structure
+  const resultKeys = Object.keys(result || {});
+  const dataKeys = result.data ? Object.keys(result.data) : [];
+  console.log(`[generateImage] response keys: ${resultKeys.join(", ")} | data keys: ${dataKeys.join(", ")}`);
+
   const images = result.data?.images || result.images;
+  console.log(`[generateImage] images found: ${images?.length || 0}, first url: ${images?.[0]?.url?.slice(0, 80) || "none"}`);
 
-  return {
-    images,
-    requestId: result.requestId,
-  };
+  return { images, requestId: result.requestId, modelUsed: key };
 }
 
 /**
@@ -119,8 +163,8 @@ export async function generateWithReferences({
 }) {
   const fal = getFalClient();
 
-  // Get aspect ratio from IMAGE_SIZES, default to 4:3
-  const sizeConfig = IMAGE_SIZES[imageSize] || IMAGE_SIZES.landscape;
+  // Get aspect ratio from IMAGE_SIZES, default to 1:1
+  const sizeConfig = IMAGE_SIZES[imageSize] || IMAGE_SIZES.square;
 
   // If no reference images, use standard generation
   if (imageUrls.length === 0) {

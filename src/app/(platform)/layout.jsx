@@ -1,4 +1,7 @@
+"use client";
+
 import { PlatformNav } from "@/components/features/platform";
+import { HomeNavProvider } from "@/contexts/HomeNavContext";
 
 function PaperTexture() {
   return (
@@ -16,12 +19,12 @@ function PaperTexture() {
 
 export default function PlatformLayout({ children }) {
   return (
-    <>
+    <HomeNavProvider>
       <PlatformNav />
       <div className="bg-paper min-h-screen relative">
         <PaperTexture />
         <div className="pt-16 relative z-10">{children}</div>
       </div>
-    </>
+    </HomeNavProvider>
   );
 }

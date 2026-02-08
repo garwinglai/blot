@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { useHomeNav } from "@/contexts/HomeNavContext";
 import Image from "next/image";
 import Link from "next/link";
 import { Bars3Icon, XMarkIcon } from "@heroicons/react/24/outline";
@@ -14,6 +15,8 @@ import { getActiveBreadcrumb } from "./utils";
 
 export default function PlatformNav() {
   const pathname = usePathname();
+  const router = useRouter();
+  const { goToNewConversation } = useHomeNav();
   const [isScrolled, setIsScrolled] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
@@ -85,9 +88,21 @@ export default function PlatformNav() {
         <div className={`hidden md:flex items-center absolute left-1/2 -translate-x-1/2 ${
           breadcrumb ? "gap-4" : "gap-6"
         }`}>
-          <NavLink href="/home" isActive={pathname === "/home" || pathname.startsWith("/home/")}>
-            Home
-          </NavLink>
+          {breadcrumb?.parent === "home" ? (
+            <BreadcrumbNavItem
+              parentTitle={breadcrumb.parentTitle}
+              childLabel={breadcrumb.childLabel}
+              items={breadcrumb.items}
+              onParentClick={() => {
+                goToNewConversation?.();
+                router.replace("/home");
+              }}
+            />
+          ) : (
+            <NavLink href="/home" isActive={pathname === "/home" || pathname.startsWith("/home/")}>
+              Home
+            </NavLink>
+          )}
           <NavLink href="/ads/campaign" isActive={pathname.startsWith("/ads/campaign")}>
             Campaigns
           </NavLink>

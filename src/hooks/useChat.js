@@ -46,7 +46,7 @@ export function useChat(conversationId) {
   }, [conversationData, conversationId]);
 
   const sendMessage = useCallback(
-    async (content, mentions = { assets: [], brand: [], integrations: [] }, overrideConversationId = null, model = null, imageModel = null) => {
+    async (content, mentions = { assets: [], brand: [], integrations: [] }, overrideConversationId = null, model = null, imageModel = null, aspectRatio = null) => {
       // Use override if provided (for new conversations), otherwise use current
       const activeConversationId = overrideConversationId || conversationIdRef.current;
 
@@ -85,6 +85,7 @@ export function useChat(conversationId) {
             mentions,
             ...(model && { model }),
             ...(imageModel && { imageModel }),
+            ...(aspectRatio && { aspectRatio }),
           }),
         });
 

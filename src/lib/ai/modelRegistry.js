@@ -19,6 +19,19 @@ const openrouter = createOpenRouter({
 // ── Model definitions ────────────────────────────────────────────────
 
 export const MODELS = {
+  // ── Auto (OpenRouter meta-router — picks the best model per prompt) ──
+
+  "auto": {
+    model: openrouter("openrouter/auto"),
+    label: "Auto",
+    provider: "OpenRouter",
+    providerOptions: {
+      openrouter: { reasoning: { max_tokens: 10000 } },
+    },
+    reasoningStreams: true,
+    tier: "auto",
+  },
+
   // ── Anthropic ──
 
   "claude-sonnet": {
@@ -47,7 +60,9 @@ export const MODELS = {
     model: openrouter("openai/gpt-5.2"),
     label: "GPT-5.2",
     provider: "OpenAI",
-    providerOptions: {},
+    providerOptions: {
+      openrouter: { reasoning: { max_tokens: 10000 } },
+    },
     reasoningStreams: true,
     tier: "flagship",
   },
@@ -56,7 +71,9 @@ export const MODELS = {
     model: openrouter("openai/o4-mini"),
     label: "o4-mini",
     provider: "OpenAI",
-    providerOptions: {},
+    providerOptions: {
+      openrouter: { reasoning: { max_tokens: 10000 } },
+    },
     reasoningStreams: true,
     tier: "fast",
   },

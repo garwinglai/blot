@@ -20,6 +20,7 @@ import { incrementUsage } from "@/lib/utils/rateLimit";
  * @param {boolean} params.useTools - Use chatStreamWithTools when true
  * @param {string|null} params.model - Preferred model key from registry
  * @param {string|null} params.imageModel - Preferred image model for generate_ad_image
+ * @param {string|null} params.aspectRatio - User-selected aspect ratio (or null for auto)
  * @param {string} params.conversationId
  * @param {Object} params.conversation - { id, title, total_tokens, metadata }
  * @param {Object} params.supabase
@@ -36,6 +37,7 @@ export async function runStreamController({
   useTools,
   model,
   imageModel,
+  aspectRatio,
   conversationId,
   conversation,
   supabase,
@@ -59,6 +61,8 @@ export async function runStreamController({
         history: history || [],
         systemPrompt: systemPromptOverride,
         model,
+        imageModel,
+        aspectRatio,
       })
     : chatStream({
         message: content,
