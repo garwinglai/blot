@@ -1,10 +1,12 @@
 /**
- * Blot campaign action tools (proposals only).
- * Model calls these to propose an action; the route builds pending_action and does not call Meta.
+ * Blot AI tools for the home chat.
+ * - propose_* tools: proposals requiring user approval (campaign actions)
+ * - Other tools: execute immediately and return results to the AI
  */
 
 import { tool } from "ai";
 import { z } from "zod";
+import { generateImage, IMAGE_SIZES } from "@/services/fal/generate";
 
 const TOOL_RESULT_MESSAGE =
   "Proposal recorded. Tell the user to review and approve in the chat.";
@@ -61,6 +63,28 @@ export const blotCampaignTools = {
       reason: z.string().describe("Short reason for the approval card"),
     }),
     execute: async () => TOOL_RESULT_MESSAGE,
+  }),
+
+  // ── Immediate execution tools ──────────────────────────────────────
+
+  generate_ad_image: tool({
+    description:
+      "Generate an ad image using AI. Call when the user asks for an ad image, social media visual, or creative concept. Write a detailed prompt that incorporates the brand's colors, style, audience, and any specific instructions from the user. The result contains the image URL — display it using markdown.",
+    inputSchema: z.object({
+      prompt: z.string().describe("Detailed image generation prompt. Include style, subject, colors, mood, composition. Be specific and visual."),
+      format: z.enum(["square", "landscape", "portrait"]).default("square").describe("Image format: square (1:1 for Instagram), landscape (4:3), portrait (3:4 for stories)"),
+    }),
+    execute: async ({ prompt, format }) => {
+      try {
+        const result = await generateImage({ prompt, imageSize: format });
+        const url = result.images?.[0]?.url;
+        if (!url) return JSON.stringify({ error: "No image generated" });
+        return JSON.stringify({ image_url: url, format });
+      } catch (err) {
+        console.error("[generate_ad_image] Error:", err.message);
+        return JSON.stringify({ error: err.message || "Image generation failed" });
+      }
+    },
   }),
 };
 

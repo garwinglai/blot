@@ -38,7 +38,7 @@ export default function HomePage({ conversationId = null }) {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, isLoading, streamingContent, thinkingContent]);
 
-  const handleSend = async (content, mentions, model) => {
+  const handleSend = async (content, mentions, model, imageModel) => {
     setIsSending(true);
     try {
       let convId = currentId;
@@ -50,7 +50,7 @@ export default function HomePage({ conversationId = null }) {
         navigateToConversation(convId);
       }
       if (convId) {
-        await sendMessage(content, mentions, convId, model);
+        await sendMessage(content, mentions, convId, model, imageModel);
       }
     } finally {
       setIsSending(false);

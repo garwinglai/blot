@@ -33,7 +33,9 @@ export default function ChatInput({
 }) {
   const [value, setValue] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [autoMode, setAutoMode] = useState(true);
   const [selectedModel, setSelectedModel] = useState("auto");
+  const [selectedImageModel, setSelectedImageModel] = useState("auto");
   const [searchModalOpen, setSearchModalOpen] = useState(false);
   const [searchModalType, setSearchModalType] = useState(null);
   const inputRef = useRef(null);
@@ -82,7 +84,9 @@ export default function ChatInput({
     setIsSubmitting(true);
 
     try {
-      await onSubmit(messageContent, messageMentions, selectedModel);
+      const model = autoMode ? "auto" : selectedModel;
+      const imageModel = autoMode ? "auto" : selectedImageModel;
+      await onSubmit(messageContent, messageMentions, model, imageModel);
     } finally {
       setIsSubmitting(false);
     }
@@ -300,8 +304,12 @@ export default function ChatInput({
           {/* Model selector and submit */}
           <div className="flex items-center gap-2">
             <ModelSelector
+              autoMode={autoMode}
+              onAutoModeChange={setAutoMode}
               selectedModel={selectedModel}
-              onSelect={setSelectedModel}
+              onSelectModel={setSelectedModel}
+              selectedImageModel={selectedImageModel}
+              onSelectImageModel={setSelectedImageModel}
             />
             <button
               onClick={handleSubmit}

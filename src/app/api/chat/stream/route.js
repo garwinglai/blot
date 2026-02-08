@@ -41,7 +41,7 @@ export async function POST(request) {
       });
     }
 
-    const { conversationId, content, mentions, model } = await request.json();
+    const { conversationId, content, mentions, model, imageModel } = await request.json();
     if (!conversationId || !content) {
       return new Response(
         JSON.stringify({ error: "conversationId and content are required" }),
@@ -115,6 +115,7 @@ export async function POST(request) {
             mentions: mentions || {},
             useTools: Boolean(systemPromptOverride),
             model: model || null,
+            imageModel: imageModel || null,
             conversationId,
             conversation,
             supabase,

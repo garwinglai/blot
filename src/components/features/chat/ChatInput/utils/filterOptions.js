@@ -17,15 +17,23 @@ export function getAllOptions(type, data) {
         meta: a.file_type || 'file',
       }));
 
-    case 'integration':
+    case 'integration': {
+      // Deduplicate by platform — show one entry per platform
+      const seen = new Set();
       return (data.integrations || [])
         .filter(i => i.is_active)
+        .filter(i => {
+          if (seen.has(i.platform)) return false;
+          seen.add(i.platform);
+          return true;
+        })
         .map(i => ({
-          id: i.platform,
+          id: i.id || i.platform,
           label: i.platform.charAt(0).toUpperCase() + i.platform.slice(1),
           type: 'integration',
           meta: i.platform_username || 'Connected',
         }));
+    }
 
     default:
       return [];

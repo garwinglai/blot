@@ -15,6 +15,7 @@ const TOOL_THINKING_STEPS = {
   propose_duplicate_campaign: "Duplicating campaign...",
   propose_update_campaign: "Preparing updates...",
   propose_push_campaign: "Preparing to push live...",
+  generate_ad_image: "Generating image...",
 };
 
 /** Build messages array from history + new user message. */
@@ -89,7 +90,7 @@ export async function* chatStreamWithTools({ message, history = [], systemPrompt
     system: systemPromptOverride,
     messages: toMessages(history, message),
     tools: blotCampaignTools,
-    maxSteps: 2,
+    maxSteps: 3,
     maxTokens: 16000,
   }, preferredModel);
 
@@ -103,10 +104,13 @@ export async function* chatStreamWithTools({ message, history = [], systemPrompt
     } else if (part.type === "text-delta") {
       fullContent += part.text;
       yield { content: part.text, done: false };
-    } else if (part.type === "tool-call" && !toolStepEmitted) {
-      pendingAction = buildPendingActionFromToolCall(part);
-      yield { thinking: TOOL_THINKING_STEPS[part.toolName] || "Planning action..." };
-      toolStepEmitted = true;
+    } else if (part.type === "tool-call") {
+      const isProposal = part.toolName.startsWith("propose_");
+      if (isProposal && !toolStepEmitted) {
+        pendingAction = buildPendingActionFromToolCall(part);
+        toolStepEmitted = true;
+      }
+      yield { thinking: TOOL_THINKING_STEPS[part.toolName] || "Working..." };
     }
   }
 
