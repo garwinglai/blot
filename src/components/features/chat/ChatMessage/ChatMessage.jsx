@@ -26,6 +26,14 @@ const markdownComponents = {
   h2: ({ children }) => <h2 className="text-base font-semibold mt-5 mb-2">{children}</h2>,
   h3: ({ children }) => <h3 className="text-sm font-semibold mt-4 mb-1.5">{children}</h3>,
   hr: () => <hr className="my-4 border-slate/20" />,
+  img: ({ src, alt }) => (
+    <img
+      src={src}
+      alt={alt || ""}
+      className="my-3 rounded-lg max-w-xs max-h-64 object-contain border border-silver/30"
+      loading="lazy"
+    />
+  ),
 };
 
 function MessageContent({ content, isUser, variant }) {

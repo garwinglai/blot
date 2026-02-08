@@ -19,6 +19,7 @@ import { incrementUsage } from "@/lib/utils/rateLimit";
  * @param {Object} params.mentions - For non-campaign stream
  * @param {boolean} params.useTools - Use chatStreamWithTools when true
  * @param {string|null} params.model - Preferred model key from registry
+ * @param {string|null} params.imageModel - Preferred image model for generate_ad_image
  * @param {string} params.conversationId
  * @param {Object} params.conversation - { id, title, total_tokens, metadata }
  * @param {Object} params.supabase
@@ -34,6 +35,7 @@ export async function runStreamController({
   mentions,
   useTools,
   model,
+  imageModel,
   conversationId,
   conversation,
   supabase,
