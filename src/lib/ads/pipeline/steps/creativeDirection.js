@@ -13,6 +13,7 @@
 import { generateText } from "ai";
 import { fastModel } from "@/lib/ai/models";
 import { parseJsonFromResponse } from "../utils/jsonParser";
+import { ANGLE_TYPES } from "../angles/angleTypes";
 
 const CREATIVE_DIRECTION_PROMPT = `You are a creative director deciding the visual approach for an ad.
 
@@ -94,13 +95,33 @@ Make decisions that are SPECIFIC to this brand. A pet brand should feel differen
  * @returns {Promise<Object>} Creative direction
  */
 export async function generateCreativeDirection(context) {
-  const { analysis, brandKit, canvas } = context;
+  const { analysis, brandKit, canvas, creative_angle } = context;
+
+  // Build angle constraint block if an angle is specified
+  let angleConstraint = "";
+  if (creative_angle) {
+    const angleDef = ANGLE_TYPES[creative_angle];
+    if (angleDef) {
+      angleConstraint = `
+## ANGLE CONSTRAINT (MUST FOLLOW):
+You are creating a "${angleDef.name}" ad. This means:
+- concept_type MUST be: "${angleDef.concept_type}"
+- design_approach MUST be: "${angleDef.design_approach}"
+- energy_level MUST be: "${angleDef.energy_level}"
+- headline_energy should be: "${angleDef.headline_energy}"
+- hero_word_strategy should be: "${angleDef.hero_word_strategy}"
+- Example headline approach: "${angleDef.example}"
+
+Stay within this strategic angle while customizing for the brand.`;
+    }
+  }
 
   const prompt = CREATIVE_DIRECTION_PROMPT
     .replace("{analysis}", JSON.stringify(analysis, null, 2))
     .replace("{visual_profile}", JSON.stringify(brandKit.visual_profile || {}, null, 2))
     .replace("{ad_guidance}", JSON.stringify(brandKit.ad_guidance || {}, null, 2))
-    .replace("{canvas}", JSON.stringify(canvas, null, 2));
+    .replace("{canvas}", JSON.stringify(canvas, null, 2))
+    + angleConstraint;
 
   try {
     const { text } = await generateText({
@@ -119,16 +140,17 @@ export async function generateCreativeDirection(context) {
   } catch (error) {
     console.error("[CreativeDir] Failed:", error.message);
 
-    // Return sensible defaults based on brand type
+    // Return sensible defaults based on brand type and angle
     const isProductBrand = brandKit.business_type === "product" || brandKit.has_product_images;
+    const angleDef = creative_angle ? ANGLE_TYPES[creative_angle] : null;
 
     return {
       creativeDirection: {
-        concept_type: context.promo_text ? "promo-centric" : "benefit-focused",
-        concept_reasoning: "Default to benefit messaging",
-        energy_level: "moderate",
-        energy_reasoning: "Safe middle ground",
-        design_approach: brandKit.visual_profile?.density === "minimal" ? "minimal" : "dynamic",
+        concept_type: angleDef?.concept_type || (context.promo_text ? "promo-centric" : "benefit-focused"),
+        concept_reasoning: angleDef ? `Default for ${angleDef.name} angle` : "Default to benefit messaging",
+        energy_level: angleDef?.energy_level || "moderate",
+        energy_reasoning: angleDef ? `Matches ${angleDef.name} angle` : "Safe middle ground",
+        design_approach: angleDef?.design_approach || (brandKit.visual_profile?.density === "minimal" ? "minimal" : "dynamic"),
         design_reasoning: "Match brand density",
         lighting_direction: "top-left",
         lighting_reasoning: "Classic, professional lighting",

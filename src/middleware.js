@@ -1,6 +1,15 @@
 import { NextResponse } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 
+// Early testers allowed to access the platform
+// Keep in sync with src/app/auth/callback/route.js
+const ALLOWED_EMAILS = [
+  "owen@blot.dev",
+  "garwing@blot.dev",
+  "ianbishop360@gmail.com",
+  "yc-demo@blot.dev",
+];
+
 export async function middleware(request) {
   const { pathname } = request.nextUrl;
 
@@ -58,13 +67,19 @@ export async function middleware(request) {
     return response;
   }
 
-  // Platform routes: require authentication
+  // Platform routes: require authentication + allowlist check
   const platformRoutes = ["/home", "/settings", "/brand", "/ads", "/outreach", "/onboarding"];
   const isPlatformRoute = platformRoutes.some((route) => pathname.startsWith(route));
 
   if (isPlatformRoute) {
     if (!user) {
       return NextResponse.redirect(new URL("/", request.url));
+    }
+    // Check if user is in the allowed list
+    if (!user.email || !ALLOWED_EMAILS.includes(user.email.toLowerCase())) {
+      // Sign them out and redirect with error
+      await supabase.auth.signOut();
+      return NextResponse.redirect(new URL("/?error=not_early_tester", request.url));
     }
     return response;
   }

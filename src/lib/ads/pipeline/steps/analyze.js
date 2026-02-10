@@ -89,14 +89,14 @@ export async function analyzeRequest(context) {
     business_type: brandKit.business_type,
     industry: brandKit.industry,
     tagline: brandKit.tagline,
-    value_proposition: brandKit.value_proposition,
+    value_props: brandKit.value_props,
     colors: brandKit.colors,
     visual_profile: brandKit.visual_profile,
     ad_guidance: brandKit.ad_guidance,
-    voice: brandKit.voice,
+    brand_voice: brandKit.brand_voice,
     has_product_images: brandKit.has_product_images,
     photography_style: brandKit.photography_style,
-    product_count: brandKit.products?.length || 0,
+    product_count: brandKit.assets?.filter(a => a.asset_category === "product").length || 0,
     asset_count: brandKit.assets?.length || 0,
   };
 
@@ -131,7 +131,7 @@ export async function analyzeRequest(context) {
       analysis: {
         brand_summary: {
           name: brandKit.business_name || "Brand",
-          core_offering: brandKit.value_proposition || "Products/Services",
+          core_offering: brandKit.value_props?.[0] || brandKit.tagline || "Products/Services",
           unique_angle: "Quality and value",
           target_audience: "General consumers",
           brand_personality: ["professional", "reliable"],
@@ -148,7 +148,7 @@ export async function analyzeRequest(context) {
         },
         goal_analysis: {
           primary_objective: `Drive ${ad_goal || "awareness"}`,
-          key_message: brandKit.tagline || brandKit.value_proposition || "Discover our products",
+          key_message: brandKit.tagline || brandKit.value_props?.[0] || "Discover our products",
           call_to_action: "Learn more",
           urgency_level: promo_text ? "high" : "low",
         },

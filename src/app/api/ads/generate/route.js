@@ -10,6 +10,7 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { runPipeline, getPipelineSteps } from "@/lib/ads/pipeline/pipeline";
+import { buildBrandKitFromBrandingId } from "@/lib/brand";
 
 /**
  * GET - Return pipeline info
@@ -89,8 +90,8 @@ export async function POST(request) {
 
     console.log(`[Generate] Starting for branding ${branding_id}, goal: ${ad_goal}, format: ${format}`);
 
-    // Fetch brand kit with all related data
-    const brandKit = await fetchBrandKit(branding_id, user.id, supabase);
+    // Fetch brand kit with all related data (uses unified brand module)
+    const brandKit = await buildBrandKitFromBrandingId(supabase, branding_id, user.id);
 
     if (!brandKit) {
       return NextResponse.json(
@@ -166,66 +167,4 @@ export async function POST(request) {
   }
 }
 
-/**
- * Fetch complete brand kit with all related data
- */
-async function fetchBrandKit(brandingId, userId, supabase) {
-  // Fetch branding record
-  const { data: branding, error: brandingError } = await supabase
-    .from("branding")
-    .select("*")
-    .eq("id", brandingId)
-    .eq("user_id", userId)
-    .single();
-
-  if (brandingError || !branding) {
-    console.error("[Generate] Branding fetch error:", brandingError?.message);
-    return null;
-  }
-
-  // Fetch assets (BUG-5: Handle error properly)
-  const { data: assets, error: assetsError } = await supabase
-    .from("assets")
-    .select("*")
-    .eq("user_id", userId)
-    .order("created_at", { ascending: false });
-
-  if (assetsError) {
-    console.warn("[Generate] Assets fetch failed:", assetsError.message);
-  }
-
-  // Get logo asset
-  const logoAsset = assets?.find((a) => a.is_logo || a.asset_category === "logo");
-
-  // Build complete brand kit
-  const brandKit = {
-    id: branding.id,
-    business_name: branding.business_name,
-    business_type: branding.business_type,
-    industry: branding.industry,
-    tagline: branding.tagline,
-    value_proposition: branding.value_proposition,
-    website_url: branding.website_url,
-
-    // Colors
-    colors: branding.colors || [],
-
-    // Voice
-    voice: branding.voice || {},
-
-    // Enhanced fields
-    visual_profile: branding.visual_profile || {},
-    ad_guidance: branding.ad_guidance || {},
-    scraped_pages: branding.scraped_pages || [],
-
-    // Assets
-    assets: assets || [],
-    logo_url: logoAsset?.public_url || branding.homepage_screenshot_url || null,
-    has_product_images: assets?.some((a) =>
-      a.asset_category === "product" || a.metadata?.category === "product"
-    ) || false,
-    photography_style: assets?.find((a) => a.metadata?.photography_style)?.metadata?.photography_style || null,
-  };
-
-  return brandKit;
-}
+// fetchBrandKit is now handled by buildBrandKitFromBrandingId from @/lib/brand

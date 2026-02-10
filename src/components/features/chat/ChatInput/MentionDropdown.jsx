@@ -26,16 +26,26 @@ export default function MentionDropdown({
     >
       {options.map((option, index) => {
         const isHighlighted = highlightedIndex >= 0 && index === highlightedIndex;
+        const showThumb = option.isImage && option.url;
         return (
           <button
             key={option.id}
             onClick={() => onSelect(option)}
-            className={`block w-full px-2 py-1 text-left text-xs transition-colors border-b border-slate/30 last:border-b-0 ${
+            className={`flex items-center w-full px-2 py-1 text-left text-xs transition-colors border-b border-slate/30 last:border-b-0 ${
               isHighlighted ? 'bg-slate/20' : 'hover:bg-slate/10'
             }`}
           >
-            <span className="text-ink">{triggerChar}</span>
-            <span className={isHighlighted ? 'text-plum' : 'text-ink'}>{option.label}</span>
+            <span className="flex-1 truncate">
+              <span className="text-ink">{triggerChar}</span>
+              <span className={isHighlighted ? 'text-plum' : 'text-ink'}>{option.label}</span>
+            </span>
+            {showThumb && (
+              <img
+                src={option.url}
+                alt=""
+                className="ml-2 w-6 h-6 rounded-sm object-cover flex-shrink-0 border border-slate/20"
+              />
+            )}
           </button>
         );
       })}

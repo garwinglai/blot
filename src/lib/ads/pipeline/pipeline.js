@@ -28,7 +28,7 @@ import { handleHero } from "./steps/heroHandling";
 import { generateBackground } from "./steps/backgroundGeneration";
 import { generateElements } from "./steps/elementsGeneration";
 import { runQualityCheck, CHECKPOINTS, aggregateQualityScores } from "./steps/qualityCheck";
-import { compositeAd, saveComposite } from "./steps/composite";
+import { compositeAdWithTextBehind, saveBaseComposite, saveComposite } from "./steps/composite";
 import { generateTypographyDecisionsStep, renderTypographyStep, compositeTypography } from "./steps/typography";
 import { applyColorGradeStep } from "./steps/colorGrade";
 
@@ -38,22 +38,6 @@ import { applyColorGradeStep } from "./steps/colorGrade";
 function bufferToDataUrl(buffer) {
   if (!buffer) return null;
   return `data:image/png;base64,${buffer.toString("base64")}`;
-}
-
-/**
- * Wrapper for composite step that includes text-behind-product layers
- * This ensures text-behind-product is rendered BEFORE the product in z-order
- */
-async function compositeAdWithTextBehind(context) {
-  // Get the behind-product text layers from typography decisions step
-  const textBehindProductLayers = context.typographyDecisions?.behindProductLayers || [];
-
-  if (textBehindProductLayers.length > 0) {
-    console.log(`[Pipeline] Passing ${textBehindProductLayers.length} text layers to render BEHIND product`);
-  }
-
-  // Call compositeAd with the behind-product layers
-  return compositeAd(context, { textBehindProductLayers });
 }
 
 /**
@@ -160,6 +144,26 @@ async function finalQualityCheck(context) {
 }
 
 /**
+ * Capture the base composite buffer before typography merge overwrites it.
+ * This snapshot enables fast text edits (~3-5s) — only in-front text is
+ * re-rendered and composited onto this saved base image.
+ */
+async function captureBaseComposite(context) {
+  if (!context.composite?.buffer) {
+    console.warn("[Pipeline] No composite buffer to capture as base");
+    return {};
+  }
+
+  // Copy the buffer so typography merge doesn't affect the saved reference
+  const baseBuffer = Buffer.from(context.composite.buffer);
+  console.log(`[Pipeline] Captured base composite (${baseBuffer.length} bytes)`);
+
+  return {
+    _baseCompositeBuffer: baseBuffer,
+  };
+}
+
+/**
  * Pipeline step definitions with metadata
  *
  * failHard: If true, quality check failure will trigger retry
@@ -184,12 +188,13 @@ const PIPELINE_STEPS = [
   { name: "quality_check_pre", order: 9, fn: preCompositeCheck, failHard: true, qualityCheckpoint: "preComposite", maxRetries: 1 }, // ENABLED: Retry on pre-composite quality issues
   { name: "composite", order: 10, fn: compositeAdWithTextBehind }, // Accepts text-behind-product layers
   { name: "quality_check_post", order: 11, fn: postCompositeCheck, failHard: true, qualityCheckpoint: "postComposite", maxRetries: 1 },
-  { name: "typography", order: 12, fn: renderTypographyStep }, // Renders remaining in-front text
-  { name: "typography_merge", order: 13, fn: mergeTypographyStep }, // Merge in-front text into composite
-  { name: "quality_check_typography", order: 14, fn: typographyCheck, failHard: true, qualityCheckpoint: "typography", maxRetries: 1 }, // ENABLED: Retry on typography quality issues
-  { name: "color_grade", order: 15, fn: applyColorGradeStep },
-  { name: "quality_check_final", order: 16, fn: finalQualityCheck, failHard: true, qualityCheckpoint: "final", maxRetries: 1 },
-  // Step 17 (output/save) handled in runPipeline completion
+  { name: "save_base_composite", order: 12, fn: captureBaseComposite }, // Snapshot composite buffer before typography overwrites it
+  { name: "typography", order: 13, fn: renderTypographyStep }, // Renders remaining in-front text
+  { name: "typography_merge", order: 14, fn: mergeTypographyStep }, // Merge in-front text into composite
+  { name: "quality_check_typography", order: 15, fn: typographyCheck, failHard: true, qualityCheckpoint: "typography", maxRetries: 1 }, // ENABLED: Retry on typography quality issues
+  { name: "color_grade", order: 16, fn: applyColorGradeStep },
+  { name: "quality_check_final", order: 17, fn: finalQualityCheck, failHard: true, qualityCheckpoint: "final", maxRetries: 1 },
+  // Step 18 (output/save) handled in runPipeline completion
 ];
 
 /**
@@ -481,6 +486,10 @@ export async function runPipeline(params, supabase, userId) {
   }
 
   // Create initial ad record
+  // original_prompt is TEXT NOT NULL — must be set explicitly
+  const originalPrompt = custom_instructions
+    || `${ad_goal} ad${product_focus ? ` for ${product_focus}` : ""}`;
+
   const { data: adRecord, error: createError } = await supabase
     .from("generated_ads")
     .insert({
@@ -488,6 +497,7 @@ export async function runPipeline(params, supabase, userId) {
       branding_id: brandKit.id,
       generation_version: 4,
       status: "generating",
+      original_prompt: originalPrompt,
       platform,
       format,
       pipeline_data: {
@@ -575,6 +585,12 @@ export async function runPipeline(params, supabase, userId) {
     const totalDuration = Date.now() - startTime;
     console.log(`[Pipeline] Complete in ${totalDuration}ms`);
 
+    // Save base composite (pre-typography) to storage for fast text edits
+    let baseCompositeUrl = null;
+    if (context._baseCompositeBuffer) {
+      baseCompositeUrl = await saveBaseComposite(context._baseCompositeBuffer, supabase, userId, adId);
+    }
+
     // Save final composite to storage
     let imageUrl = null;
     if (context.composite?.buffer) {
@@ -586,11 +602,12 @@ export async function runPipeline(params, supabase, userId) {
       }
     }
 
-    // Update ad record with image URL and metadata
+    // Update ad record with image URL and full pipeline context
+    // Use 'generated' status — 'completed' is NOT in the CHECK constraint
     await supabase
       .from("generated_ads")
       .update({
-        status: "completed",
+        status: "generated",
         image_url: imageUrl,
         image_width: context.canvas?.width,
         image_height: context.canvas?.height,
@@ -598,6 +615,16 @@ export async function runPipeline(params, supabase, userId) {
           ...adRecord.pipeline_data,
           completed_at: new Date().toISOString(),
           total_duration_ms: totalDuration,
+          // Full context for edit tools and V1 migration
+          canvas: context.canvas,
+          layout: context.layout,
+          typography_decisions: context.typographyDecisions,
+          hero: context.hero ? { type: context.hero.type, image_url: context.hero.image_url } : null,
+          background: context.background ? { url: context.background.url } : null,
+          elements: context.elements,
+          creative_direction: context.creativeDirection,
+          analysis: context.analysis,
+          base_composite_url: baseCompositeUrl,
         },
         quality_scores: context.qualityScores,
         copy_data: context.copy,
@@ -606,7 +633,7 @@ export async function runPipeline(params, supabase, userId) {
 
     return {
       id: adId,
-      status: "completed",
+      status: "generated",
       duration_ms: totalDuration,
       image_url: imageUrl,
       context,

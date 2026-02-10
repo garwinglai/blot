@@ -4,12 +4,7 @@
 
 import { createMetaClient } from "@/services/integrations/meta";
 import { getAdSets } from "./read";
-
-function normalizeAdAccountId(adAccountId) {
-  if (!adAccountId) return adAccountId;
-  const id = String(adAccountId).trim();
-  return id.startsWith("act_") ? id : `act_${id}`;
-}
+import { normalizeAdAccountId } from "@/services/meta/utils";
 
 export async function createAdSet(accessToken, adAccountId, params) {
   const client = createMetaClient(accessToken);

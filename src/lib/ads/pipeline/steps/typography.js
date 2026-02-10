@@ -510,7 +510,7 @@ function organizeTypographyLayers(layers, layout, decisions) {
     } else {
       inFront.push({
         ...layer,
-        zIndex: layer.type === "cta" ? 9 : 7, // After product
+        zIndex: 7, // After product
       });
     }
   }
@@ -616,16 +616,13 @@ export async function compositeTypography(compositeBuffer, typographyLayers, con
   // Add "behind product" text layers first (zIndex 2)
   // Note: In current architecture, these appear AFTER the product because
   // we're compositing on top of an already-finished composite.
-  // True behind-product effect requires refactoring composite.js
   if (typographyLayers.behindProduct?.length > 0) {
     console.log(`[Typography Composite] Adding ${typographyLayers.behindProduct.length} behind-product layers (visual only - not truly behind)`);
     for (const layer of typographyLayers.behindProduct) {
       if (layer.buffer) {
-        layers.push({
-          input: layer.buffer,
-          top: Math.round(layer.position?.y || 0),
-          left: Math.round(layer.position?.x || 0),
-        });
+        // Text position is already baked into the full-canvas SVG buffer.
+        // Compositing at (0,0) — NOT at layer.position — to avoid double offset.
+        layers.push({ input: layer.buffer, top: 0, left: 0 });
       }
     }
   }
@@ -635,11 +632,8 @@ export async function compositeTypography(compositeBuffer, typographyLayers, con
     console.log(`[Typography Composite] Adding ${typographyLayers.inFront.length} in-front layers`);
     for (const layer of typographyLayers.inFront) {
       if (layer.buffer) {
-        layers.push({
-          input: layer.buffer,
-          top: Math.round(layer.position?.y || 0),
-          left: Math.round(layer.position?.x || 0),
-        });
+        // Text position is already baked into the full-canvas SVG buffer.
+        layers.push({ input: layer.buffer, top: 0, left: 0 });
       }
     }
   }

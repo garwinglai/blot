@@ -16,6 +16,15 @@ const TOOL_THINKING_STEPS = {
   propose_update_campaign: "Preparing updates...",
   propose_push_campaign: "Preparing to push live...",
   generate_ad_image: "Generating image...",
+  // Phase 3 tools (added as they're implemented)
+  generate_creative_test: "Generating your creative test batch...",
+  generate_clean_ad: "Generating clean ad creatives...",
+  generate_winner_variations: "Creating variations of your winning angle...",
+  edit_ad_text: "Updating text...",
+  edit_ad_image: "Editing image...",
+  swap_product: "Swapping product image...",
+  propose_launch_ads: "Preparing ad launch...",
+  analyze_ad_performance: "Pulling performance data...",
 };
 
 /** Build messages array from history + new user message. Filter out empty content (Anthropic rejects it). */
@@ -87,15 +96,15 @@ export async function* chatStream({ message, mentions, userData, history = [], s
 
 // ── Streaming chat with campaign action tools ────────────────────────
 
-export async function* chatStreamWithTools({ message, history = [], systemPrompt: systemPromptOverride, model: preferredModel, imageModel = null, aspectRatio = null }) {
-  const tools = buildBlotTools(imageModel, aspectRatio);
+export async function* chatStreamWithTools({ message, history = [], systemPrompt: systemPromptOverride, model: preferredModel, imageModel = null, aspectRatio = null, brandKit = null, supabase = null, userId = null }) {
+  const tools = buildBlotTools(imageModel, aspectRatio, brandKit, supabase, userId);
   // openrouter/auto doesn't reliably support tool calling — fall back to chat chain primary
   const toolSafeModel = preferredModel === "auto" ? null : preferredModel;
   const { result } = streamTextWithFallback("chat", {
     system: systemPromptOverride,
     messages: toMessages(history, message),
     tools,
-    maxSteps: 1,
+    maxSteps: 2, // Allow: tool call -> tool result -> AI response about result
     maxTokens: 16000,
   }, toolSafeModel);
 
@@ -122,20 +131,31 @@ export async function* chatStreamWithTools({ message, history = [], systemPrompt
       const output = typeof part.output === "string" ? part.output : JSON.stringify(part.output);
       console.log(`[Chat] tool-result: ${part.toolName} | output=${output?.slice(0, 200)}`);
 
-      if (part.toolName === "generate_ad_image") {
-        try {
-          const parsed = JSON.parse(output);
-          if (parsed.image_url) {
-            const markdown = `\n\n![Generated image](${parsed.image_url})\n\n`;
-            fullContent += markdown;
-            yield { content: markdown, done: false };
-          } else if (parsed.error) {
-            const errMsg = `\n\nImage generation failed: ${parsed.error}`;
-            fullContent += errMsg;
-            yield { content: errMsg, done: false };
-          }
-        } catch (_) {}
-      }
+      try {
+        const parsed = JSON.parse(output);
+
+        if (parsed.error) {
+          // All tools return { error } on failure
+          const errMsg = `\n\n${part.toolName} failed: ${parsed.error}`;
+          fullContent += errMsg;
+          yield { content: errMsg, done: false };
+        } else if (parsed.display_markdown) {
+          // Tools that return display_markdown (creative_test, winner_variations, edit_ad_text, edit_ad_image)
+          const markdown = `\n\n${parsed.display_markdown}\n\n`;
+          fullContent += markdown;
+          yield { content: markdown, done: false };
+        } else if (parsed.image_url && part.toolName === "generate_ad_image") {
+          // Legacy: generate_ad_image returns image_url without display_markdown
+          const markdown = `\n\n![Generated image](${parsed.image_url})\n\n`;
+          fullContent += markdown;
+          yield { content: markdown, done: false };
+        } else if (parsed.type === "performance_report") {
+          // Performance reports — let the AI interpret the data
+          const summary = `\n\n*Performance data loaded (${parsed.total_ads} ads, ${parsed.date_range})*\n\n`;
+          fullContent += summary;
+          yield { content: summary, done: false };
+        }
+      } catch (_) {}
     } else if (part.type === "error") {
       console.error(`[Chat] stream error:`, part.error);
     }

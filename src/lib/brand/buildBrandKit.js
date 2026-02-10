@@ -1,0 +1,298 @@
+/**
+ * Build Brand Kit
+ * Fetches business_profiles + branding + assets from Supabase and assembles
+ * a canonical BrandKit object matching the schema.
+ *
+ * This is the single source of truth for brand data used by:
+ *   - Chat tools (generate_creative_test, edit_ad_image, etc.)
+ *   - Ad generation pipeline (runPipeline)
+ *   - System prompt formatting (formatBrandContext)
+ */
+
+import { brandKitSchema } from "./schema";
+
+/**
+ * Build a full BrandKit from Supabase for a given user.
+ * @param {Object} supabase - Authenticated Supabase client
+ * @param {string} userId - User ID (auth.users.id)
+ * @returns {Promise<import("./schema").BrandKit|null>} Validated BrandKit or null if no profile
+ */
+export async function buildBrandKit(supabase, userId) {
+  // 1. Fetch business profile
+  const { data: bp, error: bpError } = await supabase
+    .from("business_profiles")
+    .select("id, user_id, business_name, business_description, industry, target_audience, source_url, business_type, industry_category, has_product_images")
+    .eq("user_id", userId)
+    .single();
+
+  if (bpError || !bp) {
+    if (bpError?.code !== "PGRST116") {
+      console.error("[buildBrandKit] business_profiles error:", bpError?.message);
+    }
+    return null;
+  }
+
+  // 2. Fetch branding + assets in parallel
+  const [brandingResult, assetsResult] = await Promise.all([
+    supabase
+      .from("branding")
+      .select("id, brand_colors, typography_styles, brand_voice, visual_style_tags, value_props, tagline, tone_descriptors, photography_style, visual_profile, ad_guidance, scraped_pages, homepage_screenshot_url, words_to_avoid")
+      .eq("business_id", bp.id)
+      .single(),
+    supabase
+      .from("assets")
+      .select("id, file_name, file_type, mime_type, storage_path, source_url, is_logo, asset_category, description")
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false }),
+  ]);
+
+  const branding = brandingResult.data;
+  const rawAssets = assetsResult.data || [];
+
+  // Resolve accessible URLs for all assets (source_url or signed URL from storage_path)
+  const assets = await resolveAssetUrls(rawAssets, supabase);
+
+  if (brandingResult.error && brandingResult.error.code !== "PGRST116") {
+    console.error("[buildBrandKit] branding error:", brandingResult.error.message);
+  }
+  if (assetsResult.error) {
+    console.error("[buildBrandKit] assets error:", assetsResult.error.message);
+  }
+
+  if (!branding) {
+    // No branding record yet — return minimal kit from business profile only
+    return brandKitSchema.parse({
+      id: bp.id, // Use business profile id as fallback
+      business_id: bp.id,
+      business_name: bp.business_name,
+      business_type: bp.business_type,
+      industry: bp.industry,
+      industry_category: bp.industry_category,
+      business_description: bp.business_description,
+      target_audience: bp.target_audience,
+      website_url: bp.source_url,
+      assets,
+      logo_url: findLogoUrl(assets),
+      has_product_images: bp.has_product_images || hasProductImages(assets),
+    });
+  }
+
+  // 3. Normalize colors — handle both flat array and grouped formats
+  const colors = normalizeColors(branding.brand_colors);
+
+  // 4. Assemble
+  const raw = {
+    id: branding.id,
+    business_id: bp.id,
+    business_name: bp.business_name,
+    business_type: bp.business_type,
+    industry: bp.industry,
+    industry_category: bp.industry_category,
+    business_description: bp.business_description,
+    target_audience: bp.target_audience,
+    website_url: bp.source_url,
+    tagline: branding.tagline,
+
+    // Visual identity
+    colors,
+    typography: normalizeTypography(branding.typography_styles),
+    visual_style_tags: branding.visual_style_tags || [],
+    visual_profile: branding.visual_profile,
+    photography_style: branding.photography_style,
+    homepage_screenshot_url: branding.homepage_screenshot_url,
+
+    // Voice & messaging
+    brand_voice: branding.brand_voice || [],
+    tone_descriptors: branding.tone_descriptors || [],
+    value_props: branding.value_props || [],
+    words_to_avoid: branding.words_to_avoid || [],
+
+    // Strategy
+    ad_guidance: branding.ad_guidance,
+
+    // Assets
+    assets,
+    logo_url: findLogoUrl(assets) || branding.homepage_screenshot_url || null,
+    has_product_images: bp.has_product_images || hasProductImages(assets),
+  };
+
+  return brandKitSchema.parse(raw);
+}
+
+/**
+ * Build a BrandKit from a known branding ID (used by the generate route).
+ * @param {Object} supabase - Authenticated Supabase client
+ * @param {string} brandingId - branding.id
+ * @param {string} userId - User ID (for auth check on assets)
+ * @returns {Promise<import("./schema").BrandKit|null>}
+ */
+export async function buildBrandKitFromBrandingId(supabase, brandingId, userId) {
+  // 1. Fetch branding with its parent business_profile
+  const { data: branding, error: brandingError } = await supabase
+    .from("branding")
+    .select("*")
+    .eq("id", brandingId)
+    .single();
+
+  if (brandingError || !branding) {
+    console.error("[buildBrandKit] branding fetch error:", brandingError?.message);
+    return null;
+  }
+
+  // 2. Fetch business profile and assets in parallel
+  const [bpResult, assetsResult] = await Promise.all([
+    supabase
+      .from("business_profiles")
+      .select("id, user_id, business_name, business_description, industry, target_audience, source_url, business_type, industry_category, has_product_images")
+      .eq("id", branding.business_id)
+      .single(),
+    supabase
+      .from("assets")
+      .select("id, file_name, file_type, mime_type, storage_path, source_url, is_logo, asset_category, description")
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false }),
+  ]);
+
+  const bp = bpResult.data;
+  const rawAssets = assetsResult.data || [];
+
+  if (!bp) {
+    console.error("[buildBrandKit] business_profiles not found for branding:", brandingId);
+    return null;
+  }
+
+  // Auth check — branding must belong to this user's business profile
+  if (bp.user_id !== userId) {
+    console.error("[buildBrandKit] Access denied: branding does not belong to user");
+    return null;
+  }
+
+  // Resolve accessible URLs for all assets
+  const assets = await resolveAssetUrls(rawAssets, supabase);
+
+  const colors = normalizeColors(branding.brand_colors);
+
+  const raw = {
+    id: branding.id,
+    business_id: bp.id,
+    business_name: bp.business_name,
+    business_type: bp.business_type,
+    industry: bp.industry,
+    industry_category: bp.industry_category,
+    business_description: bp.business_description,
+    target_audience: bp.target_audience,
+    website_url: bp.source_url,
+    tagline: branding.tagline,
+
+    colors,
+    typography: normalizeTypography(branding.typography_styles),
+    visual_style_tags: branding.visual_style_tags || [],
+    visual_profile: branding.visual_profile,
+    photography_style: branding.photography_style,
+    homepage_screenshot_url: branding.homepage_screenshot_url,
+
+    brand_voice: branding.brand_voice || [],
+    tone_descriptors: branding.tone_descriptors || [],
+    value_props: branding.value_props || [],
+    words_to_avoid: branding.words_to_avoid || [],
+
+    ad_guidance: branding.ad_guidance,
+
+    assets,
+    logo_url: findLogoUrl(assets) || branding.homepage_screenshot_url || null,
+    has_product_images: bp.has_product_images || hasProductImages(assets),
+  };
+
+  return brandKitSchema.parse(raw);
+}
+
+// ── Helpers ──────────────────────────────────────────────────────────
+
+/**
+ * Resolve accessible URLs for all assets.
+ * Uses source_url if available, otherwise generates a signed URL from storage_path.
+ * Adds a `source_url` field to each asset so downstream code can rely on it.
+ */
+async function resolveAssetUrls(assets, supabase) {
+  if (!assets || assets.length === 0) return [];
+
+  return Promise.all(
+    assets.map(async (asset) => {
+      // Already has an accessible URL
+      if (asset.source_url) return asset;
+
+      // Generate signed URL from storage_path
+      if (asset.storage_path) {
+        try {
+          const { data } = await supabase.storage
+            .from("assets")
+            .createSignedUrl(asset.storage_path, 31536000); // 1 year
+          return { ...asset, source_url: data?.signedUrl || null };
+        } catch (e) {
+          console.warn(`[buildBrandKit] Failed to sign URL for ${asset.file_name}:`, e.message);
+          return asset;
+        }
+      }
+
+      return asset;
+    })
+  );
+}
+
+/**
+ * Normalize typography_styles from DB.
+ * Handles both string arrays (["Inter", "Roboto"]) and object arrays ([{ family, role }]).
+ * Always returns an array of { family, role? } objects.
+ */
+function normalizeTypography(raw) {
+  if (!raw) return [];
+  if (!Array.isArray(raw)) return [];
+  return raw.map((item, i) => {
+    if (typeof item === "string") {
+      // Plain font name string — convert to object with inferred role
+      const role = i === 0 ? "heading" : i === 1 ? "body" : "accent";
+      return { family: item, role };
+    }
+    // Already an object
+    return item;
+  }).filter((t) => t?.family);
+}
+
+/**
+ * Normalize brand_colors from DB (handles flat array and grouped object).
+ * Always returns a flat array of { hex, label?, role? }.
+ */
+function normalizeColors(raw) {
+  if (!raw) return [];
+
+  // Already a flat array of color objects
+  if (Array.isArray(raw)) {
+    return raw.filter((c) => c?.hex);
+  }
+
+  // Grouped format: { primary: [...], secondary: [...], accent: [...] }
+  const result = [];
+  for (const [role, colors] of Object.entries(raw)) {
+    if (Array.isArray(colors)) {
+      colors.filter((c) => c?.hex).forEach((c) => result.push({ ...c, role }));
+    }
+  }
+  return result;
+}
+
+/**
+ * Find a logo URL from assets.
+ */
+function findLogoUrl(assets) {
+  const logo = assets?.find((a) => a.is_logo || a.asset_category === "logo");
+  return logo?.source_url || null;
+}
+
+/**
+ * Check if assets contain product images.
+ */
+function hasProductImages(assets) {
+  return assets?.some(
+    (a) => a.asset_category === "product"
+  ) || false;
+}

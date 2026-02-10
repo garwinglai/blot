@@ -61,6 +61,9 @@ export {
   createCreative,
 } from "./ads";
 
+// Shared utilities
+export { normalizeAdAccountId } from "./utils";
+
 // Advanced insights with breakdowns
 export {
   // Main insights function

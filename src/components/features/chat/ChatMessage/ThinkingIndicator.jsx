@@ -18,41 +18,28 @@ export default function ThinkingIndicator({ step, content }) {
 
   return (
     <div className="py-3">
-      {/* Header row: dots + label/toggle */}
-      <div className="flex items-center gap-3">
-        <div className="flex gap-1">
-          {[0, 1, 2].map((i) => (
-            <motion.div
-              key={i}
-              className="w-1.5 h-1.5 rounded-full bg-plum"
-              animate={{ opacity: [0.3, 1, 0.3], scale: [0.8, 1.1, 0.8] }}
-              transition={{ duration: 1.2, repeat: Infinity, delay: i * 0.2, ease: "easeInOut" }}
-            />
-          ))}
-        </div>
-
+      {/* Header row: glow-animated label/toggle */}
+      <div className="flex items-center">
         {hasContent ? (
           <button
             onClick={() => setExpanded((v) => !v)}
-            className="flex items-center gap-1 text-xs text-plum hover:text-plum/80 transition-colors"
+            className="flex items-center gap-1 text-xs hover:opacity-80 transition-opacity"
           >
-            <span>Thinking</span>
-            <ChevronUpIcon className={`w-3 h-3 transition-transform ${expanded ? "" : "rotate-180"}`} />
+            <span className="nav-glow-text !font-medium !text-xs">Thinking</span>
+            <ChevronUpIcon className="w-3 h-3 text-plum transition-transform" style={{ transform: expanded ? "none" : "rotate(180deg)" }} />
           </button>
         ) : (
           <AnimatePresence mode="wait">
-            {step && (
-              <motion.span
-                key={step}
-                initial={{ opacity: 0, x: -4 }}
-                animate={{ opacity: 0.6, x: 0 }}
-                exit={{ opacity: 0, x: 4 }}
-                transition={{ duration: 0.2 }}
-                className="text-xs text-plum"
-              >
-                {step}
-              </motion.span>
-            )}
+            <motion.span
+              key={step || "thinking"}
+              initial={{ opacity: 0, x: -4 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: 4 }}
+              transition={{ duration: 0.2 }}
+              className="nav-glow-text !font-medium !text-xs"
+            >
+              {step || "Thinking"}
+            </motion.span>
           </AnimatePresence>
         )}
       </div>

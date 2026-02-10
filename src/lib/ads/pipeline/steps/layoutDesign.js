@@ -147,8 +147,8 @@ export async function designLayout(context) {
     .replace("{width}", canvas.width)
     .replace("{height}", canvas.height)
     .replace("{aspect}", canvas.aspect)
-    .replace("{hero_strategy}", creativeDirection.hero_strategy)
-    .replace("{has_product_images}", analysis.available_assets?.has_product_images || false);
+    .replace("{hero_strategy}", creativeDirection?.hero_strategy || "product")
+    .replace("{has_product_images}", analysis?.available_assets?.has_product_images || false);
 
   try {
     const { text } = await generateText({
@@ -331,7 +331,9 @@ function validateElementSpec(spec, elementName, defaults) {
     scale: spec.scale !== undefined
       ? clampValue(spec.scale, 0.05, 1.5, `${elementName}.scale`)
       : defaults.scale,
-    anchor: validateAnchor(spec.anchor, defaults.anchor),
+    anchor: spec.anchor !== undefined
+      ? validateAnchor(spec.anchor, defaults.anchor)
+      : defaults.anchor,
     z_index: spec.z_index !== undefined
       ? clampValue(spec.z_index, 0, 20, `${elementName}.z_index`)
       : defaults.z_index,

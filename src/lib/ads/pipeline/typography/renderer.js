@@ -51,18 +51,8 @@ export async function renderTypography(typography, canvas) {
     });
   }
 
-  // Render CTA
-  if (typography.cta && typography.cta.text) {
-    const ctaSvg = renderCtaSvg(typography.cta, fontStyleTag);
-    const ctaBuffer = await svgToBuffer(ctaSvg);
-
-    layers.push({
-      type: "cta",
-      buffer: ctaBuffer,
-      position: typography.cta.position || { x: 0, y: 0 },
-      isButton: !!typography.cta.background,
-    });
-  }
+  // CTA buttons removed — not standard on Meta ad creatives.
+  // CTA text is handled by Meta's own call-to-action button in the ad unit.
 
   console.log(`[Typography Renderer] Rendered ${layers.length} text layers`);
 
@@ -88,24 +78,24 @@ function collectFonts(typography) {
     fonts.add(typography.subhead.font);
   }
 
-  if (typography.cta?.font) {
-    fonts.add(typography.cta.font);
-  }
+  // CTA removed — no longer part of typography decisions
 
   return Array.from(fonts);
 }
 
 /**
- * Generate font import style tag for SVG
+ * Generate font import style tag for SVG.
+ * Uses CDATA to prevent & in Google Fonts URLs from breaking XML parsing.
  */
 function generateFontStyleTag(fontNames) {
   if (fontNames.length === 0) return "";
 
   const googleFontsUrl = getGoogleFontsUrl(fontNames);
 
-  return `<style>
+  // Wrap in CDATA — SVG is XML, so bare & in URLs would break the parser
+  return `<style><![CDATA[
     @import url('${googleFontsUrl}');
-  </style>`;
+  ]]></style>`;
 }
 
 /**
@@ -213,12 +203,41 @@ function calculateSafeLetterSpacing(text, requestedSpacing, fontSize, maxWidth, 
 }
 
 /**
+ * Derive SVG text-anchor and x-coordinate from a template anchor string.
+ *
+ * Template anchors look like "top-center", "top-left", "bottom-right", "mid-center", etc.
+ * The second segment controls horizontal alignment:
+ *   "center" → text-anchor="middle", x = canvasWidth/2
+ *   "left"   → text-anchor="start",  x = posX (left padding)
+ *   "right"  → text-anchor="end",    x = canvasWidth - posX (mirrored right padding)
+ *
+ * Falls back to left-aligned (text-anchor="start") when no anchor is provided.
+ */
+function deriveAlignment(anchor, posX, canvasWidth) {
+  if (!anchor) {
+    return { textAnchor: "start", alignX: posX };
+  }
+
+  const parts = anchor.split("-");
+  const hAlign = parts[parts.length - 1]; // last segment: "center" | "left" | "right"
+
+  switch (hAlign) {
+    case "center":
+      return { textAnchor: "middle", alignX: Math.round(canvasWidth / 2) };
+    case "right":
+      return { textAnchor: "end", alignX: canvasWidth - posX };
+    default: // "left" or anything else
+      return { textAnchor: "start", alignX: posX };
+  }
+}
+
+/**
  * Render headline as SVG
  * ENH-4: Now supports gradient fills for premium typography
  * TYPO-1: Now validates letter spacing to prevent overflow
  */
 function renderHeadlineSvg(headline, canvasWidth, canvasHeight, fontStyleTag) {
-  const { lines, position, stacked } = headline;
+  const { lines, position, stacked, anchor } = headline;
 
   // Return empty SVG instead of empty string to avoid svgToBuffer errors
   if (!lines || lines.length === 0) {
@@ -227,6 +246,9 @@ function renderHeadlineSvg(headline, canvasWidth, canvasHeight, fontStyleTag) {
 
   const posX = position?.x || 40;
   let posY = position?.y || 100;
+
+  // Derive horizontal alignment from template anchor
+  const { textAnchor, alignX } = deriveAlignment(anchor, posX, canvasWidth);
 
   // TYPO-1: Calculate maxWidth for letter spacing validation
   const maxWidth = position?.maxWidth || (canvasWidth - posX - 40);
@@ -304,8 +326,9 @@ function renderHeadlineSvg(headline, canvasWidth, canvasHeight, fontStyleTag) {
     textElements += `
       ${filterDef}
       <text
-        x="${posX}"
+        x="${alignX}"
         y="${posY}"
+        text-anchor="${textAnchor}"
         font-family="${fontFamily}"
         font-weight="${fontWeight}"
         font-size="${fontSize}"
@@ -340,10 +363,14 @@ function renderSubheadSvg(subhead, canvasWidth, canvasHeight, fontStyleTag) {
     color = "#FFFFFF",
     letterSpacing = "0",
     position,
+    anchor,
   } = subhead;
 
   const posX = position?.x || 40;
   const posY = position?.y || 200;
+
+  // Derive horizontal alignment from template anchor
+  const { textAnchor, alignX } = deriveAlignment(anchor, posX, canvasWidth);
 
   // TYPO-1: Calculate safe letter spacing that won't cause overflow
   const maxWidth = position?.maxWidth || (canvasWidth - posX - 40);
@@ -356,8 +383,9 @@ function renderSubheadSvg(subhead, canvasWidth, canvasHeight, fontStyleTag) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${canvasWidth}" height="${canvasHeight}">
     ${fontStyleTag}
     <text
-      x="${posX}"
+      x="${alignX}"
       y="${posY}"
+      text-anchor="${textAnchor}"
       font-family="${fontFamily}"
       font-weight="${fontWeight}"
       font-size="${fontSize}"
@@ -538,26 +566,34 @@ export function renderTextWithReflection(text, options = {}) {
 }
 
 /**
- * Convert SVG string to PNG buffer using Sharp
+ * Convert SVG string to PNG buffer using Sharp.
+ *
+ * Renders at high DPI for crisp text, then resizes back to the target
+ * canvas dimensions so the resulting buffer is always exactly width×height.
+ * Without the resize, the density option causes the output to be
+ * (density/72)× larger, which breaks downstream compositing.
  */
 async function svgToBuffer(svgString, width, height) {
   try {
-    // SVG to buffer
     const svgBuffer = Buffer.from(svgString);
 
     const options = {};
     if (width && height) {
-      options.density = 150; // Higher DPI for quality
+      options.density = 150; // Higher DPI for crisp text
     }
 
-    const pngBuffer = await sharp(svgBuffer, options)
-      .png()
-      .toBuffer();
+    let pipeline = sharp(svgBuffer, options);
 
+    // Resize back to intended canvas dimensions — density renders at (150/72)× size
+    if (width && height) {
+      pipeline = pipeline.resize(width, height, { fit: "fill" });
+    }
+
+    const pngBuffer = await pipeline.png().toBuffer();
     return pngBuffer;
   } catch (error) {
     console.error("[Typography Renderer] SVG conversion failed:", error.message);
-    // Return transparent placeholder (note: await is required!)
+    // Return transparent placeholder at correct dimensions
     return await sharp({
       create: {
         width: width || 100,

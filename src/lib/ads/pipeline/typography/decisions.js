@@ -217,14 +217,25 @@ DO NOT make all lines the same size. Create OBVIOUS visual hierarchy.
 - Accent color: ${accentColor}
 - Has hero image: ${context.hero?.image_url ? "yes" : "no"}
 - Canvas: ${canvas.width}x${canvas.height}
-
+- Composite mode: ${context._compositeMode || "composite"}
+${context._compositeMode === "full_scene" ? `
+## CRITICAL: OVERLAY MODE — Text on Product Photo
+The ad uses a product PHOTO as the background (not a generated background).
+There are subtle dark gradients at the TOP and BOTTOM of the canvas for text readability.
+You MUST:
+- Use WHITE (#FFFFFF) as the primary text color — it reads well against dark gradients
+- Always add shadow treatment to headline text for extra contrast
+- Place headline and subhead in the TOP 30% of the canvas (within the gradient zone)
+- Do NOT use text_behind treatment (no product layer to go behind)
+- Prefer bold weights (700+) for maximum legibility on photos
+- Keep text compact — don't spread across the middle where there's no gradient
+` : ""}
 Output JSON with per-line treatment decisions.`;
 
   const userPrompt = `Transform this ad copy into crafted typography:
 
 HEADLINE: ${copy?.headline?.full_text || ""}
 SUBHEAD: ${copy?.subhead?.full_text || ""}
-CTA: ${copy?.cta?.text || ""}
 
 ## Step 1: Identify Hero Word(s)
 First, analyze the headline and identify the 1-2 MOST IMPACTFUL words that should grab attention.
@@ -281,15 +292,6 @@ For each line/word, decide:
     "color": "rgba(255,255,255,0.85)",
     "letterSpacing": "wide",
     "sizeMultiplier": 0.35
-  },
-  "cta": {
-    "text": "Shop Now",
-    "font": "${basePairing.secondary}",
-    "weight": 600,
-    "color": "#FFFFFF",
-    "background": "${primaryColor}",
-    "padding": { "x": 24, "y": 12 },
-    "borderRadius": 8
   },
   "rationale": "Brief explanation of typography choices and how they support the message"
 }`;
@@ -360,7 +362,10 @@ function enhanceDecisions(decisions, context) {
 
   // Calculate subhead size and validate font weight
   if (decisions.subhead) {
-    decisions.subhead.fontSize = Math.round(canvas.width * 0.025); // ~27px for 1080px
+    // Use larger subhead for overlay mode where text sits on product photos
+    const isOverlay = context?._compositeMode === "full_scene";
+    const subheadScale = isOverlay ? 0.035 : 0.025; // ~38px vs ~27px for 1080px
+    decisions.subhead.fontSize = Math.round(canvas.width * subheadScale);
 
     // Validate subhead font weight
     const subheadFont = decisions.subhead.font || "Inter";
@@ -369,16 +374,8 @@ function enhanceDecisions(decisions, context) {
     decisions.subhead.fontWeight = subheadWeightValidation.weight;
   }
 
-  // Calculate CTA size and validate font weight
-  if (decisions.cta) {
-    decisions.cta.fontSize = Math.round(canvas.width * 0.02); // ~22px for 1080px
-
-    // Validate CTA font weight
-    const ctaFont = decisions.cta.font || "Inter";
-    const ctaWeight = decisions.cta.weight || decisions.cta.fontWeight || 600;
-    const ctaWeightValidation = validateFontWeight(ctaFont, ctaWeight);
-    decisions.cta.fontWeight = ctaWeightValidation.weight;
-  }
+  // CTA removed — Meta handles call-to-action buttons natively in the ad unit.
+  delete decisions.cta;
 
   // Calculate positions based on layout
   // Note: layout uses max_width, not width
@@ -388,6 +385,8 @@ function enhanceDecisions(decisions, context) {
       y: Math.round(layout.headline.y * canvas.height),
       maxWidth: Math.round((layout.headline.max_width || 0.5) * canvas.width),
     };
+    // Pass through the template anchor so the renderer can derive text-anchor
+    decisions.headline.anchor = layout.headline.anchor || null;
   }
 
   if (layout?.subhead) {
@@ -396,13 +395,8 @@ function enhanceDecisions(decisions, context) {
       y: Math.round(layout.subhead.y * canvas.height),
       maxWidth: Math.round((layout.subhead.max_width || 0.4) * canvas.width),
     };
-  }
-
-  if (layout?.cta) {
-    decisions.cta.position = {
-      x: Math.round(layout.cta.x * canvas.width),
-      y: Math.round(layout.cta.y * canvas.height),
-    };
+    // Pass through the template anchor so the renderer can derive text-anchor
+    decisions.subhead.anchor = layout.subhead.anchor || null;
   }
 
   return decisions;
@@ -480,6 +474,7 @@ function generateFallbackDecisions(context, pairing, primaryColor, accentColor) 
             maxWidth: Math.round((layout.headline.max_width || 0.5) * canvas.width),
           }
         : { x: 40, y: 100, maxWidth: 500 },
+      anchor: layout?.headline?.anchor || null,
     },
     subhead: {
       text: copy?.subhead?.full_text || "",
@@ -495,22 +490,7 @@ function generateFallbackDecisions(context, pairing, primaryColor, accentColor) 
             maxWidth: Math.round((layout.subhead.max_width || 0.4) * canvas.width),
           }
         : { x: 40, y: 400, maxWidth: 400 },
-    },
-    cta: {
-      text: copy?.cta?.text || "Learn More",
-      font: pairing.secondary,
-      fontWeight: validateFontWeight(pairing.secondary, 600).weight,
-      fontSize: Math.round(canvas.width * 0.02),
-      color: "#FFFFFF",
-      background: primaryColor,
-      padding: { x: 24, y: 12 },
-      borderRadius: 8,
-      position: layout?.cta
-        ? {
-            x: Math.round(layout.cta.x * canvas.width),
-            y: Math.round(layout.cta.y * canvas.height),
-          }
-        : { x: 40, y: 500 },
+      anchor: layout?.subhead?.anchor || null,
     },
     rationale: "Fallback typography with basic hierarchy",
   };

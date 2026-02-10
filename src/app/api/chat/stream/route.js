@@ -9,10 +9,12 @@ import { buildCampaignAnalystPrompt, buildHomeActionsPrompt } from "@/lib/ai";
 import { checkDailyLimit } from "@/lib/utils/rateLimit";
 import { fetchUserData, fetchBrandContext } from "@/services/data-context";
 import { fetchCampaignContext } from "@/services/meta";
+import { buildBrandKit } from "@/lib/brand";
 import { runStreamController } from "./streamHandler";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 55; // Vercel Pro allows up to 60s — leave 5s buffer for cold start
 
 const SSE_HEADERS = {
   "Content-Type": "text/event-stream",
@@ -71,11 +73,17 @@ export async function POST(request) {
 
     const campaignId = conversation.metadata?.campaign_id;
     let systemPromptOverride;
+    let brandKit = null;
     if (campaignId) {
       const { summary } = await fetchCampaignContext(campaignId, {});
       systemPromptOverride = buildCampaignAnalystPrompt(summary || "");
     } else {
-      const brandContext = await fetchBrandContext(supabase, user.id);
+      // Build structured brand kit (for tools) and text context (for prompt) in parallel
+      const [kit, brandContext] = await Promise.all([
+        buildBrandKit(supabase, user.id),
+        fetchBrandContext(supabase, user.id),
+      ]);
+      brandKit = kit;
       systemPromptOverride = buildHomeActionsPrompt(brandContext);
     }
 
@@ -117,6 +125,8 @@ export async function POST(request) {
             model: model || null,
             imageModel: imageModel || null,
             aspectRatio: aspectRatio || null,
+            brandKit,
+            userId: user.id,
             conversationId,
             conversation,
             supabase,

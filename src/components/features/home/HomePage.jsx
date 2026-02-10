@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
+import { motion, AnimatePresence } from "motion/react";
 import { XMarkIcon } from "@heroicons/react/24/outline";
 import { useUser, useAssets, useBrandKit, useChat, useConversations, useIntegrations } from "@/hooks";
 import { useHomeNav } from "@/contexts/HomeNavContext";
@@ -17,7 +18,10 @@ export default function HomePage({ conversationId = null }) {
   const [showBrandKit, setShowBrandKit] = useState(false);
   const [isSending, setIsSending] = useState(false);
   const [prefillText, setPrefillText] = useState(null);
+  // Pending message: shown instantly before conversation is created
+  const [pendingMessage, setPendingMessage] = useState(null);
   const messagesEndRef = useRef(null);
+  const wasFetchingRef = useRef(false);
 
   const {
     conversations, currentId, createConversation, navigateToConversation,
@@ -25,10 +29,14 @@ export default function HomePage({ conversationId = null }) {
   } = useConversations(conversationId);
 
   const { register } = useHomeNav();
+  const handleReset = useCallback(() => {
+    setPendingMessage(null);
+    resetConversation();
+  }, [resetConversation]);
   useEffect(() => {
-    register?.(resetConversation);
+    register?.(handleReset);
     return () => register?.(null);
-  }, [register, resetConversation]);
+  }, [register, handleReset]);
 
   const {
     messages, conversationData, isLoading, isFetchingConversation,
@@ -37,29 +45,60 @@ export default function HomePage({ conversationId = null }) {
 
   const { integrations } = useIntegrations();
 
-  const hasActiveConversation = currentId && (
+  // Switch to active layout immediately when pendingMessage is set (no waiting for conversation creation)
+  const hasActiveConversation = !!pendingMessage || (currentId && (
     messages.length > 0 || isFetchingConversation ||
     conversationData?.messages?.length > 0 || streamingContent || isLoading || isSending
-  );
+  ));
 
+  // Build display messages: show pending user message until the real optimistic message arrives
+  const displayMessages = (pendingMessage && messages.length === 0)
+    ? [{ id: "pending-msg", role: "user", content: pendingMessage, created_at: new Date().toISOString() }]
+    : messages;
+
+  // Scroll to bottom on new streaming content / messages
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, isLoading, streamingContent, thinkingContent]);
+  }, [displayMessages, isLoading, streamingContent, thinkingContent]);
+
+  // Instant scroll to bottom when conversation finishes loading (initial navigation)
+  useEffect(() => {
+    if (wasFetchingRef.current && !isFetchingConversation && messages.length > 0) {
+      // Use rAF to ensure DOM has painted the messages before scrolling
+      requestAnimationFrame(() => {
+        messagesEndRef.current?.scrollIntoView({ behavior: "instant" });
+      });
+    }
+    wasFetchingRef.current = isFetchingConversation;
+  }, [isFetchingConversation, messages]);
 
   const handleSend = async (content, mentions, model, imageModel, aspectRatio) => {
     setIsSending(true);
+    // Immediately capture the message and switch to chat layout (before any async work)
+    if (!currentId) {
+      setPendingMessage(content);
+    }
     try {
       let convId = currentId;
       if (!convId) {
         const newConv = await createConversation({ navigate: false });
-        if (!newConv) return;
+        if (!newConv) {
+          setPendingMessage(null);
+          return;
+        }
         convId = newConv.id;
         navigateToConversation(convId);
       }
       if (convId) {
+        // Clear pending — the optimistic message inside sendMessage takes over
+        // (batched in the same React render, so no flash)
+        setPendingMessage(null);
         await sendMessage(content, mentions, convId, model, imageModel, aspectRatio);
       }
+    } catch {
+      setPendingMessage(null);
     } finally {
+      setPendingMessage(null);
       setIsSending(false);
     }
   };
@@ -69,95 +108,107 @@ export default function HomePage({ conversationId = null }) {
     setShowLibrary(false);
   };
 
-  // ── Idle state: greeting + input centered on page ──
-  if (!hasActiveConversation) {
-    return (
-      <div className="fixed top-16 left-0 right-0 bottom-0 flex flex-col items-center justify-center bg-paper px-6">
-        <div className="w-full max-w-2xl">
-          <HomeGreeting userName={userName} />
-          <div className="mt-8">
-            <ChatInput
-              onSubmit={handleSend}
-              assets={assets}
-              integrations={integrations}
-              disabled={isLoading}
-              prefillText={prefillText}
-              onPrefillConsumed={() => setPrefillText(null)}
-            />
-            <HomeFooter
-              hasActiveConversation={false}
-              conversations={conversations}
-              showBrandKit={showBrandKit}
-              brandKit={brandKit}
-              assets={assets}
-              onToggleLibrary={() => setShowLibrary(true)}
-              onToggleBrandKit={() => setShowBrandKit(!showBrandKit)}
-              onCloseBrandKit={() => setShowBrandKit(false)}
-              onNewChat={resetConversation}
-              onSelectPrompt={(text) => setPrefillText(text)}
-            />
-          </div>
-        </div>
+  // Show thinking indicator during pending phase (before stream starts) or during actual loading
+  const showLoading = isLoading || isFetchingConversation || !!pendingMessage;
+  const effectiveThinkingStep = pendingMessage && !thinkingStep ? "Thinking" : thinkingStep;
 
-        <HomeChatLibrary
-          isOpen={showLibrary}
-          onClose={() => setShowLibrary(false)}
-          conversations={conversations}
-          onSelect={handleSelectConversation}
-          onDelete={deleteConversation}
-        />
-      </div>
-    );
-  }
-
-  // ── Active conversation: messages scrollable, input pinned to bottom ──
   return (
     <div className="fixed top-16 left-0 right-0 bottom-0 flex flex-col bg-paper overflow-hidden">
-      {/* Top fade */}
-      <div className="absolute top-0 left-0 right-0 h-12 bg-gradient-to-b from-paper to-transparent z-10 pointer-events-none" />
-
-      {/* Scrollable messages */}
-      <div className="flex-1 overflow-y-auto px-6">
-        <div className="w-full max-w-2xl mx-auto pt-8 pb-4">
-          <ChatHistory
-            messages={messages}
-            isLoading={isLoading || isFetchingConversation}
-            streamingContent={streamingContent}
-            thinkingStep={thinkingStep}
-            thinkingContent={thinkingContent}
-          />
-          <div ref={messagesEndRef} />
-        </div>
-      </div>
-
-      {/* Bottom: input pinned */}
-      <div className="relative flex-shrink-0">
-        <div className="absolute -top-16 left-0 right-0 h-16 bg-gradient-to-t from-paper to-transparent pointer-events-none" />
-        <div className="bg-paper px-6 pb-6 pt-2">
-          {error && (
-            <div className="max-w-2xl mx-auto px-4 py-2 pr-10 mb-4 text-sm text-apricot bg-apricot/10 rounded-lg relative">
-              <p>{error}</p>
-              <button type="button" onClick={clearError} className="absolute top-2 right-2 p-0.5 rounded hover:bg-apricot/20 text-apricot transition-colors" aria-label="Dismiss error">
-                <XMarkIcon className="w-4 h-4" />
-              </button>
+      <AnimatePresence mode="wait" initial={false}>
+        {!hasActiveConversation ? (
+          // ── Idle state: greeting + input centered on page ──
+          <motion.div
+            key="idle"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.08 }}
+            className="flex-1 flex flex-col items-center justify-center px-6"
+          >
+            <div className="w-full max-w-2xl">
+              <HomeGreeting userName={userName} />
+              <div className="mt-8">
+                <ChatInput
+                  onSubmit={handleSend}
+                  assets={assets}
+                  integrations={integrations}
+                  disabled={isLoading}
+                  prefillText={prefillText}
+                  onPrefillConsumed={() => setPrefillText(null)}
+                />
+                <HomeFooter
+                  hasActiveConversation={false}
+                  conversations={conversations}
+                  showBrandKit={showBrandKit}
+                  brandKit={brandKit}
+                  assets={assets}
+                  onToggleLibrary={() => setShowLibrary(true)}
+                  onToggleBrandKit={() => setShowBrandKit(!showBrandKit)}
+                  onCloseBrandKit={() => setShowBrandKit(false)}
+                  onNewChat={handleReset}
+                  onSelectPrompt={(text) => setPrefillText(text)}
+                />
+              </div>
             </div>
-          )}
-          <div className="w-full max-w-2xl mx-auto">
-            <ChatInput onSubmit={handleSend} assets={assets} integrations={integrations} disabled={isLoading} />
-            <HomeFooter
-              hasActiveConversation={true}
-              conversations={conversations}
-              showBrandKit={showBrandKit}
-              brandKit={brandKit}
-              assets={assets}
-              onToggleLibrary={() => setShowLibrary(true)}
-              onToggleBrandKit={() => setShowBrandKit(!showBrandKit)}
-              onCloseBrandKit={() => setShowBrandKit(false)}
-              onNewChat={resetConversation}
-            />
-          </div>
-        </div>
-      </div>
+          </motion.div>
+        ) : (
+          // ── Active conversation: messages scrollable, input pinned to bottom ──
+          <motion.div
+            key="active"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.15 }}
+            className="flex-1 flex flex-col overflow-hidden"
+          >
+            {/* Top fade */}
+            <div className="absolute top-0 left-0 right-0 h-12 bg-gradient-to-b from-paper to-transparent z-10 pointer-events-none" />
+
+            {/* Scrollable messages */}
+            <div className="flex-1 overflow-y-auto px-6">
+              <div className="w-full max-w-2xl mx-auto pt-8 pb-4">
+                <ChatHistory
+                  messages={displayMessages}
+                  isLoading={showLoading}
+                  streamingContent={streamingContent}
+                  thinkingStep={effectiveThinkingStep}
+                  thinkingContent={thinkingContent}
+                />
+                <div ref={messagesEndRef} />
+              </div>
+            </div>
+
+            {/* Bottom: input pinned */}
+            <div className="relative flex-shrink-0">
+              <div className="absolute -top-16 left-0 right-0 h-16 bg-gradient-to-t from-paper to-transparent pointer-events-none" />
+              <div className="bg-paper px-6 pb-6 pt-2">
+                {error && (
+                  <div className="max-w-2xl mx-auto px-4 py-2 pr-10 mb-4 text-sm text-apricot bg-apricot/10 rounded-lg relative">
+                    <p>{error}</p>
+                    <button type="button" onClick={clearError} className="absolute top-2 right-2 p-0.5 rounded hover:bg-apricot/20 text-apricot transition-colors" aria-label="Dismiss error">
+                      <XMarkIcon className="w-4 h-4" />
+                    </button>
+                  </div>
+                )}
+                <div className="w-full max-w-2xl mx-auto">
+                  <ChatInput onSubmit={handleSend} assets={assets} integrations={integrations} disabled={isLoading} />
+                  <HomeFooter
+                    hasActiveConversation={true}
+                    conversations={conversations}
+                    showBrandKit={showBrandKit}
+                    brandKit={brandKit}
+                    assets={assets}
+                    onToggleLibrary={() => setShowLibrary(true)}
+                    onToggleBrandKit={() => setShowBrandKit(!showBrandKit)}
+                    onCloseBrandKit={() => setShowBrandKit(false)}
+                    onNewChat={handleReset}
+                  />
+                </div>
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <HomeChatLibrary
         isOpen={showLibrary}

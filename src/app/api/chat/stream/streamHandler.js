@@ -21,6 +21,8 @@ import { incrementUsage } from "@/lib/utils/rateLimit";
  * @param {string|null} params.model - Preferred model key from registry
  * @param {string|null} params.imageModel - Preferred image model for generate_ad_image
  * @param {string|null} params.aspectRatio - User-selected aspect ratio (or null for auto)
+ * @param {Object|null} params.brandKit - Structured brand data for tools
+ * @param {string|null} params.userId - Authenticated user ID for tools
  * @param {string} params.conversationId
  * @param {Object} params.conversation - { id, title, total_tokens, metadata }
  * @param {Object} params.supabase
@@ -38,6 +40,8 @@ export async function runStreamController({
   model,
   imageModel,
   aspectRatio,
+  brandKit = null,
+  userId = null,
   conversationId,
   conversation,
   supabase,
@@ -63,6 +67,9 @@ export async function runStreamController({
         model,
         imageModel,
         aspectRatio,
+        brandKit,
+        supabase,
+        userId,
       })
     : chatStream({
         message: content,

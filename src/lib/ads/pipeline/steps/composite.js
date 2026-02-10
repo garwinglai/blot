@@ -162,7 +162,7 @@ function getDepthBlur(canvasWidth) {
 /**
  * Fetch image as buffer
  */
-async function fetchImageBuffer(url) {
+export async function fetchImageBuffer(url) {
   if (!url) return null;
 
   try {
@@ -682,14 +682,17 @@ export async function compositeAd(context, options = {}) {
   if (hero?.image_url && hero.type !== "typography") {
     let heroBuffer = await fetchImageBuffer(hero.image_url);
     if (heroBuffer) {
-      // Full layer matching for product (temp, luminosity, saturation) - uses quality adjustment flags
+      // Light color matching for product — preserve product's natural appearance.
+      // Aggressive matching washes out the product and kills contrast.
+      // Only apply very subtle temperature matching so the product doesn't feel
+      // pasted on, but keep luminosity and saturation intact.
       if (backgroundAnalysis) {
         heroBuffer = await matchLayerFull(heroBuffer, backgroundAnalysis, {
-          tempIntensity: colorMatchIntensity * 0.9, // Slightly less than elements to preserve product look
-          luminosityIntensity: luminosityMatchIntensity * 0.8,
-          saturationIntensity: saturationMatchIntensity * 0.75,
+          tempIntensity: colorMatchIntensity * 0.3,  // Very subtle temp adjustment
+          luminosityIntensity: 0,                     // Don't adjust brightness — preserve product
+          saturationIntensity: 0,                     // Don't adjust saturation — preserve product
         });
-        console.log("[Composite] Fully matched product to background");
+        console.log("[Composite] Lightly matched product temperature to background");
       }
 
       // Check product-background contrast for visibility
@@ -860,6 +863,54 @@ function hexToRgba(hex, alpha = 1) {
     b: parseInt(result[3], 16),
     alpha,
   };
+}
+
+/**
+ * Wrapper for composite step that includes text-behind-product layers.
+ * Ensures text-behind-product is rendered BEFORE the product in z-order.
+ * Extracted from pipeline.js for reuse by quickPipeline.
+ */
+export async function compositeAdWithTextBehind(context) {
+  const textBehindProductLayers = context.typographyDecisions?.behindProductLayers || [];
+
+  if (textBehindProductLayers.length > 0) {
+    console.log(`[Composite] Passing ${textBehindProductLayers.length} text layers to render BEHIND product`);
+  }
+
+  return compositeAd(context, { textBehindProductLayers });
+}
+
+/**
+ * Save pre-typography composite (base image) to storage.
+ * This is the composite AFTER behind-product text but BEFORE in-front typography.
+ * Used by edit tools for fast text re-rendering (~3-5s instead of full regen).
+ */
+export async function saveBaseComposite(buffer, supabase, userId, adId) {
+  try {
+    const filename = `ad_${adId}_base.png`;
+    const path = `${userId}/${filename}`;
+
+    const { error } = await supabase.storage
+      .from("ads")
+      .upload(path, buffer, {
+        contentType: "image/png",
+        upsert: true,
+      });
+
+    if (error) {
+      throw error;
+    }
+
+    const { data: urlData } = supabase.storage
+      .from("ads")
+      .getPublicUrl(path);
+
+    console.log(`[Composite] Saved base composite: ${urlData.publicUrl}`);
+    return urlData.publicUrl;
+  } catch (error) {
+    console.error("[Composite] Save base composite failed:", error.message);
+    return null;
+  }
 }
 
 /**

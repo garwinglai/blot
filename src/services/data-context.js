@@ -22,7 +22,7 @@ export async function fetchBrandContext(supabase, userId) {
   const [brandingResult, assetsResult] = await Promise.all([
     supabase
       .from("branding")
-      .select("brand_colors, brand_voice, typography_styles, visual_style_tags, value_props")
+      .select("brand_colors, brand_voice, typography_styles, visual_style_tags, visual_profile, value_props, photography_style, ad_guidance, words_to_avoid")
       .eq("business_id", bp.id)
       .single(),
     supabase
@@ -117,10 +117,33 @@ export async function fetchBrandContext(supabase, userId) {
   if (branding?.visual_style_tags?.length) {
     lines.push(`Visual style: ${branding.visual_style_tags.join(", ")}`);
   }
+  if (branding?.photography_style) {
+    lines.push(`Photography style: ${branding.photography_style}`);
+  }
+  if (branding?.visual_profile) {
+    const vp = branding.visual_profile;
+    const vpParts = [];
+    if (vp.aesthetic) vpParts.push(`aesthetic: ${vp.aesthetic}`);
+    if (vp.mood) vpParts.push(`mood: ${vp.mood}`);
+    if (vp.lighting) vpParts.push(`lighting: ${vp.lighting}`);
+    if (vpParts.length) lines.push(`Visual profile: ${vpParts.join(", ")}`);
+  }
 
   // Value props
   if (branding?.value_props?.length) {
     lines.push(`Value propositions: ${branding.value_props.join(", ")}`);
+  }
+
+  // Words to avoid
+  if (branding?.words_to_avoid?.length) {
+    lines.push(`Words to avoid: ${branding.words_to_avoid.join(", ")}`);
+  }
+
+  // Ad guidance
+  if (branding?.ad_guidance) {
+    const ag = branding.ad_guidance;
+    if (ag.headline_style) lines.push(`Headline style: ${ag.headline_style}`);
+    if (ag.cta_style) lines.push(`CTA style: ${ag.cta_style}`);
   }
 
   return lines.length > 0 ? lines.join("\n") : null;
@@ -160,20 +183,29 @@ export async function fetchUserData(supabase, userId, mentions) {
   }
 
   if (needsBrand) {
+    // Must look up business_profiles first to get the correct business_id
     promises.push(
       supabase
-        .from("branding")
-        .select("brand_colors, typography_styles, brand_voice")
-        .eq("business_id", userId)
+        .from("business_profiles")
+        .select("id")
+        .eq("user_id", userId)
         .single()
-        .then(({ data }) => {
-          if (data) {
-            userData.brandKit = {
-              colors: data.brand_colors || [],
-              typography: data.typography_styles || {},
-              voice: data.brand_voice || [],
-            };
-          }
+        .then(({ data: bp }) => {
+          if (!bp) return;
+          return supabase
+            .from("branding")
+            .select("brand_colors, typography_styles, brand_voice")
+            .eq("business_id", bp.id)
+            .single()
+            .then(({ data }) => {
+              if (data) {
+                userData.brandKit = {
+                  colors: data.brand_colors || [],
+                  typography: data.typography_styles || {},
+                  voice: data.brand_voice || [],
+                };
+              }
+            });
         })
     );
   }

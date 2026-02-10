@@ -15,6 +15,8 @@ export function getAllOptions(type, data) {
         label: a.name || a.file_name,
         type: 'asset',
         meta: a.file_type || 'file',
+        url: a.url || null,
+        isImage: a.type === 'image' || a.file_type === 'image',
       }));
 
     case 'integration': {

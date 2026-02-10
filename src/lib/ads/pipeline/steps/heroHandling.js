@@ -65,7 +65,7 @@ export async function handleHero(context) {
     ad_goal,
   } = context;
 
-  const heroStrategy = creativeDirection.hero_strategy;
+  const heroStrategy = creativeDirection?.hero_strategy || "product";
 
   console.log(`[Hero] Strategy: ${heroStrategy}`);
 
@@ -144,29 +144,56 @@ export async function handleHero(context) {
 }
 
 /**
- * Get product images from brand kit
+ * Get product images from brand kit.
+ *
+ * Uses `source_url` (the accessible URL) and is lenient about categories —
+ * any image asset that isn't a logo is treated as a potential product image.
+ * Product-tagged assets are ranked higher.
  */
 function getProductImages(brandKit) {
   const images = [];
 
-  // Check assets for product images
   if (brandKit.assets) {
     for (const asset of brandKit.assets) {
-      if (asset.asset_category === "product" ||
-          asset.metadata?.category === "product" ||
-          asset.metadata?.category === "lifestyle") {
-        images.push({
-          url: asset.public_url || asset.url,
-          nobg_url: asset.nobg_public_url,
-          category: asset.metadata?.category || "product",
-          quality: asset.metadata?.quality || "medium",
-          relevance: asset.metadata?.relevance || 5,
-          description: asset.metadata?.description,
-          photography_style: asset.metadata?.photography_style,
-        });
-      }
+      // Skip logos — they're not product images
+      if (asset.is_logo || asset.asset_category === "logo") continue;
+
+      // Must have an accessible URL (source_url is what buildBrandKit selects)
+      const url = asset.source_url || null;
+      if (!url) continue;
+
+      // Only accept image file types
+      const mimeType = asset.mime_type || "";
+      const fileType = asset.file_type || "";
+      const isImage =
+        mimeType.startsWith("image/") ||
+        /\.(png|jpe?g|webp|gif|svg)$/i.test(asset.file_name || "") ||
+        fileType === "image";
+      if (!isImage) continue;
+
+      // Determine relevance — product-tagged assets score higher
+      const isProductTagged =
+        asset.asset_category === "product" ||
+        asset.asset_category === "lifestyle" ||
+        asset.asset_category === "hero";
+      const relevance = isProductTagged ? 8 : 5;
+
+      images.push({
+        url,
+        nobg_url: null, // Background-removed URL not currently tracked
+        category: asset.asset_category || "product",
+        quality: "medium",
+        relevance,
+        description: asset.description || asset.file_name,
+        photography_style: null,
+      });
     }
   }
+
+  // Sort by relevance (product-tagged first)
+  images.sort((a, b) => b.relevance - a.relevance);
+
+  console.log(`[Hero] Found ${images.length} candidate images from ${brandKit.assets?.length || 0} assets`);
 
   return images;
 }
