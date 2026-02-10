@@ -8,6 +8,7 @@ const ALLOWED_EMAILS = [
   "garwing@blot.dev",
   "ianbishop360@gmail.com",
   "yc-demo@blot.dev",
+  "team@blot.dev",
 ];
 
 export async function middleware(request) {

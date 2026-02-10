@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 
 // Early testers allowed to access the platform
 // Keep in sync with src/middleware.js
-const ALLOWED_EMAILS = ["owen@blot.dev", "garwing@blot.dev", "ianbishop360@gmail.com", "yc-demo@blot.dev"];
+const ALLOWED_EMAILS = ["owen@blot.dev", "garwing@blot.dev", "ianbishop360@gmail.com", "yc-demo@blot.dev", "team@blot.dev"];
 
 export async function GET(request) {
   const { searchParams, origin } = new URL(request.url);
