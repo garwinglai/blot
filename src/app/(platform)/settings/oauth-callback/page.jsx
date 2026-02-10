@@ -1,7 +1,18 @@
 "use client";
 
-import { useEffect } from "react";
+import { Suspense, useEffect } from "react";
 import { useSearchParams } from "next/navigation";
+
+function LoadingFallback() {
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-paper">
+      <div className="text-center">
+        <div className="w-8 h-8 border-2 border-plum border-t-transparent rounded-full animate-spin mx-auto mb-4" />
+        <p className="text-slate">Completing connection...</p>
+      </div>
+    </div>
+  );
+}
 
 /**
  * OAuth Callback Page for Popup Flow
@@ -10,6 +21,14 @@ import { useSearchParams } from "next/navigation";
  * It sends the result to the parent window and closes itself.
  */
 export default function OAuthCallbackPage() {
+  return (
+    <Suspense fallback={<LoadingFallback />}>
+      <OAuthCallbackContent />
+    </Suspense>
+  );
+}
+
+function OAuthCallbackContent() {
   const searchParams = useSearchParams();
 
   useEffect(() => {
