@@ -16,6 +16,7 @@ export function useChat(conversationId) {
   const [streamingContent, setStreamingContent] = useState("");
   const [thinkingStep, setThinkingStep] = useState(null);
   const [thinkingContent, setThinkingContent] = useState("");
+  const [pipelineSteps, setPipelineSteps] = useState([]);
   const [error, setError] = useState(null);
 
   // Keep a ref to the current conversationId for use in callbacks
@@ -46,7 +47,7 @@ export function useChat(conversationId) {
   }, [conversationData, conversationId]);
 
   const sendMessage = useCallback(
-    async (content, mentions = { assets: [], brand: [], integrations: [] }, overrideConversationId = null, model = null, imageModel = null, aspectRatio = null) => {
+    async (content, mentions = { assets: [], brand: [], integrations: [] }, overrideConversationId = null, model = null, aspectRatio = null, imageUrls = []) => {
       // Use override if provided (for new conversations), otherwise use current
       const activeConversationId = overrideConversationId || conversationIdRef.current;
 
@@ -73,6 +74,7 @@ export function useChat(conversationId) {
       setStreamingContent("");
       setThinkingStep(null);
       setThinkingContent("");
+      setPipelineSteps([]);
       setError(null);
 
       try {
@@ -84,8 +86,8 @@ export function useChat(conversationId) {
             content,
             mentions,
             ...(model && { model }),
-            ...(imageModel && { imageModel }),
             ...(aspectRatio && { aspectRatio }),
+            ...(imageUrls?.length > 0 && { imageUrls }),
           }),
         });
 
@@ -113,10 +115,22 @@ export function useChat(conversationId) {
           onThinkingDelta: (delta) => {
             setThinkingContent((prev) => prev + delta);
           },
+          onPipelineStep: ({ stepIndex, totalSteps, label, status }) => {
+            setPipelineSteps((prev) => {
+              const updated = [...prev];
+              // Ensure array is the right length
+              while (updated.length < totalSteps) {
+                updated.push({ label: `Step ${updated.length + 1}`, status: "pending" });
+              }
+              updated[stepIndex] = { label, status };
+              return updated;
+            });
+          },
           onChunk: (chunk) => {
             if (!streamedContent) {
               setThinkingStep(null);
               setThinkingContent("");
+              setPipelineSteps([]);
             }
             streamedContent += chunk;
             setStreamingContent(streamedContent);
@@ -124,6 +138,7 @@ export function useChat(conversationId) {
           onDone: (message) => {
             setThinkingStep(null);
             setThinkingContent("");
+            setPipelineSteps([]);
             setStreamingContent("");
             setMessages((prev) => [...prev, message]);
           },
@@ -135,6 +150,7 @@ export function useChat(conversationId) {
         setError(err.message);
         setThinkingStep(null);
         setThinkingContent("");
+        setPipelineSteps([]);
         setStreamingContent("");
         // Remove optimistic message on error
         setMessages((prev) => prev.filter((m) => m.id !== optimisticId));
@@ -162,6 +178,7 @@ export function useChat(conversationId) {
     streamingContent,
     thinkingStep,
     thinkingContent,
+    pipelineSteps,
     error,
     sendMessage,
     clearMessages,

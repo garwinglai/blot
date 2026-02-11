@@ -77,7 +77,7 @@ function MessageContent({ content, isUser, variant }) {
   );
 }
 
-export default function ChatMessage({ message, isThinking = false, isStreaming = false, variant, thinkingStep, thinkingContent }) {
+export default function ChatMessage({ message, isThinking = false, isStreaming = false, variant, thinkingStep, thinkingContent, pipelineSteps }) {
   const isUser = message?.role === "user";
 
   if (isThinking) {
@@ -87,7 +87,7 @@ export default function ChatMessage({ message, isThinking = false, isStreaming =
         animate={{ opacity: 1 }}
         className="py-2"
       >
-        <ThinkingIndicator step={thinkingStep} content={thinkingContent} />
+        <ThinkingIndicator step={thinkingStep} content={thinkingContent} pipelineSteps={pipelineSteps} />
       </motion.div>
     );
   }

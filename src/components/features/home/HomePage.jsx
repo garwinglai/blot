@@ -40,7 +40,7 @@ export default function HomePage({ conversationId = null }) {
 
   const {
     messages, conversationData, isLoading, isFetchingConversation,
-    streamingContent, thinkingStep, thinkingContent, error, sendMessage, clearMessages, clearError,
+    streamingContent, thinkingStep, thinkingContent, pipelineSteps, error, sendMessage, clearMessages, clearError,
   } = useChat(currentId);
 
   const { integrations } = useIntegrations();
@@ -72,7 +72,7 @@ export default function HomePage({ conversationId = null }) {
     wasFetchingRef.current = isFetchingConversation;
   }, [isFetchingConversation, messages]);
 
-  const handleSend = async (content, mentions, model, imageModel, aspectRatio) => {
+  const handleSend = async (content, mentions, model, aspectRatio, imageUrls = []) => {
     setIsSending(true);
     // Immediately capture the message and switch to chat layout (before any async work)
     if (!currentId) {
@@ -93,7 +93,7 @@ export default function HomePage({ conversationId = null }) {
         // Clear pending — the optimistic message inside sendMessage takes over
         // (batched in the same React render, so no flash)
         setPendingMessage(null);
-        await sendMessage(content, mentions, convId, model, imageModel, aspectRatio);
+        await sendMessage(content, mentions, convId, model, aspectRatio, imageUrls);
       }
     } catch {
       setPendingMessage(null);
@@ -113,7 +113,7 @@ export default function HomePage({ conversationId = null }) {
   const effectiveThinkingStep = pendingMessage && !thinkingStep ? "Thinking" : thinkingStep;
 
   return (
-    <div className="fixed top-16 left-0 right-0 bottom-0 flex flex-col bg-paper overflow-hidden">
+    <div className="h-[calc(100vh-4rem)] flex flex-col bg-paper overflow-hidden">
       <AnimatePresence mode="wait" initial={false}>
         {!hasActiveConversation ? (
           // ── Idle state: greeting + input centered on page ──
@@ -123,9 +123,9 @@ export default function HomePage({ conversationId = null }) {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.08 }}
-            className="flex-1 flex flex-col items-center justify-center px-6"
+            className="flex-1 flex flex-col items-center justify-center px-6 overflow-hidden"
           >
-            <div className="w-full max-w-2xl">
+            <div className="w-full max-w-2xl min-w-0">
               <HomeGreeting userName={userName} />
               <div className="mt-8">
                 <ChatInput
@@ -165,7 +165,7 @@ export default function HomePage({ conversationId = null }) {
             <div className="absolute top-0 left-0 right-0 h-12 bg-gradient-to-b from-paper to-transparent z-10 pointer-events-none" />
 
             {/* Scrollable messages */}
-            <div className="flex-1 overflow-y-auto px-6">
+            <div className="flex-1 overflow-y-auto overflow-x-hidden px-6">
               <div className="w-full max-w-2xl mx-auto pt-8 pb-4">
                 <ChatHistory
                   messages={displayMessages}
@@ -173,6 +173,7 @@ export default function HomePage({ conversationId = null }) {
                   streamingContent={streamingContent}
                   thinkingStep={effectiveThinkingStep}
                   thinkingContent={thinkingContent}
+                  pipelineSteps={pipelineSteps}
                 />
                 <div ref={messagesEndRef} />
               </div>

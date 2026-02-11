@@ -11,15 +11,7 @@ const CHAT_MODELS = [
   { id: "gpt-5.2",          name: "GPT-5.2",           short: "GPT-5.2",    desc: "All-around" },
 ];
 
-/** Image generation models */
-const IMAGE_MODELS = [
-  { id: "recraft-v3",      name: "Recraft v3",    short: "Recraft",   desc: "Design & text" },
-  { id: "flux-pro",        name: "Flux Pro",       short: "Flux",      desc: "Photorealistic" },
-  { id: "nano-banana-pro", name: "Nano Banana",    short: "Banana",    desc: "Fast concepts" },
-];
-
 const DEFAULT_CHAT = CHAT_MODELS[0].id;
-const DEFAULT_IMAGE = IMAGE_MODELS[0].id;
 
 function ModelRow({ model, isSelected, onSelect }) {
   return (
@@ -47,15 +39,12 @@ export default function ModelSelector({
   onAutoModeChange,
   selectedModel,
   onSelectModel,
-  selectedImageModel,
-  onSelectImageModel,
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef(null);
 
   // Button label
   const chatShort = CHAT_MODELS.find((m) => m.id === selectedModel)?.short;
-  const imageShort = IMAGE_MODELS.find((m) => m.id === selectedImageModel)?.short;
 
   // Close only on outside click
   useEffect(() => {
@@ -73,13 +62,9 @@ export default function ModelSelector({
     const next = !autoMode;
     onAutoModeChange(next);
     if (next) {
-      // Switching to auto — reset both
       onSelectModel("auto");
-      onSelectImageModel("auto");
     } else {
-      // Switching to manual — set sensible defaults
       onSelectModel(DEFAULT_CHAT);
-      onSelectImageModel(DEFAULT_IMAGE);
     }
   };
 
@@ -93,11 +78,7 @@ export default function ModelSelector({
         {autoMode ? (
           <span className="nav-glow-text text-xs font-medium">Auto</span>
         ) : (
-          <span className="text-xs">
-            <span className="text-paper/90">{chatShort || "Auto"}</span>
-            <span className="text-slate/40 mx-1">·</span>
-            <span className="text-paper/50">{imageShort || "Auto"}</span>
-          </span>
+          <span className="text-xs text-paper/90">{chatShort || "Auto"}</span>
         )}
         <ChevronDownIcon
           className={`w-3 h-3 transition-transform ${isOpen ? "rotate-180" : ""}`}
@@ -150,7 +131,7 @@ export default function ModelSelector({
               )}
             </div>
 
-            {/* ── Manual model lists (only when Auto is off) ── */}
+            {/* ── Manual model list (only when Auto is off) ── */}
             <AnimatePresence initial={false}>
               {!autoMode && (
                 <motion.div
@@ -163,7 +144,7 @@ export default function ModelSelector({
                 >
                   <div className="border-t border-slate/20" />
 
-                  {/* Chat */}
+                  {/* Chat models only — image model is auto-selected by pipeline */}
                   <div className="px-3 pt-2 pb-1">
                     <span className="text-[10px] font-medium uppercase tracking-wider text-slate/40">
                       Chat
@@ -175,23 +156,6 @@ export default function ModelSelector({
                       model={m}
                       isSelected={m.id === selectedModel}
                       onSelect={() => onSelectModel(m.id)}
-                    />
-                  ))}
-
-                  <div className="border-t border-slate/20 my-1" />
-
-                  {/* Image */}
-                  <div className="px-3 pt-1 pb-1">
-                    <span className="text-[10px] font-medium uppercase tracking-wider text-slate/40">
-                      Image
-                    </span>
-                  </div>
-                  {IMAGE_MODELS.map((m) => (
-                    <ModelRow
-                      key={m.id}
-                      model={m}
-                      isSelected={m.id === selectedImageModel}
-                      onSelect={() => onSelectImageModel(m.id)}
                     />
                   ))}
 

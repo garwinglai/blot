@@ -2,12 +2,20 @@
 
 import { useState, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { ChevronUpIcon } from "@heroicons/react/24/outline";
+import { ChevronUpIcon, CheckCircleIcon } from "@heroicons/react/24/outline";
 
-export default function ThinkingIndicator({ step, content }) {
+/**
+ * ThinkingIndicator — shows thinking state + optional multi-step pipeline progress.
+ *
+ * @param {string} step - Current thinking label (e.g. "Generating image...")
+ * @param {string} content - Expandable thinking content (streamed text)
+ * @param {Array} pipelineSteps - Array of { label, status: "pending" | "active" | "done" }
+ */
+export default function ThinkingIndicator({ step, content, pipelineSteps = [] }) {
   const [expanded, setExpanded] = useState(true);
   const scrollRef = useRef(null);
   const hasContent = content && content.length > 0;
+  const hasPipeline = pipelineSteps.length > 0;
 
   // Auto-scroll to bottom as thinking streams in
   useEffect(() => {
@@ -43,6 +51,55 @@ export default function ThinkingIndicator({ step, content }) {
           </AnimatePresence>
         )}
       </div>
+
+      {/* Pipeline step progress list */}
+      <AnimatePresence>
+        {hasPipeline && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            className="mt-2 flex flex-col gap-1"
+          >
+            {pipelineSteps.map((ps, idx) => (
+              <motion.div
+                key={idx}
+                initial={{ opacity: 0, x: -6 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ delay: idx * 0.05, duration: 0.15 }}
+                className="flex items-center gap-2"
+              >
+                {/* Status indicator */}
+                {ps.status === "done" ? (
+                  <CheckCircleIcon className="w-3.5 h-3.5 text-grape shrink-0" />
+                ) : ps.status === "active" ? (
+                  <motion.div
+                    className="w-3.5 h-3.5 rounded-full border-2 border-plum border-t-transparent shrink-0"
+                    animate={{ rotate: 360 }}
+                    transition={{ duration: 0.8, repeat: Infinity, ease: "linear" }}
+                  />
+                ) : (
+                  <div className="w-3.5 h-3.5 rounded-full border border-slate/30 shrink-0" />
+                )}
+
+                {/* Step label */}
+                <span
+                  className={`text-xs leading-tight ${
+                    ps.status === "done"
+                      ? "text-slate/60"
+                      : ps.status === "active"
+                        ? "text-paper/90 font-medium"
+                        : "text-slate/40"
+                  }`}
+                >
+                  {ps.label}
+                </span>
+              </motion.div>
+            ))}
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Expandable thinking content */}
       <AnimatePresence>

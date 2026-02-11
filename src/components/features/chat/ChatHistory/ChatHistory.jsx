@@ -4,7 +4,7 @@ import { useRef, useEffect } from "react";
 import { AnimatePresence } from "motion/react";
 import { ChatMessage } from "../ChatMessage";
 
-export default function ChatHistory({ messages = [], isLoading = false, streamingContent = "", thinkingStep, thinkingContent, variant }) {
+export default function ChatHistory({ messages = [], isLoading = false, streamingContent = "", thinkingStep, thinkingContent, pipelineSteps, variant }) {
   const containerRef = useRef(null);
 
   useEffect(() => {
@@ -28,7 +28,7 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
           />
         )}
         {isLoading && !streamingContent && (
-          <ChatMessage key="thinking" isThinking thinkingStep={thinkingStep} thinkingContent={thinkingContent} />
+          <ChatMessage key="thinking" isThinking thinkingStep={thinkingStep} thinkingContent={thinkingContent} pipelineSteps={pipelineSteps} />
         )}
       </AnimatePresence>
     </div>

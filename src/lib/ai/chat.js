@@ -15,15 +15,7 @@ const TOOL_THINKING_STEPS = {
   propose_duplicate_campaign: "Duplicating campaign...",
   propose_update_campaign: "Preparing updates...",
   propose_push_campaign: "Preparing to push live...",
-  generate_ad_image: "Generating image...",
-  // Phase 3 tools (added as they're implemented)
-  generate_creative_test: "Generating your creative test batch...",
-  generate_clean_ad: "Generating clean ad creatives...",
-  generate_winner_variations: "Creating variations of your winning angle...",
-  edit_ad_text: "Updating text...",
-  edit_ad_image: "Editing image...",
-  swap_product: "Swapping product image...",
-  propose_launch_ads: "Preparing ad launch...",
+  smart_image_gen: "Generating image...",
   analyze_ad_performance: "Pulling performance data...",
 };
 
@@ -96,8 +88,8 @@ export async function* chatStream({ message, mentions, userData, history = [], s
 
 // ── Streaming chat with campaign action tools ────────────────────────
 
-export async function* chatStreamWithTools({ message, history = [], systemPrompt: systemPromptOverride, model: preferredModel, imageModel = null, aspectRatio = null, brandKit = null, supabase = null, userId = null }) {
-  const tools = buildBlotTools(imageModel, aspectRatio, brandKit, supabase, userId);
+export async function* chatStreamWithTools({ message, history = [], systemPrompt: systemPromptOverride, model: preferredModel, aspectRatio = null, brandKit = null, supabase = null, userId = null, emitSSE = null }) {
+  const tools = buildBlotTools(aspectRatio, brandKit, supabase, userId, emitSSE);
   // openrouter/auto doesn't reliably support tool calling — fall back to chat chain primary
   const toolSafeModel = preferredModel === "auto" ? null : preferredModel;
   const { result } = streamTextWithFallback("chat", {
@@ -140,12 +132,12 @@ export async function* chatStreamWithTools({ message, history = [], systemPrompt
           fullContent += errMsg;
           yield { content: errMsg, done: false };
         } else if (parsed.display_markdown) {
-          // Tools that return display_markdown (creative_test, winner_variations, edit_ad_text, edit_ad_image)
+          // Tools that return display_markdown (smart_image_gen, etc.)
           const markdown = `\n\n${parsed.display_markdown}\n\n`;
           fullContent += markdown;
           yield { content: markdown, done: false };
-        } else if (parsed.image_url && part.toolName === "generate_ad_image") {
-          // Legacy: generate_ad_image returns image_url without display_markdown
+        } else if (parsed.image_url && !parsed.display_markdown) {
+          // Fallback: tool returns image_url without display_markdown
           const markdown = `\n\n![Generated image](${parsed.image_url})\n\n`;
           fullContent += markdown;
           yield { content: markdown, done: false };

@@ -37,6 +37,8 @@ export async function parseSSEStream(reader, handlers) {
             handlers.onThinkingDelta?.(data.content);
           } else if (data.type === "thinking") {
             handlers.onThinking?.(data.step);
+          } else if (data.type === "pipeline_step") {
+            handlers.onPipelineStep?.(data);
           } else if (data.type === "chunk") {
             handlers.onChunk?.(data.content);
           } else if (data.type === "done") {

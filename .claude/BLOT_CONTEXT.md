@@ -10,7 +10,7 @@ Small-to-mid-size brand owners, marketers, and growth teams who run paid ads (st
 
 ## The Vision
 
-A "god-level" marketing AI that:
+A professional, reliable, and consistent marketing AI that delivers high-quality output:
 
 1. **Knows your brand deeply** — colors, typography, voice, assets, visual identity, competitors. Not surface-level — it understands positioning, audience, and tone.
 2. **Creates at a high level** — ad copy, headlines, captions, email subjects, image creatives, campaign structures. Output should feel like it came from a senior creative director, not a template.
@@ -84,7 +84,7 @@ A "god-level" marketing AI that:
 - Glow effects on active states (nav breadcrumbs, selections).
 - Minimal borders, soft shadows, compact UI density.
 
-## What "God Level" Means for Blot
+## What Professional, Reliable, Quality, and Consistent Means for Blot
 
 - **Zero context switching** — everything happens in one place.
 - **Brand memory** — never re-explain your brand. Blot knows.

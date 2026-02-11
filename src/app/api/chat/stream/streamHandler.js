@@ -19,8 +19,8 @@ import { incrementUsage } from "@/lib/utils/rateLimit";
  * @param {Object} params.mentions - For non-campaign stream
  * @param {boolean} params.useTools - Use chatStreamWithTools when true
  * @param {string|null} params.model - Preferred model key from registry
- * @param {string|null} params.imageModel - Preferred image model for generate_ad_image
  * @param {string|null} params.aspectRatio - User-selected aspect ratio (or null for auto)
+ * @param {string[]} params.imageUrls - User-uploaded image URLs for this message
  * @param {Object|null} params.brandKit - Structured brand data for tools
  * @param {string|null} params.userId - Authenticated user ID for tools
  * @param {string} params.conversationId
@@ -38,8 +38,8 @@ export async function runStreamController({
   mentions,
   useTools,
   model,
-  imageModel,
   aspectRatio,
+  imageUrls = [],
   brandKit = null,
   userId = null,
   conversationId,
@@ -59,17 +59,31 @@ export async function runStreamController({
   let tokens = { prompt: 0, completion: 0, total: 0 };
   let pendingAction = null;
 
+  // emitSSE: lets tool execute() push SSE events mid-execution (e.g. pipeline step progress)
+  const emitSSE = (event) => {
+    try {
+      controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
+    } catch (_) {
+      // stream may have closed
+    }
+  };
+
+  // If user attached images, append them to the message so the AI knows they're available
+  const messageWithImages = imageUrls?.length > 0
+    ? `${content}\n\n[User attached ${imageUrls.length} image(s): ${imageUrls.map((url, i) => `image_${i + 1}: ${url}`).join(", ")}]`
+    : content;
+
   const responseStream = useTools
     ? chatStreamWithTools({
-        message: content,
+        message: messageWithImages,
         history: history || [],
         systemPrompt: systemPromptOverride,
         model,
-        imageModel,
         aspectRatio,
         brandKit,
         supabase,
         userId,
+        emitSSE,
       })
     : chatStream({
         message: content,
