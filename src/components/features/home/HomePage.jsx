@@ -7,6 +7,8 @@ import { useHomeNav } from "@/contexts/HomeNavContext";
 import IdleView from "./IdleView";
 import ActiveView from "./ActiveView";
 import HomeChatLibrary from "./HomeChatLibrary";
+import HomeTwoPanelLayout from "./HomeTwoPanelLayout";
+import HomeAssetsPanel from "./HomeAssetsPanel";
 import { useHomeScroll } from "./useHomeScroll";
 
 export default function HomePage({ conversationId = null }) {
@@ -88,7 +90,7 @@ export default function HomePage({ conversationId = null }) {
           navigateToConversation(convId);
         }
         setPendingMessage(null);
-        if (convId) await sendMessage(content, mentions, convId, model, null, imageUrls);
+        if (convId) await sendMessage(content, mentions, convId, model, _aspectRatio, imageUrls);
       } finally {
         setPendingMessage(null);
       }
@@ -116,40 +118,45 @@ export default function HomePage({ conversationId = null }) {
 
   return (
     <div className="h-[calc(100vh-4rem)] flex flex-col bg-paper overflow-hidden">
-      <AnimatePresence mode="wait" initial={false}>
-        {!hasActiveConversation ? (
-          <IdleView
-            userName={userName}
-            prefillText={prefillText}
-            onPrefillConsumed={() => setPrefillText(null)}
-            assets={assets}
-            integrations={integrations}
-            disabled={isLoading}
-            onSubmit={handleSend}
-            onNewChat={handleNewChat}
-            onSelectPrompt={(text) => setPrefillText(text)}
-            {...footerProps}
-          />
-        ) : (
-          <ActiveView
-            messages={displayMessages}
-            isLoading={showLoading}
-            streamingContent={streamingContent}
-            thinkingStep={effectiveThinkingStep}
-            thinkingContent={thinkingContent}
-            pipelineSteps={pipelineSteps}
-            conversationId={currentId}
-            messagesEndRef={messagesEndRef}
-            error={error}
-            onClearError={clearError}
-            onSubmit={handleSend}
-            assets={assets}
-            integrations={integrations}
-            onNewChat={handleNewChat}
-            {...footerProps}
-          />
-        )}
-      </AnimatePresence>
+      <HomeTwoPanelLayout
+        leftPanel={<HomeAssetsPanel />}
+        rightPanel={
+          <AnimatePresence mode="wait" initial={false}>
+            {!hasActiveConversation ? (
+              <IdleView
+                userName={userName}
+                prefillText={prefillText}
+                onPrefillConsumed={() => setPrefillText(null)}
+                assets={assets}
+                integrations={integrations}
+                disabled={isLoading}
+                onSubmit={handleSend}
+                onNewChat={handleNewChat}
+                onSelectPrompt={(text) => setPrefillText(text)}
+                {...footerProps}
+              />
+            ) : (
+              <ActiveView
+                messages={displayMessages}
+                isLoading={showLoading}
+                streamingContent={streamingContent}
+                thinkingStep={effectiveThinkingStep}
+                thinkingContent={thinkingContent}
+                pipelineSteps={pipelineSteps}
+                conversationId={currentId}
+                messagesEndRef={messagesEndRef}
+                error={error}
+                onClearError={clearError}
+                onSubmit={handleSend}
+                assets={assets}
+                integrations={integrations}
+                onNewChat={handleNewChat}
+                {...footerProps}
+              />
+            )}
+          </AnimatePresence>
+        }
+      />
 
       <HomeChatLibrary
         isOpen={showLibrary}

@@ -8,22 +8,14 @@ import { GLOW_COLORS } from "@/constants/glowColors";
 import { useMentions } from "./useMentions";
 import MentionDropdown from "./MentionDropdown";
 import MentionSearchModal from "./MentionSearchModal";
-import MentionHintButton from "./MentionHintButton";
 import ModelSelector from "./ModelSelector";
+import AspectRatioSelector from "./AspectRatioSelector";
 
 // NOTE: Aspect ratio and image upload unwired for rebuild. See .claude/IMAGE_GENERATION_UNWIRED.md
-
-const MENTION_HINTS = [
-  {
-    trigger: "@",
-    label: "assets",
-    tooltip: "Use @ to reference your uploaded assets",
-  },
-];
+// NOTE: @assets mention UI removed.
 
 export default function ChatInput({
   onSubmit,
-  assets = [],
   integrations = [],
   disabled = false,
   placeholder = "Ask anything...",
@@ -34,6 +26,7 @@ export default function ChatInput({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [autoMode, setAutoMode] = useState(true);
   const [selectedModel, setSelectedModel] = useState("auto");
+  const [aspectRatio, setAspectRatio] = useState("square");
   const [searchModalOpen, setSearchModalOpen] = useState(false);
   const [searchModalType, setSearchModalType] = useState(null);
   const inputRef = useRef(null);
@@ -50,7 +43,7 @@ export default function ChatInput({
     selectOption,
     handleKeyDown: mentionKeyDown,
     resetMentions,
-  } = useMentions({ assets, integrations });
+  } = useMentions({ assets: [], integrations });
 
   // Apply prefill from outside (e.g. suggestive prompts)
   useEffect(() => {
@@ -94,7 +87,7 @@ export default function ChatInput({
 
     try {
       const model = autoMode ? "auto" : selectedModel;
-      await onSubmit(messageContent, messageMentions, model, null, []);
+      await onSubmit(messageContent, messageMentions, model, aspectRatio, []);
     } finally {
       setIsSubmitting(false);
     }
@@ -138,10 +131,9 @@ export default function ChatInput({
     inputRef.current?.focus();
   };
 
-  // Handle selection from the search modal
+  // Handle selection from the search modal (integrations only; @assets removed)
   const handleModalSelect = (option) => {
-    // Get the trigger character for this option type
-    const triggerChar = option.type === 'asset' ? '@' : '/';
+    const triggerChar = '/';
 
     // If there's an active trigger, replace it; otherwise append
     if (trigger) {
@@ -160,17 +152,14 @@ export default function ChatInput({
     inputRef.current?.focus();
   };
 
-  // Render styled text overlay with mentions colored
+  // Render styled text overlay — only /integrations colored (@assets removed)
   const renderStyledOverlay = () => {
-    // Parse text to find and color all mentions (@ and /)
-    // Regex matches @word or /word followed by space or end
-    const mentionRegex = /([@/])([^\s]+)(?=\s|$)/g;
+    const mentionRegex = /(\/)([^\s]+)(?=\s|$)/g;
     const parts = [];
     let lastIndex = 0;
     let match;
 
     while ((match = mentionRegex.exec(value)) !== null) {
-      // Add text before the mention
       if (match.index > lastIndex) {
         parts.push(
           <span key={`text-${lastIndex}`} className="text-paper">
@@ -179,14 +168,8 @@ export default function ChatInput({
         );
       }
 
-      // Determine the color class based on trigger type
-      const triggerChar = match[1];
-      const isIntegration = triggerChar === '/';
-      const colorClass = isIntegration ? 'nav-glow-text' : 'text-grape';
-
-      // Add the colored mention
       parts.push(
-        <span key={`mention-${match.index}`} className={colorClass}>
+        <span key={`mention-${match.index}`} className="nav-glow-text">
           {match[0]}
         </span>
       );
@@ -205,16 +188,13 @@ export default function ChatInput({
         const triggerChar = remainingText.slice(relativeIndex, relativeIndex + 1);
         const afterTrigger = remainingText.slice(relativeIndex + 1);
 
-        const isIntegration = trigger.type === 'integration';
-        const triggerColorClass = isIntegration ? 'nav-glow-text' : 'text-grape';
-
         if (beforeTrigger) {
           parts.push(
             <span key="before-active" className="text-paper">{beforeTrigger}</span>
           );
         }
         parts.push(
-          <span key="active-trigger" className={`mention-trigger-char ${triggerColorClass}`}>
+          <span key="active-trigger" className="mention-trigger-char nav-glow-text">
             {triggerChar}
           </span>
         );
@@ -298,27 +278,26 @@ export default function ChatInput({
           </AnimatePresence>
         </div>
 
-        <div className="flex items-center justify-between mt-4">
-          <div className="flex items-center gap-2">
-            {MENTION_HINTS.map((hint) => (
-              <MentionHintButton key={hint.trigger} hint={hint} />
-            ))}
-          </div>
+        <div className="flex items-center justify-between mt-4 gap-2">
+          <AspectRatioSelector
+            value={aspectRatio}
+            onChange={setAspectRatio}
+          />
           <div className="flex items-center gap-2">
             <ModelSelector
-              autoMode={autoMode}
-              onAutoModeChange={setAutoMode}
-              selectedModel={selectedModel}
-              onSelectModel={setSelectedModel}
-            />
-            <button
-              onClick={handleSubmit}
-              disabled={!value.trim() || isSubmitting || disabled}
-              className="flex items-center justify-center w-9 h-9 rounded-full bg-paper text-ink transition-all hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed"
-              aria-label="Send message"
-            >
-              <ArrowUpIcon className="w-5 h-5" />
-            </button>
+            autoMode={autoMode}
+            onAutoModeChange={setAutoMode}
+            selectedModel={selectedModel}
+            onSelectModel={setSelectedModel}
+          />
+          <button
+            onClick={handleSubmit}
+            disabled={!value.trim() || isSubmitting || disabled}
+            className="flex items-center justify-center w-9 h-9 rounded-full bg-paper text-ink transition-all hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed"
+            aria-label="Send message"
+          >
+            <ArrowUpIcon className="w-5 h-5" />
+          </button>
           </div>
         </div>
       </motion.div>
@@ -330,7 +309,7 @@ export default function ChatInput({
       onClose={() => setSearchModalOpen(false)}
       onSelect={handleModalSelect}
       triggerType={searchModalType}
-      assets={assets}
+      assets={[]}
       integrations={integrations}
     />
     </>

@@ -33,13 +33,16 @@ export async function chat({ message, mentions, userData, history = [] }) {
   const mentionContext = buildMentionContext(mentions, userData);
   const systemPrompt = buildSystemPrompt(mentionContext);
 
+  console.log("Non-streaming chat mention context:", mentionContext);
+  console.log("Non-streaming chat systemPrompt: ", systemPrompt);
+
   const { text, usage } = await generateTextWithFallback("chat", {
     system: systemPrompt,
     messages: toMessages(history, message),
   });
 
   return {
-    content: text,
+    content: text, chatStream,
     tokens: {
       prompt: usage?.promptTokens || 0,
       completion: usage?.completionTokens || 0,
@@ -61,6 +64,8 @@ export async function* chatStream({ message, mentions, userData, history = [], s
     messages: toMessages(history, message),
     maxTokens: 16000,
   }, preferredModel);
+
+  console.log("result:", streamTextWithFallback);
 
   let fullContent = "";
 
@@ -139,7 +144,7 @@ export async function* chatStreamWithTools({ message, history = [], systemPrompt
           fullContent += summary;
           yield { content: summary, done: false };
         }
-      } catch (_) {}
+      } catch (_) { }
     } else if (part.type === "error") {
       console.error(`[Chat] stream error:`, part.error);
     }

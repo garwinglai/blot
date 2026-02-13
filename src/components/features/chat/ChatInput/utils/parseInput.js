@@ -2,8 +2,8 @@
  * Parse input to detect @, #, / mention triggers
  */
 
+// @assets removed; only /integrations supported
 const TRIGGERS = {
-  '@': 'asset',
   '/': 'integration',
 };
 

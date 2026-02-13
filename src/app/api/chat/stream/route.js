@@ -76,7 +76,9 @@ export async function POST(request) {
     let brandKit = null;
     if (campaignId) {
       const { summary } = await fetchCampaignContext(campaignId, {});
+      // TODO: Campaign prompt review
       systemPromptOverride = buildCampaignAnalystPrompt(summary || "");
+      console.log("not going into campaign.")
     } else {
       // Build structured brand kit (for tools) and text context (for prompt) in parallel
       const [kit, brandContext] = await Promise.all([
@@ -87,7 +89,11 @@ export async function POST(request) {
       systemPromptOverride = buildHomeActionsPrompt(brandContext);
     }
 
+    console.log("Built brand kit: ", brandKit);
+    console.log("systempPromptOverride: ", systemPromptOverride)
+
     const userData = systemPromptOverride ? null : await fetchUserData(supabase, user.id, mentions);
+    console.log("userData: ", userData)
 
     const { data: userMessage, error: userMsgError } = await supabase
       .from("chat_messages")
