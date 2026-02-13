@@ -1,18 +1,15 @@
 /**
  * Blot AI tools for the home chat.
  * - propose_* tools: proposals requiring user approval (campaign actions)
- * - smart_image_gen: V3 pipeline — auto-routes to the best fal model(s)
  * - analyze_ad_performance: pulls Meta insights
  *
- * NOTE: Legacy image tools (generate_ad_image, generate_creative_test,
- * generate_winner_variations, generate_clean_ad, edit_ad_text, edit_ad_image)
- * are deprecated. They remain commented out below for reference.
+ * NOTE: smart_image_gen has been unwired for rebuild. See .claude/IMAGE_GENERATION_UNWIRED.md
+ *
+ * Legacy image tools (generate_ad_image, generate_creative_test, etc.) are deprecated.
  */
 
 import { tool } from "ai";
 import { z } from "zod";
-import { runImagePipeline } from "@/lib/ads/pipeline/v3";
-import { refinePromptIfVague } from "@/lib/ads/pipeline/v3/refinePrompt";
 
 const TOOL_RESULT_MESSAGE =
   "Proposal recorded. Tell the user to review and approve in the chat.";
@@ -88,72 +85,6 @@ const proposalTools = {
 export function buildBlotTools(userAspectRatio = null, brandKit = null, supabase = null, userId = null, emitSSE = null) {
   return {
     ...proposalTools,
-
-    // ── V3 Smart Image Generation ─────────────────────────────────────
-    smart_image_gen: tool({
-      description:
-        "Generate or edit images using AI. This is a multi-model pipeline that automatically picks the best model(s) for the task. " +
-        "Handles: background removal, text/typography on images, product placement in scenes, merging product + background images, " +
-        "logo/vector generation, logo placement on images, and full ad design from scratch. " +
-        "Can chain multiple steps (e.g. remove background → place in scene → add text). " +
-        "ALWAYS pass all available image URLs from the user's message and brand kit. " +
-        "Write a clear, detailed prompt describing what the user wants. " +
-        "For product references: look up the source_url from brand kit assets and pass it in image_urls. " +
-        "For logo: if the brand kit has a logo_url, include it in image_urls.",
-      inputSchema: z.object({
-        prompt: z.string().describe("Detailed description of what the user wants. Include subject, mood, colors, text content, positioning details."),
-        image_urls: z.array(z.string()).default([]).describe("URLs of images the user referenced or uploaded. Include product images, backgrounds, logos from brand kit."),
-      }),
-      execute: async ({ prompt, image_urls }) => {
-        try {
-          const refined = await refinePromptIfVague(prompt, brandKit);
-          if (refined.isVague) {
-            return JSON.stringify({
-              needs_prompt_approval: true,
-              proposed_prompt: refined.refinedPrompt,
-              image_urls: image_urls || [],
-              aspect_ratio: userAspectRatio || "square",
-              display_markdown: refined.displayMarkdown,
-            });
-          }
-
-          const result = await runImagePipeline({
-            userQuery: prompt,
-            imageUrls: image_urls,
-            brandKit,
-            aspectRatio: userAspectRatio || "square",
-            streamCallback: (event) => {
-              // Stream pipeline progress to the client in real-time via SSE
-              if (emitSSE) {
-                if (event.type === "pipeline_step") {
-                  emitSSE({ type: "pipeline_step", ...event });
-                } else if (event.type === "pipeline_plan") {
-                  emitSSE({ type: "pipeline_plan", steps: event.steps });
-                } else if (event.type === "thinking") {
-                  emitSSE({ type: "thinking", step: event.step });
-                }
-              }
-            },
-          });
-
-          if (!result.finalImageUrl) {
-            return JSON.stringify({
-              error: result.displayMarkdown || "Image generation failed",
-            });
-          }
-
-          return JSON.stringify({
-            image_url: result.finalImageUrl,
-            display_markdown: result.displayMarkdown,
-            execution_log: result.executionLog,
-            duration_ms: result.durationMs,
-          });
-        } catch (err) {
-          console.error("[smart_image_gen] Error:", err.message);
-          return JSON.stringify({ error: err.message || "Image pipeline failed" });
-        }
-      },
-    }),
 
     // ── Performance analysis tool ────────────────────────────────────
 

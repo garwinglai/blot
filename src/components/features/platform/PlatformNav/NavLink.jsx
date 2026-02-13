@@ -8,9 +8,13 @@ function GlowUnderline() {
   );
 }
 
-export default function NavLink({ href, children, isActive }) {
+export default function NavLink({ href, children, isActive, onClick }) {
   return (
-    <Link href={href} className="relative text-sm text-ink hover:text-slate transition-colors">
+    <Link
+      href={href}
+      onClick={onClick ? (e) => { e.preventDefault(); onClick(); } : undefined}
+      className="relative text-sm text-ink hover:text-slate transition-colors"
+    >
       {isActive ? (
         <span className="nav-glow-text">{children}</span>
       ) : (

@@ -1,33 +1,26 @@
-export { useClickOutside } from "./useClickOutside";
-export { useGoogleAuth } from "./useGoogleAuth";
-export { useEmailAuth } from "./useEmailAuth";
-export { useBrandKit } from "./useBrandKit";
-export { useUser } from "./useUser";
-export { useAssets } from "./useAssets";
-export { useChat } from "./useChat";
-export { useConversations } from "./useConversations";
-export { useIntegrations } from "./useIntegrations";
-export {
-  useLeads,
-  createLeadSearch,
-  deleteLead,
-  deleteLeadSearch,
-  renameLeadSearch,
-  exportLeads,
-} from "./useLeads";
-export { useAdGenerator } from "./useAdGenerator";
-export { useAds, useAd } from "./useAds";
-export { useAdLayers } from "./useAdLayers";
-export { useAdEditor } from "./useAdEditor";
-export { useAdHistory } from "./useAdHistory";
+/**
+ * Hooks — organized by domain.
+ * Import from "@/hooks" — e.g. import { useUser, useChat } from "@/hooks"
+ */
 
-// Meta Marketing API hooks
-export { useExecuteBlotAction } from "./useExecuteBlotAction";
-export { useMetaAccounts } from "./useMetaAccounts";
-export { useMetaCampaigns, useMetaCampaign } from "./useMetaCampaigns";
-export { useMetaAdSets, useMetaAdSet } from "./useMetaAdSets";
-export { useMetaAds, useMetaAd } from "./useMetaAds";
+// Auth
+export { useUser, useGoogleAuth, useEmailAuth } from "./auth";
+
+// Chat
+export { useChat, useConversations } from "./chat";
+
+// Brand
+export { useBrandKit, useAssets } from "./brand";
+
+// Meta Marketing API
 export {
+  useMetaAccounts,
+  useMetaCampaigns,
+  useMetaCampaign,
+  useMetaAdSets,
+  useMetaAdSet,
+  useMetaAds,
+  useMetaAd,
   useMetaInsights,
   useMetaDemographics,
   useMetaCountryBreakdown,
@@ -35,10 +28,29 @@ export {
   useMetaDeviceBreakdown,
   useMetaDailyInsights,
   useMetaAccountSummary,
-} from "./useMetaInsights";
+} from "./meta";
 
-// New shared hooks
-export { useDropdown } from "./useDropdown";
-export { useTypewriter } from "./useTypewriter";
-export { useExpandable } from "./useExpandable";
-export { useAutoSave } from "./useAutoSave";
+// Ads (generated ads, layers, editor)
+export { useAds, useAd, useAdLayers, useAdEditor, useAdHistory } from "./ads";
+
+// Leads
+export {
+  useLeads,
+  createLeadSearch,
+  deleteLead,
+  deleteLeadSearch,
+  renameLeadSearch,
+  exportLeads,
+} from "./leads";
+
+// Integrations
+export { useIntegrations } from "./integrations";
+
+// Actions (Blot campaign/approval actions)
+export { useExecuteBlotAction } from "./actions";
+
+// UI utilities
+export { useClickOutside, useDropdown, useTypewriter, useExpandable } from "./ui";
+
+// Utils
+export { useAutoSave } from "./utils";

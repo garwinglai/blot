@@ -1,8 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { usePathname, useRouter } from "next/navigation";
-import { useHomeNav } from "@/contexts/HomeNavContext";
+import { usePathname } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
 import { Bars3Icon, XMarkIcon } from "@heroicons/react/24/outline";
@@ -12,11 +11,11 @@ import NavLink from "./NavLink";
 import NavDropdown from "./NavDropdown";
 import BreadcrumbNavItem from "./BreadcrumbNavItem";
 import { getActiveBreadcrumb } from "./utils";
+import { useHomeNav } from "@/contexts/HomeNavContext";
 
 export default function PlatformNav() {
   const pathname = usePathname();
-  const router = useRouter();
-  const { goToNewConversation } = useHomeNav();
+  const { goHome } = useHomeNav();
   const [isScrolled, setIsScrolled] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
@@ -73,14 +72,18 @@ export default function PlatformNav() {
     >
       <div className="max-w-7xl mx-auto px-6 py-2.5 flex items-center justify-between">
         {/* Left side: Logo */}
-        <Link href="/home" className="hover:opacity-90 transition-opacity">
+        <Link
+          href="/home"
+          onClick={(e) => { e.preventDefault(); goHome(); }}
+          className="hover:opacity-90 transition-opacity"
+        >
           <Image
             src="/logo/wordmark-primary.png"
             alt="Blot"
             width={110}
-            height={34}
+            height={30}
             priority
-            className="h-8 w-auto"
+            className="h-6 w-auto"
           />
         </Link>
 
@@ -93,13 +96,14 @@ export default function PlatformNav() {
               parentTitle={breadcrumb.parentTitle}
               childLabel={breadcrumb.childLabel}
               items={breadcrumb.items}
-              onParentClick={() => {
-                goToNewConversation?.();
-                router.replace("/home");
-              }}
+              onParentClick={goHome}
             />
           ) : (
-            <NavLink href="/home" isActive={pathname === "/home" || pathname.startsWith("/home/")}>
+            <NavLink
+              href="/home"
+              isActive={pathname === "/home" || pathname.startsWith("/home/")}
+              onClick={goHome}
+            >
               Home
             </NavLink>
           )}
@@ -135,12 +139,13 @@ export default function PlatformNav() {
       {isMobileMenuOpen && (
         <div className="md:hidden border-t border-silver/30 bg-paper">
           <div className="max-w-7xl mx-auto px-6 py-4 flex flex-col gap-4">
-            <Link
-              href="/home"
-              className="text-sm text-ink hover:text-slate transition-colors"
+            <button
+              type="button"
+              onClick={() => { goHome(); setIsMobileMenuOpen(false); }}
+              className="text-sm text-ink hover:text-slate transition-colors text-left"
             >
               Home
-            </Link>
+            </button>
             <Link
               href="/ads/campaign"
               className="text-sm text-ink hover:text-slate transition-colors"

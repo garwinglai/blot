@@ -2,7 +2,7 @@
 
 import { CenteredLayout } from "@/components/layout";
 import { GradientTile } from "@/components/ui";
-import { useAssets } from "@/hooks/useAssets";
+import { useAssets } from "@/hooks";
 import { AssetsToolbar } from "./AssetsToolbar";
 import { AssetsUploadArea } from "./AssetsUploadArea";
 import { AssetsContent } from "./AssetsContent";

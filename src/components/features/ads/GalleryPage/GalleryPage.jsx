@@ -11,8 +11,7 @@ export default function GalleryPage() {
   const router = useRouter();
 
   const handleEditAd = (ad) => {
-    // Navigate to generator page with ad ID for editing
-    router.push(`/ads/generator?edit=${ad.id}`);
+    router.push(`/ads/${ad.id}/edit`);
   };
 
   return (

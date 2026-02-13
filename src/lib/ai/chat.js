@@ -15,7 +15,6 @@ const TOOL_THINKING_STEPS = {
   propose_duplicate_campaign: "Duplicating campaign...",
   propose_update_campaign: "Preparing updates...",
   propose_push_campaign: "Preparing to push live...",
-  smart_image_gen: "Generating image...",
   analyze_ad_performance: "Pulling performance data...",
 };
 
@@ -130,26 +129,8 @@ export async function* chatStreamWithTools({ message, history = [], systemPrompt
           const errMsg = `\n\n${part.toolName} failed: ${parsed.error}`;
           fullContent += errMsg;
           yield { content: errMsg, done: false };
-        } else if (parsed.needs_prompt_approval && parsed.proposed_prompt) {
-          const markdown = `\n\n${parsed.display_markdown || ""}\n\n`;
-          fullContent += markdown;
-          pendingAction = {
-            action: "approve_image_prompt",
-            payload: {
-              proposed_prompt: parsed.proposed_prompt,
-              image_urls: parsed.image_urls || [],
-              aspect_ratio: parsed.aspect_ratio || "square",
-            },
-            reason: "Approve this prompt to generate your ad.",
-          };
-          yield { content: markdown, done: false };
         } else if (parsed.display_markdown) {
           const markdown = `\n\n${parsed.display_markdown}\n\n`;
-          fullContent += markdown;
-          yield { content: markdown, done: false };
-        } else if (parsed.image_url && !parsed.display_markdown) {
-          // Fallback: tool returns image_url without display_markdown
-          const markdown = `\n\n![Generated image](${parsed.image_url})\n\n`;
           fullContent += markdown;
           yield { content: markdown, done: false };
         } else if (parsed.type === "performance_report") {
