@@ -4,7 +4,7 @@ import { useRef, useEffect } from "react";
 import { AnimatePresence } from "motion/react";
 import { ChatMessage } from "../ChatMessage";
 
-export default function ChatHistory({ messages = [], isLoading = false, streamingContent = "", thinkingStep, thinkingContent, pipelineSteps, variant }) {
+export default function ChatHistory({ messages = [], isLoading = false, streamingContent = "", thinkingStep, thinkingContent, pipelineSteps, variant, conversationId }) {
   const containerRef = useRef(null);
 
   useEffect(() => {
@@ -17,7 +17,7 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
     <div ref={containerRef} className="space-y-4 px-1 py-4">
       <AnimatePresence mode="popLayout">
         {messages.map((message) => (
-          <ChatMessage key={message.id} message={message} variant={variant} />
+          <ChatMessage key={message.id} message={message} variant={variant} conversationId={conversationId} />
         ))}
         {streamingContent && (
           <ChatMessage

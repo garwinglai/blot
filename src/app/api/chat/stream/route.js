@@ -14,7 +14,7 @@ import { runStreamController } from "./streamHandler";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 55; // Vercel Pro allows up to 60s — leave 5s buffer for cold start
+export const maxDuration = 300; // Vercel Pro: allow multi-step image pipelines to complete
 
 const SSE_HEADERS = {
   "Content-Type": "text/event-stream",

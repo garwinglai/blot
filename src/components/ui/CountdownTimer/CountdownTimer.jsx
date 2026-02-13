@@ -18,22 +18,25 @@ function calculateTimeLeft(targetDate) {
   };
 }
 
-function TimeUnit({ value, label }) {
+function TimeUnit({ value, label, size }) {
+  const valueClass = size === "small" ? "text-sm" : "text-2xl";
+  const labelClass = size === "small" ? "text-[8px]" : "text-[10px]";
   return (
     <div className="flex flex-col items-center">
-      <span className="text-2xl font-semibold text-ink tabular-nums">
+      <span className={`${valueClass} font-semibold text-ink tabular-nums`}>
         {String(value).padStart(2, "0")}
       </span>
-      <span className="text-[10px] text-slate uppercase tracking-wider">{label}</span>
+      <span className={`${labelClass} text-slate uppercase tracking-wider`}>{label}</span>
     </div>
   );
 }
 
-function Separator() {
-  return <span className="text-slate text-2xl mx-1">:</span>;
+function Separator({ size }) {
+  const sepClass = size === "small" ? "text-sm" : "text-2xl";
+  return <span className={`text-slate ${sepClass} mx-0.5`}>:</span>;
 }
 
-export default function CountdownTimer({ targetDate, className = "", variant = "default" }) {
+export default function CountdownTimer({ targetDate, className = "", variant = "default", size = "default" }) {
   const [timeLeft, setTimeLeft] = useState(() => calculateTimeLeft(targetDate));
   const [mounted, setMounted] = useState(false);
 
@@ -68,13 +71,13 @@ export default function CountdownTimer({ targetDate, className = "", variant = "
 
   return (
     <div className={`inline-flex items-end gap-1 ${className}`}>
-      <TimeUnit value={timeLeft.days} label="days" />
-      <Separator />
-      <TimeUnit value={timeLeft.hours} label="hrs" />
-      <Separator />
-      <TimeUnit value={timeLeft.minutes} label="min" />
-      <Separator />
-      <TimeUnit value={timeLeft.seconds} label="sec" />
+      <TimeUnit value={timeLeft.days} label="days" size={size} />
+      <Separator size={size} />
+      <TimeUnit value={timeLeft.hours} label="hrs" size={size} />
+      <Separator size={size} />
+      <TimeUnit value={timeLeft.minutes} label="min" size={size} />
+      <Separator size={size} />
+      <TimeUnit value={timeLeft.seconds} label="sec" size={size} />
     </div>
   );
 }

@@ -13,9 +13,10 @@
 
 import { getFalClient } from "@/services/fal/client";
 import { uploadImageToFal } from "@/services/fal/generate";
-import { CAPABILITY_MAP } from "./modelKnowledge";
+import { CAPABILITY_MAP, MODEL_TO_CAPABILITY } from "./modelKnowledge";
 import { buildStepInput } from "./promptBuilder";
 import { retryWithBackoff } from "../utils/falTimeout";
+import { upscaleSmallImage } from "../utils/upscaleSmallImage";
 
 // ── Input token resolution ────────────────────────────────────────────
 
@@ -161,7 +162,11 @@ export async function executeSteps({
 
   for (let i = 0; i < steps.length; i++) {
     const step = steps[i];
-    const cap = CAPABILITY_MAP[step.capability];
+    // Classifier sometimes returns model path (fal-ai/ideogram/v3) instead of capability ID
+    const capabilityId = CAPABILITY_MAP[step.capability]
+      ? step.capability
+      : MODEL_TO_CAPABILITY[step.capability];
+    const cap = CAPABILITY_MAP[capabilityId];
 
     if (!cap) {
       const err = `Unknown capability: ${step.capability}`;
@@ -197,6 +202,14 @@ export async function executeSteps({
         resolvedInputs.image_urls = await Promise.all(
           resolvedInputs.image_urls.map(ensureFalUrl)
         );
+        // Upscale any image < 256x256 (required by composite_images / qwen)
+        if (capabilityId === "composite_images") {
+          resolvedInputs.image_urls = await Promise.all(
+            resolvedInputs.image_urls.map((url) =>
+              upscaleSmallImage(url, streamCallback)
+            )
+          );
+        }
       }
       if (resolvedInputs.mask_url) {
         resolvedInputs.mask_url = await ensureFalUrl(resolvedInputs.mask_url);
@@ -204,7 +217,7 @@ export async function executeSteps({
 
       // Build the full fal input
       const falInput = buildStepInput({
-        capability: step.capability,
+        capability: capabilityId,
         promptOverride: step.promptOverride,
         userQuery,
         brandKit,
@@ -221,7 +234,7 @@ export async function executeSteps({
       );
 
       // Extract output URL
-      const outputUrl = extractImageUrl(result, step.capability);
+      const outputUrl = extractImageUrl(result, capabilityId);
       stepResults[i] = outputUrl;
 
       executionLog.push({

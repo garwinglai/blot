@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import ReactMarkdown from "react-markdown";
 import { Button } from "@/components/ui/Button";
 import { useExecuteBlotAction } from "@/hooks";
 
@@ -14,13 +15,15 @@ function getActionLabel(action, payload) {
       return `Update campaign`;
     case "push_campaign":
       return "Push campaign live";
+    case "approve_image_prompt":
+      return "Generate ad with approved prompt";
     default:
       return "Campaign action";
   }
 }
 
-export default function ApprovalCard({ pendingAction, onSuccess, onReject }) {
-  const { execute, isExecuting, error, data } = useExecuteBlotAction();
+export default function ApprovalCard({ pendingAction, onSuccess, onReject, conversationId }) {
+  const { execute, isExecuting, error, data } = useExecuteBlotAction(conversationId);
   const [rejected, setRejected] = useState(false);
 
   if (!pendingAction?.action || !pendingAction?.payload) return null;
@@ -42,7 +45,13 @@ export default function ApprovalCard({ pendingAction, onSuccess, onReject }) {
   if (data) {
     return (
       <div className="mt-3 rounded-lg border border-grape/30 bg-grape/5 px-3 py-2 text-sm text-ink">
-        Done. Campaign action completed.
+        {pendingAction.action === "approve_image_prompt" && data.display_markdown ? (
+          <div className="[&_img]:max-h-64 [&_img]:rounded-lg [&_img]:my-2">
+            <ReactMarkdown>{data.display_markdown}</ReactMarkdown>
+          </div>
+        ) : (
+          "Done. Campaign action completed."
+        )}
       </div>
     );
   }

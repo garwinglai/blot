@@ -20,6 +20,7 @@
 
 import { classifyIntent } from "./intentClassifier";
 import { executeSteps } from "./stepExecutor";
+import { CAPABILITY_MAP } from "./modelKnowledge";
 
 /**
  * Run the full V3 image pipeline.
@@ -42,13 +43,24 @@ export async function runImagePipeline({
   const startTime = Date.now();
 
   // ── Step 1: Classify intent → execution plan ──
-  streamCallback({ type: "thinking", step: "Analyzing your request..." });
+  streamCallback({ type: "thinking", step: "Classifying your request..." });
+  // Full progression: Reading/Thinking/Generating already done by the time we run
+  streamCallback({
+    type: "pipeline_plan",
+    steps: [
+      { label: "Reading your message", status: "done" },
+      { label: "Thinking", status: "done" },
+      { label: "Generating image", status: "done" },
+      { label: "Classifying your request", status: "active" },
+    ],
+  });
 
   let plan;
   try {
     plan = await classifyIntent({ userQuery, imageUrls, brandKit });
   } catch (err) {
     console.error("[V3 Pipeline] Intent classification failed:", err.message);
+    streamCallback({ type: "pipeline_step", stepIndex: 3, totalSteps: 4, label: "Classifying your request", status: "done" });
     return {
       finalImageUrl: null,
       displayMarkdown: `Sorry, I couldn't understand the image request. ${err.message}`,
@@ -59,6 +71,15 @@ export async function runImagePipeline({
 
   // No image steps needed
   if (!plan.steps.length) {
+    streamCallback({
+      type: "pipeline_plan",
+      steps: [
+        { label: "Reading your message", status: "done" },
+        { label: "Thinking", status: "done" },
+        { label: "Generating image", status: "done" },
+        { label: "Classifying your request", status: "done" },
+      ],
+    });
     return {
       finalImageUrl: null,
       displayMarkdown: null, // Let the regular chat handle it
@@ -67,8 +88,39 @@ export async function runImagePipeline({
     };
   }
 
+  // Emit full checklist: pre-phases (done) + Classifying (done) + execution steps (pending) + Finishing up (pending)
+  const executionStepLabels = plan.steps.map((s) =>
+    s.description || CAPABILITY_MAP[s.capability]?.label || s.capability
+  );
+  streamCallback({
+    type: "pipeline_plan",
+    steps: [
+      { label: "Reading your message", status: "done" },
+      { label: "Thinking", status: "done" },
+      { label: "Generating image", status: "done" },
+      { label: "Classifying your request", status: "done" },
+      ...executionStepLabels.map((label) => ({ label, status: "pending" })),
+      { label: "Finishing up", status: "pending" },
+    ],
+  });
+
   // ── Step 2: Execute the plan ──
-  streamCallback({ type: "thinking", step: "Starting image generation..." });
+  streamCallback({ type: "thinking", step: "Generating image..." });
+
+  // Wrap streamCallback so pipeline_step indices account for pre-phases (0-2), classify (3), execution (4..), finishing (last)
+  const totalPipelineSteps = 4 + plan.steps.length + 1; // Reading, Thinking, Generating, Classifying + steps + Finishing
+  const wrappedStreamCallback = (event) => {
+    if (event.type === "pipeline_step") {
+      const forwarded = { ...event, stepIndex: event.stepIndex + 4, totalSteps: totalPipelineSteps };
+      streamCallback(forwarded);
+      // Keep header in sync with current step
+      if (event.status === "active") {
+        streamCallback({ type: "thinking", step: `${event.label}...` });
+      }
+    } else {
+      streamCallback(event);
+    }
+  };
 
   const { finalImageUrl, intermediateResults, executionLog } = await executeSteps({
     steps: plan.steps,
@@ -76,7 +128,23 @@ export async function runImagePipeline({
     brandKit,
     aspectRatio,
     userQuery,
-    streamCallback,
+    streamCallback: wrappedStreamCallback,
+  });
+
+  // Mark "Finishing up" as active then done
+  streamCallback({
+    type: "pipeline_step",
+    stepIndex: totalPipelineSteps - 1,
+    totalSteps: totalPipelineSteps,
+    label: "Finishing up",
+    status: "active",
+  });
+  streamCallback({
+    type: "pipeline_step",
+    stepIndex: totalPipelineSteps - 1,
+    totalSteps: totalPipelineSteps,
+    label: "Finishing up",
+    status: "done",
   });
 
   const totalDuration = Date.now() - startTime;

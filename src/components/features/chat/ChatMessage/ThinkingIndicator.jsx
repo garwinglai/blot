@@ -14,7 +14,8 @@ import { ChevronUpIcon, CheckCircleIcon } from "@heroicons/react/24/outline";
 export default function ThinkingIndicator({ step, content, pipelineSteps = [] }) {
   const [expanded, setExpanded] = useState(true);
   const scrollRef = useRef(null);
-  const hasContent = content && content.length > 0;
+  // Show text box only during LLM reasoning; hide once checklist (pipeline steps) appears
+  const hasContent = content && content.length > 0 && pipelineSteps.length === 0;
   const hasPipeline = pipelineSteps.length > 0;
 
   // Auto-scroll to bottom as thinking streams in
@@ -52,7 +53,7 @@ export default function ThinkingIndicator({ step, content, pipelineSteps = [] })
         )}
       </div>
 
-      {/* Pipeline step progress list */}
+      {/* Pipeline step progress list — shows classify → execution steps → finishing */}
       <AnimatePresence>
         {hasPipeline && (
           <motion.div
@@ -60,7 +61,7 @@ export default function ThinkingIndicator({ step, content, pipelineSteps = [] })
             animate={{ height: "auto", opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
             transition={{ duration: 0.2 }}
-            className="mt-2 flex flex-col gap-1"
+            className="mt-2 flex flex-col gap-1 max-h-48 overflow-y-auto"
           >
             {pipelineSteps.map((ps, idx) => (
               <motion.div

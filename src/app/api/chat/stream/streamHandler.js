@@ -52,7 +52,7 @@ export async function runStreamController({
 
   // Instant feedback before the API call starts
   controller.enqueue(
-    encoder.encode(`data: ${JSON.stringify({ type: "thinking", step: "Reading..." })}\n\n`)
+    encoder.encode(`data: ${JSON.stringify({ type: "thinking", step: "Reading your message..." })}\n\n`)
   );
 
   let fullContent = "";

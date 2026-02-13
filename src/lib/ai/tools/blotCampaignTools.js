@@ -12,6 +12,7 @@
 import { tool } from "ai";
 import { z } from "zod";
 import { runImagePipeline } from "@/lib/ads/pipeline/v3";
+import { refinePromptIfVague } from "@/lib/ads/pipeline/v3/refinePrompt";
 
 const TOOL_RESULT_MESSAGE =
   "Proposal recorded. Tell the user to review and approve in the chat.";
@@ -105,6 +106,17 @@ export function buildBlotTools(userAspectRatio = null, brandKit = null, supabase
       }),
       execute: async ({ prompt, image_urls }) => {
         try {
+          const refined = await refinePromptIfVague(prompt, brandKit);
+          if (refined.isVague) {
+            return JSON.stringify({
+              needs_prompt_approval: true,
+              proposed_prompt: refined.refinedPrompt,
+              image_urls: image_urls || [],
+              aspect_ratio: userAspectRatio || "square",
+              display_markdown: refined.displayMarkdown,
+            });
+          }
+
           const result = await runImagePipeline({
             userQuery: prompt,
             imageUrls: image_urls,
@@ -115,6 +127,8 @@ export function buildBlotTools(userAspectRatio = null, brandKit = null, supabase
               if (emitSSE) {
                 if (event.type === "pipeline_step") {
                   emitSSE({ type: "pipeline_step", ...event });
+                } else if (event.type === "pipeline_plan") {
+                  emitSSE({ type: "pipeline_plan", steps: event.steps });
                 } else if (event.type === "thinking") {
                   emitSSE({ type: "thinking", step: event.step });
                 }

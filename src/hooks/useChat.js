@@ -115,10 +115,13 @@ export function useChat(conversationId) {
           onThinkingDelta: (delta) => {
             setThinkingContent((prev) => prev + delta);
           },
+          onPipelinePlan: (steps) => {
+            setThinkingContent(""); // Hide thinking text box when checklist appears
+            setPipelineSteps(steps.map((s) => ({ label: s.label, status: s.status || "pending" })));
+          },
           onPipelineStep: ({ stepIndex, totalSteps, label, status }) => {
             setPipelineSteps((prev) => {
               const updated = [...prev];
-              // Ensure array is the right length
               while (updated.length < totalSteps) {
                 updated.push({ label: `Step ${updated.length + 1}`, status: "pending" });
               }

@@ -61,7 +61,7 @@ ${brandContext}
 ## Rules
 
 1. Output ONLY valid JSON — no markdown, no explanation, no code fences.
-2. Each step must use exactly one capability from the list above.
+2. Each step must use exactly one capability ID from: remove_background, erase_object, add_text_typography, scene_placement, composite_images, logo_vector_art, in_context_edit, full_ad_design. Use the ID (e.g. full_ad_design), never the model path (e.g. fal-ai/ideogram/v3).
 3. Order steps logically: e.g. remove_background BEFORE scene_placement.
 4. Chain outputs: use "$step_N_output" to reference the result of step N (0-indexed).
 5. Use "$user_image_N" for user-provided images (0-indexed).
@@ -78,7 +78,7 @@ ${brandContext}
 {
   "steps": [
     {
-      "capability": "string — one of the capability IDs",
+      "capability": "string — one of: remove_background, erase_object, add_text_typography, scene_placement, composite_images, logo_vector_art, in_context_edit, full_ad_design (never the model path)",
       "description": "string — human-readable step description for UI display",
       "inputMap": { "key": "value or $token" },
       "promptOverride": "string | null — custom prompt for this step, or null to auto-generate"

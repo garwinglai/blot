@@ -17,9 +17,15 @@ export default function Hero({ onOpenWaitlist }) {
           <span className="px-2.5 py-0.5 rounded-md bg-grape text-paper text-xs font-medium">
             {CONFIG.phase}
           </span>
-          <span className="text-sm text-slate font-medium">
-            Launching in <CountdownTimer targetDate={CONFIG.launchDate} variant="compact" />
-          </span>
+          <div className="flex flex-col items-start">
+            <span className="text-sm text-slate font-medium">
+              Launching in <CountdownTimer targetDate={CONFIG.launchDate} variant="compact" />
+
+            </span>
+            <span className="text-xs text-slate font-medium">
+              February 24th
+            </span>
+          </div>
           <ChevronRightIcon className="w-4 h-4 text-slate group-hover:translate-x-0.5 transition-transform" />
         </button>
 

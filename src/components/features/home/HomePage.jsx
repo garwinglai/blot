@@ -16,7 +16,6 @@ export default function HomePage({ conversationId = null }) {
   const { brandKit } = useBrandKit();
   const [showLibrary, setShowLibrary] = useState(false);
   const [showBrandKit, setShowBrandKit] = useState(false);
-  const [isSending, setIsSending] = useState(false);
   const [prefillText, setPrefillText] = useState(null);
   // Pending message: shown instantly before conversation is created
   const [pendingMessage, setPendingMessage] = useState(null);
@@ -45,11 +44,9 @@ export default function HomePage({ conversationId = null }) {
 
   const { integrations } = useIntegrations();
 
-  // Switch to active layout immediately when pendingMessage is set (no waiting for conversation creation)
-  const hasActiveConversation = !!pendingMessage || (currentId && (
-    messages.length > 0 || isFetchingConversation ||
-    conversationData?.messages?.length > 0 || streamingContent || isLoading || isSending
-  ));
+  // Active layout: show whenever we have a conversation (currentId set) or a pending message
+  // Don't gate on messages/loading — if currentId is set, the user navigated to a conversation
+  const hasActiveConversation = !!pendingMessage || !!currentId;
 
   // Build display messages: show pending user message until the real optimistic message arrives
   const displayMessages = (pendingMessage && messages.length === 0)
@@ -73,7 +70,6 @@ export default function HomePage({ conversationId = null }) {
   }, [isFetchingConversation, messages]);
 
   const handleSend = async (content, mentions, model, aspectRatio, imageUrls = []) => {
-    setIsSending(true);
     // Immediately capture the message and switch to chat layout (before any async work)
     if (!currentId) {
       setPendingMessage(content);
@@ -99,7 +95,6 @@ export default function HomePage({ conversationId = null }) {
       setPendingMessage(null);
     } finally {
       setPendingMessage(null);
-      setIsSending(false);
     }
   };
 
@@ -174,6 +169,7 @@ export default function HomePage({ conversationId = null }) {
                   thinkingStep={effectiveThinkingStep}
                   thinkingContent={thinkingContent}
                   pipelineSteps={pipelineSteps}
+                  conversationId={currentId}
                 />
                 <div ref={messagesEndRef} />
               </div>

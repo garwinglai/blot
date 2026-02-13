@@ -69,21 +69,23 @@ export const CAPABILITIES = [
   {
     id: "scene_placement",
     label: "Place product in a scene",
-    model: "fal-ai/gpt-image-1.5/edit",
+    model: "fal-ai/bria/product-shot",
     inputSchema: {
-      prompt:    { required: true, type: "string", desc: "Describe the scene and where to place the product" },
-      image_url: { required: true, type: "string", desc: "Product image URL (ideally bg-removed)" },
+      image_url:         { required: true,  type: "string", desc: "Product image URL (ideally bg-removed)" },
+      scene_description: { required: false, type: "string", desc: "Text description of the scene to place the product in" },
+      ref_image_url:     { required: false, type: "string", desc: "Reference image for the scene/background" },
     },
-    outputKey: "images",
-    when: "User has a single product image and wants it placed in a described environment (e.g. 'place my mug on a coffee shop table').",
+    outputKey: "image",
+    when: "User has a single product image and wants it placed in a described environment (e.g. 'place my mug on a coffee shop table'). Optimized for e-commerce product shots.",
     tips: [
       "Best results when the product image has a transparent/removed background first.",
-      "Be specific about lighting, angle, and surface in the prompt.",
-      "Preserves product identity well — strong prompt adherence.",
+      "Preserves product integrity — specifically trained for commercial product photography.",
+      "Can use either a text scene_description OR a ref_image_url for the background, or both.",
+      "Be specific about surface, lighting, and angle in the scene description.",
     ],
-    brandIntegration: "photography_style → prompt lighting/mood; visual_profile → scene aesthetic",
-    cost: "$0.05–$0.25",
-    avgSeconds: 10,
+    brandIntegration: "photography_style → scene_description lighting/mood; visual_profile → scene aesthetic",
+    cost: "$0.04",
+    avgSeconds: 8,
   },
   {
     id: "composite_images",
@@ -180,6 +182,11 @@ export const CAPABILITIES = [
 
 export const CAPABILITY_MAP = Object.fromEntries(
   CAPABILITIES.map((c) => [c.id, c])
+);
+
+// Fallback: when classifier returns model path instead of capability ID
+export const MODEL_TO_CAPABILITY = Object.fromEntries(
+  CAPABILITIES.map((c) => [c.model, c.id])
 );
 
 // ── Aspect-ratio map for fal models ───────────────────────────────────

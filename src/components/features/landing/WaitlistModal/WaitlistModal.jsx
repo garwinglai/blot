@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Button, Input, Modal, ErrorMessage } from "@/components/ui";
+import { Button, Input, Modal, ErrorMessage, CountdownTimer } from "@/components/ui";
 import { CONFIG } from "@/content";
 
 export default function WaitlistModal({ isOpen, onClose }) {
@@ -49,7 +49,24 @@ export default function WaitlistModal({ isOpen, onClose }) {
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title={`Launching ${CONFIG.launchDate}`}
+      title={
+        <div className="flex flex-col items-start gap-1">
+          <span>
+            Launching on{" "}
+            {CONFIG.launchDate.toLocaleDateString("en-US", {
+              weekday: "short",
+              month: "short",
+              day: "numeric",
+              year: "numeric",
+              timeZone: "America/Los_Angeles",
+            })}{" "}
+            (PST)
+          </span>
+          <div className="bg-slate/10 rounded-lg px-3 py-2">
+            <CountdownTimer targetDate={CONFIG.launchDate} size="small" />
+          </div>
+        </div>
+      }
       showCloseButton
       darkBackdrop
       glow

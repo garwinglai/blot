@@ -8,7 +8,7 @@
  *   - Ideogram V3: color_palette, style, rendering_speed
  *   - Recraft V3:  style ("vector_illustration"), colors in prompt text
  *   - Flux Kontext: natural-language edit prompt
- *   - GPT-Image:   detailed scene description
+ *   - Bria Product Shot: scene_description + optional ref_image_url
  *   - Bria:        no prompt needed (utility models)
  *   - Qwen Edit:   merge instruction with spatial detail
  */
@@ -141,13 +141,18 @@ export function buildStepInput({ capability, promptOverride, userQuery, brandKit
     };
   }
 
-  // ── GPT-Image 1.5 (scene placement) ──
+  // ── Bria Product Shot (scene placement) ──
   if (capability === "scene_placement") {
-    const prompt = basePrompt + brandStyleSuffix(brandKit);
-    return {
-      prompt,
+    const sceneDesc = basePrompt + brandStyleSuffix(brandKit);
+    const input = {
       image_url: resolvedInputs.image_url,
+      scene_description: sceneDesc,
     };
+    // If a reference background image was provided, include it
+    if (resolvedInputs.ref_image_url) {
+      input.ref_image_url = resolvedInputs.ref_image_url;
+    }
+    return input;
   }
 
   // ── Qwen Edit (composite / merge) ──
