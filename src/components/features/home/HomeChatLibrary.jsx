@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { XMarkIcon, TrashIcon } from "@heroicons/react/24/outline";
-import { GlowEffect } from "@/components/ui";
+import { GlowEffect, Modal, Button } from "@/components/ui";
 import { GLOW_COLORS } from "@/constants/glowColors";
+
+const STORAGE_KEY = "blot-chat-library-delete-skip-confirm";
 
 export default function HomeChatLibrary({
   isOpen,
@@ -13,6 +15,9 @@ export default function HomeChatLibrary({
   onSelect,
   onDelete,
 }) {
+  const [conversationToDelete, setConversationToDelete] = useState(null);
+  const [dontAskAgain, setDontAskAgain] = useState(false);
+
   // Toggle overlay-active class on body to dim nav glow effects
   useEffect(() => {
     if (isOpen) {
@@ -24,6 +29,40 @@ export default function HomeChatLibrary({
       document.body.classList.remove("overlay-active");
     };
   }, [isOpen]);
+
+  // Dismiss delete confirmation when library closes
+  useEffect(() => {
+    if (!isOpen) setConversationToDelete(null);
+  }, [isOpen]);
+
+  const handleDeleteClick = useCallback(
+    (e, convId) => {
+      e.stopPropagation();
+      try {
+        if (localStorage.getItem(STORAGE_KEY) === "true") {
+          onDelete?.(convId);
+          return;
+        }
+      } catch (_) {}
+      setConversationToDelete(convId);
+      setDontAskAgain(false);
+    },
+    [onDelete]
+  );
+
+  const handleConfirmDelete = useCallback(() => {
+    if (!conversationToDelete) return;
+    try {
+      if (dontAskAgain) localStorage.setItem(STORAGE_KEY, "true");
+    } catch (_) {}
+    onDelete?.(conversationToDelete);
+    setConversationToDelete(null);
+  }, [conversationToDelete, dontAskAgain, onDelete]);
+
+  const handleCancelDelete = useCallback(() => {
+    setConversationToDelete(null);
+    setDontAskAgain(false);
+  }, []);
 
   if (!isOpen) return null;
 
@@ -114,11 +153,8 @@ export default function HomeChatLibrary({
                       </div>
                       {onDelete && (
                         <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onDelete(conv.id);
-                          }}
-                          className="opacity-0 group-hover:opacity-100 p-1.5 text-slate hover:text-apricot transition-all"
+                          onClick={(e) => handleDeleteClick(e, conv.id)}
+                          className="opacity-0 group-hover:opacity-100 p-1.5 rounded bg-white/90 text-slate hover:bg-apricot hover:text-paper transition-all"
                           aria-label="Delete conversation"
                         >
                           <TrashIcon className="w-4 h-4" />
@@ -132,6 +168,38 @@ export default function HomeChatLibrary({
           </div>
         </motion.div>
       </motion.div>
+
+      {/* Delete confirmation modal */}
+      <Modal
+        isOpen={!!conversationToDelete}
+        onClose={handleCancelDelete}
+        title="Delete conversation?"
+        showCloseButton
+        darkBackdrop
+        maxWidth="max-w-sm"
+      >
+        <p className="text-slate mb-4">
+          This cannot be undone. The conversation and its messages will be
+          permanently removed.
+        </p>
+        <label className="flex items-center gap-2 mb-6 cursor-pointer text-sm text-ink">
+          <input
+            type="checkbox"
+            checked={dontAskAgain}
+            onChange={(e) => setDontAskAgain(e.target.checked)}
+            className="rounded border-slate/40 text-plum focus:ring-plum"
+          />
+          <span>Don&apos;t ask again</span>
+        </label>
+        <div className="flex gap-3 justify-end">
+          <Button variant="ghost" onClick={handleCancelDelete}>
+            Cancel
+          </Button>
+          <Button variant="danger" onClick={handleConfirmDelete}>
+            Delete
+          </Button>
+        </div>
+      </Modal>
     </AnimatePresence>
   );
 }

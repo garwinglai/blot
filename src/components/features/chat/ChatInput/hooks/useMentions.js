@@ -38,19 +38,22 @@ export function useMentions({ assets, integrations }) {
   }, []);
 
   const selectOption = useCallback((option, inputText, triggerIndex) => {
-    // Track the mention
-    const mentionKey = option.type === 'asset' ? 'assets' : 'integrations';
-
-    setSelectedMentions(prev => ({
-      ...prev,
-      [mentionKey]: [...prev[mentionKey], option.id],
-    }));
+    // Track the mention (not for aspect)
+    if (option.type !== 'aspect') {
+      const mentionKey = option.type === 'asset' ? 'assets' : 'integrations';
+      setSelectedMentions(prev => ({
+        ...prev,
+        [mentionKey]: [...prev[mentionKey], option.id],
+      }));
+    }
 
     // Build new input text with mention inserted
     const prefix = inputText.slice(0, triggerIndex);
     const suffix = inputText.slice(triggerIndex + 1 + query.length);
-    const triggerChar = option.type === 'asset' ? '@' : '/';
-    const newText = `${prefix}${triggerChar}${option.label} ${suffix}`;
+    const inserted = option.type === 'aspect'
+      ? (option.insertText ?? `#${option.label}`) + ' '
+      : (option.type === 'asset' ? '@' : '/') + option.label + ' ';
+    const newText = `${prefix}${inserted}${suffix}`;
 
     // Clear trigger state
     setTrigger(null);

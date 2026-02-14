@@ -43,7 +43,7 @@ export async function POST(request) {
       });
     }
 
-    const { conversationId, content, mentions, model, aspectRatio, imageUrls } = await request.json();
+    const { conversationId, content, mentions, model, aspectRatio, imageUrls = [] } = await request.json();
     if (!conversationId || !content) {
       return new Response(
         JSON.stringify({ error: "conversationId and content are required" }),
@@ -101,7 +101,7 @@ export async function POST(request) {
         conversation_id: conversationId,
         role: "user",
         content,
-        metadata: { mentions },
+        metadata: { mentions, ...(imageUrls?.length > 0 && { image_urls: imageUrls }) },
       })
       .select()
       .single();

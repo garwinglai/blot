@@ -5,6 +5,15 @@ import { useImageWorkspace } from "@/contexts/ImageWorkspaceContext";
 import { useMentions } from "./useMentions";
 import useChatInputDrop from "./useChatInputDrop";
 
+/**
+ * Replace @oldName with @newName in text, as whole mention tokens only.
+ */
+function replaceAssetMention(text, oldName, newName) {
+  if (!oldName || oldName === newName) return text;
+  const escaped = oldName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return text.replace(new RegExp(`@${escaped}(?=\\s|$)`, "g"), `@${newName}`);
+}
+
 export default function useChatInput({
   onSubmit,
   assets,
@@ -26,6 +35,7 @@ export default function useChatInput({
   const inputRef = useRef(null);
   const containerRef = useRef(null);
   const pendingCursorRef = useRef(null);
+  const insertedAssetMentionsRef = useRef(new Map());
 
   const {
     trigger,
@@ -39,6 +49,10 @@ export default function useChatInput({
     resetMentions,
   } = useMentions({ assets, integrations });
   const { addImage, syncDraftImages } = useImageWorkspace();
+  const recordAssetMention = useCallback((assetId, name) => {
+    insertedAssetMentionsRef.current.set(assetId, name);
+  }, []);
+
   const { isDragOver, isUploadingDrop, handleDragOver, handleDragLeave, handleDrop } = useChatInputDrop({
     value,
     setValue,
@@ -47,6 +61,7 @@ export default function useChatInput({
     draftImages,
     setDraftImages,
     onUploadFile,
+    onAssetMentionInserted: recordAssetMention,
   });
 
   useEffect(() => {
@@ -61,11 +76,30 @@ export default function useChatInput({
     }
   }, [prefillText, onPrefillConsumed]);
 
+  // Update @mentions in input when assets are renamed
+  useEffect(() => {
+    if (!assets?.length) return;
+    const assetById = Object.fromEntries(assets.map((a) => [a.id, a]));
+    const toReplace = [];
+    for (const [assetId, insertedName] of insertedAssetMentionsRef.current) {
+      const asset = assetById[assetId];
+      if (asset && asset.name !== insertedName) {
+        toReplace.push({ insertedName, newName: asset.name });
+        insertedAssetMentionsRef.current.set(assetId, asset.name);
+      }
+    }
+    if (toReplace.length > 0) {
+      setValue((prev) => toReplace.reduce((t, { insertedName, newName }) => replaceAssetMention(t, insertedName, newName), prev));
+    }
+  }, [assets]);
+
+  const MAX_TEXTAREA_HEIGHT = 112; // 4 rows at ~28px line height
+
   const resizeTextarea = useCallback(() => {
     const ta = inputRef.current;
     if (!ta) return;
     ta.style.height = "auto";
-    ta.style.height = Math.min(ta.scrollHeight, 200) + "px";
+    ta.style.height = Math.min(ta.scrollHeight, MAX_TEXTAREA_HEIGHT) + "px";
   }, []);
 
   useEffect(() => {
@@ -107,6 +141,7 @@ export default function useChatInput({
     if (!value.trim() || isSubmitting || disabled) return;
     const messageContent = value;
     setValue("");
+    insertedAssetMentionsRef.current.clear();
     resetMentions();
     setIsSubmitting(true);
     const imageUrls = draftImages.map((i) => i.url);
@@ -148,11 +183,17 @@ export default function useChatInput({
 
   const handleOptionSelect = useCallback(
     (option) => {
-      if (option.type === "asset" && option.url) {
-        setDraftImages((prev) => (prev.some((i) => i.id === option.id) ? prev : [...prev, { id: option.id, url: option.url, name: option.label }]));
+      if (option.type === "asset") {
+        if (option.url) {
+          setDraftImages((prev) => (prev.some((i) => i.id === option.id) ? prev : [...prev, { id: option.id, url: option.url, name: option.label }]));
+        }
+        insertedAssetMentionsRef.current.set(option.id, option.label);
+      } else if (option.type === "aspect") {
+        setAspectRatio(option.id);
       }
+      const insertedLen = option.type === "aspect" ? (option.insertText ?? `(${option.label})`).length : (option.label?.length ?? 0);
       setValue(selectOption(option, value, trigger.triggerIndex));
-      pendingCursorRef.current = trigger.triggerIndex + 1 + (option.label?.length ?? 0) + 1;
+      pendingCursorRef.current = trigger.triggerIndex + 1 + insertedLen + 1;
       inputRef.current?.focus();
     },
     [value, trigger, selectOption]
@@ -160,18 +201,25 @@ export default function useChatInput({
 
   const handleModalSelect = useCallback(
     (option) => {
-      if (option.type === "asset" && option.url) {
-        setDraftImages((prev) => (prev.some((i) => i.id === option.id) ? prev : [...prev, { id: option.id, url: option.url, name: option.label }]));
+      if (option.type === "asset") {
+        if (option.url) {
+          setDraftImages((prev) => (prev.some((i) => i.id === option.id) ? prev : [...prev, { id: option.id, url: option.url, name: option.label }]));
+        }
+        insertedAssetMentionsRef.current.set(option.id, option.label);
+      } else if (option.type === "aspect") {
+        setAspectRatio(option.id);
       }
-      const triggerChar = option.type === "asset" ? "@" : "/";
+      const insertedLen = option.type === "aspect" ? (option.insertText ?? `(${option.label})`).length : (option.label?.length ?? 0);
+      const triggerChar = option.type === "asset" ? "@" : option.type === "aspect" ? "#" : "/";
       if (trigger) {
         setValue(selectOption(option, value, trigger.triggerIndex));
-        pendingCursorRef.current = trigger.triggerIndex + 1 + (option.label?.length ?? 0) + 1;
+        pendingCursorRef.current = trigger.triggerIndex + 1 + insertedLen + 1;
       } else {
         const cursorPos = inputRef.current?.selectionStart ?? value.length;
         const before = value.slice(0, cursorPos);
         const after = value.slice(cursorPos);
-        const inserted = `${before.length > 0 && !before.endsWith(" ") ? " " : ""}${triggerChar}${option.label} `;
+        const text = option.type === "aspect" ? (option.insertText ?? `#${option.label}`) : `${triggerChar}${option.label}`;
+        const inserted = `${before.length > 0 && !before.endsWith(" ") ? " " : ""}${text} `;
         setValue(`${before}${inserted}${after}`);
         pendingCursorRef.current = cursorPos + inserted.length;
       }

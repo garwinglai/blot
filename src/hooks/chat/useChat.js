@@ -65,7 +65,7 @@ export function useChat(conversationId) {
         id: optimisticId,
         role: "user",
         content,
-        metadata: { mentions },
+        metadata: { mentions, ...(imageUrls?.length > 0 && { image_urls: imageUrls }) },
         created_at: new Date().toISOString(),
       };
       setMessages((prev) => [...prev, optimisticUserMessage]);

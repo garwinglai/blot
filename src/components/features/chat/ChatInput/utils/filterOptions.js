@@ -1,14 +1,25 @@
 /**
- * Mention option utilities for @assets, /integrations
+ * Mention option utilities for @assets, /integrations, #aspect
  */
 
 const MAX_VISIBLE = 2;
+
+/** Aspect ratios — keys match API (blotCampaignTools, fal, etc.) */
+export const ASPECT_OPTIONS = [
+  { id: "square", label: "1:1", type: "aspect", insertText: "#1:1" },
+  { id: "portrait_4x5", label: "4:5", type: "aspect", insertText: "#4:5" },
+  { id: "story", label: "9:16", type: "aspect", insertText: "#9:16" },
+  { id: "landscape", label: "16:9", type: "aspect", insertText: "#16:9" },
+];
 
 /**
  * Get all options for a trigger type (used by modal)
  */
 export function getAllOptions(type, data) {
   switch (type) {
+    case 'aspect':
+      return ASPECT_OPTIONS;
+
     case 'asset':
       return (data.assets || []).map(a => ({
         id: a.id,
@@ -44,14 +55,14 @@ export function getAllOptions(type, data) {
 
 /**
  * Filter and return matching options for dropdown
- * Max 2 visible with "see more"
+ * Max 2 visible with "see more" (aspect shows all 4)
  */
 export function filterOptions(type, query, data) {
   const all = getAllOptions(type, data);
   const filtered = all.filter(o => o.label.toLowerCase().includes(query.toLowerCase()));
 
   return {
-    options: filtered.slice(0, MAX_VISIBLE),
-    hasMore: filtered.length > MAX_VISIBLE,
+    options: type === 'aspect' ? filtered : filtered.slice(0, MAX_VISIBLE),
+    hasMore: type === 'aspect' ? false : filtered.length > MAX_VISIBLE,
   };
 }

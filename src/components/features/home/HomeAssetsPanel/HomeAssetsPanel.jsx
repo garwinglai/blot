@@ -23,6 +23,7 @@ export default function HomeAssetsPanel({
     isLoading,
     isUploading,
     handleFileChange,
+    handleRename,
     handleDelete,
     handleCategoryChange,
     fileInputRef,
@@ -62,6 +63,7 @@ export default function HomeAssetsPanel({
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
+        onRename={handleRename}
         onDelete={handleDelete}
         onCategoryChange={handleCategoryChange}
       />

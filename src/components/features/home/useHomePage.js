@@ -1,0 +1,128 @@
+"use client";
+
+import { useState, useRef, useCallback } from "react";
+import { useUser, useAssets, useBrandKit, useChat, useConversations, useIntegrations } from "@/hooks";
+
+export default function useHomePage(conversationId = null) {
+  const messagesEndRef = useRef(null);
+
+  const { userName } = useUser();
+  const { assets, uploadFile } = useAssets();
+  const { brandKit } = useBrandKit();
+  const { integrations } = useIntegrations();
+
+  const {
+    conversations,
+    currentId,
+    createConversation,
+    navigateToConversation,
+    selectConversation,
+    deleteConversation,
+    resetConversation,
+  } = useConversations(conversationId);
+
+  const {
+    messages,
+    isLoading,
+    isFetchingConversation,
+    streamingContent,
+    thinkingStep,
+    thinkingContent,
+    pipelineSteps,
+    error,
+    sendMessage,
+    clearError,
+  } = useChat(currentId);
+
+  const [showLibrary, setShowLibrary] = useState(false);
+  const [showBrandKit, setShowBrandKit] = useState(false);
+  const [prefillText, setPrefillText] = useState(null);
+  const [pendingMessage, setPendingMessage] = useState(null);
+
+  const handleNewChat = useCallback(() => {
+    setPendingMessage(null);
+    resetConversation();
+  }, [resetConversation]);
+
+  const handleSend = useCallback(
+    async (content, mentions, model, _aspectRatio, imageUrls = []) => {
+      if (!currentId) setPendingMessage(content);
+      try {
+        let convId = currentId;
+        if (!convId) {
+          const newConv = await createConversation({ navigate: false });
+          if (!newConv) {
+            setPendingMessage(null);
+            return;
+          }
+          convId = newConv.id;
+          navigateToConversation(convId);
+        }
+        setPendingMessage(null);
+        if (convId) await sendMessage(content, mentions, convId, model, _aspectRatio, imageUrls);
+      } finally {
+        setPendingMessage(null);
+      }
+    },
+    [currentId, createConversation, navigateToConversation, sendMessage]
+  );
+
+  const handleSelectConversation = useCallback(
+    (id) => {
+      selectConversation(id);
+      setShowLibrary(false);
+    },
+    [selectConversation]
+  );
+
+  const hasActiveConversation = !!pendingMessage || !!currentId;
+  const displayMessages =
+    pendingMessage && messages.length === 0
+      ? [{ id: "pending-msg", role: "user", content: pendingMessage, created_at: new Date().toISOString() }]
+      : messages;
+  const showLoading = isLoading || isFetchingConversation || !!pendingMessage;
+  const effectiveThinkingStep = pendingMessage && !thinkingStep ? "Thinking" : thinkingStep;
+
+  const footerProps = {
+    conversations,
+    showBrandKit,
+    brandKit,
+    assets,
+    onUploadFile: uploadFile,
+    onToggleLibrary: () => setShowLibrary(true),
+    onToggleBrandKit: () => setShowBrandKit((v) => !v),
+    onCloseBrandKit: () => setShowBrandKit(false),
+  };
+
+  return {
+    messagesEndRef,
+    clearError,
+    displayMessages,
+    streamingContent,
+    thinkingContent,
+    thinkingStep,
+    pipelineSteps,
+    isLoading,
+    isFetchingConversation,
+    messages,
+    hasActiveConversation,
+    showLoading,
+    effectiveThinkingStep,
+    currentId,
+    error,
+    prefillText,
+    setPrefillText,
+    setPendingMessage,
+    handleSend,
+    handleNewChat,
+    handleSelectConversation,
+    showLibrary,
+    setShowLibrary,
+    deleteConversation,
+    footerProps,
+    userName,
+    assets,
+    integrations,
+    conversations,
+  };
+}

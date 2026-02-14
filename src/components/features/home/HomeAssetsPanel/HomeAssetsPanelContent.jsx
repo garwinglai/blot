@@ -10,6 +10,7 @@ export default function HomeAssetsPanelContent({
   onDragOver,
   onDragLeave,
   onDrop,
+  onRename,
   onDelete,
   onCategoryChange,
 }) {
@@ -63,6 +64,7 @@ export default function HomeAssetsPanelContent({
           <AssetCardCompact
             key={asset.id}
             asset={asset}
+            onRename={onRename}
             onDelete={onDelete}
             onCategoryChange={onCategoryChange}
           />

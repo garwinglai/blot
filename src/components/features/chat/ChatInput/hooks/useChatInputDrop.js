@@ -13,6 +13,7 @@ export default function useChatInputDrop({
   draftImages,
   setDraftImages,
   onUploadFile,
+  onAssetMentionInserted,
 }) {
   const [isDragOver, setIsDragOver] = useState(false);
   const [isUploadingDrop, setIsUploadingDrop] = useState(false);
@@ -48,17 +49,21 @@ export default function useChatInputDrop({
           const asset = await onUploadFile(file);
           if (asset) {
             const name = asset.file_name || file.name;
+            const isNew = !draftImages.some((i) => i.id === asset.id);
             setDraftImages((prev) =>
               prev.some((i) => i.id === asset.id) ? prev : [...prev, { id: asset.id, url: asset.url, name }]
             );
-            const cursorPos = inputRef.current?.selectionStart ?? value.length;
-            const before = value.slice(0, cursorPos);
-            const after = value.slice(cursorPos);
-            const needsSpace = before.length > 0 && !before.endsWith(" ");
-            const inserted = `${needsSpace ? " " : ""}@${name} `;
-            const newValue = `${before}${inserted}${after}`;
-            pendingCursorRef.current = cursorPos + inserted.length;
-            setValue(newValue);
+            if (isNew) {
+              onAssetMentionInserted?.(asset.id, name);
+              const cursorPos = inputRef.current?.selectionStart ?? value.length;
+              const before = value.slice(0, cursorPos);
+              const after = value.slice(cursorPos);
+              const needsSpace = before.length > 0 && !before.endsWith(" ");
+              const inserted = `${needsSpace ? " " : ""}@${name} `;
+              const newValue = `${before}${inserted}${after}`;
+              pendingCursorRef.current = cursorPos + inserted.length;
+              setValue(newValue);
+            }
             inputRef.current?.focus();
           }
         } catch (err) {
@@ -74,19 +79,23 @@ export default function useChatInputDrop({
       try {
         const { id, url, name } = JSON.parse(json);
         if (!url || !name) return;
+        const isNew = !draftImages.some((i) => i.id === id);
         setDraftImages((prev) => (prev.some((i) => i.id === id) ? prev : [...prev, { id, url, name }]));
-        const cursorPos = inputRef.current?.selectionStart ?? value.length;
-        const before = value.slice(0, cursorPos);
-        const after = value.slice(cursorPos);
-        const needsSpace = before.length > 0 && !before.endsWith(" ");
-        const inserted = `${needsSpace ? " " : ""}@${name} `;
-        const newValue = `${before}${inserted}${after}`;
-        pendingCursorRef.current = cursorPos + inserted.length;
-        setValue(newValue);
+        if (isNew) {
+          onAssetMentionInserted?.(id, name);
+          const cursorPos = inputRef.current?.selectionStart ?? value.length;
+          const before = value.slice(0, cursorPos);
+          const after = value.slice(cursorPos);
+          const needsSpace = before.length > 0 && !before.endsWith(" ");
+          const inserted = `${needsSpace ? " " : ""}@${name} `;
+          const newValue = `${before}${inserted}${after}`;
+          pendingCursorRef.current = cursorPos + inserted.length;
+          setValue(newValue);
+        }
         inputRef.current?.focus();
       } catch (_) {}
     },
-    [value, setValue, setDraftImages, onUploadFile]
+    [value, setValue, setDraftImages, onUploadFile, draftImages, onAssetMentionInserted]
   );
 
   return { isDragOver, isUploadingDrop, handleDragOver, handleDragLeave, handleDrop };

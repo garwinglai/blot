@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect } from "react";
+import { createPortal } from "react-dom";
 import { XMarkIcon } from "@heroicons/react/24/outline";
 
 /**
- * Reusable modal component with backdrop and centered content
+ * Reusable modal component with backdrop and centered content.
+ * Renders via portal to document.body so it centers in the full viewport.
  * @param {boolean} isOpen - Whether the modal is visible
  * @param {function} onClose - Called when backdrop is clicked or Escape pressed
  * @param {string} title - Optional modal title (centered by default)
@@ -58,7 +60,7 @@ export default function Modal({
     ? { boxShadow: "0 0 100px 40px rgba(210, 180, 195, 0.6)" }
     : undefined;
 
-  return (
+  const modalContent = (
     <div className={`fixed inset-0 ${darkBackdrop ? "z-[100]" : "z-50"} flex items-center justify-center p-4`}>
       {/* Backdrop */}
       <div
@@ -100,4 +102,8 @@ export default function Modal({
       </div>
     </div>
   );
+
+  return typeof document !== "undefined"
+    ? createPortal(modalContent, document.body)
+    : null;
 }

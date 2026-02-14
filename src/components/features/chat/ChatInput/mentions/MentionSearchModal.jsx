@@ -169,8 +169,8 @@ export default function MentionSearchModal({
     ? allOptions.filter(o => o.label.toLowerCase().includes(search.toLowerCase()))
     : allOptions;
 
-  const triggerChar = "/";
-  const title = "Select integration";
+  const triggerChar = triggerType === "aspect" ? "#" : "/";
+  const title = triggerType === "aspect" ? "Select aspect ratio" : "Select integration";
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">

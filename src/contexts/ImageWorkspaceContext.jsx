@@ -40,13 +40,16 @@ export function ImageWorkspaceProvider({ children }) {
   const focusImage = useCallback((id) => setFocusedId(id), []);
 
   const syncDraftImages = useCallback((imgs) => {
-    setDraftImages(imgs || []);
-    setFocusedId((prev) => {
-      const list = imgs || [];
-      if (list.length === 0) return prev;
-      const ids = new Set(list.map((i) => i.id));
-      return ids.has(prev) ? prev : list[0].id;
-    });
+    const list = imgs || [];
+    setDraftImages(list);
+    // Focus the most recently added (last in list) so dropped/inserted images show in the middle panel
+    setFocusedId(list.length > 0 ? list[list.length - 1].id : null);
+  }, []);
+
+  const syncImagesFromHistory = useCallback((imgs) => {
+    const list = imgs || [];
+    setWorkingImages(list.map((img) => ({ ...img, source: img.source || "user" })));
+    setFocusedId(list.length > 0 ? list[0].id : null);
   }, []);
 
   const displayImages = useMemo(
@@ -69,6 +72,7 @@ export function ImageWorkspaceProvider({ children }) {
         clearWorkspace,
         focusImage,
         syncDraftImages,
+        syncImagesFromHistory,
       }}
     >
       {children}

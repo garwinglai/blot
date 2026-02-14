@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
 import { PhotoIcon, DocumentIcon, ChevronDownIcon, TrashIcon } from "@heroicons/react/24/outline";
+import { Modal, Button } from "@/components/ui";
 
 const CARD_CATEGORIES = [
   { value: "logo", label: "Logo" },
@@ -10,9 +11,16 @@ const CARD_CATEGORIES = [
   { value: "general", label: "General" },
 ];
 
-export default function AssetCardCompact({ asset, onDelete, onCategoryChange }) {
+const STORAGE_KEY = "blot-assets-delete-skip-confirm";
+
+export default function AssetCardCompact({ asset, onRename, onDelete, onCategoryChange }) {
   const [showCategoryMenu, setShowCategoryMenu] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [dontAskAgain, setDontAskAgain] = useState(false);
+  const [isEditing, setIsEditing] = useState(false);
+  const [editValue, setEditValue] = useState("");
   const menuRef = useRef(null);
+  const inputRef = useRef(null);
 
   useEffect(() => {
     if (!showCategoryMenu) return;
@@ -23,10 +31,80 @@ export default function AssetCardCompact({ asset, onDelete, onCategoryChange }) 
     return () => document.removeEventListener("mousedown", fn);
   }, [showCategoryMenu]);
 
-  const handleDelete = (e) => {
+  useEffect(() => {
+    if (isEditing && inputRef.current) {
+      inputRef.current.focus();
+      inputRef.current.select();
+    }
+  }, [isEditing]);
+
+  const handleNameClick = useCallback((e) => {
     e.stopPropagation();
-    if (confirm(`Delete "${asset.name}"?`)) onDelete(asset.id);
-  };
+    setIsEditing(true);
+    setEditValue(asset.name || "");
+  }, [asset.name]);
+
+  const handleNameSave = useCallback(async () => {
+    const trimmed = editValue?.trim() || "";
+    if (!trimmed || trimmed === asset.name) {
+      setIsEditing(false);
+      setEditValue("");
+      return;
+    }
+    try {
+      await onRename?.(asset.id, trimmed);
+      setIsEditing(false);
+      setEditValue("");
+    } catch {
+      alert("Failed to rename");
+    }
+  }, [asset.id, asset.name, editValue, onRename]);
+
+  const handleNameCancel = useCallback(() => {
+    setIsEditing(false);
+    setEditValue(asset.name || "");
+  }, [asset.name]);
+
+  const handleNameKeyDown = useCallback(
+    (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        handleNameSave();
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        handleNameCancel();
+      }
+    },
+    [handleNameSave, handleNameCancel]
+  );
+
+  const handleDeleteClick = useCallback(
+    (e) => {
+      e.stopPropagation();
+      try {
+        if (localStorage.getItem(STORAGE_KEY) === "true") {
+          onDelete?.(asset.id);
+          return;
+        }
+      } catch (_) {}
+      setShowDeleteConfirm(true);
+      setDontAskAgain(false);
+    },
+    [asset.id, onDelete]
+  );
+
+  const handleConfirmDelete = useCallback(() => {
+    try {
+      if (dontAskAgain) localStorage.setItem(STORAGE_KEY, "true");
+    } catch (_) {}
+    onDelete?.(asset.id);
+    setShowDeleteConfirm(false);
+  }, [asset.id, dontAskAgain, onDelete]);
+
+  const handleCancelDelete = useCallback(() => {
+    setShowDeleteConfirm(false);
+    setDontAskAgain(false);
+  }, []);
 
   const handleCategoryChange = async (newCategory) => {
     setShowCategoryMenu(false);
@@ -96,14 +174,70 @@ export default function AssetCardCompact({ asset, onDelete, onCategoryChange }) 
 
         <button
           type="button"
-          onClick={handleDelete}
-          className="absolute bottom-1 right-1 p-1 rounded bg-white/90 hover:bg-apricot/20 text-slate hover:text-apricot transition-colors opacity-0 group-hover:opacity-100"
+          onClick={handleDeleteClick}
+          className="absolute bottom-1 right-1 p-1.5 rounded bg-white/90 text-slate hover:bg-apricot hover:text-paper transition-colors opacity-0 group-hover:opacity-100 shadow-sm"
           aria-label="Delete"
         >
-          <TrashIcon className="w-3 h-3" />
+          <TrashIcon className="w-3.5 h-3.5" />
         </button>
       </div>
-      <p className="mt-1 text-[10px] text-ink truncate text-center px-0.5">{asset.name}</p>
+      <div className="mt-1 min-h-[10px] flex items-center justify-center px-0.5">
+        {isEditing ? (
+          <input
+            ref={inputRef}
+            type="text"
+            value={editValue}
+            onChange={(e) => setEditValue(e.target.value)}
+            onKeyDown={handleNameKeyDown}
+            onBlur={handleNameSave}
+            className="w-full min-w-0 text-[10px] text-ink bg-silver/30 border border-slate/30 rounded px-1 py-0.5 text-center focus:outline-none focus:ring-1 focus:ring-plum focus:border-plum"
+          />
+        ) : (
+          <div
+            onClick={handleNameClick}
+            className="group relative w-full min-w-0 overflow-hidden"
+          >
+            <p className="text-[10px] text-ink truncate text-center transition-opacity group-hover:opacity-0">
+              {asset.name}
+            </p>
+            <p className="absolute inset-0 flex items-center justify-center min-w-0 text-[10px] opacity-0 transition-opacity group-hover:opacity-100">
+              <span className="nav-glow-text !font-normal truncate block text-center w-full">
+                {asset.name}
+              </span>
+            </p>
+          </div>
+        )}
+      </div>
+
+      <Modal
+        isOpen={showDeleteConfirm}
+        onClose={handleCancelDelete}
+        title="Delete asset?"
+        showCloseButton
+        darkBackdrop
+        maxWidth="max-w-sm"
+      >
+        <p className="text-slate mb-4">
+          Delete &quot;{asset.name}&quot;? This cannot be undone.
+        </p>
+        <label className="flex items-center gap-2 mb-6  text-sm text-ink">
+          <input
+            type="checkbox"
+            checked={dontAskAgain}
+            onChange={(e) => setDontAskAgain(e.target.checked)}
+            className="rounded border-slate/40 text-plum focus:ring-plum"
+          />
+          <span>Don&apos;t ask again</span>
+        </label>
+        <div className="flex gap-3 justify-end">
+          <Button variant="ghost" onClick={handleCancelDelete}>
+            Cancel
+          </Button>
+          <Button variant="danger" onClick={handleConfirmDelete}>
+            Delete
+          </Button>
+        </div>
+      </Modal>
     </div>
   );
 }

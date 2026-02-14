@@ -6,8 +6,6 @@ import AspectRatioSelector from "../controls/AspectRatioSelector";
 import ModelSelector from "../controls/ModelSelector";
 
 export default function ChatInputToolbar({
-  aspectRatio,
-  onAspectRatioChange,
   autoMode,
   onAutoModeChange,
   selectedModel,
@@ -20,7 +18,7 @@ export default function ChatInputToolbar({
     <div className={`flex items-center justify-between ${compact ? "mt-3 gap-1.5" : "mt-4 gap-2"}`}>
       <div className="flex items-center gap-2">
         <AtMentionButton />
-        <AspectRatioSelector value={aspectRatio} onChange={onAspectRatioChange} />
+        <AspectRatioSelector />
       </div>
       <div className={`flex items-center ${compact ? "gap-1.5" : "gap-2"}`}>
         <ModelSelector

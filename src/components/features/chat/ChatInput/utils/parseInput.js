@@ -5,6 +5,7 @@
 const TRIGGERS = {
   '@': 'asset',
   '/': 'integration',
+  '#': 'aspect',
 };
 
 /**

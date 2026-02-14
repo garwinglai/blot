@@ -14,7 +14,7 @@ export default function ChatInput({
   assets = [],
   integrations = [],
   disabled = false,
-  placeholder = "Talk ads, type @ or drop in assets",
+  placeholder = "Ads, @ or upload for assets, # for dimension",
   prefillText = null,
   onPrefillConsumed = null,
   onUploadFile = null,
@@ -50,8 +50,6 @@ export default function ChatInput({
         >
           <ChatInputUploadOverlay isUploading={ui.isUploadingDrop} />
           <ChatInputToolbar
-            aspectRatio={ui.aspectRatio}
-            onAspectRatioChange={ui.setAspectRatio}
             autoMode={ui.autoMode}
             onAutoModeChange={ui.setAutoMode}
             selectedModel={ui.selectedModel}
