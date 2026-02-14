@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef, useMemo } from "react";
 import { MagnifyingGlassIcon, DocumentIcon } from "@heroicons/react/24/outline";
-import { getAllOptions } from "./utils/filterOptions";
+import { getAllOptions } from "../utils/filterOptions";
 
 const ASSET_TABS = [
   { key: "all", label: "All" },
@@ -128,6 +128,7 @@ export default function MentionSearchModal({
                         id: asset.id,
                         label: asset.name || asset.file_name,
                         type: "asset",
+                        url: asset.url,
                       })}
                       className="group bg-silver/30 border border-silver/50 rounded-lg overflow-hidden hover:border-slate hover:shadow-sm transition-all"
                     >

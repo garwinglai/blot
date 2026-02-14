@@ -40,11 +40,22 @@ export default function AssetCardCompact({ asset, onDelete, onCategoryChange }) 
   const isImage = asset.type === "image";
   const currentCategory = asset.isLogo ? "logo" : (asset.assetCategory || "general");
 
+  const handleDragStart = (e) => {
+    if (!isImage || !asset.url) return;
+    e.dataTransfer.setData("application/json", JSON.stringify({ id: asset.id, url: asset.url, name: asset.name }));
+    e.dataTransfer.effectAllowed = "copy";
+    e.dataTransfer.setData("text/plain", `@${asset.name}`);
+  };
+
   return (
     <div
       className={`flex flex-col rounded-lg group overflow-visible ${showCategoryMenu ? "relative z-[100]" : ""}`}
     >
-      <div className="relative aspect-square bg-silver/30 rounded-lg overflow-visible">
+      <div
+        className={`relative aspect-square bg-silver/30 rounded-lg overflow-visible ${isImage && asset.url ? "cursor-grab active:cursor-grabbing" : ""}`}
+        draggable={isImage && !!asset.url}
+        onDragStart={handleDragStart}
+      >
         <div className="absolute inset-0 rounded-lg overflow-hidden">
           {isImage && asset.url ? (
             <img src={asset.url} alt={asset.name} className="w-full h-full object-cover" />

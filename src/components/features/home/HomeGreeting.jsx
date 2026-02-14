@@ -12,13 +12,13 @@ const GREETINGS = {
 };
 
 const SUBTITLES = [
-  "What can I help you create today?",
-  "Ready to build something great?",
-  "Let's make some marketing magic.",
-  "What's on your mind?",
+  "Ready to spark real engagement and connect with your audience?",
+  "Let's attract customers and turn attention into action.",
+  "Time to plant ideas and harvest new leads.",
+  "Let's craft campaigns that drive real customers, not just clicks.",
 ];
 
-export default function HomeGreeting({ userName }) {
+export default function HomeGreeting({ userName, compact = false }) {
   const [greeting, setGreeting] = useState("");
   const [subtitle, setSubtitle] = useState("");
 
@@ -53,12 +53,12 @@ export default function HomeGreeting({ userName }) {
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.5 }}
-      className="text-center mb-12"
+      className={`text-center ${compact ? "mb-6" : "mb-12"}`}
     >
-      <h1 className="text-4xl font-light text-ink mb-3">
+      <h1 className={`font-light text-ink ${compact ? "text-2xl mb-2" : "text-4xl mb-3"}`}>
         {greeting}, {firstName}
       </h1>
-      <p className="text-lg text-slate">{subtitle}</p>
+      <p className={compact ? "text-sm text-slate" : "text-lg text-slate"}>{subtitle}</p>
     </motion.div>
   );
 }

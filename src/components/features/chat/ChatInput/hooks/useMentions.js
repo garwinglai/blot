@@ -3,8 +3,8 @@
  */
 
 import { useState, useMemo, useCallback } from 'react';
-import { parseInput } from './utils/parseInput';
-import { filterOptions } from './utils/filterOptions';
+import { parseInput } from '../utils/parseInput';
+import { filterOptions } from '../utils/filterOptions';
 
 export function useMentions({ assets, integrations }) {
   const [trigger, setTrigger] = useState(null);

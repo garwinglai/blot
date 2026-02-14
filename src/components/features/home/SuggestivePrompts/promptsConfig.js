@@ -12,7 +12,6 @@ export const PROMPT_CATEGORIES = [
       "Write ad copy for a product launch",
       "Generate a social media caption",
       "Create a headline for my campaign",
-      "Draft email subject lines",
     ],
   },
   {
@@ -21,7 +20,6 @@ export const PROMPT_CATEGORIES = [
     icon: "AcademicCapIcon",
     prompts: [
       "What is ROAS and how do I improve it?",
-      "Explain Meta ad objectives",
       "Best practices for ad creative",
       "How does audience targeting work?",
     ],
@@ -34,7 +32,6 @@ export const PROMPT_CATEGORIES = [
       "Create a new Meta campaign",
       "Duplicate one of my campaigns",
       "Summarize my campaign performance",
-      "Push a draft campaign live",
     ],
   },
   {
@@ -44,18 +41,17 @@ export const PROMPT_CATEGORIES = [
     prompts: [
       "Generate an ad creative for my brand",
       "Create a product photo",
-      "Design a social media post",
       "Make a lifestyle photo for my product",
     ],
   },
-  {
-    id: "blot",
-    label: "Blot's choice",
-    icon: "SparklesIcon",
-    prompts: [
-      "Generate an ad using my brand kit",
-      "What should I improve in my ads?",
-      "Help me plan my next campaign",
-    ],
-  },
+  // {
+  //   id: "blot",
+  //   label: "Blot's choice",
+  //   icon: "SparklesIcon",
+  //   prompts: [
+  //     "Generate an ad using my brand kit",
+  //     "What should I improve in my ads?",
+  //     "Help me plan my next campaign",
+  //   ],
+  // },
 ];

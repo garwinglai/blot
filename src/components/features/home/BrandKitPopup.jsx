@@ -1,15 +1,37 @@
 "use client";
 
-import { useEffect, useMemo } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState, useCallback } from "react";
+import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "motion/react";
 import { XMarkIcon } from "@heroicons/react/24/outline";
 import Link from "next/link";
 
 /**
  * Compact popup showing a summary of the user's brand kit.
- * Positioned above the button that triggers it (bottom-right anchored).
+ * Renders via portal to body so it appears above all panels.
  */
-export default function BrandKitPopup({ isOpen, onClose, brandKit, assets = [] }) {
+export default function BrandKitPopup({ isOpen, onClose, brandKit, assets = [], triggerRef }) {
+  const [position, setPosition] = useState({ bottom: 0, right: 0 });
+
+  const updatePosition = useCallback(() => {
+    if (!triggerRef?.current || typeof document === "undefined") return;
+    const rect = triggerRef.current.getBoundingClientRect();
+    setPosition({
+      bottom: window.innerHeight - rect.top + 8,
+      right: window.innerWidth - rect.right,
+    });
+  }, [triggerRef]);
+
+  useLayoutEffect(() => {
+    if (!isOpen) return;
+    updatePosition();
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", updatePosition, true);
+    return () => {
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", updatePosition, true);
+    };
+  }, [isOpen, updatePosition]);
   // Close on Escape
   useEffect(() => {
     if (!isOpen) return;
@@ -43,10 +65,10 @@ export default function BrandKitPopup({ isOpen, onClose, brandKit, assets = [] }
     voice.length > 0 ||
     (typography?.values?.length > 0);
 
-  return (
+  const popup = (
     <>
       {/* Backdrop */}
-      <div className="fixed inset-0 z-40" onClick={onClose} />
+      <div className="fixed inset-0 z-[9998]" onClick={onClose} aria-hidden="true" />
 
       <AnimatePresence>
         <motion.div
@@ -54,7 +76,8 @@ export default function BrandKitPopup({ isOpen, onClose, brandKit, assets = [] }
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: 8, scale: 0.95 }}
           transition={{ duration: 0.15 }}
-          className="absolute bottom-full right-0 mb-2 w-72 bg-paper rounded-xl shadow-xl border border-silver/30 overflow-hidden z-50"
+          className="fixed w-72 bg-paper rounded-xl shadow-xl border border-silver/30 overflow-hidden z-[9999]"
+          style={{ bottom: position.bottom, right: position.right }}
         >
           {/* Header */}
           <div className="flex items-center justify-between px-4 pt-4 pb-2">
@@ -176,4 +199,8 @@ export default function BrandKitPopup({ isOpen, onClose, brandKit, assets = [] }
       </AnimatePresence>
     </>
   );
+
+  return typeof document !== "undefined"
+    ? createPortal(popup, document.body)
+    : null;
 }

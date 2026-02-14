@@ -1,0 +1,93 @@
+"use client";
+
+import { useState, useCallback } from "react";
+
+const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB (match api/assets/upload)
+const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp", "image/svg+xml", "application/pdf"];
+
+export default function useChatInputDrop({
+  value,
+  setValue,
+  inputRef,
+  pendingCursorRef,
+  draftImages,
+  setDraftImages,
+  onUploadFile,
+}) {
+  const [isDragOver, setIsDragOver] = useState(false);
+  const [isUploadingDrop, setIsUploadingDrop] = useState(false);
+
+  const handleDragOver = useCallback((e) => {
+    if (e.dataTransfer.types?.includes("application/json") || e.dataTransfer.types?.includes("Files")) {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "copy";
+      setIsDragOver(true);
+    }
+  }, []);
+
+  const handleDragLeave = useCallback(() => setIsDragOver(false), []);
+
+  const handleDrop = useCallback(
+    async (e) => {
+      e.preventDefault();
+      setIsDragOver(false);
+
+      const files = e.dataTransfer.files;
+      if (files?.length > 0 && onUploadFile) {
+        const file = files[0];
+        if (!ALLOWED_TYPES.includes(file.type)) {
+          alert("Invalid file type. Allowed: JPG, PNG, GIF, WebP, SVG, PDF");
+          return;
+        }
+        if (file.size > MAX_FILE_SIZE) {
+          alert("File size exceeds 10MB limit");
+          return;
+        }
+        try {
+          setIsUploadingDrop(true);
+          const asset = await onUploadFile(file);
+          if (asset) {
+            const name = asset.file_name || file.name;
+            setDraftImages((prev) =>
+              prev.some((i) => i.id === asset.id) ? prev : [...prev, { id: asset.id, url: asset.url, name }]
+            );
+            const cursorPos = inputRef.current?.selectionStart ?? value.length;
+            const before = value.slice(0, cursorPos);
+            const after = value.slice(cursorPos);
+            const needsSpace = before.length > 0 && !before.endsWith(" ");
+            const inserted = `${needsSpace ? " " : ""}@${name} `;
+            const newValue = `${before}${inserted}${after}`;
+            pendingCursorRef.current = cursorPos + inserted.length;
+            setValue(newValue);
+            inputRef.current?.focus();
+          }
+        } catch (err) {
+          alert(err.message || "Failed to upload file");
+        } finally {
+          setIsUploadingDrop(false);
+        }
+        return;
+      }
+
+      const json = e.dataTransfer.getData("application/json");
+      if (!json) return;
+      try {
+        const { id, url, name } = JSON.parse(json);
+        if (!url || !name) return;
+        setDraftImages((prev) => (prev.some((i) => i.id === id) ? prev : [...prev, { id, url, name }]));
+        const cursorPos = inputRef.current?.selectionStart ?? value.length;
+        const before = value.slice(0, cursorPos);
+        const after = value.slice(cursorPos);
+        const needsSpace = before.length > 0 && !before.endsWith(" ");
+        const inserted = `${needsSpace ? " " : ""}@${name} `;
+        const newValue = `${before}${inserted}${after}`;
+        pendingCursorRef.current = cursorPos + inserted.length;
+        setValue(newValue);
+        inputRef.current?.focus();
+      } catch (_) {}
+    },
+    [value, setValue, setDraftImages, onUploadFile]
+  );
+
+  return { isDragOver, isUploadingDrop, handleDragOver, handleDragLeave, handleDrop };
+}

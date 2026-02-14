@@ -4,17 +4,19 @@ import { useState, useRef, useEffect, useCallback } from "react";
 import { AnimatePresence } from "motion/react";
 import { useUser, useAssets, useBrandKit, useChat, useConversations, useIntegrations } from "@/hooks";
 import { useHomeNav } from "@/contexts/HomeNavContext";
+import { ImageWorkspaceProvider, useImageWorkspace } from "@/contexts/ImageWorkspaceContext";
 import IdleView from "./IdleView";
 import ActiveView from "./ActiveView";
 import HomeChatLibrary from "./HomeChatLibrary";
 import HomeTwoPanelLayout from "./HomeTwoPanelLayout";
 import HomeAssetsPanel from "./HomeAssetsPanel";
+import ImageWorkspacePanel from "./ImageWorkspace";
 import { useHomeScroll } from "./useHomeScroll";
 
 export default function HomePage({ conversationId = null }) {
   const messagesEndRef = useRef(null);
   const { userName } = useUser();
-  const { assets } = useAssets();
+  const { assets, uploadFile } = useAssets();
   const { brandKit } = useBrandKit();
   const { integrations } = useIntegrations();
 
@@ -51,11 +53,16 @@ export default function HomePage({ conversationId = null }) {
     resetConversation();
   }, [resetConversation]);
 
-  const { register } = useHomeNav();
-  useEffect(() => {
-    const unregister = register?.(handleNewChat);
-    return () => unregister?.();
-  }, [register, handleNewChat]);
+  const footerProps = {
+    conversations,
+    showBrandKit,
+    brandKit,
+    assets,
+    onUploadFile: uploadFile,
+    onToggleLibrary: () => setShowLibrary(true),
+    onToggleBrandKit: () => setShowBrandKit((v) => !v),
+    onCloseBrandKit: () => setShowBrandKit(false),
+  };
 
   const hasActiveConversation = !!pendingMessage || !!currentId;
   const displayMessages =
@@ -64,16 +71,6 @@ export default function HomePage({ conversationId = null }) {
       : messages;
   const showLoading = isLoading || isFetchingConversation || !!pendingMessage;
   const effectiveThinkingStep = pendingMessage && !thinkingStep ? "Thinking" : thinkingStep;
-
-  useHomeScroll({
-    displayMessages,
-    streamingContent,
-    thinkingContent,
-    isLoading,
-    isFetchingConversation,
-    messages,
-    messagesEndRef,
-  });
 
   const handleSend = useCallback(
     async (content, mentions, model, _aspectRatio, imageUrls = []) => {
@@ -106,20 +103,100 @@ export default function HomePage({ conversationId = null }) {
     [selectConversation]
   );
 
-  const footerProps = {
-    conversations,
-    showBrandKit,
-    brandKit,
-    assets,
-    onToggleLibrary: () => setShowLibrary(true),
-    onToggleBrandKit: () => setShowBrandKit((v) => !v),
-    onCloseBrandKit: () => setShowBrandKit(false),
-  };
+  return (
+    <ImageWorkspaceProvider>
+      <HomePageLayout
+        messagesEndRef={messagesEndRef}
+        clearError={clearError}
+        displayMessages={displayMessages}
+        streamingContent={streamingContent}
+        thinkingContent={thinkingContent}
+        isLoading={isLoading}
+        isFetchingConversation={isFetchingConversation}
+        messages={messages}
+        hasActiveConversation={hasActiveConversation}
+        showLoading={showLoading}
+        effectiveThinkingStep={effectiveThinkingStep}
+        currentId={currentId}
+        error={error}
+        prefillText={prefillText}
+        setPrefillText={setPrefillText}
+        setPendingMessage={setPendingMessage}
+        handleSend={handleSend}
+        handleNewChat={handleNewChat}
+        handleSelectConversation={handleSelectConversation}
+        showLibrary={showLibrary}
+        deleteConversation={deleteConversation}
+        footerProps={footerProps}
+        userName={userName}
+        assets={assets}
+        integrations={integrations}
+      />
+      <HomeChatLibrary
+        isOpen={showLibrary}
+        onClose={() => setShowLibrary(false)}
+        conversations={conversations}
+        onSelect={handleSelectConversation}
+        onDelete={deleteConversation}
+      />
+    </ImageWorkspaceProvider>
+  );
+}
+
+function HomePageLayout({
+  messagesEndRef,
+  clearError,
+  displayMessages,
+  streamingContent,
+  thinkingContent,
+  isLoading,
+  isFetchingConversation,
+  messages,
+  hasActiveConversation,
+  showLoading,
+  effectiveThinkingStep,
+  currentId,
+  error,
+  prefillText,
+  setPrefillText,
+  setPendingMessage,
+  handleSend,
+  handleNewChat,
+  handleSelectConversation,
+  showLibrary,
+  deleteConversation,
+  footerProps,
+  userName,
+  assets,
+  integrations,
+}) {
+  const { workingImages, draftImages, clearWorkspace } = useImageWorkspace();
+  const { register } = useHomeNav();
+
+  useHomeScroll({
+    displayMessages,
+    streamingContent,
+    thinkingContent,
+    isLoading,
+    isFetchingConversation,
+    messages,
+    messagesEndRef,
+  });
+
+  useEffect(() => {
+    const wrapped = () => {
+      clearWorkspace?.();
+      handleNewChat();
+    };
+    const unregister = register?.(wrapped);
+    return () => unregister?.();
+  }, [register, handleNewChat, clearWorkspace]);
 
   return (
     <div className="h-[calc(100vh-4rem)] flex flex-col bg-paper overflow-hidden">
       <HomeTwoPanelLayout
         leftPanel={<HomeAssetsPanel />}
+        middlePanel={<ImageWorkspacePanel />}
         rightPanel={
           <AnimatePresence mode="wait" initial={false}>
             {!hasActiveConversation ? (
@@ -133,6 +210,8 @@ export default function HomePage({ conversationId = null }) {
                 onSubmit={handleSend}
                 onNewChat={handleNewChat}
                 onSelectPrompt={(text) => setPrefillText(text)}
+                showSuggestivePrompts={!(workingImages.length > 0 || draftImages.length > 0)}
+                compact={workingImages.length > 0 || draftImages.length > 0}
                 {...footerProps}
               />
             ) : (
@@ -151,19 +230,14 @@ export default function HomePage({ conversationId = null }) {
                 assets={assets}
                 integrations={integrations}
                 onNewChat={handleNewChat}
+                showSuggestivePrompts={!(workingImages.length > 0 || draftImages.length > 0)}
+                compact={workingImages.length > 0 || draftImages.length > 0}
                 {...footerProps}
               />
             )}
           </AnimatePresence>
         }
-      />
-
-      <HomeChatLibrary
-        isOpen={showLibrary}
-        onClose={() => setShowLibrary(false)}
-        conversations={conversations}
-        onSelect={handleSelectConversation}
-        onDelete={deleteConversation}
+        showMiddle={workingImages.length > 0 || draftImages.length > 0}
       />
     </div>
   );

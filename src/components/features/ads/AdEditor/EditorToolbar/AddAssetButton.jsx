@@ -5,8 +5,7 @@ import { PhotoIcon } from "@heroicons/react/24/outline";
 import { AnimatePresence } from "motion/react";
 import { LoadingPlaceholder } from "@/components/ui";
 import { useAssets } from "@/hooks";
-import MentionDropdown from "@/components/features/chat/ChatInput/MentionDropdown";
-import MentionSearchModal from "@/components/features/chat/ChatInput/MentionSearchModal";
+import { MentionDropdown, MentionSearchModal } from "@/components/features/chat/ChatInput";
 
 /**
  * Parse input to detect @ asset mention trigger

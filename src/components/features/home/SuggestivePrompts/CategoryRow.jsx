@@ -35,14 +35,24 @@ export default function CategoryRow({ selectedId, onSelect, className = "", butt
             type="button"
             onClick={() => onSelect(isSelected ? null : cat.id)}
             title={cat.label}
-            className={`${baseClass} ${
-              isSelected ? "bg-plum/15 text-plum border-plum/40" : ""
+            className={`${baseClass} relative overflow-visible ${
+              isSelected ? "border-plum/50 bg-plum/10" : ""
             }`}
             aria-label={`${cat.label} suggestions`}
             aria-pressed={isSelected}
           >
-            <Icon className="w-3.5 h-3.5" />
-            {!compact && cat.label}
+            {isSelected ? (
+              <span className="nav-glow-text transition-none flex items-center gap-1.5">
+                <Icon className="w-3.5 h-3.5 shrink-0 [stroke:var(--color-plum)]" />
+                {!compact && cat.label}
+              </span>
+            ) : (
+              <>
+                <Icon className="w-3.5 h-3.5" />
+                {!compact && cat.label}
+              </>
+            )}
+            {isSelected && <div className="absolute -bottom-0.5 left-1 right-1 h-0.5 nav-glow-bar rounded-full" />}
           </button>
         );
       })}

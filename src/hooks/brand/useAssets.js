@@ -32,10 +32,8 @@ export function useAssets() {
     return sortAssets(filtered, sortBy);
   }, [assets, activeTab, searchQuery, sortBy, category]);
 
-  const handleFileChange = useCallback(async (event) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-
+  const uploadFile = useCallback(async (file) => {
+    if (!file) return null;
     try {
       setIsUploading(true);
       const formData = new FormData();
@@ -49,17 +47,30 @@ export function useAssets() {
         if (data.wasRenamed) {
           alert(`A file named "${data.originalName}" already exists. Saved as "${data.asset.file_name}" instead.`);
         }
-      } else {
-        throw new Error(data.error || "Failed to upload file");
+        return data.asset;
       }
+      throw new Error(data.error || "Failed to upload file");
     } catch (error) {
       console.error("Upload error:", error);
-      alert(error.message || "Failed to upload file");
+      throw error;
     } finally {
       setIsUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = "";
     }
   }, [mutate]);
+
+  const handleFileChange = useCallback(
+    async (event) => {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      try {
+        await uploadFile(file);
+      } catch (error) {
+        alert(error.message || "Failed to upload file");
+      }
+    },
+    [uploadFile]
+  );
 
   const handleRename = useCallback(async (assetId, newName) => {
     const response = await fetch("/api/assets", {
@@ -116,7 +127,7 @@ export function useAssets() {
     category, setCategory,
     assets: filteredAssets,
     isLoading, isUploading, error,
-    handleFileChange, handleRename, handleDelete, handleOpen, handleCategoryChange,
+    handleFileChange, uploadFile, handleRename, handleDelete, handleOpen, handleCategoryChange,
     refetch: mutate,
     fileInputRef,
   };

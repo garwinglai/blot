@@ -20,12 +20,15 @@ export default function ActiveView({
   assets,
   integrations,
   onNewChat,
+  onUploadFile,
   onToggleLibrary,
   showBrandKit,
   brandKit,
   conversations,
   onToggleBrandKit,
   onCloseBrandKit,
+  showSuggestivePrompts = true,
+  compact = false,
 }) {
   return (
     <motion.div
@@ -75,6 +78,8 @@ export default function ActiveView({
               assets={assets}
               integrations={integrations}
               disabled={isLoading}
+              onUploadFile={onUploadFile}
+              compact={compact}
             />
             <HomeFooter
               hasActiveConversation
@@ -86,6 +91,7 @@ export default function ActiveView({
               onToggleBrandKit={onToggleBrandKit}
               onCloseBrandKit={onCloseBrandKit}
               onNewChat={onNewChat}
+              showSuggestivePrompts={showSuggestivePrompts}
             />
           </div>
         </div>

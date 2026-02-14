@@ -14,6 +14,7 @@ export default function IdleView({
   disabled,
   onSubmit,
   onNewChat,
+  onUploadFile,
   onToggleLibrary,
   showBrandKit,
   brandKit,
@@ -21,6 +22,8 @@ export default function IdleView({
   onToggleBrandKit,
   onCloseBrandKit,
   onSelectPrompt,
+  showSuggestivePrompts = true,
+  compact = false,
 }) {
   return (
     <motion.div
@@ -32,8 +35,8 @@ export default function IdleView({
       className="flex-1 flex flex-col items-center justify-center px-6 overflow-hidden"
     >
       <div className="w-full max-w-2xl min-w-0">
-        <HomeGreeting userName={userName} />
-        <div className="mt-8">
+        <HomeGreeting userName={userName} compact={compact} />
+        <div className={compact ? "mt-4" : "mt-8"}>
           <ChatInput
             onSubmit={onSubmit}
             assets={assets}
@@ -41,6 +44,8 @@ export default function IdleView({
             disabled={disabled}
             prefillText={prefillText}
             onPrefillConsumed={onPrefillConsumed}
+            onUploadFile={onUploadFile}
+            compact={compact}
           />
           <HomeFooter
             hasActiveConversation={false}
@@ -53,6 +58,7 @@ export default function IdleView({
             onCloseBrandKit={onCloseBrandKit}
             onNewChat={onNewChat}
             onSelectPrompt={onSelectPrompt}
+            showSuggestivePrompts={showSuggestivePrompts}
           />
         </div>
       </div>
