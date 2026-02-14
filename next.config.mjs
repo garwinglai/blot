@@ -1,6 +1,10 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  outputFileTracingRoot: "/Users/obishop/Desktop/blot",
+  productionBrowserSourceMaps: false,
+  // Force-include Next.js compiled source-map (missing in Vercel serverless bundle)
+  outputFileTracingIncludes: {
+    "/**": ["./node_modules/next/dist/compiled/source-map/**"],
+  },
   images: {
     remotePatterns: [
       {
