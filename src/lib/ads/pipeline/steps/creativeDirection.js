@@ -11,7 +11,7 @@
  */
 
 import { generateText } from "ai";
-import { fastModel } from "@/lib/ai/models";
+import { fastModel } from "@/lib/ai";
 import { parseJsonFromResponse } from "../utils/jsonParser";
 import { ANGLE_TYPES } from "../angles/angleTypes";
 

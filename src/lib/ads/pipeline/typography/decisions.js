@@ -6,7 +6,7 @@
  */
 
 import { generateText } from "ai";
-import { chatModel } from "@/lib/ai/models";
+import { chatModel } from "@/lib/ai";
 import { TREATMENTS, suggestTreatments, filterConflicts } from "./treatments";
 import { selectPairing, getMixedFontSuggestion } from "../fonts/pairings";
 import { FONTS } from "../fonts/library";

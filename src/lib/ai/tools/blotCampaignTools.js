@@ -10,6 +10,8 @@
 
 import { tool } from "ai";
 import { z } from "zod";
+import { fillImageRequest } from "@/lib/ads/constraint/fillImageRequest";
+import { describeImageForEdits } from "@/lib/ads/constraint/describeImageForEdits";
 
 const TOOL_RESULT_MESSAGE =
   "Proposal recorded. Tell the user to review and approve in the chat.";
@@ -76,15 +78,67 @@ const proposalTools = {
 /**
  * Build the full tools object for the home chat.
  * @param {string|null} userAspectRatio - User-selected aspect ratio ("square", "portrait_4x5", "story", "landscape", or null)
+ * @param {string|null} userLayoutId - User-selected layout template id (e.g. sq_topText_bottomImage) or null
  * @param {Object|null} brandKit - Structured brand data
  * @param {Object|null} supabase - Supabase client for DB/storage operations
  * @param {string|null} userId - Authenticated user ID
  * @param {Function|null} emitSSE - Callback to push SSE events mid-tool-execution (for pipeline step progress)
+ * @param {string|null} conversationId - For fetching base ImageRequest when is_edit=true
+ * @param {string[]} requestImageUrls - User-attached image URLs from this message (for vision analysis)
  * @returns {Object} Tools object for Vercel AI SDK
  */
-export function buildBlotTools(userAspectRatio = null, brandKit = null, supabase = null, userId = null, emitSSE = null) {
+export function buildBlotTools(userAspectRatio = null, userLayoutId = null, brandKit = null, supabase = null, userId = null, emitSSE = null, conversationId = null, requestImageUrls = []) {
   return {
     ...proposalTools,
+
+    // ── Image request proposal (HITL) ─────────────────────────────────
+
+    propose_image_request: tool({
+      description:
+        "Propose an image request for user approval. Call when the user asks to create or edit ad images, product shots, lifestyle photos, or any visual creative. " +
+        "Set is_edit=true when revising the current proposal (change layout, copy, wireframe). Set is_edit=false when the user wants a NEW ad or different approach. " +
+        "The user will see an approval card. Include a short reason. Do NOT use for non-image requests (copy, strategy, campaigns).",
+      inputSchema: z.object({
+        user_request: z.string().describe("User's request (e.g. 'create a lifestyle ad', 'change the layout to bottom text top image')"),
+        is_edit: z.boolean().optional().describe("True when revising the current proposal or rejected draft. False when creating a new/different ad."),
+        image_urls: z.array(z.string()).optional().describe("URLs of attached/referenced images for edits"),
+        reason: z.string().describe("Short reason for the approval card"),
+      }),
+      execute: async ({ user_request, is_edit = false, image_urls, reason }) => {
+        let baseImageRequest = null;
+        if (is_edit && supabase && userId && conversationId) {
+          const { data: conv } = await supabase
+            .from("conversations")
+            .select("metadata")
+            .eq("id", conversationId)
+            .eq("user_id", userId)
+            .single();
+          const meta = conv?.metadata || {};
+          baseImageRequest =
+            meta.pending_image_request?.image_request ?? meta.last_proposed_image_request ?? null;
+        }
+
+        // Prefer AI-provided image_urls; fall back to request-level attached images
+        const urls = (image_urls?.length ? image_urls : requestImageUrls) || [];
+        const imageDescription =
+          urls.length > 0 ? await describeImageForEdits(urls) : null;
+
+        const image_request = await fillImageRequest({
+          user_request,
+          image_urls: urls,
+          userAspectRatio,
+          userLayoutId,
+          brandKit,
+          baseImageRequest,
+          imageDescription: imageDescription || undefined,
+        });
+        return JSON.stringify({
+          message: "Proposal recorded. Tell the user to review and approve in the chat.",
+          image_request,
+          reason: reason || "User approved image request.",
+        });
+      },
+    }),
 
     // ── Performance analysis tool ────────────────────────────────────
 

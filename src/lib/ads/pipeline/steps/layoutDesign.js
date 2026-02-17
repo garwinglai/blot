@@ -17,7 +17,7 @@
  */
 
 import { generateText } from "ai";
-import { fastModel } from "@/lib/ai/models";
+import { fastModel } from "@/lib/ai";
 import { validateComposition } from "../cohesion/compositionValidation";
 import { parseJsonFromResponse } from "../utils/jsonParser";
 

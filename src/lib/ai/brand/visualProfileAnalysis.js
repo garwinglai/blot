@@ -9,8 +9,8 @@
  * - Recommended settings for ad generation
  */
 
-import { generateTextWithFallback } from "./router";
-import { parseJsonFromResponse } from "../ads/pipeline/utils/jsonParser";
+import { generateTextWithFallback } from "../core";
+import { parseJsonFromResponse } from "@/lib/ads/pipeline/utils/jsonParser";
 
 /**
  * System prompt for visual profile extraction

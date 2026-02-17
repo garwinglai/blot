@@ -1,7 +1,7 @@
 "use client";
 
 export default function ChatInputTextOverlay({ value, trigger }) {
-  const mentionRegex = /([@\/#])([^\s]+)(?=\s|$)/g;
+  const mentionRegex = /([@\/#~])([^\s]+)(?=\s|$)/g;
   const parts = [];
   let lastIndex = 0;
   let match;

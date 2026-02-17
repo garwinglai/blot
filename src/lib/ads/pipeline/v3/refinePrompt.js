@@ -3,7 +3,7 @@
  * Returns { isVague, refinedPrompt } for human-in-the-loop approval.
  */
 
-import { generateTextWithFallback } from "@/lib/ai/router";
+import { generateTextWithFallback } from "@/lib/ai";
 
 const VAGUE_WORD_COUNT = 12;
 const VAGUE_INDICATORS = [

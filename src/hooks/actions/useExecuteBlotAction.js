@@ -4,6 +4,7 @@ import { useState, useCallback } from "react";
 
 const META_EXECUTE_URL = "/api/ads/meta/actions/execute";
 const IMAGE_APPROVAL_URL = "/api/images/generate-with-approval";
+const IMAGE_REQUEST_APPROVAL_URL = "/api/images/approve-request";
 
 /**
  * Execute an approved Blot action (campaign or image prompt).
@@ -24,9 +25,14 @@ export function useExecuteBlotAction(conversationId = null) {
     }
 
     const isImageApproval = pendingAction.action === "approve_image_prompt";
-    const url = isImageApproval ? IMAGE_APPROVAL_URL : META_EXECUTE_URL;
+    const isImageRequest = pendingAction.action === "approve_image_request";
+    const url = isImageRequest
+      ? IMAGE_REQUEST_APPROVAL_URL
+      : isImageApproval
+        ? IMAGE_APPROVAL_URL
+        : META_EXECUTE_URL;
     const payload = { ...pendingAction.payload };
-    if (isImageApproval && conversationId) {
+    if ((isImageApproval || isImageRequest) && conversationId) {
       payload.conversation_id = conversationId;
     }
 
@@ -35,12 +41,16 @@ export function useExecuteBlotAction(conversationId = null) {
     setData(null);
 
     try {
+      const body =
+        isImageRequest
+          ? { image_request: payload.image_request, conversation_id: payload.conversation_id }
+          : isImageApproval
+            ? payload
+            : { action: pendingAction.action, payload: pendingAction.payload };
       const res = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(
-          isImageApproval ? payload : { action: pendingAction.action, payload: pendingAction.payload }
-        ),
+        body: JSON.stringify(body),
       });
 
       const json = await res.json().catch(() => ({}));

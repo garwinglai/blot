@@ -70,7 +70,7 @@ export const MODELS = {
   "o4-mini": {
     model: openrouter("openai/o4-mini"),
     label: "o4-mini",
-    provider: "OpenAI",
+    provider: "OpenRouter",
     providerOptions: {
       openrouter: { reasoning: { max_tokens: 10000 } },
     },

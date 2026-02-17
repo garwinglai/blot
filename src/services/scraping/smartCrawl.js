@@ -9,7 +9,7 @@
  */
 
 import { scrapeWithScreenshot, scrapeMultiplePages } from "./firecrawl";
-import { generateTextWithFallback } from "@/lib/ai/router";
+import { generateTextWithFallback } from "@/lib/ai";
 
 /**
  * System prompt for analyzing homepage and suggesting additional pages to crawl

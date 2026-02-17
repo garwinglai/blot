@@ -65,6 +65,14 @@ export function extractImagesFromMessages(messages) {
         payload.image_url ? [payload.image_url] : [],
         payload.image_urls || []
       );
+      // image_request.assets (propose_image_request / approve_image_request flow)
+      const irAssets = payload.image_request?.assets;
+      if (Array.isArray(irAssets)) {
+        for (const a of irAssets) {
+          const u = typeof a?.url === "string" ? a.url.trim() : "";
+          if (u && !seen.has(u)) urls.push(u);
+        }
+      }
       for (const url of urls) {
         const u = typeof url === "string" ? url.trim() : "";
         if (u && !seen.has(u)) {

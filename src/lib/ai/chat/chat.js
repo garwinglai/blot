@@ -3,10 +3,10 @@
  * Uses the model router for automatic provider config + fallback.
  */
 
-import { generateTextWithFallback, streamTextWithFallback } from "./router";
-import { buildMentionContext } from "./context";
+import { generateTextWithFallback, streamTextWithFallback } from "../core";
+import { buildMentionContext } from "../core";
 import { buildSystemPrompt } from "./prompts";
-import { buildBlotTools, buildPendingActionFromToolCall } from "./tools/blotCampaignTools";
+import { buildBlotTools, buildPendingActionFromToolCall } from "../tools/blotCampaignTools";
 
 // ── Helpers ──────────────────────────────────────────────────────────
 
@@ -15,6 +15,7 @@ const TOOL_THINKING_STEPS = {
   propose_duplicate_campaign: "Duplicating campaign...",
   propose_update_campaign: "Preparing updates...",
   propose_push_campaign: "Preparing to push live...",
+  propose_image_request: "Preparing image request...",
   analyze_ad_performance: "Pulling performance data...",
 };
 
@@ -42,7 +43,7 @@ export async function chat({ message, mentions, userData, history = [] }) {
   });
 
   return {
-    content: text, chatStream,
+    content: text,
     tokens: {
       prompt: usage?.promptTokens || 0,
       completion: usage?.completionTokens || 0,
@@ -92,8 +93,8 @@ export async function* chatStream({ message, mentions, userData, history = [], s
 
 // ── Streaming chat with campaign action tools ────────────────────────
 
-export async function* chatStreamWithTools({ message, history = [], systemPrompt: systemPromptOverride, model: preferredModel, aspectRatio = null, brandKit = null, supabase = null, userId = null, emitSSE = null }) {
-  const tools = buildBlotTools(aspectRatio, brandKit, supabase, userId, emitSSE);
+export async function* chatStreamWithTools({ message, history = [], systemPrompt: systemPromptOverride, model: preferredModel, aspectRatio = null, layoutId = null, imageUrls = [], brandKit = null, supabase = null, userId = null, emitSSE = null, conversationId = null }) {
+  const tools = buildBlotTools(aspectRatio, layoutId, brandKit, supabase, userId, emitSSE, conversationId, imageUrls);
   // openrouter/auto doesn't reliably support tool calling — fall back to chat chain primary
   const toolSafeModel = preferredModel === "auto" ? null : preferredModel;
   const { result } = streamTextWithFallback("chat", {
@@ -117,11 +118,12 @@ export async function* chatStreamWithTools({ message, history = [], systemPrompt
     } else if (part.type === "tool-call") {
       console.log(`[Chat] tool-call: ${part.toolName}`);
       const isProposal = part.toolName.startsWith("propose_");
-      if (isProposal && !toolStepEmitted) {
+      // propose_image_request sets pendingAction from tool-result, not from tool-call
+      if (isProposal && part.toolName !== "propose_image_request" && !toolStepEmitted) {
         pendingAction = buildPendingActionFromToolCall(part);
         toolStepEmitted = true;
       }
-      yield { thinking: TOOL_THINKING_STEPS[part.toolName] || "Working..." };
+      yield { thinking: TOOL_THINKING_STEPS[part.toolName] || "Processing your request..." };
     } else if (part.type === "tool-result") {
       // Handle immediate-execution tool results directly (don't rely on maxSteps)
       const output = typeof part.output === "string" ? part.output : JSON.stringify(part.output);
@@ -134,6 +136,12 @@ export async function* chatStreamWithTools({ message, history = [], systemPrompt
           const errMsg = `\n\n${part.toolName} failed: ${parsed.error}`;
           fullContent += errMsg;
           yield { content: errMsg, done: false };
+        } else if (part.toolName === "propose_image_request" && parsed.image_request) {
+          pendingAction = {
+            action: "approve_image_request",
+            payload: { image_request: parsed.image_request },
+            reason: parsed.reason || "User approved image request.",
+          };
         } else if (parsed.display_markdown) {
           const markdown = `\n\n${parsed.display_markdown}\n\n`;
           fullContent += markdown;

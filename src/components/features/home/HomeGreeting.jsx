@@ -12,10 +12,10 @@ const GREETINGS = {
 };
 
 const SUBTITLES = [
-  "Ready to spark real engagement and connect with your audience?",
-  "Let's attract customers and turn attention into action.",
+  "Ready to spark engagement and connect with your audience?",
+  "Let's attract more customers.",
   "Time to plant ideas and harvest new leads.",
-  "Let's craft campaigns that drive real customers, not just clicks.",
+  "Let's craft campaigns that drive real customers.",
 ];
 
 export default function HomeGreeting({ userName, compact = false }) {

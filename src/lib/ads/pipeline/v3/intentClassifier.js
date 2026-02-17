@@ -29,7 +29,7 @@
  *   $step_N_output  → output URL from step N (chaining)
  */
 
-import { generateTextWithFallback } from "@/lib/ai/router";
+import { generateTextWithFallback } from "@/lib/ai";
 import { getModelKnowledgePrompt } from "./modelKnowledge";
 
 // ── System prompt for the classifier ──────────────────────────────────

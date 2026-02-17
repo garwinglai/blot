@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
-import { generateTextWithFallback } from "@/lib/ai/router";
+import { generateTextWithFallback } from "@/lib/ai";
 
 /**
  * POST /api/ads/recommend-text

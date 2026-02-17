@@ -3,10 +3,10 @@
  * Extracts comprehensive brand profile from crawled website content
  */
 
-import { generateTextWithFallback } from "./router";
-import { ANALYSIS_SYSTEM_PROMPT } from "./analysisPrompts";
+import { generateTextWithFallback } from "../core";
+import { ANALYSIS_SYSTEM_PROMPT } from "../prompts/analysisPrompts";
 import { extractColorHints } from "./colorAnalysis";
-import { parseJsonFromResponse } from "../ads/pipeline/utils/jsonParser";
+import { parseJsonFromResponse } from "@/lib/ads/pipeline/utils/jsonParser";
 
 // Re-export logoExtraction for backwards compatibility
 export { extractLogoUrl } from "./logoExtraction";

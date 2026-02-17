@@ -14,7 +14,7 @@ export default function ChatInput({
   assets = [],
   integrations = [],
   disabled = false,
-  placeholder = "Ads, @ or upload for assets, # for dimension",
+  placeholder = "Ads, @ or upload, # for aspect, ~ for layout",
   prefillText = null,
   onPrefillConsumed = null,
   onUploadFile = null,
@@ -72,6 +72,7 @@ export default function ChatInput({
             onKeyDown={ui.handleKeyDown}
             onOptionSelect={ui.handleOptionSelect}
             onShowMore={() => ui.openSearchModal(ui.trigger.type)}
+            onHighlightIndex={ui.onHighlightIndex}
             compact={compact}
           />
         </motion.div>

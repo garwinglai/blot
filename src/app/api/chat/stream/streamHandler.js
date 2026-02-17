@@ -20,7 +20,8 @@ import { incrementUsage } from "@/lib/utils/rateLimit";
  * @param {boolean} params.useTools - Use chatStreamWithTools when true
  * @param {string|null} params.model - Preferred model key from registry
  * @param {string|null} params.aspectRatio - User-selected aspect ratio (or null for auto)
- * @param {string[]} params.imageUrls - User-uploaded image URLs for this message
+ * @param {string|null} params.layoutId - User-selected layout template id (or null)
+ * @param {string[]} params.imageUrls - User-uploaded image URLs (passed to tools for vision analysis)
  * @param {Object|null} params.brandKit - Structured brand data for tools
  * @param {string|null} params.userId - Authenticated user ID for tools
  * @param {string} params.conversationId
@@ -39,6 +40,7 @@ export async function runStreamController({
   useTools,
   model,
   aspectRatio,
+  layoutId = null,
   imageUrls = [],
   brandKit = null,
   userId = null,
@@ -52,7 +54,7 @@ export async function runStreamController({
 
   // Instant feedback before the API call starts
   controller.enqueue(
-    encoder.encode(`data: ${JSON.stringify({ type: "thinking", step: "Reading your message..." })}\n\n`)
+    encoder.encode(`data: ${JSON.stringify({ type: "thinking", step: "Understanding your request..." })}\n\n`)
   );
 
   let fullContent = "";
@@ -80,10 +82,13 @@ export async function runStreamController({
         systemPrompt: systemPromptOverride,
         model,
         aspectRatio,
+        layoutId,
+        imageUrls: imageUrls || [],
         brandKit,
         supabase,
         userId,
         emitSSE,
+        conversationId,
       })
     : chatStream({
         message: content,
@@ -136,12 +141,20 @@ export async function runStreamController({
 
   if (aiMsgError) console.error("Failed to save assistant message:", aiMsgError);
 
+  const convUpdates = {
+    total_tokens: (conversation.total_tokens || 0) + tokens.total,
+    updated_at: new Date().toISOString(),
+  };
+  if (pendingAction?.action === "approve_image_request" && pendingAction?.payload?.image_request) {
+    const existingMeta = conversation.metadata || {};
+    convUpdates.metadata = {
+      ...existingMeta,
+      last_proposed_image_request: pendingAction.payload.image_request,
+    };
+  }
   await supabase
     .from("conversations")
-    .update({
-      total_tokens: (conversation.total_tokens || 0) + tokens.total,
-      updated_at: new Date().toISOString(),
-    })
+    .update(convUpdates)
     .eq("id", conversationId);
 
   if (!conversation.title && history?.length === 0) {

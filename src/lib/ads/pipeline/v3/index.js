@@ -48,7 +48,7 @@ export async function runImagePipeline({
   streamCallback({
     type: "pipeline_plan",
     steps: [
-      { label: "Reading your message", status: "done" },
+      { label: "Understanding your request", status: "done" },
       { label: "Thinking", status: "done" },
       { label: "Generating image", status: "done" },
       { label: "Classifying your request", status: "active" },
@@ -74,7 +74,7 @@ export async function runImagePipeline({
     streamCallback({
       type: "pipeline_plan",
       steps: [
-        { label: "Reading your message", status: "done" },
+        { label: "Understanding your request", status: "done" },
         { label: "Thinking", status: "done" },
         { label: "Generating image", status: "done" },
         { label: "Classifying your request", status: "done" },
@@ -95,7 +95,7 @@ export async function runImagePipeline({
   streamCallback({
     type: "pipeline_plan",
     steps: [
-      { label: "Reading your message", status: "done" },
+      { label: "Understanding your request", status: "done" },
       { label: "Thinking", status: "done" },
       { label: "Generating image", status: "done" },
       { label: "Classifying your request", status: "done" },

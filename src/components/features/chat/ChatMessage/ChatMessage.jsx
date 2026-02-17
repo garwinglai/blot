@@ -77,7 +77,7 @@ function MessageContent({ content, isUser, variant }) {
   );
 }
 
-export default function ChatMessage({ message, isThinking = false, isStreaming = false, variant, thinkingStep, thinkingContent, pipelineSteps, conversationId }) {
+export default function ChatMessage({ message, isThinking = false, isStreaming = false, variant, thinkingStep, thinkingContent, pipelineSteps, conversationId, isLatestPendingMessage = false, onRefetchMessages }) {
   const isUser = message?.role === "user";
 
   if (isThinking) {
@@ -133,7 +133,13 @@ export default function ChatMessage({ message, isThinking = false, isStreaming =
           />
         )}
       </div>
-      {pendingAction && <ApprovalCard pendingAction={pendingAction} conversationId={conversationId} />}
+      {pendingAction && isLatestPendingMessage && (
+        <ApprovalCard
+          pendingAction={pendingAction}
+          conversationId={conversationId}
+          onReject={onRefetchMessages}
+        />
+      )}
     </motion.div>
   );
 }

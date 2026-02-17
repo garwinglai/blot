@@ -1,16 +1,21 @@
 /**
  * AI Module Exports
+ *
+ * Structure:
+ * - core/     Models, router, context (shared infrastructure)
+ * - chat/     Chat flow, system prompts
+ * - prompts/  Specialized prompt builders (campaign, home, brand analysis)
+ * - tools/    Campaign action tools
+ * - brand/    Brand analysis from websites (text, visual, images)
+ * - generation/ Ad copy generation
+ * - leads/    Lead search query refinement
  */
 
-export { chatModel, fastModel, visionModel } from "./models";
-export { generateTextWithFallback, streamTextWithFallback } from "./router";
-export { buildMentionContext } from "./context";
-export { buildSystemPrompt, MARKETING_SYSTEM_PROMPT } from "./prompts";
-export {
-  buildCampaignAnalystPrompt,
-  CAMPAIGN_ANALYST_SYSTEM_PROMPT,
-} from "./campaignAnalysisPrompt";
-export { buildHomeActionsPrompt, HOME_ACTIONS_SYSTEM_PROMPT } from "./homeActionsPrompt";
+export { chatModel, fastModel, visionModel, generateTextWithFallback, streamTextWithFallback, buildMentionContext } from "./core";
+export { buildSystemPrompt, MARKETING_SYSTEM_PROMPT, AD_PROMPT_ENHANCER, buildAdPromptEnhancement } from "./chat";
+export { buildCampaignAnalystPrompt, CAMPAIGN_ANALYST_SYSTEM_PROMPT } from "./prompts";
+export { buildHomeActionsPrompt, HOME_ACTIONS_SYSTEM_PROMPT } from "./prompts";
 export { chat, chatStream, chatStreamWithTools, generateTitle } from "./chat";
 export { refineLeadQuery } from "./leads";
-export { analyzeBrandFromContent, extractLogoUrl } from "./brandAnalysis";
+export { analyzeBrandFromContent, extractLogoUrl, analyzeVisualProfile, classifyImages } from "./brand";
+export { generateAdCopy } from "./generation";

@@ -43,7 +43,7 @@ export async function POST(request) {
       });
     }
 
-    const { conversationId, content, mentions, model, aspectRatio, imageUrls = [] } = await request.json();
+    const { conversationId, content, mentions, model, aspectRatio, layoutId, imageUrls = [] } = await request.json();
     if (!conversationId || !content) {
       return new Response(
         JSON.stringify({ error: "conversationId and content are required" }),
@@ -87,6 +87,9 @@ export async function POST(request) {
       ]);
       brandKit = kit;
       systemPromptOverride = buildHomeActionsPrompt(brandContext);
+      if (conversation?.metadata?.pending_image_request) {
+        systemPromptOverride += "\n\nDRAFT AVAILABLE: The user previously rejected an image request. It is saved as a draft. When they say 'continue', 'change X', or 'revise', use is_edit=true.";
+      }
     }
 
     console.log("Built brand kit: ", brandKit);
@@ -130,6 +133,7 @@ export async function POST(request) {
             useTools: Boolean(systemPromptOverride),
             model: model || null,
             aspectRatio: aspectRatio || null,
+            layoutId: layoutId || null,
             imageUrls: imageUrls || [],
             brandKit,
             userId: user.id,

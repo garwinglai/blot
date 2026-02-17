@@ -1,9 +1,7 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { smartCrawlBrand } from "@/services/scraping/smartCrawl";
-import { analyzeBrandFromContent } from "@/lib/ai/brandAnalysis";
-import { analyzeVisualProfile } from "@/lib/ai/visualProfileAnalysis";
-import { classifyImages } from "@/lib/ai/imageClassification";
+import { analyzeBrandFromContent, analyzeVisualProfile, classifyImages } from "@/lib/ai";
 
 /**
  * SSRF Protection - Block requests to internal/private networks

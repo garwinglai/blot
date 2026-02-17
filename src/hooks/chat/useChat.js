@@ -29,7 +29,7 @@ export function useChat(conversationId) {
   const activeSendRef = useRef(false);
 
   // Fetch existing messages when conversation changes
-  const { data: conversationData, isLoading: isFetchingConversation } = useSWR(
+  const { data: conversationData, isLoading: isFetchingConversation, mutate } = useSWR(
     conversationId ? `/api/conversations/${conversationId}` : null,
     fetcher,
     { revalidateOnFocus: false }
@@ -47,7 +47,7 @@ export function useChat(conversationId) {
   }, [conversationData, conversationId]);
 
   const sendMessage = useCallback(
-    async (content, mentions = { assets: [], brand: [], integrations: [] }, overrideConversationId = null, model = null, aspectRatio = null, imageUrls = []) => {
+    async (content, mentions = { assets: [], brand: [], integrations: [] }, overrideConversationId = null, model = null, aspectRatio = null, layoutId = null, imageUrls = []) => {
       // Use override if provided (for new conversations), otherwise use current
       const activeConversationId = overrideConversationId || conversationIdRef.current;
 
@@ -87,6 +87,7 @@ export function useChat(conversationId) {
             mentions,
             ...(model && { model }),
             ...(aspectRatio && { aspectRatio }),
+            ...(layoutId && { layoutId }),
             ...(imageUrls?.length > 0 && { imageUrls }),
           }),
         });
@@ -111,7 +112,10 @@ export function useChat(conversationId) {
               prev.map((m) => (m.id === optimisticId ? message : m))
             );
           },
-          onThinking: (step) => setThinkingStep(step),
+          onThinking: (step) => {
+            setThinkingStep(step);
+            setThinkingContent(""); // Clear dialogue when moving to new phase (e.g. tool call) — show only main indicator
+          },
           onThinkingDelta: (delta) => {
             setThinkingContent((prev) => prev + delta);
           },
@@ -172,6 +176,7 @@ export function useChat(conversationId) {
   }, []);
 
   const clearError = useCallback(() => setError(null), []);
+  const refetchMessages = useCallback(() => mutate?.(), [mutate]);
 
   return {
     messages,
@@ -186,5 +191,6 @@ export function useChat(conversationId) {
     sendMessage,
     clearMessages,
     clearError,
+    refetchMessages,
   };
 }

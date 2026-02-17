@@ -5,7 +5,8 @@
   "aspectRatios": {
     "1:1": { "w": 1, "h": 1 },
     "4:5": { "w": 4, "h": 5 },
-    "9:16": { "w": 9, "h": 16 }
+    "9:16": { "w": 9, "h": 16 },
+    "16:9": { "w": 16, "h": 9 }
   },
 
   "globalPolicies": {
@@ -584,6 +585,147 @@
         { "id": "cta", "type": "cta", "rect": { "x": 0.60, "y": 0.77, "w": 0.34, "h": 0.07 }, "zIndex": 3, "optional": true, "placementPolicy": "mustBeWithinSlot", "allowedWithinSlotIds": ["pane"] },
 
         { "id": "logo", "type": "logo", "rect": { "x": 0.04, "y": 0.04, "w": 0.18, "h": 0.07 }, "zIndex": 4, "placementVariants": ["topLeft", "topRight", "bottomLeft", "bottomRight"] }
+      ]
+    },
+
+    {
+      "id": "w169_topText_bottomImage",
+      "name": "Top Center Text / Bottom Image",
+      "aspectRatio": "16:9",
+      "layoutType": "split",
+      "isOverlayTemplate": false,
+      "safeAreaProfile": "default",
+      "slots": [
+        { "id": "bg", "type": "background", "rect": { "x": 0, "y": 0, "w": 1, "h": 1 }, "zIndex": 0 },
+        { "id": "image", "type": "image", "rect": { "x": 0.06, "y": 0.42, "w": 0.88, "h": 0.52 }, "zIndex": 1, "fit": "cover" },
+        { "id": "headline", "type": "text", "rect": { "x": 0.06, "y": 0.08, "w": 0.88, "h": 0.12 }, "zIndex": 2, "styleRole": "headline" },
+        { "id": "subhead", "type": "text", "rect": { "x": 0.06, "y": 0.22, "w": 0.88, "h": 0.10 }, "zIndex": 2, "styleRole": "subhead" },
+        { "id": "badge", "type": "badge", "rect": { "x": 0.06, "y": 0.33, "w": 0.30, "h": 0.08 }, "zIndex": 3, "optional": true, "placementPolicy": "noOverlapWithSlot", "avoidSlotIds": ["image"] },
+        { "id": "cta", "type": "cta", "rect": { "x": 0.60, "y": 0.33, "w": 0.34, "h": 0.08 }, "zIndex": 3, "optional": true, "placementPolicy": "noOverlapWithSlot", "avoidSlotIds": ["image"] },
+        { "id": "logo", "type": "logo", "rect": { "x": 0.06, "y": 0.06, "w": 0.16, "h": 0.08 }, "zIndex": 4, "placementVariants": ["topLeft", "topRight", "bottomLeft", "bottomRight"] }
+      ]
+    },
+    {
+      "id": "w169_bottomText_topImage",
+      "name": "Bottom Text / Top Image",
+      "aspectRatio": "16:9",
+      "layoutType": "split",
+      "isOverlayTemplate": false,
+      "safeAreaProfile": "default",
+      "slots": [
+        { "id": "bg", "type": "background", "rect": { "x": 0, "y": 0, "w": 1, "h": 1 }, "zIndex": 0 },
+        { "id": "image", "type": "image", "rect": { "x": 0.06, "y": 0.06, "w": 0.88, "h": 0.56 }, "zIndex": 1, "fit": "cover" },
+        { "id": "headline", "type": "text", "rect": { "x": 0.06, "y": 0.64, "w": 0.88, "h": 0.12 }, "zIndex": 2, "styleRole": "headline" },
+        { "id": "subhead", "type": "text", "rect": { "x": 0.06, "y": 0.77, "w": 0.88, "h": 0.09 }, "zIndex": 2, "styleRole": "subhead" },
+        { "id": "badge", "type": "badge", "rect": { "x": 0.06, "y": 0.87, "w": 0.30, "h": 0.07 }, "zIndex": 3, "optional": true, "placementPolicy": "noOverlapWithSlot", "avoidSlotIds": ["image"] },
+        { "id": "cta", "type": "cta", "rect": { "x": 0.60, "y": 0.87, "w": 0.34, "h": 0.07 }, "zIndex": 3, "optional": true, "placementPolicy": "noOverlapWithSlot", "avoidSlotIds": ["image"] },
+        { "id": "logo", "type": "logo", "rect": { "x": 0.78, "y": 0.06, "w": 0.16, "h": 0.08 }, "zIndex": 4, "placementVariants": ["topLeft", "topRight", "bottomLeft", "bottomRight"] }
+      ]
+    },
+    {
+      "id": "w169_leftText_rightImage",
+      "name": "Left Text / Right Image",
+      "aspectRatio": "16:9",
+      "layoutType": "split",
+      "isOverlayTemplate": false,
+      "safeAreaProfile": "default",
+      "slots": [
+        { "id": "bg", "type": "background", "rect": { "x": 0, "y": 0, "w": 1, "h": 1 }, "zIndex": 0 },
+        { "id": "image", "type": "image", "rect": { "x": 0.48, "y": 0.06, "w": 0.46, "h": 0.88 }, "zIndex": 1, "fit": "cover" },
+        { "id": "headline", "type": "text", "rect": { "x": 0.06, "y": 0.18, "w": 0.39, "h": 0.18 }, "zIndex": 2, "styleRole": "headline", "align": "left" },
+        { "id": "subhead", "type": "text", "rect": { "x": 0.06, "y": 0.37, "w": 0.39, "h": 0.14 }, "zIndex": 2, "styleRole": "subhead", "align": "left" },
+        { "id": "badge", "type": "badge", "rect": { "x": 0.06, "y": 0.54, "w": 0.30, "h": 0.08 }, "zIndex": 3, "optional": true, "placementPolicy": "noOverlapWithSlot", "avoidSlotIds": ["image"] },
+        { "id": "cta", "type": "cta", "rect": { "x": 0.06, "y": 0.64, "w": 0.34, "h": 0.08 }, "zIndex": 3, "optional": true, "placementPolicy": "noOverlapWithSlot", "avoidSlotIds": ["image"] },
+        { "id": "logo", "type": "logo", "rect": { "x": 0.06, "y": 0.06, "w": 0.16, "h": 0.08 }, "zIndex": 4, "placementVariants": ["topLeft", "topRight", "bottomLeft", "bottomRight"] }
+      ]
+    },
+    {
+      "id": "w169_rightText_leftImage",
+      "name": "Right Text / Left Image",
+      "aspectRatio": "16:9",
+      "layoutType": "split",
+      "isOverlayTemplate": false,
+      "safeAreaProfile": "default",
+      "slots": [
+        { "id": "bg", "type": "background", "rect": { "x": 0, "y": 0, "w": 1, "h": 1 }, "zIndex": 0 },
+        { "id": "image", "type": "image", "rect": { "x": 0.06, "y": 0.06, "w": 0.46, "h": 0.88 }, "zIndex": 1, "fit": "cover" },
+        { "id": "headline", "type": "text", "rect": { "x": 0.55, "y": 0.18, "w": 0.39, "h": 0.18 }, "zIndex": 2, "styleRole": "headline", "align": "left" },
+        { "id": "subhead", "type": "text", "rect": { "x": 0.55, "y": 0.37, "w": 0.39, "h": 0.14 }, "zIndex": 2, "styleRole": "subhead", "align": "left" },
+        { "id": "badge", "type": "badge", "rect": { "x": 0.55, "y": 0.54, "w": 0.30, "h": 0.08 }, "zIndex": 3, "optional": true, "placementPolicy": "noOverlapWithSlot", "avoidSlotIds": ["image"] },
+        { "id": "cta", "type": "cta", "rect": { "x": 0.55, "y": 0.64, "w": 0.34, "h": 0.08 }, "zIndex": 3, "optional": true, "placementPolicy": "noOverlapWithSlot", "avoidSlotIds": ["image"] },
+        { "id": "logo", "type": "logo", "rect": { "x": 0.78, "y": 0.06, "w": 0.16, "h": 0.08 }, "zIndex": 4, "placementVariants": ["topLeft", "topRight", "bottomLeft", "bottomRight"] }
+      ]
+    },
+    {
+      "id": "w169_fullImage_overlay_topCenter",
+      "name": "Full Image / Text Overlay Top Center",
+      "aspectRatio": "16:9",
+      "layoutType": "overlay",
+      "isOverlayTemplate": true,
+      "overlayRegionId": "overlay",
+      "safeArea": { "enabled": false },
+      "slots": [
+        { "id": "image", "type": "image", "rect": { "x": 0, "y": 0, "w": 1, "h": 1 }, "zIndex": 0, "fit": "cover" },
+        { "id": "overlay", "type": "overlay", "rect": { "x": 0, "y": 0, "w": 1, "h": 0.42 }, "zIndex": 1, "overlayStyle": "autoGradient" },
+        { "id": "headline", "type": "text", "rect": { "x": 0.08, "y": 0.10, "w": 0.84, "h": 0.16 }, "zIndex": 2, "styleRole": "headline" },
+        { "id": "subhead", "type": "text", "rect": { "x": 0.10, "y": 0.27, "w": 0.80, "h": 0.10 }, "zIndex": 2, "styleRole": "subhead" },
+        { "id": "badge", "type": "badge", "rect": { "x": 0.08, "y": 0.37, "w": 0.30, "h": 0.08 }, "zIndex": 3, "optional": true, "placementPolicy": "mustBeWithinSlot", "allowedWithinSlotIds": ["overlay"] },
+        { "id": "cta", "type": "cta", "rect": { "x": 0.62, "y": 0.37, "w": 0.30, "h": 0.08 }, "zIndex": 3, "optional": true, "placementPolicy": "mustBeWithinSlot", "allowedWithinSlotIds": ["overlay"] },
+        { "id": "logo", "type": "logo", "rect": { "x": 0.04, "y": 0.04, "w": 0.16, "h": 0.08 }, "zIndex": 4, "placementVariants": ["topLeft", "topRight", "bottomLeft", "bottomRight"] }
+      ]
+    },
+    {
+      "id": "w169_fullImage_overlay_bottomCenter",
+      "name": "Full Image / Text Overlay Bottom Center",
+      "aspectRatio": "16:9",
+      "layoutType": "overlay",
+      "isOverlayTemplate": true,
+      "overlayRegionId": "overlay",
+      "safeArea": { "enabled": false },
+      "slots": [
+        { "id": "image", "type": "image", "rect": { "x": 0, "y": 0, "w": 1, "h": 1 }, "zIndex": 0, "fit": "cover" },
+        { "id": "overlay", "type": "overlay", "rect": { "x": 0, "y": 0.58, "w": 1, "h": 0.42 }, "zIndex": 1, "overlayStyle": "autoGradient" },
+        { "id": "headline", "type": "text", "rect": { "x": 0.08, "y": 0.64, "w": 0.84, "h": 0.16 }, "zIndex": 2, "styleRole": "headline" },
+        { "id": "subhead", "type": "text", "rect": { "x": 0.10, "y": 0.81, "w": 0.80, "h": 0.10 }, "zIndex": 2, "styleRole": "subhead" },
+        { "id": "badge", "type": "badge", "rect": { "x": 0.08, "y": 0.91, "w": 0.30, "h": 0.07 }, "zIndex": 3, "optional": true, "placementPolicy": "mustBeWithinSlot", "allowedWithinSlotIds": ["overlay"] },
+        { "id": "cta", "type": "cta", "rect": { "x": 0.62, "y": 0.91, "w": 0.30, "h": 0.07 }, "zIndex": 3, "optional": true, "placementPolicy": "mustBeWithinSlot", "allowedWithinSlotIds": ["overlay"] },
+        { "id": "logo", "type": "logo", "rect": { "x": 0.04, "y": 0.04, "w": 0.16, "h": 0.08 }, "zIndex": 4, "placementVariants": ["topLeft", "topRight", "bottomLeft", "bottomRight"] }
+      ]
+    },
+    {
+      "id": "w169_fullImage_pane_left",
+      "name": "Full Image / Text Overlay Left Pane",
+      "aspectRatio": "16:9",
+      "layoutType": "overlay",
+      "isOverlayTemplate": true,
+      "overlayRegionId": "pane",
+      "safeArea": { "enabled": false },
+      "slots": [
+        { "id": "image", "type": "image", "rect": { "x": 0, "y": 0, "w": 1, "h": 1 }, "zIndex": 0, "fit": "cover" },
+        { "id": "pane", "type": "pane", "rect": { "x": 0, "y": 0, "w": 0.44, "h": 1 }, "zIndex": 1, "paneStyle": "autoSolidOrBlur" },
+        { "id": "headline", "type": "text", "rect": { "x": 0.06, "y": 0.18, "w": 0.32, "h": 0.20 }, "zIndex": 2, "styleRole": "headline", "align": "left" },
+        { "id": "subhead", "type": "text", "rect": { "x": 0.06, "y": 0.40, "w": 0.32, "h": 0.14 }, "zIndex": 2, "styleRole": "subhead", "align": "left" },
+        { "id": "badge", "type": "badge", "rect": { "x": 0.06, "y": 0.56, "w": 0.30, "h": 0.08 }, "zIndex": 3, "optional": true, "placementPolicy": "mustBeWithinSlot", "allowedWithinSlotIds": ["pane"] },
+        { "id": "cta", "type": "cta", "rect": { "x": 0.06, "y": 0.66, "w": 0.30, "h": 0.08 }, "zIndex": 3, "optional": true, "placementPolicy": "mustBeWithinSlot", "allowedWithinSlotIds": ["pane"] },
+        { "id": "logo", "type": "logo", "rect": { "x": 0.04, "y": 0.04, "w": 0.16, "h": 0.08 }, "zIndex": 4, "placementVariants": ["topLeft", "topRight", "bottomLeft", "bottomRight"] }
+      ]
+    },
+    {
+      "id": "w169_fullImage_pane_right",
+      "name": "Full Image / Text Overlay Right Pane",
+      "aspectRatio": "16:9",
+      "layoutType": "overlay",
+      "isOverlayTemplate": true,
+      "overlayRegionId": "pane",
+      "safeArea": { "enabled": false },
+      "slots": [
+        { "id": "image", "type": "image", "rect": { "x": 0, "y": 0, "w": 1, "h": 1 }, "zIndex": 0, "fit": "cover" },
+        { "id": "pane", "type": "pane", "rect": { "x": 0.56, "y": 0, "w": 0.44, "h": 1 }, "zIndex": 1, "paneStyle": "autoSolidOrBlur" },
+        { "id": "headline", "type": "text", "rect": { "x": 0.62, "y": 0.18, "w": 0.32, "h": 0.20 }, "zIndex": 2, "styleRole": "headline", "align": "left" },
+        { "id": "subhead", "type": "text", "rect": { "x": 0.62, "y": 0.40, "w": 0.32, "h": 0.14 }, "zIndex": 2, "styleRole": "subhead", "align": "left" },
+        { "id": "badge", "type": "badge", "rect": { "x": 0.62, "y": 0.56, "w": 0.30, "h": 0.08 }, "zIndex": 3, "optional": true, "placementPolicy": "mustBeWithinSlot", "allowedWithinSlotIds": ["pane"] },
+        { "id": "cta", "type": "cta", "rect": { "x": 0.62, "y": 0.66, "w": 0.30, "h": 0.08 }, "zIndex": 3, "optional": true, "placementPolicy": "mustBeWithinSlot", "allowedWithinSlotIds": ["pane"] },
+        { "id": "logo", "type": "logo", "rect": { "x": 0.04, "y": 0.04, "w": 0.16, "h": 0.08 }, "zIndex": 4, "placementVariants": ["topLeft", "topRight", "bottomLeft", "bottomRight"] }
       ]
     }
   ]

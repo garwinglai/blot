@@ -5,6 +5,10 @@ import { ChatInput } from "@/components/features/chat";
 import HomeGreeting from "./HomeGreeting";
 import HomeFooter from "./HomeFooter";
 
+/**
+ * Centered chat block shown on the initial home page (no conversation).
+ * Greeting + ChatInput + Footer are centered together as one unit.
+ */
 export default function IdleView({
   userName,
   prefillText,
@@ -13,7 +17,6 @@ export default function IdleView({
   integrations,
   disabled,
   onSubmit,
-  onNewChat,
   onUploadFile,
   onToggleLibrary,
   showBrandKit,
@@ -28,10 +31,10 @@ export default function IdleView({
   return (
     <motion.div
       key="idle"
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 0.08 }}
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: -8 }}
+      transition={{ duration: 0.25, ease: [0.25, 0.1, 0.25, 1] }}
       className="flex-1 flex flex-col items-center justify-center px-6 overflow-hidden"
     >
       <div className="w-full max-w-2xl min-w-0">
@@ -56,7 +59,7 @@ export default function IdleView({
             onToggleLibrary={onToggleLibrary}
             onToggleBrandKit={onToggleBrandKit}
             onCloseBrandKit={onCloseBrandKit}
-            onNewChat={onNewChat}
+            onNewChat={() => {}}
             onSelectPrompt={onSelectPrompt}
             showSuggestivePrompts={showSuggestivePrompts}
           />

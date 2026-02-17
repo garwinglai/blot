@@ -9,7 +9,7 @@
  */
 
 import { generateText } from "ai";
-import { fastModel } from "@/lib/ai/models";
+import { fastModel } from "@/lib/ai";
 import { parseJsonFromResponse } from "../utils/jsonParser";
 
 const ANALYSIS_PROMPT = `You are analyzing a brand kit and ad request to prepare for ad generation.

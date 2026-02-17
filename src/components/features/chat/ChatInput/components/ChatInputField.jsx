@@ -19,6 +19,7 @@ export default function ChatInputField({
   onKeyDown,
   onOptionSelect,
   onShowMore,
+  onHighlightIndex,
   compact = false,
 }) {
   const overlayRef = useRef(null);
@@ -34,7 +35,7 @@ export default function ChatInputField({
   }, [value, handleScroll]);
 
   return (
-    <div className="relative input-wrapper">
+    <div className={`relative input-wrapper ${trigger && options.length > 0 ? "z-[60]" : ""}`}>
       <div
         ref={overlayRef}
         className={`absolute inset-0 pointer-events-none whitespace-pre-wrap break-words overflow-y-auto overflow-x-hidden [&::-webkit-scrollbar]:hidden [scrollbar-width:none] ${compact ? "text-sm" : "text-md"}`}
@@ -61,9 +62,10 @@ export default function ChatInputField({
             highlightedIndex={highlightedIndex}
             triggerType={trigger.type}
             onSelect={onOptionSelect}
+            onShowMore={onShowMore}
+            onHighlightIndex={onHighlightIndex}
             hasMore={hasMore}
             leftOffset={dropdownLeft}
-            onShowMore={onShowMore}
           />
         )}
       </AnimatePresence>

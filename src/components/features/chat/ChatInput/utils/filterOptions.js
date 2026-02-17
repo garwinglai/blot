@@ -1,6 +1,8 @@
 /**
- * Mention option utilities for @assets, /integrations, #aspect
+ * Mention option utilities for @assets, /integrations, #aspect, ~layout
  */
+
+import wireframesConfig from "@/data/adWireframes.json";
 
 const MAX_VISIBLE = 2;
 
@@ -12,6 +14,20 @@ export const ASPECT_OPTIONS = [
   { id: "landscape", label: "16:9", type: "aspect", insertText: "#16:9" },
 ];
 
+/** Layout templates from adWireframes — for layout selector modal */
+export function getLayoutOptions() {
+  const templates = wireframesConfig?.templates || [];
+  return templates.map((t) => ({
+    id: t.id,
+    label: t.name,
+    type: "layout",
+    insertText: `~${t.id}`,
+    aspectRatio: t.aspectRatio,
+    layoutType: t.layoutType,
+    slots: t.slots || [],
+  }));
+}
+
 /**
  * Get all options for a trigger type (used by modal)
  */
@@ -19,6 +35,9 @@ export function getAllOptions(type, data) {
   switch (type) {
     case 'aspect':
       return ASPECT_OPTIONS;
+
+    case 'layout':
+      return getLayoutOptions();
 
     case 'asset':
       return (data.assets || []).map(a => ({
@@ -61,8 +80,14 @@ export function filterOptions(type, query, data) {
   const all = getAllOptions(type, data);
   const filtered = all.filter(o => o.label.toLowerCase().includes(query.toLowerCase()));
 
+  // layout: always open modal (no inline dropdown)
+  // aspect: show all 4 inline
+  const showAllInline = type === 'aspect';
+  const optionsForDropdown = type === 'layout' ? [] : showAllInline ? filtered : filtered.slice(0, MAX_VISIBLE);
+  const hasMore = type === 'layout' ? true : !showAllInline && filtered.length > MAX_VISIBLE;
+
   return {
-    options: type === 'aspect' ? filtered : filtered.slice(0, MAX_VISIBLE),
-    hasMore: type === 'aspect' ? false : filtered.length > MAX_VISIBLE,
+    options: optionsForDropdown,
+    hasMore,
   };
 }

@@ -80,6 +80,7 @@ export default function HomeChatLibrary({
   return (
     <AnimatePresence>
       <motion.div
+        key="library-overlay"
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
@@ -135,9 +136,9 @@ export default function HomeChatLibrary({
                 </p>
               ) : (
                 <div className="space-y-1">
-                  {conversations.map((conv) => (
+                  {conversations.map((conv, index) => (
                     <motion.div
-                      key={conv.id}
+                      key={conv.id ?? `conv-${index}`}
                       className="group flex items-center gap-2 px-3 py-3 rounded-lg cursor-pointer transition-colors"
                       whileHover={{ backgroundColor: "rgba(0, 0, 0, 0.04)", x: 4 }}
                       transition={{ duration: 0.15 }}
@@ -171,6 +172,7 @@ export default function HomeChatLibrary({
 
       {/* Delete confirmation modal */}
       <Modal
+        key="delete-modal"
         isOpen={!!conversationToDelete}
         onClose={handleCancelDelete}
         title="Delete conversation?"

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
-import { generateAdCopy } from "@/lib/ai/adCopy";
+import { generateAdCopy } from "@/lib/ai";
 
 /**
  * POST /api/ads/generate-copy

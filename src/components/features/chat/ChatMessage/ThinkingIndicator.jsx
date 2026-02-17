@@ -2,7 +2,33 @@
 
 import { useState, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { ChevronUpIcon, CheckCircleIcon } from "@heroicons/react/24/outline";
+import {
+  ChevronUpIcon,
+  CheckCircleIcon,
+  LightBulbIcon,
+  Cog6ToothIcon,
+  SparklesIcon,
+} from "@heroicons/react/24/outline";
+
+/** Phase icons: reasoning (LLM thinking), processing (tools/classify), generating (image pipeline) */
+const PHASE_ICONS = {
+  reasoning: LightBulbIcon,
+  processing: Cog6ToothIcon,
+  generating: SparklesIcon,
+};
+
+function getPhase(hasContent, step) {
+  if (hasContent) return "reasoning";
+  const s = (step || "").toLowerCase();
+  const isGenerating =
+    s.includes("generating") ||
+    s.includes("remove") ||
+    s.includes("place") ||
+    s.includes("erase") ||
+    s.includes("upscal") ||
+    s.includes("typography");
+  return isGenerating ? "generating" : "processing";
+}
 
 /**
  * ThinkingIndicator — shows thinking state + optional multi-step pipeline progress.
@@ -17,6 +43,14 @@ export default function ThinkingIndicator({ step, content, pipelineSteps = [] })
   // Show text box only during LLM reasoning; hide once checklist (pipeline steps) appears
   const hasContent = content && content.length > 0 && pipelineSteps.length === 0;
   const hasPipeline = pipelineSteps.length > 0;
+  const phase = getPhase(hasContent, step);
+  const PhaseIcon = PHASE_ICONS[phase];
+
+  // Step count: current active or first non-done, total = pipeline length
+  const activeStepIndex = pipelineSteps.findIndex((ps) => ps.status === "active");
+  const doneCount = pipelineSteps.filter((ps) => ps.status === "done").length;
+  const currentStepNum = activeStepIndex >= 0 ? activeStepIndex + 1 : doneCount + 1;
+  const totalSteps = pipelineSteps.length;
 
   // Auto-scroll to bottom as thinking streams in
   useEffect(() => {
@@ -27,8 +61,9 @@ export default function ThinkingIndicator({ step, content, pipelineSteps = [] })
 
   return (
     <div className="py-3">
-      {/* Header row: glow-animated label/toggle */}
-      <div className="flex items-center">
+      {/* Header row: phase icon + glow-animated label/toggle + optional step count */}
+      <div className="flex items-center gap-2">
+        <PhaseIcon className="w-3.5 h-3.5 text-plum/80 shrink-0" aria-hidden />
         {hasContent ? (
           <button
             onClick={() => setExpanded((v) => !v)}
@@ -45,9 +80,12 @@ export default function ThinkingIndicator({ step, content, pipelineSteps = [] })
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: 4 }}
               transition={{ duration: 0.2 }}
-              className="nav-glow-text !font-medium !text-xs"
+              className="nav-glow-text !font-medium !text-xs flex items-center gap-2"
             >
               {step || "Thinking"}
+              {hasPipeline && totalSteps > 1 && (
+                <span className="text-slate/50 font-normal">Step {currentStepNum} of {totalSteps}</span>
+              )}
             </motion.span>
           </AnimatePresence>
         )}

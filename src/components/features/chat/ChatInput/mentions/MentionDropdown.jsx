@@ -8,12 +8,13 @@ export default function MentionDropdown({
   triggerType,
   onSelect,
   onShowMore,
+  onHighlightIndex,
   hasMore = false,
   leftOffset = 0,
 }) {
   if (!options?.length) return null;
 
-  const triggerChar = triggerType === 'asset' ? '@' : triggerType === 'aspect' ? '#' : '/';
+  const triggerChar = triggerType === 'asset' ? '@' : triggerType === 'aspect' ? '#' : triggerType === 'layout' ? '~' : '/';
 
   return (
     <motion.div
@@ -21,7 +22,7 @@ export default function MentionDropdown({
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: 4 }}
       transition={{ duration: 0.15 }}
-      className="absolute top-7 w-48 bg-silver border border-slate rounded-none shadow-lg py-0.5 z-50"
+      className="absolute top-7 w-48 bg-silver border border-slate rounded-none shadow-lg py-0.5 z-[100]"
       style={{ left: `${leftOffset}px` }}
     >
       {options.map((option, index) => {
@@ -29,8 +30,10 @@ export default function MentionDropdown({
         const showThumb = option.isImage && option.url;
         return (
           <button
+            type="button"
             key={option.id}
             onClick={() => onSelect(option)}
+            onMouseEnter={() => onHighlightIndex?.(index)}
             className={`flex items-center w-full px-2 py-1 text-left text-xs transition-colors border-b border-slate/30 last:border-b-0 ${
               isHighlighted ? 'bg-slate/20' : 'hover:bg-slate/10'
             }`}
@@ -52,8 +55,23 @@ export default function MentionDropdown({
 
       {hasMore && onShowMore && (
         <button
-          onClick={onShowMore}
-          className="w-full px-2 py-1 text-left text-xs text-slate hover:bg-slate/10 transition-colors"
+          type="button"
+          onMouseEnter={() => onHighlightIndex?.(options.length)}
+          onMouseDown={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            onShowMore();
+          }}
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            onShowMore();
+          }}
+          className={`flex items-center w-full px-2 py-1 text-left text-xs transition-colors ${
+            highlightedIndex === options.length
+              ? 'bg-slate/20 text-plum'
+              : 'text-slate hover:bg-slate/10'
+          }`}
         >
           Click to see more...
         </button>

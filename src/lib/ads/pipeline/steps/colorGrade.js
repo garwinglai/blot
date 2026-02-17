@@ -12,7 +12,7 @@
  */
 
 import { generateText } from "ai";
-import { chatModel } from "@/lib/ai/models";
+import { chatModel } from "@/lib/ai";
 import { applyColorGrade, recommendColorGrade, applyVignette, GRADE_PRESETS } from "../cohesion/colorGrading";
 import { applyGrainOverlay, recommendGrainStyle } from "../cohesion/grainOverlay";
 import { applyColorTempShift, recommendColorTemp } from "../cohesion/colorMatch";

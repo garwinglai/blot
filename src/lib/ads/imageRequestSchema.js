@@ -23,6 +23,9 @@ const dimensionSchema = z.enum(DIMENSION_OPTIONS);
 const OBJECTIVE_OPTIONS = ["leads", "buyers", "awareness", "traffic", "conversions"];
 const objectiveSchema = z.enum(OBJECTIVE_OPTIONS);
 
+// ── layout_id: "auto_layout" or valid template id ──
+const LAYOUT_ID_AUTO = "auto_layout";
+
 // ── Brand section (subset used for image generation) ──
 const brandColorSchema = z.object({
   hex: z.string(),
@@ -55,10 +58,12 @@ const copySchema = z
   })
   .optional();
 
-// ── Asset reference ──
+// ── Asset reference (multi-image: role + is_reference for edits) ──
 const assetSchema = z.object({
   url: z.string(),
-  role: z.enum(["product", "background", "logo"]).optional(),
+  role: z.enum(["product", "background", "logo", "hero", "reference"]).optional(),
+  slot_id: z.string().optional().describe("Wireframe slot id, e.g. image, logo"),
+  is_reference: z.boolean().optional().describe("Base image for edits when editing; exactly one per request"),
 });
 
 // ── Edit operations (maps to pipeline capabilities) ──
@@ -69,11 +74,12 @@ const editSchema = z.object({
 
 // ── Main schema ──
 export const imageRequestSchema = z.object({
+  prompt: z.string().describe("The prompt the user sends to the image models"),
   hook: z.string(),
   objective: objectiveSchema,
   copy: copySchema,
   dimensions: dimensionSchema,
-  layout_id: z.string(),
+  layout_id: z.union([z.literal(LAYOUT_ID_AUTO), z.string()]).describe("auto_layout or template id from adWireframes"),
   assets: z.array(assetSchema).default([]),
   brand: imageRequestBrandSchema.optional(),
   edits: z.array(editSchema).default([]),

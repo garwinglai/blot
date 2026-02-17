@@ -4,6 +4,7 @@ import { useState } from "react";
 import ReactMarkdown from "react-markdown";
 import { Button } from "@/components/ui/Button";
 import { useExecuteBlotAction } from "@/hooks";
+import ImageRequestApprovalCard from "./ImageRequestApprovalCard";
 
 function getActionLabel(action, payload) {
   switch (action) {
@@ -17,6 +18,8 @@ function getActionLabel(action, payload) {
       return "Push campaign live";
     case "approve_image_prompt":
       return "Generate ad with approved prompt";
+    case "approve_image_request":
+      return "Approve image request";
     default:
       return "Campaign action";
   }
@@ -28,6 +31,17 @@ export default function ApprovalCard({ pendingAction, onSuccess, onReject, conve
 
   if (!pendingAction?.action || !pendingAction?.payload) return null;
   if (rejected) return null;
+
+  if (pendingAction.action === "approve_image_request") {
+    return (
+      <ImageRequestApprovalCard
+        pendingAction={pendingAction}
+        onSuccess={onSuccess}
+        onReject={onReject}
+        conversationId={conversationId}
+      />
+    );
+  }
 
   const label = getActionLabel(pendingAction.action, pendingAction.payload);
   const reason = pendingAction.reason || "User approved.";

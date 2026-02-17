@@ -32,6 +32,7 @@ export default function useHomePage(conversationId = null) {
     error,
     sendMessage,
     clearError,
+    refetchMessages,
   } = useChat(currentId);
 
   const [showLibrary, setShowLibrary] = useState(false);
@@ -45,7 +46,7 @@ export default function useHomePage(conversationId = null) {
   }, [resetConversation]);
 
   const handleSend = useCallback(
-    async (content, mentions, model, _aspectRatio, imageUrls = []) => {
+    async (content, mentions, model, _aspectRatio, _layoutId, imageUrls = []) => {
       if (!currentId) setPendingMessage(content);
       try {
         let convId = currentId;
@@ -59,7 +60,7 @@ export default function useHomePage(conversationId = null) {
           navigateToConversation(convId);
         }
         setPendingMessage(null);
-        if (convId) await sendMessage(content, mentions, convId, model, _aspectRatio, imageUrls);
+        if (convId) await sendMessage(content, mentions, convId, model, _aspectRatio, _layoutId, imageUrls);
       } finally {
         setPendingMessage(null);
       }
@@ -119,6 +120,7 @@ export default function useHomePage(conversationId = null) {
     showLibrary,
     setShowLibrary,
     deleteConversation,
+    refetchMessages,
     footerProps,
     userName,
     assets,

@@ -8,7 +8,7 @@
  */
 
 import { generateText } from "ai";
-import { chatModel } from "@/lib/ai/models";
+import { chatModel } from "@/lib/ai";
 import { parseJsonFromResponse } from "../utils/jsonParser";
 
 const COPY_GENERATION_PROMPT = `You are writing ad copy that will be DESIGNED, not just typed.

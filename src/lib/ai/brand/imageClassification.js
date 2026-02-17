@@ -3,8 +3,8 @@
  * Analyzes images from website scrapes to identify product images
  */
 
-import { generateTextWithFallback } from "./router";
-import { safeJsonArrayParse } from "../ads/pipeline/utils/jsonParser";
+import { generateTextWithFallback } from "../core";
+import { safeJsonArrayParse } from "@/lib/ads/pipeline/utils/jsonParser";
 
 /**
  * System prompt for image classification

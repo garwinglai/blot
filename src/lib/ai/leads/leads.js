@@ -3,8 +3,8 @@
  * Query refinement for the manual "Optimize" button
  */
 
-import { generateTextWithFallback } from "./router";
-import { safeJsonParse } from "../ads/pipeline/utils/jsonParser";
+import { generateTextWithFallback } from "../core";
+import { safeJsonParse } from "@/lib/ads/pipeline/utils/jsonParser";
 
 /**
  * Deep refinement prompt - runs on user request via "Optimize" button

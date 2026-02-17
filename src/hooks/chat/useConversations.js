@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import useSWR from "swr";
 
@@ -12,11 +12,45 @@ const fetcher = (url) => fetch(url).then((r) => r.json());
  */
 export function useConversations(initialId = null) {
   const router = useRouter();
-  const [currentId, setCurrentId] = useState(initialId);
+  const [currentId, setCurrentId] = useState(() => {
+    if (initialId) return initialId;
+    if (typeof window !== "undefined") {
+      try {
+        const pending = sessionStorage.getItem("blot:pendingConvId");
+        if (pending) return pending;
+      } catch (_) {}
+    }
+    return initialId;
+  });
+  const navigatingToRef = useRef(null);
 
-  // Sync with URL param when it changes
+  // Sync with URL param when it changes.
+  // During navigateToConversation, Next.js can briefly render with stale
+  // params (initialId=null) before the URL updates. Overwriting currentId
+  // would clear state and hide ChatHistory/ImageWorkspacePanel. We use a ref
+  // to detect this transition and skip the overwrite.
   useEffect(() => {
-    setCurrentId(initialId);
+    if (initialId) {
+      navigatingToRef.current = null;
+      setCurrentId(initialId);
+      return;
+    }
+    if (navigatingToRef.current) {
+      return;
+    }
+    // Router may remount with stale params before URL updates; recover from sessionStorage
+    if (typeof window !== "undefined") {
+      try {
+        const pending = sessionStorage.getItem("blot:pendingConvId");
+        if (pending) {
+          sessionStorage.removeItem("blot:pendingConvId");
+          navigatingToRef.current = pending;
+          setCurrentId(pending);
+          return;
+        }
+      } catch (_) {}
+    }
+    setCurrentId(null);
   }, [initialId]);
 
   const { data, error, isLoading, mutate } = useSWR(
@@ -55,10 +89,19 @@ export function useConversations(initialId = null) {
     }
   }, [mutate, router]);
 
-  // Update state + URL silently without triggering Next.js navigation (no blink)
+  // Use window.history.replaceState to update URL without triggering Next.js navigation.
+  // router.replace can cause a soft nav that briefly remounts with stale params, clearing
+  // currentId and hiding ChatHistory. history.replaceState updates the URL in-place.
   const navigateToConversation = useCallback((id) => {
+    navigatingToRef.current = id;
     setCurrentId(id);
-    window.history.replaceState(null, "", `/home/${id}`);
+    if (typeof window !== "undefined") {
+      try {
+        sessionStorage.setItem("blot:pendingConvId", id);
+        const url = `/home/${id}`;
+        window.history.replaceState(null, "", url);
+      } catch (_) {}
+    }
   }, []);
 
   const selectConversation = useCallback((id) => {

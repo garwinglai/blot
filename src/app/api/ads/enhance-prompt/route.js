@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
-import { generateTextWithFallback } from "@/lib/ai/router";
-import { AD_PROMPT_ENHANCER, buildAdPromptEnhancement } from "@/lib/ai/prompts";
+import { generateTextWithFallback, AD_PROMPT_ENHANCER, buildAdPromptEnhancement } from "@/lib/ai";
 
 /**
  * POST /api/ads/enhance-prompt

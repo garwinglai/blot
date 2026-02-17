@@ -28,6 +28,7 @@ export default function useChatInput({
   const [autoMode, setAutoMode] = useState(true);
   const [selectedModel, setSelectedModel] = useState("auto");
   const [aspectRatio, setAspectRatio] = useState("square");
+  const [layoutId, setLayoutId] = useState(null);
   const [searchModalOpen, setSearchModalOpen] = useState(false);
   const [searchModalType, setSearchModalType] = useState(null);
   const [dropdownLeft, setDropdownLeft] = useState(0);
@@ -42,6 +43,7 @@ export default function useChatInput({
     options,
     hasMore,
     highlightedIndex,
+    setHighlightedIndex,
     selectedMentions,
     handleInputChange,
     selectOption,
@@ -124,6 +126,14 @@ export default function useChatInput({
     }
   }, [value]);
 
+  // Auto-open layout modal when user types ~
+  useEffect(() => {
+    if (trigger?.type === "layout") {
+      setSearchModalType("layout");
+      setSearchModalOpen(true);
+    }
+  }, [trigger?.type]);
+
   useEffect(() => {
     if (trigger && options.length > 0) {
       requestAnimationFrame(() => {
@@ -148,18 +158,50 @@ export default function useChatInput({
     draftImages.forEach((img) => addImage({ ...img, source: "user" }));
     setDraftImages([]);
     try {
-      await onSubmit(messageContent, { ...selectedMentions }, autoMode ? "auto" : selectedModel, aspectRatio, imageUrls);
+      await onSubmit(messageContent, { ...selectedMentions }, autoMode ? "auto" : selectedModel, aspectRatio, layoutId, imageUrls);
     } finally {
       setIsSubmitting(false);
     }
-  }, [value, draftImages, isSubmitting, disabled, selectedMentions, autoMode, selectedModel, aspectRatio, onSubmit, addImage, resetMentions]);
+  }, [value, draftImages, isSubmitting, disabled, selectedMentions, autoMode, selectedModel, aspectRatio, layoutId, onSubmit, addImage, resetMentions]);
+
+  const handleOptionSelect = useCallback(
+    (option) => {
+      if (option.type === "asset") {
+        if (option.url) {
+          setDraftImages((prev) => (prev.some((i) => i.id === option.id) ? prev : [...prev, { id: option.id, url: option.url, name: option.label }]));
+        }
+        insertedAssetMentionsRef.current.set(option.id, option.label);
+      } else if (option.type === "aspect") {
+        setAspectRatio(option.id);
+      } else if (option.type === "layout") {
+        setLayoutId(option.id);
+      }
+      const insertedLen =
+        option.type === "aspect" || option.type === "layout"
+          ? (option.insertText ?? `(${option.label})`).length
+          : (option.label?.length ?? 0);
+      setValue(selectOption(option, value, trigger.triggerIndex));
+      pendingCursorRef.current = trigger.triggerIndex + 1 + insertedLen + 1;
+      inputRef.current?.focus();
+    },
+    [value, trigger, selectOption]
+  );
+
+  const openSearchModal = useCallback((type) => {
+    setSearchModalType(type);
+    setSearchModalOpen(true);
+  }, []);
 
   const handleKeyDown = useCallback(
     (e) => {
       const handled = mentionKeyDown(e);
       if (handled?.select) {
-        setValue(selectOption(handled.select, value, trigger.triggerIndex));
-        setTimeout(() => inputRef.current?.focus(), 0);
+        handleOptionSelect(handled.select);
+        return;
+      }
+      if (handled?.showMore) {
+        e.stopPropagation();
+        openSearchModal(trigger?.type);
         return;
       }
       if (handled) return;
@@ -168,7 +210,7 @@ export default function useChatInput({
         handleSubmit();
       }
     },
-    [mentionKeyDown, selectOption, value, trigger, handleSubmit]
+    [mentionKeyDown, handleOptionSelect, handleSubmit, openSearchModal, trigger?.type]
   );
 
   const handleChange = useCallback(
@@ -181,24 +223,6 @@ export default function useChatInput({
     [handleInputChange, resizeTextarea]
   );
 
-  const handleOptionSelect = useCallback(
-    (option) => {
-      if (option.type === "asset") {
-        if (option.url) {
-          setDraftImages((prev) => (prev.some((i) => i.id === option.id) ? prev : [...prev, { id: option.id, url: option.url, name: option.label }]));
-        }
-        insertedAssetMentionsRef.current.set(option.id, option.label);
-      } else if (option.type === "aspect") {
-        setAspectRatio(option.id);
-      }
-      const insertedLen = option.type === "aspect" ? (option.insertText ?? `(${option.label})`).length : (option.label?.length ?? 0);
-      setValue(selectOption(option, value, trigger.triggerIndex));
-      pendingCursorRef.current = trigger.triggerIndex + 1 + insertedLen + 1;
-      inputRef.current?.focus();
-    },
-    [value, trigger, selectOption]
-  );
-
   const handleModalSelect = useCallback(
     (option) => {
       if (option.type === "asset") {
@@ -208,9 +232,14 @@ export default function useChatInput({
         insertedAssetMentionsRef.current.set(option.id, option.label);
       } else if (option.type === "aspect") {
         setAspectRatio(option.id);
+      } else if (option.type === "layout") {
+        setLayoutId(option.id);
       }
-      const insertedLen = option.type === "aspect" ? (option.insertText ?? `(${option.label})`).length : (option.label?.length ?? 0);
-      const triggerChar = option.type === "asset" ? "@" : option.type === "aspect" ? "#" : "/";
+      const insertedLen =
+        option.type === "aspect" || option.type === "layout"
+          ? (option.insertText ?? `(${option.label})`).length
+          : (option.label?.length ?? 0);
+      const triggerChar = option.type === "asset" ? "@" : option.type === "aspect" ? "#" : option.type === "layout" ? "~" : "/";
       if (trigger) {
         setValue(selectOption(option, value, trigger.triggerIndex));
         pendingCursorRef.current = trigger.triggerIndex + 1 + insertedLen + 1;
@@ -218,7 +247,12 @@ export default function useChatInput({
         const cursorPos = inputRef.current?.selectionStart ?? value.length;
         const before = value.slice(0, cursorPos);
         const after = value.slice(cursorPos);
-        const text = option.type === "aspect" ? (option.insertText ?? `#${option.label}`) : `${triggerChar}${option.label}`;
+        const text =
+          option.type === "aspect"
+            ? (option.insertText ?? `#${option.label}`)
+            : option.type === "layout"
+              ? (option.insertText ?? `~${option.id}`)
+              : `${triggerChar}${option.label}`;
         const inserted = `${before.length > 0 && !before.endsWith(" ") ? " " : ""}${text} `;
         setValue(`${before}${inserted}${after}`);
         pendingCursorRef.current = cursorPos + inserted.length;
@@ -228,11 +262,6 @@ export default function useChatInput({
     },
     [value, trigger, selectOption]
   );
-
-  const openSearchModal = useCallback((type) => {
-    setSearchModalType(type);
-    setSearchModalOpen(true);
-  }, []);
 
   const closeSearchModal = useCallback(() => setSearchModalOpen(false), []);
 
@@ -250,6 +279,8 @@ export default function useChatInput({
     setSelectedModel,
     aspectRatio,
     setAspectRatio,
+    layoutId,
+    setLayoutId,
     searchModalOpen,
     searchModalType,
     closeSearchModal,
@@ -267,6 +298,7 @@ export default function useChatInput({
     handleChange,
     handleOptionSelect,
     handleModalSelect,
+    onHighlightIndex: setHighlightedIndex,
     canSubmit: !!value.trim() && !isSubmitting && !disabled,
   };
 }
