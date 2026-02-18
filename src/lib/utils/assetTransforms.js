@@ -22,6 +22,8 @@ export function transformAssetForDisplay(asset) {
     isLogo: asset.is_logo || false,
     assetCategory: asset.asset_category || null,
     description: asset.description || null,
+    storage_path: asset.storage_path ?? null,
+    file_name: asset.file_name,
   };
 }
 

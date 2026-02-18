@@ -25,7 +25,7 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
   }, [messages, isLoading, streamingContent, thinkingContent]);
 
   return (
-    <div ref={containerRef} className="space-y-4 px-1 py-4">
+    <div ref={containerRef} className="min-h-0 overflow-y-auto space-y-4 px-1 pt-4 pb-12">
       <AnimatePresence mode="popLayout">
         {messages.map((message) => (
           <ChatMessage
@@ -45,7 +45,7 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
             variant={variant}
           />
         )}
-        {isLoading && !streamingContent && (
+        {isLoading && (pipelineSteps?.length > 0 || !streamingContent) && (
           <ChatMessage key="thinking" isThinking thinkingStep={thinkingStep} thinkingContent={thinkingContent} pipelineSteps={pipelineSteps} />
         )}
       </AnimatePresence>

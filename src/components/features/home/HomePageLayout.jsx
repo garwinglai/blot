@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useCallback, useState } from "react";
+import { useEffect, useCallback, useMemo, useState, useRef } from "react";
 import { AnimatePresence } from "motion/react";
 import { XMarkIcon } from "@heroicons/react/24/outline";
 import { useImageWorkspace } from "@/contexts/ImageWorkspaceContext";
+import { getConversationImages } from "@/lib/utils/extractImagesFromMessages";
 import { useHomeNav } from "@/contexts/HomeNavContext";
-import { extractImagesFromMessages } from "@/lib/utils/extractImagesFromMessages";
 import { ChatInput } from "@/components/features/chat";
 import IdleView from "./IdleView";
 import ActiveView from "./ActiveView";
@@ -41,10 +41,21 @@ export default function HomePageLayout({
   assets,
   integrations,
   refetchMessages,
+  conversationData,
 }) {
-  const { workingImages, draftImages, clearWorkspace, syncImagesFromHistory } = useImageWorkspace();
+  const { workingImages, draftImages, displayImages, clearWorkspace, syncImagesFromHistory } =
+    useImageWorkspace();
   const { register } = useHomeNav();
-  const hasImages = workingImages.length > 0 || draftImages.length > 0;
+
+  // Keep panel visible whenever conversation has images (workspace or in messages)
+  const conversationHasImages = useMemo(() => {
+    if (!currentId && !displayMessages?.length) return false;
+    const msgs = conversationData?.messages ?? displayMessages ?? messages ?? [];
+    return getConversationImages(conversationData?.conversation ?? {}, msgs, assets).length > 0;
+  }, [currentId, conversationData, displayMessages, messages, assets]);
+
+  // Use displayImages (same source as ImageWorkspacePanel) so showMiddle and panel content stay in sync
+  const hasImages = displayImages.length > 0 || conversationHasImages;
 
   const wrappedHandleSend = useCallback(
     async (content, mentions, model, ar, layoutId, imageUrls = []) => {
@@ -53,33 +64,49 @@ export default function HomePageLayout({
     [handleSend]
   );
 
-  // Sync workspace from message history when conversation loads or switches
+  // Single source of truth: load workspace images from conversation (stored or derived from messages)
+  const [lastLoadedConvId, setLastLoadedConvId] = useState(null);
   useEffect(() => {
     if (!currentId) {
-      syncImagesFromHistory?.([]);
+      // Only clear when already empty – avoids wiping images user just added during send
+      // (addImage runs before navigate; currentId stays null until after createConversation)
+      if (workingImages.length === 0) {
+        syncImagesFromHistory?.([]);
+      }
+      setLastLoadedConvId(null);
       return;
     }
-    if (!isFetchingConversation) {
-      const fromMessages = extractImagesFromMessages(messages || []);
-      const mentionedIds = new Set();
-      for (const m of messages || []) {
-        for (const id of m?.metadata?.mentions?.assets || []) {
-          if (id) mentionedIds.add(id);
-        }
+    if (!isFetchingConversation && conversationData?.conversation?.id === currentId) {
+      // Prefer local messages when DB has none (optimistic user message with image_urls not yet persisted)
+      const msgs =
+        (conversationData?.messages?.length > 0 ? conversationData.messages : null) ??
+        displayMessages ??
+        messages ??
+        [];
+      const list = getConversationImages(conversationData.conversation, msgs, assets);
+      const isFirstLoad = lastLoadedConvId !== currentId;
+      // Don't overwrite with empty on first load (preserves images user added before first persist)
+      if (list.length > 0 || !isFirstLoad) {
+        syncImagesFromHistory?.(list);
       }
-      const fromMentions =
-        assets?.filter((a) => a?.url && mentionedIds.has(a.id)).map((a) => ({ id: a.id, url: a.url, name: a.name || "Asset" })) || [];
-      const seen = new Set(fromMessages.map((i) => i.url));
-      const merged = [...fromMessages];
-      for (const img of fromMentions) {
-        if (img?.url && !seen.has(img.url)) {
-          seen.add(img.url);
-          merged.push(img);
-        }
-      }
-      syncImagesFromHistory?.(merged);
+      setLastLoadedConvId(currentId);
     }
-  }, [currentId, isFetchingConversation, messages, assets, syncImagesFromHistory]);
+  }, [currentId, isFetchingConversation, conversationData, displayMessages, messages, assets, workingImages.length, syncImagesFromHistory, lastLoadedConvId]);
+
+  // Persist workspace images when they change (debounced). Only after we've loaded this conversation.
+  useEffect(() => {
+    if (!currentId || lastLoadedConvId !== currentId) return;
+    const toPersist = workingImages.map(({ id, url, name, source }) => ({ id, url, name, source }));
+
+    const timer = setTimeout(() => {
+      fetch(`/api/conversations/${currentId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ workspace_images: toPersist }),
+      });
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [currentId, lastLoadedConvId, workingImages]);
 
   useHomeScroll({
     displayMessages,
@@ -107,7 +134,7 @@ export default function HomePageLayout({
     <div className="h-[calc(100vh-4rem)] flex flex-col bg-paper overflow-hidden">
       <HomeTwoPanelLayout
         leftPanel={<HomeAssetsPanel />}
-        middlePanel={<ImageWorkspacePanel assets={assets} />}
+        middlePanel={hasImages ? <ImageWorkspacePanel assets={assets} /> : null}
         rightPanel={
           <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
             <AnimatePresence mode="wait" initial={false}>
@@ -130,7 +157,7 @@ export default function HomePageLayout({
               ) : (
                 <div key={`active-${homeResetKey}`} className="flex flex-col flex-1 min-h-0 overflow-hidden">
                   {/* Content area: ChatHistory when in conversation */}
-                  <div className="flex-1 min-h-0 overflow-hidden">
+                  <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
                     <ActiveView
                       messages={displayMessages}
                       isLoading={showLoading}

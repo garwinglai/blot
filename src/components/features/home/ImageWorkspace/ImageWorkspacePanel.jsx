@@ -17,13 +17,13 @@ export default function ImageWorkspacePanel({ assets = [] }) {
   const getDisplayName = (img) =>
     nameById[img.id] ?? nameByUrl[img?.url] ?? img?.name ?? "Image";
 
-  if (displayImages.length === 0) return null;
-
   return (
-    <div className="flex-1 min-w-0 flex flex-col h-full  rounded-xl overflow-hidden pb-8">
+    <div className="flex-1 min-w-0 flex flex-col h-full rounded-xl overflow-hidden pb-8">
       <div className="flex-1 min-h-0 overflow-auto">
         <div className="flex flex-col w-full items-center justify-center p-4 min-h-full gap-2">
-          {focusedImage ? (
+          {displayImages.length === 0 ? (
+            <p className="text-sm text-slate/60">No images</p>
+          ) : focusedImage ? (
             <>
               <img
                 src={focusedImage.url}
@@ -39,6 +39,7 @@ export default function ImageWorkspacePanel({ assets = [] }) {
           )}
         </div>
       </div>
+      {displayImages.length > 0 && (
       <div className="shrink-0 flex gap-3 p-3 overflow-x-auto border-t border-slate/20 bg-paper/50">
         {displayImages.map((img) => (
           <button
@@ -49,8 +50,8 @@ export default function ImageWorkspacePanel({ assets = [] }) {
           >
             <div
               className={`w-20 h-20 rounded-lg overflow-hidden transition-all ${focusedImage?.id === img.id
-                  ? "border-2 border-plum opacity-100"
-                  : "border-2 border-transparent opacity-80 hover:opacity-100"
+                ? "border-2 border-plum opacity-100"
+                : "border-2 border-transparent opacity-80 hover:opacity-100"
                 }`}
             >
               <img src={img.url} alt={getDisplayName(img)} className="w-full h-full object-cover" />
@@ -61,6 +62,7 @@ export default function ImageWorkspacePanel({ assets = [] }) {
           </button>
         ))}
       </div>
+      )}
     </div>
   );
 }

@@ -58,31 +58,33 @@ export default function ApprovalCard({ pendingAction, onSuccess, onReject, conve
 
   if (data) {
     return (
-      <div className="mt-3 rounded-lg border border-grape/30 bg-grape/5 px-3 py-2 text-sm text-ink">
+      <div className="mt-2 rounded-lg border border-grape/40 bg-grape/10 px-3 py-2 text-xs text-ink">
         {pendingAction.action === "approve_image_prompt" && data.display_markdown ? (
-          <div className="[&_img]:max-h-64 [&_img]:rounded-lg [&_img]:my-2">
+          <div className="[&_img]:max-h-48 [&_img]:rounded-lg [&_img]:my-1">
             <ReactMarkdown>{data.display_markdown}</ReactMarkdown>
           </div>
         ) : (
-          "Done. Campaign action completed."
+          <span className="text-ink">Done.</span>
         )}
       </div>
     );
   }
 
   return (
-    <div className="mt-3 rounded-lg border border-ink/20 bg-paper/50 px-3 py-2 text-sm text-ink">
-      <p className="font-medium">{label}</p>
-      <p className="mt-1 text-ink/80">{reason}</p>
-      <div className="mt-2 flex gap-2">
-        <Button variant="primary" size="sm" onClick={handleApprove} loading={isExecuting} disabled={isExecuting}>
-          Approve
-        </Button>
-        <Button variant="ghost" size="sm" onClick={handleReject} disabled={isExecuting}>
+    <div className="mt-2 rounded-lg border border-ink/20 bg-paper px-3 py-2 text-xs overflow-hidden">
+      <div className="-mx-3 -mt-2 px-3 py-2 rounded-t-lg border-b border-slate/20 bg-slate/10 mb-2">
+        <p className="text-ink font-medium text-xs">{label}</p>
+        <p className="mt-0.5 text-xs text-slate">{reason}</p>
+      </div>
+      <div className="mt-3 -mx-3 -mb-2 px-3 py-2 rounded-b-lg border-t border-slate/20 bg-slate/10 flex justify-end gap-1">
+        <Button variant="ghost" size="sm" className="!px-2 !py-1 !text-xs" onClick={handleReject} disabled={isExecuting}>
           Reject
         </Button>
+        <Button variant="primary" size="sm" className="!px-2 !py-1 !text-xs" onClick={handleApprove} loading={isExecuting} disabled={isExecuting}>
+          Approve
+        </Button>
       </div>
-      {error && <p className="mt-2 text-apricot">{error}</p>}
+      {error && <p className="mt-1.5 text-[11px] text-apricot">{error}</p>}
     </div>
   );
 }

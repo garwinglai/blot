@@ -1,5 +1,7 @@
 "use client";
 
+import { getLayoutDisplayName } from "@/lib/layout/resolveTemplate";
+
 export default function ChatInputTextOverlay({ value, trigger }) {
   const mentionRegex = /([@\/#~])([^\s]+)(?=\s|$)/g;
   const parts = [];
@@ -14,8 +16,16 @@ export default function ChatInputTextOverlay({ value, trigger }) {
         </span>
       );
     }
+    // Use raw text (match[0]) so overlay exactly matches textarea - ensures caret alignment.
+    // Show friendly name on hover for layout mentions.
+    const isLayout = match[1] === "~";
+    const title = isLayout ? getLayoutDisplayName(match[2]) || undefined : undefined;
     parts.push(
-      <span key={`mention-${match.index}`} className="nav-glow-text !font-normal">
+      <span
+        key={`mention-${match.index}`}
+        className="nav-glow-text !font-normal"
+        title={title}
+      >
         {match[0]}
       </span>
     );

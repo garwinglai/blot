@@ -35,15 +35,27 @@ export function useChat(conversationId) {
     { revalidateOnFocus: false }
   );
 
-  // Sync messages from fetched data — skip during active send to avoid
-  // overwriting optimistic messages with stale server data
+  // Sync messages from fetched data — skip during/after active send to avoid
+  // overwriting optimistic/streamed messages with stale server data
+  const messagesRef = useRef(messages);
+  const lastSyncedConvIdRef = useRef(null);
+  messagesRef.current = messages;
   useEffect(() => {
     if (activeSendRef.current) return;
-    if (conversationData?.messages) {
-      setMessages(conversationData.messages);
-    } else if (!conversationId) {
-      setMessages([]);
+    if (!conversationData?.messages) {
+      if (!conversationId) setMessages([]);
+      return;
     }
+    const isConversationSwitch = lastSyncedConvIdRef.current !== conversationId;
+    lastSyncedConvIdRef.current = conversationId;
+    // When switching conversations, always overwrite
+    if (isConversationSwitch) {
+      setMessages(conversationData.messages);
+      return;
+    }
+    // Same conv: don't overwrite if we have fresher data (just got from stream)
+    if (messagesRef.current.length > conversationData.messages.length) return;
+    setMessages(conversationData.messages);
   }, [conversationData, conversationId]);
 
   const sendMessage = useCallback(
@@ -137,7 +149,7 @@ export function useChat(conversationId) {
             if (!streamedContent) {
               setThinkingStep(null);
               setThinkingContent("");
-              setPipelineSteps([]);
+              // Don't clear pipelineSteps on first chunk — keep "Preparing review" loading until onDone (ApprovalCard shown)
             }
             streamedContent += chunk;
             setStreamingContent(streamedContent);
@@ -148,6 +160,14 @@ export function useChat(conversationId) {
             setPipelineSteps([]);
             setStreamingContent("");
             setMessages((prev) => [...prev, message]);
+            // Optimistically update SWR cache so sync effect doesn't overwrite with stale data
+            mutate(
+              (prev) =>
+                prev
+                  ? { ...prev, messages: [...(prev.messages || []), message] }
+                  : prev,
+              { revalidate: false }
+            );
           },
         });
 

@@ -4,25 +4,36 @@ import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { getAllOptions } from "../../utils/filterOptions";
 import { ASSET_TABS, LAYOUT_ASPECT_TABS } from "./constants";
 import { useAssetGridKeyboard } from "./useAssetGridKeyboard";
+import { useLayoutPickerKeyboard } from "./useLayoutPickerKeyboard";
 
 export function useMentionSearchModal({ isOpen, triggerType, assets, integrations, onSelect, onClose }) {
   const [search, setSearch] = useState("");
   const [assetTab, setAssetTab] = useState("all");
   const [layoutAspectTab, setLayoutAspectTab] = useState("1:1");
   const [highlightedIndex, setHighlightedIndex] = useState(0);
+  const [highlightedLayoutIndex, setHighlightedLayoutIndex] = useState(0);
   const searchRef = useRef(null);
   const itemRefs = useRef([]);
+  const layoutItemRefs = useRef([]);
 
   useEffect(() => {
     if (!isOpen) {
       setSearch("");
       setAssetTab("all");
       setLayoutAspectTab("1:1");
+      setHighlightedLayoutIndex(0);
     } else {
       setHighlightedIndex(0);
+      setHighlightedLayoutIndex(0);
       setTimeout(() => searchRef.current?.focus(), 100);
     }
   }, [isOpen]);
+
+  useEffect(() => {
+    if (isOpen && triggerType === "layout") {
+      setHighlightedLayoutIndex(0);
+    }
+  }, [isOpen, triggerType, layoutAspectTab]);
 
   const layoutOptions = useMemo(() => getAllOptions("layout", {}), []);
   const filteredLayouts = useMemo(() => {
@@ -66,6 +77,12 @@ export function useMentionSearchModal({ isOpen, triggerType, assets, integration
     }
   }, [triggerType, filteredAssets.length]);
 
+  useEffect(() => {
+    if (triggerType === "layout") {
+      setHighlightedLayoutIndex((i) => Math.min(i, Math.max(0, filteredLayouts.length - 1)));
+    }
+  }, [triggerType, filteredLayouts.length]);
+
   const handleSelect = useCallback(
     (option) => {
       onSelect(option);
@@ -84,6 +101,19 @@ export function useMentionSearchModal({ isOpen, triggerType, assets, integration
     itemRefs,
   });
 
+  useLayoutPickerKeyboard({
+    isOpen,
+    triggerType,
+    filteredLayouts,
+    highlightedLayoutIndex,
+    setHighlightedLayoutIndex,
+    layoutAspectTab,
+    setLayoutAspectTab,
+    handleSelect,
+    layoutItemRefs,
+    LAYOUT_ASPECT_TABS,
+  });
+
   const data = { assets, integrations };
   const allOptions = getAllOptions(triggerType, data);
   const filteredOptions = search
@@ -98,8 +128,11 @@ export function useMentionSearchModal({ isOpen, triggerType, assets, integration
     layoutAspectTab,
     setLayoutAspectTab,
     highlightedIndex,
+    highlightedLayoutIndex,
+    setHighlightedLayoutIndex,
     searchRef,
     itemRefs,
+    layoutItemRefs,
     filteredLayouts,
     filteredAssets,
     filteredOptions,

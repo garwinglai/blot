@@ -3,6 +3,7 @@
  */
 
 import wireframesConfig from "@/data/adWireframes.json";
+import { getLayoutDisplayName } from "@/lib/layout/resolveTemplate";
 
 const MAX_VISIBLE = 2;
 
@@ -19,7 +20,7 @@ export function getLayoutOptions() {
   const templates = wireframesConfig?.templates || [];
   return templates.map((t) => ({
     id: t.id,
-    label: t.name,
+    label: getLayoutDisplayName(t),
     type: "layout",
     insertText: `~${t.id}`,
     aspectRatio: t.aspectRatio,

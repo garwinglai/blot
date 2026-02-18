@@ -168,6 +168,12 @@ export function useConversations(initialId = null) {
 
   // Reset without navigation (silent URL update, no blink)
   const resetConversation = useCallback(() => {
+    navigatingToRef.current = null;
+    if (typeof window !== "undefined") {
+      try {
+        sessionStorage.removeItem("blot:pendingConvId");
+      } catch (_) {}
+    }
     setCurrentId(null);
     window.history.replaceState(null, "", "/home");
   }, []);

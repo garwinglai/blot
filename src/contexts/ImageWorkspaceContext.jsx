@@ -52,10 +52,21 @@ export function ImageWorkspaceProvider({ children }) {
     setFocusedId(list.length > 0 ? list[0].id : null);
   }, []);
 
-  const displayImages = useMemo(
-    () => (draftImages.length > 0 ? draftImages : workingImages),
-    [draftImages, workingImages]
-  );
+  const displayImages = useMemo(() => {
+    const seenIds = new Set(workingImages.map((i) => i.id));
+    const seenUrls = new Set(workingImages.map((i) => i.url).filter(Boolean));
+    const merged = [...workingImages];
+    for (const img of draftImages) {
+      if (!img?.url) continue;
+      const isDuplicate = seenIds.has(img.id) || seenUrls.has(img.url);
+      if (!isDuplicate) {
+        seenIds.add(img.id);
+        seenUrls.add(img.url);
+        merged.push({ ...img, source: img.source || "user" });
+      }
+    }
+    return merged;
+  }, [draftImages, workingImages]);
   const focusedImage = displayImages.find((i) => i.id === focusedId) || displayImages[0];
 
   return (

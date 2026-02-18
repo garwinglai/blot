@@ -72,11 +72,27 @@ export async function PATCH(request, { params }) {
       );
     }
 
-    const { title } = await request.json();
+    const body = await request.json();
+    const { title, workspace_images } = body;
+
+    const updates = { updated_at: new Date().toISOString() };
+    if (title !== undefined) updates.title = title;
+
+    if (workspace_images !== undefined) {
+      const { data: existing } = await supabase
+        .from("conversations")
+        .select("metadata")
+        .eq("id", id)
+        .eq("user_id", user.id)
+        .single();
+
+      const existingMeta = existing?.metadata || {};
+      updates.metadata = { ...existingMeta, workspace_images };
+    }
 
     const { data: conversation, error } = await supabase
       .from("conversations")
-      .update({ title, updated_at: new Date().toISOString() })
+      .update(updates)
       .eq("id", id)
       .eq("user_id", user.id)
       .select()

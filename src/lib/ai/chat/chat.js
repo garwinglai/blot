@@ -16,6 +16,7 @@ const TOOL_THINKING_STEPS = {
   propose_update_campaign: "Preparing updates...",
   propose_push_campaign: "Preparing to push live...",
   propose_image_request: "Preparing image request...",
+  execute_direct_image_edit: "Editing image...",
   analyze_ad_performance: "Pulling performance data...",
 };
 
@@ -94,7 +95,7 @@ export async function* chatStream({ message, mentions, userData, history = [], s
 // ── Streaming chat with campaign action tools ────────────────────────
 
 export async function* chatStreamWithTools({ message, history = [], systemPrompt: systemPromptOverride, model: preferredModel, aspectRatio = null, layoutId = null, imageUrls = [], brandKit = null, supabase = null, userId = null, emitSSE = null, conversationId = null }) {
-  const tools = buildBlotTools(aspectRatio, layoutId, brandKit, supabase, userId, emitSSE, conversationId, imageUrls);
+  const tools = buildBlotTools(aspectRatio, layoutId, brandKit, supabase, userId, emitSSE, conversationId, imageUrls, message);
   // openrouter/auto doesn't reliably support tool calling — fall back to chat chain primary
   const toolSafeModel = preferredModel === "auto" ? null : preferredModel;
   const { result } = streamTextWithFallback("chat", {
@@ -133,7 +134,9 @@ export async function* chatStreamWithTools({ message, history = [], systemPrompt
         const parsed = JSON.parse(output);
 
         if (parsed.error) {
-          const errMsg = `\n\n${part.toolName} failed: ${parsed.error}`;
+          const errMsg = part.toolName === "execute_direct_image_edit"
+            ? `\n\n${parsed.error}`
+            : `\n\n${part.toolName} failed: ${parsed.error}`;
           fullContent += errMsg;
           yield { content: errMsg, done: false };
         } else if (part.toolName === "propose_image_request" && parsed.image_request) {

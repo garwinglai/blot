@@ -23,6 +23,7 @@ export default function useHomePage(conversationId = null) {
 
   const {
     messages,
+    conversationData,
     isLoading,
     isFetchingConversation,
     streamingContent,
@@ -121,6 +122,7 @@ export default function useHomePage(conversationId = null) {
     setShowLibrary,
     deleteConversation,
     refetchMessages,
+    conversationData,
     footerProps,
     userName,
     assets,

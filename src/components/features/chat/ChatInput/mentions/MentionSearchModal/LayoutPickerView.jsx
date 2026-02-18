@@ -14,6 +14,9 @@ export default function LayoutPickerView({
   LAYOUT_ASPECT_TABS,
   searchRef,
   onClose,
+  highlightedLayoutIndex,
+  onHighlightLayoutIndex,
+  layoutItemRefs,
 }) {
   return (
     <div className="fixed inset-0 z-[110] flex items-center justify-center">
@@ -50,19 +53,22 @@ export default function LayoutPickerView({
         <div className="flex-1 min-h-0 mx-4 mb-4 flex flex-col bg-silver/20 rounded-xl border border-silver/30 overflow-hidden">
           <div className="flex-shrink-0 border-b border-silver/30 p-3">
             <div className="flex items-center justify-between gap-4 flex-wrap">
-              <div className="flex gap-1 bg-silver/50 rounded-lg p-1">
-                {LAYOUT_ASPECT_TABS.map((tab) => (
-                  <button
-                    key={tab.key}
-                    type="button"
-                    onClick={() => setLayoutAspectTab(tab.key)}
-                    className={`px-3 py-1 text-xs font-medium rounded-md transition-colors ${
-                      layoutAspectTab === tab.key ? "bg-paper text-ink shadow-sm" : "text-slate hover:text-ink"
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
+              <div className="flex items-center gap-2">
+                <div className="flex gap-1 bg-silver/50 rounded-lg p-1">
+                  {LAYOUT_ASPECT_TABS.map((tab) => (
+                    <button
+                      key={tab.key}
+                      type="button"
+                      onClick={() => setLayoutAspectTab(tab.key)}
+                      className={`px-3 py-1 text-xs font-medium rounded-md transition-colors ${
+                        layoutAspectTab === tab.key ? "bg-paper text-ink shadow-sm" : "text-slate hover:text-ink"
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+                <span className="text-[10px] text-slate/70 whitespace-nowrap">Tab →</span>
               </div>
               <div className="relative flex-1 min-w-[120px] max-w-[180px]">
                 <MagnifyingGlassIcon className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate" />
@@ -84,12 +90,20 @@ export default function LayoutPickerView({
               </p>
             ) : (
               <div className="grid grid-cols-3 sm:grid-cols-4 gap-3">
-                {filteredLayouts.map((layout) => (
+                {filteredLayouts.map((layout, index) => {
+                  const isHighlighted = index === highlightedLayoutIndex;
+                  return (
                   <button
                     key={layout.id}
+                    ref={(el) => { layoutItemRefs.current[index] = el; }}
                     type="button"
                     onClick={() => handleSelect(layout)}
-                    className="group bg-silver/20 border border-silver/40 rounded-lg overflow-hidden hover:border-plum/40 hover:bg-silver/30 hover:shadow-md transition-all text-left focus:outline-none focus:ring-2 focus:ring-plum/30"
+                    onMouseEnter={() => onHighlightLayoutIndex?.(index)}
+                    className={`group bg-silver/20 rounded-lg overflow-hidden transition-all text-left focus:outline-none focus:ring-2 focus:ring-plum/30 ${
+                      isHighlighted
+                        ? "border-plum ring-2 ring-plum/30 shadow-md"
+                        : "border border-silver/50 hover:border-slate hover:shadow-sm"
+                    }`}
                   >
                     <div className="p-2">
                       <LayoutWireframe
@@ -105,7 +119,8 @@ export default function LayoutPickerView({
                       <p className="text-[10px] text-slate/80 mt-0.5">{layout.aspectRatio}</p>
                     </div>
                   </button>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>

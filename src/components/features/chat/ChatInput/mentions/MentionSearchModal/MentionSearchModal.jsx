@@ -39,6 +39,9 @@ export default function MentionSearchModal({
         LAYOUT_ASPECT_TABS={state.LAYOUT_ASPECT_TABS}
         searchRef={state.searchRef}
         onClose={onClose}
+        highlightedLayoutIndex={state.highlightedLayoutIndex}
+        onHighlightLayoutIndex={state.setHighlightedLayoutIndex}
+        layoutItemRefs={state.layoutItemRefs}
       />
     );
   }

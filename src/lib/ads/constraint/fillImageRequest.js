@@ -9,7 +9,7 @@ import { parseJsonFromResponse } from "@/lib/ads/pipeline/utils/jsonParser";
 import { validateImageRequest, brandToImageRequestBrand } from "@/lib/ads/imageRequestSchema";
 import wireframesConfig from "@/data/adWireframes.json";
 
-const ASPECT_TO_DIMENSIONS = {
+export const ASPECT_TO_DIMENSIONS = {
   square: "1:1",
   portrait_4x5: "4:5",
   story: "9:16",
@@ -18,7 +18,19 @@ const ASPECT_TO_DIMENSIONS = {
 
 const VALID_OBJECTIVES = ["awareness", "traffic", "leads", "conversions", "buyers"];
 const VALID_DIMENSIONS = ["1:1", "4:5", "9:16", "16:9"];
+const VALID_EDIT_TYPES = ["remove_background", "erase_object", "in_context_edit"];
 const LAYOUT_ID_AUTO = "auto_layout";
+
+/** Normalize edits so each has a valid type. Default to in_context_edit if missing. */
+export function normalizeEdits(edits) {
+  if (!Array.isArray(edits)) return [];
+  return edits
+    .filter((e) => e && typeof e === "object")
+    .map((e) => ({
+      type: VALID_EDIT_TYPES.includes(e.type) ? e.type : "in_context_edit",
+      target: typeof e.target === "string" ? e.target : undefined,
+    }));
+}
 
 /**
  * Get valid layout template IDs from adWireframes.
@@ -26,6 +38,48 @@ const LAYOUT_ID_AUTO = "auto_layout";
  */
 export function getValidLayoutIds() {
   return (wireframesConfig?.templates || []).map((t) => t.id) ?? [];
+}
+
+/**
+ * Patch an existing ImageRequest with overrides (no LLM).
+ * Use for fast-path updates when layout, dimensions, or other fields are explicitly provided.
+ *
+ * @param {Object} base - Existing ImageRequest
+ * @param {Object} overrides - Partial overrides: layout_id?, dimensions?, copy?, objective?, edits?
+ * @param {Object} [brand] - Brand object (from brandKit) to ensure brand is present
+ * @returns {import("@/lib/ads/imageRequestSchema").ImageRequest}
+ */
+export function patchImageRequest(base, overrides, brand = null) {
+  if (!base || typeof base !== "object") throw new Error("patchImageRequest: base is required");
+  const validLayoutIds = getValidLayoutIds();
+  const baseCopy = base.copy && typeof base.copy === "object" ? { ...base.copy } : {};
+  const overrideCopy = overrides.copy && typeof overrides.copy === "object" ? overrides.copy : {};
+  const merged = {
+    ...base,
+    layout_id: overrides.layout_id !== undefined
+      ? overrides.layout_id === LAYOUT_ID_AUTO || validLayoutIds.includes(overrides.layout_id)
+        ? overrides.layout_id
+        : base.layout_id
+      : base.layout_id,
+    dimensions: overrides.dimensions !== undefined
+      ? VALID_DIMENSIONS.includes(overrides.dimensions)
+        ? overrides.dimensions
+        : base.dimensions
+      : base.dimensions,
+    copy: { ...baseCopy, ...overrideCopy },
+    objective: overrides.objective !== undefined
+      ? VALID_OBJECTIVES.includes(overrides.objective)
+        ? overrides.objective
+        : base.objective
+      : base.objective,
+    edits: overrides.edits !== undefined
+      ? normalizeEdits(overrides.edits)
+      : Array.isArray(base.edits)
+        ? base.edits
+        : [],
+  };
+  if (brand) merged.brand = brand;
+  return validateImageRequest(merged);
 }
 
 /**
@@ -86,7 +140,7 @@ RULES:
 - layout_id: Use the exact value provided (auto_layout or a template id).
 - assets: Array of { url, role, is_reference }. Role: product, background, logo, hero, or reference. For edits, first image is_reference=true.
 - brand: Use the provided brand object as-is.
-- edits: Empty array [] unless user explicitly asked for remove_background, erase_object, or in_context_edit.
+- edits: Array of { type, target? }. type is required and must be one of: "remove_background" | "erase_object" | "in_context_edit". Use remove_background for background removal; erase_object to remove a specific object (optional target); in_context_edit for text/visual changes. Empty [] if no edits.
 
 BRAND ALIGNMENT:
 - Use brand.voice and brand.words_to_avoid. Avoid generic marketing speak.
@@ -101,6 +155,7 @@ RULES:
 - Preserve: dimensions, assets, brand, objective unless the user explicitly asks to change them.
 - prompt and hook: Update to reflect the revision. Be specific.
 - copy: Update only the slots the user mentioned.
+- edits: If the user requested edits, each edit must have type: "remove_background" | "erase_object" | "in_context_edit". Never omit type.
 - Output the complete ImageRequest JSON with changes applied.`;
 
 /**
@@ -205,7 +260,7 @@ Output the complete ImageRequest JSON.`;
               }))
             : [],
       brand,
-      edits: Array.isArray(parsed.edits) ? parsed.edits : [],
+      edits: normalizeEdits(parsed.edits),
     };
 
     return validateImageRequest(merged);
