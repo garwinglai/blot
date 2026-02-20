@@ -14,7 +14,7 @@ function getLatestPendingMessageId(messages) {
   return null;
 }
 
-export default function ChatHistory({ messages = [], isLoading = false, streamingContent = "", thinkingStep, thinkingContent, pipelineSteps, variant, conversationId, onRefetchMessages }) {
+export default function ChatHistory({ messages = [], isLoading = false, streamingContent = "", thinkingStep, thinkingContent, pipelineSteps, variant, conversationId, onRefetchMessages, onRejectWithFollowUp }) {
   const containerRef = useRef(null);
   const latestPendingId = getLatestPendingMessageId(messages);
 
@@ -35,6 +35,7 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
             conversationId={conversationId}
             isLatestPendingMessage={message.role === "assistant" && message.id === latestPendingId}
             onRefetchMessages={onRefetchMessages}
+            onRejectWithFollowUp={onRejectWithFollowUp}
           />
         ))}
         {streamingContent && (

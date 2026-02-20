@@ -12,10 +12,12 @@ import { buildBlotTools, buildPendingActionFromToolCall } from "../tools/blotCam
 
 const TOOL_THINKING_STEPS = {
   propose_create_campaign: "Setting up new campaign...",
+  propose_campaign_draft: "Building campaign draft...",
   propose_duplicate_campaign: "Duplicating campaign...",
   propose_update_campaign: "Preparing updates...",
   propose_push_campaign: "Preparing to push live...",
   propose_image_request: "Preparing image request...",
+  propose_creative_batch: "Generating creative batch...",
   execute_direct_image_edit: "Editing image...",
   analyze_ad_performance: "Pulling performance data...",
 };
@@ -119,8 +121,8 @@ export async function* chatStreamWithTools({ message, history = [], systemPrompt
     } else if (part.type === "tool-call") {
       console.log(`[Chat] tool-call: ${part.toolName}`);
       const isProposal = part.toolName.startsWith("propose_");
-      // propose_image_request sets pendingAction from tool-result, not from tool-call
-      if (isProposal && part.toolName !== "propose_image_request" && !toolStepEmitted) {
+      const fromToolResult = ["propose_image_request", "propose_campaign_draft", "propose_creative_batch"].includes(part.toolName);
+      if (isProposal && !fromToolResult && !toolStepEmitted) {
         pendingAction = buildPendingActionFromToolCall(part);
         toolStepEmitted = true;
       }
@@ -136,14 +138,34 @@ export async function* chatStreamWithTools({ message, history = [], systemPrompt
         if (parsed.error) {
           const errMsg = part.toolName === "execute_direct_image_edit"
             ? `\n\n${parsed.error}`
-            : `\n\n${part.toolName} failed: ${parsed.error}`;
-          fullContent += errMsg;
-          yield { content: errMsg, done: false };
+            : null;
+          if (errMsg) {
+            fullContent += errMsg;
+            yield { content: errMsg, done: false };
+          } else {
+            yield { tool_error: { toolName: part.toolName, error: parsed.error, suggestion: parsed.suggestion } };
+          }
         } else if (part.toolName === "propose_image_request" && parsed.image_request) {
           pendingAction = {
             action: "approve_image_request",
             payload: { image_request: parsed.image_request },
             reason: parsed.reason || "User approved image request.",
+          };
+        } else if (part.toolName === "propose_campaign_draft" && parsed.draft_id) {
+          pendingAction = {
+            action: "approve_campaign_draft",
+            payload: { draft_id: parsed.draft_id, draft_summary: parsed.draft_summary },
+            reason: parsed.reason || "User approved campaign draft.",
+          };
+        } else if (part.toolName === "propose_creative_batch" && parsed.experiment_id) {
+          pendingAction = {
+            action: "approve_creative_batch",
+            payload: {
+              experiment_id: parsed.experiment_id,
+              draft_id: parsed.draft_id,
+              creative_batch_summary: parsed.creative_batch_summary,
+            },
+            reason: parsed.reason || "Creative batch ready for review.",
           };
         } else if (parsed.display_markdown) {
           const markdown = `\n\n${parsed.display_markdown}\n\n`;

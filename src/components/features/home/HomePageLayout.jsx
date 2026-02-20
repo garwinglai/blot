@@ -41,6 +41,7 @@ export default function HomePageLayout({
   assets,
   integrations,
   refetchMessages,
+  handleRejectWithFollowUp,
   conversationData,
 }) {
   const { workingImages, draftImages, displayImages, clearWorkspace, syncImagesFromHistory } =
@@ -168,6 +169,7 @@ export default function HomePageLayout({
                       conversationId={currentId}
                       messagesEndRef={messagesEndRef}
                       onRefetchMessages={refetchMessages}
+                      onRejectWithFollowUp={handleRejectWithFollowUp}
                     />
                   </div>
 

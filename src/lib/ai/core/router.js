@@ -4,7 +4,7 @@
  * automatically retry across a chain of models when one fails.
  */
 
-import { generateText, streamText } from "ai";
+import { generateText, generateObject, streamText } from "ai";
 import { MODELS, CHAINS } from "./modelRegistry";
 
 // ── Helpers ──────────────────────────────────────────────────────────
@@ -57,6 +57,34 @@ export async function generateTextWithFallback(tier, options) {
     }
   }
 
+  throw lastError;
+}
+
+// ── Structured object generation with fallback ───────────────────────
+
+/**
+ * generateObject with automatic fallback across a model chain.
+ * @param {"fast"|"chat"|"vision"|"premium"} tier
+ * @param {object} options — same as Vercel AI SDK generateObject (minus model)
+ * @returns {Promise<{ object: T }>} Parsed and validated object
+ */
+export async function generateObjectWithFallback(tier, options) {
+  const chain = CHAINS[tier];
+  if (!chain?.length) throw new Error(`[Router] Unknown tier: ${tier}`);
+
+  let lastError;
+  for (const key of chain) {
+    const config = MODELS[key];
+    if (!config) continue;
+    try {
+      console.log(`[Router] generateObject → ${key} (${config.label})`);
+      const result = await generateObject({ ...options, model: config.model });
+      return result;
+    } catch (err) {
+      lastError = err;
+      if (!isRetryable(err)) throw err;
+    }
+  }
   throw lastError;
 }
 

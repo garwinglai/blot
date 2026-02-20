@@ -10,6 +10,8 @@ import {
   SparklesIcon,
 } from "@heroicons/react/24/outline";
 
+const EMPTY_PIPELINE = [];
+
 /** { [stepIndex]: { startedAt: number, duration?: number } } */
 function useStepTimings(pipelineSteps) {
   const [timings, setTimings] = useState({});
@@ -68,7 +70,7 @@ function getPhase(hasContent, step) {
  * @param {string} content - Expandable thinking content (streamed text)
  * @param {Array} pipelineSteps - Array of { label, status: "pending" | "active" | "done" }
  */
-export default function ThinkingIndicator({ step, content, pipelineSteps = [] }) {
+export default function ThinkingIndicator({ step, content, pipelineSteps = EMPTY_PIPELINE }) {
   const [expanded, setExpanded] = useState(true);
   const scrollRef = useRef(null);
   const stepTimings = useStepTimings(pipelineSteps);

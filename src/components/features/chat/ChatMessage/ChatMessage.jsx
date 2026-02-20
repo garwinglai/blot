@@ -1,10 +1,12 @@
 "use client";
 
+import { useState } from "react";
 import { motion } from "motion/react";
 import ReactMarkdown from "react-markdown";
 import ThinkingIndicator from "./ThinkingIndicator";
 import { parseContent } from "./parseContent";
 import { ApprovalCard } from "../ApprovalCard";
+import ToolErrorCard from "../ApprovalCard/ToolErrorCard";
 
 const USER_MENTION_COLORS = {
   asset: "text-grape",
@@ -77,7 +79,7 @@ function MessageContent({ content, isUser, variant }) {
   );
 }
 
-export default function ChatMessage({ message, isThinking = false, isStreaming = false, variant, thinkingStep, thinkingContent, pipelineSteps, conversationId, isLatestPendingMessage = false, onRefetchMessages }) {
+export default function ChatMessage({ message, isThinking = false, isStreaming = false, variant, thinkingStep, thinkingContent, pipelineSteps, conversationId, isLatestPendingMessage = false, onRefetchMessages, onRejectWithFollowUp }) {
   const isUser = message?.role === "user";
 
   if (isThinking) {
@@ -114,7 +116,27 @@ export default function ChatMessage({ message, isThinking = false, isStreaming =
   }
 
   // AI message - left justified, no bubble, just text; show ApprovalCard when pending_action
-  const pendingAction = message.metadata?.pending_action;
+  // cascadedPendingAction: after approving campaign draft, creative batch is auto-generated and shown here
+  // rejected: when user clicks Reject, card disappears and we send follow-up so AI asks what else to help with
+  const [cascadedPendingAction, setCascadedPendingAction] = useState(null);
+  const [rejected, setRejected] = useState(false);
+  const pendingAction = cascadedPendingAction || message.metadata?.pending_action;
+
+  const handleApprovalSuccess = (result) => {
+    if (result?.creative_batch_pending) {
+      setCascadedPendingAction(result.creative_batch_pending);
+    } else {
+      setCascadedPendingAction(null);
+      onRefetchMessages?.();
+    }
+  };
+
+  const handleReject = () => {
+    setRejected(true);
+    setCascadedPendingAction(null);
+    onRejectWithFollowUp?.();
+    onRefetchMessages?.();
+  };
 
   return (
     <motion.div
@@ -125,6 +147,9 @@ export default function ChatMessage({ message, isThinking = false, isStreaming =
     >
       <div className={variant === "campaign" ? "text-ink text-sm" : "text-ink leading-relaxed"}>
         <MessageContent content={message.content} isUser={false} variant={variant} />
+        {message.metadata?.tool_error && (
+          <ToolErrorCard toolError={message.metadata.tool_error} />
+        )}
         {isStreaming && (
           <motion.span
             className="inline-block w-2 h-4 bg-plum ml-0.5"
@@ -133,11 +158,12 @@ export default function ChatMessage({ message, isThinking = false, isStreaming =
           />
         )}
       </div>
-      {pendingAction && isLatestPendingMessage && (
+      {!rejected && pendingAction && isLatestPendingMessage && (
         <ApprovalCard
           pendingAction={pendingAction}
           conversationId={conversationId}
-          onReject={onRefetchMessages}
+          onSuccess={handleApprovalSuccess}
+          onReject={handleReject}
         />
       )}
     </motion.div>

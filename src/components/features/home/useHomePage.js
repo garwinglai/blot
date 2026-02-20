@@ -69,6 +69,13 @@ export default function useHomePage(conversationId = null) {
     [currentId, createConversation, navigateToConversation, sendMessage]
   );
 
+  /** Called when user rejects an approval card; sends follow-up so AI acknowledges and asks what else. */
+  const handleRejectWithFollowUp = useCallback(() => {
+    if (currentId) {
+      handleSend("No thanks, I'll pass on this.", {}, null, null, null, []);
+    }
+  }, [currentId, handleSend]);
+
   const handleSelectConversation = useCallback(
     (id) => {
       selectConversation(id);
@@ -122,6 +129,7 @@ export default function useHomePage(conversationId = null) {
     setShowLibrary,
     deleteConversation,
     refetchMessages,
+    handleRejectWithFollowUp,
     conversationData,
     footerProps,
     userName,

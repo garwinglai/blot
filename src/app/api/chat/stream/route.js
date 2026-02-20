@@ -90,6 +90,9 @@ export async function POST(request) {
       if (conversation?.metadata?.pending_image_request) {
         systemPromptOverride += "\n\nDRAFT AVAILABLE: The user previously rejected an image request. It is saved as a draft. When they say 'continue', 'change X', or 'revise', use is_edit=true.";
       }
+      if (conversation?.metadata?.campaign_draft_id) {
+        systemPromptOverride += `\n\nCONFIRMED CAMPAIGN DRAFT: campaign_draft_id=${conversation.metadata.campaign_draft_id}. Creatives are auto-generated after draft approval. If the user asks to regenerate creatives or try a different angle, call propose_creative_batch with draft_id="${conversation.metadata.campaign_draft_id}".`;
+      }
     }
 
     console.log("Built brand kit: ", brandKit);
@@ -143,10 +146,14 @@ export async function POST(request) {
           });
         } catch (error) {
           console.error("Streaming error:", error);
-          controller.enqueue(
-            encoder.encode(`data: ${JSON.stringify({ type: "error", error: error.message })}\n\n`)
-          );
-          controller.close();
+          try {
+            controller.enqueue(
+              encoder.encode(`data: ${JSON.stringify({ type: "error", error: error.message })}\n\n`)
+            );
+            controller.close();
+          } catch (_) {
+            // controller may already be closed (client disconnected)
+          }
         }
       },
     });

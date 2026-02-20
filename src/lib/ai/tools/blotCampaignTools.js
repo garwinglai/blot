@@ -10,6 +10,8 @@
 
 import { proposalTools } from "./proposalTools";
 import { createProposeImageRequestTool } from "./proposeImageRequest";
+import { createProposeCampaignDraftTool } from "./proposeCampaignDraft";
+import { createProposeCreativeBatchTool } from "./proposeCreativeBatch";
 import { createExecuteDirectImageEditTool } from "./executeDirectImageEdit";
 import { createAnalyzeAdPerformanceTool } from "./analyzeAdPerformance";
 
@@ -52,6 +54,8 @@ export function buildBlotTools(
 
   return {
     ...proposalTools,
+    propose_campaign_draft: createProposeCampaignDraftTool(context),
+    propose_creative_batch: createProposeCreativeBatchTool(context),
     propose_image_request: createProposeImageRequestTool(context),
     execute_direct_image_edit: createExecuteDirectImageEditTool(context.requestImageUrls),
     analyze_ad_performance: createAnalyzeAdPerformanceTool(supabase, userId),

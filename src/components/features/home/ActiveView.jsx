@@ -18,6 +18,7 @@ export default function ActiveView({
   conversationId,
   messagesEndRef,
   onRefetchMessages,
+  onRejectWithFollowUp,
 }) {
   return (
     <motion.div
@@ -40,6 +41,7 @@ export default function ActiveView({
             pipelineSteps={pipelineSteps}
             conversationId={conversationId}
             onRefetchMessages={onRefetchMessages}
+            onRejectWithFollowUp={onRejectWithFollowUp}
           />
           <div ref={messagesEndRef} />
         </div>

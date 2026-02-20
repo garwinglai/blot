@@ -48,27 +48,32 @@ export async function runStreamController({
   conversation,
   supabase,
 }) {
-  controller.enqueue(
-    encoder.encode(`data: ${JSON.stringify({ type: "user_message", message: userMessage })}\n\n`)
-  );
-
-  // Instant feedback before the API call starts
-  controller.enqueue(
-    encoder.encode(`data: ${JSON.stringify({ type: "thinking", step: "Understanding your request..." })}\n\n`)
-  );
-
-  let fullContent = "";
-  let tokens = { prompt: 0, completion: 0, total: 0 };
-  let pendingAction = null;
+  // safeEnqueue: enqueue without throwing when client has disconnected (e.g. navigate away)
+  const safeEnqueue = (data) => {
+    try {
+      controller.enqueue(typeof data === "string" ? encoder.encode(data) : data);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  };
 
   // emitSSE: lets tool execute() push SSE events mid-execution (e.g. pipeline step progress)
   const emitSSE = (event) => {
     try {
       controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
     } catch (_) {
-      // stream may have closed
+      // stream may have closed (client disconnected)
     }
   };
+
+  safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "user_message", message: userMessage })}\n\n`));
+  safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "thinking", step: "Understanding your request..." })}\n\n`));
+
+  let fullContent = "";
+  let tokens = { prompt: 0, completion: 0, total: 0 };
+  let pendingAction = null;
+  let toolError = null;
 
   // If user attached images, append them to the message so the AI knows they're available
   const messageWithImages = imageUrls?.length > 0
@@ -101,29 +106,27 @@ export async function runStreamController({
 
   for await (const chunk of responseStream) {
     if (chunk.thinking_delta) {
-      controller.enqueue(
-        encoder.encode(`data: ${JSON.stringify({ type: "thinking_delta", content: chunk.thinking_delta })}\n\n`)
-      );
+      safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "thinking_delta", content: chunk.thinking_delta })}\n\n`));
     } else if (chunk.thinking) {
-      controller.enqueue(
-        encoder.encode(`data: ${JSON.stringify({ type: "thinking", step: chunk.thinking })}\n\n`)
-      );
+      safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "thinking", step: chunk.thinking })}\n\n`));
     } else if (chunk.done) {
       fullContent = chunk.content;
       tokens = chunk.tokens || tokens;
       if (chunk.pendingAction) pendingAction = chunk.pendingAction;
+    } else if (chunk.tool_error) {
+      toolError = chunk.tool_error;
     } else if (chunk.content) {
-      controller.enqueue(
-        encoder.encode(`data: ${JSON.stringify({ type: "chunk", content: chunk.content })}\n\n`)
-      );
+      safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "chunk", content: chunk.content })}\n\n`));
     }
   }
 
   if (tokens.total > 0) incrementUsage("chat_tokens", tokens.total);
 
-  const messageMetadata = pendingAction
-    ? { pending_action: { id: randomUUID(), ...pendingAction } }
-    : null;
+  const messageMetadata = {
+    ...(pendingAction && { pending_action: { id: randomUUID(), ...pendingAction } }),
+    ...(toolError && { tool_error: toolError }),
+  };
+  const hasMetadata = Object.keys(messageMetadata).length > 0;
 
   const { data: assistantMessage, error: aiMsgError } = await supabase
     .from("chat_messages")
@@ -134,7 +137,7 @@ export async function runStreamController({
       tokens_prompt: tokens.prompt,
       tokens_completion: tokens.completion,
       tokens_total: tokens.total,
-      ...(messageMetadata && { metadata: messageMetadata }),
+      ...(hasMetadata && { metadata: messageMetadata }),
     })
     .select()
     .single();
@@ -166,8 +169,10 @@ export async function runStreamController({
     }
   }
 
-  controller.enqueue(
-    encoder.encode(`data: ${JSON.stringify({ type: "done", message: assistantMessage, tokens })}\n\n`)
-  );
-  controller.close();
+  try {
+    safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "done", message: assistantMessage, tokens })}\n\n`));
+    controller.close();
+  } catch (_) {
+    // controller already closed (client disconnected)
+  }
 }

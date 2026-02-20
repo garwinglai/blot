@@ -11,7 +11,7 @@
  * - leads/    Lead search query refinement
  */
 
-export { chatModel, fastModel, visionModel, generateTextWithFallback, streamTextWithFallback, buildMentionContext } from "./core";
+export { chatModel, fastModel, visionModel, generateTextWithFallback, generateObjectWithFallback, streamTextWithFallback, buildMentionContext } from "./core";
 export { buildSystemPrompt, MARKETING_SYSTEM_PROMPT, AD_PROMPT_ENHANCER, buildAdPromptEnhancement } from "./chat";
 export { buildCampaignAnalystPrompt, CAMPAIGN_ANALYST_SYSTEM_PROMPT } from "./prompts";
 export { buildHomeActionsPrompt, HOME_ACTIONS_SYSTEM_PROMPT } from "./prompts";

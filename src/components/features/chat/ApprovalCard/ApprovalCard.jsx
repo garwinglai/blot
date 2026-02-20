@@ -5,11 +5,17 @@ import ReactMarkdown from "react-markdown";
 import { Button } from "@/components/ui/Button";
 import { useExecuteBlotAction } from "@/hooks";
 import ImageRequestApprovalCard from "./ImageRequestApprovalCard";
+import CampaignDraftApprovalCard from "./CampaignDraftApprovalCard";
+import CreativeBatchApprovalCard from "./CreativeBatchApprovalCard";
 
 function getActionLabel(action, payload) {
   switch (action) {
     case "create_campaign":
       return `Create campaign${payload?.name ? ` "${payload.name}"` : ""}`;
+    case "approve_campaign_draft":
+      return "Confirm campaign draft";
+    case "approve_creative_batch":
+      return "Approve creative batch";
     case "duplicate_campaign":
       return `Duplicate campaign`;
     case "update_campaign":
@@ -35,6 +41,28 @@ export default function ApprovalCard({ pendingAction, onSuccess, onReject, conve
   if (pendingAction.action === "approve_image_request") {
     return (
       <ImageRequestApprovalCard
+        pendingAction={pendingAction}
+        onSuccess={onSuccess}
+        onReject={onReject}
+        conversationId={conversationId}
+      />
+    );
+  }
+
+  if (pendingAction.action === "approve_campaign_draft") {
+    return (
+      <CampaignDraftApprovalCard
+        pendingAction={pendingAction}
+        onSuccess={onSuccess}
+        onReject={onReject}
+        conversationId={conversationId}
+      />
+    );
+  }
+
+  if (pendingAction.action === "approve_creative_batch") {
+    return (
+      <CreativeBatchApprovalCard
         pendingAction={pendingAction}
         onSuccess={onSuccess}
         onReject={onReject}
