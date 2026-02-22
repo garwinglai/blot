@@ -10,6 +10,8 @@ import { checkDailyLimit } from "@/lib/utils/rateLimit";
 import { fetchUserData, fetchBrandContext } from "@/services/data-context";
 import { fetchCampaignContext } from "@/services/meta";
 import { buildBrandKit } from "@/lib/brand";
+import { buildBusinessProfile, requiresNicheConfirmation } from "@/lib/ads/business/BusinessProfile";
+import { extractBusinessMetricsFromText } from "@/lib/ads/business/extractBusinessMetrics";
 import { runStreamController } from "./streamHandler";
 
 export const runtime = "nodejs";
@@ -74,24 +76,71 @@ export async function POST(request) {
     const campaignId = conversation.metadata?.campaign_id;
     let systemPromptOverride;
     let brandKit = null;
+    let businessProfile = null;
     if (campaignId) {
       const { summary } = await fetchCampaignContext(campaignId, {});
       // TODO: Campaign prompt review
       systemPromptOverride = buildCampaignAnalystPrompt(summary || "");
       console.log("not going into campaign.")
     } else {
-      // Build structured brand kit (for tools) and text context (for prompt) in parallel
-      const [kit, brandContext] = await Promise.all([
-        buildBrandKit(supabase, user.id),
+      // Extract AOV/margin from current message + recent user messages for this turn
+      const recentUserText = [
+        content,
+        ...(history || [])
+          .filter((m) => m.role === "user" && m.content)
+          .slice(-3)
+          .map((m) => m.content),
+      ].join(" ");
+      const extracted = extractBusinessMetricsFromText(recentUserText);
+      const enrichedMetadata = {
+        ...conversation?.metadata,
+        business_profile: {
+          ...(conversation?.metadata?.business_profile || {}),
+          ...(extracted.AOV != null && { AOV: extracted.AOV }),
+          ...(extracted.grossMarginPercent != null && { grossMarginPercent: extracted.grossMarginPercent }),
+        },
+      };
+
+      const kit = await buildBrandKit(supabase, user.id);
+      const [businessProfile, brandContext] = await Promise.all([
+        buildBusinessProfile(supabase, user.id, {
+          brandKit: kit,
+          conversationMetadata: enrichedMetadata,
+        }),
         fetchBrandContext(supabase, user.id),
       ]);
       brandKit = kit;
-      systemPromptOverride = buildHomeActionsPrompt(brandContext);
+      const sensitiveNiche = requiresNicheConfirmation(businessProfile?.nicheCategory);
+      systemPromptOverride = buildHomeActionsPrompt(brandContext, {
+        sensitiveNiche,
+        businessProfile: businessProfile || undefined,
+      });
+
+      if (Object.keys(extracted).length > 0) {
+        await supabase
+          .from("conversations")
+          .update({
+            metadata: enrichedMetadata,
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", conversationId)
+          .eq("user_id", user.id);
+      }
       if (conversation?.metadata?.pending_image_request) {
         systemPromptOverride += "\n\nDRAFT AVAILABLE: The user previously rejected an image request. It is saved as a draft. When they say 'continue', 'change X', or 'revise', use is_edit=true.";
       }
       if (conversation?.metadata?.campaign_draft_id) {
         systemPromptOverride += `\n\nCONFIRMED CAMPAIGN DRAFT: campaign_draft_id=${conversation.metadata.campaign_draft_id}. Creatives are auto-generated after draft approval. If the user asks to regenerate creatives or try a different angle, call propose_creative_batch with draft_id="${conversation.metadata.campaign_draft_id}".`;
+      } else if (conversation?.metadata?.last_proposed_campaign_draft?.draft_summary) {
+        const d = conversation.metadata.last_proposed_campaign_draft.draft_summary;
+        const audiences = (d.ad_sets || []).map((a) => a.name).join("; ");
+        systemPromptOverride += `\n\nPENDING CAMPAIGN DRAFT (user has not approved yet): Use this when they ask questions about the draft (e.g. "is 2 audiences better than 1?", "why this budget?", "what does broad mean?").
+- Campaign: ${d.campaign_name || "—"}
+- Objective: ${d.objective || "—"}
+- Budget: ${d.budget_display || "—"}
+- Audiences: ${audiences || "—"}
+- Reasoning: ${d.strategy_reasoning || "—"}
+Answer their questions in chat. Do NOT call propose_campaign_draft again unless they explicitly ask for changes to the draft.`;
       }
     }
 
@@ -139,6 +188,7 @@ export async function POST(request) {
             layoutId: layoutId || null,
             imageUrls: imageUrls || [],
             brandKit,
+            businessProfile,
             userId: user.id,
             conversationId,
             conversation,

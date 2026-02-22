@@ -98,6 +98,7 @@ export function formatBrandContext(kit) {
       (a) => a.asset_category === "product"
     ).length || 0;
     lines.push(`Product images: ${productCount} available`);
+    lines.push(`Product focus: Use product-centric creatives when possible. Reference the product in hooks and headlines.`);
   }
   const totalAssets = kit.assets?.length || 0;
   if (totalAssets > 0) {

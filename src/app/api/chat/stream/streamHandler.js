@@ -23,6 +23,7 @@ import { incrementUsage } from "@/lib/utils/rateLimit";
  * @param {string|null} params.layoutId - User-selected layout template id (or null)
  * @param {string[]} params.imageUrls - User-uploaded image URLs (passed to tools for vision analysis)
  * @param {Object|null} params.brandKit - Structured brand data for tools
+ * @param {Object|null} params.businessProfile - Phase A business profile for tools
  * @param {string|null} params.userId - Authenticated user ID for tools
  * @param {string} params.conversationId
  * @param {Object} params.conversation - { id, title, total_tokens, metadata }
@@ -43,6 +44,7 @@ export async function runStreamController({
   layoutId = null,
   imageUrls = [],
   brandKit = null,
+  businessProfile = null,
   userId = null,
   conversationId,
   conversation,
@@ -90,6 +92,7 @@ export async function runStreamController({
         layoutId,
         imageUrls: imageUrls || [],
         brandKit,
+        businessProfile,
         supabase,
         userId,
         emitSSE,
@@ -148,11 +151,19 @@ export async function runStreamController({
     total_tokens: (conversation.total_tokens || 0) + tokens.total,
     updated_at: new Date().toISOString(),
   };
+  const existingMeta = conversation.metadata || {};
   if (pendingAction?.action === "approve_image_request" && pendingAction?.payload?.image_request) {
-    const existingMeta = conversation.metadata || {};
     convUpdates.metadata = {
       ...existingMeta,
       last_proposed_image_request: pendingAction.payload.image_request,
+    };
+  } else if (pendingAction?.action === "approve_campaign_draft" && pendingAction?.payload?.draft_summary) {
+    convUpdates.metadata = {
+      ...existingMeta,
+      last_proposed_campaign_draft: {
+        draft_id: pendingAction.payload.draft_id,
+        draft_summary: pendingAction.payload.draft_summary,
+      },
     };
   }
   await supabase

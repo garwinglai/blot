@@ -1,6 +1,7 @@
 /**
  * Shared logic to generate and persist a creative batch for a confirmed draft.
  * Used by: campaign-drafts/confirm (auto-trigger) and propose_creative_batch tool.
+ * Phase 4: Uses creativePlanFromPlaybook for deterministic pattern-driven generation.
  *
  * @param {Object} params
  * @param {Object} params.supabase
@@ -11,6 +12,7 @@
  */
 
 import { generateCreativeBatch } from "./generateCreativeBatch";
+import { creativePlanFromPlaybook } from "./creativePlanFromPlaybook";
 import { toCreativeBatchSummary } from "./creativeBatchSchema";
 import { buildBrandKit } from "@/lib/brand";
 import { ANGLE_TYPES } from "@/lib/ads/pipeline/angles/angleTypes";
@@ -32,7 +34,8 @@ export async function runCreativeBatchForDraft({ supabase, userId, draftId, bran
   let kit = brandKit;
   if (!kit) kit = await buildBrandKit(supabase, userId);
 
-  const batch = await generateCreativeBatch({ draft, brandKit: kit });
+  const creativePlan = creativePlanFromPlaybook(draft, kit);
+  const batch = await generateCreativeBatch({ draft, brandKit: kit, creativePlan });
   const angleId = VALID_ANGLE_IDS.includes(batch.angle_id) ? batch.angle_id : "benefit";
 
   const row = {

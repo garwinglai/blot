@@ -96,8 +96,8 @@ export async function* chatStream({ message, mentions, userData, history = [], s
 
 // ── Streaming chat with campaign action tools ────────────────────────
 
-export async function* chatStreamWithTools({ message, history = [], systemPrompt: systemPromptOverride, model: preferredModel, aspectRatio = null, layoutId = null, imageUrls = [], brandKit = null, supabase = null, userId = null, emitSSE = null, conversationId = null }) {
-  const tools = buildBlotTools(aspectRatio, layoutId, brandKit, supabase, userId, emitSSE, conversationId, imageUrls, message);
+export async function* chatStreamWithTools({ message, history = [], systemPrompt: systemPromptOverride, model: preferredModel, aspectRatio = null, layoutId = null, imageUrls = [], brandKit = null, businessProfile = null, supabase = null, userId = null, emitSSE = null, conversationId = null }) {
+  const tools = buildBlotTools(aspectRatio, layoutId, brandKit, businessProfile, supabase, userId, emitSSE, conversationId, imageUrls, message);
   // openrouter/auto doesn't reliably support tool calling — fall back to chat chain primary
   const toolSafeModel = preferredModel === "auto" ? null : preferredModel;
   const { result } = streamTextWithFallback("chat", {

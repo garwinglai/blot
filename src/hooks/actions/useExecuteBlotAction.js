@@ -57,7 +57,7 @@ export function useExecuteBlotAction(conversationId = null) {
             : isCampaignDraft
               ? { draft_id: payload.draft_id }
               : isCreativeBatch
-                ? { experiment_id: payload.experiment_id }
+                ? { experiment_id: payload.experiment_id, creative_batch_summary: payload.creative_batch_summary }
                 : { action: pendingAction.action, payload: pendingAction.payload };
       const res = await fetch(url, {
         method: "POST",

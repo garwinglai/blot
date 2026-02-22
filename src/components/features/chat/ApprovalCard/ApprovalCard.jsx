@@ -7,6 +7,7 @@ import { useExecuteBlotAction } from "@/hooks";
 import ImageRequestApprovalCard from "./ImageRequestApprovalCard";
 import CampaignDraftApprovalCard from "./CampaignDraftApprovalCard";
 import CreativeBatchApprovalCard from "./CreativeBatchApprovalCard";
+import FinalReviewCard from "./FinalReviewCard";
 
 function getActionLabel(action, payload) {
   switch (action) {
@@ -16,6 +17,8 @@ function getActionLabel(action, payload) {
       return "Confirm campaign draft";
     case "approve_creative_batch":
       return "Approve creative batch";
+    case "approve_final_review":
+      return "Final review";
     case "duplicate_campaign":
       return `Duplicate campaign`;
     case "update_campaign":
@@ -67,6 +70,16 @@ export default function ApprovalCard({ pendingAction, onSuccess, onReject, conve
         onSuccess={onSuccess}
         onReject={onReject}
         conversationId={conversationId}
+      />
+    );
+  }
+
+  if (pendingAction.action === "approve_final_review") {
+    return (
+      <FinalReviewCard
+        pendingAction={pendingAction}
+        onSuccess={onSuccess}
+        onReject={onReject}
       />
     );
   }

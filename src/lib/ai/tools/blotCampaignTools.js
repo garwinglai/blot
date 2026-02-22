@@ -22,6 +22,7 @@ export { buildPendingActionFromToolCall } from "./buildPendingAction";
  * @param {string|null} userAspectRatio
  * @param {string|null} userLayoutId
  * @param {Object|null} brandKit
+ * @param {Object|null} businessProfile - Phase A business profile (hasProductImages, nicheCategory, etc.)
  * @param {Object|null} supabase
  * @param {string|null} userId
  * @param {Function|null} emitSSE
@@ -33,6 +34,7 @@ export function buildBlotTools(
   userAspectRatio = null,
   userLayoutId = null,
   brandKit = null,
+  businessProfile = null,
   supabase = null,
   userId = null,
   emitSSE = null,
@@ -44,6 +46,7 @@ export function buildBlotTools(
     userAspectRatio,
     userLayoutId,
     brandKit,
+    businessProfile,
     supabase,
     userId,
     emitSSE,

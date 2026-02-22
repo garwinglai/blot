@@ -41,7 +41,7 @@ export default function ImageRequestApprovalCard({ pendingAction, onSuccess, onR
 
   const handleReject = async () => {
     try {
-      await fetch(REJECT_REQUEST_URL, {
+      const res = await fetch(REJECT_REQUEST_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -49,6 +49,7 @@ export default function ImageRequestApprovalCard({ pendingAction, onSuccess, onR
           image_request: mergedImageRequest,
         }),
       });
+      if (!res.ok) throw new Error("Failed to save draft");
     } catch (err) {
       console.error("[ImageRequestApprovalCard] Reject failed:", err);
     }

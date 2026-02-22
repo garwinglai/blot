@@ -125,6 +125,8 @@ export default function ChatMessage({ message, isThinking = false, isStreaming =
   const handleApprovalSuccess = (result) => {
     if (result?.creative_batch_pending) {
       setCascadedPendingAction(result.creative_batch_pending);
+    } else if (result?.final_review_pending) {
+      setCascadedPendingAction(result.final_review_pending);
     } else {
       setCascadedPendingAction(null);
       onRefetchMessages?.();
@@ -134,7 +136,10 @@ export default function ChatMessage({ message, isThinking = false, isStreaming =
   const handleReject = () => {
     setRejected(true);
     setCascadedPendingAction(null);
-    onRejectWithFollowUp?.();
+    // Image request reject: API already inserts follow-up "Draft saved. What would you like to change..."
+    if (pendingAction?.action !== "approve_image_request") {
+      onRejectWithFollowUp?.();
+    }
     onRefetchMessages?.();
   };
 
@@ -158,6 +163,14 @@ export default function ChatMessage({ message, isThinking = false, isStreaming =
           />
         )}
       </div>
+      {/* Superseded campaign draft: show history trace instead of empty space */}
+      {!rejected && pendingAction?.action === "approve_campaign_draft" && !isLatestPendingMessage && (
+        <p className="mt-3 text-sm text-slate/80 italic">Campaign draft updated</p>
+      )}
+      {/* Rejected campaign draft: show trace after card removed */}
+      {rejected && pendingAction?.action === "approve_campaign_draft" && (
+        <p className="mt-3 text-sm text-slate/80 italic">Campaign rejected, draft saved</p>
+      )}
       {!rejected && pendingAction && isLatestPendingMessage && (
         <ApprovalCard
           pendingAction={pendingAction}

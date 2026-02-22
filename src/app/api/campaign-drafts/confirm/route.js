@@ -25,7 +25,7 @@ export async function POST(request) {
 
     const { data: draft, error: fetchErr } = await supabase
       .from("campaign_drafts")
-      .select("id, user_id, status")
+      .select("id, user_id, status, budget_total_cents")
       .eq("id", draftId)
       .eq("user_id", user.id)
       .single();
@@ -61,10 +61,20 @@ export async function POST(request) {
         .eq("user_id", user.id)
         .single();
       const meta = conv?.metadata || {};
+      const businessProfile = {
+        ...(meta.business_profile || {}),
+        budgetAmount: draft.budget_total_cents,
+        budgetPeriod: "daily",
+      };
+      const { last_proposed_campaign_draft, ...restMeta } = meta;
       await supabase
         .from("conversations")
         .update({
-          metadata: { ...meta, campaign_draft_id: draftId },
+          metadata: {
+            ...restMeta,
+            campaign_draft_id: draftId,
+            business_profile: businessProfile,
+          },
           updated_at: new Date().toISOString(),
         })
         .eq("id", updated.conversation_id)
