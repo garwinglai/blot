@@ -7,7 +7,7 @@
  */
 
 import { BUDGET_TIERS } from "@/lib/ads/business/tiers";
-import { getAnglesForFunnel } from "@/lib/ads/pipeline/angles/angleTypes";
+import { getAnglesForFunnel, ANGLE_TYPES } from "@/lib/ads/pipeline/angles/angleTypes";
 import {
   HOOK_PATTERNS_BY_ANGLE,
   HEADLINE_FORMULAS,
@@ -118,4 +118,57 @@ export function getCreativeMixByTier(tier) {
     tier_3: { hooks: 5, headlines: 6, ctas: 5 },
   };
   return mix[tier] || mix.tier_1;
+}
+
+/**
+ * Recommended ad concepts for campaign draft card (Phase 3).
+ * Deterministic: cold start → benefit/curiosity; warm → benefit/promo; hot → promo/social proof.
+ * @param {Object} params
+ * @param {string} params.objective - Meta objective
+ * @param {boolean} [params.isColdStart]
+ * @param {string} [params.tier]
+ * @returns {{ concept: string, reason: string }[]} 1–3 concepts with brief "why"
+ */
+export function getRecommendedAdConcepts({ objective, isColdStart, tier }) {
+  const candidates = getRecommendedAngles(objective);
+  const picks = [];
+
+  if (isColdStart) {
+    // Cold start: benefit and curiosity work best (Meta: build signal on broad)
+    if (candidates.includes("benefit")) {
+      picks.push({
+        concept: ANGLE_TYPES.benefit?.name ?? "Benefit-Led",
+        reason: "Fits cold start — clear value, broad appeal",
+      });
+    }
+    if (candidates.includes("curiosity") && picks.length < 2) {
+      picks.push({
+        concept: ANGLE_TYPES.curiosity?.name ?? "Curiosity / Question",
+        reason: "Stops scroll; good for testing cold audiences",
+      });
+    }
+  }
+
+  if (picks.length < 2 && candidates.includes("benefit")) {
+    if (!picks.some((p) => p.concept?.includes("Benefit"))) {
+      picks.push({
+        concept: ANGLE_TYPES.benefit?.name ?? "Benefit-Led",
+        reason: "Leads with outcome; works across funnel stages",
+      });
+    }
+  }
+  if (picks.length < 3 && candidates.includes("promo")) {
+    picks.push({
+      concept: ANGLE_TYPES.promo?.name ?? "Promo / Offer",
+      reason: "Strong for limited-time offers and warmer audiences",
+    });
+  }
+  if (picks.length < 3 && candidates.includes("social_proof")) {
+    picks.push({
+      concept: ANGLE_TYPES.social_proof?.name ?? "Social Proof",
+      reason: "Reviews and testimonials build trust",
+    });
+  }
+
+  return picks.slice(0, 3);
 }

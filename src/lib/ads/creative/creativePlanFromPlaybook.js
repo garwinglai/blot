@@ -45,14 +45,19 @@ function pickAngle(draft, brandKit) {
  * Build a deterministic CreativePlan from draft and brandKit.
  * @param {Object} draft - Campaign draft { objective, campaign_name, ad_sets, budget_total_cents }
  * @param {Object|null} brandKit - BrandKit from buildBrandKit
+ * @param {Object} [opts] - Optional overrides
+ * @param {string} [opts.awarenessOverride] - Schwartz awareness level; when set, used instead of inferAwarenessFromObjective
  * @returns {CreativePlan}
  */
-export function creativePlanFromPlaybook(draft, brandKit) {
+export function creativePlanFromPlaybook(draft, brandKit, opts = {}) {
   const objective = draft.objective || "OUTCOME_LEADS";
   const budgetCents = draft.budget_total_cents || 0;
   const tier = getBudgetTier(budgetCents);
   const angleId = pickAngle(draft, brandKit);
   const angleDef = ANGLE_TYPES[angleId] || ANGLE_TYPES.benefit;
+  const awareness =
+    opts.awarenessOverride ||
+    inferAwarenessFromObjective(objective);
 
   return {
     angle_id: angleId,
@@ -61,7 +66,7 @@ export function creativePlanFromPlaybook(draft, brandKit) {
     headline_formulas: getHeadlineFormulasForAngle(angleId),
     ctas: getCTAsForObjective(objective),
     mix: getCreativeMixByTier(tier),
-    awareness_level: inferAwarenessFromObjective(objective),
+    awareness_level: awareness,
     objective,
   };
 }

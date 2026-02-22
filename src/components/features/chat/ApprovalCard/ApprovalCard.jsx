@@ -7,6 +7,7 @@ import { useExecuteBlotAction } from "@/hooks";
 import ImageRequestApprovalCard from "./ImageRequestApprovalCard";
 import CampaignDraftApprovalCard from "./CampaignDraftApprovalCard";
 import CreativeBatchApprovalCard from "./CreativeBatchApprovalCard";
+import ImageTextSelectionCard from "./ImageTextSelectionCard";
 import FinalReviewCard from "./FinalReviewCard";
 
 function getActionLabel(action, payload) {
@@ -17,6 +18,8 @@ function getActionLabel(action, payload) {
       return "Confirm campaign draft";
     case "approve_creative_batch":
       return "Approve creative batch";
+    case "approve_image_text_layout":
+      return "Image text & layout";
     case "approve_final_review":
       return "Final review";
     case "duplicate_campaign":
@@ -34,7 +37,7 @@ function getActionLabel(action, payload) {
   }
 }
 
-export default function ApprovalCard({ pendingAction, onSuccess, onReject, conversationId }) {
+export default function ApprovalCard({ pendingAction, onSuccess, onReject, onRegenerateSuccess, conversationId }) {
   const { execute, isExecuting, error, data } = useExecuteBlotAction(conversationId);
   const [rejected, setRejected] = useState(false);
 
@@ -66,6 +69,18 @@ export default function ApprovalCard({ pendingAction, onSuccess, onReject, conve
   if (pendingAction.action === "approve_creative_batch") {
     return (
       <CreativeBatchApprovalCard
+        pendingAction={pendingAction}
+        onSuccess={onSuccess}
+        onReject={onReject}
+        onRegenerateSuccess={onRegenerateSuccess}
+        conversationId={conversationId}
+      />
+    );
+  }
+
+  if (pendingAction.action === "approve_image_text_layout") {
+    return (
+      <ImageTextSelectionCard
         pendingAction={pendingAction}
         onSuccess={onSuccess}
         onReject={onReject}

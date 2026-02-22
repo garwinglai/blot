@@ -6,6 +6,9 @@ import ReactMarkdown from "react-markdown";
 import ThinkingIndicator from "./ThinkingIndicator";
 import { parseContent } from "./parseContent";
 import { ApprovalCard } from "../ApprovalCard";
+import AudienceTypeChoice from "../AudienceTypeChoice";
+import { ProductImagesChoice } from "../ProductImagesChoice";
+import { ProductSelectionChoice } from "../ProductSelectionChoice";
 import ToolErrorCard from "../ApprovalCard/ToolErrorCard";
 
 const USER_MENTION_COLORS = {
@@ -18,15 +21,23 @@ const AI_MENTION_COLORS = {
   integration: "nav-glow-text",
 };
 
-/** Markdown rendering for AI messages (shared across variants). */
+/** Markdown rendering for AI messages — clean, on-brand typography. */
 const markdownComponents = {
-  p: ({ children }) => <p className="mb-4 last:mb-0">{children}</p>,
-  strong: ({ children }) => <strong className="font-semibold">{children}</strong>,
-  ul: ({ children }) => <ul className="list-disc list-inside my-2">{children}</ul>,
-  ol: ({ children }) => <ol className="list-decimal list-inside my-2">{children}</ol>,
-  li: ({ children }) => <li className="my-0.5">{children}</li>,
-  h2: ({ children }) => <h2 className="text-base font-semibold mt-5 mb-2">{children}</h2>,
-  h3: ({ children }) => <h3 className="text-sm font-semibold mt-4 mb-1.5">{children}</h3>,
+  p: ({ children }) => <p className="mb-3 last:mb-0 text-ink leading-relaxed">{children}</p>,
+  strong: ({ children }) => <strong className="font-semibold text-ink">{children}</strong>,
+  ul: ({ children }) => (
+    <ul className="list-disc list-inside my-3 space-y-1 text-ink [&_li]:leading-relaxed [&_li>p]:inline [&_li>p]:mb-0">
+      {children}
+    </ul>
+  ),
+  ol: ({ children }) => (
+    <ol className="list-decimal list-inside my-3 space-y-1 text-ink [&_li]:leading-relaxed [&_li>p]:inline [&_li>p]:mb-0">
+      {children}
+    </ol>
+  ),
+  li: ({ children }) => <li className="pl-0.5">{children}</li>,
+  h2: ({ children }) => <h2 className="text-base font-semibold mt-5 mb-2 text-ink">{children}</h2>,
+  h3: ({ children }) => <h3 className="text-sm font-semibold mt-4 mb-1.5 text-ink">{children}</h3>,
   hr: () => <hr className="my-4 border-slate/20" />,
   img: ({ src, alt }) => (
     <img
@@ -41,12 +52,11 @@ const markdownComponents = {
 function MessageContent({ content, isUser, variant }) {
   const isCampaign = variant === "campaign";
 
-  // AI messages: always use markdown rendering
+  // AI messages: markdown rendering with consistent typography
   if (!isUser) {
-    const textColor = "text-ink";
     return (
-      <div className={`leading-relaxed ${textColor} ${isCampaign ? "text-sm" : ""} [&_strong]:font-semibold [&_ul]:list-disc [&_ul]:list-inside [&_ul]:my-2 [&_li]:my-0.5`}>
-        <ReactMarkdown components={markdownComponents}>{content}</ReactMarkdown>
+      <div className={`text-ink leading-relaxed ${isCampaign ? "text-sm" : ""}`}>
+        <ReactMarkdown components={markdownComponents}>{content || ""}</ReactMarkdown>
       </div>
     );
   }
@@ -79,18 +89,14 @@ function MessageContent({ content, isUser, variant }) {
   );
 }
 
-export default function ChatMessage({ message, isThinking = false, isStreaming = false, variant, thinkingStep, thinkingContent, pipelineSteps, conversationId, isLatestPendingMessage = false, onRefetchMessages, onRejectWithFollowUp }) {
+export default function ChatMessage({ message, isThinking = false, isStreaming = false, variant, thinkingStep, thinkingContent, pipelineSteps, conversationId, isLatestPendingMessage = false, onRefetchMessages, onRejectWithFollowUp, onSendMessage, onChoiceSelected, onProductImagesChoiceSelected, onProductSelectionConfirm, onProductSelectionSelected, hasAudienceTypeSelected, hasProductImagesSelected, productImagesSelectionStatus = "pending", optimisticProductImagesResolved = false, hasBudgetAndObjective, hiddenChoiceMessageIds, hiddenProductImagesMessageIds, hiddenProductSelectionMessageIds, productSelectionCompletedCount, cascadedPendingAction, onCascadedPendingActionChange }) {
   const isUser = message?.role === "user";
 
   if (isThinking) {
     return (
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        className="py-2"
-      >
+      <div className="py-2">
         <ThinkingIndicator step={thinkingStep} content={thinkingContent} pipelineSteps={pipelineSteps} />
-      </motion.div>
+      </div>
     );
   }
 
@@ -99,59 +105,120 @@ export default function ChatMessage({ message, isThinking = false, isStreaming =
   // User message - left justified in ink box
   if (isUser) {
     return (
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ duration: 0.05 }}
-        className="py-2"
-      >
+      <div className="py-2">
         <div
           className={`inline-block bg-ink text-paper px-4 py-3 max-w-[85%] ${variant === "campaign" ? "text-sm" : ""}`}
           style={{ borderRadius: "12px 12px 12px 0" }}
         >
           <MessageContent content={message.content} isUser={true} variant={variant} />
         </div>
-      </motion.div>
+      </div>
     );
   }
 
+  const hasAudienceChoice = message.metadata?.prompt_for_choice?.type === "audience_type";
+  const hasProductImagesChoice = message.metadata?.prompt_for_choice?.type === "product_images";
+  const hasProductSelectionChoice = message.metadata?.prompt_for_choice?.type === "product_selection";
+  const shouldShowAudienceChoice =
+    hasAudienceChoice &&
+    !hasAudienceTypeSelected &&
+    !hiddenChoiceMessageIds?.has(message.id);
+  const shouldShowProductImagesChoice =
+    hasProductImagesChoice &&
+    productImagesSelectionStatus === "pending" &&
+    !hiddenProductImagesMessageIds?.has(message.id) &&
+    !optimisticProductImagesResolved;
+  const shouldShowProductSelectionChoice =
+    hasProductSelectionChoice &&
+    !hiddenProductSelectionMessageIds?.has(message.id);
+
   // AI message - left justified, no bubble, just text; show ApprovalCard when pending_action
-  // cascadedPendingAction: after approving campaign draft, creative batch is auto-generated and shown here
-  // rejected: when user clicks Reject, card disappears and we send follow-up so AI asks what else to help with
-  const [cascadedPendingAction, setCascadedPendingAction] = useState(null);
+  const [localCascaded, setLocalCascaded] = useState(null);
   const [rejected, setRejected] = useState(false);
-  const pendingAction = cascadedPendingAction || message.metadata?.pending_action;
+  const cascaded = cascadedPendingAction !== undefined ? cascadedPendingAction : localCascaded;
+  const setCascaded = onCascadedPendingActionChange || setLocalCascaded;
+  const pendingAction = cascaded || message.metadata?.pending_action;
 
   const handleApprovalSuccess = (result) => {
     if (result?.creative_batch_pending) {
-      setCascadedPendingAction(result.creative_batch_pending);
+      setCascaded?.(result.creative_batch_pending);
+    } else if (result?.image_text_selection_pending) {
+      setCascaded?.(result.image_text_selection_pending);
     } else if (result?.final_review_pending) {
-      setCascadedPendingAction(result.final_review_pending);
+      setCascaded?.(result.final_review_pending);
+    } else if (result?.action === "approve_final_review" && result?.payload) {
+      setCascaded?.(result);
+    } else if (result?.success && result?.experiment_id && pendingAction?.action === "approve_creative_batch") {
+      // Creative batch approve succeeded but no image_text_selection_pending — don't clear; avoid regressing to campaign draft
+      return;
+    } else if (result?.success && result?.draft_id && (result?.mode === "draft" || result?.mode === "live")) {
+      // Submit success (Save as draft / Continue to Images) — keep card mounted so FinalReviewCard shows success message
+      return;
     } else {
-      setCascadedPendingAction(null);
+      setCascaded?.(null);
       onRefetchMessages?.();
     }
   };
 
+  const handleRegenerateSuccess = (newPendingAction) => {
+    if (newPendingAction) setCascaded?.(newPendingAction);
+  };
+
   const handleReject = () => {
     setRejected(true);
-    setCascadedPendingAction(null);
+    setCascaded?.(null);
     // Image request reject: API already inserts follow-up "Draft saved. What would you like to change..."
     if (pendingAction?.action !== "approve_image_request") {
-      onRejectWithFollowUp?.();
+      const followUp =
+        pendingAction?.action === "approve_campaign_draft"
+          ? "I noticed you rejected. Did you want to change something or ask about anything?"
+          : pendingAction?.action === "approve_final_review"
+            ? "I noticed you rejected. What can we help with?"
+            : "No thanks, I'll pass on this.";
+      onRejectWithFollowUp?.(followUp);
     }
     onRefetchMessages?.();
   };
 
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      transition={{ duration: 0.15 }}
-      className="py-3"
-    >
-      <div className={variant === "campaign" ? "text-ink text-sm" : "text-ink leading-relaxed"}>
+    <div className="py-3">
+      <div className={`max-w-prose ${variant === "campaign" ? "text-ink text-sm" : "text-ink leading-relaxed"}`}>
         <MessageContent content={message.content} isUser={false} variant={variant} />
+        {shouldShowAudienceChoice && (
+          <AudienceTypeChoice
+            onSelect={(value) => {
+              onSendMessage?.(value);
+              onChoiceSelected?.(message.id);
+            }}
+            disabled={!onSendMessage}
+          />
+        )}
+        {shouldShowProductImagesChoice && (
+          <ProductImagesChoice
+            onSelect={(value) => {
+              onSendMessage?.(value);
+              onProductImagesChoiceSelected?.(message.id);
+            }}
+            disabled={!onSendMessage}
+          />
+        )}
+        {shouldShowProductSelectionChoice && (
+          <ProductSelectionChoice
+            imageUrls={message.metadata?.prompt_for_choice?.image_urls || []}
+            recommended={message.metadata?.prompt_for_choice?.recommended ?? 2}
+            message={message.metadata?.prompt_for_choice?.message}
+            onConfirm={(selectedUrls) => {
+              onProductSelectionConfirm?.(selectedUrls);
+              onProductSelectionSelected?.(message.id, selectedUrls.length);
+            }}
+            disabled={!onProductSelectionConfirm}
+          />
+        )}
+        {hasProductSelectionChoice && !shouldShowProductSelectionChoice && productSelectionCompletedCount?.get?.(message.id) != null && (
+          <p className="mt-3 text-sm text-slate/80 italic">
+            {productSelectionCompletedCount.get(message.id)} {productSelectionCompletedCount.get(message.id) === 1 ? "image" : "images"} selected
+          </p>
+        )}
         {message.metadata?.tool_error && (
           <ToolErrorCard toolError={message.metadata.tool_error} />
         )}
@@ -177,8 +244,9 @@ export default function ChatMessage({ message, isThinking = false, isStreaming =
           conversationId={conversationId}
           onSuccess={handleApprovalSuccess}
           onReject={handleReject}
+          onRegenerateSuccess={pendingAction?.action === "approve_creative_batch" ? handleRegenerateSuccess : undefined}
         />
       )}
-    </motion.div>
+    </div>
   );
 }

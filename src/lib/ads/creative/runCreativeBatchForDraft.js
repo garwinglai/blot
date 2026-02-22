@@ -8,6 +8,7 @@
  * @param {string} params.userId
  * @param {string} params.draftId
  * @param {Object|null} params.brandKit
+ * @param {string} [params.awarenessOverride] - Schwartz awareness level from user selection
  * @returns {Promise<{ experiment_id: string, creative_batch_summary: Object }|null>}
  */
 
@@ -19,7 +20,7 @@ import { ANGLE_TYPES } from "@/lib/ads/pipeline/angles/angleTypes";
 
 const VALID_ANGLE_IDS = Object.keys(ANGLE_TYPES);
 
-export async function runCreativeBatchForDraft({ supabase, userId, draftId, brandKit }) {
+export async function runCreativeBatchForDraft({ supabase, userId, draftId, brandKit, awarenessOverride }) {
 
   const { data: draft, error: draftErr } = await supabase
     .from("campaign_drafts")
@@ -34,7 +35,7 @@ export async function runCreativeBatchForDraft({ supabase, userId, draftId, bran
   let kit = brandKit;
   if (!kit) kit = await buildBrandKit(supabase, userId);
 
-  const creativePlan = creativePlanFromPlaybook(draft, kit);
+  const creativePlan = creativePlanFromPlaybook(draft, kit, { awarenessOverride: awarenessOverride || undefined });
   const batch = await generateCreativeBatch({ draft, brandKit: kit, creativePlan });
   const angleId = VALID_ANGLE_IDS.includes(batch.angle_id) ? batch.angle_id : "benefit";
 

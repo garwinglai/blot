@@ -12,7 +12,7 @@ function AudienceRow({ name, budget }) {
   );
 }
 
-export default function DraftSummary({ summary, reason, warningsExpanded, onToggleWarnings }) {
+export default function DraftSummary({ summary }) {
   if (!summary || typeof summary !== "object") {
     return <p className="px-5 py-4 text-slate text-sm">Confirm campaign draft</p>;
   }
@@ -20,15 +20,6 @@ export default function DraftSummary({ summary, reason, warningsExpanded, onTogg
   const goal = GOAL_LABELS[summary.objective] || summary.objective;
   const tierLabel = summary.budget_tier ? TIER_LABELS[summary.budget_tier] || summary.budget_tier : null;
   const adSets = summary.ad_sets || [];
-  const tipItems = [
-    ...(summary.strategy_suggestions || []),
-    ...(summary.warnings || []),
-  ];
-  const hasTip = tipItems.length > 0;
-  const rawReason = typeof reason === "string" ? reason : "";
-  const skipReasons = ["User approved campaign draft", "true", "false"];
-  const meaningfulReason = rawReason && !skipReasons.some((r) => rawReason.toLowerCase().includes(r.toLowerCase()));
-  const hasReason = meaningfulReason || summary.strategy_reasoning;
 
   return (
     <div className="px-5 py-5 space-y-5">
@@ -36,62 +27,80 @@ export default function DraftSummary({ summary, reason, warningsExpanded, onTogg
       <div className="space-y-2">
         <h3 className="text-base font-semibold text-ink leading-tight">{summary.campaign_name}</h3>
         <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-          <span className="text-sm text-slate/80">{goal}</span>
-          <span className="text-slate/40" aria-hidden>·</span>
           <span className="text-sm text-ink font-medium">{summary.budget_display}</span>
           {tierLabel && (
             <>
               <span className="text-slate/40" aria-hidden>·</span>
-              <span className="text-xs px-2 py-0.5 rounded-full bg-slate/15 text-slate/90 font-medium">
-                {tierLabel}
-              </span>
+              <span className="text-[10px] text-slate/70">Details: {tierLabel}</span>
             </>
           )}
         </div>
+        {summary.break_even_roas != null && summary.break_even_cpa != null && (
+          <p className="text-sm font-medium text-ink mt-1">
+            Break-even ROAS: {Number(summary.break_even_roas).toFixed(2)} | Max CPA: ${(Number(summary.break_even_cpa) / 100).toFixed(0)}
+          </p>
+        )}
       </div>
 
-      {/* Audiences */}
+      {/* Objective */}
+      <div className="space-y-1.5">
+        <p className="text-[12px] font-medium text-slate/70 uppercase tracking-wider">
+          Objective: <span className="normal-case font-normal">{goal}</span>
+        </p>
+      </div>
+
+      {/* Target audience */}
       {adSets.length > 0 && (
-        <div className="space-y-0">
-          <p className="text-[11px] font-medium text-slate/70 uppercase tracking-wider mb-2">
-            {adSets.length} {adSets.length === 1 ? "audience" : "audiences"}
+        <div className="space-y-1.5">
+          <p className="text-[12px] font-medium text-slate/70 uppercase tracking-wider">
+            Target audience:
           </p>
-          <div className="divide-y divide-slate/10">
-            {adSets.map((as, i) => (
-              <AudienceRow key={i} name={as.name} budget={as.budget} />
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Why we chose this structure */}
-      {hasReason && (() => {
-        const text = [meaningfulReason, summary.strategy_reasoning].filter(Boolean).join(" ");
-        const cleaned = text.replace(/^\s*true[\s,.]*/i, "").trim();
-        return cleaned ? (
-          <p className="text-sm text-slate/80 leading-relaxed">{cleaned}</p>
-        ) : null;
-      })()}
-
-      {/* Tip / Warnings */}
-      {hasTip && (
-        <div className="pt-1">
-          <button
-            type="button"
-            onClick={onToggleWarnings}
-            className="text-xs text-plum hover:text-plum/80 font-medium transition-colors"
-          >
-            {warningsExpanded ? "Hide tip" : "Show tip"}
-          </button>
-          {warningsExpanded && (
-            <div className="mt-3 p-4 rounded-lg bg-slate/5 border border-slate/10 space-y-2">
-              {tipItems.map((w, i) => (
-                <p key={i} className="text-sm text-slate/80 leading-relaxed">{w}</p>
-              ))}
-            </div>
+          {adSets.length === 1 && /broad/i.test(adSets[0]?.name || "") ? (
+            <>
+              <p className="text-xs text-slate/70">
+                Broad: Meta finds best converters.
+              </p>
+              <p className="text-sm text-slate/80">
+                People most likely to buy. Meta will optimize who sees your ads.
+              </p>
+            </>
+          ) : (
+            <>
+              <p className="text-xs text-slate/70">
+                Separate ad sets for each audience segment.
+              </p>
+              <div className="divide-y divide-slate/10 pt-1">
+                {adSets.map((as, i) => (
+                  <AudienceRow key={i} name={as.name} budget={as.budget} />
+                ))}
+              </div>
+            </>
           )}
         </div>
       )}
+
+      {/* Recommended ads */}
+      {summary.recommended_ads?.length > 0 && (
+        <div className="space-y-1.5">
+          <p className="text-[12px] font-medium text-slate/70 uppercase tracking-wider">
+            Recommended ad concepts:
+          </p>
+          <p className="text-sm italic text-slate/80">
+            {summary.recommended_ads.length} ad concept{summary.recommended_ads.length !== 1 ? "s" : ""} to test
+          </p>
+          <ul className="space-y-2">
+            {summary.recommended_ads.map((ad, i) => (
+              <li key={i} className="text-sm text-slate/80">
+                <span className="font-medium text-ink">{ad.concept}</span>
+                {ad.reason && (
+                  <span className="text-slate/70"> — {ad.reason}</span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
     </div>
   );
 }

@@ -1,11 +1,12 @@
 /**
  * Guardrail engine — BLOCK only on Meta violations; all else is advisory.
  *
- * BLOCKING: budget below Meta minimum (budgetFeasibility)
+ * BLOCKING: unsupported objectives (app), budget below Meta minimum (budgetFeasibility)
  * ADVISORY: budget recommendation, signal density, ad set count, audience strategy
  * Tier-aware: budgetTier (tier_0..tier_3) affects max ad sets and audience recs.
  */
 
+import { supportedObjectives } from "./supportedObjectives.js";
 import { budgetFeasibility } from "./budgetFeasibility.js";
 import { signalDensity } from "./signalDensity.js";
 import { maxAdSetLogic } from "./maxAdSetLogic.js";
@@ -19,6 +20,10 @@ import { audienceStrategy } from "./audienceStrategy.js";
 export function runGuardrails(draft, options = {}) {
   const results = [];
   const warnings = [];
+
+  const rApp = supportedObjectives(draft);
+  results.push({ name: "supportedObjectives", ...rApp });
+  if (!rApp.pass) return { pass: false, error: rApp.error, suggestion: rApp.suggestion, results };
 
   const r0 = budgetFeasibility(draft, options.metaMinimums);
   results.push({ name: "budgetFeasibility", ...r0 });

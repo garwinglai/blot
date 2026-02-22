@@ -9,6 +9,8 @@
  */
 
 import { proposalTools } from "./proposalTools";
+import { createAskAudienceTypeTool } from "./askAudienceType";
+import { createAskProductImagesTool } from "./askProductImages";
 import { createProposeImageRequestTool } from "./proposeImageRequest";
 import { createProposeCampaignDraftTool } from "./proposeCampaignDraft";
 import { createProposeCreativeBatchTool } from "./proposeCreativeBatch";
@@ -57,6 +59,8 @@ export function buildBlotTools(
 
   return {
     ...proposalTools,
+    ask_audience_type: createAskAudienceTypeTool(),
+    ask_product_images: createAskProductImagesTool(),
     propose_campaign_draft: createProposeCampaignDraftTool(context),
     propose_creative_batch: createProposeCreativeBatchTool(context),
     propose_image_request: createProposeImageRequestTool(context),

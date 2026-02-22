@@ -14,6 +14,7 @@ export function useChat(conversationId) {
   const [messages, setMessages] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
   const [streamingContent, setStreamingContent] = useState("");
+  const [streamingPromptForChoice, setStreamingPromptForChoice] = useState(null);
   const [thinkingStep, setThinkingStep] = useState(null);
   const [thinkingContent, setThinkingContent] = useState("");
   const [pipelineSteps, setPipelineSteps] = useState([]);
@@ -27,6 +28,21 @@ export function useChat(conversationId) {
 
   // Track whether a send is in-flight (ref so it's synchronous)
   const activeSendRef = useRef(false);
+  const abortControllerRef = useRef(null);
+
+  // Reset streaming/thinking state when conversation is cleared (e.g. user clicks Home)
+  useEffect(() => {
+    if (!conversationId) {
+      abortControllerRef.current?.abort();
+      setMessages([]);
+      setStreamingContent("");
+      setStreamingPromptForChoice(null);
+      setThinkingStep(null);
+      setThinkingContent("");
+      setPipelineSteps([]);
+      setError(null);
+    }
+  }, [conversationId]);
 
   // Fetch existing messages when conversation changes
   const { data: conversationData, isLoading: isFetchingConversation, mutate } = useSWR(
@@ -59,7 +75,7 @@ export function useChat(conversationId) {
   }, [conversationData, conversationId]);
 
   const sendMessage = useCallback(
-    async (content, mentions = { assets: [], brand: [], integrations: [] }, overrideConversationId = null, model = null, aspectRatio = null, layoutId = null, imageUrls = []) => {
+    async (content, mentions = { assets: [], brand: [], integrations: [] }, overrideConversationId = null, model = null, aspectRatio = null, layoutId = null, images = []) => {
       // Use override if provided (for new conversations), otherwise use current
       const activeConversationId = overrideConversationId || conversationIdRef.current;
 
@@ -73,24 +89,32 @@ export function useChat(conversationId) {
 
       // Add optimistic user message IMMEDIATELY (before any network call)
       const optimisticId = `optimistic-${Date.now()}`;
+      const imageUrlsForMeta = Array.isArray(images) && images.length > 0
+        ? images.map((img) => (typeof img === "string" ? img : img?.url)).filter(Boolean)
+        : [];
       const optimisticUserMessage = {
         id: optimisticId,
         role: "user",
         content,
-        metadata: { mentions, ...(imageUrls?.length > 0 && { image_urls: imageUrls }) },
+        metadata: { mentions, ...(imageUrlsForMeta?.length > 0 && { image_urls: imageUrlsForMeta }) },
         created_at: new Date().toISOString(),
       };
       setMessages((prev) => [...prev, optimisticUserMessage]);
 
       setIsLoading(true);
       setStreamingContent("");
+      setStreamingPromptForChoice(null);
       setThinkingStep(null);
       setThinkingContent("");
       setPipelineSteps([]);
       setError(null);
 
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
+
       try {
         const response = await fetch("/api/chat/stream", {
+          signal: controller.signal,
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -100,7 +124,10 @@ export function useChat(conversationId) {
             ...(model && { model }),
             ...(aspectRatio && { aspectRatio }),
             ...(layoutId && { layoutId }),
-            ...(imageUrls?.length > 0 && { imageUrls }),
+            ...(images?.length > 0 &&
+              (typeof images[0] === "object" && images[0]?.url
+                ? { productImages: images }
+                : { imageUrls: images })),
           }),
         });
 
@@ -145,6 +172,9 @@ export function useChat(conversationId) {
               return updated;
             });
           },
+          onPromptForChoice: (data) => {
+            setStreamingPromptForChoice(data);
+          },
           onChunk: (chunk) => {
             if (!streamedContent) {
               setThinkingStep(null);
@@ -159,6 +189,7 @@ export function useChat(conversationId) {
             setThinkingContent("");
             setPipelineSteps([]);
             setStreamingContent("");
+            setStreamingPromptForChoice(null);
             setMessages((prev) => [...prev, message]);
             // Optimistically update SWR cache so sync effect doesn't overwrite with stale data
             mutate(
@@ -168,21 +199,29 @@ export function useChat(conversationId) {
                   : prev,
               { revalidate: false }
             );
+            // Revalidate to fetch updated conversation metadata (e.g. hasNoImages, hasProductImages)
+            mutate();
           },
         });
 
         return result;
       } catch (err) {
-        console.error("sendMessage error:", err);
-        setError(err.message);
+        const isAbort = err.name === "AbortError";
+        if (!isAbort) {
+          console.error("sendMessage error:", err);
+          setError(err.message);
+        }
         setThinkingStep(null);
         setThinkingContent("");
         setPipelineSteps([]);
         setStreamingContent("");
-        // Remove optimistic message on error
-        setMessages((prev) => prev.filter((m) => m.id !== optimisticId));
+        setStreamingPromptForChoice(null);
+        if (!isAbort) {
+          setMessages((prev) => prev.filter((m) => m.id !== optimisticId));
+        }
         return null;
       } finally {
+        abortControllerRef.current = null;
         activeSendRef.current = false;
         setIsLoading(false);
       }
@@ -204,6 +243,7 @@ export function useChat(conversationId) {
     isLoading,
     isFetchingConversation,
     streamingContent,
+    streamingPromptForChoice,
     thinkingStep,
     thinkingContent,
     pipelineSteps,

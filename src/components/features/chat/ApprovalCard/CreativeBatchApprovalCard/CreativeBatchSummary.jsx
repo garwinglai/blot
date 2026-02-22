@@ -1,6 +1,6 @@
 "use client";
 
-import { AWARENESS_LEVELS, CREATIVE_ARCHETYPES } from "@/playbooks/creativePlaybooks";
+import { CREATIVE_ARCHETYPES } from "@/playbooks/creativePlaybooks";
 import CreativeBatchWireframe from "./CreativeBatchWireframe";
 
 function CreativeList({ label, items }) {
@@ -23,9 +23,6 @@ export default function CreativeBatchSummary({ summary, reason }) {
   }
 
   const meaningfulReason = reason && !reason.includes("Creative batch ready for review");
-  const awarenessLabel = summary.awareness_level
-    ? (AWARENESS_LEVELS[summary.awareness_level]?.label || summary.awareness_level)
-    : null;
   const creativeLabels = (summary.creative_types || [])
     .map((k) => CREATIVE_ARCHETYPES[k]?.label || k)
     .filter(Boolean);
@@ -35,10 +32,7 @@ export default function CreativeBatchSummary({ summary, reason }) {
       <div className="flex items-center gap-2 flex-wrap">
         <p className="font-medium text-ink">Creative batch</p>
         {summary.angle_name && (
-          <span className="text-slate/70 text-[10px] px-1.5 py-0.5 rounded bg-slate/20">{summary.angle_name}</span>
-        )}
-        {awarenessLabel && (
-          <span className="text-slate/70 text-[10px] px-1.5 py-0.5 rounded bg-slate/20">{awarenessLabel}</span>
+          <span className="text-slate/70 text-[10px] px-1.5 py-0.5 rounded bg-slate/20">Approach: {summary.angle_name}</span>
         )}
         {creativeLabels.length > 0 && (
           <span className="text-slate/70 text-[10px] px-1.5 py-0.5 rounded bg-slate/20">{creativeLabels.join(", ")}</span>
@@ -54,15 +48,15 @@ export default function CreativeBatchSummary({ summary, reason }) {
           <div className="rounded-md bg-grape/10 px-2.5 py-2 border border-grape/20">
             <p className="font-medium text-grape/90 text-[10px] uppercase tracking-wide mb-1">Group 1 — Ad display</p>
             <p className="text-[10px] text-slate/70 mb-1">Meta native (above/below image)</p>
-            <CreativeList label="Primary text" items={summary.primary_text} />
+            <CreativeList label="Ad description" items={summary.primary_text} />
             <CreativeList label="Headlines" items={summary.headlines} />
-            <CreativeList label="CTAs (Meta button)" items={summary.ctas} />
-            <p className="text-[9px] text-slate/60 mt-1 italic">CTA: Meta button only — never on image</p>
+            <CreativeList label="CTA (optional)" items={summary.ctas} />
+            <p className="text-[9px] text-slate/60 mt-1 italic">You can also use Meta&apos;s button (e.g. Shop Now).</p>
           </div>
           <div className="rounded-md bg-plum/10 px-2.5 py-2 border border-plum/20">
             <p className="font-medium text-plum/90 text-[10px] uppercase tracking-wide mb-1">Group 2 — On image</p>
             <p className="text-[10px] text-slate/70 mb-1">Recommended for image overlay</p>
-            <CreativeList label="Hooks" items={summary.hooks} />
+            <CreativeList label="Opening lines" items={summary.hooks} />
             <CreativeList label="Headlines" items={summary.headlines} />
             <p className="text-[9px] text-slate/60 mt-1 italic">Short hooks (≤7 words), headlines ≤40 chars</p>
           </div>

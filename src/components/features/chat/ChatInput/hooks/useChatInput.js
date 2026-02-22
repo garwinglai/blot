@@ -148,17 +148,17 @@ export default function useChatInput({
   }, [trigger, value, options.length]);
 
   const handleSubmit = useCallback(async () => {
-    if (!value.trim() || isSubmitting || disabled) return;
-    const messageContent = value;
+    if ((!value.trim() && draftImages.length === 0) || isSubmitting || disabled) return;
+    const messageContent = value.trim() || (draftImages.length > 0 ? "Here are my product images." : "");
     setValue("");
     insertedAssetMentionsRef.current.clear();
     resetMentions();
     setIsSubmitting(true);
-    const imageUrls = draftImages.map((i) => i.url);
+    const productImages = draftImages.map((i) => ({ url: i.url, imageName: i.name || "Image" }));
     draftImages.forEach((img) => addImage({ ...img, source: "user" }));
     setDraftImages([]);
     try {
-      await onSubmit(messageContent, { ...selectedMentions }, autoMode ? "auto" : selectedModel, aspectRatio, layoutId, imageUrls);
+      await onSubmit(messageContent, { ...selectedMentions }, autoMode ? "auto" : selectedModel, aspectRatio, layoutId, productImages);
     } finally {
       setIsSubmitting(false);
     }
@@ -299,6 +299,6 @@ export default function useChatInput({
     handleOptionSelect,
     handleModalSelect,
     onHighlightIndex: setHighlightedIndex,
-    canSubmit: !!value.trim() && !isSubmitting && !disabled,
+    canSubmit: (!!value.trim() || draftImages.length > 0) && !isSubmitting && !disabled,
   };
 }

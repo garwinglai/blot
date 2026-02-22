@@ -55,7 +55,10 @@ export function useExecuteBlotAction(conversationId = null) {
           : isImageApproval
             ? payload
             : isCampaignDraft
-              ? { draft_id: payload.draft_id }
+              ? {
+                  draft_id: payload.draft_id,
+                  ...(payload.awareness_level && { awareness_level: payload.awareness_level }),
+                }
               : isCreativeBatch
                 ? { experiment_id: payload.experiment_id, creative_batch_summary: payload.creative_batch_summary }
                 : { action: pendingAction.action, payload: pendingAction.payload };

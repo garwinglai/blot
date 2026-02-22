@@ -8,8 +8,19 @@ import { z } from "zod";
 import { runGuardrails } from "@/lib/ads/guardrails";
 import { getMinimumBudgets } from "@/services/meta";
 import { getBudgetTier } from "@/lib/ads/business/tiers";
+import { getProductCountSuggestion } from "@/playbooks/productBudgetPlaybook";
+import {
+  recommendObjective,
+  getInsistProceedMessage,
+  DEFAULT_CPL_CENTS,
+} from "@/playbooks/objectivePlacementPlaybook";
+import {
+  getRecommendedAdConcepts,
+  getCreativeMixByTier,
+} from "@/playbooks/ecommerceStrategyPlaybooks";
 import { strategyEngine } from "@/lib/ads/strategy/strategyEngine";
 import { buildCampaignStructure } from "@/lib/ads/draft/buildCampaignStructure";
+import { getBudgetAdequacySuggestion } from "@/playbooks/budgetAdequacyPlaybook";
 
 const adSetSchema = z.object({
   name: z.string(),
@@ -29,20 +40,21 @@ const OBJECTIVE_LABELS = {
 };
 
 export function createProposeCampaignDraftTool(context) {
-  const { supabase, userId, conversationId, businessProfile } = context;
+  const { supabase, userId, conversationId, businessProfile, requestImageUrls } = context;
 
   return tool({
     description:
-      "Propose a campaign draft. Call when user wants to run ads and you have objective + budget. " +
+      "Propose a campaign draft. Call when user wants to run ads and you have budget. Use objective OUTCOME_LEADS when user hasn't specified a goal. " +
       "campaign_name: Derive from context (e.g. 'Product Launch - Sales', product name from brand kit). NEVER past dates. " +
       "Budget: daily → budget_type=daily, budget_total_cents (5000 = $50). Total → budget_type=total + campaign_duration_days. " +
       "Default: 1 ad set (Meta best practice—consolidate for faster learning). Overrides when user specifies. " +
       "user_requested_audiences: REPLACE ALL — when user specifies distinct audiences to test. E.g. 'Design Lovers and Pet Owners', 'cold and warm', 'retargeting plus prospecting'. Meta: multiple ad sets for genuinely different audiences (cold vs warm, products, funnel); consolidate when similar. " +
       "user_audience_overrides: CHANGE SPECIFIC — when user says 'change audience 2 to X' or 'change one audience to X'. Pass [{ index: 1, name: '...' }]. " +
       "user_preferred_audience_count: COUNT ONLY — when user says 'I want 2 audiences' pass 2; when 'only 1' pass 1. Default is 1. " +
+      "user_insists_on_objective: Pass true when user explicitly wants their chosen objective despite our budget-based recommendation—we honor it and surface the truth above the card. " +
       "Meta: leads/sales min $20/day (recommend $40). Call promptly—don't ask for product name when derivable.",
     inputSchema: z.object({
-      objective: z.string(),
+      objective: z.string().optional().default("OUTCOME_LEADS"),
       campaign_name: z.string(),
       budget_total_cents: z.number().int().positive(),
       budget_type: z.enum(["daily", "total"]).default("daily"),
@@ -64,11 +76,19 @@ export function createProposeCampaignDraftTool(context) {
         .max(MAX_USER_AUDIENCES)
         .optional(),
       user_preferred_audience_count: z.number().int().min(1).max(MAX_USER_AUDIENCES).optional(),
+      user_insists_on_objective: z.boolean().optional().describe("Pass true when user explicitly wants their chosen objective despite our recommendation—e.g. 'use sales anyway', 'keep leads' when we recommend Traffic."),
       reason: z.string().optional(),
     }),
     execute: async (args) => {
       if (!supabase || !userId) {
         return JSON.stringify({ error: "Authentication required" });
+      }
+
+      if (args.objective === "OUTCOME_APP_PROMOTION") {
+        return JSON.stringify({
+          error: "We don't support app campaigns right now, but we will in the future. In the meantime, you can run campaigns for sales, leads, traffic, awareness, or engagement.",
+          suggestion: "Try sales, leads, traffic, awareness, or engagement instead.",
+        });
       }
 
       let dailyBudgetCents = args.budget_total_cents;
@@ -85,9 +105,40 @@ export function createProposeCampaignDraftTool(context) {
         budgetDisplay = `$${(args.budget_total_cents / 100).toFixed(0)} total over ${args.campaign_duration_days} days (~$${(dailyBudgetCents / 100).toFixed(0)}/day)`;
       }
 
+      // Objective placement: playbook may recommend different objective when budget can't support 50 events
+      let effectiveObjective = args.objective;
+      let objectivePlacementReason = null;
+      let objectiveOverrideSuggestion = null;
+      let shouldAskAovMargin = false;
+      if (args.objective === "OUTCOME_SALES" || args.objective === "OUTCOME_LEADS") {
+        const userGoal = args.objective === "OUTCOME_SALES" ? "sales" : "leads";
+        const rec = recommendObjective({
+          userGoal,
+          budgetCents: dailyBudgetCents,
+          aovCents: businessProfile?.AOV,
+          marginPct: businessProfile?.grossMarginPercent,
+          cplCents: DEFAULT_CPL_CENTS,
+        });
+        if (rec.metaObjective !== args.objective && args.user_insists_on_objective) {
+          effectiveObjective = args.objective;
+          objectiveOverrideSuggestion = getInsistProceedMessage(rec, args.objective, budgetDisplay);
+        } else if (rec.metaObjective !== args.objective) {
+          effectiveObjective = rec.metaObjective;
+          objectivePlacementReason = rec.userFacingReason ?? null;
+          shouldAskAovMargin = rec.shouldAskAovMargin ?? false;
+        } else {
+          effectiveObjective = rec.metaObjective;
+          objectivePlacementReason = rec.userFacingReason ?? null;
+          shouldAskAovMargin = rec.shouldAskAovMargin ?? false;
+          if (args.user_insists_on_objective && rec.insistProceedMessage) {
+            objectiveOverrideSuggestion = rec.insistProceedMessage;
+          }
+        }
+      }
+
       const { ad_sets: baseAdSets, reasoning: structureReasoning } = buildCampaignStructure({
         budgetCents: dailyBudgetCents,
-        objective: args.objective,
+        objective: effectiveObjective,
         businessProfile: businessProfile || {},
       });
 
@@ -95,7 +146,7 @@ export function createProposeCampaignDraftTool(context) {
       let userOverrideSuggestion = null;
       const budget = `$${(dailyBudgetCents / 100).toFixed(0)}/day`;
       const optimizationEvent =
-        args.objective === "OUTCOME_SALES" ? "OUTCOME_SALES" : args.objective || "OUTCOME_LEADS";
+        effectiveObjective === "OUTCOME_SALES" ? "OUTCOME_SALES" : effectiveObjective || "OUTCOME_LEADS";
 
       // Priority 1: Full replace — user specified the complete set of audiences
       if (args.user_requested_audiences?.length > 0) {
@@ -169,7 +220,7 @@ export function createProposeCampaignDraftTool(context) {
       }
 
       const draft = {
-        objective: args.objective,
+        objective: effectiveObjective,
         campaign_name: args.campaign_name,
         budget_total_cents: dailyBudgetCents,
         ad_sets,
@@ -190,6 +241,21 @@ export function createProposeCampaignDraftTool(context) {
       }
 
       const budgetTier = getBudgetTier(dailyBudgetCents);
+      const productCount = requestImageUrls?.length ?? 0;
+      const productSuggestion = getProductCountSuggestion({
+        productCount,
+        budgetCents: dailyBudgetCents,
+        tier: budgetTier,
+      });
+      if (productSuggestion.message) {
+        return JSON.stringify({
+          prompt_for_choice: "product_selection",
+          image_urls: requestImageUrls || [],
+          recommended: productSuggestion.recommended,
+          message: productSuggestion.message,
+          display_text: `Select which images to use (recommended: 1–${productSuggestion.recommended})`,
+        });
+      }
       const strategyPlan = strategyEngine(businessProfile || {}, dailyBudgetCents);
       const guardrailResult = runGuardrails(draft, { metaMinimums, budgetTier });
       if (!guardrailResult.pass) {
@@ -204,6 +270,8 @@ export function createProposeCampaignDraftTool(context) {
         campaign_duration_days: args.campaign_duration_days,
         budget_display: budgetDisplay,
         budget_tier: budgetTier,
+        ...(businessProfile?.breakEvenROAS != null && { break_even_roas: businessProfile.breakEvenROAS }),
+        ...(businessProfile?.breakEvenCPA != null && { break_even_cpa: businessProfile.breakEvenCPA }),
       };
 
       const { data: row, error } = await supabase
@@ -231,21 +299,61 @@ export function createProposeCampaignDraftTool(context) {
         return JSON.stringify({ error: `Failed to save draft: ${error.message}` });
       }
 
+      const aovAskSuggestion = shouldAskAovMargin
+        ? "What's your average order value and profit margin? This helps us track and improve your campaigns over time."
+        : null;
+
+      const budgetAdequacy = getBudgetAdequacySuggestion({
+        budgetCents: dailyBudgetCents,
+        budgetPeriod: args.budget_type,
+        objective: effectiveObjective,
+      });
+
       const strategySuggestions = [
         ...(strategyPlan.suggestions || []),
+        ...(productSuggestion.message ? [productSuggestion.message] : []),
+        ...(objectiveOverrideSuggestion ? [objectiveOverrideSuggestion] : []),
         ...(userOverrideSuggestion ? [userOverrideSuggestion] : []),
+        ...(aovAskSuggestion ? [aovAskSuggestion] : []),
       ];
+
+      const recommendedAds = getRecommendedAdConcepts({
+        objective: effectiveObjective,
+        isColdStart: businessProfile?.isColdStart === true,
+        tier: budgetTier,
+      });
+      const creativeMix = getCreativeMixByTier(budgetTier);
+      const adsToTestCount = Math.min((creativeMix.hooks ?? 2) * 2, 6);
+      const TIER_LABELS = { tier_0: "Micro", tier_1: "Starter", tier_2: "Growth", tier_3: "Scale" };
+      const tierLabel = TIER_LABELS[budgetTier] ?? "your";
+      const adsToTestReason =
+        `We chose ${adsToTestCount} ad variations because at your ${tierLabel}-tier budget, ` +
+        "that gives each creative enough delivery for Meta to exit the learning phase.";
 
       const draftSummary = {
         campaign_name: draft.campaign_name,
-        objective: OBJECTIVE_LABELS[args.objective] || args.objective,
+        objective: OBJECTIVE_LABELS[effectiveObjective] || effectiveObjective,
+        objective_raw: effectiveObjective,
+        ...(objectivePlacementReason && { objective_placement_reason: objectivePlacementReason }),
+        ...(objectiveOverrideSuggestion && { objective_override_explanation: objectiveOverrideSuggestion }),
+        ...((objectiveOverrideSuggestion || userOverrideSuggestion) && {
+          override_suggestion_to_surface: objectiveOverrideSuggestion || userOverrideSuggestion,
+        }),
+        budget_total_cents: draft.budget_total_cents,
         budget_display: budgetDisplay,
         budget_tier: budgetTier,
         campaign_duration_days: args.campaign_duration_days,
         ad_sets: draft.ad_sets.map((as) => ({ name: as.name, budget: `$${(as.budget_cents / 100).toFixed(0)}/day` })),
         warnings: guardrailResult.warnings || [],
         strategy_reasoning: structureReasoning || strategyPlan.reasoning,
+        ads_to_test_count: adsToTestCount,
+        ads_to_test_reason: adsToTestReason,
         strategy_suggestions: strategySuggestions,
+        ...(budgetAdequacy?.message && { budget_suggestion: budgetAdequacy.message }),
+        recommended_ads: recommendedAds.length > 0 ? recommendedAds : undefined,
+        is_cold_start: businessProfile?.isColdStart === true,
+        ...(businessProfile?.breakEvenROAS != null && { break_even_roas: businessProfile.breakEvenROAS }),
+        ...(businessProfile?.breakEvenCPA != null && { break_even_cpa: businessProfile.breakEvenCPA }),
       };
 
       return JSON.stringify({

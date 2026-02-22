@@ -27,6 +27,7 @@ export default function useHomePage(conversationId = null) {
     isLoading,
     isFetchingConversation,
     streamingContent,
+    streamingPromptForChoice,
     thinkingStep,
     thinkingContent,
     pipelineSteps,
@@ -43,6 +44,8 @@ export default function useHomePage(conversationId = null) {
 
   const handleNewChat = useCallback(() => {
     setPendingMessage(null);
+    setPrefillText(null);
+    setShowLibrary(false);
     resetConversation();
   }, [resetConversation]);
 
@@ -70,9 +73,9 @@ export default function useHomePage(conversationId = null) {
   );
 
   /** Called when user rejects an approval card; sends follow-up so AI acknowledges and asks what else. */
-  const handleRejectWithFollowUp = useCallback(() => {
+  const handleRejectWithFollowUp = useCallback((message = "No thanks, I'll pass on this.") => {
     if (currentId) {
-      handleSend("No thanks, I'll pass on this.", {}, null, null, null, []);
+      handleSend(message, {}, null, null, null, []);
     }
   }, [currentId, handleSend]);
 
@@ -108,6 +111,7 @@ export default function useHomePage(conversationId = null) {
     clearError,
     displayMessages,
     streamingContent,
+    streamingPromptForChoice,
     thinkingContent,
     thinkingStep,
     pipelineSteps,

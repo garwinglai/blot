@@ -113,18 +113,9 @@ export default function ThinkingIndicator({ step, content, pipelineSteps = EMPTY
             {totalSteps > 1 ? `Step ${currentStepNum} of ${totalSteps}` : step || "Preparing..."}
           </span>
         ) : (
-          <AnimatePresence mode="wait">
-            <motion.span
-              key={step || "thinking"}
-              initial={{ opacity: 0, x: -4 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: 4 }}
-              transition={{ duration: 0.2 }}
-              className="nav-glow-text !font-medium !text-xs"
-            >
-              {step || "Thinking"}
-            </motion.span>
-          </AnimatePresence>
+          <span className="nav-glow-text !font-medium !text-xs">
+            {step || "Thinking"}
+          </span>
         )}
       </div>
 

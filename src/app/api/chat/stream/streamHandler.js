@@ -75,6 +75,7 @@ export async function runStreamController({
   let fullContent = "";
   let tokens = { prompt: 0, completion: 0, total: 0 };
   let pendingAction = null;
+  let promptForChoice = null;
   let toolError = null;
 
   // If user attached images, append them to the message so the AI knows they're available
@@ -116,6 +117,10 @@ export async function runStreamController({
       fullContent = chunk.content;
       tokens = chunk.tokens || tokens;
       if (chunk.pendingAction) pendingAction = chunk.pendingAction;
+      if (chunk.promptForChoice) promptForChoice = chunk.promptForChoice;
+    } else if (chunk.promptForChoice) {
+      promptForChoice = chunk.promptForChoice;
+      safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "prompt_for_choice", data: promptForChoice })}\n\n`));
     } else if (chunk.tool_error) {
       toolError = chunk.tool_error;
     } else if (chunk.content) {
@@ -127,11 +132,32 @@ export async function runStreamController({
 
   const messageMetadata = {
     ...(pendingAction && { pending_action: { id: randomUUID(), ...pendingAction } }),
+    ...(promptForChoice && { prompt_for_choice: promptForChoice }),
     ...(toolError && { tool_error: toolError }),
   };
   const hasMetadata = Object.keys(messageMetadata).length > 0;
 
-  const { data: assistantMessage, error: aiMsgError } = await supabase
+  // Send "done" and close stream immediately so client can re-enable input. Persist to DB in background.
+  const optimisticMessage = {
+    id: `temp-${randomUUID()}`,
+    conversation_id: conversationId,
+    role: "assistant",
+    content: fullContent,
+    tokens_prompt: tokens.prompt,
+    tokens_completion: tokens.completion,
+    tokens_total: tokens.total,
+    created_at: new Date().toISOString(),
+    ...(hasMetadata && { metadata: messageMetadata }),
+  };
+  try {
+    safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "done", message: optimisticMessage, tokens })}\n\n`));
+    controller.close();
+  } catch (_) {
+    // controller already closed (client disconnected)
+  }
+
+  // Persist in background — client already has optimistic message
+  supabase
     .from("chat_messages")
     .insert({
       conversation_id: conversationId,
@@ -143,9 +169,10 @@ export async function runStreamController({
       ...(hasMetadata && { metadata: messageMetadata }),
     })
     .select()
-    .single();
-
-  if (aiMsgError) console.error("Failed to save assistant message:", aiMsgError);
+    .single()
+    .then(({ error: aiMsgError }) => {
+      if (aiMsgError) console.error("Failed to save assistant message:", aiMsgError);
+    });
 
   const convUpdates = {
     total_tokens: (conversation.total_tokens || 0) + tokens.total,
@@ -158,32 +185,25 @@ export async function runStreamController({
       last_proposed_image_request: pendingAction.payload.image_request,
     };
   } else if (pendingAction?.action === "approve_campaign_draft" && pendingAction?.payload?.draft_summary) {
+    const { pending_product_selection, ...metaWithoutPending } = existingMeta;
     convUpdates.metadata = {
-      ...existingMeta,
+      ...metaWithoutPending,
       last_proposed_campaign_draft: {
         draft_id: pendingAction.payload.draft_id,
         draft_summary: pendingAction.payload.draft_summary,
       },
     };
+  } else if (promptForChoice?.type === "product_selection" && promptForChoice?.image_urls?.length > 0) {
+    convUpdates.metadata = {
+      ...existingMeta,
+      pending_product_selection: { image_urls: promptForChoice.image_urls },
+    };
   }
-  await supabase
-    .from("conversations")
-    .update(convUpdates)
-    .eq("id", conversationId);
+  supabase.from("conversations").update(convUpdates).eq("id", conversationId).then(() => {});
 
   if (!conversation.title && history?.length === 0) {
-    try {
-      const title = await generateTitle(content);
-      await supabase.from("conversations").update({ title }).eq("id", conversationId);
-    } catch (titleError) {
-      console.error("Failed to generate title:", titleError);
-    }
-  }
-
-  try {
-    safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "done", message: assistantMessage, tokens })}\n\n`));
-    controller.close();
-  } catch (_) {
-    // controller already closed (client disconnected)
+    generateTitle(content)
+      .then((title) => supabase.from("conversations").update({ title }).eq("id", conversationId))
+      .catch((titleError) => console.error("Failed to generate title:", titleError));
   }
 }

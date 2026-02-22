@@ -20,6 +20,7 @@ export default function HomePageLayout({
   clearError,
   displayMessages,
   streamingContent,
+  streamingPromptForChoice,
   thinkingContent,
   thinkingStep,
   pipelineSteps,
@@ -58,11 +59,39 @@ export default function HomePageLayout({
   // Use displayImages (same source as ImageWorkspacePanel) so showMiddle and panel content stay in sync
   const hasImages = displayImages.length > 0 || conversationHasImages;
 
+  const bp = conversationData?.conversation?.metadata?.business_profile;
+  const hasProductImages = Array.isArray(bp?.productImages) && bp.productImages.length > 0;
+  const hasAudienceTypeSelected = Boolean(bp?.audienceType);
+  const hasProductImagesSelected = Boolean(bp?.hasNoImages || hasProductImages);
+  const productImagesSelectionStatus = bp?.hasNoImages ? "no_images" : hasProductImages ? "has_images" : "pending";
+  const hasBudgetAndObjective = (bp?.budgetCents ?? bp?.budgetAmount) > 0;
+
+  const [optimisticProductImagesResolved, setOptimisticProductImagesResolved] = useState(false);
+
+  useEffect(() => {
+    setOptimisticProductImagesResolved(false);
+  }, [currentId]);
+
+  useEffect(() => {
+    if (productImagesSelectionStatus === "has_images") setOptimisticProductImagesResolved(false);
+  }, [productImagesSelectionStatus]);
+
   const wrappedHandleSend = useCallback(
     async (content, mentions, model, ar, layoutId, imageUrls = []) => {
+      if (imageUrls?.length > 0) setOptimisticProductImagesResolved(true);
       await handleSend(content, mentions, model, ar, layoutId, imageUrls);
     },
     [handleSend]
+  );
+
+  const handleSendQuickReply = useCallback(
+    (text) => wrappedHandleSend(text, {}, null, null, null, []),
+    [wrappedHandleSend]
+  );
+
+  const handleConfirmProductSelection = useCallback(
+    (selectedUrls) => wrappedHandleSend("Continue with selected images", {}, null, null, null, selectedUrls),
+    [wrappedHandleSend]
   );
 
   // Single source of truth: load workspace images from conversation (stored or derived from messages)
@@ -124,12 +153,13 @@ export default function HomePageLayout({
   useEffect(() => {
     const wrapped = () => {
       clearWorkspace?.();
+      clearError?.();
       handleNewChat();
       setHomeResetKey((k) => k + 1);
     };
     const unregister = register?.(wrapped);
     return () => unregister?.();
-  }, [register, handleNewChat, clearWorkspace]);
+  }, [register, handleNewChat, clearWorkspace, clearError]);
 
   return (
     <div className="h-[calc(100vh-4rem)] flex flex-col bg-paper overflow-hidden">
@@ -163,6 +193,7 @@ export default function HomePageLayout({
                       messages={displayMessages}
                       isLoading={showLoading}
                       streamingContent={streamingContent}
+                      streamingPromptForChoice={streamingPromptForChoice}
                       thinkingStep={effectiveThinkingStep}
                       thinkingContent={thinkingContent}
                       pipelineSteps={pipelineSteps}
@@ -170,6 +201,13 @@ export default function HomePageLayout({
                       messagesEndRef={messagesEndRef}
                       onRefetchMessages={refetchMessages}
                       onRejectWithFollowUp={handleRejectWithFollowUp}
+                      onSendMessage={handleSendQuickReply}
+                      onProductSelectionConfirm={handleConfirmProductSelection}
+                      hasAudienceTypeSelected={hasAudienceTypeSelected}
+                      hasProductImagesSelected={hasProductImagesSelected}
+                      productImagesSelectionStatus={productImagesSelectionStatus}
+                      optimisticProductImagesResolved={optimisticProductImagesResolved}
+                      hasBudgetAndObjective={hasBudgetAndObjective}
                     />
                   </div>
 

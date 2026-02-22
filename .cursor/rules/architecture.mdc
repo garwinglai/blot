@@ -1,0 +1,18 @@
+---
+description: Always follow Blot architecture guidelines
+alwaysApply: true
+---
+
+# Architecture Mandate
+
+**Always follow [.claude/ARCHITECTURE.md](.claude/ARCHITECTURE.md)** when implementing or refactoring. Do not deviate from these principles:
+
+- **Short files:** 50–80 lines max per file; break into sub-components when longer
+- **Component-driven:** Small, reusable pieces; composition over monoliths
+- **Routes:** Thin wrappers only; no layout/padding logic in app routes
+- **Reuse:** Check `components/ui/` and `components/layout/` before building anything new
+- **Component folders:** `ComponentName/ComponentName.jsx`, optional sub-components, `index.js` barrel
+- **Data:** Hooks in `hooks/`; external APIs in `services/`
+- **Layouts:** Use `SideNavLayout` or `CenteredLayout`; never add custom `px-*`, `py-*`, `max-w-*` to pages
+
+Before committing, verify: file under 80 lines, using layout components, using UI primitives, route is thin, component folder has index.js, data through hooks, no duplicated patterns.

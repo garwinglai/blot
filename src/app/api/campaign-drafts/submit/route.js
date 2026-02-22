@@ -1,7 +1,7 @@
 /**
  * POST /api/campaign-drafts/submit
- * Phase D stub — submit draft for "Save as Draft" or "Go Live".
- * Currently a placeholder; no Meta publish yet.
+ * Phase 7: Submit draft for "Save as Draft" or "Go Live".
+ * Persists submitted_at + submit_mode to draft metadata. Meta publish TBD.
  */
 
 import { NextResponse } from "next/server";
@@ -9,7 +9,7 @@ import { getAuthUser } from "@/lib/utils/withAuth";
 
 export async function POST(request) {
   try {
-    const { user, error: authError } = await getAuthUser();
+    const { user, error: authError, supabase } = await getAuthUser();
     if (authError || !user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
@@ -27,17 +27,47 @@ export async function POST(request) {
 
     const resolvedMode = mode || "draft";
 
-    // Stub: validate draft exists, return success
-    // TODO: When live — push to Meta via ads API
+    const { data: draft, error: fetchErr } = await supabase
+      .from("campaign_drafts")
+      .select("id, user_id, metadata")
+      .eq("id", draft_id)
+      .eq("user_id", user.id)
+      .single();
+
+    if (fetchErr || !draft) {
+      return NextResponse.json({ error: "Draft not found" }, { status: 404 });
+    }
+
+    const meta = draft.metadata || {};
+    const { error: updateErr } = await supabase
+      .from("campaign_drafts")
+      .update({
+        metadata: {
+          ...meta,
+          submitted_at: new Date().toISOString(),
+          submit_mode: resolvedMode,
+        },
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", draft_id)
+      .eq("user_id", user.id);
+
+    if (updateErr) {
+      console.error("[campaign-drafts/submit]", updateErr);
+      return NextResponse.json({ error: "Failed to save draft" }, { status: 500 });
+    }
+
+    const message =
+      resolvedMode === "live"
+        ? "Go live not yet implemented — draft saved."
+        : "Great, approved. Will be saved as draft.";
+
     return NextResponse.json({
       success: true,
       draft_id,
       experiment_id: experiment_id || null,
       mode: resolvedMode,
-      message:
-        resolvedMode === "live"
-          ? "Go live not yet implemented — draft saved."
-          : "Draft saved.",
+      message,
     });
   } catch (err) {
     console.error("[campaign-drafts/submit]", err);

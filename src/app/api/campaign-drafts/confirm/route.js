@@ -7,6 +7,8 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { runCreativeBatchForDraft } from "@/lib/ads/creative/runCreativeBatchForDraft";
+import { toCreativeBatchSummary } from "@/lib/ads/creative/creativeBatchSchema";
+import { ANGLE_TYPES } from "@/lib/ads/pipeline/angles/angleTypes";
 import { buildBrandKit } from "@/lib/brand";
 
 export async function POST(request) {
@@ -18,6 +20,7 @@ export async function POST(request) {
 
     const body = await request.json().catch(() => ({}));
     const draftId = body.draft_id;
+    const awarenessLevel = body.awareness_level || null;
 
     if (!draftId || typeof draftId !== "string") {
       return NextResponse.json({ error: "draft_id required" }, { status: 400 });
@@ -32,6 +35,37 @@ export async function POST(request) {
 
     if (fetchErr || !draft) {
       return NextResponse.json({ error: "Draft not found" }, { status: 404 });
+    }
+
+    // Idempotent: draft already confirmed — return existing creative batch if any
+    if (draft.status === "confirm") {
+      const { data: existing } = await supabase
+        .from("creative_experiments")
+        .select("id, angle_id, persona_inferred, hooks, headlines, primary_text, ctas, creative_direction_notes, brand_tone_score")
+        .eq("draft_id", draftId)
+        .eq("user_id", user.id)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      const angleName = existing ? ANGLE_TYPES[existing.angle_id]?.name || existing.angle_id : null;
+      const summary = existing ? toCreativeBatchSummary(existing) : null;
+
+      return NextResponse.json({
+        success: true,
+        draft_id: draftId,
+        ...(existing && {
+          creative_batch_pending: {
+            action: "approve_creative_batch",
+            payload: {
+              experiment_id: existing.id,
+              draft_id: draftId,
+              creative_batch_summary: summary ? { ...summary, angle_name: angleName } : null,
+            },
+            reason: "Creative batch ready for review.",
+          },
+        }),
+      });
     }
 
     if (draft.status !== "review" && draft.status !== "propose") {
@@ -65,6 +99,7 @@ export async function POST(request) {
         ...(meta.business_profile || {}),
         budgetAmount: draft.budget_total_cents,
         budgetPeriod: "daily",
+        ...(awarenessLevel && { awarenessLevel }),
       };
       const { last_proposed_campaign_draft, ...restMeta } = meta;
       await supabase
@@ -90,6 +125,7 @@ export async function POST(request) {
         userId: user.id,
         draftId,
         brandKit,
+        awarenessOverride: awarenessLevel,
       });
       if (result) {
         creative_batch_pending = {

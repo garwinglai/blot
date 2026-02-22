@@ -9,6 +9,7 @@
  * @param {Object} handlers - Event handlers
  * @param {Function} handlers.onUserMessage - Called with user message data
  * @param {Function} handlers.onChunk - Called with content chunk
+ * @param {Function} handlers.onPromptForChoice - Called with prompt_for_choice data (during stream)
  * @param {Function} handlers.onDone - Called with final message
  * @param {Function} handlers.onError - Called with error message
  * @returns {Promise<{userMessage: Object|null, assistantMessage: Object|null}>}
@@ -43,6 +44,8 @@ export async function parseSSEStream(reader, handlers) {
             handlers.onPipelineStep?.(data);
           } else if (data.type === "chunk") {
             handlers.onChunk?.(data.content);
+          } else if (data.type === "prompt_for_choice") {
+            handlers.onPromptForChoice?.(data.data);
           } else if (data.type === "done") {
             assistantMessage = data.message;
             handlers.onDone?.(data.message);

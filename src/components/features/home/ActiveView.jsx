@@ -12,6 +12,7 @@ export default function ActiveView({
   messages,
   isLoading,
   streamingContent,
+  streamingPromptForChoice,
   thinkingStep,
   thinkingContent,
   pipelineSteps,
@@ -19,6 +20,13 @@ export default function ActiveView({
   messagesEndRef,
   onRefetchMessages,
   onRejectWithFollowUp,
+  onSendMessage,
+  onProductSelectionConfirm,
+  hasAudienceTypeSelected,
+  hasProductImagesSelected,
+  productImagesSelectionStatus,
+  optimisticProductImagesResolved,
+  hasBudgetAndObjective,
 }) {
   return (
     <motion.div
@@ -36,12 +44,20 @@ export default function ActiveView({
             messages={messages}
             isLoading={isLoading}
             streamingContent={streamingContent}
+            streamingPromptForChoice={streamingPromptForChoice}
             thinkingStep={thinkingStep}
             thinkingContent={thinkingContent}
             pipelineSteps={pipelineSteps}
             conversationId={conversationId}
             onRefetchMessages={onRefetchMessages}
             onRejectWithFollowUp={onRejectWithFollowUp}
+            onSendMessage={onSendMessage}
+            onProductSelectionConfirm={onProductSelectionConfirm}
+            hasAudienceTypeSelected={hasAudienceTypeSelected}
+            hasProductImagesSelected={hasProductImagesSelected}
+            productImagesSelectionStatus={productImagesSelectionStatus}
+            optimisticProductImagesResolved={optimisticProductImagesResolved}
+            hasBudgetAndObjective={hasBudgetAndObjective}
           />
           <div ref={messagesEndRef} />
         </div>

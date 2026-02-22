@@ -50,17 +50,23 @@ function buildReasoning(tier, cents, profile, strategy) {
   const maxAudiences = strategy.maxAdSets;
   const isBroad = strategy.targeting === "broad" || strategy.targeting === "broad_preferred";
 
-  // Meta best practice: consolidate ad sets for faster learning
+  let base = "";
   if (maxAudiences === 1 && isBroad) {
-    return `At ${budget}, one consolidated audience lets Meta find your best customers faster. Meta recommends combining ad sets to exit learning sooner.`;
+    base = `At ${budget}, one consolidated audience lets Meta find your best customers faster. Meta recommends combining ad sets to exit learning sooner.`;
+  } else if (profile?.isColdStart && profile?.hasPixel === false) {
+    base = `New to ads—start with one broad audience to build signal, then scale.`;
+  } else if (maxAudiences === 1) {
+    base = `At ${budget}, one audience. Consolidating helps Meta optimize delivery faster.`;
+  } else {
+    base = `At ${budget}, up to ${maxAudiences} audiences. Broad targeting first lets Meta learn who converts.`;
   }
-  if (profile?.isColdStart && profile?.hasPixel === false) {
-    return `New to ads—start with one broad audience to build signal, then scale.`;
+
+  if (profile?.breakEvenROAS != null && profile?.breakEvenCPA != null) {
+    const roas = profile.breakEvenROAS.toFixed(2);
+    const cpa = (profile.breakEvenCPA / 100).toFixed(0);
+    base += ` Break-even ROAS: ${roas} | Max CPA: $${cpa}.`;
   }
-  if (maxAudiences === 1) {
-    return `At ${budget}, one audience. Consolidating helps Meta optimize delivery faster.`;
-  }
-  return `At ${budget}, up to ${maxAudiences} audiences. Broad targeting first lets Meta learn who converts.`;
+  return base;
 }
 
 function buildSuggestions(tier, profile, strategy) {

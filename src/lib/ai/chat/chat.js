@@ -11,6 +11,8 @@ import { buildBlotTools, buildPendingActionFromToolCall } from "../tools/blotCam
 // ── Helpers ──────────────────────────────────────────────────────────
 
 const TOOL_THINKING_STEPS = {
+  ask_audience_type: "Asking audience type...",
+  ask_product_images: "Asking for product images...",
   propose_create_campaign: "Setting up new campaign...",
   propose_campaign_draft: "Building campaign draft...",
   propose_duplicate_campaign: "Duplicating campaign...",
@@ -110,6 +112,7 @@ export async function* chatStreamWithTools({ message, history = [], systemPrompt
 
   let fullContent = "";
   let pendingAction = null;
+  let promptForChoice = null;
   let toolStepEmitted = false;
 
   for await (const part of result.fullStream) {
@@ -157,6 +160,22 @@ export async function* chatStreamWithTools({ message, history = [], systemPrompt
             payload: { draft_id: parsed.draft_id, draft_summary: parsed.draft_summary },
             reason: parsed.reason || "User approved campaign draft.",
           };
+          // Surface override suggestion above the card when we applied a user override we disagree with
+          const overrideSuggestion = parsed.draft_summary?.override_suggestion_to_surface;
+          if (overrideSuggestion && typeof overrideSuggestion === "string") {
+            const overrideBlock = `\n\n${overrideSuggestion}\n\n`;
+            fullContent += overrideBlock;
+            yield { content: overrideBlock, done: false };
+          }
+        } else if (part.toolName === "propose_campaign_draft" && parsed.prompt_for_choice === "product_selection") {
+          promptForChoice = {
+            type: "product_selection",
+            image_urls: parsed.image_urls || [],
+            recommended: parsed.recommended ?? 2,
+            message: parsed.message,
+            display_text: parsed.display_text || "Select which images to use",
+          };
+          yield { promptForChoice };
         } else if (part.toolName === "propose_creative_batch" && parsed.experiment_id) {
           pendingAction = {
             action: "approve_creative_batch",
@@ -167,6 +186,18 @@ export async function* chatStreamWithTools({ message, history = [], systemPrompt
             },
             reason: parsed.reason || "Creative batch ready for review.",
           };
+        } else if (part.toolName === "ask_audience_type" && parsed.prompt_for_choice) {
+          promptForChoice = {
+            type: parsed.prompt_for_choice,
+            display_text: parsed.display_text || "Which describes you?",
+          };
+          yield { promptForChoice };
+        } else if (part.toolName === "ask_product_images" && parsed.prompt_for_choice) {
+          promptForChoice = {
+            type: parsed.prompt_for_choice,
+            display_text: parsed.display_text || "Which applies?",
+          };
+          yield { promptForChoice };
         } else if (parsed.display_markdown) {
           const markdown = `\n\n${parsed.display_markdown}\n\n`;
           fullContent += markdown;
@@ -193,6 +224,7 @@ export async function* chatStreamWithTools({ message, history = [], systemPrompt
       total: usage?.totalTokens || 0,
     },
     pendingAction: pendingAction || undefined,
+    promptForChoice: promptForChoice || undefined,
   };
 }
 

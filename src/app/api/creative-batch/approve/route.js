@@ -63,25 +63,27 @@ export async function POST(request) {
         draftSummary = {
           campaign_name: draft.campaign_name,
           budget_display: meta.budget_display || `$${((draft.budget_total_cents || 0) / 100).toFixed(0)}/day`,
+          ...(meta.break_even_roas != null && { break_even_roas: meta.break_even_roas }),
+          ...(meta.break_even_cpa != null && { break_even_cpa: meta.break_even_cpa }),
         };
       }
     }
 
-    const finalReviewPending = {
-      action: "approve_final_review",
+    const imageTextSelectionPending = {
+      action: "approve_image_text_layout",
       payload: {
         draft_id: experiment.draft_id,
         experiment_id: experimentId,
         draft_summary: draftSummary,
         creative_batch_summary: body.creative_batch_summary || null,
       },
-      reason: "Review and submit as draft or go live.",
+      reason: "Choose on-image text and layout for your ad creatives.",
     };
 
     return NextResponse.json({
       success: true,
       experiment_id: experimentId,
-      final_review_pending: finalReviewPending,
+      image_text_selection_pending: imageTextSelectionPending,
     });
   } catch (err) {
     console.error("[creative-batch/approve]", err);
