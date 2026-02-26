@@ -47,10 +47,7 @@ export default function LoginModal({ isOpen, onClose }) {
     >
       {/* Description */}
       <p className="text-sm text-slate mb-6">
-        Wow you found this!
-        <br />
-        <br />
-        If you aren't a Blot Early Tester, this won't work, but make sure to join the waitlist and you'll have access soon.
+        Sign in is restricted to the Blot team (@blot.dev) for now.
       </p>
 
       {/* Email / Password form */}
