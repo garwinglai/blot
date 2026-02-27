@@ -6,6 +6,8 @@
 import { randomUUID } from "crypto";
 import { chatStream, chatStreamWithTools, generateTitle } from "@/lib/ai";
 import { incrementUsage } from "@/lib/utils/rateLimit";
+import { toDailyBudgetCents } from "@/lib/ads/business/extractBusinessMetrics";
+import { getBudgetAdequacySuggestion } from "@/playbooks/budgetAdequacyPlaybook";
 
 /**
  * @param {Object} params
@@ -28,6 +30,11 @@ import { incrementUsage } from "@/lib/utils/rateLimit";
  * @param {string} params.conversationId
  * @param {Object} params.conversation - { id, title, total_tokens, metadata }
  * @param {Object} params.supabase
+ * @param {boolean} [params.clearPendingBudgetConfirm] - Clear pending_budget_confirm from metadata
+ * @param {string|null} [params.provider] - AI provider name for web search tool
+ * @param {boolean} [params.shouldWebSearch] - Whether to include web search tools
+ * @param {string|null} [params.userEmail] - User email for per-user rate limiting
+ * @param {boolean} [params.suppressBudgetConfirm] - Remove ask_budget_confirm tool this turn
  */
 export async function runStreamController({
   controller,
@@ -49,6 +56,11 @@ export async function runStreamController({
   conversationId,
   conversation,
   supabase,
+  clearPendingBudgetConfirm = false,
+  provider = null,
+  shouldWebSearch = false,
+  userEmail = null,
+  suppressBudgetConfirm = false,
 }) {
   // safeEnqueue: enqueue without throwing when client has disconnected (e.g. navigate away)
   const safeEnqueue = (data) => {
@@ -76,6 +88,7 @@ export async function runStreamController({
   let tokens = { prompt: 0, completion: 0, total: 0 };
   let pendingAction = null;
   let promptForChoice = null;
+  let budgetClarification = null;
   let toolError = null;
 
   // If user attached images, append them to the message so the AI knows they're available
@@ -98,6 +111,9 @@ export async function runStreamController({
         userId,
         emitSSE,
         conversationId,
+        provider,
+        shouldWebSearch,
+        suppressBudgetConfirm,
       })
     : chatStream({
         message: content,
@@ -118,6 +134,7 @@ export async function runStreamController({
       tokens = chunk.tokens || tokens;
       if (chunk.pendingAction) pendingAction = chunk.pendingAction;
       if (chunk.promptForChoice) promptForChoice = chunk.promptForChoice;
+      if (chunk.budgetClarification) budgetClarification = chunk.budgetClarification;
     } else if (chunk.promptForChoice) {
       promptForChoice = chunk.promptForChoice;
       safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "prompt_for_choice", data: promptForChoice })}\n\n`));
@@ -128,7 +145,27 @@ export async function runStreamController({
     }
   }
 
-  if (tokens.total > 0) incrementUsage("chat_tokens", tokens.total);
+  if (tokens.total > 0) incrementUsage("chat_tokens", tokens.total, userEmail);
+
+  // When AI calls set_budget_clarification but not ask_budget_confirm, inject budget_confirm so UI shows chips
+  let budgetAdequacyMessage = null;
+  if (budgetClarification && !promptForChoice) {
+    const { amountCents, period } = budgetClarification;
+    const dailyCents = toDailyBudgetCents(amountCents, period) ?? amountCents;
+    const adequacy = getBudgetAdequacySuggestion({ budgetCents: dailyCents, budgetPeriod: "daily", objective: "OUTCOME_LEADS" });
+    if (adequacy.message) {
+      budgetAdequacyMessage = adequacy.message;
+      const budgetDisplay = period === "weekly" ? `$${(amountCents / 100).toFixed(0)}/week` : period === "monthly" ? `$${(amountCents / 100).toFixed(0)}/month` : period === "total" ? `$${(amountCents / 100).toFixed(0)} total` : `$${(amountCents / 100).toFixed(0)}/day`;
+      promptForChoice = { type: "budget_confirm", budget_display: budgetDisplay, recommended_display: `$${(adequacy.recommendedCents / 100).toFixed(0)}/day`, budget_cents: dailyCents, recommended_cents: adequacy.recommendedCents };
+    }
+  }
+
+  let finalContent = fullContent;
+  if (!finalContent?.trim() && promptForChoice?.type === "budget_confirm") {
+    finalContent = budgetAdequacyMessage
+      ? `${budgetAdequacyMessage}\n\nWould you like to continue with this budget, or see other options?`
+      : `Your budget is below our recommended range. We recommend **${promptForChoice.recommended_display || "$100/day"}** for reliable results.\n\nWould you like to continue with this budget, or see other options?`;
+  }
 
   const messageMetadata = {
     ...(pendingAction && { pending_action: { id: randomUUID(), ...pendingAction } }),
@@ -142,7 +179,7 @@ export async function runStreamController({
     id: `temp-${randomUUID()}`,
     conversation_id: conversationId,
     role: "assistant",
-    content: fullContent,
+    content: finalContent,
     tokens_prompt: tokens.prompt,
     tokens_completion: tokens.completion,
     tokens_total: tokens.total,
@@ -162,7 +199,7 @@ export async function runStreamController({
     .insert({
       conversation_id: conversationId,
       role: "assistant",
-      content: fullContent,
+      content: finalContent,
       tokens_prompt: tokens.prompt,
       tokens_completion: tokens.completion,
       tokens_total: tokens.total,
@@ -179,14 +216,23 @@ export async function runStreamController({
     updated_at: new Date().toISOString(),
   };
   const existingMeta = conversation.metadata || {};
-  if (pendingAction?.action === "approve_image_request" && pendingAction?.payload?.image_request) {
-    convUpdates.metadata = {
-      ...existingMeta,
-      last_proposed_image_request: pendingAction.payload.image_request,
+  let nextMeta = { ...existingMeta };
+
+  if (budgetClarification) {
+    const { amountCents, period } = budgetClarification;
+    const dailyCents = toDailyBudgetCents(amountCents, period);
+    const storagePeriod = ["weekly", "monthly"].includes(period) ? "daily" : period;
+    nextMeta.business_profile = {
+      ...(nextMeta.business_profile || {}),
+      budgetCents: dailyCents ?? amountCents,
+      budgetPeriod: storagePeriod,
     };
+  }
+  if (pendingAction?.action === "approve_image_request" && pendingAction?.payload?.image_request) {
+    nextMeta.last_proposed_image_request = pendingAction.payload.image_request;
   } else if (pendingAction?.action === "approve_campaign_draft" && pendingAction?.payload?.draft_summary) {
-    const { pending_product_selection, ...metaWithoutPending } = existingMeta;
-    convUpdates.metadata = {
+    const { pending_product_selection, ...metaWithoutPending } = nextMeta;
+    nextMeta = {
       ...metaWithoutPending,
       last_proposed_campaign_draft: {
         draft_id: pendingAction.payload.draft_id,
@@ -194,10 +240,20 @@ export async function runStreamController({
       },
     };
   } else if (promptForChoice?.type === "product_selection" && promptForChoice?.image_urls?.length > 0) {
-    convUpdates.metadata = {
-      ...existingMeta,
-      pending_product_selection: { image_urls: promptForChoice.image_urls },
+    nextMeta.pending_product_selection = { image_urls: promptForChoice.image_urls };
+  }
+  if (promptForChoice?.type === "budget_confirm" && promptForChoice?.budget_cents != null) {
+    nextMeta.pending_budget_confirm = {
+      budgetCents: promptForChoice.budget_cents,
+      recommendedCents: promptForChoice.recommended_cents ?? 10000,
     };
+  }
+  if (clearPendingBudgetConfirm) {
+    const { pending_budget_confirm: _, ...rest } = nextMeta;
+    nextMeta = rest;
+  }
+  if (budgetClarification || pendingAction?.action === "approve_image_request" || pendingAction?.action === "approve_campaign_draft" || (promptForChoice?.type === "product_selection" && promptForChoice?.image_urls?.length > 0) || promptForChoice?.type === "budget_confirm" || clearPendingBudgetConfirm) {
+    convUpdates.metadata = nextMeta;
   }
   supabase.from("conversations").update(convUpdates).eq("id", conversationId).then(() => {});
 

@@ -12,6 +12,8 @@ import { buildBlotTools, buildPendingActionFromToolCall } from "../tools/blotCam
 
 const TOOL_THINKING_STEPS = {
   ask_audience_type: "Asking audience type...",
+  ask_budget_confirm: "Confirming budget...",
+  set_budget_clarification: "Confirming budget...",
   ask_product_images: "Asking for product images...",
   propose_create_campaign: "Setting up new campaign...",
   propose_campaign_draft: "Building campaign draft...",
@@ -98,21 +100,22 @@ export async function* chatStream({ message, mentions, userData, history = [], s
 
 // ── Streaming chat with campaign action tools ────────────────────────
 
-export async function* chatStreamWithTools({ message, history = [], systemPrompt: systemPromptOverride, model: preferredModel, aspectRatio = null, layoutId = null, imageUrls = [], brandKit = null, businessProfile = null, supabase = null, userId = null, emitSSE = null, conversationId = null }) {
-  const tools = buildBlotTools(aspectRatio, layoutId, brandKit, businessProfile, supabase, userId, emitSSE, conversationId, imageUrls, message);
+export async function* chatStreamWithTools({ message, history = [], systemPrompt: systemPromptOverride, model: preferredModel, aspectRatio = null, layoutId = null, imageUrls = [], brandKit = null, businessProfile = null, supabase = null, userId = null, emitSSE = null, conversationId = null, provider = null, shouldWebSearch = false, suppressBudgetConfirm = false }) {
+  const tools = buildBlotTools(aspectRatio, layoutId, brandKit, businessProfile, supabase, userId, emitSSE, conversationId, imageUrls, message, provider, shouldWebSearch, suppressBudgetConfirm);
   // openrouter/auto doesn't reliably support tool calling — fall back to chat chain primary
   const toolSafeModel = preferredModel === "auto" ? null : preferredModel;
   const { result } = streamTextWithFallback("chat", {
     system: systemPromptOverride,
     messages: toMessages(history, message),
     tools,
-    maxSteps: 2, // Allow: tool call -> tool result -> AI response about result
+    maxSteps: 5, // Allow multiple tool calls (e.g. set_budget_clarification + ask_budget_confirm) + final text
     maxTokens: 16000,
   }, toolSafeModel);
 
   let fullContent = "";
   let pendingAction = null;
   let promptForChoice = null;
+  let budgetClarification = null;
   let toolStepEmitted = false;
 
   for await (const part of result.fullStream) {
@@ -192,12 +195,24 @@ export async function* chatStreamWithTools({ message, history = [], systemPrompt
             display_text: parsed.display_text || "Which describes you?",
           };
           yield { promptForChoice };
+        } else if (part.toolName === "ask_budget_confirm" && parsed.prompt_for_choice) {
+          promptForChoice = {
+            type: parsed.prompt_for_choice,
+            display_text: parsed.display_text || "Do you want to continue with this budget?",
+            budget_display: parsed.budget_display,
+            recommended_display: parsed.recommended_display,
+            budget_cents: parsed.budget_cents,
+            recommended_cents: parsed.recommended_cents,
+          };
+          yield { promptForChoice };
         } else if (part.toolName === "ask_product_images" && parsed.prompt_for_choice) {
           promptForChoice = {
             type: parsed.prompt_for_choice,
             display_text: parsed.display_text || "Which applies?",
           };
           yield { promptForChoice };
+        } else if (part.toolName === "set_budget_clarification" && parsed.budget_clarification) {
+          budgetClarification = parsed.budget_clarification;
         } else if (parsed.display_markdown) {
           const markdown = `\n\n${parsed.display_markdown}\n\n`;
           fullContent += markdown;
@@ -225,6 +240,7 @@ export async function* chatStreamWithTools({ message, history = [], systemPrompt
     },
     pendingAction: pendingAction || undefined,
     promptForChoice: promptForChoice || undefined,
+    budgetClarification: budgetClarification || undefined,
   };
 }
 

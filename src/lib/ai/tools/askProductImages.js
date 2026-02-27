@@ -11,8 +11,8 @@ export function createAskProductImagesTool() {
     description:
       "Call IMMEDIATELY in the same response when user selects Fresh—do not wait for them to reprompt. " +
       "Use when: AUDIENCE TYPE is Fresh, user wants to create a campaign, PRODUCT IMAGES not yet set. " +
-      "Ask which products they want to advertise. Advise: drag images into the chat or type @ to tag assets from their library. " +
-      "The UI shows an 'I have no product images' option. One brief intro, then call.",
+      "You MUST present all three options: (1) drag images into the chat, (2) type @ to tag assets from their library, OR (3) select 'I have no product images' in the UI. " +
+      "Always mention all three so the user knows their choices. One brief intro, then call.",
     inputSchema: z.object({}),
     execute: async () => {
       return JSON.stringify({

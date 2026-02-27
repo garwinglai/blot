@@ -11,10 +11,12 @@ import { fetchUserData, fetchBrandContext } from "@/services/data-context";
 import { fetchCampaignContext } from "@/services/meta";
 import { buildBrandKit } from "@/lib/brand";
 import { buildBusinessProfile, requiresNicheConfirmation } from "@/lib/ads/business/BusinessProfile";
-import { extractBusinessMetricsFromText, extractAudienceTypeFromText, extractHasNoImagesFromText, extractBudgetWithPeriod, extractObjectiveFromText } from "@/lib/ads/business/extractBusinessMetrics";
+import { extractBusinessMetricsFromText, extractAudienceTypeFromText, extractBudgetConfirmFromText, extractHasNoImagesFromText, extractBudgetWithPeriod, extractObjectiveFromText, toDailyBudgetCents } from "@/lib/ads/business/extractBusinessMetrics";
 import { getNextIntakeStep, getMissingIntakeSteps, brandKitToIntake } from "@/lib/ads/business/campaignCreationSchema";
-import { detectCampaignIntent } from "@/lib/ads/business/detectCampaignIntent";
+import { routeIntent } from "@/lib/ads/business/intentRouter";
+import { updateFunnelState, isReturningToFunnel } from "@/lib/ads/business/funnelStateMachine";
 import { getBudgetAdequacySuggestion } from "@/playbooks/budgetAdequacyPlaybook";
+import { resolveModelConfig } from "@/lib/ai/core/router";
 import { runStreamController } from "./streamHandler";
 
 export const runtime = "nodejs";
@@ -43,23 +45,23 @@ function toProductImages(productImagesReq, imageUrls) {
 
 export async function POST(request) {
   try {
-    const tokenLimit = checkDailyLimit("chat_tokens");
-    if (!tokenLimit.allowed) {
-      return new Response(
-        JSON.stringify({
-          error: "Daily token limit reached",
-          message: `Platform has used ${tokenLimit.current.toLocaleString()} of ${tokenLimit.limit.toLocaleString()} daily tokens. Try again tomorrow.`,
-        }),
-        { status: 429, headers: { "Content-Type": "application/json" } }
-      );
-    }
-
     const { user, error: authError, supabase } = await getAuthUser();
     if (authError || !user) {
       return new Response(JSON.stringify({ error: "Unauthorized" }), {
         status: 401,
         headers: { "Content-Type": "application/json" },
       });
+    }
+
+    const tokenLimit = checkDailyLimit("chat_tokens", user.email);
+    if (!tokenLimit.allowed) {
+      return new Response(
+        JSON.stringify({
+          error: "Daily token limit reached",
+          message: `You've used ${tokenLimit.current.toLocaleString()} of ${tokenLimit.limit.toLocaleString()} daily tokens. Try again tomorrow.`,
+        }),
+        { status: 429, headers: { "Content-Type": "application/json" } }
+      );
     }
 
     let {
@@ -98,7 +100,8 @@ export async function POST(request) {
     const budgetFromContent = extractBudgetWithPeriod(content);
     const extractedBudgetFromContent =
       budgetFromContent && budgetFromContent.period !== "ambiguous"
-        ? budgetFromContent.amountCents
+        ? (toDailyBudgetCents(budgetFromContent.amountCents, budgetFromContent.period) ??
+           budgetFromContent.amountCents)
         : null;
     if (pendingSelection?.image_urls?.length > 0 && (budgetFromContent?.amountCents ?? extractedBudgetFromContent) != null && imageUrls.length === 0 && productImagesFromRequest.length === 0) {
       imageUrls = pendingSelection.image_urls;
@@ -117,6 +120,10 @@ export async function POST(request) {
     let systemPromptOverride;
     let brandKit = null;
     let businessProfile = null;
+    let clearPendingBudgetConfirm = false;
+    let suppressBudgetConfirm = false;
+    let provider = null;
+    let shouldWebSearch = false;
     if (campaignId) {
       const { summary } = await fetchCampaignContext(campaignId, {});
       // TODO: Campaign prompt review
@@ -134,14 +141,18 @@ export async function POST(request) {
       const extracted = extractBusinessMetricsFromText(recentUserText);
       const audienceType = extractAudienceTypeFromText(recentUserText) ?? conversation?.metadata?.business_profile?.audienceType;
       const budgetExtracted = extractBudgetWithPeriod(recentUserText);
-      const budgetCents =
+      let budgetCents =
         budgetExtracted && budgetExtracted.period !== "ambiguous"
           ? budgetExtracted.amountCents
           : conversation?.metadata?.business_profile?.budgetCents;
-      const budgetPeriod =
+      let budgetPeriod =
         budgetExtracted && budgetExtracted.period !== "ambiguous"
           ? budgetExtracted.period
           : conversation?.metadata?.business_profile?.budgetPeriod ?? "daily";
+      if (budgetExtracted && (budgetExtracted.period === "weekly" || budgetExtracted.period === "monthly")) {
+        budgetCents = toDailyBudgetCents(budgetExtracted.amountCents, budgetExtracted.period);
+        budgetPeriod = "daily";
+      }
       const objective = extractObjectiveFromText(recentUserText) ?? conversation?.metadata?.business_profile?.objective;
       const hasNoProductImages = hasNoImages || extractHasNoImagesFromText(content);
       const hasProductImagesFromRequest = productImagesThisTurn.length > 0;
@@ -208,22 +219,12 @@ export async function POST(request) {
       const hasExtractedObjective = extractObjectiveFromText(recentUserText) != null;
       const hasExtractedProducts = hasNoProductImages || hasProductImagesFromRequest;
       const isContinuingWithSelection = /continue with selected images/i.test(content);
-      const metadataToPersist = isContinuingWithSelection
+      let metadataToPersist = isContinuingWithSelection
         ? (() => {
             const { pending_product_selection, ...rest } = enrichedMetadata;
             return rest;
           })()
         : enrichedMetadata;
-      if (hasExtractedMetrics || hasExtractedAudienceType || hasExtractedBudget || hasExtractedObjective || hasExtractedProducts || isContinuingWithSelection) {
-        await supabase
-          .from("conversations")
-          .update({
-            metadata: metadataToPersist,
-            updated_at: new Date().toISOString(),
-          })
-          .eq("id", conversationId)
-          .eq("user_id", user.id);
-      }
       const mergedForTools = enrichedMetadata?.business_profile?.productImages ?? [];
       imageUrlsForTools =
         mergedForTools.length > 0
@@ -238,7 +239,7 @@ export async function POST(request) {
         productImages: enrichedMetadata?.business_profile?.productImages ?? [],
         hasNoImages: enrichedMetadata?.business_profile?.hasNoImages,
       };
-      const intent = detectCampaignIntent({
+      const routeResult = routeIntent({
         content,
         recentUserText: recentUserText || content,
         budgetCents: intakeState.budgetCents,
@@ -246,6 +247,62 @@ export async function POST(request) {
         intakeState,
         conversationMetadata: conversation?.metadata || {},
       });
+      const intent = routeResult.intent;
+      const knowledgeBlock = routeResult.knowledgeBlock;
+      shouldWebSearch = routeResult.shouldWebSearch;
+
+      // ── Funnel state management ──
+      const currentFunnelState = conversation?.metadata?.funnel_state || null;
+      const returningToFunnel = isReturningToFunnel(content, currentFunnelState);
+      const updatedFunnelState = updateFunnelState({
+        intent,
+        currentFunnelState,
+        intakeState,
+        content,
+      });
+
+      // Inject knowledge block for non-campaign intents
+      if (knowledgeBlock) {
+        systemPromptOverride += `\n${knowledgeBlock}`;
+      }
+
+      // Funnel pause/resume directives
+      if (updatedFunnelState?.status === "paused" && !returningToFunnel) {
+        systemPromptOverride += `\n\nFUNNEL REMINDER: User is mid-campaign-setup. Answer their question, then briefly mention: "When you're ready, we can pick up where we left off." Do NOT mention specific next steps (budget, audience, images, etc.). Do NOT tell them to click or select anything. Just answer and offer to continue when ready.`;
+      }
+      if (returningToFunnel && updatedFunnelState) {
+        const resumeStep = updatedFunnelState.nextStep;
+        let resumeAction = "Pick up where you left off — no recap, just move to the next step.";
+        if (resumeStep === "audience_type") {
+          resumeAction = "Write a brief message (e.g. 'Let\\'s pick a starting point.'), then call ask_audience_type IN THIS RESPONSE. You MUST include text before the tool call. Do NOT re-ask for budget or re-show budget confirmation.";
+        } else if (resumeStep === "product_images") {
+          resumeAction = "Call ask_product_images IN THIS RESPONSE. You MUST present all three options: (1) drag images into the chat, (2) type @ to tag assets from their library, OR (3) select 'I have no product images' in the UI.";
+        } else if (resumeStep === "brand_kit") {
+          resumeAction = "Direct user to Settings → Brand to set up their brand kit.";
+        }
+        systemPromptOverride += `\n\nFUNNEL RESUME: User wants to continue their campaign setup. Next step: ${resumeStep}. ${resumeAction}`;
+      }
+
+      // Resolve provider for web search tool
+      const { config: modelConfig } = resolveModelConfig("chat", model);
+      provider = modelConfig?.provider || "Anthropic";
+
+      // ── Persist metadata (funnel state + extracted metrics) ──
+      if (updatedFunnelState) {
+        metadataToPersist.funnel_state = updatedFunnelState;
+      }
+      const shouldPersistFunnel = updatedFunnelState && JSON.stringify(updatedFunnelState) !== JSON.stringify(currentFunnelState);
+      if (hasExtractedMetrics || hasExtractedAudienceType || hasExtractedBudget || hasExtractedObjective || hasExtractedProducts || isContinuingWithSelection || shouldPersistFunnel) {
+        await supabase
+          .from("conversations")
+          .update({
+            metadata: metadataToPersist,
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", conversationId)
+          .eq("user_id", user.id);
+      }
+
       const nextStep = getNextIntakeStep(intakeState);
       const missingSteps = getMissingIntakeSteps(intakeState);
       const textQuestions = missingSteps.filter((s) => s === "budget");
@@ -261,9 +318,9 @@ export async function POST(request) {
 CLARIFICATION: User showed soft or ambiguous interest in ads. Ask them to confirm: are they looking to create a campaign and run ads? If yes, invite them to share their budget. Do NOT start intake or call ask_audience_type until they confirm.`;
       } else if (intent === "campaign_creation" && budgetAmbiguousInContent && textQuestions.includes("budget")) {
         const dollars = (budgetAmbiguousInContent / 100).toFixed(0);
-        systemPromptOverride += `\n\nBUDGET CLARIFICATION: User gave $${dollars} but it's unclear if daily or total.
-Ask exactly: "Is that $${dollars}/day or $${dollars} total for the campaign?" Add: "Knowing the full budget helps me plan the best allocation for conversions."
-Do NOT assume daily. Do NOT proceed to ask_audience_type or propose_campaign_draft until they clarify. Stay on this step.`;
+        systemPromptOverride += `\n\nBUDGET CLARIFICATION (REQUIRED): User gave $${dollars} but did NOT specify day/week/month/total.
+You MUST ask: "Is that $${dollars}/day, $${dollars}/week, $${dollars}/month, or $${dollars} total for the campaign?" Add: "Knowing the cadence helps me plan the best allocation."
+Do NOT assume daily, weekly, or total. Do NOT show budget education or call ask_budget_confirm until they clarify. Do NOT call ask_audience_type. Stay on this step.`;
       } else if (intent === "campaign_creation" && textQuestions.length > 0) {
         const businessName = kit?.business_name || null;
         const collected = [];
@@ -285,33 +342,68 @@ Do NOT call ask_audience_type or ask_product_images in this message. Those tools
       } else if (intent === "campaign_creation" && nextStep === "brand_kit") {
         systemPromptOverride += "\n\nCAMPAIGN INTAKE: Brand kit not set up. Direct user to Settings → Brand. Do NOT call ask_audience_type or propose_campaign_draft until they've set it up.";
       } else if (intent === "campaign_creation" && nextStep === "audience_type") {
-        const adequacy = getBudgetAdequacySuggestion({
-          budgetCents: intakeState.budgetCents,
-          budgetPeriod: intakeState.budgetPeriod ?? "daily",
-          objective: intakeState.objective || "OUTCOME_LEADS",
-        });
-        let intro;
-        if (adequacy.message) {
-          const periodLabel = intakeState.budgetPeriod === "total" ? " total" : "/day";
-          intro =
-            `User's budget: $${((intakeState.budgetCents ?? 0) / 100).toFixed(0)}${periodLabel}. You MUST include this budget education in your response (before asking about audience): ${adequacy.message} ` +
-            `Then ask how they want to get started (Fresh vs Lookalike) and call ask_audience_type. Do NOT give a terse "Got it" or skip the education—weave it in or state it. User decides; we proceed either way.`;
-        } else if (budgetJustProvided) {
-          intro =
-            "User JUST provided budget. Brief acknowledgment (e.g. 'Got it. $X/day works.'), then ask how they want to get started (Fresh vs Lookalike), then call ask_audience_type. No preamble. Do NOT propose_campaign_draft until they select.";
+        const pendingConfirm = conversation?.metadata?.pending_budget_confirm;
+        const budgetConfirmReply = extractBudgetConfirmFromText(content);
+
+        if (returningToFunnel) {
+          // User is resuming mid-funnel (e.g. "yes", "let's continue") — skip budget re-check, proceed to audience type
+          systemPromptOverride +=
+            "\n\nAUDIENCE TYPE: Budget is collected. Write a brief message (e.g. 'Let's pick a starting point.'), then call ask_audience_type IN THIS RESPONSE. You MUST include text before the tool call. Do NOT ask for budget. Do NOT re-show budget confirmation. Do NOT propose_campaign_draft until they select.";
+        } else if (pendingConfirm && (budgetConfirmReply === "yes" || budgetConfirmReply === "no")) {
+          if (budgetConfirmReply === "yes") {
+            systemPromptOverride +=
+              "\n\nBUDGET CONFIRM: User said Yes—they want to continue with their budget. Write a brief message (e.g. 'Great, let's pick a starting point.'), then call ask_audience_type IN THIS RESPONSE. You MUST include text before the tool call.";
+          } else {
+            const recCents = pendingConfirm.recommendedCents ?? 10000;
+            const recDollars = (recCents / 100).toFixed(0);
+            const userBudgetCents = pendingConfirm.budgetCents ?? intakeState.budgetCents ?? 0;
+            const userBudgetDollars = (userBudgetCents / 100).toFixed(0);
+            // Build 2-3 concrete budget options above their current budget
+            const midCents = Math.round((userBudgetCents + recCents) / 2 / 100) * 100; // round to nearest dollar
+            const midDollars = (midCents / 100).toFixed(0);
+            systemPromptOverride +=
+              `\n\nBUDGET CONFIRM: User said No — they want to see other budget options. This is NOT a rejection. Do NOT say "No problem" or "What else can I help with." You MUST present budget options.\n\nPresent these options clearly:\n\n• **$${midDollars}/day** — a solid middle ground for testing\n• **$${recDollars}/day** — our recommended budget for reliable results\n\nExplain briefly why a higher budget helps (faster learning, more consistent results). Ask which option they'd like, or if they want to set a different amount.\n\nDo NOT call ask_budget_confirm. Do NOT call ask_audience_type. Text response ONLY — no tool calls this turn.`;
+            suppressBudgetConfirm = true;
+          }
+          clearPendingBudgetConfirm = true;
+        } else if (pendingConfirm && budgetConfirmReply == null) {
+          systemPromptOverride +=
+            "\n\nBUDGET CONFIRM: User's response was unclear. They were asked 'Do you want to continue with this budget?' Ask them to choose: Yes to continue, or No for budget suggestions.";
         } else {
-          intro =
-            "Budget is collected. Ask how they want to get started, then call ask_audience_type IN THIS RESPONSE. Do NOT ask for budget. Do NOT propose_campaign_draft until they select.";
-        }
-        systemPromptOverride += `\n\nAUDIENCE TYPE: ${intro}`;
-        if (adequacy.message) {
-          systemPromptOverride += `\n\nBUDGET EDUCATION (you MUST include this before asking about audience): ${adequacy.message} Do NOT skip. User decides; we proceed either way.`;
+          const adequacy = getBudgetAdequacySuggestion({
+            budgetCents: intakeState.budgetCents,
+            budgetPeriod: intakeState.budgetPeriod ?? "daily",
+            objective: intakeState.objective || "OUTCOME_LEADS",
+          });
+          let intro;
+          if (adequacy.message) {
+            const periodLabel = intakeState.budgetPeriod === "total" ? " total" : "/day";
+            const budgetDisplay = `$${((intakeState.budgetCents ?? 0) / 100).toFixed(0)}${periodLabel}`;
+            const recDisplay = `$${(adequacy.recommendedCents / 100).toFixed(0)}/day`;
+            const needsSetBudgetClarification = /^(day|daily|week|weekly|month|monthly|total|option\s*[1-4]|first|second|third|fourth)\s*\.?$/i.test(content.trim()) && !conversation?.metadata?.business_profile?.budgetCents;
+            const clarificationCents = budgetExtracted?.amountCents ?? intakeState.budgetCents;
+            const clarificationPeriod = budgetExtracted?.period ?? intakeState.budgetPeriod ?? "daily";
+            const userFacingDisplay = clarificationPeriod === "weekly" ? `$${(clarificationCents / 100).toFixed(0)}/week` : clarificationPeriod === "monthly" ? `$${(clarificationCents / 100).toFixed(0)}/month` : clarificationPeriod === "total" ? `$${(clarificationCents / 100).toFixed(0)} total` : budgetDisplay;
+            intro =
+              `User's budget: ${userFacingDisplay} (${budgetDisplay} equivalent). ${needsSetBudgetClarification ? `Call set_budget_clarification with amount_cents=${clarificationCents}, period="${clarificationPeriod}" first. ` : ""}Include in your text: ${adequacy.message} Then you MUST call ask_budget_confirm with budget_display="${userFacingDisplay}", recommended_display="${recDisplay}", budget_cents=${intakeState.budgetCents}, recommended_cents=${adequacy.recommendedCents}. Do NOT call ask_audience_type.`;
+          } else if (budgetJustProvided) {
+            intro =
+              "User JUST provided budget. Brief acknowledgment (e.g. 'Got it. $X/day works. Let's pick a starting point.'), then call ask_audience_type. You MUST include text before the tool call. Do NOT propose_campaign_draft until they select.";
+          } else {
+            intro =
+              "Budget is collected. Write a brief message (e.g. 'Let's pick a starting point.'), then call ask_audience_type IN THIS RESPONSE. You MUST include text before the tool call. Do NOT ask for budget. Do NOT propose_campaign_draft until they select.";
+          }
+          systemPromptOverride += `\n\nAUDIENCE TYPE: ${intro}`;
+          if (adequacy.message) {
+            systemPromptOverride += `\n\nBUDGET EDUCATION (you MUST include this in your text): ${adequacy.message} Convey that they can continue if they wish.`;
+            systemPromptOverride += `\n\n=== CRITICAL - YOU MUST CALL THE TOOL === Call ask_budget_confirm (do NOT skip—the Yes/No buttons only appear when you call it). Do NOT call ask_audience_type.`;
+          }
         }
       } else if (intent === "campaign_creation" && nextStep === "product_images") {
         if (intakeState.audienceType === "lookalike") {
           systemPromptOverride += "\n\nAUDIENCE TYPE: User selected lookalike. Do NOT call propose_campaign_draft. CONVEY: We'll support lookalike audiences later—not available yet. Offer to help with something else. One sentence each. Stay brief. Do NOT imply we can build it now.";
         } else {
-          systemPromptOverride += "\n\nAUDIENCE TYPE: Fresh. PRODUCT IMAGES not set. Proceed IMMEDIATELY—call ask_product_images in THIS response. Ask which products they want to advertise; advise drag images or type @ to tag assets. The UI shows 'I have no product images' option. One brief intro, then call. Do NOT wait for the user to send another message.";
+          systemPromptOverride += "\n\nAUDIENCE TYPE: Fresh. PRODUCT IMAGES not set. Proceed IMMEDIATELY—call ask_product_images in THIS response. You MUST tell the user all three options: (1) drag images into the chat, (2) type @ to tag assets from their library, OR (3) select 'I have no product images' in the UI. Always present all three options so the user knows their choices. One brief intro, then call. Do NOT wait for the user to send another message.";
         }
       } else if (intent === "campaign_creation") {
         const audienceTypeState = intakeState.audienceType;
@@ -354,22 +446,6 @@ Do NOT call ask_audience_type or ask_product_images in this message. Those tools
         });
         if (adequacy.message) {
           systemPromptOverride += `\n\nBUDGET EDUCATION (you MUST include this): ${adequacy.message} Do NOT skip this. Present as helpful context; user decides. Then continue with the next step.`;
-        }
-      }
-      if (
-        intent === "campaign_creation" &&
-        nextStep === "audience_type" &&
-        (intakeState.budgetCents ?? 0) > 0
-      ) {
-        const adequacyAtAudience = getBudgetAdequacySuggestion({
-          budgetCents: intakeState.budgetCents,
-          budgetPeriod: intakeState.budgetPeriod ?? "daily",
-          objective: intakeState.objective || "OUTCOME_LEADS",
-        });
-        if (adequacyAtAudience.message) {
-          systemPromptOverride += `\n\n=== CRITICAL - YOUR NEXT RESPONSE MUST INCLUDE ===
-Before asking about audience type, you MUST say this to the user: ${adequacyAtAudience.message}
-Do NOT skip this. The user's budget ($${((intakeState.budgetCents ?? 0) / 100).toFixed(0)} ${intakeState.budgetPeriod === "total" ? "total" : "/day"}) is below recommended. Surface the education, then ask how they want to get started.`;
         }
       }
       if (conversation?.metadata?.last_proposed_campaign_draft?.draft_summary) {
@@ -436,6 +512,11 @@ CRITICAL: When user says "change objective to X", "switch to sales", "use sales"
             conversationId,
             conversation,
             supabase,
+            clearPendingBudgetConfirm,
+            suppressBudgetConfirm,
+            provider,
+            shouldWebSearch,
+            userEmail: user.email,
           });
         } catch (error) {
           console.error("Streaming error:", error);

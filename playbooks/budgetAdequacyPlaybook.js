@@ -140,13 +140,16 @@ function getDailyBudgetSuggestion(budgetCents, objective, canProceed) {
   if (budgetCents < minCents) {
     const minDollars = (minCents / 100).toFixed(0);
     const message =
-      `At $${budgetDollars}/day you're below Meta's typical minimum for conversions ($${minDollars}/day). ` +
-      `Ad sets may show "Learning limited"—Meta needs ~50 events within each 7-day window; running longer won't compensate. We recommend $${recommendedDollars}/day or higher to meet industry standards. If you'd like to move forward with $${budgetDollars}/day, we can run a test, but results may be affected.`;
+      `$${budgetDollars}/day is below Meta's minimum for conversions ($${minDollars}/day).\n\n` +
+      `Meta needs about 50 results per week to optimize your ads. At this budget, your ads will likely stay in "Learning limited" and performance will be inconsistent.\n\n` +
+      `We recommend **$${recommendedDollars}/day** for reliable results. You can still proceed with $${budgetDollars}/day — we'll run a test, but expect limited data.`;
     return { adequate: false, recommendedCents, message, canProceed };
   }
   if (budgetCents < recommendedCents) {
     const message =
-      `At $${budgetDollars}/day you're in the lower range for eComm conversions. Meta needs ~50 optimization events within each 7-day window to exit the learning phase—running longer at $${budgetDollars}/day won't fix that; each week still won't hit 50. We recommend $${recommendedDollars}+/day to meet industry standards. If you'd like to move forward with $${budgetDollars}/day, we can test, but results may be affected.`;
+      `$${budgetDollars}/day is in the lower range for conversions.\n\n` +
+      `Meta needs about 50 results per week to learn who your best customers are. At $${budgetDollars}/day, it may take longer to get meaningful data.\n\n` +
+      `We recommend **$${recommendedDollars}/day** for faster, more reliable results. You can still proceed with $${budgetDollars}/day — we'll make it work.`;
     return { adequate: false, recommendedCents, message, canProceed };
   }
   return { adequate: true, recommendedCents, message: null, canProceed };
@@ -162,12 +165,16 @@ function getTotalBudgetSuggestion(budgetCents, objective, canProceed) {
 
   if (budgetCents < minCents) {
     const message =
-      `At $${budgetDollars} total, your budget is below what Meta typically needs for conversions. Meta requires ~50 optimization events within a 7-day window to exit the learning phase—running longer won't compensate. For leads/sales, we recommend at least $${minDollars} total for a 7-day campaign; $${recommendedDollars}+ is better for reliable results. If you'd like to proceed with $${budgetDollars} total, we can run a test, but the algorithm may stay in learning and results may be affected.`;
+      `$${budgetDollars} total is below what Meta needs for conversions.\n\n` +
+      `Meta needs about 50 results within a 7-day window to optimize your ads. For leads or sales, that typically means at least $${minDollars} total.\n\n` +
+      `We recommend **$${recommendedDollars}+ total** for a 7-day campaign. You can still proceed with $${budgetDollars} — we'll run a test, but the algorithm may stay in learning mode.`;
     return { adequate: false, recommendedCents, message, canProceed };
   }
   if (budgetCents < recommendedCents) {
     const message =
-      `At $${budgetDollars} total you're in the lower range. Meta needs ~50 optimization events within a 7-day window. We recommend $${recommendedDollars}+ total for a 7-day campaign to meet industry standards. If you'd like to proceed with $${budgetDollars} total, we can test, but results may be affected.`;
+      `$${budgetDollars} total is in the lower range.\n\n` +
+      `Meta needs about 50 results within a 7-day window to learn effectively. We recommend **$${recommendedDollars}+ total** for a 7-day campaign.\n\n` +
+      `You can still proceed with $${budgetDollars} — we'll make it work.`;
     return { adequate: false, recommendedCents, message, canProceed };
   }
   return { adequate: true, recommendedCents, message: null, canProceed };
