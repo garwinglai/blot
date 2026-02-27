@@ -39,20 +39,22 @@ export function detectCampaignIntent({
   const combinedText = `${content} ${recentUserText}`.replace(/\s+/g, " ").toLowerCase().trim();
 
   const hasProductImages = Array.isArray(intakeState?.productImages) && intakeState.productImages.length > 0;
-  // Hard locks: user has progressed past budget (audience selected, images provided, draft exists).
-  // These always return campaign_creation because there's an active draft/selection to manage.
+
+  // Hard lock: user is mid-interaction with a selection UI — can't pause.
   const isHardLocked =
+    conversationMetadata?.pending_product_selection?.image_urls?.length > 0;
+
+  // Soft lock: campaign funnel is in progress (budget set, audience selected, draft exists, etc.).
+  // Falls back to campaign_creation only when no specific off-topic intent is detected,
+  // allowing the funnel to pause for education/discovery/strategy questions.
+  const isSoftLocked =
+    isHardLocked ||
     intakeState?.audienceType ||
     hasProductImages ||
     intakeState?.hasNoImages ||
     conversationMetadata?.campaign_draft_id ||
     conversationMetadata?.last_proposed_campaign_draft ||
-    conversationMetadata?.pending_product_selection?.image_urls?.length > 0;
-
-  // Soft lock: funnel is active with budget but user hasn't committed to audience/images yet.
-  // Allow off-topic messages to pause the funnel instead of forcing campaign_creation.
-  const isSoftLocked =
-    conversationMetadata?.funnel_state?.status === "active" && budgetCents > 0 && !isHardLocked;
+    (conversationMetadata?.funnel_state?.status === "active" && budgetCents > 0);
 
   if (isHardLocked) return "campaign_creation";
 
