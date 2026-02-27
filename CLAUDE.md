@@ -1,0 +1,123 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What is Blot
+
+Blot is an agentic AI marketing platform that helps small business owners run paid ads. It features a chat-first interface where an AI creative director guides users through campaign creation, ad creative generation, and performance analysis — all with human-in-the-loop approval before execution.
+
+## Commands
+
+```bash
+npm run dev          # Start dev server (Next.js)
+npm run build        # Production build
+npm run lint         # ESLint (next/core-web-vitals)
+npm start            # Start production server
+```
+
+No test framework is configured.
+
+## Architecture
+
+### Stack
+- **Framework**: Next.js 15 (App Router), React 19, Tailwind CSS 4
+- **Database/Auth**: Supabase (Postgres + Auth via Google OAuth / Email)
+- **AI**: Vercel AI SDK 6.x → Claude Sonnet 4 (primary), o4-mini, GPT-5.2 (vision) with fallback chains
+- **Image Generation**: Fal.ai (Flux models)
+- **Web Scraping**: Firecrawl, Exa.ai (search)
+- **Ads Platform**: Meta Marketing API
+- **Payments**: Stripe
+- **Deploy**: Vercel (Pro, 5 min max duration)
+
+### Path Aliases (jsconfig.json)
+- `@/*` → `./src/*`
+- `@/config/*` → `./config/*`
+- `@/playbooks/*` → `./playbooks/*`
+
+### Source Layout
+
+```
+src/
+├── app/                    # Next.js App Router
+│   ├── (platform)/         # Auth-protected route group (home, settings, brand, ads, outreach)
+│   ├── api/                # API routes
+│   ├── auth/               # OAuth callback
+│   └── page.jsx            # Landing page (thin wrapper)
+├── components/
+│   ├── ui/                 # Reusable primitives (Button, Input, Modal, Chip, etc.)
+│   ├── layout/             # CenteredLayout, SideNavLayout
+│   └── features/           # Domain feature components (home, chat, ads, brand, landing, etc.)
+├── lib/
+│   ├── ai/                 # AI system (chat pipeline, prompts, tools, model registry)
+│   ├── ads/                # Ad business logic (intent, drafts, guardrails, strategy)
+│   ├── brand/              # Brand analysis (colors, logos, visual profile)
+│   └── utils/              # Shared utilities (rate limiting, etc.)
+├── services/               # External API integrations
+│   ├── meta/               # Meta Marketing API (campaigns, adsets, ads, insights)
+│   ├── fal/                # Fal.ai image generation & editing
+│   ├── firecrawl/          # Web scraping
+│   ├── exa/                # Web search
+│   ├── database/           # Supabase client
+│   └── email/              # Resend
+├── hooks/                  # Custom hooks (SWR-based data fetching)
+├── contexts/               # React contexts (ImageWorkspace, HomeNav)
+├── data/                   # Static data (ad layouts, wireframes, nav config)
+├── constants/              # App constants
+└── middleware.js            # Auth + allowlist route protection
+config/
+└── blotGuardrails.js       # Safety constraints (prohibited niches, budget floors)
+playbooks/
+└── *.js                    # Domain decision logic (budget, creative, placement, strategy)
+```
+
+### Key Data Flows
+
+**Chat → Campaign Creation Pipeline:**
+1. User message → `POST /api/chat/stream` → auth + rate limit check
+2. `intentRouter` classifies intent (campaign_creation, performance_analysis, etc.) and loads knowledge blocks
+3. `funnelStateMachine` tracks intake steps: budget → brand_kit → audience_type → product_images
+4. AI calls tools sequentially (`ask_budget_confirm`, `ask_audience_type`, `propose_campaign_draft`)
+5. Frontend renders ApprovalCards for each proposal step
+6. On approval, draft persists to Supabase → syncs to Meta Marketing API
+
+**AI Model System** (`src/lib/ai/core/`):
+- `modelRegistry.js` defines models and fallback chains by tier (chat, fast, vision, premium)
+- `router.js` orchestrates streaming with automatic model fallback on failure
+- `chat.js` provides `chatStreamWithTools()` as the main chat entry point
+
+**Tool System** (`src/lib/ai/tools/`):
+- Tools are assembled in `blotCampaignTools.js` based on intent and funnel state
+- Each tool returns structured data rendered as specific UI components (ApprovalCards, Choices)
+- Tools: `propose_campaign_draft`, `propose_image_request`, `propose_creative_batch`, `ask_audience_type`, `ask_budget_confirm`, `ask_product_images`, `analyze_ad_performance`, `web_search`
+
+**Intent Detection** (`src/lib/ads/business/`):
+- `detectCampaignIntent.js` classifies into 10 intents with priority ordering
+- `intentRouter.js` loads knowledge blocks and determines if web search is needed
+- `funnelStateMachine.js` manages active/paused state for campaign creation flow
+
+## Non-Negotiable Constraints
+
+From `.claude/PRODUCTION-GRADE.md`:
+
+- **Human-in-the-loop**: Require user approval before launching campaigns, changing budgets, modifying targeting, or killing campaigns. Never introduce autonomous execution.
+- **Deterministic over AI**: Use deterministic systems for layout math, pixel positioning, and transformations. AI is for reasoning, creative direction, and copy generation.
+- **No schema changes** without explicit instruction.
+- **No new libraries** without explicit approval.
+- **No business logic in client components** — keep it server-side.
+- **Extend existing patterns** rather than inventing new ones.
+
+## Code Conventions
+
+From `.cursor/rules/architecture.mdc`:
+
+- **50–80 lines max per file**. Break into sub-components when longer.
+- **Component folders**: `ComponentName/ComponentName.jsx` with optional sub-components and `index.js` barrel export.
+- **Routes are thin wrappers** — no layout/padding logic in `app/` route files.
+- **Check `components/ui/` and `components/layout/`** before building new UI primitives.
+- **Data hooks in `hooks/`**, external API calls in `services/`.
+- **Use layout components** (`SideNavLayout`, `CenteredLayout`) — never add custom `px-*`, `py-*`, `max-w-*` directly to pages.
+- All hooks use SWR for data fetching and caching.
+
+## Environment Variables
+
+Required in `.env.local`: Supabase URL + keys, OpenAI key, Anthropic key, Google AI key, Fal key, Firecrawl key, Exa key, Stripe keys + webhook secret, Meta app credentials, app URL.
