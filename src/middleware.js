@@ -1,15 +1,13 @@
 import { NextResponse } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 
-// Early testers allowed to access the platform
+// Only @blot.dev team members can sign in
 // Keep in sync with src/app/auth/callback/route.js
-const ALLOWED_EMAILS = [
-  "owen@blot.dev",
-  "garwing@blot.dev",
-  "ianbishop360@gmail.com",
-  "yc-demo@blot.dev",
-  "team@blot.dev",
-];
+const ALLOWED_DOMAIN = "@blot.dev";
+
+function isAllowedEmail(email) {
+  return email?.toLowerCase().endsWith(ALLOWED_DOMAIN);
+}
 
 export async function middleware(request) {
   const { pathname } = request.nextUrl;
@@ -76,8 +74,8 @@ export async function middleware(request) {
     if (!user) {
       return NextResponse.redirect(new URL("/", request.url));
     }
-    // Check if user is in the allowed list
-    if (!user.email || !ALLOWED_EMAILS.includes(user.email.toLowerCase())) {
+    // Check if user has @blot.dev email
+    if (!user.email || !isAllowedEmail(user.email)) {
       // Sign them out and redirect with error
       await supabase.auth.signOut();
       return NextResponse.redirect(new URL("/?error=not_early_tester", request.url));
