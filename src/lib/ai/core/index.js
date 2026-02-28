@@ -3,6 +3,6 @@
  */
 
 export { chatModel, fastModel, visionModel } from "./models";
-export { generateTextWithFallback, generateObjectWithFallback, streamTextWithFallback } from "./router";
+export { generateTextWithFallback, generateObjectWithFallback, streamTextWithFallback, resolveModelConfig } from "./router";
 export { buildMentionContext } from "./context";
 export { MODELS, CHAINS } from "./modelRegistry";

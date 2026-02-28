@@ -1,57 +1,34 @@
 /**
- * Static config for suggestive prompts by category.
- * Used by SuggestivePrompts on home page idle state.
+ * Prompt cards shown on home page idle state (2x2 grid).
+ *
+ * Slot 1 is fixed ("What can Blot do?").
+ * Slots 2–4 each rotate from a pool so every visit shows a balanced
+ * mix of Blot's capabilities: launch, analyse, create/strategise.
  */
 
-export const PROMPT_CATEGORIES = [
-  {
-    id: "create",
-    label: "Create",
-    icon: "PencilSquareIcon",
-    prompts: [
-      "Write ad copy for a product launch",
-      "Generate a social media caption",
-      "Create a headline for my campaign",
-    ],
-  },
-  {
-    id: "learn",
-    label: "Learn",
-    icon: "AcademicCapIcon",
-    prompts: [
-      "What is ROAS and how do I improve it?",
-      "Best practices for ad creative",
-      "How does audience targeting work?",
-    ],
-  },
-  {
-    id: "campaigns",
-    label: "Campaigns",
-    icon: "MegaphoneIcon",
-    prompts: [
-      "Create a new Meta campaign",
-      "Duplicate one of my campaigns",
-      "Summarize my campaign performance",
-    ],
-  },
-  {
-    id: "images",
-    label: "Images",
-    icon: "PhotoIcon",
-    prompts: [
-      "Generate an ad creative for my brand",
-      "Create a product photo",
-      "Make a lifestyle photo for my product",
-    ],
-  },
-  // {
-  //   id: "blot",
-  //   label: "Blot's choice",
-  //   icon: "SparklesIcon",
-  //   prompts: [
-  //     "Generate an ad using my brand kit",
-  //     "What should I improve in my ads?",
-  //     "Help me plan my next campaign",
-  //   ],
-  // },
+export const FIXED_CARD = {
+  text: "What can Blot do?",
+  icon: "SparklesIcon",
+};
+
+export const ROTATING_POOLS = [
+  // Slot 2 — Campaign launch
+  [
+    { text: "Launch my first Meta ad campaign", icon: "RocketLaunchIcon" },
+    { text: "Create a campaign for my business", icon: "RocketLaunchIcon" },
+    { text: "Start running ads on Instagram & Facebook", icon: "RocketLaunchIcon" },
+  ],
+  // Slot 3 — Performance & insights
+  [
+    { text: "Review how my ads are performing", icon: "ChartBarIcon" },
+    { text: "Which of my campaigns is doing best?", icon: "ChartBarIcon" },
+    { text: "Show me where my ad spend is going", icon: "ChartBarIcon" },
+  ],
+  // Slot 4 — Creative & strategy
+  [
+    { text: "Help me write my first ad", icon: "PencilSquareIcon" },
+    { text: "Help me figure out my ad budget", icon: "CurrencyDollarIcon" },
+    { text: "What audience should I target?", icon: "UserGroupIcon" },
+    { text: "Help me create images for my ads", icon: "PhotoIcon" },
+  ],
 ];

@@ -6,7 +6,7 @@ import { HomePage } from "@/components/features/home";
 /**
  * Single route for both /home and /home/[id].
  * Avoids remount when creating a new conversation from /home, which would
- * otherwise reset ImageWorkspaceContext and lose chat state during "thinking".
+ * otherwise lose chat state during "thinking".
  */
 export default function HomePageRoute() {
   const params = useParams();

@@ -36,6 +36,7 @@ export const INTAKE_ORDER = [
  * @property {"fresh"|"lookalike"|null} [audienceType]
  * @property {ProductImage[]} [productImages] - User-uploaded/selected images for campaign
  * @property {boolean} [hasNoImages] - User explicitly said no images
+ * @property {boolean} [productImagesConfirmed] - User confirmed pre-uploaded images
  */
 
 /**
@@ -50,6 +51,7 @@ export function getNextIntakeStep(state) {
   if (!state?.audienceType) return "audience_type";
   const hasProductImages = Array.isArray(state?.productImages) && state.productImages.length > 0;
   if (state?.hasNoImages !== true && !hasProductImages) return "product_images";
+  if (hasProductImages && !state?.productImagesConfirmed) return "product_images";
   return null;
 }
 
@@ -75,6 +77,7 @@ export function getMissingIntakeSteps(state) {
   if (!state?.audienceType) missing.push("audience_type");
   const hasProductImages = Array.isArray(state?.productImages) && state.productImages.length > 0;
   if (state?.hasNoImages !== true && !hasProductImages) missing.push("product_images");
+  else if (hasProductImages && !state?.productImagesConfirmed) missing.push("product_images");
   return missing;
 }
 

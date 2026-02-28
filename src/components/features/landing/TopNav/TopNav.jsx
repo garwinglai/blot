@@ -8,7 +8,7 @@ import { Bars3Icon, XMarkIcon } from "@heroicons/react/24/outline";
 import SocialsDropdown from "./SocialsDropdown";
 import ContactDropdown from "./ContactDropdown";
 
-export default function TopNav({ onOpenWaitlist }) {
+export default function TopNav({ onOpenLogin }) {
   const [isScrolled, setIsScrolled] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
@@ -40,7 +40,7 @@ export default function TopNav({ onOpenWaitlist }) {
           />
         </Link>
 
-        {/* Right side: Dropdowns + Join Waitlist */}
+        {/* Right side: Dropdowns + Get Started */}
         <div className="flex items-center gap-6">
           <div className="hidden md:flex items-center gap-6">
             <Link
@@ -53,8 +53,8 @@ export default function TopNav({ onOpenWaitlist }) {
             <ContactDropdown />
           </div>
 
-          <Button variant="secondary" size="sm" onClick={onOpenWaitlist}>
-            Join Waitlist
+          <Button variant="secondary" size="sm" onClick={onOpenLogin}>
+            Get Started
           </Button>
 
           <button

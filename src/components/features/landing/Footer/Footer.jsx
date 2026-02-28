@@ -17,7 +17,7 @@ export default function Footer({ onOpenLogin }) {
           onClick={onOpenLogin}
           className="text-xs text-slate/40 hover:text-slate/60 transition-colors mt-1"
         >
-          Blot Early Tester Access
+          Sign in
         </button>
 
         <div className="flex items-center gap-4 mt-1">

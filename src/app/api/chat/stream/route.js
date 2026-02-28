@@ -16,7 +16,7 @@ import { getNextIntakeStep, getMissingIntakeSteps, brandKitToIntake } from "@/li
 import { routeIntent } from "@/lib/ads/business/intentRouter";
 import { updateFunnelState, isReturningToFunnel } from "@/lib/ads/business/funnelStateMachine";
 import { getBudgetAdequacySuggestion } from "@/playbooks/budgetAdequacyPlaybook";
-import { resolveModelConfig } from "@/lib/ai/core/router";
+import { fetchWebSearchResults, classifyNeedsWebSearch } from "@/lib/ai/tools/webSearch";
 import { runStreamController } from "./streamHandler";
 
 export const runtime = "nodejs";
@@ -122,13 +122,13 @@ export async function POST(request) {
     let businessProfile = null;
     let clearPendingBudgetConfirm = false;
     let suppressBudgetConfirm = false;
-    let provider = null;
     let shouldWebSearch = false;
+    let detectedIntent = "none";
     if (campaignId) {
       const { summary } = await fetchCampaignContext(campaignId, {});
       // TODO: Campaign prompt review
       systemPromptOverride = buildCampaignAnalystPrompt(summary || "");
-      console.log("not going into campaign.")
+      // campaign route — no intake
     } else {
       // Extract AOV/margin from current message + recent user messages for this turn
       const recentUserText = [
@@ -156,6 +156,13 @@ export async function POST(request) {
       const objective = extractObjectiveFromText(recentUserText) ?? conversation?.metadata?.business_profile?.objective;
       const hasNoProductImages = hasNoImages || extractHasNoImagesFromText(content);
       const hasProductImagesFromRequest = productImagesThisTurn.length > 0;
+      const imageConfirmPatterns = /\b(move forward|looks? good|that'?s? (it|all|good|fine|perfect)|yes|yep|yeah|go ahead|continue|proceed|use (that|those|them|this|it)|no more|don'?t need more|we'?re good)\b/i;
+      const existingImagesPreConfirm = conversation?.metadata?.business_profile?.productImages;
+      const hasExistingUnconfirmed = Array.isArray(existingImagesPreConfirm) && existingImagesPreConfirm.length > 0 && !conversation?.metadata?.business_profile?.productImagesConfirmed;
+      const productImagesConfirmed =
+        (hasExistingUnconfirmed && imageConfirmPatterns.test(content)) ||
+        conversation?.metadata?.business_profile?.productImagesConfirmed || false;
+      const wantsMoreImages = /\b(add more|upload more|more images?|another image|have more|want to add)\b/i.test(content);
 
       const kit = await buildBrandKit(supabase, user.id);
       const brandKitIntake = brandKitToIntake(kit);
@@ -201,6 +208,7 @@ export async function POST(request) {
           ...(hasProductImagesFromRequest && { productImages: productImagesThisTurn }),
           ...(hasNoProductImages && !hasProductImagesFromRequest && { hasNoImages: true }),
           productImages: productImagesToPersist,
+          ...(productImagesConfirmed && { productImagesConfirmed: true }),
           brandKit: brandKitIntake ?? null,
         },
       };
@@ -238,6 +246,7 @@ export async function POST(request) {
         audienceType: enrichedMetadata?.business_profile?.audienceType,
         productImages: enrichedMetadata?.business_profile?.productImages ?? [],
         hasNoImages: enrichedMetadata?.business_profile?.hasNoImages,
+        productImagesConfirmed: enrichedMetadata?.business_profile?.productImagesConfirmed || false,
       };
       const routeResult = routeIntent({
         content,
@@ -248,8 +257,14 @@ export async function POST(request) {
         conversationMetadata: conversation?.metadata || {},
       });
       const intent = routeResult.intent;
+      detectedIntent = intent;
       const knowledgeBlock = routeResult.knowledgeBlock;
       shouldWebSearch = routeResult.shouldWebSearch;
+
+      // LLM fallback: if regex didn't trigger, ask a fast model (skipped during campaign intake)
+      if (!shouldWebSearch && intent !== "campaign_creation" && intent !== "soft_campaign") {
+        shouldWebSearch = await classifyNeedsWebSearch(content);
+      }
 
       // ── Funnel state management ──
       const currentFunnelState = conversation?.metadata?.funnel_state || null;
@@ -276,23 +291,25 @@ export async function POST(request) {
         if (resumeStep === "audience_type") {
           resumeAction = "Write a brief message (e.g. 'Let\\'s pick a starting point.'), then call ask_audience_type IN THIS RESPONSE. You MUST include text before the tool call. Do NOT re-ask for budget or re-show budget confirmation.";
         } else if (resumeStep === "product_images") {
-          resumeAction = "Call ask_product_images IN THIS RESPONSE. You MUST present all three options: (1) drag images into the chat, (2) type @ to tag assets from their library, OR (3) select 'I have no product images' in the UI.";
+          if (intakeState.productImages?.length > 0 && !intakeState.productImagesConfirmed) {
+            const count = intakeState.productImages.length;
+            resumeAction = `User already has ${count} image(s) uploaded. Acknowledge them and ask: "Want to add more images, or move forward with what you have?" Text response ONLY.`;
+          } else {
+            resumeAction = "Call ask_product_images IN THIS RESPONSE. You MUST present all three options: (1) drag images into the chat, (2) type @ to tag assets from their library, OR (3) select 'I have no product images' in the UI.";
+          }
         } else if (resumeStep === "brand_kit") {
           resumeAction = "Direct user to Settings → Brand to set up their brand kit.";
         }
         systemPromptOverride += `\n\nFUNNEL RESUME: User wants to continue their campaign setup. Next step: ${resumeStep}. ${resumeAction}`;
       }
 
-      // Resolve provider for web search tool
-      const { config: modelConfig } = resolveModelConfig("chat", model);
-      provider = modelConfig?.provider || "Anthropic";
-
       // ── Persist metadata (funnel state + extracted metrics) ──
       if (updatedFunnelState) {
         metadataToPersist.funnel_state = updatedFunnelState;
       }
       const shouldPersistFunnel = updatedFunnelState && JSON.stringify(updatedFunnelState) !== JSON.stringify(currentFunnelState);
-      if (hasExtractedMetrics || hasExtractedAudienceType || hasExtractedBudget || hasExtractedObjective || hasExtractedProducts || isContinuingWithSelection || shouldPersistFunnel) {
+      const justConfirmedImages = productImagesConfirmed && !conversation?.metadata?.business_profile?.productImagesConfirmed;
+      if (hasExtractedMetrics || hasExtractedAudienceType || hasExtractedBudget || hasExtractedObjective || hasExtractedProducts || isContinuingWithSelection || shouldPersistFunnel || justConfirmedImages) {
         await supabase
           .from("conversations")
           .update({
@@ -402,6 +419,12 @@ Do NOT call ask_audience_type or ask_product_images in this message. Those tools
       } else if (intent === "campaign_creation" && nextStep === "product_images") {
         if (intakeState.audienceType === "lookalike") {
           systemPromptOverride += "\n\nAUDIENCE TYPE: User selected lookalike. Do NOT call propose_campaign_draft. CONVEY: We'll support lookalike audiences later—not available yet. Offer to help with something else. One sentence each. Stay brief. Do NOT imply we can build it now.";
+        } else if (intakeState.productImages?.length > 0 && !intakeState.productImagesConfirmed && !wantsMoreImages) {
+          const count = intakeState.productImages.length;
+          const imageWord = count === 1 ? "image" : "images";
+          systemPromptOverride += `\n\nPRODUCT IMAGES: User already uploaded ${count} ${imageWord} earlier in this conversation. Acknowledge that you have their ${imageWord}. Ask: "Want to add more images, or should we move forward with ${count === 1 ? "this one" : "these"}?" Do NOT call ask_product_images. Text response ONLY — let them reply. If they say move forward/continue/looks good, that confirms images.`;
+        } else if (intakeState.productImages?.length > 0 && !intakeState.productImagesConfirmed && wantsMoreImages) {
+          systemPromptOverride += "\n\nAUDIENCE TYPE: Fresh. PRODUCT IMAGES: User wants to add more images. Proceed IMMEDIATELY—call ask_product_images in THIS response. You MUST tell the user all three options: (1) drag images into the chat, (2) type @ to tag assets from their library, OR (3) select 'I have no product images' in the UI. Always present all three options so the user knows their choices. One brief intro, then call. Do NOT wait for the user to send another message.";
         } else {
           systemPromptOverride += "\n\nAUDIENCE TYPE: Fresh. PRODUCT IMAGES not set. Proceed IMMEDIATELY—call ask_product_images in THIS response. You MUST tell the user all three options: (1) drag images into the chat, (2) type @ to tag assets from their library, OR (3) select 'I have no product images' in the UI. Always present all three options so the user knows their choices. One brief intro, then call. Do NOT wait for the user to send another message.";
         }
@@ -463,11 +486,7 @@ CRITICAL: When user says "change objective to X", "switch to sales", "use sales"
       }
     }
 
-    console.log("Built brand kit: ", brandKit);
-    console.log("systempPromptOverride: ", systemPromptOverride)
-
     const userData = systemPromptOverride ? null : await fetchUserData(supabase, user.id, mentions);
-    console.log("userData: ", userData)
 
     const { data: userMessage, error: userMsgError } = await supabase
       .from("chat_messages")
@@ -492,13 +511,26 @@ CRITICAL: When user says "change objective to X", "switch to sales", "use sales"
     const stream = new ReadableStream({
       async start(controller) {
         try {
+          // Pre-fetch web search results (inside stream so we can show "Searching the web...")
+          let finalSystemPrompt = systemPromptOverride;
+          if (shouldWebSearch) {
+            controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type: "thinking", step: "Searching the web..." })}\n\n`));
+            const searchResults = await fetchWebSearchResults(content, {
+              businessName: brandKit?.business_name,
+              nicheCategory: brandKit?.industry_category || brandKit?.industry,
+            });
+            if (searchResults) {
+              finalSystemPrompt += searchResults;
+            }
+          }
+
           await runStreamController({
             controller,
             encoder,
             userMessage,
             content,
             history: history || [],
-            systemPromptOverride: systemPromptOverride || null,
+            systemPromptOverride: finalSystemPrompt || null,
             userData,
             mentions: mentions || {},
             useTools: Boolean(systemPromptOverride),
@@ -514,9 +546,8 @@ CRITICAL: When user says "change objective to X", "switch to sales", "use sales"
             supabase,
             clearPendingBudgetConfirm,
             suppressBudgetConfirm,
-            provider,
-            shouldWebSearch,
             userEmail: user.email,
+            intent: detectedIntent,
           });
         } catch (error) {
           console.error("Streaming error:", error);

@@ -10,7 +10,7 @@ import ChatInput from "./ChatInput";
  * ChatDemo - Main chat interface component
  * Orchestrates animation mode and user input mode
  */
-export default function ChatDemo({ onOpenWaitlist }) {
+export default function ChatDemo({ onOpenLogin }) {
   const [isUserTyping, setIsUserTyping] = useState(false);
   const [activePopover, setActivePopover] = useState(null);
   const chatBubbleRef = useRef(null);
@@ -24,7 +24,7 @@ export default function ChatDemo({ onOpenWaitlist }) {
   };
 
   const handleSubmitClick = () => {
-    onOpenWaitlist();
+    onOpenLogin();
   };
 
   const togglePopover = (type) => {
@@ -43,7 +43,7 @@ export default function ChatDemo({ onOpenWaitlist }) {
             {isUserTyping ? (
               <ChatInput
                 containerRef={chatBubbleRef}
-                onOpenWaitlist={onOpenWaitlist}
+                onOpenLogin={onOpenLogin}
                 onBlur={handleBlur}
               />
             ) : (

@@ -9,12 +9,12 @@ import { CONFIG } from "@/content";
 const FAQS = [
   {
     question: "When does Blot launch?",
-    answer: `${CONFIG.phase} opens ${CONFIG.launchDateString}, with new features rolling out shortly after. We'll run ${CONFIG.phase} through ${CONFIG.fullLaunchDate}, when the full platform officially launches. Join the waitlist to be first in.`,
+    answer: "Early Access is coming soon. Follow us for updates on launch.",
     shimmer: { delay: 0, duration: 8 },
   },
   {
     question: "How much will it cost?",
-    answer: `${CONFIG.phase} is completely free — our thank you for helping us test and improve. Pricing for the full release will be available closer to ${CONFIG.fullLaunchDate}.`,
+    answer: "Early Access will be free. Full pricing will be announced closer to launch.",
     shimmer: { delay: 2.5, duration: 6 },
   },
   {

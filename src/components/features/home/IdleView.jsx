@@ -27,6 +27,8 @@ export default function IdleView({
   onSelectPrompt,
   showSuggestivePrompts = true,
   compact = false,
+  onAddImage = null,
+  onSyncDraftImages = null,
 }) {
   return (
     <motion.div
@@ -35,7 +37,7 @@ export default function IdleView({
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -8 }}
       transition={{ duration: 0.25, ease: [0.25, 0.1, 0.25, 1] }}
-      className="flex-1 flex flex-col items-center justify-center px-6 overflow-hidden"
+      className="flex-1 flex flex-col items-center justify-center pb-[8vh] px-6 overflow-hidden"
     >
       <div className="w-full max-w-2xl min-w-0">
         <HomeGreeting userName={userName} compact={compact} />
@@ -49,6 +51,8 @@ export default function IdleView({
             onPrefillConsumed={onPrefillConsumed}
             onUploadFile={onUploadFile}
             compact={compact}
+            onAddImage={onAddImage}
+            onSyncDraftImages={onSyncDraftImages}
           />
           <HomeFooter
             hasActiveConversation={false}

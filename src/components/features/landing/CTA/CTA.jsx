@@ -1,18 +1,18 @@
 import { CONFIG } from "@/content";
 
-export default function CTA({ onOpenWaitlist }) {
+export default function CTA({ onOpenLogin }) {
   return (
     <section className="pt-8 pb-24 px-6 bg-paper">
       <div className="max-w-2xl mx-auto text-center">
         <p className="text-slate text-sm mb-4">
-          Join the waitlist for updates and free {CONFIG.phase}.
+          Get started with Blot today.
         </p>
         <div className="flex items-center justify-center gap-4">
           <button
-            onClick={onOpenWaitlist}
+            onClick={onOpenLogin}
             className="px-8 py-3 bg-ink text-paper text-lg font-medium rounded-lg transition-all duration-200 hover:opacity-90"
           >
-            Join Waitlist
+            Get Started
           </button>
           <a
             href={`mailto:${CONFIG.email}`}

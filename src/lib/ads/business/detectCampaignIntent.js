@@ -147,6 +147,8 @@ export function detectCampaignIntent({
     /\bwhat\s+(?:are|is)\s+(?:my\s+)?competitors?\s+doing\b/i,
     /\bhow\s+(?:does|do)\s+(?:my\s+)?(?:industry|niche|market)\s+(?:perform|compare)\b/i,
     /\b(?:current|latest|trending)\s+(?:ad\s+)?(?:trends?|strategies)\s+(?:in|for)\b/i,
+    /\bwho\s+(?:are|is)\s+(?:my\s+)?(?:biggest|top|main|direct|largest)?\s*competitors?\b/i,
+    /\b(?:my\s+)?competitors?\b.*\b(?:right\s+now|currently|lately)\b/i,
   ];
 
   // ── Creative direction patterns (new) ──

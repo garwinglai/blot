@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useEffect, useState } from "react";
 import { motion } from "motion/react";
+import GreetingIcon from "./HomeGreeting/GreetingIcon";
 
 const GREETINGS = {
   morning: ["Good morning", "Morning", "Rise and shine"],
@@ -11,39 +12,33 @@ const GREETINGS = {
   weekend: ["Happy weekend", "Weekend vibes", "Taking it easy"],
 };
 
-const SUBTITLES = [
-  "Ready to spark engagement and connect with your audience?",
-  "Let's attract more customers.",
-  "Time to plant ideas and harvest new leads.",
-  "Let's craft campaigns that drive real customers.",
-];
+const SUBTITLE = "What would you like to advertise today?";
 
 export default function HomeGreeting({ userName, compact = false }) {
   const [greeting, setGreeting] = useState("");
-  const [subtitle, setSubtitle] = useState("");
+  const [period, setPeriod] = useState("morning");
 
   useEffect(() => {
     const now = new Date();
     const hour = now.getHours();
     const day = now.getDay();
 
-    // Determine time period
-    let period;
+    let p;
     if (day === 0 || day === 6) {
-      period = "weekend";
+      p = "weekend";
     } else if (hour >= 5 && hour < 12) {
-      period = "morning";
+      p = "morning";
     } else if (hour >= 12 && hour < 17) {
-      period = "afternoon";
+      p = "afternoon";
     } else if (hour >= 17 && hour < 22) {
-      period = "evening";
+      p = "evening";
     } else {
-      period = "night";
+      p = "night";
     }
 
-    const greetings = GREETINGS[period];
+    setPeriod(p);
+    const greetings = GREETINGS[p];
     setGreeting(greetings[Math.floor(Math.random() * greetings.length)]);
-    setSubtitle(SUBTITLES[Math.floor(Math.random() * SUBTITLES.length)]);
   }, []);
 
   const firstName = userName?.split(" ")[0] || "there";
@@ -55,10 +50,11 @@ export default function HomeGreeting({ userName, compact = false }) {
       transition={{ duration: 0.5 }}
       className={`text-center ${compact ? "mb-6" : "mb-12"}`}
     >
-      <h1 className={`font-light text-ink ${compact ? "text-2xl mb-2" : "text-4xl mb-3"}`}>
+      <h1 className={`font-light text-ink flex items-center justify-center gap-3 ${compact ? "text-2xl mb-2" : "text-4xl mb-3"}`}>
+        <GreetingIcon period={period} compact={compact} />
         {greeting}, {firstName}
       </h1>
-      <p className={compact ? "text-sm text-slate" : "text-lg text-slate"}>{subtitle}</p>
+      <p className={compact ? "text-sm text-slate" : "text-lg text-slate"}>{SUBTITLE}</p>
     </motion.div>
   );
 }

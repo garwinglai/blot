@@ -7,6 +7,7 @@ import ThinkingIndicator from "./ThinkingIndicator";
 import { parseContent } from "./parseContent";
 import { ApprovalCard } from "../ApprovalCard";
 import AudienceTypeChoice from "../AudienceTypeChoice";
+import BudgetConfirmChoice from "../BudgetConfirmChoice";
 import { ProductImagesChoice } from "../ProductImagesChoice";
 import { ProductSelectionChoice } from "../ProductSelectionChoice";
 import ToolErrorCard from "../ApprovalCard/ToolErrorCard";
@@ -95,7 +96,7 @@ export default function ChatMessage({ message, isThinking = false, isStreaming =
   if (isThinking) {
     return (
       <div className="py-2">
-        <ThinkingIndicator step={thinkingStep} content={thinkingContent} pipelineSteps={pipelineSteps} />
+        <ThinkingIndicator step={thinkingStep} content={thinkingContent} pipelineSteps={pipelineSteps} cycling />
       </div>
     );
   }
@@ -117,8 +118,11 @@ export default function ChatMessage({ message, isThinking = false, isStreaming =
   }
 
   const hasAudienceChoice = message.metadata?.prompt_for_choice?.type === "audience_type";
+  const hasBudgetConfirmChoice = message.metadata?.prompt_for_choice?.type === "budget_confirm";
   const hasProductImagesChoice = message.metadata?.prompt_for_choice?.type === "product_images";
   const hasProductSelectionChoice = message.metadata?.prompt_for_choice?.type === "product_selection";
+  const shouldShowBudgetConfirmChoice =
+    hasBudgetConfirmChoice && !hiddenChoiceMessageIds?.has(message.id);
   const shouldShowAudienceChoice =
     hasAudienceChoice &&
     !hasAudienceTypeSelected &&
@@ -186,6 +190,15 @@ export default function ChatMessage({ message, isThinking = false, isStreaming =
         <MessageContent content={message.content} isUser={false} variant={variant} />
         {shouldShowAudienceChoice && (
           <AudienceTypeChoice
+            onSelect={(value) => {
+              onSendMessage?.(value);
+              onChoiceSelected?.(message.id);
+            }}
+            disabled={!onSendMessage}
+          />
+        )}
+        {shouldShowBudgetConfirmChoice && (
+          <BudgetConfirmChoice
             onSelect={(value) => {
               onSendMessage?.(value);
               onChoiceSelected?.(message.id);

@@ -3,7 +3,6 @@
 import { useEffect, useCallback, useMemo, useState, useRef } from "react";
 import { AnimatePresence } from "motion/react";
 import { XMarkIcon } from "@heroicons/react/24/outline";
-import { useImageWorkspace } from "@/contexts/ImageWorkspaceContext";
 import { getConversationImages } from "@/lib/utils/extractImagesFromMessages";
 import { useHomeNav } from "@/contexts/HomeNavContext";
 import { ChatInput } from "@/components/features/chat";
@@ -12,7 +11,7 @@ import ActiveView from "./ActiveView";
 import HomeFooter from "./HomeFooter";
 import HomeTwoPanelLayout from "./HomeTwoPanelLayout";
 import HomeAssetsPanel from "./HomeAssetsPanel";
-import ImageWorkspacePanel from "./ImageWorkspace";
+import FloatingImagePanel, { useFloatingImagePanel } from "./FloatingImagePanel";
 import { useHomeScroll } from "./useHomeScroll";
 
 export default function HomePageLayout({
@@ -45,8 +44,11 @@ export default function HomePageLayout({
   handleRejectWithFollowUp,
   conversationData,
 }) {
-  const { workingImages, draftImages, displayImages, clearWorkspace, syncImagesFromHistory } =
-    useImageWorkspace();
+  const {
+    workingImages, displayImages, addImage, syncDraftImages,
+    syncImagesFromHistory, clearAll, focusImage, focusedImage, focusedId,
+    isExpanded, setIsExpanded,
+  } = useFloatingImagePanel();
   const { register } = useHomeNav();
 
   // Keep panel visible whenever conversation has images (workspace or in messages)
@@ -56,7 +58,7 @@ export default function HomePageLayout({
     return getConversationImages(conversationData?.conversation ?? {}, msgs, assets).length > 0;
   }, [currentId, conversationData, displayMessages, messages, assets]);
 
-  // Use displayImages (same source as ImageWorkspacePanel) so showMiddle and panel content stay in sync
+  // Use displayImages so panel visibility and content stay in sync
   const hasImages = displayImages.length > 0 || conversationHasImages;
 
   const bp = conversationData?.conversation?.metadata?.business_profile;
@@ -152,20 +154,22 @@ export default function HomePageLayout({
 
   useEffect(() => {
     const wrapped = () => {
-      clearWorkspace?.();
+      clearAll?.();
       clearError?.();
       handleNewChat();
       setHomeResetKey((k) => k + 1);
     };
     const unregister = register?.(wrapped);
     return () => unregister?.();
-  }, [register, handleNewChat, clearWorkspace, clearError]);
+  }, [register, handleNewChat, clearAll, clearError]);
+
+  const expandedPanelWidth = hasImages && isExpanded ? 340 : 0;
 
   return (
-    <div className="h-[calc(100vh-4rem)] flex flex-col bg-paper overflow-hidden">
+    <div className="h-[calc(100vh-4rem)] flex flex-col bg-paper overflow-hidden relative">
       <HomeTwoPanelLayout
         leftPanel={<HomeAssetsPanel />}
-        middlePanel={hasImages ? <ImageWorkspacePanel assets={assets} /> : null}
+        expandedPanelWidth={expandedPanelWidth}
         rightPanel={
           <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
             <AnimatePresence mode="wait" initial={false}>
@@ -183,11 +187,12 @@ export default function HomePageLayout({
                   onSelectPrompt={(text) => setPrefillText(text)}
                   showSuggestivePrompts={!hasImages}
                   compact={hasImages}
+                  onAddImage={addImage}
+                  onSyncDraftImages={syncDraftImages}
                   {...footerProps}
                 />
               ) : (
                 <div key={`active-${homeResetKey}`} className="flex flex-col flex-1 min-h-0 overflow-hidden">
-                  {/* Content area: ChatHistory when in conversation */}
                   <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
                     <ActiveView
                       messages={displayMessages}
@@ -211,7 +216,6 @@ export default function HomePageLayout({
                     />
                   </div>
 
-                  {/* Fixed bottom: ChatInput + Footer when in conversation */}
                   <div className="relative flex-shrink-0">
                     <div className="absolute -top-16 left-0 right-0 h-16 bg-gradient-to-t from-paper to-transparent pointer-events-none" />
                     <div className="bg-paper px-6 pb-6 pt-2">
@@ -236,11 +240,12 @@ export default function HomePageLayout({
                           disabled={isLoading}
                           onUploadFile={footerProps.onUploadFile}
                           compact={hasImages}
+                          onAddImage={addImage}
+                          onSyncDraftImages={syncDraftImages}
                         />
                         <HomeFooter
                           hasActiveConversation
-                          showSuggestivePrompts={!hasImages}
-                          onSelectPrompt={(text) => setPrefillText(text)}
+                          showSuggestivePrompts={false}
                           {...footerProps}
                           onNewChat={handleNewChat}
                         />
@@ -252,7 +257,18 @@ export default function HomePageLayout({
             </AnimatePresence>
           </div>
         }
-        showMiddle={hasImages}
+      />
+      <FloatingImagePanel
+        images={displayImages}
+        focusedImage={focusedImage}
+        focusedId={focusedId}
+        isExpanded={isExpanded}
+        onFocusImage={focusImage}
+        onExpand={() => setIsExpanded(true)}
+        onCollapse={() => setIsExpanded(false)}
+        onUploadFile={footerProps.onUploadFile}
+        onAddImage={addImage}
+        assets={assets}
       />
     </div>
   );

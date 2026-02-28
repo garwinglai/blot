@@ -47,7 +47,7 @@ function deriveFunnelStep(intakeState) {
   if (!intakeState?.budgetCents || intakeState.budgetCents <= 0) return "budget";
   if (!intakeState?.brandKit) return "brand_kit";
   if (!intakeState?.audienceType) return "audience_type";
-  const hasProducts = (intakeState.productImages?.length ?? 0) > 0 || intakeState.hasNoImages;
+  const hasProducts = ((intakeState.productImages?.length ?? 0) > 0 && intakeState.productImagesConfirmed) || intakeState.hasNoImages;
   if (!hasProducts) return "product_images";
   return "complete";
 }

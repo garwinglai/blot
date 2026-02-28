@@ -41,9 +41,6 @@ export async function chat({ message, mentions, userData, history = [] }) {
   const mentionContext = buildMentionContext(mentions, userData);
   const systemPrompt = buildSystemPrompt(mentionContext);
 
-  console.log("Non-streaming chat mention context:", mentionContext);
-  console.log("Non-streaming chat systemPrompt: ", systemPrompt);
-
   const { text, usage } = await generateTextWithFallback("chat", {
     system: systemPrompt,
     messages: toMessages(history, message),
@@ -73,8 +70,6 @@ export async function* chatStream({ message, mentions, userData, history = [], s
     maxTokens: 16000,
   }, preferredModel);
 
-  console.log("result:", streamTextWithFallback);
-
   let fullContent = "";
 
   for await (const part of result.fullStream) {
@@ -100,16 +95,33 @@ export async function* chatStream({ message, mentions, userData, history = [], s
 
 // ── Streaming chat with campaign action tools ────────────────────────
 
-export async function* chatStreamWithTools({ message, history = [], systemPrompt: systemPromptOverride, model: preferredModel, aspectRatio = null, layoutId = null, imageUrls = [], brandKit = null, businessProfile = null, supabase = null, userId = null, emitSSE = null, conversationId = null, provider = null, shouldWebSearch = false, suppressBudgetConfirm = false }) {
-  const tools = buildBlotTools(aspectRatio, layoutId, brandKit, businessProfile, supabase, userId, emitSSE, conversationId, imageUrls, message, provider, shouldWebSearch, suppressBudgetConfirm);
+// Intents that benefit from extended thinking (advisory / "agency brain" mode)
+const THINKING_INTENTS = new Set([
+  "strategic_advice",
+  "performance_analysis",
+  "budget_strategy",
+  "competitive_market",
+  "creative_direction",
+  "education",
+]);
+
+export async function* chatStreamWithTools({ message, history = [], systemPrompt: systemPromptOverride, model: preferredModel, aspectRatio = null, layoutId = null, imageUrls = [], brandKit = null, businessProfile = null, supabase = null, userId = null, emitSSE = null, conversationId = null, suppressBudgetConfirm = false, intent = "none" }) {
+  const tools = buildBlotTools(aspectRatio, layoutId, brandKit, businessProfile, supabase, userId, emitSSE, conversationId, imageUrls, message, suppressBudgetConfirm);
   // openrouter/auto doesn't reliably support tool calling — fall back to chat chain primary
   const toolSafeModel = preferredModel === "auto" ? null : preferredModel;
+  // Disable thinking for fast intents (campaign intake, discovery, general);
+  // keep it for advisory intents where quality matters.
+  const disableThinking = !THINKING_INTENTS.has(intent);
+  const providerOptions = disableThinking
+    ? { anthropic: { thinking: { type: "disabled" } } }
+    : undefined;
   const { result } = streamTextWithFallback("chat", {
     system: systemPromptOverride,
     messages: toMessages(history, message),
     tools,
-    maxSteps: 5, // Allow multiple tool calls (e.g. set_budget_clarification + ask_budget_confirm) + final text
+    maxSteps: 5,
     maxTokens: 16000,
+    ...(providerOptions && { providerOptions }),
   }, toolSafeModel);
 
   let fullContent = "";
@@ -125,7 +137,6 @@ export async function* chatStreamWithTools({ message, history = [], systemPrompt
       fullContent += part.text;
       yield { content: part.text, done: false };
     } else if (part.type === "tool-call") {
-      console.log(`[Chat] tool-call: ${part.toolName}`);
       const isProposal = part.toolName.startsWith("propose_");
       const fromToolResult = ["propose_image_request", "propose_campaign_draft", "propose_creative_batch"].includes(part.toolName);
       if (isProposal && !fromToolResult && !toolStepEmitted) {
@@ -134,9 +145,7 @@ export async function* chatStreamWithTools({ message, history = [], systemPrompt
       }
       yield { thinking: TOOL_THINKING_STEPS[part.toolName] || "Processing your request..." };
     } else if (part.type === "tool-result") {
-      // Handle immediate-execution tool results directly (don't rely on maxSteps)
       const output = typeof part.output === "string" ? part.output : JSON.stringify(part.output);
-      console.log(`[Chat] tool-result: ${part.toolName} | output=${output?.slice(0, 200)}`);
 
       try {
         const parsed = JSON.parse(output);
@@ -163,7 +172,6 @@ export async function* chatStreamWithTools({ message, history = [], systemPrompt
             payload: { draft_id: parsed.draft_id, draft_summary: parsed.draft_summary },
             reason: parsed.reason || "User approved campaign draft.",
           };
-          // Surface override suggestion above the card when we applied a user override we disagree with
           const overrideSuggestion = parsed.draft_summary?.override_suggestion_to_surface;
           if (overrideSuggestion && typeof overrideSuggestion === "string") {
             const overrideBlock = `\n\n${overrideSuggestion}\n\n`;
@@ -218,12 +226,13 @@ export async function* chatStreamWithTools({ message, history = [], systemPrompt
           fullContent += markdown;
           yield { content: markdown, done: false };
         } else if (parsed.type === "performance_report") {
-          // Performance reports — let the AI interpret the data
           const summary = `\n\n*Performance data loaded (${parsed.total_ads} ads, ${parsed.date_range})*\n\n`;
           fullContent += summary;
           yield { content: summary, done: false };
         }
       } catch (_) { }
+    } else if (part.type === "tool-error") {
+      console.error(`[Chat] tool-error: tool=${part.toolName}`, part.error?.message || part.error);
     } else if (part.type === "error") {
       console.error(`[Chat] stream error:`, part.error);
     }

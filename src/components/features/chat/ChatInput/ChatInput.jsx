@@ -14,11 +14,13 @@ export default function ChatInput({
   assets = [],
   integrations = [],
   disabled = false,
-  placeholder = "Ads, @ or upload, # for aspect, ~ for layout",
+  placeholder = "Describe your business or what you'd like to advertise...",
   prefillText = null,
   onPrefillConsumed = null,
   onUploadFile = null,
   compact = false,
+  onAddImage = null,
+  onSyncDraftImages = null,
 }) {
   const ui = useChatInput({
     onSubmit,
@@ -28,6 +30,8 @@ export default function ChatInput({
     prefillText,
     onPrefillConsumed,
     onUploadFile,
+    onAddImage,
+    onSyncDraftImages,
   });
 
   const ringClass = ui.isDragOver || ui.isUploadingDrop ? "ring-2 ring-plum/50 ring-inset" : "";

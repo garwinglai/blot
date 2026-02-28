@@ -63,6 +63,30 @@ export function extractAudienceTypeFromText(text) {
   return null;
 }
 
+/**
+ * Extract budget confirmation (yes/no) from user reply to "Continue with this budget?" question.
+ * @param {string} text - User message
+ * @returns {"yes" | "no" | null}
+ */
+export function extractBudgetConfirmFromText(text) {
+  if (!text || typeof text !== "string") return null;
+  const normalized = text.replace(/\s+/g, " ").toLowerCase().trim();
+  if (normalized.length > 80) return null;
+  if (
+    /^(yes|yep|yeah|yup|continue|sure|ok|okay|proceed|go ahead|do it)\s*\.?$/i.test(normalized) ||
+    /\byes\b|continue\s+with|keep\s+it|use\s+it|that\s+works/i.test(normalized)
+  ) {
+    return "yes";
+  }
+  if (
+    /^(no|nope|nah)\s*\.?$/i.test(normalized) ||
+    /\bno\b|suggestions?|alternatives?|increase|higher|different\s*budget/i.test(normalized)
+  ) {
+    return "no";
+  }
+  return null;
+}
+
 /** Meta objective keywords → canonical value */
 const OBJECTIVE_MAP = {
   leads: "OUTCOME_LEADS",
@@ -75,7 +99,31 @@ const OBJECTIVE_MAP = {
   awareness: "OUTCOME_AWARENESS",
 };
 
-/** @typedef {{ amountCents: number, period: "daily" | "total" | "ambiguous" }} BudgetExtraction */
+/** @typedef {{ amountCents: number, period: "daily" | "weekly" | "monthly" | "total" | "ambiguous" }} BudgetExtraction */
+
+/**
+ * Convert budget to daily cents for Meta (daily or total).
+ * Weekly/monthly are spread across days; total needs caller to provide duration.
+ *
+ * @param {number} amountCents - Amount in cents
+ * @param {"daily"|"weekly"|"monthly"|"total"} period
+ * @returns {number | null} Daily budget in cents, or null for total (use duration)
+ */
+export function toDailyBudgetCents(amountCents, period) {
+  if (!amountCents || amountCents <= 0) return null;
+  switch (period) {
+    case "daily":
+      return amountCents;
+    case "weekly":
+      return Math.round(amountCents / 7);
+    case "monthly":
+      return Math.round(amountCents / 30);
+    case "total":
+      return null;
+    default:
+      return null;
+  }
+}
 
 /**
  * Extract budget with period from user text.
@@ -102,39 +150,62 @@ export function extractBudgetWithPeriod(text) {
     if (cents) return { amountCents: cents, period: "daily" };
   }
 
-  // Total: $500 total, $500 over 2 weeks, $500 for campaign — explicit
+  // Weekly: $100/week, $100 per week — explicit
+  const weeklyMatch =
+    normalized.match(/\$?\s*(\d+(?:,\d{3})*(?:\.\d+)?)\s*(?:\/week|per\s*week|a\s*week|weekly)\b/i) ||
+    normalized.match(/\$?\s*(\d+(?:,\d{3})*(?:\.\d+)?)\s*(?:dollars?|usd)\s*(?:\/week|per\s*week|a\s*week|weekly)/i);
+  if (weeklyMatch) {
+    const cents = parseNum(weeklyMatch);
+    if (cents) return { amountCents: cents, period: "weekly" };
+  }
+
+  // Monthly: $100/month, $100 per month — explicit
+  const monthlyMatch =
+    normalized.match(/\$?\s*(\d+(?:,\d{3})*(?:\.\d+)?)\s*(?:\/month|per\s*month|a\s*month|monthly)\b/i) ||
+    normalized.match(/\$?\s*(\d+(?:,\d{3})*(?:\.\d+)?)\s*(?:dollars?|usd)\s*(?:\/month|per\s*month|a\s*month|monthly)/i);
+  if (monthlyMatch) {
+    const cents = parseNum(monthlyMatch);
+    if (cents) return { amountCents: cents, period: "monthly" };
+  }
+
+  // Total: $500 total, $500 over 2 weeks — explicit. Do NOT treat "$X for ads" as total (ambiguous).
   const totalMatch =
-    normalized.match(/\$?\s*(\d+(?:,\d{3})*(?:\.\d+)?)\s*(?:total|lifetime|\bover\b|\bfor\b)/i) ||
+    normalized.match(/\$?\s*(\d+(?:,\d{3})*(?:\.\d+)?)\s*(?:total|lifetime|\bover\b)\b/i) ||
     normalized.match(/(?:budget|spend|spending|total)\s*(?:is|of|:)?\s*\$?\s*(\d+(?:,\d{3})*(?:\.\d+)?)/i) ||
-    normalized.match(/\$?\s*(\d+(?:,\d{3})*(?:\.\d+)?)\s*(?:dollars?|usd)?\s*(?:for|to)\s*(?:ads|campaign|run)/i) ||
     normalized.match(/\$?\s*(\d+(?:,\d{3})*(?:\.\d+)?)\s*(?:dollar)?\s*budget\b/i);
   if (totalMatch) {
     const cents = parseNum(totalMatch);
     if (cents) return { amountCents: cents, period: "total" };
   }
 
-  // Confirmation reply: infer daily vs total from user's shorthand (amount from previous msg in concatenated string)
-  // We ask "Is that $X/day or $X total?" — first option = daily, second = total
+  // Confirmation reply: infer period from user's shorthand (amount from previous msg in concatenated string)
   const dailyKeywords = /\b(day|daily|per\s*day|\/day|a\s*day|each\s*day|first|option\s*1|option\s*one|the\s*first)\b/i;
-  const totalKeywords = /\b(total|lifetime|whole|full\s*amount|second|option\s*2|option\s*two|the\s*second)\b/i;
+  const weeklyKeywords = /\b(week|weekly|per\s*week|\/week|a\s*week|each\s*week|second|option\s*2|option\s*two|the\s*second)\b/i;
+  const monthlyKeywords = /\b(month|monthly|per\s*month|\/month|a\s*month|each\s*month|third|option\s*3|option\s*three|the\s*third)\b/i;
+  const totalKeywords = /\b(total|lifetime|whole|full\s*amount|fourth|option\s*4|option\s*four|the\s*fourth)\b/i;
   const hasDaily = dailyKeywords.test(normalized);
+  const hasWeekly = weeklyKeywords.test(normalized);
+  const hasMonthly = monthlyKeywords.test(normalized);
   const hasTotal = totalKeywords.test(normalized);
-  if (hasDaily || hasTotal) {
+  if (hasDaily || hasWeekly || hasMonthly || hasTotal) {
     const amt = normalized.match(/\$?\s*(\d+(?:,\d{3})*(?:\.\d+)?)/);
     if (amt) {
       const cents = parseNum(amt);
       if (cents) {
         if (hasTotal) return { amountCents: cents, period: "total" };
+        if (hasMonthly) return { amountCents: cents, period: "monthly" };
+        if (hasWeekly) return { amountCents: cents, period: "weekly" };
         if (hasDaily) return { amountCents: cents, period: "daily" };
       }
     }
   }
 
-  // Ambiguous: "I have $20", "$20", "create ads with $50", "ads at $100"
+  // Ambiguous: "I have $20", "$20", "$20 for ads", "create ads with $50" — no period specified
   const ambiguousPatterns = [
-    /\b(?:have|got|have\s+a)\s+\$?\s*(\d+(?:,\d{3})*(?:\.\d+)?)\s*(?:dollars?|usd)?\b/i,
+    /\b(?:have|got|have\s+a)\s+\$?\s*(\d+(?:,\d{3})*(?:\.\d+)?)\s*(?:dollars?|usd)?(?:\s+for\s+ads?)?\b/i,
     /\b(?:create|run|launch|test)\s+ads?\s+(?:with|at)\s+\$?\s*(\d+(?:,\d{3})*(?:\.\d+)?)/i,
     /\bads?\s+(?:with|at|for)\s+\$?\s*(\d+(?:,\d{3})*(?:\.\d+)?)\s*(?:dollars?|usd)?/i,
+    /\$?\s*(\d+(?:,\d{3})*(?:\.\d+)?)\s*(?:dollars?|usd)?\s*(?:for|to)\s*(?:ads|campaign|run)\b/i,
     /\$?\s*(\d+(?:,\d{3})*(?:\.\d+)?)\s*[,.]\s*[^.]*\b(?:run|create|launch|test)\s+ads/i,
     /\$?\s*(\d+(?:,\d{3})*(?:\.\d+)?)\s*(?:dollars?|usd)?\.?\s*$/i,
   ];
@@ -149,17 +220,18 @@ export function extractBudgetWithPeriod(text) {
 }
 
 /**
- * Extract budget (cents) from user text. Backward-compat: returns amount when
- * period is daily or total; returns null when ambiguous (caller should ask).
+ * Extract budget (cents) from user text. Backward-compat: returns daily-equivalent
+ * cents when period is daily/weekly/monthly; returns raw cents for total; null when ambiguous.
  *
  * @param {string} text - User message or concatenated history
- * @returns {number | null} Budget in cents, or null
+ * @returns {number | null} Budget in cents (daily equiv for daily/weekly/monthly), or null
  */
 export function extractBudgetFromText(text) {
   const extracted = extractBudgetWithPeriod(text);
   if (!extracted) return null;
   if (extracted.period === "ambiguous") return null;
-  return extracted.amountCents;
+  const daily = toDailyBudgetCents(extracted.amountCents, extracted.period);
+  return daily ?? extracted.amountCents;
 }
 
 /**

@@ -39,7 +39,7 @@ export const MODELS = {
     label: "Claude Sonnet 4",
     provider: "Anthropic",
     providerOptions: {
-      anthropic: { thinking: { type: "enabled", budgetTokens: 10000 } },
+      anthropic: { thinking: { type: "enabled", budgetTokens: 4000 } },
     },
     reasoningStreams: true,
     tier: "flagship",

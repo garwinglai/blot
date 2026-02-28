@@ -13,7 +13,7 @@ import {
  * User typing input mode for ChatDemo
  * Handles real user input with @ and / autocomplete
  */
-export default function ChatInput({ containerRef, onOpenWaitlist, onBlur }) {
+export default function ChatInput({ containerRef, onOpenLogin, onBlur }) {
   const inputRef = useRef(null);
   const [userInput, setUserInput] = useState("");
   const [triggerType, setTriggerType] = useState(null);
@@ -90,7 +90,7 @@ export default function ChatInput({ containerRef, onOpenWaitlist, onBlur }) {
 
     if (e.key === "Enter" && userInput.trim()) {
       e.preventDefault();
-      onOpenWaitlist();
+      onOpenLogin();
     }
   };
 
@@ -162,7 +162,7 @@ export default function ChatInput({ containerRef, onOpenWaitlist, onBlur }) {
           showMoreOption={triggerType === "asset"}
           position={popupPosition}
           onSelect={handleOptionSelect}
-          onClickMore={onOpenWaitlist}
+          onClickMore={onOpenLogin}
           className="user-autocomplete-popup"
         />
       )}

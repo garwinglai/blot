@@ -25,6 +25,24 @@ function isRetryable(err) {
   );
 }
 
+// ── Model config resolution ─────────────────────────────────────────
+
+/**
+ * Resolve which model config will be used for a tier + preferred model.
+ * Exposes provider info before streaming starts (needed for web search tool selection).
+ *
+ * @param {"fast"|"vision"|"premium"|"chat"} tier
+ * @param {string} [preferredModel] - Optional model key override
+ * @returns {{ key: string, config: object }}
+ */
+export function resolveModelConfig(tier, preferredModel) {
+  const chain = CHAINS[tier];
+  if (!chain?.length) return { key: "claude-sonnet", config: MODELS["claude-sonnet"] };
+  const key = preferredModel && MODELS[preferredModel] ? preferredModel : chain[0];
+  const config = MODELS[key];
+  return { key, config };
+}
+
 // ── Non-streaming with fallback ──────────────────────────────────────
 
 /**
@@ -47,7 +65,7 @@ export async function generateTextWithFallback(tier, options) {
     }
 
     try {
-      console.log(`[Router] generateText → ${key} (${config.label})`);
+      // console.log(`[Router] generateText → ${key} (${config.label})`);
       const result = await generateText({ ...options, model: config.model });
       return result;
     } catch (err) {
@@ -77,7 +95,7 @@ export async function generateObjectWithFallback(tier, options) {
     const config = MODELS[key];
     if (!config) continue;
     try {
-      console.log(`[Router] generateObject → ${key} (${config.label})`);
+      // console.log(`[Router] generateObject → ${key} (${config.label})`);
       const result = await generateObject({ ...options, model: config.model });
       return result;
     } catch (err) {
@@ -108,7 +126,7 @@ export function streamTextWithFallback(tier, options, preferredModel) {
   const key = preferredModel && MODELS[preferredModel] ? preferredModel : chain[0];
   const config = MODELS[key];
 
-  console.log(`[Router] streamText → ${key} (${config.label}) | preferred=${preferredModel || "none"} tier=${tier}`);
+  // console.log(`[Router] streamText → ${key} (${config.label}) | preferred=${preferredModel || "none"} tier=${tier}`);
 
   // Caller providerOptions override config (e.g. disabling thinking for tool streams)
   const hasTools = options.tools && Object.keys(options.tools).length > 0;

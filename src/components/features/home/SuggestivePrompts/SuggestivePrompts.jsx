@@ -1,56 +1,55 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
-import { AnimatePresence } from "motion/react";
-import CategoryRow from "./CategoryRow";
-import PromptList from "./PromptList";
-import { PROMPT_CATEGORIES } from "./promptsConfig";
+import { useState, useEffect } from "react";
+import {
+  SparklesIcon,
+  RocketLaunchIcon,
+  ChartBarIcon,
+  CurrencyDollarIcon,
+  PencilSquareIcon,
+  UserGroupIcon,
+  PhotoIcon,
+} from "@heroicons/react/24/outline";
+import { FIXED_CARD, ROTATING_POOLS } from "./promptsConfig";
 
-export default function SuggestivePrompts({ onSelectPrompt, className = "", buttonClass = "", compact = false }) {
-  const [selectedId, setSelectedId] = useState(null);
-  const containerRef = useRef(null);
+const ICONS = {
+  SparklesIcon,
+  RocketLaunchIcon,
+  ChartBarIcon,
+  CurrencyDollarIcon,
+  PencilSquareIcon,
+  UserGroupIcon,
+  PhotoIcon,
+};
 
-  const category = selectedId
-    ? PROMPT_CATEGORIES.find((c) => c.id === selectedId)
-    : null;
+function pickRandom(arr) {
+  return arr[Math.floor(Math.random() * arr.length)];
+}
+
+export default function SuggestivePrompts({ onSelectPrompt, className = "" }) {
+  const [cards, setCards] = useState(null);
 
   useEffect(() => {
-    if (!selectedId) return;
-    const handler = (e) => {
-      if (containerRef.current && !containerRef.current.contains(e.target)) {
-        setSelectedId(null);
-      }
-    };
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
-  }, [selectedId]);
+    setCards([FIXED_CARD, ...ROTATING_POOLS.map(pickRandom)]);
+  }, []);
 
-  const handleSelectPrompt = (text) => {
-    onSelectPrompt(text);
-    setSelectedId(null);
-  };
+  if (!cards) return null;
 
   return (
-    <div ref={containerRef} className={`relative shrink-0 ${className}`}>
-      <CategoryRow
-        selectedId={selectedId}
-        onSelect={setSelectedId}
-        buttonClass={buttonClass}
-        compact={compact}
-      />
-      <AnimatePresence mode="wait">
-        {category && (
-          <div className="absolute top-full left-0 mt-1 z-50">
-            <PromptList
-              key={category.id}
-              category={category}
-              prompts={category.prompts}
-              onSelect={handleSelectPrompt}
-              onClose={() => setSelectedId(null)}
-            />
-          </div>
-        )}
-      </AnimatePresence>
+    <div className={`grid grid-cols-2 gap-2 ${className}`}>
+      {cards.map(({ text, icon }) => {
+        const Icon = ICONS[icon];
+        return (
+          <button
+            key={text}
+            onClick={() => onSelectPrompt(text)}
+            className="group flex items-start gap-2.5 px-3 py-2.5 text-left text-sm text-slate/70 hover:text-ink border border-slate/20 hover:border-slate/40 rounded-lg transition-all cursor-pointer"
+          >
+            <Icon className="w-4 h-4 mt-0.5 shrink-0 text-slate/40 group-hover:text-plum transition-colors" />
+            <span>{text}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }

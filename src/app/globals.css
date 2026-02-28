@@ -261,6 +261,21 @@ body {
    Gradient text with animated color shifting
    ========================================================================== */
 
+/* ==========================================================================
+   Animations: Blot Mascot Color Cycle
+   Body fill transitions through plum → apricot → grape
+   ========================================================================== */
+
+@keyframes blot-color-cycle {
+  0%, 100% { fill: var(--color-plum); }
+  33% { fill: var(--color-apricot); }
+  66% { fill: var(--color-grape); }
+}
+
+.blot-color-cycle {
+  animation: blot-color-cycle 3s ease-in-out infinite;
+}
+
 @keyframes aurora-shift {
   0% {
     background-position: 0% 50%;

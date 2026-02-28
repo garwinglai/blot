@@ -18,8 +18,6 @@ import { createProposeCampaignDraftTool } from "./proposeCampaignDraft";
 import { createProposeCreativeBatchTool } from "./proposeCreativeBatch";
 import { createExecuteDirectImageEditTool } from "./executeDirectImageEdit";
 import { createAnalyzeAdPerformanceTool } from "./analyzeAdPerformance";
-import { createWebSearchTool } from "./webSearch";
-
 export { buildPendingActionFromToolCall } from "./buildPendingAction";
 
 /**
@@ -34,8 +32,7 @@ export { buildPendingActionFromToolCall } from "./buildPendingAction";
  * @param {string|null} conversationId
  * @param {string[]} requestImageUrls
  * @param {string|null} userMessage - Raw user message (for parsing layout/aspect tokens)
- * @param {string|null} provider - AI provider name for web search tool selection
- * @param {boolean} shouldWebSearch - Whether to include web search tools
+ * @param {boolean} suppressBudgetConfirm - Remove ask_budget_confirm tool this turn
  */
 export function buildBlotTools(
   userAspectRatio = null,
@@ -48,8 +45,6 @@ export function buildBlotTools(
   conversationId = null,
   requestImageUrls = [],
   userMessage = null,
-  provider = null,
-  shouldWebSearch = false,
   suppressBudgetConfirm = false
 ) {
   const context = {
@@ -77,12 +72,6 @@ export function buildBlotTools(
     execute_direct_image_edit: createExecuteDirectImageEditTool(context.requestImageUrls),
     analyze_ad_performance: createAnalyzeAdPerformanceTool(supabase, userId),
   };
-
-  // Merge web search tools when enabled and provider supports it
-  if (shouldWebSearch && provider) {
-    const webSearchTools = createWebSearchTool(provider);
-    Object.assign(tools, webSearchTools);
-  }
 
   return tools;
 }

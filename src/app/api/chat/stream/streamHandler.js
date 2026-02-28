@@ -8,6 +8,7 @@ import { chatStream, chatStreamWithTools, generateTitle } from "@/lib/ai";
 import { incrementUsage } from "@/lib/utils/rateLimit";
 import { toDailyBudgetCents } from "@/lib/ads/business/extractBusinessMetrics";
 import { getBudgetAdequacySuggestion } from "@/playbooks/budgetAdequacyPlaybook";
+import { pickThinkingPhrase } from "@/lib/ai/thinkingPhrases";
 
 /**
  * @param {Object} params
@@ -31,10 +32,9 @@ import { getBudgetAdequacySuggestion } from "@/playbooks/budgetAdequacyPlaybook"
  * @param {Object} params.conversation - { id, title, total_tokens, metadata }
  * @param {Object} params.supabase
  * @param {boolean} [params.clearPendingBudgetConfirm] - Clear pending_budget_confirm from metadata
- * @param {string|null} [params.provider] - AI provider name for web search tool
- * @param {boolean} [params.shouldWebSearch] - Whether to include web search tools
  * @param {string|null} [params.userEmail] - User email for per-user rate limiting
  * @param {boolean} [params.suppressBudgetConfirm] - Remove ask_budget_confirm tool this turn
+ * @param {string} [params.intent] - Detected intent (controls thinking budget)
  */
 export async function runStreamController({
   controller,
@@ -57,10 +57,9 @@ export async function runStreamController({
   conversation,
   supabase,
   clearPendingBudgetConfirm = false,
-  provider = null,
-  shouldWebSearch = false,
   userEmail = null,
   suppressBudgetConfirm = false,
+  intent = "none",
 }) {
   // safeEnqueue: enqueue without throwing when client has disconnected (e.g. navigate away)
   const safeEnqueue = (data) => {
@@ -82,7 +81,7 @@ export async function runStreamController({
   };
 
   safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "user_message", message: userMessage })}\n\n`));
-  safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "thinking", step: "Understanding your request..." })}\n\n`));
+  safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "thinking", step: pickThinkingPhrase(intent) })}\n\n`));
 
   let fullContent = "";
   let tokens = { prompt: 0, completion: 0, total: 0 };
@@ -111,9 +110,8 @@ export async function runStreamController({
         userId,
         emitSSE,
         conversationId,
-        provider,
-        shouldWebSearch,
         suppressBudgetConfirm,
+        intent,
       })
     : chatStream({
         message: content,

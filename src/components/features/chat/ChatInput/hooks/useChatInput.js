@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useRef, useEffect, useCallback } from "react";
-import { useImageWorkspace } from "@/contexts/ImageWorkspaceContext";
 import { useMentions } from "./useMentions";
 import useChatInputDrop from "./useChatInputDrop";
 
@@ -22,6 +21,8 @@ export default function useChatInput({
   prefillText,
   onPrefillConsumed,
   onUploadFile,
+  onAddImage,
+  onSyncDraftImages,
 }) {
   const [value, setValue] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -50,7 +51,8 @@ export default function useChatInput({
     handleKeyDown: mentionKeyDown,
     resetMentions,
   } = useMentions({ assets, integrations });
-  const { addImage, syncDraftImages } = useImageWorkspace();
+  const addImage = onAddImage || (() => {});
+  const syncDraftImages = onSyncDraftImages || (() => {});
   const recordAssetMention = useCallback((assetId, name) => {
     insertedAssetMentionsRef.current.set(assetId, name);
   }, []);
