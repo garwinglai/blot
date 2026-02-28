@@ -2,7 +2,8 @@
 
 import { useState, useMemo } from "react";
 import { Button } from "@/components/ui/Button";
-import { getLayoutOptions } from "@/components/features/chat/ChatInput/utils/filterOptions";
+import wireframesConfig from "@/data/adWireframes.json";
+import { getLayoutDisplayName } from "@/lib/layout/resolveTemplate";
 import { LAYOUT_ASPECT_TABS } from "@/components/features/chat/ChatInput/mentions/MentionSearchModal/constants";
 import { PLACEMENT_BY_ELEMENT } from "@/playbooks/creativePlacementPlaybook";
 import LayoutFeedPreview from "./LayoutFeedPreview";
@@ -21,7 +22,14 @@ function truncateToChars(text, n) {
   return String(text).slice(0, n);
 }
 
-const ALL_LAYOUT_OPTIONS = getLayoutOptions();
+const ALL_LAYOUT_OPTIONS = (wireframesConfig?.templates || []).map((t) => ({
+  id: t.id,
+  label: getLayoutDisplayName(t),
+  type: "layout",
+  aspectRatio: t.aspectRatio,
+  layoutType: t.layoutType,
+  slots: t.slots || [],
+}));
 
 export default function ImageTextSelectionCard({ pendingAction, onSuccess, onReject, conversationId }) {
   const payload = pendingAction?.payload || {};
