@@ -1,5 +1,5 @@
-import { BrandKitPage } from "@/components/features/brand";
+import { redirect } from "next/navigation";
 
 export default function BrandKit() {
-  return <BrandKitPage />;
+  redirect("/settings?tab=brand-kit");
 }

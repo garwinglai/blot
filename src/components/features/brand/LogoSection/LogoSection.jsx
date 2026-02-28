@@ -38,7 +38,7 @@ export function LogoSection() {
         </div>
         <p className="text-sm text-slate">
           Import from your website above or{" "}
-          <Link href="/brand/assets" className="text-plum hover:underline">
+          <Link href="/settings?tab=assets" className="text-plum hover:underline">
             upload in Assets
           </Link>
         </p>
@@ -58,7 +58,7 @@ export function LogoSection() {
       <div>
         <p className="text-sm font-medium text-ink">{logo.file_name}</p>
         <Link
-          href="/brand/assets"
+          href="/settings?tab=assets"
           className="text-xs text-slate hover:text-plum"
         >
           View in Assets →

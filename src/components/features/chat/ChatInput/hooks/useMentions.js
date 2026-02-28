@@ -67,9 +67,7 @@ export function useMentions({ assets, integrations }) {
     const inserted =
       option.type === 'aspect'
         ? (option.insertText ?? `#${option.label}`) + ' '
-        : option.type === 'layout'
-          ? (option.insertText ?? `~${option.id}`) + ' '
-          : (option.type === 'asset' ? '@' : '/') + option.label + ' ';
+        : (option.type === 'asset' ? '@' : '/') + option.label + ' ';
     const newText = `${prefix}${inserted}${suffix}`;
 
     // Clear trigger state

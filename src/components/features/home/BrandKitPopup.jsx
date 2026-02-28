@@ -98,7 +98,7 @@ export default function BrandKitPopup({ isOpen, onClose, brandKit, assets = [], 
                 No brand kit set up yet.
               </p>
               <Link
-                href="/brand/kit"
+                href="/settings?tab=brand-kit"
                 onClick={onClose}
                 className="text-xs text-plum hover:text-ink transition-colors"
               >
@@ -187,7 +187,7 @@ export default function BrandKitPopup({ isOpen, onClose, brandKit, assets = [], 
 
               {/* Edit link */}
               <Link
-                href="/brand/kit"
+                href="/settings?tab=brand-kit"
                 onClick={onClose}
                 className="block text-[11px] text-slate hover:text-ink transition-colors pt-1"
               >

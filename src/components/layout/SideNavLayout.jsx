@@ -20,7 +20,7 @@ export default function SideNavLayout({
         <div className="w-full max-w-3xl">
           <div className="flex items-stretch">
             {/* Side Navigation */}
-            <aside className="w-48 shrink-0 px-4">
+            <aside className="w-48 shrink-0 px-4 sticky top-40 self-start">
               {title && (
                 <h1 className="text-xl font-semibold text-ink mb-6 px-3">{title}</h1>
               )}

@@ -5,10 +5,7 @@ import { usePathname } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
 import { Bars3Icon, XMarkIcon } from "@heroicons/react/24/outline";
-import { Dropdown } from "@/components/ui";
-import { NAV_SECTIONS } from "@/data/navigation";
 import NavLink from "./NavLink";
-import NavDropdown from "./NavDropdown";
 import BreadcrumbNavItem from "./BreadcrumbNavItem";
 import { getActiveBreadcrumb } from "./utils";
 import { useHomeNav } from "@/contexts/HomeNavContext";
@@ -19,7 +16,7 @@ export default function PlatformNav() {
   const [isScrolled, setIsScrolled] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
-  // Check if we're on a sub-page that should show breadcrumb
+  // Check if we're on a sub-page that should show breadcrumb (home/chat only)
   const breadcrumb = getActiveBreadcrumb(pathname);
 
   useEffect(() => {
@@ -37,32 +34,6 @@ export default function PlatformNav() {
     window.addEventListener("scroll", handleScroll, { passive: true });
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
-
-  // Helper to render nav item - either breadcrumb or regular dropdown
-  const renderNavSection = (sectionKey) => {
-    const section = NAV_SECTIONS[sectionKey];
-    const isBreadcrumbSection = breadcrumb?.parent === sectionKey;
-
-    if (isBreadcrumbSection) {
-      return (
-        <BreadcrumbNavItem
-          key={sectionKey}
-          parentTitle={breadcrumb.parentTitle}
-          childLabel={breadcrumb.childLabel}
-          items={breadcrumb.items}
-        />
-      );
-    }
-
-    return (
-      <NavDropdown
-        key={sectionKey}
-        title={section.title}
-        items={section.items}
-        isActive={pathname.startsWith(`/${sectionKey}`)}
-      />
-    );
-  };
 
   return (
     <nav
@@ -110,7 +81,6 @@ export default function PlatformNav() {
           <NavLink href="/ads/campaign" isActive={pathname.startsWith("/ads/campaign")}>
             Campaigns
           </NavLink>
-          {renderNavSection("brand")}
         </div>
 
         {/* Right side: Settings link */}
@@ -152,7 +122,12 @@ export default function PlatformNav() {
             >
               Campaigns
             </Link>
-            <Dropdown title={NAV_SECTIONS.brand.title} items={NAV_SECTIONS.brand.items} />
+            <Link
+              href="/settings"
+              className="text-sm text-ink hover:text-slate transition-colors"
+            >
+              Settings
+            </Link>
           </div>
         </div>
       )}

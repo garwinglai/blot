@@ -14,11 +14,4 @@ export const NAV_SECTIONS = {
       { label: "Campaigns", href: "/outreach/campaigns", comingSoon: true },
     ],
   },
-  brand: {
-    title: "Brand",
-    items: [
-      { label: "Brand Kit", href: "/brand/kit" },
-      { label: "Assets", href: "/brand/assets" },
-    ],
-  },
 };

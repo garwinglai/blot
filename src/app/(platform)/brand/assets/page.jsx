@@ -1,5 +1,5 @@
-import { AssetsPage } from "@/components/features/brand";
+import { redirect } from "next/navigation";
 
 export default function Assets() {
-  return <AssetsPage />;
+  redirect("/settings?tab=assets");
 }

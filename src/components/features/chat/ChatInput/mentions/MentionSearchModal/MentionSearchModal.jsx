@@ -1,7 +1,6 @@
 "use client";
 
 import { useMentionSearchModal } from "./useMentionSearchModal";
-import LayoutPickerView from "./LayoutPickerView";
 import AssetPickerView from "./AssetPickerView";
 import ListPickerView from "./ListPickerView";
 
@@ -26,25 +25,6 @@ export default function MentionSearchModal({
   });
 
   if (!isOpen) return null;
-
-  if (triggerType === "layout") {
-    return (
-      <LayoutPickerView
-        search={state.search}
-        setSearch={state.setSearch}
-        layoutAspectTab={state.layoutAspectTab}
-        setLayoutAspectTab={state.setLayoutAspectTab}
-        filteredLayouts={state.filteredLayouts}
-        handleSelect={state.handleSelect}
-        LAYOUT_ASPECT_TABS={state.LAYOUT_ASPECT_TABS}
-        searchRef={state.searchRef}
-        onClose={onClose}
-        highlightedLayoutIndex={state.highlightedLayoutIndex}
-        onHighlightLayoutIndex={state.setHighlightedLayoutIndex}
-        layoutItemRefs={state.layoutItemRefs}
-      />
-    );
-  }
 
   if (triggerType === "asset") {
     return (

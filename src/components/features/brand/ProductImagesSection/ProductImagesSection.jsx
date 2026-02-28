@@ -50,7 +50,7 @@ export function ProductImagesSection() {
         <p className="text-sm text-slate mb-2">No images found</p>
         <p className="text-xs text-slate/70">
           Import from your website above to detect product shots, or{" "}
-          <Link href="/brand/assets" className="text-plum hover:underline">
+          <Link href="/settings?tab=assets" className="text-plum hover:underline">
             upload in Assets
           </Link>
         </p>
@@ -98,7 +98,7 @@ export function ProductImagesSection() {
           {productImages.length} {productImages.length === 1 ? "image" : "images"} found
         </p>
         <Link
-          href="/brand/assets"
+          href="/settings?tab=assets"
           className="text-xs text-plum hover:underline"
         >
           {hasMore ? `View all ${productImages.length}` : "Manage in Assets"} →
