@@ -5,6 +5,7 @@ import useAssetDrop from "./useAssetDrop";
 import HomeAssetsPanelHeader from "./HomeAssetsPanelHeader";
 import HomeAssetsPanelToolbar from "./HomeAssetsPanelToolbar";
 import HomeAssetsPanelContent from "./HomeAssetsPanelContent";
+import HomeAssetsPanelFooter from "./HomeAssetsPanelFooter";
 
 const GLASS_PANEL_CLASS =
   "h-[calc(100%-2rem)] min-h-0 bg-paper/70 backdrop-blur-md border border-slate/20 rounded-2xl shadow-sm flex flex-col overflow-hidden";
@@ -67,6 +68,7 @@ export default function HomeAssetsPanel({
         onDelete={handleDelete}
         onCategoryChange={handleCategoryChange}
       />
+      <HomeAssetsPanelFooter />
     </aside>
   );
 }
