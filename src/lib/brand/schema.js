@@ -39,6 +39,7 @@ const assetSchema = z.object({
   is_logo: z.boolean().optional(),
   asset_category: z.string().nullable().optional(), // "logo" | "product" | "screenshot" | "hero" | "lifestyle" | "general"
   description: z.string().nullable().optional(),
+  price_cents: z.number().int().nullable().optional(), // Product price in cents (e.g., 1999 = $19.99)
 }).passthrough(); // passthrough allows extra columns (original_width, etc.) if they exist
 
 // ── Visual profile schema ────────────────────────────────────────────
@@ -93,6 +94,9 @@ export const brandKitSchema = z.object({
 
   // Strategy — from branding
   ad_guidance: adGuidanceSchema.nullable().optional(),
+
+  // Pricing
+  profit_margin_percent: z.number().nullable().optional(),
 
   // Assets — from assets table
   assets: z.array(assetSchema).default([]),

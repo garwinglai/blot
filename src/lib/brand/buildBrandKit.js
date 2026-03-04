@@ -20,7 +20,7 @@ export async function buildBrandKit(supabase, userId) {
   // 1. Fetch business profile
   const { data: bp, error: bpError } = await supabase
     .from("business_profiles")
-    .select("id, user_id, business_name, business_description, industry, target_audience, source_url, business_type, industry_category, has_product_images")
+    .select("id, user_id, business_name, business_description, industry, target_audience, source_url, business_type, industry_category, has_product_images, profit_margin_percent")
     .eq("user_id", userId)
     .single();
 
@@ -40,7 +40,7 @@ export async function buildBrandKit(supabase, userId) {
       .single(),
     supabase
       .from("assets")
-      .select("id, file_name, file_type, mime_type, storage_path, source_url, is_logo, asset_category, description")
+      .select("id, file_name, file_type, mime_type, storage_path, source_url, is_logo, asset_category, description, price_cents")
       .eq("user_id", userId)
       .order("created_at", { ascending: false }),
   ]);
@@ -70,6 +70,7 @@ export async function buildBrandKit(supabase, userId) {
       business_description: bp.business_description,
       target_audience: bp.target_audience,
       website_url: bp.source_url,
+      profit_margin_percent: bp.profit_margin_percent || null,
       assets,
       logo_url: findLogoUrl(assets),
       has_product_images: bp.has_product_images || hasProductImages(assets),
@@ -91,6 +92,7 @@ export async function buildBrandKit(supabase, userId) {
     target_audience: bp.target_audience,
     website_url: bp.source_url,
     tagline: branding.tagline,
+    profit_margin_percent: bp.profit_margin_percent || null,
 
     // Visual identity
     colors,
@@ -142,12 +144,12 @@ export async function buildBrandKitFromBrandingId(supabase, brandingId, userId) 
   const [bpResult, assetsResult] = await Promise.all([
     supabase
       .from("business_profiles")
-      .select("id, user_id, business_name, business_description, industry, target_audience, source_url, business_type, industry_category, has_product_images")
+      .select("id, user_id, business_name, business_description, industry, target_audience, source_url, business_type, industry_category, has_product_images, profit_margin_percent")
       .eq("id", branding.business_id)
       .single(),
     supabase
       .from("assets")
-      .select("id, file_name, file_type, mime_type, storage_path, source_url, is_logo, asset_category, description")
+      .select("id, file_name, file_type, mime_type, storage_path, source_url, is_logo, asset_category, description, price_cents")
       .eq("user_id", userId)
       .order("created_at", { ascending: false }),
   ]);
@@ -182,6 +184,7 @@ export async function buildBrandKitFromBrandingId(supabase, brandingId, userId) 
     target_audience: bp.target_audience,
     website_url: bp.source_url,
     tagline: branding.tagline,
+    profit_margin_percent: bp.profit_margin_percent || null,
 
     colors,
     typography: normalizeTypography(branding.typography_styles),
