@@ -146,6 +146,7 @@ export async function smartCrawlBrand(url, options = {}) {
     homepage: {
       url,
       markdown: homepageResult.markdown,
+      html: homepageResult.html || null,
       branding: homepageResult.branding,
       images: homepageResult.images || [],
       screenshot: homepageResult.screenshot || null,

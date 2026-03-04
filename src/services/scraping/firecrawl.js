@@ -95,6 +95,7 @@ export async function scrapeWithScreenshot(url) {
 
     return {
       markdown: result.markdown,
+      html: result.html || null,
       branding: result.branding,
       images,
       screenshot: result.screenshot || null,
