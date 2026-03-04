@@ -124,65 +124,65 @@ Which phases cover which requirements. Updated during roadmap creation.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| INTK-01 | TBD | Pending |
-| INTK-02 | TBD | Pending |
-| INTK-03 | TBD | Pending |
-| INTK-04 | TBD | Pending |
-| INTK-05 | TBD | Pending |
-| INTK-06 | TBD | Pending |
-| INTK-07 | TBD | Pending |
-| INTK-08 | TBD | Pending |
-| INTK-09 | TBD | Pending |
-| PLAN-01 | TBD | Pending |
-| PLAN-02 | TBD | Pending |
-| PLAN-03 | TBD | Pending |
-| PLAN-04 | TBD | Pending |
-| PLAN-05 | TBD | Pending |
-| PLAN-06 | TBD | Pending |
-| PLAN-07 | TBD | Pending |
-| PLAN-08 | TBD | Pending |
-| PLAN-09 | TBD | Pending |
-| PLAN-10 | TBD | Pending |
-| PLAN-11 | TBD | Pending |
-| PLAN-12 | TBD | Pending |
-| CRTV-01 | TBD | Pending |
-| CRTV-02 | TBD | Pending |
-| CRTV-03 | TBD | Pending |
-| CRTV-04 | TBD | Pending |
-| CRTV-05 | TBD | Pending |
-| CRTV-06 | TBD | Pending |
-| CRTV-07 | TBD | Pending |
-| CRTV-08 | TBD | Pending |
-| CRTV-09 | TBD | Pending |
-| CRTV-10 | TBD | Pending |
-| CRTV-11 | TBD | Pending |
-| CRTV-12 | TBD | Pending |
-| CRTV-13 | TBD | Pending |
-| CRTV-14 | TBD | Pending |
-| CRTV-15 | TBD | Pending |
-| LIFE-01 | TBD | Pending |
-| LIFE-02 | TBD | Pending |
-| LIFE-03 | TBD | Pending |
-| LIFE-04 | TBD | Pending |
-| LIFE-05 | TBD | Pending |
-| LIFE-06 | TBD | Pending |
-| LIFE-07 | TBD | Pending |
-| LIFE-08 | TBD | Pending |
-| LIFE-09 | TBD | Pending |
-| LIFE-10 | TBD | Pending |
-| LIFE-11 | TBD | Pending |
-| LIFE-12 | TBD | Pending |
-| BRND-01 | TBD | Pending |
-| BRND-02 | TBD | Pending |
-| BRND-03 | TBD | Pending |
-| BRND-04 | TBD | Pending |
-| BRND-05 | TBD | Pending |
+| INTK-01 | Phase 2: Simplified Intake | Pending |
+| INTK-02 | Phase 2: Simplified Intake | Pending |
+| INTK-03 | Phase 2: Simplified Intake | Pending |
+| INTK-04 | Phase 2: Simplified Intake | Pending |
+| INTK-05 | Phase 2: Simplified Intake | Pending |
+| INTK-06 | Phase 2: Simplified Intake | Pending |
+| INTK-07 | Phase 2: Simplified Intake | Pending |
+| INTK-08 | Phase 2: Simplified Intake | Pending |
+| INTK-09 | Phase 2: Simplified Intake | Pending |
+| PLAN-01 | Phase 3: Expert Plan Document | Pending |
+| PLAN-02 | Phase 3: Expert Plan Document | Pending |
+| PLAN-03 | Phase 3: Expert Plan Document | Pending |
+| PLAN-04 | Phase 3: Expert Plan Document | Pending |
+| PLAN-05 | Phase 3: Expert Plan Document | Pending |
+| PLAN-06 | Phase 3: Expert Plan Document | Pending |
+| PLAN-07 | Phase 3: Expert Plan Document | Pending |
+| PLAN-08 | Phase 3: Expert Plan Document | Pending |
+| PLAN-09 | Phase 3: Expert Plan Document | Pending |
+| PLAN-10 | Phase 3: Expert Plan Document | Pending |
+| PLAN-11 | Phase 3: Expert Plan Document | Pending |
+| PLAN-12 | Phase 3: Expert Plan Document | Pending |
+| CRTV-01 | Phase 4: Creative Concept Exploration | Pending |
+| CRTV-02 | Phase 4: Creative Concept Exploration | Pending |
+| CRTV-03 | Phase 4: Creative Concept Exploration | Pending |
+| CRTV-04 | Phase 4: Creative Concept Exploration | Pending |
+| CRTV-05 | Phase 5: Image Generation Pipeline | Pending |
+| CRTV-06 | Phase 5: Image Generation Pipeline | Pending |
+| CRTV-07 | Phase 5: Image Generation Pipeline | Pending |
+| CRTV-08 | Phase 5: Image Generation Pipeline | Pending |
+| CRTV-09 | Phase 5: Image Generation Pipeline | Pending |
+| CRTV-10 | Phase 5: Image Generation Pipeline | Pending |
+| CRTV-11 | Phase 5: Image Generation Pipeline | Pending |
+| CRTV-12 | Phase 6: Creative Variations & Ad Assembly | Pending |
+| CRTV-13 | Phase 6: Creative Variations & Ad Assembly | Pending |
+| CRTV-14 | Phase 6: Creative Variations & Ad Assembly | Pending |
+| CRTV-15 | Phase 4: Creative Concept Exploration | Pending |
+| LIFE-01 | Phase 7: Campaign Page Chat | Pending |
+| LIFE-02 | Phase 7: Campaign Page Chat | Pending |
+| LIFE-03 | Phase 7: Campaign Page Chat | Pending |
+| LIFE-04 | Phase 8: Analyst Performance & Optimizations | Pending |
+| LIFE-05 | Phase 8: Analyst Performance & Optimizations | Pending |
+| LIFE-06 | Phase 9: Creative Refresh & Ad Recovery | Pending |
+| LIFE-07 | Phase 9: Creative Refresh & Ad Recovery | Pending |
+| LIFE-08 | Phase 9: Creative Refresh & Ad Recovery | Pending |
+| LIFE-09 | Phase 8: Analyst Performance & Optimizations | Pending |
+| LIFE-10 | Phase 8: Analyst Performance & Optimizations | Pending |
+| LIFE-11 | Phase 9: Creative Refresh & Ad Recovery | Pending |
+| LIFE-12 | Phase 8: Analyst Performance & Optimizations | Pending |
+| BRND-01 | Phase 1: Foundation | Pending |
+| BRND-02 | Phase 1: Foundation | Pending |
+| BRND-03 | Phase 1: Foundation | Pending |
+| BRND-04 | Phase 1: Foundation | Pending |
+| BRND-05 | Phase 1: Foundation | Pending |
 
 **Coverage:**
-- v1 requirements: 46 total
-- Mapped to phases: 0
-- Unmapped: 46 (awaiting roadmap creation)
+- v1 requirements: 53 total
+- Mapped to phases: 53
+- Unmapped: 0
 
 ---
 *Requirements defined: 2026-03-03*
-*Last updated: 2026-03-03 after initial definition*
+*Last updated: 2026-03-03 after roadmap creation*
