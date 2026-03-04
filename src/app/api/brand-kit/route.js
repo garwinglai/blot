@@ -14,7 +14,7 @@ export async function GET() {
     // Find or create business_profiles with ALL fields
     let { data: businessProfile, error: bpError } = await supabase
       .from("business_profiles")
-      .select("id, business_name, industry, business_description, target_audience, source_url")
+      .select("id, business_name, industry, business_description, target_audience, source_url, profit_margin_percent")
       .eq("user_id", user.id)
       .single();
 
@@ -22,7 +22,7 @@ export async function GET() {
       const { data: newBp, error: createBpError } = await supabase
         .from("business_profiles")
         .insert({ user_id: user.id })
-        .select("id, business_name, industry, business_description, target_audience, source_url")
+        .select("id, business_name, industry, business_description, target_audience, source_url, profit_margin_percent")
         .single();
 
       if (createBpError) {
@@ -76,6 +76,7 @@ export async function GET() {
         business_description: businessProfile.business_description || "",
         target_audience: businessProfile.target_audience || "",
         source_url: businessProfile.source_url || "",
+        profit_margin_percent: businessProfile.profit_margin_percent || null,
       },
       // Visual identity
       brand_colors: branding.brand_colors || [],
@@ -137,6 +138,7 @@ export async function POST(request) {
       if (business.business_description !== undefined) businessUpdate.business_description = business.business_description;
       if (business.target_audience !== undefined) businessUpdate.target_audience = business.target_audience;
       if (business.source_url !== undefined) businessUpdate.source_url = business.source_url;
+      if (business.profit_margin_percent !== undefined) businessUpdate.profit_margin_percent = business.profit_margin_percent;
 
       const { error: businessUpdateError } = await supabase
         .from("business_profiles")
@@ -176,7 +178,7 @@ export async function POST(request) {
     // Fetch updated business profile for response
     const { data: updatedBusiness } = await supabase
       .from("business_profiles")
-      .select("business_name, industry, business_description, target_audience, source_url")
+      .select("business_name, industry, business_description, target_audience, source_url, profit_margin_percent")
       .eq("id", businessProfile.id)
       .single();
 
@@ -188,6 +190,7 @@ export async function POST(request) {
         business_description: updatedBusiness?.business_description || "",
         target_audience: updatedBusiness?.target_audience || "",
         source_url: updatedBusiness?.source_url || "",
+        profit_margin_percent: updatedBusiness?.profit_margin_percent || null,
       },
       brand_colors: branding.brand_colors || [],
       typography_styles: parseTypographyFromStorage(branding.typography_styles),

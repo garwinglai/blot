@@ -55,6 +55,26 @@ export default function BusinessContextSection({ business, onUpdate }) {
             rows={4}
           />
         </div>
+
+        {/* Profit Margin */}
+        <div>
+          <SectionHeader label="Profit Margin" subtitle="Average margin on your products" />
+          <div className="flex items-center gap-1.5">
+            <Input
+              type="number"
+              step="1"
+              min="0"
+              max="100"
+              value={business?.profit_margin_percent ?? ""}
+              onChange={(e) =>
+                handleChange("profit_margin_percent", parseFloat(e.target.value) || null)
+              }
+              placeholder="e.g. 40"
+              className="w-24"
+            />
+            <span className="text-sm text-slate">%</span>
+          </div>
+        </div>
       </div>
     </div>
   );
