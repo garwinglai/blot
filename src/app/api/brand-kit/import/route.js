@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { smartCrawlBrand } from "@/services/scraping/smartCrawl";
 import { analyzeBrandFromContent, analyzeVisualProfile, classifyImages } from "@/lib/ai";
+import { extractPricesFromCrawl, matchPricesToAssets } from "@/services/scraping/priceScraper";
 
 /**
  * SSRF Protection - Block requests to internal/private networks
@@ -692,6 +693,26 @@ export async function POST(request) {
           if (productImages.length > 0) parts.push(`${productImages.length} product images saved`);
           if (logoResult.success) parts.push("logo imported");
           send({ type: "progress", step: "images", status: parts.length > 0 ? parts.join(", ") : "No product images found", done: true });
+        }
+
+        // ── Price scraping -- auto-fill product prices from website ──
+        try {
+          const scrapedPrices = await extractPricesFromCrawl(crawlResult);
+          if (scrapedPrices.length > 0) {
+            const { data: savedAssets } = await supabase
+              .from("assets")
+              .select("id, file_name, source_url, description, asset_category")
+              .eq("user_id", user.id)
+              .in("asset_category", ["product", "hero", "lifestyle"]);
+
+            if (savedAssets?.length > 0) {
+              const result = await matchPricesToAssets(scrapedPrices, savedAssets, supabase);
+              console.log(`[Brand Import] Price scraping: ${result.matched}/${result.total} prices matched`);
+            }
+          }
+        } catch (e) {
+          // Skip silently per user decision -- prices are optional
+          console.log("[Brand Import] Price scraping skipped:", e.message);
         }
 
         // ── Phase 4: DB updates ──
