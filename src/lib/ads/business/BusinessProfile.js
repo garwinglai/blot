@@ -48,19 +48,19 @@ export async function buildBusinessProfile(supabase, userId, opts = {}) {
       .map((a) => a.id);
   }
 
-  // Meta integration = has pixel when ad account + token exist
-  let hasPixel = false;
+  // Meta integration — read actual pixel status from stored metadata
   const { data: integration } = await supabase
     .from("user_integrations")
-    .select("access_token, ad_account_id")
+    .select("access_token, ad_account_id, metadata")
     .eq("user_id", userId)
     .eq("platform", "meta")
     .eq("is_active", true)
     .not("ad_account_id", "is", null)
     .maybeSingle();
-  hasPixel = Boolean(integration?.access_token && integration?.ad_account_id);
 
-  const isColdStart = !hasPixel;
+  const pixelStatus = integration?.metadata?.pixel_status || "missing";
+  const hasPixel = pixelStatus === "active";
+  const isColdStart = pixelStatus !== "active";
 
   // Optional: budget from conversation metadata (set when user confirms or proposes)
   const budgetCents = conversationMetadata?.business_profile?.budgetAmount;
@@ -87,6 +87,7 @@ export async function buildBusinessProfile(supabase, userId, opts = {}) {
     grossMarginPercent: margin,
     nicheCategory,
     hasPixel,
+    pixelStatus,
     breakEvenROAS,
     breakEvenCPA,
   };

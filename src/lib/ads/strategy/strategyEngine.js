@@ -5,8 +5,8 @@
  * @typedef {Object} StrategyPlan
  * @property {string} reasoning - Why this structure
  * @property {number} maxAdSets
- * @property {"broad" | "broad_preferred" | "can_segment" | "full"} targetingStrategy
- * @property {"ABO" | "CBO"} campaignType
+ * @property {"broad" | "broad_preferred"} targetingStrategy
+ * @property {"ABO" | "CBO" | "ADVANTAGE_PLUS"} campaignType
  * @property {string[]} suggestions - Tips for the approval card
  */
 
@@ -40,7 +40,7 @@ export function strategyEngine(businessProfile, dailyBudgetCents) {
     user_friendly_reasoning: reasoning,
     maxAdSets: merged.maxAdSets,
     targetingStrategy: merged.targeting || "broad",
-    campaignType: merged.campaignType || "ABO",
+    campaignType: merged.campaignType || "ADVANTAGE_PLUS",
     suggestions,
   };
 }
@@ -54,7 +54,7 @@ function buildReasoning(tier, cents, profile, strategy) {
   if (maxAudiences === 1 && isBroad) {
     base = `At ${budget}, one consolidated audience lets Meta find your best customers faster. Meta recommends combining ad sets to exit learning sooner.`;
   } else if (profile?.isColdStart && profile?.hasPixel === false) {
-    base = `New to ads—start with one broad audience to build signal, then scale.`;
+    base = `No active Meta Pixel detected -- optimizing for traffic to build conversion data. Once your pixel has enough events, we can switch to conversion optimization.`;
   } else if (maxAudiences === 1) {
     base = `At ${budget}, one audience. Consolidating helps Meta optimize delivery faster.`;
   } else {

@@ -2,6 +2,7 @@
 
 import { AnimatedBorder, SyncIcon, AnimatedDots } from "@/components/ui";
 import { formatLastSynced } from "../utils";
+import PixelStatusBadge from "./PixelStatusBadge";
 
 export default function IntegrationCard({ integration, handlers, syncing, connecting, disconnecting }) {
   const { name, description, logo, status, userIntegration } = integration;
@@ -19,6 +20,9 @@ export default function IntegrationCard({ integration, handlers, syncing, connec
           <StatusLabel status={status} username={userIntegration?.platform_username} connecting={connecting} />
           {isConnected && userIntegration?.last_synced_at && (
             <p className="text-xs text-slate/70">Synced {formatLastSynced(userIntegration.last_synced_at)}</p>
+          )}
+          {isConnected && integration.id === "meta" && userIntegration?.metadata?.pixel_status && userIntegration?.ad_account_id && (
+            <PixelStatusBadge status={userIntegration.metadata.pixel_status} />
           )}
         </div>
         {isConnected && (
