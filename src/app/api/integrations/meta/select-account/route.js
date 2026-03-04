@@ -7,6 +7,7 @@
 
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
+import { detectPixelStatus } from "@/services/meta/pixel";
 
 export async function POST(request) {
   try {
@@ -51,6 +52,9 @@ export async function POST(request) {
       );
     }
 
+    // Detect pixel status for the selected account
+    const pixelStatus = await detectPixelStatus(integration.access_token, adAccountId);
+
     // Update the integration with the selected account
     const { error: updateError } = await supabase
       .from("user_integrations")
@@ -61,6 +65,7 @@ export async function POST(request) {
           setup_required: false,
           needs_account_selection: false,
           selected_account_name: selectedAccount.name,
+          pixel_status: pixelStatus,
         },
       })
       .eq("id", integration.id);
