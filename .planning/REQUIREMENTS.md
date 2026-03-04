@@ -71,8 +71,8 @@ Requirements for this milestone. Each maps to roadmap phases.
 
 - [ ] **BRND-01**: Brand Kit: add product price and margin per product
 - [ ] **BRND-02**: Brand Kit: scrape website for product prices during setup
-- [ ] **BRND-03**: Meta integration page: detect and verify Meta Pixel during account connection
-- [ ] **BRND-04**: Store pixel status (active, cold_start, stale, missing) for strategy engine consumption
+- [x] **BRND-03**: Meta integration page: detect and verify Meta Pixel during account connection
+- [x] **BRND-04**: Store pixel status (active, cold_start, stale, missing) for strategy engine consumption
 - [ ] **BRND-05**: Upgrade Meta API version from v21.0 to v22.0+ as maintenance
 
 ## v2 Requirements
@@ -174,8 +174,8 @@ Which phases cover which requirements. Updated during roadmap creation.
 | LIFE-12 | Phase 8: Analyst Performance & Optimizations | Pending |
 | BRND-01 | Phase 1: Foundation | Pending |
 | BRND-02 | Phase 1: Foundation | Pending |
-| BRND-03 | Phase 1: Foundation | Pending |
-| BRND-04 | Phase 1: Foundation | Pending |
+| BRND-03 | Phase 1: Foundation | Complete |
+| BRND-04 | Phase 1: Foundation | Complete |
 | BRND-05 | Phase 1: Foundation | Pending |
 
 **Coverage:**
