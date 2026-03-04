@@ -3,7 +3,7 @@
  * Handles authentication flow for Meta/Facebook integration
  */
 
-const META_API_VERSION = "v21.0";
+const META_API_VERSION = "v25.0";
 const META_API_BASE = `https://graph.facebook.com/${META_API_VERSION}`;
 
 /**
@@ -103,7 +103,7 @@ export function buildAuthUrl(state) {
   const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
   const scopes = ["ads_management", "ads_read", "business_management"].join(",");
 
-  const url = new URL("https://www.facebook.com/v21.0/dialog/oauth");
+  const url = new URL("https://www.facebook.com/v25.0/dialog/oauth");
   url.searchParams.set("client_id", process.env.META_APP_ID);
   url.searchParams.set("redirect_uri", `${baseUrl}/api/integrations/meta/callback`);
   url.searchParams.set("state", state);

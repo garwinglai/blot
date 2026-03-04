@@ -34,7 +34,7 @@ export async function POST() {
     if (tokenToRevoke) {
       try {
         await fetch(
-          `https://graph.facebook.com/v21.0/me/permissions?access_token=${tokenToRevoke}`,
+          `https://graph.facebook.com/v25.0/me/permissions?access_token=${tokenToRevoke}`,
           { method: "DELETE" }
         );
       } catch (revokeErr) {

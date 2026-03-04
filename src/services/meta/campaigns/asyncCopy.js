@@ -8,7 +8,7 @@
 
 import { createMetaClient } from "@/services/integrations/meta";
 
-const META_API_VERSION = "v21.0";
+const META_API_VERSION = "v25.0";
 const META_API_BASE = `https://graph.facebook.com/${META_API_VERSION}`;
 const POLL_INTERVAL_MS = 3000;
 const MAX_POLL_MS = 90000;
