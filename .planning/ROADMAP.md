@@ -34,12 +34,12 @@ Decimal phases appear between their surrounding integers in numeric order.
   3. Meta Pixel status (active, cold start, stale, missing) is detected during Meta account connection and displayed in integration settings
   4. Campaign creation against the current Meta API version succeeds without deprecation errors
   5. Strategy engine reads pixel status to choose conversion vs. traffic optimization
-**Plans**: TBD
+**Plans**: 3 plans
 
 Plans:
-- [ ] 01-01: TBD
-- [ ] 01-02: TBD
-- [ ] 01-03: TBD
+- [ ] 01-01-PLAN.md -- DB migration, product pricing UI, Brand Kit schema, Meta API v25.0 upgrade
+- [ ] 01-02-PLAN.md -- Meta Pixel detection, status badge UI, strategy engine wiring
+- [ ] 01-03-PLAN.md -- Price scraping pipeline for Brand Kit import
 
 ### Phase 2: Simplified Intake
 **Goal**: Users answer 4 plain-language questions (goal, budget, products, margin) and Blot handles every campaign structure decision as the expert
@@ -192,4 +192,4 @@ Phases execute in numeric order: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 9
 
 ---
 *Roadmap created: 2026-03-03*
-*Last updated: 2026-03-03*
+*Last updated: 2026-03-04*
