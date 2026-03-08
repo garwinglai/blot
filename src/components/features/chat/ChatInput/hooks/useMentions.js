@@ -6,7 +6,7 @@ import { useState, useMemo, useCallback, useRef, useEffect } from 'react';
 import { parseInput } from '../utils/parseInput';
 import { filterOptions } from '../utils/filterOptions';
 
-export function useMentions({ assets, integrations }) {
+export function useMentions({ assets, integrations, workspaceImages }) {
   const [trigger, setTrigger] = useState(null);
   const [query, setQuery] = useState('');
   const [highlightedIndex, setHighlightedIndex] = useState(-1);
@@ -19,7 +19,8 @@ export function useMentions({ assets, integrations }) {
   const data = useMemo(() => ({
     assets: assets || [],
     integrations: integrations || [],
-  }), [assets, integrations]);
+    workspaceImages: workspaceImages || [],
+  }), [assets, integrations, workspaceImages]);
 
   const { options, hasMore } = useMemo(() => {
     if (!trigger) return { options: [], hasMore: false };

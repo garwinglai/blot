@@ -56,27 +56,15 @@ export function shouldTriggerWebSearch(intent, content) {
  * @param {Object} params
  * @param {string} params.content - Current user message
  * @param {string} [params.recentUserText] - Recent user messages concatenated
- * @param {number|null} [params.budgetCents]
- * @param {string|null} [params.objective]
- * @param {Object} [params.intakeState]
- * @param {Object} [params.conversationMetadata]
  * @returns {{ intent: string, knowledgeBlock: string|null, shouldWebSearch: boolean }}
  */
 export function routeIntent({
   content,
   recentUserText,
-  budgetCents,
-  objective,
-  intakeState,
-  conversationMetadata,
 }) {
   const intent = detectCampaignIntent({
     content,
     recentUserText,
-    budgetCents,
-    objective,
-    intakeState,
-    conversationMetadata,
   });
 
   const knowledgeBlock = getKnowledgeBlockForIntent(intent);

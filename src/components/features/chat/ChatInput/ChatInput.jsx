@@ -1,5 +1,6 @@
 "use client";
 
+import { useRef, useEffect } from "react";
 import { motion } from "motion/react";
 import { GlowEffect } from "@/components/ui";
 import { GLOW_COLORS } from "@/constants/glowColors";
@@ -14,6 +15,7 @@ export default function ChatInput({
   assets = [],
   integrations = [],
   disabled = false,
+  isLoading = false,
   placeholder = "Describe your business or what you'd like to advertise...",
   prefillText = null,
   onPrefillConsumed = null,
@@ -21,6 +23,10 @@ export default function ChatInput({
   compact = false,
   onAddImage = null,
   onSyncDraftImages = null,
+  intakeActive = false,
+  appendText = null,
+  onAppendConsumed = null,
+  workspaceImages = [],
 }) {
   const ui = useChatInput({
     onSubmit,
@@ -32,10 +38,35 @@ export default function ChatInput({
     onUploadFile,
     onAddImage,
     onSyncDraftImages,
+    appendText,
+    onAppendConsumed,
+    workspaceImages,
   });
+
+  // Auto-focus input when streaming finishes (isLoading: true→false)
+  const prevLoadingRef = useRef(isLoading);
+  useEffect(() => {
+    if (prevLoadingRef.current && !isLoading) {
+      requestAnimationFrame(() => ui.inputRef.current?.focus());
+    }
+    prevLoadingRef.current = isLoading;
+  }, [isLoading]);
 
   const ringClass = ui.isDragOver || ui.isUploadingDrop ? "ring-2 ring-plum/50 ring-inset" : "";
   const isBusy = ui.isSubmitting || ui.isUploadingDrop;
+
+  if (intakeActive) {
+    return (
+      <div className="relative">
+        <div
+          className="bg-ink/60 flex items-center justify-center px-6 py-4 border border-slate/30"
+          style={{ borderRadius: "12px 12px 12px 0" }}
+        >
+          <span className="text-sm text-paper/50">Use the options above to answer</span>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <>
@@ -88,6 +119,7 @@ export default function ChatInput({
         triggerType={ui.searchModalType}
         assets={assets}
         integrations={integrations}
+        workspaceImages={workspaceImages}
       />
     </>
   );

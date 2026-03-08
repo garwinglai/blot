@@ -34,8 +34,21 @@ export async function uploadImageToFal(imageUrl) {
   if (imageUrl.startsWith("data:")) {
     blob = dataUrlToBlob(imageUrl);
   } else {
-    // Fetch the image from the source URL
-    const response = await fetch(imageUrl);
+    // Fetch the image from the source URL (retry once for transient failures)
+    let response;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        response = await fetch(imageUrl);
+        break;
+      } catch (err) {
+        console.warn(`[uploadImageToFal] Attempt ${attempt + 1} failed for URL: ${imageUrl.slice(0, 120)}...`);
+        console.warn(`[uploadImageToFal] Error: ${err.message}`, err.cause || "");
+        if (attempt === 1) {
+          throw new Error(`Failed to fetch image for upload: ${err.message}`);
+        }
+        await new Promise((r) => setTimeout(r, 1000));
+      }
+    }
     if (!response.ok) {
       throw new Error(`Failed to fetch image: ${response.status}`);
     }

@@ -17,7 +17,7 @@ export default function SideNavLayout({
     <PageTransition>
       <div className="flex justify-center min-h-[calc(100vh-4rem)] pt-24">
         {/* Centered container - 50% width on large screens */}
-        <div className="w-full max-w-3xl">
+        <div className="w-full max-w-5xl">
           <div className="flex items-stretch">
             {/* Side Navigation */}
             <aside className="w-48 shrink-0 px-4 sticky top-40 self-start">

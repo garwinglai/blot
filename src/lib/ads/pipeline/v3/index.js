@@ -160,7 +160,10 @@ export async function runImagePipeline({
   } else {
     const errors = executionLog.filter((l) => l.error);
     const errorSummary = errors.map((e) => `Step ${(e.step ?? 0) + 1}: ${e.error}`).join("; ");
-    displayMarkdown = `Image generation failed. ${errorSummary || "Unknown error."}`;
+    const userMessage = errorSummary.includes("fetch")
+      ? "I had trouble accessing the image. Please try again, or re-upload the image."
+      : errorSummary || "Unknown error.";
+    displayMarkdown = `Image generation failed. ${userMessage}`;
   }
 
   console.log(`[V3 Pipeline] Done in ${totalDuration}ms — ${plan.steps.length} steps, final: ${finalImageUrl ? "success" : "failed"}`);

@@ -17,7 +17,7 @@ Describe each image in detail so an ad creative director can write precise edit 
 
 2. **Layout and composition** - Where elements are placed. Product position (left, right, center). Text overlay areas. Grid or asymmetric layout.
 
-3. **Visual elements** - Logos, icons, product shots, backgrounds. What should be preserved vs. changed when the user asks for edits.
+3. **Visual elements** - Logos, icons, product shots, backgrounds. What should be preserved vs. changed when the user asks for edits. Count repeated elements (e.g. "2 animals", "3 text blocks").
 
 4. **Colors** - Dominant colors, accent colors, background tone.
 

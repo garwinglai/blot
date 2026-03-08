@@ -66,7 +66,7 @@ If no images are worth keeping, return an empty array: []`;
  * @param {string[]} imageUrls - Array of image URLs from Firecrawl
  * @returns {Promise<object[]>} Filtered image objects with url and metadata
  */
-async function filterImagesBySize(imageUrls) {
+export async function filterImagesBySize(imageUrls) {
   if (!imageUrls || imageUrls.length === 0) {
     return [];
   }
@@ -107,7 +107,7 @@ async function filterImagesBySize(imageUrls) {
     urlFiltered.map(async (url) => {
       try {
         const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 5000);
+        const timeout = setTimeout(() => controller.abort(), 3000);
 
         const response = await fetch(url, {
           method: "HEAD",
@@ -132,8 +132,8 @@ async function filterImagesBySize(imageUrls) {
           return null;
         }
 
-        // Skip very small files (< 10KB likely icons)
-        if (contentLength > 0 && contentLength < 10000) {
+        // Skip very small files (< 3KB likely icons)
+        if (contentLength > 0 && contentLength < 3000) {
           return null;
         }
 
@@ -272,15 +272,15 @@ function scoreImageUrlForProducts(url) {
  * @param {number} businessContext.maxImages - Max images to return (default: 5, V4 uses 10)
  * @returns {Promise<Object>} Classification results with images array and photography_style
  */
-export async function classifyImages(imageUrls, businessContext = {}) {
+export async function classifyImages(imageUrls, businessContext = {}, prefilteredImages = null) {
   if (!imageUrls || imageUrls.length === 0) {
     return { images: [], photography_style: null };
   }
 
   const maxImages = businessContext.maxImages || 5;
 
-  // Pre-filter by size/type - now returns objects with metadata
-  const filteredImages = await filterImagesBySize(imageUrls);
+  // Use pre-filtered images if provided, otherwise filter now
+  const filteredImages = prefilteredImages || await filterImagesBySize(imageUrls);
 
   if (filteredImages.length === 0) {
     return { images: [], photography_style: null };
@@ -295,8 +295,8 @@ export async function classifyImages(imageUrls, businessContext = {}) {
   // Sort by product score (highest first)
   scoredImages.sort((a, b) => b.productScore - a.productScore);
 
-  // Take top 15 images for analysis (avoid Claude Vision dimension limits)
-  const imagesToAnalyze = scoredImages.slice(0, 15);
+  // Take top 20 images for analysis (more candidates = better product coverage)
+  const imagesToAnalyze = scoredImages.slice(0, 20);
 
   try {
     // Build multi-modal message content

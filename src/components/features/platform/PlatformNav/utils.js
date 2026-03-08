@@ -10,10 +10,26 @@ export function getActiveBreadcrumb(pathname) {
       parent: "home",
       parentTitle: "Home",
       childLabel: "Chat",
-      items: [
-        { label: "Home", href: "/home" },
-        { label: "Chat", href: pathname },
-      ],
+    };
+  }
+
+  // /ads/campaign → Campaigns:All
+  if (pathname === "/ads/campaign") {
+    return {
+      parent: "campaigns",
+      parentTitle: "Campaigns",
+      childLabel: "All",
+      parentHref: "/ads/campaign",
+    };
+  }
+
+  // /ads/campaign/[id] → Campaign:Chat
+  if (segments[0] === "ads" && segments[1] === "campaign" && segments.length === 3) {
+    return {
+      parent: "campaigns",
+      parentTitle: "Campaign",
+      childLabel: "Chat",
+      parentHref: "/ads/campaign",
     };
   }
 

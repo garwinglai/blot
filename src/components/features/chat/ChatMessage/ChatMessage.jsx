@@ -11,6 +11,10 @@ import BudgetConfirmChoice from "../BudgetConfirmChoice";
 import { ProductImagesChoice } from "../ProductImagesChoice";
 import { ProductSelectionChoice } from "../ProductSelectionChoice";
 import ToolErrorCard from "../ApprovalCard/ToolErrorCard";
+import AgentLabel from "./AgentLabel";
+import PlanCard from "../PlanCard";
+import ImageOptionsChoice from "../ImageOptionsChoice";
+import IntakeQuestionBlock from "../IntakeQuestionBlock";
 
 const USER_MENTION_COLORS = {
   asset: "text-grape",
@@ -50,10 +54,10 @@ const markdownComponents = {
   ),
 };
 
-function MessageContent({ content, isUser, variant }) {
+function MessageContent({ content, isUser, isStreaming, variant }) {
   const isCampaign = variant === "campaign";
 
-  // AI messages: markdown rendering with consistent typography
+  // AI messages: always render markdown (including during streaming)
   if (!isUser) {
     return (
       <div className={`text-ink leading-relaxed ${isCampaign ? "text-sm" : ""}`}>
@@ -90,7 +94,7 @@ function MessageContent({ content, isUser, variant }) {
   );
 }
 
-export default function ChatMessage({ message, isThinking = false, isStreaming = false, variant, thinkingStep, thinkingContent, pipelineSteps, conversationId, isLatestPendingMessage = false, onRefetchMessages, onRejectWithFollowUp, onSendMessage, onChoiceSelected, onProductImagesChoiceSelected, onProductSelectionConfirm, onProductSelectionSelected, hasAudienceTypeSelected, hasProductImagesSelected, productImagesSelectionStatus = "pending", optimisticProductImagesResolved = false, hasBudgetAndObjective, hiddenChoiceMessageIds, hiddenProductImagesMessageIds, hiddenProductSelectionMessageIds, productSelectionCompletedCount, cascadedPendingAction, onCascadedPendingActionChange }) {
+export default function ChatMessage({ message, isThinking = false, isStreaming = false, variant, thinkingStep, thinkingContent, pipelineSteps, conversationId, isLatestPendingMessage = false, onRefetchMessages, onRejectWithFollowUp, onSendMessage, onChoiceSelected, onProductImagesChoiceSelected, onProductSelectionConfirm, onProductSelectionSelected, hasAudienceTypeSelected, hasProductImagesSelected, productImagesSelectionStatus = "pending", optimisticProductImagesResolved = false, hasBudgetAndObjective, hiddenChoiceMessageIds, hiddenProductImagesMessageIds, hiddenProductSelectionMessageIds, productSelectionCompletedCount, cascadedPendingAction, onCascadedPendingActionChange, onViewPlan, intakeActive, intakeInitialAnswers, intakeCancelled, onSubmitIntake, onReviseIntake, onCancelIntake, onUploadFile }) {
   const isUser = message?.role === "user";
 
   if (isThinking) {
@@ -117,6 +121,11 @@ export default function ChatMessage({ message, isThinking = false, isStreaming =
     );
   }
 
+  const hasPlanDocument = Boolean(
+    message.metadata?.plan_id && message.metadata?.plan_data
+    && message.metadata?.prompt_for_choice?.type !== "intake_questions"
+  );
+  const hasPlanImagesChoice = message.metadata?.prompt_for_choice?.type === "plan_images";
   const hasAudienceChoice = message.metadata?.prompt_for_choice?.type === "audience_type";
   const hasBudgetConfirmChoice = message.metadata?.prompt_for_choice?.type === "budget_confirm";
   const hasProductImagesChoice = message.metadata?.prompt_for_choice?.type === "product_images";
@@ -135,6 +144,7 @@ export default function ChatMessage({ message, isThinking = false, isStreaming =
   const shouldShowProductSelectionChoice =
     hasProductSelectionChoice &&
     !hiddenProductSelectionMessageIds?.has(message.id);
+
 
   // AI message - left justified, no bubble, just text; show ApprovalCard when pending_action
   const [localCascaded, setLocalCascaded] = useState(null);
@@ -186,8 +196,9 @@ export default function ChatMessage({ message, isThinking = false, isStreaming =
 
   return (
     <div className="py-3">
+      <AgentLabel agentType={message.metadata?.agent_type} />
       <div className={`max-w-prose ${variant === "campaign" ? "text-ink text-sm" : "text-ink leading-relaxed"}`}>
-        <MessageContent content={message.content} isUser={false} variant={variant} />
+        <MessageContent content={message.content} isUser={false} isStreaming={isStreaming} variant={variant} />
         {shouldShowAudienceChoice && (
           <AudienceTypeChoice
             onSelect={(value) => {
@@ -232,14 +243,38 @@ export default function ChatMessage({ message, isThinking = false, isStreaming =
             {productSelectionCompletedCount.get(message.id)} {productSelectionCompletedCount.get(message.id) === 1 ? "image" : "images"} selected
           </p>
         )}
+        {hasPlanDocument && (
+          <PlanCard
+            planData={message.metadata.plan_data}
+            onViewPlan={onViewPlan || (() => onSendMessage?.("View plan"))}
+            onRevise={() => onReviseIntake ? onReviseIntake() : onSendMessage?.("I'd like to revise the plan")}
+          />
+        )}
+        {message.metadata?.prompt_for_choice?.type === "intake_questions" && (
+          intakeActive && !intakeInitialAnswers ? (
+            <IntakeQuestionBlock
+              intakeData={message.metadata.prompt_for_choice}
+              onSubmit={onSubmitIntake}
+              onCancel={onCancelIntake}
+              onUploadFile={onUploadFile}
+              disabled={!onSubmitIntake}
+            />
+          ) : intakeCancelled ? (
+            <p className="mt-3 text-sm text-slate/80 italic">campaign draft cancelled</p>
+          ) : null
+        )}
+        {hasPlanImagesChoice && (
+          <ImageOptionsChoice
+            onSelect={(value) => onSendMessage?.(value)}
+            disabled={!onSendMessage}
+          />
+        )}
         {message.metadata?.tool_error && (
           <ToolErrorCard toolError={message.metadata.tool_error} />
         )}
         {isStreaming && (
-          <motion.span
-            className="inline-block w-2 h-4 bg-plum ml-0.5"
-            animate={{ opacity: [1, 0] }}
-            transition={{ duration: 0.5, repeat: Infinity }}
+          <span
+            className="inline-block w-[2px] h-[1.1em] bg-plum ml-0.5 align-middle animate-typewriter-caret"
           />
         )}
       </div>

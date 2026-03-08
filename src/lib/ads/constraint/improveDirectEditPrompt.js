@@ -12,9 +12,10 @@ import { generateTextWithFallback } from "@/lib/ai";
 const SYSTEM_PROMPT = `You are an expert at writing precise image-edit prompts for AI image models. The user gave a brief edit instruction; your job is to expand it into a model-ready prompt that:
 
 1. States the requested change clearly (e.g. "change the headline to red", "remove the watermark")
-2. Adds PRESERVATION INSTRUCTIONS so the model only edits what was asked — include phrases like: "do not move the product", "keep all other elements in place", "preserve the layout", "keep the background as-is", "do not alter anything else"
-3. Uses element-specific references from the image description when available (e.g. "the headline in the top-left", "the blue CTA button")
-4. Keeps the output to 2-4 sentences. No preamble, no explanations. Output ONLY the improved prompt text.`;
+2. When the request targets MULTIPLE instances (e.g. "remove animals", "change all text"), emphasize "ALL" and enumerate/count instances from the image description (e.g. "remove all 3 birds" not just "remove the birds"). The image model may only process the first match otherwise.
+3. Adds PRESERVATION INSTRUCTIONS so the model only edits what was asked — include phrases like: "do not move the product", "keep all other elements in place", "preserve the layout", "keep the background as-is", "do not alter anything else"
+4. Uses element-specific references from the image description when available (e.g. "the headline in the top-left", "the blue CTA button")
+5. Keeps the output to 2-4 sentences. No preamble, no explanations. Output ONLY the improved prompt text.`;
 
 /**
  * Improve a raw user edit request into an image-model-ready prompt.

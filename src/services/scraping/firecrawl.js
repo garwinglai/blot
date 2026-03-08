@@ -125,7 +125,7 @@ export async function scrapeMultiplePages(urls, options = {}) {
       urls.map(async (url) => {
         try {
           const result = await client.scrape(url, {
-            formats: options.includeImages ? ["markdown", "images"] : ["markdown"],
+            formats: options.includeImages ? ["markdown", "images", "html"] : ["markdown", "html"],
           });
 
           // Extract images from result.images if includeImages is true
@@ -140,6 +140,7 @@ export async function scrapeMultiplePages(urls, options = {}) {
 
           return {
             markdown: result?.markdown || "",
+            html: result?.html || null,
             images,
             success: true,
           };
@@ -147,6 +148,7 @@ export async function scrapeMultiplePages(urls, options = {}) {
           console.warn(`[Firecrawl] Failed to scrape ${url}:`, error.message);
           return {
             markdown: "",
+            html: null,
             images: [],
             success: false,
             error: error.message,

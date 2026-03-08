@@ -73,6 +73,8 @@ export function useBrandKit() {
     wordsToAvoid: brandKit?.words_to_avoid || [],
     tagline: brandKit?.tagline || "",
     valueProps: brandKit?.value_props || [],
+    industryBenchmarks: brandKit?.business?.industry_benchmarks || null,
+    benchmarksFetchedAt: brandKit?.business?.benchmarks_fetched_at || null,
     // Actions
     updateBusiness: useCallback((v) => update("business", v), [update]),
     updateColors: useCallback((v) => update("brand_colors", v), [update]),

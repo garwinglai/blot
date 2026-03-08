@@ -22,7 +22,7 @@ import {
   getHeadlineFormulasForAngle,
   getCTAsForObjective,
   getCreativeMixByTier,
-} from "../../../../playbooks/ecommerceStrategyPlaybooks";
+} from "../../../../playbooks/campaignStrategyPlaybooks";
 
 /**
  * Deterministically pick best angle for draft + brandKit.

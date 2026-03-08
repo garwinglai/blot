@@ -24,6 +24,8 @@ export function transformAssetForDisplay(asset) {
     description: asset.description || null,
     storage_path: asset.storage_path ?? null,
     file_name: asset.file_name,
+    price_cents: asset.price_cents ?? null,
+    margin_percent: asset.margin_percent ?? null,
   };
 }
 

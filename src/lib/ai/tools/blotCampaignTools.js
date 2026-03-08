@@ -2,79 +2,61 @@
  * Blot AI tools for the home chat.
  * Thin composer: assembles proposal, image-request, direct-edit, and performance tools.
  *
- * @see proposalTools — Meta campaign proposals
- * @see proposeImageRequest — HITL ad creative approval
- * @see executeDirectImageEdit — Simple image edits
- * @see analyzeAdPerformance — Meta insights
+ * Campaign creation requires a plan document (Plan Agent) before execution.
+ * Agent Blot handles: image tools, creative batch, performance analysis, and Meta proposals.
  */
 
 import { proposalTools } from "./proposalTools";
-import { createAskAudienceTypeTool } from "./askAudienceType";
-import { createAskBudgetConfirmTool } from "./askBudgetConfirm";
-import { createSetBudgetClarificationTool } from "./setBudgetClarification";
-import { createAskProductImagesTool } from "./askProductImages";
 import { createProposeImageRequestTool } from "./proposeImageRequest";
-import { createProposeCampaignDraftTool } from "./proposeCampaignDraft";
 import { createProposeCreativeBatchTool } from "./proposeCreativeBatch";
 import { createExecuteDirectImageEditTool } from "./executeDirectImageEdit";
 import { createAnalyzeAdPerformanceTool } from "./analyzeAdPerformance";
+import { createProposePlanDocumentTool } from "./proposePlanDocument";
+import { createUpdatePlanDocumentTool } from "./updatePlanDocument";
 export { buildPendingActionFromToolCall } from "./buildPendingAction";
 
 /**
- * Build the full tools object for the home chat.
- * @param {string|null} userAspectRatio
- * @param {string|null} userLayoutId
- * @param {Object|null} brandKit
- * @param {Object|null} businessProfile - Phase A business profile (hasProductImages, nicheCategory, etc.)
- * @param {Object|null} supabase
- * @param {string|null} userId
- * @param {Function|null} emitSSE
- * @param {string|null} conversationId
- * @param {string[]} requestImageUrls
- * @param {string|null} userMessage - Raw user message (for parsing layout/aspect tokens)
- * @param {boolean} suppressBudgetConfirm - Remove ask_budget_confirm tool this turn
+ * Build Agent Blot's tools — execution tools only (no intake funnel).
+ * Campaign creation goes through Plan Agent first.
  */
-export function buildBlotTools(
-  userAspectRatio = null,
-  userLayoutId = null,
-  brandKit = null,
-  businessProfile = null,
-  supabase = null,
-  userId = null,
-  emitSSE = null,
-  conversationId = null,
-  requestImageUrls = [],
-  userMessage = null,
-  suppressBudgetConfirm = false
-) {
-  const context = {
-    userAspectRatio,
-    userLayoutId,
-    brandKit,
-    businessProfile,
-    supabase,
-    userId,
-    emitSSE,
-    conversationId,
-    requestImageUrls: requestImageUrls || [],
-    userMessage: userMessage || null,
-  };
-
-  const tools = {
+export function buildBlotTools(context = {}) {
+  return {
     ...proposalTools,
-    ask_audience_type: createAskAudienceTypeTool(),
-    ...(!suppressBudgetConfirm && { ask_budget_confirm: createAskBudgetConfirmTool() }),
-    set_budget_clarification: createSetBudgetClarificationTool(),
-    ask_product_images: createAskProductImagesTool(),
-    propose_campaign_draft: createProposeCampaignDraftTool(context),
     propose_creative_batch: createProposeCreativeBatchTool(context),
     propose_image_request: createProposeImageRequestTool(context),
-    execute_direct_image_edit: createExecuteDirectImageEditTool(context.requestImageUrls),
-    analyze_ad_performance: createAnalyzeAdPerformanceTool(supabase, userId),
+    execute_direct_image_edit: createExecuteDirectImageEditTool({
+      requestImageUrls: context.requestImageUrls || [],
+      brandKit: context.brandKit,
+      emitSSE: context.emitSSE,
+      lastEditedImageUrl: context.lastEditedImageUrl || null,
+    }),
+    analyze_ad_performance: createAnalyzeAdPerformanceTool(context.supabase, context.userId),
   };
-
-  return tools;
 }
 
-/** Backward-compat: default tools with auto settings */
-export const blotCampaignTools = buildBlotTools(null);
+/**
+ * Build tools appropriate for a specific agent type.
+ * - blottie: execution tools (images, creative batch, Meta proposals, performance)
+ * - plan: propose_plan_document + update_plan_document
+ * - analyst: analyze_ad_performance only
+ */
+export function buildAgentTools(agentType, context = {}) {
+  if (agentType === "blottie" || !agentType) {
+    return buildBlotTools(context);
+  }
+
+  if (agentType === "plan") {
+    return {
+      propose_plan_document: createProposePlanDocumentTool(context),
+      update_plan_document: createUpdatePlanDocumentTool(context),
+    };
+  }
+
+  if (agentType === "analyst") {
+    return {
+      analyze_ad_performance: createAnalyzeAdPerformanceTool(context.supabase, context.userId),
+    };
+  }
+
+  return {};
+}

@@ -20,6 +20,7 @@ export default function HomeFooter({
   onNewChat,
   onSelectPrompt = null,
   showSuggestivePrompts = true,
+  agentType,
 }) {
   const brandKitButtonRef = useRef(null);
   return (
@@ -63,7 +64,7 @@ export default function HomeFooter({
 
       {/* Prompt cards (below footer buttons, idle only) */}
       {showSuggestivePrompts && onSelectPrompt && (
-        <SuggestivePrompts onSelectPrompt={onSelectPrompt} />
+        <SuggestivePrompts onSelectPrompt={onSelectPrompt} agentType={agentType} />
       )}
     </div>
   );

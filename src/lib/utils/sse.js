@@ -18,49 +18,74 @@ export async function parseSSEStream(reader, handlers) {
   const decoder = new TextDecoder();
   let userMessage = null;
   let assistantMessage = null;
+  let buffer = "";
 
   while (true) {
     const { done, value } = await reader.read();
     if (done) break;
 
-    const text = decoder.decode(value);
-    const lines = text.split("\n");
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split("\n");
+    // Keep the last (potentially incomplete) line in the buffer
+    buffer = lines.pop() || "";
 
     for (const line of lines) {
-      if (line.startsWith("data: ")) {
-        try {
-          const data = JSON.parse(line.slice(6));
+      if (!line.startsWith("data: ")) continue;
 
-          if (data.type === "user_message") {
-            userMessage = data.message;
-            handlers.onUserMessage?.(data.message);
-          } else if (data.type === "thinking_delta") {
-            handlers.onThinkingDelta?.(data.content);
-          } else if (data.type === "thinking") {
-            handlers.onThinking?.(data.step);
-          } else if (data.type === "pipeline_plan") {
-            handlers.onPipelinePlan?.(data.steps);
-          } else if (data.type === "pipeline_step") {
-            handlers.onPipelineStep?.(data);
-          } else if (data.type === "chunk") {
-            handlers.onChunk?.(data.content);
-          } else if (data.type === "prompt_for_choice") {
-            handlers.onPromptForChoice?.(data.data);
-          } else if (data.type === "done") {
-            assistantMessage = data.message;
-            handlers.onDone?.(data.message);
-          } else if (data.type === "error") {
-            handlers.onError?.(data.error);
-            throw new Error(data.error);
-          }
-        } catch (parseError) {
-          // Ignore parse errors for incomplete JSON
-          if (line.slice(6).trim() && !parseError.message.includes("error")) {
-            console.warn("Failed to parse SSE data:", line.slice(6));
-          }
+      try {
+        const data = JSON.parse(line.slice(6));
+
+        if (data.type === "user_message") {
+          userMessage = data.message;
+          handlers.onUserMessage?.(data.message);
+        } else if (data.type === "thinking_delta") {
+          handlers.onThinkingDelta?.(data.content);
+        } else if (data.type === "thinking") {
+          handlers.onThinking?.(data.step);
+        } else if (data.type === "pipeline_plan") {
+          handlers.onPipelinePlan?.(data.steps);
+        } else if (data.type === "pipeline_step") {
+          handlers.onPipelineStep?.(data);
+        } else if (data.type === "thinking_done") {
+          handlers.onThinkingDone?.();
+        } else if (data.type === "chunk") {
+          handlers.onChunk?.(data.content);
+        } else if (data.type === "plan_document") {
+          handlers.onPlanDocument?.(data.data);
+        } else if (data.type === "plan_document_update") {
+          handlers.onPlanDocumentUpdate?.(data.data);
+        } else if (data.type === "prompt_for_choice") {
+          handlers.onPromptForChoice?.(data.data);
+        } else if (data.type === "image_result") {
+          handlers.onImageResult?.(data.data);
+        } else if (data.type === "done") {
+          assistantMessage = data.message;
+          handlers.onDone?.(data.message);
+        } else if (data.type === "error") {
+          handlers.onError?.(data.error);
+          throw new Error(data.error);
+        }
+      } catch (parseError) {
+        if (parseError.message && !parseError.name?.includes("Syntax")) {
+          throw parseError;
+        }
+        // JSON parse error — line was incomplete despite buffering; log and skip
+        if (line.slice(6).trim()) {
+          console.warn("Failed to parse SSE data:", line.slice(6).substring(0, 100));
         }
       }
     }
+  }
+
+  // Flush any remaining buffer content
+  if (buffer.startsWith("data: ")) {
+    try {
+      const data = JSON.parse(buffer.slice(6));
+      if (data.type === "done") {
+        assistantMessage = data.message;
+        handlers.onDone?.(data.message);
+      }
+    } catch (_) {}
   }
 
   return { userMessage, assistantMessage };

@@ -7,10 +7,21 @@
  * - Meta Business Help Center: budget recommendations, learning phase
  * - No Best Practices (media buyer, 2024): scaling rules, budget ranges
  * - Jon Loomer: budget minimums, scaling methodology
- * - Industry consensus: 20-30% scaling rule, never double overnight
+ * - Industry consensus: 10-20% scaling rule, 30% hard ceiling, never double overnight
  *
  * @see budgetAdequacyPlaybook.js — handles threshold checks and adequacy suggestions
  */
+
+export const PLAYBOOK_META = {
+  lastReviewed: "2026-01-15",
+  nextReviewDue: "2026-04-15",
+  sources: [
+    { name: "Meta Business Help Center", url: "https://www.facebook.com/business/help/112167992830700", accessed: "2026-01-15" },
+    { name: "No Best Practices", url: "https://nobestpractices.co/2024/07/28/am-i-spending-enough-on-meta-ads/", accessed: "2025-12-15" },
+    { name: "Jon Loomer", url: "https://pubcast.jonloomer.com/when-your-budget-is-just-too-small/", accessed: "2025-12-15" },
+  ],
+  valuesToVerify: ["CPC range", "CPL range", "CPA range", "scaling percentages"],
+};
 
 /**
  * Get budget strategy knowledge block for system prompt injection.
@@ -25,23 +36,29 @@ STARTING BUDGET RECOMMENDATIONS:
 - Absolute minimum (Meta technical): ~$1-5/day per ad set. But this won't generate enough data.
 - Realistic minimum for learning: Budget should support 50 optimization events in 7 days.
   - Traffic: ~$6-10/day (50 clicks at ~$0.85-$1 CPC)
-  - Leads: ~$70-100/day (50 leads at ~$10-15 CPL)
+  - Leads: ~$70-150/day (50 leads at ~$10-20 CPL; Lead Ad forms are cheapest, landing page conversions can be $20-30+)
   - Sales: ~$200-350/day (50 purchases at ~$30-50 CPA)
 - Testing budget: $30-100/day for 7-14 days. Enough to test 2-3 creatives and get signal.
 - If budget is limited: Start with Traffic or Leads (lower event cost), build data, graduate to Sales.
 
 BUDGET ALLOCATION — single vs multi-product:
-- Single product: One campaign, one ad set, 3-6 ad variations. All budget concentrated.
+- Single product: One campaign, one ad set, 3-5 diverse creatives (vary angle + format). All budget concentrated.
 - Multi-product (2-3): One campaign, one ad set with Dynamic Creative or separate ads per product. Concentrated budget still helps learning.
 - Multi-product (4+): Consider splitting budget. Each ad set needs enough for 50 events/week individually.
 - Rule: Fewer ad sets = faster learning. Only split when products serve genuinely different audiences.
+- Creative testing budget: allocate 70% to proven winners, 20% to variations of winners, 10% to new concepts.
+
+ANDROMEDA CAMPAIGN STRUCTURE (2025-2026):
+- Default to Advantage+ campaigns (Sales, Leads, App Promotion). Meta's AI distributes budget to best-performing placements and audiences automatically.
+- 1 campaign, 1-2 ad sets, broad targeting. Let Andromeda find your audience through creative signals.
+- Interest-based targeting is largely obsolete — broad targeting outperforms manual interest stacking in most cases.
+- Exception: geo-restricted businesses (local shops) or regulated industries may still benefit from manual targeting signals.
 
 SCALING RULES (industry consensus):
-- Increase budget by 20-30% every 3-5 days when performance is stable.
+- Increase budget by 10-20% every 2-3 days when performance is stable (never exceed 30% in a single increase).
 - NEVER double budget overnight — this resets learning phase and spikes CPAs.
-- Monitor for 48-72 hours after each increase before scaling again.
+- Wait at least 48 hours after each increase before scaling again.
 - If CPA spikes after scaling: pause, wait 24-48 hours, reduce back to previous level.
-- Horizontal scaling: Instead of increasing one ad set's budget, duplicate the ad set with same targeting and split budget. Less disruptive to learning.
 
 WHEN TO INCREASE BUDGET:
 - CPA is stable or declining for 3+ consecutive days

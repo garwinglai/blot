@@ -14,7 +14,7 @@ import {
   getMinBudgetOptionsForLearning,
 } from "@/lib/ads/business/mathHelpers";
 import { getBudgetTier } from "@/lib/ads/business/tiers";
-import { getTierStrategy, getEcommerceOverrides } from "@/playbooks/ecommerceStrategyPlaybooks";
+import { getTierStrategy, getColdStartOverrides } from "@/playbooks/campaignStrategyPlaybooks";
 
 /**
  * Build StrategyPlan from business profile and daily budget.
@@ -26,7 +26,7 @@ export function strategyEngine(businessProfile, dailyBudgetCents) {
   const cents = dailyBudgetCents ?? businessProfile?.budgetAmount ?? 0;
   const tier = getBudgetTier(cents);
   const tierStrategy = getTierStrategy(tier);
-  const overrides = getEcommerceOverrides(businessProfile);
+  const overrides = getColdStartOverrides(businessProfile);
 
   const merged = overrides
     ? { ...tierStrategy, ...overrides }

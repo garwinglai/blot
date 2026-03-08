@@ -19,6 +19,17 @@
  * @see tiers.js: tier_0–tier_3 budget boundaries
  */
 
+export const PLAYBOOK_META = {
+  lastReviewed: "2026-01-15",
+  nextReviewDue: "2026-04-15",
+  sources: [
+    { name: "Meta (Learning Phase)", url: "https://www.facebook.com/business/help/112167992830700", accessed: "2026-01-15" },
+    { name: "Meta (Ad Volume)", url: "https://www.facebook.com/business/help/2720085414702598", accessed: "2026-01-15" },
+    { name: "Meta (Learning Limited)", url: "https://www.facebook.com/business/help/269269737396981", accessed: "2026-01-15" },
+  ],
+  valuesToVerify: ["MAX_PRODUCTS_BY_TIER"],
+};
+
 import { getBudgetTier } from "@/lib/ads/business/tiers";
 
 /**
@@ -61,6 +72,7 @@ export function getProductCountSuggestion({ productCount, budgetCents, tier }) {
   const budgetDollars = (budgetCents / 100).toFixed(0);
   const message =
     `At $${budgetDollars}/day we recommend focusing on 1–${recommended} hero products and testing creative variations (angles, hooks, layouts) rather than many different products. ` +
+    "Under Meta's Andromeda system, creative diversity (different angles, formats, visual styles) matters more than product count. Focus your budget on diverse creative variations of your hero products. " +
     "Meta's system learns better when each creative gets enough delivery—fewer products with more variations per product helps exit the learning phase faster. " +
     "To advertise more products, you can increase your daily budget. You can still proceed with more images if you prefer.";
   return { recommended, canProceed, message };

@@ -1,17 +1,20 @@
 "use client";
 
 import { useEffect, useCallback, useMemo, useState, useRef } from "react";
-import { AnimatePresence } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import { XMarkIcon } from "@heroicons/react/24/outline";
 import { getConversationImages } from "@/lib/utils/extractImagesFromMessages";
 import { useHomeNav } from "@/contexts/HomeNavContext";
+import { useAgent } from "@/contexts/AgentContext";
+import { usePlan } from "@/hooks/usePlan";
 import { ChatInput } from "@/components/features/chat";
 import IdleView from "./IdleView";
 import ActiveView from "./ActiveView";
 import HomeFooter from "./HomeFooter";
 import HomeTwoPanelLayout from "./HomeTwoPanelLayout";
 import HomeAssetsPanel from "./HomeAssetsPanel";
-import FloatingImagePanel, { useFloatingImagePanel } from "./FloatingImagePanel";
+import WorkspacePanel, { useWorkspacePanel } from "./WorkspacePanel";
+import PlanBriefView from "./PlanBriefView";
 import { useHomeScroll } from "./useHomeScroll";
 
 export default function HomePageLayout({
@@ -43,13 +46,58 @@ export default function HomePageLayout({
   refetchMessages,
   handleRejectWithFollowUp,
   conversationData,
+  activePlanId,
+  streamingPlanData,
+  intakeActive,
+  intakeQuestions,
+  intakeInitialAnswers,
+  intakeCancelled,
+  submitIntakeAnswers,
+  reviseIntake,
+  cancelIntake,
+  lastImageResult,
 }) {
   const {
-    workingImages, displayImages, addImage, syncDraftImages,
-    syncImagesFromHistory, clearAll, focusImage, focusedImage, focusedId,
-    isExpanded, setIsExpanded,
-  } = useFloatingImagePanel();
+    workingImages, displayImages, addImage, removeImage, markImageSaved,
+    syncDraftImages, syncImagesFromHistory, clearAll, focusImage, focusedImage,
+    focusedId, isExpanded, setIsExpanded, expand,
+  } = useWorkspacePanel();
   const { register } = useHomeNav();
+  const { restoreAgent, setAgent, currentAgent } = useAgent();
+
+  // Plan state from conversation metadata or SSE stream
+  const resolvedPlanId = activePlanId || conversationData?.conversation?.metadata?.active_plan_id || null;
+  const { plan, isLoading: isPlanLoading, error: planError, updatePlan, approvePlan, pushToMeta, mutate: mutatePlan } = usePlan(resolvedPlanId);
+
+  // Center view: 'chat' or 'plan'
+  const [centerView, setCenterView] = useState("chat");
+  // Reset to chat on conversation change
+  useEffect(() => {
+    setCenterView("chat");
+  }, [currentId]);
+
+  // Restore agent when switching to an existing conversation
+  useEffect(() => {
+    if (conversationData?.conversation?.metadata) {
+      const hasMessages = (conversationData?.messages?.length || 0) > 0;
+      restoreAgent(conversationData.conversation.metadata, hasMessages);
+    }
+  }, [conversationData?.conversation?.id, restoreAgent]);
+
+  // Auto-add edited image to workspace when image_result arrives from SSE
+  const lastImageResultRef = useRef(null);
+  useEffect(() => {
+    if (lastImageResult?.url && lastImageResult.url !== lastImageResultRef.current) {
+      lastImageResultRef.current = lastImageResult.url;
+      addImage({
+        id: `edited-${Date.now()}`,
+        url: lastImageResult.url,
+        name: `Edited (${lastImageResult.editType || "edit"})`,
+        source: "ai_edit",
+      });
+      expand();
+    }
+  }, [lastImageResult, addImage, expand]);
 
   // Keep panel visible whenever conversation has images (workspace or in messages)
   const conversationHasImages = useMemo(() => {
@@ -59,7 +107,9 @@ export default function HomePageLayout({
   }, [currentId, conversationData, displayMessages, messages, assets]);
 
   // Use displayImages so panel visibility and content stay in sync
-  const hasImages = displayImages.length > 0 || conversationHasImages;
+  const hasImages = displayImages.length > 0 || conversationHasImages || !!plan;
+  // Draft-only images (typed @ or dropped but not submitted) shouldn't collapse the idle UI
+  const hasCommittedImages = workingImages.length > 0 || conversationHasImages || !!plan;
 
   const bp = conversationData?.conversation?.metadata?.business_profile;
   const hasProductImages = Array.isArray(bp?.productImages) && bp.productImages.length > 0;
@@ -78,16 +128,20 @@ export default function HomePageLayout({
     if (productImagesSelectionStatus === "has_images") setOptimisticProductImagesResolved(false);
   }, [productImagesSelectionStatus]);
 
+  const [agentSuggestion, setAgentSuggestion] = useState(null);
+
   const wrappedHandleSend = useCallback(
-    async (content, mentions, model, ar, layoutId, imageUrls = []) => {
+    async (content, mentions, model, ar, layoutId, imageUrls = [], agentType = null, suggestion = null, extraMetadata = null) => {
+      const resolvedAgentType = agentType || currentAgent;
       if (imageUrls?.length > 0) setOptimisticProductImagesResolved(true);
-      await handleSend(content, mentions, model, ar, layoutId, imageUrls);
+      setAgentSuggestion(suggestion);
+      await handleSend(content, mentions, model, ar, layoutId, imageUrls, resolvedAgentType, extraMetadata);
     },
-    [handleSend]
+    [handleSend, currentAgent]
   );
 
   const handleSendQuickReply = useCallback(
-    (text) => wrappedHandleSend(text, {}, null, null, null, []),
+    (text, extraMeta) => wrappedHandleSend(text, {}, null, null, null, [], null, null, extraMeta),
     [wrappedHandleSend]
   );
 
@@ -100,8 +154,6 @@ export default function HomePageLayout({
   const [lastLoadedConvId, setLastLoadedConvId] = useState(null);
   useEffect(() => {
     if (!currentId) {
-      // Only clear when already empty – avoids wiping images user just added during send
-      // (addImage runs before navigate; currentId stays null until after createConversation)
       if (workingImages.length === 0) {
         syncImagesFromHistory?.([]);
       }
@@ -109,7 +161,6 @@ export default function HomePageLayout({
       return;
     }
     if (!isFetchingConversation && conversationData?.conversation?.id === currentId) {
-      // Prefer local messages when DB has none (optimistic user message with image_urls not yet persisted)
       const msgs =
         (conversationData?.messages?.length > 0 ? conversationData.messages : null) ??
         displayMessages ??
@@ -117,7 +168,6 @@ export default function HomePageLayout({
         [];
       const list = getConversationImages(conversationData.conversation, msgs, assets);
       const isFirstLoad = lastLoadedConvId !== currentId;
-      // Don't overwrite with empty on first load (preserves images user added before first persist)
       if (list.length > 0 || !isFirstLoad) {
         syncImagesFromHistory?.(list);
       }
@@ -125,7 +175,7 @@ export default function HomePageLayout({
     }
   }, [currentId, isFetchingConversation, conversationData, displayMessages, messages, assets, workingImages.length, syncImagesFromHistory, lastLoadedConvId]);
 
-  // Persist workspace images when they change (debounced). Only after we've loaded this conversation.
+  // Persist workspace images when they change (debounced)
   useEffect(() => {
     if (!currentId || lastLoadedConvId !== currentId) return;
     const toPersist = workingImages.map(({ id, url, name, source }) => ({ id, url, name, source }));
@@ -150,125 +200,238 @@ export default function HomePageLayout({
     messagesEndRef,
   });
 
+  const [appendText, setAppendText] = useState(null);
+
+  const handleSelectImageForChat = useCallback((imageName) => {
+    setAppendText(prev => prev ? `${prev} @${imageName}` : `@${imageName}`);
+  }, []);
+
+  const handleAppendConsumed = useCallback(() => setAppendText(null), []);
+
+  const handleDeleteWorkspaceImage = useCallback((id) => {
+    removeImage(id);
+  }, [removeImage]);
+
+  const handleSaveWorkspaceImageToAssets = useCallback(async (img) => {
+    if (img.savedToAssets) return;
+    if (assets?.some((a) => a.id === img.id || (a.url && a.url === img.url))) return;
+    try {
+      const res = await fetch(img.url);
+      const blob = await res.blob();
+      const ext = blob.type?.split("/")?.[1] || "png";
+      const fileName = img.name?.includes(".") ? img.name : `${img.name || "image"}.${ext}`;
+      const file = new File([blob], fileName, { type: blob.type || "image/png" });
+      await footerProps.onUploadFile(file);
+      markImageSaved(img.id);
+    } catch (err) {
+      console.error("[HomePageLayout] Failed to save workspace image:", err);
+    }
+  }, [footerProps, markImageSaved]);
+
   const [homeResetKey, setHomeResetKey] = useState(0);
 
   useEffect(() => {
     const wrapped = () => {
       clearAll?.();
       clearError?.();
+      setAgentSuggestion(null);
+      setCenterView("chat");
+      setAgent("blottie");
       handleNewChat();
       setHomeResetKey((k) => k + 1);
     };
     const unregister = register?.(wrapped);
     return () => unregister?.();
-  }, [register, handleNewChat, clearAll, clearError]);
+  }, [register, handleNewChat, clearAll, clearError, setAgent]);
 
-  const expandedPanelWidth = hasImages && isExpanded ? 340 : 0;
+  const handleViewPlan = useCallback(() => setCenterView("plan"), []);
 
   return (
-    <div className="h-[calc(100vh-4rem)] flex flex-col bg-paper overflow-hidden relative">
+    <div className="h-[calc(100vh-3rem)] flex flex-col bg-paper overflow-hidden relative">
       <HomeTwoPanelLayout
-        leftPanel={<HomeAssetsPanel />}
-        expandedPanelWidth={expandedPanelWidth}
+        leftPanel={<HomeAssetsPanel onSaveWorkspaceImage={handleSaveWorkspaceImageToAssets} />}
         rightPanel={
-          <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
-            <AnimatePresence mode="wait" initial={false}>
-              {!hasActiveConversation ? (
-                <IdleView
-                  key={`idle-${homeResetKey}`}
-                  userName={userName}
-                  prefillText={prefillText}
-                  onPrefillConsumed={() => setPrefillText(null)}
-                  assets={assets}
-                  integrations={integrations}
-                  disabled={isLoading}
-                  onSubmit={wrappedHandleSend}
-                  onUploadFile={footerProps.onUploadFile}
-                  onSelectPrompt={(text) => setPrefillText(text)}
-                  showSuggestivePrompts={!hasImages}
-                  compact={hasImages}
-                  onAddImage={addImage}
-                  onSyncDraftImages={syncDraftImages}
-                  {...footerProps}
-                />
-              ) : (
-                <div key={`active-${homeResetKey}`} className="flex flex-col flex-1 min-h-0 overflow-hidden">
-                  <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
-                    <ActiveView
-                      messages={displayMessages}
-                      isLoading={showLoading}
-                      streamingContent={streamingContent}
-                      streamingPromptForChoice={streamingPromptForChoice}
-                      thinkingStep={effectiveThinkingStep}
-                      thinkingContent={thinkingContent}
-                      pipelineSteps={pipelineSteps}
-                      conversationId={currentId}
-                      messagesEndRef={messagesEndRef}
-                      onRefetchMessages={refetchMessages}
-                      onRejectWithFollowUp={handleRejectWithFollowUp}
-                      onSendMessage={handleSendQuickReply}
-                      onProductSelectionConfirm={handleConfirmProductSelection}
-                      hasAudienceTypeSelected={hasAudienceTypeSelected}
-                      hasProductImagesSelected={hasProductImagesSelected}
-                      productImagesSelectionStatus={productImagesSelectionStatus}
-                      optimisticProductImagesResolved={optimisticProductImagesResolved}
-                      hasBudgetAndObjective={hasBudgetAndObjective}
+          <div className="flex flex-1 min-h-0 overflow-hidden gap-3">
+            <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
+              <AnimatePresence mode="wait" initial={false}>
+                {!hasActiveConversation ? (
+                  <IdleView
+                    key={`idle-${homeResetKey}`}
+                    userName={userName}
+                    prefillText={prefillText}
+                    onPrefillConsumed={() => setPrefillText(null)}
+                    assets={assets}
+                    integrations={integrations}
+                    disabled={isLoading}
+                    onSubmit={wrappedHandleSend}
+                    onUploadFile={footerProps.onUploadFile}
+                    onSelectPrompt={(text) => setPrefillText(text)}
+                    showSuggestivePrompts={!hasCommittedImages}
+                    compact={hasCommittedImages}
+                    onAddImage={addImage}
+                    onSyncDraftImages={syncDraftImages}
+                    appendText={appendText}
+                    onAppendConsumed={handleAppendConsumed}
+                    workspaceImages={workingImages}
+                    {...footerProps}
+                  />
+                ) : hasActiveConversation && centerView === "plan" ? (
+                  plan ? (
+                    <PlanBriefView
+                      key={`plan-brief-${homeResetKey}`}
+                      plan={plan}
+                      assets={assets}
+                      onBackToChat={() => setCenterView("chat")}
+                      onApprove={approvePlan}
+                      onPush={pushToMeta}
+                      onUpdate={updatePlan}
                     />
-                  </div>
-
-                  <div className="relative flex-shrink-0">
-                    <div className="absolute -top-16 left-0 right-0 h-16 bg-gradient-to-t from-paper to-transparent pointer-events-none" />
-                    <div className="bg-paper px-6 pb-6 pt-2">
-                      {error && (
-                        <div className="max-w-2xl mx-auto px-4 py-2 pr-10 mb-4 text-sm text-apricot bg-apricot/10 rounded-lg relative">
-                          <p>{error}</p>
+                  ) : isPlanLoading ? (
+                    <motion.div
+                      key="plan-loading"
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      className="flex-1 flex items-center justify-center"
+                    >
+                      <div className="text-center space-y-3">
+                        <div className="w-6 h-6 border-2 border-sky border-t-transparent rounded-full animate-spin mx-auto" />
+                        <p className="text-sm text-slate">Loading your campaign plan…</p>
+                      </div>
+                    </motion.div>
+                  ) : (
+                    <motion.div
+                      key="plan-error"
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      className="flex-1 flex items-center justify-center"
+                    >
+                      <div className="text-center space-y-3">
+                        <p className="text-sm text-apricot font-medium">Failed to load campaign plan</p>
+                        <p className="text-xs text-slate">{planError?.message || "Plan not found"}</p>
+                        <div className="flex items-center justify-center gap-2 pt-1">
                           <button
                             type="button"
-                            onClick={clearError}
-                            className="absolute top-2 right-2 p-0.5 rounded hover:bg-apricot/20 text-apricot transition-colors"
-                            aria-label="Dismiss error"
+                            onClick={() => mutatePlan?.()}
+                            className="px-3 py-1.5 text-xs font-medium rounded-md bg-sky text-paper hover:bg-sky/90 transition-colors"
                           >
-                            <XMarkIcon className="w-4 h-4" />
+                            Try again
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setCenterView("chat")}
+                            className="px-3 py-1.5 text-xs font-medium rounded-md border border-slate/20 text-ink hover:bg-slate/5 transition-colors"
+                          >
+                            Back to chat
                           </button>
                         </div>
-                      )}
-                      <div className="max-w-2xl mx-auto">
-                        <ChatInput
-                          onSubmit={wrappedHandleSend}
-                          assets={assets}
-                          integrations={integrations}
-                          disabled={isLoading}
-                          onUploadFile={footerProps.onUploadFile}
-                          compact={hasImages}
-                          onAddImage={addImage}
-                          onSyncDraftImages={syncDraftImages}
-                        />
-                        <HomeFooter
-                          hasActiveConversation
-                          showSuggestivePrompts={false}
-                          {...footerProps}
-                          onNewChat={handleNewChat}
-                        />
+                      </div>
+                    </motion.div>
+                  )
+                ) : (
+                  <div key={`active-${homeResetKey}`} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+                    <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
+                      <ActiveView
+                        messages={displayMessages}
+                        isLoading={showLoading}
+                        streamingContent={streamingContent}
+                        streamingPromptForChoice={streamingPromptForChoice}
+                        thinkingStep={effectiveThinkingStep}
+                        thinkingContent={thinkingContent}
+                        pipelineSteps={pipelineSteps}
+                        conversationId={currentId}
+                        messagesEndRef={messagesEndRef}
+                        onRefetchMessages={refetchMessages}
+                        onRejectWithFollowUp={handleRejectWithFollowUp}
+                        onSendMessage={handleSendQuickReply}
+                        onProductSelectionConfirm={handleConfirmProductSelection}
+                        hasAudienceTypeSelected={hasAudienceTypeSelected}
+                        hasProductImagesSelected={hasProductImagesSelected}
+                        productImagesSelectionStatus={productImagesSelectionStatus}
+                        optimisticProductImagesResolved={optimisticProductImagesResolved}
+                        hasBudgetAndObjective={hasBudgetAndObjective}
+                        agentSuggestion={agentSuggestion}
+                        onDismissAgentSuggestion={() => setAgentSuggestion(null)}
+                        onViewPlan={handleViewPlan}
+                        streamingPlanData={streamingPlanData}
+                        intakeActive={intakeActive}
+                        intakeInitialAnswers={intakeInitialAnswers}
+                        intakeQuestions={intakeQuestions}
+                        intakeCancelled={intakeCancelled}
+                        onSubmitIntake={submitIntakeAnswers}
+                        onReviseIntake={reviseIntake}
+                        onCancelIntake={cancelIntake}
+                        onUploadFile={footerProps.onUploadFile}
+                      />
+                    </div>
+
+                    <div className="relative flex-shrink-0">
+                      <div className="absolute -top-16 left-0 right-0 h-16 bg-gradient-to-t from-paper to-transparent pointer-events-none" />
+                      <div className="bg-paper px-6 pt-2">
+                        {error && (
+                          <div className="max-w-2xl mx-auto px-4 py-2 pr-10 mb-4 text-sm text-apricot bg-apricot/10 rounded-lg relative">
+                            <p>{error}</p>
+                            <button
+                              type="button"
+                              onClick={clearError}
+                              className="absolute top-2 right-2 p-0.5 rounded hover:bg-apricot/20 text-apricot transition-colors"
+                              aria-label="Dismiss error"
+                            >
+                              <XMarkIcon className="w-4 h-4" />
+                            </button>
+                          </div>
+                        )}
+                        <div className="max-w-2xl mx-auto">
+                          <ChatInput
+                            onSubmit={wrappedHandleSend}
+                            assets={assets}
+                            integrations={integrations}
+                            disabled={isLoading || intakeActive}
+                            isLoading={isLoading}
+                            onUploadFile={footerProps.onUploadFile}
+                            compact={hasCommittedImages}
+                            onAddImage={addImage}
+                            onSyncDraftImages={syncDraftImages}
+                            prefillText={prefillText}
+                            onPrefillConsumed={() => setPrefillText(null)}
+                            intakeActive={intakeActive}
+                            appendText={appendText}
+                            onAppendConsumed={handleAppendConsumed}
+                            workspaceImages={workingImages}
+                          />
+                          <HomeFooter
+                            hasActiveConversation
+                            showSuggestivePrompts={false}
+                            {...footerProps}
+                            onNewChat={() => { setAgent("blottie"); handleNewChat(); }}
+                          />
+                        </div>
                       </div>
                     </div>
                   </div>
-                </div>
-              )}
-            </AnimatePresence>
+                )}
+              </AnimatePresence>
+            </div>
+            <WorkspacePanel
+              images={workingImages}
+              focusedImage={workingImages.find((i) => i.id === focusedId) || workingImages[0]}
+              focusedId={focusedId}
+              isExpanded={isExpanded && centerView !== "plan"}
+              onFocusImage={focusImage}
+              onExpand={expand}
+              onCollapse={() => setIsExpanded(false)}
+              onUploadFile={footerProps.onUploadFile}
+              onAddImage={addImage}
+              assets={assets}
+              hasPlan={!!plan}
+              onViewPlan={handleViewPlan}
+              onSelectImageForChat={handleSelectImageForChat}
+              onDeleteImage={handleDeleteWorkspaceImage}
+              onSaveToAssets={handleSaveWorkspaceImageToAssets}
+            />
           </div>
         }
-      />
-      <FloatingImagePanel
-        images={displayImages}
-        focusedImage={focusedImage}
-        focusedId={focusedId}
-        isExpanded={isExpanded}
-        onFocusImage={focusImage}
-        onExpand={() => setIsExpanded(true)}
-        onCollapse={() => setIsExpanded(false)}
-        onUploadFile={footerProps.onUploadFile}
-        onAddImage={addImage}
-        assets={assets}
       />
     </div>
   );

@@ -15,8 +15,14 @@ export function useHomeScroll({
   messagesEndRef,
 }) {
   const wasFetchingRef = useRef(false);
+  const lastScrollRef = useRef(0);
 
   useEffect(() => {
+    if (streamingContent) {
+      const now = Date.now();
+      if (now - lastScrollRef.current < 100) return;
+      lastScrollRef.current = now;
+    }
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [displayMessages, isLoading, streamingContent, thinkingContent, messagesEndRef]);
 

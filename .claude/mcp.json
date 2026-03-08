@@ -1,0 +1,9 @@
+{
+  "supabase": {
+    "command": "sh",
+    "args": [
+      "-c",
+      "export $(grep SUPABASE_ACCESS_TOKEN \"$PWD/.env.local\" | xargs) && npx -y @supabase/mcp-server-supabase@latest --access-token \"$SUPABASE_ACCESS_TOKEN\""
+    ]
+  }
+}

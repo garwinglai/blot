@@ -2,6 +2,7 @@
  * Conversations API Route
  * GET /api/conversations - List user's conversations (optional ?campaignId= to filter)
  * POST /api/conversations - Create new conversation (optional body: { campaignId } for campaign scope)
+ * DELETE /api/conversations - Delete all user's conversations
  */
 
 import { NextResponse } from "next/server";
@@ -47,6 +48,37 @@ export async function GET(request) {
     console.error("Conversations GET Error:", error);
     return NextResponse.json(
       { error: "Failed to fetch conversations" },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE() {
+  try {
+    const { user, error: authError, supabase } = await getAuthUser();
+
+    if (authError || !user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const { error } = await supabase
+      .from("conversations")
+      .delete()
+      .eq("user_id", user.id);
+
+    if (error) {
+      console.error("Failed to delete all conversations:", error);
+      return NextResponse.json(
+        { error: "Failed to delete conversations" },
+        { status: 500 }
+      );
+    }
+
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    console.error("Conversations DELETE Error:", error);
+    return NextResponse.json(
+      { error: "Failed to delete conversations" },
       { status: 500 }
     );
   }

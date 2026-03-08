@@ -43,12 +43,24 @@ const GENERAL_PHRASES = [
   "Riffing...",
 ];
 
+export const PLAN_PHRASES = [
+  "Analyzing your market...",
+  "Computing campaign structure...",
+  "Crafting ad copy...",
+  "Calculating success targets...",
+  "Mapping your budget allocation...",
+  "Building creative direction...",
+  "Designing your ad strategy...",
+  "Reviewing your plan...",
+];
+
 const INTENT_MAP = {
   campaign_creation: CAMPAIGN_PHRASES,
   campaign_modification: CAMPAIGN_PHRASES,
   creative_generation: CREATIVE_PHRASES,
   image_editing: CREATIVE_PHRASES,
   performance_analysis: PERFORMANCE_PHRASES,
+  plan_generation: PLAN_PHRASES,
 };
 
 export const ALL_PHRASES = [

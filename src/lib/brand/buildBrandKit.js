@@ -20,9 +20,11 @@ export async function buildBrandKit(supabase, userId) {
   // 1. Fetch business profile
   const { data: bp, error: bpError } = await supabase
     .from("business_profiles")
-    .select("id, user_id, business_name, business_description, industry, target_audience, source_url, business_type, industry_category, has_product_images, profit_margin_percent")
+    .select("id, user_id, business_name, business_description, industry, target_audience, source_url, business_type, industry_category, has_product_images, industry_benchmarks, benchmarks_fetched_at, profit_margin_percent, aov_cents_override")
     .eq("user_id", userId)
-    .single();
+    .order("last_scraped_at", { ascending: false, nullsFirst: false })
+    .limit(1)
+    .maybeSingle();
 
   if (bpError || !bp) {
     if (bpError?.code !== "PGRST116") {
@@ -58,6 +60,9 @@ export async function buildBrandKit(supabase, userId) {
     console.error("[buildBrandKit] assets error:", assetsResult.error.message);
   }
 
+  const aovCents = bp.aov_cents_override || computeAovCents(assets);
+  const profitMarginPercent = bp.profit_margin_percent ? Number(bp.profit_margin_percent) : null;
+
   if (!branding) {
     // No branding record yet — return minimal kit from business profile only
     return brandKitSchema.parse({
@@ -70,7 +75,10 @@ export async function buildBrandKit(supabase, userId) {
       business_description: bp.business_description,
       target_audience: bp.target_audience,
       website_url: bp.source_url,
-      profit_margin_percent: bp.profit_margin_percent || null,
+      aov_cents: aovCents,
+      profit_margin_percent: profitMarginPercent,
+      industry_benchmarks: bp.industry_benchmarks || null,
+      benchmarks_fetched_at: bp.benchmarks_fetched_at || null,
       assets,
       logo_url: findLogoUrl(assets),
       has_product_images: bp.has_product_images || hasProductImages(assets),
@@ -92,7 +100,10 @@ export async function buildBrandKit(supabase, userId) {
     target_audience: bp.target_audience,
     website_url: bp.source_url,
     tagline: branding.tagline,
-    profit_margin_percent: bp.profit_margin_percent || null,
+    aov_cents: aovCents,
+    profit_margin_percent: profitMarginPercent,
+    industry_benchmarks: bp.industry_benchmarks || null,
+    benchmarks_fetched_at: bp.benchmarks_fetched_at || null,
 
     // Visual identity
     colors,
@@ -144,7 +155,7 @@ export async function buildBrandKitFromBrandingId(supabase, brandingId, userId) 
   const [bpResult, assetsResult] = await Promise.all([
     supabase
       .from("business_profiles")
-      .select("id, user_id, business_name, business_description, industry, target_audience, source_url, business_type, industry_category, has_product_images, profit_margin_percent")
+      .select("id, user_id, business_name, business_description, industry, target_audience, source_url, business_type, industry_category, has_product_images, industry_benchmarks, benchmarks_fetched_at, profit_margin_percent, aov_cents_override")
       .eq("id", branding.business_id)
       .single(),
     supabase
@@ -170,6 +181,8 @@ export async function buildBrandKitFromBrandingId(supabase, brandingId, userId) 
 
   // Resolve accessible URLs for all assets
   const assets = await resolveAssetUrls(rawAssets, supabase);
+  const aovCentsFromBranding = bp.aov_cents_override || computeAovCents(assets);
+  const profitMarginFromBranding = bp.profit_margin_percent ? Number(bp.profit_margin_percent) : null;
 
   const colors = normalizeColors(branding.brand_colors);
 
@@ -184,7 +197,10 @@ export async function buildBrandKitFromBrandingId(supabase, brandingId, userId) 
     target_audience: bp.target_audience,
     website_url: bp.source_url,
     tagline: branding.tagline,
-    profit_margin_percent: bp.profit_margin_percent || null,
+    aov_cents: aovCentsFromBranding,
+    profit_margin_percent: profitMarginFromBranding,
+    industry_benchmarks: bp.industry_benchmarks || null,
+    benchmarks_fetched_at: bp.benchmarks_fetched_at || null,
 
     colors,
     typography: normalizeTypography(branding.typography_styles),
@@ -297,4 +313,15 @@ function hasProductImages(assets) {
   return assets?.some(
     (a) => a.asset_category === "product"
   ) || false;
+}
+
+/**
+ * Compute average order value from product assets with prices.
+ */
+function computeAovCents(assets) {
+  const priced = (assets || []).filter(
+    (a) => a.asset_category === "product" && a.price_cents > 0
+  );
+  if (priced.length === 0) return null;
+  return Math.round(priced.reduce((s, a) => s + a.price_cents, 0) / priced.length);
 }

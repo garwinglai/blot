@@ -20,15 +20,30 @@ export function getAllOptions(type, data) {
     case 'aspect':
       return ASPECT_OPTIONS;
 
-    case 'asset':
-      return (data.assets || []).map(a => ({
+    case 'asset': {
+      const brandAssets = (data.assets || []).map(a => ({
         id: a.id,
         label: a.name || a.file_name,
         type: 'asset',
         meta: a.file_type || 'file',
         url: a.url || null,
         isImage: a.type === 'image' || a.file_type === 'image',
+        _source: 'brand',
       }));
+      const brandIds = new Set(brandAssets.map(a => a.id));
+      const wsAssets = (data.workspaceImages || [])
+        .filter(w => !brandIds.has(w.id))
+        .map(w => ({
+          id: w.id,
+          label: w.name || 'Image',
+          type: 'asset',
+          meta: 'image',
+          url: w.url || null,
+          isImage: true,
+          _source: 'workspace',
+        }));
+      return [...brandAssets, ...wsAssets];
+    }
 
     case 'integration': {
       // Deduplicate by platform — show one entry per platform

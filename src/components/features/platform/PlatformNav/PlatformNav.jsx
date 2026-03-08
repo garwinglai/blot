@@ -66,7 +66,6 @@ export default function PlatformNav() {
             <BreadcrumbNavItem
               parentTitle={breadcrumb.parentTitle}
               childLabel={breadcrumb.childLabel}
-              items={breadcrumb.items}
               onParentClick={goHome}
             />
           ) : (
@@ -78,9 +77,17 @@ export default function PlatformNav() {
               Home
             </NavLink>
           )}
-          <NavLink href="/ads/campaign" isActive={pathname.startsWith("/ads/campaign")}>
-            Campaigns
-          </NavLink>
+          {breadcrumb?.parent === "campaigns" ? (
+            <BreadcrumbNavItem
+              parentTitle={breadcrumb.parentTitle}
+              childLabel={breadcrumb.childLabel}
+              parentHref={breadcrumb.parentHref}
+            />
+          ) : (
+            <NavLink href="/ads/campaign" isActive={pathname.startsWith("/ads/campaign")}>
+              Campaigns
+            </NavLink>
+          )}
         </div>
 
         {/* Right side: Settings link */}

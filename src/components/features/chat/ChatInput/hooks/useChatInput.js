@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useRef, useEffect, useCallback } from "react";
+import { useAgent } from "@/contexts/AgentContext";
+import { detectSuggestedAgent } from "@/lib/ai/agentRouter";
 import { useMentions } from "./useMentions";
 import useChatInputDrop from "./useChatInputDrop";
 
@@ -23,7 +25,11 @@ export default function useChatInput({
   onUploadFile,
   onAddImage,
   onSyncDraftImages,
+  appendText,
+  onAppendConsumed,
+  workspaceImages,
 }) {
+  const { currentAgent, cycleAgent, autoSwitch, setAgent } = useAgent();
   const [value, setValue] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [autoMode, setAutoMode] = useState(true);
@@ -49,7 +55,7 @@ export default function useChatInput({
     selectOption,
     handleKeyDown: mentionKeyDown,
     resetMentions,
-  } = useMentions({ assets, integrations });
+  } = useMentions({ assets, integrations, workspaceImages });
   const addImage = onAddImage || (() => {});
   const syncDraftImages = onSyncDraftImages || (() => {});
   const recordAssetMention = useCallback((assetId, name) => {
@@ -78,6 +84,23 @@ export default function useChatInput({
       inputRef.current?.focus();
     }
   }, [prefillText, onPrefillConsumed]);
+
+  useEffect(() => {
+    if (appendText) {
+      setValue(prev => {
+        const sep = prev && !prev.endsWith(' ') ? ' ' : '';
+        return `${prev}${sep}${appendText} `;
+      });
+      onAppendConsumed?.();
+      inputRef.current?.focus();
+    }
+  }, [appendText, onAppendConsumed]);
+
+  // Auto-focus textarea on mount
+  useEffect(() => {
+    const id = requestAnimationFrame(() => inputRef.current?.focus());
+    return () => cancelAnimationFrame(id);
+  }, []);
 
   // Update @mentions in input when assets are renamed
   useEffect(() => {
@@ -143,6 +166,20 @@ export default function useChatInput({
   const handleSubmit = useCallback(async () => {
     if ((!value.trim() && draftImages.length === 0) || isSubmitting || disabled) return;
     const messageContent = value.trim() || (draftImages.length > 0 ? "Here are my product images." : "");
+
+    // Detect if a different agent would be better for this message
+    let agentToSend = currentAgent;
+    const suggestion = detectSuggestedAgent(messageContent, currentAgent);
+    if (suggestion) {
+      if (autoSwitch) {
+        // Auto-switch and send with the new agent
+        setAgent(suggestion.agentId);
+        agentToSend = suggestion.agentId;
+      }
+      // When not auto-switch, we still send with the current agent.
+      // The suggestion will be surfaced via onAgentSuggestion callback.
+    }
+
     setValue("");
     insertedAssetMentionsRef.current.clear();
     resetMentions();
@@ -151,11 +188,14 @@ export default function useChatInput({
     draftImages.forEach((img) => addImage({ ...img, source: "user" }));
     setDraftImages([]);
     try {
-      await onSubmit(messageContent, { ...selectedMentions }, autoMode ? "auto" : selectedModel, aspectRatio, null, productImages);
+      const suggestionPayload = suggestion
+        ? { ...suggestion, autoSwitched: !!autoSwitch }
+        : null;
+      await onSubmit(messageContent, { ...selectedMentions }, autoMode ? "auto" : selectedModel, aspectRatio, null, productImages, agentToSend, suggestionPayload);
     } finally {
       setIsSubmitting(false);
     }
-  }, [value, draftImages, isSubmitting, disabled, selectedMentions, autoMode, selectedModel, aspectRatio, onSubmit, addImage, resetMentions]);
+  }, [value, draftImages, isSubmitting, disabled, selectedMentions, autoMode, selectedModel, aspectRatio, onSubmit, addImage, resetMentions, currentAgent, autoSwitch, setAgent]);
 
   const handleOptionSelect = useCallback(
     (option) => {
@@ -185,6 +225,11 @@ export default function useChatInput({
 
   const handleKeyDown = useCallback(
     (e) => {
+      if (e.shiftKey && e.key === "Tab") {
+        e.preventDefault();
+        cycleAgent?.();
+        return;
+      }
       const handled = mentionKeyDown(e);
       if (handled?.select) {
         handleOptionSelect(handled.select);
@@ -201,7 +246,7 @@ export default function useChatInput({
         handleSubmit();
       }
     },
-    [mentionKeyDown, handleOptionSelect, handleSubmit, openSearchModal, trigger?.type]
+    [mentionKeyDown, handleOptionSelect, handleSubmit, openSearchModal, trigger?.type, cycleAgent]
   );
 
   const handleChange = useCallback(
@@ -284,6 +329,7 @@ export default function useChatInput({
     handleOptionSelect,
     handleModalSelect,
     onHighlightIndex: setHighlightedIndex,
+    currentAgent,
     canSubmit: (!!value.trim() || draftImages.length > 0) && !isSubmitting && !disabled,
   };
 }

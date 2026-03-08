@@ -1,7 +1,9 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import { PencilIcon, DocumentIcon, ChevronDownIcon } from "@heroicons/react/24/outline";
+import { mutate } from "swr";
+import { TrashIcon, DocumentIcon, ChevronDownIcon } from "@heroicons/react/24/outline";
+import { DeleteConfirmModal, getSkipDeleteConfirm } from "./DeleteConfirmModal";
 
 const CATEGORY_OPTIONS = [
   { value: "logo", label: "Logo" },
@@ -15,6 +17,13 @@ export function AssetCard({ asset, onRename, onDelete, onOpen, onCategoryChange 
   const [editName, setEditName] = useState(asset.name);
   const [isSaving, setIsSaving] = useState(false);
   const [showCategoryMenu, setShowCategoryMenu] = useState(false);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [price, setPrice] = useState(
+    asset.price_cents != null ? (asset.price_cents / 100).toFixed(2) : ""
+  );
+  const [margin, setMargin] = useState(
+    asset.margin_percent != null ? String(asset.margin_percent) : ""
+  );
   const inputRef = useRef(null);
   const menuRef = useRef(null);
 
@@ -25,7 +34,6 @@ export function AssetCard({ asset, onRename, onDelete, onOpen, onCategoryChange 
     }
   }, [isEditing]);
 
-  // Close category menu when clicking outside
   useEffect(() => {
     function handleClickOutside(event) {
       if (menuRef.current && !menuRef.current.contains(event.target)) {
@@ -61,7 +69,50 @@ export function AssetCard({ asset, onRename, onDelete, onOpen, onCategoryChange 
 
   const handleDelete = (e) => {
     e.stopPropagation();
-    if (confirm(`Delete "${asset.name}"?`)) onDelete(asset.id);
+    if (getSkipDeleteConfirm()) {
+      onDelete(asset.id);
+    } else {
+      setShowDeleteModal(true);
+    }
+  };
+
+  const confirmDelete = () => {
+    setShowDeleteModal(false);
+    onDelete(asset.id);
+  };
+
+  const savePrice = async () => {
+    const cents = price ? Math.round(parseFloat(price) * 100) : null;
+    if (cents === asset.price_cents) return;
+    try {
+      const res = await fetch(`/api/assets/${asset.id}/price`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ priceCents: cents }),
+      });
+      if (res.ok) mutate("assets");
+    } catch (err) {
+      console.error("[AssetCard] Price save failed:", err);
+    }
+  };
+
+  const saveMargin = async () => {
+    const pct = margin ? parseFloat(margin) : null;
+    if (pct === asset.margin_percent) return;
+    try {
+      const res = await fetch(`/api/assets/${asset.id}/margin`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ marginPercent: pct }),
+      });
+      if (res.ok) mutate("assets");
+    } catch (err) {
+      console.error("[AssetCard] Margin save failed:", err);
+    }
+  };
+
+  const handleFieldKeyDown = (e) => {
+    if (e.key === "Enter") e.target.blur();
   };
 
   const handleCategoryChange = async (newCategory) => {
@@ -70,24 +121,27 @@ export function AssetCard({ asset, onRename, onDelete, onOpen, onCategoryChange 
       await onCategoryChange(asset.id, newCategory);
     } catch (error) {
       console.error("Failed to update category:", error);
-      alert("Failed to update category");
     }
   };
 
   const isImage = asset.type === "image";
   const currentCategory = asset.isLogo ? "logo" : (asset.assetCategory || "general");
+  const showPricing = currentCategory !== "logo";
 
   return (
     <div className="group relative bg-paper border border-silver rounded-xl overflow-hidden transition-all hover:border-slate hover:shadow-sm">
-      {/* Preview */}
-      <div className="aspect-square bg-silver/50 flex items-center justify-center cursor-pointer overflow-hidden relative" onClick={() => onOpen(asset)}>
+      {/* Image preview */}
+      <div
+        className="aspect-square bg-silver/50 flex items-center justify-center cursor-pointer overflow-hidden relative"
+        onClick={() => onOpen(asset)}
+      >
         {isImage && asset.url ? (
           <img src={asset.url} alt={asset.name} className="w-full h-full object-contain" />
         ) : (
           <DocumentIcon className="w-12 h-12 text-slate" />
         )}
 
-        {/* Category dropdown in top-right */}
+        {/* Category badge */}
         <div className="absolute top-2 right-2" ref={menuRef}>
           <button
             onClick={(e) => { e.stopPropagation(); setShowCategoryMenu(!showCategoryMenu); }}
@@ -117,6 +171,7 @@ export function AssetCard({ asset, onRename, onDelete, onOpen, onCategoryChange 
 
       {/* Info */}
       <div className="p-3 border-t border-silver">
+        {/* Product name */}
         {isEditing ? (
           <input
             ref={inputRef}
@@ -125,17 +180,82 @@ export function AssetCard({ asset, onRename, onDelete, onOpen, onCategoryChange 
             onChange={(e) => setEditName(e.target.value)}
             onBlur={handleSave}
             onKeyDown={handleKeyDown}
-            className="w-full text-sm font-medium text-ink bg-silver/50 px-2 py-1 rounded outline-none focus:ring-1 focus:ring-plum"
+            className="w-full text-sm font-medium text-ink bg-silver/50 px-2 py-0.5 rounded outline-none focus:ring-1 focus:ring-plum"
           />
         ) : (
-          <div className="flex items-center gap-1.5 cursor-pointer group/name" onClick={(e) => { e.stopPropagation(); setEditName(asset.name); setIsEditing(true); }} title="Click to rename">
-            <p className="text-sm font-medium text-ink truncate">{asset.name}</p>
-            <PencilIcon className="w-3.5 h-3.5 text-slate opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
+          <p
+            className="text-sm font-medium text-ink truncate cursor-pointer hover:text-plum transition-colors"
+            onClick={(e) => { e.stopPropagation(); setEditName(asset.name); setIsEditing(true); }}
+            title="Click to rename"
+          >
+            {asset.name}
+          </p>
+        )}
+
+        {/* Size */}
+        <p className="text-xs text-slate mt-1">{asset.size}</p>
+
+        {/* Price */}
+        {showPricing && (
+          <div className="flex items-center gap-1 mt-1.5">
+            <span className="text-xs text-slate w-10">Price</span>
+            <div className="flex items-center gap-0.5">
+              <span className="text-xs text-slate">$</span>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                value={price}
+                onChange={(e) => setPrice(e.target.value)}
+                onBlur={savePrice}
+                onKeyDown={handleFieldKeyDown}
+                placeholder="0.00"
+                className="w-16 text-xs bg-transparent border-b border-silver/40 focus:border-plum outline-none py-0.5 text-ink placeholder:text-slate/40"
+              />
+            </div>
           </div>
         )}
-        <p className="text-xs text-slate mt-1">{asset.size}</p>
-        <button onClick={handleDelete} className="text-xs text-slate hover:text-apricot mt-2">Delete</button>
+
+        {/* Margin */}
+        {showPricing && (
+          <div className="flex items-center gap-1 mt-1.5">
+            <span className="text-xs text-slate w-10">Margin</span>
+            <div className="flex items-center gap-0.5">
+              <input
+                type="number"
+                step="1"
+                min="0"
+                max="100"
+                value={margin}
+                onChange={(e) => setMargin(e.target.value)}
+                onBlur={saveMargin}
+                onKeyDown={handleFieldKeyDown}
+                placeholder="0"
+                className="w-12 text-xs bg-transparent border-b border-silver/40 focus:border-plum outline-none py-0.5 text-ink placeholder:text-slate/40"
+              />
+              <span className="text-xs text-slate">%</span>
+            </div>
+          </div>
+        )}
+
+        {/* Delete icon — bottom right */}
+        <div className="flex justify-end mt-2">
+          <button
+            onClick={handleDelete}
+            className="text-slate hover:text-apricot transition-colors p-0.5 opacity-0 group-hover:opacity-100"
+            title="Delete asset"
+          >
+            <TrashIcon className="w-4 h-4" />
+          </button>
+        </div>
       </div>
+
+      <DeleteConfirmModal
+        isOpen={showDeleteModal}
+        assetName={asset.name}
+        onConfirm={confirmDelete}
+        onCancel={() => setShowDeleteModal(false)}
+      />
     </div>
   );
 }

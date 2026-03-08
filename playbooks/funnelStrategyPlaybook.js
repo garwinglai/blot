@@ -8,6 +8,16 @@
  * - Jon Loomer: audience segmentation, retargeting strategy
  */
 
+export const PLAYBOOK_META = {
+  lastReviewed: "2026-01-15",
+  nextReviewDue: "2026-04-15",
+  sources: [
+    { name: "Meta Business Help Center", url: "https://www.facebook.com/business/help/", accessed: "2026-01-15" },
+    { name: "Jon Loomer", url: "https://pubcast.jonloomer.com", accessed: "2025-12-15" },
+  ],
+  valuesToVerify: ["retargeting windows", "funnel budget splits"],
+};
+
 /**
  * Get funnel strategy knowledge block for system prompt injection.
  * Covers: cold → warm → hot progression, retargeting windows, budget allocation.

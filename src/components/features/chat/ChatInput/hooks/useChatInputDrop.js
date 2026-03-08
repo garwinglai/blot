@@ -49,11 +49,13 @@ export default function useChatInputDrop({
           const asset = await onUploadFile(file);
           if (asset) {
             const name = asset.file_name || file.name;
-            const isNew = !draftImages.some((i) => i.id === asset.id);
+            const isInDraft = draftImages.some((i) => i.id === asset.id);
+            const mentionStillInText = isInDraft && value.includes(`@${name}`);
+            const shouldInsertMention = !isInDraft || !mentionStillInText;
             setDraftImages((prev) =>
               prev.some((i) => i.id === asset.id) ? prev : [...prev, { id: asset.id, url: asset.url, name }]
             );
-            if (isNew) {
+            if (shouldInsertMention) {
               onAssetMentionInserted?.(asset.id, name);
               const cursorPos = inputRef.current?.selectionStart ?? value.length;
               const before = value.slice(0, cursorPos);
@@ -79,9 +81,11 @@ export default function useChatInputDrop({
       try {
         const { id, url, name } = JSON.parse(json);
         if (!url || !name) return;
-        const isNew = !draftImages.some((i) => i.id === id);
+        const isInDraft = draftImages.some((i) => i.id === id);
+        const mentionStillInText = isInDraft && value.includes(`@${name}`);
+        const shouldInsertMention = !isInDraft || !mentionStillInText;
         setDraftImages((prev) => (prev.some((i) => i.id === id) ? prev : [...prev, { id, url, name }]));
-        if (isNew) {
+        if (shouldInsertMention) {
           onAssetMentionInserted?.(id, name);
           const cursorPos = inputRef.current?.selectionStart ?? value.length;
           const before = value.slice(0, cursorPos);

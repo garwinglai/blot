@@ -6,6 +6,15 @@
  * @see Meta link_data: message, name, call_to_action
  */
 
+export const PLAYBOOK_META = {
+  lastReviewed: "2026-01-15",
+  nextReviewDue: "2026-04-15",
+  sources: [
+    { name: "Meta link_data API", url: "https://developers.facebook.com/docs/marketing-api/reference/ad-creative-link-data/", accessed: "2026-01-15" },
+  ],
+  valuesToVerify: ["META_CTA_TYPES"],
+};
+
 /** Meta's exact CTA button types — use these for deterministic alignment. */
 export const META_CTA_TYPES = {
   OUTCOME_SALES: ["SHOP_NOW", "GET_OFFER", "SUBSCRIBE", "ADD_TO_CART", "BUY_NOW"],

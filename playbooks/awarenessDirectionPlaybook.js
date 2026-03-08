@@ -7,6 +7,15 @@
  * @see creativePlaybooks.js: AWARENESS_LEVELS, inferAwarenessFromObjective
  */
 
+export const PLAYBOOK_META = {
+  lastReviewed: "2026-01-15",
+  nextReviewDue: "2026-04-15",
+  sources: [
+    { name: "Eugene Schwartz — Breakthrough Advertising", url: "https://en.wikipedia.org/wiki/Breakthrough_Advertising", accessed: "2026-01-15" },
+  ],
+  valuesToVerify: [],
+};
+
 import { AWARENESS_LEVELS } from "./creativePlaybooks";
 import { inferAwarenessFromObjective } from "./creativePlaybooks";
 

@@ -14,7 +14,9 @@ export async function fetchBrandContext(supabase, userId) {
     .from("business_profiles")
     .select("id, business_name, industry, business_description, target_audience, source_url")
     .eq("user_id", userId)
-    .single();
+    .order("last_scraped_at", { ascending: false, nullsFirst: false })
+    .limit(1)
+    .maybeSingle();
 
   if (!bp) return null;
 
@@ -189,7 +191,9 @@ export async function fetchUserData(supabase, userId, mentions) {
         .from("business_profiles")
         .select("id")
         .eq("user_id", userId)
-        .single()
+        .order("last_scraped_at", { ascending: false, nullsFirst: false })
+        .limit(1)
+        .maybeSingle()
         .then(({ data: bp }) => {
           if (!bp) return;
           return supabase

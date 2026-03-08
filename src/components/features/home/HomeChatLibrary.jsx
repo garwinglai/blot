@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { XMarkIcon, TrashIcon } from "@heroicons/react/24/outline";
+import { XMarkIcon, TrashIcon, DocumentTextIcon } from "@heroicons/react/24/outline";
 import { GlowEffect, Modal, Button } from "@/components/ui";
 import { GLOW_COLORS } from "@/constants/glowColors";
 
@@ -12,10 +12,13 @@ export default function HomeChatLibrary({
   isOpen,
   onClose,
   conversations = [],
+  activeConversationId,
   onSelect,
   onDelete,
+  onDeleteAll,
 }) {
   const [conversationToDelete, setConversationToDelete] = useState(null);
+  const [showDeleteAllConfirm, setShowDeleteAllConfirm] = useState(false);
   const [dontAskAgain, setDontAskAgain] = useState(false);
 
   // Toggle overlay-active class on body to dim nav glow effects
@@ -30,9 +33,12 @@ export default function HomeChatLibrary({
     };
   }, [isOpen]);
 
-  // Dismiss delete confirmation when library closes
+  // Dismiss confirmations when library closes
   useEffect(() => {
-    if (!isOpen) setConversationToDelete(null);
+    if (!isOpen) {
+      setConversationToDelete(null);
+      setShowDeleteAllConfirm(false);
+    }
   }, [isOpen]);
 
   const handleDeleteClick = useCallback(
@@ -63,6 +69,12 @@ export default function HomeChatLibrary({
     setConversationToDelete(null);
     setDontAskAgain(false);
   }, []);
+
+  const handleConfirmDeleteAll = useCallback(async () => {
+    await onDeleteAll?.();
+    setShowDeleteAllConfirm(false);
+    onClose?.();
+  }, [onDeleteAll, onClose]);
 
   if (!isOpen) return null;
 
@@ -139,7 +151,7 @@ export default function HomeChatLibrary({
                   {conversations.map((conv, index) => (
                     <motion.div
                       key={conv.id ?? `conv-${index}`}
-                      className="group flex items-center gap-2 px-3 py-3 rounded-lg cursor-pointer transition-colors"
+                      className={`group flex items-center gap-2 px-3 py-3 rounded-lg cursor-pointer transition-colors ${conv.id === activeConversationId ? "bg-slate/10" : ""}`}
                       whileHover={{ backgroundColor: "rgba(0, 0, 0, 0.04)", x: 4 }}
                       transition={{ duration: 0.15 }}
                       onClick={() => onSelect(conv.id)}
@@ -148,9 +160,14 @@ export default function HomeChatLibrary({
                         <p className="font-medium text-ink truncate">
                           {conv.title || "Untitled conversation"}
                         </p>
-                        <p className="text-xs text-slate mt-0.5">
-                          {formatDate(conv.updated_at)}
-                        </p>
+                        <div className="flex items-center gap-1.5 mt-0.5">
+                          <p className="text-xs text-slate">
+                            {formatDate(conv.updated_at)}
+                          </p>
+                          {conv.metadata?.active_plan_id && (
+                            <DocumentTextIcon className="w-3.5 h-3.5 text-plum/60" title="Has campaign plan" />
+                          )}
+                        </div>
                       </div>
                       {onDelete && (
                         <button
@@ -166,6 +183,19 @@ export default function HomeChatLibrary({
                 </div>
               )}
             </div>
+
+            {/* Footer */}
+            {onDeleteAll && conversations.length > 0 && (
+              <div className="px-5 py-3 border-t border-slate/20">
+                <button
+                  onClick={() => setShowDeleteAllConfirm(true)}
+                  className="flex items-center gap-2 text-sm text-slate hover:text-apricot transition-colors"
+                >
+                  <TrashIcon className="w-4 h-4" />
+                  Delete all conversations
+                </button>
+              </div>
+            )}
           </div>
         </motion.div>
       </motion.div>
@@ -199,6 +229,29 @@ export default function HomeChatLibrary({
           </Button>
           <Button variant="danger" onClick={handleConfirmDelete}>
             Delete
+          </Button>
+        </div>
+      </Modal>
+
+      {/* Delete all confirmation modal */}
+      <Modal
+        key="delete-all-modal"
+        isOpen={showDeleteAllConfirm}
+        onClose={() => setShowDeleteAllConfirm(false)}
+        title="Delete all conversations?"
+        showCloseButton
+        darkBackdrop
+        maxWidth="max-w-sm"
+      >
+        <p className="text-slate mb-6">
+          This will permanently delete all {conversations.length} conversation{conversations.length !== 1 ? "s" : ""} and their messages. This cannot be undone.
+        </p>
+        <div className="flex gap-3 justify-end">
+          <Button variant="ghost" onClick={() => setShowDeleteAllConfirm(false)}>
+            Cancel
+          </Button>
+          <Button variant="danger" onClick={handleConfirmDeleteAll}>
+            Delete All
           </Button>
         </div>
       </Modal>

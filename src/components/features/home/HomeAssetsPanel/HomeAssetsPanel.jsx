@@ -14,6 +14,7 @@ export default function HomeAssetsPanel({
   showCloseButton = false,
   onClose,
   fillWidth = false,
+  onSaveWorkspaceImage,
 }) {
   const {
     searchQuery,
@@ -33,6 +34,7 @@ export default function HomeAssetsPanel({
   const { isDragging, handleDragOver, handleDragLeave, handleDrop } = useAssetDrop({
     isUploading,
     onFileChange: handleFileChange,
+    onWorkspaceImageDrop: onSaveWorkspaceImage,
   });
 
   const logoUrl = assets.find((a) => a.isLogo || a.assetCategory === "logo")?.url;

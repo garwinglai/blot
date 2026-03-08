@@ -116,9 +116,11 @@ export function buildStepInput({ capability, promptOverride, userQuery, brandKit
 
   if (capability === "erase_object") {
     return {
+      prompt: basePrompt,
       image_url: resolvedInputs.image_url,
-      mask_url: resolvedInputs.mask_url,
-      mask_type: "manual",
+      guidance_scale: 3.5,
+      output_format: "png",
+      num_images: 1,
     };
   }
 

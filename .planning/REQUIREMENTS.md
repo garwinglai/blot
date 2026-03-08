@@ -9,30 +9,30 @@ Requirements for this milestone. Each maps to roadmap phases.
 
 ### Intake
 
-- [ ] **INTK-01**: User can state their business goal in plain language ("drive more sales") and Blot translates it to the correct Meta objective behind the scenes
-- [ ] **INTK-02**: User provides total budget and Blot recommends daily budget + campaign duration with reasoning ("$280 over 2 weeks → estimated 5,000-12,000 reach")
-- [ ] **INTK-03**: User selects products to promote from asset library or drops images into chat
-- [ ] **INTK-04**: User provides or confirms profit margin; AOV computed from selected product prices
-- [ ] **INTK-05**: Blot pulls landing page URL from Brand Kit and verifies with user; uses product page URLs for specific products
+- [x] **INTK-01**: User can state their business goal in plain language ("drive more sales") and Blot translates it to the correct Meta objective behind the scenes
+- [x] **INTK-02**: User provides total budget and Blot recommends daily budget + campaign duration with reasoning ("$280 over 2 weeks → estimated 5,000-12,000 reach")
+- [x] **INTK-03**: User selects products to promote from asset library or drops images into chat
+- [x] **INTK-04**: User provides or confirms profit margin; AOV computed from selected product prices
+- [x] **INTK-05**: Blot pulls landing page URL from Brand Kit and verifies with user; uses product page URLs for specific products
 - [ ] **INTK-06**: Blot recommends campaign start date with reasoning (day-of-week patterns, learning phase)
-- [ ] **INTK-07**: Blot silently decides campaign structure (CBO, Advantage+), targeting (broad default), placements, bid strategy, A/B testing setup, attribution windows, audience expansion, optimization schedule — never surfaces these to user
+- [x] **INTK-07**: Blot silently decides campaign structure (CBO, Advantage+), targeting (broad default), placements, bid strategy, A/B testing setup, attribution windows, audience expansion, optimization schedule — never surfaces these to user
 - [ ] **INTK-08**: Blot detects and adapts strategy based on Meta Pixel status (active, cold start, stale, missing)
-- [ ] **INTK-09**: Local business detection: if detected, inform user this capability is out of scope for v1 and being worked on
+- [x] **INTK-09**: Local business detection: if detected, inform user this capability is out of scope for v1 and being worked on
 
 ### Plan Document
 
-- [ ] **PLAN-01**: Plan presented as full-page document overlay above chat with "Back to chat" button
-- [ ] **PLAN-02**: Plan Goal section shows business outcome ("Get more online orders") not Meta objective ("OUTCOME_SALES")
-- [ ] **PLAN-03**: Plan Audience section shows human-readable description ("Women in their late 20s to early 40s who care about skincare") not targeting parameters
-- [ ] **PLAN-04**: Plan Budget section shows what-you-get framing ("$280 over 2 weeks → estimated 5,000-12,000 people will see your ads")
-- [ ] **PLAN-05**: Plan includes trust builder: post-launch commitment ("I'll test multiple versions, cut what's not working within 48 hours, shift budget to what performs best")
-- [ ] **PLAN-06**: Plan includes trust builder: projected outcome range based on similar businesses ("expect to pay $2-5 per click")
-- [ ] **PLAN-07**: Plan includes trust builder: one smart business-specific insight ("Since you sell premium skincare, we'll lead with imagery over text")
-- [ ] **PLAN-08**: Plan includes trust builder: continuation plan — what Blot will analyze and optimize as campaign runs
-- [ ] **PLAN-09**: Plan includes learning phase expectations ("Days 1-7 are the learning period — resist the urge to change anything. Meta's algorithm needs this time to find your best audience.")
-- [ ] **PLAN-10**: Each plan section has a "Chat more about this" link that returns to chat with that section's context
-- [ ] **PLAN-11**: Plan is a living document — JSONB schema includes fields for performance_snapshots, action_log, creative_versions, meta_campaign_id from day one
-- [ ] **PLAN-12**: Every automated decision in the plan includes a one-sentence "why" in business language
+- [x] **PLAN-01**: Plan presented as full-page document overlay above chat with "Back to chat" button
+- [x] **PLAN-02**: Plan Goal section shows business outcome ("Get more online orders") not Meta objective ("OUTCOME_SALES")
+- [x] **PLAN-03**: Plan Audience section shows human-readable description ("Women in their late 20s to early 40s who care about skincare") not targeting parameters
+- [x] **PLAN-04**: Plan Budget section shows what-you-get framing ("$280 over 2 weeks → estimated 5,000-12,000 people will see your ads")
+- [x] **PLAN-05**: Plan includes trust builder: post-launch commitment ("I'll test multiple versions, cut what's not working within 48 hours, shift budget to what performs best")
+- [x] **PLAN-06**: Plan includes trust builder: projected outcome range based on similar businesses ("expect to pay $2-5 per click")
+- [x] **PLAN-07**: Plan includes trust builder: one smart business-specific insight ("Since you sell premium skincare, we'll lead with imagery over text")
+- [x] **PLAN-08**: Plan includes trust builder: continuation plan — what Blot will analyze and optimize as campaign runs
+- [x] **PLAN-09**: Plan includes learning phase expectations ("Days 1-7 are the learning period — resist the urge to change anything. Meta's algorithm needs this time to find your best audience.")
+- [x] **PLAN-10**: Each plan section has a "Chat more about this" link that returns to chat with that section's context
+- [x] **PLAN-11**: Plan is a living document — JSONB schema includes fields for performance_snapshots, action_log, creative_versions, meta_campaign_id from day one
+- [x] **PLAN-12**: Every automated decision in the plan includes a one-sentence "why" in business language
 
 ### Creative Generation
 
@@ -124,27 +124,27 @@ Which phases cover which requirements. Updated during roadmap creation.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| INTK-01 | Phase 2: Simplified Intake | Pending |
-| INTK-02 | Phase 2: Simplified Intake | Pending |
-| INTK-03 | Phase 2: Simplified Intake | Pending |
-| INTK-04 | Phase 2: Simplified Intake | Pending |
-| INTK-05 | Phase 2: Simplified Intake | Pending |
+| INTK-01 | Phase 2: Simplified Intake | Complete |
+| INTK-02 | Phase 2: Simplified Intake | Complete |
+| INTK-03 | Phase 2: Simplified Intake | Complete |
+| INTK-04 | Phase 2: Simplified Intake | Complete |
+| INTK-05 | Phase 2: Simplified Intake | Complete |
 | INTK-06 | Phase 2: Simplified Intake | Pending |
-| INTK-07 | Phase 2: Simplified Intake | Pending |
+| INTK-07 | Phase 2: Simplified Intake | Complete |
 | INTK-08 | Phase 2: Simplified Intake | Pending |
-| INTK-09 | Phase 2: Simplified Intake | Pending |
-| PLAN-01 | Phase 3: Expert Plan Document | Pending |
-| PLAN-02 | Phase 3: Expert Plan Document | Pending |
-| PLAN-03 | Phase 3: Expert Plan Document | Pending |
-| PLAN-04 | Phase 3: Expert Plan Document | Pending |
-| PLAN-05 | Phase 3: Expert Plan Document | Pending |
-| PLAN-06 | Phase 3: Expert Plan Document | Pending |
-| PLAN-07 | Phase 3: Expert Plan Document | Pending |
-| PLAN-08 | Phase 3: Expert Plan Document | Pending |
-| PLAN-09 | Phase 3: Expert Plan Document | Pending |
-| PLAN-10 | Phase 3: Expert Plan Document | Pending |
-| PLAN-11 | Phase 3: Expert Plan Document | Pending |
-| PLAN-12 | Phase 3: Expert Plan Document | Pending |
+| INTK-09 | Phase 2: Simplified Intake | Complete |
+| PLAN-01 | Phase 3: Expert Plan Document | Complete |
+| PLAN-02 | Phase 3: Expert Plan Document | Complete |
+| PLAN-03 | Phase 3: Expert Plan Document | Complete |
+| PLAN-04 | Phase 3: Expert Plan Document | Complete |
+| PLAN-05 | Phase 3: Expert Plan Document | Complete |
+| PLAN-06 | Phase 3: Expert Plan Document | Complete |
+| PLAN-07 | Phase 3: Expert Plan Document | Complete |
+| PLAN-08 | Phase 3: Expert Plan Document | Complete |
+| PLAN-09 | Phase 3: Expert Plan Document | Complete |
+| PLAN-10 | Phase 3: Expert Plan Document | Complete |
+| PLAN-11 | Phase 3: Expert Plan Document | Complete |
+| PLAN-12 | Phase 3: Expert Plan Document | Complete |
 | CRTV-01 | Phase 4: Creative Concept Exploration | Pending |
 | CRTV-02 | Phase 4: Creative Concept Exploration | Pending |
 | CRTV-03 | Phase 4: Creative Concept Exploration | Pending |
@@ -185,4 +185,4 @@ Which phases cover which requirements. Updated during roadmap creation.
 
 ---
 *Requirements defined: 2026-03-03*
-*Last updated: 2026-03-03 after roadmap creation*
+*Last updated: 2026-03-04 — Phase 2 (INTK) and Phase 3 (PLAN) marked complete*

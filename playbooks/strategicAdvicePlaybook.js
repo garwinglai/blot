@@ -8,6 +8,16 @@
  * - Meta (2025–2026): Advantage+ campaigns, simplified objectives
  */
 
+export const PLAYBOOK_META = {
+  lastReviewed: "2026-01-15",
+  nextReviewDue: "2026-04-15",
+  sources: [
+    { name: "Meta Business Help Center", url: "https://www.facebook.com/business/help/", accessed: "2026-01-15" },
+    { name: "Meta Advantage+", url: "https://www.facebook.com/business/help/advantage-plus", accessed: "2026-01-15" },
+  ],
+  valuesToVerify: ["CPC range", "CPL range", "broad targeting performance stats"],
+};
+
 /**
  * Get strategic advice knowledge block for system prompt injection.
  * Covers: objective selection, strategy by business stage, when to switch.
@@ -41,6 +51,14 @@ WHEN TO SWITCH OBJECTIVES:
 - Leads → Sales: When you have 50+ leads/week consistently and want to optimize for purchases.
 - Any → Awareness: When frequency > 3/week across all ad sets — you've saturated your converting audience, need to expand the top of funnel.
 - Key rule: Don't switch objectives mid-learning-phase. Wait for 50 events or 7 days, whichever comes first.
+
+ANDROMEDA ERA STRATEGY (2025-2026):
+- Creative diversity is the #1 performance lever. Under Andromeda, creative acts as targeting — different hooks/angles automatically reach different personas.
+- Default to Advantage+ campaigns with BROAD targeting for ALL cold/prospecting campaigns. Meta reported 22.6% lower median cost per conversion with Advantage+ broad. Manual interest targeting is largely obsolete.
+- Broad targeting outperforms interest stacking by 7-23% across campaign types (Meta, 2025). Even for niche products, Andromeda's creative-based matching finds the right audience through ad signals, not demographic filters.
+- Budget-aware creative volume: don't run 20 creatives on a $15/day budget. Match creative count to what your budget can learn from.
+- Creative refresh is non-negotiable. Top performers fatigue in 2-4 weeks. Plan 3-4 new variations every cycle.
+- Concentration beats distribution: 1 fully-funded campaign that exits learning outperforms 3 underfunded campaigns.
 
 Cite these principles when answering. Tailor to the user's specific business context when known.`;
 }

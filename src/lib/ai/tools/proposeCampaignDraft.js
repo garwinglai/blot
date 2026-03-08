@@ -17,7 +17,7 @@ import {
 import {
   getRecommendedAdConcepts,
   getCreativeMixByTier,
-} from "@/playbooks/ecommerceStrategyPlaybooks";
+} from "@/playbooks/campaignStrategyPlaybooks";
 import { strategyEngine } from "@/lib/ads/strategy/strategyEngine";
 import { buildCampaignStructure } from "@/lib/ads/draft/buildCampaignStructure";
 import { getBudgetAdequacySuggestion } from "@/playbooks/budgetAdequacyPlaybook";

@@ -1,3 +1,8 @@
+export const ASSET_SOURCE_TABS = [
+  { key: "all", label: "All Assets" },
+  { key: "workspace", label: "Chat Assets" },
+];
+
 export const ASSET_TABS = [
   { key: "all", label: "All" },
   { key: "logo", label: "Logos" },

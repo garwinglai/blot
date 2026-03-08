@@ -11,52 +11,20 @@
  */
 
 /**
- * Detect campaign creation intent from user message and context.
+ * Detect campaign creation intent from user message.
  *
- * FIX: Uses `content` only for new intent patterns (prevents historical context contamination).
- * Uses `combinedText` (content + recentUserText) only for `isInIntakeFlow` check.
+ * Uses `content` only for pattern matching (prevents historical context contamination).
  *
  * @param {Object} params
  * @param {string} params.content - Current user message
- * @param {string} [params.recentUserText] - Recent user messages concatenated (for extraction context)
- * @param {number|null} [params.budgetCents] - Budget from extraction/metadata
- * @param {string|null} [params.objective] - Objective from extraction/metadata
- * @param {Object} [params.intakeState] - Has audienceType, productImages, hasNoImages, etc.
- * @param {Object} [params.conversationMetadata] - pending_product_selection, campaign_draft_id, etc.
+ * @param {string} [params.recentUserText] - Recent user messages concatenated
  * @returns {CampaignIntent}
  */
 export function detectCampaignIntent({
   content = "",
   recentUserText = "",
-  budgetCents = null,
-  objective = null,
-  intakeState = {},
-  conversationMetadata = {},
 }) {
-  // currentText: content only — used for intent classification (prevents contamination)
   const currentText = content.replace(/\s+/g, " ").toLowerCase().trim();
-  // combinedText: content + recent — used ONLY for intake flow detection
-  const combinedText = `${content} ${recentUserText}`.replace(/\s+/g, " ").toLowerCase().trim();
-
-  const hasProductImages = Array.isArray(intakeState?.productImages) && intakeState.productImages.length > 0;
-
-  // Hard lock: user is mid-interaction with a selection UI — can't pause.
-  const isHardLocked =
-    conversationMetadata?.pending_product_selection?.image_urls?.length > 0;
-
-  // Soft lock: campaign funnel is in progress (budget set, audience selected, draft exists, etc.).
-  // Falls back to campaign_creation only when no specific off-topic intent is detected,
-  // allowing the funnel to pause for education/discovery/strategy questions.
-  const isSoftLocked =
-    isHardLocked ||
-    intakeState?.audienceType ||
-    hasProductImages ||
-    intakeState?.hasNoImages ||
-    conversationMetadata?.campaign_draft_id ||
-    conversationMetadata?.last_proposed_campaign_draft ||
-    (conversationMetadata?.funnel_state?.status === "active" && budgetCents > 0);
-
-  if (isHardLocked) return "campaign_creation";
 
   // Only treat budget/objective as campaign signals when they appear in the CURRENT message.
   // Persisted values from earlier turns should not force campaign_creation on every message.
@@ -193,8 +161,5 @@ export function detectCampaignIntent({
   if (hasEducation) return "education";
   if (hasGeneralMarketing) return "general_marketing";
   if (hasSoft) return "soft_campaign";
-  // Soft lock: funnel active with budget but no specific off-topic intent detected.
-  // Default back to campaign_creation so the funnel continues when user sends generic messages.
-  if (isSoftLocked) return "campaign_creation";
   return "none";
 }

@@ -18,6 +18,7 @@ export default function useHomePage(conversationId = null) {
     navigateToConversation,
     selectConversation,
     deleteConversation,
+    deleteAllConversations,
     resetConversation,
   } = useConversations(conversationId);
 
@@ -32,9 +33,19 @@ export default function useHomePage(conversationId = null) {
     thinkingContent,
     pipelineSteps,
     error,
+    activePlanId,
+    streamingPlanData,
     sendMessage,
     clearError,
     refetchMessages,
+    intakeActive,
+    intakeQuestions,
+    intakeInitialAnswers,
+    intakeCancelled,
+    submitIntakeAnswers,
+    reviseIntake,
+    cancelIntake,
+    lastImageResult,
   } = useChat(currentId);
 
   const [showLibrary, setShowLibrary] = useState(false);
@@ -50,7 +61,7 @@ export default function useHomePage(conversationId = null) {
   }, [resetConversation]);
 
   const handleSend = useCallback(
-    async (content, mentions, model, _aspectRatio, _layoutId, imageUrls = []) => {
+    async (content, mentions, model, _aspectRatio, _layoutId, imageUrls = [], agentType = null, extraMetadata = null) => {
       if (!currentId) setPendingMessage(content);
       try {
         let convId = currentId;
@@ -64,7 +75,7 @@ export default function useHomePage(conversationId = null) {
           navigateToConversation(convId);
         }
         setPendingMessage(null);
-        if (convId) await sendMessage(content, mentions, convId, model, _aspectRatio, _layoutId, imageUrls);
+        if (convId) await sendMessage(content, mentions, convId, model, _aspectRatio, _layoutId, imageUrls, agentType, extraMetadata);
       } finally {
         setPendingMessage(null);
       }
@@ -132,9 +143,20 @@ export default function useHomePage(conversationId = null) {
     showLibrary,
     setShowLibrary,
     deleteConversation,
+    deleteAllConversations,
     refetchMessages,
     handleRejectWithFollowUp,
     conversationData,
+    activePlanId,
+    streamingPlanData,
+    intakeActive,
+    intakeQuestions,
+    intakeInitialAnswers,
+    intakeCancelled,
+    submitIntakeAnswers,
+    reviseIntake,
+    cancelIntake,
+    lastImageResult,
     footerProps,
     userName,
     assets,

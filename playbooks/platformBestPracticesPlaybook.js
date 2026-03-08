@@ -8,6 +8,16 @@
  * - Meta (2025–2026): creative specs, placement recommendations
  */
 
+export const PLAYBOOK_META = {
+  lastReviewed: "2026-01-15",
+  nextReviewDue: "2026-04-15",
+  sources: [
+    { name: "Meta Business Help Center", url: "https://www.facebook.com/business/help/", accessed: "2026-01-15" },
+    { name: "Meta Advantage+", url: "https://www.facebook.com/business/help/advantage-plus", accessed: "2026-01-15" },
+  ],
+  valuesToVerify: ["creative specs", "placement recommendations"],
+};
+
 /**
  * Get platform best practices knowledge block for system prompt injection.
  * Covers: Feed vs Stories vs Reels, Advantage+ placements, format by objective.
@@ -46,8 +56,9 @@ Audience Network:
 - Ads in third-party apps. Lower quality, cheaper.
 - Generally not recommended unless maximizing reach at lowest cost.
 
-ADVANTAGE+ PLACEMENTS (Meta recommendation):
-- Meta recommends "Advantage+ placements" (all placements) for most campaigns.
+ADVANTAGE+ PLACEMENTS & CAMPAIGNS (Meta default since Andromeda, Oct 2025):
+- Default to Advantage+ placements and Advantage+ campaigns for all tiers.
+- Since Andromeda (Oct 2025), Advantage+ campaigns are the default for Sales, Leads, and App Promotion. Advantage+ Audience, Placements, and Creative enhancements are all pre-selected. Keep these defaults unless you have a specific reason to override.
 - Algorithm distributes budget to best-performing placements automatically.
 - When to override: If you have creative designed specifically for one placement (e.g., vertical video only for Reels), manual placement selection makes sense.
 - For testing: Start with Advantage+, let Meta optimize. Review placement breakdown after 7 days to see where your budget went.

@@ -18,6 +18,18 @@ import {
   calculateBreakEvenCPA,
   calculateMinBudgetForLearning,
 } from "@/lib/ads/business/mathHelpers";
+import { BENCHMARKS, getEffectiveBenchmarks } from "./benchmarks";
+
+export const PLAYBOOK_META = {
+  lastReviewed: "2026-01-15",
+  nextReviewDue: "2026-04-15",
+  sources: [
+    { name: "Meta Business Help Center", url: "https://www.facebook.com/business/help/112167992830700", accessed: "2026-01-15" },
+    { name: "Cropink", url: "https://cropink.com/minimum-budget-for-facebook-ads", accessed: "2026-01-15" },
+    { name: "Birch (WordStream)", url: "https://www.wordstream.com/blog/ws/2017/02/28/facebook-advertising-benchmarks", accessed: "2025-12-15" },
+  ],
+  valuesToVerify: ["DEFAULT_CPC_CENTS", "DEFAULT_CPL_CENTS", "DEFAULT_PURCHASE_CPA_CENTS"],
+};
 
 /** Knowledge for Blot to surface when criteria don't align. Never block; educate. */
 export const OBJECTIVE_BUDGET_KNOWLEDGE = {
@@ -26,21 +38,21 @@ export const OBJECTIVE_BUDGET_KNOWLEDGE = {
     OUTCOME_SALES: {
       eventsNeeded: 50,
       eventType: "purchases",
-      typicalCostPerEventCents: 3500,
+      typicalCostPerEventCents: BENCHMARKS.DEFAULT_PURCHASE_CPA_CENTS,
       minDailyCentsForLearning: 25000,
       minTotal7DayCents: 175000,
     },
     OUTCOME_LEADS: {
       eventsNeeded: 50,
       eventType: "leads",
-      typicalCostPerEventCents: 1022,
+      typicalCostPerEventCents: BENCHMARKS.DEFAULT_CPL_CENTS,
       minDailyCentsForLearning: 7300,
       minTotal7DayCents: 51100,
     },
     OUTCOME_TRAFFIC: {
       eventsNeeded: 50,
       eventType: "clicks",
-      typicalCostPerEventCents: 85,
+      typicalCostPerEventCents: BENCHMARKS.DEFAULT_CPC_CENTS,
       minDailyCentsForLearning: 610,
       minTotal7DayCents: 4250,
     },
@@ -50,15 +62,15 @@ export const OBJECTIVE_BUDGET_KNOWLEDGE = {
     "User can proceed with their choice. Surface: what we recommend, why, and that results may be affected (Learning Limited).",
 };
 
-/** Default CPL in cents (~$10). Birch/Cropink Jan 2026. */
-export const DEFAULT_CPL_CENTS = 1022;
+/** @deprecated Import from benchmarks.js instead. Kept for backwards compatibility. */
+export const DEFAULT_CPL_CENTS = BENCHMARKS.DEFAULT_CPL_CENTS;
 
-/** Default CPC in cents (~$0.85). Birch Dec 2025. */
-export const DEFAULT_CPC_CENTS = 85;
+/** @deprecated Import from benchmarks.js instead. Kept for backwards compatibility. */
+export const DEFAULT_CPC_CENTS = BENCHMARKS.DEFAULT_CPC_CENTS;
 
 /** User-facing goal keywords. */
 const SALES_GOALS = ["sales", "sell", "conversions", "purchases", "revenue"];
-const LEADS_GOALS = ["leads", "signups", "contacts", "bookings"];
+const LEADS_GOALS = ["leads", "signups", "contacts", "bookings", "donations", "donate", "demos", "demo", "trials", "free trial"];
 const ENGAGEMENT_GOALS = [
   "engagement", "video views", "reels", "likes", "shares", "comments",
   "messenger", "video view", "watch",
@@ -97,6 +109,7 @@ const META_OBJECTIVE_BY_GOAL = {
  * @param {number} [params.aovCents] - AOV in cents (optional)
  * @param {number} [params.marginPct] - Gross margin 0–100 (optional)
  * @param {number} [params.cplCents] - Cost per lead override (default DEFAULT_CPL_CENTS)
+ * @param {Object} [params.industryBenchmarks] - Industry-specific benchmarks
  * @returns {{ metaObjective: string, userFacingReason: string | null, recommendationReason: string | null, insistProceedMessage: string | null, shouldAskAovMargin: boolean }}
  */
 export function recommendObjective({
@@ -104,8 +117,11 @@ export function recommendObjective({
   budgetCents,
   aovCents,
   marginPct,
-  cplCents = DEFAULT_CPL_CENTS,
+  cplCents,
+  industryBenchmarks,
 }) {
+  const eff = getEffectiveBenchmarks(industryBenchmarks);
+  const effectiveCplCents = cplCents || eff.DEFAULT_CPL_CENTS;
   const hasAovMargin = aovCents != null && aovCents > 0 && marginPct != null && marginPct > 0;
   const metaSales = "OUTCOME_SALES";
   const metaLeads = "OUTCOME_LEADS";
@@ -127,7 +143,7 @@ export function recommendObjective({
   }
 
   if (userGoal === "leads") {
-    return recommendForLeads({ budgetCents, cplCents });
+    return recommendForLeads({ budgetCents, cplCents: effectiveCplCents });
   }
 
   return {
@@ -218,4 +234,101 @@ function recommendForLeads({ budgetCents, cplCents }) {
  */
 export function getInsistProceedMessage(rec, requestedObjective, budgetDisplay) {
   return rec.insistProceedMessage ?? rec.recommendationReason ?? null;
+}
+
+const GOAL_TO_META = {
+  sales: "OUTCOME_SALES",
+  leads: "OUTCOME_LEADS",
+  traffic: "OUTCOME_TRAFFIC",
+  awareness: "OUTCOME_AWARENESS",
+  engagement: "OUTCOME_ENGAGEMENT",
+};
+
+const REC_LABELS = {
+  OUTCOME_SALES: "Sales",
+  OUTCOME_LEADS: "Leads",
+  OUTCOME_TRAFFIC: "Traffic",
+  OUTCOME_AWARENESS: "Awareness",
+  OUTCOME_ENGAGEMENT: "Engagement",
+};
+
+const REC_DESCRIPTIONS = {
+  OUTCOME_SALES: "Optimizes for people who complete a purchase on your site — Meta finds buyers most likely to convert.",
+  OUTCOME_LEADS: "Optimizes for people who submit a form, sign up, or express interest — builds your customer pipeline fast.",
+  OUTCOME_TRAFFIC: "Optimizes for link clicks to your site — drives the most visitors at the lowest cost per click.",
+  OUTCOME_AWARENESS: "Optimizes for maximum reach — shows your ads to as many people as possible in your target audience.",
+  OUTCOME_ENGAGEMENT: "Optimizes for likes, comments, shares, and video views — builds social proof and audience interaction.",
+};
+
+/**
+ * Build structured goal recommendation for plan document UI.
+ * Compares user's chosen objective against what their budget can support.
+ *
+ * @param {Object} params
+ * @param {string} params.userGoal - Inferred goal: "sales"|"leads"|"traffic"|"awareness"|"engagement"
+ * @param {number} params.dailyCents - Daily budget in cents
+ * @param {number} [params.aovCents] - AOV in cents
+ * @param {number} [params.marginPct] - Margin 0-100
+ * @param {Object} [params.industryBenchmarks] - Industry-specific benchmarks
+ * @returns {{ aligned: boolean, recommended_objective?: string, recommended_label?: string, reasons: string[], conclusion: string }}
+ */
+export function buildGoalRecommendation({ userGoal, dailyCents, aovCents, marginPct, industryBenchmarks }) {
+  const rec = recommendObjective({ userGoal, budgetCents: dailyCents, aovCents, marginPct, industryBenchmarks });
+  const eff = getEffectiveBenchmarks(industryBenchmarks);
+  const userMeta = GOAL_TO_META[userGoal] || "OUTCOME_LEADS";
+  const recMeta = rec.metaObjective;
+  const aligned = userMeta === recMeta;
+  const budgetDollars = Math.round(dailyCents / 100);
+
+  if (aligned) {
+    const knowledge = OBJECTIVE_BUDGET_KNOWLEDGE.byObjective[recMeta];
+    return {
+      aligned: true,
+      reasons: knowledge
+        ? [
+            `Your $${budgetDollars}/day budget can generate about ${knowledge.eventsNeeded} ${knowledge.eventType}/week`,
+            `That's enough data for Meta to learn what works and optimize your campaign`,
+          ]
+        : [`Your budget supports this objective`],
+      conclusion: "Your budget supports this goal.",
+    };
+  }
+
+  const recLabel = REC_LABELS[recMeta] || "Leads";
+  const userKnowledge = OBJECTIVE_BUDGET_KNOWLEDGE.byObjective[userMeta];
+  const recKnowledge = OBJECTIVE_BUDGET_KNOWLEDGE.byObjective[recMeta];
+
+  const reasons = [];
+  // 1. Explain the "why" — Meta needs 50 data points
+  reasons.push(`Meta needs about 50 results per week to learn what works for your ads`);
+  // 2. Explain the gap — user's budget won't hit that number
+  if (userKnowledge) {
+    reasons.push(`At $${budgetDollars}/day, your budget won't have enough data to find the right people`);
+  } else {
+    reasons.push(`At $${budgetDollars}/day, your budget won't generate enough data for this goal`);
+  }
+  // 3. The solution — recommended goal can hit 50 events
+  if (recKnowledge) {
+    const effCostMap = {
+      OUTCOME_SALES: eff.DEFAULT_PURCHASE_CPA_CENTS,
+      OUTCOME_LEADS: eff.DEFAULT_CPL_CENTS,
+      OUTCOME_TRAFFIC: eff.DEFAULT_CPC_CENTS,
+    };
+    const costPerCents = effCostMap[recMeta] || recKnowledge.typicalCostPerEventCents;
+    const costPer = (costPerCents / 100).toFixed(2);
+    const singular = recKnowledge.eventType.replace(/s$/, "");
+    reasons.push(`${recLabel} costs about $${costPer} per ${singular}, so your budget can reach 50 results`);
+  }
+  if (aovCents && aovCents > 0) {
+    reasons.push(`Based on your around $${Math.round(aovCents / 100)} average order value`);
+  }
+
+  return {
+    aligned: false,
+    recommended_objective: recMeta,
+    recommended_label: recLabel,
+    description: REC_DESCRIPTIONS[recMeta] || null,
+    reasons,
+    conclusion: `You can still run with your choice, but ${recLabel} will stretch your budget further.`,
+  };
 }

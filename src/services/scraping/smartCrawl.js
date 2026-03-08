@@ -10,6 +10,7 @@
 
 import { scrapeWithScreenshot, scrapeMultiplePages } from "./firecrawl";
 import { generateTextWithFallback } from "@/lib/ai";
+import { extractProductLinks } from "./priceScraper";
 
 /**
  * System prompt for analyzing homepage and suggesting additional pages to crawl
@@ -129,10 +130,12 @@ function resolveUrl(urlOrPath, baseUrl) {
  * @param {string} url - Website URL to crawl
  * @param {object} options - Options
  * @param {number} options.maxAdditionalPages - Max additional pages to crawl (default: 3)
+ * @param {function} options.onHomepageReady - Callback fired after homepage scrape completes (before AI analysis)
  * @returns {Promise<object>} Combined crawl results
  */
 export async function smartCrawlBrand(url, options = {}) {
   const maxAdditionalPages = options.maxAdditionalPages || 3;
+  const maxProductPages = options.maxProductPages || 3;
   const startTime = Date.now();
 
   // Step 1: Crawl homepage with full extraction (including screenshot)
@@ -159,6 +162,11 @@ export async function smartCrawlBrand(url, options = {}) {
   };
 
   crawlResult.timing.homepage = Date.now() - startTime;
+
+  // Fire callback so caller can start work (e.g. visual profile) in parallel with Steps 2-3
+  if (typeof options.onHomepageReady === "function") {
+    try { options.onHomepageReady(crawlResult.homepage); } catch {}
+  }
 
   // Step 2: Analyze homepage to determine business type and additional pages
   const analysisStart = Date.now();
@@ -189,6 +197,7 @@ export async function smartCrawlBrand(url, options = {}) {
       crawlResult.additionalPages = additionalResults.map((result, i) => ({
         url: pagesToCrawl[i],
         markdown: result.markdown,
+        html: result.html || null,
         images: result.images || [],
         reason: pageAnalysis.additional_pages[i]?.reason,
       }));
@@ -197,6 +206,39 @@ export async function smartCrawlBrand(url, options = {}) {
     }
 
     crawlResult.timing.additionalPages = Date.now() - additionalStart;
+  }
+
+  // Step 4: Crawl individual product pages for JSON-LD prices
+  if (pageAnalysis.is_product_centric) {
+    const allHtmlPages = [
+      crawlResult.homepage,
+      ...crawlResult.additionalPages,
+    ];
+    const productLinks = new Set();
+    for (const page of allHtmlPages) {
+      for (const link of extractProductLinks(page.html, url)) {
+        if (!crawlResult.scrapedUrls.includes(link)) productLinks.add(link);
+      }
+    }
+
+    const productUrls = [...productLinks].slice(0, maxProductPages);
+    if (productUrls.length > 0) {
+      const productStart = Date.now();
+      const productResults = await scrapeMultiplePages(productUrls, {
+        includeImages: true,
+      });
+      const productPages = productResults.map((result, i) => ({
+        url: productUrls[i],
+        markdown: result.markdown,
+        html: result.html || null,
+        images: result.images || [],
+        reason: "Individual product page for price extraction",
+      }));
+      crawlResult.additionalPages.push(...productPages);
+      crawlResult.scrapedUrls.push(...productUrls);
+      crawlResult.timing.productPages = Date.now() - productStart;
+      console.log(`[SmartCrawl] Crawled ${productUrls.length} product pages for prices`);
+    }
   }
 
   // Aggregate all images across all pages

@@ -45,6 +45,19 @@
  * @see https://pubcast.jonloomer.com/when-your-budget-is-just-too-small/
  */
 
+export const PLAYBOOK_META = {
+  lastReviewed: "2026-01-15",
+  nextReviewDue: "2026-04-15",
+  sources: [
+    { name: "Meta Business Help Center", url: "https://www.facebook.com/business/help/112167992830700", accessed: "2026-01-15" },
+    { name: "Meta (Learning Limited)", url: "https://www.facebook.com/business/help/269269737396981", accessed: "2026-01-15" },
+    { name: "No Best Practices", url: "https://nobestpractices.co/2024/07/28/am-i-spending-enough-on-meta-ads/", accessed: "2025-12-15" },
+    { name: "Cropink", url: "https://cropink.com/minimum-budget-for-facebook-ads", accessed: "2026-01-15" },
+    { name: "Jon Loomer", url: "https://pubcast.jonloomer.com/when-your-budget-is-just-too-small/", accessed: "2025-12-15" },
+  ],
+  valuesToVerify: ["MIN_DAILY_BY_OBJECTIVE", "RECOMMENDED_DAILY_BY_OBJECTIVE", "MIN_TOTAL_BY_OBJECTIVE"],
+};
+
 /** @typedef {"OUTCOME_LEADS"|"OUTCOME_SALES"|"OUTCOME_TRAFFIC"|"OUTCOME_ENGAGEMENT"|"OUTCOME_AWARENESS"} MetaObjective */
 
 /**

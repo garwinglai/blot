@@ -7,10 +7,14 @@ export default function AssetPickerView({
   setSearch,
   assetTab,
   setAssetTab,
+  assetSource,
+  setAssetSource,
   filteredAssets,
   highlightedIndex,
   handleSelect,
   ASSET_TABS,
+  ASSET_SOURCE_TABS,
+  hasWorkspaceImages,
   searchRef,
   itemRefs,
   onClose,
@@ -21,24 +25,42 @@ export default function AssetPickerView({
       <div className="relative bg-paper rounded-2xl shadow-xl border border-silver/30 w-full max-w-lg mx-4 overflow-hidden">
         <div className="px-6 pt-6 pb-4">
           <h3 className="text-lg font-medium text-ink text-center">Select an Asset</h3>
+          {hasWorkspaceImages && (
+            <div className="flex justify-center gap-1 mt-3">
+              {ASSET_SOURCE_TABS.map((tab) => (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => setAssetSource(tab.key)}
+                  className={`px-4 py-1.5 text-xs font-medium rounded-full transition-colors ${
+                    assetSource === tab.key ? "bg-plum text-paper" : "bg-silver/30 text-slate hover:text-ink"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
         <div className="mx-4 mb-4 bg-silver/20 rounded-xl border border-silver/30 overflow-hidden">
           <div className="border-b border-silver/30 p-3">
             <div className="flex items-center justify-between gap-4">
-              <div className="flex gap-1 bg-silver/50 rounded-lg p-1">
-                {ASSET_TABS.map((tab) => (
-                  <button
-                    key={tab.key}
-                    type="button"
-                    onClick={() => setAssetTab(tab.key)}
-                    className={`px-3 py-1 text-xs font-medium rounded-md transition-colors ${
-                      assetTab === tab.key ? "bg-paper text-ink shadow-sm" : "text-slate hover:text-ink"
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
-              </div>
+              {assetSource !== "workspace" && (
+                <div className="flex gap-1 bg-silver/50 rounded-lg p-1">
+                  {ASSET_TABS.map((tab) => (
+                    <button
+                      key={tab.key}
+                      type="button"
+                      onClick={() => setAssetTab(tab.key)}
+                      className={`px-3 py-1 text-xs font-medium rounded-md transition-colors ${
+                        assetTab === tab.key ? "bg-paper text-ink shadow-sm" : "text-slate hover:text-ink"
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+              )}
               <div className="relative flex-1 max-w-[180px]">
                 <MagnifyingGlassIcon className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate" />
                 <input

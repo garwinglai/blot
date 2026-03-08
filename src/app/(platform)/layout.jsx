@@ -23,7 +23,7 @@ export default function PlatformLayout({ children }) {
       <PlatformNav />
       <div className="bg-paper min-h-screen relative">
         <PaperTexture />
-        <div className="pt-16 relative z-10">{children}</div>
+        <div className="pt-12 relative z-10">{children}</div>
       </div>
     </HomeNavProvider>
   );

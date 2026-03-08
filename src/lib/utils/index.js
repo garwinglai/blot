@@ -7,5 +7,6 @@ export { formatDate } from "./formatDate";
 export { checkDailyLimit, incrementUsage, getUsageStats } from "./rateLimit";
 export { sanitizeFilename, getUniqueFilename } from "./filename";
 export { generateSearchName, transformFirecrawlLead } from "./leadTransform";
+export { stripXmlFromContent } from "./sanitizeContent";
 
 // Note: getAuthUser is server-only - import directly from "@/lib/utils/withAuth"

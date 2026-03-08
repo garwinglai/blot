@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import { ChevronUpIcon } from "@heroicons/react/24/outline";
 import { BlotMascot } from "@/components/ui/Icons";
-import { ALL_PHRASES } from "@/lib/ai/thinkingPhrases";
+import { ALL_PHRASES, PLAN_PHRASES } from "@/lib/ai/thinkingPhrases";
 import useStepTimings from "./useStepTimings";
 import PipelineProgress from "./PipelineProgress";
 import ThinkingContent from "./ThinkingContent";
@@ -34,6 +34,10 @@ export default function ThinkingIndicator({
   const hasPipeline = pipelineSteps.length > 0;
   const shouldCycle = cycling && !hasPipeline;
 
+  // Pick phrase pool: plan-specific when generating a campaign plan, general otherwise
+  const isPlanStep = step && /plan|campaign plan|campaign strategy/i.test(step);
+  const phrasePool = isPlanStep ? PLAN_PHRASES : ALL_PHRASES;
+
   // Cycle through phrases every 3s when active
   useEffect(() => {
     if (!shouldCycle) {
@@ -42,10 +46,10 @@ export default function ThinkingIndicator({
       return;
     }
     cycleTimerRef.current = setInterval(() => {
-      setCycledPhrase(ALL_PHRASES[Math.floor(Math.random() * ALL_PHRASES.length)]);
+      setCycledPhrase(phrasePool[Math.floor(Math.random() * phrasePool.length)]);
     }, CYCLE_INTERVAL_MS);
     return () => clearInterval(cycleTimerRef.current);
-  }, [shouldCycle]);
+  }, [shouldCycle, phrasePool]);
 
   // Reset cycle timer when step changes from backend
   useEffect(() => {
@@ -53,7 +57,7 @@ export default function ThinkingIndicator({
       setCycledPhrase(null);
       clearInterval(cycleTimerRef.current);
       cycleTimerRef.current = setInterval(() => {
-        setCycledPhrase(ALL_PHRASES[Math.floor(Math.random() * ALL_PHRASES.length)]);
+        setCycledPhrase(phrasePool[Math.floor(Math.random() * phrasePool.length)]);
       }, CYCLE_INTERVAL_MS);
     }
   }, [step]); // eslint-disable-line react-hooks/exhaustive-deps

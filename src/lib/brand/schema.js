@@ -96,7 +96,12 @@ export const brandKitSchema = z.object({
   ad_guidance: adGuidanceSchema.nullable().optional(),
 
   // Pricing
+  aov_cents: z.number().int().nullable().optional(),
   profit_margin_percent: z.number().nullable().optional(),
+
+  // Industry benchmarks
+  industry_benchmarks: z.any().nullable().optional(),
+  benchmarks_fetched_at: z.string().nullable().optional(),
 
   // Assets — from assets table
   assets: z.array(assetSchema).default([]),

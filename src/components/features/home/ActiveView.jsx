@@ -27,6 +27,18 @@ export default function ActiveView({
   productImagesSelectionStatus,
   optimisticProductImagesResolved,
   hasBudgetAndObjective,
+  agentSuggestion,
+  onDismissAgentSuggestion,
+  onViewPlan,
+  streamingPlanData,
+  intakeActive,
+  intakeInitialAnswers,
+  intakeQuestions,
+  intakeCancelled,
+  onSubmitIntake,
+  onReviseIntake,
+  onCancelIntake,
+  onUploadFile,
 }) {
   return (
     <motion.div
@@ -58,6 +70,18 @@ export default function ActiveView({
             productImagesSelectionStatus={productImagesSelectionStatus}
             optimisticProductImagesResolved={optimisticProductImagesResolved}
             hasBudgetAndObjective={hasBudgetAndObjective}
+            agentSuggestion={agentSuggestion}
+            onDismissAgentSuggestion={onDismissAgentSuggestion}
+            onViewPlan={onViewPlan}
+            streamingPlanData={streamingPlanData}
+            intakeActive={intakeActive}
+            intakeInitialAnswers={intakeInitialAnswers}
+            intakeQuestions={intakeQuestions}
+            intakeCancelled={intakeCancelled}
+            onSubmitIntake={onSubmitIntake}
+            onReviseIntake={onReviseIntake}
+            onCancelIntake={onCancelIntake}
+            onUploadFile={onUploadFile}
           />
           <div ref={messagesEndRef} />
         </div>

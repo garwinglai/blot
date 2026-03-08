@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { smartCrawlBrand } from "@/services/scraping/smartCrawl";
-import { analyzeBrandFromContent, analyzeVisualProfile, classifyImages } from "@/lib/ai";
+import { analyzeBrandFromContent, analyzeVisualProfile, classifyImages, filterImagesBySize } from "@/lib/ai";
 import { extractPricesFromCrawl, matchPricesToAssets } from "@/services/scraping/priceScraper";
+import { lookupIndustryBenchmarks } from "@/playbooks/industryBenchmarks";
 
 /**
  * SSRF Protection - Block requests to internal/private networks
@@ -535,14 +536,35 @@ async function fetchAndSaveLogo(logoUrl, userId, businessName, supabase) {
  * Classify product images with AI and save them to storage
  * Wraps classifyImages + fetchAndSaveProductImage for parallel execution
  */
-async function classifyAndSaveImages(allImages, analysis, userId, supabase) {
+async function classifyAndSaveImages(allImages, analysis, userId, supabase, prefilteredImages = null) {
+  // Deduplicate: skip images whose source_url already exists for this user
+  const { data: existingAssets } = await supabase
+    .from("assets")
+    .select("source_url")
+    .eq("user_id", userId)
+    .not("source_url", "is", null);
+
+  const existingUrls = new Set((existingAssets || []).map(a => a.source_url));
+  const newImages = allImages.filter(url => !existingUrls.has(url));
+
+  if (newImages.length === 0) {
+    return { productImages: [], photography_style: null };
+  }
+
+  // If we have pre-filtered images, filter out any that were deduped
+  const dedupedUrls = new Set(newImages);
+  const filteredPrefilteredImages = prefilteredImages
+    ? prefilteredImages.filter(img => dedupedUrls.has(img.url))
+    : null;
+
   const { images, photography_style: detectedStyle } = await classifyImages(
-    allImages,
+    newImages,
     {
       business_name: analysis.business_name,
       industry: analysis.industry,
-      maxImages: 5,
-    }
+      maxImages: 10,
+    },
+    filteredPrefilteredImages,
   );
 
   const savedImages = await Promise.allSettled(
@@ -601,8 +623,27 @@ export async function POST(request) {
       try {
         // ── Phase 1: Crawl ──
         send({ type: "progress", step: "crawl", status: "Crawling website..." });
+        const phase1Start = Date.now();
 
-        const crawlResult = await smartCrawlBrand(url, { maxAdditionalPages: 3 });
+        // Start visual profile analysis as soon as homepage screenshot is ready (overlaps with AI page analysis + additional pages crawl)
+        let resolveVisualProfile;
+        const visualProfilePromise = new Promise((resolve) => { resolveVisualProfile = resolve; });
+
+        const crawlResult = await smartCrawlBrand(url, {
+          maxAdditionalPages: 3,
+          onHomepageReady: (homepage) => {
+            if (homepage.screenshot) {
+              analyzeVisualProfile(homepage.screenshot)
+                .catch((err) => {
+                  console.error("[Brand Import] Visual profile analysis failed:", err.message);
+                  return { visual_profile: {}, ad_guidance: {} };
+                })
+                .then(resolveVisualProfile);
+            } else {
+              resolveVisualProfile({ visual_profile: {}, ad_guidance: {} });
+            }
+          },
+        });
 
         if (!crawlResult || !crawlResult.homepage) {
           send({ type: "error", error: "Failed to crawl website" });
@@ -612,6 +653,7 @@ export async function POST(request) {
 
         const pagesCount = crawlResult.scrapedUrls?.length || 1;
         const imagesCount = crawlResult.allImages?.length || 0;
+        console.log(`[Brand Import] Phase 1 (crawl): ${((Date.now() - phase1Start) / 1000).toFixed(1)}s`);
         send({ type: "progress", step: "crawl", status: `Crawled ${pagesCount} pages, found ${imagesCount} images`, done: true });
 
         const branding = crawlResult.homepage.branding || {};
@@ -632,19 +674,20 @@ export async function POST(request) {
 
         // ── Phase 2: Parallel AI analysis ──
         send({ type: "progress", step: "analysis", status: "Analyzing brand content..." });
+        const phase2Start = Date.now();
 
-        const [textAnalysis, visualResult, businessProfileResult] = await Promise.all([
+        const hasImages = crawlResult.allImages && crawlResult.allImages.length > 0;
+
+        // Visual profile already started via onHomepageReady callback — runs in parallel with Phase 1 Steps 2-3
+        const [textAnalysis, visualResult, businessProfileResult, prefilteredImages, extractedPrices] = await Promise.all([
           analyzeBrandFromContent(crawlData),
-          crawlResult.homepage.screenshot
-            ? analyzeVisualProfile(crawlResult.homepage.screenshot)
-                .catch((err) => {
-                  console.error("[Brand Import] Visual profile analysis failed:", err.message);
-                  return { visual_profile: {}, ad_guidance: {} };
-                })
-            : Promise.resolve({ visual_profile: {}, ad_guidance: {} }),
-          supabase.from("business_profiles").select("id").eq("user_id", user.id).single(),
+          visualProfilePromise,
+          supabase.from("business_profiles").select("id").eq("user_id", user.id).order("last_scraped_at", { ascending: false, nullsFirst: false }).limit(1).maybeSingle(),
+          hasImages ? filterImagesBySize(crawlResult.allImages) : Promise.resolve([]),
+          extractPricesFromCrawl(crawlResult).catch(() => []),
         ]);
 
+        console.log(`[Brand Import] Phase 2 (analysis): ${((Date.now() - phase2Start) / 1000).toFixed(1)}s`);
         const contentLength = allMarkdown.length.toLocaleString();
         send({ type: "progress", step: "analysis", status: `Brand analysis complete (${contentLength} chars analyzed)`, done: true });
 
@@ -667,21 +710,34 @@ export async function POST(request) {
         };
 
         // ── Phase 3: Images + logo ──
-        const hasImages = crawlResult.allImages && crawlResult.allImages.length > 0;
-
+        const phase3Start = Date.now();
         if (hasImages || logoUrl) {
           send({ type: "progress", step: "images", status: `Classifying ${imagesCount} images...` });
         }
 
+        // Check if logo already exists for this user (dedup on re-scrape)
+        let logoAlreadyExists = false;
+        if (logoUrl) {
+          const { data: existingLogo } = await supabase
+            .from("assets")
+            .select("id")
+            .eq("user_id", user.id)
+            .eq("is_logo", true)
+            .eq("source_url", logoUrl)
+            .limit(1)
+            .maybeSingle();
+          logoAlreadyExists = !!existingLogo;
+        }
+
         const [imageClassResult, logoResult] = await Promise.all([
           hasImages
-            ? classifyAndSaveImages(crawlResult.allImages, analysis, user.id, supabase)
+            ? classifyAndSaveImages(crawlResult.allImages, analysis, user.id, supabase, prefilteredImages)
                 .catch((err) => {
                   console.error("[Brand Import] Image classification failed:", err.message);
                   return { productImages: [], photography_style: null };
                 })
             : Promise.resolve({ productImages: [], photography_style: null }),
-          logoUrl
+          logoUrl && !logoAlreadyExists
             ? fetchAndSaveLogo(logoUrl, user.id, analysis?.business_name, supabase)
             : Promise.resolve({ success: false, data: null, error: null }),
         ]);
@@ -694,39 +750,65 @@ export async function POST(request) {
           if (logoResult.success) parts.push("logo imported");
           send({ type: "progress", step: "images", status: parts.length > 0 ? parts.join(", ") : "No product images found", done: true });
         }
+        console.log(`[Brand Import] Phase 3 (images+logo): ${((Date.now() - phase3Start) / 1000).toFixed(1)}s`);
 
-        // ── Price scraping -- auto-fill product prices from website ──
-        try {
-          const scrapedPrices = await extractPricesFromCrawl(crawlResult);
-          if (scrapedPrices.length > 0) {
-            const { data: savedAssets } = await supabase
-              .from("assets")
-              .select("id, file_name, source_url, description, asset_category")
-              .eq("user_id", user.id)
-              .in("asset_category", ["product", "hero", "lifestyle"]);
+        // ── Phase 4: Price matching + benchmarks + DB saves (parallel) ──
+        send({ type: "progress", step: "saving", status: "Saving to brand kit..." });
+        const phase4Start = Date.now();
 
-            if (savedAssets?.length > 0) {
-              const result = await matchPricesToAssets(scrapedPrices, savedAssets, supabase);
-              console.log(`[Brand Import] Price scraping: ${result.matched}/${result.total} prices matched`);
-            }
-          }
-        } catch (e) {
-          // Skip silently per user decision -- prices are optional
-          console.log("[Brand Import] Price scraping skipped:", e.message);
+        const tailOps = [];
+
+        // Price matching (extraction ran in Phase 2)
+        if (extractedPrices.length > 0) {
+          tailOps.push(
+            (async () => {
+              try {
+                const { data: savedAssets } = await supabase
+                  .from("assets")
+                  .select("id, file_name, source_url, description, asset_category")
+                  .eq("user_id", user.id)
+                  .in("asset_category", ["product", "hero", "lifestyle"]);
+                if (savedAssets?.length > 0) {
+                  const result = await matchPricesToAssets(extractedPrices, savedAssets, supabase);
+                  console.log(`[Brand Import] Price scraping: ${result.matched}/${result.total} prices matched`);
+                }
+              } catch (e) {
+                console.log("[Brand Import] Price matching skipped:", e.message);
+              }
+            })()
+          );
         }
 
-        // ── Phase 4: DB updates ──
-        send({ type: "progress", step: "saving", status: "Saving to brand kit..." });
+        // Industry benchmarks
+        tailOps.push(
+          (async () => {
+            try {
+              const industryLabel = analysis.industry || analysis.industry_category || "";
+              if (industryLabel && businessProfile?.id) {
+                const curated = lookupIndustryBenchmarks(industryLabel);
+                if (curated) {
+                  await supabase.from("business_profiles")
+                    .update({ industry_benchmarks: curated, benchmarks_fetched_at: new Date().toISOString() })
+                    .eq("id", businessProfile.id);
+                }
+              }
+            } catch (e) {
+              console.log("[Brand Import] Benchmark lookup skipped:", e.message);
+            }
+          })()
+        );
 
-        const dbUpdates = [];
+        // DB updates (business profile + branding record)
         if (businessProfile) {
-          dbUpdates.push(
+          tailOps.push(
             supabase.from("business_profiles").update({
               business_type: crawlResult.pageAnalysis?.business_type || null,
               has_product_images: productImages.length > 0,
+              source_url: url,
+              last_scraped_at: new Date().toISOString(),
             }).eq("id", businessProfile.id)
           );
-          dbUpdates.push(
+          tailOps.push(
             supabase.from("branding").select("id").eq("business_id", businessProfile.id).single()
               .then(({ data: brandingRecord }) => {
                 if (brandingRecord) {
@@ -741,11 +823,14 @@ export async function POST(request) {
               })
           );
         }
-        if (dbUpdates.length > 0) await Promise.all(dbUpdates);
+
+        await Promise.all(tailOps);
+        console.log(`[Brand Import] Phase 4 (save+prices+benchmarks): ${((Date.now() - phase4Start) / 1000).toFixed(1)}s`);
 
         send({ type: "progress", step: "saving", status: "Saved", done: true });
 
         // ── Final result ──
+        console.log(`[Brand Import] Total: ${((Date.now() - phase1Start) / 1000).toFixed(1)}s`);
         send({
           type: "result",
           success: true,

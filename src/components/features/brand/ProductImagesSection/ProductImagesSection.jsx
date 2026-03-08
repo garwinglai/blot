@@ -14,7 +14,7 @@ const fetchAssets = async () => {
 
 export function ProductImagesSection() {
   // Use SWR with same "assets" key so cache is shared with useAssets
-  const { data: assets = [], isLoading, mutate } = useSWR("assets", fetchAssets, {
+  const { data: assets = [], isLoading } = useSWR("assets", fetchAssets, {
     revalidateOnFocus: false,
   });
 
@@ -61,7 +61,7 @@ export function ProductImagesSection() {
     <div className="space-y-3">
       <div className="grid grid-cols-3 gap-2">
         {previewImages.map((img) => (
-          <ProductImageCard key={img.id} img={img} onPriceUpdate={mutate} />
+          <ProductImageCard key={img.id} img={img} />
         ))}
       </div>
 

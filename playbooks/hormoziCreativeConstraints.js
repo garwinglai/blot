@@ -3,6 +3,16 @@
  * Ogilvy: Confessions of an Advertising Man. Hormozi: $100M Offers, $100M Leads.
  */
 
+export const PLAYBOOK_META = {
+  lastReviewed: "2026-01-15",
+  nextReviewDue: "2026-04-15",
+  sources: [
+    { name: "David Ogilvy — Confessions of an Advertising Man", url: "https://en.wikipedia.org/wiki/Confessions_of_an_Advertising_Man", accessed: "2026-01-15" },
+    { name: "Alex Hormozi — $100M Offers", url: "https://www.acquisition.com", accessed: "2026-01-15" },
+  ],
+  valuesToVerify: [],
+};
+
 /**
  * David Ogilvy's principles — headlines and copy that sell.
  * "Five times as many people read the headline as the body copy."

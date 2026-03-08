@@ -32,17 +32,17 @@ Pages should NOT define their own:
 
 ### Routes Are Thin Wrappers
 ```jsx
-// GOOD: app/(platform)/brand/kit/page.jsx
-import BrandKitPage from '@/components/features/brand/BrandKitPage'
-export default function BrandKitRoute() {
-  return <BrandKitPage />
+// GOOD: app/(platform)/settings/page.jsx
+import SettingsPage from '@/components/features/settings/SettingsPage'
+export default function SettingsRoute() {
+  return <SettingsPage />
 }
 
 // BAD: Route with inline layout, padding, logic
-export default function BrandKitRoute() {
+export default function SettingsRoute() {
   return (
     <div className="max-w-4xl mx-auto px-6 py-8"> {/* NO! */}
-      <h1>Brand Kit</h1>
+      <h1>Settings</h1>
       {/* ...lots of code... */}
     </div>
   )
@@ -66,7 +66,7 @@ ComponentName/
 ### Available Layouts
 | Layout | Use For |
 |--------|---------|
-| `SideNavLayout` | Pages with left sidebar nav (settings, brand kit) |
+| `SideNavLayout` | Pages with left sidebar nav (settings) |
 | `CenteredLayout` | Simple centered content |
 
 ### Layout Props

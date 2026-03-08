@@ -16,6 +16,18 @@
 import { HOOK_PATTERNS_BY_ANGLE, HEADLINE_FORMULAS } from "./creativePlaybooks";
 import { OGILVY_PROMPT, HORMOZI_VALUE_EQUATION_PROMPT } from "./hormoziCreativeConstraints";
 
+export const PLAYBOOK_META = {
+  lastReviewed: "2026-01-15",
+  nextReviewDue: "2026-04-15",
+  sources: [
+    { name: "David Ogilvy", url: "https://en.wikipedia.org/wiki/Confessions_of_an_Advertising_Man", accessed: "2026-01-15" },
+    { name: "Alex Hormozi", url: "https://www.acquisition.com", accessed: "2026-01-15" },
+    { name: "Eugene Schwartz", url: "https://en.wikipedia.org/wiki/Breakthrough_Advertising", accessed: "2026-01-15" },
+    { name: "Meta Creative Best Practices", url: "https://www.facebook.com/business/help/", accessed: "2026-01-15" },
+  ],
+  valuesToVerify: ["creative budget ranges", "fatigue timelines"],
+};
+
 /**
  * Get creative direction knowledge block for system prompt injection.
  * Covers: what makes good creative, testing priorities, format guidance.
@@ -54,12 +66,20 @@ WHAT MAKES GOOD AD CREATIVE (research-backed):
    - Benefit-led, specific, include brand when it fits
    - "Save 30% Today" > "Check Out Our Sale" > "Welcome to Our Store"
 
+ANDROMEDA & CREATIVE DIVERSITY (Meta 2025-2026):
+- Meta's Andromeda retrieval engine matches creative to users based on behavioral signals. Creative diversity IS your targeting now.
+- Aim for diverse creative concepts — vary angle (benefit vs curiosity vs social proof), format (static vs video vs carousel), and visual style (product shot vs lifestyle vs UGC).
+- Creative Similarity above 60% triggers retrieval suppression — CPMs rise, reach drops. Vary your assets.
+- Ad fatigue happens faster under Andromeda. Top performers drop off after 2-4 weeks. Plan for continuous creative refresh.
+- Low budget? Quality and diversity over volume. 3-5 genuinely different creatives beats 10 similar ones.
+- Budget-aware creative counts: <$30/day → 3-5 creatives, $30-100 → 6-8, $100-300 → 8-12, $300+ → 10-20.
+
 TESTING PRIORITIES (what to test first):
 1. Hooks — test 3-5 different hooks with the same body. Biggest impact on performance.
 2. Visuals — same hook, different image/video styles (product shot vs lifestyle vs UGC)
 3. Copy angles — benefit vs pain vs social proof vs curiosity
 4. Format — once hooks/visuals are proven, test static vs video vs carousel
-5. Audiences — only after creative is proven. Creative > targeting on Meta.
+5. Creative refresh — under Andromeda, continuous creative testing replaces audience testing. Plan 3-4 new variations every 2-4 weeks.
 
 FORMAT GUIDANCE:
 - Static image: Fastest to produce, good for clear product shots, promo offers. Works for all placements.

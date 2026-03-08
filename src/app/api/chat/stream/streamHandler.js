@@ -9,6 +9,8 @@ import { incrementUsage } from "@/lib/utils/rateLimit";
 import { toDailyBudgetCents } from "@/lib/ads/business/extractBusinessMetrics";
 import { getBudgetAdequacySuggestion } from "@/playbooks/budgetAdequacyPlaybook";
 import { pickThinkingPhrase } from "@/lib/ai/thinkingPhrases";
+import { stripXmlFromContent } from "@/lib/utils/sanitizeContent";
+import { getUniqueFilename } from "@/lib/utils/filename";
 
 /**
  * @param {Object} params
@@ -31,10 +33,9 @@ import { pickThinkingPhrase } from "@/lib/ai/thinkingPhrases";
  * @param {string} params.conversationId
  * @param {Object} params.conversation - { id, title, total_tokens, metadata }
  * @param {Object} params.supabase
- * @param {boolean} [params.clearPendingBudgetConfirm] - Clear pending_budget_confirm from metadata
  * @param {string|null} [params.userEmail] - User email for per-user rate limiting
- * @param {boolean} [params.suppressBudgetConfirm] - Remove ask_budget_confirm tool this turn
  * @param {string} [params.intent] - Detected intent (controls thinking budget)
+ * @param {string} [params.agentType] - Active agent type (blottie, plan, strategy, analyst)
  */
 export async function runStreamController({
   controller,
@@ -56,10 +57,11 @@ export async function runStreamController({
   conversationId,
   conversation,
   supabase,
-  clearPendingBudgetConfirm = false,
   userEmail = null,
-  suppressBudgetConfirm = false,
   intent = "none",
+  agentType = "blottie",
+  intakeOptions = null,
+  lastEditedImageUrl = null,
 }) {
   // safeEnqueue: enqueue without throwing when client has disconnected (e.g. navigate away)
   const safeEnqueue = (data) => {
@@ -89,6 +91,10 @@ export async function runStreamController({
   let promptForChoice = null;
   let budgetClarification = null;
   let toolError = null;
+  let planDocument = null;
+  let planDocumentUpdate = null;
+  let imageResult = null;
+  let hadThinking = false;
 
   // If user attached images, append them to the message so the AI knows they're available
   const messageWithImages = imageUrls?.length > 0
@@ -110,8 +116,9 @@ export async function runStreamController({
         userId,
         emitSSE,
         conversationId,
-        suppressBudgetConfirm,
         intent,
+        agentType,
+        lastEditedImageUrl,
       })
     : chatStream({
         message: content,
@@ -123,9 +130,17 @@ export async function runStreamController({
       });
 
   for await (const chunk of responseStream) {
+    // Emit thinking_done when transitioning from thinking to non-thinking content
+    if (hadThinking && !chunk.thinking_delta && !chunk.thinking) {
+      safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "thinking_done" })}\n\n`));
+      hadThinking = false;
+    }
+
     if (chunk.thinking_delta) {
+      hadThinking = true;
       safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "thinking_delta", content: chunk.thinking_delta })}\n\n`));
     } else if (chunk.thinking) {
+      hadThinking = true;
       safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "thinking", step: chunk.thinking })}\n\n`));
     } else if (chunk.done) {
       fullContent = chunk.content;
@@ -133,9 +148,23 @@ export async function runStreamController({
       if (chunk.pendingAction) pendingAction = chunk.pendingAction;
       if (chunk.promptForChoice) promptForChoice = chunk.promptForChoice;
       if (chunk.budgetClarification) budgetClarification = chunk.budgetClarification;
+      if (chunk.imageResult) imageResult = chunk.imageResult;
     } else if (chunk.promptForChoice) {
       promptForChoice = chunk.promptForChoice;
       safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "prompt_for_choice", data: promptForChoice })}\n\n`));
+    } else if (chunk.planDocument) {
+      planDocument = chunk.planDocument;
+      safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "plan_document", data: planDocument })}\n\n`));
+      // Clear thinking indicator since plan card will appear
+      safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "thinking_done" })}\n\n`));
+    } else if (chunk.planDocumentUpdate) {
+      planDocumentUpdate = chunk.planDocumentUpdate;
+      safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "plan_document_update", data: planDocumentUpdate })}\n\n`));
+    } else if (chunk.imageResult) {
+      imageResult = chunk.imageResult;
+      safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "image_result", data: imageResult })}\n\n`));
+      // Clear thinking indicator since the image result will appear
+      safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "thinking_done" })}\n\n`));
     } else if (chunk.tool_error) {
       toolError = chunk.tool_error;
     } else if (chunk.content) {
@@ -158,7 +187,17 @@ export async function runStreamController({
     }
   }
 
-  let finalContent = fullContent;
+  // Attach intake options for fresh intake (renders IntakeQuestionBlock after greeting)
+  if (intakeOptions && !promptForChoice) {
+    promptForChoice = { type: "intake_questions", ...intakeOptions };
+  }
+  // Clear any premature plan document when intake is active — plan comes from bulk controller after intake answers
+  if (intakeOptions && planDocument) {
+    console.warn("[StreamHandler] Clearing premature planDocument during fresh intake");
+    planDocument = null;
+  }
+
+  let finalContent = stripXmlFromContent(fullContent);
   if (!finalContent?.trim() && promptForChoice?.type === "budget_confirm") {
     finalContent = budgetAdequacyMessage
       ? `${budgetAdequacyMessage}\n\nWould you like to continue with this budget, or see other options?`
@@ -166,9 +205,13 @@ export async function runStreamController({
   }
 
   const messageMetadata = {
+    ...(agentType && agentType !== "blottie" && { agent_type: agentType }),
     ...(pendingAction && { pending_action: { id: randomUUID(), ...pendingAction } }),
     ...(promptForChoice && { prompt_for_choice: promptForChoice }),
     ...(toolError && { tool_error: toolError }),
+    ...(planDocument && { plan_id: planDocument.plan_id, plan_data: planDocument.plan_data }),
+    ...(planDocumentUpdate && { plan_update: { plan_id: planDocumentUpdate.plan_id, changed_fields: planDocumentUpdate.changed_fields } }),
+    ...(imageResult && { image_result: imageResult }),
   };
   const hasMetadata = Object.keys(messageMetadata).length > 0;
 
@@ -209,51 +252,128 @@ export async function runStreamController({
       if (aiMsgError) console.error("Failed to save assistant message:", aiMsgError);
     });
 
+  const needsMetaUpdate = budgetClarification || pendingAction?.action === "approve_image_request" || pendingAction?.action === "approve_campaign_draft" || (promptForChoice?.type === "product_selection" && promptForChoice?.image_urls?.length > 0) || promptForChoice?.type === "budget_confirm" || planDocument?.plan_id || imageResult?.url;
+
   const convUpdates = {
     total_tokens: (conversation.total_tokens || 0) + tokens.total,
     updated_at: new Date().toISOString(),
   };
-  const existingMeta = conversation.metadata || {};
-  let nextMeta = { ...existingMeta };
 
-  if (budgetClarification) {
-    const { amountCents, period } = budgetClarification;
-    const dailyCents = toDailyBudgetCents(amountCents, period);
-    const storagePeriod = ["weekly", "monthly"].includes(period) ? "daily" : period;
-    nextMeta.business_profile = {
-      ...(nextMeta.business_profile || {}),
-      budgetCents: dailyCents ?? amountCents,
-      budgetPeriod: storagePeriod,
-    };
-  }
-  if (pendingAction?.action === "approve_image_request" && pendingAction?.payload?.image_request) {
-    nextMeta.last_proposed_image_request = pendingAction.payload.image_request;
-  } else if (pendingAction?.action === "approve_campaign_draft" && pendingAction?.payload?.draft_summary) {
-    const { pending_product_selection, ...metaWithoutPending } = nextMeta;
-    nextMeta = {
-      ...metaWithoutPending,
-      last_proposed_campaign_draft: {
-        draft_id: pendingAction.payload.draft_id,
-        draft_summary: pendingAction.payload.draft_summary,
-      },
-    };
-  } else if (promptForChoice?.type === "product_selection" && promptForChoice?.image_urls?.length > 0) {
-    nextMeta.pending_product_selection = { image_urls: promptForChoice.image_urls };
-  }
-  if (promptForChoice?.type === "budget_confirm" && promptForChoice?.budget_cents != null) {
-    nextMeta.pending_budget_confirm = {
-      budgetCents: promptForChoice.budget_cents,
-      recommendedCents: promptForChoice.recommended_cents ?? 10000,
-    };
-  }
-  if (clearPendingBudgetConfirm) {
-    const { pending_budget_confirm: _, ...rest } = nextMeta;
-    nextMeta = rest;
-  }
-  if (budgetClarification || pendingAction?.action === "approve_image_request" || pendingAction?.action === "approve_campaign_draft" || (promptForChoice?.type === "product_selection" && promptForChoice?.image_urls?.length > 0) || promptForChoice?.type === "budget_confirm" || clearPendingBudgetConfirm) {
+  if (needsMetaUpdate) {
+    // Re-read fresh metadata to avoid overwriting intake_state or other fields written by tools during the stream
+    const { data: freshConv } = await supabase
+      .from("conversations")
+      .select("metadata")
+      .eq("id", conversationId)
+      .single();
+    let nextMeta = { ...(freshConv?.metadata || conversation.metadata || {}) };
+
+    if (budgetClarification) {
+      const { amountCents, period } = budgetClarification;
+      const dailyCents = toDailyBudgetCents(amountCents, period);
+      const storagePeriod = ["weekly", "monthly"].includes(period) ? "daily" : period;
+      nextMeta.business_profile = {
+        ...(nextMeta.business_profile || {}),
+        budgetCents: dailyCents ?? amountCents,
+        budgetPeriod: storagePeriod,
+      };
+    }
+    if (pendingAction?.action === "approve_image_request" && pendingAction?.payload?.image_request) {
+      nextMeta.last_proposed_image_request = pendingAction.payload.image_request;
+    } else if (pendingAction?.action === "approve_campaign_draft" && pendingAction?.payload?.draft_summary) {
+      const { pending_product_selection, ...metaWithoutPending } = nextMeta;
+      nextMeta = {
+        ...metaWithoutPending,
+        last_proposed_campaign_draft: {
+          draft_id: pendingAction.payload.draft_id,
+          draft_summary: pendingAction.payload.draft_summary,
+        },
+      };
+    } else if (promptForChoice?.type === "product_selection" && promptForChoice?.image_urls?.length > 0) {
+      nextMeta.pending_product_selection = { image_urls: promptForChoice.image_urls };
+    }
+    if (promptForChoice?.type === "budget_confirm" && promptForChoice?.budget_cents != null) {
+      nextMeta.pending_budget_confirm = {
+        budgetCents: promptForChoice.budget_cents,
+        recommendedCents: promptForChoice.recommended_cents ?? 10000,
+      };
+    }
+    if (planDocument?.plan_id) {
+      nextMeta.active_plan_id = planDocument.plan_id;
+    }
+    if (imageResult?.url) {
+      nextMeta.last_edited_image_url = imageResult.url;
+    }
     convUpdates.metadata = nextMeta;
   }
+
   supabase.from("conversations").update(convUpdates).eq("id", conversationId).then(() => {});
+
+  // Auto-save edited image to assets with name derived from original
+  if (imageResult?.url && userId) {
+    (async () => {
+      try {
+        let baseName = null;
+
+        if (imageResult.originalUrl) {
+          // Try to find original asset by source_url
+          const { data: original } = await supabase
+            .from("assets")
+            .select("file_name")
+            .eq("user_id", userId)
+            .eq("source_url", imageResult.originalUrl)
+            .limit(1)
+            .single();
+
+          if (original?.file_name) {
+            baseName = original.file_name;
+          } else if (imageResult.originalUrl.includes("/object/sign/assets/")) {
+            // Extract storage_path from signed Supabase URL
+            const match = imageResult.originalUrl.match(/\/object\/sign\/assets\/(.+?)(?:\?|$)/);
+            if (match) {
+              const storagePath = decodeURIComponent(match[1]);
+              const { data: byPath } = await supabase
+                .from("assets")
+                .select("file_name")
+                .eq("user_id", userId)
+                .eq("storage_path", storagePath)
+                .limit(1)
+                .single();
+              if (byPath?.file_name) baseName = byPath.file_name;
+            }
+          }
+        }
+
+        // Derive edited name from original, or fall back to generic
+        let fileName;
+        if (baseName) {
+          const lastDot = baseName.lastIndexOf(".");
+          const nameOnly = lastDot > 0 ? baseName.slice(0, lastDot) : baseName;
+          // Strip existing _edited suffix to avoid stacking (e.g. foo_edited_edited)
+          const root = nameOnly.replace(/_edited(?:_\d+)?$/, "");
+          fileName = `${root}_edited_1.png`;
+        } else {
+          fileName = "generated_image.png";
+        }
+
+        const { filename: uniqueName } = await getUniqueFilename(supabase, userId, fileName);
+
+        const { error: assetErr } = await supabase.from("assets").insert({
+          user_id: userId,
+          file_name: uniqueName,
+          file_type: "image",
+          mime_type: "image/png",
+          source_url: imageResult.url,
+          asset_category: "edited",
+        });
+
+        if (assetErr) console.error("[StreamHandler] Failed to auto-save edited image:", assetErr);
+        else console.log(`[StreamHandler] Auto-saved edited image as ${uniqueName}`);
+      } catch (err) {
+        console.error("[StreamHandler] Error in edited image auto-save:", err);
+      }
+    })();
+  }
 
   if (!conversation.title && history?.length === 0) {
     generateTitle(content)

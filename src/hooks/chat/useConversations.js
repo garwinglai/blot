@@ -105,10 +105,15 @@ export function useConversations(initialId = null) {
   }, []);
 
   const selectConversation = useCallback((id) => {
-    // Only navigate - the useEffect above will sync currentId from URL params
-    // This prevents double state updates that cause double fetches
+    // Touch updated_at so this conversation sorts to the top of the library
+    fetch(`/api/conversations/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+    }).then(() => mutate()).catch(() => {});
+    // Navigate - the useEffect above will sync currentId from URL params
     router.push(`/home/${id}`);
-  }, [router]);
+  }, [router, mutate]);
 
   const updateConversationTitle = useCallback(
     async (id, title) => {
@@ -160,6 +165,24 @@ export function useConversations(initialId = null) {
     [currentId, mutate, router]
   );
 
+  const deleteAllConversations = useCallback(async () => {
+    try {
+      const response = await fetch("/api/conversations", { method: "DELETE" });
+      if (!response.ok) throw new Error("Failed to delete all conversations");
+
+      if (currentId) {
+        setCurrentId(null);
+        router.push("/home");
+      }
+
+      mutate();
+      return true;
+    } catch (err) {
+      console.error("Failed to delete all conversations:", err);
+      return false;
+    }
+  }, [currentId, mutate, router]);
+
   const clearCurrentConversation = useCallback(() => {
     // Only navigate - the useEffect above will sync currentId from URL params (null)
     // This prevents double state updates that cause double renders
@@ -189,6 +212,7 @@ export function useConversations(initialId = null) {
     selectConversation,
     updateConversationTitle,
     deleteConversation,
+    deleteAllConversations,
     clearCurrentConversation,
     resetConversation,
     refresh: mutate,

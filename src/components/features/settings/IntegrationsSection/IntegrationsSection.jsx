@@ -54,9 +54,9 @@ export default function IntegrationsSection() {
 
       <NotificationBanner notification={notification} />
 
-      <IntegrationGroup title="Connected" items={connected} handlers={handlers} states={states} />
+      <IntegrationGroup title="Connected" items={connected} handlers={handlers} states={states} cols={3} />
       <IntegrationGroup title="Available" items={available} handlers={handlers} states={states} />
-      <IntegrationGroup title="Coming Soon" items={comingSoon} handlers={handlers} states={states} />
+      <IntegrationGroup title="Coming Soon" items={comingSoon} handlers={handlers} states={states} cols={3} />
 
       <PreConnectModal
         integration={preConnectModal}
