@@ -82,13 +82,16 @@ export function useChat(conversationId) {
   const lastSyncedConvIdRef = useRef(null);
   messagesRef.current = messages;
   useEffect(() => {
+    // Track conversation ID even during active sends so post-send revalidation
+    // doesn't treat this as a conversation switch and overwrite streamed messages
+    const isConversationSwitch = lastSyncedConvIdRef.current !== conversationId;
+    if (conversationId) lastSyncedConvIdRef.current = conversationId;
+
     if (activeSendRef.current) return;
     if (!conversationData?.messages) {
       if (!conversationId) setMessages([]);
       return;
     }
-    const isConversationSwitch = lastSyncedConvIdRef.current !== conversationId;
-    lastSyncedConvIdRef.current = conversationId;
     // When switching conversations, always overwrite
     if (isConversationSwitch) {
       setMessages(conversationData.messages);
