@@ -358,12 +358,34 @@ export async function runStreamController({
 
         const { filename: uniqueName } = await getUniqueFilename(supabase, userId, fileName);
 
+        // Fetch edited image to get size and upload to storage
+        const imgRes = await fetch(imageResult.url);
+        if (!imgRes.ok) throw new Error(`Failed to fetch edited image: ${imgRes.status}`);
+        const arrayBuffer = await imgRes.arrayBuffer();
+        const buffer = Buffer.from(arrayBuffer);
+        const fileSize = buffer.byteLength;
+
+        const timestamp = Date.now();
+        const storagePath = `${userId}/${timestamp}_${uniqueName}`;
+
+        const { error: uploadErr } = await supabase.storage
+          .from("assets")
+          .upload(storagePath, buffer, { contentType: "image/png", upsert: false });
+
+        if (uploadErr) throw new Error(`Storage upload failed: ${uploadErr.message}`);
+
+        const { data: signedUrlData } = await supabase.storage
+          .from("assets")
+          .createSignedUrl(storagePath, 31536000);
+
         const { error: assetErr } = await supabase.from("assets").insert({
           user_id: userId,
           file_name: uniqueName,
           file_type: "image",
+          file_size: fileSize,
+          storage_path: storagePath,
           mime_type: "image/png",
-          source_url: imageResult.url,
+          source_url: signedUrlData?.signedUrl || imageResult.url,
           asset_category: "edited",
         });
 
