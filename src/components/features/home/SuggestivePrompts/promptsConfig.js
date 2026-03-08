@@ -12,20 +12,19 @@ const BLOTTIE_PROMPTS = {
   fixed: { text: "What can Blot do?", icon: "SparklesIcon" },
   pools: [
     [
-      { text: "Launch my first Meta ad campaign", icon: "RocketLaunchIcon" },
-      { text: "Create a campaign for my business", icon: "RocketLaunchIcon" },
-      { text: "Start running ads on Instagram & Facebook", icon: "RocketLaunchIcon" },
+      { text: "What's a good ad strategy for my product?", icon: "LightBulbIcon" },
+      { text: "How do I improve my ad performance?", icon: "ChartBarIcon" },
+      { text: "What type of ads work best for e-commerce?", icon: "LightBulbIcon" },
     ],
     [
-      { text: "Review how my ads are performing", icon: "ChartBarIcon" },
-      { text: "Which of my campaigns is doing best?", icon: "ChartBarIcon" },
-      { text: "Show me where my ad spend is going", icon: "ChartBarIcon" },
+      { text: "Remove background from my image", icon: "PhotoIcon" },
+      { text: "Add a bogo text to my add on the left hand side", icon: "PhotoIcon" },
+      { text: "Turn my product photo into a sale ad for 60% off", icon: "PhotoIcon" },
     ],
     [
-      { text: "Help me write my first ad", icon: "PencilSquareIcon" },
-      { text: "Help me figure out my ad budget", icon: "CurrencyDollarIcon" },
+      { text: "Help me write compelling ad copy", icon: "PencilSquareIcon" },
+      { text: "Analyze my brand's visual identity", icon: "SparklesIcon" },
       { text: "What audience should I target?", icon: "UserGroupIcon" },
-      { text: "Help me create images for my ads", icon: "PhotoIcon" },
     ],
   ],
 };
