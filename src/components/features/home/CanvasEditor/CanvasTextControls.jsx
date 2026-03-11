@@ -1,0 +1,91 @@
+"use client";
+
+import { useState } from "react";
+import CanvasFontPicker from "./CanvasFontPicker";
+
+const FONT_SIZES = [16, 20, 24, 32, 40, 48, 64];
+const QUICK_COLORS = ["#1a1a1a", "#ffffff", "#ef4444", "#3b82f6", "#22c55e"];
+
+export default function CanvasTextControls({ layer, onStyleChange, brandFonts }) {
+  const [showFontPicker, setShowFontPicker] = useState(false);
+  const style = layer?.style || {};
+  const fontLabel = (style.fontFamily || "Inter").split(",")[0].replace(/'/g, "");
+
+  return (
+    <div className="flex items-center gap-2 px-3 py-1.5 bg-paper/80 backdrop-blur-sm border border-slate/15 rounded-lg shadow-sm">
+      {/* Font family */}
+      <div className="relative">
+        <button
+          type="button"
+          onClick={() => setShowFontPicker((v) => !v)}
+          className="px-2 py-1 text-xs font-medium bg-slate/10 rounded hover:bg-slate/20 transition-colors max-w-[120px] truncate"
+          style={{ fontFamily: style.fontFamily }}
+        >
+          {fontLabel}
+        </button>
+        {showFontPicker && (
+          <CanvasFontPicker
+            currentFont={fontLabel}
+            brandFonts={brandFonts}
+            onSelect={(font) => onStyleChange({ fontFamily: font })}
+            onClose={() => setShowFontPicker(false)}
+          />
+        )}
+      </div>
+
+      {/* Font size */}
+      <select
+        value={style.fontSize || 32}
+        onChange={(e) => onStyleChange({ fontSize: Number(e.target.value) })}
+        className="px-1 py-1 text-xs bg-slate/10 rounded border-none outline-none cursor-pointer"
+      >
+        {FONT_SIZES.map((s) => (
+          <option key={s} value={s}>{s}px</option>
+        ))}
+      </select>
+
+      {/* Bold */}
+      <button
+        type="button"
+        onClick={() => onStyleChange({ fontWeight: style.fontWeight === "700" ? "400" : "700" })}
+        className={`w-7 h-7 flex items-center justify-center text-xs font-bold rounded transition-colors ${
+          style.fontWeight === "700" ? "bg-ink text-paper" : "bg-slate/10 hover:bg-slate/20"
+        }`}
+      >
+        B
+      </button>
+
+      {/* Italic */}
+      <button
+        type="button"
+        onClick={() => onStyleChange({ fontStyle: style.fontStyle === "italic" ? "normal" : "italic" })}
+        className={`w-7 h-7 flex items-center justify-center text-xs italic rounded transition-colors ${
+          style.fontStyle === "italic" ? "bg-ink text-paper" : "bg-slate/10 hover:bg-slate/20"
+        }`}
+      >
+        I
+      </button>
+
+      {/* Color */}
+      <div className="flex items-center gap-1">
+        {QUICK_COLORS.map((c) => (
+          <button
+            key={c}
+            type="button"
+            onClick={() => onStyleChange({ fill: c })}
+            className={`w-5 h-5 rounded-full border transition-transform ${
+              style.fill === c ? "border-plum scale-110" : "border-slate/30 hover:scale-110"
+            }`}
+            style={{ backgroundColor: c }}
+          />
+        ))}
+        <input
+          type="color"
+          value={style.fill || "#1a1a1a"}
+          onChange={(e) => onStyleChange({ fill: e.target.value })}
+          className="w-5 h-5 rounded cursor-pointer border-none p-0"
+        />
+      </div>
+    </div>
+  );
+}

@@ -1,58 +1,97 @@
 "use client";
 
-import { SettingsField } from "../components";
+import { useState, useEffect } from "react";
+import { useSearchParams } from "next/navigation";
+import { useSubscription, useUsage } from "@/hooks";
+import CurrentPlanCard from "./CurrentPlanCard";
+import PlanSelector from "./PlanSelector";
+import UsageChart from "./UsageChart";
 
 export default function BillingSection() {
+  const subscription = useSubscription();
+  const usage = useUsage(1);
+  const searchParams = useSearchParams();
+  const [checkoutLoading, setCheckoutLoading] = useState(false);
+  const [toast, setToast] = useState(null);
+
+  // Show toast on checkout success/cancel redirect
+  useEffect(() => {
+    const checkout = searchParams.get("checkout");
+    if (checkout === "success") {
+      setToast("Subscription activated! Welcome aboard.");
+      subscription.refetch();
+    } else if (checkout === "cancel") {
+      setToast("Checkout canceled.");
+    }
+  }, [searchParams]);
+
+  // Auto-dismiss toast
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 5000);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  const handleSelectPlan = async (planId) => {
+    setCheckoutLoading(true);
+    try {
+      const res = await fetch("/api/billing/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ planId }),
+      });
+      const data = await res.json();
+      if (data.url) {
+        window.location.href = data.url;
+      } else {
+        setToast(data.error || "Failed to start checkout.");
+        setCheckoutLoading(false);
+      }
+    } catch {
+      setToast("Something went wrong. Please try again.");
+      setCheckoutLoading(false);
+    }
+  };
+
+  const handleManageSubscription = async () => {
+    try {
+      const res = await fetch("/api/billing/portal", { method: "POST" });
+      const data = await res.json();
+      if (data.url) window.location.href = data.url;
+    } catch {
+      setToast("Failed to open billing portal.");
+    }
+  };
+
+  if (subscription.loading) {
+    return <div className="py-8 text-slate">Loading billing...</div>;
+  }
+
   return (
     <div>
-      <h2 className="text-lg font-medium text-ink">Your tab? Zero.</h2>
-      <p className="text-sm text-slate mb-4">Early bird perks</p>
+      <h2 className="text-lg font-medium text-ink">Billing</h2>
+      <p className="text-sm text-slate mb-6">Manage your plan and track usage.</p>
 
-      {/* Current Plan */}
-      <div className="w-48">
-        <SettingsField label="Current plan">
-          <div className="flex items-center gap-2">
-            <span className="text-slate">Early Access</span>
-            <span className="bg-grape/70 text-paper text-xs px-2 py-0.5 rounded-md">Free</span>
-          </div>
-        </SettingsField>
-      </div>
-
-      {/* Payment Details - greyed out */}
-      <div className="opacity-40 mt-6">
-        <p className="text-xs text-slate mb-2 uppercase tracking-wide">Payment details</p>
-
-        <div className="w-64">
-          <SettingsField label="Card number">
-            <p className="text-silver">—</p>
-          </SettingsField>
+      {/* Toast */}
+      {toast && (
+        <div className="mb-4 px-4 py-2 rounded-lg bg-plum/10 text-plum text-sm">
+          {toast}
         </div>
+      )}
 
-        <div className="w-64 flex gap-2">
-          <div className="flex-1">
-            <SettingsField label="Expiration">
-              <p className="text-silver">—</p>
-            </SettingsField>
-          </div>
-          <div className="w-20">
-            <SettingsField label="CVV">
-              <p className="text-silver">—</p>
-            </SettingsField>
-          </div>
-        </div>
+      <UsageChart today={usage.today} />
 
-        <div className="w-28">
-          <SettingsField label="Billing ZIP">
-            <p className="text-silver">—</p>
-          </SettingsField>
-        </div>
-      </div>
+      <CurrentPlanCard
+        subscription={subscription}
+        onManage={handleManageSubscription}
+      />
 
-      {/* Friendly note */}
-      <div className="text-sm text-slate mt-10 space-y-4">
-        <p>You're on Early Access — completely free while we're building this phase.</p>
-        <p>And you'll always have special perks for being an early adopter (we'll share more on that in the future).</p>
-      </div>
+      <PlanSelector
+        currentPlan={subscription.plan}
+        subscriptionStatus={subscription.status}
+        onSelect={handleSelectPlan}
+        loading={checkoutLoading}
+      />
     </div>
   );
 }

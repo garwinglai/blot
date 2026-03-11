@@ -6,7 +6,7 @@
 
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { buildCampaignAnalystPrompt, buildHomeActionsPrompt, buildPlanAgentPrompt, buildAnalystAgentPrompt } from "@/lib/ai";
-import { checkDailyLimit } from "@/lib/utils/rateLimit";
+import { checkUserDailyLimit } from "@/lib/utils/rateLimit";
 import { fetchUserData, fetchBrandContext } from "@/services/data-context";
 import { fetchCampaignContext } from "@/services/meta";
 import { buildBrandKit } from "@/lib/brand";
@@ -39,12 +39,16 @@ export async function POST(request) {
       });
     }
 
-    const tokenLimit = checkDailyLimit("chat_tokens", user.email);
-    if (!tokenLimit.allowed) {
+    // Per-user daily token cap check
+    const userLimit = await checkUserDailyLimit(user.id, supabase);
+    if (!userLimit.allowed) {
       return new Response(
         JSON.stringify({
-          error: "Daily token limit reached",
-          message: `You've used ${tokenLimit.current.toLocaleString()} of ${tokenLimit.limit.toLocaleString()} daily tokens. Try again tomorrow.`,
+          error: "daily_limit_reached",
+          message: `You've used ${userLimit.used.toLocaleString()} of your ${userLimit.cap.toLocaleString()} daily tokens.`,
+          used: userLimit.used,
+          cap: userLimit.cap,
+          plan: userLimit.plan,
         }),
         { status: 429, headers: { "Content-Type": "application/json" } }
       );

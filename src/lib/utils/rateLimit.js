@@ -1,108 +1,154 @@
 /**
- * Per-user daily rate limiting
- * In-memory tracking that resets at midnight UTC
+ * Rate limiting — platform-wide (legacy) + per-user daily token caps.
+ *
+ * Platform-wide: in-memory counters for lead searches and FAL generations.
+ * Per-user: DB-backed daily token tracking via the daily_usage table.
  */
 
-// Default daily limits
+import { getDailyTokenCap } from "@/data/plans";
+
+// ── Platform-wide limits (legacy, kept for non-token resources) ─────
+
 const DAILY_LIMITS = {
-  CHAT_TOKENS: 100000, // 100k tokens/day per user
+  CHAT_TOKENS: 100000, // 100k tokens/day total for Claude (monitoring only)
   LEAD_SEARCHES: 100,
   FAL_GENERATIONS: 20,
 };
 
-// Elevated limits by user email
-const ELEVATED_LIMITS = {
-  "garwing@blot.dev": {
-    CHAT_TOKENS: 200000, // 200k tokens/day
-  },
-};
-
-// Per-user usage tracking: { [userEmail]: { chat_tokens, lead_searches, fal_generations, date } }
-const userUsage = new Map();
-
-// Platform-wide fallback (for calls without userEmail)
-let platformUsage = {
+let usage = {
   chat_tokens: 0,
   lead_searches: 0,
   fal_generations: 0,
   date: new Date().toISOString().split("T")[0],
 };
 
-/**
- * Get or create usage record for a user (or platform-wide fallback).
- */
-function getUsageRecord(userEmail) {
+function resetIfNewDay() {
   const today = new Date().toISOString().split("T")[0];
+  if (usage.date !== today) {
+    usage = { chat_tokens: 0, lead_searches: 0, fal_generations: 0, date: today };
+    console.log(`[RateLimit] Daily counters reset for ${today}`);
+  }
+}
 
-  if (!userEmail) {
-    if (platformUsage.date !== today) {
-      platformUsage = { chat_tokens: 0, lead_searches: 0, fal_generations: 0, date: today };
-    }
-    return platformUsage;
+/** Platform-wide check (for lead searches, FAL generations) */
+export function checkDailyLimit(limitType) {
+  resetIfNewDay();
+  const current = usage[limitType] || 0;
+  const limit = DAILY_LIMITS[limitType.toUpperCase()] || 0;
+  return { allowed: current < limit, current, limit, remaining: Math.max(0, limit - current) };
+}
+
+/** Platform-wide increment (monitoring counter) */
+export function incrementUsage(limitType, amount = 1) {
+  resetIfNewDay();
+  usage[limitType] = (usage[limitType] || 0) + amount;
+  console.log(`[RateLimit] ${limitType}: ${usage[limitType]}/${DAILY_LIMITS[limitType.toUpperCase()]}`);
+}
+
+/** Platform-wide stats (debugging/monitoring) */
+export function getUsageStats() {
+  resetIfNewDay();
+  return {
+    date: usage.date,
+    chat_tokens: { used: usage.chat_tokens, limit: DAILY_LIMITS.CHAT_TOKENS, remaining: Math.max(0, DAILY_LIMITS.CHAT_TOKENS - usage.chat_tokens) },
+    lead_searches: { used: usage.lead_searches, limit: DAILY_LIMITS.LEAD_SEARCHES, remaining: Math.max(0, DAILY_LIMITS.LEAD_SEARCHES - usage.lead_searches) },
+    fal_generations: { used: usage.fal_generations, limit: DAILY_LIMITS.FAL_GENERATIONS, remaining: Math.max(0, DAILY_LIMITS.FAL_GENERATIONS - usage.fal_generations) },
+  };
+}
+
+// ── Per-user daily token caps (DB-backed) ───────────────────────────
+
+/**
+ * Determine the effective plan for a user (handles trial logic).
+ */
+function getEffectivePlan(profile) {
+  const { subscription_status, subscription_plan, trial_plan, trial_ends_at } = profile;
+
+  if (subscription_status === "trialing" && trial_plan && trial_ends_at) {
+    const trialEnd = new Date(trial_ends_at);
+    if (trialEnd > new Date()) return trial_plan;
   }
 
-  let record = userUsage.get(userEmail);
-  if (!record || record.date !== today) {
-    record = { chat_tokens: 0, lead_searches: 0, fal_generations: 0, date: today };
-    userUsage.set(userEmail, record);
-  }
-  return record;
+  return subscription_plan || "free_trial_week";
 }
 
 /**
- * Get the limit for a user + limit type.
+ * Check if a user has exceeded their daily token cap.
+ * @param {string} userId
+ * @param {object} supabase - Supabase client (server-side)
+ * @returns {{ allowed: boolean, used: number, cap: number, remaining: number, plan: string }}
  */
-function getLimitForUser(limitType, userEmail) {
-  const key = limitType.toUpperCase();
-  if (userEmail && ELEVATED_LIMITS[userEmail]?.[key] != null) {
-    return ELEVATED_LIMITS[userEmail][key];
-  }
-  return DAILY_LIMITS[key] || 0;
-}
+export async function checkUserDailyLimit(userId, supabase) {
+  // Fetch user profile for plan info
+  const { data: profile } = await supabase
+    .from("user_profiles")
+    .select("subscription_status, subscription_plan, trial_plan, trial_ends_at")
+    .eq("user_id", userId)
+    .single();
 
-/**
- * Check if user has exceeded daily limit.
- * @param {'chat_tokens' | 'lead_searches' | 'fal_generations'} limitType
- * @param {string} [userEmail] - User email for per-user limits
- * @returns {{ allowed: boolean, current: number, limit: number, remaining: number }}
- */
-export function checkDailyLimit(limitType, userEmail) {
-  const record = getUsageRecord(userEmail);
-  const current = record[limitType] || 0;
-  const limit = getLimitForUser(limitType, userEmail);
-  const remaining = Math.max(0, limit - current);
+  const effectivePlan = profile ? getEffectivePlan(profile) : "free_trial_week";
+  const cap = getDailyTokenCap(effectivePlan);
 
-  return { allowed: current < limit, current, limit, remaining };
-}
-
-/**
- * Increment usage counter.
- * @param {'chat_tokens' | 'lead_searches' | 'fal_generations'} limitType
- * @param {number} amount
- * @param {string} [userEmail]
- */
-export function incrementUsage(limitType, amount = 1, userEmail) {
-  const record = getUsageRecord(userEmail);
-  record[limitType] = (record[limitType] || 0) + amount;
-  const limit = getLimitForUser(limitType, userEmail);
-  console.log(`[RateLimit] ${userEmail || "platform"} ${limitType}: ${record[limitType]}/${limit}`);
-}
-
-/**
- * Get current usage stats (for debugging/monitoring).
- * @param {string} [userEmail]
- */
-export function getUsageStats(userEmail) {
-  const record = getUsageRecord(userEmail);
-  const chatLimit = getLimitForUser("CHAT_TOKENS", userEmail);
-  const leadLimit = getLimitForUser("LEAD_SEARCHES", userEmail);
-  const falLimit = getLimitForUser("FAL_GENERATIONS", userEmail);
+  // Get today's usage from DB
+  const { data: usageRows } = await supabase.rpc("get_daily_usage", { p_user_id: userId });
+  const used = usageRows?.[0]?.token_usage ?? 0;
 
   return {
-    date: record.date,
-    userEmail: userEmail || "platform",
-    chat_tokens: { used: record.chat_tokens, limit: chatLimit, remaining: Math.max(0, chatLimit - record.chat_tokens) },
-    lead_searches: { used: record.lead_searches, limit: leadLimit, remaining: Math.max(0, leadLimit - record.lead_searches) },
-    fal_generations: { used: record.fal_generations, limit: falLimit, remaining: Math.max(0, falLimit - record.fal_generations) },
+    allowed: used < cap,
+    used,
+    cap,
+    remaining: Math.max(0, cap - used),
+    plan: effectivePlan,
   };
+}
+
+/**
+ * Record token usage for a user after an AI call.
+ * Writes to daily_usage (for enforcement) and usage_tracking (for analytics).
+ * @param {string} userId
+ * @param {number} tokens
+ * @param {object} supabase
+ * @param {object} metadata - { source, model, conversationId }
+ * @returns {{ dailyTotal: number, exceeded: boolean, cap: number }}
+ */
+export async function recordUserUsage(userId, tokens, supabase, metadata = {}) {
+  // Atomic increment in daily_usage
+  const { data: result } = await supabase.rpc("increment_daily_usage", {
+    p_user_id: userId,
+    p_tokens: tokens,
+  });
+
+  const dailyTotal = result?.[0]?.daily_total ?? tokens;
+
+  // Also write to usage_tracking for analytics (non-blocking — don't crash chat if this fails)
+  try {
+    const now = new Date();
+    const periodStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    const periodEnd = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+
+    await supabase.from("usage_tracking").insert({
+      user_id: userId,
+      event_type: "chat_tokens",
+      token_usage: tokens,
+      source: metadata.source || "unknown",
+      source_metadata: { model: metadata.model, conversationId: metadata.conversationId },
+      billing_period_start: periodStart.toISOString(),
+      billing_period_end: periodEnd.toISOString(),
+      subscription_plan: metadata.plan || "free",
+    });
+  } catch (err) {
+    console.error("[Usage] Failed to write usage_tracking:", err.message);
+  }
+
+  // Fetch cap to check if exceeded
+  const { data: profile } = await supabase
+    .from("user_profiles")
+    .select("subscription_status, subscription_plan, trial_plan, trial_ends_at")
+    .eq("user_id", userId)
+    .single();
+
+  const effectivePlan = profile ? getEffectivePlan(profile) : "free_trial_week";
+  const cap = getDailyTokenCap(effectivePlan);
+
+  return { dailyTotal, exceeded: dailyTotal >= cap, cap };
 }

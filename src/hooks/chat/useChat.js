@@ -178,13 +178,23 @@ export function useChat(conversationId) {
 
         if (!response.ok) {
           let errorMessage = "Failed to send message";
+          let errorType = null;
+          let errorData = {};
           try {
-            const errorData = await response.json();
+            errorData = await response.json();
             errorMessage = errorData.message || errorData.error || errorMessage;
+            errorType = errorData.error;
           } catch (_) {
             // Non-JSON or empty body
           }
-          throw new Error(errorMessage);
+          const err = new Error(errorMessage);
+          if (errorType === "daily_limit_reached") {
+            err.type = "daily_limit_reached";
+            err.used = errorData.used;
+            err.cap = errorData.cap;
+            err.plan = errorData.plan;
+          }
+          throw err;
         }
 
         const reader = response.body.getReader();
@@ -296,6 +306,8 @@ export function useChat(conversationId) {
         if (!isAbort) {
           setMessages((prev) => prev.filter((m) => m.id !== optimisticId));
         }
+        // Re-throw usage cap errors so the parent can show the modal
+        if (err.type === "daily_limit_reached") throw err;
         return null;
       } finally {
         abortControllerRef.current = null;

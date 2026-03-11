@@ -3,6 +3,7 @@
 import { AgentProvider } from "@/contexts/AgentContext";
 import HomePageLayout from "./HomePageLayout";
 import HomeChatLibrary from "./HomeChatLibrary";
+import UsageCapModal from "./UsageCapModal";
 import useHomePage from "./useHomePage";
 
 export default function HomePage({ conversationId = null }) {
@@ -13,6 +14,8 @@ export default function HomePage({ conversationId = null }) {
     deleteConversation,
     deleteAllConversations,
     conversations,
+    usageCapModal,
+    closeUsageCapModal,
     ...layoutProps
   } = useHomePage(conversationId);
 
@@ -27,6 +30,12 @@ export default function HomePage({ conversationId = null }) {
         onSelect={handleSelectConversation}
         onDelete={deleteConversation}
         onDeleteAll={deleteAllConversations}
+      />
+      <UsageCapModal
+        isOpen={usageCapModal.open}
+        onClose={closeUsageCapModal}
+        used={usageCapModal.used}
+        cap={usageCapModal.cap}
       />
     </AgentProvider>
   );
