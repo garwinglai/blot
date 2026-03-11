@@ -5,7 +5,7 @@
 
 import { randomUUID } from "crypto";
 import { chatStream, chatStreamWithTools, generateTitle } from "@/lib/ai";
-import { incrementUsage } from "@/lib/utils/rateLimit";
+import { recordUserUsage, incrementUsage } from "@/lib/utils/rateLimit";
 
 /**
  * @param {Object} params
@@ -120,7 +120,17 @@ export async function runStreamController({
     }
   }
 
-  if (tokens.total > 0) incrementUsage("chat_tokens", tokens.total);
+  // Record per-user usage (DB) + platform-wide counter (monitoring)
+  if (tokens.total > 0) {
+    if (userId) {
+      await recordUserUsage(userId, tokens.completion, supabase, {
+        source: model || "unknown",
+        model,
+        conversationId,
+      });
+    }
+    incrementUsage("chat_tokens", tokens.total);
+  }
 
   const messageMetadata = {
     ...(pendingAction && { pending_action: { id: randomUUID(), ...pendingAction } }),

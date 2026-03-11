@@ -40,6 +40,7 @@ export default function useHomePage(conversationId = null) {
   const [showBrandKit, setShowBrandKit] = useState(false);
   const [prefillText, setPrefillText] = useState(null);
   const [pendingMessage, setPendingMessage] = useState(null);
+  const [usageCapModal, setUsageCapModal] = useState({ open: false, used: 0, cap: 0 });
 
   const handleNewChat = useCallback(() => {
     setPendingMessage(null);
@@ -62,6 +63,10 @@ export default function useHomePage(conversationId = null) {
         }
         setPendingMessage(null);
         if (convId) await sendMessage(content, mentions, convId, model, _aspectRatio, _layoutId, imageUrls);
+      } catch (err) {
+        if (err?.type === "daily_limit_reached") {
+          setUsageCapModal({ open: true, used: err.used || 0, cap: err.cap || 0 });
+        }
       } finally {
         setPendingMessage(null);
       }
@@ -136,5 +141,7 @@ export default function useHomePage(conversationId = null) {
     assets,
     integrations,
     conversations,
+    usageCapModal,
+    closeUsageCapModal: () => setUsageCapModal({ open: false, used: 0, cap: 0 }),
   };
 }

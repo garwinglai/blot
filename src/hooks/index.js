@@ -52,5 +52,11 @@ export { useExecuteBlotAction } from "./actions";
 // UI utilities
 export { useClickOutside, useDropdown, useTypewriter, useExpandable } from "./ui";
 
+// Billing
+export { useSubscription, useUsage } from "./billing";
+
+// Feedback
+export { useFeedback } from "./feedback";
+
 // Utils
 export { useAutoSave } from "./utils";

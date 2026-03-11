@@ -6,7 +6,7 @@
 
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { buildCampaignAnalystPrompt, buildHomeActionsPrompt } from "@/lib/ai";
-import { checkDailyLimit } from "@/lib/utils/rateLimit";
+import { checkUserDailyLimit, incrementUsage } from "@/lib/utils/rateLimit";
 import { fetchUserData, fetchBrandContext } from "@/services/data-context";
 import { fetchCampaignContext } from "@/services/meta";
 import { buildBrandKit } from "@/lib/brand";
@@ -24,23 +24,27 @@ const SSE_HEADERS = {
 
 export async function POST(request) {
   try {
-    const tokenLimit = checkDailyLimit("chat_tokens");
-    if (!tokenLimit.allowed) {
-      return new Response(
-        JSON.stringify({
-          error: "Daily token limit reached",
-          message: `Platform has used ${tokenLimit.current.toLocaleString()} of ${tokenLimit.limit.toLocaleString()} daily tokens. Try again tomorrow.`,
-        }),
-        { status: 429, headers: { "Content-Type": "application/json" } }
-      );
-    }
-
     const { user, error: authError, supabase } = await getAuthUser();
     if (authError || !user) {
       return new Response(JSON.stringify({ error: "Unauthorized" }), {
         status: 401,
         headers: { "Content-Type": "application/json" },
       });
+    }
+
+    // Per-user daily token cap check
+    const userLimit = await checkUserDailyLimit(user.id, supabase);
+    if (!userLimit.allowed) {
+      return new Response(
+        JSON.stringify({
+          error: "daily_limit_reached",
+          message: `You've used ${userLimit.used.toLocaleString()} of your ${userLimit.cap.toLocaleString()} daily tokens.`,
+          used: userLimit.used,
+          cap: userLimit.cap,
+          plan: userLimit.plan,
+        }),
+        { status: 429, headers: { "Content-Type": "application/json" } }
+      );
     }
 
     const { conversationId, content, mentions, model, aspectRatio, layoutId, imageUrls = [] } = await request.json();
