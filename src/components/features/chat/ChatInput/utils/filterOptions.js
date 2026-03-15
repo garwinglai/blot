@@ -21,7 +21,7 @@ export function getAllOptions(type, data) {
       return ASPECT_OPTIONS;
 
     case 'asset': {
-      const brandAssets = (data.assets || []).map(a => ({
+      return (data.assets || []).map(a => ({
         id: a.id,
         label: a.name || a.file_name,
         type: 'asset',
@@ -30,19 +30,6 @@ export function getAllOptions(type, data) {
         isImage: a.type === 'image' || a.file_type === 'image',
         _source: 'brand',
       }));
-      const brandIds = new Set(brandAssets.map(a => a.id));
-      const wsAssets = (data.workspaceImages || [])
-        .filter(w => !brandIds.has(w.id))
-        .map(w => ({
-          id: w.id,
-          label: w.name || 'Image',
-          type: 'asset',
-          meta: 'image',
-          url: w.url || null,
-          isImage: true,
-          _source: 'workspace',
-        }));
-      return [...brandAssets, ...wsAssets];
     }
 
     case 'integration': {

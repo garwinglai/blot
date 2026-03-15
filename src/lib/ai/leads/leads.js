@@ -4,7 +4,7 @@
  */
 
 import { generateTextWithFallback } from "../core";
-import { safeJsonParse } from "@/lib/ads/pipeline/utils/jsonParser";
+import { safeJsonParse } from "@/lib/utils/jsonParser";
 
 /**
  * Deep refinement prompt - runs on user request via "Optimize" button

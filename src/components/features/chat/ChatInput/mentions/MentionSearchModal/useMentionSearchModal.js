@@ -2,14 +2,13 @@
 
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { getAllOptions } from "../../utils/filterOptions";
-import { ASSET_TABS, ASSET_SOURCE_TABS, LAYOUT_ASPECT_TABS } from "./constants";
+import { ASSET_TABS, LAYOUT_ASPECT_TABS } from "./constants";
 import { useAssetGridKeyboard } from "./useAssetGridKeyboard";
 import { useLayoutPickerKeyboard } from "./useLayoutPickerKeyboard";
 
-export function useMentionSearchModal({ isOpen, triggerType, assets, integrations, workspaceImages, onSelect, onClose }) {
+export function useMentionSearchModal({ isOpen, triggerType, assets, integrations, onSelect, onClose }) {
   const [search, setSearch] = useState("");
   const [assetTab, setAssetTab] = useState("all");
-  const [assetSource, setAssetSource] = useState("all");
   const [layoutAspectTab, setLayoutAspectTab] = useState("1:1");
   const [highlightedIndex, setHighlightedIndex] = useState(0);
   const [highlightedLayoutIndex, setHighlightedLayoutIndex] = useState(0);
@@ -21,7 +20,6 @@ export function useMentionSearchModal({ isOpen, triggerType, assets, integration
     if (!isOpen) {
       setSearch("");
       setAssetTab("all");
-      setAssetSource("all");
       setLayoutAspectTab("1:1");
       setHighlightedLayoutIndex(0);
     } else {
@@ -47,24 +45,7 @@ export function useMentionSearchModal({ isOpen, triggerType, assets, integration
     return filtered;
   }, [layoutOptions, layoutAspectTab, search]);
 
-  // Build workspace image entries deduped against brand assets
-  const workspaceAssets = useMemo(() => {
-    const brandIds = new Set((assets || []).map((a) => a.id));
-    return (workspaceImages || [])
-      .filter((w) => !brandIds.has(w.id))
-      .map((w) => ({ ...w, _source: "workspace", type: "image" }));
-  }, [assets, workspaceImages]);
-
   const filteredAssets = useMemo(() => {
-    if (assetSource === "workspace") {
-      let filtered = workspaceAssets;
-      if (search) {
-        const q = search.toLowerCase();
-        filtered = filtered.filter((a) => (a.name || a.file_name)?.toLowerCase().includes(q));
-      }
-      return filtered;
-    }
-    // "all" source: show brand assets (with category tabs)
     let filtered = assets || [];
     if (assetTab !== "all") {
       const category = assetTab;
@@ -88,7 +69,7 @@ export function useMentionSearchModal({ isOpen, triggerType, assets, integration
       );
     }
     return filtered;
-  }, [assets, workspaceAssets, assetSource, assetTab, search]);
+  }, [assets, assetTab, search]);
 
   useEffect(() => {
     if (triggerType === "asset") {
@@ -144,9 +125,6 @@ export function useMentionSearchModal({ isOpen, triggerType, assets, integration
     setSearch,
     assetTab,
     setAssetTab,
-    assetSource,
-    setAssetSource,
-    ASSET_SOURCE_TABS,
     layoutAspectTab,
     setLayoutAspectTab,
     highlightedIndex,

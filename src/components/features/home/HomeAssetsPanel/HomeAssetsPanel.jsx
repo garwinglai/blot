@@ -14,7 +14,8 @@ export default function HomeAssetsPanel({
   showCloseButton = false,
   onClose,
   fillWidth = false,
-  onSaveWorkspaceImage,
+  isCollapsed = false,
+  onToggleCollapse,
 }) {
   const {
     searchQuery,
@@ -22,6 +23,7 @@ export default function HomeAssetsPanel({
     category,
     setCategory,
     assets,
+    rawAssets,
     isLoading,
     isUploading,
     handleFileChange,
@@ -34,20 +36,21 @@ export default function HomeAssetsPanel({
   const { isDragging, handleDragOver, handleDragLeave, handleDrop } = useAssetDrop({
     isUploading,
     onFileChange: handleFileChange,
-    onWorkspaceImageDrop: onSaveWorkspaceImage,
   });
 
-  const logoUrl = assets.find((a) => a.isLogo || a.assetCategory === "logo")?.url;
+  const logoUrl = rawAssets.find((a) => a.is_logo || a.asset_category === "logo")?.url;
   const inputId = "home-assets-upload";
 
   return (
     <aside
-      className={`shrink-0 ${fillWidth ? "w-full" : "w-[18.4rem]"} ${GLASS_PANEL_CLASS}`}
+      className={`shrink-0 ${fillWidth ? "w-full" : isCollapsed ? "w-[7.5rem]" : "w-[18.4rem]"} transition-[width] duration-200 ${GLASS_PANEL_CLASS}`}
     >
       <HomeAssetsPanelHeader
         logoUrl={logoUrl}
         showCloseButton={showCloseButton}
         onClose={onClose}
+        isCollapsed={isCollapsed}
+        onToggleCollapse={onToggleCollapse}
       />
       <HomeAssetsPanelToolbar
         searchQuery={searchQuery}
@@ -58,6 +61,7 @@ export default function HomeAssetsPanel({
         fileInputRef={fileInputRef}
         inputId={inputId}
         isUploading={isUploading}
+        isCollapsed={isCollapsed}
       />
       <HomeAssetsPanelContent
         isLoading={isLoading}
@@ -69,8 +73,9 @@ export default function HomeAssetsPanel({
         onRename={handleRename}
         onDelete={handleDelete}
         onCategoryChange={handleCategoryChange}
+        isCollapsed={isCollapsed}
       />
-      <HomeAssetsPanelFooter />
+      {!isCollapsed && <HomeAssetsPanelFooter />}
     </aside>
   );
 }

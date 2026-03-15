@@ -16,7 +16,7 @@ import { generateCreativeBatch } from "./generateCreativeBatch";
 import { creativePlanFromPlaybook } from "./creativePlanFromPlaybook";
 import { toCreativeBatchSummary } from "./creativeBatchSchema";
 import { buildBrandKit } from "@/lib/brand";
-import { ANGLE_TYPES } from "@/lib/ads/pipeline/angles/angleTypes";
+import { ANGLE_TYPES } from "@/lib/ads/angleTypes";
 
 const VALID_ANGLE_IDS = Object.keys(ANGLE_TYPES);
 

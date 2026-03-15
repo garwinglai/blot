@@ -3,7 +3,6 @@
 import { ArrowUpIcon } from "@heroicons/react/24/outline";
 import AtMentionButton from "../controls/AtMentionButton";
 import AspectRatioSelector from "../controls/AspectRatioSelector";
-import AgentModeSelector from "../controls/AgentModeSelector";
 import ModelSelector from "../controls/ModelSelector";
 
 export default function ChatInputToolbar({
@@ -21,9 +20,6 @@ export default function ChatInputToolbar({
         <div className="flex items-center gap-2">
           <AtMentionButton />
           <AspectRatioSelector />
-          <div className="ml-2">
-            <AgentModeSelector />
-          </div>
         </div>
         <div className={`flex items-center ${compact ? "gap-1.5" : "gap-2"}`}>
           <ModelSelector

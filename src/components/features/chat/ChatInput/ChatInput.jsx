@@ -5,6 +5,7 @@ import { motion } from "motion/react";
 import { GlowEffect } from "@/components/ui";
 import { GLOW_COLORS } from "@/constants/glowColors";
 import useChatInput from "./hooks/useChatInput";
+import { ChatImageRow, useChatImageRow } from "../ChatImageRow";
 import MentionSearchModal from "./mentions/MentionSearchModal";
 import ChatInputField from "./components/ChatInputField";
 import ChatInputUploadOverlay from "./components/ChatInputUploadOverlay";
@@ -21,12 +22,8 @@ export default function ChatInput({
   onPrefillConsumed = null,
   onUploadFile = null,
   compact = false,
-  onAddImage = null,
-  onSyncDraftImages = null,
   intakeActive = false,
-  appendText = null,
-  onAppendConsumed = null,
-  workspaceImages = [],
+  chatImages = [],
 }) {
   const ui = useChatInput({
     onSubmit,
@@ -36,11 +33,16 @@ export default function ChatInput({
     prefillText,
     onPrefillConsumed,
     onUploadFile,
-    onAddImage,
-    onSyncDraftImages,
-    appendText,
-    onAppendConsumed,
-    workspaceImages,
+  });
+
+  const imageRow = useChatImageRow({
+    chatImages,
+    draftImages: ui.draftImages,
+    value: ui.value,
+    setValue: ui.setValue,
+    setDraftImages: ui.setDraftImages,
+    inputRef: ui.inputRef,
+    pendingCursorRef: ui.pendingCursorRef,
   });
 
   // Auto-focus input when streaming finishes (isLoading: true→false)
@@ -70,6 +72,14 @@ export default function ChatInput({
 
   return (
     <>
+      <ChatImageRow
+        images={imageRow.combinedImages}
+        activeImageIds={imageRow.activeImageIds}
+        multiSelectOrder={imageRow.multiSelectOrder}
+        onThumbnailClick={imageRow.handleThumbnailClick}
+        onRemove={imageRow.handleRemoveDraft}
+        getSelectionNumber={imageRow.getSelectionNumber}
+      />
       <div className="relative" ref={ui.containerRef}>
         <motion.div className="absolute inset-0 pointer-events-none" animate={{ scale: isBusy ? 0.98 : 1 }} transition={{ duration: 0.15, ease: "easeOut" }} style={{ borderRadius: "12px 12px 12px 0" }}>
           <GlowEffect colors={GLOW_COLORS} mode="rotate" blur="medium" duration={5} style={{ borderRadius: "12px 12px 12px 0" }} />
@@ -119,7 +129,6 @@ export default function ChatInput({
         triggerType={ui.searchModalType}
         assets={assets}
         integrations={integrations}
-        workspaceImages={workspaceImages}
       />
     </>
   );

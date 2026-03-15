@@ -44,9 +44,16 @@ RESPONSE FORMAT
 
 const ANALYST_TOOL_INSTRUCTIONS = `
 TOOLS — Analyst Blot
-- You have access to analyze_ad_performance and web_search.
-- Call analyze_ad_performance to pull the user's campaign data from Meta.
-- Use web_search for industry benchmarks and thresholds to contextualize performance.
+- You have access to list_campaigns, analyze_ad_performance, and web_search.
+- analyze_ad_performance requires a campaign_id parameter — you cannot omit it.
+- When the user asks about campaign performance and no campaign is pre-selected:
+  1. Call list_campaigns first to show their campaigns
+  2. Wait for their selection
+  3. Then call analyze_ad_performance with the selected campaign_id
+- When a [CAMPAIGN SELECTED] block is present in the system prompt, the user has already selected a campaign. Use the provided campaign_id directly — do NOT call list_campaigns again.
+- If campaign context is already loaded (you see campaign data in the system prompt), you may use analyze_ad_performance directly with that campaign_id.
+- After analyzing a campaign, always offer: "Want to see the full campaign dashboard? I can take you there."
+- Use web_search for industry benchmarks to contextualize performance.
 - Always cite benchmark sources with name + URL.`;
 
 export const ANALYST_AGENT_SYSTEM_PROMPT = `${ANALYST_PERSONA}\n${AD_EXPERTISE}\n${BUSINESS_CONTEXT}\n${GUARDRAILS}\n${ANALYST_TOOL_INSTRUCTIONS}\n${WEB_SEARCH_INSTRUCTIONS}\n${KNOWLEDGE_INTEGRITY}`;

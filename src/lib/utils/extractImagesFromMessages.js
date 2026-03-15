@@ -129,19 +129,3 @@ export function extractImagesFromMessages(messages, assets) {
   return result;
 }
 
-/**
- * Single source of truth for conversation workspace images.
- * Returns stored workspace_images when present and non-empty; otherwise extracts from messages.
- * When assets are provided, resolved names from the asset library for accurate display.
- * @param {object} conversation - Conversation object with metadata.workspace_images
- * @param {Array} messages - Chat messages (for fallback extraction)
- * @param {Array<{ id: string, url?: string, name?: string, file_name?: string, storage_path?: string }>} [assets]
- * @returns {Array<{ id: string, url: string, name: string, source?: string }>}
- */
-export function getConversationImages(conversation, messages, assets) {
-  const stored = conversation?.metadata?.workspace_images;
-  if (Array.isArray(stored) && stored.length > 0) {
-    return stored.map((img) => ({ ...img, source: img.source || "user" }));
-  }
-  return extractImagesFromMessages(messages || [], assets);
-}

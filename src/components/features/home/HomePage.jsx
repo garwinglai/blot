@@ -1,6 +1,5 @@
 "use client";
 
-import { AgentProvider } from "@/contexts/AgentContext";
 import HomePageLayout from "./HomePageLayout";
 import HomeChatLibrary from "./HomeChatLibrary";
 import UsageCapModal from "./UsageCapModal";
@@ -20,7 +19,7 @@ export default function HomePage({ conversationId = null }) {
   } = useHomePage(conversationId);
 
   return (
-    <AgentProvider>
+    <>
       <HomePageLayout {...layoutProps} />
       <HomeChatLibrary
         isOpen={showLibrary}
@@ -37,6 +36,6 @@ export default function HomePage({ conversationId = null }) {
         used={usageCapModal.used}
         cap={usageCapModal.cap}
       />
-    </AgentProvider>
+    </>
   );
 }

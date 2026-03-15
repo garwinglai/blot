@@ -13,6 +13,7 @@ export default function HomeAssetsPanelContent({
   onRename,
   onDelete,
   onCategoryChange,
+  isCollapsed,
 }) {
   if (isLoading) {
     return (
@@ -59,7 +60,7 @@ export default function HomeAssetsPanelContent({
       onDragLeave={onDragLeave}
       onDrop={onDrop}
     >
-      <div className="grid grid-cols-3 gap-3">
+      <div className={`grid ${isCollapsed ? "grid-cols-1" : "grid-cols-3"} gap-3`}>
         {assets.map((asset) => (
           <AssetCardCompact
             key={asset.id}

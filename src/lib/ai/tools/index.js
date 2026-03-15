@@ -6,5 +6,4 @@
 export {
   buildBlotTools,
   buildPendingActionFromToolCall,
-  blotCampaignTools,
 } from "./blotCampaignTools";

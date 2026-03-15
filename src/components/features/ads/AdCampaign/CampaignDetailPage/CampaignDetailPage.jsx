@@ -14,7 +14,7 @@ import { CampaignLoadingState, CampaignErrorState } from "./CampaignDetailPageSt
 
 const WIDE_LAYOUT = "max-w-6xl";
 
-export default function CampaignDetailPage({ campaignId }) {
+export default function CampaignDetailPage({ campaignId, initialConversationId }) {
   const [activeTab, setActiveTab] = useState("campaign");
   const [datePreset, setDatePreset] = useState("maximum");
   const { campaign, accountStatus, isLoading, error } = useMetaCampaign(campaignId);
@@ -54,7 +54,7 @@ export default function CampaignDetailPage({ campaignId }) {
         
         {/* Right side: Chat (full height) */}
         <div className="w-[400px] shrink-0">
-          <CampaignChat campaign={campaign} />
+          <CampaignChat campaign={campaign} initialConversationId={initialConversationId} />
         </div>
       </div>
     </CenteredLayout>

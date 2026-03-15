@@ -1,9 +1,14 @@
 {
-  "supabase": {
-    "command": "sh",
-    "args": [
-      "-c",
-      "export $(grep SUPABASE_ACCESS_TOKEN \"$PWD/.env.local\" | xargs) && npx -y @supabase/mcp-server-supabase@latest --access-token \"$SUPABASE_ACCESS_TOKEN\""
-    ]
+  "mcpServers": {
+    "fal-ai": {
+      "command": "sh",
+      "args": [
+        "-c",
+        "export $(grep FAL_API_KEY \"$PWD/.env.local\" | xargs) && FAL_KEY=$FAL_API_KEY uvx --from fal-mcp-server fal-mcp"
+      ]
+    },
+    "fal-docs": {
+      "url": "https://docs.fal.ai/mcp"
+    }
   }
 }

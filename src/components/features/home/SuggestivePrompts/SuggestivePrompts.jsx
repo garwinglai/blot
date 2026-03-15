@@ -13,15 +13,7 @@ import {
   LightBulbIcon,
   CalendarIcon,
 } from "@heroicons/react/24/outline";
-import { AGENT_PROMPTS } from "./promptsConfig";
-import { AGENTS, DEFAULT_AGENT } from "@/constants/agents";
-
-// Slightly saturated tints that register on the light paper background
-const AGENT_GLOW = {
-  plum: "#c4a0e0",
-  paper: "#d6cec4",
-  apricot: "#f0a894",
-};
+import { UNIFIED_PROMPTS } from "./promptsConfig";
 
 const ICONS = {
   SparklesIcon,
@@ -45,19 +37,14 @@ const FADE_BOTH =
 const FADE_BOTTOM =
   "linear-gradient(to bottom, black, black calc(100% - 16px), transparent)";
 
-export default function SuggestivePrompts({
-  onSelectPrompt,
-  className = "",
-  agentType = DEFAULT_AGENT,
-}) {
+export default function SuggestivePrompts({ onSelectPrompt, className = "" }) {
   const [cards, setCards] = useState(null);
   const [scrolledUp, setScrolledUp] = useState(false);
   const scrollRef = useRef(null);
 
   useEffect(() => {
-    const config = AGENT_PROMPTS[agentType] || AGENT_PROMPTS[DEFAULT_AGENT];
-    setCards([config.fixed, ...config.pools.map(pickRandom)]);
-  }, [agentType]);
+    setCards([UNIFIED_PROMPTS.fixed, ...UNIFIED_PROMPTS.pools.map(pickRandom)]);
+  }, []);
 
   const handleScroll = useCallback(() => {
     const el = scrollRef.current;
@@ -68,7 +55,6 @@ export default function SuggestivePrompts({
   if (!cards) return null;
 
   const mask = scrolledUp ? FADE_BOTH : FADE_BOTTOM;
-  const agentColor = AGENT_GLOW[AGENTS[agentType]?.color] || AGENT_GLOW.plum;
 
   return (
     <div className={`flex justify-end ${className}`}>
@@ -76,7 +62,7 @@ export default function SuggestivePrompts({
         {/* Colored glow behind prompts */}
         <div
           className="absolute -inset-4 rounded-2xl blur-2xl pointer-events-none"
-          style={{ background: agentColor, opacity: 0.18 }}
+          style={{ background: "#c4a0e0", opacity: 0.18 }}
         />
         <div
           ref={scrollRef}

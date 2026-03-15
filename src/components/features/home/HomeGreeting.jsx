@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { motion } from "motion/react";
 import GreetingIcon from "./HomeGreeting/GreetingIcon";
-import { AGENTS, DEFAULT_AGENT } from "@/constants/agents";
 
 const GREETINGS = {
   morning: ["Good morning", "Morning", "Rise and shine"],
@@ -13,9 +12,7 @@ const GREETINGS = {
   weekend: ["Happy weekend", "Weekend vibes", "Taking it easy"],
 };
 
-const DEFAULT_SUBTITLE = "What would you like to advertise today?";
-
-export default function HomeGreeting({ userName, compact = false, agentType = DEFAULT_AGENT }) {
+export default function HomeGreeting({ userName, compact = false }) {
   const [greeting, setGreeting] = useState("");
   const [period, setPeriod] = useState("morning");
 
@@ -43,10 +40,6 @@ export default function HomeGreeting({ userName, compact = false, agentType = DE
   }, []);
 
   const firstName = userName?.split(" ")[0] || "there";
-  const agentConfig = AGENTS[agentType];
-  const subtitle = agentConfig?.greeting
-    ? `${agentConfig.greeting}, ${firstName}?`
-    : DEFAULT_SUBTITLE;
 
   return (
     <motion.div
@@ -59,7 +52,7 @@ export default function HomeGreeting({ userName, compact = false, agentType = DE
         <GreetingIcon period={period} compact={compact} />
         {greeting}, {firstName}
       </h1>
-      <p className={compact ? "text-sm text-slate" : "text-lg text-slate"}>{subtitle}</p>
+      <p className={compact ? "text-sm text-slate" : "text-lg text-slate"}>What would you like to advertise today?</p>
     </motion.div>
   );
 }

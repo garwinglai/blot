@@ -2,7 +2,6 @@
 
 import { motion } from "motion/react";
 import { ChatInput } from "@/components/features/chat";
-import { useAgent } from "@/contexts/AgentContext";
 import HomeGreeting from "./HomeGreeting";
 import HomeFooter from "./HomeFooter";
 
@@ -28,14 +27,8 @@ export default function IdleView({
   onSelectPrompt,
   showSuggestivePrompts = true,
   compact = false,
-  onAddImage = null,
-  onSyncDraftImages = null,
-  appendText = null,
-  onAppendConsumed = null,
-  workspaceImages = [],
+  chatImages = [],
 }) {
-  const { currentAgent } = useAgent();
-
   return (
     <motion.div
       key="idle"
@@ -46,7 +39,7 @@ export default function IdleView({
       className="flex-1 flex flex-col items-center justify-center px-6 overflow-hidden"
     >
       <div className="w-full max-w-2xl min-w-0">
-        <HomeGreeting userName={userName} compact={compact} agentType={currentAgent} />
+        <HomeGreeting userName={userName} compact={compact} />
         <div className={compact ? "mt-4" : "mt-8"}>
           <ChatInput
             onSubmit={onSubmit}
@@ -57,11 +50,7 @@ export default function IdleView({
             onPrefillConsumed={onPrefillConsumed}
             onUploadFile={onUploadFile}
             compact={compact}
-            onAddImage={onAddImage}
-            onSyncDraftImages={onSyncDraftImages}
-            appendText={appendText}
-            onAppendConsumed={onAppendConsumed}
-            workspaceImages={workspaceImages}
+            chatImages={chatImages}
           />
           <HomeFooter
             hasActiveConversation={false}
@@ -75,7 +64,6 @@ export default function IdleView({
             onNewChat={() => {}}
             onSelectPrompt={onSelectPrompt}
             showSuggestivePrompts={showSuggestivePrompts}
-            agentType={currentAgent}
           />
         </div>
       </div>

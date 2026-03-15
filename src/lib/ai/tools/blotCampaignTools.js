@@ -1,16 +1,14 @@
 /**
  * Blot AI tools for the home chat.
- * Thin composer: assembles proposal, image-request, direct-edit, and performance tools.
+ * Thin composer: assembles proposal, performance, and plan tools.
  *
  * Campaign creation requires a plan document (Plan Agent) before execution.
- * Agent Blot handles: image tools, creative batch, performance analysis, and Meta proposals.
+ * Agent Blot handles: performance analysis and Meta proposals.
  */
 
 import { proposalTools } from "./proposalTools";
-import { createProposeImageRequestTool } from "./proposeImageRequest";
-import { createProposeCreativeBatchTool } from "./proposeCreativeBatch";
-import { createExecuteDirectImageEditTool } from "./executeDirectImageEdit";
 import { createAnalyzeAdPerformanceTool } from "./analyzeAdPerformance";
+import { createListCampaignsTool } from "./listCampaigns";
 import { createProposePlanDocumentTool } from "./proposePlanDocument";
 import { createUpdatePlanDocumentTool } from "./updatePlanDocument";
 export { buildPendingActionFromToolCall } from "./buildPendingAction";
@@ -22,15 +20,7 @@ export { buildPendingActionFromToolCall } from "./buildPendingAction";
 export function buildBlotTools(context = {}) {
   return {
     ...proposalTools,
-    propose_creative_batch: createProposeCreativeBatchTool(context),
-    propose_image_request: createProposeImageRequestTool(context),
-    execute_direct_image_edit: createExecuteDirectImageEditTool({
-      requestImageUrls: context.requestImageUrls || [],
-      brandKit: context.brandKit,
-      emitSSE: context.emitSSE,
-      lastEditedImageUrl: context.lastEditedImageUrl || null,
-    }),
-    analyze_ad_performance: createAnalyzeAdPerformanceTool(context.supabase, context.userId),
+    analyze_ad_performance: createAnalyzeAdPerformanceTool(),
   };
 }
 
@@ -54,7 +44,8 @@ export function buildAgentTools(agentType, context = {}) {
 
   if (agentType === "analyst") {
     return {
-      analyze_ad_performance: createAnalyzeAdPerformanceTool(context.supabase, context.userId),
+      list_campaigns: createListCampaignsTool(),
+      analyze_ad_performance: createAnalyzeAdPerformanceTool(),
     };
   }
 

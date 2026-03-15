@@ -6,7 +6,7 @@
 import { generateTextWithFallback } from "../core";
 import { LAYOUT_OPTIONS } from "@/services/masks/templates.js";
 import { FONT_PERSONALITIES } from "@/lib/fonts.js";
-import { parseJsonFromResponse } from "@/lib/ads/pipeline/utils/jsonParser";
+import { parseJsonFromResponse } from "@/lib/utils/jsonParser";
 
 // Get available font personality keys for the prompt
 const FONT_PERSONALITY_KEYS = Object.keys(FONT_PERSONALITIES);

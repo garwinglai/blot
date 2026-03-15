@@ -126,6 +126,7 @@ export function useAssets() {
     sortBy, setSortBy,
     category, setCategory,
     assets: filteredAssets,
+    rawAssets: assets,
     isLoading, isUploading, error,
     handleFileChange, uploadFile, handleRename, handleDelete, handleOpen, handleCategoryChange,
     refetch: mutate,

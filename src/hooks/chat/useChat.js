@@ -22,7 +22,6 @@ export function useChat(conversationId) {
   const [error, setError] = useState(null);
   const [activePlanId, setActivePlanId] = useState(null);
   const [streamingPlanData, setStreamingPlanData] = useState(null);
-  const [lastImageResult, setLastImageResult] = useState(null);
   const [intakeActive, setIntakeActive] = useState(false);
   const [intakeQuestions, setIntakeQuestions] = useState(null);
   const [intakeInitialAnswers, setIntakeInitialAnswers] = useState(null);
@@ -61,7 +60,6 @@ export function useChat(conversationId) {
       setError(null);
       setActivePlanId(null);
       setStreamingPlanData(null);
-      setLastImageResult(null);
       setIntakeActive(false);
       setIntakeQuestions(null);
       setIntakeInitialAnswers(null);
@@ -116,7 +114,7 @@ export function useChat(conversationId) {
   }, [conversationData, conversationId]);
 
   const sendMessage = useCallback(
-    async (content, mentions = { assets: [], brand: [], integrations: [] }, overrideConversationId = null, model = null, aspectRatio = null, layoutId = null, images = [], agentType = null, extraMetadata = null, extraBody = null) => {
+    async (content, mentions = { assets: [], brand: [], integrations: [] }, overrideConversationId = null, model = null, aspectRatio = null, layoutId = null, images = [], _agentType = null, extraMetadata = null, extraBody = null) => {
       // Use override if provided (for new conversations), otherwise use current
       const activeConversationId = overrideConversationId || conversationIdRef.current;
 
@@ -146,7 +144,6 @@ export function useChat(conversationId) {
       typewriter.reset();
       setStreamingPromptForChoice(null);
       setStreamingPlanData(null);
-      setLastImageResult(null);
       setThinkingStep(null);
       setThinkingContent("");
       setPipelineSteps([]);
@@ -167,11 +164,11 @@ export function useChat(conversationId) {
             ...(model && { model }),
             ...(aspectRatio && { aspectRatio }),
             ...(layoutId && { layoutId }),
-            ...(agentType && { agentType }),
             ...(images?.length > 0 &&
               (typeof images[0] === "object" && images[0]?.url
                 ? { productImages: images }
                 : { imageUrls: images })),
+            ...(extraMetadata && { extraMetadata }),
             ...extraBody,
           }),
         });
@@ -208,7 +205,7 @@ export function useChat(conversationId) {
           },
           onThinking: (step) => {
             setThinkingStep(step);
-            setThinkingContent(""); // Clear dialogue when moving to new phase (e.g. tool call) — show only main indicator
+            setThinkingContent("");
           },
           onThinkingDelta: (delta) => {
             setThinkingContent((prev) => prev + delta);
@@ -243,14 +240,10 @@ export function useChat(conversationId) {
           onPromptForChoice: (data) => {
             setStreamingPromptForChoice(data);
           },
-          onImageResult: (data) => {
-            if (data?.url) setLastImageResult(data);
-          },
           onChunk: (chunk) => {
             if (!streamedContent) {
               setThinkingStep(null);
               setThinkingContent("");
-              // Don't clear pipelineSteps on first chunk — keep "Preparing review" loading until onDone (ApprovalCard shown)
             }
             streamedContent += chunk;
             typewriter.pushChunk(streamedContent);
@@ -264,7 +257,6 @@ export function useChat(conversationId) {
             typewriter.flush();
             setStreamingPromptForChoice(null);
             setStreamingPlanData(null);
-            // Note: don't clear lastImageResult here — consumer may still need it
             setMessages((prev) => [...prev, message]);
             // Detect intake questions in done message (skip if user just cancelled)
             if (message.metadata?.prompt_for_choice?.type === "intake_questions" && !intakeCancelledRef.current) {
@@ -299,7 +291,6 @@ export function useChat(conversationId) {
         typewriter.reset();
         setStreamingPromptForChoice(null);
         setStreamingPlanData(null);
-        setLastImageResult(null);
         setIntakeActive(false);
         setIntakeQuestions(null);
         setIntakeInitialAnswers(null);
@@ -337,7 +328,7 @@ export function useChat(conversationId) {
         return sendMessage(
           `Let's discuss my campaign plan. I need help deciding on: ${deferredKeys.map(k => k.replace(/_/g, " ")).join(", ")}.`,
           undefined, undefined, undefined, undefined, undefined,
-          [], "plan", undefined,
+          [], null, undefined,
           { intakeDeferredAnswers: { concrete: concreteAnswers, deferred: deferredKeys } }
         );
       }
@@ -345,7 +336,7 @@ export function useChat(conversationId) {
       return sendMessage(
         "Draft my campaign plan",
         undefined, undefined, undefined, undefined, undefined,
-        [], "plan", undefined,
+        [], null, undefined,
         { intakeBulkAnswers: answers }
       );
     },
@@ -368,7 +359,7 @@ export function useChat(conversationId) {
       sendMessage(
         "Cancel the campaign planning.",
         undefined, undefined, undefined, undefined, undefined,
-        [], "plan", undefined, { intakeCancel: true }
+        [], null, undefined, { intakeCancel: true }
       );
     }
   }, [sendMessage]);
@@ -394,7 +385,6 @@ export function useChat(conversationId) {
     pipelineSteps,
     error,
     activePlanId,
-    lastImageResult,
     intakeActive,
     intakeQuestions,
     intakeInitialAnswers,

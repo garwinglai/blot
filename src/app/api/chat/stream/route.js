@@ -5,19 +5,21 @@
  */
 
 import { getAuthUser } from "@/lib/utils/withAuth";
-import { buildCampaignAnalystPrompt, buildHomeActionsPrompt, buildPlanAgentPrompt, buildAnalystAgentPrompt } from "@/lib/ai";
+import { buildCampaignAnalystPrompt } from "@/lib/ai";
 import { checkUserDailyLimit } from "@/lib/utils/rateLimit";
 import { fetchUserData, fetchBrandContext } from "@/services/data-context";
 import { fetchCampaignContext } from "@/services/meta";
 import { buildBrandKit } from "@/lib/brand";
 import { buildBusinessProfile, requiresNicheConfirmation } from "@/lib/ads/business/BusinessProfile";
 import { refreshBenchmarksIfStale } from "@/lib/ads/business/benchmarkRefresh";
-import { routeIntent } from "@/lib/ads/business/intentRouter";
-import { fetchWebSearchResults, classifyNeedsWebSearch } from "@/lib/ai/tools/webSearch";
+import { fetchWebSearchResults } from "@/lib/ai/tools/webSearch";
 import { runStreamController } from "./streamHandler";
 import { runBulkIntakeController } from "./bulkIntakeController";
 import { computeIntakeOptions } from "@/lib/ads/business/computeIntakeOptions";
-import { isPlanningIntent } from "@/lib/ai/agentRouter";
+import { classifyMode } from "@/lib/ai/classification/classifyMode";
+import { buildUnifiedPrompt } from "@/lib/ai/prompts/buildUnifiedPrompt";
+import { getKnowledgeBlockForTopic } from "@/lib/ads/business/knowledgeBlocks";
+import { MODES } from "@/lib/ai/classification/modeConstants";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -63,10 +65,10 @@ export async function POST(request) {
       layoutId,
       imageUrls = [],
       productImages: productImagesFromRequest = [],
-      agentType = "blottie",
       intakeBulkAnswers,
       intakeDeferredAnswers,
       intakeCancel = false,
+      extraMetadata,
     } = await request.json();
     if (!conversationId || !content) {
       return new Response(
@@ -96,7 +98,7 @@ export async function POST(request) {
 
     const { data: history } = await supabase
       .from("chat_messages")
-      .select("role, content")
+      .select("role, content, metadata")
       .eq("conversation_id", conversationId)
       .order("created_at", { ascending: true });
 
@@ -105,18 +107,19 @@ export async function POST(request) {
     let brandKit = null;
     let businessProfile = null;
     let shouldWebSearch = false;
-    let detectedIntent = "none";
     let intakeOptions = null;
+    let classifiedMode = MODES.CONVERSE;
 
     if (campaignId) {
-      // ── Campaign-specific route ──
+      // ── Campaign-specific route (deterministic short-circuit) ──
       const { summary } = await fetchCampaignContext(campaignId, {});
       systemPromptOverride = buildCampaignAnalystPrompt(summary || "");
-    } else if (agentType === "plan") {
-      // ── Plan Agent ──
-      const [kit, brandContext] = await Promise.all([
+      classifiedMode = MODES.ANALYZE;
+    } else if (intakeBulkAnswers) {
+      // ── Bulk intake short-circuit — handled below ──
+      classifiedMode = MODES.PLAN;
+      const [kit] = await Promise.all([
         buildBrandKit(supabase, user.id),
-        fetchBrandContext(supabase, user.id),
       ]);
       brandKit = kit;
       refreshBenchmarksIfStale(supabase, user.id).catch(() => {});
@@ -124,110 +127,23 @@ export async function POST(request) {
         brandKit: kit,
         conversationMetadata: conversation?.metadata || {},
       });
-      const intakeState = conversation?.metadata?.intake_state || null;
-      systemPromptOverride = buildPlanAgentPrompt(brandContext, { intakeState, brandKit: kit });
-      // Skip web search during active intake — answers like "drive sales" or "$500" never need it
-      const isActiveIntake = intakeState?.status === "active"
-        && Object.keys(intakeState?.answers || {}).length < 5;
-      if (!isActiveIntake && !intakeBulkAnswers && !intakeDeferredAnswers) {
-        shouldWebSearch = await classifyNeedsWebSearch(content);
-      }
-
-      // Compute intake options for fresh intake — only when user actually wants to plan a campaign
-      const intakeAnswerCount = Object.keys(intakeState?.answers || {}).length;
-      const isFreshIntake = !intakeCancel && !intakeBulkAnswers && !intakeDeferredAnswers
-        && intakeAnswerCount === 0 && intakeState?.status !== "complete"
-        && isPlanningIntent(content);
-      if (isFreshIntake) {
-        const { data: rawAssets } = await supabase
-          .from("assets")
-          .select("id, file_name, file_type, mime_type, source_url, storage_path, asset_category")
-          .eq("user_id", user.id);
-        // Resolve URLs: source_url (scraped) or signed URL (uploaded)
-        const imageAssets = (rawAssets || []).filter(
-          (a) => a.file_type === "image" || a.mime_type?.startsWith("image/")
-        );
-        const userAssets = await Promise.all(
-          imageAssets.map(async (a) => {
-            if (a.source_url) return { ...a, url: a.source_url };
-            if (!a.storage_path) return { ...a, url: null };
-            const { data: signed } = await supabase.storage
-              .from("assets")
-              .createSignedUrl(a.storage_path, 31536000);
-            return { ...a, url: signed?.signedUrl || null };
-          })
-        );
-        intakeOptions = computeIntakeOptions(kit, userAssets.filter((a) => a.url));
-
-        // Constrain greeting to be brief — intake UI handles questions
-        systemPromptOverride += `\n\n[FRESH INTAKE ACTIVE] The intake questionnaire UI is about to appear below your message. Your response MUST be 1-2 sentences max. Dynamically acknowledge what the user asked for. Do NOT ask any questions — the UI handles all intake questions. Do NOT list what you'll help with or explain the process. Just a brief, confident acknowledgment.`;
-      }
-
-      // Inject deferred intake context when user has unresolved questions
-      if (intakeDeferredAnswers && agentType === "plan") {
-        const partialState = {
-          status: "partial",
-          concrete_answers: intakeDeferredAnswers.concrete,
-          deferred_keys: intakeDeferredAnswers.deferred,
-          started_at: new Date().toISOString(),
-        };
-        await supabase.from("conversations").update({
-          metadata: { ...conversation.metadata, intake_state: partialState },
-        }).eq("id", conversationId).eq("user_id", user.id);
-
-        const concreteEntries = Object.entries(intakeDeferredAnswers.concrete || {});
-        const concreteContext = concreteEntries
-          .map(([k, v]) => `- ${k}: ${v?.label || v?.value || JSON.stringify(v)}`)
-          .join("\n");
-        const deferredList = (intakeDeferredAnswers.deferred || []).map(k => k.replace(/_/g, " ")).join(", ");
-
-        systemPromptOverride += `\n\n[DEFERRED INTAKE] The user answered some intake questions but needs help with others.
-Concrete answers:
-${concreteContext}
-Deferred questions (need discussion): ${deferredList}
-
-INSTRUCTIONS:
-- Ask about the deferred questions ONE AT A TIME, starting with the first.
-- Provide context, recommendations, and help the user decide.
-- After ALL deferred questions are resolved, call propose_plan_document with all answers.
-- Do NOT generate the plan until all questions are resolved.`;
-      }
-
-      // Inject existing plan context if conversation has an active plan
-      const activePlanId = conversation?.metadata?.active_plan_id;
-      if (activePlanId) {
-        const { data: activePlan } = await supabase
-          .from("campaign_plans")
-          .select("id, status, plan_data")
-          .eq("id", activePlanId)
-          .eq("user_id", user.id)
-          .single();
-        if (activePlan) {
-          const pd = activePlan.plan_data;
-          systemPromptOverride += `\n\nACTIVE PLAN (id=${activePlan.id}, status=${activePlan.status}):
-- Name: ${pd.campaign_name || "—"}
-- Objective: ${pd.objective || "—"}
-- Budget: ${pd.budget_display || "—"}
-- Audience: ${pd.audience?.description || "—"} (${pd.audience?.type || "—"})
-- Ad Sets: ${(pd.ad_sets || []).map(a => `${a.name} (${a.budget_split_pct}%)`).join(", ") || "—"}
-When the user asks to change something, call update_plan_document with plan_id="${activePlan.id}" and only the changed fields.`;
-        }
-      }
-    } else if (agentType === "analyst") {
-      // ── Analyst Agent ──
-      const [kit, brandContext] = await Promise.all([
-        buildBrandKit(supabase, user.id),
-        fetchBrandContext(supabase, user.id),
-      ]);
-      brandKit = kit;
-      systemPromptOverride = buildAnalystAgentPrompt(brandContext);
-      const routeResult = routeIntent({ content, recentUserText: content });
-      shouldWebSearch = routeResult.shouldWebSearch;
-      if (!shouldWebSearch) {
-        shouldWebSearch = await classifyNeedsWebSearch(content);
-      }
     } else {
-      // ── Agent Blot — execution, no intake funnel ──
+      // ── Run LLM classifier ──
+      const classification = await classifyMode({
+        content,
+        recentMessages: (history || []).slice(-5),
+        metadata: {
+          active_plan_id: conversation.metadata?.active_plan_id,
+          plan_status: conversation.metadata?.plan_status,
+          campaign_id: conversation.metadata?.campaign_id,
+          intakeBulkAnswers,
+          intakeDeferredAnswers,
+        },
+      });
+      classifiedMode = classification.mode;
+      shouldWebSearch = classification.needs_web_search;
+
+      // Load context (always — brand kit, business profile)
       const [kit, brandContext] = await Promise.all([
         buildBrandKit(supabase, user.id),
         fetchBrandContext(supabase, user.id),
@@ -240,47 +156,115 @@ When the user asks to change something, call update_plan_document with plan_id="
       });
 
       const sensitiveNiche = requiresNicheConfirmation(businessProfile?.nicheCategory);
-      systemPromptOverride = buildHomeActionsPrompt(brandContext, {
+      const intakeState = conversation?.metadata?.intake_state || null;
+      systemPromptOverride = buildUnifiedPrompt(classifiedMode, {
+        brandContext,
         sensitiveNiche,
         businessProfile: businessProfile || undefined,
+        intakeState,
       });
 
-      // Intent routing for web search + knowledge blocks
-      const routeResult = routeIntent({ content, recentUserText: content });
-      detectedIntent = routeResult.intent;
-      shouldWebSearch = routeResult.shouldWebSearch;
-      if (routeResult.knowledgeBlock) {
-        systemPromptOverride += `\n${routeResult.knowledgeBlock}`;
-      }
-      if (!shouldWebSearch && detectedIntent !== "campaign_creation") {
-        shouldWebSearch = await classifyNeedsWebSearch(content);
+      // Knowledge block injection from classifier topics
+      for (const topic of classification.knowledge_topics || []) {
+        const block = getKnowledgeBlockForTopic(topic);
+        if (block) systemPromptOverride += `\n${block}`;
       }
 
-      // Inject active plan context if available
-      const activePlanId = conversation?.metadata?.active_plan_id;
-      if (activePlanId) {
-        const { data: activePlan } = await supabase
-          .from("campaign_plans")
-          .select("id, status, plan_data")
-          .eq("id", activePlanId)
-          .eq("user_id", user.id)
-          .single();
-        if (activePlan) {
-          systemPromptOverride += `\n\nACTIVE PLAN (id=${activePlan.id}, status=${activePlan.status}): "${activePlan.plan_data.campaign_name || "Campaign"}" — ${activePlan.plan_data.budget_display || ""}. Plan was created via Plan Agent.`;
+      // ── Plan mode: intake logic ──
+      if (classifiedMode === MODES.PLAN) {
+        const intakeAnswerCount = Object.keys(intakeState?.answers || {}).length;
+        const isActiveIntake = intakeState?.status === "active" && intakeAnswerCount < 5;
+
+        // Compute intake options for fresh intake
+        const isFreshIntake = !intakeCancel && !intakeDeferredAnswers
+          && intakeAnswerCount === 0 && intakeState?.status !== "complete";
+        if (isFreshIntake) {
+          const { data: rawAssets } = await supabase
+            .from("assets")
+            .select("id, file_name, file_type, mime_type, source_url, storage_path, asset_category")
+            .eq("user_id", user.id);
+          const imageAssets = (rawAssets || []).filter(
+            (a) => a.file_type === "image" || a.mime_type?.startsWith("image/")
+          );
+          const userAssets = await Promise.all(
+            imageAssets.map(async (a) => {
+              if (a.source_url) return { ...a, url: a.source_url };
+              if (!a.storage_path) return { ...a, url: null };
+              const { data: signed } = await supabase.storage
+                .from("assets")
+                .createSignedUrl(a.storage_path, 31536000);
+              return { ...a, url: signed?.signedUrl || null };
+            })
+          );
+          intakeOptions = computeIntakeOptions(kit, userAssets.filter((a) => a.url));
+          systemPromptOverride += `\n\n[FRESH INTAKE ACTIVE] The intake questionnaire UI is about to appear below your message. Your response MUST be 1-2 sentences max. Dynamically acknowledge what the user asked for. Do NOT ask any questions — the UI handles all intake questions. Do NOT list what you'll help with or explain the process. Just a brief, confident acknowledgment.`;
+        }
+
+        // Inject deferred intake context
+        if (intakeDeferredAnswers) {
+          const partialState = {
+            status: "partial",
+            concrete_answers: intakeDeferredAnswers.concrete,
+            deferred_keys: intakeDeferredAnswers.deferred,
+            started_at: new Date().toISOString(),
+          };
+          await supabase.from("conversations").update({
+            metadata: { ...conversation.metadata, intake_state: partialState },
+          }).eq("id", conversationId).eq("user_id", user.id);
+
+          const concreteEntries = Object.entries(intakeDeferredAnswers.concrete || {});
+          const concreteContext = concreteEntries
+            .map(([k, v]) => `- ${k}: ${v?.label || v?.value || JSON.stringify(v)}`)
+            .join("\n");
+          const deferredList = (intakeDeferredAnswers.deferred || []).map(k => k.replace(/_/g, " ")).join(", ");
+
+          systemPromptOverride += `\n\n[DEFERRED INTAKE] The user answered some intake questions but needs help with others.
+Concrete answers:
+${concreteContext}
+Deferred questions (need discussion): ${deferredList}
+
+INSTRUCTIONS:
+- Ask about the deferred questions ONE AT A TIME, starting with the first.
+- Provide context, recommendations, and help the user decide.
+- After ALL deferred questions are resolved, call propose_plan_document with all answers.
+- Do NOT generate the plan until all questions are resolved.`;
         }
       }
 
-      // Inject confirmed campaign draft context
-      if (conversation?.metadata?.campaign_draft_id) {
-        systemPromptOverride += `\n\nCONFIRMED CAMPAIGN DRAFT: campaign_draft_id=${conversation.metadata.campaign_draft_id}. If the user asks to regenerate creatives or try a different angle, call propose_creative_batch with draft_id="${conversation.metadata.campaign_draft_id}".`;
+      // ── Inject active plan context (for plan and execute modes) ──
+      if (classifiedMode === MODES.PLAN || classifiedMode === MODES.EXECUTE) {
+        const activePlanId = conversation?.metadata?.active_plan_id;
+        if (activePlanId) {
+          const { data: activePlan } = await supabase
+            .from("campaign_plans")
+            .select("id, status, plan_data")
+            .eq("id", activePlanId)
+            .eq("user_id", user.id)
+            .single();
+          if (activePlan) {
+            const pd = activePlan.plan_data;
+            systemPromptOverride += `\n\nACTIVE PLAN (id=${activePlan.id}, status=${activePlan.status}):
+- Name: ${pd.campaign_name || "—"}
+- Objective: ${pd.objective || "—"}
+- Budget: ${pd.budget_display || "—"}
+- Audience: ${pd.audience?.description || "—"} (${pd.audience?.type || "—"})
+- Ad Sets: ${(pd.ad_sets || []).map(a => `${a.name} (${a.budget_split_pct}%)`).join(", ") || "—"}
+When the user asks to change something, call update_plan_document with plan_id="${activePlan.id}" and only the changed fields.`;
+          }
+        }
+      }
+
+      // ── Inject campaign selection for analyze mode ──
+      if (classifiedMode === MODES.ANALYZE && extraMetadata?.selectedCampaignId) {
+        systemPromptOverride += `\n\n[CAMPAIGN SELECTED] The user selected campaign_id: ${extraMetadata.selectedCampaignId}. Call analyze_ad_performance with this campaign_id directly. Do NOT call list_campaigns again.`;
       }
     }
 
-    // Run DB operations in parallel: agent metadata update + user message insert + userData fetch
+    // Run DB operations in parallel: mode metadata update + user message insert + userData fetch
     const existingMeta = conversation?.metadata || {};
-    const metaUpdatePromise = existingMeta.agent_type !== agentType
+    const metaUpdatePromise = existingMeta.mode !== classifiedMode
       ? supabase.from("conversations").update({
-          metadata: { ...existingMeta, agent_type: agentType },
+          metadata: { ...existingMeta, mode: classifiedMode },
           updated_at: new Date().toISOString(),
         }).eq("id", conversationId).eq("user_id", user.id)
       : Promise.resolve();
@@ -313,7 +297,7 @@ When the user asks to change something, call update_plan_document with plan_id="
     }
 
     // ── Bulk intake short-circuit: skip normal streaming, go straight to plan generation ──
-    if (intakeBulkAnswers && agentType === "plan") {
+    if (intakeBulkAnswers) {
       const bulkEncoder = new TextEncoder();
       const bulkStream = new ReadableStream({
         async start(controller) {
@@ -373,6 +357,7 @@ When the user asks to change something, call update_plan_document with plan_id="
             aspectRatio: aspectRatio || null,
             layoutId: layoutId || null,
             imageUrls: imageUrlsForMessage || [],
+            productImages: productImagesFromRequest || [],
             brandKit,
             businessProfile,
             userId: user.id,
@@ -380,10 +365,8 @@ When the user asks to change something, call update_plan_document with plan_id="
             conversation,
             supabase,
             userEmail: user.email,
-            intent: detectedIntent,
-            agentType: agentType || "blottie",
+            mode: classifiedMode,
             intakeOptions,
-            lastEditedImageUrl: conversation?.metadata?.last_edited_image_url || null,
           });
         } catch (error) {
           console.error("Streaming error:", error);

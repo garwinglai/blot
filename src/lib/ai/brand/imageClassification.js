@@ -4,7 +4,7 @@
  */
 
 import { generateTextWithFallback } from "../core";
-import { safeJsonArrayParse } from "@/lib/ads/pipeline/utils/jsonParser";
+import { safeJsonArrayParse } from "@/lib/utils/jsonParser";
 
 /**
  * System prompt for image classification

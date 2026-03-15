@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { getLayoutDisplayName } from "@/lib/layout/resolveTemplate";
 
 const SUBMIT_URL = "/api/campaign-drafts/submit";
 
@@ -60,7 +59,7 @@ export default function FinalReviewCard({ pendingAction, onSuccess, onReject }) 
   }
 
   const reason = pendingAction?.reason;
-  const layoutName = imageLayout?.layout_id ? getLayoutDisplayName(imageLayout.layout_id) : null;
+  const layoutName = imageLayout?.layout_id || null;
 
   return (
     <div className="mt-2 rounded-lg border border-slate/20 bg-slate/5 overflow-hidden">

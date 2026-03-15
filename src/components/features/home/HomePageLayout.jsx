@@ -1,21 +1,23 @@
 "use client";
 
-import { useEffect, useCallback, useMemo, useState, useRef } from "react";
+import { useEffect, useCallback, useState, useMemo } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { XMarkIcon } from "@heroicons/react/24/outline";
-import { getConversationImages } from "@/lib/utils/extractImagesFromMessages";
 import { useHomeNav } from "@/contexts/HomeNavContext";
-import { useAgent } from "@/contexts/AgentContext";
 import { usePlan } from "@/hooks/usePlan";
+import { useBrandKit } from "@/hooks";
 import { ChatInput } from "@/components/features/chat";
 import IdleView from "./IdleView";
 import ActiveView from "./ActiveView";
 import HomeFooter from "./HomeFooter";
 import HomeTwoPanelLayout from "./HomeTwoPanelLayout";
 import HomeAssetsPanel from "./HomeAssetsPanel";
-import WorkspacePanel, { useWorkspacePanel } from "./WorkspacePanel";
 import PlanBriefView from "./PlanBriefView";
 import { useHomeScroll } from "./useHomeScroll";
+import { CanvasEditor, CanvasEditorToolbar } from "./CanvasEditor";
+import useCanvasEditor from "./CanvasEditor/useCanvasEditor";
+import useCanvasExport from "./CanvasEditor/useCanvasExport";
+import { extractImagesFromMessages } from "@/lib/utils/extractImagesFromMessages";
 
 export default function HomePageLayout({
   messagesEndRef,
@@ -55,15 +57,22 @@ export default function HomePageLayout({
   submitIntakeAnswers,
   reviseIntake,
   cancelIntake,
-  lastImageResult,
 }) {
-  const {
-    workingImages, displayImages, addImage, removeImage, markImageSaved,
-    syncDraftImages, syncImagesFromHistory, clearAll, focusImage, focusedImage,
-    focusedId, isExpanded, setIsExpanded, expand,
-  } = useWorkspacePanel();
   const { register } = useHomeNav();
-  const { restoreAgent, setAgent, currentAgent } = useAgent();
+
+  // Canvas editor state
+  const canvas = useCanvasEditor();
+  const canvasExport = useCanvasExport();
+  const [isAssetsPanelCollapsed, setIsAssetsPanelCollapsed] = useState(true);
+  const { brandKit } = useBrandKit();
+  const brandFonts = Array.isArray(brandKit?.typography_styles)
+    ? brandKit.typography_styles.map((t) => t.font_family).filter(Boolean)
+    : [];
+
+  const chatImages = useMemo(
+    () => extractImagesFromMessages(displayMessages, assets),
+    [displayMessages, assets]
+  );
 
   // Plan state from conversation metadata or SSE stream
   const resolvedPlanId = activePlanId || conversationData?.conversation?.metadata?.active_plan_id || null;
@@ -75,41 +84,6 @@ export default function HomePageLayout({
   useEffect(() => {
     setCenterView("chat");
   }, [currentId]);
-
-  // Restore agent when switching to an existing conversation
-  useEffect(() => {
-    if (conversationData?.conversation?.metadata) {
-      const hasMessages = (conversationData?.messages?.length || 0) > 0;
-      restoreAgent(conversationData.conversation.metadata, hasMessages);
-    }
-  }, [conversationData?.conversation?.id, restoreAgent]);
-
-  // Auto-add edited image to workspace when image_result arrives from SSE
-  const lastImageResultRef = useRef(null);
-  useEffect(() => {
-    if (lastImageResult?.url && lastImageResult.url !== lastImageResultRef.current) {
-      lastImageResultRef.current = lastImageResult.url;
-      addImage({
-        id: `edited-${Date.now()}`,
-        url: lastImageResult.url,
-        name: `Edited (${lastImageResult.editType || "edit"})`,
-        source: "ai_edit",
-      });
-      expand();
-    }
-  }, [lastImageResult, addImage, expand]);
-
-  // Keep panel visible whenever conversation has images (workspace or in messages)
-  const conversationHasImages = useMemo(() => {
-    if (!currentId && !displayMessages?.length) return false;
-    const msgs = conversationData?.messages ?? displayMessages ?? messages ?? [];
-    return getConversationImages(conversationData?.conversation ?? {}, msgs, assets).length > 0;
-  }, [currentId, conversationData, displayMessages, messages, assets]);
-
-  // Use displayImages so panel visibility and content stay in sync
-  const hasImages = displayImages.length > 0 || conversationHasImages || !!plan;
-  // Draft-only images (typed @ or dropped but not submitted) shouldn't collapse the idle UI
-  const hasCommittedImages = workingImages.length > 0 || conversationHasImages || !!plan;
 
   const bp = conversationData?.conversation?.metadata?.business_profile;
   const hasProductImages = Array.isArray(bp?.productImages) && bp.productImages.length > 0;
@@ -128,16 +102,12 @@ export default function HomePageLayout({
     if (productImagesSelectionStatus === "has_images") setOptimisticProductImagesResolved(false);
   }, [productImagesSelectionStatus]);
 
-  const [agentSuggestion, setAgentSuggestion] = useState(null);
-
   const wrappedHandleSend = useCallback(
-    async (content, mentions, model, ar, layoutId, imageUrls = [], agentType = null, suggestion = null, extraMetadata = null) => {
-      const resolvedAgentType = agentType || currentAgent;
+    async (content, mentions, model, ar, layoutId, imageUrls = [], _agentType = null, _suggestion = null, extraMetadata = null) => {
       if (imageUrls?.length > 0) setOptimisticProductImagesResolved(true);
-      setAgentSuggestion(suggestion);
-      await handleSend(content, mentions, model, ar, layoutId, imageUrls, resolvedAgentType, extraMetadata);
+      await handleSend(content, mentions, model, ar, layoutId, imageUrls, null, extraMetadata);
     },
-    [handleSend, currentAgent]
+    [handleSend]
   );
 
   const handleSendQuickReply = useCallback(
@@ -150,46 +120,6 @@ export default function HomePageLayout({
     [wrappedHandleSend]
   );
 
-  // Single source of truth: load workspace images from conversation (stored or derived from messages)
-  const [lastLoadedConvId, setLastLoadedConvId] = useState(null);
-  useEffect(() => {
-    if (!currentId) {
-      if (workingImages.length === 0) {
-        syncImagesFromHistory?.([]);
-      }
-      setLastLoadedConvId(null);
-      return;
-    }
-    if (!isFetchingConversation && conversationData?.conversation?.id === currentId) {
-      const msgs =
-        (conversationData?.messages?.length > 0 ? conversationData.messages : null) ??
-        displayMessages ??
-        messages ??
-        [];
-      const list = getConversationImages(conversationData.conversation, msgs, assets);
-      const isFirstLoad = lastLoadedConvId !== currentId;
-      if (list.length > 0 || !isFirstLoad) {
-        syncImagesFromHistory?.(list);
-      }
-      setLastLoadedConvId(currentId);
-    }
-  }, [currentId, isFetchingConversation, conversationData, displayMessages, messages, assets, workingImages.length, syncImagesFromHistory, lastLoadedConvId]);
-
-  // Persist workspace images when they change (debounced)
-  useEffect(() => {
-    if (!currentId || lastLoadedConvId !== currentId) return;
-    const toPersist = workingImages.map(({ id, url, name, source }) => ({ id, url, name, source }));
-
-    const timer = setTimeout(() => {
-      fetch(`/api/conversations/${currentId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ workspace_images: toPersist }),
-      });
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [currentId, lastLoadedConvId, workingImages]);
-
   useHomeScroll({
     displayMessages,
     streamingContent,
@@ -200,59 +130,80 @@ export default function HomePageLayout({
     messagesEndRef,
   });
 
-  const [appendText, setAppendText] = useState(null);
-
-  const handleSelectImageForChat = useCallback((imageName) => {
-    setAppendText(prev => prev ? `${prev} @${imageName}` : `@${imageName}`);
-  }, []);
-
-  const handleAppendConsumed = useCallback(() => setAppendText(null), []);
-
-  const handleDeleteWorkspaceImage = useCallback((id) => {
-    removeImage(id);
-  }, [removeImage]);
-
-  const handleSaveWorkspaceImageToAssets = useCallback(async (img) => {
-    if (img.savedToAssets) return;
-    if (assets?.some((a) => a.id === img.id || (a.url && a.url === img.url))) return;
-    try {
-      const res = await fetch(img.url);
-      const blob = await res.blob();
-      const ext = blob.type?.split("/")?.[1] || "png";
-      const fileName = img.name?.includes(".") ? img.name : `${img.name || "image"}.${ext}`;
-      const file = new File([blob], fileName, { type: blob.type || "image/png" });
-      await footerProps.onUploadFile(file);
-      markImageSaved(img.id);
-    } catch (err) {
-      console.error("[HomePageLayout] Failed to save workspace image:", err);
-    }
-  }, [footerProps, markImageSaved]);
-
   const [homeResetKey, setHomeResetKey] = useState(0);
 
   useEffect(() => {
     const wrapped = () => {
-      clearAll?.();
       clearError?.();
-      setAgentSuggestion(null);
       setCenterView("chat");
-      setAgent("blottie");
+      canvas.close();
+      canvas.clearCanvas();
       handleNewChat();
       setHomeResetKey((k) => k + 1);
     };
     const unregister = register?.(wrapped);
     return () => unregister?.();
-  }, [register, handleNewChat, clearAll, clearError, setAgent]);
+  }, [register, handleNewChat, clearError, canvas.close, canvas.clearCanvas]);
 
   const handleViewPlan = useCallback(() => setCenterView("plan"), []);
 
   return (
     <div className="h-[calc(100vh-3rem)] flex flex-col bg-paper overflow-hidden relative">
       <HomeTwoPanelLayout
-        leftPanel={<HomeAssetsPanel onSaveWorkspaceImage={handleSaveWorkspaceImageToAssets} />}
+        leftPanel={
+          <HomeAssetsPanel
+            isCollapsed={isAssetsPanelCollapsed}
+            onToggleCollapse={() => setIsAssetsPanelCollapsed((v) => !v)}
+          />
+        }
+        middleToolbar={
+          <CanvasEditorToolbar
+            isOpen={canvas.isOpen}
+            onToggle={canvas.toggle}
+            toolMode={canvas.toolMode}
+            onSetToolMode={canvas.setToolMode}
+            hasSelection={!!canvas.selectedLayerId}
+            onDelete={() => canvas.removeLayer(canvas.selectedLayerId)}
+            onExport={(withBg) => canvasExport.downloadImage(canvas.title, withBg)}
+            onSave={(withBg) => canvasExport.saveToAssets(canvas.title, footerProps.onUploadFile, withBg)}
+          />
+        }
         rightPanel={
-          <div className="flex flex-1 min-h-0 overflow-hidden gap-3">
-            <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
+            <div className="flex flex-row flex-1 min-h-0 overflow-hidden">
+              <AnimatePresence initial={false}>
+                {canvas.isOpen && (
+                  <motion.div
+                    key="canvas-pane"
+                    initial={{ flex: 0, opacity: 0 }}
+                    animate={{ flex: 0.6, opacity: 1 }}
+                    exit={{ flex: 0, opacity: 0 }}
+                    transition={{ duration: 0.25, ease: "easeInOut" }}
+                    className="flex flex-col min-h-0 overflow-hidden min-w-0"
+                  >
+                    <CanvasEditor
+                      stageRef={canvasExport.stageRef}
+                      layers={canvas.layers}
+                      canvasSize={canvas.canvasSize}
+                      selectedLayerId={canvas.selectedLayerId}
+                      selectedLayer={canvas.selectedLayer}
+                      toolMode={canvas.toolMode}
+                      title={canvas.title}
+                      onTitleChange={canvas.setTitle}
+                      onSetCanvasSize={(w, h) => canvas.setCanvasSize({ width: w, height: h })}
+                      onSelectLayer={canvas.selectLayer}
+                      onTransformLayer={(id, t) => canvas.updateTransform(id, t)}
+                      onTextChange={(id, text) => canvas.updateTextContent(id, text)}
+                      onAddText={(x, y) => canvas.addTextLayer(x, y)}
+                      onDropImage={(url, name, x, y) => canvas.addImageLayer(url, name, x, y)}
+                      onStyleChange={(id, partial) => canvas.updateTextStyle(id, partial)}
+                      onDeleteLayer={canvas.removeLayer}
+                      brandFonts={brandFonts}
+                      canvasRegionRef={canvasExport.canvasRegionRef}
+                    />
+                  </motion.div>
+                )}
+              </AnimatePresence>
+              <div className="flex flex-col flex-1 min-h-0 overflow-hidden" style={canvas.isOpen ? { flex: 0.4 } : undefined}>
               <AnimatePresence mode="wait" initial={false}>
                 {!hasActiveConversation ? (
                   <IdleView
@@ -266,13 +217,9 @@ export default function HomePageLayout({
                     onSubmit={wrappedHandleSend}
                     onUploadFile={footerProps.onUploadFile}
                     onSelectPrompt={(text) => setPrefillText(text)}
-                    showSuggestivePrompts={!hasCommittedImages}
-                    compact={hasCommittedImages}
-                    onAddImage={addImage}
-                    onSyncDraftImages={syncDraftImages}
-                    appendText={appendText}
-                    onAppendConsumed={handleAppendConsumed}
-                    workspaceImages={workingImages}
+                    showSuggestivePrompts={!plan}
+                    compact={!!plan}
+                    chatImages={chatImages}
                     {...footerProps}
                   />
                 ) : hasActiveConversation && centerView === "plan" ? (
@@ -351,8 +298,6 @@ export default function HomePageLayout({
                         productImagesSelectionStatus={productImagesSelectionStatus}
                         optimisticProductImagesResolved={optimisticProductImagesResolved}
                         hasBudgetAndObjective={hasBudgetAndObjective}
-                        agentSuggestion={agentSuggestion}
-                        onDismissAgentSuggestion={() => setAgentSuggestion(null)}
                         onViewPlan={handleViewPlan}
                         streamingPlanData={streamingPlanData}
                         intakeActive={intakeActive}
@@ -390,21 +335,17 @@ export default function HomePageLayout({
                             disabled={isLoading || intakeActive}
                             isLoading={isLoading}
                             onUploadFile={footerProps.onUploadFile}
-                            compact={hasCommittedImages}
-                            onAddImage={addImage}
-                            onSyncDraftImages={syncDraftImages}
+                            compact={!!plan}
                             prefillText={prefillText}
                             onPrefillConsumed={() => setPrefillText(null)}
                             intakeActive={intakeActive}
-                            appendText={appendText}
-                            onAppendConsumed={handleAppendConsumed}
-                            workspaceImages={workingImages}
+                            chatImages={chatImages}
                           />
                           <HomeFooter
                             hasActiveConversation
                             showSuggestivePrompts={false}
                             {...footerProps}
-                            onNewChat={() => { setAgent("blottie"); handleNewChat(); }}
+                            onNewChat={handleNewChat}
                           />
                         </div>
                       </div>
@@ -412,25 +353,8 @@ export default function HomePageLayout({
                   </div>
                 )}
               </AnimatePresence>
+              </div>
             </div>
-            <WorkspacePanel
-              images={workingImages}
-              focusedImage={workingImages.find((i) => i.id === focusedId) || workingImages[0]}
-              focusedId={focusedId}
-              isExpanded={isExpanded && centerView !== "plan"}
-              onFocusImage={focusImage}
-              onExpand={expand}
-              onCollapse={() => setIsExpanded(false)}
-              onUploadFile={footerProps.onUploadFile}
-              onAddImage={addImage}
-              assets={assets}
-              hasPlan={!!plan}
-              onViewPlan={handleViewPlan}
-              onSelectImageForChat={handleSelectImageForChat}
-              onDeleteImage={handleDeleteWorkspaceImage}
-              onSaveToAssets={handleSaveWorkspaceImageToAssets}
-            />
-          </div>
         }
       />
     </div>

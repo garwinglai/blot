@@ -41,6 +41,26 @@ const GENERAL_PHRASES = [
   "Daydreaming productively...",
   "Connecting the dots...",
   "Riffing...",
+  "Thinking really hard...",
+  "Considering the possibilities...",
+  "Weighing options...",
+  "Deep in thought...",
+  "Processing...",
+  "Piecing it together...",
+  "Running the numbers...",
+  "Let me think about this...",
+  "Working through it...",
+  "Hmm, interesting...",
+  "Turning this over...",
+  "Chewing on that...",
+  "One sec...",
+  "Almost there...",
+  "Putting it all together...",
+  "Following a thread...",
+  "Zooming in...",
+  "Stepping back to think...",
+  "This is a good question...",
+  "Give me a moment...",
 ];
 
 export const PLAN_PHRASES = [
@@ -57,10 +77,13 @@ export const PLAN_PHRASES = [
 const INTENT_MAP = {
   campaign_creation: CAMPAIGN_PHRASES,
   campaign_modification: CAMPAIGN_PHRASES,
-  creative_generation: CREATIVE_PHRASES,
-  image_editing: CREATIVE_PHRASES,
   performance_analysis: PERFORMANCE_PHRASES,
   plan_generation: PLAN_PHRASES,
+  // Mode-based keys (unified agent)
+  plan: PLAN_PHRASES,
+  analyze: PERFORMANCE_PHRASES,
+  execute: CAMPAIGN_PHRASES,
+  converse: GENERAL_PHRASES,
 };
 
 export const ALL_PHRASES = [

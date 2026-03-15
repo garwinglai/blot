@@ -49,3 +49,25 @@ export function getKnowledgeBlockForIntent(intent, context = {}) {
       return null;
   }
 }
+
+/**
+ * Get the knowledge block for a topic slug (from LLM classifier output).
+ * @param {string} topic - Topic slug from classifyMode knowledge_topics
+ * @returns {string|null}
+ */
+export function getKnowledgeBlockForTopic(topic) {
+  switch (topic) {
+    case "education":
+      return getEducationBlock();
+    case "strategic_advice":
+      return getStrategicAdviceBlock();
+    case "creative_direction":
+      return getCreativeDirectionBlock();
+    case "budget_strategy":
+      return getBudgetStrategyBlock();
+    case "funnel_strategy":
+      return getFunnelStrategyBlock();
+    default:
+      return null;
+  }
+}

@@ -17,7 +17,7 @@ export const PLAYBOOK_META = {
 };
 
 import { BUDGET_TIERS } from "@/lib/ads/business/tiers";
-import { getAnglesForFunnel, ANGLE_TYPES } from "@/lib/ads/pipeline/angles/angleTypes";
+import { getAnglesForFunnel, ANGLE_TYPES } from "@/lib/ads/angleTypes";
 import {
   HOOK_PATTERNS_BY_ANGLE,
   HEADLINE_FORMULAS,

@@ -6,7 +6,7 @@
 
 import { randomUUID } from "crypto";
 import { streamTextWithFallback } from "@/lib/ai/core";
-import { buildAgentTools } from "@/lib/ai/tools/blotCampaignTools";
+import { buildToolsForMode } from "@/lib/ai/tools/buildToolsForMode";
 import { prefillPlanFields } from "@/lib/ads/business/prefillPlanFields";
 import { incrementUsage } from "@/lib/utils/rateLimit";
 import { stripXmlFromContent } from "@/lib/utils/sanitizeContent";
@@ -66,7 +66,7 @@ export async function runBulkIntakeController({
   const prefilled = prefillPlanFields(coreAnswers, brandKit);
 
   // 4. Build plan-only tools
-  const tools = buildAgentTools("plan", {
+  const tools = buildToolsForMode("plan", {
     brandKit,
     businessProfile,
     supabase,
@@ -169,7 +169,7 @@ Make all creative content specific to this business and its products.`;
 
   // Build message metadata
   const messageMetadata = {
-    agent_type: "plan",
+    mode: "plan",
     ...(planDocument && { plan_id: planDocument.plan_id, plan_data: planDocument.plan_data }),
   };
 

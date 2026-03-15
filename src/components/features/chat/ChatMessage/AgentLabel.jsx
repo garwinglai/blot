@@ -1,43 +1,38 @@
 "use client";
 
 import {
-  SparklesIcon,
   DocumentTextIcon,
-  LightBulbIcon,
   ChartBarIcon,
+  SparklesIcon,
 } from "@heroicons/react/24/outline";
-import { AGENTS } from "@/constants/agents";
 
-const ICONS = {
-  SparklesIcon,
-  DocumentTextIcon,
-  LightBulbIcon,
-  ChartBarIcon,
-};
-
-const COLOR_CLASSES = {
-  plum: "text-plum/60",
-  paper: "text-paper/60",
-  apricot: "text-apricot/80",
+const MODE_CONFIG = {
+  plan: { text: "Planning", icon: DocumentTextIcon, color: "text-paper/60" },
+  analyze: { text: "Analyzing", icon: ChartBarIcon, color: "text-apricot/80" },
+  execute: { text: "Setting up", icon: SparklesIcon, color: "text-plum/60" },
+  // Backward compat: map old agent_type values
+  analyst: { text: "Analyzing", icon: ChartBarIcon, color: "text-apricot/80" },
 };
 
 /**
- * Small inline agent label shown above assistant messages.
- * Only renders for non-blottie agents (blottie is the default, no label needed).
+ * Small inline mode label shown above assistant messages.
+ * Only renders for non-converse modes (converse is the default, no label needed).
+ * Also handles backward compat with old agent_type metadata.
  */
-export default function AgentLabel({ agentType }) {
-  if (!agentType || agentType === "blottie") return null;
+export default function AgentLabel({ agentType, mode }) {
+  // Prefer new mode field, fall back to old agent_type
+  const resolvedMode = mode || agentType;
+  if (!resolvedMode || resolvedMode === "converse" || resolvedMode === "blottie") return null;
 
-  const agent = AGENTS[agentType];
-  if (!agent) return null;
+  const config = MODE_CONFIG[resolvedMode];
+  if (!config) return null;
 
-  const Icon = ICONS[agent.icon];
-  const colorClass = COLOR_CLASSES[agent.color] || "text-slate/50";
+  const Icon = config.icon;
 
   return (
-    <div className={`flex items-center gap-1 mb-1 ${colorClass}`}>
+    <div className={`flex items-center gap-1 mb-1 ${config.color}`}>
       {Icon && <Icon className="w-3 h-3" />}
-      <span className="text-[11px] font-medium">{agent.label}</span>
+      <span className="text-[11px] font-medium">{config.text}</span>
     </div>
   );
 }

@@ -1,13 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import ReactMarkdown from "react-markdown";
 import { Button } from "@/components/ui/Button";
 import { useExecuteBlotAction } from "@/hooks";
-import ImageRequestApprovalCard from "./ImageRequestApprovalCard";
 import CampaignDraftApprovalCard from "./CampaignDraftApprovalCard";
-import CreativeBatchApprovalCard from "./CreativeBatchApprovalCard";
-import ImageTextSelectionCard from "./ImageTextSelectionCard";
 import FinalReviewCard from "./FinalReviewCard";
 
 function getActionLabel(action, payload) {
@@ -16,10 +12,6 @@ function getActionLabel(action, payload) {
       return `Create campaign${payload?.name ? ` "${payload.name}"` : ""}`;
     case "approve_campaign_draft":
       return "Confirm campaign draft";
-    case "approve_creative_batch":
-      return "Approve creative batch";
-    case "approve_image_text_layout":
-      return "Image text & layout";
     case "approve_final_review":
       return "Final review";
     case "duplicate_campaign":
@@ -28,10 +20,6 @@ function getActionLabel(action, payload) {
       return `Update campaign`;
     case "push_campaign":
       return "Push campaign live";
-    case "approve_image_prompt":
-      return "Generate ad with approved prompt";
-    case "approve_image_request":
-      return "Approve image request";
     default:
       return "Campaign action";
   }
@@ -44,43 +32,9 @@ export default function ApprovalCard({ pendingAction, onSuccess, onReject, onReg
   if (!pendingAction?.action || !pendingAction?.payload) return null;
   if (rejected) return null;
 
-  if (pendingAction.action === "approve_image_request") {
-    return (
-      <ImageRequestApprovalCard
-        pendingAction={pendingAction}
-        onSuccess={onSuccess}
-        onReject={onReject}
-        conversationId={conversationId}
-      />
-    );
-  }
-
   if (pendingAction.action === "approve_campaign_draft") {
     return (
       <CampaignDraftApprovalCard
-        pendingAction={pendingAction}
-        onSuccess={onSuccess}
-        onReject={onReject}
-        conversationId={conversationId}
-      />
-    );
-  }
-
-  if (pendingAction.action === "approve_creative_batch") {
-    return (
-      <CreativeBatchApprovalCard
-        pendingAction={pendingAction}
-        onSuccess={onSuccess}
-        onReject={onReject}
-        onRegenerateSuccess={onRegenerateSuccess}
-        conversationId={conversationId}
-      />
-    );
-  }
-
-  if (pendingAction.action === "approve_image_text_layout") {
-    return (
-      <ImageTextSelectionCard
         pendingAction={pendingAction}
         onSuccess={onSuccess}
         onReject={onReject}
@@ -115,13 +69,7 @@ export default function ApprovalCard({ pendingAction, onSuccess, onReject, onReg
   if (data) {
     return (
       <div className="mt-2 rounded-lg border border-grape/40 bg-grape/10 px-3 py-2 text-xs text-ink">
-        {pendingAction.action === "approve_image_prompt" && data.display_markdown ? (
-          <div className="[&_img]:max-h-48 [&_img]:rounded-lg [&_img]:my-1">
-            <ReactMarkdown>{data.display_markdown}</ReactMarkdown>
-          </div>
-        ) : (
-          <span className="text-ink">Done.</span>
-        )}
+        <span className="text-ink">Done.</span>
       </div>
     );
   }

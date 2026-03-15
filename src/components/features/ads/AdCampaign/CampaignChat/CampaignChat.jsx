@@ -13,11 +13,11 @@ import TypewriterPrompts, { useTypewriterStream } from "./TypewriterPrompts";
 
 const MAX_TEXTAREA_HEIGHT_PX = 120;
 
-export default function CampaignChat({ campaign }) {
+export default function CampaignChat({ campaign, initialConversationId }) {
   const [message, setMessage] = useState("");
   const textareaRef = useRef(null);
 
-  const { conversationId, createConversation, isLoading: isLoadingConv } = useCampaignConversation(campaign?.id);
+  const { conversationId, createConversation, isLoading: isLoadingConv } = useCampaignConversation(campaign?.id, initialConversationId);
   const { messages, isLoading: isLoadingChat, streamingContent, thinkingStep, error, sendMessage, clearError } = useChat(conversationId);
 
   // Buffer streaming chunks into a smooth typewriter reveal

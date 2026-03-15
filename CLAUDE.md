@@ -118,6 +118,20 @@ From `.cursor/rules/architecture.mdc`:
 - **Use layout components** (`SideNavLayout`, `CenteredLayout`) — never add custom `px-*`, `py-*`, `max-w-*` directly to pages.
 - All hooks use SWR for data fetching and caching.
 
+## gstack
+
+Use the `/browse` skill from gstack for all web browsing. Never use `mcp__claude-in-chrome__*` tools.
+
+Available skills:
+- `/plan-ceo-review` — CEO-perspective plan review
+- `/plan-eng-review` — Engineering-perspective plan review
+- `/review` — Code review
+- `/ship` — Ship code
+- `/browse` — Web browsing (use this instead of any chrome MCP tools)
+- `/qa` — QA testing
+- `/setup-browser-cookies` — Set up browser cookies for authenticated browsing
+- `/retro` — Retrospective
+
 ## Environment Variables
 
 Required in `.env.local`: Supabase URL + keys, OpenAI key, Anthropic key, Google AI key, Fal key, Firecrawl key, Exa key, Stripe keys + webhook secret, Meta app credentials, app URL.

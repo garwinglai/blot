@@ -73,12 +73,12 @@ export async function PATCH(request, { params }) {
     }
 
     const body = await request.json();
-    const { title, workspace_images } = body;
+    const { title, metadata: incomingMeta } = body;
 
     const updates = { updated_at: new Date().toISOString() };
     if (title !== undefined) updates.title = title;
 
-    if (workspace_images !== undefined) {
+    if (incomingMeta) {
       const { data: existing } = await supabase
         .from("conversations")
         .select("metadata")
@@ -87,7 +87,10 @@ export async function PATCH(request, { params }) {
         .single();
 
       const existingMeta = existing?.metadata || {};
-      updates.metadata = { ...existingMeta, workspace_images };
+      updates.metadata = {
+        ...existingMeta,
+        ...incomingMeta,
+      };
     }
 
     const { data: conversation, error } = await supabase

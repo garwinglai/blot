@@ -45,7 +45,6 @@ export default function useHomePage(conversationId = null) {
     submitIntakeAnswers,
     reviseIntake,
     cancelIntake,
-    lastImageResult,
   } = useChat(currentId);
 
   const [showLibrary, setShowLibrary] = useState(false);
@@ -62,7 +61,7 @@ export default function useHomePage(conversationId = null) {
   }, [resetConversation]);
 
   const handleSend = useCallback(
-    async (content, mentions, model, _aspectRatio, _layoutId, imageUrls = [], agentType = null, extraMetadata = null) => {
+    async (content, mentions, model, _aspectRatio, _layoutId, imageUrls = [], _agentType = null, extraMetadata = null, contextImageUrl = null) => {
       if (!currentId) setPendingMessage(content);
       try {
         let convId = currentId;
@@ -76,7 +75,8 @@ export default function useHomePage(conversationId = null) {
           navigateToConversation(convId);
         }
         setPendingMessage(null);
-        if (convId) await sendMessage(content, mentions, convId, model, _aspectRatio, _layoutId, imageUrls, agentType, extraMetadata);
+        const extraBody = contextImageUrl ? { contextImageUrl } : undefined;
+        if (convId) await sendMessage(content, mentions, convId, model, _aspectRatio, _layoutId, imageUrls, null, extraMetadata, extraBody);
       } catch (err) {
         if (err?.type === "daily_limit_reached") {
           setUsageCapModal({ open: true, used: err.used || 0, cap: err.cap || 0 });
@@ -161,7 +161,6 @@ export default function useHomePage(conversationId = null) {
     submitIntakeAnswers,
     reviseIntake,
     cancelIntake,
-    lastImageResult,
     footerProps,
     userName,
     assets,

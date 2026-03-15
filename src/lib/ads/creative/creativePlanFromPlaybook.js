@@ -14,7 +14,7 @@
  */
 
 import { getBudgetTier } from "@/lib/ads/business/tiers";
-import { ANGLE_TYPES } from "@/lib/ads/pipeline/angles/angleTypes";
+import { ANGLE_TYPES } from "@/lib/ads/angleTypes";
 import { inferAwarenessFromObjective } from "../../../../playbooks/creativePlaybooks";
 import {
   getRecommendedAngles,

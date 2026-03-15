@@ -13,8 +13,10 @@ import { ProductSelectionChoice } from "../ProductSelectionChoice";
 import ToolErrorCard from "../ApprovalCard/ToolErrorCard";
 import AgentLabel from "./AgentLabel";
 import PlanCard from "../PlanCard";
-import ImageOptionsChoice from "../ImageOptionsChoice";
 import IntakeQuestionBlock from "../IntakeQuestionBlock";
+import { CampaignSelectionChoice } from "../CampaignSelectionChoice";
+import { SeeCampaignCard } from "../SeeCampaignCard";
+
 
 const USER_MENTION_COLORS = {
   asset: "text-grape",
@@ -100,7 +102,7 @@ export default function ChatMessage({ message, isThinking = false, isStreaming =
   if (isThinking) {
     return (
       <div className="py-2">
-        <ThinkingIndicator step={thinkingStep} content={thinkingContent} pipelineSteps={pipelineSteps} cycling />
+        <ThinkingIndicator step={thinkingStep} content={thinkingContent} cycling pipelineSteps={pipelineSteps} />
       </div>
     );
   }
@@ -125,7 +127,6 @@ export default function ChatMessage({ message, isThinking = false, isStreaming =
     message.metadata?.plan_id && message.metadata?.plan_data
     && message.metadata?.prompt_for_choice?.type !== "intake_questions"
   );
-  const hasPlanImagesChoice = message.metadata?.prompt_for_choice?.type === "plan_images";
   const hasAudienceChoice = message.metadata?.prompt_for_choice?.type === "audience_type";
   const hasBudgetConfirmChoice = message.metadata?.prompt_for_choice?.type === "budget_confirm";
   const hasProductImagesChoice = message.metadata?.prompt_for_choice?.type === "product_images";
@@ -144,8 +145,8 @@ export default function ChatMessage({ message, isThinking = false, isStreaming =
   const shouldShowProductSelectionChoice =
     hasProductSelectionChoice &&
     !hiddenProductSelectionMessageIds?.has(message.id);
-
-
+  const hasCampaignSelection = message.metadata?.prompt_for_choice?.type === "campaign_selection";
+  const shouldShowCampaignSelection = hasCampaignSelection && !hiddenChoiceMessageIds?.has(message.id);
   // AI message - left justified, no bubble, just text; show ApprovalCard when pending_action
   const [localCascaded, setLocalCascaded] = useState(null);
   const [rejected, setRejected] = useState(false);
@@ -156,8 +157,6 @@ export default function ChatMessage({ message, isThinking = false, isStreaming =
   const handleApprovalSuccess = (result) => {
     if (result?.creative_batch_pending) {
       setCascaded?.(result.creative_batch_pending);
-    } else if (result?.image_text_selection_pending) {
-      setCascaded?.(result.image_text_selection_pending);
     } else if (result?.final_review_pending) {
       setCascaded?.(result.final_review_pending);
     } else if (result?.action === "approve_final_review" && result?.payload) {
@@ -181,22 +180,19 @@ export default function ChatMessage({ message, isThinking = false, isStreaming =
   const handleReject = () => {
     setRejected(true);
     setCascaded?.(null);
-    // Image request reject: API already inserts follow-up "Draft saved. What would you like to change..."
-    if (pendingAction?.action !== "approve_image_request") {
-      const followUp =
-        pendingAction?.action === "approve_campaign_draft"
-          ? "I noticed you rejected. Did you want to change something or ask about anything?"
-          : pendingAction?.action === "approve_final_review"
-            ? "I noticed you rejected. What can we help with?"
-            : "No thanks, I'll pass on this.";
-      onRejectWithFollowUp?.(followUp);
-    }
+    const followUp =
+      pendingAction?.action === "approve_campaign_draft"
+        ? "I noticed you rejected. Did you want to change something or ask about anything?"
+        : pendingAction?.action === "approve_final_review"
+          ? "I noticed you rejected. What can we help with?"
+          : "No thanks, I'll pass on this.";
+    onRejectWithFollowUp?.(followUp);
     onRefetchMessages?.();
   };
 
   return (
     <div className="py-3">
-      <AgentLabel agentType={message.metadata?.agent_type} />
+      <AgentLabel mode={message.metadata?.mode} agentType={message.metadata?.agent_type} />
       <div className={`max-w-prose ${variant === "campaign" ? "text-ink text-sm" : "text-ink leading-relaxed"}`}>
         <MessageContent content={message.content} isUser={false} isStreaming={isStreaming} variant={variant} />
         {shouldShowAudienceChoice && (
@@ -243,6 +239,22 @@ export default function ChatMessage({ message, isThinking = false, isStreaming =
             {productSelectionCompletedCount.get(message.id)} {productSelectionCompletedCount.get(message.id) === 1 ? "image" : "images"} selected
           </p>
         )}
+        {shouldShowCampaignSelection && (
+          <CampaignSelectionChoice
+            campaigns={message.metadata?.prompt_for_choice?.campaigns || []}
+            onSelect={({ id, name }) => {
+              onSendMessage?.(`Review campaign ${name}`, { selectedCampaignId: id });
+              onChoiceSelected?.(message.id);
+            }}
+            disabled={!onSendMessage}
+          />
+        )}
+        {message.metadata?.see_campaign && (
+          <SeeCampaignCard
+            campaignId={message.metadata.see_campaign.campaign_id}
+            conversationId={conversationId}
+          />
+        )}
         {hasPlanDocument && (
           <PlanCard
             planData={message.metadata.plan_data}
@@ -262,12 +274,6 @@ export default function ChatMessage({ message, isThinking = false, isStreaming =
           ) : intakeCancelled ? (
             <p className="mt-3 text-sm text-slate/80 italic">campaign draft cancelled</p>
           ) : null
-        )}
-        {hasPlanImagesChoice && (
-          <ImageOptionsChoice
-            onSelect={(value) => onSendMessage?.(value)}
-            disabled={!onSendMessage}
-          />
         )}
         {message.metadata?.tool_error && (
           <ToolErrorCard toolError={message.metadata.tool_error} />

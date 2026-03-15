@@ -16,6 +16,7 @@ export default function SearchInput({
   placeholder = "Search...",
   className = "",
   size = "md",
+  autoFocus = false,
 }) {
   const sizes = {
     sm: "w-40 pl-8 pr-3 py-1 text-xs",
@@ -37,7 +38,8 @@ export default function SearchInput({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className={`bg-silver/30 border border-silver/50 rounded-lg text-ink placeholder:text-slate outline-none focus:border-slate transition-colors ${sizes[size]}`}
+        autoFocus={autoFocus}
+        className={`rounded-lg text-ink placeholder:text-slate outline-none focus:border-slate transition-colors ${sizes[size]}`}
       />
     </div>
   );

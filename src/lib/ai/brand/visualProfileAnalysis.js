@@ -10,7 +10,7 @@
  */
 
 import { generateTextWithFallback } from "../core";
-import { parseJsonFromResponse } from "@/lib/ads/pipeline/utils/jsonParser";
+import { parseJsonFromResponse } from "@/lib/utils/jsonParser";
 
 /**
  * System prompt for visual profile extraction

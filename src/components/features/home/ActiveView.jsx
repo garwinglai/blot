@@ -27,8 +27,6 @@ export default function ActiveView({
   productImagesSelectionStatus,
   optimisticProductImagesResolved,
   hasBudgetAndObjective,
-  agentSuggestion,
-  onDismissAgentSuggestion,
   onViewPlan,
   streamingPlanData,
   intakeActive,
@@ -70,8 +68,6 @@ export default function ActiveView({
             productImagesSelectionStatus={productImagesSelectionStatus}
             optimisticProductImagesResolved={optimisticProductImagesResolved}
             hasBudgetAndObjective={hasBudgetAndObjective}
-            agentSuggestion={agentSuggestion}
-            onDismissAgentSuggestion={onDismissAgentSuggestion}
             onViewPlan={onViewPlan}
             streamingPlanData={streamingPlanData}
             intakeActive={intakeActive}

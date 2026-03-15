@@ -6,7 +6,8 @@
 import { generateTextWithFallback, streamTextWithFallback } from "../core";
 import { buildMentionContext } from "../core";
 import { buildSystemPrompt } from "./prompts";
-import { buildBlotTools, buildAgentTools, buildPendingActionFromToolCall } from "../tools/blotCampaignTools";
+import { buildPendingActionFromToolCall } from "../tools/blotCampaignTools";
+import { buildToolsForMode } from "../tools/buildToolsForMode";
 import { stripXmlFromContent } from "@/lib/utils/sanitizeContent";
 
 // ── Helpers ──────────────────────────────────────────────────────────
@@ -21,9 +22,7 @@ const TOOL_THINKING_STEPS = {
   propose_duplicate_campaign: "Duplicating campaign...",
   propose_update_campaign: "Preparing updates...",
   propose_push_campaign: "Preparing to push live...",
-  propose_image_request: "Preparing image request...",
-  propose_creative_batch: "Generating creative batch...",
-  execute_direct_image_edit: "Editing image...",
+  list_campaigns: "Loading your campaigns...",
   analyze_ad_performance: "Pulling performance data...",
   propose_plan_document: "Building your campaign plan...",
   update_plan_document: "Updating campaign plan...",
@@ -84,7 +83,18 @@ export async function* chatStream({ message, mentions, userData, history = [], s
     }
   }
 
-  const usage = await result.usage;
+  let usage;
+  try { usage = await result.usage; }
+  catch (_) { console.warn("[Chat] result.usage rejected:", _?.message); usage = null; }
+
+  if (!usage?.completionTokens && fullContent.length > 0) {
+    const estimatedCompletion = Math.ceil(fullContent.length / 4);
+    const inputText = (systemPrompt || "") + message + (history || []).map(h => h.content).join("");
+    const estimatedPrompt = Math.ceil(inputText.length / 4);
+    console.warn(`[Chat] SDK usage unavailable, estimating: ~${estimatedPrompt}+${estimatedCompletion} tokens`);
+    usage = { promptTokens: estimatedPrompt, completionTokens: estimatedCompletion, totalTokens: estimatedPrompt + estimatedCompletion };
+  }
+
   yield {
     content: fullContent,
     done: true,
@@ -98,8 +108,9 @@ export async function* chatStream({ message, mentions, userData, history = [], s
 
 // ── Streaming chat with campaign action tools ────────────────────────
 
-// Intents that benefit from extended thinking (advisory / "agency brain" mode)
+// Modes/intents that benefit from extended thinking (advisory / "agency brain" mode)
 const THINKING_INTENTS = new Set([
+  "converse",
   "strategic_advice",
   "performance_analysis",
   "budget_strategy",
@@ -108,8 +119,8 @@ const THINKING_INTENTS = new Set([
   "education",
 ]);
 
-export async function* chatStreamWithTools({ message, history = [], systemPrompt: systemPromptOverride, model: preferredModel, aspectRatio = null, layoutId = null, imageUrls = [], brandKit = null, businessProfile = null, supabase = null, userId = null, emitSSE = null, conversationId = null, intent = "none", agentType = "blottie", lastEditedImageUrl = null }) {
-  const tools = buildAgentTools(agentType, {
+export async function* chatStreamWithTools({ message, history = [], systemPrompt: systemPromptOverride, model: preferredModel, aspectRatio = null, layoutId = null, imageUrls = [], brandKit = null, businessProfile = null, supabase = null, userId = null, emitSSE = null, conversationId = null, mode = "converse" }) {
+  const tools = buildToolsForMode(mode, {
     userAspectRatio: aspectRatio,
     userLayoutId: layoutId,
     brandKit,
@@ -118,21 +129,19 @@ export async function* chatStreamWithTools({ message, history = [], systemPrompt
     userId,
     emitSSE,
     conversationId,
-    requestImageUrls: imageUrls,
     userMessage: message,
-    lastEditedImageUrl,
   });
   // openrouter/auto doesn't reliably support tool calling — fall back to chat chain primary
   const toolSafeModel = preferredModel === "auto" ? null : preferredModel;
   // Disable thinking when tools are present — extended thinking + tool use + maxSteps
   // causes the second step (post-tool-result) to silently fail with some SDK/provider combos.
-  // Advisory agents (plan, analyst) were always getting thinking, but their tool calls
-  // (record_intake_answer, compute_intake_decisions) broke the multi-step flow.
+  // Modes with tools (plan, analyze, execute) disable thinking; converse mode enables it
+  // for advisory-style intents.
   const hasTools = Object.keys(tools).length > 0;
-  const isAdvisoryAgent = agentType && agentType !== "blottie";
+  const isToolMode = mode !== "converse";
   const disableThinking = hasTools
-    ? (isAdvisoryAgent || !THINKING_INTENTS.has(intent))
-    : (!isAdvisoryAgent && !THINKING_INTENTS.has(intent));
+    ? true
+    : !THINKING_INTENTS.has(mode);
   const providerOptions = disableThinking
     ? { anthropic: { thinking: { type: "disabled" } } }
     : undefined;
@@ -150,7 +159,7 @@ export async function* chatStreamWithTools({ message, history = [], systemPrompt
   let budgetClarification = null;
   let planDocument = null;
   let planDocumentUpdate = null;
-  let imageResult = null;
+  let analystCampaignId = null;
   let toolStepEmitted = false;
   let lastToolCalls = [];
   let lastToolResults = {};
@@ -166,7 +175,7 @@ export async function* chatStreamWithTools({ message, history = [], systemPrompt
       console.info(`[Chat] tool-call: ${part.toolName}`);
       lastToolCalls.push({ toolName: part.toolName, args: part.args, toolCallId: part.toolCallId });
       const isProposal = part.toolName.startsWith("propose_");
-      const fromToolResult = ["propose_image_request", "propose_campaign_draft", "propose_creative_batch"].includes(part.toolName);
+      const fromToolResult = ["propose_campaign_draft"].includes(part.toolName);
       if (isProposal && !fromToolResult && !toolStepEmitted) {
         pendingAction = buildPendingActionFromToolCall(part);
         toolStepEmitted = true;
@@ -181,33 +190,7 @@ export async function* chatStreamWithTools({ message, history = [], systemPrompt
         const parsed = JSON.parse(output);
 
         if (parsed.error) {
-          const errMsg = part.toolName === "execute_direct_image_edit"
-            ? `\n\n${parsed.error}`
-            : null;
-          if (errMsg) {
-            fullContent += errMsg;
-            yield { content: errMsg, done: false };
-          } else {
-            yield { tool_error: { toolName: part.toolName, error: parsed.error, suggestion: parsed.suggestion } };
-          }
-        } else if (part.toolName === "execute_direct_image_edit" && parsed.resultImageUrl) {
-          imageResult = {
-            url: parsed.resultImageUrl,
-            originalUrl: parsed.originalImageUrl,
-            editType: parsed.editType,
-          };
-          yield { imageResult };
-          if (parsed.display_markdown) {
-            const markdown = `\n\n${parsed.display_markdown}\n\n`;
-            fullContent += markdown;
-            yield { content: markdown, done: false };
-          }
-        } else if (part.toolName === "propose_image_request" && parsed.image_request) {
-          pendingAction = {
-            action: "approve_image_request",
-            payload: { image_request: parsed.image_request },
-            reason: parsed.reason || "User approved image request.",
-          };
+          yield { tool_error: { toolName: part.toolName, error: parsed.error, suggestion: parsed.suggestion } };
         } else if (part.toolName === "propose_campaign_draft" && parsed.draft_id) {
           pendingAction = {
             action: "approve_campaign_draft",
@@ -229,16 +212,13 @@ export async function* chatStreamWithTools({ message, history = [], systemPrompt
             display_text: parsed.display_text || "Select which images to use",
           };
           yield { promptForChoice };
-        } else if (part.toolName === "propose_creative_batch" && parsed.experiment_id) {
-          pendingAction = {
-            action: "approve_creative_batch",
-            payload: {
-              experiment_id: parsed.experiment_id,
-              draft_id: parsed.draft_id,
-              creative_batch_summary: parsed.creative_batch_summary,
-            },
-            reason: parsed.reason || "Creative batch ready for review.",
+        } else if (part.toolName === "list_campaigns" && parsed.prompt_for_choice) {
+          promptForChoice = {
+            type: parsed.prompt_for_choice,
+            campaigns: parsed.campaigns || [],
+            display_text: parsed.display_text || "Which campaign do you want to review?",
           };
+          yield { promptForChoice };
         } else if (part.toolName === "ask_audience_type" && parsed.prompt_for_choice) {
           promptForChoice = {
             type: parsed.prompt_for_choice,
@@ -274,9 +254,18 @@ export async function* chatStreamWithTools({ message, history = [], systemPrompt
           fullContent += markdown;
           yield { content: markdown, done: false };
         } else if (parsed.type === "performance_report") {
-          const summary = `\n\n*Performance data loaded (${parsed.total_ads} ads, ${parsed.date_range})*\n\n`;
-          fullContent += summary;
-          yield { content: summary, done: false };
+          if (parsed.campaign_id && parsed.campaign_id !== "all") {
+            analystCampaignId = parsed.campaign_id;
+          }
+          if (parsed.status === "no_data") {
+            const noDataMsg = `\n\n*${parsed.message || "No performance data found."}*\n\n`;
+            fullContent += noDataMsg;
+            yield { content: noDataMsg, done: false };
+          } else {
+            const summary = `\n\n*Performance data loaded (${parsed.total_ads} ads, ${parsed.date_range})*\n\n`;
+            fullContent += summary;
+            yield { content: summary, done: false };
+          }
         }
       } catch (_) { }
     } else if (part.type === "tool-error") {
@@ -342,6 +331,48 @@ export async function* chatStreamWithTools({ message, history = [], systemPrompt
     }
   }
 
+  // ── No-output retry ─────────────────────────────────────────────────
+  // When the model returned absolutely nothing (zero text, zero tool calls),
+  // retry once without tools, then fall back to a hardcoded message.
+  if (!fullContent.trim() && lastToolCalls.length === 0
+    && !pendingAction && !promptForChoice
+    && !planDocument && !planDocumentUpdate) {
+    console.warn("[Chat] No output generated — retrying without tools");
+    try {
+      const { result: retryResult } = streamTextWithFallback("chat", {
+        system: systemPromptOverride,
+        messages: toMessages(history, message),
+        maxSteps: 1,
+        maxTokens: 16000,
+        ...(providerOptions && { providerOptions }),
+      }, toolSafeModel);
+
+      let retryContent = "";
+      for await (const retryPart of retryResult.fullStream) {
+        if (retryPart.type === "text-delta") {
+          retryContent += retryPart.text;
+        }
+      }
+      retryContent = stripXmlFromContent(retryContent);
+      if (retryContent) {
+        fullContent += retryContent;
+        yield { content: retryContent, done: false };
+      }
+      let retryUsage;
+      try { retryUsage = await retryResult.usage; }
+      catch (_) { retryUsage = null; }
+      if (!fallbackTokens) fallbackTokens = retryUsage;
+    } catch (err) {
+      console.error("[Chat] No-output retry failed:", err.message);
+    }
+    // If retry also produced nothing, yield a hardcoded fallback
+    if (!fullContent.trim()) {
+      const hardcodedFallback = "I'm having trouble processing that right now. Could you try rephrasing your request?";
+      fullContent += hardcodedFallback;
+      yield { content: hardcodedFallback, done: false };
+    }
+  }
+
   // If plan was created but multi-step failed to produce follow-up text, add a brief message
   if ((planDocument || planDocumentUpdate) && !fullContent.trim()) {
     const fallbackText = planDocument
@@ -354,7 +385,18 @@ export async function* chatStreamWithTools({ message, history = [], systemPrompt
   // Sanitize accumulated content to strip any leaked XML
   fullContent = stripXmlFromContent(fullContent);
 
-  const usage = await result.usage;
+  let usage;
+  try { usage = await result.usage; }
+  catch (_) { console.warn("[Chat] result.usage rejected:", _?.message); usage = null; }
+
+  if (!usage?.completionTokens && fullContent.length > 0) {
+    const estimatedCompletion = Math.ceil(fullContent.length / 4);
+    const inputText = (systemPromptOverride || "") + message + (history || []).map(h => h.content).join("");
+    const estimatedPrompt = Math.ceil(inputText.length / 4);
+    console.warn(`[Chat] SDK usage unavailable, estimating: ~${estimatedPrompt}+${estimatedCompletion} tokens`);
+    usage = { promptTokens: estimatedPrompt, completionTokens: estimatedCompletion, totalTokens: estimatedPrompt + estimatedCompletion };
+  }
+
   const promptTok = (usage?.promptTokens || 0) + (fallbackTokens?.promptTokens || 0);
   const completionTok = (usage?.completionTokens || 0) + (fallbackTokens?.completionTokens || 0);
   yield {
@@ -370,7 +412,7 @@ export async function* chatStreamWithTools({ message, history = [], systemPrompt
     budgetClarification: budgetClarification || undefined,
     planDocument: planDocument || undefined,
     planDocumentUpdate: planDocumentUpdate || undefined,
-    imageResult: imageResult || undefined,
+    analystCampaignId: analystCampaignId || undefined,
     ...((!fullContent?.trim()) && { emptyResponse: true }),
   };
 }

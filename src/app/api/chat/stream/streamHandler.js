@@ -10,7 +10,6 @@ import { toDailyBudgetCents } from "@/lib/ads/business/extractBusinessMetrics";
 import { getBudgetAdequacySuggestion } from "@/playbooks/budgetAdequacyPlaybook";
 import { pickThinkingPhrase } from "@/lib/ai/thinkingPhrases";
 import { stripXmlFromContent } from "@/lib/utils/sanitizeContent";
-import { getUniqueFilename } from "@/lib/utils/filename";
 
 /**
  * @param {Object} params
@@ -27,6 +26,7 @@ import { getUniqueFilename } from "@/lib/utils/filename";
  * @param {string|null} params.aspectRatio - User-selected aspect ratio (or null for auto)
  * @param {string|null} params.layoutId - User-selected layout template id (or null)
  * @param {string[]} params.imageUrls - User-uploaded image URLs (passed to tools for vision analysis)
+ * @param {Array<{url: string, imageName?: string}>} params.productImages - Product images with names from @mentions
  * @param {Object|null} params.brandKit - Structured brand data for tools
  * @param {Object|null} params.businessProfile - Phase A business profile for tools
  * @param {string|null} params.userId - Authenticated user ID for tools
@@ -34,8 +34,7 @@ import { getUniqueFilename } from "@/lib/utils/filename";
  * @param {Object} params.conversation - { id, title, total_tokens, metadata }
  * @param {Object} params.supabase
  * @param {string|null} [params.userEmail] - User email for per-user rate limiting
- * @param {string} [params.intent] - Detected intent (controls thinking budget)
- * @param {string} [params.agentType] - Active agent type (blottie, plan, strategy, analyst)
+ * @param {string} [params.mode] - Classified mode (plan, analyze, execute, converse)
  */
 export async function runStreamController({
   controller,
@@ -51,6 +50,7 @@ export async function runStreamController({
   aspectRatio,
   layoutId = null,
   imageUrls = [],
+  productImages = [],
   brandKit = null,
   businessProfile = null,
   userId = null,
@@ -58,10 +58,8 @@ export async function runStreamController({
   conversation,
   supabase,
   userEmail = null,
-  intent = "none",
-  agentType = "blottie",
+  mode = "converse",
   intakeOptions = null,
-  lastEditedImageUrl = null,
 }) {
   // safeEnqueue: enqueue without throwing when client has disconnected (e.g. navigate away)
   const safeEnqueue = (data) => {
@@ -83,7 +81,7 @@ export async function runStreamController({
   };
 
   safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "user_message", message: userMessage })}\n\n`));
-  safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "thinking", step: pickThinkingPhrase(intent) })}\n\n`));
+  safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "thinking", step: pickThinkingPhrase(mode) })}\n\n`));
 
   let fullContent = "";
   let tokens = { prompt: 0, completion: 0, total: 0 };
@@ -93,18 +91,36 @@ export async function runStreamController({
   let toolError = null;
   let planDocument = null;
   let planDocumentUpdate = null;
-  let imageResult = null;
+  let analystCampaignId = null;
   let hadThinking = false;
 
   // If user attached images, append them to the message so the AI knows they're available
-  const messageWithImages = imageUrls?.length > 0
-    ? `${content}\n\n[User attached ${imageUrls.length} image(s): ${imageUrls.map((url, i) => `image_${i + 1}: ${url}`).join(", ")}]`
+  // Use product names from @mentions when available so the AI can match "edit @MyProduct" to the correct image
+  let messageWithImages = imageUrls?.length > 0
+    ? `${content}\n\n[User attached ${imageUrls.length} image(s): ${imageUrls.map((url, i) => {
+        const product = productImages.find((p) => p.url === url);
+        const label = product?.imageName ? `@${product.imageName}` : `image_${i + 1}`;
+        return `${label}: ${url}`;
+      }).join(", ")}]`
     : content;
+
+  // Enrich history: append image info to user messages that had images attached
+  const enrichedHistory = (history || []).map((msg) => {
+    if (msg.role !== "user" || !msg.metadata?.image_urls?.length) {
+      return { role: msg.role, content: msg.content };
+    }
+    const urls = msg.metadata.image_urls;
+    const imageList = urls.map((url, i) => `image_${i + 1}: ${url}`).join(", ");
+    return {
+      role: msg.role,
+      content: `${msg.content}\n\n[Images attached to this message: ${imageList}]`,
+    };
+  });
 
   const responseStream = useTools
     ? chatStreamWithTools({
         message: messageWithImages,
-        history: history || [],
+        history: enrichedHistory,
         systemPrompt: systemPromptOverride,
         model,
         aspectRatio,
@@ -116,59 +132,60 @@ export async function runStreamController({
         userId,
         emitSSE,
         conversationId,
-        intent,
-        agentType,
-        lastEditedImageUrl,
+        mode,
       })
     : chatStream({
         message: content,
         mentions,
         userData,
-        history: history || [],
+        history: enrichedHistory,
         ...(systemPromptOverride && { systemPrompt: systemPromptOverride }),
         model,
       });
 
-  for await (const chunk of responseStream) {
-    // Emit thinking_done when transitioning from thinking to non-thinking content
-    if (hadThinking && !chunk.thinking_delta && !chunk.thinking) {
-      safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "thinking_done" })}\n\n`));
-      hadThinking = false;
-    }
+  try {
+    for await (const chunk of responseStream) {
+      // Emit thinking_done when transitioning from thinking to non-thinking content
+      if (hadThinking && !chunk.thinking_delta && !chunk.thinking) {
+        safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "thinking_done" })}\n\n`));
+        hadThinking = false;
+      }
 
-    if (chunk.thinking_delta) {
-      hadThinking = true;
-      safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "thinking_delta", content: chunk.thinking_delta })}\n\n`));
-    } else if (chunk.thinking) {
-      hadThinking = true;
-      safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "thinking", step: chunk.thinking })}\n\n`));
-    } else if (chunk.done) {
-      fullContent = chunk.content;
-      tokens = chunk.tokens || tokens;
-      if (chunk.pendingAction) pendingAction = chunk.pendingAction;
-      if (chunk.promptForChoice) promptForChoice = chunk.promptForChoice;
-      if (chunk.budgetClarification) budgetClarification = chunk.budgetClarification;
-      if (chunk.imageResult) imageResult = chunk.imageResult;
-    } else if (chunk.promptForChoice) {
-      promptForChoice = chunk.promptForChoice;
-      safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "prompt_for_choice", data: promptForChoice })}\n\n`));
-    } else if (chunk.planDocument) {
-      planDocument = chunk.planDocument;
-      safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "plan_document", data: planDocument })}\n\n`));
-      // Clear thinking indicator since plan card will appear
-      safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "thinking_done" })}\n\n`));
-    } else if (chunk.planDocumentUpdate) {
-      planDocumentUpdate = chunk.planDocumentUpdate;
-      safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "plan_document_update", data: planDocumentUpdate })}\n\n`));
-    } else if (chunk.imageResult) {
-      imageResult = chunk.imageResult;
-      safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "image_result", data: imageResult })}\n\n`));
-      // Clear thinking indicator since the image result will appear
-      safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "thinking_done" })}\n\n`));
-    } else if (chunk.tool_error) {
-      toolError = chunk.tool_error;
-    } else if (chunk.content) {
-      safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "chunk", content: chunk.content })}\n\n`));
+      if (chunk.thinking_delta) {
+        hadThinking = true;
+        safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "thinking_delta", content: chunk.thinking_delta })}\n\n`));
+      } else if (chunk.thinking) {
+        hadThinking = true;
+        safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "thinking", step: chunk.thinking })}\n\n`));
+      } else if (chunk.done) {
+        fullContent = chunk.content;
+        tokens = chunk.tokens || tokens;
+        if (chunk.pendingAction) pendingAction = chunk.pendingAction;
+        if (chunk.promptForChoice) promptForChoice = chunk.promptForChoice;
+        if (chunk.budgetClarification) budgetClarification = chunk.budgetClarification;
+        if (chunk.analystCampaignId) analystCampaignId = chunk.analystCampaignId;
+      } else if (chunk.promptForChoice) {
+        promptForChoice = chunk.promptForChoice;
+        safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "prompt_for_choice", data: promptForChoice })}\n\n`));
+      } else if (chunk.planDocument) {
+        planDocument = chunk.planDocument;
+        safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "plan_document", data: planDocument })}\n\n`));
+        // Clear thinking indicator since plan card will appear
+        safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "thinking_done" })}\n\n`));
+      } else if (chunk.planDocumentUpdate) {
+        planDocumentUpdate = chunk.planDocumentUpdate;
+        safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "plan_document_update", data: planDocumentUpdate })}\n\n`));
+      } else if (chunk.tool_error) {
+        toolError = chunk.tool_error;
+      } else if (chunk.content) {
+        safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "chunk", content: chunk.content })}\n\n`));
+      }
+    }
+  } catch (streamError) {
+    console.error("[StreamHandler] Stream generator error:", streamError?.message || streamError);
+    if (!fullContent.trim()) {
+      fullContent = "I'm having trouble processing that right now. Could you try rephrasing your request?";
+      safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "chunk", content: fullContent })}\n\n`));
     }
   }
 
@@ -215,13 +232,13 @@ export async function runStreamController({
   }
 
   const messageMetadata = {
-    ...(agentType && agentType !== "blottie" && { agent_type: agentType }),
+    ...(mode && mode !== "converse" && { mode }),
     ...(pendingAction && { pending_action: { id: randomUUID(), ...pendingAction } }),
     ...(promptForChoice && { prompt_for_choice: promptForChoice }),
     ...(toolError && { tool_error: toolError }),
     ...(planDocument && { plan_id: planDocument.plan_id, plan_data: planDocument.plan_data }),
     ...(planDocumentUpdate && { plan_update: { plan_id: planDocumentUpdate.plan_id, changed_fields: planDocumentUpdate.changed_fields } }),
-    ...(imageResult && { image_result: imageResult }),
+    ...(analystCampaignId && { see_campaign: { campaign_id: analystCampaignId } }),
   };
   const hasMetadata = Object.keys(messageMetadata).length > 0;
 
@@ -262,7 +279,7 @@ export async function runStreamController({
       if (aiMsgError) console.error("Failed to save assistant message:", aiMsgError);
     });
 
-  const needsMetaUpdate = budgetClarification || pendingAction?.action === "approve_image_request" || pendingAction?.action === "approve_campaign_draft" || (promptForChoice?.type === "product_selection" && promptForChoice?.image_urls?.length > 0) || promptForChoice?.type === "budget_confirm" || planDocument?.plan_id || imageResult?.url;
+  const needsMetaUpdate = budgetClarification || pendingAction?.action === "approve_campaign_draft" || (promptForChoice?.type === "product_selection" && promptForChoice?.image_urls?.length > 0) || promptForChoice?.type === "budget_confirm" || planDocument?.plan_id || analystCampaignId;
 
   const convUpdates = {
     total_tokens: (conversation.total_tokens || 0) + tokens.total,
@@ -288,9 +305,7 @@ export async function runStreamController({
         budgetPeriod: storagePeriod,
       };
     }
-    if (pendingAction?.action === "approve_image_request" && pendingAction?.payload?.image_request) {
-      nextMeta.last_proposed_image_request = pendingAction.payload.image_request;
-    } else if (pendingAction?.action === "approve_campaign_draft" && pendingAction?.payload?.draft_summary) {
+    if (pendingAction?.action === "approve_campaign_draft" && pendingAction?.payload?.draft_summary) {
       const { pending_product_selection, ...metaWithoutPending } = nextMeta;
       nextMeta = {
         ...metaWithoutPending,
@@ -311,101 +326,13 @@ export async function runStreamController({
     if (planDocument?.plan_id) {
       nextMeta.active_plan_id = planDocument.plan_id;
     }
-    if (imageResult?.url) {
-      nextMeta.last_edited_image_url = imageResult.url;
+    if (analystCampaignId) {
+      nextMeta.campaign_id = analystCampaignId;
     }
     convUpdates.metadata = nextMeta;
   }
 
   supabase.from("conversations").update(convUpdates).eq("id", conversationId).then(() => {});
-
-  // Auto-save edited image to assets with name derived from original
-  if (imageResult?.url && userId) {
-    (async () => {
-      try {
-        let baseName = null;
-
-        if (imageResult.originalUrl) {
-          // Try to find original asset by source_url
-          const { data: original } = await supabase
-            .from("assets")
-            .select("file_name")
-            .eq("user_id", userId)
-            .eq("source_url", imageResult.originalUrl)
-            .limit(1)
-            .single();
-
-          if (original?.file_name) {
-            baseName = original.file_name;
-          } else if (imageResult.originalUrl.includes("/object/sign/assets/")) {
-            // Extract storage_path from signed Supabase URL
-            const match = imageResult.originalUrl.match(/\/object\/sign\/assets\/(.+?)(?:\?|$)/);
-            if (match) {
-              const storagePath = decodeURIComponent(match[1]);
-              const { data: byPath } = await supabase
-                .from("assets")
-                .select("file_name")
-                .eq("user_id", userId)
-                .eq("storage_path", storagePath)
-                .limit(1)
-                .single();
-              if (byPath?.file_name) baseName = byPath.file_name;
-            }
-          }
-        }
-
-        // Derive edited name from original, or fall back to generic
-        let fileName;
-        if (baseName) {
-          const lastDot = baseName.lastIndexOf(".");
-          const nameOnly = lastDot > 0 ? baseName.slice(0, lastDot) : baseName;
-          // Strip existing _edited suffix to avoid stacking (e.g. foo_edited_edited)
-          const root = nameOnly.replace(/_edited(?:_\d+)?$/, "");
-          fileName = `${root}_edited_1.png`;
-        } else {
-          fileName = "generated_image.png";
-        }
-
-        const { filename: uniqueName } = await getUniqueFilename(supabase, userId, fileName);
-
-        // Fetch edited image to get size and upload to storage
-        const imgRes = await fetch(imageResult.url);
-        if (!imgRes.ok) throw new Error(`Failed to fetch edited image: ${imgRes.status}`);
-        const arrayBuffer = await imgRes.arrayBuffer();
-        const buffer = Buffer.from(arrayBuffer);
-        const fileSize = buffer.byteLength;
-
-        const timestamp = Date.now();
-        const storagePath = `${userId}/${timestamp}_${uniqueName}`;
-
-        const { error: uploadErr } = await supabase.storage
-          .from("assets")
-          .upload(storagePath, buffer, { contentType: "image/png", upsert: false });
-
-        if (uploadErr) throw new Error(`Storage upload failed: ${uploadErr.message}`);
-
-        const { data: signedUrlData } = await supabase.storage
-          .from("assets")
-          .createSignedUrl(storagePath, 31536000);
-
-        const { error: assetErr } = await supabase.from("assets").insert({
-          user_id: userId,
-          file_name: uniqueName,
-          file_type: "image",
-          file_size: fileSize,
-          storage_path: storagePath,
-          mime_type: "image/png",
-          source_url: signedUrlData?.signedUrl || imageResult.url,
-          asset_category: "edited",
-        });
-
-        if (assetErr) console.error("[StreamHandler] Failed to auto-save edited image:", assetErr);
-        else console.log(`[StreamHandler] Auto-saved edited image as ${uniqueName}`);
-      } catch (err) {
-        console.error("[StreamHandler] Error in edited image auto-save:", err);
-      }
-    })();
-  }
 
   if (!conversation.title && history?.length === 0) {
     generateTitle(content)

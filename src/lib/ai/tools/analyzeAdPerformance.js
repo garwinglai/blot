@@ -9,9 +9,9 @@ import { z } from "zod";
 const MIN_IMPRESSIONS = 500;
 const MIN_CLICKS = 20;
 const MIN_HOURS = 48;
-const DATE_PRESET_MAP = { last_7d: "last_7d", last_14d: "last_14d", last_30d: "last_30d" };
+const DATE_PRESET_MAP = { last_7d: "last_7d", last_14d: "last_14d", last_30d: "last_30d", maximum: "maximum" };
 
-function createAnalyzeAdPerformanceTool(supabase, userId) {
+function createAnalyzeAdPerformanceTool() {
   return tool({
     description:
       "Analyze performance of active Meta ad campaigns. Pulls metrics (impressions, clicks, CTR, CPC, conversions, ROAS) and identifies winners/losers. " +
@@ -19,30 +19,22 @@ function createAnalyzeAdPerformanceTool(supabase, userId) {
       "Call when the user asks 'how are my ads doing?', 'any winners?', or 'should I pause anything?'. " +
       "Always end with a specific next-action recommendation.",
     inputSchema: z.object({
-      campaign_id: z.string().optional().describe("Specific Meta campaign ID to analyze. Omit to analyze all active campaigns."),
-      date_range: z.enum(["last_7d", "last_14d", "last_30d"]).default("last_7d").describe("Date range for analysis"),
+      campaign_id: z.string().describe("Meta campaign ID to analyze. Get this from list_campaigns first."),
+      date_range: z.enum(["last_7d", "last_14d", "last_30d", "maximum"]).default("maximum").describe("Date range for analysis. 'maximum' pulls up to 37 months of data — use it by default to avoid missing data from paused or intermittent campaigns."),
     }),
     execute: async ({ campaign_id, date_range }) => {
-      if (!supabase || !userId) return JSON.stringify({ error: "Authentication required" });
-
       try {
         const { getMetaIntegration } = await import("@/lib/utils/getMetaIntegration");
-        const integration = await getMetaIntegration(supabase, userId);
+        const { integration, error: metaError } = await getMetaIntegration();
 
-        if (!integration) {
-          return JSON.stringify({ error: "No Meta account connected. Please connect your Meta ad account first." });
+        if (metaError || !integration) {
+          return JSON.stringify({ error: metaError || "No Meta account connected." });
         }
 
-        const { getAccountInsights, getCampaignInsightsByAd } = await import("@/services/meta");
+        const { getCampaignInsightsByAd } = await import("@/services/meta");
         const { access_token, ad_account_id } = integration;
 
-        if (!ad_account_id) {
-          return JSON.stringify({ error: "No ad account selected. Please select an ad account in settings." });
-        }
-
-        const insights = campaign_id
-          ? await getCampaignInsightsByAd(access_token, campaign_id, { datePreset: DATE_PRESET_MAP[date_range] })
-          : await getAccountInsights(access_token, ad_account_id, { datePreset: DATE_PRESET_MAP[date_range], level: "ad" });
+        const insights = await getCampaignInsightsByAd(access_token, campaign_id, { datePreset: DATE_PRESET_MAP[date_range] });
 
         if (!insights?.length) {
           return JSON.stringify({
@@ -58,7 +50,7 @@ function createAnalyzeAdPerformanceTool(supabase, userId) {
         return JSON.stringify({
           type: "performance_report",
           date_range,
-          campaign_id: campaign_id || "all",
+          campaign_id,
           total_ads: insights.length,
           ads_with_sufficient_data: adsWithEnoughData.length,
           has_enough_data_for_recommendations: hasEnoughData,

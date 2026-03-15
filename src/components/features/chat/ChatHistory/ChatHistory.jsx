@@ -2,9 +2,7 @@
 
 import { useRef, useEffect, useState, useCallback } from "react";
 import { ChatMessage } from "../ChatMessage";
-import AgentSwitchCard from "../AgentSwitchCard";
 import IntakeQuestionBlock from "../IntakeQuestionBlock";
-
 function getLatestPendingMessageId(messages) {
   for (let i = messages.length - 1; i >= 0; i--) {
     const m = messages[i];
@@ -15,7 +13,7 @@ function getLatestPendingMessageId(messages) {
   return null;
 }
 
-export default function ChatHistory({ messages = [], isLoading = false, streamingContent = "", streamingPromptForChoice = null, thinkingStep, thinkingContent, pipelineSteps, variant, conversationId, onRefetchMessages, onRejectWithFollowUp, onSendMessage, onProductSelectionConfirm, hasAudienceTypeSelected, hasProductImagesSelected, productImagesSelectionStatus = "pending", optimisticProductImagesResolved = false, hasBudgetAndObjective, onProductImagesChoiceSelected, agentSuggestion, onDismissAgentSuggestion, onViewPlan, streamingPlanData, intakeActive, intakeInitialAnswers, intakeQuestions, intakeCancelled, onSubmitIntake, onReviseIntake, onCancelIntake, onUploadFile }) {
+export default function ChatHistory({ messages = [], isLoading = false, streamingContent = "", streamingPromptForChoice = null, thinkingStep, thinkingContent, pipelineSteps, variant, conversationId, onRefetchMessages, onRejectWithFollowUp, onSendMessage, onProductSelectionConfirm, hasAudienceTypeSelected, hasProductImagesSelected, productImagesSelectionStatus = "pending", optimisticProductImagesResolved = false, hasBudgetAndObjective, onProductImagesChoiceSelected, onViewPlan, streamingPlanData, intakeActive, intakeInitialAnswers, intakeQuestions, intakeCancelled, onSubmitIntake, onReviseIntake, onCancelIntake, onUploadFile }) {
   const containerRef = useRef(null);
   const latestPendingId = getLatestPendingMessageId(messages);
   const [cascadedPendingAction, setCascadedPendingAction] = useState(null);
@@ -25,6 +23,10 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
   }, [conversationId]);
 
   const [hiddenChoiceMessageIds, setHiddenChoiceMessageIds] = useState(() => new Set());
+
+  useEffect(() => {
+    setHiddenChoiceMessageIds(new Set());
+  }, [conversationId]);
   const [hiddenProductImagesMessageIds, setHiddenProductImagesMessageIds] = useState(() => new Set());
   const [hiddenProductSelectionMessageIds, setHiddenProductSelectionMessageIds] = useState(() => new Set());
   const [productSelectionCompletedCount, setProductSelectionCompletedCount] = useState(() => new Map());
@@ -118,54 +120,41 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
 
   return (
     <div ref={containerRef} onScroll={handleScroll} className="min-h-0 overflow-y-auto space-y-4 px-1 pt-4 pb-12">
-        {messages.map((message, idx) => {
-          // Show AgentSwitchCard after the last user message when a suggestion is active
-          const isLastUserMessage = message.role === "user" && !messages.slice(idx + 1).some((m) => m.role === "user");
-          return (
-            <div key={message.id}>
-              <ChatMessage
-                message={message}
-                variant={variant}
-                conversationId={conversationId}
-                isLatestPendingMessage={message.role === "assistant" && message.id === latestPendingId}
-                onRefetchMessages={onRefetchMessages}
-                onRejectWithFollowUp={onRejectWithFollowUp}
-                onSendMessage={(content, extraMeta) => onSendMessage?.(content, extraMeta)}
-                onChoiceSelected={handleChoiceSelected}
-                onProductImagesChoiceSelected={handleProductImagesChoiceSelected}
-                onProductSelectionConfirm={onProductSelectionConfirm}
-                onProductSelectionSelected={handleProductSelectionSelected}
-                hasAudienceTypeSelected={hasAudienceTypeSelected}
-                hasProductImagesSelected={hasProductImagesSelected}
-                productImagesSelectionStatus={productImagesSelectionStatus}
-                optimisticProductImagesResolved={optimisticProductImagesResolved}
-                hasBudgetAndObjective={hasBudgetAndObjective}
-                hiddenChoiceMessageIds={hiddenChoiceMessageIds}
-                hiddenProductImagesMessageIds={hiddenProductImagesMessageIds}
-                hiddenProductSelectionMessageIds={hiddenProductSelectionMessageIds}
-                productSelectionCompletedCount={productSelectionCompletedCount}
-                cascadedPendingAction={cascadedPendingAction}
-                onCascadedPendingActionChange={setCascadedPendingAction}
-                onViewPlan={onViewPlan}
-                intakeActive={intakeActive}
-                intakeInitialAnswers={intakeInitialAnswers}
-                intakeCancelled={intakeCancelled}
-                onSubmitIntake={onSubmitIntake}
-                onReviseIntake={onReviseIntake}
-                onCancelIntake={onCancelIntake}
-                onUploadFile={onUploadFile}
-              />
-              {isLastUserMessage && agentSuggestion && (
-                <AgentSwitchCard
-                  suggestedAgentId={agentSuggestion.agentId}
-                  reason={agentSuggestion.reason}
-                  autoSwitched={agentSuggestion.autoSwitched}
-                  onDismiss={onDismissAgentSuggestion}
-                />
-              )}
-            </div>
-          );
-        })}
+        {messages.map((message) => (
+          <ChatMessage
+            key={message.id}
+            message={message}
+            variant={variant}
+            conversationId={conversationId}
+            isLatestPendingMessage={message.role === "assistant" && message.id === latestPendingId}
+            onRefetchMessages={onRefetchMessages}
+            onRejectWithFollowUp={onRejectWithFollowUp}
+            onSendMessage={(content, extraMeta) => onSendMessage?.(content, extraMeta)}
+            onChoiceSelected={handleChoiceSelected}
+            onProductImagesChoiceSelected={handleProductImagesChoiceSelected}
+            onProductSelectionConfirm={onProductSelectionConfirm}
+            onProductSelectionSelected={handleProductSelectionSelected}
+            hasAudienceTypeSelected={hasAudienceTypeSelected}
+            hasProductImagesSelected={hasProductImagesSelected}
+            productImagesSelectionStatus={productImagesSelectionStatus}
+            optimisticProductImagesResolved={optimisticProductImagesResolved}
+            hasBudgetAndObjective={hasBudgetAndObjective}
+            hiddenChoiceMessageIds={hiddenChoiceMessageIds}
+            hiddenProductImagesMessageIds={hiddenProductImagesMessageIds}
+            hiddenProductSelectionMessageIds={hiddenProductSelectionMessageIds}
+            productSelectionCompletedCount={productSelectionCompletedCount}
+            cascadedPendingAction={cascadedPendingAction}
+            onCascadedPendingActionChange={setCascadedPendingAction}
+            onViewPlan={onViewPlan}
+            intakeActive={intakeActive}
+            intakeInitialAnswers={intakeInitialAnswers}
+            intakeCancelled={intakeCancelled}
+            onSubmitIntake={onSubmitIntake}
+            onReviseIntake={onReviseIntake}
+            onCancelIntake={onCancelIntake}
+            onUploadFile={onUploadFile}
+          />
+        ))}
         {(streamingContent || streamingPromptForChoice || streamingPlanData) && (
           <ChatMessage
             key="streaming"

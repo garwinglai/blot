@@ -6,7 +6,7 @@
 import { generateTextWithFallback } from "../core";
 import { ANALYSIS_SYSTEM_PROMPT } from "../prompts/analysisPrompts";
 import { extractColorHints } from "./colorAnalysis";
-import { parseJsonFromResponse } from "@/lib/ads/pipeline/utils/jsonParser";
+import { parseJsonFromResponse } from "@/lib/utils/jsonParser";
 
 // Re-export logoExtraction for backwards compatibility
 export { extractLogoUrl } from "./logoExtraction";

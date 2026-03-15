@@ -6,7 +6,7 @@
 import { generateObjectWithFallback } from "@/lib/ai";
 import { formatBrandContext } from "@/lib/brand";
 import { creativeBatchOutputSchema } from "./creativeBatchSchema";
-import { ANGLE_TYPES } from "@/lib/ads/pipeline/angles/angleTypes";
+import { ANGLE_TYPES } from "@/lib/ads/angleTypes";
 import { getBudgetTier } from "@/lib/ads/business/tiers";
 import { getPromptConstraintsForTier } from "@/lib/ads/constraints";
 import { OGILVY_HORMOZI_COMBINED_PROMPT } from "../../../../playbooks/hormoziCreativeConstraints";

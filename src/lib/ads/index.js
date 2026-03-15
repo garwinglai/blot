@@ -45,11 +45,3 @@ export {
   calculateTextWidth,
 } from "./layouts.js";
 
-// Image request schema (canonical payload for image models)
-export {
-  imageRequestSchema,
-  imageRequestBrandSchema,
-  brandToImageRequestBrand,
-  validateImageRequest,
-  safeParseImageRequest,
-} from "./imageRequestSchema";

@@ -8,7 +8,7 @@ import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { runCreativeBatchForDraft } from "@/lib/ads/creative/runCreativeBatchForDraft";
 import { toCreativeBatchSummary } from "@/lib/ads/creative/creativeBatchSchema";
-import { ANGLE_TYPES } from "@/lib/ads/pipeline/angles/angleTypes";
+import { ANGLE_TYPES } from "@/lib/ads/angleTypes";
 import { buildBrandKit } from "@/lib/brand";
 
 export async function POST(request) {

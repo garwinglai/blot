@@ -7,7 +7,7 @@ function isAccepted(file) {
   return ACCEPTED.includes(ext);
 }
 
-export default function useAssetDrop({ isUploading, onFileChange, onWorkspaceImageDrop }) {
+export default function useAssetDrop({ isUploading, onFileChange }) {
   const [isDragging, setIsDragging] = useState(false);
 
   const handleDragOver = useCallback(
@@ -32,22 +32,10 @@ export default function useAssetDrop({ isUploading, onFileChange, onWorkspaceIma
       setIsDragging(false);
       if (isUploading) return;
 
-      // Check for workspace image drop first
-      if (e.dataTransfer.types?.includes("application/json")) {
-        try {
-          const data = JSON.parse(e.dataTransfer.getData("application/json"));
-          if (data.source === "workspace" && data.url) {
-            onWorkspaceImageDrop?.(data);
-            return;
-          }
-        } catch {}
-      }
-
-      // Fall back to file drop
       const file = e.dataTransfer.files?.[0];
       if (file && isAccepted(file)) onFileChange({ target: { files: [file] } });
     },
-    [isUploading, onFileChange, onWorkspaceImageDrop]
+    [isUploading, onFileChange]
   );
 
   return { isDragging, handleDragOver, handleDragLeave, handleDrop };

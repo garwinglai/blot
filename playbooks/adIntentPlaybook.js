@@ -22,7 +22,7 @@ export const PLAYBOOK_META = {
   valuesToVerify: [],
 };
 
-import { ANGLE_TYPES } from "@/lib/ads/pipeline/angles/angleTypes";
+import { ANGLE_TYPES } from "@/lib/ads/angleTypes";
 import { getRecommendedAngles } from "./campaignStrategyPlaybooks";
 
 /** Objective → funnel stage (aligned with campaignStrategyPlaybooks). */

@@ -14,14 +14,12 @@ export default function MentionSearchModal({
   triggerType,
   assets = [],
   integrations = [],
-  workspaceImages = [],
 }) {
   const state = useMentionSearchModal({
     isOpen,
     triggerType,
     assets,
     integrations,
-    workspaceImages,
     onSelect,
     onClose,
   });
@@ -35,14 +33,10 @@ export default function MentionSearchModal({
         setSearch={state.setSearch}
         assetTab={state.assetTab}
         setAssetTab={state.setAssetTab}
-        assetSource={state.assetSource}
-        setAssetSource={state.setAssetSource}
         filteredAssets={state.filteredAssets}
         highlightedIndex={state.highlightedIndex}
         handleSelect={state.handleSelect}
         ASSET_TABS={state.ASSET_TABS}
-        ASSET_SOURCE_TABS={state.ASSET_SOURCE_TABS}
-        hasWorkspaceImages={workspaceImages.length > 0}
         searchRef={state.searchRef}
         itemRefs={state.itemRefs}
         onClose={onClose}
