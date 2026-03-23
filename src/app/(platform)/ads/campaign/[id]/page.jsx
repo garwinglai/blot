@@ -1,8 +1,7 @@
 import { use } from "react";
-import { CampaignDetailPage } from "@/components/features/ads/AdCampaign";
+import { redirect } from "next/navigation";
 
-export default function CampaignDetailRoute({ params, searchParams }) {
+export default function CampaignDetailRoute({ params }) {
   const { id } = use(params);
-  const { conversationId } = use(searchParams);
-  return <CampaignDetailPage campaignId={id} initialConversationId={conversationId} />;
+  redirect(`/home?panel=campaigns&cid=${id}`);
 }

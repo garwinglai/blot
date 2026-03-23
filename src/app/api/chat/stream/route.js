@@ -69,6 +69,7 @@ export async function POST(request) {
       intakeDeferredAnswers,
       intakeCancel = false,
       extraMetadata,
+      pageContext,
     } = await request.json();
     if (!conversationId || !content) {
       return new Response(
@@ -332,6 +333,15 @@ When the user asks to change something, call update_plan_document with plan_id="
       async start(controller) {
         try {
           let finalSystemPrompt = systemPromptOverride;
+
+          // Inject page context from the client
+          const VALID_PANELS = ["campaigns", "assets", "canvas", "brandkit"];
+          const safeContext = pageContext?.panel && VALID_PANELS.includes(pageContext.panel) ? pageContext : null;
+          if (safeContext && finalSystemPrompt) {
+            const safeCid = safeContext.campaignId && /^[\w-]+$/.test(safeContext.campaignId) ? safeContext.campaignId : null;
+            finalSystemPrompt += `\n\n[PAGE CONTEXT]\nThe user currently has the ${safeContext.panel} panel open.${safeCid ? ` They are viewing campaign ID: ${safeCid}` : ""}`;
+          }
+
           if (shouldWebSearch) {
             controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type: "thinking", step: "Searching the web..." })}\n\n`));
             const searchResults = await fetchWebSearchResults(content, {

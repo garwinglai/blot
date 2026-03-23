@@ -29,7 +29,7 @@ import {
  * @returns {Promise<{ summary: string, error?: string, status?: number }>}
  */
 export async function fetchCampaignContext(campaignId, options = {}) {
-  const { integration, error: intError, status: intStatus } = await getMetaIntegration();
+  const { integration, supabase, error: intError, status: intStatus } = await getMetaIntegration();
 
   if (intError || !integration) {
     return { summary: "", error: intError || "Meta integration not found", status: intStatus || 500 };
@@ -70,7 +70,7 @@ export async function fetchCampaignContext(campaignId, options = {}) {
     });
     return { summary };
   } catch (err) {
-    const { error: errMsg, status: errStatus } = handleMetaError(err);
+    const { error: errMsg, status: errStatus } = await handleMetaError(err, { supabase, integrationId: integration?.id, metadata: integration?.metadata });
     return { summary: "", error: errMsg, status: errStatus };
   }
 }

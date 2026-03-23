@@ -15,7 +15,7 @@ export async function GET(request) {
   const since = searchParams.get("since"); // Custom start date YYYY-MM-DD
   const until = searchParams.get("until"); // Custom end date YYYY-MM-DD
 
-  const { integration, error, status } = await getMetaIntegration(adAccountId);
+  const { integration, supabase, error, status } = await getMetaIntegration(adAccountId);
 
   if (error) {
     return NextResponse.json({ error }, { status });
@@ -58,7 +58,7 @@ export async function GET(request) {
       },
     });
   } catch (err) {
-    const { error: errMsg, status: errStatus } = handleMetaError(err);
+    const { error: errMsg, status: errStatus } = await handleMetaError(err, { supabase, integrationId: integration?.id, metadata: integration?.metadata });
     return NextResponse.json({ error: errMsg }, { status: errStatus });
   }
 }

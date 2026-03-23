@@ -60,7 +60,7 @@ export default function IntegrationsSection() {
 
       <PreConnectModal
         integration={preConnectModal}
-        onContinue={() => startOAuth(preConnectModal)}
+        onContinue={(options) => startOAuth(preConnectModal, options)}
         onClose={() => setPreConnectModal(null)}
       />
 

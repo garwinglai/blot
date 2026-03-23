@@ -6,6 +6,15 @@ export {
   buildAuthUrl,
 } from "./meta";
 
+// Shopify
+export {
+  validateShopDomain,
+  buildShopifyAuthUrl,
+  exchangeShopifyCode,
+  revokeShopifyToken,
+  createShopifyClient,
+} from "./shopify";
+
 // Google (future)
 // export { ... } from "./google";
 

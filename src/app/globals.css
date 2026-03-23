@@ -146,6 +146,26 @@ body {
   transition: opacity 0.2s ease;
 }
 
+/* Animated gradient underline for active tabs */
+.nav-glow-underline::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1.5px;
+  background: linear-gradient(
+    135deg,
+    var(--color-plum) 0%,
+    var(--color-apricot) 25%,
+    var(--color-grape) 50%,
+    var(--color-apricot) 75%,
+    var(--color-plum) 100%
+  );
+  background-size: 300% 300%;
+  animation: nav-glow-morph 6s ease-in-out infinite;
+}
+
 /* Glowing dot for progress indicators */
 .nav-glow-dot {
   background: linear-gradient(

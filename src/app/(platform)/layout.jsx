@@ -1,8 +1,12 @@
 "use client";
 
-import { PlatformNav } from "@/components/features/platform";
+import { usePathname } from "next/navigation";
 import { FeedbackWidget } from "@/components/features/feedback";
-import { HomeNavProvider } from "@/contexts/HomeNavContext";
+import { WorkspaceProvider } from "@/contexts/WorkspaceContext";
+import { CanvasProvider } from "@/contexts/CanvasContext";
+import AppSidebar from "@/components/features/platform/AppSidebar";
+import WorkspaceShell from "@/components/features/platform/WorkspaceShell";
+import TopBar from "./TopBar";
 
 function PaperTexture() {
   return (
@@ -19,14 +23,28 @@ function PaperTexture() {
 }
 
 export default function PlatformLayout({ children }) {
+  const pathname = usePathname();
+  const isSettings = pathname.startsWith("/settings");
+
   return (
-    <HomeNavProvider>
-      <PlatformNav />
-      <div className="bg-paper min-h-screen relative">
-        <PaperTexture />
-        <div className="pt-12 relative z-10">{children}</div>
-      </div>
-      <FeedbackWidget />
-    </HomeNavProvider>
+    <WorkspaceProvider>
+      <CanvasProvider>
+        <div className="bg-paper h-screen overflow-hidden relative flex flex-col">
+          <PaperTexture />
+          <TopBar />
+          {isSettings ? (
+            <div className="relative z-10 flex-1">{children}</div>
+          ) : (
+            <div className="flex flex-1 min-h-0 relative z-10">
+              <div className="flex items-center pl-4 py-4 shrink-0">
+                <AppSidebar />
+              </div>
+              <WorkspaceShell />
+            </div>
+          )}
+        </div>
+        <FeedbackWidget />
+      </CanvasProvider>
+    </WorkspaceProvider>
   );
 }

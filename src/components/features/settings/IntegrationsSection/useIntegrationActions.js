@@ -77,9 +77,16 @@ export default function useIntegrationActions() {
   }, [searchParams, refetch]);
 
   // Start OAuth popup flow
-  const startOAuth = useCallback((integration) => {
+  const startOAuth = useCallback((integration, options = {}) => {
     setConnecting((prev) => ({ ...prev, [integration.id]: true }));
     setPreConnectModal(null); // Close pre-connect modal if open
+
+    // Build connect URL with optional shop param (for Shopify)
+    let connectUrl = integration.connectUrl;
+    if (options.shopUrl) {
+      const sep = connectUrl.includes("?") ? "&" : "?";
+      connectUrl = `${connectUrl}${sep}shop=${encodeURIComponent(options.shopUrl)}`;
+    }
 
     const width = 600, height = 700;
     const left = window.screenX + (window.outerWidth - width) / 2;
@@ -100,7 +107,7 @@ export default function useIntegrationActions() {
     ].join(",");
 
     const popup = window.open(
-      integration.connectUrl,
+      connectUrl,
       `${integration.id}_oauth`,
       features
     );
@@ -108,14 +115,14 @@ export default function useIntegrationActions() {
 
     if (!popup) {
       showNotification("Popup blocked. Redirecting...", "warning");
-      setTimeout(() => { window.location.href = integration.connectUrl; }, 1500);
+      setTimeout(() => { window.location.href = connectUrl; }, 1500);
       return;
     }
 
     setTimeout(() => {
       if (popup.closed) {
         showNotification("Popup was blocked. Redirecting...", "warning");
-        setTimeout(() => { window.location.href = integration.connectUrl; }, 1500);
+        setTimeout(() => { window.location.href = connectUrl; }, 1500);
       }
     }, 1000);
 
@@ -128,11 +135,11 @@ export default function useIntegrationActions() {
   }, [showNotification]);
 
   // Handle connect button click - show pre-connect modal if needed, otherwise start OAuth
-  const handleConnect = useCallback((integration) => {
-    if (integration.preConnectInfo) {
+  const handleConnect = useCallback((integration, options = {}) => {
+    if (integration.preConnectInfo && !options.fromModal) {
       setPreConnectModal(integration);
     } else {
-      startOAuth(integration);
+      startOAuth(integration, options);
     }
   }, [startOAuth]);
 

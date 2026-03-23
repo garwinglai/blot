@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import dynamic from "next/dynamic";
-import { GradientTile } from "@/components/ui";
+
 import { useBrandKit } from "@/hooks";
 import { ImportHero } from "../../brand/ImportHero";
 import { useImportBrand } from "./useImportBrand";
@@ -51,10 +51,10 @@ export function BrandKitSection() {
           <button
             key={tab}
             onClick={() => setActiveTab(tab)}
-            className={`text-sm font-medium transition-colors ${
+            className={`text-sm pb-1 transition-colors ${
               activeTab === tab
-                ? "text-ink underline underline-offset-4"
-                : "text-slate hover:text-ink"
+                ? "nav-glow-text nav-glow-underline"
+                : "font-medium text-slate hover:text-ink"
             }`}
           >
             {tab === "brand" ? "Brand Info" : "Industry Info"}
@@ -63,28 +63,34 @@ export function BrandKitSection() {
       </div>
 
       {activeTab === "brand" ? (
-        <div className="space-y-6">
-          <GradientTile className="p-6">
+        <div>
+          <div>
             <BrandInfoTab brandKit={brandKit} />
-          </GradientTile>
+          </div>
 
-          <GradientTile className="p-6">
+          <div className="flex justify-center my-10"><div className="w-8 border-t border-silver/20" /></div>
+
+          <div>
             <h2 className="text-lg font-medium text-ink mb-4">Your Colours</h2>
             <BrandColorsSection colors={brandKit.colors} onUpdate={brandKit.updateColors} />
-          </GradientTile>
+          </div>
 
-          <GradientTile className="p-6">
+          <div className="flex justify-center my-10"><div className="w-8 border-t border-silver/20" /></div>
+
+          <div>
             <h2 className="text-lg font-medium text-ink mb-4">Your Typography</h2>
             <TypographySection selected={brandKit.typography} onUpdate={brandKit.updateTypography} />
-          </GradientTile>
+          </div>
 
-          <GradientTile className="p-6">
+          <div className="flex justify-center my-10"><div className="w-8 border-t border-silver/20" /></div>
+
+          <div>
             <h2 className="text-lg font-medium text-ink mb-4">Your Voice</h2>
             <BrandVoiceSection selected={brandKit.voice} onUpdate={brandKit.updateVoice} />
-          </GradientTile>
+          </div>
         </div>
       ) : (
-        <GradientTile className="p-6">
+        <div>
           <IndustryInfoTab
             benchmarks={brandKit.industryBenchmarks}
             fetchedAt={brandKit.benchmarksFetchedAt}
@@ -93,7 +99,7 @@ export function BrandKitSection() {
             marginPercent={brandKit.business?.profit_margin_percent || null}
             onBusinessUpdate={(fields) => brandKit.updateBusiness({ ...brandKit.business, ...fields })}
           />
-        </GradientTile>
+        </div>
       )}
 
       <div className="mt-6 text-center text-sm text-slate/60">

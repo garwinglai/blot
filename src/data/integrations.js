@@ -62,6 +62,26 @@ export const INTEGRATIONS = {
       },
     ],
   },
+  shopify: {
+    id: "shopify",
+    name: "Shopify",
+    description: "Sync revenue, orders, and store analytics",
+    logo: "/integrations/greyscale/shopify_greyscale.png",
+    connectUrl: "/api/integrations/shopify/connect",
+    disconnectUrl: "/api/integrations/shopify/disconnect",
+    requiresAdAccount: false,
+    preConnectInfo: {
+      title: "Connect your Shopify store",
+      description: "Enter your Shopify store URL to connect:",
+      requirements: [
+        {
+          title: "A Shopify store",
+          description: "Your myshopify.com store URL",
+        },
+      ],
+      requiresShopUrl: true,
+    },
+  },
   google: {
     id: "google",
     name: "Google Ads",
@@ -97,6 +117,7 @@ export const INTEGRATIONS = {
  */
 export function getIntegrationStatus(integration, userIntegration) {
   if (!userIntegration) return "disconnected";
+  if (userIntegration.metadata?.needs_reconnection) return "needs_reconnection";
   if (integration.requiresAdAccount && userIntegration.metadata?.setup_required) {
     // Distinguish between needing to create an account vs selecting one
     if (userIntegration.metadata?.needs_account_selection) {
@@ -126,7 +147,7 @@ export function groupIntegrations(userIntegrations = []) {
 
     // Connected includes: fully connected, needs account selection, or needs setup
     // (these all have a userIntegration record)
-    if (status === "connected" || status === "select_account" || status === "setup_required") {
+    if (status === "connected" || status === "select_account" || status === "setup_required" || status === "needs_reconnection") {
       connected.push({ ...integration, status, userIntegration: userInt });
     } else {
       available.push({ ...integration, status, userIntegration: userInt });

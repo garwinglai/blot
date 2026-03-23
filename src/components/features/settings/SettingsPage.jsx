@@ -20,14 +20,6 @@ const BillingSection = dynamic(
   () => import("./BillingSection").then((m) => m.BillingSection),
   { loading: () => <div className="py-8 text-slate">Loading...</div> }
 );
-const BrandKitSection = dynamic(
-  () => import("./BrandKitSection").then((m) => m.BrandKitSection),
-  { loading: () => <div className="py-8 text-slate">Loading...</div> }
-);
-const AssetsSection = dynamic(
-  () => import("./AssetsSection").then((m) => m.AssetsSection),
-  { loading: () => <div className="py-8 text-slate">Loading...</div> }
-);
 
 export default function SettingsPage() {
   const router = useRouter();
@@ -43,7 +35,7 @@ export default function SettingsPage() {
     const tab = searchParams.get("tab");
     const integration = searchParams.get("integration");
     
-    if (tab && ["account", "brand-kit", "assets", "integrations", "billing"].includes(tab)) {
+    if (tab && ["account", "integrations", "billing"].includes(tab)) {
       setActiveSection(tab);
     } else if (integration) {
       // Legacy: switch to integrations when returning from OAuth callback
@@ -90,8 +82,6 @@ export default function SettingsPage() {
 
   const navItems = [
     { label: "Account", section: "account", onClick: () => switchTab("account") },
-    { label: "Brand Kit", section: "brand-kit", onClick: () => switchTab("brand-kit") },
-    { label: "Assets", section: "assets", onClick: () => switchTab("assets") },
     { label: "Integrations", section: "integrations", onClick: () => switchTab("integrations") },
     { label: "Billing", section: "billing", onClick: () => switchTab("billing") },
     { label: "Team", section: "team", comingSoon: true },
@@ -110,10 +100,6 @@ export default function SettingsPage() {
           onLogout={handleLogout}
         />
       )}
-
-      {activeSection === "brand-kit" && <BrandKitSection />}
-
-      {activeSection === "assets" && <AssetsSection />}
 
       {activeSection === "integrations" && <IntegrationsSection />}
 

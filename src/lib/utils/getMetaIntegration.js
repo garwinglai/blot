@@ -4,6 +4,7 @@
  */
 
 import { getAuthUser } from "@/lib/utils/withAuth";
+import { getLongLivedToken } from "@/services/integrations";
 
 /**
  * Get the user's Meta integration with validation
@@ -94,13 +95,50 @@ export async function getMetaIntegration(adAccountId = null) {
     };
   }
 
+  // Proactively refresh token if expiring within 7 days
+  const REFRESH_THRESHOLD_DAYS = 7;
+  const expiresAt = new Date(integration.token_expires_at);
+  const now = new Date();
+  const daysUntilExpiry = (expiresAt - now) / (1000 * 60 * 60 * 24);
+
+  if (daysUntilExpiry > 0 && daysUntilExpiry <= REFRESH_THRESHOLD_DAYS) {
+    try {
+      const { accessToken, expiresIn } = await getLongLivedToken(
+        integration.access_token
+      );
+      const newExpiresAt = new Date();
+      newExpiresAt.setSeconds(newExpiresAt.getSeconds() + expiresIn);
+
+      await supabase
+        .from("user_integrations")
+        .update({
+          access_token: accessToken,
+          token_expires_at: newExpiresAt.toISOString(),
+        })
+        .eq("id", integration.id);
+
+      integration.access_token = accessToken;
+      integration.token_expires_at = newExpiresAt.toISOString();
+    } catch (refreshErr) {
+      console.warn(
+        "[getMetaIntegration] Token refresh failed:",
+        refreshErr.message
+      );
+    }
+  }
+
   // Check if token is expired
   if (new Date(integration.token_expires_at) < new Date()) {
+    // Mark integration as needing reconnection
+    await supabase.from("user_integrations").update({
+      metadata: { ...integration.metadata, needs_reconnection: true },
+    }).eq("id", integration.id);
+
     return {
       user,
       integration: null,
       supabase,
-      error: "Token expired. Please reconnect Meta.",
+      error: "Token expired. Please reconnect Meta in Settings → Integrations.",
       status: 401,
     };
   }
@@ -116,13 +154,20 @@ export async function getMetaIntegration(adAccountId = null) {
 
 /**
  * Handle Meta API errors consistently
+ * @param {Error} err - The error from Meta API
+ * @param {Object} ctx - Optional context for marking reconnection { supabase, integrationId, metadata }
  */
-export function handleMetaError(err) {
+export async function handleMetaError(err, ctx = {}) {
   console.error("[Meta API Error]:", err);
 
-  // Token expired
+  // Token expired / invalidated (code 190)
   if (err.code === 190) {
-    return { error: "Token expired. Please reconnect Meta.", status: 401 };
+    if (ctx.supabase && ctx.integrationId) {
+      await ctx.supabase.from("user_integrations").update({
+        metadata: { ...(ctx.metadata || {}), needs_reconnection: true },
+      }).eq("id", ctx.integrationId);
+    }
+    return { error: "Token expired. Please reconnect Meta in Settings → Integrations.", status: 401 };
   }
 
   // Rate limited

@@ -1,13 +1,31 @@
 "use client";
 
+import { useState } from "react";
+
 /**
  * Pre-connect modal that explains requirements before OAuth starts
- * Helps guide users who may not have Facebook or Business accounts
+ * Supports optional shop URL input for Shopify integration (requiresShopUrl)
  */
 export default function PreConnectModal({ integration, onContinue, onClose }) {
   if (!integration?.preConnectInfo) return null;
 
-  const { title, description, requirements } = integration.preConnectInfo;
+  const { title, description, requirements, requiresShopUrl } = integration.preConnectInfo;
+  const [shopUrl, setShopUrl] = useState("");
+  const [shopError, setShopError] = useState(null);
+
+  const handleContinue = () => {
+    if (requiresShopUrl) {
+      const normalized = normalizeShopUrl(shopUrl);
+      if (!normalized) {
+        setShopError("Please enter a valid myshopify.com URL (e.g. mystore.myshopify.com)");
+        return;
+      }
+      setShopError(null);
+      onContinue({ shopUrl: normalized });
+    } else {
+      onContinue();
+    }
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
@@ -15,12 +33,21 @@ export default function PreConnectModal({ integration, onContinue, onClose }) {
 
       <div className="relative bg-paper rounded-xl shadow-xl max-w-lg w-full mx-4 p-6">
         <Header title={title} onClose={onClose} />
-        
+
         <p className="text-sm text-slate mb-5">{description}</p>
 
         <RequirementsList requirements={requirements} />
 
-        <Actions integrationName={integration.name} onContinue={onContinue} onClose={onClose} />
+        {requiresShopUrl && (
+          <ShopUrlInput value={shopUrl} onChange={setShopUrl} error={shopError} />
+        )}
+
+        <Actions
+          integrationName={integration.name}
+          onContinue={handleContinue}
+          onClose={onClose}
+          requiresShopUrl={requiresShopUrl}
+        />
       </div>
     </div>
   );
@@ -68,17 +95,47 @@ function RequirementsList({ requirements }) {
   );
 }
 
-function Actions({ integrationName, onContinue, onClose }) {
+function ShopUrlInput({ value, onChange, error }) {
+  return (
+    <div className="mb-6">
+      <label className="block text-sm font-medium text-ink mb-1.5">
+        Store URL
+      </label>
+      <input
+        type="text"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder="mystore.myshopify.com"
+        className="w-full px-3 py-2 text-sm border border-slate/30 rounded-lg bg-paper text-ink placeholder:text-slate/50 focus:outline-none focus:border-plum/50 focus:ring-1 focus:ring-plum/20"
+      />
+      {error && <p className="text-xs text-red-500 mt-1">{error}</p>}
+    </div>
+  );
+}
+
+function normalizeShopUrl(input) {
+  if (!input) return null;
+  let domain = input.trim().replace(/^https?:\/\//, "").replace(/\/+$/, "");
+  if (!domain.includes(".")) {
+    domain = `${domain}.myshopify.com`;
+  }
+  if (!/^[a-zA-Z0-9][a-zA-Z0-9-]*\.myshopify\.com$/.test(domain)) {
+    return null;
+  }
+  return domain;
+}
+
+function Actions({ integrationName, onContinue, onClose, requiresShopUrl }) {
   return (
     <div className="flex flex-col gap-2">
       <button
         onClick={onContinue}
         className="w-full px-4 py-2.5 bg-plum text-white rounded-lg hover:bg-plum/90 font-medium"
       >
-        I have these — Connect {integrationName}
+        {requiresShopUrl ? `Connect ${integrationName}` : `I have these — Connect ${integrationName}`}
       </button>
       <button onClick={onClose} className="w-full px-4 py-2 text-slate hover:text-ink text-sm">
-        I'll set this up first
+        {requiresShopUrl ? "Cancel" : "I'll set this up first"}
       </button>
     </div>
   );

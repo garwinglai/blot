@@ -7,12 +7,11 @@ export default function VoiceSpectrum({ label, options, selectedOption, onSelect
       <div className="relative flex items-center">
         {/* Spectrum line connecting the boxes */}
         <div
-          className="absolute top-1/2 -translate-y-1/2 h-px bg-silver"
-          style={{ left: "60px", width: "276px" }}
+          className="absolute top-1/2 -translate-y-1/2 h-px bg-silver left-[calc(100%/6)] right-[calc(100%/6)]"
         />
 
-        {/* Options - fixed width boxes, equal spacing */}
-        <div className="relative grid grid-cols-3 gap-4" style={{ width: "396px" }}>
+        {/* Options - responsive width boxes, equal spacing */}
+        <div className="relative grid grid-cols-3 gap-4 w-full">
           {options.map((descriptor) => {
             const isSelected = selectedOption === descriptor;
             return (

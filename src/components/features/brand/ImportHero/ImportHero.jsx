@@ -138,7 +138,7 @@ export default function ImportHero({
   if (isLoading) {
     return (
       <div className="max-w-sm">
-        <div className="bg-paper rounded-xl px-6 py-6 border border-silver">
+        <div>
           <p className="text-sm font-medium text-ink mb-4">
             Analyzing your brand{" "}
             <span className="font-normal text-slate/60">&middot; {elapsedSeconds}s</span>
@@ -151,7 +151,7 @@ export default function ImportHero({
 
   return (
     <div className="max-w-sm">
-      <div className="bg-paper rounded-xl px-6 py-5 border border-silver">
+      <div>
         {/* Title and subtitle */}
         <div className="mb-4">
           <span className="text-sm font-medium text-ink">

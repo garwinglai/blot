@@ -1,5 +1,5 @@
-import { CampaignsPage } from "@/components/features/ads/AdCampaign";
+import { redirect } from "next/navigation";
 
 export default function CampaignsRoute() {
-  return <CampaignsPage />;
+  redirect("/home?panel=campaigns");
 }

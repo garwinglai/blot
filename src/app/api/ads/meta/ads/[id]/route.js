@@ -8,7 +8,7 @@ import { getMetaIntegration, handleMetaError } from "@/lib/utils/getMetaIntegrat
 import { getAd } from "@/services/meta";
 
 export async function GET(request, { params }) {
-  const { integration, error, status } = await getMetaIntegration();
+  const { integration, supabase, error, status } = await getMetaIntegration();
 
   if (error) {
     return NextResponse.json({ error }, { status });
@@ -25,7 +25,7 @@ export async function GET(request, { params }) {
 
     return NextResponse.json({ ad });
   } catch (err) {
-    const { error: errMsg, status: errStatus } = handleMetaError(err);
+    const { error: errMsg, status: errStatus } = await handleMetaError(err, { supabase, integrationId: integration?.id, metadata: integration?.metadata });
     return NextResponse.json({ error: errMsg }, { status: errStatus });
   }
 }

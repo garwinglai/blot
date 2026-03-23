@@ -11,7 +11,7 @@ import { runAction } from "./runAction";
 const ALLOWED_ACTIONS = ["create_campaign", "duplicate_campaign", "update_campaign", "push_campaign"];
 
 export async function POST(request) {
-  const { integration, error: intError, status: intStatus } = await getMetaIntegration();
+  const { integration, supabase, error: intError, status: intStatus } = await getMetaIntegration();
 
   if (intError || !integration) {
     return NextResponse.json(
@@ -51,7 +51,7 @@ export async function POST(request) {
     if (err.message && !err.code) {
       return NextResponse.json({ error: err.message }, { status: 400 });
     }
-    const { error: errMsg, status: errStatus } = handleMetaError(err);
+    const { error: errMsg, status: errStatus } = await handleMetaError(err, { supabase, integrationId: integration?.id, metadata: integration?.metadata });
     return NextResponse.json({ error: errMsg }, { status: errStatus });
   }
 }
