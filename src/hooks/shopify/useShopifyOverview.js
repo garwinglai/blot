@@ -18,6 +18,7 @@ export function useShopifyOverview() {
     aov: data?.aov ?? null,
     currency: data?.currency || "USD",
     recentOrders: data?.recentOrders || [],
+    unavailable: data?.unavailable || false,
     isLoading,
     error: error || data?.error,
     mutate,

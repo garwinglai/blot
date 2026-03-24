@@ -41,7 +41,7 @@ export default function BrandColorsSection({ colors: rawColors, onUpdate }) {
   };
 
   return (
-    <div className="flex gap-6">
+    <div className="grid grid-cols-2 gap-6">
       {/* PRIMARY */}
       <div>
         <h4 className="text-xs uppercase tracking-wider text-slate/60 mb-3">Primary</h4>

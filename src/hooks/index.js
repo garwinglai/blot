@@ -58,5 +58,14 @@ export { useSubscription, useUsage } from "./billing";
 // Feedback
 export { useFeedback } from "./feedback";
 
+// Onboarding
+export {
+  useOnboarding,
+  useBackgroundImport,
+  useBackgroundShopifyHydration,
+  useShopifyData,
+  usePlatformDetection,
+} from "./onboarding";
+
 // Utils
 export { useAutoSave } from "./utils";

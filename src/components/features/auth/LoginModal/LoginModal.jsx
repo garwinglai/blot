@@ -4,7 +4,7 @@ import { useState } from "react";
 import { GoogleIcon, AnimatedBorder, Modal, ErrorMessage, Input } from "@/components/ui";
 import { useGoogleAuth, useEmailAuth } from "@/hooks";
 
-export default function LoginModal({ isOpen, onClose }) {
+export default function LoginModal({ isOpen, onClose, authError }) {
   const {
     signInWithGoogle,
     loading: googleLoading,
@@ -13,6 +13,8 @@ export default function LoginModal({ isOpen, onClose }) {
 
   const {
     signIn,
+    signUp,
+    resend,
     loading: emailLoading,
     error: emailError,
     clearError: clearEmailError,
@@ -20,16 +22,49 @@ export default function LoginModal({ isOpen, onClose }) {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [isSignUp, setIsSignUp] = useState(false);
+  const [signUpSuccess, setSignUpSuccess] = useState(false);
+  const [resendSuccess, setResendSuccess] = useState(false);
 
-  const handleEmailSubmit = (e) => {
+  const isExpiredLink = authError === "otp_expired";
+  const isUnconfirmed = authError === "email_not_confirmed" || emailError?.code === "email_not_confirmed";
+  const showResendForm = isExpiredLink || isUnconfirmed;
+
+  const handleResend = async () => {
+    if (!email) return;
+    const result = await resend(email);
+    if (result?.success) setResendSuccess(true);
+  };
+
+  const handleEmailSubmit = async (e) => {
     e.preventDefault();
-    if (!email || !password) return;
-    signIn(email, password);
+    if (!email) return;
+    if (showResendForm) {
+      await handleResend();
+      return;
+    }
+    if (!password) return;
+    if (isSignUp) {
+      const result = await signUp(email, password);
+      if (result?.needsConfirmation) setSignUpSuccess(true);
+    } else {
+      signIn(email, password);
+    }
+  };
+
+  const toggleMode = () => {
+    setIsSignUp(!isSignUp);
+    setSignUpSuccess(false);
+    setResendSuccess(false);
+    clearEmailError();
   };
 
   const handleClose = () => {
     setEmail("");
     setPassword("");
+    setIsSignUp(false);
+    setSignUpSuccess(false);
+    setResendSuccess(false);
     clearEmailError();
     onClose();
   };
@@ -40,70 +75,123 @@ export default function LoginModal({ isOpen, onClose }) {
     <Modal
       isOpen={isOpen}
       onClose={handleClose}
-      title="Early Tester Login"
+      title={showResendForm ? (isExpiredLink ? "Link Expired" : "Verify Your Email") : isSignUp ? "Create Account" : "Sign In"}
       showCloseButton
       darkBackdrop
       maxWidth="max-w-sm"
     >
       {/* Description */}
       <p className="text-sm text-slate mb-6">
-        Sign in is restricted to the Blot team (@blot.dev) for now.
+        {showResendForm
+          ? isExpiredLink
+            ? "Your verification link has expired. Enter your email to receive a new one."
+            : "Your email hasn't been verified yet. Enter your email to receive a new verification link."
+          : isSignUp
+            ? "Create your account to get started with Blot."
+            : "Sign in to your Blot account."}
       </p>
 
-      {/* Email / Password form */}
-      <form onSubmit={handleEmailSubmit} className="space-y-3 mb-4">
-        <Input
-          type="email"
-          placeholder="Email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          disabled={isLoading}
-          autoComplete="email"
-        />
-        <Input
-          type="password"
-          placeholder="Password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          disabled={isLoading}
-          autoComplete="current-password"
-        />
-        <button
-          type="submit"
-          disabled={isLoading || !email || !password}
-          className="w-full px-4 py-2.5 rounded-md bg-ink text-paper text-sm font-medium hover:bg-ink/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-        >
-          {emailLoading ? "Signing in..." : "Sign in"}
-        </button>
-      </form>
+      {/* Sign-up / resend success message */}
+      {signUpSuccess || resendSuccess ? (
+        <div className="text-sm text-center text-green-700 bg-green-50 border border-green-200 rounded-md px-4 py-3 mb-4">
+          Check your email for a confirmation link to complete sign up.
+        </div>
+      ) : (
+        <>
+          {/* Email / Password form */}
+          <form onSubmit={handleEmailSubmit} className="space-y-3 mb-4">
+            <Input
+              type="email"
+              placeholder="Email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              disabled={isLoading}
+              autoComplete="email"
+            />
+            {!showResendForm && (
+              <Input
+                type="password"
+                placeholder="Password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                disabled={isLoading}
+                autoComplete={isSignUp ? "new-password" : "current-password"}
+              />
+            )}
+            <button
+              type="submit"
+              disabled={isLoading || !email || (!showResendForm && !password)}
+              className="w-full px-4 py-2.5 rounded-md bg-ink text-paper text-sm font-medium hover:bg-ink/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {showResendForm
+                ? emailLoading ? "Sending..." : "Resend verification email"
+                : emailLoading
+                  ? isSignUp ? "Creating account..." : "Signing in..."
+                  : isSignUp ? "Sign up" : "Sign in"}
+            </button>
+          </form>
 
-      {/* Error display for email auth */}
-      <ErrorMessage message={emailError} className="mb-4 text-center" />
+          {/* Error display for email auth */}
+          {emailError && !isUnconfirmed && (
+            <div
+              className={`text-sm text-center mb-4 ${
+                emailError.code === "oauth_user"
+                  ? "text-blue-600"
+                  : "text-apricot"
+              }`}
+            >
+              {emailError.message}
 
-      {/* Divider */}
-      <div className="flex items-center gap-3 mb-4">
-        <div className="flex-1 h-px bg-silver/50" />
-        <span className="text-xs text-slate/60">or</span>
-        <div className="flex-1 h-px bg-silver/50" />
-      </div>
+              {emailError.code === "oauth_user" && (
+                <span className="block mt-1 text-slate">
+                  Use the Google button below to sign in.
+                </span>
+              )}
+            </div>
+          )}
+        </>
+      )}
 
-      {/* Google OAuth - with animated border */}
-      <div className="relative">
-        <AnimatedBorder />
-        <button
-          onClick={signInWithGoogle}
-          disabled={isLoading}
-          className="relative w-full flex items-center justify-center gap-3 px-4 py-3 rounded-md hover:bg-ink/5 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-        >
-          <GoogleIcon className="w-5 h-5" />
-          <span className="text-sm font-medium text-ink">
-            {googleLoading ? "Loading..." : "Continue with Google"}
-          </span>
-        </button>
-      </div>
+      {!showResendForm && (
+        <>
+          {/* Divider */}
+          <div className="flex items-center gap-3 mb-4">
+            <div className="flex-1 h-px bg-silver/50" />
+            <span className="text-xs text-slate/60">or</span>
+            <div className="flex-1 h-px bg-silver/50" />
+          </div>
 
-      {/* Error display for Google auth */}
-      <ErrorMessage message={googleError} className="mt-4 text-center" />
+          {/* Google OAuth - with animated border */}
+          <div className="relative">
+            <AnimatedBorder />
+            <button
+              onClick={signInWithGoogle}
+              disabled={isLoading}
+              className="relative w-full flex items-center justify-center gap-3 px-4 py-3 rounded-md hover:bg-ink/5 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <GoogleIcon className="w-5 h-5" />
+              <span className="text-sm font-medium text-ink">
+                {googleLoading ? "Loading..." : "Continue with Google"}
+              </span>
+            </button>
+          </div>
+
+          {/* Error display for Google auth */}
+          <ErrorMessage message={googleError} className="mt-4 text-center" />
+
+          {/* Toggle sign-in / sign-up */}
+          <p className="text-sm text-slate text-center mt-5">
+            {isSignUp ? "Already have an account?" : "Don't have an account?"}{" "}
+            <button
+              type="button"
+              onClick={toggleMode}
+              className="text-ink font-medium hover:underline"
+            >
+              {isSignUp ? "Sign in" : "Sign up"}
+            </button>
+          </p>
+        </>
+      )}
     </Modal>
   );
 }

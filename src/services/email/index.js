@@ -1,2 +1,2 @@
 // Email services - Resend
-export { sendWaitlistConfirmationEmail } from "./resend";
+export { sendWaitlistConfirmationEmail, sendVerificationEmail } from "./resend";

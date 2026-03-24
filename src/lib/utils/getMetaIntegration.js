@@ -5,6 +5,7 @@
 
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { getLongLivedToken } from "@/services/integrations";
+import { touchLastSynced } from "@/lib/utils/touchLastSynced";
 
 /**
  * Get the user's Meta integration with validation
@@ -142,6 +143,8 @@ export async function getMetaIntegration(adAccountId = null) {
       status: 401,
     };
   }
+
+  touchLastSynced(supabase, integration);
 
   return {
     user,

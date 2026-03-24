@@ -2,11 +2,20 @@
 
 import Link from "next/link";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 
 export default function TopBar() {
-  const { activePanel } = useWorkspace();
+  const { activePanel, closePanel, triggerNewChat } = useWorkspace();
+  const router = useRouter();
+
+  const handleLogoClick = (e) => {
+    e.preventDefault();
+    closePanel();
+    triggerNewChat();
+    router.push("/home");
+  };
 
   const handleSettingsClick = () => {
     try {
@@ -20,7 +29,7 @@ export default function TopBar() {
 
   return (
     <div className="relative z-10 flex items-center justify-between px-5 pt-4 pb-1">
-      <Link href="/home" className="hover:opacity-80 transition-opacity">
+      <Link href="/home" onClick={handleLogoClick} className="hover:opacity-80 transition-opacity">
         <Image
           src="/logo/wordmark-primary.png"
           alt="Blot"

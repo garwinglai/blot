@@ -4,6 +4,7 @@
  */
 
 import { getAuthUser } from "@/lib/utils/withAuth";
+import { touchLastSynced } from "@/lib/utils/touchLastSynced";
 
 /**
  * Get the user's integration for a given platform
@@ -44,6 +45,8 @@ export async function getIntegration(platform) {
       status: 400,
     };
   }
+
+  touchLastSynced(supabase, integration);
 
   return { user, integration, supabase, error: null, status: 200 };
 }

@@ -48,6 +48,9 @@ export function WorkspaceProvider({ children }) {
     syncUrl(null, {});
   }, [syncUrl]);
 
+  const [newChatSignal, setNewChatSignal] = useState(0);
+  const triggerNewChat = useCallback(() => setNewChatSignal((s) => s + 1), []);
+
   const toggleMenu = useCallback(() => setIsMenuExpanded((v) => !v), []);
 
   const navigateToCampaign = useCallback((id) => {
@@ -56,8 +59,8 @@ export function WorkspaceProvider({ children }) {
 
   return (
     <WorkspaceContext.Provider value={{
-      activePanel, panelData, isMenuExpanded,
-      openPanel, closePanel, toggleMenu, navigateToCampaign,
+      activePanel, panelData, isMenuExpanded, newChatSignal,
+      openPanel, closePanel, toggleMenu, navigateToCampaign, triggerNewChat,
     }}>
       {children}
     </WorkspaceContext.Provider>

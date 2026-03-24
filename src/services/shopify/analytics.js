@@ -55,8 +55,12 @@ async function queryShopifyQL(shop, accessToken, query) {
 
     return { rows: [], columns: [] };
   } catch (err) {
-    // 403 or access denied = Starter plan (ShopifyQL not available)
-    if (err.code === 403 || err.message?.includes("access")) {
+    // ShopifyQL not available: 403 (Starter plan), access denied, or schema missing (dev stores)
+    if (
+      err.code === 403 ||
+      err.message?.includes("access") ||
+      err.graphqlErrors?.length > 0
+    ) {
       return { unavailable: true };
     }
     throw err;

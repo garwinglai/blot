@@ -1,8 +1,6 @@
 "use client";
 
-import { useRef } from "react";
-import { ClockIcon, SwatchIcon } from "@heroicons/react/24/outline";
-import BrandKitPopup from "./BrandKitPopup";
+import { ClockIcon } from "@heroicons/react/24/outline";
 import SuggestivePrompts from "./SuggestivePrompts";
 
 const FOOTER_BUTTON_CLASS =
@@ -11,20 +9,14 @@ const FOOTER_BUTTON_CLASS =
 export default function HomeFooter({
   hasActiveConversation,
   conversations,
-  showBrandKit,
-  brandKit,
-  assets,
   onToggleLibrary,
-  onToggleBrandKit,
-  onCloseBrandKit,
   onNewChat,
   onSelectPrompt = null,
   showSuggestivePrompts = true,
 }) {
-  const brandKitButtonRef = useRef(null);
   return (
     <div className="flex flex-col gap-3 mt-3 min-w-0">
-      {/* Previous & Brand Kit (left) / New conversation (right) */}
+      {/* Previous (left) / New conversation (right) */}
       <div className="flex items-center justify-between gap-1.5">
         <div className="flex items-center gap-1.5">
           {conversations.length > 0 && (
@@ -33,23 +25,6 @@ export default function HomeFooter({
               <span>Previous</span>
             </button>
           )}
-          <div className="relative">
-            <button
-              ref={brandKitButtonRef}
-              onClick={onToggleBrandKit}
-              className={FOOTER_BUTTON_CLASS}
-            >
-              <SwatchIcon className="w-3.5 h-3.5" />
-              <span>Brand Kit</span>
-            </button>
-            <BrandKitPopup
-              isOpen={showBrandKit}
-              onClose={onCloseBrandKit}
-              brandKit={brandKit}
-              assets={assets}
-              triggerRef={brandKitButtonRef}
-            />
-          </div>
         </div>
         {hasActiveConversation && (
           <button

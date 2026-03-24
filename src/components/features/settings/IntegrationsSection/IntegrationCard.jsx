@@ -1,10 +1,10 @@
 "use client";
 
-import { AnimatedBorder, SyncIcon, AnimatedDots } from "@/components/ui";
+import { AnimatedBorder, AnimatedDots } from "@/components/ui";
 import { formatLastSynced } from "../utils";
 import PixelStatusBadge from "./PixelStatusBadge";
 
-export default function IntegrationCard({ integration, handlers, syncing, connecting, disconnecting }) {
+export default function IntegrationCard({ integration, handlers, connecting, disconnecting }) {
   const { name, description, logo, status, userIntegration } = integration;
   const isConnected = status === "connected";
   const isLoading = connecting || disconnecting;
@@ -18,18 +18,17 @@ export default function IntegrationCard({ integration, handlers, syncing, connec
         <div className="flex-1 min-w-0">
           <h3 className="text-base font-medium text-ink">{name}</h3>
           <StatusLabel status={status} username={userIntegration?.platform_username} connecting={connecting} />
-          {isConnected && userIntegration?.last_synced_at && (
-            <p className="text-xs text-slate/70">Synced {formatLastSynced(userIntegration.last_synced_at)}</p>
+          {isConnected && (
+            <p className="text-xs text-slate/70">
+              {userIntegration?.last_synced_at
+                ? `Synced ${formatLastSynced(userIntegration.last_synced_at)}`
+                : `Connected ${formatLastSynced(userIntegration?.connected_at)}`}
+            </p>
           )}
           {isConnected && integration.id === "meta" && userIntegration?.metadata?.pixel_status && userIntegration?.ad_account_id && (
             <PixelStatusBadge status={userIntegration.metadata.pixel_status} />
           )}
         </div>
-        {isConnected && (
-          <button onClick={() => handlers.onSync?.(integration)} disabled={syncing || isLoading} className="p-1.5 rounded-md hover:bg-ink/10 disabled:opacity-50">
-            <SyncIcon className="w-4 h-4 text-ink" spinning={syncing} />
-          </button>
-        )}
       </div>
 
       {!isConnected && <p className="relative text-xs text-slate mt-2 flex-1">{description}</p>}

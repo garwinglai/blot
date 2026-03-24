@@ -1,28 +1,40 @@
 const ERROR_MESSAGES = {
   invalid_credentials: "Invalid email or password",
+  email_not_found: "No account with this email.",
+  wrong_password: "Incorrect password. Try again.",
+  oauth_user: "This account uses Google sign-in",
   email_not_confirmed: "Please check your email to confirm your account",
   user_not_found: "No account found with this email",
   email_exists: "An account with this email already exists",
   over_request_rate_limit: "Too many attempts. Please wait a moment",
   weak_password: "Password is too weak",
   signup_disabled: "Sign up is currently disabled",
+  otp_expired: "Your verification link has expired. Please request a new one below.",
 };
 
 export function getAuthErrorMessage(error, mode = "signin") {
+  let code = error.code;
+
   // Check error code first
-  if (error.code && ERROR_MESSAGES[error.code]) {
-    return ERROR_MESSAGES[error.code];
+  if (code && ERROR_MESSAGES[code]) {
+    return { message: ERROR_MESSAGES[code], code };
   }
 
   // Fallback to message matching
   const msg = error.message?.toLowerCase() || "";
-  if (msg.includes("invalid login")) return ERROR_MESSAGES.invalid_credentials;
-  if (msg.includes("email not confirmed"))
-    return ERROR_MESSAGES.email_not_confirmed;
-  if (msg.includes("rate limit")) return ERROR_MESSAGES.over_request_rate_limit;
+  if (msg.includes("invalid login")) code = "invalid_credentials";
+  else if (msg.includes("email not confirmed")) code = "email_not_confirmed";
+  else if (msg.includes("rate limit")) code = "over_request_rate_limit";
+
+  if (code && ERROR_MESSAGES[code]) {
+    return { message: ERROR_MESSAGES[code], code };
+  }
 
   // Generic fallback
-  return mode === "signin"
-    ? "Unable to sign in. Please try again."
-    : "Unable to create account. Please try again.";
+  const fallbacks = {
+    signin: "Unable to sign in. Please try again.",
+    signup: "Unable to create account. Please try again.",
+    resend: "Unable to send verification email. Please try again.",
+  };
+  return { message: fallbacks[mode] || fallbacks.signin, code: null };
 }

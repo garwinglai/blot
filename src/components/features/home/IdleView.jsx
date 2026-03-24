@@ -19,11 +19,7 @@ export default function IdleView({
   onSubmit,
   onUploadFile,
   onToggleLibrary,
-  showBrandKit,
-  brandKit,
   conversations,
-  onToggleBrandKit,
-  onCloseBrandKit,
   onSelectPrompt,
   showSuggestivePrompts = true,
   compact = false,
@@ -55,12 +51,7 @@ export default function IdleView({
           <HomeFooter
             hasActiveConversation={false}
             conversations={conversations}
-            showBrandKit={showBrandKit}
-            brandKit={brandKit}
-            assets={assets}
             onToggleLibrary={onToggleLibrary}
-            onToggleBrandKit={onToggleBrandKit}
-            onCloseBrandKit={onCloseBrandKit}
             onNewChat={() => {}}
             onSelectPrompt={onSelectPrompt}
             showSuggestivePrompts={showSuggestivePrompts}

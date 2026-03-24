@@ -1,14 +1,6 @@
 import { NextResponse } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 
-// Only @blot.dev team members can sign in
-// Keep in sync with src/app/auth/callback/route.js
-const ALLOWED_DOMAIN = "@blot.dev";
-
-function isAllowedEmail(email) {
-  return email?.toLowerCase().endsWith(ALLOWED_DOMAIN);
-}
-
 export async function middleware(request) {
   const { pathname } = request.nextUrl;
 
@@ -52,9 +44,13 @@ export async function middleware(request) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  // Landing page: redirect authenticated users to /home
+  // Landing page: redirect verified users to /home always; show error only for unconfirmed/unauthenticated
   if (pathname === "/") {
-    if (user) {
+    if (user && user.email_confirmed_at) {
+      return NextResponse.redirect(new URL("/home", request.url));
+    }
+    const hasAuthError = request.nextUrl.searchParams.has("error");
+    if (user && !hasAuthError) {
       return NextResponse.redirect(new URL("/home", request.url));
     }
     return response;
@@ -66,7 +62,7 @@ export async function middleware(request) {
     return response;
   }
 
-  // Platform routes: require authentication + allowlist check
+  // Platform routes: require authentication
   const platformRoutes = ["/home", "/settings", "/brand", "/ads", "/outreach", "/onboarding"];
   const isPlatformRoute = platformRoutes.some((route) => pathname.startsWith(route));
 
@@ -74,11 +70,8 @@ export async function middleware(request) {
     if (!user) {
       return NextResponse.redirect(new URL("/", request.url));
     }
-    // Check if user has @blot.dev email
-    if (!user.email || !isAllowedEmail(user.email)) {
-      // Sign them out and redirect with error
-      await supabase.auth.signOut();
-      return NextResponse.redirect(new URL("/?error=not_early_tester", request.url));
+    if (!user.email_confirmed_at) {
+      return NextResponse.redirect(new URL("/?error=email_not_confirmed", request.url));
     }
     return response;
   }

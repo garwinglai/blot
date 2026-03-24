@@ -26,6 +26,7 @@ export default function SettingsPage() {
   const searchParams = useSearchParams();
   const [activeSection, setActiveSection] = useState("account");
   const [resetStatus, setResetStatus] = useState(null);
+  const [deleteLoading, setDeleteLoading] = useState(false);
 
   // User data from hook
   const { user, loading, isOAuthUser, userName } = useUser();
@@ -48,6 +49,21 @@ export default function SettingsPage() {
     await supabase.auth.signOut();
     router.push("/");
     router.refresh();
+  };
+
+  const handleDeleteAccount = async () => {
+    setDeleteLoading(true);
+    try {
+      const res = await fetch("/api/account/delete", { method: "DELETE" });
+      if (res.ok) {
+        router.push("/");
+        router.refresh();
+      }
+    } catch (err) {
+      console.error("Delete account error:", err);
+    } finally {
+      setDeleteLoading(false);
+    }
   };
 
   const handleResetPassword = async () => {
@@ -98,6 +114,8 @@ export default function SettingsPage() {
           onResetPassword={handleResetPassword}
           resetStatus={resetStatus}
           onLogout={handleLogout}
+          onDeleteAccount={handleDeleteAccount}
+          deleteLoading={deleteLoading}
         />
       )}
 

@@ -1,0 +1,67 @@
+/**
+ * Shopify Admin GraphQL — fetch products with prices and cost data
+ * Uses the existing createShopifyClient for auth + request handling
+ */
+
+import { createShopifyClient } from "@/services/integrations/shopify";
+
+const PRODUCTS_QUERY = `
+  query getProducts($first: Int!) {
+    products(first: $first, sortKey: TITLE) {
+      edges {
+        node {
+          id
+          title
+          status
+          productType
+          images(first: 1) {
+            edges {
+              node { url altText }
+            }
+          }
+          variants(first: 5) {
+            edges {
+              node {
+                id
+                title
+                price
+                inventoryItem {
+                  unitCost {
+                    amount
+                    currencyCode
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+`;
+
+/**
+ * Fetch products from Shopify with pricing and cost data
+ * @returns {{ products: Array<{ id, title, status, productType, image, variants }> }}
+ */
+export async function fetchProducts(shop, accessToken, limit = 20) {
+  const client = createShopifyClient(shop, accessToken);
+  const result = await client.graphql(PRODUCTS_QUERY, { first: limit });
+
+  const products = (result.data?.products?.edges || []).map(({ node }) => ({
+    id: node.id,
+    title: node.title,
+    status: node.status,
+    productType: node.productType,
+    image: node.images?.edges?.[0]?.node?.url || null,
+    variants: (node.variants?.edges || []).map(({ node: v }) => ({
+      id: v.id,
+      title: v.title,
+      price: v.price,
+      costPerItem: v.inventoryItem?.unitCost?.amount || null,
+      currency: v.inventoryItem?.unitCost?.currencyCode || null,
+    })),
+  }));
+
+  return { products };
+}

@@ -125,6 +125,7 @@ export async function GET(request) {
       ad_account_id: hasSingleAccount ? adAccounts[0].id : null,
       is_active: true,
       connected_at: new Date().toISOString(),
+      last_synced_at: new Date().toISOString(),
       metadata: {
         setup_required: setupRequired,
         needs_account_selection: needsAccountSelection,

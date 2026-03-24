@@ -114,10 +114,10 @@ export async function buildBrandKit(supabase, userId) {
     homepage_screenshot_url: branding.homepage_screenshot_url,
 
     // Voice & messaging
-    brand_voice: branding.brand_voice || [],
-    tone_descriptors: branding.tone_descriptors || [],
-    value_props: branding.value_props || [],
-    words_to_avoid: branding.words_to_avoid || [],
+    brand_voice: (branding.brand_voice || []).filter(Boolean),
+    tone_descriptors: (branding.tone_descriptors || []).filter(Boolean),
+    value_props: (branding.value_props || []).filter(Boolean),
+    words_to_avoid: (branding.words_to_avoid || []).filter(Boolean),
 
     // Strategy
     ad_guidance: branding.ad_guidance,
@@ -209,10 +209,10 @@ export async function buildBrandKitFromBrandingId(supabase, brandingId, userId) 
     photography_style: branding.photography_style,
     homepage_screenshot_url: branding.homepage_screenshot_url,
 
-    brand_voice: branding.brand_voice || [],
-    tone_descriptors: branding.tone_descriptors || [],
-    value_props: branding.value_props || [],
-    words_to_avoid: branding.words_to_avoid || [],
+    brand_voice: (branding.brand_voice || []).filter(Boolean),
+    tone_descriptors: (branding.tone_descriptors || []).filter(Boolean),
+    value_props: (branding.value_props || []).filter(Boolean),
+    words_to_avoid: (branding.words_to_avoid || []).filter(Boolean),
 
     ad_guidance: branding.ad_guidance,
 

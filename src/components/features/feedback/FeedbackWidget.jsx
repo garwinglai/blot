@@ -13,7 +13,7 @@ export default function FeedbackWidget() {
 
   return (
     <>
-      <div className="fixed bottom-6 right-6 z-[60] flex flex-col items-center gap-3">
+      <div className="fixed bottom-6 left-6 z-[60] flex flex-col items-center gap-3">
         {/* Leave a note */}
         <button
           onClick={() => setModalType("note")}
@@ -26,7 +26,7 @@ export default function FeedbackWidget() {
         >
           <span className="text-base font-semibold select-none">?</span>
           <span
-            className="absolute right-full mr-3 top-1/2 -translate-y-1/2
+            className="absolute left-full ml-3 top-1/2 -translate-y-1/2
                        whitespace-nowrap px-2.5 py-1 rounded-md text-xs font-medium
                        bg-ink text-paper shadow-lg
                        opacity-0 pointer-events-none
@@ -49,7 +49,7 @@ export default function FeedbackWidget() {
         >
           <span className="text-base font-semibold select-none">!</span>
           <span
-            className="absolute right-full mr-3 top-1/2 -translate-y-1/2
+            className="absolute left-full ml-3 top-1/2 -translate-y-1/2
                        whitespace-nowrap px-2.5 py-1 rounded-md text-xs font-medium
                        bg-ink text-paper shadow-lg
                        opacity-0 pointer-events-none

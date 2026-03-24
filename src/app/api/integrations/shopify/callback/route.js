@@ -82,6 +82,7 @@ export async function GET(request) {
         scopes: scope ? scope.split(",") : [],
         is_active: true,
         connected_at: new Date().toISOString(),
+        last_synced_at: new Date().toISOString(),
         metadata: {
           shop_domain: shop,
           shop_name: shopInfo.name,

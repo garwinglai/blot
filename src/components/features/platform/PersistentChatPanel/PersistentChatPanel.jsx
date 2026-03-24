@@ -4,7 +4,7 @@ import { useEffect, useCallback, useState, useMemo, useRef } from "react";
 import { useParams } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import { XMarkIcon } from "@heroicons/react/24/outline";
-import { useUser, useAssets, useBrandKit, useChat, useConversations, useIntegrations } from "@/hooks";
+import { useUser, useAssets, useChat, useConversations, useIntegrations } from "@/hooks";
 import { usePlan } from "@/hooks/usePlan";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { ChatInput } from "@/components/features/chat";
@@ -25,9 +25,9 @@ export default function PersistentChatPanel() {
   const messagesEndRef = useRef(null);
   const { userName } = useUser();
   const { assets, uploadFile } = useAssets();
-  const { brandKit } = useBrandKit();
   const { integrations } = useIntegrations();
-  const { activePanel, panelData } = useWorkspace();
+  const { activePanel, panelData, newChatSignal } = useWorkspace();
+  const newChatSignalRef = useRef(newChatSignal);
 
   const {
     conversations, currentId, createConversation, navigateToConversation,
@@ -44,7 +44,6 @@ export default function PersistentChatPanel() {
   } = useChat(currentId);
 
   const [showLibrary, setShowLibrary] = useState(false);
-  const [showBrandKit, setShowBrandKit] = useState(false);
   const [prefillText, setPrefillText] = useState(null);
   const [pendingMessage, setPendingMessage] = useState(null);
   const [usageCapModal, setUsageCapModal] = useState({ open: false, used: 0, cap: 0 });
@@ -88,6 +87,13 @@ export default function PersistentChatPanel() {
     resetConversation();
     setHomeResetKey((k) => k + 1);
   }, [resetConversation]);
+
+  useEffect(() => {
+    if (newChatSignal !== newChatSignalRef.current) {
+      newChatSignalRef.current = newChatSignal;
+      handleNewChat();
+    }
+  }, [newChatSignal, handleNewChat]);
 
   const handleSend = useCallback(
     async (content, mentions, model, _ar, _layoutId, imageUrls = [], _agentType = null, _suggestion = null, extraMetadata = null, contextImageUrl = null) => {
@@ -144,13 +150,7 @@ export default function PersistentChatPanel() {
 
   const footerProps = {
     conversations,
-    showBrandKit,
-    brandKit,
-    assets,
-    onUploadFile: uploadFile,
     onToggleLibrary: () => setShowLibrary(true),
-    onToggleBrandKit: () => setShowBrandKit((v) => !v),
-    onCloseBrandKit: () => setShowBrandKit(false),
   };
 
   const handleViewPlan = useCallback(() => setCenterView("plan"), []);
@@ -242,7 +242,7 @@ export default function PersistentChatPanel() {
 
             <div className="relative flex-shrink-0">
               <div className="absolute -top-16 left-0 right-0 h-16 bg-gradient-to-t from-paper to-transparent pointer-events-none" />
-              <div className={`bg-paper px-6 pt-2${activePanel ? " pr-20" : ""}`}>
+              <div className="bg-paper px-6 pt-2">
                 {error && (
                   <div className="max-w-2xl mx-auto px-4 py-2 pr-10 mb-4 text-sm text-apricot bg-apricot/10 rounded-lg relative">
                     <p>{error}</p>

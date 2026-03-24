@@ -26,12 +26,20 @@ export function initConsoleCapture() {
   };
 }
 
+function safeStringify(obj) {
+  try {
+    return JSON.stringify(obj).slice(0, 500);
+  } catch {
+    return String(obj).slice(0, 500);
+  }
+}
+
 function pushEntry(level, args) {
   const entry = {
     level,
     message: args
       .map((a) =>
-        typeof a === "object" ? JSON.stringify(a).slice(0, 500) : String(a).slice(0, 500)
+        typeof a === "object" ? safeStringify(a) : String(a).slice(0, 500)
       )
       .join(" "),
     timestamp: new Date().toISOString(),

@@ -16,7 +16,7 @@ const fetchIntegrations = async () => {
 
   const { data, error } = await supabase
     .from("user_integrations")
-    .select("id, platform, platform_username, is_active, metadata, last_synced_at, ad_account_id")
+    .select("id, platform, platform_username, is_active, metadata, last_synced_at, connected_at, ad_account_id")
     .eq("user_id", user.id)
     .eq("is_active", true);
 

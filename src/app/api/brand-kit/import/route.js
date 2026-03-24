@@ -1,73 +1,10 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
+import { isBlockedUrl } from "@/lib/utils/ssrf";
 import { smartCrawlBrand } from "@/services/scraping/smartCrawl";
 import { analyzeBrandFromContent, analyzeVisualProfile, classifyImages, filterImagesBySize } from "@/lib/ai";
 import { extractPricesFromCrawl, matchPricesToAssets } from "@/services/scraping/priceScraper";
 import { lookupIndustryBenchmarks } from "@/playbooks/industryBenchmarks";
-
-/**
- * SSRF Protection - Block requests to internal/private networks
- */
-const BLOCKED_HOSTS = [
-  "localhost",
-  "127.0.0.1",
-  "0.0.0.0",
-  "::1",
-  "[::1]",
-];
-
-const BLOCKED_PREFIXES = [
-  "10.",
-  "192.168.",
-  "172.16.",
-  "172.17.",
-  "172.18.",
-  "172.19.",
-  "172.20.",
-  "172.21.",
-  "172.22.",
-  "172.23.",
-  "172.24.",
-  "172.25.",
-  "172.26.",
-  "172.27.",
-  "172.28.",
-  "172.29.",
-  "172.30.",
-  "172.31.",
-  "169.254.", // Link-local
-  "fc00:", // IPv6 private
-  "fd00:", // IPv6 private
-  "fe80:", // IPv6 link-local
-];
-
-function isBlockedUrl(url) {
-  try {
-    const parsed = new URL(url);
-    const hostname = parsed.hostname.toLowerCase();
-
-    // Check exact matches
-    if (BLOCKED_HOSTS.includes(hostname)) {
-      return true;
-    }
-
-    // Check prefix matches (private IP ranges)
-    for (const prefix of BLOCKED_PREFIXES) {
-      if (hostname.startsWith(prefix)) {
-        return true;
-      }
-    }
-
-    // Block .local domains
-    if (hostname.endsWith(".local") || hostname.endsWith(".internal")) {
-      return true;
-    }
-
-    return false;
-  } catch {
-    return true; // Block on parse error
-  }
-}
 
 // Helper to get file extension from URL or content-type
 function getImageExtension(url, contentType) {
@@ -113,6 +50,34 @@ function mapToStandardCategory(aiCategory) {
     default:
       return "general"; // Everything else defaults to general
   }
+}
+
+/**
+ * Merge Firecrawl-extracted colors with AI-analyzed colors.
+ * Firecrawl colors are higher confidence (direct CSS extraction),
+ * AI colors fill gaps when Firecrawl is incomplete.
+ */
+function mergeExtractedColors(firecrawlColors, aiColors) {
+  const fcColors = [
+    firecrawlColors?.primary,
+    firecrawlColors?.secondary,
+    firecrawlColors?.accent,
+  ].filter(Boolean);
+
+  if (fcColors.length >= 2) return fcColors.slice(0, 2);
+
+  const aiList = Array.isArray(aiColors) ? aiColors : [];
+  const merged = [...fcColors];
+
+  for (const color of aiList) {
+    if (merged.length >= 2) break;
+    if (!color) continue;
+    const norm = color.toLowerCase().replace("#", "");
+    const isDupe = merged.some((c) => c.toLowerCase().replace("#", "") === norm);
+    if (!isDupe) merged.push(color);
+  }
+
+  return merged.length > 0 ? merged : aiList.slice(0, 2);
 }
 
 /**
@@ -589,7 +554,7 @@ export async function POST(request) {
   }
 
   const body = await request.json();
-  let { url } = body;
+  let { url, skipPriceScraping } = body;
 
   if (!url) {
     return NextResponse.json({ error: "URL is required" }, { status: 400 });
@@ -684,7 +649,7 @@ export async function POST(request) {
           visualProfilePromise,
           supabase.from("business_profiles").select("id").eq("user_id", user.id).order("last_scraped_at", { ascending: false, nullsFirst: false }).limit(1).maybeSingle(),
           hasImages ? filterImagesBySize(crawlResult.allImages) : Promise.resolve([]),
-          extractPricesFromCrawl(crawlResult).catch(() => []),
+          skipPriceScraping ? Promise.resolve([]) : extractPricesFromCrawl(crawlResult).catch(() => []),
         ]);
 
         console.log(`[Brand Import] Phase 2 (analysis): ${((Date.now() - phase2Start) / 1000).toFixed(1)}s`);
@@ -693,17 +658,38 @@ export async function POST(request) {
 
         const visualProfile = visualResult.visual_profile || {};
         const adGuidance = visualResult.ad_guidance || {};
-        const businessProfile = businessProfileResult.data;
+        let businessProfile = businessProfileResult.data;
 
         if (businessProfileResult.error) {
           console.error("[Brand Import] Failed to fetch business profile:", businessProfileResult.error);
         }
 
+        // Create business profile + branding record if none exists (new users during onboarding)
+        if (!businessProfile) {
+          const { data: newBp, error: createError } = await supabase
+            .from("business_profiles")
+            .insert({ user_id: user.id })
+            .select("id")
+            .single();
+          if (createError) {
+            console.error("[Brand Import] Failed to create business profile:", createError);
+          } else {
+            businessProfile = newBp;
+            await supabase.from("branding").insert({
+              business_id: newBp.id,
+              brand_colors: [],
+              typography_styles: [],
+              brand_voice: [],
+              visual_style_tags: [],
+              value_props: [],
+              words_to_avoid: [],
+            });
+          }
+        }
+
         const analysis = {
           ...textAnalysis,
-          colors: branding.colors?.primary
-            ? [branding.colors.primary, branding.colors.secondary || branding.colors.accent].filter(Boolean)
-            : textAnalysis.colors,
+          colors: mergeExtractedColors(branding.colors, textAnalysis.colors),
           detected_fonts: branding.typography?.fontFamilies
             ? Object.values(branding.typography.fontFamilies)
             : [],
@@ -758,8 +744,8 @@ export async function POST(request) {
 
         const tailOps = [];
 
-        // Price matching (extraction ran in Phase 2)
-        if (extractedPrices.length > 0) {
+        // Price matching (extraction ran in Phase 2, skipped for Shopify users)
+        if (extractedPrices.length > 0 && !skipPriceScraping) {
           tailOps.push(
             (async () => {
               try {
@@ -802,6 +788,10 @@ export async function POST(request) {
         if (businessProfile) {
           tailOps.push(
             supabase.from("business_profiles").update({
+              business_name: analysis.business_name || null,
+              industry: analysis.industry || null,
+              business_description: analysis.business_description || null,
+              target_audience: analysis.target_audience || null,
               business_type: crawlResult.pageAnalysis?.business_type || null,
               has_product_images: productImages.length > 0,
               source_url: url,
@@ -812,13 +802,36 @@ export async function POST(request) {
             supabase.from("branding").select("id").eq("business_id", businessProfile.id).single()
               .then(({ data: brandingRecord }) => {
                 if (brandingRecord) {
-                  return supabase.from("branding").update({
+                  const brandingUpdate = {
                     photography_style,
                     visual_profile: visualProfile,
                     ad_guidance: adGuidance,
                     scraped_pages: crawlResult.scrapedUrls || [url],
                     homepage_screenshot_url: crawlResult.homepage.screenshot || null,
-                  }).eq("id", brandingRecord.id);
+                  };
+                  // Persist AI-extracted brand fields (colors, typography, voice, messaging)
+                  if (Array.isArray(analysis.colors) && analysis.colors.length) {
+                    brandingUpdate.brand_colors = {
+                      primary: analysis.colors[0] ? [{ hex: analysis.colors[0] }] : [null],
+                      secondary: analysis.colors[1] ? [{ hex: analysis.colors[1] }] : [null],
+                    };
+                  }
+                  if (analysis.typography_hints?.length) {
+                    brandingUpdate.typography_styles = ["styles", ...analysis.typography_hints];
+                  }
+                  if (analysis.voice && Object.keys(analysis.voice).length) {
+                    brandingUpdate.brand_voice = Object.values(analysis.voice);
+                  }
+                  if (analysis.tagline) {
+                    brandingUpdate.tagline = analysis.tagline;
+                  }
+                  if (analysis.value_props?.length) {
+                    brandingUpdate.value_props = analysis.value_props;
+                  }
+                  if (analysis.words_to_avoid?.length) {
+                    brandingUpdate.words_to_avoid = analysis.words_to_avoid;
+                  }
+                  return supabase.from("branding").update(brandingUpdate).eq("id", brandingRecord.id);
                 }
               })
           );

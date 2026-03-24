@@ -6,7 +6,7 @@ import { getColorName } from "@/utils/colorName";
 import ColorPickerModal from "./ColorPickerModal";
 import ColorDisplay from "./ColorDisplay";
 
-const TILE_CLASSES = "w-[242px] h-56";
+const TILE_CLASSES = "w-full h-56";
 
 export default function ColorTile({ color, slotIndex, isLarge, onDelete, onAdd, onUpdateName }) {
   const [showPicker, setShowPicker] = useState(false);

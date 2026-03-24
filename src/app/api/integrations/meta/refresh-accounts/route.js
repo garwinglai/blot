@@ -95,6 +95,8 @@ export async function POST() {
       ad_accounts: adAccounts.map((a) => ({
         id: a.id,
         name: a.name,
+        status: a.account_status,
+        currency: a.currency,
       })),
     });
   } catch (err) {

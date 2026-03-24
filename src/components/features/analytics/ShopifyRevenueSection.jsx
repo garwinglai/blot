@@ -3,7 +3,19 @@
 import { useShopifyOverview } from "@/hooks/shopify/useShopifyOverview";
 
 export default function ShopifyRevenueSection() {
-  const { revenue, orderCount, aov, currency, recentOrders, isLoading, error } = useShopifyOverview();
+  const { revenue, orderCount, aov, currency, recentOrders, unavailable, isLoading, error } = useShopifyOverview();
+
+  if (unavailable) {
+    return (
+      <div className="rounded-lg border border-slate/15 p-3">
+        <h3 className="text-sm font-medium text-ink mb-3">Revenue &amp; Orders</h3>
+        <p className="text-xs text-slate">
+          Revenue data requires Protected Customer Data access.
+          Configure in your Shopify Partner Dashboard.
+        </p>
+      </div>
+    );
+  }
 
   if (isLoading) return <SectionSkeleton />;
   if (error) return <SectionError />;

@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useSearchParams } from "next/navigation";
 
 import { TopNav } from "./TopNav";
 import { Hero, HeroBackground } from "./Hero";
@@ -51,10 +52,24 @@ function HeroSection({ onOpenLogin }) {
 }
 
 export default function LandingPage() {
+  const searchParams = useSearchParams();
   const [isLoginOpen, setIsLoginOpen] = useState(false);
+  const [authError, setAuthError] = useState(null);
+
+  useEffect(() => {
+    const error = searchParams.get("error");
+    if (error === "otp_expired" || error === "email_not_confirmed") {
+      setAuthError(error);
+      setIsLoginOpen(true);
+      window.history.replaceState(null, "", "/");
+    }
+  }, [searchParams]);
 
   const openLogin = () => setIsLoginOpen(true);
-  const closeLogin = () => setIsLoginOpen(false);
+  const closeLogin = () => {
+    setIsLoginOpen(false);
+    setAuthError(null);
+  };
 
   return (
     <>
@@ -78,7 +93,7 @@ export default function LandingPage() {
         <Footer onOpenLogin={openLogin} />
       </div>
 
-      <LoginModal isOpen={isLoginOpen} onClose={closeLogin} />
+      <LoginModal isOpen={isLoginOpen} onClose={closeLogin} authError={authError} />
       <CookieBanner />
     </>
   );

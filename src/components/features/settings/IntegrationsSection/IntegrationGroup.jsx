@@ -14,7 +14,6 @@ export default function IntegrationGroup({ title, items, handlers, states, cols 
             key={item.id}
             integration={item}
             handlers={handlers}
-            syncing={states.syncing?.[item.id]}
             connecting={states.connecting?.[item.id]}
             disconnecting={states.disconnecting?.[item.id]}
           />

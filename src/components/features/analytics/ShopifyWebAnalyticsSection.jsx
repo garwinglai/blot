@@ -9,7 +9,7 @@ export default function ShopifyWebAnalyticsSection() {
     return (
       <Section title="Web Analytics">
         <p className="text-xs text-slate">
-          Upgrade to Shopify Basic or higher to see traffic analytics.
+          Traffic analytics is not available for this store type.
         </p>
       </Section>
     );

@@ -1,6 +1,11 @@
 import { Resend } from "resend";
 
-// const resend = new Resend(process.env.RESEND_API_KEY);
+let _resend = null;
+function getResendClient() {
+  if (!process.env.RESEND_API_KEY) return null;
+  if (!_resend) _resend = new Resend(process.env.RESEND_API_KEY);
+  return _resend;
+}
 
 // Get the app URL for logo and links
 const getAppUrl = () => {
@@ -32,6 +37,11 @@ export async function sendWaitlistConfirmationEmail(email) {
     // Log the URL for debugging (remove in production if needed)
     console.log("Email logo URL:", logoUrl);
 
+    const resend = getResendClient();
+    if (!resend) {
+      console.warn("RESEND_API_KEY not configured, skipping waitlist email");
+      return { success: false, error: "Email service not configured" };
+    }
     const { data, error } = await resend.emails.send({
       from: process.env.RESEND_FROM_EMAIL || "Blot <onboarding@resend.dev>",
       to: [email],
@@ -175,6 +185,75 @@ You're receiving this because you signed up for the Blot waitlist.
     return { success: true, data };
   } catch (error) {
     console.error("Error sending waitlist confirmation email:", error);
+    return { success: false, error: error.message };
+  }
+}
+
+export async function sendVerificationEmail(email, confirmationUrl) {
+  try {
+    const resend = getResendClient();
+    if (!resend) {
+      console.warn("RESEND_API_KEY not configured, skipping verification email");
+      return { success: false, error: "Email service not configured" };
+    }
+
+    const appUrl = getAppUrl();
+    const logoUrl = `${appUrl}/logo/wordmark-secondary.png`;
+
+    const { data, error } = await resend.emails.send({
+      from: process.env.RESEND_FROM_EMAIL || "Blot <onboarding@resend.dev>",
+      to: [email],
+      subject: "Verify your email",
+      html: `
+        <!DOCTYPE html>
+        <html>
+          <head>
+            <meta charset="utf-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+          </head>
+          <body style="margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background-color: #ffffff;">
+            <table role="presentation" style="width: 100%; border-collapse: collapse;">
+              <tr>
+                <td style="padding: 40px 20px;">
+                  <table role="presentation" style="max-width: 600px; margin: 0 auto; width: 100%;">
+                    <tr>
+                      <td style="padding: 20px; background-color: rgb(42, 42, 46); text-align: center;">
+                        <img src="${logoUrl}" alt="Blot" width="120" height="35" style="height: 45px; width: auto; max-width: 140px; display: block; margin: 0 auto;" />
+                      </td>
+                    </tr>
+                    <tr><td style="padding-bottom: 20px;"></td></tr>
+                    <tr>
+                      <td>
+                        <h1 style="font-size: 24px; font-weight: 600; color: #1a1a1a; margin: 0 0 16px 0;">Verify your email</h1>
+                        <p style="font-size: 16px; line-height: 1.6; color: #4a4a4a; margin: 0 0 24px 0;">
+                          Click the button below to verify your email and finish signing up for Blot.
+                        </p>
+                        <a href="${confirmationUrl}" style="display: inline-block; padding: 12px 32px; background-color: rgb(42, 42, 46); color: #ffffff; text-decoration: none; border-radius: 6px; font-size: 16px; font-weight: 500;">
+                          Verify Email
+                        </a>
+                        <p style="font-size: 14px; line-height: 1.6; color: #999; margin: 24px 0 0 0;">
+                          This link expires in 24 hours. If you didn't sign up for Blot, you can ignore this email.
+                        </p>
+                      </td>
+                    </tr>
+                  </table>
+                </td>
+              </tr>
+            </table>
+          </body>
+        </html>
+      `,
+      text: `Verify your email\n\nClick this link to verify your email and finish signing up for Blot:\n${confirmationUrl}\n\nThis link expires in 24 hours. If you didn't sign up for Blot, you can ignore this email.`,
+    });
+
+    if (error) {
+      console.error("Resend verification email error:", error);
+      return { success: false, error: error.message };
+    }
+
+    return { success: true, data };
+  } catch (error) {
+    console.error("Error sending verification email:", error);
     return { success: false, error: error.message };
   }
 }

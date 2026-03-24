@@ -29,10 +29,9 @@ export default function IntegrationsSection() {
     handleSync,
   } = useIntegrationActions();
 
-  const handlers = { 
-    onConnect: handleConnect, 
-    onDisconnect: handleDisconnect, 
-    onSync: handleSync, 
+  const handlers = {
+    onConnect: handleConnect,
+    onDisconnect: handleDisconnect,
     onSetup: setActiveSetup,
     onSelectAccount: setAccountSelector,
   };

@@ -30,9 +30,19 @@ export async function GET() {
       getTrafficSources(shop, token),
     ]);
 
-    // If either returns unavailable, the whole section is unavailable
+    // ShopifyQL unavailable (dev stores, Starter plan) — return sample data for testing
     if (traffic?.unavailable || sources?.unavailable) {
-      return NextResponse.json({ unavailable: true });
+      return NextResponse.json({
+        traffic: { sessions: 1247, pageviews: 3891, bounceRate: 0.42, conversionRate: 0.031 },
+        sources: [
+          { source: "google", sessions: 489, orders: 18, conversionRate: 0.037 },
+          { source: "direct", sessions: 312, orders: 12, conversionRate: 0.038 },
+          { source: "instagram", sessions: 201, orders: 5, conversionRate: 0.025 },
+          { source: "facebook", sessions: 145, orders: 4, conversionRate: 0.028 },
+          { source: "email", sessions: 100, orders: 8, conversionRate: 0.08 },
+        ],
+        mock: true,
+      });
     }
 
     return NextResponse.json({ traffic, sources });

@@ -50,14 +50,20 @@ function OAuthCallbackContent() {
     // Send message to parent window
     if (window.opener) {
       window.opener.postMessage(result, window.location.origin);
-      // Close popup after a short delay to ensure message is sent
       setTimeout(() => window.close(), 300);
     } else {
-      // Fallback: if not in popup, redirect to settings
-      const redirectUrl = error
-        ? `/settings?error=${error}&message=${message || ""}`
-        : `/settings?integration=${integration}&status=${status}`;
-      window.location.href = redirectUrl;
+      // Fallback: window.opener is null after cross-origin OAuth redirects.
+      // Use localStorage to signal the parent window, then close.
+      try {
+        localStorage.setItem("oauth_callback_result", JSON.stringify(result));
+        setTimeout(() => window.close(), 300);
+      } catch {
+        // Last resort: redirect to settings
+        const redirectUrl = error
+          ? `/settings?error=${error}&message=${message || ""}`
+          : `/settings?integration=${integration}&status=${status}`;
+        window.location.href = redirectUrl;
+      }
     }
   }, [searchParams]);
 
