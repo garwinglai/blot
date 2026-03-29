@@ -33,7 +33,7 @@ export default function TypographyStylesGrid({ selectedStyles, onToggle, disable
                   ? "text-slate/30 cursor-not-allowed"
                   : isSelected
                     ? "bg-ink text-paper"
-                    : "text-slate hover:text-ink cursor-pointer"
+                    : "text-slate hover:text-ink"
               }`}
               style={{ fontFamily: `"${style.font}", sans-serif` }}
             >

@@ -1,12 +1,15 @@
 "use client";
 
-export default function SelectableChip({ label, selected, disabled, onClick, fontFamily, fullWidth }) {
+export default function SelectableChip({ label, selected, disabled, onClick, fontFamily, fullWidth, size }) {
+  const sm = size === "sm";
   return (
     <button
       onClick={onClick}
       disabled={disabled}
+      aria-pressed={selected}
       className={`
-        px-4 py-2 rounded-md text-sm font-medium transition-all duration-200
+        ${sm ? "px-2 py-0.5 text-[11px] min-h-[44px] flex items-center" : "px-4 py-2 text-sm"}
+        rounded-md font-medium transition-all duration-200
         ${fullWidth ? "w-full" : ""}
         ${selected
           ? "bg-plum text-paper"

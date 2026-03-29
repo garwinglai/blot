@@ -26,13 +26,8 @@ export function AssetsSection() {
   } = useAssets();
 
   return (
-    <div className="pb-12">
-      <p className="text-slate mb-1">Upload and manage your brand assets.</p>
-      <p className="text-slate/60 text-sm mb-6">
-        Supported: JPG, PNG, GIF, WebP, SVG, PDF (max 10MB)
-      </p>
-
-      <div className="mb-6">
+    <div>
+      <div className="mb-3">
         <AssetsUploadArea
           onFileChange={handleFileChange}
           fileInputRef={fileInputRef}
@@ -40,7 +35,7 @@ export function AssetsSection() {
         />
       </div>
 
-      <GradientTile className="overflow-hidden min-h-[400px]">
+      <GradientTile>
         <AssetsToolbar
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
@@ -49,7 +44,7 @@ export function AssetsSection() {
           category={category}
           onCategoryChange={setCategory}
         />
-        <div className="p-4">
+        <div className="p-3">
           <AssetsContent
             isLoading={isLoading}
             assets={assets}

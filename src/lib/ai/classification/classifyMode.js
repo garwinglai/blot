@@ -16,10 +16,13 @@ const classificationSchema = z.object({
 
 const CLASSIFIER_PROMPT = `Classify the user's message into exactly one mode:
 
-- plan: User wants to create, plan, or strategize a campaign. Includes budget/audience/creative strategy questions, "run ads", "plan a campaign", "what strategy should I use".
-- analyze: User asks about campaign performance, metrics, ROAS, CPA, or wants to review/scale/kill campaigns.
+- plan: User expresses intent to CREATE, START, or SET UP a new campaign. They want to take action, not just ask questions. Examples: "run ads", "let's create a campaign", "I want to launch ads", "set up a campaign with $100", "let's get started with advertising", "I have $100, let's run some ads". If the user mentions a budget AND expresses desire to start/run/create, this is plan.
+- analyze: User asks about existing campaign performance, metrics, ROAS, CPA, or wants to review/scale/kill campaigns.
 - execute: User wants to push a campaign live, duplicate, update, or take action on an approved plan.
-- converse: General questions, education, "what can you do", greetings, off-topic, or anything not clearly plan/analyze/execute.
+- converse: General questions, strategy advice, education, "what should my budget be", "how do ads work", greetings, off-topic. If the user is ASKING about ads/campaigns/budget/strategy but not expressing intent to create one right now, this is converse.
+
+IMPORTANT: The key distinction between plan and converse is ACTION INTENT vs QUESTION.
+"I have $100, let's run some ads" = plan (wants to act). "What's the best strategy for a $100 ad budget?" = converse (asking a question).
 
 knowledge_topics: Pick relevant topics from [education, strategic_advice, creative_direction, budget_strategy, funnel_strategy]. Empty array if none.
 needs_web_search: true if the message asks about current trends, benchmarks, competitors, "what's working now", platform changes, or industry-specific data.
@@ -49,8 +52,14 @@ export async function classifyMode({ content, recentMessages = [], metadata = {}
     return { ...FALLBACK, mode: MODES.ANALYZE };
   }
 
+  // Deterministic fast-path for trivially classifiable CONVERSE messages
+  // Strict anchored regexes on short messages to avoid false positives
+  const fastResult = tryFastConverse(content);
+  if (fastResult) return fastResult;
+
   // Bias toward execute when plan is approved
   const planApproved = metadata.active_plan_id && metadata.plan_status === "approved";
+  const hasActivePlan = !!metadata.active_plan_id;
 
   try {
     const recentContext = recentMessages
@@ -58,10 +67,17 @@ export async function classifyMode({ content, recentMessages = [], metadata = {}
       .map((m) => `${m.role}: ${m.content?.slice(0, 200)}`)
       .join("\n");
 
+    let contextHints = "";
+    if (planApproved) {
+      contextHints = "[Context: User has an approved campaign plan ready to execute]\n\n";
+    } else if (hasActivePlan) {
+      contextHints = "[Context: User has an active draft campaign plan. If they want to modify budget, objective, audience, creative, or any plan field, classify as 'plan' so the update tool can be used.]\n\n";
+    }
+
     const { object } = await generateObjectWithFallback("fast", {
       schema: classificationSchema,
       system: CLASSIFIER_PROMPT,
-      prompt: `${recentContext ? `Recent conversation:\n${recentContext}\n\n` : ""}${planApproved ? "[Context: User has an approved campaign plan ready to execute]\n\n" : ""}User message: ${content}`,
+      prompt: `${recentContext ? `Recent conversation:\n${recentContext}\n\n` : ""}${contextHints}User message: ${content}`,
       maxTokens: 256,
     });
 
@@ -70,4 +86,19 @@ export async function classifyMode({ content, recentMessages = [], metadata = {}
     console.warn("[classifyMode] Classifier failed, using fallback:", err.message);
     return FALLBACK;
   }
+}
+
+// ── Deterministic CONVERSE fast-path ─────────────────────────────────
+
+const GREETING = /^(hi|hey|hello|howdy|hiya|what'?s up|sup|yo|greetings|good (morning|afternoon|evening))[\s!?.]*$/i;
+const HELP = /^(what (can|do) you do|how do(es)? (blot|this|it) work|help( me)?|what is (blot|this)|tell me about (blot|yourself)|what('?s| is) blot)[\s!?.]*$/i;
+const ACK = /^(thanks?|thank you|thx|ty|cool|ok(ay)?|got it|great|nice|awesome|perfect|sounds good|understood|no(pe)?|nah|never ?mind|cancel)[\s!?.]*$/i;
+
+function tryFastConverse(content) {
+  const trimmed = content.trim();
+  if (trimmed.length > 60) return null;
+  if (GREETING.test(trimmed) || HELP.test(trimmed) || ACK.test(trimmed)) {
+    return { ...FALLBACK };
+  }
+  return null;
 }

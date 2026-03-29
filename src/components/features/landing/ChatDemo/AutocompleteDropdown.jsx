@@ -34,7 +34,7 @@ export default function AutocompleteDropdown({
                 }
               : undefined
           }
-          className={`px-2 py-1 text-xs cursor-pointer transition-colors border-b border-slate/30 last:border-b-0 ${
+          className={`px-2 py-1 text-xs transition-colors border-b border-slate/30 last:border-b-0 ${
             highlightedIndex === index ? "bg-slate/20" : "hover:bg-slate/10"
           }`}
         >
@@ -57,7 +57,7 @@ export default function AutocompleteDropdown({
               : undefined
           }
           className={`px-2 py-1 text-xs text-slate border-t border-slate/30 ${
-            onClickMore ? "cursor-pointer hover:bg-slate/10" : ""
+            onClickMore ? "hover:bg-slate/10" : ""
           }`}
         >
           Click to see more...

@@ -62,7 +62,7 @@ export default function useOnboardingOAuth() {
     return () => window.removeEventListener("storage", handleStorage);
   }, [handleOAuthResult]);
 
-  const startOAuth = useCallback((integration, options = {}) => {
+  const startOAuth = useCallback(async (integration, options = {}) => {
     setConnecting(integration.id);
     setError(null);
     setLastResult(null);
@@ -73,17 +73,27 @@ export default function useOnboardingOAuth() {
       connectUrl = `${connectUrl}${sep}shop=${encodeURIComponent(options.shopUrl)}`;
     }
 
+    // For Meta: fetch auth URL first so popup opens directly (avoids server redirect → tab)
+    let popupUrl = connectUrl;
+    if (integration.id === "meta") {
+      try {
+        const res = await fetch(connectUrl, { method: "POST" });
+        const data = await res.json();
+        if (data.authUrl) popupUrl = data.authUrl;
+      } catch { /* fall back to GET redirect */ }
+    }
+
     const width = 600, height = 700;
     const left = window.screenX + (window.outerWidth - width) / 2;
     const top = window.screenY + (window.outerHeight - height) / 2;
 
     const features = [
       `width=${width}`, `height=${height}`, `left=${left}`, `top=${top}`,
-      "menubar=no", "toolbar=no", "location=yes", "status=no",
-      "resizable=yes", "scrollbars=yes",
+      "popup=yes", "menubar=no", "toolbar=no", "location=yes",
+      "status=no", "resizable=yes", "scrollbars=yes",
     ].join(",");
 
-    const popup = window.open(connectUrl, `${integration.id}_oauth`, features);
+    const popup = window.open(popupUrl, `${integration.id}_oauth`, features);
     popupRef.current = popup;
 
     if (!popup) {

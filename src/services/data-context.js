@@ -4,126 +4,67 @@
  */
 
 /**
- * Fetch full brand kit as a text summary for system prompt injection.
- * @param {object} supabase - Supabase client
- * @param {string} userId - User ID
- * @returns {Promise<string|null>} Formatted brand context or null
+ * Format an already-fetched BrandKit object into a text summary for system prompt injection.
+ * Pure function — no DB calls. Replaces the old fetchBrandContext() which duplicated queries.
+ * @param {import("@/lib/brand/schema").BrandKit|null} kit - BrandKit from buildBrandKit()
+ * @returns {string|null} Formatted brand context or null
  */
-export async function fetchBrandContext(supabase, userId) {
-  const { data: bp } = await supabase
-    .from("business_profiles")
-    .select("id, business_name, industry, business_description, target_audience, source_url")
-    .eq("user_id", userId)
-    .order("last_scraped_at", { ascending: false, nullsFirst: false })
-    .limit(1)
-    .maybeSingle();
-
-  if (!bp) return null;
-
-  // Fetch branding + user assets in parallel
-  const [brandingResult, assetsResult] = await Promise.all([
-    supabase
-      .from("branding")
-      .select("brand_colors, brand_voice, typography_styles, visual_style_tags, visual_profile, value_props, photography_style, ad_guidance, words_to_avoid")
-      .eq("business_id", bp.id)
-      .single(),
-    supabase
-      .from("assets")
-      .select("file_name, is_logo, asset_category, source_url, storage_path")
-      .eq("user_id", userId)
-      .limit(20),
-  ]);
-
-  const branding = brandingResult.data;
-  let allAssets = assetsResult.data || [];
-
-  if (assetsResult.error) {
-    console.error("[BrandContext] Assets query error:", assetsResult.error);
-  }
-
-  // Generate signed URLs for assets so the AI can display them
-  if (allAssets.length) {
-    const signed = await Promise.all(
-      allAssets.map(async (a) => {
-        if (a.source_url) return { ...a, url: a.source_url };
-        if (!a.storage_path) return { ...a, url: null };
-        const { data } = await supabase.storage
-          .from("assets")
-          .createSignedUrl(a.storage_path, 3600); // 1 hour
-        return { ...a, url: data?.signedUrl || null };
-      })
-    );
-    allAssets = signed;
-  }
-
-  const logoAssets = allAssets.filter(a => a.is_logo || a.asset_category === "logo");
+export function formatBrandKitAsContext(kit) {
+  if (!kit) return null;
 
   const lines = [];
 
-  // Business info
-  if (bp.business_name) lines.push(`Business: ${bp.business_name}`);
-  if (bp.industry) lines.push(`Industry: ${bp.industry}`);
-  if (bp.business_description) lines.push(`Description: ${bp.business_description}`);
-  if (bp.target_audience) lines.push(`Target audience: ${bp.target_audience}`);
-  if (bp.source_url) lines.push(`Website: ${bp.source_url}`);
+  if (kit.business_name) lines.push(`Business: ${kit.business_name}`);
+  if (kit.industry) lines.push(`Industry: ${kit.industry}`);
+  if (kit.business_description) lines.push(`Description: ${kit.business_description}`);
+  if (kit.target_audience) lines.push(`Target audience: ${kit.target_audience}`);
+  if (kit.website_url) lines.push(`Website: ${kit.website_url}`);
 
-  // Logo — include display-ready markdown
-  if (logoAssets.length) {
-    const logos = logoAssets
-      .map(a => a.url ? `![${a.file_name}](${a.url})` : a.file_name)
-      .join("\n");
-    lines.push(`Logo:\n${logos}`);
+  // Logo
+  if (kit.logo_url) {
+    lines.push(`Logo:\n![logo](${kit.logo_url})`);
   }
 
-  // Other assets — include URLs so AI can display them
-  const nonLogoAssets = allAssets.filter(a => !a.is_logo && a.asset_category !== "logo");
+  // Assets (excluding logos)
+  const nonLogoAssets = (kit.assets || []).filter(a => !a.is_logo && a.asset_category !== "logo");
   if (nonLogoAssets.length) {
-    const assetLines = nonLogoAssets.map(a => {
+    const assetLines = nonLogoAssets.slice(0, 20).map(a => {
       const cat = a.asset_category || "image";
-      return a.url ? `- ${a.file_name} (${cat}): ![${a.file_name}](${a.url})` : `- ${a.file_name} (${cat})`;
+      return a.source_url ? `- ${a.file_name} (${cat}): ![${a.file_name}](${a.source_url})` : `- ${a.file_name} (${cat})`;
     });
     lines.push(`Assets:\n${assetLines.join("\n")}`);
   }
 
   // Colors
-  const colors = branding?.brand_colors;
+  const colors = kit.colors;
   if (Array.isArray(colors) && colors.length) {
-    // Handle both flat array and grouped (primary/secondary) formats
     const swatches = colors
       .filter(c => c?.hex)
       .map(c => `${c.label || "color"}: ${c.hex}`)
       .join(", ");
     if (swatches) lines.push(`Colors: ${swatches}`);
-  } else if (colors?.primary || colors?.secondary) {
-    const parts = [];
-    if (colors.primary?.[0]?.hex) parts.push(`Primary: ${colors.primary[0].hex}`);
-    if (colors.secondary?.[0]?.hex) parts.push(`Secondary: ${colors.secondary[0].hex}`);
-    if (parts.length) lines.push(`Colors: ${parts.join(", ")}`);
   }
 
-  // Voice
-  if (branding?.brand_voice?.length) {
-    lines.push(`Brand voice: ${branding.brand_voice.join(", ")}`);
+  if (kit.brand_voice?.length) {
+    lines.push(`Brand voice: ${kit.brand_voice.join(", ")}`);
   }
 
-  // Typography
-  if (branding?.typography_styles?.length) {
-    const fonts = branding.typography_styles
+  if (kit.typography?.length) {
+    const fonts = kit.typography
       .filter(t => t?.family)
       .map(t => `${t.role || "font"}: ${t.family}`)
       .join(", ");
     if (fonts) lines.push(`Typography: ${fonts}`);
   }
 
-  // Visual style
-  if (branding?.visual_style_tags?.length) {
-    lines.push(`Visual style: ${branding.visual_style_tags.join(", ")}`);
+  if (kit.visual_style_tags?.length) {
+    lines.push(`Visual style: ${kit.visual_style_tags.join(", ")}`);
   }
-  if (branding?.photography_style) {
-    lines.push(`Photography style: ${branding.photography_style}`);
+  if (kit.photography_style) {
+    lines.push(`Photography style: ${kit.photography_style}`);
   }
-  if (branding?.visual_profile) {
-    const vp = branding.visual_profile;
+  if (kit.visual_profile) {
+    const vp = kit.visual_profile;
     const vpParts = [];
     if (vp.aesthetic) vpParts.push(`aesthetic: ${vp.aesthetic}`);
     if (vp.mood) vpParts.push(`mood: ${vp.mood}`);
@@ -131,19 +72,16 @@ export async function fetchBrandContext(supabase, userId) {
     if (vpParts.length) lines.push(`Visual profile: ${vpParts.join(", ")}`);
   }
 
-  // Value props
-  if (branding?.value_props?.length) {
-    lines.push(`Value propositions: ${branding.value_props.join(", ")}`);
+  if (kit.value_props?.length) {
+    lines.push(`Value propositions: ${kit.value_props.join(", ")}`);
   }
 
-  // Words to avoid
-  if (branding?.words_to_avoid?.length) {
-    lines.push(`Words to avoid: ${branding.words_to_avoid.join(", ")}`);
+  if (kit.words_to_avoid?.length) {
+    lines.push(`Words to avoid: ${kit.words_to_avoid.join(", ")}`);
   }
 
-  // Ad guidance
-  if (branding?.ad_guidance) {
-    const ag = branding.ad_guidance;
+  if (kit.ad_guidance) {
+    const ag = kit.ad_guidance;
     if (ag.headline_style) lines.push(`Headline style: ${ag.headline_style}`);
     if (ag.cta_style) lines.push(`CTA style: ${ag.cta_style}`);
   }

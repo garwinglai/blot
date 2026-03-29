@@ -14,7 +14,7 @@ import {
   getLongLivedToken,
   createMetaClient,
 } from "@/services/integrations";
-import { detectPixelStatus } from "@/services/meta/pixel";
+import { detectAndSharePixel } from "@/services/meta/pixelSelection";
 
 export async function GET(request) {
   const { searchParams } = new URL(request.url);
@@ -93,10 +93,10 @@ export async function GET(request) {
     const needsAccountSelection = hasAdAccounts && !hasSingleAccount;
     const setupRequired = !hasAdAccounts || needsAccountSelection;
 
-    // Detect pixel status for single-account users (multi-account deferred to select-account)
-    let pixelStatus = null;
+    // Detect pixels and attempt sharing for single-account users
+    let pixelData = {};
     if (hasSingleAccount) {
-      pixelStatus = await detectPixelStatus(longLived.accessToken, adAccounts[0].id);
+      pixelData = await detectAndSharePixel(longLived.accessToken, adAccounts[0].id);
     }
 
     // First, delete any existing Meta integrations for this user
@@ -135,12 +135,17 @@ export async function GET(request) {
           status: a.account_status,
           currency: a.currency,
         })),
-        // Store account name and pixel status if single account
+        // Store account name and pixel data if single account
         ...(hasSingleAccount && {
           ad_account_name: adAccounts[0].name,
           ad_account_currency: adAccounts[0].currency,
           ad_account_status: adAccounts[0].account_status,
-          pixel_status: pixelStatus,
+          pixel_status: pixelData.pixelStatus || null,
+          pixel_id: pixelData.pixelId || null,
+          pixel_name: pixelData.pixelName || null,
+          pixel_shared: pixelData.pixelShared || false,
+          needs_pixel_selection: pixelData.needsPixelSelection || false,
+          available_pixels: pixelData.availablePixels || [],
         }),
       },
     };

@@ -1,0 +1,91 @@
+"use client";
+
+import { useState, useEffect, useRef } from "react";
+import usePlatformDetection from "@/hooks/onboarding/usePlatformDetection";
+import ManualShopifyInput from "./ManualShopifyInput";
+
+/**
+ * Shopify connect flow with platform detection.
+ * State machine: input → detecting → auto-connect / manual / not-found
+ */
+export default function ShopifyConnectFlow({ defaultUrl, onContinue, onClose }) {
+  const [url, setUrl] = useState(defaultUrl || "");
+  const [submitted, setSubmitted] = useState(false);
+  const [inputError, setInputError] = useState(null);
+  const detection = usePlatformDetection();
+  const autoConnected = useRef(false);
+
+  // Auto-connect when Shopify detected with domain resolved
+  useEffect(() => {
+    if (detection.platform === "shopify" && detection.shopDomain && !detection.needsManualInput && !autoConnected.current) {
+      autoConnected.current = true;
+      onContinue({ shopUrl: detection.shopDomain });
+    }
+  }, [detection.platform, detection.shopDomain, detection.needsManualInput, onContinue]);
+
+  const handleSubmit = () => {
+    const trimmed = url.trim();
+    if (!trimmed) { setInputError("Please enter your website URL"); return; }
+    const fullUrl = trimmed.match(/^https?:\/\//) ? trimmed : `https://${trimmed}`;
+    try { new URL(fullUrl); } catch { setInputError("Please enter a valid URL"); return; }
+    setInputError(null);
+    setSubmitted(true);
+    autoConnected.current = false;
+    detection.detect(fullUrl);
+  };
+
+  const handleEdit = () => {
+    detection.reset();
+    setSubmitted(false);
+    setInputError(null);
+    autoConnected.current = false;
+  };
+
+  const handleConnect = (shopDomain) => {
+    onContinue({ shopUrl: shopDomain });
+  };
+
+  const showManual = detection.platform === "shopify" && detection.needsManualInput;
+  const showNotFound = submitted && !detection.detecting && detection.platform === null && !detection.error;
+
+  if (showManual) {
+    return <ManualShopifyInput message="We detected Shopify but need your store URL to connect:" onConnect={handleConnect} onClose={onClose} />;
+  }
+
+  if (showNotFound) {
+    return <ManualShopifyInput message="We couldn't detect a Shopify store at that URL. Enter your myshopify.com URL directly:" onConnect={handleConnect} onClose={onClose} />;
+  }
+
+  const displayError = inputError || detection.error;
+
+  return (
+    <div className="space-y-3">
+      <label className="block text-sm font-medium text-ink">Store URL</label>
+      <input
+        type="text"
+        value={url}
+        onChange={(e) => { setUrl(e.target.value); handleEdit(); }}
+        onKeyDown={(e) => { if (e.key === "Enter" && url.trim() && !detection.detecting) handleSubmit(); }}
+        placeholder="www.yourbrand.com"
+        className="w-full px-3 py-2 text-sm border border-slate/30 rounded-lg bg-paper text-ink placeholder:text-slate/50 focus:outline-none focus:border-plum/50 focus:ring-1 focus:ring-plum/20"
+        disabled={detection.detecting}
+      />
+      {displayError && <p className="text-xs text-apricot">{displayError}</p>}
+      <button
+        onClick={handleSubmit}
+        disabled={!url.trim() || detection.detecting}
+        className="w-full px-4 py-2.5 bg-plum text-white rounded-lg hover:bg-plum/90 font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+      >
+        {detection.detecting ? (
+          <span className="flex items-center justify-center gap-2">
+            <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+            Checking...
+          </span>
+        ) : "Connect Shopify"}
+      </button>
+      <button onClick={onClose} className="w-full px-4 py-2 text-slate hover:text-ink text-sm">
+        Cancel
+      </button>
+    </div>
+  );
+}

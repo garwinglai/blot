@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useEffect, useState, useCallback } from "react";
+import { useRef, useEffect, useState, useCallback, useMemo } from "react";
 import { ChatMessage } from "../ChatMessage";
 import IntakeQuestionBlock from "../IntakeQuestionBlock";
 function getLatestPendingMessageId(messages) {
@@ -13,8 +13,7 @@ function getLatestPendingMessageId(messages) {
   return null;
 }
 
-export default function ChatHistory({ messages = [], isLoading = false, streamingContent = "", streamingPromptForChoice = null, thinkingStep, thinkingContent, pipelineSteps, variant, conversationId, onRefetchMessages, onRejectWithFollowUp, onSendMessage, onProductSelectionConfirm, hasAudienceTypeSelected, hasProductImagesSelected, productImagesSelectionStatus = "pending", optimisticProductImagesResolved = false, hasBudgetAndObjective, onProductImagesChoiceSelected, onViewPlan, streamingPlanData, intakeActive, intakeInitialAnswers, intakeQuestions, intakeCancelled, onSubmitIntake, onReviseIntake, onCancelIntake, onUploadFile }) {
-  const containerRef = useRef(null);
+export default function ChatHistory({ messages = [], isLoading = false, streamingContent = "", streamingPromptForChoice = null, thinkingStep, thinkingContent, pipelineSteps, variant, conversationId, onRefetchMessages, onRejectWithFollowUp, onSendMessage, onProductSelectionConfirm, hasAudienceTypeSelected, hasProductImagesSelected, productImagesSelectionStatus = "pending", optimisticProductImagesResolved = false, hasBudgetAndObjective, onProductImagesChoiceSelected, onViewPlan, streamingPlanData, intakeActive, intakeInitialAnswers, intakeSuggestedAnswers, intakeQuestions, intakeCancelled, onSubmitIntake, onReviseIntake, onCancelIntake, onUploadFile, onNewChat, latestPlanMessageId }) {
   const latestPendingId = getLatestPendingMessageId(messages);
   const [cascadedPendingAction, setCascadedPendingAction] = useState(null);
 
@@ -79,47 +78,26 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
     setProductSelectionCompletedCount((prev) => new Map(prev).set(messageId, count));
   }, []);
 
-  // --- Smart auto-scroll: pause when user scrolls up, resume when they return to bottom ---
-  const userScrolledRef = useRef(false);
-  const isStreamingRef = useRef(false);
-
-  // Keep a live ref so the scroll handler can read the latest streaming state
-  isStreamingRef.current = !!(streamingContent || streamingPromptForChoice || thinkingContent || isLoading);
-
-  // Detect user scroll-away vs near-bottom
-  const handleScroll = useCallback(() => {
-    const el = containerRef.current;
-    if (!el) return;
-    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
-    // If within 48px of bottom, consider "at bottom" → re-engage auto-scroll
-    if (distanceFromBottom <= 48) {
-      userScrolledRef.current = false;
-    } else if (isStreamingRef.current) {
-      // Only mark as user-scrolled-away while content is actively streaming
-      userScrolledRef.current = true;
+  // Only the latest confirm_create_campaign message shows the button —
+  // suppress when an intake_questions message exists later (user already clicked it)
+  const lastConfirmMsgId = useMemo(() => {
+    let confirmId = null;
+    let hasIntakeAfterConfirm = false;
+    for (let i = messages.length - 1; i >= 0; i--) {
+      const type = messages[i].metadata?.prompt_for_choice?.type;
+      if (!confirmId && type === "confirm_create_campaign") {
+        confirmId = messages[i].id;
+      }
+      if (type === "intake_questions" && !confirmId) {
+        hasIntakeAfterConfirm = true;
+      }
     }
-  }, []);
+    return hasIntakeAfterConfirm ? null : confirmId;
+  }, [messages]);
 
-  // Auto-scroll to bottom when new content arrives, unless user scrolled away.
-  // Throttled to avoid excessive scroll recalculations during streaming.
-  const lastScrollRef = useRef(0);
-  useEffect(() => {
-    if (userScrolledRef.current) return;
-    const now = Date.now();
-    if (streamingContent && now - lastScrollRef.current < 100) return;
-    lastScrollRef.current = now;
-    if (containerRef.current) {
-      containerRef.current.scrollTop = containerRef.current.scrollHeight;
-    }
-  }, [messages, isLoading, streamingContent, streamingPromptForChoice, thinkingContent]);
-
-  // Reset scroll lock when conversation changes or streaming ends after being idle
-  useEffect(() => {
-    userScrolledRef.current = false;
-  }, [conversationId]);
 
   return (
-    <div ref={containerRef} onScroll={handleScroll} className="min-h-0 overflow-y-auto space-y-4 px-1 pt-4 pb-12">
+    <div className="min-h-0 overflow-y-auto space-y-4 px-1 pt-4 pb-12">
         {messages.map((message) => (
           <ChatMessage
             key={message.id}
@@ -127,9 +105,10 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
             variant={variant}
             conversationId={conversationId}
             isLatestPendingMessage={message.role === "assistant" && message.id === latestPendingId}
+            isLatestConfirmation={message.id === lastConfirmMsgId}
             onRefetchMessages={onRefetchMessages}
             onRejectWithFollowUp={onRejectWithFollowUp}
-            onSendMessage={(content, extraMeta) => onSendMessage?.(content, extraMeta)}
+            onSendMessage={onSendMessage}
             onChoiceSelected={handleChoiceSelected}
             onProductImagesChoiceSelected={handleProductImagesChoiceSelected}
             onProductSelectionConfirm={onProductSelectionConfirm}
@@ -148,11 +127,14 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
             onViewPlan={onViewPlan}
             intakeActive={intakeActive}
             intakeInitialAnswers={intakeInitialAnswers}
+            intakeSuggestedAnswers={intakeSuggestedAnswers}
             intakeCancelled={intakeCancelled}
             onSubmitIntake={onSubmitIntake}
             onReviseIntake={onReviseIntake}
             onCancelIntake={onCancelIntake}
             onUploadFile={onUploadFile}
+            onNewChat={onNewChat}
+            latestPlanMessageId={latestPlanMessageId}
           />
         ))}
         {(streamingContent || streamingPromptForChoice || streamingPlanData) && (
@@ -168,11 +150,12 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
               },
             }}
             isStreaming={!!streamingContent && !streamingPromptForChoice}
+            isLatestConfirmation={streamingPromptForChoice?.type === "confirm_create_campaign"}
             variant={variant}
             conversationId={conversationId}
             onRefetchMessages={onRefetchMessages}
             onRejectWithFollowUp={onRejectWithFollowUp}
-            onSendMessage={(content, extraMeta) => onSendMessage?.(content, extraMeta)}
+            onSendMessage={onSendMessage}
             onChoiceSelected={handleChoiceSelected}
             onProductImagesChoiceSelected={handleProductImagesChoiceSelected}
             onProductSelectionConfirm={onProductSelectionConfirm}
@@ -191,6 +174,7 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
             onViewPlan={onViewPlan}
             intakeActive={intakeActive}
             intakeInitialAnswers={intakeInitialAnswers}
+            intakeSuggestedAnswers={intakeSuggestedAnswers}
             intakeCancelled={intakeCancelled}
             onSubmitIntake={onSubmitIntake}
             onReviseIntake={onReviseIntake}

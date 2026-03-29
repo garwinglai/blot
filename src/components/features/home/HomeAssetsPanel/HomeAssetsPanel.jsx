@@ -1,12 +1,17 @@
 "use client";
 
-import { useAssets } from "@/hooks";
+import { useState, useCallback, lazy, Suspense } from "react";
+import { useAssets, useIntegrations } from "@/hooks";
+import { useGettingStarted } from "@/hooks/getting-started";
 import useAssetDrop from "./useAssetDrop";
 import HomeAssetsPanelToolbar from "./HomeAssetsPanelToolbar";
 import HomeAssetsPanelContent from "./HomeAssetsPanelContent";
 import HomeAssetsPanelFooter from "./HomeAssetsPanelFooter";
 
-export default function HomeAssetsPanel() {
+const CanvaImportModal = lazy(() => import("./CanvaImportModal/CanvaImportModal"));
+const ShopifyImportModal = lazy(() => import("./ShopifyImportModal/ShopifyImportModal"));
+
+export default function HomeAssetsPanel({ highlightUpload }) {
   const {
     searchQuery,
     setSearchQuery,
@@ -27,6 +32,24 @@ export default function HomeAssetsPanel() {
     onFileChange: handleFileChange,
   });
 
+  const { integrations } = useIntegrations();
+  const canvaConnected = integrations.some((i) => i.platform === "canva");
+  const shopifyConnected = integrations.some((i) => i.platform === "shopify");
+
+  const { markItemComplete } = useGettingStarted();
+  const [blinkDismissed, setBlinkDismissed] = useState(false);
+  const showBlink = !!highlightUpload && !blinkDismissed;
+
+  const handleUploadClicked = useCallback(() => {
+    if (highlightUpload) {
+      setBlinkDismissed(true);
+      markItemComplete("assets_uploaded");
+    }
+  }, [highlightUpload, markItemComplete]);
+
+  const [canvaImportOpen, setCanvaImportOpen] = useState(false);
+  const [shopifyImportOpen, setShopifyImportOpen] = useState(false);
+
   const inputId = "home-assets-upload";
 
   return (
@@ -41,6 +64,12 @@ export default function HomeAssetsPanel() {
         inputId={inputId}
         isUploading={isUploading}
         isCollapsed={false}
+        onCanvaImport={() => setCanvaImportOpen(true)}
+        onShopifyImport={() => setShopifyImportOpen(true)}
+        canvaConnected={canvaConnected}
+        shopifyConnected={shopifyConnected}
+        highlightUpload={showBlink}
+        onUploadClicked={handleUploadClicked}
       />
       <HomeAssetsPanelContent
         isLoading={isLoading}
@@ -55,6 +84,17 @@ export default function HomeAssetsPanel() {
         isCollapsed={false}
       />
       <HomeAssetsPanelFooter />
+
+      {canvaImportOpen && (
+        <Suspense fallback={null}>
+          <CanvaImportModal isOpen={canvaImportOpen} onClose={() => setCanvaImportOpen(false)} />
+        </Suspense>
+      )}
+      {shopifyImportOpen && (
+        <Suspense fallback={null}>
+          <ShopifyImportModal isOpen={shopifyImportOpen} onClose={() => setShopifyImportOpen(false)} />
+        </Suspense>
+      )}
     </div>
   );
 }

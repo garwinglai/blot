@@ -35,7 +35,6 @@ export default function HomeAssetsPanelFooter() {
   return (
     <div className="shrink-0 select-none">
       <div className="py-2 flex items-center justify-center gap-1.5 text-[10px] text-slate/40">
-        <img src="/blottie/tilting.png" alt="" className="h-4 w-4 object-contain opacity-40" />
         <span>Drag to upload</span>
       </div>
       <div className="px-3 pb-2 pt-1.5 border-t border-slate/10">

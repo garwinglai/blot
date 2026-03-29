@@ -17,13 +17,14 @@ import ManualShopifyInput from "./ManualShopifyInput";
  *                    → not_shopify → done
  *                    → shopify_no_domain → manual_input → oauth → done
  */
-export default function WebsiteUrlStep({ onConnect, onWebsiteUrl, onSkip }) {
-  const [websiteUrl, setWebsiteUrl] = useState(null);
+export default function WebsiteUrlStep({ initialUrl, onConnect, onWebsiteUrl, onSkip }) {
+  const [websiteUrl, setWebsiteUrl] = useState(initialUrl || null);
   const detection = usePlatformDetection();
   const { connecting, lastResult, error: oauthError, startOAuth } = useOnboardingOAuth();
   const { integrations } = useIntegrations();
   const hasAdvanced = useRef(false);
   const hasAdvancedNonShopify = useRef(false);
+  const hasDetected = useRef(false); // Only true after user submits URL for detection
   const [done, setDone] = useState(false);
 
   // After OAuth completes, advance with shop domain
@@ -41,7 +42,9 @@ export default function WebsiteUrlStep({ onConnect, onWebsiteUrl, onSkip }) {
   }, [shopifyConnected, lastResult, integrations, onConnect, websiteUrl]);
 
   // After detection completes, auto-advance if not Shopify
+  // Guard: only fires after user actually submits (hasDetected), not on mount with initialUrl
   useEffect(() => {
+    if (!hasDetected.current) return;
     if (detection.platform === null && !detection.detecting && !detection.error && websiteUrl && !hasAdvancedNonShopify.current) {
       hasAdvancedNonShopify.current = true;
       setDone(true);
@@ -50,6 +53,7 @@ export default function WebsiteUrlStep({ onConnect, onWebsiteUrl, onSkip }) {
   }, [detection.platform, detection.detecting, detection.error, websiteUrl, onWebsiteUrl]);
 
   const handleUrlSubmit = async (url) => {
+    hasDetected.current = true;
     setWebsiteUrl(url);
     await detection.detect(url);
   };
@@ -72,10 +76,12 @@ export default function WebsiteUrlStep({ onConnect, onWebsiteUrl, onSkip }) {
       </p>
 
       <UrlInput
+        initialValue={initialUrl}
         onSubmit={handleUrlSubmit}
         detecting={detection.detecting}
         error={detection.error}
-        disabled={!!detection.platform}
+        hideSubmit={!!detection.platform}
+        onEdit={() => { detection.reset(); setWebsiteUrl(null); }}
       />
 
       {detection.platform === "shopify" && !detection.needsManualInput && (

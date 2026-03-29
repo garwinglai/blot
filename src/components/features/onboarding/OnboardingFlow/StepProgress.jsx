@@ -1,15 +1,13 @@
 "use client";
 
-const TOTAL_STEPS = 3;
-
-export default function StepProgress({ currentStep }) {
+export default function StepProgress({ currentStep, totalSteps }) {
   return (
     <div className="flex flex-col items-center gap-3">
       <p className="text-sm text-slate">
-        Step {currentStep} of {TOTAL_STEPS}
+        Step {currentStep} of {totalSteps}
       </p>
       <div className="flex gap-2">
-        {Array.from({ length: TOTAL_STEPS }, (_, i) => (
+        {Array.from({ length: totalSteps }, (_, i) => (
           <div
             key={i}
             className={`h-1.5 w-8 rounded-full transition-colors ${

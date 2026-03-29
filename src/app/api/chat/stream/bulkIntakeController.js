@@ -24,6 +24,7 @@ export async function runBulkIntakeController({
   conversationId,
   conversation,
   userEmail,
+  history,
 }) {
   const safeEnqueue = (data) => {
     try {
@@ -78,7 +79,19 @@ export async function runBulkIntakeController({
   });
   const planOnlyTools = { propose_plan_document: tools.propose_plan_document };
 
-  // 5. Build system prompt with pre-filled fields
+  // 5. Format conversation history as context (capped at last 30 messages)
+  let conversationContext = "";
+  const validHistory = (history || []).filter(m => m.content && m.content.trim());
+  const relevant = validHistory.slice(-31, -1); // last 30 before the submit message
+  if (relevant.length > 0) {
+    const formatted = relevant
+      .map(m => `${m.role === "user" ? "User" : "Blot"}: ${m.content}`)
+      .join("\n\n");
+    conversationContext = `\n\n## Prior Conversation\nThe user had the following conversation before submitting their intake answers. Reflect on any strategy, creative angles, audience insights, product focus, hooks, tone preferences, budget reasoning, or constraints discussed. Use these to inform your plan — the plan should feel like a natural continuation of this conversation, not a generic template.\n\n${formatted}`;
+    console.log(`[plan] Injecting ${relevant.length} messages as conversation context`);
+  }
+
+  // 6. Build system prompt with pre-filled fields
   const answersContext = Object.entries(coreAnswers)
     .map(([q, a]) => `${q}: ${JSON.stringify(a)}`)
     .join("\n");
@@ -92,7 +105,7 @@ ${answersContext}
 
 Brand: ${brandKit?.business_name || "Unknown business"}
 Website: ${brandKit?.website_url || "Not provided"}
-${notesBlock}
+${notesBlock}${conversationContext}
 
 USE THESE PRE-FILLED VALUES EXACTLY (do not change these):
 ${JSON.stringify(prefilled, null, 2)}
@@ -115,7 +128,7 @@ Make all creative content specific to this business and its products.`;
       messages: [{ role: "user", content: "Generate my campaign plan." }],
       tools: planOnlyTools,
       toolChoice: { type: "tool", toolName: "propose_plan_document" },
-      maxSteps: 2,
+      maxSteps: 1,
       maxTokens: 16000,
       // Disable extended thinking — Anthropic rejects forced toolChoice with thinking enabled
       providerOptions: {

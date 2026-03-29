@@ -1,9 +1,33 @@
 "use client";
 
-import { Suspense, useEffect } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 
-function LoadingFallback() {
+/**
+ * OAuth Callback Page for Popup Flow
+ *
+ * This page runs in the popup window after OAuth completes.
+ * It sends the result to the parent window and closes itself.
+ */
+export default function OAuthCallbackPage() {
+  return (
+    <Suspense fallback={<CallbackUI />}>
+      <OAuthCallbackContent />
+    </Suspense>
+  );
+}
+
+function CallbackUI({ showClose }) {
+  if (showClose) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-paper">
+        <div className="text-center">
+          <p className="text-ink font-medium mb-2">Connection complete</p>
+          <p className="text-slate text-sm">You can close this window.</p>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="min-h-screen flex items-center justify-center bg-paper">
       <div className="text-center">
@@ -14,22 +38,9 @@ function LoadingFallback() {
   );
 }
 
-/**
- * OAuth Callback Page for Popup Flow
- * 
- * This page runs in the popup window after OAuth completes.
- * It sends the result to the parent window and closes itself.
- */
-export default function OAuthCallbackPage() {
-  return (
-    <Suspense fallback={<LoadingFallback />}>
-      <OAuthCallbackContent />
-    </Suspense>
-  );
-}
-
 function OAuthCallbackContent() {
   const searchParams = useSearchParams();
+  const [showClose, setShowClose] = useState(false);
 
   useEffect(() => {
     const integration = searchParams.get("integration");
@@ -37,7 +48,6 @@ function OAuthCallbackContent() {
     const error = searchParams.get("error");
     const message = searchParams.get("message");
 
-    // Build the result object
     const result = {
       type: "oauth_callback",
       integration,
@@ -47,32 +57,23 @@ function OAuthCallbackContent() {
       success: !error && status !== "error",
     };
 
-    // Send message to parent window
+    // Always write to localStorage so parent can poll for it
+    try {
+      localStorage.setItem("oauth_callback_result", JSON.stringify({ ...result, timestamp: Date.now() }));
+    } catch { /* ignore */ }
+
+    // Also try postMessage if opener is available
     if (window.opener) {
       window.opener.postMessage(result, window.location.origin);
-      setTimeout(() => window.close(), 300);
-    } else {
-      // Fallback: window.opener is null after cross-origin OAuth redirects.
-      // Use localStorage to signal the parent window, then close.
-      try {
-        localStorage.setItem("oauth_callback_result", JSON.stringify(result));
-        setTimeout(() => window.close(), 300);
-      } catch {
-        // Last resort: redirect to settings
-        const redirectUrl = error
-          ? `/settings?error=${error}&message=${message || ""}`
-          : `/settings?integration=${integration}&status=${status}`;
-        window.location.href = redirectUrl;
-      }
     }
+
+    // Try to close the popup; if it fails, show fallback UI
+    setTimeout(() => {
+      window.close();
+      // If still open after 500ms, show "you can close this window"
+      setTimeout(() => setShowClose(true), 500);
+    }, 300);
   }, [searchParams]);
 
-  return (
-    <div className="min-h-screen flex items-center justify-center bg-paper">
-      <div className="text-center">
-        <div className="w-8 h-8 border-2 border-plum border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-        <p className="text-slate">Completing connection...</p>
-      </div>
-    </div>
-  );
+  return <CallbackUI showClose={showClose} />;
 }

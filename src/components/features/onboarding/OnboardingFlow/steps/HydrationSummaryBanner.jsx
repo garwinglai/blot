@@ -33,7 +33,7 @@ export default function HydrationSummaryBanner({ shopifyHydrate, shopifyData }) 
 
   // Live stream result
   if (status === "done" && result) {
-    return <SummaryBanner parts={buildPartsFromResult(result)} />;
+    return <SummaryBanner parts={buildPartsFromResult(result, shopifyData)} />;
   }
 
   // DB fallback (page refresh — hydration already completed)
@@ -44,9 +44,11 @@ export default function HydrationSummaryBanner({ shopifyHydrate, shopifyData }) 
   return null;
 }
 
-function buildPartsFromResult(result) {
+function buildPartsFromResult(result, shopifyData) {
   const parts = [];
-  if (result.products?.count) parts.push(`${result.products.count} products`);
+  const selected = shopifyData?.products?.filter((p) => p.selected_for_import) || [];
+  const productCount = selected.length || result.products?.count;
+  if (productCount) parts.push(`${productCount} products`);
   if (result.revenue?.revenue != null) {
     const rev = result.revenue.revenue;
     parts.push(rev >= 1000 ? `$${(rev / 1000).toFixed(1)}k revenue (30d)` : `$${Math.round(rev)} revenue (30d)`);
@@ -60,7 +62,9 @@ function buildPartsFromResult(result) {
 
 function buildPartsFromDB(data) {
   const parts = [];
-  if (data.products?.length) parts.push(`${data.products.length} products`);
+  const selected = data.products?.filter((p) => p.selected_for_import) || [];
+  const productCount = selected.length || data.products?.length || 0;
+  if (productCount) parts.push(`${productCount} products`);
   if (data.revenue?.monthly_revenue_cents != null) {
     const rev = data.revenue.monthly_revenue_cents / 100;
     parts.push(rev >= 1000 ? `$${(rev / 1000).toFixed(1)}k revenue (30d)` : `$${Math.round(rev)} revenue (30d)`);

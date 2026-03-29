@@ -19,6 +19,7 @@ export const proposalTools = {
       objective: z.string().describe("Meta objective, e.g. OUTCOME_LEADS, OUTCOME_TRAFFIC, OUTCOME_ENGAGEMENT, OUTCOME_AWARENESS, OUTCOME_SALES"),
       dailyBudget: z.number().optional().describe("Daily budget in cents"),
       lifetimeBudget: z.number().optional().describe("Lifetime budget in cents"),
+      planId: z.string().optional().describe("Campaign plan ID if this campaign originated from a plan"),
       reason: z.string().describe("Short reason for the approval card (e.g. 'Create Q2 lead gen campaign as requested')"),
     }),
     execute: async () => TOOL_RESULT_MESSAGE,

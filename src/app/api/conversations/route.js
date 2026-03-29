@@ -22,9 +22,10 @@ export async function GET(request) {
     const { searchParams } = new URL(request.url);
     const campaignId = searchParams.get("campaignId");
 
+    // !inner join ensures only conversations with at least 1 message are returned
     let query = supabase
       .from("conversations")
-      .select("id, title, total_tokens, metadata, created_at, updated_at")
+      .select("id, title, total_tokens, metadata, created_at, updated_at, chat_messages!inner(id)")
       .eq("user_id", user.id)
       .order("updated_at", { ascending: false });
 
@@ -42,7 +43,9 @@ export async function GET(request) {
       );
     }
 
-    return NextResponse.json({ conversations });
+    // Strip nested chat_messages from response
+    const cleaned = conversations?.map(({ chat_messages, ...conv }) => conv) || [];
+    return NextResponse.json({ conversations: cleaned });
 
   } catch (error) {
     console.error("Conversations GET Error:", error);
@@ -60,6 +63,13 @@ export async function DELETE() {
     if (authError || !user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
+    // Delete draft plans for this user (they're conversation artifacts)
+    await supabase
+      .from("campaign_plans")
+      .delete()
+      .eq("user_id", user.id)
+      .eq("status", "draft");
 
     const { error } = await supabase
       .from("conversations")
@@ -102,6 +112,16 @@ export async function POST(request) {
     } catch {
       // No body or invalid JSON — create normal (home) conversation
     }
+
+    // Clean up abandoned conversations (no title = never had a message processed, older than 1 min)
+    const cutoff = new Date(Date.now() - 60000).toISOString();
+    supabase
+      .from("conversations")
+      .delete()
+      .eq("user_id", user.id)
+      .is("title", null)
+      .lt("created_at", cutoff)
+      .then(() => {});
 
     const insertPayload = { user_id: user.id };
     if (campaignId && typeof campaignId === "string") {

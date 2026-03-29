@@ -151,7 +151,7 @@ export default function HomeChatLibrary({
                   {conversations.map((conv, index) => (
                     <motion.div
                       key={conv.id ?? `conv-${index}`}
-                      className={`group flex items-center gap-2 px-3 py-3 rounded-lg cursor-pointer transition-colors ${conv.id === activeConversationId ? "bg-slate/10" : ""}`}
+                      className={`group flex items-center gap-2 px-3 py-3 rounded-lg transition-colors ${conv.id === activeConversationId ? "bg-slate/10" : ""}`}
                       whileHover={{ backgroundColor: "rgba(0, 0, 0, 0.04)", x: 4 }}
                       transition={{ duration: 0.15 }}
                       onClick={() => onSelect(conv.id)}
@@ -214,7 +214,7 @@ export default function HomeChatLibrary({
           This cannot be undone. The conversation and its messages will be
           permanently removed.
         </p>
-        <label className="flex items-center gap-2 mb-6 cursor-pointer text-sm text-ink">
+        <label className="flex items-center gap-2 mb-6 text-sm text-ink">
           <input
             type="checkbox"
             checked={dontAskAgain}

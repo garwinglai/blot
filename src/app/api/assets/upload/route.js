@@ -32,6 +32,7 @@ export async function POST(request) {
     // Parse form data
     const formData = await request.formData();
     const file = formData.get("file");
+    const category = formData.get("category");
 
     if (!file) {
       return NextResponse.json({ error: "No file provided" }, { status: 400 });
@@ -101,7 +102,7 @@ export async function POST(request) {
       );
     }
 
-    // Save metadata to database
+    // Save metadata to database (include signed URL so future reads skip signing)
     const { data: asset, error: dbError } = await supabase
       .from("assets")
       .insert({
@@ -111,6 +112,8 @@ export async function POST(request) {
         file_size: file.size,
         storage_path: storagePath,
         mime_type: file.type,
+        source_url: signedUrlData.signedUrl,
+        ...(category && { asset_category: category, is_logo: category === "logo" }),
       })
       .select()
       .single();

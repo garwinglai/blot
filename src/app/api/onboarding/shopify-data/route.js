@@ -13,10 +13,10 @@ export async function GET() {
   const [productsRes, profileRes] = await Promise.all([
     supabase
       .from("shopify_products")
-      .select("shopify_product_id, title, product_type, image_url, price_cents, currency")
+      .select("shopify_product_id, title, product_type, image_url, price_cents, currency, selected_for_import")
       .eq("user_id", user.id)
       .order("synced_at", { ascending: false })
-      .limit(20),
+      .limit(50),
     supabase
       .from("business_profiles")
       .select("monthly_revenue_cents, monthly_order_count, aov_cents, revenue_currency, traffic_overview, traffic_sources")

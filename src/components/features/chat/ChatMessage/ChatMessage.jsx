@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { memo, useState } from "react";
 import { motion } from "motion/react";
 import ReactMarkdown from "react-markdown";
 import ThinkingIndicator from "./ThinkingIndicator";
@@ -14,8 +14,10 @@ import ToolErrorCard from "../ApprovalCard/ToolErrorCard";
 import AgentLabel from "./AgentLabel";
 import PlanCard from "../PlanCard";
 import IntakeQuestionBlock from "../IntakeQuestionBlock";
+import CreateCampaignConfirm from "../CreateCampaignConfirm";
 import { CampaignSelectionChoice } from "../CampaignSelectionChoice";
 import { SeeCampaignCard } from "../SeeCampaignCard";
+import NewCampaignSuggestion from "./NewCampaignSuggestion";
 
 
 const USER_MENTION_COLORS = {
@@ -59,8 +61,16 @@ const markdownComponents = {
 function MessageContent({ content, isUser, isStreaming, variant }) {
   const isCampaign = variant === "campaign";
 
-  // AI messages: always render markdown (including during streaming)
+  // AI messages: skip ReactMarkdown during streaming (plain text is 10-50x cheaper
+  // per frame). Markdown formatting appears when the message finalizes.
   if (!isUser) {
+    if (isStreaming) {
+      return (
+        <div className={`text-ink leading-relaxed whitespace-pre-wrap ${isCampaign ? "text-sm" : ""}`}>
+          {content || ""}
+        </div>
+      );
+    }
     return (
       <div className={`text-ink leading-relaxed ${isCampaign ? "text-sm" : ""}`}>
         <ReactMarkdown components={markdownComponents}>{content || ""}</ReactMarkdown>
@@ -96,7 +106,7 @@ function MessageContent({ content, isUser, isStreaming, variant }) {
   );
 }
 
-export default function ChatMessage({ message, isThinking = false, isStreaming = false, variant, thinkingStep, thinkingContent, pipelineSteps, conversationId, isLatestPendingMessage = false, onRefetchMessages, onRejectWithFollowUp, onSendMessage, onChoiceSelected, onProductImagesChoiceSelected, onProductSelectionConfirm, onProductSelectionSelected, hasAudienceTypeSelected, hasProductImagesSelected, productImagesSelectionStatus = "pending", optimisticProductImagesResolved = false, hasBudgetAndObjective, hiddenChoiceMessageIds, hiddenProductImagesMessageIds, hiddenProductSelectionMessageIds, productSelectionCompletedCount, cascadedPendingAction, onCascadedPendingActionChange, onViewPlan, intakeActive, intakeInitialAnswers, intakeCancelled, onSubmitIntake, onReviseIntake, onCancelIntake, onUploadFile }) {
+export default memo(function ChatMessage({ message, isThinking = false, isStreaming = false, variant, thinkingStep, thinkingContent, pipelineSteps, conversationId, isLatestPendingMessage = false, isLatestConfirmation = false, onRefetchMessages, onRejectWithFollowUp, onSendMessage, onChoiceSelected, onProductImagesChoiceSelected, onProductSelectionConfirm, onProductSelectionSelected, hasAudienceTypeSelected, hasProductImagesSelected, productImagesSelectionStatus = "pending", optimisticProductImagesResolved = false, hasBudgetAndObjective, hiddenChoiceMessageIds, hiddenProductImagesMessageIds, hiddenProductSelectionMessageIds, productSelectionCompletedCount, cascadedPendingAction, onCascadedPendingActionChange, onViewPlan, intakeActive, intakeInitialAnswers, intakeSuggestedAnswers, intakeCancelled, onSubmitIntake, onReviseIntake, onCancelIntake, onUploadFile, onNewChat, latestPlanMessageId }) {
   const isUser = message?.role === "user";
 
   if (isThinking) {
@@ -147,6 +157,8 @@ export default function ChatMessage({ message, isThinking = false, isStreaming =
     !hiddenProductSelectionMessageIds?.has(message.id);
   const hasCampaignSelection = message.metadata?.prompt_for_choice?.type === "campaign_selection";
   const shouldShowCampaignSelection = hasCampaignSelection && !hiddenChoiceMessageIds?.has(message.id);
+  const hasConfirmCreateCampaign = message.metadata?.prompt_for_choice?.type === "confirm_create_campaign";
+  const shouldShowConfirmCreateCampaign = hasConfirmCreateCampaign && isLatestConfirmation && !hiddenChoiceMessageIds?.has(message.id);
   // AI message - left justified, no bubble, just text; show ApprovalCard when pending_action
   const [localCascaded, setLocalCascaded] = useState(null);
   const [rejected, setRejected] = useState(false);
@@ -249,13 +261,31 @@ export default function ChatMessage({ message, isThinking = false, isStreaming =
             disabled={!onSendMessage}
           />
         )}
+        {shouldShowConfirmCreateCampaign && (
+          <CreateCampaignConfirm
+            onConfirm={() => {
+              onSendMessage?.("Let's create a campaign", { confirmCreateCampaign: true });
+              onChoiceSelected?.(message.id);
+            }}
+            disabled={!onSendMessage}
+          />
+        )}
         {message.metadata?.see_campaign && (
           <SeeCampaignCard
             campaignId={message.metadata.see_campaign.campaign_id}
             conversationId={conversationId}
           />
         )}
-        {hasPlanDocument && (
+        {message.metadata?.suggest_new_chat && onNewChat && (
+          <NewCampaignSuggestion
+            product={message.metadata.detected_product}
+            onStartNew={onNewChat}
+          />
+        )}
+        {hasPlanDocument && latestPlanMessageId && message.id !== latestPlanMessageId && (
+          <p className="mt-3 text-sm text-slate/60 italic">Plan has been updated</p>
+        )}
+        {hasPlanDocument && (!latestPlanMessageId || message.id === latestPlanMessageId) && (
           <PlanCard
             planData={message.metadata.plan_data}
             onViewPlan={onViewPlan || (() => onSendMessage?.("View plan"))}
@@ -266,6 +296,7 @@ export default function ChatMessage({ message, isThinking = false, isStreaming =
           intakeActive && !intakeInitialAnswers ? (
             <IntakeQuestionBlock
               intakeData={message.metadata.prompt_for_choice}
+              suggestedAnswers={intakeSuggestedAnswers}
               onSubmit={onSubmitIntake}
               onCancel={onCancelIntake}
               onUploadFile={onUploadFile}
@@ -303,4 +334,4 @@ export default function ChatMessage({ message, isThinking = false, isStreaming =
       )}
     </div>
   );
-}
+});

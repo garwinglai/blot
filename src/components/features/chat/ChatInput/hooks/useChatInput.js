@@ -77,8 +77,11 @@ export default function useChatInput({
       setValue(prefillText);
       onPrefillConsumed?.();
       inputRef.current?.focus();
+      if (prefillText.endsWith("@")) {
+        handleInputChange(prefillText, prefillText.length);
+      }
     }
-  }, [prefillText, onPrefillConsumed]);
+  }, [prefillText, onPrefillConsumed, handleInputChange]);
 
   // Auto-focus textarea on mount
   useEffect(() => {

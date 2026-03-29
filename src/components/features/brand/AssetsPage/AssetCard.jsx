@@ -129,35 +129,35 @@ export function AssetCard({ asset, onRename, onDelete, onOpen, onCategoryChange 
   const showPricing = currentCategory !== "logo";
 
   return (
-    <div className="group relative bg-paper border border-silver rounded-xl overflow-hidden transition-all hover:border-slate hover:shadow-sm">
-      {/* Image preview */}
+    <div className="group relative flex flex-row bg-silver/20 rounded-xl overflow-visible transition-all hover:shadow-sm">
+      {/* Image — left */}
       <div
-        className="aspect-square bg-silver/50 flex items-center justify-center cursor-pointer overflow-hidden relative"
+        className="relative w-24 h-24 shrink-0 bg-silver/50 flex items-center justify-center overflow-hidden rounded-l-xl hover:opacity-90 transition-opacity"
         onClick={() => onOpen(asset)}
       >
         {isImage && asset.url ? (
-          <img src={asset.url} alt={asset.name} className="w-full h-full object-contain" />
+          <img src={asset.url} alt={asset.name} className="w-full h-full object-cover" />
         ) : (
-          <DocumentIcon className="w-12 h-12 text-slate" />
+          <DocumentIcon className="w-8 h-8 text-slate" />
         )}
 
         {/* Category badge */}
-        <div className="absolute top-2 right-2" ref={menuRef}>
+        <div className="absolute top-1.5 right-1.5" ref={menuRef}>
           <button
             onClick={(e) => { e.stopPropagation(); setShowCategoryMenu(!showCategoryMenu); }}
-            className="flex items-center gap-0.5 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider bg-white/90 hover:bg-white text-slate rounded shadow-sm transition-colors"
+            className="flex items-center gap-0.5 px-1.5 py-0.5 text-[8px] font-medium uppercase tracking-wider bg-white/90 hover:bg-white text-slate rounded shadow-sm transition-colors"
           >
             {currentCategory}
-            <ChevronDownIcon className="w-3 h-3" />
+            <ChevronDownIcon className="w-2.5 h-2.5" />
           </button>
 
           {showCategoryMenu && (
-            <div className="absolute top-full right-0 mt-1 bg-white border border-silver rounded shadow-lg overflow-hidden z-10 min-w-[100px]">
+            <div className="absolute top-full right-0 mt-0.5 bg-white border border-silver rounded shadow-lg overflow-hidden z-50 min-w-[80px]">
               {CATEGORY_OPTIONS.map(opt => (
                 <button
                   key={opt.value}
                   onClick={(e) => { e.stopPropagation(); handleCategoryChange(opt.value); }}
-                  className={`w-full text-left px-3 py-1.5 text-xs hover:bg-silver/50 transition-colors ${
+                  className={`w-full text-left px-2 py-1 text-[10px] hover:bg-silver/50 transition-colors ${
                     currentCategory === opt.value ? "bg-silver/30 font-medium" : ""
                   }`}
                 >
@@ -169,38 +169,37 @@ export function AssetCard({ asset, onRename, onDelete, onOpen, onCategoryChange 
         </div>
       </div>
 
-      {/* Info */}
-      <div className="p-3 border-t border-silver">
-        {/* Product name */}
-        {isEditing ? (
-          <input
-            ref={inputRef}
-            type="text"
-            value={editName}
-            onChange={(e) => setEditName(e.target.value)}
-            onBlur={handleSave}
-            onKeyDown={handleKeyDown}
-            className="w-full text-sm font-medium text-ink bg-silver/50 px-2 py-0.5 rounded outline-none focus:ring-1 focus:ring-plum"
-          />
-        ) : (
-          <p
-            className="text-sm font-medium text-ink truncate cursor-pointer hover:text-plum transition-colors"
-            onClick={(e) => { e.stopPropagation(); setEditName(asset.name); setIsEditing(true); }}
-            title="Click to rename"
-          >
-            {asset.name}
-          </p>
-        )}
+      {/* Content — right */}
+      <div className="flex-1 min-w-0 p-3 flex flex-col justify-between">
+        <div>
+          {/* Name */}
+          {isEditing ? (
+            <input
+              ref={inputRef}
+              type="text"
+              value={editName}
+              onChange={(e) => setEditName(e.target.value)}
+              onBlur={handleSave}
+              onKeyDown={handleKeyDown}
+              className="w-full text-sm font-medium text-ink bg-silver/50 px-1.5 py-0.5 rounded outline-none focus:ring-1 focus:ring-plum"
+            />
+          ) : (
+            <p
+              className="text-sm font-medium text-ink truncate hover:text-plum transition-colors"
+              onClick={(e) => { e.stopPropagation(); setEditName(asset.name); setIsEditing(true); }}
+              title="Click to rename"
+            >
+              {asset.name}
+            </p>
+          )}
 
-        {/* Size */}
-        <p className="text-xs text-slate mt-1">{asset.size}</p>
+        </div>
 
-        {/* Price */}
+        {/* Price + Margin */}
         {showPricing && (
-          <div className="flex items-center gap-1 mt-1.5">
-            <span className="text-xs text-slate w-10">Price</span>
-            <div className="flex items-center gap-0.5">
-              <span className="text-xs text-slate">$</span>
+          <div className="flex flex-col gap-1 mt-1.5">
+            <div className="flex items-center gap-1">
+              <span className="text-[11px] text-slate">Price $</span>
               <input
                 type="number"
                 step="0.01"
@@ -210,17 +209,11 @@ export function AssetCard({ asset, onRename, onDelete, onOpen, onCategoryChange 
                 onBlur={savePrice}
                 onKeyDown={handleFieldKeyDown}
                 placeholder="0.00"
-                className="w-16 text-xs bg-transparent border-b border-silver/40 focus:border-plum outline-none py-0.5 text-ink placeholder:text-slate/40"
+                className="w-14 text-[11px] bg-transparent border-b border-silver/40 focus:border-plum outline-none py-0.5 text-ink placeholder:text-slate/40"
               />
             </div>
-          </div>
-        )}
-
-        {/* Margin */}
-        {showPricing && (
-          <div className="flex items-center gap-1 mt-1.5">
-            <span className="text-xs text-slate w-10">Margin</span>
-            <div className="flex items-center gap-0.5">
+            <div className="flex items-center gap-1">
+              <span className="text-[11px] text-slate">Margin</span>
               <input
                 type="number"
                 step="1"
@@ -231,24 +224,22 @@ export function AssetCard({ asset, onRename, onDelete, onOpen, onCategoryChange 
                 onBlur={saveMargin}
                 onKeyDown={handleFieldKeyDown}
                 placeholder="0"
-                className="w-12 text-xs bg-transparent border-b border-silver/40 focus:border-plum outline-none py-0.5 text-ink placeholder:text-slate/40"
+                className="w-10 text-[11px] bg-transparent border-b border-silver/40 focus:border-plum outline-none py-0.5 text-ink placeholder:text-slate/40"
               />
-              <span className="text-xs text-slate">%</span>
+              <span className="text-[11px] text-slate">%</span>
             </div>
           </div>
         )}
-
-        {/* Delete icon — bottom right */}
-        <div className="flex justify-end mt-2">
-          <button
-            onClick={handleDelete}
-            className="text-slate hover:text-apricot transition-colors p-0.5 opacity-0 group-hover:opacity-100"
-            title="Delete asset"
-          >
-            <TrashIcon className="w-4 h-4" />
-          </button>
-        </div>
       </div>
+
+      {/* Delete — top right */}
+      <button
+        onClick={handleDelete}
+        className="absolute top-2 right-2 text-slate hover:text-apricot transition-colors p-1 opacity-0 group-hover:opacity-100"
+        title="Delete asset"
+      >
+        <TrashIcon className="w-3.5 h-3.5" />
+      </button>
 
       <DeleteConfirmModal
         isOpen={showDeleteModal}

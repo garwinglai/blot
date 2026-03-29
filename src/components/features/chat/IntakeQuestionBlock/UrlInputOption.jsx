@@ -93,7 +93,7 @@ export default function UrlInputOption({
       className={`
         flex flex-col gap-2 px-3 py-2.5 rounded-lg transition-colors border
         ${isFocused ? "border-plum/40 bg-slate/5" : "border-transparent hover:border-plum/40 hover:bg-slate/5"}
-        ${disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer"}
+        ${disabled ? "cursor-not-allowed opacity-60" : ""}
       `}
       onMouseEnter={onMouseEnter}
       onClick={() => { onFocus(); inputRef.current?.focus(); }}

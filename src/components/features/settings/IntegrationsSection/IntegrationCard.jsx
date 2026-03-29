@@ -2,7 +2,7 @@
 
 import { AnimatedBorder, AnimatedDots } from "@/components/ui";
 import { formatLastSynced } from "../utils";
-import PixelStatusBadge from "./PixelStatusBadge";
+import MetaPixelInfo from "./MetaPixelInfo";
 
 export default function IntegrationCard({ integration, handlers, connecting, disconnecting }) {
   const { name, description, logo, status, userIntegration } = integration;
@@ -25,8 +25,8 @@ export default function IntegrationCard({ integration, handlers, connecting, dis
                 : `Connected ${formatLastSynced(userIntegration?.connected_at)}`}
             </p>
           )}
-          {isConnected && integration.id === "meta" && userIntegration?.metadata?.pixel_status && userIntegration?.ad_account_id && (
-            <PixelStatusBadge status={userIntegration.metadata.pixel_status} />
+          {isConnected && integration.id === "meta" && userIntegration?.ad_account_id && (
+            <MetaPixelInfo metadata={userIntegration.metadata} onSelectPixel={() => handlers.onSelectPixel?.(integration)} />
           )}
         </div>
       </div>

@@ -32,6 +32,9 @@ import {
 } from "@/playbooks/creativePlaybooks";
 import { getLearningPhaseTemplate, getDecisionWhyTemplates } from "@/playbooks/educationPlaybook";
 import { buildGoalRecommendation } from "@/playbooks/objectivePlacementPlaybook";
+import { learningPhaseViabilityCheck } from "@/lib/ads/business/learningPhaseViability";
+
+import { formatBudgetDisplay } from "@/lib/utils/budget";
 
 const OBJECTIVE_TO_META = {
   SALES: "OUTCOME_SALES",
@@ -194,6 +197,16 @@ export function createProposePlanDocumentTool(context) {
         targetCpaCents = calculateBreakEvenCPA(aovCents, marginPercent);
       }
 
+      // ── DETERMINISTIC: Learning phase viability ──
+      const viability = learningPhaseViabilityCheck({
+        dailyBudgetCents,
+        targetCpaCents,
+        adSetCount: adSets.length,
+        metaObjective,
+        industryCategory: brandKit?.industry_category || businessProfile?.industry || null,
+        brandKit,
+      });
+
       // ── DETERMINISTIC: Goal recommendation ──
       const userInferredGoal = args.user_inferred_goal || "leads";
       const goalRecommendation = buildGoalRecommendation({
@@ -208,6 +221,7 @@ export function createProposePlanDocumentTool(context) {
       const warnings = [
         ...(guardrailResult.warnings || []),
         ...(budgetAdequacy?.message ? [budgetAdequacy.message] : []),
+        ...(viability.warning ? [viability.warning] : []),
       ];
 
       if (args.hooks.length > creativeMix.hooks) {
@@ -218,9 +232,7 @@ export function createProposePlanDocumentTool(context) {
       }
 
       // ── Build section_context ──
-      const budgetDisplay = args.budget_period === "total"
-        ? `$${(dailyBudgetCents / 100).toFixed(0)} total`
-        : `$${(dailyBudgetCents / 100).toFixed(0)}/${args.budget_period === "daily" ? "day" : args.budget_period}`;
+      const budgetDisplay = formatBudgetDisplay(dailyBudgetCents, args.budget_period);
 
       const sectionContext = {
         strategy: args.rationale || null,
@@ -317,28 +329,54 @@ export function createProposePlanDocumentTool(context) {
         }),
         // Margin (persisted for updates/regeneration)
         margin_percent: marginPercent,
+        // Learning phase viability (computed, informational)
+        viability,
         // Lifecycle scaffolding (populated in future phases)
         performance_snapshots: [],
         action_log: [],
         creative_versions: [],
-        meta_campaign_id: null,
-        meta_push_date: null,
       };
 
-      // ── Persist ──
-      const { data: row, error } = await supabase
-        .from("campaign_plans")
-        .insert({
-          user_id: userId,
-          conversation_id: conversationId || null,
-          status: "draft",
-          plan_data: planData,
-        })
-        .select("id")
-        .single();
+      // ── Persist (replace any existing draft for this conversation) ──
+      let planId;
+      if (conversationId) {
+        const { data: existing } = await supabase
+          .from("campaign_plans")
+          .select("id")
+          .eq("conversation_id", conversationId)
+          .eq("user_id", userId)
+          .eq("status", "draft")
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
 
-      if (error) {
-        return JSON.stringify({ error: `Failed to save plan: ${error.message}` });
+        if (existing) {
+          // Update existing draft instead of creating a duplicate
+          const { error: updateErr } = await supabase
+            .from("campaign_plans")
+            .update({ plan_data: planData, viability, version: 1, current_phase: "learning", updated_at: new Date().toISOString() })
+            .eq("id", existing.id);
+          if (updateErr) return JSON.stringify({ error: `Failed to update plan: ${updateErr.message}` });
+          planId = existing.id;
+        }
+      }
+
+      if (!planId) {
+        const { data: row, error } = await supabase
+          .from("campaign_plans")
+          .insert({
+            user_id: userId,
+            conversation_id: conversationId || null,
+            status: "draft",
+            plan_data: planData,
+            version: 1,
+            current_phase: "learning",
+            viability,
+          })
+          .select("id")
+          .single();
+        if (error) return JSON.stringify({ error: `Failed to save plan: ${error.message}` });
+        planId = row.id;
       }
 
       // Mark intake as complete in conversation metadata
@@ -358,7 +396,7 @@ export function createProposePlanDocumentTool(context) {
         }
       }
 
-      return JSON.stringify({ plan_id: row.id, plan_data: planData, budget_display: budgetDisplay, warnings });
+      return JSON.stringify({ plan_id: planId, plan_data: planData, budget_display: budgetDisplay, warnings });
     },
   });
 }

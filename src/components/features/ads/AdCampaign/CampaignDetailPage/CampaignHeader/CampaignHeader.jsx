@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { ArrowLeftIcon, InformationCircleIcon } from "@heroicons/react/24/outline";
 import { getDeliveryReason } from "./deliveryStatus";
+import HealthBadge from "../../shared/HealthBadge";
 
 const STATUS_STYLES = {
   active: { text: "text-emerald-600", dot: "bg-emerald-600" },
@@ -12,7 +13,7 @@ const STATUS_STYLES = {
   archived: { text: "text-slate/50", dot: "bg-slate/50" },
 };
 
-export default function CampaignHeader({ campaign, accountStatus }) {
+export default function CampaignHeader({ campaign, accountStatus, healthStatus }) {
   const styles = STATUS_STYLES[campaign.status.toLowerCase()] || STATUS_STYLES.draft;
   const hasAccountIssue = accountStatus && !accountStatus.canDeliver;
   const isDelivering =
@@ -45,6 +46,12 @@ export default function CampaignHeader({ campaign, accountStatus }) {
               <span className="text-sm text-emerald-600">Delivering</span>
             ) : (
               <DeliveryStatusWithTooltip deliveryReason={deliveryReason} />
+            )}
+            {healthStatus && (
+              <>
+                <span className="text-slate/30">|</span>
+                <HealthBadge compositeHealth={healthStatus} />
+              </>
             )}
           </div>
           <p className="text-slate">{campaign.objective}</p>

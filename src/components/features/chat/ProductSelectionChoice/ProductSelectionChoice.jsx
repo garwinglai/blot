@@ -57,7 +57,7 @@ export default function ProductSelectionChoice({
               className={`
                 relative aspect-square rounded-lg border-2 overflow-hidden
                 transition-all
-                ${disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer hover:border-plum/50"}
+                ${disabled ? "cursor-not-allowed opacity-60" : "hover:border-plum/50"}
                 ${isSelected ? "border-plum ring-2 ring-plum/30" : "border-slate/20"}
               `}
             >

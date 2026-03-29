@@ -1,0 +1,100 @@
+import { createClient } from "@/services/database/server";
+import { NextResponse } from "next/server";
+
+export async function GET() {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return NextResponse.json({ visible: false });
+
+  const { data: profile } = await supabase
+    .from("user_profiles")
+    .select("onboarding_completed, getting_started")
+    .eq("user_id", user.id)
+    .single();
+
+  if (!profile?.onboarding_completed) {
+    return NextResponse.json({ visible: false });
+  }
+
+  const gs = profile.getting_started || {};
+  if (gs.dismissed || gs.completed_at) {
+    return NextResponse.json({ visible: false, dismissed: !!gs.dismissed, completed_at: gs.completed_at });
+  }
+
+  // Compute item completion — parallel queries
+  const results = await Promise.allSettled([
+    supabase.from("business_profiles").select("id").eq("user_id", user.id).single(),
+    supabase.from("campaign_plans").select("id").eq("user_id", user.id).limit(1),
+    supabase.from("user_integrations").select("platform").eq("user_id", user.id).eq("is_active", true),
+    supabase.from("user_assets").select("id").eq("user_id", user.id).limit(1),
+  ]);
+
+  const businessProfile = results[0].status === "fulfilled" ? results[0].value.data : null;
+  const campaigns = results[1].status === "fulfilled" ? results[1].value.data : [];
+  const integrations = results[2].status === "fulfilled" ? results[2].value.data : [];
+  const userAssets = results[3].status === "fulfilled" ? results[3].value.data : [];
+
+  const metaConnected = integrations.some((i) => i.platform === "meta");
+
+  const items = {
+    brand_kit_reviewed: !!gs.brand_kit_reviewed,
+    meta_connected: metaConnected,
+    assets_uploaded: !!gs.assets_uploaded || userAssets?.length > 0,
+    first_campaign_created: campaigns?.length > 0,
+    image_edit_tried: !!gs.image_edit_tried,
+  };
+
+  const allComplete = items.brand_kit_reviewed && items.meta_connected && items.assets_uploaded && items.first_campaign_created && items.image_edit_tried;
+  if (allComplete && !gs.completed_at) {
+    await supabase.from("user_profiles").update({
+      getting_started: { ...gs, completed_at: new Date().toISOString() },
+    }).eq("user_id", user.id);
+  }
+
+  return NextResponse.json({
+    visible: true,
+    items,
+    all_complete: allComplete,
+    dismissed: false,
+    completed_at: allComplete ? new Date().toISOString() : null,
+    integrations: { meta: metaConnected },
+  });
+}
+
+export async function POST(request) {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
+  }
+
+  // Allowlist fields
+  const update = {};
+  if (body.dismissed === true) update.dismissed = true;
+  if (body.completed_at) update.completed_at = body.completed_at;
+  if (body.brand_kit_reviewed === true) update.brand_kit_reviewed = true;
+  if (body.assets_uploaded === true) update.assets_uploaded = true;
+  if (body.first_campaign_created === true) update.first_campaign_created = true;
+  if (body.image_edit_tried === true) update.image_edit_tried = true;
+
+  const { data: profile } = await supabase
+    .from("user_profiles")
+    .select("getting_started")
+    .eq("user_id", user.id)
+    .single();
+
+  const merged = { ...(profile?.getting_started || {}), ...update };
+
+  const { error } = await supabase
+    .from("user_profiles")
+    .update({ getting_started: merged })
+    .eq("user_id", user.id);
+
+  if (error) return NextResponse.json({ error: "Failed to update" }, { status: 500 });
+  return NextResponse.json({ success: true });
+}

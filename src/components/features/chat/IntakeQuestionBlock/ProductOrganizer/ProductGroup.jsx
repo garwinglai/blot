@@ -3,24 +3,25 @@
 import { useState } from "react";
 import { useDroppable } from "@dnd-kit/core";
 import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
-import { XMarkIcon } from "@heroicons/react/24/solid";
 import DraggableImage from "./DraggableImage";
+import { useWorkspace } from "@/contexts/WorkspaceContext";
 
 /**
- * Single product group — droppable container with editable name.
+ * Single product group — droppable container with editable product name.
  * Accepts both @dnd-kit drops (internal reorder) and native HTML5 drops (from assets sidebar).
  */
-export default function ProductGroup({ group, images, onRename, onRemove, onRemoveImage, onNativeDrop, isOnly }) {
+export default function ProductGroup({ group, images, productName, onProductNameChange, onRemoveImage, onNativeDrop, imageStatus, onImageStatusChange }) {
+  const { activePanel, openPanel } = useWorkspace();
   const [editing, setEditing] = useState(false);
-  const [name, setName] = useState(group.name);
+  const [name, setName] = useState(productName || group.name);
   const [nativeDragOver, setNativeDragOver] = useState(false);
 
   const { setNodeRef, isOver } = useDroppable({ id: group.id, data: { groupId: group.id } });
 
   const handleBlur = () => {
     setEditing(false);
-    if (name.trim() && name !== group.name) onRename(group.id, name.trim());
-    else setName(group.name);
+    if (name.trim() && name !== productName) onProductNameChange?.(name.trim());
+    else setName(productName || group.name);
   };
 
   const handleNativeDragOver = (e) => {
@@ -56,7 +57,7 @@ export default function ProductGroup({ group, images, onRename, onRemove, onRemo
       onDragLeave={handleNativeDragLeave}
       onDrop={handleNativeDrop}
     >
-      <div className="flex items-center justify-between">
+      <div className="flex items-center">
         {editing ? (
           <input
             value={name}
@@ -72,17 +73,8 @@ export default function ProductGroup({ group, images, onRename, onRemove, onRemo
             onClick={() => setEditing(true)}
             className="text-[13px] font-medium text-ink hover:text-plum transition-colors text-left"
           >
-            {group.name}
+            {productName || group.name}
             <span className="text-[11px] text-slate/40 ml-1.5">({images.length})</span>
-          </button>
-        )}
-        {!isOnly && (
-          <button
-            type="button"
-            onClick={() => onRemove(group.id)}
-            className="p-0.5 rounded hover:bg-slate/10 text-slate/30 hover:text-slate/60 transition-colors"
-          >
-            <XMarkIcon className="w-3.5 h-3.5" />
           </button>
         )}
       </div>
@@ -91,12 +83,24 @@ export default function ProductGroup({ group, images, onRename, onRemove, onRemo
         {images.length > 0 ? (
           <div className="flex flex-col gap-1">
             {images.map((img) => (
-              <DraggableImage key={img.id} image={img} groupId={group.id} onRemoveImage={onRemoveImage} />
+              <DraggableImage
+                key={img.id}
+                image={img}
+                groupId={group.id}
+                onRemoveImage={onRemoveImage}
+                status={imageStatus?.[img.id]}
+                onStatusChange={onImageStatusChange}
+              />
             ))}
           </div>
         ) : (
-          <div className="flex items-center justify-center py-3 text-[11px] text-slate/40 border border-dashed border-slate/15 rounded-md">
-            Drag images here
+          <div className="flex flex-col items-center gap-1 py-3 border border-dashed border-slate/15 rounded-md">
+            <span className="text-[11px] text-slate/40">Drag images of this product here</span>
+            {activePanel !== "assets" && (
+              <button type="button" onClick={() => openPanel("assets")} className="text-[11px] text-plum/60 hover:text-plum transition-colors">
+                View assets
+              </button>
+            )}
           </div>
         )}
       </SortableContext>

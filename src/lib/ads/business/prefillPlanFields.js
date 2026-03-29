@@ -114,6 +114,11 @@ export function prefillPlanFields(answers, brandKit) {
     ? (PRODUCT_FOCUS_BY_MODEL[model] || "Selected products")
     : goalRaw || "General business";
 
+  // Creative status counts
+  const imageStatus = answers.products?.imageStatus || {};
+  const readyImages = Object.values(imageStatus).filter((s) => s === "ready").length;
+  const needsWorkImages = Object.values(imageStatus).filter((s) => s === "needs_work").length;
+
   return {
     campaign_name: `${brandKit?.business_name || "Campaign"} — ${goalRaw || "Growth"}`,
     objective: blotObjective,
@@ -125,8 +130,10 @@ export function prefillPlanFields(answers, brandKit) {
     audience_interests: [],
     product_focus: productFocus,
     product_groups: productGroups,
+    product_name: answers.products?.productName || brandKit?.business_name || "Product",
     user_experience_level: "new",
     image_urls: productImages,
+    image_status: { ready: readyImages, needs_work: needsWorkImages },
     landing_page: landingPage,
     margin_percent: marginPercent,
     user_goal_label: goalRaw,

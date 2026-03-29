@@ -70,7 +70,7 @@ export { OBJECTIVE_BUDGET_KNOWLEDGE } from "./objectivePlacementPlaybook";
  * Meta's technical minimums vary by account (see minimum-budget API).
  * Industry/common: conversions ~$20/day; traffic/clicks lower.
  */
-const MIN_DAILY_BY_OBJECTIVE = {
+export const MIN_DAILY_BY_OBJECTIVE = {
   OUTCOME_LEADS: 2000,     // $20 — conversions (account min varies)
   OUTCOME_SALES: 2000,     // $20 — conversions (account min varies)
   OUTCOME_TRAFFIC: 500,    // $5 — clicks (min_daily_budget_high_freq)
@@ -82,7 +82,7 @@ const MIN_DAILY_BY_OBJECTIVE = {
  * Recommended for 50 events/week and reliable testing.
  * No Best Practices: $10-50/day is problem range; $100-300 for creative testing.
  */
-const RECOMMENDED_DAILY_BY_OBJECTIVE = {
+export const RECOMMENDED_DAILY_BY_OBJECTIVE = {
   OUTCOME_LEADS: 10000,    // $100 — 50 events/week at typical lead CPA
   OUTCOME_SALES: 10000,    // $100 — 50 events/week at typical conversion CPA
   OUTCOME_TRAFFIC: 3000,   // $30 — clicks learn faster than conversions

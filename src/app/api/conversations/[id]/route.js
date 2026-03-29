@@ -132,6 +132,14 @@ export async function DELETE(request, { params }) {
       );
     }
 
+    // Delete draft plans tied to this conversation (they're conversation artifacts)
+    await supabase
+      .from("campaign_plans")
+      .delete()
+      .eq("conversation_id", id)
+      .eq("user_id", user.id)
+      .eq("status", "draft");
+
     const { error } = await supabase
       .from("conversations")
       .delete()

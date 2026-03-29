@@ -5,12 +5,15 @@ import Image from "next/image";
 import { INTEGRATIONS } from "@/data/integrations";
 import { useIntegrations } from "@/hooks";
 import PixelStatusBadge from "@/components/features/settings/IntegrationsSection/PixelStatusBadge";
+import InlinePixelSelector from "./InlinePixelSelector";
 import useOnboardingOAuth from "../useOnboardingOAuth";
 
-export default function ConnectMetaStep({ onConnect, onSkip, onBack, brandImport }) {
+
+export default function ConnectMetaStep({ onConnect, onSkip, onContinue, onBack }) {
   const { connecting, lastResult, error: oauthError, startOAuth } = useOnboardingOAuth();
   const { integrations, refetch } = useIntegrations();
   const [adAccounts, setAdAccounts] = useState(null);
+  const [pixelsToSelect, setPixelsToSelect] = useState(null);
   const [selectError, setSelectError] = useState(null);
 
   const metaInt = integrations?.find((i) => i.platform === "meta");
@@ -39,11 +42,17 @@ export default function ConnectMetaStep({ onConnect, onSkip, onBack, brandImport
     }
   }, [lastResult]);
 
-  // Auto-advance only after fresh OAuth, not on mount with existing connection
+  // After account connected, always show pixel step (single, multi, or missing)
   useEffect(() => {
-    if (didOAuthThisSession.current && isConnected && metaInt?.ad_account_id) {
-      const pixelStatus = metaInt?.metadata?.pixel_status || null;
-      onConnect(metaInt.ad_account_id, pixelStatus);
+    if (!didOAuthThisSession.current || !isConnected || !metaInt?.ad_account_id) return;
+    if (pixelsToSelect !== null) return; // Already showing pixel step
+    const meta = metaInt.metadata;
+    // Show pixel step for all cases: available pixels, needs selection, or missing
+    if (meta?.available_pixels?.length || meta?.needs_pixel_selection || meta?.pixel_id) {
+      setPixelsToSelect(meta.available_pixels?.length ? meta.available_pixels : []);
+    } else {
+      // No pixel data at all — show empty pixel step so user sees the explanation
+      setPixelsToSelect([]);
     }
   }, [isConnected, metaInt?.ad_account_id]);
 
@@ -59,11 +68,14 @@ export default function ConnectMetaStep({ onConnect, onSkip, onBack, brandImport
     }
   };
 
+  const busy = !!connecting || !!adAccounts || !!pixelsToSelect;
+
   return (
     <div>
       <button
         onClick={onBack}
-        className="mb-4 text-sm text-slate/60 hover:text-slate transition-colors"
+        disabled={busy}
+        className="mb-4 text-sm text-slate/60 hover:text-slate transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
       >
         &larr; Back
       </button>
@@ -80,10 +92,26 @@ export default function ConnectMetaStep({ onConnect, onSkip, onBack, brandImport
         Link your ad account so Blot can analyze and optimize your campaigns.
       </p>
 
-      {brandImport && brandImport.status !== "idle" && (
-        <ImportStatusBanner status={brandImport.status} />
-      )}
-      {adAccounts ? (
+      {pixelsToSelect ? (
+        <InlinePixelSelector
+          pixels={pixelsToSelect}
+          onSelect={async () => {
+            await refetch();
+            setPixelsToSelect(null);
+            onConnect(metaInt.ad_account_id, metaInt?.metadata?.pixel_status);
+          }}
+          onSkip={() => {
+            setPixelsToSelect(null);
+            onConnect(metaInt.ad_account_id, null);
+          }}
+        />
+      ) : isConnected && metaInt?.ad_account_id ? (
+        <ConnectedState
+          accountName={metaInt.metadata?.ad_account_name || metaInt.ad_account_id}
+          pixelStatus={metaInt.metadata?.pixel_status}
+          onContinue={onContinue}
+        />
+      ) : adAccounts ? (
         <InlineAccountSelector
           accounts={adAccounts}
           error={selectError}
@@ -108,11 +136,36 @@ export default function ConnectMetaStep({ onConnect, onSkip, onBack, brandImport
           needsAccountSelection={needsAccountSelection}
           onStartOAuth={() => startOAuth(INTEGRATIONS.meta)}
           onFetchAccounts={fetchAdAccounts}
-          onSkip={onSkip}
+          onSkip={() => { onSkip(); onContinue(); }}
           metaInt={metaInt}
         />
       )}
       </div>
+    </div>
+  );
+}
+
+function ConnectedState({ accountName, pixelStatus, onContinue }) {
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center gap-2 text-sm text-emerald-600 font-medium justify-center mb-1">
+        <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
+          <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
+        </svg>
+        Connected
+      </div>
+      <p className="text-xs text-slate mb-2">{accountName}</p>
+      {pixelStatus && (
+        <div className="flex justify-center mb-2">
+          <PixelStatusBadge status={pixelStatus} />
+        </div>
+      )}
+      <button
+        onClick={onContinue}
+        className="w-full px-4 py-3 bg-plum text-white rounded-lg hover:bg-plum/90 font-medium transition-colors"
+      >
+        Continue
+      </button>
     </div>
   );
 }
@@ -150,7 +203,8 @@ function ConnectActions({ connecting, oauthError, needsAccountSelection, onStart
       )}
       <button
         onClick={onSkip}
-        className="w-full px-4 py-2 text-sm text-slate/60 hover:text-slate transition-colors"
+        disabled={!!connecting}
+        className="w-full px-4 py-2 text-sm text-slate/60 hover:text-slate transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
       >
         Skip for now
       </button>
@@ -177,7 +231,7 @@ function InlineAccountSelector({ accounts, error, onSelect }) {
   return (
     <div className="text-left">
       <h2 className="text-sm font-medium text-ink mb-3">Select your ad account</h2>
-      <div className="space-y-2 mb-4 max-h-60 overflow-y-auto">
+      <div className={`space-y-2 mb-4 overflow-y-auto ${accounts.length > 3 ? 'max-h-44' : ''}`}>
         {accounts.map((account) => {
           const isDisabled = account.status === 2;
           const isSelected = selectedIds.includes(account.id);
@@ -223,31 +277,3 @@ function InlineAccountSelector({ accounts, error, onSelect }) {
   );
 }
 
-function ImportStatusBanner({ status }) {
-  if (status === "importing") {
-    return (
-      <div className="flex items-center gap-2 text-sm text-slate mb-6 justify-center">
-        <div className="w-3.5 h-3.5 border-2 border-plum border-t-transparent rounded-full animate-spin shrink-0" />
-        <span>Your brand is being analyzed in the background...</span>
-      </div>
-    );
-  }
-  if (status === "done") {
-    return (
-      <div className="flex items-center gap-2 text-sm text-emerald-600 mb-6 justify-center">
-        <svg className="w-3.5 h-3.5 shrink-0" fill="currentColor" viewBox="0 0 20 20">
-          <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
-        </svg>
-        <span>Brand analysis complete</span>
-      </div>
-    );
-  }
-  if (status === "error") {
-    return (
-      <div className="flex items-center gap-2 text-sm text-apricot mb-6 justify-center">
-        <span>Brand analysis hit an issue — we'll retry on the next step</span>
-      </div>
-    );
-  }
-  return null;
-}

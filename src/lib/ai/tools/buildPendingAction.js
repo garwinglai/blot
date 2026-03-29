@@ -30,6 +30,7 @@ export function buildPendingActionFromToolCall(toolCall) {
       objective: args.objective,
       dailyBudget: args.dailyBudget,
       lifetimeBudget: args.lifetimeBudget,
+      planId: args.planId,
     };
   } else if (action === "duplicate_campaign") {
     payload = {

@@ -1,6 +1,7 @@
 "use client";
 
 import { InformationCircleIcon } from "@heroicons/react/24/outline";
+import HealthBadge from "../shared/HealthBadge";
 
 const STATUS_STYLES = {
   active: { text: "text-emerald-600", dot: "bg-emerald-600" },
@@ -36,7 +37,7 @@ function getDeliveryReason(effectiveStatus, hasIssues, issuesInfo) {
   return null;
 }
 
-export default function CampaignCardHeader({ name, status, effectiveStatus, hasIssues, issuesInfo, accountStatus }) {
+export default function CampaignCardHeader({ name, status, effectiveStatus, hasIssues, issuesInfo, accountStatus, healthStatus }) {
   const styles = STATUS_STYLES[status?.toLowerCase()] || STATUS_STYLES.draft;
   const hasAccountIssue = accountStatus && !accountStatus.canDeliver;
   const isDelivering = effectiveStatus === "ACTIVE" && !hasIssues && !hasAccountIssue;
@@ -71,6 +72,12 @@ export default function CampaignCardHeader({ name, status, effectiveStatus, hasI
               </>
             )}
           </span>
+        )}
+        {healthStatus && (
+          <>
+            <span className="text-slate/40" aria-hidden>·</span>
+            <HealthBadge compositeHealth={healthStatus} />
+          </>
         )}
       </div>
     </div>

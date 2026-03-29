@@ -4,7 +4,7 @@
  */
 
 import { randomUUID } from "crypto";
-import { chatStream, chatStreamWithTools, generateTitle } from "@/lib/ai";
+import { chatStream, chatStreamWithTools } from "@/lib/ai";
 import { recordUserUsage, incrementUsage } from "@/lib/utils/rateLimit";
 import { toDailyBudgetCents } from "@/lib/ads/business/extractBusinessMetrics";
 import { getBudgetAdequacySuggestion } from "@/playbooks/budgetAdequacyPlaybook";
@@ -35,6 +35,7 @@ import { stripXmlFromContent } from "@/lib/utils/sanitizeContent";
  * @param {Object} params.supabase
  * @param {string|null} [params.userEmail] - User email for per-user rate limiting
  * @param {string} [params.mode] - Classified mode (plan, analyze, execute, converse)
+ * @param {boolean} [params.needsExtendedThinking] - Whether the classifier flagged deep reasoning
  */
 export async function runStreamController({
   controller,
@@ -60,6 +61,8 @@ export async function runStreamController({
   userEmail = null,
   mode = "converse",
   intakeOptions = null,
+  confirmIntakePrompt = false,
+  needsExtendedThinking = false,
 }) {
   // safeEnqueue: enqueue without throwing when client has disconnected (e.g. navigate away)
   const safeEnqueue = (data) => {
@@ -83,6 +86,13 @@ export async function runStreamController({
   safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "user_message", message: userMessage })}\n\n`));
   safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "thinking", step: pickThinkingPhrase(mode) })}\n\n`));
 
+  // Emit intake options early so the client can show IntakeQuestionBlock
+  // while the LLM greeting streams (saves ~3-5s of perceived latency)
+  if (intakeOptions) {
+    const earlyIntake = { type: "intake_questions", ...intakeOptions };
+    safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "prompt_for_choice", data: earlyIntake })}\n\n`));
+  }
+
   let fullContent = "";
   let tokens = { prompt: 0, completion: 0, total: 0 };
   let pendingAction = null;
@@ -92,6 +102,7 @@ export async function runStreamController({
   let planDocument = null;
   let planDocumentUpdate = null;
   let analystCampaignId = null;
+  let suggestNewChat = null;
   let hadThinking = false;
 
   // If user attached images, append them to the message so the AI knows they're available
@@ -133,6 +144,7 @@ export async function runStreamController({
         emitSSE,
         conversationId,
         mode,
+        needsExtendedThinking,
       })
     : chatStream({
         message: content,
@@ -141,6 +153,7 @@ export async function runStreamController({
         history: enrichedHistory,
         ...(systemPromptOverride && { systemPrompt: systemPromptOverride }),
         model,
+        needsExtendedThinking,
       });
 
   try {
@@ -164,6 +177,7 @@ export async function runStreamController({
         if (chunk.promptForChoice) promptForChoice = chunk.promptForChoice;
         if (chunk.budgetClarification) budgetClarification = chunk.budgetClarification;
         if (chunk.analystCampaignId) analystCampaignId = chunk.analystCampaignId;
+        if (chunk.suggestNewChat) suggestNewChat = chunk.suggestNewChat;
       } else if (chunk.promptForChoice) {
         promptForChoice = chunk.promptForChoice;
         safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "prompt_for_choice", data: promptForChoice })}\n\n`));
@@ -175,6 +189,8 @@ export async function runStreamController({
       } else if (chunk.planDocumentUpdate) {
         planDocumentUpdate = chunk.planDocumentUpdate;
         safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "plan_document_update", data: planDocumentUpdate })}\n\n`));
+      } else if (chunk.suggestNewChat) {
+        suggestNewChat = chunk.suggestNewChat;
       } else if (chunk.tool_error) {
         toolError = chunk.tool_error;
       } else if (chunk.content) {
@@ -218,6 +234,10 @@ export async function runStreamController({
   if (intakeOptions && !promptForChoice) {
     promptForChoice = { type: "intake_questions", ...intakeOptions };
   }
+  // Attach confirmation prompt when intake is suggested but not yet confirmed
+  if (confirmIntakePrompt && !promptForChoice) {
+    promptForChoice = { type: "confirm_create_campaign" };
+  }
   // Clear any premature plan document when intake is active — plan comes from bulk controller after intake answers
   if (intakeOptions && planDocument) {
     console.warn("[StreamHandler] Clearing premature planDocument during fresh intake");
@@ -237,8 +257,13 @@ export async function runStreamController({
     ...(promptForChoice && { prompt_for_choice: promptForChoice }),
     ...(toolError && { tool_error: toolError }),
     ...(planDocument && { plan_id: planDocument.plan_id, plan_data: planDocument.plan_data }),
-    ...(planDocumentUpdate && { plan_update: { plan_id: planDocumentUpdate.plan_id, changed_fields: planDocumentUpdate.changed_fields } }),
+    ...(planDocumentUpdate && {
+      plan_id: planDocumentUpdate.plan_id,
+      plan_data: planDocumentUpdate.plan_data,
+      plan_update: { plan_id: planDocumentUpdate.plan_id, changed_fields: planDocumentUpdate.changed_fields },
+    }),
     ...(analystCampaignId && { see_campaign: { campaign_id: analystCampaignId } }),
+    ...(suggestNewChat && { suggest_new_chat: true, detected_product: suggestNewChat.detected_product }),
   };
   const hasMetadata = Object.keys(messageMetadata).length > 0;
 
@@ -333,10 +358,4 @@ export async function runStreamController({
   }
 
   supabase.from("conversations").update(convUpdates).eq("id", conversationId).then(() => {});
-
-  if (!conversation.title && history?.length === 0) {
-    generateTitle(content)
-      .then((title) => supabase.from("conversations").update({ title }).eq("id", conversationId))
-      .catch((titleError) => console.error("Failed to generate title:", titleError));
-  }
 }

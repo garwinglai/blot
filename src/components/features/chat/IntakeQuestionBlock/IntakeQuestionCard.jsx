@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef } from "react";
-import { ChatBubbleLeftIcon } from "@heroicons/react/24/outline";
+import { ChatBubbleLeftIcon, ChevronDownIcon } from "@heroicons/react/24/outline";
 import useIntakeNavigation from "./useIntakeNavigation";
 import UrlInputOption from "./UrlInputOption";
 
@@ -22,6 +22,7 @@ export default function IntakeQuestionCard({
   onPrev,
 }) {
   const [focusedIndex, setFocusedIndex] = useState(0);
+  const [dropdownOpen, setDropdownOpen] = useState(false);
   // Seed custom values from selected prop so typed text survives navigate-back
   const [customValues, setCustomValues] = useState(() => {
     if (selected?.isCustom) return { [selected.id]: selected.label };
@@ -37,13 +38,15 @@ export default function IntakeQuestionCard({
     if (idx < options.length) {
       const opt = options[idx];
       if (opt.isCustomInput || opt.isUrlInput) {
-        // Focus the inline text input instead of selecting
         inputRefs.current[opt.id]?.focus();
+        return;
+      }
+      if (opt.isDropdown) {
+        setDropdownOpen((prev) => !prev);
         return;
       }
       onSelect(opt);
     } else if (idx === options.length) {
-      // "Chat more about this"
       onChatAbout?.();
     }
   };
@@ -101,7 +104,7 @@ export default function IntakeQuestionCard({
               className={`
                 flex items-start gap-3 px-3 py-2.5 rounded-lg transition-colors border
                 ${isFocused ? "border-plum/40 bg-slate/5" : "border-transparent hover:border-plum/40 hover:bg-slate/5"}
-                ${disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer"}
+                ${disabled ? "cursor-not-allowed opacity-60" : ""}
               `}
               onMouseEnter={() => setFocusedIndex(i)}
               onClick={() => {
@@ -112,7 +115,7 @@ export default function IntakeQuestionCard({
               <span
                 className={`
                   w-6 h-6 rounded-full border flex items-center justify-center shrink-0 text-xs font-medium mt-0.5
-                  ${isSelected ? "bg-ink text-paper border-ink" : "border-slate/30 text-slate/70"}
+                  ${isFocused ? "bg-ink text-paper border-ink" : "border-slate/30 text-slate/70"}
                 `}
               >
                 {i + 1}
@@ -136,6 +139,64 @@ export default function IntakeQuestionCard({
           );
         }
 
+        // Expandable dropdown for remaining objectives
+        if (opt.isDropdown) {
+          return (
+            <div key={opt.id} className="flex flex-col">
+              <button
+                type="button"
+                onClick={() => handleSelect(i)}
+                onMouseEnter={() => setFocusedIndex(i)}
+                disabled={disabled}
+                className={`
+                  group flex items-center gap-3 px-3 py-2.5 rounded-lg text-left transition-colors border
+                  ${isFocused ? "border-plum/40 bg-slate/5" : "border-transparent hover:border-plum/40 hover:bg-slate/5"}
+                  ${disabled ? "cursor-not-allowed opacity-60" : ""}
+                `}
+              >
+                <span
+                  className={`
+                    w-6 h-6 rounded-full border flex items-center justify-center shrink-0 text-xs font-medium
+                    ${isFocused ? "bg-ink text-paper border-ink" : "border-slate/30 text-slate/70"}
+                  `}
+                >
+                  {i + 1}
+                </span>
+                <span className="text-[14px] font-medium text-ink flex-1">{opt.label}</span>
+                <ChevronDownIcon className={`w-4 h-4 text-slate/50 transition-transform ${dropdownOpen ? "rotate-180" : ""}`} />
+              </button>
+              {dropdownOpen && opt.dropdownOptions?.map((sub) => {
+                const subSelected = selected?.id === sub.id;
+                return (
+                  <button
+                    key={sub.id}
+                    type="button"
+                    onClick={() => { if (!disabled) onSelect(sub); }}
+                    disabled={disabled}
+                    className={`
+                      flex items-start gap-3 pl-12 pr-3 py-2 rounded-lg text-left transition-colors
+                      ${subSelected ? "bg-plum/5" : "hover:bg-slate/5"}
+                      ${disabled ? "cursor-not-allowed opacity-60" : ""}
+                    `}
+                  >
+                    <div className="flex flex-col gap-0.5 min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="text-[14px] font-medium text-ink">
+                          {sub.label}
+                          {sub.tag && <span className="text-slate/40 font-normal"> ({sub.tag})</span>}
+                        </span>
+                      </div>
+                      {sub.description && (
+                        <span className="text-[12px] leading-snug text-slate/70">{sub.description}</span>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          );
+        }
+
         return (
           <button
             key={opt.id}
@@ -146,7 +207,7 @@ export default function IntakeQuestionCard({
             className={`
               group flex items-start gap-3 px-3 py-2.5 rounded-lg text-left transition-colors border
               ${isFocused ? "border-plum/40 bg-slate/5" : "border-transparent hover:border-plum/40 hover:bg-slate/5"}
-              ${disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer"}
+              ${disabled ? "cursor-not-allowed opacity-60" : ""}
             `}
             role="option"
             aria-selected={isSelected}
@@ -154,13 +215,21 @@ export default function IntakeQuestionCard({
             <span
               className={`
                 w-6 h-6 rounded-full border flex items-center justify-center shrink-0 text-xs font-medium mt-0.5
-                ${isSelected ? "bg-ink text-paper border-ink" : "border-slate/30 text-slate/70"}
+                ${isFocused ? "bg-ink text-paper border-ink" : "border-slate/30 text-slate/70"}
               `}
             >
               {i + 1}
             </span>
             <div className="flex flex-col gap-0.5 min-w-0 flex-1">
-              <span className="text-[14px] font-medium leading-snug text-ink">{opt.label}</span>
+              <div className="flex items-center gap-2">
+                <span className="text-[14px] font-medium leading-snug text-ink">
+                  {opt.label}
+                  {opt.tag && <span className="text-slate/40 font-normal"> ({opt.tag})</span>}
+                </span>
+                {opt.recommended && (
+                  <span className="text-[10px] text-plum/70 font-medium shrink-0">Recommended</span>
+                )}
+              </div>
               {opt.description && (
                 <span className="text-[12px] leading-snug text-slate/70">{opt.description}</span>
               )}
@@ -184,7 +253,7 @@ export default function IntakeQuestionCard({
             className={`
               flex items-center gap-3 px-3 py-2.5 rounded-lg text-left transition-colors border
               ${focusedIndex === options.length ? "border-plum/40 bg-slate/5" : "border-transparent hover:border-plum/40 hover:bg-slate/5"}
-              ${disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer"}
+              ${disabled ? "cursor-not-allowed opacity-60" : ""}
             `}
           >
             <span

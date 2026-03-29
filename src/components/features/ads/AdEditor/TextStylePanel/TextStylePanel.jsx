@@ -132,7 +132,7 @@ export default function TextStylePanel({ layer, onStyleChange, onContentChange }
             type="color"
             value={style.fill || "#1a1a1a"}
             onChange={(e) => updateStyle("fill", e.target.value)}
-            className="w-10 h-10 rounded border border-silver/30 cursor-pointer"
+            className="w-10 h-10 rounded border border-silver/30 hover:ring-1 hover:ring-slate/30"
           />
           <input
             type="text"

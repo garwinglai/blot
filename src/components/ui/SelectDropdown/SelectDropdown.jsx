@@ -32,7 +32,7 @@ export default function SelectDropdown({
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className={`appearance-none bg-silver/30 border border-silver/50 rounded-lg text-ink outline-none focus:border-slate transition-colors cursor-pointer ${sizes[size]}`}
+        className={`appearance-none bg-silver/30 border border-silver/50 rounded-lg text-ink outline-none focus:border-slate hover:border-slate/70 transition-colors ${sizes[size]}`}
       >
         {options.map((option) => (
           <option key={option.key} value={option.key}>

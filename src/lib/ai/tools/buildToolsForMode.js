@@ -8,6 +8,7 @@ import { createAnalyzeAdPerformanceTool } from "./analyzeAdPerformance";
 import { createListCampaignsTool } from "./listCampaigns";
 import { createProposePlanDocumentTool } from "./proposePlanDocument";
 import { createUpdatePlanDocumentTool } from "./updatePlanDocument";
+import { createSuggestNewCampaignTool } from "./suggestNewCampaign";
 
 /**
  * @param {string} mode - "plan" | "analyze" | "execute" | "converse"
@@ -20,6 +21,7 @@ export function buildToolsForMode(mode, context = {}) {
       return {
         propose_plan_document: createProposePlanDocumentTool(context),
         update_plan_document: createUpdatePlanDocumentTool(context),
+        suggest_new_campaign: createSuggestNewCampaignTool(),
       };
 
     case "analyze":

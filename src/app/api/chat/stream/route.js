@@ -5,10 +5,11 @@
  */
 
 import { getAuthUser } from "@/lib/utils/withAuth";
-import { buildCampaignAnalystPrompt } from "@/lib/ai";
+import { buildCampaignAnalystPrompt, generateTitle } from "@/lib/ai";
 import { checkUserDailyLimit } from "@/lib/utils/rateLimit";
-import { fetchUserData, fetchBrandContext } from "@/services/data-context";
+import { fetchUserData, formatBrandKitAsContext } from "@/services/data-context";
 import { fetchCampaignContext } from "@/services/meta";
+import { buildCampaignContext } from "@/services/analysis/buildCampaignContext";
 import { buildBrandKit } from "@/lib/brand";
 import { buildBusinessProfile, requiresNicheConfirmation } from "@/lib/ads/business/BusinessProfile";
 import { refreshBenchmarksIfStale } from "@/lib/ads/business/benchmarkRefresh";
@@ -20,6 +21,7 @@ import { classifyMode } from "@/lib/ai/classification/classifyMode";
 import { buildUnifiedPrompt } from "@/lib/ai/prompts/buildUnifiedPrompt";
 import { getKnowledgeBlockForTopic } from "@/lib/ads/business/knowledgeBlocks";
 import { MODES } from "@/lib/ai/classification/modeConstants";
+import { extractBudgetWithPeriod, extractObjectiveFromText, extractBusinessMetricsFromText } from "@/lib/ads/business/extractBusinessMetrics";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -39,21 +41,6 @@ export async function POST(request) {
         status: 401,
         headers: { "Content-Type": "application/json" },
       });
-    }
-
-    // Per-user daily token cap check
-    const userLimit = await checkUserDailyLimit(user.id, supabase);
-    if (!userLimit.allowed) {
-      return new Response(
-        JSON.stringify({
-          error: "daily_limit_reached",
-          message: `You've used ${userLimit.used.toLocaleString()} of your ${userLimit.cap.toLocaleString()} daily tokens.`,
-          used: userLimit.used,
-          cap: userLimit.cap,
-          plan: userLimit.plan,
-        }),
-        { status: 429, headers: { "Content-Type": "application/json" } }
-      );
     }
 
     let {
@@ -78,12 +65,34 @@ export async function POST(request) {
       );
     }
 
-    const { data: conversation, error: convError } = await supabase
-      .from("conversations")
-      .select("id, title, total_tokens, metadata")
-      .eq("id", conversationId)
-      .eq("user_id", user.id)
-      .single();
+    // Parallelize rate limit + conversation + history fetches (saves ~200-300ms)
+    const [userLimit, { data: conversation, error: convError }, { data: history }] = await Promise.all([
+      checkUserDailyLimit(user.id, supabase),
+      supabase
+        .from("conversations")
+        .select("id, title, total_tokens, metadata")
+        .eq("id", conversationId)
+        .eq("user_id", user.id)
+        .single(),
+      supabase
+        .from("chat_messages")
+        .select("role, content, metadata")
+        .eq("conversation_id", conversationId)
+        .order("created_at", { ascending: true }),
+    ]);
+
+    if (!userLimit.allowed) {
+      return new Response(
+        JSON.stringify({
+          error: "daily_limit_reached",
+          message: `You've used ${userLimit.used.toLocaleString()} of your ${userLimit.cap.toLocaleString()} daily tokens.`,
+          used: userLimit.used,
+          cap: userLimit.cap,
+          plan: userLimit.plan,
+        }),
+        { status: 429, headers: { "Content-Type": "application/json" } }
+      );
+    }
 
     if (convError || !conversation) {
       return new Response(
@@ -97,24 +106,29 @@ export async function POST(request) {
       ? productImagesFromRequest.filter((p) => p?.url).map((p) => p.url)
       : Array.isArray(imageUrls) ? imageUrls : [];
 
-    const { data: history } = await supabase
-      .from("chat_messages")
-      .select("role, content, metadata")
-      .eq("conversation_id", conversationId)
-      .order("created_at", { ascending: true });
+    // Kick off title generation early (runs concurrently with stream)
+    const shouldGenerateTitle = !conversation.title && (!history || history.length === 0);
+    const titlePromise = shouldGenerateTitle
+      ? generateTitle(content).catch((err) => { console.error("Title gen failed:", err); return null; })
+      : null;
 
     const campaignId = conversation.metadata?.campaign_id;
     let systemPromptOverride;
     let brandKit = null;
     let businessProfile = null;
     let shouldWebSearch = false;
+    let needsExtendedThinking = false;
     let intakeOptions = null;
+    let confirmIntakePrompt = false;
     let classifiedMode = MODES.CONVERSE;
 
     if (campaignId) {
       // ── Campaign-specific route (deterministic short-circuit) ──
-      const { summary } = await fetchCampaignContext(campaignId, {});
-      systemPromptOverride = buildCampaignAnalystPrompt(summary || "");
+      const [{ summary }, healthContext] = await Promise.all([
+        fetchCampaignContext(campaignId, {}),
+        buildCampaignContext(supabase, user.id, campaignId),
+      ]);
+      systemPromptOverride = buildCampaignAnalystPrompt(summary || "") + (healthContext || "");
       classifiedMode = MODES.ANALYZE;
     } else if (intakeBulkAnswers) {
       // ── Bulk intake short-circuit — handled below ──
@@ -129,27 +143,29 @@ export async function POST(request) {
         conversationMetadata: conversation?.metadata || {},
       });
     } else {
-      // ── Run LLM classifier ──
-      const classification = await classifyMode({
-        content,
-        recentMessages: (history || []).slice(-5),
-        metadata: {
-          active_plan_id: conversation.metadata?.active_plan_id,
-          plan_status: conversation.metadata?.plan_status,
-          campaign_id: conversation.metadata?.campaign_id,
-          intakeBulkAnswers,
-          intakeDeferredAnswers,
-        },
-      });
-      classifiedMode = classification.mode;
-      shouldWebSearch = classification.needs_web_search;
-
-      // Load context (always — brand kit, business profile)
-      const [kit, brandContext] = await Promise.all([
+      // ── Run classifier + brand kit IN PARALLEL (independent operations) ──
+      const [classification, kit] = await Promise.all([
+        classifyMode({
+          content,
+          recentMessages: (history || []).slice(-5),
+          metadata: {
+            active_plan_id: conversation.metadata?.active_plan_id,
+            plan_status: conversation.metadata?.plan_status,
+            campaign_id: conversation.metadata?.campaign_id,
+            intakeBulkAnswers,
+            intakeDeferredAnswers,
+          },
+        }),
         buildBrandKit(supabase, user.id),
-        fetchBrandContext(supabase, user.id),
       ]);
+      classifiedMode = classification.mode;
+      // Override classifier when user explicitly confirmed campaign creation
+      const confirmCreateCampaign = extraMetadata?.confirmCreateCampaign;
+      if (confirmCreateCampaign) classifiedMode = MODES.PLAN;
+      shouldWebSearch = classification.needs_web_search;
+      needsExtendedThinking = classification.needs_extended_thinking || false;
       brandKit = kit;
+      const brandContext = formatBrandKitAsContext(kit);
       refreshBenchmarksIfStale(supabase, user.id).catch(() => {});
       businessProfile = await buildBusinessProfile(supabase, user.id, {
         brandKit: kit,
@@ -180,25 +196,79 @@ export async function POST(request) {
         const isFreshIntake = !intakeCancel && !intakeDeferredAnswers
           && intakeAnswerCount === 0 && intakeState?.status !== "complete";
         if (isFreshIntake) {
-          const { data: rawAssets } = await supabase
-            .from("assets")
-            .select("id, file_name, file_type, mime_type, source_url, storage_path, asset_category")
-            .eq("user_id", user.id);
-          const imageAssets = (rawAssets || []).filter(
-            (a) => a.file_type === "image" || a.mime_type?.startsWith("image/")
-          );
-          const userAssets = await Promise.all(
-            imageAssets.map(async (a) => {
-              if (a.source_url) return { ...a, url: a.source_url };
-              if (!a.storage_path) return { ...a, url: null };
-              const { data: signed } = await supabase.storage
-                .from("assets")
-                .createSignedUrl(a.storage_path, 31536000);
-              return { ...a, url: signed?.signedUrl || null };
-            })
-          );
-          intakeOptions = computeIntakeOptions(kit, userAssets.filter((a) => a.url));
-          systemPromptOverride += `\n\n[FRESH INTAKE ACTIVE] The intake questionnaire UI is about to appear below your message. Your response MUST be 1-2 sentences max. Dynamically acknowledge what the user asked for. Do NOT ask any questions — the UI handles all intake questions. Do NOT list what you'll help with or explain the process. Just a brief, confident acknowledgment.`;
+          if (confirmCreateCampaign) {
+            // User confirmed — compute intake options (existing flow)
+            const { data: rawAssets } = await supabase
+              .from("assets")
+              .select("id, file_name, file_type, mime_type, source_url, storage_path, asset_category")
+              .eq("user_id", user.id);
+            const imageAssets = (rawAssets || []).filter(
+              (a) => a.file_type === "image" || a.mime_type?.startsWith("image/")
+            );
+            const userAssets = await Promise.all(
+              imageAssets.map(async (a) => {
+                if (a.source_url) return { ...a, url: a.source_url };
+                if (!a.storage_path) return { ...a, url: null };
+                const { data: signed } = await supabase.storage
+                  .from("assets")
+                  .createSignedUrl(a.storage_path, 31536000);
+                return { ...a, url: signed?.signedUrl || null };
+              })
+            );
+            // Extract budget/goal/margin/URLs from trigger message + chat history for intake pre-fill
+            const historyText = (history || [])
+              .filter((m) => m.role === "user")
+              .slice(-10)
+              .map((m) => m.content)
+              .join("\n");
+            const extractedBudget = extractBudgetWithPeriod(content) || extractBudgetWithPeriod(historyText);
+            intakeOptions = computeIntakeOptions(kit, userAssets.filter((a) => a.url), extractedBudget);
+            const extractedObjective = extractObjectiveFromText(content) || extractObjectiveFromText(historyText);
+            const historyMetrics = extractBusinessMetricsFromText(historyText);
+            const urlMatches = (historyText.match(/https?:\/\/[^\s<>"{}|\\^`[\]]+/gi) || [])
+              .filter((u) => {
+                try {
+                  const host = new URL(u).hostname;
+                  return !/(google|facebook|instagram|meta|twitter|youtube|anthropic)\.com/.test(host);
+                } catch { return false; }
+              });
+            const extracted = {};
+            if (extractedBudget) {
+              const amt = extractedBudget.amountCents;
+              const period = extractedBudget.period;
+              const amtLabel = `$${(amt / 100).toFixed(0)}${period === "daily" ? "/day" : period === "total" ? " total" : ""}`;
+              extracted.budget = {
+                id: "budget_custom",
+                dailyCents: period === "daily" ? amt : period === "total" ? null : amt,
+                totalCents: period === "total" ? amt : null,
+                durationDays: 14,
+                label: amtLabel,
+                isCustom: true,
+                needsReview: period === "ambiguous",
+                ambiguousCadence: period === "ambiguous",
+                _rawAmount: amt,
+                _rawPeriod: period,
+              };
+            }
+            if (extractedObjective && intakeOptions?.goal?.options) {
+              const allGoals = intakeOptions.goal.options.flatMap(o => o.isDropdown ? (o.dropdownOptions || []) : [o]);
+              const match = allGoals.find(o => o.objectiveKey === extractedObjective);
+              if (match) extracted.goal = match;
+            }
+            // Hints from chat history for landing page, margin, price
+            if (historyMetrics.grossMarginPercent) extracted._marginHint = historyMetrics.grossMarginPercent;
+            if (urlMatches.length > 0) extracted._landingPageHint = urlMatches[0];
+            if (historyMetrics.AOV) extracted._priceHint = historyMetrics.AOV;
+            if (Object.keys(extracted).length > 0) {
+              intakeOptions._extracted = extracted;
+            }
+
+            systemPromptOverride += `\n\n[FRESH INTAKE ACTIVE] The intake questionnaire UI is about to appear below your message. Your response MUST be 1-2 sentences max. Dynamically acknowledge what the user asked for. Do NOT ask any questions — the UI handles all intake questions. Do NOT list what you'll help with or explain the process. Just a brief, confident acknowledgment.`;
+          } else {
+            // No confirmation yet — show confirmation button instead of intake
+            confirmIntakePrompt = true;
+            systemPromptOverride += `\n\n[CAMPAIGN CREATION SUGGESTED] A "Create a campaign" button appears below your message. Your response MUST be 1-2 sentences max — a brief, confident acknowledgment that you're ready to help them set up a campaign. Do NOT give budget advice, strategy breakdowns, or ask questions. The intake questionnaire handles all of that. Just acknowledge their intent and let the button do the work.`;
+          }
         }
 
         // Inject deferred intake context
@@ -261,6 +331,14 @@ When the user asks to change something, call update_plan_document with plan_id="
       }
     }
 
+    // Kick off web search early so it overlaps with DB writes below
+    const searchResultsPromise = shouldWebSearch
+      ? fetchWebSearchResults(content, {
+          businessName: brandKit?.business_name,
+          nicheCategory: brandKit?.industry_category || brandKit?.industry,
+        }).catch(() => null)
+      : null;
+
     // Run DB operations in parallel: mode metadata update + user message insert + userData fetch
     const existingMeta = conversation?.metadata || {};
     const metaUpdatePromise = existingMeta.mode !== classifiedMode
@@ -315,6 +393,7 @@ When the user asks to change something, call update_plan_document with plan_id="
               conversationId,
               conversation,
               userEmail: user.email,
+              history: history || [],
             });
           } catch (error) {
             console.error("Bulk intake error:", error);
@@ -342,12 +421,9 @@ When the user asks to change something, call update_plan_document with plan_id="
             finalSystemPrompt += `\n\n[PAGE CONTEXT]\nThe user currently has the ${safeContext.panel} panel open.${safeCid ? ` They are viewing campaign ID: ${safeCid}` : ""}`;
           }
 
-          if (shouldWebSearch) {
+          if (searchResultsPromise) {
             controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type: "thinking", step: "Searching the web..." })}\n\n`));
-            const searchResults = await fetchWebSearchResults(content, {
-              businessName: brandKit?.business_name,
-              nicheCategory: brandKit?.industry_category || brandKit?.industry,
-            });
+            const searchResults = await searchResultsPromise;
             if (searchResults) {
               finalSystemPrompt += searchResults;
             }
@@ -375,9 +451,21 @@ When the user asks to change something, call update_plan_document with plan_id="
             conversation,
             supabase,
             userEmail: user.email,
-            mode: classifiedMode,
+            // When showing the "Create Campaign" button (confirmIntakePrompt), use converse
+            // mode so the AI can't call propose_plan_document and bypass the intake wizard.
+            mode: confirmIntakePrompt ? MODES.CONVERSE : classifiedMode,
             intakeOptions,
+            confirmIntakePrompt,
+            needsExtendedThinking,
           });
+
+          // Save title generated concurrently with the stream
+          if (titlePromise) {
+            const title = await titlePromise;
+            if (title) {
+              await supabase.from("conversations").update({ title }).eq("id", conversationId);
+            }
+          }
         } catch (error) {
           console.error("Streaming error:", error);
           try {

@@ -2,20 +2,29 @@
 
 import { useState, useCallback, useRef, useEffect } from "react";
 import { useSearchParams } from "next/navigation";
+import { mutate } from "swr";
 import { useIntegrations } from "@/hooks";
 import { INTEGRATIONS, groupIntegrations } from "@/data/integrations";
+import useSettingsShopifyHydration from "@/hooks/settings/useSettingsShopifyHydration";
+import useSettingsCanvaSync from "@/hooks/settings/useSettingsCanvaSync";
 
 export default function useIntegrationActions() {
   const searchParams = useSearchParams();
   const { integrations, refetch } = useIntegrations();
   const [activeSetup, setActiveSetup] = useState(null);
   const [accountSelector, setAccountSelector] = useState(null); // Integration needing account selection
+  const [pixelSelector, setPixelSelector] = useState(null); // Integration needing pixel selection
   const [preConnectModal, setPreConnectModal] = useState(null); // Integration to show pre-connect info for
   const [syncing, setSyncing] = useState({});
   const [connecting, setConnecting] = useState({});
   const [disconnecting, setDisconnecting] = useState({});
   const [notification, setNotification] = useState(null);
+  const [shopifyHydrationOpen, setShopifyHydrationOpen] = useState(false);
+  const [canvaSyncOpen, setCanvaSyncOpen] = useState(false);
   const popupRef = useRef(null);
+  const pendingPixelCheck = useRef(false); // Flag: check for pixel selection after next refetch
+  const shopifyHydration = useSettingsShopifyHydration();
+  const canvaSync = useSettingsCanvaSync();
 
   const grouped = groupIntegrations(integrations);
 
@@ -24,6 +33,21 @@ export default function useIntegrationActions() {
     setTimeout(() => setNotification(null), 4000);
   }, []);
 
+  // After refetch, check if we need to show pixel selector (triggered by pendingPixelCheck)
+  useEffect(() => {
+    if (!pendingPixelCheck.current || !integrations?.length) return;
+    pendingPixelCheck.current = false;
+    const metaInt = integrations.find((i) => i.platform === "meta" && i.ad_account_id);
+    if (!metaInt) return;
+    const meta = metaInt.metadata;
+    // Show pixel selector if there are pixels to choose from or a pixel was auto-selected
+    if (meta?.needs_pixel_selection || meta?.available_pixels?.length || meta?.pixel_status === "missing") {
+      setPixelSelector({ ...INTEGRATIONS.meta, userIntegration: metaInt });
+    } else {
+      showNotification("Meta Ads connected successfully", "info");
+    }
+  }, [integrations]);
+
   // Handle OAuth callback from popup
   const handleOAuthMessage = useCallback((event) => {
     if (event.origin !== window.location.origin) return;
@@ -31,37 +55,68 @@ export default function useIntegrationActions() {
 
     const { integration, status, error, message } = event.data;
     if (integration) setConnecting((prev) => ({ ...prev, [integration]: false }));
-    
+
     // Handle different statuses
     if (status === "setup_required" && integration) {
       setActiveSetup(INTEGRATIONS[integration]);
     } else if (status === "select_account" && integration) {
-      // Need to select an ad account - show selector after refetch
       refetch().then(() => {
         setAccountSelector(INTEGRATIONS[integration]);
       });
-      return; // Early return to avoid double refetch
+      return;
     }
-    
+
+    // Meta single-account: auto-connected, chain to pixel selection
+    if (integration === "meta" && status === "connected" && !error) {
+      pendingPixelCheck.current = true;
+    }
+
     refetch();
+
+    // Trigger Shopify hydration after successful connection
+    if (integration === "shopify" && !error && status !== "setup_required") {
+      shopifyHydration.startHydration();
+      setShopifyHydrationOpen(true);
+    }
+
+    // Show connected modal — brand kit sync skipped because
+    // the Canva Connect API does not expose a /brand-kits endpoint.
+    if (integration === "canva" && !error) {
+      canvaSync.setConnected();
+      setCanvaSyncOpen(true);
+    }
 
     // Handle errors with user-friendly notifications
     if (error) {
-      // User denied the OAuth request - this is expected, not a real error
       if (error === "meta_denied" || message === "user_denied") {
         showNotification("Connection cancelled", "info");
       } else {
-        // Actual errors
         console.error("[OAuth] Error:", error, message);
         showNotification(`Connection failed: ${message || error}`, "error");
       }
     }
-  }, [refetch, showNotification]);
+  }, [refetch, showNotification, shopifyHydration.startHydration, canvaSync.setConnected]);
 
   // Listen for popup messages
   useEffect(() => {
     window.addEventListener("message", handleOAuthMessage);
     return () => window.removeEventListener("message", handleOAuthMessage);
+  }, [handleOAuthMessage]);
+
+  // Poll localStorage for OAuth result (fallback for cross-origin popups where window.opener is null)
+  useEffect(() => {
+    const interval = setInterval(() => {
+      try {
+        const stored = localStorage.getItem("oauth_callback_result");
+        if (!stored) return;
+        localStorage.removeItem("oauth_callback_result");
+        const result = JSON.parse(stored);
+        if (result?.type === "oauth_callback" && Date.now() - (result.timestamp || 0) < 60000) {
+          handleOAuthMessage({ origin: window.location.origin, data: result });
+        }
+      } catch { /* ignore parse errors */ }
+    }, 500);
+    return () => clearInterval(interval);
   }, [handleOAuthMessage]);
 
   // Handle URL callback (fallback)
@@ -77,52 +132,51 @@ export default function useIntegrationActions() {
   }, [searchParams, refetch]);
 
   // Start OAuth popup flow
-  const startOAuth = useCallback((integration, options = {}) => {
+  const startOAuth = useCallback(async (integration, options = {}) => {
     setConnecting((prev) => ({ ...prev, [integration.id]: true }));
-    setPreConnectModal(null); // Close pre-connect modal if open
+    setPreConnectModal(null);
 
-    // Build connect URL with optional shop param (for Shopify)
     let connectUrl = integration.connectUrl;
     if (options.shopUrl) {
       const sep = connectUrl.includes("?") ? "&" : "?";
       connectUrl = `${connectUrl}${sep}shop=${encodeURIComponent(options.shopUrl)}`;
     }
 
+    // For Meta: fetch auth URL first so popup opens directly to Meta (avoids server redirect → tab)
+    let popupUrl = connectUrl;
+    if (integration.id === "meta") {
+      try {
+        const res = await fetch(connectUrl, { method: "POST" });
+        const data = await res.json();
+        if (data.authUrl) popupUrl = data.authUrl;
+      } catch {
+        // Fall back to GET redirect
+      }
+    }
+
     const width = 600, height = 700;
     const left = window.screenX + (window.outerWidth - width) / 2;
     const top = window.screenY + (window.outerHeight - height) / 2;
 
-    // Explicit popup features to ensure it opens as a popup, not a tab
     const features = [
-      `width=${width}`,
-      `height=${height}`,
-      `left=${left}`,
-      `top=${top}`,
-      "menubar=no",
-      "toolbar=no",
-      "location=yes",
-      "status=no",
-      "resizable=yes",
-      "scrollbars=yes",
+      `width=${width}`, `height=${height}`, `left=${left}`, `top=${top}`,
+      "popup=yes", "menubar=no", "toolbar=no", "location=yes",
+      "status=no", "resizable=yes", "scrollbars=yes",
     ].join(",");
 
-    const popup = window.open(
-      connectUrl,
-      `${integration.id}_oauth`,
-      features
-    );
+    const popup = window.open(popupUrl, `${integration.id}_oauth`, features);
     popupRef.current = popup;
 
     if (!popup) {
       showNotification("Popup blocked. Redirecting...", "warning");
-      setTimeout(() => { window.location.href = connectUrl; }, 1500);
+      setTimeout(() => { window.location.href = popupUrl; }, 1500);
       return;
     }
 
     setTimeout(() => {
       if (popup.closed) {
         showNotification("Popup was blocked. Redirecting...", "warning");
-        setTimeout(() => { window.location.href = connectUrl; }, 1500);
+        setTimeout(() => { window.location.href = popupUrl; }, 1500);
       }
     }, 1000);
 
@@ -165,12 +219,25 @@ export default function useIntegrationActions() {
     }
   }, [refetch]);
 
-  // Handle account selection complete
+  // Handle account selection complete — user chooses next step from success screen
   const handleAccountSelected = useCallback(() => {
     setAccountSelector(null);
     refetch();
-    showNotification("Ad account connected successfully", "info");
+    mutate("getting-started");
+  }, [refetch]);
+
+  // Handle pixel selection complete
+  const handlePixelSelected = useCallback(() => {
+    setPixelSelector(null);
+    refetch();
+    showNotification("Pixel connected successfully", "info");
   }, [refetch, showNotification]);
+
+  // Open pixel selector for an integration (attaches fresh userIntegration data)
+  const handleSelectPixel = useCallback((integration) => {
+    const metaInt = integrations?.find((i) => i.platform === "meta" && i.ad_account_id);
+    setPixelSelector({ ...integration, userIntegration: metaInt || integration.userIntegration });
+  }, [integrations]);
 
   return {
     ...grouped,
@@ -179,6 +246,10 @@ export default function useIntegrationActions() {
     accountSelector,
     setAccountSelector,
     handleAccountSelected,
+    pixelSelector,
+    setPixelSelector,
+    handlePixelSelected,
+    handleSelectPixel,
     preConnectModal,
     setPreConnectModal,
     startOAuth,
@@ -189,5 +260,11 @@ export default function useIntegrationActions() {
     handleConnect,
     handleDisconnect,
     handleSync,
+    shopifyHydration,
+    shopifyHydrationOpen,
+    setShopifyHydrationOpen,
+    canvaSync,
+    canvaSyncOpen,
+    setCanvaSyncOpen,
   };
 }

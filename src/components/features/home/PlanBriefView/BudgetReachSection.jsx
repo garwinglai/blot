@@ -5,6 +5,7 @@ import { PencilSquareIcon } from "@heroicons/react/24/outline";
 import MetricHighlight from "./MetricHighlight";
 import Input from "@/components/ui/Input/Input";
 import SelectDropdown from "@/components/ui/SelectDropdown/SelectDropdown";
+import { formatBudgetDisplay } from "@/lib/utils/budget";
 
 const CADENCE_OPTIONS = [
   { key: "daily", label: "Daily" },
@@ -61,7 +62,7 @@ export default function BudgetReachSection({ plan, data, onUpdate }) {
       {
         budget_cents: cents,
         budget_period: cadence,
-        budget_display: `$${dollars}/${cadence === "daily" ? "day" : cadence === "weekly" ? "week" : "month"}`,
+        budget_display: formatBudgetDisplay(cents, cadence),
         schedule: { ...schedule, duration_days: days },
       },
       { regenerate: ["budget"] }

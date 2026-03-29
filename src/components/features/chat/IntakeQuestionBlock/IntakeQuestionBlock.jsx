@@ -7,19 +7,18 @@ import IntakeQuestionCard from "./IntakeQuestionCard";
 import IntakeProductCard from "./IntakeProductCard";
 import IntakeLandingPageCard from "./IntakeLandingPageCard";
 import IntakeMarginCard from "./IntakeMarginCard";
+import IntakeBudgetCard from "./IntakeBudgetCard";
 import IntakeConfirmCard from "./IntakeConfirmCard";
-import { parseBudgetInput } from "@/lib/ads/business/budgetComputation";
 
 const CANCEL_THRESHOLD = 1; // Show confirm after user has answered at least 1 question
 
-const ALL_STEPS = ["goal", "budget", "products", "landing_page", "margin", "confirm"];
+const ALL_STEPS = ["products", "landing_page", "margin", "goal", "budget", "confirm"];
 
 const STEP_TIPS = {
-  goal: "This tells Meta what to optimize for — the wrong goal means wasted spend on the wrong actions.",
-  budget: "Meta needs enough budget and time to exit its learning phase. We'll calculate the sweet spot.",
-  products: "Ads featuring specific products convert 2-3× better than generic brand ads.",
+  products: "One product per campaign — drag in multiple images to test different angles and creative styles.",
   landing_page: "A matching landing page can double your conversion rate vs. sending traffic to your homepage.",
   margin: "Without margin data we can't set a profitable target cost — you'd be flying blind on ROAS.",
+  goal: "This tells the algorithm what to optimize for — the wrong goal means wasted spend on the wrong actions.",
 };
 
 /** Derive active steps from intake data — skips margin when null (e.g. nonprofits). */
@@ -41,6 +40,7 @@ export default function IntakeQuestionBlock({
   onUploadFile,
   disabled,
   initialAnswers,
+  suggestedAnswers,
 }) {
   const steps = useMemo(() => getSteps(intakeData), [intakeData]);
 
@@ -48,8 +48,17 @@ export default function IntakeQuestionBlock({
     ? (() => { const { additional_notes, ...rest } = initialAnswers; return rest; })()
     : {};
   const hasInitial = Object.keys(cleanInitial).length > 0;
+  // Merge: revision answers (jump to confirm) > suggestions (start at step 0) > empty
+  const startingAnswers = hasInitial ? cleanInitial : (suggestedAnswers || {});
+
+  // Default goal to first recommended option (has recommended: true) if no prefill
+  if (!startingAnswers.goal && intakeData?.goal?.options) {
+    const recommended = intakeData.goal.options.find((o) => o.recommended);
+    if (recommended) startingAnswers.goal = recommended;
+  }
+
   const [currentStep, setCurrentStep] = useState(hasInitial ? steps.length - 1 : 0);
-  const [answers, setAnswers] = useState(hasInitial ? cleanInitial : {});
+  const [answers, setAnswers] = useState(startingAnswers);
   const [direction, setDirection] = useState(1); // 1 = forward, -1 = backward
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
   const [editingFromConfirm, setEditingFromConfirm] = useState(false);
@@ -58,14 +67,14 @@ export default function IntakeQuestionBlock({
   const isConfirmStep = stepKey === "confirm";
   const questionData = intakeData?.[stepKey];
 
-  // Resolve budget options based on selected goal's objective
+  // Resolve budget options and explainer based on selected goal's objective
+  const budgetObjectiveKey = answers.goal?.objectiveKey || "OUTCOME_SALES";
   const getBudgetOptions = useCallback(() => {
-    const goalAnswer = answers.goal;
-    const objectiveKey = goalAnswer?.objectiveKey || "OUTCOME_LEADS";
     const byObjective = intakeData?.budget?.optionsByObjective || {};
-    const resolved = byObjective[objectiveKey] || byObjective.OUTCOME_LEADS || [];
-    return [...resolved, { id: "budget_custom", label: "Type your budget (e.g. $200/day for 14 days)", isCustomInput: true }];
-  }, [answers.goal, intakeData?.budget]);
+    const resolved = byObjective[budgetObjectiveKey] || byObjective.OUTCOME_SALES || [];
+    return [...resolved, { id: "budget_custom", label: "Set your own budget", isCustomInput: true }];
+  }, [budgetObjectiveKey, intakeData?.budget]);
+  const budgetExplainer = intakeData?.budget?.explainerByObjective?.[budgetObjectiveKey] || null;
 
   const goToConfirm = useCallback(() => {
     setDirection(1);
@@ -103,81 +112,12 @@ export default function IntakeQuestionBlock({
     setAnswers((prev) => ({ ...prev, [key]: updatedAnswer }));
   }, []);
 
-  const enrichBudgetAnswer = useCallback((value) => {
-    if (!value.isCustom) return value;
-    const parsed = parseBudgetInput(value.label);
-    if (!parsed.valid) return value;
-    const fmt = (cents) => `$${(cents / 100).toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
-    if (parsed.cadence === "daily") {
-      const total = parsed.dailyCents * parsed.durationDays;
-      return { ...value, dailyCents: parsed.dailyCents, durationDays: parsed.durationDays, label: `${fmt(parsed.dailyCents)}/day for ${parsed.durationDays} days (${fmt(total)} total)` };
-    }
-    if (parsed.cadence === "total") {
-      return { ...value, dailyCents: parsed.dailyCents, durationDays: parsed.durationDays, totalCents: parsed.totalCents, label: `${fmt(parsed.totalCents)} total — ${fmt(parsed.dailyCents)}/day for ${parsed.durationDays} days` };
-    }
-    // ambiguous
-    return { ...value, needsReview: true, ambiguousCadence: true, rawCents: parsed.rawCents, label: `${fmt(parsed.rawCents)} — clarify: per day or total?` };
-  }, []);
-
   const handleSelect = useCallback(
     (key, value) => {
-      const enriched = key === "budget" && value.isCustom ? enrichBudgetAnswer(value) : value;
-      setAnswers((prev) => {
-        const next = { ...prev, [key]: enriched };
-        // Reconcile product-dependent answers when product selection changes
-        if (key === "products") {
-          const oldIds = new Set((prev.products?.selectedImages || []).map((p) => p.id));
-          const newIds = new Set((value?.selectedImages || []).map((p) => p.id));
-          const hasAdded = [...newIds].some((id) => !oldIds.has(id));
-          const hasRemoved = [...oldIds].some((id) => !newIds.has(id));
-
-          if (hasAdded || hasRemoved) {
-            // --- Margin ---
-            if (next.margin && !next.margin.deferred && !next.margin.skipped) {
-              if (hasAdded) {
-                // New products need data — flag for review but keep existing entries
-                next.margin = { ...next.margin, needsReview: true, label: "Needs update — products changed" };
-              } else {
-                // Only removals — filter out removed products, no review needed
-                if (next.margin.products) {
-                  const kept = next.margin.products.filter((p) => newIds.has(p.id));
-                  const avg = kept.length
-                    ? Math.round(kept.reduce((s, r) => s + r.margin_percent, 0) / kept.length)
-                    : 0;
-                  next.margin = {
-                    ...next.margin,
-                    products: kept,
-                    label: `${kept.length} product${kept.length !== 1 ? "s" : ""} — avg ${avg}% margin`,
-                    averageMargin: avg,
-                  };
-                }
-              }
-            }
-
-            // --- Landing page (per-product mode only) ---
-            if (next.landing_page?.mode === "products") {
-              if (hasAdded) {
-                // New products need URLs — flag for review but keep existing URLs
-                next.landing_page = { ...next.landing_page, needsReview: true, label: "Needs update — products changed" };
-              } else {
-                // Only removals — filter out removed product URLs, no review needed
-                if (next.landing_page.productUrls) {
-                  const kept = next.landing_page.productUrls.filter((pu) => newIds.has(pu.productId));
-                  next.landing_page = {
-                    ...next.landing_page,
-                    productUrls: kept,
-                    label: `${kept.length} product URL${kept.length !== 1 ? "s" : ""}`,
-                  };
-                }
-              }
-            }
-          }
-        }
-        return next;
-      });
+      setAnswers((prev) => ({ ...prev, [key]: value }));
       advance();
     },
-    [advance, enrichBudgetAnswer]
+    [advance]
   );
 
   const handleSkip = useCallback(
@@ -217,6 +157,9 @@ export default function IntakeQuestionBlock({
   const stepNumber = currentStep + 1;
   const totalSteps = steps.length - 1; // Exclude confirm from count
 
+  // Build single synthetic product entry for margin card
+  const firstImage = answers.products?.selectedImages?.[0];
+
   return (
     <div className="mt-3 rounded-xl border border-slate/20 overflow-hidden bg-paper">
       {/* Header */}
@@ -233,7 +176,7 @@ export default function IntakeQuestionBlock({
             </span>
           </div>
           {!isConfirmStep && STEP_TIPS[stepKey] && (
-            <span className="text-[12px] leading-snug text-slate/50 max-w-[420px]">
+            <span className="text-[12px] leading-snug text-slate/50">
               {STEP_TIPS[stepKey]}
             </span>
           )}
@@ -300,38 +243,57 @@ export default function IntakeQuestionBlock({
                 onUploadFile={onUploadFile}
                 disabled={disabled}
                 onNext={advance}
-                onPrev={() => goBack(currentStep - 1)}
+                onPrev={currentStep > 0 ? () => goBack(currentStep - 1) : undefined}
                 initialSelected={answers.products}
                 budgetAnswer={answers.budget}
               />
-            ) : stepKey === "landing_page" && answers.products?.selectedImages?.length > 0 ? (
+            ) : stepKey === "landing_page" ? (
               <IntakeLandingPageCard
                 websiteUrl={intakeData?.landing_page?.options?.find((o) => o.id === "lp_website")?.label || null}
-                products={answers.products.selectedImages}
                 selected={answers.landing_page}
                 onSelect={(val) => handleSelect("landing_page", val)}
                 onChatAbout={() => handleChatAbout("landing_page")}
                 disabled={disabled}
                 onPrev={() => goBack(currentStep - 1)}
+                prefillUrl={suggestedAnswers?._landingPageHint}
               />
             ) : stepKey === "margin" && answers.products?.selectedImages?.length > 0 ? (
               <IntakeMarginCard
-                products={answers.products.selectedImages}
+                products={[{
+                  id: "product",
+                  name: answers.products?.productName || "Product",
+                  price_cents: firstImage?.price_cents,
+                  margin_percent: firstImage?.margin_percent,
+                }]}
+                selectedImages={answers.products.selectedImages}
+                allSelectedImageIds={answers.products.selectedImages.map((i) => i.id)}
                 previousData={answers.margin}
                 onSelect={(val) => handleSelect("margin", val)}
                 onChatAbout={() => handleChatAbout("margin")}
                 disabled={disabled}
                 onPrev={() => goBack(currentStep - 1)}
+                prefillMargin={suggestedAnswers?._marginHint}
+                prefillPrice={suggestedAnswers?._priceHint}
+              />
+            ) : stepKey === "budget" ? (
+              <IntakeBudgetCard
+                options={getBudgetOptions()}
+                selected={answers.budget}
+                onSelect={(val) => handleSelect("budget", val)}
+                onChatAbout={() => handleChatAbout("budget")}
+                disabled={disabled}
+                onPrev={currentStep > 0 ? () => goBack(currentStep - 1) : undefined}
+                explainer={budgetExplainer}
               />
             ) : (
               <IntakeQuestionCard
                 question={currentQuestion}
-                options={stepKey === "budget" ? getBudgetOptions() : (questionData?.options || [])}
+                options={questionData?.options || []}
                 selected={answers[stepKey]}
                 onSelect={(val) => handleSelect(stepKey, val)}
                 onChatAbout={() => handleChatAbout(stepKey)}
                 onSkip={() => handleSkip(stepKey)}
-                skippable={stepKey === "landing_page"}
+                skippable={false}
                 disabled={disabled}
                 onNext={currentStep < steps.length - 2 ? advance : undefined}
                 onPrev={currentStep > 0 ? () => goBack(currentStep - 1) : undefined}

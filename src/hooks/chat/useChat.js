@@ -25,7 +25,9 @@ export function useChat(conversationId) {
   const [intakeActive, setIntakeActive] = useState(false);
   const [intakeQuestions, setIntakeQuestions] = useState(null);
   const [intakeInitialAnswers, setIntakeInitialAnswers] = useState(null);
+  const [intakeSuggestedAnswers, setIntakeSuggestedAnswers] = useState(null);
   const [intakeCancelled, setIntakeCancelled] = useState(false);
+  const [latestPlanMessageId, setLatestPlanMessageId] = useState(null);
   const intakeCancelledRef = useRef(false);
   const lastIntakeQuestionsRef = useRef(null);
   const lastIntakeAnswersRef = useRef(null);
@@ -64,6 +66,7 @@ export function useChat(conversationId) {
       setIntakeQuestions(null);
       setIntakeInitialAnswers(null);
       setIntakeCancelled(false);
+      setLatestPlanMessageId(null);
     }
   }, [conversationId]);
 
@@ -97,6 +100,17 @@ export function useChat(conversationId) {
       const metaPlanId = conversationData.conversation?.metadata?.active_plan_id;
       if (metaPlanId) setActivePlanId(metaPlanId);
       else setActivePlanId(null);
+      // Restore latest plan message ID
+      let foundLatestPlan = null;
+      for (let i = conversationData.messages.length - 1; i >= 0; i--) {
+        const m = conversationData.messages[i];
+        if (m.metadata?.plan_id && m.metadata?.plan_data
+            && m.metadata?.prompt_for_choice?.type !== "intake_questions") {
+          foundLatestPlan = m.id;
+          break;
+        }
+      }
+      setLatestPlanMessageId(foundLatestPlan);
       // Restore intake state from last message
       const lastMsg = conversationData.messages?.[conversationData.messages.length - 1];
       if (lastMsg?.metadata?.prompt_for_choice?.type === "intake_questions") {
@@ -111,6 +125,25 @@ export function useChat(conversationId) {
     // Same conv: don't overwrite if we have fresher data (just got from stream)
     if (messagesRef.current.length > conversationData.messages.length) return;
     setMessages(conversationData.messages);
+    // Re-scan for latest plan message so the ID matches server-assigned UUIDs
+    // (streaming uses temp- IDs that get replaced on revalidation)
+    let syncedLatestPlan = null;
+    for (let i = conversationData.messages.length - 1; i >= 0; i--) {
+      const m = conversationData.messages[i];
+      if (m.metadata?.plan_id && m.metadata?.plan_data
+          && m.metadata?.prompt_for_choice?.type !== "intake_questions") {
+        syncedLatestPlan = m.id;
+        break;
+      }
+    }
+    if (syncedLatestPlan) setLatestPlanMessageId(syncedLatestPlan);
+    // Restore intake state when data arrives (handles reload where isConversationSwitch
+    // was consumed before SWR data was ready)
+    const lastMsg = conversationData.messages?.[conversationData.messages.length - 1];
+    if (lastMsg?.metadata?.prompt_for_choice?.type === "intake_questions" && !intakeActive) {
+      setIntakeActive(true);
+      setIntakeQuestions(lastMsg.metadata.prompt_for_choice);
+    }
   }, [conversationData, conversationId]);
 
   const sendMessage = useCallback(
@@ -235,10 +268,21 @@ export function useChat(conversationId) {
             }
           },
           onPlanDocumentUpdate: (data) => {
-            if (data?.plan_id) setActivePlanId(data.plan_id);
+            if (data?.plan_id) {
+              setActivePlanId(data.plan_id);
+              setStreamingPlanData(data);
+            }
           },
           onPromptForChoice: (data) => {
             setStreamingPromptForChoice(data);
+            // Early-show intake questions during stream (don't wait for done)
+            if (data?.type === "intake_questions" && !intakeCancelledRef.current) {
+              setIntakeActive(true);
+              setIntakeQuestions(data);
+              if (data._extracted) {
+                setIntakeSuggestedAnswers(data._extracted);
+              }
+            }
           },
           onChunk: (chunk) => {
             if (!streamedContent) {
@@ -252,19 +296,27 @@ export function useChat(conversationId) {
             setThinkingStep(null);
             setThinkingContent("");
             setPipelineSteps([]);
-            // Flush remaining buffered text, then clear after one frame so the
-            // transition from streaming→final message is seamless
-            typewriter.flush();
+            // Reset typewriter BEFORE adding final message — React 18 batches
+            // both state updates into one render, so the streaming ghost
+            // disappears and the final message appears atomically (no blink)
+            typewriter.reset();
             setStreamingPromptForChoice(null);
             setStreamingPlanData(null);
             setMessages((prev) => [...prev, message]);
-            // Detect intake questions in done message (skip if user just cancelled)
-            if (message.metadata?.prompt_for_choice?.type === "intake_questions" && !intakeCancelledRef.current) {
+            // Track latest plan message for PlanCard display
+            if (message.metadata?.plan_id && message.metadata?.plan_data
+                && message.metadata?.prompt_for_choice?.type !== "intake_questions") {
+              setLatestPlanMessageId(message.id);
+            }
+            // Detect intake questions in done message (skip if already activated during stream)
+            if (message.metadata?.prompt_for_choice?.type === "intake_questions"
+                && !intakeCancelledRef.current && !intakeQuestionsRef.current) {
               setIntakeActive(true);
               setIntakeQuestions(message.metadata.prompt_for_choice);
+              if (message.metadata.prompt_for_choice._extracted) {
+                setIntakeSuggestedAnswers(message.metadata.prompt_for_choice._extracted);
+              }
             }
-            // Reset typewriter after the flush render commits
-            requestAnimationFrame(() => typewriter.reset());
             // Optimistically update SWR cache so sync effect doesn't overwrite with stale data
             mutate(
               (prev) =>
@@ -364,6 +416,28 @@ export function useChat(conversationId) {
     }
   }, [sendMessage]);
 
+  const updateMessagePlanData = useCallback((planId, newPlanData) => {
+    const patchMessages = (msgs) => {
+      const updated = [...msgs];
+      for (let i = updated.length - 1; i >= 0; i--) {
+        if (updated[i].metadata?.plan_id === planId && updated[i].metadata?.plan_data) {
+          updated[i] = {
+            ...updated[i],
+            metadata: { ...updated[i].metadata, plan_data: newPlanData },
+          };
+          break;
+        }
+      }
+      return updated;
+    };
+    setMessages(patchMessages);
+    // Sync to SWR cache so revalidation doesn't overwrite with stale message data
+    mutate(
+      (prev) => prev?.messages ? { ...prev, messages: patchMessages(prev.messages) } : prev,
+      { revalidate: false },
+    );
+  }, [mutate]);
+
   const clearMessages = useCallback(() => {
     setMessages([]);
     setError(null);
@@ -388,6 +462,7 @@ export function useChat(conversationId) {
     intakeActive,
     intakeQuestions,
     intakeInitialAnswers,
+    intakeSuggestedAnswers,
     intakeCancelled,
     sendMessage,
     submitIntakeAnswers,
@@ -396,5 +471,7 @@ export function useChat(conversationId) {
     clearMessages,
     clearError,
     refetchMessages,
+    latestPlanMessageId,
+    updateMessagePlanData,
   };
 }

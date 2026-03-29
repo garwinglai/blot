@@ -37,7 +37,7 @@ export default function CanvasTextControls({ layer, onStyleChange, brandFonts })
       <select
         value={style.fontSize || 32}
         onChange={(e) => onStyleChange({ fontSize: Number(e.target.value) })}
-        className="px-1 py-1 text-xs bg-slate/10 rounded border-none outline-none cursor-pointer"
+        className="px-1 py-1 text-xs bg-slate/10 rounded border-none outline-none hover:bg-slate/20 transition-colors"
       >
         {FONT_SIZES.map((s) => (
           <option key={s} value={s}>{s}px</option>
@@ -83,7 +83,7 @@ export default function CanvasTextControls({ layer, onStyleChange, brandFonts })
           type="color"
           value={style.fill || "#1a1a1a"}
           onChange={(e) => onStyleChange({ fill: e.target.value })}
-          className="w-5 h-5 rounded cursor-pointer border-none p-0"
+          className="w-5 h-5 rounded border-none p-0 hover:ring-1 hover:ring-slate/30"
         />
       </div>
     </div>

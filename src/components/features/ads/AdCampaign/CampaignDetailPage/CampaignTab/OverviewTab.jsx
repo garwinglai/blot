@@ -3,11 +3,14 @@
 import { useMetaCampaign } from "@/hooks";
 import { formatCurrency, formatDate } from "../shared";
 import PerformanceMetrics from "./PerformanceMetrics";
-import FunnelMetrics from "./FunnelMetrics";
+import HealthScoreBars from "./HealthScoreBars";
+import DiagnosisActionsSection from "./DiagnosisActionsSection";
+import EnrichedFunnel from "./EnrichedFunnel";
+import TopSegments from "./TopSegments";
 import DemographicsBreakdown from "./DemographicsBreakdown/index";
 import LocationsBreakdown from "./LocationsBreakdown";
 
-export default function OverviewTab({ campaign, datePreset }) {
+export default function OverviewTab({ campaign, datePreset, health, diagnoses, actions, onActionStatusChange }) {
   const { campaign: filteredCampaign, isLoading } = useMetaCampaign(campaign.id, { datePreset });
   const displayCampaign = filteredCampaign || campaign;
 
@@ -24,9 +27,26 @@ export default function OverviewTab({ campaign, datePreset }) {
     <div className="space-y-8">
       <CampaignScheduleRow campaign={displayCampaign} />
       <PerformanceMetrics campaign={displayCampaign} />
-      <FunnelMetrics campaign={displayCampaign} />
-      <DemographicsBreakdown campaignId={campaign.id} datePreset={datePreset} />
-      <LocationsBreakdown campaignId={campaign.id} datePreset={datePreset} />
+      {health && <HealthScoreBars health={health} />}
+      <DiagnosisActionsSection diagnoses={diagnoses} actions={actions} onStatusChange={onActionStatusChange} />
+      <EnrichedFunnel health={health} />
+      <TopSegments health={health} />
+      <details className="group">
+        <summary className="text-lg font-medium text-ink cursor-pointer select-none hover:text-ink/80">
+          Demographics <span className="text-sm font-normal text-slate/40 group-open:hidden">▸</span>
+        </summary>
+        <div className="mt-4">
+          <DemographicsBreakdown campaignId={campaign.id} datePreset={datePreset} />
+        </div>
+      </details>
+      <details className="group">
+        <summary className="text-lg font-medium text-ink cursor-pointer select-none hover:text-ink/80">
+          Locations <span className="text-sm font-normal text-slate/40 group-open:hidden">▸</span>
+        </summary>
+        <div className="mt-4">
+          <LocationsBreakdown campaignId={campaign.id} datePreset={datePreset} />
+        </div>
+      </details>
     </div>
   );
 }

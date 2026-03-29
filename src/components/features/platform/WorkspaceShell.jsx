@@ -8,8 +8,9 @@ import PersistentChatPanel from "./PersistentChatPanel";
 export default function WorkspaceShell() {
   const { activePanel, panelData, closePanel } = useWorkspace();
 
-  const panelFlex = activePanel === "assets" ? 2 : activePanel === "brandkit" ? 3 : activePanel === "analytics" ? 3 : 3;
-  const chatFlex = activePanel === "assets" ? 3 : activePanel === "brandkit" ? 2 : activePanel === "analytics" ? 2 : activePanel ? 2 : 1;
+  const isEditMode = activePanel === "assets" && panelData?.mode === "edit";
+  const panelFlex = isEditMode ? 1 : activePanel === "assets" ? 2 : activePanel === "brandkit" ? 3 : 3;
+  const chatFlex = isEditMode ? 1 : activePanel === "assets" ? 3 : activePanel === "brandkit" ? 2 : activePanel ? 2 : 1;
 
   return (
     <div className="flex flex-1 min-h-0 overflow-hidden gap-4 p-4">

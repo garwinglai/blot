@@ -7,11 +7,16 @@
  */
 
 import { getIntegration } from "@/lib/utils/getIntegration";
+import { createShopifyClient } from "@/services/integrations/shopify";
 import { fetchProducts } from "@/services/shopify/products";
 import { fetchRevenueOverview } from "@/services/shopify/revenue";
 import { getTrafficOverview, getTrafficSources } from "@/services/shopify/analytics";
+import { saveImageToAssets } from "@/services/assets";
 
-export async function POST() {
+export async function POST(request) {
+  const body = await request.json().catch(() => ({}));
+  const mode = body.mode || "onboarding";
+
   const { user, integration, supabase, error: intError, status } = await getIntegration("shopify");
 
   if (intError) {
@@ -36,12 +41,23 @@ export async function POST() {
     .maybeSingle();
 
   if (!bp) {
-    const { data: newBp } = await supabase
+    const { data: newBp, error: insertError } = await supabase
       .from("business_profiles")
       .insert({ user_id: user.id })
       .select("id")
       .single();
-    bp = newBp;
+    if (insertError?.code === "23505") {
+      // Unique constraint — brand import created it first; re-fetch
+      const { data: refetched } = await supabase
+        .from("business_profiles")
+        .select("id")
+        .eq("user_id", user.id)
+        .limit(1)
+        .maybeSingle();
+      bp = refetched;
+    } else {
+      bp = newBp;
+    }
   }
 
   const encoder = new TextEncoder();
@@ -51,19 +67,21 @@ export async function POST() {
         controller.enqueue(encoder.encode(JSON.stringify(event) + "\n"));
       };
 
-      const results = { products: null, revenue: null, traffic: null };
+      const results = { products: null, revenue: null, traffic: null, brand: null };
 
       try {
-        // Three parallel fetches — each independent via allSettled
-        const [productsResult, revenueResult, trafficResult] = await Promise.allSettled([
-          hydrateProducts(shop, token, user.id, supabase, send),
+        // Four parallel fetches — each independent via allSettled
+        const [productsResult, revenueResult, trafficResult, brandResult] = await Promise.allSettled([
+          hydrateProducts(shop, token, user.id, supabase, send, mode),
           hydrateRevenue(shop, token, currency, bp?.id, supabase, send),
           hydrateTraffic(shop, token, bp?.id, supabase, send),
+          hydrateShopBrand(shop, token, user.id, bp?.id, supabase, send, mode),
         ]);
 
         if (productsResult.status === "fulfilled") results.products = productsResult.value;
         if (revenueResult.status === "fulfilled") results.revenue = revenueResult.value;
         if (trafficResult.status === "fulfilled") results.traffic = trafficResult.value;
+        if (brandResult.status === "fulfilled") results.brand = brandResult.value;
 
         const allFailed =
           productsResult.status === "rejected" &&
@@ -91,7 +109,7 @@ export async function POST() {
   });
 }
 
-async function hydrateProducts(shop, token, userId, supabase, send) {
+async function hydrateProducts(shop, token, userId, supabase, send, mode = "onboarding") {
   send({ type: "progress", step: "products", status: "Fetching products..." });
 
   const { products } = await fetchProducts(shop, token);
@@ -117,6 +135,8 @@ async function hydrateProducts(shop, token, userId, supabase, send) {
   }
 
   send({ type: "progress", step: "products", status: `Imported ${products.length} products`, done: true });
+
+  // Product images are saved to assets later, after user selects which products to import
   return { count: products.length, topProducts: products.slice(0, 3) };
 }
 
@@ -167,6 +187,131 @@ async function hydrateTraffic(shop, token, bpId, supabase, send) {
   const sourceCount = Array.isArray(sources) ? sources.length : 0;
   send({ type: "progress", step: "traffic", status: `${sourceCount} traffic sources found`, done: true });
   return { overview, sources };
+}
+
+const SHOP_BRAND_QUERY = `
+  query {
+    shop {
+      name
+      brand {
+        logo { image { url } }
+        colors { primary { background foreground } secondary { background foreground } }
+      }
+    }
+  }
+`;
+
+async function hydrateShopBrand(shop, token, userId, bpId, supabase, send, mode = "onboarding") {
+  send({ type: "progress", step: "brand", status: "Fetching brand settings..." });
+
+  const client = createShopifyClient(shop, token);
+  const result = await client.graphql(SHOP_BRAND_QUERY);
+  const brand = result.data?.shop?.brand;
+
+  if (!brand) {
+    send({ type: "progress", step: "brand", status: "No brand settings found", done: true });
+    return { logo: false, colors: false, conflict: false };
+  }
+
+  const logoUrl = brand.logo?.image?.url;
+  const primaryBg = brand.colors?.primary?.[0]?.background;
+  const secondaryBg = brand.colors?.secondary?.[0]?.background;
+
+  // Check for existing brand data
+  const { data: existingLogo } = await supabase
+    .from("assets")
+    .select("id, storage_path")
+    .eq("user_id", userId)
+    .eq("is_logo", true)
+    .limit(1)
+    .maybeSingle();
+
+  let existingColors = null;
+  if (bpId) {
+    const { data: branding, error: brandingError } = await supabase
+      .from("branding")
+      .select("id, brand_colors")
+      .eq("business_id", bpId)
+      .single();
+    if (brandingError?.code === "PGRST116") {
+      // No branding record yet — create one (race condition with brand import)
+      const { data: newBranding } = await supabase
+        .from("branding")
+        .insert({
+          business_id: bpId,
+          brand_colors: [],
+          typography_styles: [],
+          brand_voice: [],
+          visual_style_tags: [],
+          value_props: [],
+          words_to_avoid: [],
+        })
+        .select("id, brand_colors")
+        .single();
+      existingColors = newBranding;
+    } else {
+      existingColors = branding;
+    }
+  }
+
+  const hasExistingLogo = !!existingLogo;
+  const hasExistingColors = !!(existingColors?.brand_colors?.primary?.[0]?.hex || existingColors?.brand_colors?.secondary?.[0]?.hex);
+  const hasShopifyLogo = !!logoUrl;
+  const hasShopifyColors = !!(primaryBg || secondaryBg);
+  const hasConflict = (hasExistingLogo && hasShopifyLogo) || (hasExistingColors && hasShopifyColors);
+
+  // In settings mode with conflicts, return data for user to resolve
+  if (mode === "settings" && hasConflict) {
+    send({ type: "progress", step: "brand", status: "Brand data needs review", done: true });
+    return {
+      logo: false, colors: false, conflict: true,
+      shopifyBrand: {
+        logoUrl: logoUrl || null,
+        colors: hasShopifyColors ? { primary: primaryBg, secondary: secondaryBg } : null,
+      },
+      existingBrand: {
+        hasLogo: hasExistingLogo,
+        logoUrl: existingLogo?.storage_path || null,
+        colors: hasExistingColors ? existingColors.brand_colors : null,
+      },
+    };
+  }
+
+  // No conflict — auto-save (onboarding mode or empty fields)
+  let logoSaved = false;
+  let colorsSaved = false;
+
+  if (hasShopifyLogo && !hasExistingLogo) {
+    const shopName = result.data?.shop?.name || "store";
+    const sanitizedName = shopName.replace(/[^a-zA-Z0-9-]/g, "_").slice(0, 30);
+    const logoResult = await saveImageToAssets({
+      imageUrl: logoUrl, fileName: `${sanitizedName}_logo`, userId, supabase,
+      category: "logo", description: `${shopName} logo`, sourceUrl: logoUrl, isLogo: true,
+    });
+    logoSaved = logoResult.success;
+  }
+
+  // In onboarding mode, don't auto-save Shopify colors — let the user choose between website vs Shopify colors
+  if (mode !== "onboarding" && hasShopifyColors && !hasExistingColors && existingColors) {
+    const brandColors = {
+      primary: primaryBg ? [{ hex: primaryBg }] : [null],
+      secondary: secondaryBg ? [{ hex: secondaryBg }] : [null],
+    };
+    await supabase.from("branding").update({ brand_colors: brandColors }).eq("id", existingColors.id);
+    colorsSaved = true;
+  }
+
+  const shopifyColors = hasShopifyColors
+    ? { primary: primaryBg ? [{ hex: primaryBg }] : [null], secondary: secondaryBg ? [{ hex: secondaryBg }] : [null] }
+    : null;
+
+  const parts = [];
+  if (logoSaved) parts.push("logo imported");
+  if (colorsSaved) parts.push("brand colors saved");
+  if (shopifyColors) parts.push("brand colors found");
+  send({ type: "progress", step: "brand", status: parts.length > 0 ? parts.join(", ") : "Brand settings checked", done: true });
+
+  return { logo: logoSaved, colors: colorsSaved, conflict: false, shopifyColors };
 }
 
 function parseCents(value) {

@@ -32,8 +32,9 @@ export default function useAssetDrop({ isUploading, onFileChange }) {
       setIsDragging(false);
       if (isUploading) return;
 
-      const file = e.dataTransfer.files?.[0];
-      if (file && isAccepted(file)) onFileChange({ target: { files: [file] } });
+      const files = Array.from(e.dataTransfer.files || []);
+      const accepted = files.filter(isAccepted);
+      if (accepted.length > 0) onFileChange({ target: { files: accepted } });
     },
     [isUploading, onFileChange]
   );

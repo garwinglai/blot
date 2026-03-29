@@ -3,31 +3,9 @@ import { getAuthUser } from "@/lib/utils/withAuth";
 import { isBlockedUrl } from "@/lib/utils/ssrf";
 import { smartCrawlBrand } from "@/services/scraping/smartCrawl";
 import { analyzeBrandFromContent, analyzeVisualProfile, classifyImages, filterImagesBySize } from "@/lib/ai";
-import { extractPricesFromCrawl, matchPricesToAssets } from "@/services/scraping/priceScraper";
+// Price matching deferred — runs after user selects images to import
 import { lookupIndustryBenchmarks } from "@/playbooks/industryBenchmarks";
-
-// Helper to get file extension from URL or content-type
-function getImageExtension(url, contentType) {
-  // Try from content-type first
-  const mimeToExt = {
-    "image/png": ".png",
-    "image/jpeg": ".jpg",
-    "image/jpg": ".jpg",
-    "image/gif": ".gif",
-    "image/webp": ".webp",
-    "image/svg+xml": ".svg",
-    "image/x-icon": ".ico",
-    "image/vnd.microsoft.icon": ".ico",
-  };
-  if (contentType && mimeToExt[contentType]) {
-    return mimeToExt[contentType];
-  }
-
-  // Try from URL
-  const urlPath = new URL(url).pathname;
-  const ext = urlPath.match(/\.(png|jpg|jpeg|gif|webp|svg|ico)$/i)?.[0];
-  return ext?.toLowerCase() || ".png"; // Default to png
-}
+import { getImageExtension } from "@/services/assets";
 
 /**
  * Map AI-generated categories to our simplified category system
@@ -251,129 +229,6 @@ function generateDescriptiveImageName(imageData, imageUrl, index) {
   return `${categoryPrefix}_${descriptiveName}`;
 }
 
-/**
- * Fetch product image and save to assets
- * Returns { success, data, error } for better error tracking
- */
-async function fetchAndSaveProductImage(imageUrl, imageData, userId, index, supabase) {
-  try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 10000); // 10 second timeout
-
-    let response;
-    try {
-      response = await fetch(imageUrl, {
-        headers: {
-          "User-Agent": "Mozilla/5.0 (compatible; Blot.dev/1.0)",
-        },
-        signal: controller.signal,
-      });
-      clearTimeout(timeoutId);
-    } catch (fetchError) {
-      clearTimeout(timeoutId);
-      console.error(`[Product Image] Fetch error for ${imageUrl}:`, fetchError.message);
-      return { success: false, data: null, error: fetchError.message };
-    }
-
-    if (!response.ok) {
-      console.error(`[Product Image] HTTP ${response.status} for ${imageUrl}`);
-      return { success: false, data: null, error: `HTTP ${response.status}` };
-    }
-
-    const contentType = response.headers.get("content-type");
-    const buffer = Buffer.from(await response.arrayBuffer());
-
-    // Skip if too large (over 10MB)
-    if (buffer.length > 10 * 1024 * 1024) {
-      console.warn(`[Product Image] Too large: ${(buffer.length / 1024 / 1024).toFixed(2)}MB`);
-      return { success: false, data: null, error: "Too large (>10MB)" };
-    }
-
-    // Skip if too small (likely broken)
-    if (buffer.length < 100) {
-      console.warn(`[Product Image] Too small: ${buffer.length} bytes`);
-      return { success: false, data: null, error: "Too small (<100 bytes)" };
-    }
-
-    const ext = getImageExtension(imageUrl, contentType);
-    const descriptiveName = generateDescriptiveImageName(imageData, imageUrl, index);
-    const fileName = `${descriptiveName}${ext}`;
-    const timestamp = Date.now();
-    const storagePath = `${userId}/${timestamp}_${fileName}`;
-
-    // Upload to Supabase storage
-    const { error: uploadError } = await supabase.storage
-      .from("assets")
-      .upload(storagePath, buffer, {
-        contentType: contentType || "image/jpeg",
-        upsert: false,
-      });
-
-    if (uploadError) {
-      console.error("[Product Image] Storage upload error:", uploadError);
-      return { success: false, data: null, error: uploadError.message };
-    }
-
-    // Generate signed URL
-    const { data: signedUrlData, error: urlError } = await supabase.storage
-      .from("assets")
-      .createSignedUrl(storagePath, 31536000); // 1 year
-
-    if (urlError) {
-      console.error("[Product Image] Signed URL error:", urlError);
-      await supabase.storage.from("assets").remove([storagePath]);
-      return { success: false, data: null, error: urlError.message };
-    }
-
-    // Calculate resolution score for quality tracking
-    // This is a simplified score - could be enhanced with actual image dimensions
-    const fileSizeMB = buffer.length / (1024 * 1024);
-    const resolution_score = Math.min(100, Math.round((fileSizeMB / 5) * 100)); // 5MB = 100 score
-
-    // Map AI category to our simplified category system
-    const standardCategory = mapToStandardCategory(imageData.category);
-
-    // Save metadata to database with category and description
-    const { data: asset, error: dbError } = await supabase
-      .from("assets")
-      .insert({
-        user_id: userId,
-        file_name: fileName,
-        file_type: "image",
-        file_size: buffer.length,
-        storage_path: storagePath,
-        mime_type: contentType || "image/jpeg",
-        is_logo: false,
-        asset_category: standardCategory,
-        source_url: imageUrl,
-        description: imageData.description || null,
-        resolution_score,
-      })
-      .select()
-      .single();
-
-    if (dbError) {
-      console.error("[Product Image] Database insert error:", dbError);
-      await supabase.storage.from("assets").remove([storagePath]);
-      return { success: false, data: null, error: dbError.message };
-    }
-
-    return {
-      success: true,
-      data: {
-        id: asset.id,
-        file_name: fileName,
-        url: signedUrlData.signedUrl,
-        category: imageData.category,
-        description: imageData.description,
-      },
-      error: null,
-    };
-  } catch (error) {
-    console.error("[Product Image] Unexpected error:", error.message);
-    return { success: false, data: null, error: error.message };
-  }
-}
 
 /**
  * Fetch logo and save to assets
@@ -498,51 +353,34 @@ async function fetchAndSaveLogo(logoUrl, userId, businessName, supabase) {
 }
 
 /**
- * Classify product images with AI and save them to storage
- * Wraps classifyImages + fetchAndSaveProductImage for parallel execution
+ * Classify product images with AI and return metadata for user selection.
+ * Images are NOT saved to assets here — the user selects which to import on the frontend.
  */
-async function classifyAndSaveImages(allImages, analysis, userId, supabase, prefilteredImages = null) {
-  // Deduplicate: skip images whose source_url already exists for this user
-  const { data: existingAssets } = await supabase
-    .from("assets")
-    .select("source_url")
-    .eq("user_id", userId)
-    .not("source_url", "is", null);
-
-  const existingUrls = new Set((existingAssets || []).map(a => a.source_url));
-  const newImages = allImages.filter(url => !existingUrls.has(url));
-
-  if (newImages.length === 0) {
-    return { productImages: [], photography_style: null };
+async function classifyImagesForSelection(allImages, analysis, prefilteredImages = null) {
+  if (allImages.length === 0) {
+    return { classifiedImages: [], photography_style: null };
   }
 
-  // If we have pre-filtered images, filter out any that were deduped
-  const dedupedUrls = new Set(newImages);
-  const filteredPrefilteredImages = prefilteredImages
-    ? prefilteredImages.filter(img => dedupedUrls.has(img.url))
-    : null;
-
   const { images, photography_style: detectedStyle } = await classifyImages(
-    newImages,
+    allImages,
     {
       business_name: analysis.business_name,
       industry: analysis.industry,
       maxImages: 10,
     },
-    filteredPrefilteredImages,
+    prefilteredImages,
   );
 
-  const savedImages = await Promise.allSettled(
-    images.map((img, index) =>
-      fetchAndSaveProductImage(img.url, img, userId, index, supabase)
-    )
-  );
+  // Return classified image metadata for frontend selection (not saved yet)
+  const classifiedImages = images.map((img, index) => ({
+    url: img.url,
+    category: mapToStandardCategory(img.category),
+    rawCategory: img.category,
+    description: img.description || null,
+    fileName: generateDescriptiveImageName(img, img.url, index),
+  }));
 
-  const productImages = savedImages
-    .filter(result => result.status === "fulfilled" && result.value.success)
-    .map(result => result.value.data);
-
-  return { productImages, photography_style: detectedStyle };
+  return { classifiedImages, photography_style: detectedStyle };
 }
 
 // POST /api/brand-kit/import - Crawl website and analyze brand (streams progress)
@@ -554,7 +392,7 @@ export async function POST(request) {
   }
 
   const body = await request.json();
-  let { url, skipPriceScraping } = body;
+  let { url } = body;
 
   if (!url) {
     return NextResponse.json({ error: "URL is required" }, { status: 400 });
@@ -581,8 +419,14 @@ export async function POST(request) {
   const encoder = new TextEncoder();
   const stream = new ReadableStream({
     async start(controller) {
+      let closed = false;
       const send = (event) => {
-        controller.enqueue(encoder.encode(JSON.stringify(event) + "\n"));
+        if (closed) return;
+        try {
+          controller.enqueue(encoder.encode(JSON.stringify(event) + "\n"));
+        } catch {
+          closed = true; // Client disconnected
+        }
       };
 
       try {
@@ -612,7 +456,7 @@ export async function POST(request) {
 
         if (!crawlResult || !crawlResult.homepage) {
           send({ type: "error", error: "Failed to crawl website" });
-          controller.close();
+          if (!closed) { try { controller.close(); } catch { /* already closed */ } }
           return;
         }
 
@@ -632,7 +476,7 @@ export async function POST(request) {
         const crawlData = {
           data: [{
             markdown: allMarkdown,
-            html: "",
+            html: crawlResult.homepage.html || "",
             metadata: crawlResult.homepage.metadata || { sourceURL: url },
           }],
         };
@@ -644,12 +488,11 @@ export async function POST(request) {
         const hasImages = crawlResult.allImages && crawlResult.allImages.length > 0;
 
         // Visual profile already started via onHomepageReady callback — runs in parallel with Phase 1 Steps 2-3
-        const [textAnalysis, visualResult, businessProfileResult, prefilteredImages, extractedPrices] = await Promise.all([
+        const [textAnalysis, visualResult, businessProfileResult, prefilteredImages] = await Promise.all([
           analyzeBrandFromContent(crawlData),
           visualProfilePromise,
           supabase.from("business_profiles").select("id").eq("user_id", user.id).order("last_scraped_at", { ascending: false, nullsFirst: false }).limit(1).maybeSingle(),
           hasImages ? filterImagesBySize(crawlResult.allImages) : Promise.resolve([]),
-          skipPriceScraping ? Promise.resolve([]) : extractPricesFromCrawl(crawlResult).catch(() => []),
         ]);
 
         console.log(`[Brand Import] Phase 2 (analysis): ${((Date.now() - phase2Start) / 1000).toFixed(1)}s`);
@@ -672,11 +515,42 @@ export async function POST(request) {
             .select("id")
             .single();
           if (createError) {
-            console.error("[Brand Import] Failed to create business profile:", createError);
+            if (createError.code === "23505") {
+              // Unique constraint — parallel shopify-hydrate created it first; re-fetch
+              const { data: refetched } = await supabase
+                .from("business_profiles")
+                .select("id")
+                .eq("user_id", user.id)
+                .limit(1)
+                .maybeSingle();
+              businessProfile = refetched;
+            } else {
+              console.error("[Brand Import] Failed to create business profile:", createError);
+            }
           } else {
             businessProfile = newBp;
             await supabase.from("branding").insert({
               business_id: newBp.id,
+              brand_colors: [],
+              typography_styles: [],
+              brand_voice: [],
+              visual_style_tags: [],
+              value_props: [],
+              words_to_avoid: [],
+            });
+          }
+        }
+
+        // Ensure branding record exists (may be missing if business_profiles was created by parallel shopify-hydrate)
+        if (businessProfile) {
+          const { data: existingBranding } = await supabase
+            .from("branding")
+            .select("id")
+            .eq("business_id", businessProfile.id)
+            .maybeSingle();
+          if (!existingBranding) {
+            await supabase.from("branding").insert({
+              business_id: businessProfile.id,
               brand_colors: [],
               typography_styles: [],
               brand_voice: [],
@@ -717,22 +591,27 @@ export async function POST(request) {
 
         const [imageClassResult, logoResult] = await Promise.all([
           hasImages
-            ? classifyAndSaveImages(crawlResult.allImages, analysis, user.id, supabase, prefilteredImages)
+            ? classifyImagesForSelection(crawlResult.allImages, analysis, prefilteredImages)
                 .catch((err) => {
                   console.error("[Brand Import] Image classification failed:", err.message);
-                  return { productImages: [], photography_style: null };
+                  return { classifiedImages: [], photography_style: null };
                 })
-            : Promise.resolve({ productImages: [], photography_style: null }),
+            : Promise.resolve({ classifiedImages: [], photography_style: null }),
           logoUrl && !logoAlreadyExists
             ? fetchAndSaveLogo(logoUrl, user.id, analysis?.business_name, supabase)
             : Promise.resolve({ success: false, data: null, error: null }),
         ]);
 
-        const { productImages, photography_style } = imageClassResult;
+        const { classifiedImages, photography_style } = imageClassResult;
+
+        // Send classified images to frontend for user selection (not saved to assets yet)
+        if (classifiedImages.length > 0) {
+          send({ type: "classified_images", images: classifiedImages });
+        }
 
         if (hasImages || logoUrl) {
           const parts = [];
-          if (productImages.length > 0) parts.push(`${productImages.length} product images saved`);
+          if (classifiedImages.length > 0) parts.push(`${classifiedImages.length} images classified`);
           if (logoResult.success) parts.push("logo imported");
           send({ type: "progress", step: "images", status: parts.length > 0 ? parts.join(", ") : "No product images found", done: true });
         }
@@ -744,26 +623,7 @@ export async function POST(request) {
 
         const tailOps = [];
 
-        // Price matching (extraction ran in Phase 2, skipped for Shopify users)
-        if (extractedPrices.length > 0 && !skipPriceScraping) {
-          tailOps.push(
-            (async () => {
-              try {
-                const { data: savedAssets } = await supabase
-                  .from("assets")
-                  .select("id, file_name, source_url, description, asset_category")
-                  .eq("user_id", user.id)
-                  .in("asset_category", ["product", "hero", "lifestyle"]);
-                if (savedAssets?.length > 0) {
-                  const result = await matchPricesToAssets(extractedPrices, savedAssets, supabase);
-                  console.log(`[Brand Import] Price scraping: ${result.matched}/${result.total} prices matched`);
-                }
-              } catch (e) {
-                console.log("[Brand Import] Price matching skipped:", e.message);
-              }
-            })()
-          );
-        }
+        // Price matching deferred — images are saved after user selection, not during import
 
         // Industry benchmarks
         tailOps.push(
@@ -793,7 +653,7 @@ export async function POST(request) {
               business_description: analysis.business_description || null,
               target_audience: analysis.target_audience || null,
               business_type: crawlResult.pageAnalysis?.business_type || null,
-              has_product_images: productImages.length > 0,
+              has_product_images: classifiedImages.length > 0,
               source_url: url,
               last_scraped_at: new Date().toISOString(),
             }).eq("id", businessProfile.id)
@@ -852,7 +712,7 @@ export async function POST(request) {
           analysis,
           logo: logoResult.data,
           logoError: logoResult.error,
-          productImages,
+          classifiedImages,
           photography_style,
           business_type: crawlResult.pageAnalysis?.business_type,
           visualProfile,
@@ -862,7 +722,7 @@ export async function POST(request) {
         console.error("Brand import error:", err);
         send({ type: "error", error: err.message || "Failed to import brand" });
       } finally {
-        controller.close();
+        if (!closed) { try { controller.close(); } catch { /* already closed */ } }
       }
     },
   });

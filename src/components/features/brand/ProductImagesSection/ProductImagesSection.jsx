@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import useSWR from "swr";
 import ProductImageCard from "./ProductImageCard";
+import { useWorkspace } from "@/contexts/WorkspaceContext";
 
 // Fetcher for SWR - same key as useAssets for cache sharing
 const fetchAssets = async () => {
@@ -12,11 +12,11 @@ const fetchAssets = async () => {
   return data.assets || [];
 };
 
-export function ProductImagesSection() {
-  // Use SWR with same "assets" key so cache is shared with useAssets
+export function ProductImagesSection({ hideAssetLink } = {}) {
   const { data: assets = [], isLoading } = useSWR("assets", fetchAssets, {
     revalidateOnFocus: false,
   });
+  const { openPanel } = useWorkspace();
 
   // Find product and lifestyle images (not general, not logo)
   const productImages = assets.filter((a) =>
@@ -44,10 +44,14 @@ export function ProductImagesSection() {
       <div className="text-center py-6 px-4 bg-silver/10 rounded-lg border-2 border-dashed border-silver">
         <p className="text-sm text-slate mb-2">No images found</p>
         <p className="text-xs text-slate/70">
-          Import from your website above to detect product shots, or{" "}
-          <Link href="/settings?tab=assets" className="text-plum hover:underline">
-            upload in Assets
-          </Link>
+          {hideAssetLink
+            ? "Import from your website to detect product shots."
+            : <>Import from your website above to detect product shots, or{" "}
+              <button type="button" onClick={() => openPanel("assets")} className="text-plum hover:underline">
+                upload in Assets
+              </button>
+            </>
+          }
         </p>
       </div>
     );
@@ -69,12 +73,15 @@ export function ProductImagesSection() {
         <p className="text-xs text-slate">
           {productImages.length} {productImages.length === 1 ? "image" : "images"} found
         </p>
-        <Link
-          href="/settings?tab=assets"
-          className="text-xs text-plum hover:underline"
-        >
-          {hasMore ? `View all ${productImages.length}` : "Manage in Assets"} →
-        </Link>
+        {!hideAssetLink && (
+          <button
+            type="button"
+            onClick={() => openPanel("assets")}
+            className="text-xs text-plum hover:underline"
+          >
+            {hasMore ? `View all ${productImages.length}` : "Manage in Assets"} →
+          </button>
+        )}
       </div>
     </div>
   );

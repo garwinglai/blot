@@ -21,7 +21,7 @@ export default function VoiceSpectrum({ label, options, selectedOption, onSelect
                 className={`relative py-1.5 text-sm border transition-colors text-center ${
                   isSelected
                     ? "bg-ink text-paper border-ink"
-                    : "bg-paper text-ink border-silver hover:border-ink cursor-pointer"
+                    : "bg-paper text-ink border-silver hover:border-ink"
                 }`}
               >
                 {descriptor}

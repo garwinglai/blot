@@ -19,6 +19,9 @@ import {
   HOOK_PATTERNS_BY_ANGLE,
   HEADLINE_FORMULAS,
 } from "@/playbooks/creativePlaybooks";
+import { learningPhaseViabilityCheck } from "@/lib/ads/business/learningPhaseViability";
+import { appendAuditEntry, checkVersionBump, buildStrategicSnapshot } from "@/lib/ads/business/planAudit";
+import { formatBudgetDisplay, toDailyCents } from "@/lib/utils/budget";
 
 const OBJECTIVE_TO_META = {
   SALES: "OUTCOME_SALES",
@@ -105,7 +108,7 @@ export function createUpdatePlanDocumentTool(context) {
 
       const { data: existing, error: fetchErr } = await supabase
         .from("campaign_plans")
-        .select("id, plan_data, status")
+        .select("id, plan_data, status, version")
         .eq("id", args.plan_id)
         .eq("user_id", userId)
         .single();
@@ -140,24 +143,21 @@ export function createUpdatePlanDocumentTool(context) {
 
       // Recompute budget_display
       if (budgetChanged) {
-        const cents = merged.budget_cents;
-        const period = merged.budget_period || "daily";
-        merged.budget_display = period === "total"
-          ? `$${(cents / 100).toFixed(0)} total`
-          : `$${(cents / 100).toFixed(0)}/${period === "daily" ? "day" : period}`;
+        merged.budget_display = formatBudgetDisplay(merged.budget_cents, merged.budget_period || "daily");
       }
 
       // Recompute deterministic fields when budget or objective changes
       if (budgetChanged || objectiveChanged) {
         const metaObjective = OBJECTIVE_TO_META[merged.objective] || "OUTCOME_LEADS";
-        const budgetTier = getBudgetTier(merged.budget_cents);
+        const dailyCents = toDailyCents(merged.budget_cents, merged.budget_period || "daily", merged.schedule?.duration_days || 14);
+        const budgetTier = getBudgetTier(dailyCents);
         const tierDef = BUDGET_TIERS[budgetTier];
 
         // Guardrails
         const guardrailDraft = {
           objective: metaObjective,
-          budget_total_cents: merged.budget_cents,
-          ad_sets: [{ name: "Broad", budget_cents: merged.budget_cents, targeting: {}, optimization_event: metaObjective }],
+          budget_total_cents: dailyCents,
+          ad_sets: [{ name: "Broad", budget_cents: dailyCents, targeting: {}, optimization_event: metaObjective }],
         };
         const result = runGuardrails(guardrailDraft, { budgetTier });
         if (!result.pass) {
@@ -166,7 +166,7 @@ export function createUpdatePlanDocumentTool(context) {
 
         // Recompute ad_sets
         const structure = buildCampaignStructure({
-          budgetCents: merged.budget_cents,
+          budgetCents: dailyCents,
           objective: metaObjective,
           businessProfile: businessProfile || {},
         });
@@ -187,7 +187,7 @@ export function createUpdatePlanDocumentTool(context) {
           ...merged.ad_copy,
           ctas: validCTAs.slice(0, creativeMix.ctas).map((cta) => META_CTA_DISPLAY[cta] || cta),
         };
-        merged.max_products = maxProductsForBudget(merged.budget_cents, budgetTier);
+        merged.max_products = maxProductsForBudget(dailyCents, budgetTier);
         merged.refresh_cadence = tierDef.refreshCadence;
 
         // Recompute success metrics
@@ -200,6 +200,16 @@ export function createUpdatePlanDocumentTool(context) {
             target_cpa_cents: aovCents && aovCents > 0 ? calculateBreakEvenCPA(aovCents, marginPercent) : null,
           };
         }
+
+        // Recompute learning phase viability
+        merged.viability = learningPhaseViabilityCheck({
+          dailyBudgetCents: dailyCents,
+          targetCpaCents: merged.success_metrics?.target_cpa_cents || null,
+          adSetCount: merged.ad_sets?.length || 1,
+          metaObjective,
+          industryCategory: brandKit?.industry_category || businessProfile?.industry || null,
+          brandKit,
+        });
       }
 
       // Recompute awareness chain when objective or angles change
@@ -229,7 +239,8 @@ export function createUpdatePlanDocumentTool(context) {
       // Recompute section_context when relevant fields change
       if (budgetChanged || objectiveChanged || audienceChanged || anglesChanged) {
         const metaObjective = OBJECTIVE_TO_META[merged.objective] || "OUTCOME_LEADS";
-        const budgetTier = merged.budget_tier || getBudgetTier(merged.budget_cents);
+        const sectionDailyCents = toDailyCents(merged.budget_cents, merged.budget_period || "daily", merged.schedule?.duration_days || 14);
+        const budgetTier = merged.budget_tier || getBudgetTier(sectionDailyCents);
         const tierDef = BUDGET_TIERS[budgetTier];
         const awarenessLevel = merged.awareness_level || inferAwarenessFromObjective(metaObjective);
         const awarenessDef = AWARENESS_LEVELS[awarenessLevel] || AWARENESS_LEVELS.solution_aware;
@@ -254,16 +265,56 @@ export function createUpdatePlanDocumentTool(context) {
         }
       }
 
+      // ── Version bump + audit (post-launch only) ──
+      const isLaunched = existing.status !== "draft";
+      const versionBump = isLaunched
+        ? checkVersionBump(existing.plan_data, merged)
+        : { shouldBump: false, trigger: null };
+
+      const updatePayload = { plan_data: merged, updated_at: new Date().toISOString() };
+
+      if (merged.viability) {
+        updatePayload.viability = merged.viability;
+      }
+
+      if (versionBump.shouldBump) {
+        updatePayload.version = (existing.version || 1) + 1;
+      }
+
       const { data: updated, error: updateErr } = await supabase
         .from("campaign_plans")
-        .update({ plan_data: merged, updated_at: new Date().toISOString() })
+        .update(updatePayload)
         .eq("id", args.plan_id)
         .eq("user_id", userId)
-        .select("id, plan_data")
+        .select("id, plan_data, version")
         .single();
 
       if (updateErr) {
         return JSON.stringify({ error: `Failed to update plan: ${updateErr.message}` });
+      }
+
+      // Audit entries only for launched plans (approved/pushed)
+      if (isLaunched) {
+        if (versionBump.shouldBump) {
+          await appendAuditEntry(supabase, args.plan_id, {
+            action: "version_bump",
+            version: updated.version,
+            trigger: versionBump.trigger,
+            action_type: "user_edit",
+            by: "user",
+            source: "chat",
+            snapshot: buildStrategicSnapshot(merged),
+          });
+        }
+
+        await appendAuditEntry(supabase, args.plan_id, {
+          action: "plan_updated",
+          reason: `Changed: ${changedFields.join(", ")}`,
+          trigger: versionBump.trigger || "user_edit",
+          action_type: "user_edit",
+          by: "user",
+          source: "chat",
+        });
       }
 
       return JSON.stringify({

@@ -60,16 +60,23 @@ export async function chat({ message, mentions, userData, history = [] }) {
 
 // ── Streaming chat (no tools) ───────────────────────────────────────
 
-export async function* chatStream({ message, mentions, userData, history = [], systemPrompt: systemPromptOverride, model: preferredModel }) {
+export async function* chatStream({ message, mentions, userData, history = [], systemPrompt: systemPromptOverride, model: preferredModel, needsExtendedThinking = false }) {
   const systemPrompt = systemPromptOverride ?? (() => {
     const mentionContext = buildMentionContext(mentions, userData);
     return buildSystemPrompt(mentionContext);
   })();
 
+  // Reduce thinking budget for simple conversational messages
+  const reducedThinking = !needsExtendedThinking;
+  const providerOptions = reducedThinking
+    ? { anthropic: { thinking: { type: "enabled", budgetTokens: 1024 } } }
+    : undefined;
+
   const { result } = streamTextWithFallback("chat", {
     system: systemPrompt,
     messages: toMessages(history, message),
     maxTokens: 16000,
+    ...(providerOptions && { providerOptions }),
   }, preferredModel);
 
   let fullContent = "";
@@ -119,7 +126,7 @@ const THINKING_INTENTS = new Set([
   "education",
 ]);
 
-export async function* chatStreamWithTools({ message, history = [], systemPrompt: systemPromptOverride, model: preferredModel, aspectRatio = null, layoutId = null, imageUrls = [], brandKit = null, businessProfile = null, supabase = null, userId = null, emitSSE = null, conversationId = null, mode = "converse" }) {
+export async function* chatStreamWithTools({ message, history = [], systemPrompt: systemPromptOverride, model: preferredModel, aspectRatio = null, layoutId = null, imageUrls = [], brandKit = null, businessProfile = null, supabase = null, userId = null, emitSSE = null, conversationId = null, mode = "converse", needsExtendedThinking = false }) {
   const tools = buildToolsForMode(mode, {
     userAspectRatio: aspectRatio,
     userLayoutId: layoutId,
@@ -136,15 +143,17 @@ export async function* chatStreamWithTools({ message, history = [], systemPrompt
   // Disable thinking when tools are present — extended thinking + tool use + maxSteps
   // causes the second step (post-tool-result) to silently fail with some SDK/provider combos.
   // Modes with tools (plan, analyze, execute) disable thinking; converse mode enables it
-  // for advisory-style intents.
+  // for advisory-style intents. Reduce budget for simple converse to speed up TTFT.
   const hasTools = Object.keys(tools).length > 0;
-  const isToolMode = mode !== "converse";
   const disableThinking = hasTools
     ? true
     : !THINKING_INTENTS.has(mode);
+  const reducedThinking = !disableThinking && mode === "converse" && !needsExtendedThinking;
   const providerOptions = disableThinking
     ? { anthropic: { thinking: { type: "disabled" } } }
-    : undefined;
+    : reducedThinking
+      ? { anthropic: { thinking: { type: "enabled", budgetTokens: 1024 } } }
+      : undefined;
   const { result } = streamTextWithFallback("chat", {
     system: systemPromptOverride,
     messages: toMessages(history, message),
@@ -249,6 +258,8 @@ export async function* chatStreamWithTools({ message, history = [], systemPrompt
         } else if (part.toolName === "update_plan_document" && parsed.plan_id) {
           planDocumentUpdate = { plan_id: parsed.plan_id, plan_data: parsed.plan_data, changed_fields: parsed.changed_fields };
           yield { planDocumentUpdate };
+        } else if (part.toolName === "suggest_new_campaign" && parsed.suggest_new_chat) {
+          yield { suggestNewChat: { detected_product: parsed.detected_product, reason: parsed.reason } };
         } else if (parsed.display_markdown) {
           const markdown = `\n\n${parsed.display_markdown}\n\n`;
           fullContent += markdown;

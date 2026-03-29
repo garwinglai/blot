@@ -236,23 +236,25 @@ async function resolveAssetUrls(assets, supabase) {
 
   return Promise.all(
     assets.map(async (asset) => {
-      // Already has an accessible URL
       if (asset.source_url) return asset;
+      if (!asset.storage_path) return asset;
 
-      // Generate signed URL from storage_path
-      if (asset.storage_path) {
-        try {
-          const { data } = await supabase.storage
-            .from("assets")
-            .createSignedUrl(asset.storage_path, 31536000); // 1 year
-          return { ...asset, source_url: data?.signedUrl || null };
-        } catch (e) {
-          console.warn(`[buildBrandKit] Failed to sign URL for ${asset.file_name}:`, e.message);
-          return asset;
+      try {
+        const { data } = await supabase.storage
+          .from("assets")
+          .createSignedUrl(asset.storage_path, 31536000); // 1 year
+        const signedUrl = data?.signedUrl || null;
+
+        // Cache the signed URL so future requests skip this call
+        if (signedUrl && asset.id) {
+          supabase.from("assets").update({ source_url: signedUrl }).eq("id", asset.id).then(() => {});
         }
-      }
 
-      return asset;
+        return { ...asset, source_url: signedUrl };
+      } catch (e) {
+        console.warn(`[buildBrandKit] Failed to sign URL for ${asset.file_name}:`, e.message);
+        return asset;
+      }
     })
   );
 }

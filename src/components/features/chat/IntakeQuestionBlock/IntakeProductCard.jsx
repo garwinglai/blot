@@ -6,10 +6,10 @@ import { DndContext, PointerSensor, useSensor, useSensors, closestCenter, DragOv
 import { Button } from "@/components/ui/Button";
 import useSWR from "swr";
 import { ProductOrganizer, useProductGroups } from "./ProductOrganizer";
+import { useWorkspace } from "@/contexts/WorkspaceContext";
 
 /**
- * Product image intake card — organizer-only layout.
- * Users drag images from the sidebar assets panel into product groups.
+ * Product image intake card — single product, drag images from assets sidebar.
  */
 export default function IntakeProductCard({
   images = [],
@@ -23,6 +23,11 @@ export default function IntakeProductCard({
   budgetAnswer,
 }) {
   const { data: allAssets } = useSWR("assets");
+  const { activePanel, openPanel } = useWorkspace();
+
+  useEffect(() => {
+    if (activePanel !== "assets") openPanel("assets");
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const displayImages = useMemo(() => {
     if (!allAssets?.length) return images;
@@ -49,9 +54,10 @@ export default function IntakeProductCard({
   const [dragOver, setDragOver] = useState(false);
   const [activeImage, setActiveImage] = useState(null);
   const [droppedAssets, setDroppedAssets] = useState([]);
+  const [imageStatus, setImageStatus] = useState(() => initialSelected?.imageStatus || {});
 
-  const { groups, addGroup, removeGroup, renameGroup, moveImage, removeImage, addImageToGroup, buildProductGroups, groupCount, allImageIds } =
-    useProductGroups(initialSelected?.productGroups);
+  const { groups, removeImage, addImageToGroup, autoFillProductName, buildProductGroups, allImageIds, productName, setProductName } =
+    useProductGroups(initialSelected?.productGroups, initialSelected?.productName);
 
   const budgetCents = budgetAnswer?.dailyCents;
 
@@ -63,6 +69,10 @@ export default function IntakeProductCard({
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
 
+  const handleImageStatusChange = useCallback((imageId, status) => {
+    setImageStatus((prev) => ({ ...prev, [imageId]: status }));
+  }, []);
+
   const handleRemoveImage = useCallback((imageId) => {
     removeImage(imageId);
   }, [removeImage]);
@@ -72,7 +82,10 @@ export default function IntakeProductCard({
       setDroppedAssets((prev) => [...prev, { id: asset.id, url: asset.url, name: asset.name || "Product" }]);
     }
     addImageToGroup(asset.id, groupId);
-  }, [imageMap, addImageToGroup]);
+    autoFillProductName(asset.name);
+    // Default new images to "ready"
+    setImageStatus((prev) => prev[asset.id] ? prev : { ...prev, [asset.id]: "ready" });
+  }, [imageMap, addImageToGroup, autoFillProductName]);
 
   const handleDragStart = ({ active }) => {
     setActiveImage(imageMap.get(active.id) || null);
@@ -80,22 +93,23 @@ export default function IntakeProductCard({
 
   const handleDragEnd = ({ active, over }) => {
     setActiveImage(null);
-    if (!over) return;
-    const sourceGroupId = active.data?.current?.groupId;
-    const targetGroupId = over.data?.current?.groupId || over.id;
-    if (sourceGroupId && targetGroupId && sourceGroupId !== targetGroupId) {
-      moveImage(active.id, sourceGroupId, targetGroupId);
-    }
   };
 
   const handleContinue = () => {
     const selectedImages = [...allImageIds].map((id) => imageMap.get(id)).filter(Boolean);
     const productGroups = buildProductGroups(imageMap);
+    // Filter imageStatus to only include active images
+    const filteredStatus = {};
+    for (const id of allImageIds) {
+      if (imageStatus[id]) filteredStatus[id] = imageStatus[id];
+    }
     onSelect({
       imageUrls: selectedImages.map((img) => img.url),
       selectedImages,
       productGroups,
-      label: `${selectedImages.length} image${selectedImages.length !== 1 ? "s" : ""} in ${groupCount} product${groupCount !== 1 ? "s" : ""}`,
+      imageStatus: filteredStatus,
+      productName: productName || "Product",
+      label: `${selectedImages.length} image${selectedImages.length !== 1 ? "s" : ""} for ${productName || "Product"}`,
     });
   };
 
@@ -136,14 +150,14 @@ export default function IntakeProductCard({
         <ProductOrganizer
           groups={groups}
           imageMap={imageMap}
-          onAddGroup={addGroup}
-          onRemoveGroup={removeGroup}
-          onRenameGroup={renameGroup}
           onRemoveImage={handleRemoveImage}
           onNativeDrop={handleNativeDrop}
           budgetCents={budgetCents}
-          groupCount={groupCount}
           imageCount={allImageIds.size}
+          productName={productName}
+          onProductNameChange={setProductName}
+          imageStatus={imageStatus}
+          onImageStatusChange={handleImageStatusChange}
         />
 
         <DragOverlay>

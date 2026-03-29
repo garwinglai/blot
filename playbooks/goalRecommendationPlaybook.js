@@ -1,80 +1,97 @@
 /**
  * Goal recommendation playbook — personalized campaign goal suggestions.
- * Analyzes brand kit to recommend 2-3 goals with reasoning.
+ * Anchored to Meta's 5 campaign objectives. Each business model gets
+ * 2 top picks shown directly + remaining objectives in a "More" dropdown.
  * Deterministic: no AI calls, pure business logic.
  */
 
 import { inferBusinessModel } from "./businessModelMap";
 
 export const PLAYBOOK_META = {
-  lastReviewed: "2026-01-15",
-  nextReviewDue: "2026-04-15",
-  sources: [],
+  lastReviewed: "2026-03-29",
+  nextReviewDue: "2026-06-29",
+  sources: [
+    { name: "Meta Campaign Objectives", url: "https://www.facebook.com/business/help/1438417719786914", accessed: "2026-03-29" },
+  ],
   valuesToVerify: [],
 };
 
-/** @typedef {{ goal: string, reason: string }} GoalOption */
-
-/** Business model → default goal sets. */
-const GOALS_BY_MODEL = {
-  product: [
-    { goal: "Drive online sales", reason: "Direct revenue from your product catalog" },
-    { goal: "Get your brand in front of new customers", reason: "Expand your audience and build awareness" },
-  ],
-  service: [
-    { goal: "Generate leads and bookings", reason: "Fill your pipeline with qualified prospects" },
-    { goal: "Drive traffic to your website", reason: "Let visitors explore your services and build trust" },
-  ],
-  mixed: [
-    { goal: "Drive online sales", reason: "Direct revenue from your product catalog" },
-    { goal: "Generate leads and bookings", reason: "Fill your pipeline with qualified prospects" },
-  ],
-  saas: [
-    { goal: "Generate sign-ups", reason: "Grow your user base at the top of funnel" },
-    { goal: "Drive demo requests", reason: "Qualified leads for your sales team" },
-  ],
-  creator: [
-    { goal: "Grow your audience", reason: "Expand reach and build a following" },
-    { goal: "Drive traffic to your content or merch", reason: "Monetize your audience" },
-  ],
-  nonprofit: [
-    { goal: "Drive donations", reason: "Turn awareness into direct support for your cause" },
-    { goal: "Get your cause in front of new supporters", reason: "Expand reach and build your donor base" },
-  ],
+/** Canonical Meta objective definitions — single source of truth. */
+export const META_OBJECTIVES = {
+  OUTCOME_SALES: { label: "Sales", description: "Meta finds people most likely to purchase on your site" },
+  OUTCOME_LEADS: { label: "Leads", description: "Meta finds people most likely to submit a form or sign up" },
+  OUTCOME_TRAFFIC: { label: "Traffic", description: "Meta sends the most link clicks to your site at lowest cost" },
+  OUTCOME_AWARENESS: { label: "Awareness", description: "Meta shows your ads to the maximum number of people" },
+  OUTCOME_ENGAGEMENT: { label: "Engagement", description: "Meta optimizes for likes, comments, shares, and video views" },
 };
 
+/** All objective keys in display order. */
+export const ALL_OBJECTIVE_KEYS = Object.keys(META_OBJECTIVES);
+
 /**
- * Recommend 2-3 campaign goals based on brand kit data.
- * @param {Object} [brandKit]
- * @returns {GoalOption[]}
+ * Business model → ordered objective recommendations.
+ * First 2 = top picks shown directly. Rest go in "More objectives" dropdown.
  */
-export function recommendGoalOptions(brandKit) {
-  const model = inferBusinessModel(brandKit);
-  const base = GOALS_BY_MODEL[model] || GOALS_BY_MODEL.service;
-  const goals = [...base];
+const RECOMMENDED_BY_MODEL = {
+  product: ["OUTCOME_SALES", "OUTCOME_TRAFFIC", "OUTCOME_AWARENESS"],
+  service: ["OUTCOME_LEADS", "OUTCOME_TRAFFIC", "OUTCOME_AWARENESS", "OUTCOME_ENGAGEMENT"],
+  mixed: ["OUTCOME_SALES", "OUTCOME_LEADS", "OUTCOME_TRAFFIC"],
+  saas: ["OUTCOME_LEADS", "OUTCOME_TRAFFIC", "OUTCOME_AWARENESS"],
+  creator: ["OUTCOME_ENGAGEMENT", "OUTCOME_TRAFFIC", "OUTCOME_AWARENESS"],
+  nonprofit: ["OUTCOME_LEADS", "OUTCOME_AWARENESS"],
+};
 
-  // Product-aware: if they have product images and model is product, prioritize sales
-  const hasProducts = brandKit?.has_product_images || (brandKit?.assets || []).some((a) => a.asset_category === "product");
-  if (model === "product" && hasProducts && !goals.some((g) => /sale/i.test(g.goal))) {
-    goals.unshift({ goal: "Drive product sales", reason: "You have product images ready — let's put them to work" });
-    if (goals.length > 2) goals.length = 2;
-  }
+/** Model-specific friendly labels (override generic "Sales", "Leads", etc.). */
+const MODEL_GOAL_LABELS = {
+  product: { OUTCOME_SALES: "Drive online sales", OUTCOME_TRAFFIC: "Drive traffic to your store" },
+  service: { OUTCOME_LEADS: "Generate leads and bookings", OUTCOME_ENGAGEMENT: "Build social proof" },
+  mixed: { OUTCOME_SALES: "Drive online sales", OUTCOME_LEADS: "Generate leads and bookings" },
+  saas: { OUTCOME_LEADS: "Generate sign-ups and demos" },
+  creator: { OUTCOME_ENGAGEMENT: "Grow your audience engagement", OUTCOME_TRAFFIC: "Drive traffic to your content" },
+  nonprofit: { OUTCOME_LEADS: "Drive donations and support", OUTCOME_AWARENESS: "Spread awareness for your cause" },
+};
 
-  // No website: filter traffic/website goals
-  const hasWebsite = Boolean(brandKit?.website_url);
-  if (!hasWebsite) {
-    const filtered = goals.filter((g) => !/traffic|website/i.test(g.goal));
-    if (filtered.length > 0) goals.splice(0, goals.length, ...filtered);
-  }
-
-  return goals.slice(0, 2);
+function buildOption(objectiveKey, labels, recommended = false) {
+  const meta = META_OBJECTIVES[objectiveKey];
+  return {
+    objectiveKey,
+    label: labels[objectiveKey] || meta.label,
+    description: meta.description,
+    tag: meta.label,
+    ...(recommended ? { recommended: true } : {}),
+  };
 }
 
 /**
- * Format goal options for prompt injection.
- * @param {GoalOption[]} goals
- * @returns {string}
+ * Recommend campaign goals based on brand kit data.
+ * Returns top 2 picks + remaining objectives for the "More" dropdown.
+ * @param {Object} [brandKit]
+ * @returns {{ topPicks: Array, remaining: Array }}
  */
-export function formatGoalOptionsForPrompt(goals) {
-  return goals.map((g, i) => `(${i + 1}) ${g.goal} — ${g.reason}`).join(", ");
+export function recommendGoalOptions(brandKit) {
+  const model = inferBusinessModel(brandKit);
+  const ordered = RECOMMENDED_BY_MODEL[model] || RECOMMENDED_BY_MODEL.service;
+  const labels = MODEL_GOAL_LABELS[model] || {};
+
+  // No website: swap out traffic-based top picks
+  const hasWebsite = Boolean(brandKit?.website_url);
+  let topKeys = ordered.slice(0, 2);
+  if (!hasWebsite) {
+    topKeys = topKeys.filter((k) => k !== "OUTCOME_TRAFFIC");
+    // Backfill from remaining ordered keys
+    for (const k of ordered.slice(2)) {
+      if (topKeys.length >= 2) break;
+      if (k !== "OUTCOME_TRAFFIC") topKeys.push(k);
+    }
+  }
+
+  const topPicks = topKeys.map((key, i) => buildOption(key, labels, i === 0));
+
+  // Remaining = all objectives not in topPicks
+  const topSet = new Set(topKeys);
+  const remaining = ALL_OBJECTIVE_KEYS
+    .filter((key) => !topSet.has(key))
+    .map((key) => buildOption(key, labels));
+
+  return { topPicks, remaining };
 }

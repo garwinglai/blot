@@ -4,7 +4,7 @@ import Link from "next/link";
 import CampaignCardHeader from "./CampaignCardHeader";
 import CampaignCardMetrics from "./CampaignCardMetrics";
 
-export default function CampaignCard({ campaign, accountStatus, onSelect }) {
+export default function CampaignCard({ campaign, accountStatus, onSelect, healthStatus }) {
   const { id, name, status, effectiveStatus, hasIssues, issuesInfo, insights } = campaign;
 
   const className = "flex flex-col h-full min-h-0 p-4 rounded-xl border border-slate/20 hover:border-plum/30 hover:bg-plum/5 transition-colors";
@@ -18,6 +18,7 @@ export default function CampaignCard({ campaign, accountStatus, onSelect }) {
         hasIssues={hasIssues}
         issuesInfo={issuesInfo}
         accountStatus={accountStatus}
+        healthStatus={healthStatus}
       />
       <CampaignCardMetrics insights={insights} />
     </>

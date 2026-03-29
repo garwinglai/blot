@@ -11,6 +11,8 @@ import { createAnalyzeAdPerformanceTool } from "./analyzeAdPerformance";
 import { createListCampaignsTool } from "./listCampaigns";
 import { createProposePlanDocumentTool } from "./proposePlanDocument";
 import { createUpdatePlanDocumentTool } from "./updatePlanDocument";
+import { createProposeCreativeBatchTool } from "./proposeCreativeBatch";
+import { createSuggestNewCampaignTool } from "./suggestNewCampaign";
 export { buildPendingActionFromToolCall } from "./buildPendingAction";
 
 /**
@@ -21,6 +23,7 @@ export function buildBlotTools(context = {}) {
   return {
     ...proposalTools,
     analyze_ad_performance: createAnalyzeAdPerformanceTool(),
+    propose_creative_batch: createProposeCreativeBatchTool(context),
   };
 }
 
@@ -39,6 +42,7 @@ export function buildAgentTools(agentType, context = {}) {
     return {
       propose_plan_document: createProposePlanDocumentTool(context),
       update_plan_document: createUpdatePlanDocumentTool(context),
+      suggest_new_campaign: createSuggestNewCampaignTool(),
     };
   }
 

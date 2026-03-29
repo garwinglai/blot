@@ -26,10 +26,9 @@ export function AssetsUploadArea({ onFileChange, fileInputRef, isUploading }) {
 
     if (isUploading) return;
 
-    const file = e.dataTransfer.files?.[0];
-    if (file) {
-      // Create a synthetic event to reuse the existing handler
-      const syntheticEvent = { target: { files: [file] } };
+    const files = Array.from(e.dataTransfer.files || []);
+    if (files.length > 0) {
+      const syntheticEvent = { target: { files } };
       onFileChange(syntheticEvent);
     }
   };
@@ -44,14 +43,14 @@ export function AssetsUploadArea({ onFileChange, fileInputRef, isUploading }) {
         opacity={isDragging ? 100 : 60}
         hoverEffect
         inline
-        className={`px-4 py-3 transition-all ${isDragging ? "ring-2 ring-plum/50" : ""}`}
+        className={`px-3 py-2 transition-all ${isDragging ? "ring-2 ring-plum/50" : ""}`}
       >
-        <div className="flex items-center gap-6">
+        <div className="flex items-center gap-4">
           <div>
-            <p className="text-sm font-medium text-ink">
+            <p className="text-xs font-medium text-ink">
               {isDragging ? "Drop to upload" : "Drop files here or click to upload"}
             </p>
-            <p className="text-xs text-slate mt-0.5">
+            <p className="text-[11px] text-slate mt-0.5">
               Images and documents up to 10MB
             </p>
           </div>

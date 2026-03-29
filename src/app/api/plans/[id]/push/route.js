@@ -7,6 +7,7 @@ import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { buildCampaignStructure } from "@/lib/ads/draft/buildCampaignStructure";
 import { buildBrandKit } from "@/lib/brand";
+import { appendAuditEntry, buildStrategicSnapshot } from "@/lib/ads/business/planAudit";
 
 const OBJECTIVE_MAP = {
   SALES: "OUTCOME_SALES",
@@ -93,6 +94,18 @@ export async function POST(request, { params }) {
       .update({ status: "pushed", updated_at: new Date().toISOString() })
       .eq("id", id)
       .eq("user_id", user.id);
+
+    // Baseline audit entry — the true starting line for all future optimization tracking.
+    // Written at push (not draft creation or approval) so the snapshot reflects
+    // every edit the user made before going live.
+    await appendAuditEntry(supabase, id, {
+      action: "plan_launched",
+      version: plan.version || 1,
+      trigger: "push_to_meta",
+      action_type: "status_change",
+      by: "user",
+      snapshot: buildStrategicSnapshot(pd),
+    });
 
     return NextResponse.json({
       success: true,

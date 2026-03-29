@@ -18,6 +18,7 @@ export default function ActiveView({
   pipelineSteps,
   conversationId,
   messagesEndRef,
+  scrollContainerRef,
   onRefetchMessages,
   onRejectWithFollowUp,
   onSendMessage,
@@ -37,6 +38,8 @@ export default function ActiveView({
   onReviseIntake,
   onCancelIntake,
   onUploadFile,
+  onNewChat,
+  latestPlanMessageId,
 }) {
   return (
     <motion.div
@@ -48,7 +51,7 @@ export default function ActiveView({
       className="flex-1 flex flex-col overflow-hidden min-h-0"
     >
       <div className="absolute top-0 left-0 right-0 h-12 bg-gradient-to-b from-paper to-transparent z-10 pointer-events-none" />
-      <div className="flex-1 min-h-0 h-0 overflow-y-auto overflow-x-hidden px-6">
+      <div ref={scrollContainerRef} className="flex-1 min-h-0 h-0 overflow-y-auto overflow-x-hidden px-6">
         <div className="w-full max-w-2xl mx-auto pt-8 pb-4">
           <ChatHistory
             messages={messages}
@@ -78,6 +81,8 @@ export default function ActiveView({
             onReviseIntake={onReviseIntake}
             onCancelIntake={onCancelIntake}
             onUploadFile={onUploadFile}
+            onNewChat={onNewChat}
+            latestPlanMessageId={latestPlanMessageId}
           />
           <div ref={messagesEndRef} />
         </div>

@@ -12,11 +12,9 @@ const CATEGORY_OPTIONS = [
 
 export function AssetsToolbar({ searchQuery, onSearchChange, sortBy, onSortChange, category, onCategoryChange }) {
   return (
-    <div className="border-b border-silver/50 p-4">
-      {/* Single row: Search/Sort on left, Category pills on right */}
-      <div className="flex items-center justify-between gap-4">
-        {/* Left: Search and sort */}
-        <div className="flex items-center gap-3 flex-1">
+    <div className="border-b border-silver/50 p-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-2 flex-1 min-w-[120px]">
           <SearchInput
             value={searchQuery}
             onChange={onSearchChange}
@@ -24,13 +22,12 @@ export function AssetsToolbar({ searchQuery, onSearchChange, sortBy, onSortChang
           />
         </div>
 
-        {/* Right: Category filter pills */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 flex-wrap">
           {CATEGORY_OPTIONS.map(cat => (
             <button
               key={cat.key}
               onClick={() => onCategoryChange(cat.key)}
-              className={`px-3 py-1.5 text-sm rounded transition-colors ${
+              className={`px-2 py-1 text-xs rounded transition-colors ${
                 category === cat.key
                   ? "bg-ink text-white"
                   : "bg-silver/50 text-slate hover:bg-silver"

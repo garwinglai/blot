@@ -1,0 +1,124 @@
+import { describe, it, expect } from "vitest";
+import { transformCoreRow, transformBreakdownRow, transformFunnelRow } from "../transformMetrics";
+
+// Realistic Meta insight shape (post-transform from insights.js)
+const mockInsight = {
+  dateStart: "2026-03-26",
+  dateStop: "2026-03-26",
+  campaignId: "camp_123",
+  adsetId: "adset_456",
+  adId: "ad_789",
+  spend: 5000, // Already in cents from insights.js transform
+  impressions: 10000,
+  reach: 8000,
+  clicks: 200,
+  ctr: 2.0,
+  cpc: 25, // cents
+  cpm: 500, // cents
+  frequency: 1.25,
+  qualityRanking: "ABOVE_AVERAGE",
+  engagementRateRanking: "AVERAGE",
+  conversionRateRanking: null,
+  actions: [
+    { action_type: "purchase", value: "10" },
+    { action_type: "lead", value: "5" },
+    { action_type: "link_click", value: "180" },
+    { action_type: "landing_page_view", value: "150" },
+    { action_type: "add_to_cart", value: "20" },
+    { action_type: "initiate_checkout", value: "8" },
+  ],
+  actionValues: [
+    { action_type: "purchase", value: "750.50" },
+  ],
+  purchaseRoas: [{ value: "3.2" }],
+  age: "25-34",
+  gender: "female",
+  publisherPlatform: "facebook",
+  platformPosition: "feed",
+  devicePlatform: "mobile",
+  country: "US",
+};
+
+describe("transformCoreRow", () => {
+  it("maps insight to campaign_metrics_daily row", () => {
+    const row = transformCoreRow(mockInsight, "user_1", "ad");
+    expect(row.user_id).toBe("user_1");
+    expect(row.date).toBe("2026-03-26");
+    expect(row.entity_type).toBe("ad");
+    expect(row.entity_id).toBe("ad_789");
+    expect(row.spend_cents).toBe(5000);
+    expect(row.impressions).toBe(10000);
+    expect(row.conversions).toBe(15); // 10 purchases + 5 leads
+    expect(row.roas).toBeCloseTo(3.2);
+    expect(row.quality_ranking).toBe("ABOVE_AVERAGE");
+  });
+
+  it("handles missing fields gracefully", () => {
+    const row = transformCoreRow({ dateStart: "2026-03-26" }, "user_1", "campaign");
+    expect(row.spend_cents).toBe(0);
+    expect(row.impressions).toBe(0);
+    expect(row.conversions).toBe(0);
+    expect(row.roas).toBe(0);
+  });
+
+  it("extracts conversion_value_cents from actionValues", () => {
+    const row = transformCoreRow(mockInsight, "user_1", "ad");
+    expect(row.conversion_value_cents).toBe(75050); // 750.50 * 100
+  });
+});
+
+describe("transformBreakdownRow", () => {
+  it("maps age breakdown", () => {
+    const row = transformBreakdownRow(mockInsight, "user_1", "campaign", "age");
+    expect(row.breakdown_type).toBe("age");
+    expect(row.breakdown_value).toBe("25-34");
+    expect(row.spend_cents).toBe(5000);
+  });
+
+  it("maps gender breakdown", () => {
+    const row = transformBreakdownRow(mockInsight, "user_1", "campaign", "gender");
+    expect(row.breakdown_value).toBe("female");
+  });
+
+  it("maps placement breakdown as combined string", () => {
+    const row = transformBreakdownRow(mockInsight, "user_1", "campaign", "placement");
+    expect(row.breakdown_value).toBe("facebook_feed");
+  });
+
+  it("maps device breakdown", () => {
+    const row = transformBreakdownRow(mockInsight, "user_1", "campaign", "device");
+    expect(row.breakdown_value).toBe("mobile");
+  });
+
+  it("returns null for missing breakdown value", () => {
+    const row = transformBreakdownRow({ dateStart: "2026-03-26" }, "user_1", "campaign", "age");
+    expect(row).toBeNull();
+  });
+});
+
+describe("transformFunnelRow", () => {
+  it("extracts funnel steps from actions array", () => {
+    const row = transformFunnelRow(mockInsight, "user_1");
+    expect(row.ad_id).toBe("ad_789");
+    expect(row.impressions).toBe(10000);
+    expect(row.link_clicks).toBe(180);
+    expect(row.landing_page_views).toBe(150);
+    expect(row.add_to_carts).toBe(20);
+    expect(row.initiate_checkouts).toBe(8);
+    expect(row.purchases).toBe(10);
+  });
+
+  it("computes conversion rates", () => {
+    const row = transformFunnelRow(mockInsight, "user_1");
+    expect(row.conversion_rates.click_rate).toBeCloseTo(0.018); // 180/10000
+    expect(row.conversion_rates.lpv_rate).toBeCloseTo(0.833, 2); // 150/180
+    expect(row.conversion_rates.atc_rate).toBeCloseTo(0.133, 2); // 20/150
+  });
+
+  it("handles missing actions gracefully", () => {
+    const row = transformFunnelRow({ dateStart: "2026-03-26", impressions: 100, actions: [] }, "user_1");
+    expect(row.link_clicks).toBe(0);
+    expect(row.purchases).toBe(0);
+    expect(row.conversion_rates.click_rate).toBe(0);
+  });
+});

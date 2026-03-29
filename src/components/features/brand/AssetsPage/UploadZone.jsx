@@ -14,7 +14,7 @@ export function UploadZone({ onFileChange, fileInputRef, isUploading }) {
         htmlFor={inputId}
         className={`
           inline-flex items-center justify-center whitespace-nowrap font-medium transition-all rounded-md
-          px-4 py-2 text-base cursor-pointer select-none
+          px-4 py-2 text-base select-none
           ${isUploading
             ? "bg-ink/50 text-paper cursor-not-allowed"
             : "bg-ink text-paper hover:bg-ink/80 active:scale-95 active:bg-ink/70"
@@ -39,6 +39,7 @@ export function UploadZone({ onFileChange, fileInputRef, isUploading }) {
         ref={fileInputRef}
         onChange={onFileChange}
         accept={ACCEPTED_TYPES}
+        multiple
         disabled={isUploading}
         className="sr-only"
       />

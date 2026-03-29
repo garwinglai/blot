@@ -1,26 +1,27 @@
 "use client";
 
 import { createContext, useContext, useState, useCallback, useEffect } from "react";
+import { useSearchParams } from "next/navigation";
 
 const WorkspaceContext = createContext(null);
 
-const VALID_PANELS = ["campaigns", "analytics", "assets", "canvas", "brandkit", "settings"];
+const VALID_PANELS = ["campaigns", "assets", "canvas", "brandkit", "settings"];
 
 export function WorkspaceProvider({ children }) {
   const [activePanel, setActivePanel] = useState(null);
   const [panelData, setPanelData] = useState({});
   const [isMenuExpanded, setIsMenuExpanded] = useState(false);
+  const searchParams = useSearchParams();
 
-  // Hydrate from URL on mount
+  // Sync panel state from URL (on mount and when searchParams change via router.push)
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const panel = params.get("panel");
+    const panel = searchParams.get("panel");
     if (panel && VALID_PANELS.includes(panel)) {
       setActivePanel(panel);
-      const cid = params.get("cid");
+      const cid = searchParams.get("cid");
       if (cid) setPanelData({ campaignId: cid });
     }
-  }, []);
+  }, [searchParams]);
 
   const syncUrl = useCallback((panel, data) => {
     const url = new URL(window.location.href);
@@ -48,6 +49,10 @@ export function WorkspaceProvider({ children }) {
     syncUrl(null, {});
   }, [syncUrl]);
 
+  // Checklist prefill bridge — set from GettingStartedChecklist, consumed by PersistentChatPanel
+  const [checklistPrefill, setChecklistPrefill] = useState(null);
+  const clearChecklistPrefill = useCallback(() => setChecklistPrefill(null), []);
+
   const [newChatSignal, setNewChatSignal] = useState(0);
   const triggerNewChat = useCallback(() => setNewChatSignal((s) => s + 1), []);
 
@@ -60,6 +65,7 @@ export function WorkspaceProvider({ children }) {
   return (
     <WorkspaceContext.Provider value={{
       activePanel, panelData, isMenuExpanded, newChatSignal,
+      checklistPrefill, setChecklistPrefill, clearChecklistPrefill,
       openPanel, closePanel, toggleMenu, navigateToCampaign, triggerNewChat,
     }}>
       {children}
@@ -68,5 +74,5 @@ export function WorkspaceProvider({ children }) {
 }
 
 export function useWorkspace() {
-  return useContext(WorkspaceContext) || {};
+  return useContext(WorkspaceContext) || { openPanel: () => {}, closePanel: () => {}, activePanel: null };
 }

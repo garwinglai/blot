@@ -88,7 +88,7 @@ export default function EditorToolbar({
               max="100"
               value={brushSize}
               onChange={(e) => onBrushSizeChange(parseInt(e.target.value))}
-              className="w-20 h-1.5 bg-silver/30 rounded-lg appearance-none cursor-pointer"
+              className="w-20 h-1.5 bg-silver/30 rounded-lg appearance-none"
             />
             <span className="text-xs text-slate w-6">{brushSize}</span>
           </div>

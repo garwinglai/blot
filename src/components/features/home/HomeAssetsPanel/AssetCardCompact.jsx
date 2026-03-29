@@ -181,32 +181,35 @@ export default function AssetCardCompact({ asset, onRename, onDelete, onCategory
           <TrashIcon className="w-3.5 h-3.5" />
         </button>
       </div>
-      <div className="mt-1 min-h-[10px] flex items-center justify-center px-0.5">
-        {isEditing ? (
-          <input
-            ref={inputRef}
-            type="text"
-            value={editValue}
-            onChange={(e) => setEditValue(e.target.value)}
-            onKeyDown={handleNameKeyDown}
-            onBlur={handleNameSave}
-            className="w-full min-w-0 text-[10px] text-ink bg-silver/30 border border-slate/30 rounded px-1 py-0.5 text-center focus:outline-none focus:ring-1 focus:ring-plum focus:border-plum"
-          />
-        ) : (
-          <div
-            onClick={handleNameClick}
-            className="group relative w-full min-w-0 overflow-hidden"
-          >
-            <p className="text-[10px] text-ink truncate text-center transition-opacity group-hover:opacity-0">
-              {asset.name}
-            </p>
-            <p className="absolute inset-0 flex items-center justify-center min-w-0 text-[10px] opacity-0 transition-opacity group-hover:opacity-100">
-              <span className="nav-glow-text !font-normal truncate block text-center w-full">
+      <div className="mt-1.5 min-h-[10px] px-0.5 space-y-0">
+        {/* Name row */}
+        <div className="min-h-[16px]">
+          {isEditing ? (
+            <input
+              ref={inputRef}
+              type="text"
+              value={editValue}
+              onChange={(e) => setEditValue(e.target.value)}
+              onKeyDown={handleNameKeyDown}
+              onBlur={handleNameSave}
+              className="w-full min-w-0 text-[10px] text-ink bg-silver/30 border border-slate/30 rounded px-1 py-0.5 text-left focus:outline-none focus:ring-1 focus:ring-plum focus:border-plum"
+            />
+          ) : (
+            <div
+              onClick={handleNameClick}
+              className="group/name relative w-full min-w-0 overflow-hidden"
+            >
+              <p className="text-[10px] text-ink truncate text-left transition-opacity group-hover/name:opacity-0">
                 {asset.name}
-              </span>
-            </p>
-          </div>
-        )}
+              </p>
+              <p className="absolute inset-0 flex items-center min-w-0 text-[10px] opacity-0 transition-opacity group-hover/name:opacity-100">
+                <span className="nav-glow-text !font-normal truncate block text-left w-full">
+                  {asset.name}
+                </span>
+              </p>
+            </div>
+          )}
+        </div>
       </div>
 
       <Modal

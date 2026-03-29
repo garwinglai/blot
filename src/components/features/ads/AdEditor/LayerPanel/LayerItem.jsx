@@ -14,7 +14,7 @@ export default function LayerItem({
 }) {
   return (
     <div
-      className={`flex items-center gap-3 p-2 rounded-lg cursor-pointer transition-colors ${
+      className={`flex items-center gap-3 p-2 rounded-lg transition-colors ${
         isSelected
           ? "bg-azure/10 border border-azure/30"
           : "hover:bg-silver/20 border border-transparent"

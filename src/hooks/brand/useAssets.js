@@ -55,19 +55,21 @@ export function useAssets() {
       throw error;
     } finally {
       setIsUploading(false);
-      if (fileInputRef.current) fileInputRef.current.value = "";
     }
   }, [mutate]);
 
   const handleFileChange = useCallback(
     async (event) => {
-      const file = event.target.files?.[0];
-      if (!file) return;
-      try {
-        await uploadFile(file);
-      } catch (error) {
-        alert(error.message || "Failed to upload file");
+      const files = Array.from(event.target.files || []);
+      if (files.length === 0) return;
+      for (const file of files) {
+        try {
+          await uploadFile(file);
+        } catch (error) {
+          console.error("Upload error:", error.message);
+        }
       }
+      if (fileInputRef.current) fileInputRef.current.value = "";
     },
     [uploadFile]
   );
@@ -120,6 +122,23 @@ export function useAssets() {
     }
   }, [mutate]);
 
+  const handlePriceChange = useCallback(async (assetId, priceCents) => {
+    // Optimistic update
+    mutate((prev) => prev?.map((a) => (a.id === assetId ? { ...a, price_cents: priceCents } : a)), false);
+
+    const response = await fetch(`/api/assets/${assetId}/price`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ priceCents }),
+    });
+
+    if (!response.ok) {
+      mutate();
+      const data = await response.json();
+      throw new Error(data.error || "Failed to update price");
+    }
+  }, [mutate]);
+
   return {
     activeTab, setActiveTab,
     searchQuery, setSearchQuery,
@@ -128,7 +147,7 @@ export function useAssets() {
     assets: filteredAssets,
     rawAssets: assets,
     isLoading, isUploading, error,
-    handleFileChange, uploadFile, handleRename, handleDelete, handleOpen, handleCategoryChange,
+    handleFileChange, uploadFile, handleRename, handleDelete, handleOpen, handleCategoryChange, handlePriceChange,
     refetch: mutate,
     fileInputRef,
   };

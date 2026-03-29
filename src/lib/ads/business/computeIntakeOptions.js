@@ -7,37 +7,25 @@ import { recommendGoalOptions } from "@/playbooks/goalRecommendationPlaybook";
 import { inferBusinessModel } from "@/playbooks/businessModelMap";
 import { OBJECTIVE_BUDGET_KNOWLEDGE } from "@/playbooks/objectivePlacementPlaybook";
 import { computeBudgetBreakdown } from "./budgetComputation";
+import { buildPersonalizedBudgetOptions } from "./personalizedBudgetOptions";
 
-const GOAL_TO_OBJECTIVE = {
-  "Drive online sales": "OUTCOME_SALES",
-  "Drive product sales": "OUTCOME_SALES",
-  "Get your brand in front of new customers": "OUTCOME_AWARENESS",
-  "Generate leads and bookings": "OUTCOME_LEADS",
-  "Drive traffic to your website": "OUTCOME_TRAFFIC",
-  "Generate sign-ups": "OUTCOME_LEADS",
-  "Drive demo requests": "OUTCOME_LEADS",
-  "Grow your audience": "OUTCOME_AWARENESS",
-  "Drive traffic to your content or merch": "OUTCOME_TRAFFIC",
-  "Drive donations": "OUTCOME_LEADS",
-  "Get your cause in front of new supporters": "OUTCOME_AWARENESS",
-};
 
-/** Budget tiers per objective, calibrated to Meta's 50-event learning rule. */
+/** Budget tiers per objective, calibrated to the 50-event learning rule. */
 const BUDGET_OPTIONS_BY_OBJECTIVE = {
   OUTCOME_SALES: [
-    { id: "sales_starter", dailyCents: 5000, durationDays: 14, label: "$50/day for 14 days ($700)", description: "Testing budget — collects initial data before Meta fully optimizes" },
-    { id: "sales_growth", dailyCents: 10000, durationDays: 14, label: "$100/day for 14 days ($1,400)", description: "Recommended — enough data for Meta to start optimizing your audience", recommended: true },
-    { id: "sales_scale", dailyCents: 25000, durationDays: 21, label: "$250/day for 21 days ($5,250)", description: "Full optimization — Meta exits learning phase and optimizes aggressively" },
+    { id: "sales_starter", dailyCents: 5000, durationDays: 14, label: "$50/day for 14 days ($700)", description: "Below the 50-purchase mark, but enough to test which creatives resonate" },
+    { id: "sales_growth", dailyCents: 10000, durationDays: 14, label: "$100/day for 14 days ($1,400)", description: "Builds data steadily over 2 weeks so the algorithm can start optimizing", recommended: true },
+    { id: "sales_scale", dailyCents: 25000, durationDays: 21, label: "$250/day for 21 days ($5,250)", description: "Hits 50 purchases per week — the algorithm fully optimizes for your best customers" },
   ],
   OUTCOME_LEADS: [
-    { id: "leads_starter", dailyCents: 3000, durationDays: 14, label: "$30/day for 14 days ($420)", description: "Testing budget — limited data, slower learning" },
-    { id: "leads_growth", dailyCents: 7500, durationDays: 14, label: "$75/day for 14 days ($1,050)", description: "Recommended — hits Meta's 50-event threshold for optimization", recommended: true },
-    { id: "leads_scale", dailyCents: 15000, durationDays: 21, label: "$150/day for 21 days ($3,150)", description: "Aggressive testing — fast learning, multiple creative angles" },
+    { id: "leads_starter", dailyCents: 3000, durationDays: 14, label: "$30/day for 14 days ($420)", description: "Below the 50-lead mark, but enough for initial signals" },
+    { id: "leads_growth", dailyCents: 7500, durationDays: 14, label: "$75/day for 14 days ($1,050)", description: "Hits 50 leads per week — the algorithm can start finding your best audience", recommended: true },
+    { id: "leads_scale", dailyCents: 15000, durationDays: 21, label: "$150/day for 21 days ($3,150)", description: "Well above the threshold — faster learning and room for creative testing" },
   ],
   OUTCOME_TRAFFIC: [
-    { id: "traffic_starter", dailyCents: 1500, durationDays: 7, label: "$15/day for 7 days ($105)", description: "Quick test — enough clicks for basic creative signal" },
-    { id: "traffic_growth", dailyCents: 3000, durationDays: 14, label: "$30/day for 14 days ($420)", description: "Recommended — solid data for creative optimization", recommended: true },
-    { id: "traffic_scale", dailyCents: 7500, durationDays: 14, label: "$75/day for 14 days ($1,050)", description: "Full creative testing with fast learning" },
+    { id: "traffic_starter", dailyCents: 1500, durationDays: 7, label: "$15/day for 7 days ($105)", description: "Easily hits 50 clicks — enough to test which creatives work" },
+    { id: "traffic_growth", dailyCents: 3000, durationDays: 14, label: "$30/day for 14 days ($420)", description: "Strong click volume for the algorithm to optimize your audience", recommended: true },
+    { id: "traffic_scale", dailyCents: 7500, durationDays: 14, label: "$75/day for 14 days ($1,050)", description: "High volume — fast learning across multiple creative angles" },
   ],
 };
 BUDGET_OPTIONS_BY_OBJECTIVE.OUTCOME_AWARENESS = BUDGET_OPTIONS_BY_OBJECTIVE.OUTCOME_TRAFFIC;
@@ -52,10 +40,10 @@ const MARGIN_OPTIONS = [
 
 /** Model-aware question text. */
 const PRODUCTS_QUESTION = {
-  product: "Which products should we promote?",
+  product: "Which product should we promote?",
   service: "Which services should we promote?",
   mixed: "Which products or services should we promote?",
-  saas: "Which products should we promote?",
+  saas: "Which product should we promote?",
   creator: "Which content or offerings should we promote?",
   nonprofit: "Which cause or program should we highlight?",
 };
@@ -73,19 +61,21 @@ const MARGIN_QUESTION = {
  * Compute curated options for all 5 intake questions.
  * @param {Object} [brandKit] - User's brand kit data
  * @param {Array} [assets] - User's uploaded assets
+ * @param {{ amountCents: number, period: string }} [extractedBudget] - Budget from user message
  * @returns {Object} Intake options keyed by question
  */
-export function computeIntakeOptions(brandKit, assets = []) {
+export function computeIntakeOptions(brandKit, assets = [], extractedBudget = null) {
   const businessModel = inferBusinessModel(brandKit);
 
+  const { topPicks, remaining } = recommendGoalOptions(brandKit);
   const goalOptions = [
-    ...recommendGoalOptions(brandKit).map((g, i) => ({
-      id: `goal_${i}`,
-      label: g.goal,
-      description: g.reason,
-      objectiveKey: GOAL_TO_OBJECTIVE[g.goal] || "OUTCOME_LEADS",
-    })),
-    { id: "goal_custom", label: "Type your own goal", isCustomInput: true },
+    ...topPicks.map((g, i) => ({ id: `goal_${i}`, ...g })),
+    ...(remaining.length > 0 ? [{
+      id: "goal_more",
+      label: "More objectives",
+      isDropdown: true,
+      dropdownOptions: remaining.map((g, i) => ({ id: `goal_more_${i}`, ...g })),
+    }] : []),
   ];
 
   const IMAGE_EXTS = /\.(jpe?g|png|gif|webp|avif|svg|bmp|tiff?)$/i;
@@ -103,9 +93,30 @@ export function computeIntakeOptions(brandKit, assets = []) {
     ? MARGIN_QUESTION[businessModel]
     : MARGIN_QUESTION.product;
 
+  // Build personalized budget options when user stated a budget, else use static tiers
+  let budgetByObjective = BUDGET_OPTIONS_BY_OBJECTIVE;
+  if (extractedBudget) {
+    budgetByObjective = {};
+    for (const objKey of Object.keys(BUDGET_OPTIONS_BY_OBJECTIVE)) {
+      const { options } = buildPersonalizedBudgetOptions(extractedBudget, objKey);
+      budgetByObjective[objKey] = options;
+    }
+  }
+
+  // Pipe 50-event knowledge to the UI so the budget card can explain the math
+  const explainerByObjective = {};
+  for (const [objKey, knowledge] of Object.entries(OBJECTIVE_BUDGET_KNOWLEDGE.byObjective || {})) {
+    explainerByObjective[objKey] = {
+      eventType: knowledge.eventType,
+      eventsNeeded: knowledge.eventsNeeded,
+      costPerEventCents: knowledge.typicalCostPerEventCents,
+      minDailyCents: knowledge.minDailyCentsForLearning,
+    };
+  }
+
   return {
     goal: { question: "What's your main goal for this campaign?", options: goalOptions },
-    budget: { question: "What's your budget for this campaign?", optionsByObjective: BUDGET_OPTIONS_BY_OBJECTIVE },
+    budget: { question: "What's your budget for this campaign?", optionsByObjective: budgetByObjective, explainerByObjective },
     products: { question: PRODUCTS_QUESTION[businessModel] || PRODUCTS_QUESTION.product, type: "image_grid", images: productImages },
     landing_page: { question: "Where should we send ad traffic?", options: landingPageOptions },
     margin: marginQuestion ? { question: marginQuestion, options: MARGIN_OPTIONS } : null,
@@ -113,7 +124,3 @@ export function computeIntakeOptions(brandKit, assets = []) {
   };
 }
 
-/** Map a goal option label to its Meta objective key. */
-export function goalToObjective(goalLabel) {
-  return GOAL_TO_OBJECTIVE[goalLabel] || "OUTCOME_LEADS";
-}

@@ -46,6 +46,15 @@ export async function POST(request) {
       token: integration.access_token,
       defaultAdAccountId: integration.ad_account_id ?? null,
     });
+
+    // Write Meta campaign ID back to the linked plan
+    if (action === "create_campaign" && result.result?.campaignId && payload.planId) {
+      await supabase
+        .from("campaign_plans")
+        .update({ campaign_id: result.result.campaignId })
+        .eq("id", payload.planId);
+    }
+
     return NextResponse.json(result);
   } catch (err) {
     if (err.message && !err.code) {

@@ -11,7 +11,7 @@ export default function useBackgroundShopifyHydration() {
   const stream = useNDJSONStream("/api/onboarding/shopify-hydrate");
 
   const startHydration = useCallback(() => {
-    stream.start({}, []);
+    stream.start({}, ["assets"]);
   }, [stream.start]);
 
   return {

@@ -28,12 +28,12 @@ export function DeleteConfirmModal({ isOpen, assetName, onConfirm, onCancel }) {
         Are you sure you want to delete <span className="font-medium text-ink">&ldquo;{assetName}&rdquo;</span>? This action cannot be undone.
       </p>
 
-      <label className="flex items-center gap-2 mb-5 cursor-pointer select-none">
+      <label className="flex items-center gap-2 mb-5 select-none">
         <input
           type="checkbox"
           checked={dontAskAgain}
           onChange={(e) => setDontAskAgain(e.target.checked)}
-          className="w-4 h-4 rounded border-silver text-plum focus:ring-plum/30 cursor-pointer"
+          className="w-4 h-4 rounded border-silver text-plum focus:ring-plum/30"
         />
         <span className="text-xs text-slate">Don&apos;t ask me again</span>
       </label>

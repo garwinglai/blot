@@ -82,6 +82,15 @@ export const INTEGRATIONS = {
       requiresShopUrl: true,
     },
   },
+  canva: {
+    id: "canva",
+    name: "Canva",
+    description: "Import designs, templates, and brand assets",
+    logo: "/integrations/greyscale/canva_greyscale.png",
+    connectUrl: "/api/integrations/canva/connect",
+    disconnectUrl: "/api/integrations/canva/disconnect",
+    requiresAdAccount: false,
+  },
   google: {
     id: "google",
     name: "Google Ads",

@@ -2,15 +2,15 @@
 
 import { useState } from "react";
 import { CheckCircleIcon, ExclamationTriangleIcon, PencilSquareIcon } from "@heroicons/react/24/outline";
-import { getObjectiveDisplay } from "@/lib/utils/businessLanguage";
+import { getObjectiveDisplay, getObjectiveShortLabel } from "@/lib/utils/businessLanguage";
 import SelectableChip from "@/components/ui/Chip/SelectableChip";
 
 const GOAL_OPTIONS = [
-  { key: "OUTCOME_SALES", label: "Drive sales" },
-  { key: "OUTCOME_TRAFFIC", label: "Get more visitors" },
-  { key: "OUTCOME_ENGAGEMENT", label: "Boost engagement" },
-  { key: "OUTCOME_LEADS", label: "Grow your customer list" },
-  { key: "OUTCOME_AWARENESS", label: "Get your brand noticed" },
+  { key: "OUTCOME_SALES", label: "Drive sales (Sales)" },
+  { key: "OUTCOME_TRAFFIC", label: "Get more visitors (Traffic)" },
+  { key: "OUTCOME_ENGAGEMENT", label: "Boost engagement (Engagement)" },
+  { key: "OUTCOME_LEADS", label: "Grow your customer list (Leads)" },
+  { key: "OUTCOME_AWARENESS", label: "Get your brand noticed (Awareness)" },
 ];
 
 export default function GoalSection({ plan, data, onUpdate }) {
@@ -18,6 +18,7 @@ export default function GoalSection({ plan, data, onUpdate }) {
   const [saving, setSaving] = useState(false);
   const pd = data || plan?.plan_data || {};
   const chosenLabel = pd.user_goal_label || getObjectiveDisplay(pd.objective) || null;
+  const shortLabel = getObjectiveShortLabel(pd.objective);
   const rec = pd.goal_recommendation;
 
   if (!chosenLabel && !editing) return null;
@@ -58,7 +59,10 @@ export default function GoalSection({ plan, data, onUpdate }) {
         </div>
       ) : (
         <>
-          <p className="text-lg font-semibold text-ink/70 mb-3">{chosenLabel}</p>
+          <p className="text-lg font-semibold text-ink/70 mb-3">
+            {chosenLabel}
+            {shortLabel && <span className="text-ink/40 font-normal"> ({shortLabel})</span>}
+          </p>
           {rec && <GoalRecommendation rec={rec} />}
         </>
       )}

@@ -20,8 +20,8 @@ export function CountSelector({ maxResults, setMaxResults }) {
                 isDisabled
                   ? "text-slate/30 cursor-not-allowed"
                   : isSelected
-                    ? "bg-ink text-paper cursor-pointer"
-                    : "text-slate hover:text-ink cursor-pointer"
+                    ? "bg-ink text-paper"
+                    : "text-slate hover:text-ink"
               }`}
             >
               [{count}]

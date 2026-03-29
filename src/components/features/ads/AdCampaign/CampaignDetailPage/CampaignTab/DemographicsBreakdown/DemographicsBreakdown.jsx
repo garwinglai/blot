@@ -64,7 +64,7 @@ export default function DemographicsBreakdown({ campaignId, datePreset }) {
         <select
           value={metric}
           onChange={(e) => setMetric(e.target.value)}
-          className="text-sm font-medium text-ink bg-paper border border-slate/20 rounded-lg px-3 py-1.5 cursor-pointer hover:border-slate/40 focus:outline-none focus:ring-2 focus:ring-plum/30"
+          className="text-sm font-medium text-ink bg-paper border border-slate/20 rounded-lg px-3 py-1.5 hover:border-slate/40 focus:outline-none focus:ring-2 focus:ring-plum/30"
         >
           {METRICS.map((m) => (
             <option key={m.value} value={m.value}>

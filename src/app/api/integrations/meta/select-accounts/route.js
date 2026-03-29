@@ -7,6 +7,7 @@
 
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
+import { detectAndSharePixel } from "@/services/meta/pixelSelection";
 
 export async function POST(request) {
   try {
@@ -96,28 +97,43 @@ async function createAccountIntegrations(supabase, user, baseIntegration, adAcco
     );
   }
 
+  // Detect pixels for each selected account in parallel
+  const pixelResults = await Promise.allSettled(
+    selectedAccounts.map((account) =>
+      detectAndSharePixel(baseIntegration.access_token, account.id)
+    )
+  );
+
   // Create a new integration row for each selected account
-  const integrations = selectedAccounts.map((account) => ({
-    user_id: user.id,
-    platform: "meta",
-    platform_user_id: baseIntegration.platform_user_id,
-    platform_username: baseIntegration.platform_username,
-    access_token: baseIntegration.access_token,
-    token_expires_at: baseIntegration.token_expires_at,
-    scopes: baseIntegration.scopes,
-    ad_account_id: account.id,
-    is_active: true,
-    connected_at: new Date().toISOString(),
-    metadata: {
-      setup_required: false,
-      needs_account_selection: false,
-      ad_account_name: account.name,
-      ad_account_currency: account.currency,
-      ad_account_status: account.status,
-      // Store all available accounts for reference (useful for adding more later)
-      all_available_accounts: availableAccounts,
-    },
-  }));
+  const integrations = selectedAccounts.map((account, i) => {
+    const pixelData = pixelResults[i]?.status === "fulfilled" ? pixelResults[i].value : {};
+    return {
+      user_id: user.id,
+      platform: "meta",
+      platform_user_id: baseIntegration.platform_user_id,
+      platform_username: baseIntegration.platform_username,
+      access_token: baseIntegration.access_token,
+      token_expires_at: baseIntegration.token_expires_at,
+      scopes: baseIntegration.scopes,
+      ad_account_id: account.id,
+      is_active: true,
+      connected_at: new Date().toISOString(),
+      metadata: {
+        setup_required: false,
+        needs_account_selection: false,
+        ad_account_name: account.name,
+        ad_account_currency: account.currency,
+        ad_account_status: account.status,
+        all_available_accounts: availableAccounts,
+        pixel_status: pixelData.pixelStatus || null,
+        pixel_id: pixelData.pixelId || null,
+        pixel_name: pixelData.pixelName || null,
+        pixel_shared: pixelData.pixelShared || false,
+        needs_pixel_selection: pixelData.needsPixelSelection || false,
+        available_pixels: pixelData.availablePixels || [],
+      },
+    };
+  });
 
   const { data: insertedData, error: insertError } = await supabase
     .from("user_integrations")

@@ -3,14 +3,20 @@
  * Keyed to the 21 industries in src/data/brandOptions.js (excludes "Other").
  *
  * Sources:
- * - WordStream (Birch) 2025-2026: CPC, CPL, CPA by industry
+ * - WordStream 2025 (1,000+ campaigns): CPC, CPL, CPA by industry
+ *   (wordstream.com/blog/facebook-ads-benchmarks-2025)
+ * - Triple Whale 2025 (~35k brands): ROAS, CTR, CPA
+ *   (triplewhale.com/blog/facebook-ads-benchmarks)
  * - Birch/SuperAds Q4 2025: CPM ranges
- * - Cropink 2026: conversion rate, ROAS benchmarks
  *
- * REVIEW CADENCE: Quarterly. Next review: 2026-06-01.
+ * Note: 2025 cross-industry median ROAS is 1.86 (Triple Whale, ~35k brands).
+ * Per-industry avg_roas values are Blot internal estimates — no per-industry
+ * 2025 source available. Relative ordering is directionally correct.
+ *
+ * REVIEW CADENCE: Quarterly. Next review: 2026-06-28.
  */
 
-const CROSS_INDUSTRY_CPC = 85; // cents — used for competitiveness calc
+const CROSS_INDUSTRY_CPC = 80; // cents — WordStream 2025 blended traffic+leads
 
 export const INDUSTRY_BENCHMARKS = {
   "Automotive": {
@@ -28,7 +34,7 @@ export const INDUSTRY_BENCHMARKS = {
     sources: [{ name: "WordStream", url: "https://www.wordstream.com/blog/ws/2017/02/28/facebook-advertising-benchmarks", year: 2025 }],
   },
   "Retail & E-commerce": {
-    cpc_cents: 75, cpl_cents: 920, cpa_cents: 3200,
+    cpc_cents: 75, cpl_cents: 920, cpa_cents: 3800, // WordStream 2025 median $38.19
     cpm_low_cents: 1000, cpm_high_cents: 2000,
     ctr_pct: 1.6, conversion_rate_pct: 1.8, avg_roas: 3.8,
     competitiveness: "medium",
@@ -84,7 +90,7 @@ export const INDUSTRY_BENCHMARKS = {
     sources: [{ name: "Varos", url: "https://www.varos.com/benchmarks", year: 2025 }],
   },
   "Legal Services": {
-    cpc_cents: 150, cpl_cents: 7000, cpa_cents: 9500,
+    cpc_cents: 180, cpl_cents: 7000, cpa_cents: 9500, // WordStream 2025: high-CPC vertical
     cpm_low_cents: 1500, cpm_high_cents: 3000,
     ctr_pct: 1.0, conversion_rate_pct: 0.7, avg_roas: 2.0,
     competitiveness: "high",

@@ -1,7 +1,9 @@
 "use client";
 
+import { useState } from "react";
 import { motion } from "motion/react";
-import { ArrowLeftIcon } from "@heroicons/react/24/outline";
+import { ArrowLeftIcon, CheckCircleIcon } from "@heroicons/react/24/outline";
+import ViabilityWarning from "@/components/features/chat/ViabilityWarning";
 import BriefSummary from "./BriefSummary";
 import GoalSection from "./GoalSection";
 import BudgetReachSection from "./BudgetReachSection";
@@ -10,13 +12,28 @@ import OptimizationTracker from "./OptimizationTracker";
 import AdvancedDetails from "./AdvancedDetails";
 
 export default function PlanBriefView({ plan, assets, onBackToChat, onApprove, onPush, onUpdate }) {
+  const [approving, setApproving] = useState(false);
+  const [approveResult, setApproveResult] = useState(null);
+
   if (!plan) return null;
 
   const status = plan.status || "draft";
-  const canApprove = status === "draft";
-  const canPush = status === "approved";
+  const canApprove = status === "draft" && !approving;
+  const canPush = status === "approved" && !approving;
   const pd = plan.plan_data || {};
   const logoUrl = assets?.find((a) => a.isLogo || a.assetCategory === "logo")?.url || null;
+
+  async function handleApprove() {
+    setApproving(true);
+    try {
+      const result = await onApprove();
+      setApproveResult(result);
+    } catch (err) {
+      setApproveResult({ error: err.message });
+    } finally {
+      setApproving(false);
+    }
+  }
 
   return (
     <motion.div
@@ -41,7 +58,23 @@ export default function PlanBriefView({ plan, assets, onBackToChat, onApprove, o
       <div className="flex-1 min-h-0 overflow-y-auto px-6">
         <div className="max-w-2xl mx-auto space-y-8 py-6">
           <BriefSummary plan={plan} data={pd} logoUrl={logoUrl} onUpdate={onUpdate} />
-          <hr className="border-slate/8" />
+          {pd.viability && pd.viability.learningPhaseRisk !== "healthy" && (
+            <>
+              <ViabilityWarning viability={pd.viability} variant="full" />
+              <hr className="border-slate/8" />
+            </>
+          )}
+          {pd.viability && pd.viability.learningPhaseRisk === "healthy" && (
+            <>
+              <div className="rounded-lg border border-emerald-500/20 bg-emerald-50/50 p-3">
+                <div className="flex items-center gap-2">
+                  <CheckCircleIcon className="w-4 h-4 text-emerald-500 shrink-0" />
+                  <p className="text-[13px] text-ink/70">Your budget is well-positioned for Meta's learning phase.</p>
+                </div>
+              </div>
+              <hr className="border-slate/8" />
+            </>
+          )}
           <GoalSection plan={plan} data={pd} onUpdate={onUpdate} />
           <hr className="border-slate/8" />
           <BudgetReachSection plan={plan} data={pd} onUpdate={onUpdate} />
@@ -51,31 +84,73 @@ export default function PlanBriefView({ plan, assets, onBackToChat, onApprove, o
           <OptimizationTracker plan={plan} data={pd} />
           <hr className="border-slate/8" />
           <AdvancedDetails plan={plan} data={pd} />
-
-          {(canApprove || canPush) && (
-            <div className="flex items-center gap-3 pt-2 pb-8">
-              {canApprove && (
-                <button
-                  type="button"
-                  onClick={onApprove}
-                  className="px-5 py-2.5 text-sm font-medium rounded-lg bg-sky text-paper hover:bg-sky/90 transition-colors"
-                >
-                  Approve Plan
-                </button>
-              )}
-              {canPush && (
-                <button
-                  type="button"
-                  onClick={onPush}
-                  className="px-5 py-2.5 text-sm font-medium rounded-lg bg-plum text-paper hover:bg-plum/90 transition-colors"
-                >
-                  Push to Meta
-                </button>
-              )}
-            </div>
-          )}
         </div>
       </div>
+
+      {approving && (
+        <div className="flex-shrink-0 border-t border-slate/8 px-6 py-4">
+          <div className="max-w-2xl mx-auto text-center">
+            <div className="inline-flex items-center gap-2 text-sm text-slate">
+              <div className="w-4 h-4 border-2 border-slate/30 border-t-ink rounded-full animate-spin" />
+              Generating ad creatives... this takes 15-30 seconds
+            </div>
+          </div>
+        </div>
+      )}
+
+      {approveResult?.rendered_ads?.ads?.length > 0 && (
+        <div className="flex-shrink-0 border-t border-slate/8 px-6 py-4">
+          <div className="max-w-2xl mx-auto space-y-3">
+            <p className="text-sm font-medium text-ink">
+              {approveResult.rendered_ads.totalPassed} ad variations generated
+            </p>
+            <div className="grid grid-cols-3 gap-2">
+              {approveResult.rendered_ads.ads.slice(0, 6).map((ad) => (
+                <a key={ad.id} href={ad.imageUrl} target="_blank" rel="noopener noreferrer"
+                  className="block aspect-square rounded-lg overflow-hidden border border-slate/10 hover:border-slate/30 transition-colors">
+                  <img src={ad.imageUrl} alt={ad.hookText?.slice(0, 40)} className="w-full h-full object-cover" />
+                </a>
+              ))}
+            </div>
+            {approveResult.rendered_ads.warnings?.length > 0 && (
+              <p className="text-xs text-amber-600">{approveResult.rendered_ads.warnings.length} warnings</p>
+            )}
+          </div>
+        </div>
+      )}
+
+      {approveResult?.error && (
+        <div className="flex-shrink-0 border-t border-slate/8 px-6 py-4">
+          <div className="max-w-2xl mx-auto">
+            <p className="text-sm text-red-600">Error: {approveResult.error}</p>
+          </div>
+        </div>
+      )}
+
+      {(canApprove || canPush) && !approveResult?.rendered_ads && (
+        <div className="flex-shrink-0 border-t border-slate/8 px-6 py-4">
+          <div className="max-w-2xl mx-auto flex items-center justify-end gap-3">
+            {canApprove && (
+              <button
+                type="button"
+                onClick={handleApprove}
+                className="px-5 py-2.5 text-sm font-medium rounded-lg bg-ink text-paper hover:bg-ink/80 transition-colors"
+              >
+                Approve Plan
+              </button>
+            )}
+            {canPush && (
+              <button
+                type="button"
+                onClick={onPush}
+                className="px-5 py-2.5 text-sm font-medium rounded-lg bg-plum text-paper hover:bg-plum/90 transition-colors"
+              >
+                Push to Meta
+              </button>
+            )}
+          </div>
+        </div>
+      )}
     </motion.div>
   );
 }

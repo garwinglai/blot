@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useMetaCampaign } from "@/hooks";
+import { useMetaCampaign, useCampaignHealth } from "@/hooks";
 import CampaignHeader from "./CampaignHeader";
 import CampaignTabs from "./CampaignTabs";
 import { CampaignTab } from "./CampaignTab";
@@ -14,6 +14,7 @@ export default function CampaignDetailContent({ campaignId }) {
   const [activeTab, setActiveTab] = useState("campaign");
   const [datePreset, setDatePreset] = useState("maximum");
   const { campaign, accountStatus, isLoading, error } = useMetaCampaign(campaignId);
+  const { health, compositeHealth, diagnoses, actions, mutate: refreshHealth } = useCampaignHealth(campaignId);
 
   if (isLoading) {
     return (
@@ -36,7 +37,7 @@ export default function CampaignDetailContent({ campaignId }) {
   return (
     <div className="flex flex-col h-full min-h-0">
       <div className="sticky top-0 bg-paper/70 z-10">
-        <CampaignHeader campaign={campaign} accountStatus={accountStatus} />
+        <CampaignHeader campaign={campaign} accountStatus={accountStatus} healthStatus={compositeHealth} />
         <CampaignTabs
           activeTab={activeTab}
           onTabChange={setActiveTab}
@@ -45,7 +46,7 @@ export default function CampaignDetailContent({ campaignId }) {
         />
       </div>
       <div className="flex-1 overflow-y-auto pt-6 pb-8">
-        {activeTab === "campaign" && <CampaignTab campaign={campaign} datePreset={datePreset} />}
+        {activeTab === "campaign" && <CampaignTab campaign={campaign} datePreset={datePreset} health={health} diagnoses={diagnoses} actions={actions} onActionStatusChange={refreshHealth} />}
         {activeTab === "adsets" && <AdSetsTab campaignId={campaign.id} datePreset={datePreset} />}
         {activeTab === "ads" && <AdsTab campaignId={campaign.id} datePreset={datePreset} />}
         {activeTab === "assets" && <AssetsTab campaignId={campaign.id} datePreset={datePreset} />}

@@ -2,8 +2,9 @@
 
 import { useState, useRef, useEffect, useCallback } from "react";
 import { createPortal } from "react-dom";
-import { PlusIcon, MagnifyingGlassIcon, ArrowUpTrayIcon, FunnelIcon } from "@heroicons/react/24/outline";
+import { MagnifyingGlassIcon, ArrowUpTrayIcon, FunnelIcon } from "@heroicons/react/24/outline";
 import { SearchInput } from "@/components/ui";
+import UploadSourcesPopover from "./UploadSourcesPopover";
 
 const CATEGORY_OPTIONS = [
   { key: "all", label: "All" },
@@ -23,18 +24,26 @@ export default function HomeAssetsPanelToolbar({
   inputId,
   isUploading,
   isCollapsed,
+  onCanvaImport,
+  onShopifyImport,
+  canvaConnected,
+  shopifyConnected,
+  highlightUpload,
+  onUploadClicked,
 }) {
   const [showSearch, setShowSearch] = useState(false);
   const [popoutPos, setPopoutPos] = useState(null);
   const [showFilter, setShowFilter] = useState(false);
   const [filterPopoutPos, setFilterPopoutPos] = useState(null);
+  const [showUpload, setShowUpload] = useState(false);
+  const [uploadPopoutPos, setUploadPopoutPos] = useState(null);
   const buttonRef = useRef(null);
   const portalRef = useRef(null);
   const filterRef = useRef(null);
   const filterBtnRef = useRef(null);
   const filterPortalRef = useRef(null);
+  const uploadBtnRef = useRef(null);
 
-  // Compute popout position when search opens
   const toggleSearch = useCallback(() => {
     setShowSearch((v) => {
       if (!v && buttonRef.current) {
@@ -47,7 +56,6 @@ export default function HomeAssetsPanelToolbar({
     });
   }, []);
 
-  // Toggle filter popout in collapsed mode
   const toggleFilter = useCallback(() => {
     setShowFilter((v) => {
       if (!v && filterBtnRef.current) {
@@ -60,14 +68,23 @@ export default function HomeAssetsPanelToolbar({
     });
   }, []);
 
+  const toggleUpload = useCallback(() => {
+    setShowUpload((v) => {
+      if (!v && uploadBtnRef.current && isCollapsed) {
+        const aside = uploadBtnRef.current.closest("aside");
+        const asideRect = aside.getBoundingClientRect();
+        const btnRect = uploadBtnRef.current.getBoundingClientRect();
+        setUploadPopoutPos({ top: btnRect.top, left: asideRect.right + 8 });
+      }
+      return !v;
+    });
+  }, [isCollapsed]);
+
   // Close search popout on click outside
   useEffect(() => {
     if (!showSearch) return;
     const handler = (e) => {
-      if (
-        buttonRef.current?.contains(e.target) ||
-        portalRef.current?.contains(e.target)
-      ) return;
+      if (buttonRef.current?.contains(e.target) || portalRef.current?.contains(e.target)) return;
       setShowSearch(false);
     };
     document.addEventListener("mousedown", handler);
@@ -78,16 +95,48 @@ export default function HomeAssetsPanelToolbar({
   useEffect(() => {
     if (!showFilter) return;
     const handler = (e) => {
-      if (
-        filterRef.current?.contains(e.target) ||
-        filterBtnRef.current?.contains(e.target) ||
-        filterPortalRef.current?.contains(e.target)
-      ) return;
+      if (filterRef.current?.contains(e.target) || filterBtnRef.current?.contains(e.target) || filterPortalRef.current?.contains(e.target)) return;
       setShowFilter(false);
     };
     document.addEventListener("mousedown", handler);
     return () => document.removeEventListener("mousedown", handler);
   }, [showFilter]);
+
+  const handleComputerUpload = () => fileInputRef.current?.click();
+
+  const uploadButton = (
+    <button
+      ref={uploadBtnRef}
+      type="button"
+      onClick={() => { toggleUpload(); onUploadClicked?.(); }}
+      className={`shrink-0 flex items-center justify-center p-1.5 rounded-lg transition-colors ${
+        isUploading ? "bg-slate/30 text-slate cursor-not-allowed"
+          : highlightUpload ? "bg-plum text-paper animate-pulse"
+          : "bg-ink text-paper hover:bg-ink/90"
+      }`}
+      disabled={isUploading}
+      aria-label="Upload"
+    >
+      {isUploading ? (
+        <span className="w-3.5 h-3.5 border-2 border-paper/30 border-t-paper rounded-full animate-spin" />
+      ) : (
+        <ArrowUpTrayIcon className="w-3.5 h-3.5" />
+      )}
+    </button>
+  );
+
+  const hiddenInput = (
+    <input
+      id={inputId}
+      type="file"
+      ref={fileInputRef}
+      onChange={onUpload}
+      accept=".jpg,.jpeg,.png,.gif,.webp,.svg,.pdf"
+      multiple
+      disabled={isUploading}
+      className="sr-only"
+    />
+  );
 
   if (isCollapsed) {
     return (
@@ -108,14 +157,7 @@ export default function HomeAssetsPanelToolbar({
               className="fixed z-[100] w-48 bg-paper/70 backdrop-blur-md border border-slate/20 rounded-2xl shadow-sm p-1.5"
               style={{ top: popoutPos.top, left: popoutPos.left, transform: "translateY(-50%)" }}
             >
-              <SearchInput
-                value={searchQuery}
-                onChange={onSearchChange}
-                placeholder="Search..."
-                size="sm"
-                autoFocus
-                className=""
-              />
+              <SearchInput value={searchQuery} onChange={onSearchChange} placeholder="Search..." size="sm" autoFocus />
             </div>,
             document.body,
           )}
@@ -124,9 +166,7 @@ export default function HomeAssetsPanelToolbar({
             type="button"
             onClick={toggleFilter}
             className={`flex items-center justify-center p-1.5 rounded-lg transition-colors ${
-              category !== "all"
-                ? "bg-ink text-paper"
-                : "text-slate hover:text-ink hover:bg-slate/10"
+              category !== "all" ? "bg-ink text-paper" : "text-slate hover:text-ink hover:bg-slate/10"
             }`}
             aria-label="Filter by category"
           >
@@ -143,9 +183,7 @@ export default function HomeAssetsPanelToolbar({
                   key={cat.key}
                   onClick={() => { onCategoryChange(cat.key); setShowFilter(false); }}
                   className={`w-full text-left px-3 py-1.5 text-xs transition-colors ${
-                    category === cat.key
-                      ? "bg-ink/5 text-ink font-medium"
-                      : "text-slate hover:bg-slate/10 hover:text-ink"
+                    category === cat.key ? "bg-ink/5 text-ink font-medium" : "text-slate hover:bg-slate/10 hover:text-ink"
                   }`}
                 >
                   {cat.label}
@@ -154,28 +192,19 @@ export default function HomeAssetsPanelToolbar({
             </div>,
             document.body,
           )}
-          <label
-            htmlFor={inputId}
-            className={`flex items-center justify-center p-1.5 rounded-lg transition-colors cursor-pointer ${
-              isUploading ? "bg-slate/30 text-slate cursor-not-allowed" : "bg-ink text-paper hover:bg-ink/90"
-            }`}
-            aria-label="Upload"
-          >
-            {isUploading ? (
-              <span className="w-4 h-4 border-2 border-paper/30 border-t-paper rounded-full animate-spin" />
-            ) : (
-              <ArrowUpTrayIcon className="w-3 h-3" />
-            )}
-          </label>
-          <input
-            id={inputId}
-            type="file"
-            ref={fileInputRef}
-            onChange={onUpload}
-            accept=".jpg,.jpeg,.png,.gif,.webp,.svg,.pdf"
-            disabled={isUploading}
-            className="sr-only"
-          />
+          {uploadButton}
+          {showUpload && (
+            <UploadSourcesPopover
+              onClose={() => setShowUpload(false)}
+              onComputerUpload={handleComputerUpload}
+              onCanvaImport={onCanvaImport}
+              onShopifyImport={onShopifyImport}
+              canvaConnected={canvaConnected}
+              shopifyConnected={shopifyConnected}
+              position={uploadPopoutPos}
+            />
+          )}
+          {hiddenInput}
         </div>
       </div>
     );
@@ -196,9 +225,7 @@ export default function HomeAssetsPanelToolbar({
             type="button"
             onClick={() => setShowFilter((v) => !v)}
             className={`shrink-0 flex items-center justify-center p-1.5 rounded-lg transition-colors ${
-              category !== "all"
-                ? "bg-ink text-paper"
-                : "text-slate hover:text-ink hover:bg-slate/10"
+              category !== "all" ? "bg-ink text-paper" : "text-slate hover:text-ink hover:bg-slate/10"
             }`}
             aria-label="Filter by category"
           >
@@ -211,9 +238,7 @@ export default function HomeAssetsPanelToolbar({
                   key={cat.key}
                   onClick={() => { onCategoryChange(cat.key); setShowFilter(false); }}
                   className={`w-full text-left px-3 py-1.5 text-xs transition-colors ${
-                    category === cat.key
-                      ? "bg-ink/5 text-ink font-medium"
-                      : "text-slate hover:bg-slate/10 hover:text-ink"
+                    category === cat.key ? "bg-ink/5 text-ink font-medium" : "text-slate hover:bg-slate/10 hover:text-ink"
                   }`}
                 >
                   {cat.label}
@@ -222,28 +247,21 @@ export default function HomeAssetsPanelToolbar({
             </div>
           )}
         </div>
-        <label
-          htmlFor={inputId}
-          className={`shrink-0 inline-flex items-center justify-center p-1.5 rounded-lg transition-colors cursor-pointer ${
-            isUploading ? "bg-slate/30 text-slate cursor-not-allowed" : "bg-ink text-paper hover:bg-ink/90"
-          }`}
-          aria-label="Upload"
-        >
-          {isUploading ? (
-            <span className="w-3.5 h-3.5 border-2 border-paper/30 border-t-paper rounded-full animate-spin" />
-          ) : (
-            <ArrowUpTrayIcon className="w-3.5 h-3.5" />
+        <div className="relative">
+          {uploadButton}
+          {showUpload && (
+            <UploadSourcesPopover
+              onClose={() => setShowUpload(false)}
+              onComputerUpload={handleComputerUpload}
+              onCanvaImport={onCanvaImport}
+              onShopifyImport={onShopifyImport}
+              canvaConnected={canvaConnected}
+              shopifyConnected={shopifyConnected}
+              position="absolute"
+            />
           )}
-        </label>
-        <input
-          id={inputId}
-          type="file"
-          ref={fileInputRef}
-          onChange={onUpload}
-          accept=".jpg,.jpeg,.png,.gif,.webp,.svg,.pdf"
-          disabled={isUploading}
-          className="sr-only"
-        />
+        </div>
+        {hiddenInput}
       </div>
     </div>
   );

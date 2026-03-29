@@ -1,22 +1,57 @@
 "use client";
 
+import { useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useOnboarding } from "@/hooks";
 import { PageTransition } from "@/components/ui/PageTransition";
 import StepProgress from "./StepProgress";
 import WebsiteUrlStep from "./steps/WebsiteUrlStep";
+import SelectProductsStep from "./steps/SelectProductsStep";
 import ConnectMetaStep from "./steps/ConnectMetaStep";
+import ConnectCanvaStep from "./steps/ConnectCanvaStep";
+import SelectScrapedImagesStep from "./steps/SelectScrapedImagesStep";
+import BrandSourceStep from "./steps/BrandSourceStep";
 import ConfirmBusinessStep from "./steps/ConfirmBusinessStep";
 import useBackgroundImport from "@/hooks/onboarding/useBackgroundImport";
 import useBackgroundShopifyHydration from "@/hooks/onboarding/useBackgroundShopifyHydration";
+import useBrandSourceCollection from "@/hooks/onboarding/useBrandSourceCollection";
+import ImportStatusBanner from "./steps/ImportStatusBanner";
 
+/*
+ * Step sequence (dynamic):
+ *   website-url → [shopify-products] → connect-meta → connect-canva → brand-source → [scraped-images] → review
+ * "shopify-products" included only if Shopify connected.
+ * "scraped-images" included only if brand import found product/lifestyle images.
+ */
+function buildSteps(state) {
+  const steps = ["website-url"];
+  if (state.shopify?.connected) steps.push("shopify-products");
+  steps.push("connect-meta", "connect-canva", "brand-source");
+  if (state.websiteUrl) steps.push("scraped-images");
+  steps.push("review");
+  return steps;
+}
+
+const SCROLLABLE_STEPS = new Set(["shopify-products", "scraped-images", "brand-source", "review"]);
 
 export default function OnboardingFlow() {
   const router = useRouter();
   const { state, updateState, completeOnboarding, loading } = useOnboarding();
   const brandImport = useBackgroundImport();
   const shopifyHydrate = useBackgroundShopifyHydration();
+  const [canvaBrandData, setCanvaBrandData] = useState(null);
+  const [canvaImportState, setCanvaImportState] = useState(null);
+  const [localSelectedProducts, setLocalSelectedProducts] = useState(null);
+  const [resolvedBrand, setResolvedBrand] = useState(null);
+  const [selectedImageUrls, setSelectedImageUrls] = useState(null);
+  const [brandChoices, setBrandChoices] = useState(null);
+  const directionRef = useRef("forward");
 
+  const { brandSources, loading: brandSourcesLoading, sourceStatus } = useBrandSourceCollection(
+    brandImport,
+    state.shopify?.connected ? shopifyHydrate : null,
+    canvaBrandData
+  );
 
   if (loading) {
     return (
@@ -26,25 +61,31 @@ export default function OnboardingFlow() {
     );
   }
 
-  const currentStep = state.currentStep || 1;
+  const steps = buildSteps(state);
+  const currentStep = Math.min(state.currentStep || 1, steps.length);
+  const currentStepId = steps[currentStep - 1];
+  const totalSteps = steps.length;
 
-  const goToStep = async (step) => {
-    await updateState({ currentStep: step });
+  const goToNext = async () => {
+    directionRef.current = "forward";
+    return updateState({ currentStep: currentStep + 1 });
+  };
+  const goToPrev = async () => {
+    directionRef.current = "backward";
+    return updateState({ currentStep: Math.max(1, currentStep - 1) });
   };
 
-  // Shopify detected + OAuth completed: start both background jobs
+  // Step 1 handlers — always set explicit currentStep: 2
   const handleShopifyConnect = async (shopDomain, websiteUrl) => {
     await updateState({
       shopify: { connected: true, shopDomain, skipped: false },
       websiteUrl,
       currentStep: 2,
     });
-    // Brand import uses custom domain (better for brand analysis), skip price scraping (API has real data)
-    brandImport.startImport(websiteUrl || `https://${shopDomain}`, { skipPriceScraping: true });
+    brandImport.startImport(websiteUrl || `https://${shopDomain}`);
     shopifyHydrate.startHydration();
   };
 
-  // Non-Shopify: brand import only
   const handleWebsiteUrl = async (url) => {
     await updateState({
       websiteUrl: url,
@@ -62,61 +103,142 @@ export default function OnboardingFlow() {
   };
 
   const handleMetaConnect = async (adAccountId, pixelStatus) => {
-    await updateState({
-      meta: { connected: true, adAccountId, pixelStatus, skipped: false },
-      currentStep: 3,
-    });
+    await updateState({ meta: { connected: true, adAccountId, pixelStatus, skipped: false } });
   };
 
   const handleMetaSkip = async () => {
-    await updateState({
-      meta: { connected: false, adAccountId: null, pixelStatus: null, skipped: true },
-      currentStep: 3,
-    });
+    await updateState({ meta: { connected: false, adAccountId: null, pixelStatus: null, skipped: true } });
+  };
+
+  const handleProductsContinue = async (selectedProductIds) => {
+    setLocalSelectedProducts(selectedProductIds);
+    await updateState({ selectedProductIds });
+    await goToNext();
+  };
+
+  const handleBrandResolve = async (resolved) => {
+    setResolvedBrand(resolved);
+    // Save resolved brand to API
+    if (resolved.colors || resolved.fonts) {
+      try {
+        await fetch("/api/brand-kit", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            ...(resolved.colors && { brand_colors: resolved.colors }),
+            ...(resolved.fonts && { typography_styles: resolved.fonts }),
+          }),
+        });
+      } catch {}
+    }
+    await goToNext();
   };
 
   const handleComplete = async () => {
     await updateState({ businessConfirmed: true });
     await completeOnboarding();
+    // Clear any stale conversation ID so /home lands on the welcome view,
+    // not a previously-active chat that looks like a stream is running.
+    try { sessionStorage.removeItem("blot:pendingConvId"); } catch {}
+    // Prime SWR cache so the getting-started checklist shows on first /home render.
+    // Without this, the DB write from completeOnboarding may not be readable
+    // by the time useGettingStarted fires on /home (Supabase pooling lag).
+    try {
+      const res = await fetch("/api/getting-started");
+      if (res.ok) {
+        const swr = await import("swr");
+        const data = await res.json();
+        swr.mutate("getting-started", data, false);
+      }
+    } catch {}
     router.replace("/home");
   };
 
   const stepProps = { state, updateState };
   const importUrl = state.websiteUrl || (state.shopify?.shopDomain ? `https://${state.shopify.shopDomain}` : null);
+  const showImportBanner = (currentStepId === "connect-meta" || currentStepId === "connect-canva") && brandImport.status !== "idle";
+  const isScrollable = SCROLLABLE_STEPS.has(currentStepId);
 
   return (
     <div className="w-full h-full relative">
       <div className="absolute top-8 left-0 right-0 flex justify-center z-10">
-        <StepProgress currentStep={currentStep} />
+        <StepProgress currentStep={currentStep} totalSteps={totalSteps} />
       </div>
-      <div className={`h-full flex justify-center ${currentStep === 3 ? "items-start pt-24 pb-8" : "items-center"}`}>
+      {showImportBanner && (
+        <div className="absolute top-20 left-0 right-0 flex justify-center z-10">
+          <ImportStatusBanner status={brandImport.status} />
+        </div>
+      )}
+      <div className={`h-full flex justify-center ${isScrollable ? "items-start pt-24 pb-8" : "items-center"}`}>
         <div className="w-full max-w-lg px-6">
-          <PageTransition key={currentStep}>
-            {currentStep === 1 && (
+          <PageTransition key={currentStepId}>
+            {currentStepId === "website-url" && (
               <WebsiteUrlStep
                 {...stepProps}
+                initialUrl={state.websiteUrl}
                 onConnect={handleShopifyConnect}
                 onWebsiteUrl={handleWebsiteUrl}
                 onSkip={handleShopifySkip}
               />
             )}
-            {currentStep === 2 && (
+            {currentStepId === "shopify-products" && (
+              <SelectProductsStep
+                shopifyHydrate={shopifyHydrate}
+                onContinue={handleProductsContinue}
+                onBack={goToPrev}
+                initialSelectedIds={localSelectedProducts}
+              />
+            )}
+            {currentStepId === "connect-meta" && (
               <ConnectMetaStep
                 {...stepProps}
                 onConnect={handleMetaConnect}
                 onSkip={handleMetaSkip}
-                onBack={() => goToStep(1)}
-                brandImport={brandImport}
+                onContinue={goToNext}
+                onBack={goToPrev}
               />
             )}
-            {currentStep === 3 && (
-              <ConfirmBusinessStep
+            {currentStepId === "connect-canva" && (
+              <ConnectCanvaStep
                 {...stepProps}
+                onCanvaData={setCanvaBrandData}
+                onContinue={goToNext}
+                onBack={goToPrev}
+                canvaImportState={canvaImportState}
+                onCanvaImportStateChange={setCanvaImportState}
+              />
+            )}
+            {currentStepId === "scraped-images" && (
+              <SelectScrapedImagesStep
+                classifiedImages={brandImport.classifiedImages}
+                brandImportStatus={brandImport.status}
+                onContinue={goToNext}
+                onBack={goToPrev}
+                direction={directionRef.current}
+                initialSelected={selectedImageUrls}
+                onSelectionChange={setSelectedImageUrls}
+              />
+            )}
+            {currentStepId === "brand-source" && (
+              <BrandSourceStep
+                brandSources={brandSources}
+                loading={brandSourcesLoading}
+                sourceStatus={sourceStatus}
+                onResolve={handleBrandResolve}
+                onBack={goToPrev}
+                websiteUrl={state.websiteUrl}
+                direction={directionRef.current}
+                initialChoices={brandChoices}
+                onChoicesChange={setBrandChoices}
+              />
+            )}
+            {currentStepId === "review" && (
+              <ConfirmBusinessStep
                 brandImport={brandImport}
                 shopifyHydrate={state.shopify?.connected ? shopifyHydrate : null}
                 importUrl={importUrl}
                 onComplete={handleComplete}
-                onBack={() => goToStep(2)}
+                onBack={goToPrev}
               />
             )}
           </PageTransition>

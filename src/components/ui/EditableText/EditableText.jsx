@@ -94,7 +94,7 @@ export default function EditableText({
 
   return (
     <div
-      className={`flex items-center gap-1.5 cursor-pointer group/edit ${className}`}
+      className={`flex items-center gap-1.5 group/edit ${className}`}
       onClick={handleClick}
       title="Click to edit"
     >

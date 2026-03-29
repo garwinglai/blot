@@ -4,7 +4,6 @@ import dynamic from "next/dynamic";
 import { XMarkIcon } from "@heroicons/react/24/outline";
 
 const CampaignsPanel = dynamic(() => import("./panels/CampaignsPanel"));
-const AnalyticsPanel = dynamic(() => import("./panels/AnalyticsPanel"));
 const AssetsPanel = dynamic(() => import("./panels/AssetsPanel"));
 const CanvasPanel = dynamic(() => import("./panels/CanvasPanel"));
 const BrandKitPanel = dynamic(() => import("./panels/BrandKitPanel"));
@@ -21,8 +20,7 @@ export default function ContextPanel({ panel, panelData, onClose }) {
         <XMarkIcon className="w-5 h-5" />
       </button>
       {panel === "campaigns" && <CampaignsPanel campaignId={panelData?.campaignId} />}
-      {panel === "analytics" && <AnalyticsPanel />}
-      {panel === "assets" && <AssetsPanel />}
+      {panel === "assets" && <AssetsPanel panelData={panelData} />}
       {panel === "canvas" && <CanvasPanel />}
       {panel === "brandkit" && <BrandKitPanel />}
       {panel === "settings" && <SettingsPanel />}

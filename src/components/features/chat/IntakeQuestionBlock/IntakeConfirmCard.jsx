@@ -5,10 +5,7 @@ import { CheckCircleIcon, ChatBubbleLeftIcon, ExclamationTriangleIcon } from "@h
 import { Button } from "@/components/ui/Button";
 import { computeDurationOptions } from "@/lib/ads/business/budgetComputation";
 
-function hasExpandedDisplay(key, answer) {
-  if (key === "margin" && answer?.products) return true;
-  if (key === "landing_page" && answer?.mode === "products" && answer?.productUrls) return true;
-  if (key === "products" && answer?.productGroups?.length > 1) return true;
+function hasExpandedDisplay() {
   return false;
 }
 
@@ -75,11 +72,11 @@ function BudgetClarification({ answer, onResolve }) {
 }
 
 const STEP_LABELS = {
-  goal: "Goal",
-  budget: "Budget",
   products: "Products",
   landing_page: "Landing page",
   margin: "Profit margin",
+  goal: "Goal",
+  budget: "Budget",
 };
 
 /**
@@ -122,11 +119,23 @@ export default function IntakeConfirmCard({
           const label = STEP_LABELS[key] || key;
           const isDeferred = answer?.deferred === true;
           const isSkipped = answer?.skipped === true;
-          const displayValue = isDeferred
+          let displayValue = isDeferred
             ? "Needs discussion"
             : isSkipped
               ? "Skipped"
               : answer?.label || answer?.value || JSON.stringify(answer);
+          // Append creative status counts for products
+          if (key === "products" && answer?.imageStatus && !isDeferred && !isSkipped) {
+            const statuses = Object.values(answer.imageStatus);
+            const ready = statuses.filter((s) => s === "ready").length;
+            const needsWork = statuses.filter((s) => s === "needs_work").length;
+            if (ready + needsWork > 0) {
+              const parts = [];
+              if (ready) parts.push(`${ready} ready`);
+              if (needsWork) parts.push(`${needsWork} need work`);
+              displayValue += ` (${parts.join(", ")})`;
+            }
+          }
           return (
             <div key={key} className="flex flex-col">
               <button
@@ -146,43 +155,7 @@ export default function IntakeConfirmCard({
                 )}
                 <span className="text-[12px] text-slate/60 w-24 shrink-0">{label}</span>
                 <span className={`text-[14px] flex-1 ${answer?.needsReview ? "text-red-500" : isDeferred ? "text-amber-600" : isSkipped ? "text-slate/40" : "text-ink"} ${hasExpandedDisplay(key, answer) ? "" : "truncate"}`}>
-                  {key === "margin" && answer?.products ? (
-                    <span className="flex flex-col gap-0.5">
-                      {answer.products.map((p) => (
-                        <span key={p.id} className="flex items-center gap-2 text-[12px]">
-                          <img src={p.url} alt={p.name} className="w-5 h-5 rounded object-cover shrink-0" />
-                          <span className="truncate">{p.name}</span>
-                          <span className="text-slate/50">{p.margin_percent}%</span>
-                          {p.profit_cents != null && (
-                            <span className="text-emerald-600">${(p.profit_cents / 100).toFixed(2)}</span>
-                          )}
-                        </span>
-                      ))}
-                    </span>
-                  ) : key === "products" && answer?.productGroups?.length > 1 ? (
-                    <span className="flex flex-col gap-1">
-                      {answer.productGroups.map((g, i) => (
-                        <span key={i} className="flex flex-col gap-0.5">
-                          <span className="text-[12px] font-medium text-ink/70">{g.name}</span>
-                          <span className="flex items-center gap-1 pl-2">
-                            {g.images.map((img) => (
-                              <img key={img.id} src={img.url} alt={img.name} className="w-5 h-5 rounded object-cover" />
-                            ))}
-                          </span>
-                        </span>
-                      ))}
-                    </span>
-                  ) : key === "landing_page" && answer?.mode === "products" && answer?.productUrls ? (
-                    <span className="flex flex-col gap-0.5">
-                      {answer.productUrls.map((p) => (
-                        <span key={p.productId} className="flex items-center gap-2 text-[12px]">
-                          <img src={p.productImage} alt={p.productName} className="w-5 h-5 rounded object-cover shrink-0" />
-                          <span className="truncate text-slate/50">{p.productName}</span>
-                          <span className="truncate text-ink">{p.url}</span>
-                        </span>
-                      ))}
-                    </span>
-                  ) : displayValue}
+                  {displayValue}
                 </span>
                 <span className={`text-[11px] transition-colors ${answer?.needsReview ? "text-red-400 font-medium" : "text-slate/30 group-hover:text-slate/60"}`}>
                   {answer?.needsReview ? "update →" : "edit"}

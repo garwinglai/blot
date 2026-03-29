@@ -17,6 +17,7 @@ export default function useNDJSONStream(url) {
   const [progress, setProgress] = useState([]);
   const [error, setError] = useState(null);
   const [result, setResult] = useState(null);
+  const [events, setEvents] = useState({});
   const abortRef = useRef(null);
 
   useEffect(() => {
@@ -30,6 +31,7 @@ export default function useNDJSONStream(url) {
     setProgress([]);
     setError(null);
     setResult(null);
+    setEvents({});
 
     const controller = new AbortController();
     abortRef.current = controller;
@@ -78,6 +80,9 @@ export default function useNDJSONStream(url) {
               resultData = event;
             } else if (event.type === "error") {
               throw new Error(event.error);
+            } else {
+              // Custom events — store by type for consumers
+              setEvents((prev) => ({ ...prev, [event.type]: event }));
             }
           } catch (parseErr) {
             if (parseErr.message && !parseErr.message.includes("JSON")) throw parseErr;
@@ -95,5 +100,5 @@ export default function useNDJSONStream(url) {
     }
   }, [url]);
 
-  return { status, progress, error, result, start };
+  return { status, progress, error, result, events, start };
 }

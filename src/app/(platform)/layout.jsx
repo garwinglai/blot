@@ -1,11 +1,13 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { FeedbackWidget } from "@/components/features/feedback";
-import { WorkspaceProvider } from "@/contexts/WorkspaceContext";
+import { WorkspaceProvider, useWorkspace } from "@/contexts/WorkspaceContext";
 import { CanvasProvider } from "@/contexts/CanvasContext";
 import { useOnboarding } from "@/hooks";
+import { useGettingStarted } from "@/hooks/getting-started";
+import { GettingStartedChecklist } from "@/components/features/home/GettingStartedChecklist";
 import AppSidebar from "@/components/features/platform/AppSidebar";
 import WorkspaceShell from "@/components/features/platform/WorkspaceShell";
 import TopBar from "./TopBar";
@@ -28,6 +30,7 @@ function OnboardingGuard({ children }) {
   const router = useRouter();
   const pathname = usePathname();
   const { completed, loading } = useOnboarding();
+  const syncedRef = useRef(false);
 
   const isOnboarding = pathname.startsWith("/onboarding");
   const isSettings = pathname.startsWith("/settings");
@@ -37,12 +40,44 @@ function OnboardingGuard({ children }) {
     if (!completed && !isOnboarding && !isSettings) {
       router.replace("/onboarding");
     }
+    // Silently refresh Shopify data if stale (>24h) — once per session
+    if (completed && !syncedRef.current) {
+      syncedRef.current = true;
+      fetch("/api/shopify/sync", { method: "POST" }).catch(() => {});
+    }
   }, [completed, loading, isOnboarding, isSettings, router]);
 
   if (loading) return null;
   if (!completed && !isOnboarding && !isSettings) return null;
 
   return children;
+}
+
+function FloatingChecklist() {
+  const { checklist, isChecklistVisible, dismissChecklist, markItemComplete } = useGettingStarted();
+  const { activePanel } = useWorkspace();
+  const [isCelebrating, setIsCelebrating] = useState(false);
+
+  // Auto-mark "Review brand kit" when user visits brandkit panel
+  const brandKitMarkedRef = useRef(false);
+  useEffect(() => {
+    if (activePanel === "brandkit" && isChecklistVisible && !checklist?.items?.brand_kit_reviewed && !brandKitMarkedRef.current) {
+      brandKitMarkedRef.current = true;
+      markItemComplete("brand_kit_reviewed");
+    }
+  }, [activePanel, isChecklistVisible, checklist?.items?.brand_kit_reviewed, markItemComplete]);
+
+  if (!isChecklistVisible && !isCelebrating) return null;
+
+  return (
+    <GettingStartedChecklist
+      checklist={checklist}
+      onDismiss={dismissChecklist}
+      onMarkComplete={markItemComplete}
+      onCelebrationStart={() => setIsCelebrating(true)}
+      onCelebrationEnd={() => setIsCelebrating(false)}
+    />
+  );
 }
 
 export default function PlatformLayout({ children }) {
@@ -66,19 +101,20 @@ export default function PlatformLayout({ children }) {
     <WorkspaceProvider>
       <CanvasProvider>
         <OnboardingGuard>
-          <div className="bg-paper h-screen overflow-hidden relative flex flex-col">
+          <div className="bg-paper h-screen relative flex flex-col">
             <PaperTexture />
             <TopBar />
             {isSettings ? (
               <div className="relative z-10 flex-1">{children}</div>
             ) : (
-              <div className="flex flex-1 min-h-0 relative z-10">
+              <div className="flex flex-1 min-h-0 relative z-10 overflow-hidden">
                 <div className="flex items-center pl-4 py-4 shrink-0">
                   <AppSidebar />
                 </div>
                 <WorkspaceShell />
               </div>
             )}
+            <FloatingChecklist />
           </div>
           <FeedbackWidget />
         </OnboardingGuard>

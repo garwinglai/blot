@@ -22,6 +22,23 @@ export function getObjectiveDisplay(key) {
   return OBJECTIVE_DISPLAY[key] || key || "";
 }
 
+const OBJECTIVE_SHORT = {
+  SALES: "Sales",
+  LEADS: "Leads",
+  TRAFFIC: "Traffic",
+  AWARENESS: "Awareness",
+  ENGAGEMENT: "Engagement",
+  OUTCOME_SALES: "Sales",
+  OUTCOME_LEADS: "Leads",
+  OUTCOME_TRAFFIC: "Traffic",
+  OUTCOME_AWARENESS: "Awareness",
+  OUTCOME_ENGAGEMENT: "Engagement",
+};
+
+export function getObjectiveShortLabel(key) {
+  return OBJECTIVE_SHORT[key] || key || "";
+}
+
 export function getAudienceTypeDisplay(key) {
   return AUDIENCE_TYPE_DISPLAY[key] || key || "";
 }

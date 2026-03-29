@@ -15,6 +15,16 @@ export {
   createShopifyClient,
 } from "./shopify";
 
+// Canva
+export {
+  generatePKCE,
+  buildCanvaAuthUrl,
+  exchangeCanvaCode,
+  revokeCanvaToken,
+  encodeOAuthState,
+  decodeOAuthState,
+} from "./canva";
+
 // Google (future)
 // export { ... } from "./google";
 

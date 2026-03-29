@@ -67,5 +67,14 @@ export {
   usePlatformDetection,
 } from "./onboarding";
 
+// Getting Started
+export { useGettingStarted } from "./getting-started";
+
+// Notifications
+export { useNotifications } from "./notifications";
+
+// Campaign health
+export { useCampaignHealth, useCampaignsHealth } from "./campaign";
+
 // Utils
 export { useAutoSave } from "./utils";

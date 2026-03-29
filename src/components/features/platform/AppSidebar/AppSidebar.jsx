@@ -3,7 +3,6 @@
 import { motion } from "motion/react";
 import {
   BuildingStorefrontIcon,
-  ChartBarIcon,
   PhotoIcon,
   SwatchIcon,
   PaintBrushIcon,
@@ -15,7 +14,6 @@ import SidebarButton from "./SidebarButton";
 
 const MENU_ITEMS = [
   { id: "campaigns", icon: BuildingStorefrontIcon, label: "Campaigns" },
-  { id: "analytics", icon: ChartBarIcon, label: "Analytics" },
   { id: "divider-1", divider: true },
   { id: "assets", icon: PhotoIcon, label: "Assets" },
   { id: "canvas", icon: SwatchIcon, label: "Canvas" },

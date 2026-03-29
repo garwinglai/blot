@@ -41,7 +41,7 @@ export function ColumnGrid({ selectedColumns, onToggle }) {
               <button
                 key={col.key}
                 onClick={() => onToggle(col.key)}
-                className={`px-2 py-1 text-sm transition-colors text-left cursor-pointer ${isSelected ? "bg-ink text-paper" : "text-slate hover:text-ink"}`}
+                className={`px-2 py-1 text-sm transition-colors text-left ${isSelected ? "bg-ink text-paper" : "text-slate hover:text-ink"}`}
               >
                 [{col.label}]
               </button>

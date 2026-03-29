@@ -1,0 +1,57 @@
+/**
+ * Create notification rows for new pending diagnoses and lifecycle actions.
+ * Called by the daily cron after diagnosis + lifecycle actions are created.
+ * Deduplicates: only creates if no existing unread notification for same campaign + rule.
+ */
+
+export async function createNotifications(adminClient, userId, campaignId, diagnoses, actions) {
+  const rows = [];
+
+  for (const d of diagnoses) {
+    rows.push({
+      user_id: userId,
+      campaign_id: campaignId,
+      diagnosis_id: d.id || null,
+      title: d.title,
+      body: d.prescription || "",
+      type: "diagnosis",
+    });
+  }
+
+  for (const a of actions) {
+    rows.push({
+      user_id: userId,
+      campaign_id: campaignId,
+      title: formatActionTitle(a.action_type),
+      body: a.reasoning || "",
+      type: "action",
+    });
+  }
+
+  if (rows.length === 0) return;
+
+  // Deduplicate: check existing unread notifications for this campaign
+  const { data: existing } = await adminClient
+    .from("notifications")
+    .select("title, campaign_id")
+    .eq("user_id", userId).eq("campaign_id", campaignId).eq("is_read", false);
+
+  const existingKeys = new Set((existing || []).map((n) => `${n.campaign_id}:${n.title}`));
+  const newRows = rows.filter((r) => !existingKeys.has(`${r.campaign_id}:${r.title}`));
+
+  if (newRows.length > 0) {
+    await adminClient.from("notifications").insert(newRows);
+  }
+}
+
+function formatActionTitle(actionType) {
+  const labels = {
+    kill_ad: "Pause underperforming ad",
+    kill_adset: "Pause underperforming ad set",
+    promote_winner: "Promote winning creative",
+    scale_budget: "Increase budget",
+    reduce_budget: "Reduce budget",
+    refresh_creative: "Refresh creatives",
+  };
+  return labels[actionType] || actionType;
+}
