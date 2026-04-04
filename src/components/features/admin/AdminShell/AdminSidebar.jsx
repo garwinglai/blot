@@ -1,0 +1,104 @@
+"use client";
+
+import { useState } from "react";
+import { usePathname } from "next/navigation";
+import Link from "next/link";
+import { motion } from "motion/react";
+import {
+  BookOpenIcon,
+  ChevronRightIcon,
+  ChevronLeftIcon,
+  ChevronDownIcon,
+} from "@heroicons/react/24/outline";
+import { getPlaybookSlugs } from "@/lib/admin/playbookRegistry";
+
+const PLAYBOOK_ITEMS = getPlaybookSlugs();
+
+export default function AdminSidebar() {
+  const pathname = usePathname();
+  const [expanded, setExpanded] = useState(true);
+  const [playbooksOpen, setPlaybooksOpen] = useState(true);
+
+  const isPlaybooksActive = pathname.startsWith("/admin/playbooks");
+  const activeSlug = pathname.split("/admin/playbooks/")[1] || null;
+
+  return (
+    <motion.nav
+      animate={{ width: expanded ? 220 : 56 }}
+      transition={{ duration: 0.2, ease: "easeInOut" }}
+      className="shrink-0 flex flex-col bg-paper/70 backdrop-blur-md border border-slate/20 rounded-2xl shadow-sm py-3 px-1.5 overflow-hidden"
+    >
+      {/* Playbooks directory */}
+      <button
+        type="button"
+        onClick={() => {
+          if (!expanded) setExpanded(true);
+          setPlaybooksOpen(!playbooksOpen);
+        }}
+        className={`relative flex items-center gap-3 w-full rounded-lg px-2.5 py-2 text-sm transition-colors ${
+          isPlaybooksActive ? "nav-glow-text" : "text-slate hover:text-ink"
+        }`}
+      >
+        {isPlaybooksActive && (
+          <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-4 rounded-r nav-glow-dot" />
+        )}
+        <BookOpenIcon className="w-5 h-5 shrink-0" />
+        {expanded && (
+          <motion.span
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ delay: 0.1, duration: 0.15 }}
+            className="flex-1 text-left truncate"
+          >
+            Playbooks
+          </motion.span>
+        )}
+        {expanded && (
+          <ChevronDownIcon
+            className={`w-3.5 h-3.5 shrink-0 transition-transform ${playbooksOpen ? "" : "-rotate-90"}`}
+          />
+        )}
+      </button>
+
+      {/* Playbook sub-items */}
+      {expanded && playbooksOpen && (
+        <div className="ml-4 mt-0.5 max-h-[calc(100vh-200px)] overflow-y-auto">
+          {PLAYBOOK_ITEMS.map((item) => (
+            <Link
+              key={item.slug}
+              href={`/admin/playbooks/${item.slug}`}
+              className={`block px-2.5 py-1.5 text-xs rounded-md transition-colors truncate ${
+                activeSlug === item.slug
+                  ? "text-ink font-medium bg-ink/5"
+                  : "text-slate hover:text-ink hover:bg-ink/5"
+              }`}
+            >
+              {item.name}
+            </Link>
+          ))}
+        </div>
+      )}
+
+      <div className="flex-1" />
+      <hr className="border-slate/15 my-1.5 mx-2" />
+
+      {/* Expand/Collapse */}
+      <button
+        type="button"
+        onClick={() => setExpanded(!expanded)}
+        className="flex items-center gap-3 w-full rounded-lg px-2.5 py-2 text-sm text-slate hover:text-ink transition-colors"
+      >
+        {expanded ? (
+          <ChevronLeftIcon className="w-5 h-5 shrink-0" />
+        ) : (
+          <ChevronRightIcon className="w-5 h-5 shrink-0" />
+        )}
+        {expanded && (
+          <motion.span initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.1, duration: 0.15 }}>
+            Collapse
+          </motion.span>
+        )}
+      </button>
+    </motion.nav>
+  );
+}
