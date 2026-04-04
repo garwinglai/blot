@@ -44,6 +44,16 @@ export async function middleware(request) {
     data: { user },
   } = await supabase.auth.getUser();
 
+  // Admin routes: require @blot.dev email
+  if (pathname.startsWith("/admin")) {
+    if (pathname.startsWith("/admin/login")) return response;
+    if (!user) return NextResponse.redirect(new URL("/admin/login", request.url));
+    if (!user.email?.endsWith("@blot.dev")) {
+      return NextResponse.redirect(new URL("/", request.url));
+    }
+    return response;
+  }
+
   // Landing page: redirect verified users to /home always; show error only for unconfirmed/unauthenticated
   if (pathname === "/") {
     if (user && user.email_confirmed_at) {

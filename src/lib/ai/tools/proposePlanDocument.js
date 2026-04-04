@@ -205,7 +205,7 @@ export function createProposePlanDocumentTool(context) {
         targetCpaCents,
         adSetCount: adSets.length,
         metaObjective,
-        industryCategory: brandKit?.industry_category || businessProfile?.industry || null,
+        industryCategory: brandKit?.industry || businessProfile?.industry || null,
         brandKit,
       });
 

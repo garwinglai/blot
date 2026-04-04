@@ -79,7 +79,7 @@ export async function PATCH(request, { params }) {
           dailyCents: pd.budget_cents || 5000,
           aovCents: pd.aov_cents,
           marginPct: pd.margin_percent,
-          businessModel: inferBusinessModel({ industry: pd.industry_category, business_type: pd.business_type }),
+          businessModel: inferBusinessModel({ industry: pd.industry, business_type: pd.business_type }),
         });
       }
 
@@ -97,7 +97,7 @@ export async function PATCH(request, { params }) {
           dailyCents,
           aovCents: pd.aov_cents,
           marginPct: pd.margin_percent,
-          businessModel: inferBusinessModel({ industry: pd.industry_category, business_type: pd.business_type }),
+          businessModel: inferBusinessModel({ industry: pd.industry, business_type: pd.business_type }),
         });
         const metaObj = pd.objective?.startsWith("OUTCOME_") ? pd.objective : `OUTCOME_${pd.objective || "LEADS"}`;
         pd.viability = learningPhaseViabilityCheck({
@@ -105,8 +105,8 @@ export async function PATCH(request, { params }) {
           targetCpaCents: pd.success_metrics?.target_cpa_cents || null,
           adSetCount: pd.ad_sets?.length || 1,
           metaObjective: metaObj,
-          industryCategory: pd.industry_category || null,
-          brandKit: { industry: pd.industry_category, business_type: pd.business_type },
+          industryCategory: pd.industry || null,
+          brandKit: { industry: pd.industry, business_type: pd.business_type },
         });
         updatePayload.viability = pd.viability;
       }

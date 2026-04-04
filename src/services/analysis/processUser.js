@@ -65,7 +65,7 @@ export async function processUserPipeline(adminClient, integration) {
   // Build profile data
   const { data: bp } = await adminClient
     .from("business_profiles")
-    .select("industry_category, profit_margin_percent, aov_cents_override")
+    .select("industry, profit_margin_percent, aov_cents_override")
     .eq("user_id", userId).maybeSingle();
 
   const margin = bp?.profit_margin_percent || 0;
@@ -73,7 +73,7 @@ export async function processUserPipeline(adminClient, integration) {
   const profileData = {
     breakEvenROAS: margin > 0 ? calculateBreakEvenROAS(margin) : 0,
     breakEvenCPA: margin > 0 && aov > 0 ? calculateBreakEvenCPA(aov, margin) : 0,
-    nicheCategory: bp?.industry_category || "general",
+    nicheCategory: bp?.industry || "general",
   };
 
   // Score + diagnose + lifecycle per campaign

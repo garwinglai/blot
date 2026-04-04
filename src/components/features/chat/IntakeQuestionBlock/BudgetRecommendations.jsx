@@ -1,10 +1,8 @@
 "use client";
 
-import { AnimatePresence, motion } from "motion/react";
-
 /**
  * Clickable recommendation cards with stacked layout.
- * Tag → daily amount → duration/total. Selected card expands description.
+ * Tag → daily amount → duration/total → math explanation (always visible).
  */
 export default function BudgetRecommendations({ options = [], selectedId, onSelect, disabled }) {
   if (!options.length) return null;
@@ -38,19 +36,9 @@ export default function BudgetRecommendations({ options = [], selectedId, onSele
               <span className="text-[10px] font-medium text-slate/50 uppercase tracking-wide">{opt.tag}</span>
               <p className="text-[14px] font-semibold text-ink leading-snug">{opt.dailyLabel}</p>
               <p className="text-[12px] text-slate/60">{opt.detailLabel}</p>
-              <AnimatePresence>
-                {isSelected && (
-                  <motion.p
-                    initial={{ height: 0, opacity: 0 }}
-                    animate={{ height: "auto", opacity: 1 }}
-                    exit={{ height: 0, opacity: 0 }}
-                    transition={{ duration: 0.15 }}
-                    className="text-[12px] leading-snug text-slate/70 mt-1 overflow-hidden"
-                  >
-                    {opt.description}
-                  </motion.p>
-                )}
-              </AnimatePresence>
+              {opt.description && (
+                <p className="text-[12px] leading-snug text-slate/50 mt-1">{opt.description}</p>
+              )}
             </div>
           </button>
         );

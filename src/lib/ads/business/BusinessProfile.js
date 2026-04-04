@@ -12,7 +12,7 @@
  * @property {boolean} hasProductImages
  * @property {number} [AOV] - Optional; never assume
  * @property {number} [grossMarginPercent] - Optional; never assume
- * @property {string} nicheCategory - industry_category || industry || "general"
+ * @property {string} nicheCategory - industry || "general"
  * @property {boolean} hasPixel - Meta pixel connected
  * @property {number} [breakEvenROAS] - Computed when AOV + margin known
  * @property {number} [breakEvenCPA] - Computed when AOV + margin known
@@ -42,7 +42,7 @@ export async function buildBusinessProfile(supabase, userId, opts = {}) {
 
   if (brandKit) {
     hasProductImages = brandKit.has_product_images ?? false;
-    nicheCategory = (brandKit.industry_category || brandKit.industry || "general").toLowerCase();
+    nicheCategory = (brandKit.industry || "general").toLowerCase();
     primaryProductIds = (brandKit.assets || [])
       .filter((a) => a.asset_category === "product")
       .map((a) => a.id);

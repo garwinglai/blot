@@ -121,7 +121,7 @@ export function computeIntakeOptions(brandKit, assets = [], extractedBudget = nu
     landing_page: { question: "Where should we send ad traffic?", options: landingPageOptions },
     margin: marginQuestion ? { question: marginQuestion, options: MARGIN_OPTIONS } : null,
     businessModel,
-    industryCategory: brandKit?.industry_category || null,
+    industryCategory: brandKit?.industry || null,
   };
 }
 

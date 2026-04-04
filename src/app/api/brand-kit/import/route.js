@@ -629,7 +629,7 @@ export async function POST(request) {
         tailOps.push(
           (async () => {
             try {
-              const industryLabel = analysis.industry || analysis.industry_category || "";
+              const industryLabel = analysis.industry || "";
               if (industryLabel && businessProfile?.id) {
                 const curated = lookupIndustryBenchmarks(industryLabel);
                 if (curated) {

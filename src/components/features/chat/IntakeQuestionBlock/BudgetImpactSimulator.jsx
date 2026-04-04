@@ -3,8 +3,6 @@
 import { useState, useMemo, useCallback, useEffect, useRef } from "react";
 import { PencilSquareIcon } from "@heroicons/react/24/outline";
 import { computeBudgetImpact } from "@/lib/ads/business/computeBudgetImpact";
-import { buildBlotRecommendations } from "@/lib/ads/business/buildBlotRecommendations";
-import BudgetRecommendations from "./BudgetRecommendations";
 import BudgetStrengthIndicator from "./BudgetStrengthIndicator";
 import IntakeFooter from "./IntakeFooter";
 
@@ -20,8 +18,8 @@ const THUMB_COLORS = {
 };
 
 /**
- * Budget step orchestrator: slider → strength indicator → recommendations → footer.
- * The displayed dollar amount is click-to-edit — no hidden custom input toggle.
+ * Budget step orchestrator: slider → strength indicator → footer.
+ * The displayed dollar amount is click-to-edit.
  */
 export default function BudgetImpactSimulator({
   product,
@@ -29,16 +27,23 @@ export default function BudgetImpactSimulator({
   industryCategory,
   initialDailyCents,
   recommendedDailyCents,
-  userBudget,
   onSelect,
   onChatAbout,
   onPrev,
   disabled,
 }) {
-  const defaultDaily = initialDailyCents || recommendedDailyCents || 5000;
-  const [dailyCents, setDailyCents] = useState(defaultDaily);
+  const [dailyCents, setDailyCents] = useState(() => {
+    if (initialDailyCents) return initialDailyCents;
+    // Compute Blot's recommendation: enough budget for 50 events/week at industry CPA
+    const seed = computeBudgetImpact({
+      dailyCents: 5000, objectiveKey,
+      marginPercent: product?.marginPercent || product?.margin_percent || null,
+      priceCents: product?.priceCents || product?.price_cents || null,
+      industryCategory,
+    });
+    return seed.blotRecommendedDailyCents || recommendedDailyCents || 5000;
+  });
   const [durationDays, setDurationDays] = useState(14);
-  const [selectedRecId, setSelectedRecId] = useState(null);
   const [editing, setEditing] = useState(false);
   const [editValue, setEditValue] = useState("");
   const inputRef = useRef(null);
@@ -50,31 +55,8 @@ export default function BudgetImpactSimulator({
     industryCategory,
   }), [dailyCents, objectiveKey, product, industryCategory]);
 
-  const recommendations = useMemo(() => buildBlotRecommendations({
-    objectiveKey, costPerEventCents: impact.costPerEventCents, userBudget,
-  }), [objectiveKey, impact.costPerEventCents, userBudget]);
-
-  // Auto-select the recommended option on first render
-  const didAutoSelect = useRef(false);
-  useEffect(() => {
-    if (didAutoSelect.current || !recommendations.length) return;
-    const rec = recommendations.find((o) => o.tag === "Recommended");
-    if (!rec) return;
-    didAutoSelect.current = true;
-    setDailyCents(rec.dailyCents);
-    setDurationDays(rec.durationDays);
-    setSelectedRecId(rec.id);
-  }, [recommendations]);
-
-  const handleRecSelect = useCallback((opt) => {
-    setDailyCents(opt.dailyCents);
-    setDurationDays(opt.durationDays);
-    setSelectedRecId(opt.id);
-  }, []);
-
   const handleSlider = useCallback((e) => {
     setDailyCents(Number(e.target.value));
-    setSelectedRecId(null);
   }, []);
 
   const startEditing = useCallback(() => {
@@ -87,7 +69,6 @@ export default function BudgetImpactSimulator({
     const parsed = parseInt(editValue, 10);
     if (parsed && parsed >= 5) {
       setDailyCents(Math.max(parsed * 100, MIN_DAILY));
-      setSelectedRecId(null);
     }
     setEditing(false);
   }, [editValue]);
@@ -141,13 +122,9 @@ export default function BudgetImpactSimulator({
         </div>
       </div>
 
-      <BudgetStrengthIndicator learningStatus={impact.learningStatus} />
-
-      {/* Blot's recommendations */}
-      <div className="space-y-1.5">
-        <p className="text-[13px] font-medium text-ink">Blot's Recommendations</p>
-        <BudgetRecommendations options={recommendations} selectedId={selectedRecId} onSelect={handleRecSelect} disabled={disabled} />
-      </div>
+      <BudgetStrengthIndicator learningStatus={impact.learningStatus} impact={impact} objectiveKey={objectiveKey} dailyCents={dailyCents}
+        industryCategory={industryCategory} priceCents={product?.priceCents || product?.price_cents || null}
+        marginPercent={product?.marginPercent || product?.margin_percent || null} />
 
       <IntakeFooter onBack={onPrev} onChatAbout={onChatAbout ? () => onChatAbout("budget") : undefined}
         onContinue={handleConfirm} disabled={disabled} />

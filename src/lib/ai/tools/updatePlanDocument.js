@@ -207,7 +207,7 @@ export function createUpdatePlanDocumentTool(context) {
           targetCpaCents: merged.success_metrics?.target_cpa_cents || null,
           adSetCount: merged.ad_sets?.length || 1,
           metaObjective,
-          industryCategory: brandKit?.industry_category || businessProfile?.industry || null,
+          industryCategory: brandKit?.industry || businessProfile?.industry || null,
           brandKit,
         });
       }

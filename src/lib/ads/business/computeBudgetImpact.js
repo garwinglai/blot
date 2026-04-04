@@ -36,6 +36,7 @@ export function computeBudgetImpact({
       estimatedWeeklyEvents: 0,
       daysToExitLearning: null,
       costPerEventCents: 0,
+      cpaSource: null,
       breakEvenCpaCents: null,
       profitabilityStatus: null,
       learningStatus: "stuck",
@@ -47,11 +48,18 @@ export function computeBudgetImpact({
   const knowledge = OBJECTIVE_BUDGET_KNOWLEDGE.byObjective?.[objectiveKey];
   const benchmarks = lookupIndustryBenchmarks(industryCategory);
 
-  // Estimated cost per event — what Meta will likely charge based on industry data.
-  // This is the realistic cost, NOT what you want to pay.
+  // Estimated cost per event — what Meta will likely charge.
+  // For Sales: use product price / industry ROAS when available (product-specific).
+  // Falls back to industry CPA benchmark. Leads/Traffic use CPC/CPL (price-independent).
   let costPerEventCents;
+  let cpaSource = "industry_benchmark";
   if (objectiveKey === "OUTCOME_SALES") {
-    costPerEventCents = benchmarks?.cpa_cents || 3800;
+    if (priceCents && benchmarks?.avg_roas) {
+      costPerEventCents = Math.max(500, Math.round(priceCents / benchmarks.avg_roas));
+      cpaSource = "product_roas";
+    } else {
+      costPerEventCents = benchmarks?.cpa_cents || 3800;
+    }
   } else if (objectiveKey === "OUTCOME_TRAFFIC") {
     costPerEventCents = benchmarks?.cpc_cents || 80;
   } else if (objectiveKey === "OUTCOME_LEADS") {
@@ -113,6 +121,7 @@ export function computeBudgetImpact({
     estimatedWeeklyEvents,
     daysToExitLearning,
     costPerEventCents,
+    cpaSource,
     breakEvenCpaCents,
     profitabilityStatus,
     learningStatus,

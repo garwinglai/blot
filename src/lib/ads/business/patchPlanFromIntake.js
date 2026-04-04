@@ -126,7 +126,7 @@ export function patchPlanFromIntake(existingPlan, newAnswers, brandKit, business
     targetCpaCents,
     adSetCount: merged.ad_sets.length,
     metaObjective,
-    industryCategory: brandKit?.industry_category || businessProfile?.industry || null,
+    industryCategory: brandKit?.industry || businessProfile?.industry || null,
     brandKit,
   });
 

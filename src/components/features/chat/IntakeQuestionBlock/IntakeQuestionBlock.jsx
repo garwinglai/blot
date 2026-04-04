@@ -252,7 +252,6 @@ export default function IntakeQuestionBlock({
                 industryCategory={intakeData?.industryCategory}
                 initialDailyCents={answers.budget?.dailyCents}
                 recommendedDailyCents={intakeData?.recommendations?.suggestedDailyBudgetCents}
-                userBudget={suggestedAnswers?.budget}
                 onSelect={(val) => handleSelect("budget", val)}
                 onChatAbout={handleChatAbout}
                 onPrev={() => goBack(currentStep - 1)}

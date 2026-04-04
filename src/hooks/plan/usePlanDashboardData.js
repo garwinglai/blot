@@ -37,7 +37,7 @@ export function usePlanDashboardData(pd, brandKit) {
     const targetCpaCents = pd.success_metrics?.target_cpa_cents || (aovCents && marginPercent ? calculateBreakEvenCPA(aovCents, marginPercent) : null);
 
     // Funnel projections from industry benchmarks
-    const industry = brandKit?.industry_category || brandKit?.business?.industry_category || null;
+    const industry = brandKit?.industry || brandKit?.business?.industry || null;
     const benchmarks = lookupIndustryBenchmarks(industry);
     let funnel = null;
     if (benchmarks && totalSpendCents > 0) {

@@ -403,7 +403,7 @@ When the user asks to change something, call update_plan_document with plan_id="
     const searchResultsPromise = shouldWebSearch
       ? fetchWebSearchResults(content, {
           businessName: brandKit?.business_name,
-          nicheCategory: brandKit?.industry_category || brandKit?.industry,
+          nicheCategory: brandKit?.industry,
         }).catch(() => null)
       : null;
 

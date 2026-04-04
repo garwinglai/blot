@@ -33,8 +33,15 @@ function makeOption(id, dailyCents, durationDays, tag, description) {
  * @param {{ objectiveKey: string, costPerEventCents: number, industryCategory?: string, userBudget?: { dailyCents?: number, totalCents?: number } }} params
  * @returns {Array<{ id: string, dailyCents: number, durationDays: number, totalCents: number, label: string, tag: string, description: string }>}
  */
-export function buildBlotRecommendations({ objectiveKey, costPerEventCents, userBudget }) {
+export function buildBlotRecommendations({ objectiveKey, costPerEventCents, userBudget, industryCategory }) {
   if (!costPerEventCents || costPerEventCents <= 0) return [];
+
+  const eventName = objectiveKey === "OUTCOME_SALES" ? "sale"
+    : objectiveKey === "OUTCOME_LEADS" ? "lead" : "click";
+  const costDisplay = costPerEventCents >= 100
+    ? `$${Math.round(costPerEventCents / 100)}`
+    : `$${(costPerEventCents / 100).toFixed(2)}`;
+  const industryLabel = industryCategory || "your industry";
 
   const recDaily = Math.ceil((LEARNING_EVENTS * costPerEventCents) / 7);
   const budgetFriendlyDaily = Math.ceil((25 * costPerEventCents) / 7);
@@ -43,9 +50,9 @@ export function buildBlotRecommendations({ objectiveKey, costPerEventCents, user
 
   const options = [
     makeOption("blot_recommended", recDaily, recDuration, "Recommended",
-      "Meta finds your ideal customers within the first week. Ads get cheaper and more consistent after that."),
+      `A ${eventName} costs ~${costDisplay} in ${industryLabel}. Meta needs ~50 in the first week to optimize your ads.`),
     makeOption("blot_budget_friendly", budgetFriendlyDaily, bfDuration, "Budget-friendly",
-      "Takes longer to dial in. Your ads still work, but costs will be less predictable early on."),
+      `Same ~${costDisplay} per ${eventName}. Gives Meta 2 weeks to learn instead of 1 — slower start, same destination.`),
   ];
 
   // Option 3: user's stated budget (only if provided and meaningfully different)
@@ -59,11 +66,12 @@ export function buildBlotRecommendations({ objectiveKey, costPerEventCents, user
       if (!tooClose) {
         const userDuration = smartDuration(userDaily);
         const weeklyEvents = (userDaily * 7) / costPerEventCents;
+        const weeksToLearn = weeklyEvents > 0 ? Math.ceil(LEARNING_EVENTS / weeklyEvents) : null;
         const desc = weeklyEvents >= LEARNING_EVENTS
-          ? "Your budget is solid — Meta can fully optimize your ads."
+          ? `At ~${costDisplay} per ${eventName}, your budget drives ~${Math.round(weeklyEvents)}/week — Meta can fully optimize.`
           : weeklyEvents >= 25
-            ? "Learning will be slower, but you're building the right data."
-            : "Limited data at this level, but still finds buyers, not just clickers.";
+            ? `At ~${costDisplay} per ${eventName}, that's ~${Math.round(weeklyEvents)}/week. Meta needs 50 to optimize, so learning takes ~${weeksToLearn} weeks.`
+            : `At ~${costDisplay} per ${eventName}, that's ~${Math.round(weeklyEvents)}/week. Limited data at this level — learning will be slow.`;
         const userOpt = makeOption("blot_user_budget", userDaily, userDuration, "Your budget", desc);
 
         // If user budget is above recommended, put it first

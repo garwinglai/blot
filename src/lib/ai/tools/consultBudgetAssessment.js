@@ -38,7 +38,7 @@ export function createConsultBudgetAssessmentTool(context) {
     }),
     execute: async ({ daily_budget_cents, objective, margin_percent, aov_cents }) => {
       try {
-        const industryCategory = brandKit?.industry_category || brandKit?.industry || null;
+        const industryCategory = brandKit?.industry || null;
         const metaObjective = OBJECTIVE_MAP[objective] || "OUTCOME_SALES";
 
         // Compute break-even from margin if provided

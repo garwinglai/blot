@@ -38,7 +38,7 @@ function computeDashboard(pd, brandKit) {
   const targetRoas = pd.success_metrics?.target_roas || (marginPercent ? calculateBreakEvenROAS(marginPercent) : null);
   const targetCpaCents = pd.success_metrics?.target_cpa_cents || (aovCents && marginPercent ? calculateBreakEvenCPA(aovCents, marginPercent) : null);
 
-  const industry = brandKit?.industry_category || brandKit?.business?.industry_category || null;
+  const industry = brandKit?.industry || brandKit?.business?.industry || null;
   const benchmarks = lookupIndustryBenchmarks(industry);
   let funnel = null;
   if (benchmarks && totalSpendCents > 0) {
@@ -160,7 +160,7 @@ describe("computeDashboard", () => {
 
   it("computes funnel with industry benchmarks", () => {
     const pd = { budget_cents: 5000, budget_period: "daily", schedule: { duration_days: 14 } };
-    const brandKit = { industry_category: "Retail & E-commerce", aov_cents: 10000 };
+    const brandKit = { industry: "Retail & E-commerce", aov_cents: 10000 };
     const result = computeDashboard(pd, brandKit);
 
     expect(result.funnel).not.toBeNull();
@@ -173,7 +173,7 @@ describe("computeDashboard", () => {
 
   it("reads industry from brandKit.business fallback", () => {
     const pd = { budget_cents: 5000, budget_period: "daily", schedule: { duration_days: 14 } };
-    const brandKit = { business: { industry_category: "Retail & E-commerce", aov_cents_computed: 10000 } };
+    const brandKit = { business: { industry: "Retail & E-commerce", aov_cents_computed: 10000 } };
     const result = computeDashboard(pd, brandKit);
 
     expect(result.funnel).not.toBeNull();
@@ -183,14 +183,14 @@ describe("computeDashboard", () => {
 
   it("returns null funnel for unknown industry", () => {
     const pd = { budget_cents: 5000 };
-    const brandKit = { industry_category: "Other" };
+    const brandKit = { industry: "Other" };
     const result = computeDashboard(pd, brandKit);
     expect(result.funnel).toBeNull();
   });
 
   it("returns null funnel revenue when no AOV", () => {
     const pd = { budget_cents: 5000, budget_period: "daily", schedule: { duration_days: 14 } };
-    const brandKit = { industry_category: "Retail & E-commerce" };
+    const brandKit = { industry: "Retail & E-commerce" };
     const result = computeDashboard(pd, brandKit);
 
     expect(result.funnel).not.toBeNull();
