@@ -50,7 +50,7 @@ export default function useChatInputDrop({
           if (asset) {
             const name = asset.file_name || file.name;
             const isInDraft = draftImages.some((i) => i.id === asset.id);
-            const mentionStillInText = isInDraft && value.includes(`@${name}`);
+            const mentionStillInText = isInDraft && value.includes(`#${name}`);
             const shouldInsertMention = !isInDraft || !mentionStillInText;
             setDraftImages((prev) =>
               prev.some((i) => i.id === asset.id) ? prev : [...prev, { id: asset.id, url: asset.url, name }]
@@ -61,7 +61,7 @@ export default function useChatInputDrop({
               const before = value.slice(0, cursorPos);
               const after = value.slice(cursorPos);
               const needsSpace = before.length > 0 && !before.endsWith(" ");
-              const inserted = `${needsSpace ? " " : ""}@${name} `;
+              const inserted = `${needsSpace ? " " : ""}#${name} `;
               const newValue = `${before}${inserted}${after}`;
               pendingCursorRef.current = cursorPos + inserted.length;
               setValue(newValue);
@@ -79,10 +79,44 @@ export default function useChatInputDrop({
       const json = e.dataTransfer.getData("application/json");
       if (!json) return;
       try {
-        const { id, url, name } = JSON.parse(json);
+        const parsed = JSON.parse(json);
+
+        // Product drop — insert @ProductTitle and add all images as a group
+        if (parsed.type === "product" && parsed.title) {
+          const title = parsed.title;
+          const productImages = (parsed.images || []).map((img) => ({
+            id: img.id,
+            url: img.url,
+            name: img.name,
+            productId: parsed.productId,
+            productTitle: title,
+          }));
+          if (productImages.length > 0) {
+            setDraftImages((prev) => {
+              const existingIds = new Set(prev.map((i) => i.id));
+              const newImgs = productImages.filter((i) => !existingIds.has(i.id));
+              return newImgs.length > 0 ? [...prev, ...newImgs] : prev;
+            });
+          }
+          const mention = `@${title}`;
+          if (!value.includes(mention)) {
+            const cursorPos = inputRef.current?.selectionStart ?? value.length;
+            const before = value.slice(0, cursorPos);
+            const after = value.slice(cursorPos);
+            const needsSpace = before.length > 0 && !before.endsWith(" ");
+            const inserted = `${needsSpace ? " " : ""}${mention} `;
+            pendingCursorRef.current = cursorPos + inserted.length;
+            setValue(`${before}${inserted}${after}`);
+          }
+          inputRef.current?.focus();
+          return;
+        }
+
+        // Single asset drop
+        const { id, url, name } = parsed;
         if (!url || !name) return;
         const isInDraft = draftImages.some((i) => i.id === id);
-        const mentionStillInText = isInDraft && value.includes(`@${name}`);
+        const mentionStillInText = isInDraft && value.includes(`#${name}`);
         const shouldInsertMention = !isInDraft || !mentionStillInText;
         setDraftImages((prev) => (prev.some((i) => i.id === id) ? prev : [...prev, { id, url, name }]));
         if (shouldInsertMention) {
@@ -91,7 +125,7 @@ export default function useChatInputDrop({
           const before = value.slice(0, cursorPos);
           const after = value.slice(cursorPos);
           const needsSpace = before.length > 0 && !before.endsWith(" ");
-          const inserted = `${needsSpace ? " " : ""}@${name} `;
+          const inserted = `${needsSpace ? " " : ""}#${name} `;
           const newValue = `${before}${inserted}${after}`;
           pendingCursorRef.current = cursorPos + inserted.length;
           setValue(newValue);

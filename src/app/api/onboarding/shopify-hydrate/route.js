@@ -3,7 +3,7 @@
  * POST /api/onboarding/shopify-hydrate
  *
  * Fetches products, revenue, and traffic from Shopify API in parallel.
- * Streams progress as NDJSON. Saves results to shopify_products + business_profiles.
+ * Streams progress as NDJSON. Saves results to products + business_profiles.
  */
 
 import { getIntegration } from "@/lib/utils/getIntegration";
@@ -121,7 +121,7 @@ async function hydrateProducts(shop, token, userId, supabase, send, mode = "onbo
       title: p.title,
       status: p.status,
       product_type: p.productType,
-      image_url: p.image,
+      product_url: p.handle ? `https://${shop}/products/${p.handle}` : null,
       price_cents: parseCents(p.variants?.[0]?.price),
       cost_cents: parseCents(p.variants?.[0]?.costPerItem),
       currency: p.variants?.[0]?.currency || "USD",
@@ -130,13 +130,12 @@ async function hydrateProducts(shop, token, userId, supabase, send, mode = "onbo
     }));
 
     await supabase
-      .from("shopify_products")
+      .from("products")
       .upsert(rows, { onConflict: "user_id,shopify_product_id" });
   }
 
   send({ type: "progress", step: "products", status: `Imported ${products.length} products`, done: true });
 
-  // Product images are saved to assets later, after user selects which products to import
   return { count: products.length, topProducts: products.slice(0, 3) };
 }
 

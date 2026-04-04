@@ -16,8 +16,9 @@ export default function ConfirmBusinessStep({ brandImport, shopifyHydrate, impor
   const [submitting, setSubmitting] = useState(false);
   const { data: shopifyData } = useShopifyData(!!shopifyHydrate);
 
-  useGapFill(brandImport, shopifyHydrate);
+  const gapFill = useGapFill(brandImport, shopifyHydrate);
   useDescriptionGeneration(brandKit, shopifyHydrate, shopifyData?.products);
+  const isGapFilling = gapFill.status === "running";
 
   useEffect(() => {
     if (shopifyHydrate?.status === "done") mutate("shopify-data");
@@ -38,7 +39,7 @@ export default function ConfirmBusinessStep({ brandImport, shopifyHydrate, impor
   const isLoading = brandKit.loading || (hasSource && isImporting);
   const businessComplete = brandKit.business?.business_name?.trim() && brandKit.business?.industry?.trim() && brandKit.business?.business_description?.trim();
   const canSubmit = hasSource
-    ? !isLoading && !isImporting && !submitting
+    ? !isLoading && !isImporting && !isGapFilling && !submitting
     : !submitting && !!businessComplete;
 
   return (
@@ -72,7 +73,7 @@ export default function ConfirmBusinessStep({ brandImport, shopifyHydrate, impor
         <ErrorWithRetry error={brandImport.error} importUrl={importUrl} onRetry={() => brandImport.startImport(importUrl)} />
       ) : (
         <div className="space-y-8">
-          <BrandReviewContent brandKit={brandKit} />
+          <BrandReviewContent brandKit={brandKit} isGapFilling={isGapFilling} />
           {hasSource && !shopifyHydrate && (
             <>
               <div className="border-t border-silver/40" />

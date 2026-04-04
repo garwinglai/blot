@@ -4,10 +4,13 @@ import { motion } from "motion/react";
 import { ChatInput } from "@/components/features/chat";
 import HomeGreeting from "./HomeGreeting";
 import HomeFooter from "./HomeFooter";
+import { WelcomeMessage } from "./WelcomeMessage";
 
 /**
  * Centered chat block shown on the initial home page (no conversation).
- * Greeting + ChatInput + Footer are centered together as one unit.
+ * Greeting + SuggestivePrompts + ChatInput + Footer.
+ * On first entry after onboarding, shows WelcomeMessage with capability cards.
+ * Clicking a welcome prompt dismisses the welcome view and prefills ChatInput.
  */
 export default function IdleView({
   userName,
@@ -15,16 +18,26 @@ export default function IdleView({
   onPrefillConsumed,
   assets,
   integrations,
+  products,
   disabled,
   onSubmit,
   onUploadFile,
   onToggleLibrary,
   conversations,
   onSelectPrompt,
+  onDismissWelcome,
   showSuggestivePrompts = true,
   compact = false,
   chatImages = [],
+  welcomeFlow = false,
 }) {
+  const handleWelcomePrompt = (text) => {
+    onDismissWelcome?.();
+    if (text) {
+      onSelectPrompt?.(text);
+    }
+  };
+
   return (
     <motion.div
       key="idle"
@@ -35,28 +48,38 @@ export default function IdleView({
       className="flex-1 flex flex-col items-center justify-center px-6 overflow-hidden"
     >
       <div className="w-full max-w-2xl min-w-0">
-        <HomeGreeting userName={userName} compact={compact} />
-        <div className={compact ? "mt-4" : "mt-8"}>
-          <ChatInput
-            onSubmit={onSubmit}
-            assets={assets}
-            integrations={integrations}
-            disabled={disabled}
-            prefillText={prefillText}
-            onPrefillConsumed={onPrefillConsumed}
-            onUploadFile={onUploadFile}
-            compact={compact}
-            chatImages={chatImages}
+        {welcomeFlow ? (
+          <WelcomeMessage
+            userName={userName}
+            onSelectPrompt={handleWelcomePrompt}
           />
-          <HomeFooter
-            hasActiveConversation={false}
-            conversations={conversations}
-            onToggleLibrary={onToggleLibrary}
-            onNewChat={() => {}}
-            onSelectPrompt={onSelectPrompt}
-            showSuggestivePrompts={showSuggestivePrompts}
-          />
-        </div>
+        ) : (
+          <>
+            <HomeGreeting userName={userName} compact={compact} />
+            <div className={compact ? "mt-4" : ""}>
+              <ChatInput
+                onSubmit={onSubmit}
+                assets={assets}
+                integrations={integrations}
+                products={products}
+                disabled={disabled}
+                prefillText={prefillText}
+                onPrefillConsumed={onPrefillConsumed}
+                onUploadFile={onUploadFile}
+                compact={compact}
+                chatImages={chatImages}
+              />
+              <HomeFooter
+                hasActiveConversation={false}
+                conversations={conversations}
+                onToggleLibrary={onToggleLibrary}
+                onNewChat={() => {}}
+                showSuggestivePrompts={showSuggestivePrompts}
+                onSelectPrompt={onSelectPrompt}
+              />
+            </div>
+          </>
+        )}
       </div>
     </motion.div>
   );

@@ -5,45 +5,46 @@
  * REVIEW CADENCE: Quarterly (every 90 days). Update accessed dates when verified.
  *
  * Sources:
- * - Birch (WordStream): CPC/CPL/CPA averages across industries
- * - SuperAds/Affect: CPM ranges for ecommerce
+ * - WordStream 2025: CPC (traffic) + CPL (leads) averages across industries
+ * - Triple Whale 2025: CPA + CPM + ROAS medians (~35k ecommerce brands)
  * - Cropink: Meta minimum budgets, CPA benchmarks
  * - Meta Business Help Center: learning phase thresholds (stable, not a benchmark)
  *
- * @see https://www.wordstream.com/blog/ws/2017/02/28/facebook-advertising-benchmarks
+ * @see https://www.wordstream.com/blog/facebook-ads-benchmarks-2025
+ * @see https://www.triplewhale.com/blog/facebook-ads-benchmarks
  * @see https://cropink.com/minimum-budget-for-facebook-ads
  */
 
 export const BENCHMARKS = {
-  lastReviewed: "2026-01-15",
-  nextReviewDue: "2026-04-15",
+  lastReviewed: "2026-04-03",
+  nextReviewDue: "2026-07-03",
 
-  /** Average CPC in cents (~$0.85). Birch Dec 2025. */
-  DEFAULT_CPC_CENTS: 85,
+  /** Average CPC in cents (~$0.80). WS25 traffic avg $0.70, blended ~$0.80. */
+  DEFAULT_CPC_CENTS: 80,
 
-  /** Average CPL in cents (~$10.22). Conservative for Lead Ad forms.
-   *  Full-industry average is higher (~$20-28). Birch/Cropink Jan 2026. */
-  DEFAULT_CPL_CENTS: 1022,
+  /** Average CPL in cents (~$27.66). WS25 cross-industry leads avg.
+   *  Ranges widely: $3.16 (Restaurants) to $76.71 (Dental). */
+  DEFAULT_CPL_CENTS: 2800,
 
-  /** Typical CPA for purchases in cents (~$35). Cropink/Birch 2025-2026. */
-  DEFAULT_PURCHASE_CPA_CENTS: 3500,
+  /** Typical CPA for purchases in cents (~$38). TW25 cross-industry median $38.17. */
+  DEFAULT_PURCHASE_CPA_CENTS: 3800,
 
-  /** CPM range for ecommerce in cents. SuperAds/Affect Q4 2025. */
-  CPM_LOW_CENTS: 1100,
+  /** CPM range for ecommerce in cents. TW25 median $13.48. */
+  CPM_LOW_CENTS: 1000,
   CPM_HIGH_CENTS: 2200,
 
-  /** Average CTR range for Meta feed ads. Birch 2025. */
+  /** Average CTR range for Meta feed ads. WS25 traffic 0.98%-2.76%. */
   CTR_LOW_PCT: 1.0,
-  CTR_HIGH_PCT: 2.0,
+  CTR_HIGH_PCT: 2.8,
 
-  /** Average CPC range mentioned in education/strategy blocks. Birch 2025. */
-  CPC_RANGE_LOW_CENTS: 70,
-  CPC_RANGE_HIGH_CENTS: 101,
+  /** Average CPC range mentioned in education/strategy blocks. WS25 traffic. */
+  CPC_RANGE_LOW_CENTS: 49,
+  CPC_RANGE_HIGH_CENTS: 122,
 
   sources: [
-    { name: "Birch (WordStream)", url: "https://www.wordstream.com/blog/ws/2017/02/28/facebook-advertising-benchmarks", accessed: "2025-12-15" },
+    { name: "WordStream", url: "https://www.wordstream.com/blog/facebook-ads-benchmarks-2025", accessed: "2026-04-03" },
+    { name: "Triple Whale", url: "https://www.triplewhale.com/blog/facebook-ads-benchmarks", accessed: "2026-04-03" },
     { name: "Cropink", url: "https://cropink.com/minimum-budget-for-facebook-ads", accessed: "2026-01-15" },
-    { name: "SuperAds/Affect", url: "https://superads.com/blog/facebook-ads-benchmarks", accessed: "2025-10-01" },
   ],
 };
 

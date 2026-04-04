@@ -30,33 +30,37 @@ function resolveToTotalCents({ amountCents, period }) {
   return amountCents;
 }
 
-function makeOption(id, dailyCents, durationDays, description, recommended = false) {
+function makeOption(id, dailyCents, durationDays, description, recommended = false, fromUser = false) {
   const total = dailyCents * durationDays;
+  const suffix = fromUser ? " · from your budget" : "";
   return {
     id,
     dailyCents,
     durationDays,
-    label: `${fmt(dailyCents)}/day for ${durationDays} days (${fmt(total)})`,
+    label: `${fmt(dailyCents)}/day for ${durationDays} days (${fmt(total)}${suffix})`,
     description,
     ...(recommended && { recommended: true }),
   };
 }
 
-function getAdequacyNote(dailyCents, objective) {
-  const min = MIN_DAILY_BY_OBJECTIVE[objective] ?? 2000;
-  const rec = RECOMMENDED_DAILY_BY_OBJECTIVE[objective] ?? 10000;
-  if (dailyCents < min) return "Below the 50-event threshold — you can still test, but the algorithm won't fully optimize";
-  if (dailyCents < rec) return "Below the 50-event mark — some data, but learning will be slower";
-  return "Hits the 50-event threshold — the algorithm can fully optimize for your best customers";
+function getAdequacyNote(dailyCents, objectiveKey) {
+  const knowledge = OBJECTIVE_BUDGET_KNOWLEDGE.byObjective?.[objectiveKey];
+  if (!knowledge) return "No conversion threshold — optimizes for reach";
+  if (dailyCents >= knowledge.minDailyCentsForLearning) {
+    return "Hits the 50-event threshold — the algorithm can fully optimize for your best customers";
+  }
+  const weeklyEvents = Math.round((dailyCents * 7 / knowledge.typicalCostPerEventCents) * 10) / 10;
+  return `~${weeklyEvents} ${knowledge.eventType}/week — below 50 for full optimization, but enough to start testing`;
 }
 
 /**
  * Build personalized budget options for a given objective.
  * @param {{ amountCents: number, period: string }} extractedBudget
  * @param {string} objectiveKey - e.g. "OUTCOME_SALES"
+ * @param {string} [businessModel] - "product"|"service"|"mixed"|"saas"|"creator"|"nonprofit"
  * @returns {{ options: Array, ladderTip: string|null }}
  */
-export function buildPersonalizedBudgetOptions(extractedBudget, objectiveKey) {
+export function buildPersonalizedBudgetOptions(extractedBudget, objectiveKey, businessModel = null) {
   const totalCents = resolveToTotalCents(extractedBudget);
   const breakdown = computeBudgetBreakdown(totalCents);
   const userDaily = breakdown.dailyCents;
@@ -75,46 +79,51 @@ export function buildPersonalizedBudgetOptions(extractedBudget, objectiveKey) {
   const canAffordObjective = totalCents >= minDaily;
 
   const recDaily = RECOMMENDED_DAILY_BY_OBJECTIVE[objectiveKey] ?? 10000;
-  const recTotal = recDaily * 14;
-  const recBreakdown = computeBudgetBreakdown(recTotal);
+  const recDuration = 14;
 
   const stretchDaily = recDaily * 2;
-  const stretchTotal = stretchDaily * 21;
-  const stretchBreakdown = computeBudgetBreakdown(stretchTotal);
+  const stretchDuration = 21;
 
   const options = [];
 
   if (adjustedDaily >= stretchDaily) {
-    // User's budget exceeds stretch — just show theirs + a higher stretch
-    options.push(makeOption("budget_user", adjustedDaily, adjustedDays, getAdequacyNote(adjustedDaily, objectiveKey), true));
-    const bigStretch = adjustedDaily * 2;
-    const bigBreakdown = computeBudgetBreakdown(bigStretch * 21);
-    options.push(makeOption("budget_stretch", bigBreakdown.dailyCents, bigBreakdown.durationDays, "Aggressive scaling — maximize reach and learning speed"));
+    options.push(makeOption("budget_user", adjustedDaily, adjustedDays, getAdequacyNote(adjustedDaily, objectiveKey), true, true));
+    const bigStretchDaily = adjustedDaily * 2;
+    options.push(makeOption("budget_stretch", bigStretchDaily, 21, getAdequacyNote(bigStretchDaily, objectiveKey)));
   } else if (adjustedDaily >= recDaily) {
-    // User's budget meets recommended — mark theirs recommended, show stretch
-    options.push(makeOption("budget_user", adjustedDaily, adjustedDays, getAdequacyNote(adjustedDaily, objectiveKey), true));
-    options.push(makeOption("budget_stretch", stretchBreakdown.dailyCents, stretchBreakdown.durationDays, "Well above the threshold — faster learning and room for creative testing"));
+    options.push(makeOption("budget_user", adjustedDaily, adjustedDays, getAdequacyNote(adjustedDaily, objectiveKey), true, true));
+    options.push(makeOption("budget_stretch", stretchDaily, stretchDuration, getAdequacyNote(stretchDaily, objectiveKey)));
   } else {
-    // User's budget below recommended — show user option only if it meets objective minimum
     if (canAffordObjective) {
-      options.push(makeOption("budget_user", adjustedDaily, adjustedDays, getAdequacyNote(adjustedDaily, objectiveKey)));
+      options.push(makeOption("budget_user", adjustedDaily, adjustedDays, getAdequacyNote(adjustedDaily, objectiveKey), false, true));
     }
-    options.push(makeOption("budget_recommended", recBreakdown.dailyCents, recBreakdown.durationDays, "Hits the 50-event mark — enough data for the algorithm to optimize", true));
-    options.push(makeOption("budget_stretch", stretchBreakdown.dailyCents, stretchBreakdown.durationDays, "Well above the threshold — faster learning and room for creative testing"));
+    options.push(makeOption("budget_recommended", recDaily, recDuration, getAdequacyNote(recDaily, objectiveKey), true));
+    options.push(makeOption("budget_stretch", stretchDaily, stretchDuration, getAdequacyNote(stretchDaily, objectiveKey)));
   }
 
-  // Ladder tip: suggest a cheaper objective if budget is too low
+  // Ladder tip: business-model-aware
   const knowledge = OBJECTIVE_BUDGET_KNOWLEDGE.byObjective?.[objectiveKey];
   let ladderTip = null;
+  const isProductBusiness = businessModel === "product" || businessModel === "mixed";
+
   if (knowledge && adjustedDaily < knowledge.minDailyCentsForLearning) {
-    const ladderIdx = LADDER.indexOf(objectiveKey);
-    if (ladderIdx >= 0) {
-      for (let i = ladderIdx + 1; i < LADDER.length; i++) {
-        const altKnowledge = OBJECTIVE_BUDGET_KNOWLEDGE.byObjective?.[LADDER[i]];
-        if (altKnowledge && userDaily >= altKnowledge.minDailyCentsForLearning) {
-          const altLabel = OBJECTIVE_LABELS[LADDER[i]];
-          ladderTip = `Tip: With ${fmt(totalCents)}, a ${altLabel} campaign gives Meta enough data to optimize.`;
-          break;
+    if (isProductBusiness) {
+      // Product/mixed: never suggest Traffic — Sales finds buyers, not clickers
+      ladderTip = `Tip: Learning will be slower at ${fmt(totalCents)}, but Sales is the right objective — Meta learns who buys, not just who clicks.`;
+    } else if (businessModel === "service" && userDaily >= 1000) {
+      // Service above $10/day: stay on Leads
+      ladderTip = `Tip: Leads is still the right objective at ${fmt(totalCents)} — it finds people ready to inquire or book.`;
+    } else {
+      // SaaS, service at micro budgets, unknown: original ladder logic
+      const ladderIdx = LADDER.indexOf(objectiveKey);
+      if (ladderIdx >= 0) {
+        for (let i = ladderIdx + 1; i < LADDER.length; i++) {
+          const altKnowledge = OBJECTIVE_BUDGET_KNOWLEDGE.byObjective?.[LADDER[i]];
+          if (altKnowledge && userDaily >= altKnowledge.minDailyCentsForLearning) {
+            const altLabel = OBJECTIVE_LABELS[LADDER[i]];
+            ladderTip = `Tip: With ${fmt(totalCents)}, a ${altLabel} campaign gives Meta enough data to optimize.`;
+            break;
+          }
         }
       }
     }

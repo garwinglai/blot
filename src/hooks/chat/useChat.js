@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import useSWR from "swr";
 import { parseSSEStream } from "@/lib/utils";
-import { useTypewriterBuffer } from "./useTypewriterBuffer";
+import { useStreamReveal } from "./useStreamReveal";
 
 const fetcher = (url) => fetch(url).then((r) => r.json());
 
@@ -15,7 +15,7 @@ export function useChat(conversationId) {
   const [messages, setMessages] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
   const [streamingPromptForChoice, setStreamingPromptForChoice] = useState(null);
-  const typewriter = useTypewriterBuffer();
+  const reveal = useStreamReveal();
   const [thinkingStep, setThinkingStep] = useState(null);
   const [thinkingContent, setThinkingContent] = useState("");
   const [pipelineSteps, setPipelineSteps] = useState([]);
@@ -27,7 +27,10 @@ export function useChat(conversationId) {
   const [intakeInitialAnswers, setIntakeInitialAnswers] = useState(null);
   const [intakeSuggestedAnswers, setIntakeSuggestedAnswers] = useState(null);
   const [intakeCancelled, setIntakeCancelled] = useState(false);
+  const [intakePaused, setIntakePaused] = useState(null); // { step, answers, questions }
+  const [intakeResumeStep, setIntakeResumeStep] = useState(null);
   const [latestPlanMessageId, setLatestPlanMessageId] = useState(null);
+  const [planRevising, setPlanRevising] = useState(false);
   const intakeCancelledRef = useRef(false);
   const lastIntakeQuestionsRef = useRef(null);
   const lastIntakeAnswersRef = useRef(null);
@@ -44,6 +47,16 @@ export function useChat(conversationId) {
   useEffect(() => {
     intakeQuestionsRef.current = intakeQuestions;
   }, [intakeQuestions]);
+  const intakePausedRef = useRef(false);
+  useEffect(() => {
+    intakePausedRef.current = !!intakePaused;
+  }, [intakePaused]);
+
+  // Track intake progress for auto-persist when user navigates away mid-wizard
+  const intakeActiveRef = useRef(false);
+  useEffect(() => { intakeActiveRef.current = intakeActive; }, [intakeActive]);
+  const intakeProgressRef = useRef(null); // { step, answers }
+  const autoSaveConvIdRef = useRef(null);
 
   // Track whether a send is in-flight (ref so it's synchronous)
   const activeSendRef = useRef(false);
@@ -52,9 +65,22 @@ export function useChat(conversationId) {
   // Reset streaming/thinking state when conversation is cleared (e.g. user clicks Home)
   useEffect(() => {
     if (!conversationId) {
+      // Auto-persist intake progress when navigating away mid-wizard
+      const prevConvId = autoSaveConvIdRef.current;
+      if (prevConvId && intakeActiveRef.current && intakeProgressRef.current) {
+        fetch(`/api/conversations/${prevConvId}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            metadata: { intake_paused: { ...intakeProgressRef.current, auto: true } },
+          }),
+        }).catch(() => {});
+      }
+      intakeProgressRef.current = null;
+
       abortControllerRef.current?.abort();
       setMessages([]);
-      typewriter.reset();
+      reveal.reset();
       setStreamingPromptForChoice(null);
       setThinkingStep(null);
       setThinkingContent("");
@@ -66,8 +92,11 @@ export function useChat(conversationId) {
       setIntakeQuestions(null);
       setIntakeInitialAnswers(null);
       setIntakeCancelled(false);
+      setIntakePaused(null);
+      setIntakeResumeStep(null);
       setLatestPlanMessageId(null);
     }
+    autoSaveConvIdRef.current = conversationId;
   }, [conversationId]);
 
   // Fetch existing messages when conversation changes
@@ -86,7 +115,8 @@ export function useChat(conversationId) {
     // Track conversation ID even during active sends so post-send revalidation
     // doesn't treat this as a conversation switch and overwrite streamed messages
     const isConversationSwitch = lastSyncedConvIdRef.current !== conversationId;
-    if (conversationId) lastSyncedConvIdRef.current = conversationId;
+    // Always update ref (including null) so A→null→A is detected as a switch
+    lastSyncedConvIdRef.current = conversationId;
 
     if (activeSendRef.current) return;
     if (!conversationData?.messages) {
@@ -111,14 +141,61 @@ export function useChat(conversationId) {
         }
       }
       setLatestPlanMessageId(foundLatestPlan);
-      // Restore intake state from last message
-      const lastMsg = conversationData.messages?.[conversationData.messages.length - 1];
-      if (lastMsg?.metadata?.prompt_for_choice?.type === "intake_questions") {
-        setIntakeActive(true);
-        setIntakeQuestions(lastMsg.metadata.prompt_for_choice);
-      } else {
-        setIntakeActive(false);
-        setIntakeQuestions(null);
+      // Restore paused intake state from conversation metadata
+      const persistedPause = conversationData.conversation?.metadata?.intake_paused;
+      if (persistedPause) {
+        const intakeMsg = conversationData.messages?.find(
+          (m) => m.metadata?.prompt_for_choice?.type === "intake_questions"
+        );
+        if (intakeMsg) {
+          if (persistedPause.auto) {
+            // Auto-paused (user navigated away mid-wizard) — resume immediately
+            setIntakeActive(true);
+            setIntakeQuestions(intakeMsg.metadata.prompt_for_choice);
+            setIntakeInitialAnswers(persistedPause.answers || {});
+            setIntakeResumeStep(persistedPause.step ?? 0);
+            if (intakeMsg.metadata.prompt_for_choice._extracted) {
+              setIntakeSuggestedAnswers(intakeMsg.metadata.prompt_for_choice._extracted);
+            }
+            fetch(`/api/conversations/${conversationId}/clear-intake-pause`, { method: "POST" }).catch(() => {});
+          } else {
+            // User-initiated pause (chat about) — show "Continue campaign plan" button
+            setIntakePaused({
+              step: persistedPause.step,
+              answers: persistedPause.answers,
+              questions: intakeMsg.metadata.prompt_for_choice,
+            });
+            setIntakeActive(false);
+            setIntakeQuestions(null);
+          }
+        }
+      } else if (!intakePausedRef.current) {
+        // Restore active intake — scan all messages (intake msg may not be last
+        // if user paused to chat about a question and then resumed)
+        const intakeMsg = [...(conversationData.messages || [])].reverse().find(
+          (m) => m.metadata?.prompt_for_choice?.type === "intake_questions"
+        );
+        // Only restore if no plan was submitted or intake was cancelled after the intake message
+        const intakeMsgIdx = intakeMsg ? conversationData.messages.indexOf(intakeMsg) : -1;
+        const intakeClosedAfter = intakeMsgIdx >= 0 && conversationData.messages.slice(intakeMsgIdx + 1).some(
+          (m) => (m.metadata?.plan_id && m.metadata?.plan_data) || m.metadata?.intakeCancel
+        );
+        if (intakeMsg && !intakeClosedAfter) {
+          setIntakeActive(true);
+          setIntakeQuestions(intakeMsg.metadata.prompt_for_choice);
+          if (intakeMsg.metadata.prompt_for_choice._extracted) {
+            setIntakeSuggestedAnswers(intakeMsg.metadata.prompt_for_choice._extracted);
+          }
+        } else {
+          setIntakeActive(false);
+          setIntakeQuestions(null);
+        }
+        // Populate refs so reviseIntake works after page refresh
+        if (intakeMsg && intakeClosedAfter) {
+          lastIntakeQuestionsRef.current = intakeMsg.metadata.prompt_for_choice;
+          const savedAnswers = conversationData.conversation?.metadata?.intake_state?.answers;
+          if (savedAnswers) lastIntakeAnswersRef.current = savedAnswers;
+        }
       }
       return;
     }
@@ -139,10 +216,51 @@ export function useChat(conversationId) {
     if (syncedLatestPlan) setLatestPlanMessageId(syncedLatestPlan);
     // Restore intake state when data arrives (handles reload where isConversationSwitch
     // was consumed before SWR data was ready)
-    const lastMsg = conversationData.messages?.[conversationData.messages.length - 1];
-    if (lastMsg?.metadata?.prompt_for_choice?.type === "intake_questions" && !intakeActive) {
-      setIntakeActive(true);
-      setIntakeQuestions(lastMsg.metadata.prompt_for_choice);
+    const persistedPause = conversationData.conversation?.metadata?.intake_paused;
+    if (persistedPause && !intakePausedRef.current) {
+      const intakeMsg = conversationData.messages?.find(
+        (m) => m.metadata?.prompt_for_choice?.type === "intake_questions"
+      );
+      if (intakeMsg) {
+        if (persistedPause.auto) {
+          setIntakeActive(true);
+          setIntakeQuestions(intakeMsg.metadata.prompt_for_choice);
+          setIntakeInitialAnswers(persistedPause.answers || {});
+          setIntakeResumeStep(persistedPause.step ?? 0);
+          if (intakeMsg.metadata.prompt_for_choice._extracted) {
+            setIntakeSuggestedAnswers(intakeMsg.metadata.prompt_for_choice._extracted);
+          }
+          fetch(`/api/conversations/${conversationId}/clear-intake-pause`, { method: "POST" }).catch(() => {});
+        } else {
+          setIntakePaused({
+            step: persistedPause.step,
+            answers: persistedPause.answers,
+            questions: intakeMsg.metadata.prompt_for_choice,
+          });
+        }
+      }
+    } else if (!intakePausedRef.current && !intakeActive && !intakeCancelledRef.current) {
+      // Scan all messages for intake (not just last — may have chat-about msgs after it)
+      const intakeMsg = [...(conversationData.messages || [])].reverse().find(
+        (m) => m.metadata?.prompt_for_choice?.type === "intake_questions"
+      );
+      const intakeMsgIdx = intakeMsg ? conversationData.messages.indexOf(intakeMsg) : -1;
+      const intakeClosedAfter = intakeMsgIdx >= 0 && conversationData.messages.slice(intakeMsgIdx + 1).some(
+        (m) => (m.metadata?.plan_id && m.metadata?.plan_data) || m.metadata?.intakeCancel
+      );
+      if (intakeMsg && !intakeClosedAfter) {
+        setIntakeActive(true);
+        setIntakeQuestions(intakeMsg.metadata.prompt_for_choice);
+        if (intakeMsg.metadata.prompt_for_choice._extracted) {
+          setIntakeSuggestedAnswers(intakeMsg.metadata.prompt_for_choice._extracted);
+        }
+      }
+      // Populate refs so reviseIntake works after page refresh
+      if (intakeMsg && intakeClosedAfter) {
+        lastIntakeQuestionsRef.current = intakeMsg.metadata.prompt_for_choice;
+        const savedAnswers = conversationData.conversation?.metadata?.intake_state?.answers;
+        if (savedAnswers) lastIntakeAnswersRef.current = savedAnswers;
+      }
     }
   }, [conversationData, conversationId]);
 
@@ -174,7 +292,7 @@ export function useChat(conversationId) {
       setMessages((prev) => [...prev, optimisticUserMessage]);
 
       setIsLoading(true);
-      typewriter.reset();
+      reveal.reset();
       setStreamingPromptForChoice(null);
       setStreamingPlanData(null);
       setThinkingStep(null);
@@ -229,6 +347,7 @@ export function useChat(conversationId) {
 
         const reader = response.body.getReader();
         let streamedContent = "";
+        let pendingIntakeRef = null; // Buffer intake data from onPromptForChoice for use in onDone
 
         const result = await parseSSEStream(reader, {
           onUserMessage: (message) => {
@@ -274,14 +393,15 @@ export function useChat(conversationId) {
             }
           },
           onPromptForChoice: (data) => {
-            setStreamingPromptForChoice(data);
-            // Early-show intake questions during stream (don't wait for done)
-            if (data?.type === "intake_questions" && !intakeCancelledRef.current) {
-              setIntakeActive(true);
-              setIntakeQuestions(data);
+            if (data?.type === "intake_questions") {
+              // Buffer intake data for onDone — don't set streamingPromptForChoice
+              // so the thinking indicator stays visible until text starts streaming.
+              pendingIntakeRef = data;
               if (data._extracted) {
                 setIntakeSuggestedAnswers(data._extracted);
               }
+            } else {
+              setStreamingPromptForChoice(data);
             }
           },
           onChunk: (chunk) => {
@@ -290,33 +410,46 @@ export function useChat(conversationId) {
               setThinkingContent("");
             }
             streamedContent += chunk;
-            typewriter.pushChunk(streamedContent);
+            reveal.setTarget(streamedContent);
           },
           onDone: (message) => {
             setThinkingStep(null);
             setThinkingContent("");
             setPipelineSteps([]);
-            // Reset typewriter BEFORE adding final message — React 18 batches
+            // Clear streaming text BEFORE adding final message — React 18 batches
             // both state updates into one render, so the streaming ghost
             // disappears and the final message appears atomically (no blink)
-            typewriter.reset();
+            reveal.reset();
             setStreamingPromptForChoice(null);
             setStreamingPlanData(null);
+            // Merge buffered intake data into message metadata so ChatMessage's
+            // render condition (prompt_for_choice.type === "intake_questions") is met.
+            // prompt_for_choice arrives as a separate SSE event before done.
+            if (pendingIntakeRef && !message.metadata?.prompt_for_choice) {
+              message = {
+                ...message,
+                metadata: { ...(message.metadata || {}), prompt_for_choice: pendingIntakeRef },
+              };
+            }
             setMessages((prev) => [...prev, message]);
             // Track latest plan message for PlanCard display
             if (message.metadata?.plan_id && message.metadata?.plan_data
                 && message.metadata?.prompt_for_choice?.type !== "intake_questions") {
               setLatestPlanMessageId(message.id);
+              setPlanRevising(false);
             }
-            // Detect intake questions in done message (skip if already activated during stream)
-            if (message.metadata?.prompt_for_choice?.type === "intake_questions"
-                && !intakeCancelledRef.current && !intakeQuestionsRef.current) {
+            // Activate intake from done message or buffered prompt_for_choice data
+            const intakeData = message.metadata?.prompt_for_choice?.type === "intake_questions"
+              ? message.metadata.prompt_for_choice
+              : pendingIntakeRef;
+            if (intakeData && !intakeCancelledRef.current && !intakePausedRef.current) {
               setIntakeActive(true);
-              setIntakeQuestions(message.metadata.prompt_for_choice);
-              if (message.metadata.prompt_for_choice._extracted) {
-                setIntakeSuggestedAnswers(message.metadata.prompt_for_choice._extracted);
+              setIntakeQuestions(intakeData);
+              if (intakeData._extracted) {
+                setIntakeSuggestedAnswers(intakeData._extracted);
               }
             }
+            pendingIntakeRef = null;
             // Optimistically update SWR cache so sync effect doesn't overwrite with stale data
             mutate(
               (prev) =>
@@ -340,12 +473,14 @@ export function useChat(conversationId) {
         setThinkingStep(null);
         setThinkingContent("");
         setPipelineSteps([]);
-        typewriter.reset();
+        reveal.reset();
         setStreamingPromptForChoice(null);
         setStreamingPlanData(null);
         setIntakeActive(false);
         setIntakeQuestions(null);
         setIntakeInitialAnswers(null);
+        setIntakePaused(null);
+        setIntakeResumeStep(null);
         if (!isAbort) {
           setMessages((prev) => prev.filter((m) => m.id !== optimisticId));
         }
@@ -368,27 +503,16 @@ export function useChat(conversationId) {
       setIntakeActive(false);
       setIntakeQuestions(null);
       setIntakeInitialAnswers(null);
+      setIntakePaused(null);
+      setIntakeResumeStep(null);
 
-      const deferredKeys = Object.entries(answers)
-        .filter(([_, a]) => a?.deferred)
-        .map(([key]) => key);
-
-      if (deferredKeys.length > 0) {
-        const concreteAnswers = Object.fromEntries(
-          Object.entries(answers).filter(([_, a]) => !a?.deferred)
-        );
-        return sendMessage(
-          `Let's discuss my campaign plan. I need help deciding on: ${deferredKeys.map(k => k.replace(/_/g, " ")).join(", ")}.`,
-          undefined, undefined, undefined, undefined, undefined,
-          [], null, undefined,
-          { intakeDeferredAnswers: { concrete: concreteAnswers, deferred: deferredKeys } }
-        );
-      }
+      // Pass selected image URLs so they appear in message metadata for ChatImageRow
+      const imageUrls = answers.products?.selectedImages?.map((i) => i.url).filter(Boolean) || [];
 
       return sendMessage(
         "Draft my campaign plan",
         undefined, undefined, undefined, undefined, undefined,
-        [], null, undefined,
+        imageUrls, null, undefined,
         { intakeBulkAnswers: answers }
       );
     },
@@ -397,6 +521,7 @@ export function useChat(conversationId) {
 
   const reviseIntake = useCallback(() => {
     if (!lastIntakeQuestionsRef.current) return;
+    setPlanRevising(true);
     setIntakeActive(true);
     setIntakeQuestions(lastIntakeQuestionsRef.current);
     setIntakeInitialAnswers(lastIntakeAnswersRef.current || {});
@@ -407,14 +532,55 @@ export function useChat(conversationId) {
     setIntakeQuestions(null);
     setIntakeInitialAnswers(null);
     setIntakeCancelled(true);
-    if (conversationIdRef.current) {
-      sendMessage(
-        "Cancel the campaign planning.",
-        undefined, undefined, undefined, undefined, undefined,
-        [], null, undefined, { intakeCancel: true }
-      );
+    setIntakePaused(null);
+    setIntakeResumeStep(null);
+    const convId = conversationIdRef.current;
+    if (convId) {
+      fetch(`/api/conversations/${convId}/cancel-intake`, { method: "POST" })
+        .then((r) => r.json())
+        .then(({ userMessage, assistantMessage }) => {
+          if (userMessage && assistantMessage) {
+            setMessages((prev) => [...prev, userMessage, assistantMessage]);
+          }
+        })
+        .catch(() => {});
     }
-  }, [sendMessage]);
+  }, []);
+
+  const pauseIntakeForChat = useCallback(
+    (stepKey, stepIndex, answers, questionData) => {
+      // Save intake state so we can resume later
+      setIntakePaused({
+        step: stepIndex,
+        answers,
+        questions: intakeQuestionsRef.current,
+      });
+      setIntakeActive(false);
+
+      const questionLabel = questionData?.question || stepKey.replace(/_/g, " ");
+      return sendMessage(
+        "Chat more about this",
+        undefined, undefined, undefined, undefined, undefined,
+        [], null, undefined,
+        { intakeChatAbout: { key: stepKey, question: questionLabel, questionData, step: stepIndex, answers } }
+      );
+    },
+    [sendMessage]
+  );
+
+  const resumeIntake = useCallback(() => {
+    if (!intakePaused) return;
+    setIntakeResumeStep(intakePaused.step);
+    setIntakeActive(true);
+    setIntakeQuestions(intakePaused.questions);
+    setIntakeInitialAnswers(intakePaused.answers);
+    setIntakePaused(null);
+    // Clear persisted paused state from DB (fire-and-forget)
+    const convId = conversationIdRef.current;
+    if (convId) {
+      fetch(`/api/conversations/${convId}/clear-intake-pause`, { method: "POST" }).catch(() => {});
+    }
+  }, [intakePaused]);
 
   const updateMessagePlanData = useCallback((planId, newPlanData) => {
     const patchMessages = (msgs) => {
@@ -438,6 +604,10 @@ export function useChat(conversationId) {
     );
   }, [mutate]);
 
+  const trackIntakeProgress = useCallback((step, answers) => {
+    intakeProgressRef.current = { step, answers };
+  }, []);
+
   const clearMessages = useCallback(() => {
     setMessages([]);
     setError(null);
@@ -451,7 +621,7 @@ export function useChat(conversationId) {
     conversationData,
     isLoading,
     isFetchingConversation,
-    streamingContent: typewriter.displayed,
+    streamingContent: reveal.displayed,
     streamingPromptForChoice,
     streamingPlanData,
     thinkingStep,
@@ -464,14 +634,20 @@ export function useChat(conversationId) {
     intakeInitialAnswers,
     intakeSuggestedAnswers,
     intakeCancelled,
+    intakePaused,
+    intakeResumeStep,
     sendMessage,
     submitIntakeAnswers,
     reviseIntake,
     cancelIntake,
+    pauseIntakeForChat,
+    resumeIntake,
+    trackIntakeProgress,
     clearMessages,
     clearError,
     refetchMessages,
     latestPlanMessageId,
+    planRevising,
     updateMessagePlanData,
   };
 }

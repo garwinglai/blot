@@ -5,8 +5,8 @@ import { Modal } from "@/components/ui/Modal";
 import ProductGrid from "./ProductGrid";
 import useShopifyImport from "@/hooks/assets/useShopifyImport";
 
-export default function ShopifyImportModal({ isOpen, onClose }) {
-  const { status, products, importResult, error, fetchProducts, importImages, reset } = useShopifyImport();
+export default function ShopifyImportModal({ isOpen, onClose, saveToProducts = true, checkTable = "assets" }) {
+  const { status, products, importResult, error, fetchProducts, importImages, reset } = useShopifyImport({ saveToProducts, checkTable });
   const [selectedIds, setSelectedIds] = useState([]);
 
   useEffect(() => {
@@ -46,7 +46,7 @@ export default function ShopifyImportModal({ isOpen, onClose }) {
 
       {status === "selecting" && products.length > 0 && (
         <div className="space-y-4">
-          <ProductGrid products={products} selectedIds={selectedIds} onToggle={handleToggle} />
+          <ProductGrid products={products} selectedIds={selectedIds} onToggle={handleToggle} onSelectAll={setSelectedIds} />
           <button
             onClick={() => importImages(selectedIds)}
             disabled={selectedIds.length === 0}

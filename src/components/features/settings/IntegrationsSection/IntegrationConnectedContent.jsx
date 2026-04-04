@@ -1,6 +1,6 @@
 "use client";
 
-export default function IntegrationConnectedContent({ name, subtitle, onGoToAssets, onClose }) {
+export default function IntegrationConnectedContent({ name, subtitle, buttonLabel = "Go to Assets", onGoToAssets, onClose }) {
   return (
     <div className="space-y-4">
       <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 p-3 flex items-center gap-2">
@@ -14,7 +14,7 @@ export default function IntegrationConnectedContent({ name, subtitle, onGoToAsse
         onClick={onGoToAssets}
         className="w-full px-4 py-3 bg-plum text-white rounded-lg hover:bg-plum/90 font-medium transition-colors"
       >
-        Go to Assets
+        {buttonLabel}
       </button>
       <button
         onClick={onClose}

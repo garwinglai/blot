@@ -27,8 +27,10 @@ function resolveNameFromAssets(imageUrl, assets) {
 }
 
 /**
- * Extract image URLs from chat message history.
- * Supports: markdown ![alt](url), user-attached format "image_N: url", and metadata.pending_action.payload.image_urls.
+ * Extract image URLs from user messages in chat history.
+ * Only processes user messages (role === "user") — assistant/system messages are skipped
+ * so AI-surfaced images don't leak into the persistent image state.
+ * Supports: markdown ![alt](url), user-attached format "image_N: url", and metadata.image_urls.
  * @param {Array<{ role: string, content: string, metadata?: object }>} messages
  * @param {Array<{ id: string, url?: string, name?: string, file_name?: string, storage_path?: string }>} [assets]
  * @returns {Array<{ id: string, url: string, name: string }>}
@@ -42,6 +44,7 @@ export function extractImagesFromMessages(messages, assets) {
     resolveNameFromAssets(url, assets) ?? fallback;
 
   for (const msg of messages) {
+    if (msg.role !== "user") continue;
     const content = msg?.content || "";
 
     // Markdown images: ![alt](url) - use alt text when present
@@ -90,36 +93,6 @@ export function extractImagesFromMessages(messages, assets) {
             id: `hist-user-${u.slice(-12).replace(/\W/g, "")}-${result.length}`,
             url: u,
             name: name || "Attached",
-          });
-        }
-      }
-    }
-
-    // metadata.pending_action.payload.image_url or image_urls + image_request.assets
-    const payload = msg?.metadata?.pending_action?.payload;
-    if (payload) {
-      const irAssets = payload.image_request?.assets;
-      const urlToName = new Map();
-      if (Array.isArray(irAssets)) {
-        for (const a of irAssets) {
-          const u = typeof a?.url === "string" ? a.url.trim() : "";
-          if (u && (a.name || a.file_name)) urlToName.set(u, a.name || a.file_name);
-        }
-      }
-      const allUrls = [].concat(
-        payload.image_url ? [payload.image_url] : [],
-        payload.image_urls || [],
-        ...(Array.isArray(irAssets) ? irAssets.map((a) => a?.url).filter(Boolean) : [])
-      );
-      for (const item of allUrls) {
-        const u = typeof item === "string" ? item.trim() : (item?.url ? String(item.url).trim() : "");
-        if (u && !seen.has(u)) {
-          seen.add(u);
-          const name = urlToName.get(u) ?? resolveName(u, "Image");
-          result.push({
-            id: `hist-meta-${u.slice(-12).replace(/\W/g, "")}-${result.length}`,
-            url: u,
-            name: name || "Image",
           });
         }
       }

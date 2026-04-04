@@ -10,7 +10,7 @@ import { saveProductSales } from "@/services/shopify/productSales";
 
 /**
  * Sync all Shopify data for a user. Fetches traffic + orders in parallel,
- * saves snapshots, updates business_profiles and shopify_products.
+ * saves snapshots, updates business_profiles and products.
  */
 export async function syncShopifyData(supabase, userId, shop, token, currency) {
   const [trafficResult, ordersResult] = await Promise.allSettled([

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import { mutate } from "swr";
 import useShopifyData from "@/hooks/onboarding/useShopifyData";
 import ProductCard from "./ProductCard";
@@ -13,6 +13,7 @@ export default function SelectProductsStep({ shopifyHydrate, onContinue, onBack,
   const [selected, setSelected] = useState(() => initialSelectedIds ? new Set(initialSelectedIds) : new Set());
   const [submitting, setSubmitting] = useState(false);
   const [saveProgress, setSaveProgress] = useState(null);
+  const [shopifyImages, setShopifyImages] = useState({});
   const initializedRef = useRef(!!initialSelectedIds);
   const initialSelectedRef = useRef(initialSelectedIds ? new Set(initialSelectedIds) : new Set());
   const { data: shopifyData, isLoading: dataLoading } = useShopifyData(true);
@@ -24,8 +25,36 @@ export default function SelectProductsStep({ shopifyHydrate, onContinue, onBack,
 
   const hydrating = shopifyHydrate?.status === "hydrating" || shopifyHydrate?.status === "streaming";
   const loading = hydrating || dataLoading;
-  const products = shopifyData?.products || [];
-  const isEmpty = !loading && products.length === 0;
+  const dbProducts = shopifyData?.products || [];
+  const isEmpty = !loading && dbProducts.length === 0;
+
+  // Fetch Shopify API thumbnails for products that have no linked asset image
+  useEffect(() => {
+    if (dbProducts.length === 0) return;
+    const needsImages = dbProducts.some((p) => !p.default_image_url);
+    if (!needsImages) return;
+
+    fetch("/api/shopify/products?refresh=true&check=products")
+      .then((r) => r.ok ? r.json() : null)
+      .then((data) => {
+        if (!data?.products) return;
+        const map = {};
+        for (const p of data.products) {
+          if (p.image_url) map[p.id] = p.image_url;
+        }
+        setShopifyImages(map);
+      })
+      .catch(() => {});
+  }, [dbProducts]);
+
+  // Merge DB products with Shopify API thumbnails
+  const products = useMemo(() =>
+    dbProducts.map((p) => ({
+      ...p,
+      image_url: p.default_image_url || shopifyImages[p.shopify_product_id] || null,
+    })),
+    [dbProducts, shopifyImages]
+  );
 
   // Pre-populate from DB on first load
   useEffect(() => {
@@ -78,7 +107,7 @@ export default function SelectProductsStep({ shopifyHydrate, onContinue, onBack,
           .filter((p) => deselectedIds.includes(p.shopify_product_id) && p.image_url)
           .map((p) => p.image_url);
 
-        // Save selected product images to assets
+        // Save selected product images to assets, linked to products
         const selectedProducts = products.filter((p) => selected.has(p.shopify_product_id) && p.image_url);
         if (selectedProducts.length > 0 || deselectedUrls.length > 0) {
           setSaveProgress(`Importing ${selectedProducts.length} images...`);
@@ -89,6 +118,7 @@ export default function SelectProductsStep({ shopifyHydrate, onContinue, onBack,
             description: p.title,
             sourceUrl: p.image_url,
             priceCents: p.price_cents,
+            productDbId: p.id,
           }));
 
           await fetch("/api/assets/save-selected", {

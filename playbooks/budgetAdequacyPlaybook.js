@@ -79,7 +79,8 @@ export const MIN_DAILY_BY_OBJECTIVE = {
 };
 
 /**
- * Recommended for 50 events/week and reliable testing.
+ * Practical recommended starting budgets — a middle ground, not the 50-event minimum.
+ * The CPA-based 50-event/week threshold lives in OBJECTIVE_BUDGET_KNOWLEDGE.minDailyCentsForLearning.
  * No Best Practices: $10-50/day is problem range; $100-300 for creative testing.
  */
 export const RECOMMENDED_DAILY_BY_OBJECTIVE = {
@@ -117,19 +118,21 @@ const RECOMMENDED_TOTAL_BY_OBJECTIVE = {
 
 /**
  * Get budget adequacy suggestion when user provides budget.
- * Messages are educational—surface so users can make informed decisions.
+ * Business-model-aware: product/mixed messaging frames Learning Limited positively.
  * Never block; user decides based on their budget and business.
  *
  * @param {Object} params
  * @param {number} params.budgetCents - Budget in cents
  * @param {"daily"|"total"} [params.budgetPeriod] - Daily or total (lifetime); defaults to "daily"
  * @param {MetaObjective} [params.objective] - Meta objective; defaults to OUTCOME_LEADS
+ * @param {string} [params.businessModel] - "product"|"service"|"mixed"|"saas"|"creator"|"nonprofit"
  * @returns {{ adequate: boolean, recommendedCents: number, message: string | null, canProceed: true }}
  */
 export function getBudgetAdequacySuggestion({
   budgetCents,
   budgetPeriod = "daily",
   objective = "OUTCOME_LEADS",
+  businessModel = null,
 }) {
   const canProceed = true; // User has final say; educate, never block
   if (!budgetCents || budgetCents <= 0) {
@@ -138,12 +141,13 @@ export function getBudgetAdequacySuggestion({
   }
 
   if (budgetPeriod === "total") {
-    return getTotalBudgetSuggestion(budgetCents, objective, canProceed);
+    return getTotalBudgetSuggestion(budgetCents, objective, canProceed, businessModel);
   }
-  return getDailyBudgetSuggestion(budgetCents, objective, canProceed);
+  return getDailyBudgetSuggestion(budgetCents, objective, canProceed, businessModel);
 }
 
-function getDailyBudgetSuggestion(budgetCents, objective, canProceed) {
+function getDailyBudgetSuggestion(budgetCents, objective, canProceed, businessModel) {
+  const isProductBusiness = businessModel === "product" || businessModel === "mixed";
   const minCents = MIN_DAILY_BY_OBJECTIVE[objective] ?? MIN_DAILY_BY_OBJECTIVE.OUTCOME_LEADS;
   const recommendedCents =
     RECOMMENDED_DAILY_BY_OBJECTIVE[objective] ?? RECOMMENDED_DAILY_BY_OBJECTIVE.OUTCOME_LEADS;
@@ -152,23 +156,30 @@ function getDailyBudgetSuggestion(budgetCents, objective, canProceed) {
 
   if (budgetCents < minCents) {
     const minDollars = (minCents / 100).toFixed(0);
-    const message =
-      `$${budgetDollars}/day is below Meta's minimum for conversions ($${minDollars}/day).\n\n` +
-      `Meta needs about 50 results per week to optimize your ads. At this budget, your ads will likely stay in "Learning limited" and performance will be inconsistent.\n\n` +
-      `We recommend **$${recommendedDollars}/day** for reliable results. You can still proceed with $${budgetDollars}/day — we'll run a test, but expect limited data.`;
+    const message = isProductBusiness
+      ? `$${budgetDollars}/day is below Meta's minimum for conversions ($${minDollars}/day).\n\n`
+        + `Your ads will start slower at this budget, but Sales is still the right objective — Meta learns who buys, not just who clicks.\n\n`
+        + `We recommend **$${recommendedDollars}/day** for faster learning. You can start with $${budgetDollars}/day and scale up after you see initial results.`
+      : `$${budgetDollars}/day is below Meta's minimum for conversions ($${minDollars}/day).\n\n`
+        + `Meta needs about 50 results per week to optimize your ads. At this budget, your ads will likely stay in "Learning limited" and performance will be inconsistent.\n\n`
+        + `We recommend **$${recommendedDollars}/day** for reliable results. You can still proceed with $${budgetDollars}/day — we'll run a test, but expect limited data.`;
     return { adequate: false, recommendedCents, message, canProceed };
   }
   if (budgetCents < recommendedCents) {
-    const message =
-      `$${budgetDollars}/day is in the lower range for conversions.\n\n` +
-      `Meta needs about 50 results per week to learn who your best customers are. At $${budgetDollars}/day, it may take longer to get meaningful data.\n\n` +
-      `We recommend **$${recommendedDollars}/day** for faster, more reliable results. You can still proceed with $${budgetDollars}/day — we'll make it work.`;
+    const message = isProductBusiness
+      ? `$${budgetDollars}/day is in the lower range for conversions.\n\n`
+        + `Meta will take longer to learn who your best customers are, but Sales is still the right objective — it finds buyers, not clickers.\n\n`
+        + `We recommend **$${recommendedDollars}/day** for faster, more reliable results. You can start here and scale up once you see traction.`
+      : `$${budgetDollars}/day is in the lower range for conversions.\n\n`
+        + `Meta needs about 50 results per week to learn who your best customers are. At $${budgetDollars}/day, it may take longer to get meaningful data.\n\n`
+        + `We recommend **$${recommendedDollars}/day** for faster, more reliable results. You can still proceed with $${budgetDollars}/day — we'll make it work.`;
     return { adequate: false, recommendedCents, message, canProceed };
   }
   return { adequate: true, recommendedCents, message: null, canProceed };
 }
 
-function getTotalBudgetSuggestion(budgetCents, objective, canProceed) {
+function getTotalBudgetSuggestion(budgetCents, objective, canProceed, businessModel) {
+  const isProductBusiness = businessModel === "product" || businessModel === "mixed";
   const minCents = MIN_TOTAL_BY_OBJECTIVE[objective] ?? MIN_TOTAL_BY_OBJECTIVE.OUTCOME_LEADS;
   const recommendedCents =
     RECOMMENDED_TOTAL_BY_OBJECTIVE[objective] ?? RECOMMENDED_TOTAL_BY_OBJECTIVE.OUTCOME_LEADS;
@@ -177,17 +188,23 @@ function getTotalBudgetSuggestion(budgetCents, objective, canProceed) {
   const minDollars = (minCents / 100).toFixed(0);
 
   if (budgetCents < minCents) {
-    const message =
-      `$${budgetDollars} total is below what Meta needs for conversions.\n\n` +
-      `Meta needs about 50 results within a 7-day window to optimize your ads. For leads or sales, that typically means at least $${minDollars} total.\n\n` +
-      `We recommend **$${recommendedDollars}+ total** for a 7-day campaign. You can still proceed with $${budgetDollars} — we'll run a test, but the algorithm may stay in learning mode.`;
+    const message = isProductBusiness
+      ? `$${budgetDollars} total is below what Meta needs for full optimization.\n\n`
+        + `Your campaign will start slower, but Sales is still the right objective — it finds buyers, not clickers.\n\n`
+        + `We recommend **$${recommendedDollars}+ total** for a 7-day campaign. You can start with $${budgetDollars} and scale up after initial results.`
+      : `$${budgetDollars} total is below what Meta needs for conversions.\n\n`
+        + `Meta needs about 50 results within a 7-day window to optimize your ads. For leads or sales, that typically means at least $${minDollars} total.\n\n`
+        + `We recommend **$${recommendedDollars}+ total** for a 7-day campaign. You can still proceed with $${budgetDollars} — we'll run a test, but the algorithm may stay in learning mode.`;
     return { adequate: false, recommendedCents, message, canProceed };
   }
   if (budgetCents < recommendedCents) {
-    const message =
-      `$${budgetDollars} total is in the lower range.\n\n` +
-      `Meta needs about 50 results within a 7-day window to learn effectively. We recommend **$${recommendedDollars}+ total** for a 7-day campaign.\n\n` +
-      `You can still proceed with $${budgetDollars} — we'll make it work.`;
+    const message = isProductBusiness
+      ? `$${budgetDollars} total is in the lower range.\n\n`
+        + `Sales is still the right objective — Meta will learn who buys your products, just at a slower pace.\n\n`
+        + `We recommend **$${recommendedDollars}+ total** for faster results. You can start here and increase later.`
+      : `$${budgetDollars} total is in the lower range.\n\n`
+        + `Meta needs about 50 results within a 7-day window to learn effectively. We recommend **$${recommendedDollars}+ total** for a 7-day campaign.\n\n`
+        + `You can still proceed with $${budgetDollars} — we'll make it work.`;
     return { adequate: false, recommendedCents, message, canProceed };
   }
   return { adequate: true, recommendedCents, message: null, canProceed };

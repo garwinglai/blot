@@ -20,6 +20,7 @@ export default function ChatInputField({
   onOptionSelect,
   onShowMore,
   onHighlightIndex,
+  onAddNew,
   compact = false,
 }) {
   const overlayRef = useRef(null);
@@ -56,7 +57,7 @@ export default function ChatInputField({
         style={{ caretColor: "var(--color-paper)" }}
       />
       <AnimatePresence>
-        {trigger && options.length > 0 && (
+        {trigger && (options.length > 0 || trigger.type === 'product' || trigger.type === 'asset') && (
           <MentionDropdown
             options={options}
             highlightedIndex={highlightedIndex}
@@ -64,6 +65,7 @@ export default function ChatInputField({
             onSelect={onOptionSelect}
             onShowMore={onShowMore}
             onHighlightIndex={onHighlightIndex}
+            onAddNew={onAddNew}
             hasMore={hasMore}
             leftOffset={dropdownLeft}
           />

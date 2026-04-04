@@ -13,7 +13,7 @@ function getLatestPendingMessageId(messages) {
   return null;
 }
 
-export default function ChatHistory({ messages = [], isLoading = false, streamingContent = "", streamingPromptForChoice = null, thinkingStep, thinkingContent, pipelineSteps, variant, conversationId, onRefetchMessages, onRejectWithFollowUp, onSendMessage, onProductSelectionConfirm, hasAudienceTypeSelected, hasProductImagesSelected, productImagesSelectionStatus = "pending", optimisticProductImagesResolved = false, hasBudgetAndObjective, onProductImagesChoiceSelected, onViewPlan, streamingPlanData, intakeActive, intakeInitialAnswers, intakeSuggestedAnswers, intakeQuestions, intakeCancelled, onSubmitIntake, onReviseIntake, onCancelIntake, onUploadFile, onNewChat, latestPlanMessageId }) {
+export default function ChatHistory({ messages = [], isLoading = false, streamingContent = "", streamingPromptForChoice = null, thinkingStep, thinkingContent, pipelineSteps, variant, conversationId, onRefetchMessages, onRejectWithFollowUp, onSendMessage, onProductSelectionConfirm, hasAudienceTypeSelected, hasProductImagesSelected, productImagesSelectionStatus = "pending", optimisticProductImagesResolved = false, hasBudgetAndObjective, onProductImagesChoiceSelected, onViewPlan, streamingPlanData, intakeActive, intakeInitialAnswers, intakeSuggestedAnswers, intakeQuestions, intakeCancelled, intakePaused, intakeResumeStep, onSubmitIntake, onReviseIntake, onCancelIntake, onPauseIntakeForChat, onResumeIntake, onUploadFile, onNewChat, latestPlanMessageId, planRevising, chatImages, onIntakeProgressChange }) {
   const latestPendingId = getLatestPendingMessageId(messages);
   const [cascadedPendingAction, setCascadedPendingAction] = useState(null);
 
@@ -129,12 +129,18 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
             intakeInitialAnswers={intakeInitialAnswers}
             intakeSuggestedAnswers={intakeSuggestedAnswers}
             intakeCancelled={intakeCancelled}
+            intakePaused={intakePaused}
             onSubmitIntake={onSubmitIntake}
             onReviseIntake={onReviseIntake}
             onCancelIntake={onCancelIntake}
+            onPauseIntakeForChat={onPauseIntakeForChat}
+            onResumeIntake={onResumeIntake}
             onUploadFile={onUploadFile}
             onNewChat={onNewChat}
             latestPlanMessageId={latestPlanMessageId}
+            planRevising={planRevising}
+            chatImages={chatImages}
+            onIntakeProgressChange={onIntakeProgressChange}
           />
         ))}
         {(streamingContent || streamingPromptForChoice || streamingPlanData) && (
@@ -176,10 +182,14 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
             intakeInitialAnswers={intakeInitialAnswers}
             intakeSuggestedAnswers={intakeSuggestedAnswers}
             intakeCancelled={intakeCancelled}
+            intakePaused={intakePaused}
             onSubmitIntake={onSubmitIntake}
             onReviseIntake={onReviseIntake}
             onCancelIntake={onCancelIntake}
+            onPauseIntakeForChat={onPauseIntakeForChat}
+            onResumeIntake={onResumeIntake}
             onUploadFile={onUploadFile}
+            chatImages={chatImages}
           />
         )}
       {isLoading && (pipelineSteps?.length > 0 || (!streamingContent && !streamingPromptForChoice)) && (
@@ -189,10 +199,14 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
         <IntakeQuestionBlock
           intakeData={intakeQuestions}
           initialAnswers={intakeInitialAnswers}
+          initialStep={intakeResumeStep}
           onSubmit={onSubmitIntake}
           onCancel={onCancelIntake}
+          onChatAbout={onPauseIntakeForChat}
           onUploadFile={onUploadFile}
-          disabled={!onSubmitIntake}
+          onProgressChange={onIntakeProgressChange}
+          disabled={!onSubmitIntake || isLoading}
+          chatImages={chatImages}
         />
       )}
     </div>

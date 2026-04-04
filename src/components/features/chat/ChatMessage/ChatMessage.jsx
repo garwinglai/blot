@@ -18,6 +18,7 @@ import CreateCampaignConfirm from "../CreateCampaignConfirm";
 import { CampaignSelectionChoice } from "../CampaignSelectionChoice";
 import { SeeCampaignCard } from "../SeeCampaignCard";
 import NewCampaignSuggestion from "./NewCampaignSuggestion";
+import PanelLinkButton from "./PanelLinkButton";
 
 
 const USER_MENTION_COLORS = {
@@ -35,42 +36,50 @@ const markdownComponents = {
   p: ({ children }) => <p className="mb-3 last:mb-0 text-ink leading-relaxed">{children}</p>,
   strong: ({ children }) => <strong className="font-semibold text-ink">{children}</strong>,
   ul: ({ children }) => (
-    <ul className="list-disc list-inside my-3 space-y-1 text-ink [&_li]:leading-relaxed [&_li>p]:inline [&_li>p]:mb-0">
+    <ul className="list-disc list-outside pl-5 my-3 space-y-2 text-ink [&_li]:leading-relaxed [&_li>p]:inline [&_li>p]:mb-0">
       {children}
     </ul>
   ),
   ol: ({ children }) => (
-    <ol className="list-decimal list-inside my-3 space-y-1 text-ink [&_li]:leading-relaxed [&_li>p]:inline [&_li>p]:mb-0">
+    <ol className="list-decimal list-outside pl-5 my-3 space-y-2 text-ink [&_li]:leading-relaxed [&_li>p]:inline [&_li>p]:mb-0">
       {children}
     </ol>
   ),
-  li: ({ children }) => <li className="pl-0.5">{children}</li>,
+  li: ({ children }) => <li className="pl-1">{children}</li>,
   h2: ({ children }) => <h2 className="text-base font-semibold mt-5 mb-2 text-ink">{children}</h2>,
   h3: ({ children }) => <h3 className="text-sm font-semibold mt-4 mb-1.5 text-ink">{children}</h3>,
   hr: () => <hr className="my-4 border-slate/20" />,
-  img: ({ src, alt }) => (
-    <img
-      src={src}
-      alt={alt || ""}
-      className="my-3 rounded-lg max-w-xs max-h-64 object-contain border border-silver/30"
-      loading="lazy"
-    />
+  img: ({ src, alt }) => {
+    if (alt === "logo") {
+      return <img src={src} alt="logo" className="inline-block w-10 h-10 rounded-md object-contain border border-silver/30" loading="lazy" />;
+    }
+    if (alt?.startsWith("thumb:")) {
+      return <img src={src} alt={alt.slice(6)} className="inline-block w-12 h-12 rounded-md object-cover border border-silver/30 mr-1.5" loading="lazy" />;
+    }
+    return (
+      <img src={src} alt={alt || ""} className="my-3 rounded-lg max-w-xs max-h-64 object-contain border border-silver/30" loading="lazy" />
+    );
+  },
+  blockquote: ({ children }) => (
+    <div className="bg-[#FFF7ED] border border-[#FB923C] rounded-lg px-4 py-3 mt-2 text-sm text-ink [&>p]:mb-1 [&>p:last-child]:mb-0 [&_strong:first-child]:text-[#EA580C] [&_ul]:my-1 [&_ul]:pl-4 [&_ul]:space-y-0.5 [&_li]:pl-0">
+      {children}
+    </div>
   ),
+  a: ({ href, children }) => {
+    if (href?.startsWith("/panel/")) {
+      const panel = href.replace("/panel/", "");
+      return <PanelLinkButton panel={panel}>{children}</PanelLinkButton>;
+    }
+    // Strip internal app links the AI hallucinates (e.g. /home/...) — render as plain text
+    if (!href || href.startsWith("/")) return <span>{children}</span>;
+    return <a href={href} target="_blank" rel="noopener noreferrer" className="text-plum underline underline-offset-2 hover:text-plum/80">{children}</a>;
+  },
 };
 
-function MessageContent({ content, isUser, isStreaming, variant }) {
+function MessageContent({ content, isUser, variant }) {
   const isCampaign = variant === "campaign";
 
-  // AI messages: skip ReactMarkdown during streaming (plain text is 10-50x cheaper
-  // per frame). Markdown formatting appears when the message finalizes.
   if (!isUser) {
-    if (isStreaming) {
-      return (
-        <div className={`text-ink leading-relaxed whitespace-pre-wrap ${isCampaign ? "text-sm" : ""}`}>
-          {content || ""}
-        </div>
-      );
-    }
     return (
       <div className={`text-ink leading-relaxed ${isCampaign ? "text-sm" : ""}`}>
         <ReactMarkdown components={markdownComponents}>{content || ""}</ReactMarkdown>
@@ -106,7 +115,7 @@ function MessageContent({ content, isUser, isStreaming, variant }) {
   );
 }
 
-export default memo(function ChatMessage({ message, isThinking = false, isStreaming = false, variant, thinkingStep, thinkingContent, pipelineSteps, conversationId, isLatestPendingMessage = false, isLatestConfirmation = false, onRefetchMessages, onRejectWithFollowUp, onSendMessage, onChoiceSelected, onProductImagesChoiceSelected, onProductSelectionConfirm, onProductSelectionSelected, hasAudienceTypeSelected, hasProductImagesSelected, productImagesSelectionStatus = "pending", optimisticProductImagesResolved = false, hasBudgetAndObjective, hiddenChoiceMessageIds, hiddenProductImagesMessageIds, hiddenProductSelectionMessageIds, productSelectionCompletedCount, cascadedPendingAction, onCascadedPendingActionChange, onViewPlan, intakeActive, intakeInitialAnswers, intakeSuggestedAnswers, intakeCancelled, onSubmitIntake, onReviseIntake, onCancelIntake, onUploadFile, onNewChat, latestPlanMessageId }) {
+export default memo(function ChatMessage({ message, isThinking = false, isStreaming = false, variant, thinkingStep, thinkingContent, pipelineSteps, conversationId, isLatestPendingMessage = false, isLatestConfirmation = false, onRefetchMessages, onRejectWithFollowUp, onSendMessage, onChoiceSelected, onProductImagesChoiceSelected, onProductSelectionConfirm, onProductSelectionSelected, hasAudienceTypeSelected, hasProductImagesSelected, productImagesSelectionStatus = "pending", optimisticProductImagesResolved = false, hasBudgetAndObjective, hiddenChoiceMessageIds, hiddenProductImagesMessageIds, hiddenProductSelectionMessageIds, productSelectionCompletedCount, cascadedPendingAction, onCascadedPendingActionChange, onViewPlan, intakeActive, intakeInitialAnswers, intakeSuggestedAnswers, intakeCancelled, intakePaused, onSubmitIntake, onReviseIntake, onCancelIntake, onPauseIntakeForChat, onResumeIntake, onUploadFile, onNewChat, latestPlanMessageId, planRevising, chatImages, onIntakeProgressChange }) {
   const isUser = message?.role === "user";
 
   if (isThinking) {
@@ -176,9 +185,6 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
     } else if (result?.success && result?.experiment_id && pendingAction?.action === "approve_creative_batch") {
       // Creative batch approve succeeded but no image_text_selection_pending — don't clear; avoid regressing to campaign draft
       return;
-    } else if (result?.success && result?.draft_id && (result?.mode === "draft" || result?.mode === "live")) {
-      // Submit success (Save as draft / Continue to Images) — keep card mounted so FinalReviewCard shows success message
-      return;
     } else {
       setCascaded?.(null);
       onRefetchMessages?.();
@@ -192,12 +198,7 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
   const handleReject = () => {
     setRejected(true);
     setCascaded?.(null);
-    const followUp =
-      pendingAction?.action === "approve_campaign_draft"
-        ? "I noticed you rejected. Did you want to change something or ask about anything?"
-        : pendingAction?.action === "approve_final_review"
-          ? "I noticed you rejected. What can we help with?"
-          : "No thanks, I'll pass on this.";
+    const followUp = "No thanks, I'll pass on this.";
     onRejectWithFollowUp?.(followUp);
     onRefetchMessages?.();
   };
@@ -206,7 +207,7 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
     <div className="py-3">
       <AgentLabel mode={message.metadata?.mode} agentType={message.metadata?.agent_type} />
       <div className={`max-w-prose ${variant === "campaign" ? "text-ink text-sm" : "text-ink leading-relaxed"}`}>
-        <MessageContent content={message.content} isUser={false} isStreaming={isStreaming} variant={variant} />
+        <MessageContent content={message.content} isUser={false} variant={variant} />
         {shouldShowAudienceChoice && (
           <AudienceTypeChoice
             onSelect={(value) => {
@@ -258,6 +259,10 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
               onSendMessage?.(`Review campaign ${name}`, { selectedCampaignId: id });
               onChoiceSelected?.(message.id);
             }}
+            onCancel={() => {
+              onSendMessage?.("Never mind");
+              onChoiceSelected?.(message.id);
+            }}
             disabled={!onSendMessage}
           />
         )}
@@ -283,14 +288,18 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
           />
         )}
         {hasPlanDocument && latestPlanMessageId && message.id !== latestPlanMessageId && (
-          <p className="mt-3 text-sm text-slate/60 italic">Plan has been updated</p>
+          <p className="mt-3 text-sm text-slate/60 italic">Plan updated</p>
         )}
         {hasPlanDocument && (!latestPlanMessageId || message.id === latestPlanMessageId) && (
-          <PlanCard
-            planData={message.metadata.plan_data}
-            onViewPlan={onViewPlan || (() => onSendMessage?.("View plan"))}
-            onRevise={() => onReviseIntake ? onReviseIntake() : onSendMessage?.("I'd like to revise the plan")}
-          />
+          planRevising ? (
+            <p className="mt-3 text-sm text-slate/60 italic">Revising plan…</p>
+          ) : (
+            <PlanCard
+              planData={message.metadata.plan_data}
+              onViewPlan={onViewPlan || (() => onSendMessage?.("View plan"))}
+              onRevise={() => onReviseIntake ? onReviseIntake() : onSendMessage?.("I'd like to revise the plan")}
+            />
+          )
         )}
         {message.metadata?.prompt_for_choice?.type === "intake_questions" && (
           intakeActive && !intakeInitialAnswers ? (
@@ -299,8 +308,11 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
               suggestedAnswers={intakeSuggestedAnswers}
               onSubmit={onSubmitIntake}
               onCancel={onCancelIntake}
+              onChatAbout={onPauseIntakeForChat}
               onUploadFile={onUploadFile}
+              onProgressChange={onIntakeProgressChange}
               disabled={!onSubmitIntake}
+              chatImages={chatImages}
             />
           ) : intakeCancelled ? (
             <p className="mt-3 text-sm text-slate/80 italic">campaign draft cancelled</p>
@@ -315,14 +327,6 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
           />
         )}
       </div>
-      {/* Superseded campaign draft: show history trace instead of empty space */}
-      {!rejected && pendingAction?.action === "approve_campaign_draft" && !isLatestPendingMessage && (
-        <p className="mt-3 text-sm text-slate/80 italic">Campaign draft updated</p>
-      )}
-      {/* Rejected campaign draft: show trace after card removed */}
-      {rejected && pendingAction?.action === "approve_campaign_draft" && (
-        <p className="mt-3 text-sm text-slate/80 italic">Campaign rejected, draft saved</p>
-      )}
       {!rejected && pendingAction && isLatestPendingMessage && (
         <ApprovalCard
           pendingAction={pendingAction}

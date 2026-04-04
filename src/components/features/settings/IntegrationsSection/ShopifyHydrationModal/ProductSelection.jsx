@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import { mutate } from "swr";
 import useShopifyData from "@/hooks/onboarding/useShopifyData";
 import ProductCard from "@/components/features/onboarding/OnboardingFlow/steps/SelectProductsStep/ProductCard";
@@ -11,6 +11,7 @@ export default function ProductSelection({ hydrationDone, onContinue }) {
   const [selected, setSelected] = useState(new Set());
   const [submitting, setSubmitting] = useState(false);
   const [saveProgress, setSaveProgress] = useState(null);
+  const [shopifyImages, setShopifyImages] = useState({});
   const { data: shopifyData, isLoading } = useShopifyData(true);
   const initializedRef = useRef(false);
 
@@ -19,9 +20,37 @@ export default function ProductSelection({ hydrationDone, onContinue }) {
     if (hydrationDone) mutate("shopify-data");
   }, [hydrationDone]);
 
-  const products = shopifyData?.products || [];
+  const dbProducts = shopifyData?.products || [];
   const loading = isLoading || !hydrationDone;
-  const isEmpty = !loading && products.length === 0;
+  const isEmpty = !loading && dbProducts.length === 0;
+
+  // Fetch Shopify API thumbnails for products without linked asset images
+  useEffect(() => {
+    if (dbProducts.length === 0) return;
+    const needsImages = dbProducts.some((p) => !p.default_image_url);
+    if (!needsImages) return;
+
+    fetch("/api/shopify/products?refresh=true&check=products")
+      .then((r) => r.ok ? r.json() : null)
+      .then((data) => {
+        if (!data?.products) return;
+        const map = {};
+        for (const p of data.products) {
+          if (p.image_url) map[p.id] = p.image_url;
+        }
+        setShopifyImages(map);
+      })
+      .catch(() => {});
+  }, [dbProducts]);
+
+  // Merge DB products with Shopify API thumbnails
+  const products = useMemo(() =>
+    dbProducts.map((p) => ({
+      ...p,
+      image_url: p.default_image_url || shopifyImages[p.shopify_product_id] || null,
+    })),
+    [dbProducts, shopifyImages]
+  );
 
   // Pre-populate from DB
   useEffect(() => {
@@ -72,6 +101,7 @@ export default function ProductSelection({ hydrationDone, onContinue }) {
           description: p.title,
           sourceUrl: p.image_url,
           priceCents: p.price_cents,
+          productDbId: p.id,
         }));
         await fetch("/api/assets/save-selected", {
           method: "POST",
@@ -79,6 +109,7 @@ export default function ProductSelection({ hydrationDone, onContinue }) {
           body: JSON.stringify({ images }),
         });
         mutate("assets");
+        mutate("shopify-products");
       }
       onContinue();
     } catch {

@@ -3,7 +3,7 @@
 import { useState, useCallback } from "react";
 import { mutate } from "swr";
 
-export default function useShopifyImport() {
+export default function useShopifyImport({ saveToProducts = true, checkTable = "assets" } = {}) {
   const [status, setStatus] = useState("idle"); // idle|loading|selecting|importing|done|error
   const [products, setProducts] = useState([]);
   const [importResult, setImportResult] = useState(null);
@@ -13,7 +13,7 @@ export default function useShopifyImport() {
     setStatus("loading");
     setError(null);
     try {
-      const res = await fetch("/api/shopify/products");
+      const res = await fetch(`/api/shopify/products?refresh=true&all=true&check=${checkTable}`);
       if (!res.ok) {
         const msg = res.status === 404
           ? "Connect Shopify first in Settings"
@@ -31,14 +31,16 @@ export default function useShopifyImport() {
     }
   }, []);
 
-  const importImages = useCallback(async (productIds) => {
+  const importImages = useCallback(async (selectedIds) => {
     setStatus("importing");
     setError(null);
     try {
+      // Send full product data for the selected products
+      const selectedProducts = products.filter((p) => selectedIds.includes(p.id));
       const res = await fetch("/api/shopify/import-images", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ productIds }),
+        body: JSON.stringify({ products: selectedProducts, saveToProducts }),
       });
       if (!res.ok) {
         setError("Import failed. Please try again.");
@@ -49,11 +51,12 @@ export default function useShopifyImport() {
       setImportResult(data);
       setStatus("done");
       mutate("assets");
+      if (saveToProducts) mutate("shopify-products");
     } catch {
       setError("Network error during import.");
       setStatus("error");
     }
-  }, []);
+  }, [products, saveToProducts]);
 
   const reset = useCallback(() => {
     setStatus("idle");

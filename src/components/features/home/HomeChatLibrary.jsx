@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
+import Image from "next/image";
 import { motion, AnimatePresence } from "motion/react";
 import { XMarkIcon, TrashIcon, DocumentTextIcon } from "@heroicons/react/24/outline";
 import { GlowEffect, Modal, Button } from "@/components/ui";
@@ -143,9 +144,10 @@ export default function HomeChatLibrary({
             {/* Conversation list */}
             <div className="overflow-y-auto flex-1 px-3 pb-4">
               {conversations.length === 0 ? (
-                <p className="text-center text-slate py-8">
-                  No conversations yet. Start chatting!
-                </p>
+                <div className="flex flex-col items-center gap-3 pt-12">
+                  <Image src="/blottie/coffee.png" alt="Blot" width={80} height={80} className="opacity-60" />
+                  <p className="text-sm text-slate">No conversations yet. Start chatting!</p>
+                </div>
               ) : (
                 <div className="space-y-1">
                   {conversations.map((conv, index) => (

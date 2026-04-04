@@ -11,6 +11,7 @@ import { prefillPlanFields } from "@/lib/ads/business/prefillPlanFields";
 import { incrementUsage } from "@/lib/utils/rateLimit";
 import { stripXmlFromContent } from "@/lib/utils/sanitizeContent";
 import { refreshBenchmarksIfStale } from "@/lib/ads/business/benchmarkRefresh";
+import { runRevisionController } from "./revisionController";
 
 export async function runBulkIntakeController({
   controller,
@@ -46,6 +47,8 @@ export async function runBulkIntakeController({
 
   // 1. Record all answers in a single batch DB write
   const existingMeta = conversation?.metadata || {};
+  const oldAnswers = existingMeta?.intake_state?.answers || null;
+  const existingPlanId = existingMeta?.active_plan_id || null;
   const intakeState = {
     status: "complete",
     answers: intakeBulkAnswers,
@@ -59,6 +62,28 @@ export async function runBulkIntakeController({
     })
     .eq("id", conversationId)
     .eq("user_id", userId);
+
+  // ── Revision path: if existing draft plan, use lighter update flow ──
+  if (existingPlanId && oldAnswers) {
+    const { data: existingPlan } = await supabase
+      .from("campaign_plans")
+      .select("id, plan_data, status")
+      .eq("id", existingPlanId)
+      .eq("user_id", userId)
+      .eq("status", "draft")
+      .single();
+
+    if (existingPlan?.plan_data) {
+      console.info(`[BulkIntake] Revision detected — using fast revision path for plan ${existingPlan.id}`);
+      return runRevisionController({
+        controller, encoder, userMessage, intakeBulkAnswers, brandKit, businessProfile,
+        supabase, userId, conversationId, conversation, userEmail, history,
+        existingPlanId: existingPlan.id, existingPlanData: existingPlan.plan_data, oldAnswers,
+      });
+    }
+  }
+
+  // ── First-time path (unchanged) ──
 
   // 2. Separate additional notes from core intake answers
   const { additional_notes, ...coreAnswers } = intakeBulkAnswers;

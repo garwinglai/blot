@@ -3,8 +3,8 @@ import { getAuthUser } from "@/lib/utils/withAuth";
 
 /**
  * POST /api/onboarding/select-products
- * Marks selected Shopify products for import during onboarding.
- * Sets selected_for_import = true for given IDs, false for all others.
+ * Marks selected products for import during onboarding.
+ * Keeps selected products, deletes the rest.
  */
 export async function POST(request) {
   const { user, error, supabase } = await getAuthUser();
@@ -20,17 +20,24 @@ export async function POST(request) {
     return NextResponse.json({ error: "Maximum 20 products" }, { status: 400 });
   }
 
-  // Reset all to false, then set selected ones to true
+  // Reset all to unselected, then mark chosen ones
   await supabase
-    .from("shopify_products")
+    .from("products")
     .update({ selected_for_import: false })
     .eq("user_id", user.id);
 
   await supabase
-    .from("shopify_products")
+    .from("products")
     .update({ selected_for_import: true })
     .eq("user_id", user.id)
     .in("shopify_product_id", productIds);
+
+  // Delete unselected products — only keep what the user chose
+  await supabase
+    .from("products")
+    .delete()
+    .eq("user_id", user.id)
+    .eq("selected_for_import", false);
 
   return NextResponse.json({ success: true, count: productIds.length });
 }

@@ -74,6 +74,7 @@ function buildGapFillPrompt(missingFields, business, products) {
 
   lines.push(`\nOutput valid JSON only: ${JSON.stringify(schema)}`);
   lines.push(`Infer from business context, product data, industry norms, and pricing tier.`);
+  lines.push(`IMPORTANT: Only fill fields you can confidently infer. Return null for any field where you lack sufficient context — do NOT fabricate.`);
 
   return lines.join("\n");
 }
@@ -126,7 +127,7 @@ export async function POST() {
 
     // Fetch Shopify products for supplementary context
     const { data: shopifyProducts } = await supabase
-      .from("shopify_products")
+      .from("products")
       .select("title, product_type, price_cents")
       .eq("user_id", user.id)
       .limit(10);
@@ -137,7 +138,7 @@ export async function POST() {
     // AI call to fill gaps
     const prompt = buildGapFillPrompt(missingFields, bp, products);
     const { text } = await generateTextWithFallback("fast", {
-      system: "You fill in missing brand profile fields based on business context and product data. Output valid JSON only.",
+      system: "You fill in missing brand profile fields based on business context and product data. Only fill fields you can confidently infer — return null for fields where you lack sufficient context. Output valid JSON only.",
       prompt,
       maxTokens: 1024,
     });

@@ -3,17 +3,11 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { useExecuteBlotAction } from "@/hooks";
-import CampaignDraftApprovalCard from "./CampaignDraftApprovalCard";
-import FinalReviewCard from "./FinalReviewCard";
 
 function getActionLabel(action, payload) {
   switch (action) {
     case "create_campaign":
       return `Create campaign${payload?.name ? ` "${payload.name}"` : ""}`;
-    case "approve_campaign_draft":
-      return "Confirm campaign draft";
-    case "approve_final_review":
-      return "Final review";
     case "duplicate_campaign":
       return `Duplicate campaign`;
     case "update_campaign":
@@ -31,27 +25,6 @@ export default function ApprovalCard({ pendingAction, onSuccess, onReject, onReg
 
   if (!pendingAction?.action || !pendingAction?.payload) return null;
   if (rejected) return null;
-
-  if (pendingAction.action === "approve_campaign_draft") {
-    return (
-      <CampaignDraftApprovalCard
-        pendingAction={pendingAction}
-        onSuccess={onSuccess}
-        onReject={onReject}
-        conversationId={conversationId}
-      />
-    );
-  }
-
-  if (pendingAction.action === "approve_final_review") {
-    return (
-      <FinalReviewCard
-        pendingAction={pendingAction}
-        onSuccess={onSuccess}
-        onReject={onReject}
-      />
-    );
-  }
 
   const label = getActionLabel(pendingAction.action, pendingAction.payload);
   const reason = pendingAction.reason || "User approved.";

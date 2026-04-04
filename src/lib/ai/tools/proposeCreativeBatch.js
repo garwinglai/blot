@@ -1,11 +1,11 @@
 /**
  * AI tool: generate text creative brief + render visual ad variations.
- * Combines runCreativeBatchForDraft (text) with renderCreativeBatch (visual).
+ * Combines runCreativeBatchForPlan (text) with renderCreativeBatch (visual).
  */
 
 import { tool } from "ai";
 import { z } from "zod";
-import { runCreativeBatchForDraft } from "@/lib/ads/creative/runCreativeBatchForDraft";
+import { runCreativeBatchForPlan } from "@/lib/ads/creative/runCreativeBatchForPlan";
 import { renderCreativeBatch } from "@/services/creative/renderCreativeBatch";
 
 export function createProposeCreativeBatchTool(context) {
@@ -13,22 +13,22 @@ export function createProposeCreativeBatchTool(context) {
 
   return tool({
     description:
-      "Generate ad creatives for a confirmed campaign draft. Produces text copy (hooks, headlines, CTAs) and renders visual ad variations using brand-matched templates. Returns ad image URLs for review.",
+      "Generate ad creatives for an approved campaign plan. Produces text copy (hooks, headlines, CTAs) and renders visual ad variations using brand-matched templates. Returns ad image URLs for review.",
     inputSchema: z.object({
-      draftId: z.string().describe("Campaign draft ID to generate creatives for"),
+      planId: z.string().describe("Campaign plan ID to generate creatives for"),
       awarenessOverride: z
         .enum(["unaware", "problem_aware", "solution_aware", "product_aware", "most_aware"])
         .optional()
         .describe("Override audience awareness level"),
     }),
-    execute: async ({ draftId, awarenessOverride }) => {
+    execute: async ({ planId, awarenessOverride }) => {
       // Step 1: Generate text creative brief
-      const textResult = await runCreativeBatchForDraft({
-        supabase, userId, draftId, brandKit, awarenessOverride,
+      const textResult = await runCreativeBatchForPlan({
+        supabase, userId, planId, brandKit, awarenessOverride,
       });
 
       if (!textResult) {
-        return "Could not generate creative brief. Ensure the draft exists and has status 'confirm'.";
+        return "Could not generate creative brief. Ensure the plan exists and has status 'approved'.";
       }
 
       // Step 2: Render visual variations

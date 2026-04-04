@@ -2,7 +2,7 @@
 
 import { useEffect, useCallback, useState, useMemo, useRef, } from "react";
 import { useParams } from "next/navigation";
-import { useUser, useAssets, useChat, useConversations, useIntegrations } from "@/hooks";
+import { useUser, useAssets, useChat, useConversations, useIntegrations, useProducts } from "@/hooks";
 import { usePlan } from "@/hooks/usePlan";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { useHomeScroll } from "@/components/features/home/useHomeScroll";
@@ -23,6 +23,7 @@ export function useChatOrchestration() {
   const { userName } = useUser();
   const { assets, uploadFile } = useAssets();
   const { integrations } = useIntegrations();
+  const { products } = useProducts();
   const { activePanel, panelData, newChatSignal } = useWorkspace();
   const newChatSignalRef = useRef(newChatSignal);
 
@@ -38,8 +39,8 @@ export function useChatOrchestration() {
     pipelineSteps, error, activePlanId, streamingPlanData,
     sendMessage, clearError, refetchMessages,
     intakeActive, intakeQuestions, intakeInitialAnswers, intakeSuggestedAnswers, intakeCancelled,
-    submitIntakeAnswers, reviseIntake, cancelIntake,
-    latestPlanMessageId, updateMessagePlanData,
+    intakePaused, intakeResumeStep, submitIntakeAnswers, reviseIntake, cancelIntake, pauseIntakeForChat, resumeIntake,
+    trackIntakeProgress, latestPlanMessageId, planRevising, updateMessagePlanData,
   } = useChat(currentId);
 
   const [showLibrary, setShowLibrary] = useState(false);
@@ -49,6 +50,17 @@ export function useChatOrchestration() {
   const [centerView, setCenterView] = useState("chat");
   const [homeResetKey, setHomeResetKey] = useState(0);
   const [optimisticProductImagesResolved, setOptimisticProductImagesResolved] = useState(false);
+  const [welcomeFlow, setWelcomeFlow] = useState(false);
+
+  // Detect first entry after onboarding (one-time)
+  useEffect(() => {
+    try {
+      if (sessionStorage.getItem("blot:welcomeFlow") === "true") {
+        sessionStorage.removeItem("blot:welcomeFlow");
+        setWelcomeFlow(true);
+      }
+    } catch {}
+  }, []);
 
   function displayMessages() {
     return pendingMessage && messages.length === 0
@@ -56,11 +68,18 @@ export function useChatOrchestration() {
       : messages;
   }
 
-  const chatImages = useMemo(
-    () => extractImagesFromMessages(displayMessages(), assets),
+  const chatImages = useMemo(() => {
+    const fromMessages = extractImagesFromMessages(displayMessages(), assets);
+    // When intake is paused, merge images the user selected so ChatImageRow stays in sync
+    const pausedImages = intakePaused?.answers?.products?.selectedImages;
+    if (!pausedImages?.length) return fromMessages;
+    const seen = new Set(fromMessages.map((i) => i.url));
+    const extras = pausedImages
+      .filter((i) => i.url && !seen.has(i.url))
+      .map((i) => ({ id: i.id, url: i.url, name: i.name || "Product" }));
+    return extras.length ? [...fromMessages, ...extras] : fromMessages;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [messages, pendingMessage, assets]
-  );
+  }, [messages, pendingMessage, assets, intakePaused]);
 
   const resolvedPlanId = activePlanId || conversationData?.conversation?.metadata?.active_plan_id || null;
   const { plan, isLoading: isPlanLoading, error: planError, updatePlan, approvePlan, pushToMeta, mutate: mutatePlan } = usePlan(resolvedPlanId);
@@ -80,6 +99,13 @@ export function useChatOrchestration() {
   const productImagesSelectionStatus = bp?.hasNoImages ? "no_images" : hasProductImages ? "has_images" : "pending";
   const hasBudgetAndObjective = (bp?.budgetCents ?? bp?.budgetAmount) > 0;
 
+  // Optimistically update SWR plan cache when revision updates the same plan in-place
+  useEffect(() => {
+    if (streamingPlanData?.plan_id && streamingPlanData.plan_id === resolvedPlanId) {
+      mutatePlan((prev) => prev ? { ...prev, plan_data: { ...prev.plan_data, ...streamingPlanData } } : prev, true);
+    }
+  }, [streamingPlanData, resolvedPlanId, mutatePlan]);
+
   useEffect(() => { setCenterView("chat"); }, [currentId]);
   useEffect(() => { setOptimisticProductImagesResolved(false); }, [currentId]);
   useEffect(() => {
@@ -94,6 +120,31 @@ export function useChatOrchestration() {
     resetConversation();
     setHomeResetKey((k) => k + 1);
   }, [resetConversation]);
+
+  const handleDeleteConversation = useCallback(async (id) => {
+    const isDeletingCurrent = currentId === id;
+    const result = await deleteConversation(id);
+    if (result && isDeletingCurrent) {
+      setPendingMessage(null);
+      setPrefillText(null);
+      setShowLibrary(false);
+      setCenterView("chat");
+      setHomeResetKey((k) => k + 1);
+    }
+    return result;
+  }, [currentId, deleteConversation]);
+
+  const handleDeleteAllConversations = useCallback(async () => {
+    const result = await deleteAllConversations();
+    if (result) {
+      setPendingMessage(null);
+      setPrefillText(null);
+      setShowLibrary(false);
+      setCenterView("chat");
+      setHomeResetKey((k) => k + 1);
+    }
+    return result;
+  }, [deleteAllConversations]);
 
   useEffect(() => {
     if (newChatSignal !== newChatSignalRef.current) {
@@ -161,7 +212,7 @@ export function useChatOrchestration() {
 
   return {
     // Identity & assets
-    userName, assets, uploadFile, integrations, activePanel,
+    userName, assets, uploadFile, integrations, products, activePanel,
     // Conversation state
     conversations, currentId, isConversationsLoading,
     conversationCount: conversations.length,
@@ -170,20 +221,21 @@ export function useChatOrchestration() {
     streamingContent, streamingPromptForChoice, effectiveThinkingStep, thinkingContent,
     pipelineSteps, error, clearError, streamingPlanData, messagesEndRef, scrollContainerRef: setScrollContainerEl,
     // Plan
-    plan, isPlanLoading, planError, updatePlan: handlePlanUpdate, approvePlan, pushToMeta, mutatePlan, latestPlanMessageId,
+    plan, isPlanLoading, planError, updatePlan: handlePlanUpdate, approvePlan, pushToMeta, mutatePlan, latestPlanMessageId, planRevising,
     // Business profile derivations
     hasAudienceTypeSelected, hasProductImagesSelected, productImagesSelectionStatus,
     optimisticProductImagesResolved, hasBudgetAndObjective,
     // Intake
     intakeActive, intakeQuestions, intakeInitialAnswers, intakeSuggestedAnswers, intakeCancelled,
-    submitIntakeAnswers, reviseIntake, cancelIntake,
+    intakePaused, intakeResumeStep, submitIntakeAnswers, reviseIntake, cancelIntake, pauseIntakeForChat, resumeIntake, trackIntakeProgress,
     // Handlers
     handleSend, handleNewChat, handleSelectConversation, handleRejectWithFollowUp,
     handleSendQuickReply, handleConfirmProductSelection, handleViewPlan, refetchMessages,
     // UI state
     showLibrary, setShowLibrary, prefillText, setPrefillText,
     usageCapModal, setUsageCapModal, centerView, setCenterView, homeResetKey,
-    deleteConversation, deleteAllConversations,
+    deleteConversation: handleDeleteConversation, deleteAllConversations: handleDeleteAllConversations,
     isLoading,
+    welcomeFlow, setWelcomeFlow,
   };
 }

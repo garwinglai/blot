@@ -1,8 +1,8 @@
 "use client";
 
 import { ArrowUpIcon } from "@heroicons/react/24/outline";
-import AtMentionButton from "../controls/AtMentionButton";
-import AspectRatioSelector from "../controls/AspectRatioSelector";
+import ProductHintButton from "../controls/ProductHintButton";
+import AssetHintButton from "../controls/AssetHintButton";
 import ModelSelector from "../controls/ModelSelector";
 
 export default function ChatInputToolbar({
@@ -18,8 +18,8 @@ export default function ChatInputToolbar({
     <div className={compact ? "mt-3" : "mt-4"}>
       <div className={`flex items-center justify-between ${compact ? "gap-1.5" : "gap-2"}`}>
         <div className="flex items-center gap-2">
-          <AtMentionButton />
-          <AspectRatioSelector />
+          <ProductHintButton />
+          <AssetHintButton />
         </div>
         <div className={`flex items-center ${compact ? "gap-1.5" : "gap-2"}`}>
           <ModelSelector
@@ -39,7 +39,6 @@ export default function ChatInputToolbar({
           </button>
         </div>
       </div>
-
     </div>
   );
 }

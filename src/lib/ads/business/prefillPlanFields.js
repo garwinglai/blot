@@ -4,7 +4,7 @@
  * propose_plan_document exactly as computed.
  */
 
-import { inferUserGoal, recommendObjective } from "@/playbooks/objectivePlacementPlaybook";
+import { inferUserGoal } from "@/playbooks/objectivePlacementPlaybook";
 import { inferBusinessModel } from "@/playbooks/businessModelMap";
 import { computeBudgetBreakdown, parseBudgetInput } from "./budgetComputation";
 
@@ -95,16 +95,9 @@ export function prefillPlanFields(answers, brandKit) {
 
   const industryBenchmarks = brandKit?.industry_benchmarks || null;
 
-  // Check if budget supports the chosen objective (objective laddering)
-  const rec = recommendObjective({
-    userGoal: inferredGoal,
-    budgetCents: dailyCents,
-    aovCents,
-    marginPct: marginPercent,
-    industryBenchmarks,
-  });
-  const effectiveMetaObjective = rec.metaObjective || metaObjective;
-  const blotObjective = META_TO_BLOT[effectiveMetaObjective] || "LEADS";
+  // Use the user's chosen objective directly — don't silently downgrade.
+  // The viability warning handles budget misalignment with recommendations.
+  const blotObjective = META_TO_BLOT[metaObjective] || "LEADS";
 
   const productImages = answers.products?.imageUrls || [];
   const productGroups = answers.products?.productGroups || [];
@@ -138,8 +131,5 @@ export function prefillPlanFields(answers, brandKit) {
     margin_percent: marginPercent,
     user_goal_label: goalRaw,
     user_inferred_goal: inferredGoal,
-    // Laddering info for the AI prompt
-    _objectiveLaddering: rec.userFacingReason || null,
-    _effectiveMetaObjective: effectiveMetaObjective,
   };
 }

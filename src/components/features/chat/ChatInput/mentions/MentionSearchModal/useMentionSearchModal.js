@@ -2,49 +2,38 @@
 
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { getAllOptions } from "../../utils/filterOptions";
-import { ASSET_TABS, LAYOUT_ASPECT_TABS } from "./constants";
+import { ASSET_TABS } from "./constants";
 import { useAssetGridKeyboard } from "./useAssetGridKeyboard";
-import { useLayoutPickerKeyboard } from "./useLayoutPickerKeyboard";
+import { useProductListKeyboard } from "./useProductListKeyboard";
 
-export function useMentionSearchModal({ isOpen, triggerType, assets, integrations, onSelect, onClose }) {
+export function useMentionSearchModal({ isOpen, triggerType, assets, integrations, products, onSelect, onClose }) {
   const [search, setSearch] = useState("");
   const [assetTab, setAssetTab] = useState("all");
-  const [layoutAspectTab, setLayoutAspectTab] = useState("1:1");
   const [highlightedIndex, setHighlightedIndex] = useState(0);
-  const [highlightedLayoutIndex, setHighlightedLayoutIndex] = useState(0);
   const searchRef = useRef(null);
   const itemRefs = useRef([]);
-  const layoutItemRefs = useRef([]);
 
   useEffect(() => {
     if (!isOpen) {
       setSearch("");
       setAssetTab("all");
-      setLayoutAspectTab("1:1");
-      setHighlightedLayoutIndex(0);
     } else {
       setHighlightedIndex(0);
-      setHighlightedLayoutIndex(0);
       setTimeout(() => searchRef.current?.focus(), 100);
     }
   }, [isOpen]);
 
-  useEffect(() => {
-    if (isOpen && triggerType === "layout") {
-      setHighlightedLayoutIndex(0);
-    }
-  }, [isOpen, triggerType, layoutAspectTab]);
-
-  const layoutOptions = useMemo(() => getAllOptions("layout", {}), []);
-  const filteredLayouts = useMemo(() => {
-    let filtered = layoutOptions.filter((l) => l.aspectRatio === layoutAspectTab);
+  // Filter products for product picker
+  const filteredProducts = useMemo(() => {
+    let filtered = products || [];
     if (search) {
       const q = search.toLowerCase();
-      filtered = filtered.filter((l) => l.label?.toLowerCase().includes(q));
+      filtered = filtered.filter((p) => p.title?.toLowerCase().includes(q));
     }
     return filtered;
-  }, [layoutOptions, layoutAspectTab, search]);
+  }, [products, search]);
 
+  // Filter assets for asset picker
   const filteredAssets = useMemo(() => {
     let filtered = assets || [];
     if (assetTab !== "all") {
@@ -78,10 +67,10 @@ export function useMentionSearchModal({ isOpen, triggerType, assets, integration
   }, [triggerType, filteredAssets.length]);
 
   useEffect(() => {
-    if (triggerType === "layout") {
-      setHighlightedLayoutIndex((i) => Math.min(i, Math.max(0, filteredLayouts.length - 1)));
+    if (triggerType === "product") {
+      setHighlightedIndex((i) => Math.min(i, Math.max(0, filteredProducts.length - 1)));
     }
-  }, [triggerType, filteredLayouts.length]);
+  }, [triggerType, filteredProducts.length]);
 
   const handleSelect = useCallback(
     (option) => {
@@ -101,20 +90,17 @@ export function useMentionSearchModal({ isOpen, triggerType, assets, integration
     itemRefs,
   });
 
-  useLayoutPickerKeyboard({
+  useProductListKeyboard({
     isOpen,
     triggerType,
-    filteredLayouts,
-    highlightedLayoutIndex,
-    setHighlightedLayoutIndex,
-    layoutAspectTab,
-    setLayoutAspectTab,
+    filteredProducts,
+    highlightedIndex,
+    setHighlightedIndex,
     handleSelect,
-    layoutItemRefs,
-    LAYOUT_ASPECT_TABS,
+    itemRefs,
   });
 
-  const data = { assets, integrations };
+  const data = { assets, integrations, products };
   const allOptions = getAllOptions(triggerType, data);
   const filteredOptions = search
     ? allOptions.filter((o) => o.label.toLowerCase().includes(search.toLowerCase()))
@@ -125,19 +111,13 @@ export function useMentionSearchModal({ isOpen, triggerType, assets, integration
     setSearch,
     assetTab,
     setAssetTab,
-    layoutAspectTab,
-    setLayoutAspectTab,
     highlightedIndex,
-    highlightedLayoutIndex,
-    setHighlightedLayoutIndex,
     searchRef,
     itemRefs,
-    layoutItemRefs,
-    filteredLayouts,
     filteredAssets,
+    filteredProducts,
     filteredOptions,
     handleSelect,
     ASSET_TABS,
-    LAYOUT_ASPECT_TABS,
   };
 }

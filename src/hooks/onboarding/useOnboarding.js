@@ -30,11 +30,20 @@ export function useOnboarding() {
     const newState = { ...state, ...updates };
     // Optimistic update
     mutate({ ...data, onboarding_state: newState }, false);
-    await fetch("/api/onboarding/state", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ onboarding_state: newState }),
-    });
+    try {
+      const res = await fetch("/api/onboarding/state", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ onboarding_state: newState }),
+      });
+      if (!res.ok) {
+        console.error("[useOnboarding] State save failed, revalidating");
+        mutate();
+      }
+    } catch (e) {
+      console.error("[useOnboarding] State save error:", e.message);
+      mutate();
+    }
     return newState;
   };
 

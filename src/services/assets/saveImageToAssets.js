@@ -37,12 +37,15 @@ export function getImageExtension(url, contentType) {
  * @param {string|null} [params.description] - AI or product description
  * @param {string|null} [params.sourceUrl] - Original source URL for dedup
  * @param {number|null} [params.priceCents] - Product price in cents
+ * @param {string|null} [params.productId] - Link asset to a product (DB UUID)
+ * @param {number} [params.sortOrder] - Image order within the product (0 = default)
  * @returns {Promise<{success: boolean, data: object|null, error: string|null}>}
  */
 export async function saveImageToAssets({
   imageUrl, fileName, userId, supabase,
   category, description = null, sourceUrl = null, priceCents = null, isLogo = false,
   buffer: inputBuffer = null, contentType: inputContentType = null,
+  productId = null, sortOrder = 0,
 }) {
   try {
     // Support direct buffer input (for template-rendered ads)
@@ -139,6 +142,7 @@ export async function saveImageToAssets({
         description,
         resolution_score,
         ...(priceCents != null ? { price_cents: priceCents } : {}),
+        ...(productId ? { product_id: productId, sort_order: sortOrder } : {}),
       })
       .select()
       .single();

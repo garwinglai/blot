@@ -31,10 +31,10 @@ const MessagingSection = dynamic(
   { loading: () => <div className="py-4 text-slate">Loading...</div> }
 );
 
-export default function BrandReviewContent({ brandKit }) {
+export default function BrandReviewContent({ brandKit, isGapFilling = false }) {
   return (
     <div className="space-y-8 text-left">
-      <BusinessContextSection business={brandKit.business} onUpdate={brandKit.updateBusiness} />
+      <BusinessContextSection business={brandKit.business} onUpdate={brandKit.updateBusiness} isGapFilling={isGapFilling} />
 
       <div className="border-t border-silver/30 pt-6">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-8">

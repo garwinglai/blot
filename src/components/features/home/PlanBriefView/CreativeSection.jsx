@@ -1,7 +1,5 @@
 "use client";
 
-import CreativeHierarchy from "./CreativeHierarchy";
-
 export default function CreativeSection({ plan, data }) {
   const pd = data || plan?.plan_data || {};
   const groups = pd.product_groups || [];
@@ -10,11 +8,11 @@ export default function CreativeSection({ plan, data }) {
     ? groups.flatMap((g) => g.images || [])
     : (pd.image_urls || pd.images || []).map((u) => (typeof u === "string" ? { url: u } : u));
 
+  if (allImages.length === 0) return null;
+
   return (
     <div>
       <h4 className="text-sm font-medium text-ink mb-3">Creatives</h4>
-
-      <CreativeHierarchy data={pd} />
 
       {allImages.length > 0 && (
         <div className="mt-4">

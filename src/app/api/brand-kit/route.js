@@ -14,7 +14,7 @@ export async function GET() {
     // Find or create business_profiles — prefer the row with data (last_scraped_at)
     let { data: businessProfile } = await supabase
       .from("business_profiles")
-      .select("id, business_name, industry, business_description, target_audience, source_url, last_scraped_at, industry_benchmarks, benchmarks_fetched_at, profit_margin_percent, aov_cents_override")
+      .select("id, business_name, industry, industry_category, business_description, target_audience, source_url, last_scraped_at, industry_benchmarks, benchmarks_fetched_at, profit_margin_percent, aov_cents_override")
       .eq("user_id", user.id)
       .order("last_scraped_at", { ascending: false, nullsFirst: false })
       .limit(1)
@@ -24,7 +24,7 @@ export async function GET() {
       const { data: newBp, error: createBpError } = await supabase
         .from("business_profiles")
         .insert({ user_id: user.id })
-        .select("id, business_name, industry, business_description, target_audience, source_url, last_scraped_at, industry_benchmarks, benchmarks_fetched_at, profit_margin_percent, aov_cents_override")
+        .select("id, business_name, industry, industry_category, business_description, target_audience, source_url, last_scraped_at, industry_benchmarks, benchmarks_fetched_at, profit_margin_percent, aov_cents_override")
         .single();
 
       if (createBpError) {
@@ -83,10 +83,14 @@ export async function GET() {
     return NextResponse.json({
       id: branding.id,
       // Business context
+      industry_category: businessProfile.industry_category || null,
+      aov_cents: businessProfile.aov_cents_override || computedAovCents || null,
+      profit_margin_percent: businessProfile.profit_margin_percent ? Number(businessProfile.profit_margin_percent) : null,
       business: {
         id: businessProfile.id,
         business_name: businessProfile.business_name || "",
         industry: businessProfile.industry || "",
+        industry_category: businessProfile.industry_category || null,
         business_description: businessProfile.business_description || "",
         target_audience: businessProfile.target_audience || "",
         source_url: businessProfile.source_url || "",

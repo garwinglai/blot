@@ -33,6 +33,7 @@ import {
 import { getLearningPhaseTemplate, getDecisionWhyTemplates } from "@/playbooks/educationPlaybook";
 import { buildGoalRecommendation } from "@/playbooks/objectivePlacementPlaybook";
 import { learningPhaseViabilityCheck } from "@/lib/ads/business/learningPhaseViability";
+import { inferBusinessModel } from "@/playbooks/businessModelMap";
 
 import { formatBudgetDisplay } from "@/lib/utils/budget";
 
@@ -142,11 +143,12 @@ export function createProposePlanDocumentTool(context) {
         return JSON.stringify({ error: guardrailResult.error, suggestion: guardrailResult.suggestion });
       }
 
-      // ── Budget adequacy ──
+      // ── Budget adequacy — business-model-aware ──
       const budgetAdequacy = getBudgetAdequacySuggestion({
         budgetCents: dailyBudgetCents,
         budgetPeriod: args.budget_period,
         objective: metaObjective,
+        businessModel: inferBusinessModel(brandKit),
       });
 
       // ── DETERMINISTIC: Campaign structure ──
@@ -207,7 +209,7 @@ export function createProposePlanDocumentTool(context) {
         brandKit,
       });
 
-      // ── DETERMINISTIC: Goal recommendation ──
+      // ── DETERMINISTIC: Goal recommendation — business-model-aware ──
       const userInferredGoal = args.user_inferred_goal || "leads";
       const goalRecommendation = buildGoalRecommendation({
         userGoal: userInferredGoal,
@@ -215,6 +217,7 @@ export function createProposePlanDocumentTool(context) {
         aovCents,
         marginPct: marginPercent,
         industryBenchmarks: brandKit?.industry_benchmarks,
+        businessModel: inferBusinessModel(brandKit),
       });
 
       // ── Validation: Hook/headline counts ──

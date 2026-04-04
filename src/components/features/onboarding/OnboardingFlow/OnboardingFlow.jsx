@@ -46,6 +46,8 @@ export default function OnboardingFlow() {
   const [selectedImageUrls, setSelectedImageUrls] = useState(null);
   const [brandChoices, setBrandChoices] = useState(null);
   const directionRef = useRef("forward");
+  // Ref-based fallback: survives SWR revalidation that might temporarily clear state
+  const websiteUrlRef = useRef(state.websiteUrl || null);
 
   const { brandSources, loading: brandSourcesLoading, sourceStatus } = useBrandSourceCollection(
     brandImport,
@@ -77,6 +79,7 @@ export default function OnboardingFlow() {
 
   // Step 1 handlers — always set explicit currentStep: 2
   const handleShopifyConnect = async (shopDomain, websiteUrl) => {
+    websiteUrlRef.current = websiteUrl;
     await updateState({
       shopify: { connected: true, shopDomain, skipped: false },
       websiteUrl,
@@ -87,6 +90,7 @@ export default function OnboardingFlow() {
   };
 
   const handleWebsiteUrl = async (url) => {
+    websiteUrlRef.current = url;
     await updateState({
       websiteUrl: url,
       shopify: { connected: false, shopDomain: null, skipped: true },
@@ -100,6 +104,12 @@ export default function OnboardingFlow() {
       shopify: { connected: false, shopDomain: null, skipped: true },
       currentStep: 2,
     });
+  };
+
+  // Resume forward from step 1 when URL hasn't changed — skip re-detection & re-import
+  const handleResumeForward = async () => {
+    directionRef.current = "forward";
+    await updateState({ currentStep: 2 });
   };
 
   const handleMetaConnect = async (adAccountId, pixelStatus) => {
@@ -140,6 +150,8 @@ export default function OnboardingFlow() {
     // Clear any stale conversation ID so /home lands on the welcome view,
     // not a previously-active chat that looks like a stream is running.
     try { sessionStorage.removeItem("blot:pendingConvId"); } catch {}
+    // Signal PersistentChatPanel to show the welcome flow on first entry.
+    try { sessionStorage.setItem("blot:welcomeFlow", "true"); } catch {}
     // Prime SWR cache so the getting-started checklist shows on first /home render.
     // Without this, the DB write from completeOnboarding may not be readable
     // by the time useGettingStarted fires on /home (Supabase pooling lag).
@@ -175,10 +187,11 @@ export default function OnboardingFlow() {
             {currentStepId === "website-url" && (
               <WebsiteUrlStep
                 {...stepProps}
-                initialUrl={state.websiteUrl}
+                initialUrl={state.websiteUrl || websiteUrlRef.current}
                 onConnect={handleShopifyConnect}
                 onWebsiteUrl={handleWebsiteUrl}
                 onSkip={handleShopifySkip}
+                onResumeForward={handleResumeForward}
               />
             )}
             {currentStepId === "shopify-products" && (

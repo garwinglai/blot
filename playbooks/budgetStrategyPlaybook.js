@@ -39,7 +39,7 @@ STARTING BUDGET RECOMMENDATIONS:
   - Leads: ~$70-150/day (50 leads at ~$10-20 CPL; Lead Ad forms are cheapest, landing page conversions can be $20-30+)
   - Sales: ~$200-350/day (50 purchases at ~$30-50 CPA)
 - Testing budget: $30-100/day for 7-14 days. Enough to test 2-3 creatives and get signal.
-- If budget is limited: Start with Traffic or Leads (lower event cost), build data, graduate to Sales.
+- If budget is limited: For product/e-commerce businesses, stay on Sales — slower learning beats wrong signal (clickers ≠ buyers). For service/SaaS, consider Leads (lower event cost than Sales).
 
 BUDGET ALLOCATION — single vs multi-product:
 - Single product: One campaign, one ad set, 3-5 diverse creatives (vary angle + format). All budget concentrated.

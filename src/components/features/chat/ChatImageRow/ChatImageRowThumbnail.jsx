@@ -20,7 +20,8 @@ export default function ChatImageRowThumbnail({
     } else {
       e.dataTransfer.setData("application/json", JSON.stringify(payload));
     }
-    e.dataTransfer.setData("text/plain", `@${image.name}`);
+    const triggerChar = image.productTitle ? "@" : "#";
+    e.dataTransfer.setData("text/plain", image.productTitle ? `@${image.productTitle}` : `#${image.name}`);
     e.dataTransfer.effectAllowed = "copy";
   };
 

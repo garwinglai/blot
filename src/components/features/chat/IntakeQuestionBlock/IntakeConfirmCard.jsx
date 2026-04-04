@@ -1,9 +1,11 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
-import { CheckCircleIcon, ChatBubbleLeftIcon, ExclamationTriangleIcon } from "@heroicons/react/24/solid";
-import { Button } from "@/components/ui/Button";
+import { useState, useEffect, useCallback, useMemo } from "react";
+import { CheckCircleIcon, ExclamationTriangleIcon } from "@heroicons/react/24/solid";
 import { computeDurationOptions } from "@/lib/ads/business/budgetComputation";
+import IntakeFooter from "./IntakeFooter";
+import ViabilityWarning from "../ViabilityWarning";
+import useViabilityCheck from "./useViabilityCheck";
 
 function hasExpandedDisplay() {
   return false;
@@ -15,14 +17,16 @@ function BudgetClarification({ answer, onResolve }) {
   const [phase, setPhase] = useState("cadence"); // "cadence" | "duration"
 
   const handlePerDay = () => {
-    const total = answer.rawCents * 14;
+    const now = new Date();
+    const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+    const total = answer.rawCents * daysInMonth;
     onResolve({
       ...answer,
       dailyCents: answer.rawCents,
-      durationDays: 14,
+      durationDays: daysInMonth,
       needsReview: false,
       ambiguousCadence: false,
-      label: `${fmt(answer.rawCents)}/day for 14 days (${fmt(total)} total)`,
+      label: `${fmt(answer.rawCents)}/day for 1 month — ${daysInMonth} days (${fmt(total)} total)`,
     });
   };
 
@@ -72,6 +76,8 @@ function BudgetClarification({ answer, onResolve }) {
 }
 
 const STEP_LABELS = {
+  product_pick: "Product",
+  product_details: "Price & margin",
   products: "Products",
   landing_page: "Landing page",
   margin: "Profit margin",
@@ -88,9 +94,13 @@ export default function IntakeConfirmCard({
   onCancel,
   onEditStep,
   onResolveAnswer,
+  onChatAbout,
   disabled,
   onPrev,
   initialNotes = "",
+  businessModel,
+  industryCategory,
+  goalOptions,
 }) {
   const [additionalNotes, setAdditionalNotes] = useState(initialNotes);
   // ArrowLeft to go back to last question
@@ -108,8 +118,30 @@ export default function IntakeConfirmCard({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [handleKeyDown]);
   const answerEntries = Object.entries(answers);
-  const deferredCount = answerEntries.filter(([_, a]) => a?.deferred).length;
   const needsReviewCount = answerEntries.filter(([_, a]) => a?.needsReview).length;
+
+  const viability = useViabilityCheck({ answers, businessModel, industryCategory });
+
+  const allGoals = useMemo(() => {
+    if (!goalOptions) return [];
+    return goalOptions.flatMap((o) => (o.isDropdown ? o.dropdownOptions || [] : [o]));
+  }, [goalOptions]);
+
+  const handleViabilityAction = useCallback(
+    (remedy) => {
+      if (remedy.type === "budget") {
+        onEditStep("budget");
+      } else if (remedy.type === "objective" && remedy.objective) {
+        const match = allGoals.find((o) => o.objectiveKey === remedy.objective);
+        if (match) {
+          onResolveAnswer("goal", match);
+        } else {
+          onEditStep("goal");
+        }
+      }
+    },
+    [onEditStep, onResolveAnswer, allGoals]
+  );
 
   return (
     <div className="flex flex-col gap-3">
@@ -117,15 +149,12 @@ export default function IntakeConfirmCard({
       <div className="flex flex-col gap-1.5">
         {answerEntries.map(([key, answer]) => {
           const label = STEP_LABELS[key] || key;
-          const isDeferred = answer?.deferred === true;
           const isSkipped = answer?.skipped === true;
-          let displayValue = isDeferred
-            ? "Needs discussion"
-            : isSkipped
-              ? "Skipped"
-              : answer?.label || answer?.value || JSON.stringify(answer);
+          let displayValue = isSkipped
+            ? "Skipped"
+            : answer?.label || answer?.value || JSON.stringify(answer);
           // Append creative status counts for products
-          if (key === "products" && answer?.imageStatus && !isDeferred && !isSkipped) {
+          if (key === "products" && answer?.imageStatus && !isSkipped) {
             const statuses = Object.values(answer.imageStatus);
             const ready = statuses.filter((s) => s === "ready").length;
             const needsWork = statuses.filter((s) => s === "needs_work").length;
@@ -146,15 +175,13 @@ export default function IntakeConfirmCard({
               >
                 {answer?.needsReview ? (
                   <ExclamationTriangleIcon className="w-4 h-4 text-red-400 shrink-0" />
-                ) : isDeferred ? (
-                  <ChatBubbleLeftIcon className="w-4 h-4 text-amber-500 shrink-0" />
                 ) : isSkipped ? (
                   <span className="w-4 h-4 flex items-center justify-center text-slate/40 shrink-0">—</span>
                 ) : (
                   <CheckCircleIcon className="w-4 h-4 text-emerald-500 shrink-0" />
                 )}
                 <span className="text-[12px] text-slate/60 w-24 shrink-0">{label}</span>
-                <span className={`text-[14px] flex-1 ${answer?.needsReview ? "text-red-500" : isDeferred ? "text-amber-600" : isSkipped ? "text-slate/40" : "text-ink"} ${hasExpandedDisplay(key, answer) ? "" : "truncate"}`}>
+                <span className={`text-[14px] flex-1 ${answer?.needsReview ? "text-red-500" : isSkipped ? "text-slate/40" : "text-ink"} ${hasExpandedDisplay(key, answer) ? "" : "truncate"}`}>
                   {displayValue}
                 </span>
                 <span className={`text-[11px] transition-colors ${answer?.needsReview ? "text-red-400 font-medium" : "text-slate/30 group-hover:text-slate/60"}`}>
@@ -168,6 +195,13 @@ export default function IntakeConfirmCard({
           );
         })}
       </div>
+
+      {viability && (
+        <ViabilityWarning
+          viability={viability}
+          onAction={viability.learningPhaseRisk !== "healthy" ? handleViabilityAction : undefined}
+        />
+      )}
 
       <div className="flex flex-col gap-1 pt-2 border-t border-slate/10">
         <label className="text-[13px] text-ink/70 font-medium">
@@ -183,28 +217,20 @@ export default function IntakeConfirmCard({
         />
       </div>
 
-      <div className="flex items-center gap-3 pt-2">
-        <Button
-          variant="primary"
-          size="sm"
-          onClick={() => onSubmit(additionalNotes)}
-          disabled={disabled || needsReviewCount > 0}
-        >
-          {needsReviewCount > 0
+      <IntakeFooter
+        onBack={onPrev}
+        onChatAbout={onChatAbout}
+        onContinue={() => onSubmit(additionalNotes)}
+        continueLabel={
+          needsReviewCount > 0
             ? `Update ${needsReviewCount} item${needsReviewCount > 1 ? "s" : ""} to continue`
-            : deferredCount === 0
-              ? "Draft my campaign plan"
-              : `Continue — let's discuss ${deferredCount} question${deferredCount > 1 ? "s" : ""} first`}
-        </Button>
-        <button
-          type="button"
-          onClick={onCancel}
-          disabled={disabled}
-          className="text-[13px] text-slate/50 hover:text-slate/70 transition-colors px-2 py-1"
-        >
-          Cancel
-        </button>
-      </div>
+            : "Draft my campaign plan"
+        }
+        continueDisabled={needsReviewCount > 0}
+        onSecondary={onCancel}
+        secondaryLabel="Cancel"
+        disabled={disabled}
+      />
     </div>
   );
 }

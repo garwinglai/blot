@@ -1,8 +1,8 @@
 const SOURCES = [
-  { key: "website", label: "Analyzing website brand..." },
+  { key: "logos", label: "Detecting logos..." },
   { key: "shopify", label: "Importing Shopify data..." },
   { key: "canva", label: "Syncing Canva brand kit..." },
-  { key: "logos", label: "Detecting logos..." },
+  { key: "website", label: "Analyzing website brand..." },
 ];
 
 export default function CollectionProgress({ sourceStatus }) {

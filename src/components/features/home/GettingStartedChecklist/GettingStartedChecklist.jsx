@@ -14,15 +14,16 @@ function buildItems(checklist) {
   return [
     { id: "brand", label: "Review brand kit", completed: !!items.brand_kit_reviewed, action: "panel" },
     { id: "meta", label: "Connect Meta", completed: !!integrations.meta, action: "settings" },
-    { id: "assets", label: "Upload assets", completed: !!items.assets_uploaded, action: "assets" },
+    { id: "assets", label: items.has_onboarding_assets ? "Review assets" : "Upload assets", completed: !!items.assets_uploaded, action: "assets", reviewMode: !!items.has_onboarding_assets },
     { id: "campaign", label: "Create your first ad campaign", completed: !!items.first_campaign_created, action: "prefill", prompt: "I have $500, create a campaign for me", key: "first_campaign_created" },
-    { id: "image_edit", label: "Try editing an image", completed: !!items.image_edit_tried, action: "prefill", prompt: "remove background for this image @", key: "image_edit_tried" },
+    { id: "image_edit", label: "Try editing an image", completed: !!items.image_edit_tried, action: "prefill", prompt: "remove background for this image #", key: "image_edit_tried" },
   ];
 }
 
 export default function GettingStartedChecklist({ checklist, onDismiss, onMarkComplete, onCelebrationStart, onCelebrationEnd }) {
   const [expanded, setExpanded] = useState(false);
   const [celebrationPhase, setCelebrationPhase] = useState(null);
+  const [glowPlayed, setGlowPlayed] = useState(false);
   const prevCountRef = useRef(null);
   const containerRef = useRef(null);
   const { openPanel, setChecklistPrefill } = useWorkspace();
@@ -31,6 +32,7 @@ export default function GettingStartedChecklist({ checklist, onDismiss, onMarkCo
   const isOnHome = pathname === "/home" || pathname.startsWith("/home/");
 
   const items = buildItems(checklist);
+  const showGlow = !glowPlayed && items.some((i) => !i.completed);
   const completedCount = items.filter((i) => i.completed).length;
 
   // Detect all-complete transition
@@ -68,6 +70,7 @@ export default function GettingStartedChecklist({ checklist, onDismiss, onMarkCo
       else router.push("/home?panel=settings");
     } else if (item.action === "assets") {
       openPanel("assets", { fromChecklist: true });
+      if (item.reviewMode) onMarkComplete?.("assets_uploaded");
       if (!isOnHome) router.push("/home?panel=assets");
     } else if (item.action === "prefill") {
       setChecklistPrefill({ prompt: item.prompt, key: item.key });
@@ -90,20 +93,25 @@ export default function GettingStartedChecklist({ checklist, onDismiss, onMarkCo
     >
       <AnimatePresence mode="wait">
         {!expanded ? (
-          <motion.button
+          <motion.div
             key="pill"
             layout
             initial={{ opacity: 0, scale: 0.9 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.9 }}
-            type="button"
-            onClick={() => setExpanded(true)}
-            className="flex items-center gap-2 px-3 py-1.5 bg-paper/90 backdrop-blur-sm border border-slate/20 rounded-full shadow-sm text-xs text-slate hover:text-ink transition-colors"
+            className="relative"
           >
-            <span>Getting Started</span>
-            <span className="text-plum font-medium">{completedCount}/{items.length}</span>
-            <ChevronDownIcon className="w-3 h-3" />
-          </motion.button>
+            {showGlow && <span className="checklist-glow-ring" aria-hidden="true" onAnimationEnd={() => setGlowPlayed(true)} />}
+            <button
+              type="button"
+              onClick={() => setExpanded(true)}
+              className={`relative z-10 flex items-center gap-2 px-3 py-1.5 bg-paper/90 backdrop-blur-sm border border-slate/20 rounded-full shadow-sm text-xs text-slate hover:text-ink transition-colors ${showGlow ? "checklist-pulse" : ""}`}
+            >
+              <span>Getting Started</span>
+              <span className="text-plum font-medium">{completedCount}/{items.length}</span>
+              <ChevronDownIcon className="w-3 h-3" />
+            </button>
+          </motion.div>
         ) : (
           <motion.div
             key="card"

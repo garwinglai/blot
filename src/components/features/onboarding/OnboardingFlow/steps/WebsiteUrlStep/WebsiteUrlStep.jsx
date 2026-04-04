@@ -17,7 +17,7 @@ import ManualShopifyInput from "./ManualShopifyInput";
  *                    → not_shopify → done
  *                    → shopify_no_domain → manual_input → oauth → done
  */
-export default function WebsiteUrlStep({ initialUrl, onConnect, onWebsiteUrl, onSkip }) {
+export default function WebsiteUrlStep({ state, initialUrl, onConnect, onWebsiteUrl, onSkip, onResumeForward }) {
   const [websiteUrl, setWebsiteUrl] = useState(initialUrl || null);
   const detection = usePlatformDetection();
   const { connecting, lastResult, error: oauthError, startOAuth } = useOnboardingOAuth();
@@ -53,6 +53,12 @@ export default function WebsiteUrlStep({ initialUrl, onConnect, onWebsiteUrl, on
   }, [detection.platform, detection.detecting, detection.error, websiteUrl, onWebsiteUrl]);
 
   const handleUrlSubmit = async (url) => {
+    // Same URL already processed — skip re-detection and re-import
+    if (url === state.websiteUrl) {
+      setDone(true);
+      onResumeForward();
+      return;
+    }
     hasDetected.current = true;
     setWebsiteUrl(url);
     await detection.detect(url);

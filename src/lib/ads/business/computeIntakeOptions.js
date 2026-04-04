@@ -98,7 +98,7 @@ export function computeIntakeOptions(brandKit, assets = [], extractedBudget = nu
   if (extractedBudget) {
     budgetByObjective = {};
     for (const objKey of Object.keys(BUDGET_OPTIONS_BY_OBJECTIVE)) {
-      const { options } = buildPersonalizedBudgetOptions(extractedBudget, objKey);
+      const { options } = buildPersonalizedBudgetOptions(extractedBudget, objKey, businessModel);
       budgetByObjective[objKey] = options;
     }
   }
@@ -121,6 +121,7 @@ export function computeIntakeOptions(brandKit, assets = [], extractedBudget = nu
     landing_page: { question: "Where should we send ad traffic?", options: landingPageOptions },
     margin: marginQuestion ? { question: marginQuestion, options: MARGIN_OPTIONS } : null,
     businessModel,
+    industryCategory: brandKit?.industry_category || null,
   };
 }
 

@@ -22,6 +22,7 @@ import { buildUnifiedPrompt } from "@/lib/ai/prompts/buildUnifiedPrompt";
 import { getKnowledgeBlockForTopic } from "@/lib/ads/business/knowledgeBlocks";
 import { MODES } from "@/lib/ai/classification/modeConstants";
 import { extractBudgetWithPeriod, extractObjectiveFromText, extractBusinessMetricsFromText } from "@/lib/ads/business/extractBusinessMetrics";
+import { inferBusinessModel } from "@/playbooks/businessModelMap";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -29,8 +30,9 @@ export const maxDuration = 300;
 
 const SSE_HEADERS = {
   "Content-Type": "text/event-stream",
-  "Cache-Control": "no-cache",
+  "Cache-Control": "no-cache, no-transform",
   Connection: "keep-alive",
+  "X-Accel-Buffering": "no",
 };
 
 export async function POST(request) {
@@ -54,6 +56,7 @@ export async function POST(request) {
       productImages: productImagesFromRequest = [],
       intakeBulkAnswers,
       intakeDeferredAnswers,
+      intakeChatAbout,
       intakeCancel = false,
       extraMetadata,
       pageContext,
@@ -118,9 +121,12 @@ export async function POST(request) {
     let businessProfile = null;
     let shouldWebSearch = false;
     let needsExtendedThinking = false;
+    let needsDataConsult = false;
+    let needsHelpResponse = false;
     let intakeOptions = null;
     let confirmIntakePrompt = false;
     let classifiedMode = MODES.CONVERSE;
+    let metaIntegration = null;
 
     if (campaignId) {
       // ── Campaign-specific route (deterministic short-circuit) ──
@@ -132,6 +138,12 @@ export async function POST(request) {
       classifiedMode = MODES.ANALYZE;
     } else if (intakeBulkAnswers) {
       // ── Bulk intake short-circuit — handled below ──
+      // Clear any persisted paused state
+      if (conversation.metadata?.intake_paused) {
+        const { intake_paused: _, ...restMeta } = conversation.metadata;
+        await supabase.from("conversations").update({ metadata: restMeta })
+          .eq("id", conversationId).eq("user_id", user.id);
+      }
       classifiedMode = MODES.PLAN;
       const [kit] = await Promise.all([
         buildBrandKit(supabase, user.id),
@@ -143,8 +155,8 @@ export async function POST(request) {
         conversationMetadata: conversation?.metadata || {},
       });
     } else {
-      // ── Run classifier + brand kit IN PARALLEL (independent operations) ──
-      const [classification, kit] = await Promise.all([
+      // ── Run classifier + brand kit + setup state + Meta creds IN PARALLEL ──
+      const [classification, kit, { data: activeIntegrations }, { count: assetCount }, { count: campaignCount }, { data: metaInt }, { data: productRows, count: productCount }] = await Promise.all([
         classifyMode({
           content,
           recentMessages: (history || []).slice(-5),
@@ -154,16 +166,43 @@ export async function POST(request) {
             campaign_id: conversation.metadata?.campaign_id,
             intakeBulkAnswers,
             intakeDeferredAnswers,
+            intakeChatAbout,
           },
         }),
         buildBrandKit(supabase, user.id),
+        supabase.from("user_integrations").select("platform").eq("user_id", user.id).eq("is_active", true),
+        supabase.from("assets").select("*", { count: "exact", head: true }).eq("user_id", user.id),
+        supabase.from("campaign_plans").select("*", { count: "exact", head: true }).eq("user_id", user.id),
+        supabase.from("user_integrations")
+          .select("access_token, ad_account_id, metadata")
+          .eq("user_id", user.id).eq("platform", "meta").eq("is_active", true)
+          .not("ad_account_id", "is", null).maybeSingle(),
+        supabase.from("products")
+          .select("id, title", { count: "exact" })
+          .eq("user_id", user.id).eq("selected_for_import", true)
+          .order("created_at", { ascending: false }).limit(4),
       ]);
+      metaIntegration = metaInt || null;
+      const setupStatus = {
+        hasBrandKit: !!kit?.business_name,
+        hasMetaConnected: activeIntegrations?.some(i => i.platform === "meta") || false,
+        hasShopifyConnected: activeIntegrations?.some(i => i.platform === "shopify") || false,
+        hasCanvaConnected: activeIntegrations?.some(i => i.platform === "canva") || false,
+        assetCount: assetCount || 0,
+        hasCampaigns: (campaignCount || 0) > 0,
+        campaignCount: campaignCount || 0,
+        productCount: productCount || 0,
+        productThumbnails: productRows || [],
+        hasPixel: !!metaInt?.metadata?.pixel_id,
+      };
       classifiedMode = classification.mode;
       // Override classifier when user explicitly confirmed campaign creation
       const confirmCreateCampaign = extraMetadata?.confirmCreateCampaign;
       if (confirmCreateCampaign) classifiedMode = MODES.PLAN;
       shouldWebSearch = classification.needs_web_search;
       needsExtendedThinking = classification.needs_extended_thinking || false;
+      needsDataConsult = classification.needs_data_consult || false;
+      needsHelpResponse = classification.needs_help_response || false;
       brandKit = kit;
       const brandContext = formatBrandKitAsContext(kit);
       refreshBenchmarksIfStale(supabase, user.id).catch(() => {});
@@ -179,11 +218,16 @@ export async function POST(request) {
         sensitiveNiche,
         businessProfile: businessProfile || undefined,
         intakeState,
+        setupStatus,
+        needsDataConsult,
+        needsHelpResponse,
+        brandKit: kit,
       });
 
       // Knowledge block injection from classifier topics
+      const businessModel = inferBusinessModel(kit);
       for (const topic of classification.knowledge_topics || []) {
-        const block = getKnowledgeBlockForTopic(topic);
+        const block = getKnowledgeBlockForTopic(topic, { businessModel });
         if (block) systemPromptOverride += `\n${block}`;
       }
 
@@ -193,7 +237,7 @@ export async function POST(request) {
         const isActiveIntake = intakeState?.status === "active" && intakeAnswerCount < 5;
 
         // Compute intake options for fresh intake
-        const isFreshIntake = !intakeCancel && !intakeDeferredAnswers
+        const isFreshIntake = !intakeCancel && !intakeDeferredAnswers && !intakeChatAbout
           && intakeAnswerCount === 0 && intakeState?.status !== "complete";
         if (isFreshIntake) {
           if (confirmCreateCampaign) {
@@ -259,47 +303,71 @@ export async function POST(request) {
             if (historyMetrics.grossMarginPercent) extracted._marginHint = historyMetrics.grossMarginPercent;
             if (urlMatches.length > 0) extracted._landingPageHint = urlMatches[0];
             if (historyMetrics.AOV) extracted._priceHint = historyMetrics.AOV;
+            // Extract product hint from @mentions in current message or chat history
+            const currentProductMentions = mentions?.products || [];
+            if (currentProductMentions.length > 0) {
+              extracted._productHint = currentProductMentions[0];
+            } else {
+              const historyProductId = (history || [])
+                .filter((m) => m.role === "user")
+                .reverse()
+                .find((m) => m.metadata?.mentions?.products?.length > 0)
+                ?.metadata?.mentions?.products?.[0];
+              if (historyProductId) extracted._productHint = historyProductId;
+            }
             if (Object.keys(extracted).length > 0) {
               intakeOptions._extracted = extracted;
             }
 
-            systemPromptOverride += `\n\n[FRESH INTAKE ACTIVE] The intake questionnaire UI is about to appear below your message. Your response MUST be 1-2 sentences max. Dynamically acknowledge what the user asked for. Do NOT ask any questions — the UI handles all intake questions. Do NOT list what you'll help with or explain the process. Just a brief, confident acknowledgment.`;
+            systemPromptOverride += `\n\n[FRESH INTAKE ACTIVE] A visual intake questionnaire UI will appear below your message automatically.
+
+CRITICAL RULES:
+- Your response MUST be 1-2 sentences max. Just a brief, confident acknowledgment of what the user wants.
+- NEVER ask questions — the UI handles ALL intake questions (budget, goal, audience, products, etc.).
+- NEVER list steps, categories, questions, or anything that looks like a questionnaire in your text.
+- NEVER mention "intake form", "questionnaire", or describe what the form will ask.
+- NEVER use numbered lists, bullet points, or markdown headers in your response.
+- Just acknowledge their intent naturally, like: "Let's build that campaign for [product]."
+- The UI does the heavy lifting — your job is just a warm 1-2 sentence handoff.`;
           } else {
             // No confirmation yet — show confirmation button instead of intake
             confirmIntakePrompt = true;
-            systemPromptOverride += `\n\n[CAMPAIGN CREATION SUGGESTED] A "Create a campaign" button appears below your message. Your response MUST be 1-2 sentences max — a brief, confident acknowledgment that you're ready to help them set up a campaign. Do NOT give budget advice, strategy breakdowns, or ask questions. The intake questionnaire handles all of that. Just acknowledge their intent and let the button do the work.`;
+            systemPromptOverride += `\n\n[CAMPAIGN CREATION SUGGESTED] A "Create a campaign" button is rendered by the UI below your message automatically — you do NOT need to provide any link, button, or call-to-action. Your response MUST be 1-2 sentences max — a brief, confident acknowledgment of their intent. Do NOT include markdown links, URLs, or any text that says "click here" or "create a campaign". Do NOT give budget advice, strategy breakdowns, or ask questions. The intake questionnaire handles all of that.`;
           }
         }
 
-        // Inject deferred intake context
-        if (intakeDeferredAnswers) {
-          const partialState = {
-            status: "partial",
-            concrete_answers: intakeDeferredAnswers.concrete,
-            deferred_keys: intakeDeferredAnswers.deferred,
-            started_at: new Date().toISOString(),
-          };
-          await supabase.from("conversations").update({
-            metadata: { ...conversation.metadata, intake_state: partialState },
-          }).eq("id", conversationId).eq("user_id", user.id);
+      }
 
-          const concreteEntries = Object.entries(intakeDeferredAnswers.concrete || {});
-          const concreteContext = concreteEntries
-            .map(([k, v]) => `- ${k}: ${v?.label || v?.value || JSON.stringify(v)}`)
-            .join("\n");
-          const deferredList = (intakeDeferredAnswers.deferred || []).map(k => k.replace(/_/g, " ")).join(", ");
+      // ── Inject focused context when user wants to chat about a specific intake question ──
+      // (Outside MODES.PLAN check — classifier may not detect PLAN for "Chat more about this")
+      if (intakeChatAbout) {
+        const { key, question, questionData, step, answers: pausedAnswers } = intakeChatAbout;
+        // Persist paused intake state + mode together to avoid the mode update
+        // overwriting intake_paused (it uses stale metadata from request start)
+        await supabase.from("conversations").update({
+          metadata: {
+            ...conversation.metadata,
+            intake_paused: { step, answers: pausedAnswers },
+            mode: classifiedMode,
+          },
+        }).eq("id", conversationId).eq("user_id", user.id);
+        const optionsList = questionData?.options
+          ?.map((o) => `- ${o.label}${o.description ? ` (${o.description})` : ""}${o.recommended ? " [recommended]" : ""}`)
+          .join("\n") || "";
 
-          systemPromptOverride += `\n\n[DEFERRED INTAKE] The user answered some intake questions but needs help with others.
-Concrete answers:
-${concreteContext}
-Deferred questions (need discussion): ${deferredList}
+        const topicName = key.replace(/_/g, " ");
+        systemPromptOverride += `\n\n[INTAKE CHAT] The user clicked "Chat more about this" on the ${topicName} question in the campaign intake questionnaire.
+The intake question was: "${question}"
+${optionsList ? `The options were:\n${optionsList}` : ""}
 
 INSTRUCTIONS:
-- Ask about the deferred questions ONE AT A TIME, starting with the first.
-- Provide context, recommendations, and help the user decide.
-- After ALL deferred questions are resolved, call propose_plan_document with all answers.
-- Do NOT generate the plan until all questions are resolved.`;
-        }
+- Your FIRST response must be a short, friendly question asking what they'd like to chat about regarding ${topicName}. Example: "Sure! What about ${topicName} would you like to discuss?"
+- Do NOT explain the options, give recommendations, or answer anything yet.
+- Do NOT repeat or list the options from the questionnaire.
+- WAIT for the user to tell you what they need, THEN help them.
+- Keep responses concise and conversational.
+- Do NOT try to collect all intake answers or generate a campaign plan.
+- The user will return to the questionnaire when ready (via a "Continue campaign plan" button).`;
       }
 
       // ── Inject active plan context (for plan and execute modes) ──
@@ -340,8 +408,10 @@ When the user asks to change something, call update_plan_document with plan_id="
       : null;
 
     // Run DB operations in parallel: mode metadata update + user message insert + userData fetch
+    // Skip mode update when intakeChatAbout — mode was already included in the
+    // intake_paused persist above to avoid overwriting it with stale metadata.
     const existingMeta = conversation?.metadata || {};
-    const metaUpdatePromise = existingMeta.mode !== classifiedMode
+    const metaUpdatePromise = existingMeta.mode !== classifiedMode && !intakeChatAbout
       ? supabase.from("conversations").update({
           metadata: { ...existingMeta, mode: classifiedMode },
           updated_at: new Date().toISOString(),
@@ -354,7 +424,7 @@ When the user asks to change something, call update_plan_document with plan_id="
         conversation_id: conversationId,
         role: "user",
         content,
-        metadata: { mentions, ...(imageUrlsForMessage?.length > 0 && { image_urls: imageUrlsForMessage }) },
+        metadata: { mentions, ...(imageUrlsForMessage?.length > 0 && { image_urls: imageUrlsForMessage }), ...(intakeCancel && { intakeCancel: true }) },
       })
       .select()
       .single();
@@ -438,7 +508,9 @@ When the user asks to change something, call update_plan_document with plan_id="
             systemPromptOverride: finalSystemPrompt || null,
             userData,
             mentions: mentions || {},
-            useTools: Boolean(systemPromptOverride),
+            // Fresh intake only needs a 1-2 sentence greeting — skip tools
+            // so the stream finishes fast and IntakeQuestionBlock appears instantly.
+            useTools: Boolean(systemPromptOverride) && !intakeOptions,
             model: model || null,
             aspectRatio: aspectRatio || null,
             layoutId: layoutId || null,
@@ -451,12 +523,16 @@ When the user asks to change something, call update_plan_document with plan_id="
             conversation,
             supabase,
             userEmail: user.email,
+            metaAccessToken: metaIntegration?.access_token || null,
+            pixelId: metaIntegration?.metadata?.pixel_id || null,
+            adAccountId: metaIntegration?.ad_account_id || null,
             // When showing the "Create Campaign" button (confirmIntakePrompt), use converse
             // mode so the AI can't call propose_plan_document and bypass the intake wizard.
             mode: confirmIntakePrompt ? MODES.CONVERSE : classifiedMode,
             intakeOptions,
             confirmIntakePrompt,
-            needsExtendedThinking,
+            needsExtendedThinking: intakeOptions ? false : needsExtendedThinking,
+            needsDataConsult,
           });
 
           // Save title generated concurrently with the stream

@@ -82,6 +82,8 @@ export async function POST(request) {
           description: img.description || null,
           sourceUrl: img.sourceUrl || img.imageUrl,
           priceCents: img.priceCents || null,
+          productId: img.productDbId || null,
+          sortOrder: img.sortOrder ?? 0,
         })
       )
     );

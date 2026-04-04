@@ -12,6 +12,8 @@ const classificationSchema = z.object({
   knowledge_topics: z.array(z.string()),
   needs_web_search: z.boolean(),
   needs_extended_thinking: z.boolean(),
+  needs_data_consult: z.boolean(),
+  needs_help_response: z.boolean(),
 });
 
 const CLASSIFIER_PROMPT = `Classify the user's message into exactly one mode:
@@ -24,15 +26,19 @@ const CLASSIFIER_PROMPT = `Classify the user's message into exactly one mode:
 IMPORTANT: The key distinction between plan and converse is ACTION INTENT vs QUESTION.
 "I have $100, let's run some ads" = plan (wants to act). "What's the best strategy for a $100 ad budget?" = converse (asking a question).
 
-knowledge_topics: Pick relevant topics from [education, strategic_advice, creative_direction, budget_strategy, funnel_strategy]. Empty array if none.
+knowledge_topics: Pick relevant topics from [education, strategic_advice, creative_direction, budget_strategy, funnel_strategy, objective_budget_guidance]. Empty array if none. Pick objective_budget_guidance when the user discusses which objective/goal to use, whether their budget is enough, Sales vs Traffic vs Leads, or campaign strategy tied to their business type.
 needs_web_search: true if the message asks about current trends, benchmarks, competitors, "what's working now", platform changes, or industry-specific data.
-needs_extended_thinking: true if the message requires deep strategic analysis or complex reasoning.`;
+needs_extended_thinking: true if the message requires deep strategic analysis or complex reasoning.
+needs_data_consult: true if answering well requires the user's specific product data, margins, sales numbers, campaign metrics, or budget math. Examples: "is my budget enough?", "which product should I advertise?", "generate hooks for my products", "how are my ads doing?", "what's my break-even?". false for pure education ("what is ROAS?"), general strategy, or greetings. When unsure, set false.
+needs_help_response: true if the user is asking what Blot can do, how to use it, "help", "getting started", or similar onboarding questions.`;
 
 const FALLBACK = {
   mode: MODES.CONVERSE,
   knowledge_topics: [],
   needs_web_search: false,
   needs_extended_thinking: false,
+  needs_data_consult: false,
+  needs_help_response: false,
 };
 
 /**
@@ -97,7 +103,10 @@ const ACK = /^(thanks?|thank you|thx|ty|cool|ok(ay)?|got it|great|nice|awesome|p
 function tryFastConverse(content) {
   const trimmed = content.trim();
   if (trimmed.length > 60) return null;
-  if (GREETING.test(trimmed) || HELP.test(trimmed) || ACK.test(trimmed)) {
+  if (HELP.test(trimmed)) {
+    return { ...FALLBACK, needs_help_response: true };
+  }
+  if (GREETING.test(trimmed) || ACK.test(trimmed)) {
     return { ...FALLBACK };
   }
   return null;

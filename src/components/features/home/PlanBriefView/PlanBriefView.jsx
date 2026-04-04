@@ -2,26 +2,37 @@
 
 import { useState } from "react";
 import { motion } from "motion/react";
-import { ArrowLeftIcon, CheckCircleIcon } from "@heroicons/react/24/outline";
+import { ArrowLeftIcon } from "@heroicons/react/24/outline";
+import { useBrandKit } from "@/hooks/brand";
+import { usePlanDashboardData } from "@/hooks/plan";
 import ViabilityWarning from "@/components/features/chat/ViabilityWarning";
 import BriefSummary from "./BriefSummary";
+import MetricCardsRow from "./MetricCardsRow";
+import BudgetEditModal from "./BudgetEditModal";
+import ProjectedOutcomes from "./ProjectedOutcomes";
+import WhyThisPlan from "./WhyThisPlan";
+import SafetyNet from "./SafetyNet";
 import GoalSection from "./GoalSection";
-import BudgetReachSection from "./BudgetReachSection";
 import CreativeSection from "./CreativeSection";
-import OptimizationTracker from "./OptimizationTracker";
 import AdvancedDetails from "./AdvancedDetails";
 
 export default function PlanBriefView({ plan, assets, onBackToChat, onApprove, onPush, onUpdate }) {
   const [approving, setApproving] = useState(false);
   const [approveResult, setApproveResult] = useState(null);
+  const [editingBudget, setEditingBudget] = useState(false);
+
+  const { brandKit } = useBrandKit();
+  const pd = plan?.plan_data || {};
+  const dashboard = usePlanDashboardData(pd, brandKit);
 
   if (!plan) return null;
 
   const status = plan.status || "draft";
   const canApprove = status === "draft" && !approving;
   const canPush = status === "approved" && !approving;
-  const pd = plan.plan_data || {};
   const logoUrl = assets?.find((a) => a.isLogo || a.assetCategory === "logo")?.url || null;
+
+  const showDataNudge = dashboard && !dashboard.funnel && !dashboard.marginPercent && !dashboard.safetyRules;
 
   async function handleApprove() {
     setApproving(true);
@@ -45,11 +56,7 @@ export default function PlanBriefView({ plan, assets, onBackToChat, onApprove, o
       className="flex-1 flex flex-col overflow-hidden min-h-0"
     >
       <div className="flex-shrink-0 px-6 pt-4 pb-2">
-        <button
-          type="button"
-          onClick={onBackToChat}
-          className="flex items-center gap-1.5 text-sm text-slate hover:text-ink transition-colors"
-        >
+        <button type="button" onClick={onBackToChat} className="flex items-center gap-1.5 text-sm text-slate hover:text-ink transition-colors">
           <ArrowLeftIcon className="w-4 h-4" />
           Back to Chat
         </button>
@@ -58,99 +65,126 @@ export default function PlanBriefView({ plan, assets, onBackToChat, onApprove, o
       <div className="flex-1 min-h-0 overflow-y-auto px-6">
         <div className="max-w-2xl mx-auto space-y-8 py-6">
           <BriefSummary plan={plan} data={pd} logoUrl={logoUrl} onUpdate={onUpdate} />
-          {pd.viability && pd.viability.learningPhaseRisk !== "healthy" && (
+          <HeadlineSentence dashboard={dashboard} onEdit={() => setEditingBudget(true)} />
+          <MetricCardsRow dashboard={dashboard} onEdit={() => setEditingBudget(true)} />
+          {pd.viability && (
             <>
               <ViabilityWarning viability={pd.viability} variant="full" />
               <hr className="border-slate/8" />
             </>
           )}
-          {pd.viability && pd.viability.learningPhaseRisk === "healthy" && (
-            <>
-              <div className="rounded-lg border border-emerald-500/20 bg-emerald-50/50 p-3">
-                <div className="flex items-center gap-2">
-                  <CheckCircleIcon className="w-4 h-4 text-emerald-500 shrink-0" />
-                  <p className="text-[13px] text-ink/70">Your budget is well-positioned for Meta's learning phase.</p>
-                </div>
-              </div>
-              <hr className="border-slate/8" />
-            </>
-          )}
+          <ProjectedOutcomes dashboard={dashboard} />
+          <SafetyNet dashboard={dashboard} />
+          {showDataNudge && <DataNudge />}
+          <hr className="border-slate/8" />
+          <WhyThisPlan dashboard={dashboard} />
+          <hr className="border-slate/8" />
           <GoalSection plan={plan} data={pd} onUpdate={onUpdate} />
           <hr className="border-slate/8" />
-          <BudgetReachSection plan={plan} data={pd} onUpdate={onUpdate} />
-          <hr className="border-slate/8" />
           <CreativeSection plan={plan} data={pd} />
-          <hr className="border-slate/8" />
-          <OptimizationTracker plan={plan} data={pd} />
           <hr className="border-slate/8" />
           <AdvancedDetails plan={plan} data={pd} />
         </div>
       </div>
 
-      {approving && (
-        <div className="flex-shrink-0 border-t border-slate/8 px-6 py-4">
-          <div className="max-w-2xl mx-auto text-center">
-            <div className="inline-flex items-center gap-2 text-sm text-slate">
-              <div className="w-4 h-4 border-2 border-slate/30 border-t-ink rounded-full animate-spin" />
-              Generating ad creatives... this takes 15-30 seconds
-            </div>
-          </div>
-        </div>
-      )}
+      <BudgetEditModal open={editingBudget} onClose={() => setEditingBudget(false)} plan={plan} data={pd} onUpdate={onUpdate} />
 
-      {approveResult?.rendered_ads?.ads?.length > 0 && (
-        <div className="flex-shrink-0 border-t border-slate/8 px-6 py-4">
-          <div className="max-w-2xl mx-auto space-y-3">
-            <p className="text-sm font-medium text-ink">
-              {approveResult.rendered_ads.totalPassed} ad variations generated
-            </p>
-            <div className="grid grid-cols-3 gap-2">
-              {approveResult.rendered_ads.ads.slice(0, 6).map((ad) => (
-                <a key={ad.id} href={ad.imageUrl} target="_blank" rel="noopener noreferrer"
-                  className="block aspect-square rounded-lg overflow-hidden border border-slate/10 hover:border-slate/30 transition-colors">
-                  <img src={ad.imageUrl} alt={ad.hookText?.slice(0, 40)} className="w-full h-full object-cover" />
-                </a>
-              ))}
-            </div>
-            {approveResult.rendered_ads.warnings?.length > 0 && (
-              <p className="text-xs text-amber-600">{approveResult.rendered_ads.warnings.length} warnings</p>
-            )}
-          </div>
-        </div>
-      )}
-
-      {approveResult?.error && (
-        <div className="flex-shrink-0 border-t border-slate/8 px-6 py-4">
-          <div className="max-w-2xl mx-auto">
-            <p className="text-sm text-red-600">Error: {approveResult.error}</p>
-          </div>
-        </div>
-      )}
-
-      {(canApprove || canPush) && !approveResult?.rendered_ads && (
-        <div className="flex-shrink-0 border-t border-slate/8 px-6 py-4">
-          <div className="max-w-2xl mx-auto flex items-center justify-end gap-3">
-            {canApprove && (
-              <button
-                type="button"
-                onClick={handleApprove}
-                className="px-5 py-2.5 text-sm font-medium rounded-lg bg-ink text-paper hover:bg-ink/80 transition-colors"
-              >
-                Approve Plan
-              </button>
-            )}
-            {canPush && (
-              <button
-                type="button"
-                onClick={onPush}
-                className="px-5 py-2.5 text-sm font-medium rounded-lg bg-plum text-paper hover:bg-plum/90 transition-colors"
-              >
-                Push to Meta
-              </button>
-            )}
-          </div>
-        </div>
-      )}
+      <PlanFooter approving={approving} approveResult={approveResult} canApprove={canApprove} canPush={canPush} onApprove={handleApprove} onPush={onPush} />
     </motion.div>
   );
+}
+
+function HeadlineSentence({ dashboard, onEdit }) {
+  if (!dashboard) return null;
+  const { totalSpendCents, durationDays, targetRoas, targetCpaCents } = dashboard;
+  const spend = `$${Math.round(totalSpendCents / 100)}`;
+  let sentence = `Your campaign will spend ${spend} over ${durationDays} days`;
+  if (targetRoas) sentence += ` targeting a ${targetRoas.toFixed(1)}x return`;
+  else if (targetCpaCents) sentence += ` targeting $${Math.round(targetCpaCents / 100)} per sale`;
+  sentence += ".";
+
+  return (
+    <div className="flex items-baseline justify-between gap-4">
+      <p className="text-base sm:text-base text-ink/70 leading-relaxed">{sentence}</p>
+    </div>
+  );
+}
+
+function DataNudge() {
+  return (
+    <div className="rounded-lg border border-dashed border-slate/20 px-4 py-3">
+      <p className="text-[13px] text-slate">
+        Add your profit margin and industry in{" "}
+        <span className="font-medium text-ink/70">Brand Kit</span>{" "}
+        to unlock projected outcomes, break-even analysis, and safety net guardrails.
+      </p>
+    </div>
+  );
+}
+
+function PlanFooter({ approving, approveResult, canApprove, canPush, onApprove, onPush }) {
+  if (approving) {
+    return (
+      <div className="flex-shrink-0 border-t border-slate/8 px-6 py-4">
+        <div className="max-w-2xl mx-auto text-center">
+          <div className="inline-flex items-center gap-2 text-sm text-slate">
+            <div className="w-4 h-4 border-2 border-slate/30 border-t-ink rounded-full animate-spin" />
+            Generating ad creatives... this takes 15-30 seconds
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (approveResult?.rendered_ads?.ads?.length > 0) {
+    return (
+      <div className="flex-shrink-0 border-t border-slate/8 px-6 py-4">
+        <div className="max-w-2xl mx-auto space-y-3">
+          <p className="text-sm font-medium text-ink">{approveResult.rendered_ads.totalPassed} ad variations generated</p>
+          <div className="grid grid-cols-3 gap-2">
+            {approveResult.rendered_ads.ads.slice(0, 6).map((ad) => (
+              <a key={ad.id} href={ad.imageUrl} target="_blank" rel="noopener noreferrer"
+                className="block aspect-square rounded-lg overflow-hidden border border-slate/10 hover:border-slate/30 transition-colors">
+                <img src={ad.imageUrl} alt={ad.hookText?.slice(0, 40)} className="w-full h-full object-cover" />
+              </a>
+            ))}
+          </div>
+          {approveResult.rendered_ads.warnings?.length > 0 && (
+            <p className="text-xs text-amber-600">{approveResult.rendered_ads.warnings.length} warnings</p>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  if (approveResult?.error) {
+    return (
+      <div className="flex-shrink-0 border-t border-slate/8 px-6 py-4">
+        <div className="max-w-2xl mx-auto">
+          <p className="text-sm text-red-600">Error: {approveResult.error}</p>
+        </div>
+      </div>
+    );
+  }
+
+  if ((canApprove || canPush) && !approveResult?.rendered_ads) {
+    return (
+      <div className="flex-shrink-0 border-t border-slate/8 px-6 py-4">
+        <div className="max-w-2xl mx-auto flex items-center justify-end gap-3">
+          {canApprove && (
+            <button type="button" onClick={onApprove} className="px-5 py-2.5 text-sm font-medium rounded-lg bg-ink text-paper hover:bg-ink/80 transition-colors">
+              Approve Plan
+            </button>
+          )}
+          {canPush && (
+            <button type="button" onClick={onPush} className="px-5 py-2.5 text-sm font-medium rounded-lg bg-plum text-paper hover:bg-plum/90 transition-colors">
+              Push to Meta
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  return null;
 }

@@ -1,0 +1,123 @@
+/**
+ * Continuous budget impact calculator for the budget slider.
+ * Takes an arbitrary daily budget and returns projected outcomes.
+ * Pure function — no API calls.
+ *
+ * KEY CHANGE (2026-04-03): Uses industry benchmark CPA as the cost estimate
+ * (what Meta will likely charge), NOT break-even CPA (price × margin).
+ * Break-even CPA is now a separate profitability signal.
+ *
+ * Composes primitives from industryBenchmarks and objectivePlacementPlaybook.
+ */
+
+import { lookupIndustryBenchmarks } from "@/playbooks/industryBenchmarks";
+import { OBJECTIVE_BUDGET_KNOWLEDGE } from "@/playbooks/objectivePlacementPlaybook";
+
+const LEARNING_PHASE_EVENTS = 50;
+
+/**
+ * @param {Object} params
+ * @param {number} params.dailyCents — daily budget in cents
+ * @param {string} params.objectiveKey — e.g. "OUTCOME_SALES"
+ * @param {number|null} params.marginPercent — product margin (from selected product)
+ * @param {number|null} params.priceCents — product price (from selected product)
+ * @param {string|null} params.industryCategory
+ * @returns {{ estimatedWeeklyEvents: number, daysToExitLearning: number|null, costPerEventCents: number, breakEvenCpaCents: number|null, profitabilityStatus: "profitable"|"breakeven"|"unprofitable"|null, learningStatus: "exits"|"slow"|"stuck", blotRecommendedDailyCents: number, blotRecommendedReason: string }}
+ */
+export function computeBudgetImpact({
+  dailyCents,
+  objectiveKey = "OUTCOME_SALES",
+  marginPercent = null,
+  priceCents = null,
+  industryCategory = null,
+}) {
+  if (!dailyCents || dailyCents <= 0) {
+    return {
+      estimatedWeeklyEvents: 0,
+      daysToExitLearning: null,
+      costPerEventCents: 0,
+      breakEvenCpaCents: null,
+      profitabilityStatus: null,
+      learningStatus: "stuck",
+      blotRecommendedDailyCents: 0,
+      blotRecommendedReason: "",
+    };
+  }
+
+  const knowledge = OBJECTIVE_BUDGET_KNOWLEDGE.byObjective?.[objectiveKey];
+  const benchmarks = lookupIndustryBenchmarks(industryCategory);
+
+  // Estimated cost per event — what Meta will likely charge based on industry data.
+  // This is the realistic cost, NOT what you want to pay.
+  let costPerEventCents;
+  if (objectiveKey === "OUTCOME_SALES") {
+    costPerEventCents = benchmarks?.cpa_cents || 3800;
+  } else if (objectiveKey === "OUTCOME_TRAFFIC") {
+    costPerEventCents = benchmarks?.cpc_cents || 80;
+  } else if (objectiveKey === "OUTCOME_LEADS") {
+    costPerEventCents = benchmarks?.cpl_cents || 2800;
+  } else {
+    costPerEventCents = knowledge?.typicalCostPerEventCents || 3800;
+  }
+
+  if (costPerEventCents <= 0) costPerEventCents = 1;
+
+  // Break-even CPA: max you can spend per sale and still profit (Sales only).
+  // This is a profitability threshold, NOT a cost estimate.
+  let breakEvenCpaCents = null;
+  if (objectiveKey === "OUTCOME_SALES" && marginPercent && priceCents) {
+    breakEvenCpaCents = Math.round(priceCents * (marginPercent / 100));
+  }
+
+  // Profitability signal: is the industry CPA within your margins?
+  let profitabilityStatus = null;
+  if (breakEvenCpaCents && objectiveKey === "OUTCOME_SALES") {
+    if (costPerEventCents <= breakEvenCpaCents * 0.7) {
+      profitabilityStatus = "profitable";
+    } else if (costPerEventCents <= breakEvenCpaCents) {
+      profitabilityStatus = "breakeven";
+    } else {
+      profitabilityStatus = "unprofitable";
+    }
+  }
+
+  const weeklyBudget = dailyCents * 7;
+  const estimatedWeeklyEvents = Math.round((weeklyBudget / costPerEventCents) * 10) / 10;
+
+  // Days to exit learning: need 50 events
+  let daysToExitLearning = null;
+  if (costPerEventCents > 0 && dailyCents > 0) {
+    const eventsPerDay = dailyCents / costPerEventCents;
+    daysToExitLearning = eventsPerDay > 0 ? Math.ceil(LEARNING_PHASE_EVENTS / eventsPerDay) : null;
+  }
+
+  // Learning status
+  let learningStatus;
+  if (estimatedWeeklyEvents >= LEARNING_PHASE_EVENTS) {
+    learningStatus = "exits";
+  } else if (estimatedWeeklyEvents >= LEARNING_PHASE_EVENTS * 0.5) {
+    learningStatus = "slow";
+  } else {
+    learningStatus = "stuck";
+  }
+
+  const STATUS_LABELS = { exits: "Ads fully optimized", slow: "Ads improving", stuck: "Limited data" };
+  const statusLabel = STATUS_LABELS[learningStatus];
+
+  // Blot's recommended budget = enough for 50 events/week at industry CPA
+  const blotRecommendedDailyCents = Math.ceil((LEARNING_PHASE_EVENTS * costPerEventCents) / 7);
+  const eventName = objectiveKey === "OUTCOME_SALES" ? "sales" : objectiveKey === "OUTCOME_LEADS" ? "leads" : "clicks";
+  const blotRecommendedReason = `$${Math.round(blotRecommendedDailyCents / 100)}/day targets ~50 ${eventName}/week — enough for Meta to optimize`;
+
+  return {
+    estimatedWeeklyEvents,
+    daysToExitLearning,
+    costPerEventCents,
+    breakEvenCpaCents,
+    profitabilityStatus,
+    learningStatus,
+    statusLabel,
+    blotRecommendedDailyCents,
+    blotRecommendedReason,
+  };
+}

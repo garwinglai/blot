@@ -32,14 +32,22 @@ export default function ActiveView({
   streamingPlanData,
   intakeActive,
   intakeInitialAnswers,
+  intakeSuggestedAnswers,
   intakeQuestions,
   intakeCancelled,
+  intakePaused,
+  intakeResumeStep,
   onSubmitIntake,
   onReviseIntake,
   onCancelIntake,
+  onPauseIntakeForChat,
+  onResumeIntake,
   onUploadFile,
   onNewChat,
   latestPlanMessageId,
+  planRevising,
+  chatImages,
+  onIntakeProgressChange,
 }) {
   return (
     <motion.div
@@ -75,14 +83,22 @@ export default function ActiveView({
             streamingPlanData={streamingPlanData}
             intakeActive={intakeActive}
             intakeInitialAnswers={intakeInitialAnswers}
+            intakeSuggestedAnswers={intakeSuggestedAnswers}
             intakeQuestions={intakeQuestions}
             intakeCancelled={intakeCancelled}
+            intakePaused={intakePaused}
+            intakeResumeStep={intakeResumeStep}
             onSubmitIntake={onSubmitIntake}
             onReviseIntake={onReviseIntake}
             onCancelIntake={onCancelIntake}
+            onPauseIntakeForChat={onPauseIntakeForChat}
+            onResumeIntake={onResumeIntake}
             onUploadFile={onUploadFile}
             onNewChat={onNewChat}
             latestPlanMessageId={latestPlanMessageId}
+            planRevising={planRevising}
+            chatImages={chatImages}
+            onIntakeProgressChange={onIntakeProgressChange}
           />
           <div ref={messagesEndRef} />
         </div>

@@ -1,10 +1,10 @@
 "use client";
 
-import { useState, useMemo, useEffect, useCallback } from "react";
+import { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import { PhotoIcon } from "@heroicons/react/24/solid";
 import { DndContext, PointerSensor, useSensor, useSensors, closestCenter, DragOverlay } from "@dnd-kit/core";
-import { Button } from "@/components/ui/Button";
 import useSWR from "swr";
+import IntakeFooter from "./IntakeFooter";
 import { ProductOrganizer, useProductGroups } from "./ProductOrganizer";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 
@@ -15,12 +15,13 @@ export default function IntakeProductCard({
   images = [],
   onSelect,
   onSkip,
+  onChatAbout,
   onUploadFile,
   disabled,
   onNext,
   onPrev,
   initialSelected,
-  budgetAnswer,
+  chatImages = [],
 }) {
   const { data: allAssets } = useSWR("assets");
   const { activePanel, openPanel } = useWorkspace();
@@ -59,7 +60,31 @@ export default function IntakeProductCard({
   const { groups, removeImage, addImageToGroup, autoFillProductName, buildProductGroups, allImageIds, productName, setProductName } =
     useProductGroups(initialSelected?.productGroups, initialSelected?.productName);
 
-  const budgetCents = budgetAnswer?.dailyCents;
+  // Auto-select images from chat history when starting fresh (no prior selection)
+  const didAutoSelect = useRef(false);
+  useEffect(() => {
+    if (didAutoSelect.current) return;
+    if (initialSelected?.productGroups?.length) { didAutoSelect.current = true; return; }
+    if (!chatImages.length || !displayImages.length) return;
+
+    const getPath = (url) => url?.match(/\/assets\/([^?]+)/)?.[1] || null;
+    const chatUrlSet = new Set(chatImages.map((i) => i.url));
+    const chatPathSet = new Set(chatImages.map((i) => getPath(i.url)).filter(Boolean));
+
+    const matched = displayImages.filter((img) => {
+      if (chatUrlSet.has(img.url)) return true;
+      const p = getPath(img.url);
+      return p && chatPathSet.has(p);
+    });
+    if (!matched.length) return;
+    didAutoSelect.current = true;
+
+    matched.forEach((img) => {
+      addImageToGroup(img.id, groups[0].id);
+      setImageStatus((prev) => prev[img.id] ? prev : { ...prev, [img.id]: "ready" });
+    });
+    autoFillProductName(matched[0].name);
+  }, [displayImages, chatImages]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const imageMap = useMemo(() => {
     const map = new Map(displayImages.map((img) => [img.id, img]));
@@ -152,8 +177,6 @@ export default function IntakeProductCard({
           imageMap={imageMap}
           onRemoveImage={handleRemoveImage}
           onNativeDrop={handleNativeDrop}
-          budgetCents={budgetCents}
-          imageCount={allImageIds.size}
           productName={productName}
           onProductNameChange={setProductName}
           imageStatus={imageStatus}
@@ -170,14 +193,16 @@ export default function IntakeProductCard({
         </DragOverlay>
       </DndContext>
 
-      <div className="flex items-center gap-2">
-        <Button variant="primary" size="sm" onClick={handleContinue} disabled={disabled || allImageIds.size === 0}>
-          Continue with {allImageIds.size} selected
-        </Button>
-        <button type="button" onClick={onSkip} disabled={disabled} className="text-[12px] text-slate/50 hover:text-slate/70 transition-colors px-2 py-1">
-          Skip for now
-        </button>
-      </div>
+      <IntakeFooter
+        onBack={onPrev}
+        onChatAbout={onChatAbout}
+        onContinue={handleContinue}
+        continueLabel={`Continue with ${allImageIds.size} selected`}
+        continueDisabled={allImageIds.size === 0}
+        onSecondary={onSkip}
+        secondaryLabel="Skip for now"
+        disabled={disabled}
+      />
     </div>
   );
 }

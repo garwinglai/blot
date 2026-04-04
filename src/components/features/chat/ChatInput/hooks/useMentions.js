@@ -1,12 +1,12 @@
 /**
- * Hook for managing mention state (@assets, /integrations)
+ * Hook for managing mention state (@products, #assets, /integrations)
  */
 
 import { useState, useMemo, useCallback, useRef, useEffect } from 'react';
 import { parseInput } from '../utils/parseInput';
 import { filterOptions } from '../utils/filterOptions';
 
-export function useMentions({ assets, integrations }) {
+export function useMentions({ assets, integrations, products }) {
   const [trigger, setTrigger] = useState(null);
   const [query, setQuery] = useState('');
   const [highlightedIndex, setHighlightedIndex] = useState(-1);
@@ -14,12 +14,14 @@ export function useMentions({ assets, integrations }) {
   const [selectedMentions, setSelectedMentions] = useState({
     assets: [],
     integrations: [],
+    products: [],
   });
 
   const data = useMemo(() => ({
     assets: assets || [],
     integrations: integrations || [],
-  }), [assets, integrations]);
+    products: products || [],
+  }), [assets, integrations, products]);
 
   const { options, hasMore } = useMemo(() => {
     if (!trigger) return { options: [], hasMore: false };
@@ -42,9 +44,9 @@ export function useMentions({ assets, integrations }) {
     if (parsed.active) {
       setTrigger(parsed);
       setQuery(parsed.query);
-      const { options: opts, hasMore: more } = filterOptions(parsed.type, parsed.query, data);
-      const initial = more && opts.length > 0 ? opts.length : -1;
-      setHighlightedIndexWithRef(initial);
+      const { options: opts } = filterOptions(parsed.type, parsed.query, data);
+      const emptyAddable = opts.length === 0 && (parsed.type === 'product' || parsed.type === 'asset');
+      setHighlightedIndexWithRef(opts.length > 0 || emptyAddable ? 0 : -1);
     } else {
       setTrigger(null);
       setQuery('');
@@ -52,22 +54,24 @@ export function useMentions({ assets, integrations }) {
   }, [data]);
 
   const selectOption = useCallback((option, inputText, triggerIndex) => {
-    // Track the mention (not for aspect)
-    if (option.type !== 'aspect') {
-      const mentionKey = option.type === 'asset' ? 'assets' : 'integrations';
-      setSelectedMentions(prev => ({
-        ...prev,
-        [mentionKey]: [...prev[mentionKey], option.id],
-      }));
-    }
+    // Track the mention
+    const mentionKey =
+      option.type === 'product' ? 'products'
+        : option.type === 'asset' ? 'assets'
+          : 'integrations';
+    setSelectedMentions(prev => ({
+      ...prev,
+      [mentionKey]: [...prev[mentionKey], option.id],
+    }));
 
     // Build new input text with mention inserted
     const prefix = inputText.slice(0, triggerIndex);
     const suffix = inputText.slice(triggerIndex + 1 + query.length);
-    const inserted =
-      option.type === 'aspect'
-        ? (option.insertText ?? `#${option.label}`) + ' '
-        : (option.type === 'asset' ? '@' : '/') + option.label + ' ';
+    const triggerChar =
+      option.type === 'product' ? '@'
+        : option.type === 'asset' ? '#'
+          : '/';
+    const inserted = `${triggerChar}${option.label} `;
     const newText = `${prefix}${inserted}${suffix}`;
 
     // Clear trigger state
@@ -85,7 +89,14 @@ export function useMentions({ assets, integrations }) {
   }, [highlightedIndex]);
 
   const handleKeyDown = useCallback((e) => {
-    if (!options.length) return false;
+    if (!options.length) {
+      if (trigger && (trigger.type === 'product' || trigger.type === 'asset') && e.key === 'Enter') {
+        e.preventDefault();
+        e.stopPropagation();
+        return { addNew: trigger.type };
+      }
+      return false;
+    }
 
     if (e.key === 'ArrowDown') {
       e.preventDefault();
@@ -125,7 +136,7 @@ export function useMentions({ assets, integrations }) {
   }, [options, hasMore, trigger, totalItems]);
 
   const resetMentions = useCallback(() => {
-    setSelectedMentions({ assets: [], integrations: [] });
+    setSelectedMentions({ assets: [], integrations: [], products: [] });
   }, []);
 
   return {

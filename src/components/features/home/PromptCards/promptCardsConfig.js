@@ -8,18 +8,18 @@ import {
 const ALL_CARDS = [
   {
     id: "run-ads",
-    title: "Run your first ad",
+    title: "Start a campaign",
     description: "Create a campaign from scratch",
     icon: RocketLaunchIcon,
-    prompt: "I want to create my first ad campaign",
+    prompt: "I want to start a campaign",
     contexts: ["idle"],
   },
   {
     id: "analyze",
-    title: "Analyze ad performance",
+    title: "Analyze a campaign",
     description: "See how your campaigns are doing",
     icon: ChartBarIcon,
-    prompt: "Analyze my Meta campaign performance",
+    prompt: "Analyze an existing campaign",
     contexts: ["idle"],
     condition: (integrations) => integrations?.some((i) => i.platform === "meta"),
   },

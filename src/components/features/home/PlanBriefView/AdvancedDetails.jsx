@@ -11,11 +11,8 @@ export default function AdvancedDetails({ plan, data }) {
   const audience = pd.audience || {};
   const schedule = pd.schedule;
   const kpis = pd.success_metrics?.kpis || [];
-  const framework = pd.decision_framework || [];
   const refreshCadence = pd.refresh_cadence;
   const scalingNotes = pd.scaling_notes;
-  const insight = pd.trust_builders?.business_specific_insight;
-  const continuation = pd.trust_builders?.continuation_plan;
 
   return (
     <div>
@@ -65,31 +62,12 @@ export default function AdvancedDetails({ plan, data }) {
                 </DetailBlock>
               )}
 
-              {framework.length > 0 && (
-                <DetailBlock label="Decision Rules">
-                  <div className="space-y-1">
-                    {framework.map((rule, i) => (
-                      <p key={i} className="text-ink/70 border-l-2 border-slate/15 pl-3">
-                        <span className="font-medium text-ink/80">{rule.signal}</span> — {rule.threshold} → {rule.action}
-                      </p>
-                    ))}
-                  </div>
-                </DetailBlock>
-              )}
-
               {(refreshCadence || scalingNotes) && (
                 <DetailBlock label="Scaling">
                   <p className="text-ink/80">
                     {refreshCadence && <>Creative refresh: {refreshCadence}</>}
                     {scalingNotes && <>{refreshCadence ? " · " : ""}{scalingNotes}</>}
                   </p>
-                </DetailBlock>
-              )}
-
-              {(insight || continuation) && (
-                <DetailBlock label="Additional Insights">
-                  {insight && <p className="text-ink/80">{insight}</p>}
-                  {continuation && <p className="text-ink/80 mt-1">{continuation}</p>}
                 </DetailBlock>
               )}
             </div>

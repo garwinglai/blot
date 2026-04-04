@@ -70,6 +70,9 @@ export {
 // Getting Started
 export { useGettingStarted } from "./getting-started";
 
+// Products
+export { useProducts } from "./products";
+
 // Notifications
 export { useNotifications } from "./notifications";
 

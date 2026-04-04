@@ -56,13 +56,16 @@ export default function PersistentChatPanel() {
             onPrefillConsumed={() => o.setPrefillText(null)}
             assets={o.assets}
             integrations={o.integrations}
+            products={o.products}
             disabled={o.isLoading}
             onSubmit={o.handleSend}
             onUploadFile={o.uploadFile}
             onSelectPrompt={(text) => o.setPrefillText(text)}
+            onDismissWelcome={() => o.setWelcomeFlow(false)}
             showSuggestivePrompts={!o.plan}
             compact={!!o.plan}
             chatImages={o.chatImages}
+            welcomeFlow={o.welcomeFlow}
             {...footerProps}
           />
         ) : o.hasActiveConversation && o.centerView === "plan" ? (
@@ -160,12 +163,19 @@ function ChatView({ o, footerProps }) {
           intakeSuggestedAnswers={o.intakeSuggestedAnswers}
           intakeQuestions={o.intakeQuestions}
           intakeCancelled={o.intakeCancelled}
+          intakePaused={o.intakePaused}
+          intakeResumeStep={o.intakeResumeStep}
           onSubmitIntake={o.submitIntakeAnswers}
           onReviseIntake={o.reviseIntake}
           onCancelIntake={o.cancelIntake}
+          onPauseIntakeForChat={o.pauseIntakeForChat}
+          onResumeIntake={o.resumeIntake}
           onUploadFile={o.uploadFile}
           onNewChat={o.handleNewChat}
           latestPlanMessageId={o.latestPlanMessageId}
+          planRevising={o.planRevising}
+          chatImages={o.chatImages}
+          onIntakeProgressChange={o.trackIntakeProgress}
         />
       </div>
 
@@ -185,6 +195,7 @@ function ChatView({ o, footerProps }) {
               onSubmit={o.handleSend}
               assets={o.assets}
               integrations={o.integrations}
+              products={o.products}
               disabled={o.isLoading || o.intakeActive}
               isLoading={o.isLoading}
               onUploadFile={o.uploadFile}
@@ -192,6 +203,8 @@ function ChatView({ o, footerProps }) {
               prefillText={o.prefillText}
               onPrefillConsumed={() => o.setPrefillText(null)}
               intakeActive={o.intakeActive}
+              intakePaused={o.intakePaused}
+              onResumeIntake={o.resumeIntake}
               chatImages={o.chatImages}
             />
             <HomeFooter

@@ -9,9 +9,8 @@ export default function ListPickerView({
   searchRef,
   onClose,
 }) {
-  const triggerChar = triggerType === "aspect" ? "#" : "/";
-  const title =
-    triggerType === "aspect" ? "Select aspect ratio" : "Select integration";
+  const triggerChar = "/";
+  const title = "Select integration";
 
   return (
     <div className="fixed inset-0 z-[110] flex items-center justify-center">

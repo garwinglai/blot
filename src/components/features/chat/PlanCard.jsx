@@ -1,7 +1,6 @@
 "use client";
 
 import { DocumentTextIcon } from "@heroicons/react/24/outline";
-import ViabilityWarning from "./ViabilityWarning";
 
 const OBJECTIVE_LABELS = {
   SALES: "Drive sales (Sales)",
@@ -18,12 +17,8 @@ export default function PlanCard({ planData, onViewPlan, onRevise }) {
   const objective = OBJECTIVE_LABELS[planData.objective] || planData.objective || "";
   const budget = planData.budget_display || "";
   const summary = [objective, budget].filter(Boolean).join(" · ");
-  const viability = planData.viability;
-  const showWarning = viability && (viability.learningPhaseRisk === "high" || viability.learningPhaseRisk === "moderate");
-
   return (
     <div className="mt-4 space-y-2">
-      {showWarning && <ViabilityWarning viability={viability} />}
       <div className="rounded-lg border border-sky/20 bg-sky/5 p-4">
         <div className="flex items-start gap-2.5 mb-3">
           <DocumentTextIcon className="w-5 h-5 text-sky shrink-0 mt-0.5" />

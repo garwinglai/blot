@@ -80,6 +80,34 @@ function FloatingChecklist() {
   );
 }
 
+function DevPanelButtons() {
+  const { openPanel } = useWorkspace();
+  const panels = [
+    { key: "brandkit", label: "Brand Kit" },
+    { key: "assets", label: "Assets" },
+    { key: "products", label: "Products" },
+    { key: "settings", label: "Settings" },
+    { key: "campaigns", label: "Campaigns" },
+  ];
+  return (
+    <div className="fixed bottom-3 left-3 z-50 flex gap-1.5">
+      {panels.map(({ key, label }) => (
+        <button
+          key={key}
+          type="button"
+          onClick={() => {
+            if (key === "products") openPanel("assets", { tab: "products" });
+            else openPanel(key);
+          }}
+          className="px-2 py-1 text-[10px] font-mono text-slate/50 hover:text-slate bg-paper/80 border border-slate/20 rounded-md transition-colors"
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export default function PlatformLayout({ children }) {
   const pathname = usePathname();
   const isSettings = pathname.startsWith("/settings");
@@ -117,6 +145,21 @@ export default function PlatformLayout({ children }) {
             <FloatingChecklist />
           </div>
           <FeedbackWidget />
+          {process.env.NODE_ENV === "development" && (
+            <>
+              <DevPanelButtons />
+              <button
+                type="button"
+                onClick={() => {
+                  sessionStorage.setItem("blot:welcomeFlow", "true");
+                  window.location.href = "/home";
+                }}
+                className="fixed bottom-3 right-3 z-50 px-2 py-1 text-[10px] font-mono text-slate/50 hover:text-slate bg-paper/80 border border-slate/20 rounded-md transition-colors"
+              >
+                Reset Welcome
+              </button>
+            </>
+          )}
         </OnboardingGuard>
       </CanvasProvider>
     </WorkspaceProvider>

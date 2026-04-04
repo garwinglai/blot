@@ -46,26 +46,28 @@ export default function CampaignsContent({ onSelectCampaign }) {
           <h1 className="text-3xl font-semibold text-ink mb-2">Campaigns</h1>
           <p className="text-slate">View and manage your Meta ad campaigns</p>
         </div>
-        <div
-          className="relative inline-block"
-          onMouseEnter={() => setIsButtonHovered(true)}
-          onMouseLeave={() => setIsButtonHovered(false)}
-        >
-          <GlowEffect
-            colors={GLOW_COLORS}
-            mode="rotate"
-            blur="medium"
-            duration={isButtonHovered ? 1 : 5}
-            scale={isButtonHovered ? 1.1 : 1}
-            className="rounded-lg transition-transform duration-300"
-          />
-          <Link
-            href="/home"
-            className="relative inline-flex items-center gap-2 px-4 py-2 bg-ink text-white text-sm font-medium rounded-lg hover:bg-ink/90 transition-colors"
+        <div className="flex items-center gap-3">
+          <div
+            className="relative inline-block"
+            onMouseEnter={() => setIsButtonHovered(true)}
+            onMouseLeave={() => setIsButtonHovered(false)}
           >
-            <PlusIcon className="w-4 h-4" />
-            New Campaign
-          </Link>
+            <GlowEffect
+              colors={GLOW_COLORS}
+              mode="rotate"
+              blur="medium"
+              duration={isButtonHovered ? 1 : 5}
+              scale={isButtonHovered ? 1.1 : 1}
+              className="rounded-lg transition-transform duration-300"
+            />
+            <Link
+              href="/home"
+              className="relative inline-flex items-center gap-2 px-4 py-2 bg-ink text-white text-sm font-medium rounded-lg hover:bg-ink/90 transition-colors"
+            >
+              <PlusIcon className="w-4 h-4" />
+              New Campaign
+            </Link>
+          </div>
         </div>
       </header>
 

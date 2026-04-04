@@ -33,9 +33,9 @@ export const ALL_OBJECTIVE_KEYS = Object.keys(META_OBJECTIVES);
  * First 2 = top picks shown directly. Rest go in "More objectives" dropdown.
  */
 const RECOMMENDED_BY_MODEL = {
-  product: ["OUTCOME_SALES", "OUTCOME_TRAFFIC", "OUTCOME_AWARENESS"],
+  product: ["OUTCOME_SALES", "OUTCOME_AWARENESS"],
   service: ["OUTCOME_LEADS", "OUTCOME_TRAFFIC", "OUTCOME_AWARENESS", "OUTCOME_ENGAGEMENT"],
-  mixed: ["OUTCOME_SALES", "OUTCOME_LEADS", "OUTCOME_TRAFFIC"],
+  mixed: ["OUTCOME_SALES", "OUTCOME_LEADS", "OUTCOME_AWARENESS"],
   saas: ["OUTCOME_LEADS", "OUTCOME_TRAFFIC", "OUTCOME_AWARENESS"],
   creator: ["OUTCOME_ENGAGEMENT", "OUTCOME_TRAFFIC", "OUTCOME_AWARENESS"],
   nonprofit: ["OUTCOME_LEADS", "OUTCOME_AWARENESS"],
@@ -43,11 +43,11 @@ const RECOMMENDED_BY_MODEL = {
 
 /** Model-specific friendly labels (override generic "Sales", "Leads", etc.). */
 const MODEL_GOAL_LABELS = {
-  product: { OUTCOME_SALES: "Drive online sales", OUTCOME_TRAFFIC: "Drive traffic to your store" },
+  product: {},
   service: { OUTCOME_LEADS: "Generate leads and bookings", OUTCOME_ENGAGEMENT: "Build social proof" },
-  mixed: { OUTCOME_SALES: "Drive online sales", OUTCOME_LEADS: "Generate leads and bookings" },
+  mixed: { OUTCOME_LEADS: "Generate leads and bookings" },
   saas: { OUTCOME_LEADS: "Generate sign-ups and demos" },
-  creator: { OUTCOME_ENGAGEMENT: "Grow your audience engagement", OUTCOME_TRAFFIC: "Drive traffic to your content" },
+  creator: { OUTCOME_ENGAGEMENT: "Grow your audience engagement" },
   nonprofit: { OUTCOME_LEADS: "Drive donations and support", OUTCOME_AWARENESS: "Spread awareness for your cause" },
 };
 

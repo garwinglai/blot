@@ -5,6 +5,6 @@
 export const SUGGESTIVE_PROMPTS = [
   { text: "How do I use Blot?", icon: "SparklesIcon" },
   { text: "Analyze my Meta campaign performance", icon: "ChartBarIcon" },
-  { text: "I have $100 budget, let's run some ads", icon: "CurrencyDollarIcon" },
-  { text: "Remove the background for this image", icon: "PhotoIcon", suffix: " @" },
+  { text: "I want to run ads for my product", icon: "CurrencyDollarIcon", suffix: " @" },
+  { text: "Remove the background for this image", icon: "PhotoIcon", suffix: " #" },
 ];

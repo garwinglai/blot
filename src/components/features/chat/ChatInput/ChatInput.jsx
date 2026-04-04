@@ -1,9 +1,11 @@
 "use client";
 
-import { useRef, useEffect } from "react";
+import { useRef, useEffect, useCallback } from "react";
 import { motion } from "motion/react";
+import { ArrowPathIcon } from "@heroicons/react/24/outline";
 import { GlowEffect } from "@/components/ui";
 import { GLOW_COLORS } from "@/constants/glowColors";
+import { useWorkspace } from "@/contexts/WorkspaceContext";
 import useChatInput from "./hooks/useChatInput";
 import { ChatImageRow, useChatImageRow } from "../ChatImageRow";
 import MentionSearchModal from "./mentions/MentionSearchModal";
@@ -15,24 +17,35 @@ export default function ChatInput({
   onSubmit,
   assets = [],
   integrations = [],
+  products = [],
   disabled = false,
   isLoading = false,
-  placeholder = "Describe your business or what you'd like to advertise...",
+  placeholder = "Any advertising needs I can help with?",
   prefillText = null,
   onPrefillConsumed = null,
   onUploadFile = null,
   compact = false,
   intakeActive = false,
+  intakePaused = null,
+  onResumeIntake = null,
   chatImages = [],
 }) {
+  const { openPanel } = useWorkspace();
+
+  const handleAddNew = useCallback((triggerType) => {
+    openPanel("assets", triggerType === 'product' ? { tab: "products" } : undefined);
+  }, [openPanel]);
+
   const ui = useChatInput({
     onSubmit,
     assets,
     integrations,
+    products,
     disabled,
     prefillText,
     onPrefillConsumed,
     onUploadFile,
+    onAddNew: handleAddNew,
   });
 
   const imageRow = useChatImageRow({
@@ -72,6 +85,27 @@ export default function ChatInput({
 
   return (
     <>
+      {intakePaused && onResumeIntake && (
+        <div className="flex justify-center mb-2">
+          <button
+            type="button"
+            onClick={onResumeIntake}
+            disabled={isLoading}
+            className={`flex items-center gap-2 px-4 py-2 text-[13px] font-medium rounded-lg transition-colors border ${
+              isLoading
+                ? "text-slate/40 bg-plum/5 border-slate/20 cursor-not-allowed"
+                : "text-plum bg-plum/10 hover:bg-plum/20 border-plum/20"
+            }`}
+          >
+            {isLoading ? (
+              <div className="w-4 h-4 border border-slate/30 border-t-slate/60 rounded-full animate-spin" />
+            ) : (
+              <ArrowPathIcon className="w-4 h-4" />
+            )}
+            Continue campaign plan
+          </button>
+        </div>
+      )}
       <ChatImageRow
         images={imageRow.combinedImages}
         activeImageIds={imageRow.activeImageIds}
@@ -80,6 +114,11 @@ export default function ChatInput({
         onRemove={imageRow.handleRemoveDraft}
         getSelectionNumber={imageRow.getSelectionNumber}
       />
+      {imageRow.combinedImages.length > 1 && (
+        <p className="text-[11px] text-ink/50 pl-2 mb-1 select-none">
+          cmd+click to select multiple
+        </p>
+      )}
       <div className="relative" ref={ui.containerRef}>
         <motion.div className="absolute inset-0 pointer-events-none" animate={{ scale: isBusy ? 0.98 : 1 }} transition={{ duration: 0.15, ease: "easeOut" }} style={{ borderRadius: "12px 12px 12px 0" }}>
           <GlowEffect colors={GLOW_COLORS} mode="rotate" blur="medium" duration={5} style={{ borderRadius: "12px 12px 12px 0" }} />
@@ -118,6 +157,7 @@ export default function ChatInput({
             onOptionSelect={ui.handleOptionSelect}
             onShowMore={() => ui.openSearchModal(ui.trigger.type)}
             onHighlightIndex={ui.onHighlightIndex}
+            onAddNew={ui.clearTriggerAndAddNew}
             compact={compact}
           />
         </motion.div>
@@ -129,6 +169,7 @@ export default function ChatInput({
         triggerType={ui.searchModalType}
         assets={assets}
         integrations={integrations}
+        products={products}
       />
     </>
   );

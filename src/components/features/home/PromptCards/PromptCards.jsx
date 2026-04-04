@@ -38,6 +38,7 @@ export default function PromptCards({ cards, onAutoSubmit }) {
 
 function CardButton({ card, onClick, disabled, delay }) {
   const Icon = card.icon;
+  const isPrimary = card.primary;
   return (
     <motion.button
       type="button"
@@ -46,16 +47,19 @@ function CardButton({ card, onClick, disabled, delay }) {
       transition={{ duration: 0.3, delay }}
       onClick={() => onClick(card.prompt)}
       disabled={disabled}
-      className="bg-paper/70 border border-slate/15 rounded-xl p-4 text-left min-h-[44px]
-        hover:border-grape/40 hover:bg-grape/5 transition-all duration-200
+      className={`rounded-xl p-4 text-left min-h-[44px] transition-all duration-200
         focus-visible:ring-2 focus-visible:ring-plum/50 focus-visible:outline-none
-        disabled:opacity-50 disabled:pointer-events-none"
+        disabled:opacity-50 disabled:pointer-events-none
+        ${isPrimary
+          ? "bg-ink text-paper border border-ink hover:bg-ink/90"
+          : "bg-paper/70 border border-slate/15 hover:border-grape/40 hover:bg-grape/5"
+        }`}
     >
       <div className="flex items-start gap-3">
-        {Icon && <Icon className="w-5 h-5 text-plum shrink-0 mt-0.5" />}
+        {Icon && <Icon className={`w-5 h-5 shrink-0 mt-0.5 ${isPrimary ? "text-paper/70" : "text-plum"}`} />}
         <div>
-          <p className="text-sm font-medium text-ink">{card.title}</p>
-          <p className="text-xs text-slate mt-1">{card.description}</p>
+          <p className={`text-sm font-medium ${isPrimary ? "text-paper" : "text-ink"}`}>{card.title}</p>
+          <p className={`text-xs mt-1 ${isPrimary ? "text-paper/60" : "text-slate"}`}>{card.description}</p>
         </div>
       </div>
     </motion.button>

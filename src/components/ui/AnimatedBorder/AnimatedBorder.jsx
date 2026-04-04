@@ -15,6 +15,7 @@ export default function AnimatedBorder({
   borderColor = "border-grape/40",
   shimmerColor = "bg-apricot",
   rounded = "rounded-md",
+  borderWidth = "px",
   className = ""
 }) {
   return (
@@ -23,14 +24,19 @@ export default function AnimatedBorder({
       <div className={`absolute inset-0 border ${borderColor} ${rounded}`} />
 
       {/* Animated shimmer edges */}
-      {BORDER_EDGES.map((edge, i) => (
-        <div key={i} className={`absolute ${edge.position} bg-grape/40 overflow-hidden`}>
-          <div
-            className={`absolute inset-0 ${shimmerColor} ${edge.animation}`}
-            style={{ animationDelay: `${edge.delay}s`, animationDuration: `${edge.duration}s` }}
-          />
-        </div>
-      ))}
+      {BORDER_EDGES.map((edge, i) => {
+        const pos = borderWidth === "px"
+          ? edge.position
+          : edge.position.replace(/[hw]-px/, (m) => `${m[0]}-${borderWidth}`);
+        return (
+          <div key={i} className={`absolute ${pos} bg-grape/40 overflow-hidden`}>
+            <div
+              className={`absolute inset-0 ${shimmerColor} ${edge.animation}`}
+              style={{ animationDelay: `${edge.delay}s`, animationDuration: `${edge.duration}s` }}
+            />
+          </div>
+        );
+      })}
     </div>
   );
 }

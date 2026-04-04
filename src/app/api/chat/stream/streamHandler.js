@@ -63,6 +63,10 @@ export async function runStreamController({
   intakeOptions = null,
   confirmIntakePrompt = false,
   needsExtendedThinking = false,
+  metaAccessToken = null,
+  pixelId = null,
+  adAccountId = null,
+  needsDataConsult = false,
 }) {
   // safeEnqueue: enqueue without throwing when client has disconnected (e.g. navigate away)
   const safeEnqueue = (data) => {
@@ -145,6 +149,10 @@ export async function runStreamController({
         conversationId,
         mode,
         needsExtendedThinking,
+        metaAccessToken,
+        pixelId,
+        adAccountId,
+        needsDataConsult,
       })
     : chatStream({
         message: content,
@@ -304,7 +312,7 @@ export async function runStreamController({
       if (aiMsgError) console.error("Failed to save assistant message:", aiMsgError);
     });
 
-  const needsMetaUpdate = budgetClarification || pendingAction?.action === "approve_campaign_draft" || (promptForChoice?.type === "product_selection" && promptForChoice?.image_urls?.length > 0) || promptForChoice?.type === "budget_confirm" || planDocument?.plan_id || analystCampaignId;
+  const needsMetaUpdate = budgetClarification || (promptForChoice?.type === "product_selection" && promptForChoice?.image_urls?.length > 0) || promptForChoice?.type === "budget_confirm" || planDocument?.plan_id || analystCampaignId;
 
   const convUpdates = {
     total_tokens: (conversation.total_tokens || 0) + tokens.total,
@@ -330,16 +338,7 @@ export async function runStreamController({
         budgetPeriod: storagePeriod,
       };
     }
-    if (pendingAction?.action === "approve_campaign_draft" && pendingAction?.payload?.draft_summary) {
-      const { pending_product_selection, ...metaWithoutPending } = nextMeta;
-      nextMeta = {
-        ...metaWithoutPending,
-        last_proposed_campaign_draft: {
-          draft_id: pendingAction.payload.draft_id,
-          draft_summary: pendingAction.payload.draft_summary,
-        },
-      };
-    } else if (promptForChoice?.type === "product_selection" && promptForChoice?.image_urls?.length > 0) {
+    if (promptForChoice?.type === "product_selection" && promptForChoice?.image_urls?.length > 0) {
       nextMeta.pending_product_selection = { image_urls: promptForChoice.image_urls };
     }
     if (promptForChoice?.type === "budget_confirm" && promptForChoice?.budget_cents != null) {

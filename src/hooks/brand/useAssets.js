@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useMemo, useRef, useCallback } from "react";
-import useSWR from "swr";
+import useSWR, { mutate as globalMutate } from "swr";
 import { transformAssetForDisplay, filterAssets, sortAssets } from "@/lib/utils/assetTransforms";
 
 const fetchAssets = async () => {
@@ -98,6 +98,7 @@ export function useAssets() {
       const data = await response.json();
       throw new Error(data.error || "Failed to delete asset");
     }
+    globalMutate("shopify-products");
   }, [mutate]);
 
   const handleOpen = useCallback((asset) => {

@@ -1,5 +1,5 @@
 /**
- * Persist per-product sales data to shopify_products + analytics_snapshots.
+ * Persist per-product sales data to products + analytics_snapshots.
  * Called by the daily sync and onboarding hydration.
  */
 
@@ -14,7 +14,7 @@ function toGlobalId(numericId) {
 
 /**
  * Save per-product sales data.
- * Updates shopify_products with latest counts and saves a time-series snapshot.
+ * Updates products with latest counts and saves a time-series snapshot.
  */
 export async function saveProductSales(supabase, userId, productSales) {
   if (!productSales?.length) return;
@@ -22,7 +22,7 @@ export async function saveProductSales(supabase, userId, productSales) {
   const now = new Date().toISOString();
   await Promise.all(productSales.map((p) =>
     supabase
-      .from("shopify_products")
+      .from("products")
       .update({
         units_sold_30d: p.unitsSold,
         revenue_30d_cents: Math.round(p.revenue * 100),

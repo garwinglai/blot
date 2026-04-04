@@ -1,1 +1,1 @@
-export { buildCampaignDraft } from "./buildCampaignDraft";
+export { buildCampaignStructure } from "./buildCampaignStructure";

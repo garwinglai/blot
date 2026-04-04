@@ -6,6 +6,7 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { buildGoalRecommendation } from "@/playbooks/objectivePlacementPlaybook";
+import { inferBusinessModel } from "@/playbooks/businessModelMap";
 import { computeBudgetBreakdown } from "@/lib/ads/business/budgetComputation";
 import { getBudgetTier } from "@/lib/ads/business/tiers";
 import { learningPhaseViabilityCheck } from "@/lib/ads/business/learningPhaseViability";
@@ -78,6 +79,7 @@ export async function PATCH(request, { params }) {
           dailyCents: pd.budget_cents || 5000,
           aovCents: pd.aov_cents,
           marginPct: pd.margin_percent,
+          businessModel: inferBusinessModel({ industry: pd.industry_category, business_type: pd.business_type }),
         });
       }
 
@@ -95,6 +97,7 @@ export async function PATCH(request, { params }) {
           dailyCents,
           aovCents: pd.aov_cents,
           marginPct: pd.margin_percent,
+          businessModel: inferBusinessModel({ industry: pd.industry_category, business_type: pd.business_type }),
         });
         const metaObj = pd.objective?.startsWith("OUTCOME_") ? pd.objective : `OUTCOME_${pd.objective || "LEADS"}`;
         pd.viability = learningPhaseViabilityCheck({

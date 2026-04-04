@@ -5,28 +5,29 @@ import { useMentions } from "./useMentions";
 import useChatInputDrop from "./useChatInputDrop";
 
 /**
- * Replace @oldName with @newName in text, as whole mention tokens only.
+ * Replace #oldName with #newName in text, as whole mention tokens only.
  */
 function replaceAssetMention(text, oldName, newName) {
   if (!oldName || oldName === newName) return text;
   const escaped = oldName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return text.replace(new RegExp(`@${escaped}(?=\\s|$)`, "g"), `@${newName}`);
+  return text.replace(new RegExp(`#${escaped}(?=\\s|$)`, "g"), `#${newName}`);
 }
 
 export default function useChatInput({
   onSubmit,
   assets,
   integrations,
+  products,
   disabled,
   prefillText,
   onPrefillConsumed,
   onUploadFile,
+  onAddNew,
 }) {
   const [value, setValue] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [autoMode, setAutoMode] = useState(true);
   const [selectedModel, setSelectedModel] = useState("auto");
-  const [aspectRatio, setAspectRatio] = useState("square");
   const [searchModalOpen, setSearchModalOpen] = useState(false);
   const [searchModalType, setSearchModalType] = useState(null);
   const [dropdownLeft, setDropdownLeft] = useState(0);
@@ -47,7 +48,8 @@ export default function useChatInput({
     selectOption,
     handleKeyDown: mentionKeyDown,
     resetMentions,
-  } = useMentions({ assets, integrations });
+  } = useMentions({ assets, integrations, products });
+
   const recordAssetMention = useCallback((assetId, name) => {
     insertedAssetMentionsRef.current.set(assetId, name);
   }, []);
@@ -63,11 +65,18 @@ export default function useChatInput({
     onAssetMentionInserted: recordAssetMention,
   });
 
-  // Prune draftImages when their @mention is deleted from the input text
+  // Prune draftImages when their mention is deleted from the input text
+  // Product images: pruned when @ProductTitle is removed
+  // Asset images: pruned when #assetname is removed
   useEffect(() => {
     if (draftImages.length === 0) return;
     setDraftImages((prev) => {
-      const kept = prev.filter((img) => value.includes(`@${img.name}`));
+      const kept = prev.filter((img) => {
+        if (img.productTitle) {
+          return value.includes(`@${img.productTitle}`);
+        }
+        return value.includes(`#${img.name}`);
+      });
       return kept.length === prev.length ? prev : kept;
     });
   }, [value]);
@@ -77,7 +86,7 @@ export default function useChatInput({
       setValue(prefillText);
       onPrefillConsumed?.();
       inputRef.current?.focus();
-      if (prefillText.endsWith("@")) {
+      if (prefillText.endsWith("@") || prefillText.endsWith("#")) {
         handleInputChange(prefillText, prefillText.length);
       }
     }
@@ -89,7 +98,7 @@ export default function useChatInput({
     return () => cancelAnimationFrame(id);
   }, []);
 
-  // Update @mentions in input when assets are renamed
+  // Update #mentions in input when assets are renamed
   useEffect(() => {
     if (!assets?.length) return;
     const assetById = Object.fromEntries(assets.map((a) => [a.id, a]));
@@ -161,26 +170,47 @@ export default function useChatInput({
     const productImages = draftImages.map((i) => ({ url: i.url, imageName: i.name || "Image" }));
     setDraftImages([]);
     try {
-      await onSubmit(messageContent, { ...selectedMentions }, autoMode ? "auto" : selectedModel, aspectRatio, null, productImages);
+      await onSubmit(messageContent, { ...selectedMentions }, autoMode ? "auto" : selectedModel, null, null, productImages);
     } finally {
       setIsSubmitting(false);
     }
-  }, [value, draftImages, isSubmitting, disabled, selectedMentions, autoMode, selectedModel, aspectRatio, onSubmit, resetMentions]);
+  }, [value, draftImages, isSubmitting, disabled, selectedMentions, autoMode, selectedModel, onSubmit, resetMentions]);
 
   const handleOptionSelect = useCallback(
     (option) => {
-      if (option.type === "asset") {
+      if (option.type === "product") {
+        // Pull all product images into draftImages as a group
+        const productImages = (option.images || []).map((img) => ({
+          id: img.id,
+          url: img.url,
+          name: img.name,
+          productId: option.id,
+          productTitle: option.label,
+        }));
+        // If product has no linked images but has a main image, use that
+        if (productImages.length === 0 && option.url) {
+          productImages.push({
+            id: `product-${option.id}`,
+            url: option.url,
+            name: option.label,
+            productId: option.id,
+            productTitle: option.label,
+          });
+        }
+        if (productImages.length > 0) {
+          setDraftImages((prev) => {
+            const existingIds = new Set(prev.map((i) => i.id));
+            const newImages = productImages.filter((i) => !existingIds.has(i.id));
+            return newImages.length > 0 ? [...prev, ...newImages] : prev;
+          });
+        }
+      } else if (option.type === "asset") {
         if (option.url) {
           setDraftImages((prev) => (prev.some((i) => i.id === option.id) ? prev : [...prev, { id: option.id, url: option.url, name: option.label }]));
         }
         insertedAssetMentionsRef.current.set(option.id, option.label);
-      } else if (option.type === "aspect") {
-        setAspectRatio(option.id);
       }
-      const insertedLen =
-        option.type === "aspect"
-          ? (option.insertText ?? `(${option.label})`).length
-          : (option.label?.length ?? 0);
+      const insertedLen = option.label?.length ?? 0;
       setValue(selectOption(option, value, trigger.triggerIndex));
       pendingCursorRef.current = trigger.triggerIndex + 1 + insertedLen + 1;
       inputRef.current?.focus();
@@ -192,6 +222,17 @@ export default function useChatInput({
     setSearchModalType(type);
     setSearchModalOpen(true);
   }, []);
+
+  const clearTriggerAndAddNew = useCallback((type) => {
+    if (trigger) {
+      const before = value.slice(0, trigger.triggerIndex);
+      const after = value.slice(trigger.triggerIndex + 1 + (trigger.query?.length || 0));
+      const cleaned = (before + after).trimEnd();
+      setValue(cleaned);
+      handleInputChange(cleaned, trigger.triggerIndex);
+    }
+    onAddNew?.(type);
+  }, [trigger, value, onAddNew, handleInputChange]);
 
   const handleKeyDown = useCallback(
     (e) => {
@@ -205,13 +246,17 @@ export default function useChatInput({
         openSearchModal(trigger?.type);
         return;
       }
+      if (handled?.addNew) {
+        clearTriggerAndAddNew(handled.addNew);
+        return;
+      }
       if (handled) return;
       if (e.key === "Enter" && !e.shiftKey) {
         e.preventDefault();
         handleSubmit();
       }
     },
-    [mentionKeyDown, handleOptionSelect, handleSubmit, openSearchModal, trigger?.type]
+    [mentionKeyDown, handleOptionSelect, handleSubmit, openSearchModal, trigger?.type, clearTriggerAndAddNew]
   );
 
   const handleChange = useCallback(
@@ -226,19 +271,38 @@ export default function useChatInput({
 
   const handleModalSelect = useCallback(
     (option) => {
-      if (option.type === "asset") {
+      if (option.type === "product") {
+        const productImages = (option.images || []).map((img) => ({
+          id: img.id,
+          url: img.url,
+          name: img.name,
+          productId: option.id,
+          productTitle: option.label,
+        }));
+        if (productImages.length === 0 && option.url) {
+          productImages.push({
+            id: `product-${option.id}`,
+            url: option.url,
+            name: option.label,
+            productId: option.id,
+            productTitle: option.label,
+          });
+        }
+        if (productImages.length > 0) {
+          setDraftImages((prev) => {
+            const existingIds = new Set(prev.map((i) => i.id));
+            const newImages = productImages.filter((i) => !existingIds.has(i.id));
+            return newImages.length > 0 ? [...prev, ...newImages] : prev;
+          });
+        }
+      } else if (option.type === "asset") {
         if (option.url) {
           setDraftImages((prev) => (prev.some((i) => i.id === option.id) ? prev : [...prev, { id: option.id, url: option.url, name: option.label }]));
         }
         insertedAssetMentionsRef.current.set(option.id, option.label);
-      } else if (option.type === "aspect") {
-        setAspectRatio(option.id);
       }
-      const insertedLen =
-        option.type === "aspect"
-          ? (option.insertText ?? `(${option.label})`).length
-          : (option.label?.length ?? 0);
-      const triggerChar = option.type === "asset" ? "@" : option.type === "aspect" ? "#" : "/";
+      const triggerChar = option.type === "product" ? "@" : option.type === "asset" ? "#" : "/";
+      const insertedLen = option.label?.length ?? 0;
       if (trigger) {
         setValue(selectOption(option, value, trigger.triggerIndex));
         pendingCursorRef.current = trigger.triggerIndex + 1 + insertedLen + 1;
@@ -246,10 +310,7 @@ export default function useChatInput({
         const cursorPos = inputRef.current?.selectionStart ?? value.length;
         const before = value.slice(0, cursorPos);
         const after = value.slice(cursorPos);
-        const text =
-          option.type === "aspect"
-            ? (option.insertText ?? `#${option.label}`)
-            : `${triggerChar}${option.label}`;
+        const text = `${triggerChar}${option.label}`;
         const inserted = `${before.length > 0 && !before.endsWith(" ") ? " " : ""}${text} `;
         setValue(`${before}${inserted}${after}`);
         pendingCursorRef.current = cursorPos + inserted.length;
@@ -274,8 +335,6 @@ export default function useChatInput({
     setAutoMode,
     selectedModel,
     setSelectedModel,
-    aspectRatio,
-    setAspectRatio,
     searchModalOpen,
     searchModalType,
     closeSearchModal,
@@ -297,6 +356,7 @@ export default function useChatInput({
     draftImages,
     setDraftImages,
     pendingCursorRef,
+    clearTriggerAndAddNew,
     canSubmit: (!!value.trim() || draftImages.length > 0) && !isSubmitting && !disabled,
   };
 }

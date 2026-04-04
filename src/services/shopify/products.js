@@ -12,6 +12,7 @@ const PRODUCTS_QUERY = `
         node {
           id
           title
+          handle
           status
           productType
           images(first: 1) {
@@ -51,6 +52,7 @@ export async function fetchProducts(shop, accessToken, limit = 20) {
   const products = (result.data?.products?.edges || []).map(({ node }) => ({
     id: node.id,
     title: node.title,
+    handle: node.handle,
     status: node.status,
     productType: node.productType,
     image: node.images?.edges?.[0]?.node?.url || null,

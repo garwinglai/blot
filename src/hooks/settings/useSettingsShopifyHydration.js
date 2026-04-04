@@ -57,6 +57,7 @@ export default function useSettingsShopifyHydration() {
       await Promise.allSettled(promises);
       mutate("brand-kit");
       mutate("assets");
+      mutate("shopify-products");
     }
   }, [brandConflict]);
 

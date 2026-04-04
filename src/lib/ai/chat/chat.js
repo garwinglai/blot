@@ -18,7 +18,7 @@ const TOOL_THINKING_STEPS = {
   set_budget_clarification: "Confirming budget...",
   ask_product_images: "Asking for product images...",
   propose_create_campaign: "Setting up new campaign...",
-  propose_campaign_draft: "Building campaign draft...",
+
   propose_duplicate_campaign: "Duplicating campaign...",
   propose_update_campaign: "Preparing updates...",
   propose_push_campaign: "Preparing to push live...",
@@ -26,6 +26,10 @@ const TOOL_THINKING_STEPS = {
   analyze_ad_performance: "Pulling performance data...",
   propose_plan_document: "Building your campaign plan...",
   update_plan_document: "Updating campaign plan...",
+  consult_product_catalog: "Loading your products...",
+  consult_budget_assessment: "Running budget analysis...",
+  consult_campaign_summary: "Pulling campaign overview...",
+  consult_brand_context: "Loading your brand kit...",
 };
 
 /** Build messages array from history + new user message. Filter out empty content (Anthropic rejects it). */
@@ -126,7 +130,7 @@ const THINKING_INTENTS = new Set([
   "education",
 ]);
 
-export async function* chatStreamWithTools({ message, history = [], systemPrompt: systemPromptOverride, model: preferredModel, aspectRatio = null, layoutId = null, imageUrls = [], brandKit = null, businessProfile = null, supabase = null, userId = null, emitSSE = null, conversationId = null, mode = "converse", needsExtendedThinking = false }) {
+export async function* chatStreamWithTools({ message, history = [], systemPrompt: systemPromptOverride, model: preferredModel, aspectRatio = null, layoutId = null, imageUrls = [], brandKit = null, businessProfile = null, supabase = null, userId = null, emitSSE = null, conversationId = null, mode = "converse", needsExtendedThinking = false, metaAccessToken = null, pixelId = null, adAccountId = null, needsDataConsult = false }) {
   const tools = buildToolsForMode(mode, {
     userAspectRatio: aspectRatio,
     userLayoutId: layoutId,
@@ -137,6 +141,10 @@ export async function* chatStreamWithTools({ message, history = [], systemPrompt
     emitSSE,
     conversationId,
     userMessage: message,
+    metaAccessToken,
+    pixelId,
+    adAccountId,
+    needsDataConsult,
   });
   // openrouter/auto doesn't reliably support tool calling — fall back to chat chain primary
   const toolSafeModel = preferredModel === "auto" ? null : preferredModel;
@@ -184,8 +192,7 @@ export async function* chatStreamWithTools({ message, history = [], systemPrompt
       console.info(`[Chat] tool-call: ${part.toolName}`);
       lastToolCalls.push({ toolName: part.toolName, args: part.args, toolCallId: part.toolCallId });
       const isProposal = part.toolName.startsWith("propose_");
-      const fromToolResult = ["propose_campaign_draft"].includes(part.toolName);
-      if (isProposal && !fromToolResult && !toolStepEmitted) {
+      if (isProposal && !toolStepEmitted) {
         pendingAction = buildPendingActionFromToolCall(part);
         toolStepEmitted = true;
       }
@@ -200,28 +207,7 @@ export async function* chatStreamWithTools({ message, history = [], systemPrompt
 
         if (parsed.error) {
           yield { tool_error: { toolName: part.toolName, error: parsed.error, suggestion: parsed.suggestion } };
-        } else if (part.toolName === "propose_campaign_draft" && parsed.draft_id) {
-          pendingAction = {
-            action: "approve_campaign_draft",
-            payload: { draft_id: parsed.draft_id, draft_summary: parsed.draft_summary },
-            reason: parsed.reason || "User approved campaign draft.",
-          };
-          const overrideSuggestion = parsed.draft_summary?.override_suggestion_to_surface;
-          if (overrideSuggestion && typeof overrideSuggestion === "string") {
-            const overrideBlock = `\n\n${overrideSuggestion}\n\n`;
-            fullContent += overrideBlock;
-            yield { content: overrideBlock, done: false };
-          }
-        } else if (part.toolName === "propose_campaign_draft" && parsed.prompt_for_choice === "product_selection") {
-          promptForChoice = {
-            type: "product_selection",
-            image_urls: parsed.image_urls || [],
-            recommended: parsed.recommended ?? 2,
-            message: parsed.message,
-            display_text: parsed.display_text || "Select which images to use",
-          };
-          yield { promptForChoice };
-        } else if (part.toolName === "list_campaigns" && parsed.prompt_for_choice) {
+        } else if ((part.toolName === "list_campaigns" || part.toolName === "consult_campaign_summary") && parsed.prompt_for_choice) {
           promptForChoice = {
             type: parsed.prompt_for_choice,
             campaigns: parsed.campaigns || [],
@@ -298,22 +284,32 @@ export async function* chatStreamWithTools({ message, history = [], systemPrompt
   // When maxSteps silently fails to produce follow-up text after tool calls,
   // make a manual continuation call.
   console.info(`[Chat] Stream ended — tools: [${lastToolCalls.map(t => t.toolName).join(", ")}], content: ${fullContent.length} chars, planDocument: ${!!planDocument}`);
-  const needsFallback = !fullContent.trim() && lastToolCalls.length > 0
+
+  // Consult tools return data the AI must synthesize into text.
+  // If the model produced only brief preamble but no substantive follow-up, trigger continuation.
+  const consultTools = lastToolCalls.filter(t => t.toolName.startsWith("consult_"));
+  const hasConsultResults = consultTools.length > 0 && consultTools.some(t => lastToolResults[t.toolName]);
+  const contentTooShort = fullContent.trim().length < 150;
+
+  const needsFallback = lastToolCalls.length > 0
     && !pendingAction && !promptForChoice
-    && !planDocument && !planDocumentUpdate;
+    && !planDocument && !planDocumentUpdate
+    && (!fullContent.trim() || (hasConsultResults && contentTooShort));
 
   if (needsFallback) {
     const toolNames = lastToolCalls.map((t) => t.toolName).join(", ");
 
-    // Regular fallback: tools that didn't produce content
-    if (!fullContent.trim() && !planDocument) {
-      console.warn(`[Chat] Multi-step fallback triggered: ${toolNames}`);
+    if (!planDocument) {
+      console.warn(`[Chat] Multi-step fallback triggered: ${toolNames} (content: ${fullContent.length} chars)`);
       try {
         const toolResultContext = lastToolCalls.map((tc) => {
           const res = lastToolResults[tc.toolName] || "{}";
           return `${tc.toolName}(${JSON.stringify(tc.args)}): ${res}`;
         }).join("\n");
-        const retrySystem = `${systemPromptOverride}\n\n[CONTINUATION] You already responded to the user's last message by calling tools. Here are the results:\n${toolResultContext}\nContinue the conversation naturally based on these results. Do not re-introduce yourself or repeat anything from earlier messages. IMPORTANT: Do not output any XML, function_calls blocks, or tool invocations — just reply with plain conversational text.`;
+        const preambleNote = fullContent.trim()
+          ? `\nYou already said: "${fullContent.trim()}" — do NOT repeat this. Continue from where you left off.`
+          : "";
+        const retrySystem = `${systemPromptOverride}\n\n[CONTINUATION] You already called tools for the user's last message. Here are the results:\n${toolResultContext}${preambleNote}\nRespond naturally based on the tool results. Do not re-introduce yourself or narrate what you did. IMPORTANT: Do not output any XML, function_calls blocks, or tool invocations — just reply with plain conversational text.`;
 
         const { result: retryResult } = streamTextWithFallback("chat", {
           system: retrySystem,

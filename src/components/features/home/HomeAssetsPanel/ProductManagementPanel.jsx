@@ -1,0 +1,278 @@
+"use client";
+
+import { useState, useMemo, useCallback, useEffect, useRef, lazy, Suspense } from "react";
+import { PlusIcon, MagnifyingGlassIcon, ShoppingBagIcon } from "@heroicons/react/24/outline";
+import useSWR, { mutate } from "swr";
+import { useIntegrations } from "@/hooks";
+import { useWorkspace } from "@/contexts/WorkspaceContext";
+import ProductRow from "./ProductRow";
+
+const ProductImagePicker = lazy(() => import("./ProductImagePicker"));
+const ShopifyImportModal = lazy(() => import("./ShopifyImportModal/ShopifyImportModal"));
+
+const SORT_OPTIONS = [
+  { key: "name", label: "Name" },
+  { key: "price", label: "Price" },
+  { key: "margin", label: "Margin" },
+];
+
+async function fetchProducts() {
+  const res = await fetch("/api/shopify/products");
+  if (!res.ok) return [];
+  const data = await res.json();
+  return data.products || [];
+}
+
+export default function ProductManagementPanel() {
+  const { data: products, isLoading } = useSWR("shopify-products", fetchProducts);
+  const { integrations } = useIntegrations();
+  const { openPanel } = useWorkspace();
+  const shopifyConnected = integrations.some((i) => i.platform === "shopify");
+
+  const [search, setSearch] = useState("");
+  const [sortBy, setSortBy] = useState("name");
+  const [sortDir, setSortDir] = useState("asc");
+  const [pickerProductId, setPickerProductId] = useState(null);
+  const [showAddMenu, setShowAddMenu] = useState(false);
+  const [shopifyImportOpen, setShopifyImportOpen] = useState(false);
+  const addMenuRef = useRef(null);
+
+  const allProducts = useMemo(() => {
+    return (products || []).map((p) => ({ ...p, margin_percent: p.margin_percent ?? 0 }));
+  }, [products]);
+
+  const sorted = useMemo(() => {
+    let list = allProducts;
+    if (search) {
+      const q = search.toLowerCase();
+      list = list.filter((p) => (p.title || p.product_name || "").toLowerCase().includes(q));
+    }
+    return [...list].sort((a, b) => {
+      const dir = sortDir === "asc" ? 1 : -1;
+      if (sortBy === "name") return dir * (a.title || a.product_name || "").localeCompare(b.title || b.product_name || "");
+      if (sortBy === "price") return dir * ((a.price_cents || 0) - (b.price_cents || 0));
+      if (sortBy === "margin") return dir * ((a.margin_percent || 0) - (b.margin_percent || 0));
+      return 0;
+    });
+  }, [allProducts, search, sortBy, sortDir]);
+
+  const handleSort = useCallback((key) => {
+    if (sortBy === key) setSortDir((d) => (d === "asc" ? "desc" : "asc"));
+    else { setSortBy(key); setSortDir("asc"); }
+  }, [sortBy]);
+
+  // Close add menu on click outside
+  useEffect(() => {
+    if (!showAddMenu) return;
+    const handler = (e) => {
+      if (addMenuRef.current && !addMenuRef.current.contains(e.target)) setShowAddMenu(false);
+    };
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, [showAddMenu]);
+
+  const handleAddManual = useCallback(async () => {
+    setShowAddMenu(false);
+    try {
+      const res = await fetch("/api/shopify/products", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title: "", price_cents: 0, margin_percent: 0 }),
+      });
+      if (res.ok) mutate("shopify-products");
+    } catch (err) {
+      console.error("[Products] Create error:", err);
+    }
+  }, []);
+
+  const handleAddShopify = useCallback(() => {
+    setShowAddMenu(false);
+    if (shopifyConnected) {
+      setShopifyImportOpen(true);
+    } else {
+      openPanel("settings");
+    }
+  }, [shopifyConnected, openPanel]);
+
+  const handleDeleteProduct = useCallback(async (productId) => {
+    mutate("shopify-products", (prev) =>
+      (prev || []).filter((p) => (p.id || p.shopify_product_id) !== productId),
+      false
+    );
+    await fetch("/api/shopify/products", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ productId }),
+    });
+    mutate("shopify-products");
+  }, []);
+
+  const handleSetDefaultImage = useCallback(async (productId, assetId) => {
+    mutate("shopify-products", (prev) =>
+      (prev || []).map((p) => {
+        const pid = p.id || p.shopify_product_id;
+        if (pid !== productId) return p;
+        const imgs = [...(p.images || [])];
+        const idx = imgs.findIndex((a) => a.id === assetId);
+        if (idx > 0) { const [moved] = imgs.splice(idx, 1); imgs.unshift(moved); }
+        return { ...p, images: imgs };
+      }), false
+    );
+    await fetch("/api/shopify/products", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ productId, set_default_asset_id: assetId }),
+    });
+    mutate("shopify-products");
+  }, []);
+
+  const handleRemoveImage = useCallback(async (productId, img) => {
+    mutate("shopify-products", (prev) =>
+      (prev || []).map((p) => {
+        const pid = p.id || p.shopify_product_id;
+        if (pid !== productId) return p;
+        return { ...p, images: (p.images || []).filter((a) => a.id !== img.id) };
+      }), false
+    );
+    if (img.id) {
+      await fetch("/api/shopify/products", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ productId, unlink_asset_ids: [img.id] }),
+      });
+    }
+    mutate("shopify-products");
+  }, []);
+
+  const handleImagesSelected = useCallback(async (assets) => {
+    if (!pickerProductId) return;
+    await fetch("/api/shopify/products", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        productId: pickerProductId,
+        link_asset_ids: assets.map((a) => a.id),
+      }),
+    });
+    mutate("shopify-products");
+    setPickerProductId(null);
+  }, [pickerProductId]);
+
+  if (isLoading) {
+    return (
+      <div className="flex-1 flex items-center justify-center">
+        <p className="text-[13px] text-slate/50">Loading products...</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col h-full overflow-hidden">
+      {/* Search + Sort + Add */}
+      <div className="shrink-0 px-3 py-2 space-y-2 border-b border-slate/8">
+        <div className="flex items-center gap-2">
+          <div className="relative flex-1">
+            <MagnifyingGlassIcon className="absolute left-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate/40" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search products..."
+              className="w-full pl-7 pr-2 py-1.5 text-[12px] bg-slate/5 border border-slate/12 rounded-lg text-ink placeholder:text-slate/40 outline-none focus:border-plum/40 transition-colors"
+            />
+          </div>
+          <div className="relative shrink-0" ref={addMenuRef}>
+            <button
+              type="button"
+              onClick={() => setShowAddMenu((v) => !v)}
+              className="flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium text-white bg-plum hover:bg-plum/85 rounded-lg shadow-sm transition-colors"
+            >
+              <PlusIcon className="w-3.5 h-3.5" />
+              Add
+            </button>
+            {showAddMenu && (
+              <div className="absolute right-0 top-full mt-1 z-50 min-w-[150px] bg-paper border border-slate/20 rounded-xl shadow-lg py-1">
+                <button
+                  type="button"
+                  onClick={handleAddManual}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 text-xs text-ink hover:bg-slate/5 transition-colors"
+                >
+                  <PlusIcon className="w-4 h-4 text-slate" />
+                  <span>Manual</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleAddShopify}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 text-xs text-ink hover:bg-slate/5 transition-colors"
+                >
+                  <img src="/integrations/greyscale/shopify_greyscale.png" alt="Shopify" className="w-4 h-4 opacity-70" />
+                  <span>Shopify</span>
+                  {!shopifyConnected && <span className="ml-auto text-[11px] text-plum">Connect</span>}
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+        <div className="flex gap-0.5">
+          {SORT_OPTIONS.map((opt) => (
+            <button
+              key={opt.key}
+              type="button"
+              onClick={() => handleSort(opt.key)}
+              className={`px-2 py-1 text-[10px] font-medium rounded transition-colors ${
+                sortBy === opt.key ? "bg-plum/10 text-plum" : "text-slate/50 hover:text-slate hover:bg-slate/5"
+              }`}
+            >
+              {opt.label}
+              {sortBy === opt.key && (sortDir === "asc" ? " ↑" : " ↓")}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Product List */}
+      <div className="flex-1 overflow-y-auto px-3 py-2 space-y-1.5">
+        {sorted.length === 0 ? (
+          <div className="flex flex-col items-center justify-center gap-3 py-12 px-4">
+            <ShoppingBagIcon className="w-10 h-10 text-slate/20" />
+            <p className="text-[13px] text-slate/50 text-center">
+              {search ? "No products match your search" : "No products yet. Connect Shopify or add manually."}
+            </p>
+          </div>
+        ) : (
+          sorted.map((p) => {
+            const pid = p.id || p.shopify_product_id;
+            return (
+              <ProductRow
+                key={pid}
+                product={p}
+                images={p.images || []}
+                onAddImages={() => setPickerProductId(pid)}
+                onDelete={handleDeleteProduct}
+                onSetDefaultImage={(assetId) => handleSetDefaultImage(pid, assetId)}
+                onRemoveImage={(img) => handleRemoveImage(pid, img)}
+              />
+            );
+          })
+        )}
+      </div>
+
+      {/* Image Picker Modal */}
+      {pickerProductId && (
+        <Suspense fallback={null}>
+          <ProductImagePicker
+            onSelect={handleImagesSelected}
+            onClose={() => setPickerProductId(null)}
+          />
+        </Suspense>
+      )}
+
+      {/* Shopify Import Modal */}
+      {shopifyImportOpen && (
+        <Suspense fallback={null}>
+          <ShopifyImportModal isOpen={shopifyImportOpen} onClose={() => setShopifyImportOpen(false)} saveToProducts checkTable="products" />
+        </Suspense>
+      )}
+    </div>
+  );
+}

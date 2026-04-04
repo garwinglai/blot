@@ -26,7 +26,7 @@ export async function GET() {
     supabase.from("business_profiles").select("id").eq("user_id", user.id).single(),
     supabase.from("campaign_plans").select("id").eq("user_id", user.id).limit(1),
     supabase.from("user_integrations").select("platform").eq("user_id", user.id).eq("is_active", true),
-    supabase.from("user_assets").select("id").eq("user_id", user.id).limit(1),
+    supabase.from("assets").select("id").eq("user_id", user.id).limit(1),
   ]);
 
   const businessProfile = results[0].status === "fulfilled" ? results[0].value.data : null;
@@ -36,10 +36,13 @@ export async function GET() {
 
   const metaConnected = integrations.some((i) => i.platform === "meta");
 
+  const hasOnboardingAssets = userAssets?.length > 0;
+
   const items = {
     brand_kit_reviewed: !!gs.brand_kit_reviewed,
     meta_connected: metaConnected,
-    assets_uploaded: !!gs.assets_uploaded || userAssets?.length > 0,
+    assets_uploaded: !!gs.assets_uploaded,
+    has_onboarding_assets: hasOnboardingAssets,
     first_campaign_created: campaigns?.length > 0,
     image_edit_tried: !!gs.image_edit_tried,
   };

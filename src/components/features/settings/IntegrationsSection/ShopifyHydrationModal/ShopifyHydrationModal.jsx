@@ -52,7 +52,8 @@ export default function ShopifyHydrationModal({ isOpen, onClose, hydration, onGo
       {showSuccess && (
         <IntegrationConnectedContent
           name="Shopify"
-          subtitle="Your products have been imported to Assets."
+          subtitle="Your products have been imported and are ready to manage."
+          buttonLabel="Go to Products"
           onGoToAssets={onGoToAssets}
           onClose={onClose}
         />

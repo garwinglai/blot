@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { Button } from "@/components/ui/Button";
+import { mutate } from "swr";
+import IntakeFooter from "./IntakeFooter";
 
 const DEFAULT_MARGIN = 40;
 
@@ -26,52 +27,36 @@ function computeProfitCents(priceCents, marginPercent) {
   return Math.round(priceCents * (marginPercent / 100));
 }
 
-/** Persist price_cents to DB via existing PATCH endpoint. Fire-and-forget. */
-function savePrice(assetId, priceCents) {
-  fetch(`/api/assets/${assetId}/price`, {
+function saveProductFields(productId, fields) {
+  fetch("/api/shopify/products", {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ priceCents }),
-  }).catch(() => {});
+    body: JSON.stringify({ productId, ...fields }),
+  })
+    .then(() => mutate("shopify-products"))
+    .catch(() => {});
 }
 
-/** Persist margin_percent to DB via existing PATCH endpoint. Fire-and-forget. */
-function saveMargin(assetId, marginPercent) {
-  fetch(`/api/assets/${assetId}/margin`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ marginPercent }),
-  }).catch(() => {});
-}
-
-/**
- * Single-product margin input card.
- * Shows one price + margin row for the product. Applies to all selected images.
- */
 export default function IntakeMarginCard({
   products = [],
-  selectedImages = [],
-  allSelectedImageIds = [],
   previousData,
   onSelect,
   onChatAbout,
   disabled,
   onPrev,
-  prefillMargin,
-  prefillPrice,
 }) {
   const product = products[0];
-  const prevProduct = previousData?.products?.[0];
+  const prev = previousData?.products?.[0];
 
   const [margin, setMargin] = useState(() =>
-    prevProduct?.margin_percent ?? product?.margin_percent ?? prefillMargin ?? ""
+    prev?.margin_percent ?? product?.marginPercent ?? product?.margin_percent ?? ""
   );
   const [price, setPrice] = useState(() =>
-    centsToDollars(prevProduct?.price_cents ?? product?.price_cents ?? prefillPrice)
+    centsToDollars(prev?.price_cents ?? product?.priceCents ?? product?.price_cents)
   );
-
-  const isPricePrefilled = !prevProduct?.price_cents && !product?.price_cents && !!prefillPrice && price === centsToDollars(prefillPrice);
-  const isMarginPrefilled = !prevProduct?.margin_percent && !product?.margin_percent && !!prefillMargin && margin === prefillMargin;
+  const [url, setUrl] = useState(() =>
+    prev?.url ?? product?.productUrl ?? product?.product_url ?? ""
+  );
 
   const handleMarginChange = (raw) => {
     const val = raw.replace(/[^0-9]/g, "");
@@ -94,20 +79,24 @@ export default function IntakeMarginCard({
     const m = typeof margin === "number" ? margin : DEFAULT_MARGIN;
     const priceCents = dollarsToCents(price);
     const profitCents = computeProfitCents(priceCents, m);
+    const trimmedUrl = url.trim() || null;
 
     const result = [{
       id: product?.id || "product",
       name: product?.name || "Product",
-      url: product?.url,
+      url: trimmedUrl,
       price_cents: priceCents,
       margin_percent: m,
       profit_cents: profitCents,
     }];
 
-    // Persist to all selected images
-    for (const assetId of allSelectedImageIds) {
-      if (priceCents != null) savePrice(assetId, priceCents);
-      if (m != null) saveMargin(assetId, m);
+    const productId = product?.id;
+    if (productId) {
+      saveProductFields(productId, {
+        price_cents: priceCents,
+        margin_percent: m,
+        product_url: trimmedUrl,
+      });
     }
 
     const profitLabel = formatDollars(profitCents);
@@ -138,87 +127,73 @@ export default function IntakeMarginCard({
   const isValid = typeof margin === "number" && margin > 0 && margin <= 100 && priceCents != null && priceCents > 0;
 
   return (
-    <div className="flex flex-col gap-3">
-      <p className="text-xs text-slate/60">
-        Set the price and profit margin so we can calculate your break-even.
-      </p>
+    <div className="flex flex-col gap-4">
+      {/* Product identity */}
+      <div className="flex items-center gap-2.5">
+        {product?.imageUrl ? (
+          <img src={product.imageUrl} alt={product?.name || "Product"} className="w-10 h-10 rounded-lg object-cover shrink-0 border border-slate/10" />
+        ) : null}
+        <span className="text-[15px] font-semibold text-ink truncate">{product?.name || "Product"}</span>
+      </div>
 
-      <div className="flex flex-col gap-2.5 px-3 py-2.5 rounded-lg border border-slate/10 bg-slate/3">
-        {/* Name + inputs row */}
-        <div className="flex items-center gap-3">
-          <span className="text-[13px] text-ink truncate flex-1 min-w-0">
-            {product?.name || "Product"}
-          </span>
-
-          {/* Price input */}
-          <div className="flex items-center gap-0.5 shrink-0">
-            <span className="text-[12px] text-slate/50">$</span>
-            <input
-              type="text"
-              inputMode="decimal"
-              value={price}
-              onChange={(e) => handlePriceChange(e.target.value)}
-              placeholder="0.00"
-              disabled={disabled}
-              className="w-20 text-right text-[13px] text-ink bg-paper border border-slate/20 rounded px-1.5 py-0.5 outline-none focus:ring-1 focus:ring-plum/30 tabular-nums"
-            />
-          </div>
-
-          {/* Margin input */}
-          <div className="flex items-center gap-1 shrink-0">
-            <input
-              type="text"
-              inputMode="numeric"
-              value={margin === "" ? "" : margin}
-              onChange={(e) => handleMarginChange(e.target.value)}
-              disabled={disabled}
-              className="w-12 text-center text-[13px] text-ink bg-paper border border-slate/20 rounded px-1 py-0.5 outline-none focus:ring-1 focus:ring-plum/30"
-            />
-            <span className="text-[12px] text-slate/50">%</span>
-          </div>
-
-          <span className="text-slate/20">|</span>
-
-          {/* Profit */}
-          <span className="text-[13px] text-emerald-600 w-16 shrink-0 tabular-nums">
-            {formatDollars(profitCents) || "—"}
-          </span>
-        </div>
-
-        {/* Thumbnails row */}
-        {selectedImages.length > 0 && (
-          <div className="flex flex-wrap gap-1.5">
-            {selectedImages.map((img) => (
-              <img
-                key={img.id}
-                src={img.url}
-                alt={product?.name || "Product"}
-                className="w-8 h-8 rounded object-cover"
+      {/* Price + Margin card */}
+      <div className="rounded-lg border border-slate/15 px-3 py-3">
+        <div className="grid grid-cols-2 gap-3">
+          <div className="flex flex-col gap-1">
+            <label className="text-[12px] text-slate/60">Price</label>
+            <div className="flex items-center gap-1">
+              <span className="text-[13px] text-slate/50">$</span>
+              <input
+                type="text"
+                inputMode="decimal"
+                value={price}
+                onChange={(e) => handlePriceChange(e.target.value)}
+                placeholder="0.00"
+                disabled={disabled}
+                className="w-full text-[13px] text-ink bg-paper border border-slate/20 rounded-lg px-2.5 py-1.5 outline-none focus:ring-1 focus:ring-plum/30 tabular-nums"
               />
-            ))}
+            </div>
           </div>
-        )}
+          <div className="flex flex-col gap-1">
+            <label className="text-[12px] text-slate/60">Margin</label>
+            <div className="flex items-center gap-1">
+              <input
+                type="text"
+                inputMode="numeric"
+                value={margin === "" ? "" : margin}
+                onChange={(e) => handleMarginChange(e.target.value)}
+                disabled={disabled}
+                className="w-full text-[13px] text-ink bg-paper border border-slate/20 rounded-lg px-2.5 py-1.5 outline-none focus:ring-1 focus:ring-plum/30"
+              />
+              <span className="text-[13px] text-slate/50">%</span>
+            </div>
+          </div>
+        </div>
+        {profitCents ? (
+          <p className="text-[12px] font-medium text-plum mt-2 text-right">{formatDollars(profitCents)} profit per sale</p>
+        ) : null}
       </div>
 
-      {(isPricePrefilled || isMarginPrefilled) && (
-        <span className="text-[11px] text-slate/50 -mt-2 ml-3">from your earlier message</span>
-      )}
-
-      <div className="flex items-center gap-2 pt-1">
-        <Button variant="primary" size="sm" onClick={handleContinue} disabled={disabled || !isValid}>
-          Continue
-        </Button>
-        {onChatAbout && (
-          <button
-            type="button"
-            onClick={onChatAbout}
-            disabled={disabled}
-            className="text-[12px] text-plum/70 hover:text-plum transition-colors px-2 py-1"
-          >
-            Chat more about this
-          </button>
-        )}
+      {/* Landing page URL */}
+      <div className="flex flex-col gap-1">
+        <label className="text-[13px] font-medium text-ink">Where should ads send people?</label>
+        <input
+          type="url"
+          value={url}
+          onChange={(e) => setUrl(e.target.value)}
+          placeholder="https://yourstore.com/products/..."
+          disabled={disabled}
+          className="w-full text-[13px] text-ink bg-paper border border-slate/20 rounded-lg px-3 py-1.5 outline-none focus:ring-1 focus:ring-plum/30 placeholder:text-slate/30"
+        />
       </div>
+
+      <IntakeFooter
+        onBack={onPrev}
+        onChatAbout={onChatAbout}
+        onContinue={handleContinue}
+        continueDisabled={!isValid}
+        disabled={disabled}
+      />
     </div>
   );
 }

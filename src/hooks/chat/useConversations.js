@@ -111,7 +111,11 @@ export function useConversations(initialId = null) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({}),
     }).then(() => mutate()).catch(() => {});
-    // Navigate - the useEffect above will sync currentId from URL params
+    // Set state immediately so useChat re-fetches messages right away.
+    // router.push triggers a soft nav that can briefly render with stale params,
+    // so we can't rely on the useEffect sync alone.
+    navigatingToRef.current = id;
+    setCurrentId(id);
     router.push(`/home/${id}`);
   }, [router, mutate]);
 
@@ -141,6 +145,21 @@ export function useConversations(initialId = null) {
   const deleteConversation = useCallback(
     async (id) => {
       try {
+        // Navigate away first if deleting current conversation
+        if (currentId === id) {
+          setCurrentId(null);
+          router.push("/home");
+        }
+
+        // Optimistically remove from list
+        mutate(
+          (current) => ({
+            ...current,
+            conversations: (current?.conversations || []).filter((c) => c.id !== id),
+          }),
+          { revalidate: false }
+        );
+
         const response = await fetch(`/api/conversations/${id}`, {
           method: "DELETE",
         });
@@ -149,16 +168,11 @@ export function useConversations(initialId = null) {
           throw new Error("Failed to delete conversation");
         }
 
-        // Navigate to /home if deleted conversation was current
-        if (currentId === id) {
-          setCurrentId(null);
-          router.push("/home");
-        }
-
-        mutate(); // Refresh the list
+        mutate(); // Revalidate with server
         return true;
       } catch (err) {
         console.error("Failed to delete conversation:", err);
+        mutate(); // Revalidate to restore on error
         return false;
       }
     },
@@ -167,18 +181,22 @@ export function useConversations(initialId = null) {
 
   const deleteAllConversations = useCallback(async () => {
     try {
-      const response = await fetch("/api/conversations", { method: "DELETE" });
-      if (!response.ok) throw new Error("Failed to delete all conversations");
-
       if (currentId) {
         setCurrentId(null);
         router.push("/home");
       }
 
-      mutate();
+      // Optimistically clear list
+      mutate({ conversations: [] }, { revalidate: false });
+
+      const response = await fetch("/api/conversations", { method: "DELETE" });
+      if (!response.ok) throw new Error("Failed to delete all conversations");
+
+      mutate(); // Revalidate with server
       return true;
     } catch (err) {
       console.error("Failed to delete all conversations:", err);
+      mutate(); // Revalidate to restore on error
       return false;
     }
   }, [currentId, mutate, router]);

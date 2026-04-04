@@ -17,6 +17,7 @@ import { getCreativeDirectionBlock } from "@/playbooks/creativeDirectionPlaybook
 import { getBudgetStrategyBlock } from "@/playbooks/budgetStrategyPlaybook";
 import { getFunnelStrategyBlock } from "@/playbooks/funnelStrategyPlaybook";
 import { getPlatformBestPracticesBlock } from "@/playbooks/platformBestPracticesPlaybook";
+import { getObjectiveBudgetGuidanceBlock } from "@/playbooks/objectiveBudgetGuidancePlaybook";
 
 /**
  * Get the knowledge block string for a given intent.
@@ -55,7 +56,7 @@ export function getKnowledgeBlockForIntent(intent, context = {}) {
  * @param {string} topic - Topic slug from classifyMode knowledge_topics
  * @returns {string|null}
  */
-export function getKnowledgeBlockForTopic(topic) {
+export function getKnowledgeBlockForTopic(topic, context = {}) {
   switch (topic) {
     case "education":
       return getEducationBlock();
@@ -67,6 +68,8 @@ export function getKnowledgeBlockForTopic(topic) {
       return getBudgetStrategyBlock();
     case "funnel_strategy":
       return getFunnelStrategyBlock();
+    case "objective_budget_guidance":
+      return getObjectiveBudgetGuidanceBlock(context.businessModel);
     default:
       return null;
   }

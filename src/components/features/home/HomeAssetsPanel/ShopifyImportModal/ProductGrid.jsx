@@ -2,16 +2,27 @@
 
 import Image from "next/image";
 
-export default function ProductGrid({ products, selectedIds, onToggle }) {
-  const selectableCount = products.filter((p) => !p.already_imported).length;
+export default function ProductGrid({ products, selectedIds, onToggle, onSelectAll }) {
+  const selectableIds = products.filter((p) => !p.already_imported).map((p) => p.id);
+  const allSelected = selectableIds.length > 0 && selectableIds.every((id) => selectedIds.includes(id));
 
   return (
     <div className="text-left">
       <div className="flex items-center justify-between mb-3">
         <h3 className="text-sm font-medium text-ink">Product Images</h3>
-        {selectedIds.length > 0 && (
-          <span className="text-xs text-plum font-medium">{selectedIds.length} selected</span>
-        )}
+        <div className="flex items-center gap-2">
+          {selectedIds.length > 0 && (
+            <span className="text-xs text-plum font-medium">{selectedIds.length} selected</span>
+          )}
+          {selectableIds.length > 0 && (
+            <button
+              onClick={() => onSelectAll(allSelected ? [] : selectableIds)}
+              className="text-xs text-plum hover:text-plum/80 font-medium transition-colors"
+            >
+              {allSelected ? "Deselect all" : "Select all"}
+            </button>
+          )}
+        </div>
       </div>
       {products.length >= 50 && (
         <p className="text-[11px] text-slate mb-2">Showing top 50 products by revenue</p>

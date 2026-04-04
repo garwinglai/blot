@@ -1,11 +1,12 @@
 /**
  * Parse input to detect @, #, / mention triggers
+ * @ → product reference, # → asset/image reference, / → integration
  */
 
 const TRIGGERS = {
-  '@': 'asset',
+  '@': 'product',
+  '#': 'asset',
   '/': 'integration',
-  '#': 'aspect',
 };
 
 /**

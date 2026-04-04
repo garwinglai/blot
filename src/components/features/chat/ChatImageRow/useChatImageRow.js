@@ -2,6 +2,16 @@
 
 import { useState, useMemo, useCallback } from "react";
 
+/**
+ * Returns the correct mention string for an image:
+ * - Product images: @ProductTitle (whole group shares the same mention)
+ * - Standalone assets: #assetname
+ */
+function mentionFor(img) {
+  if (img.productTitle) return `@${img.productTitle}`;
+  return `#${img.name}`;
+}
+
 export default function useChatImageRow({
   chatImages,
   draftImages,
@@ -30,14 +40,13 @@ export default function useChatImageRow({
   const handleThumbnailClick = useCallback(
     (image, event) => {
       const id = image.id;
-      const mention = `@${image.name}`;
+      const mention = mentionFor(image);
       const esc = (m) => m.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
       // Modifier key → multi-select (Alt on PC, Cmd on Mac)
       if (event.altKey || event.metaKey) {
         setMultiSelectOrder((prev) => {
           if (prev.includes(id)) return prev.filter((x) => x !== id);
-          // Backfill any active images not yet in the order (e.g. from a prior normal click)
           const missing = [...activeImageIds].filter((aid) => !prev.includes(aid) && aid !== id);
           return [...prev, ...missing, id];
         });
@@ -45,7 +54,13 @@ export default function useChatImageRow({
           const next = new Set(prev);
           if (next.has(id)) {
             next.delete(id);
-            setValue((v) => v.replace(new RegExp(`\\s*${esc(mention)}\\s*`, "g"), " ").trim());
+            // Only remove the mention if no other image from the same product is still active
+            const otherFromSameProduct = image.productId && combinedImages.some(
+              (img) => img.productId === image.productId && img.id !== id && next.has(img.id)
+            );
+            if (!otherFromSameProduct) {
+              setValue((v) => v.replace(new RegExp(`\\s*${esc(mention)}\\s*`, "g"), " ").trim());
+            }
           } else {
             next.add(id);
             if (!value.includes(mention)) {
@@ -78,7 +93,8 @@ export default function useChatImageRow({
           for (const activeId of prev) {
             const img = combinedImages.find((i) => i.id === activeId);
             if (img) {
-              updated = updated.replace(new RegExp(`\\s*${esc(`@${img.name}`)}\\s*`, "g"), " ");
+              const m = mentionFor(img);
+              updated = updated.replace(new RegExp(`\\s*${esc(m)}\\s*`, "g"), " ");
             }
           }
           updated = updated.trim();
@@ -101,8 +117,14 @@ export default function useChatImageRow({
     (imageId) => {
       const image = draftImages.find((i) => i.id === imageId);
       if (image) {
-        const mention = `@${image.name}`;
-        setValue((v) => v.replace(new RegExp(`\\s*${mention.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*`, "g"), " ").trim());
+        const mention = mentionFor(image);
+        // Only remove mention if no other draft image from the same product remains
+        const othersFromSameProduct = image.productId && draftImages.some(
+          (i) => i.productId === image.productId && i.id !== imageId
+        );
+        if (!othersFromSameProduct) {
+          setValue((v) => v.replace(new RegExp(`\\s*${mention.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*`, "g"), " ").trim());
+        }
       }
       setDraftImages((prev) => prev.filter((i) => i.id !== imageId));
       setActiveImageIds((prev) => {

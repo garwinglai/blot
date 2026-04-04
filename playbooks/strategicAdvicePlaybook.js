@@ -35,14 +35,14 @@ OBJECTIVE SELECTION FRAMEWORK:
 - Sales: Want purchases. Requires pixel with purchase events. Meta needs ~50 purchases/week to optimize. Most expensive per event but highest ROAS potential.
 
 DECISION TREE — which objective to choose:
-1. Do you have a functioning pixel with conversion events? No → start with Traffic or Leads to build data.
-2. Can your budget support 50 optimization events/week? Calculate: (your budget x 7) / expected CPA. If < 50, drop one level (Sales → Leads → Traffic).
-3. Are you launching a brand new product with no audience? Consider: Awareness first (2-4 weeks), then retarget engaged users with Leads/Sales.
+1. Do you have a functioning pixel with conversion events? No → for product/e-commerce businesses, still use Sales (slower learning is better than wrong signal — clickers ≠ buyers). For service/SaaS, consider Leads.
+2. Can your budget support 50 optimization events/week? If not: for product businesses, stay on Sales even at lower budgets (Learning Limited is normal). For service/SaaS, consider Leads. Only drop to Traffic for services at micro budgets (<$10/day).
+3. Are you launching a brand new product with no audience? For product businesses, Sales from day one — Meta learns who buys. For service/SaaS, Leads or Traffic to build initial signal.
 4. Do you have an email list or existing customers? Use Custom Audiences for warm retargeting with Sales objective.
 
 STRATEGY BY BUSINESS STAGE:
-- Pre-launch (no sales yet): Awareness + Traffic to build pixel data and social proof. Budget: start low ($10-30/day).
-- Launch (first 30 days): Leads or Traffic with broad targeting. Let Meta find your audience. Budget: $30-100/day.
+- Pre-launch (no sales yet): For product businesses, Sales from the start — even with no pixel data, Meta learns who buys. For service/SaaS, Leads or Traffic to build initial signal. Budget: $20-100/day.
+- Launch (first 30 days): For product businesses, Sales with broad targeting. For service/SaaS, Leads with broad targeting. Budget: $30-100/day.
 - Growth (consistent sales): Sales objective, scale budget 20-30% every 3-5 days. Test new audiences and creatives.
 - Mature (established brand): Full funnel — Awareness (top), Traffic/Leads (middle), Sales (bottom). 60% prospecting, 40% retargeting.
 

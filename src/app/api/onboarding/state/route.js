@@ -25,5 +25,40 @@ export async function POST(request) {
     return NextResponse.json({ error: "Failed to update state" }, { status: 500 });
   }
 
+  // Save websiteUrl directly to business_profiles.source_url
+  // so the URL is in the DB independent of the Firecrawl import
+  if (onboarding_state.websiteUrl) {
+    await syncSourceUrl(supabase, user.id, onboarding_state.websiteUrl);
+  }
+
   return NextResponse.json({ success: true });
+}
+
+/** Upsert user-entered URL into business_profiles.source_url */
+async function syncSourceUrl(supabase, userId, url) {
+  try {
+    const { data: bp } = await supabase
+      .from("business_profiles")
+      .select("id, source_url")
+      .eq("user_id", userId)
+      .limit(1)
+      .maybeSingle();
+
+    if (bp) {
+      if (bp.source_url !== url) {
+        await supabase.from("business_profiles").update({ source_url: url }).eq("id", bp.id);
+      }
+    } else {
+      const { error: insertErr } = await supabase
+        .from("business_profiles")
+        .insert({ user_id: userId, source_url: url });
+      // Ignore unique constraint — brand import may have created the row concurrently
+      if (insertErr && insertErr.code !== "23505") {
+        console.error("[onboarding/state] sync source_url error:", insertErr.message);
+      }
+    }
+  } catch (e) {
+    // Non-critical — don't fail the state save
+    console.error("[onboarding/state] syncSourceUrl error:", e.message);
+  }
 }

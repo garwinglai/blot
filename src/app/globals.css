@@ -252,6 +252,53 @@ input[type="range"], input[type="color"], input[type="file"] {
 }
 
 /* ==========================================================================
+   Animations: Checklist Attention Glow
+   Rotating gradient glow + pulse, 3 cycles then fade out
+   ========================================================================== */
+
+@keyframes checklist-glow-morph {
+  0%, 100% { background-position: 0% 50%; }
+  25% { background-position: 100% 0%; }
+  50% { background-position: 100% 100%; }
+  75% { background-position: 0% 100%; }
+}
+
+@keyframes checklist-glow-fade {
+  0% { opacity: 0; }
+  10% { opacity: 0.7; }
+  80% { opacity: 0.7; }
+  100% { opacity: 0; }
+}
+
+@keyframes checklist-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.04); }
+}
+
+.checklist-glow-ring {
+  position: absolute;
+  inset: -3px;
+  border-radius: 9999px;
+  background: linear-gradient(
+    135deg,
+    var(--color-plum) 0%,
+    var(--color-apricot) 25%,
+    var(--color-grape) 50%,
+    var(--color-apricot) 75%,
+    var(--color-plum) 100%
+  );
+  background-size: 300% 300%;
+  filter: blur(6px);
+  animation:
+    checklist-glow-morph 2s ease-in-out 3,
+    checklist-glow-fade 6s ease-in-out forwards;
+}
+
+.checklist-pulse {
+  animation: checklist-pulse 2s ease-in-out 3;
+}
+
+/* ==========================================================================
    Animations: Nav Breadcrumb Slide-in
    ========================================================================== */
 
