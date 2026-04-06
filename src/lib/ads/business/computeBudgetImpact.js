@@ -13,6 +13,7 @@
 import { lookupIndustryBenchmarks } from "@/playbooks/industryBenchmarks";
 import { OBJECTIVE_BUDGET_KNOWLEDGE } from "@/playbooks/objectivePlacementPlaybook";
 import { getSeasonalMultiplier } from "@/playbooks/seasonalityMultipliers";
+import { computePhasedPlan } from "@/playbooks/budgetPacingPlaybook";
 
 const LEARNING_PHASE_EVENTS = 50;
 
@@ -137,11 +138,9 @@ export function computeBudgetImpact({
   };
 }
 
-const MIN_DAILY_CENTS = 500; // $5/day floor
-
 /**
  * Compute a full test plan from a total budget.
- * Two-pass: seed daily to get daysToExitLearning, derive duration, recompute at final daily.
+ * Uses phased pacing: Phase 1 (learning) + optional remaining runway.
  *
  * @param {Object} params
  * @param {number} params.totalBudgetCents
@@ -149,7 +148,7 @@ const MIN_DAILY_CENTS = 500; // $5/day floor
  * @param {number|null} [params.marginPercent]
  * @param {number|null} [params.priceCents]
  * @param {string|null} [params.industryCategory]
- * @returns {{ totalBudgetCents: number, dailyCents: number, durationDays: number, budgetType: string, label: string, impact: Object }}
+ * @returns {{ totalBudgetCents: number, dailyCents: number, durationDays: number, budgetType: string, label: string, impact: Object, phasedPlan: Object }}
  */
 export function computeTestPlan({
   totalBudgetCents,
@@ -163,29 +162,20 @@ export function computeTestPlan({
     return { totalBudgetCents: 0, dailyCents: 0, durationDays: 7, budgetType: "lifetime", label: "$0 over 7 days", impact };
   }
 
-  // Pass 1: seed daily to get daysToExitLearning
-  const seedDaily = Math.max(MIN_DAILY_CENTS, Math.round(totalBudgetCents / 14));
-  const seedImpact = computeBudgetImpact({ dailyCents: seedDaily, objectiveKey, marginPercent, priceCents, industryCategory });
-
-  // Duration = round daysToExitLearning up to next full week (captures full day-of-week cycles)
-  const exitDays = seedImpact.daysToExitLearning || 7;
-  const idealDuration = Math.max(7, Math.ceil(exitDays / 7) * 7);
-  const maxDuration = Math.floor(totalBudgetCents / MIN_DAILY_CENTS);
-  const durationDays = Math.min(idealDuration, Math.max(7, maxDuration));
-
-  // Pass 2: final daily at actual duration
-  const dailyCents = Math.max(MIN_DAILY_CENTS, Math.round(totalBudgetCents / durationDays));
+  const phasedPlan = computePhasedPlan({ totalBudgetCents, objectiveKey, marginPercent, priceCents, industryCategory });
+  const dailyCents = phasedPlan.phase1.dailyCents;
+  const durationDays = phasedPlan.phase1.durationDays + (phasedPlan.remaining?.durationDays || 0);
   const impact = computeBudgetImpact({ dailyCents, objectiveKey, marginPercent, priceCents, industryCategory });
 
   const fmt = (c) => `$${Math.round(c / 100).toLocaleString()}`;
   const label = `${fmt(totalBudgetCents)} over ${durationDays} days (~${fmt(dailyCents)}/day)`;
 
-  return { totalBudgetCents, dailyCents, durationDays, budgetType: "lifetime", label, impact };
+  return { totalBudgetCents, dailyCents, durationDays, budgetType: "lifetime", label, impact, phasedPlan };
 }
 
 /**
  * Compute Blot's recommended total test budget from product economics.
- * Target: ~80 events (50 to exit learning + 30 to confirm).
+ * Target: Phase 1 cost (50 events at seasonally adjusted CPA).
  */
 export function computeRecommendedTotalBudget({
   objectiveKey = "OUTCOME_SALES",
