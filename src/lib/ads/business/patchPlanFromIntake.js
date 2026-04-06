@@ -8,6 +8,7 @@ import { prefillPlanFields } from "./prefillPlanFields";
 import { BUDGET_TIERS, getBudgetTier } from "./tiers";
 import { calculateBreakEvenROAS, calculateBreakEvenCPA } from "./mathHelpers";
 import { learningPhaseViabilityCheck } from "./learningPhaseViability";
+import { classifyPlanChange, checkLearningPhaseLock } from "./learningPhaseLock";
 import { buildCampaignStructure } from "@/lib/ads/draft/buildCampaignStructure";
 import { getCreativeMixByTier, getCTAsForObjective } from "@/playbooks/campaignStrategyPlaybooks";
 import { maxProductsForBudget } from "@/playbooks/productBudgetPlaybook";
@@ -31,8 +32,27 @@ const OBJECTIVE_TO_META = {
   ENGAGEMENT: "OUTCOME_ENGAGEMENT",
 };
 
-export function patchPlanFromIntake(existingPlan, newAnswers, brandKit, businessProfile) {
+export function patchPlanFromIntake(existingPlan, newAnswers, brandKit, businessProfile, options = {}) {
   const prefilled = prefillPlanFields(newAnswers, brandKit);
+
+  // Learning phase guard — block destructive changes during learning
+  const learningStatus = options.learningStatus || existingPlan._learningStatus || null;
+  if (learningStatus === "LEARNING") {
+    const tempMerged = { ...existingPlan, budget_cents: prefilled.budget_cents, objective: prefilled.objective, audience: existingPlan.audience };
+    const changes = classifyPlanChange(existingPlan, tempMerged);
+    const blocks = changes.map(c => checkLearningPhaseLock({ learningStatus, ...c })).filter(r => r.blocked);
+    if (blocks.length > 0) {
+      return {
+        ...existingPlan,
+        _learningLock: {
+          blocked: true,
+          reasons: blocks.map(b => b.reason),
+          canOverride: blocks.every(b => b.canOverride),
+        },
+      };
+    }
+  }
+
   const merged = { ...existingPlan };
 
   // ── Patch intake-sourced fields ──
@@ -47,16 +67,24 @@ export function patchPlanFromIntake(existingPlan, newAnswers, brandKit, business
   merged.user_goal_label = prefilled.user_goal_label;
   merged.user_inferred_goal = prefilled.user_inferred_goal;
   merged.user_experience_level = prefilled.user_experience_level || "new";
+  merged.budget_pacing = prefilled.budget_pacing;
   merged.image_status = prefilled.image_status;
   if (merged.audience) merged.audience.type = prefilled.audience_type || "cold";
 
   // ── Recompute deterministic fields ──
   const metaObjective = OBJECTIVE_TO_META[merged.objective] || "OUTCOME_LEADS";
-  const dailyCents = merged.budget_cents;
+  const DEFAULT_EVENTS = { OUTCOME_SALES: "PURCHASE", OUTCOME_LEADS: "LEAD", OUTCOME_TRAFFIC: "LANDING_PAGE_VIEW" };
+  merged.optimization_event = prefilled.optimization_event || DEFAULT_EVENTS[metaObjective] || "PURCHASE";
+  const isLifetime = merged.budget_period === "lifetime";
+  const dailyCents = isLifetime
+    ? Math.round(merged.budget_cents / (merged.schedule?.duration_days || 14))
+    : merged.budget_cents;
   const budgetTier = getBudgetTier(dailyCents);
   const tierDef = BUDGET_TIERS[budgetTier];
 
-  merged.budget_display = formatBudgetDisplay(dailyCents, merged.budget_period);
+  merged.budget_display = isLifetime
+    ? `$${Math.round(merged.budget_cents / 100).toLocaleString()} over ${merged.schedule?.duration_days || 14} days`
+    : formatBudgetDisplay(dailyCents, merged.budget_period);
   merged.budget_tier = budgetTier;
 
   // Campaign structure
@@ -70,6 +98,7 @@ export function patchPlanFromIntake(existingPlan, newAnswers, brandKit, business
     budget_split_pct: structure.ad_sets.length === 1 ? 100 : Math.round(100 / structure.ad_sets.length),
     budget_cents: as.budget_cents,
     targeting_notes: "Let Meta optimize (Advantage+)",
+    optimization_event: merged.optimization_event,
   }));
   merged.architecture_reasoning = structure.reasoning;
 

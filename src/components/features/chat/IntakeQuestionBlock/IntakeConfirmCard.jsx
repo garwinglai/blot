@@ -9,23 +9,36 @@ import { computeBudgetImpact } from "@/lib/ads/business/computeBudgetImpact";
 const fmt = (cents) =>
   `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-function recommendEvent(objectiveKey, dailyCents, priceCents, marginPercent, industryCategory) {
+function recommendEvent(objectiveKey, dailyCents, priceCents, marginPercent, industryCategory, pixelEvents) {
   if (objectiveKey !== "OUTCOME_SALES") return { event: getDefaultEvent(objectiveKey), reason: null };
   if (!dailyCents) return { event: "PURCHASE", reason: null };
 
   const impact = computeBudgetImpact({ dailyCents, objectiveKey, priceCents, marginPercent, industryCategory });
   const weeklyEvents = impact.estimatedWeeklyEvents;
 
+  let event, reason;
   if (weeklyEvents >= 10) {
-    return { event: "PURCHASE", reason: "Your budget gives Meta enough purchase data to find your buyers." };
+    event = "PURCHASE";
+    reason = "Your budget gives Meta enough purchase data to find your buyers.";
+  } else if (weeklyEvents >= 5) {
+    event = "PURCHASE";
+    reason = "Purchase data is the strongest signal. Learning will be slower at your budget, but the data quality is worth it.";
+  } else {
+    event = "ADD_TO_CART";
+    reason = `At your budget, Meta would only see ~${Math.round(weeklyEvents)} purchases/week. Add to Cart events cost less, so Meta gets more data to learn from. Switch to Purchase once your pixel warms up.`;
   }
-  if (weeklyEvents >= 5) {
-    return { event: "PURCHASE", reason: "Purchase data is the strongest signal. Learning will be slower at your budget, but the data quality is worth it." };
+
+  // If pixel data available and recommended event never fired, fall back to next available
+  if (pixelEvents && !pixelEvents.some(e => e.eventType === event && e.count > 0)) {
+    const eventsForObjective = OPTIMIZATION_EVENTS[objectiveKey] || [];
+    const fallback = eventsForObjective.find(e => e.key !== event && pixelEvents.some(pe => pe.eventType === e.key && pe.count > 0));
+    if (fallback) {
+      reason = `Your pixel hasn't recorded ${event} events yet. Using ${fallback.label} instead for faster learning.`;
+      event = fallback.key;
+    }
   }
-  return {
-    event: "ADD_TO_CART",
-    reason: `At your budget, Meta would only see ~${Math.round(weeklyEvents)} purchases/week. Add to Cart events cost less, so Meta gets more data to learn from. Switch to Purchase once your pixel warms up.`,
-  };
+
+  return { event, reason };
 }
 
 export default function IntakeConfirmCard({
@@ -42,10 +55,11 @@ export default function IntakeConfirmCard({
   const details = answers.product_details?.products?.[0];
   const budget = answers.budget;
 
+  const pixelEvents = answers.pixel_verify?.eventStats?.events || null;
   const rec = useMemo(() => recommendEvent(
     suggestedObjective, budget?.dailyCents,
-    details?.price_cents, details?.margin_percent, industryCategory,
-  ), [suggestedObjective, budget?.dailyCents, details?.price_cents, details?.margin_percent, industryCategory]);
+    details?.price_cents, details?.margin_percent, industryCategory, pixelEvents,
+  ), [suggestedObjective, budget?.dailyCents, details?.price_cents, details?.margin_percent, industryCategory, pixelEvents]);
 
   const [objective, setObjective] = useState(suggestedObjective);
   const [optimizationEvent, setOptimizationEvent] = useState(rec.event);
@@ -107,6 +121,7 @@ export default function IntakeConfirmCard({
           recommended={objective === suggestedObjective ? rec.event : getDefaultEvent(objective)}
           onChange={(key) => { setOptimizationEvent(key); setEditingEvent(false); }}
           objectiveKey={objective}
+          availablePixelEvents={pixelEvents}
         />
       )}
       {rec.reason && !editingEvent && (

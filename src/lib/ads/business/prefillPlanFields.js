@@ -2,11 +2,25 @@
  * Pre-fill deterministic plan fields from intake answers + brand kit.
  * These fields are facts (not AI-generated) and should be passed to
  * propose_plan_document exactly as computed.
+ *
+ * SHOPIFY DATA BOUNDARIES
+ * Safe to use from Shopify/brandKit:
+ *   - product price, margin, discount patterns: YES
+ *   - business_name, website_url, industry: YES
+ *   - target_audience: YES
+ *
+ * NOT safe to attribute to Meta (never use for plan fields):
+ *   - AOV from Shopify (orders include organic, email, social, etc.)
+ *   - Conversion rate from Shopify (all traffic, not Meta-specific)
+ *   - Sales volume from Shopify (no channel attribution)
+ * Pixel data is the source of truth for Meta ad performance.
  */
 
 import { inferUserGoal } from "@/playbooks/objectivePlacementPlaybook";
 import { inferBusinessModel } from "@/playbooks/businessModelMap";
 import { computeBudgetBreakdown, parseBudgetInput } from "./budgetComputation";
+import { computePhasedPlan } from "@/playbooks/budgetPacingPlaybook";
+import { getSeasonalMultiplier } from "@/playbooks/seasonalityMultipliers";
 
 const GOAL_TO_META = {
   sales: "OUTCOME_SALES",
@@ -54,23 +68,45 @@ export function prefillPlanFields(answers, brandKit) {
   const metaObjective = GOAL_TO_META[inferredGoal] || "OUTCOME_LEADS";
 
   const budgetAnswer = answers.budget || {};
-  let dailyCents, durationDays;
+  let dailyCents, durationDays, budgetPeriod, totalBudgetCents;
 
-  if (budgetAnswer.dailyCents) {
+  if (budgetAnswer.budgetType === "lifetime" && budgetAnswer.totalBudgetCents) {
+    // New lifetime path from redesigned budget step
+    totalBudgetCents = budgetAnswer.totalBudgetCents;
+    dailyCents = budgetAnswer.dailyCents || Math.round(totalBudgetCents / (budgetAnswer.durationDays || 14));
+    durationDays = budgetAnswer.durationDays || 14;
+    budgetPeriod = "lifetime";
+  } else if (budgetAnswer.dailyCents) {
     dailyCents = budgetAnswer.dailyCents;
     durationDays = budgetAnswer.durationDays || 14;
+    totalBudgetCents = dailyCents * durationDays;
+    budgetPeriod = "daily";
   } else if (budgetAnswer.totalCents) {
     const breakdown = computeBudgetBreakdown(budgetAnswer.totalCents);
     dailyCents = breakdown.dailyCents;
     durationDays = breakdown.durationDays;
+    totalBudgetCents = budgetAnswer.totalCents;
+    budgetPeriod = "daily";
   } else if (budgetAnswer.isCustom) {
     const parsed = parseBudgetInput(budgetAnswer.label || "");
     dailyCents = parsed.dailyCents || parsed.rawCents || 3000;
     durationDays = parsed.durationDays || 14;
+    totalBudgetCents = dailyCents * durationDays;
+    budgetPeriod = "daily";
   } else {
     dailyCents = 3000;
     durationDays = 14;
+    totalBudgetCents = dailyCents * durationDays;
+    budgetPeriod = "daily";
   }
+
+  const phasedPlan = computePhasedPlan({
+    totalBudgetCents,
+    objectiveKey: metaObjective,
+    marginPercent: DEFAULT_MARGIN_BY_MODEL[model],
+    priceCents: answers.margin?.products?.[0]?.price_cents || null,
+    industryCategory: brandKit?.industry || null,
+  });
 
   const defaultMargin = DEFAULT_MARGIN_BY_MODEL[model];
   let marginPercent;
@@ -89,6 +125,9 @@ export function prefillPlanFields(answers, brandKit) {
   }
 
   const marginProducts = answers.margin?.products?.filter(p => p.price_cents > 0) || [];
+  // WARNING: brandKit.aov_cents may include non-Meta channels.
+  // Used for rough break-even estimates only, not as a Meta performance target.
+  // Pixel-based CPA is preferred when available.
   const aovCents = model === "product" && marginProducts.length > 0
     ? Math.round(marginProducts.reduce((s, p) => s + p.price_cents, 0) / marginProducts.length)
     : brandKit?.aov_cents || null;
@@ -112,12 +151,20 @@ export function prefillPlanFields(answers, brandKit) {
   const readyImages = Object.values(imageStatus).filter((s) => s === "ready").length;
   const needsWorkImages = Object.values(imageStatus).filter((s) => s === "needs_work").length;
 
+  const isLifetime = budgetPeriod === "lifetime";
+
   return {
     campaign_name: `${brandKit?.business_name || "Campaign"} — ${goalRaw || "Growth"}`,
     objective: blotObjective,
-    budget_cents: dailyCents,
-    budget_period: "daily",
-    schedule: { duration_days: durationDays },
+    budget_cents: isLifetime ? totalBudgetCents : dailyCents,
+    budget_period: budgetPeriod,
+    schedule: {
+      duration_days: durationDays,
+      ...(isLifetime && {
+        start_date: new Date().toISOString().split("T")[0],
+        end_date: new Date(Date.now() + durationDays * 86400000).toISOString().split("T")[0],
+      }),
+    },
     audience_type: "cold",
     audience_description: brandKit?.target_audience || "Broad audience — let Meta find your best customers",
     audience_interests: [],
@@ -131,5 +178,14 @@ export function prefillPlanFields(answers, brandKit) {
     margin_percent: marginPercent,
     user_goal_label: goalRaw,
     user_inferred_goal: inferredGoal,
+    optimization_event: answers.optimizationEvent || null,
+    budget_pacing: {
+      userRequestedBudget: totalBudgetCents,
+      phase1DailyCents: phasedPlan?.phase1?.dailyCents || dailyCents,
+      phase1DurationDays: phasedPlan?.phase1?.durationDays || 7,
+      scenario: phasedPlan?.scenario || "flat",
+      seasonalMultiplier: getSeasonalMultiplier(brandKit?.industry),
+      cpaSource: "industry_benchmark",
+    },
   };
 }
