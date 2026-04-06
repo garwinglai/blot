@@ -1,7 +1,12 @@
 /**
- * Seasonal CPA multipliers — Q4/Q1 only.
+ * Seasonal CPA multipliers — Q4/Q1 only, cross-industry.
  * 1.0 = baseline. >1.0 = Meta charges more. <1.0 = Meta charges less.
  * Array index: 0=Jan, 1=Feb, ..., 11=Dec
+ *
+ * BASE is cross-industry (platform-wide CPM pattern, not per-vertical).
+ * Per-industry monthly data exists for ~7 verticals from SuperAds but is
+ * single-source, single-year — not reliable enough to override the base.
+ * OVERRIDES are added only where multiple sources confirm a different pattern.
  *
  * Mar-Sep are 1.0 (no reliable monthly signal — data is inconsistent
  * across years). Once a campaign runs, pixel CPA replaces these estimates.
@@ -15,6 +20,7 @@
  * REVIEW CADENCE: Quarterly. Next review: 2026-07-06.
  */
 
+// Cross-industry base: all 21 industries use this unless overridden below.
 //                    Jan   Feb   Mar   Apr   May   Jun   Jul   Aug   Sep   Oct   Nov   Dec
 const BASE =        [0.77, 0.83, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.05, 1.20, 1.15];
 const BASE_REASONS = { peak: "holiday season ad competition", dip: "post-holiday ad spending reset" };
