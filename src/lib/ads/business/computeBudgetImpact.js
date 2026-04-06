@@ -12,6 +12,7 @@
 
 import { lookupIndustryBenchmarks } from "@/playbooks/industryBenchmarks";
 import { OBJECTIVE_BUDGET_KNOWLEDGE } from "@/playbooks/objectivePlacementPlaybook";
+import { getSeasonalMultiplier } from "@/playbooks/seasonalityMultipliers";
 
 const LEARNING_PHASE_EVENTS = 50;
 
@@ -70,6 +71,10 @@ export function computeBudgetImpact({
 
   if (costPerEventCents <= 0) costPerEventCents = 1;
 
+  // Seasonal adjustment — what Meta charges fluctuates by month.
+  const seasonalMultiplier = getSeasonalMultiplier(industryCategory);
+  costPerEventCents = Math.round(costPerEventCents * seasonalMultiplier);
+
   // Break-even CPA: max you can spend per sale and still profit (Sales only).
   // This is a profitability threshold, NOT a cost estimate.
   let breakEvenCpaCents = null;
@@ -80,7 +85,7 @@ export function computeBudgetImpact({
   // Profitability signal: is the industry CPA within your margins?
   let profitabilityStatus = null;
   if (breakEvenCpaCents && objectiveKey === "OUTCOME_SALES") {
-    if (costPerEventCents <= breakEvenCpaCents * 0.7) {
+    if (costPerEventCents <= breakEvenCpaCents * 0.9) {
       profitabilityStatus = "profitable";
     } else if (costPerEventCents <= breakEvenCpaCents) {
       profitabilityStatus = "breakeven";
@@ -122,6 +127,7 @@ export function computeBudgetImpact({
     daysToExitLearning,
     costPerEventCents,
     cpaSource,
+    seasonalMultiplier,
     breakEvenCpaCents,
     profitabilityStatus,
     learningStatus,
@@ -129,4 +135,86 @@ export function computeBudgetImpact({
     blotRecommendedDailyCents,
     blotRecommendedReason,
   };
+}
+
+const MIN_DAILY_CENTS = 500; // $5/day floor
+
+/**
+ * Compute a full test plan from a total budget.
+ * Two-pass: seed daily to get daysToExitLearning, derive duration, recompute at final daily.
+ *
+ * @param {Object} params
+ * @param {number} params.totalBudgetCents
+ * @param {string} [params.objectiveKey]
+ * @param {number|null} [params.marginPercent]
+ * @param {number|null} [params.priceCents]
+ * @param {string|null} [params.industryCategory]
+ * @returns {{ totalBudgetCents: number, dailyCents: number, durationDays: number, budgetType: string, label: string, impact: Object }}
+ */
+export function computeTestPlan({
+  totalBudgetCents,
+  objectiveKey = "OUTCOME_SALES",
+  marginPercent = null,
+  priceCents = null,
+  industryCategory = null,
+}) {
+  if (!totalBudgetCents || totalBudgetCents <= 0) {
+    const impact = computeBudgetImpact({ dailyCents: 0, objectiveKey, marginPercent, priceCents, industryCategory });
+    return { totalBudgetCents: 0, dailyCents: 0, durationDays: 7, budgetType: "lifetime", label: "$0 over 7 days", impact };
+  }
+
+  // Pass 1: seed daily to get daysToExitLearning
+  const seedDaily = Math.max(MIN_DAILY_CENTS, Math.round(totalBudgetCents / 14));
+  const seedImpact = computeBudgetImpact({ dailyCents: seedDaily, objectiveKey, marginPercent, priceCents, industryCategory });
+
+  // Duration = round daysToExitLearning up to next full week (captures full day-of-week cycles)
+  const exitDays = seedImpact.daysToExitLearning || 7;
+  const idealDuration = Math.max(7, Math.ceil(exitDays / 7) * 7);
+  const maxDuration = Math.floor(totalBudgetCents / MIN_DAILY_CENTS);
+  const durationDays = Math.min(idealDuration, Math.max(7, maxDuration));
+
+  // Pass 2: final daily at actual duration
+  const dailyCents = Math.max(MIN_DAILY_CENTS, Math.round(totalBudgetCents / durationDays));
+  const impact = computeBudgetImpact({ dailyCents, objectiveKey, marginPercent, priceCents, industryCategory });
+
+  const fmt = (c) => `$${Math.round(c / 100).toLocaleString()}`;
+  const label = `${fmt(totalBudgetCents)} over ${durationDays} days (~${fmt(dailyCents)}/day)`;
+
+  return { totalBudgetCents, dailyCents, durationDays, budgetType: "lifetime", label, impact };
+}
+
+/**
+ * Compute Blot's recommended total test budget from product economics.
+ * Target: ~80 events (50 to exit learning + 30 to confirm).
+ */
+export function computeRecommendedTotalBudget({
+  objectiveKey = "OUTCOME_SALES",
+  marginPercent = null,
+  priceCents = null,
+  industryCategory = null,
+}) {
+  const benchmarks = lookupIndustryBenchmarks(industryCategory);
+  let costPerEventCents;
+  if (objectiveKey === "OUTCOME_SALES") {
+    costPerEventCents = (priceCents && benchmarks?.avg_roas)
+      ? Math.max(500, Math.round(priceCents / benchmarks.avg_roas))
+      : (benchmarks?.cpa_cents || 3800);
+  } else if (objectiveKey === "OUTCOME_TRAFFIC") {
+    costPerEventCents = benchmarks?.cpc_cents || 80;
+  } else if (objectiveKey === "OUTCOME_LEADS") {
+    costPerEventCents = benchmarks?.cpl_cents || 2800;
+  } else {
+    costPerEventCents = 3800;
+  }
+
+  const seasonalMultiplier = getSeasonalMultiplier(industryCategory);
+  costPerEventCents = Math.round(costPerEventCents * seasonalMultiplier);
+
+  const TARGET_EVENTS = 50;
+  const totalBudgetCents = TARGET_EVENTS * costPerEventCents;
+  const eventName = objectiveKey === "OUTCOME_SALES" ? "sales"
+    : objectiveKey === "OUTCOME_LEADS" ? "leads" : "clicks";
+  const reason = `~50 ${eventName} at ~$${Math.round(costPerEventCents / 100)} each — enough for Meta to exit learning phase.`;
+
+  return { totalBudgetCents, seasonalMultiplier, reason };
 }
