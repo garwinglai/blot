@@ -13,9 +13,10 @@ const fmtD = (cents) => `$${Math.round(cents / 100)}`;
 const fmtComma = (cents) => `$${Math.round(cents / 100).toLocaleString()}`;
 const EVT = { OUTCOME_SALES: "sale", OUTCOME_LEADS: "lead", OUTCOME_TRAFFIC: "click" };
 
-function buildVerdict(learningStatus, days) {
-  if (learningStatus === "exits") return "Meta learns fast here. Costs drop within the first week.";
-  if (learningStatus === "slow") return "Good for testing. Meta will take 2-3 weeks to learn your audience at this budget.";
+function buildVerdict(learningStatus, days, scenario) {
+  if (learningStatus === "exits") return "Your Phase 1 budget gives Meta enough data to learn quickly.";
+  if (learningStatus === "slow") return "Phase 1 will take longer, but you'll get real data on what works.";
+  if (scenario === "cant_cover_phase1") return "Your budget doesn't cover a full learning phase. We'll spend it over 7 days to get as much signal as possible.";
   if (days > 30) return "Meta will likely stall before finding your buyers at this budget.";
   if (days) return `Meta needs about ${days} days to figure out your audience.`;
   return "Not enough data for Meta to find your audience.";
@@ -31,7 +32,7 @@ function buildBudgetTip(learningStatus, evt) {
 
 export default function BudgetStrengthIndicator({
   learningStatus, impact, objectiveKey,
-  industryCategory, priceCents, cpaSource,
+  industryCategory, priceCents, cpaSource, phasedPlan,
 }) {
   const [expanded, setExpanded] = useState(false);
   const [tipsExpanded, setTipsExpanded] = useState(false);
@@ -42,7 +43,7 @@ export default function BudgetStrengthIndicator({
   const weekly = impact ? Math.round(impact.estimatedWeeklyEvents) : 0;
   const cpe = impact ? fmtD(impact.costPerEventCents) : "$0";
   const recDaily = impact ? fmtComma(impact.blotRecommendedDailyCents) : "$0";
-  const verdict = impact ? buildVerdict(learningStatus, impact.daysToExitLearning) : "";
+  const verdict = impact ? buildVerdict(learningStatus, impact.daysToExitLearning, phasedPlan?.scenario) : "";
 
   const isPixelBlend = cpaSource === "pixel_blend";
   const isProductSpecific = impact?.cpaSource === "product_roas";
@@ -85,10 +86,6 @@ export default function BudgetStrengthIndicator({
             </li>
           </ul>
 
-          <p className="text-[12px] text-ink/50">
-            Blot recommends <span className="font-medium text-ink">{recDaily}/day</span> to hit 50 {evt}s/week
-          </p>
-
           <div>
             <button type="button" onClick={() => setTipsExpanded((v) => !v)}
               className="flex items-center gap-1 text-[11px] font-medium text-ink/40 hover:text-ink/60 transition-colors">
@@ -115,6 +112,10 @@ export default function BudgetStrengthIndicator({
           </div>
         </div>
       )}
+
+      <p className="px-3 pb-2.5 text-[12px] text-ink/50">
+        To scale, Blot recommends <span className="font-medium text-ink">{recDaily}/day</span>
+      </p>
     </div>
   );
 }

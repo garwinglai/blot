@@ -3,6 +3,7 @@
 import { useState, useMemo, useCallback, useEffect, useRef } from "react";
 import { PencilSquareIcon } from "@heroicons/react/24/outline";
 import { computeTestPlan, computeRecommendedTotalBudget } from "@/lib/ads/business/computeBudgetImpact";
+import { getSeasonalContext } from "@/playbooks/seasonalityMultipliers";
 import BudgetStrengthIndicator from "./BudgetStrengthIndicator";
 import ProfitabilityInsight from "./ProfitabilityInsight";
 import BudgetClarification from "./BudgetClarification";
@@ -139,7 +140,9 @@ export default function BudgetImpactSimulator({
             </button>
           )}
           <span className="text-[13px] text-slate">
-            ~{fmt(testPlan.dailyCents)}/day over {testPlan.durationDays} days
+            {testPlan.phasedPlan?.remaining
+              ? <>~{fmt(testPlan.phasedPlan.phase1.dailyCents)}/day for 7 days, then ~{fmt(testPlan.phasedPlan.remaining.dailyCents)}/day for {testPlan.phasedPlan.remaining.durationDays} days</>
+              : <>~{fmt(testPlan.dailyCents)}/day for 7 days</>}
           </span>
         </div>
         <input type="range" min={MIN_TOTAL} max={MAX_TOTAL} step={STEP} value={totalBudgetCents}
@@ -155,15 +158,26 @@ export default function BudgetImpactSimulator({
         </div>
       </div>
 
-      <p className="text-[10px] leading-snug text-ink/30 italic">
-        {pixelData?.pixelName
-          ? `Using data from your ${pixelData.pixelName} pixel to personalize estimates.`
-          : "These are estimates based on industry averages. Real numbers come once we start testing."}
-      </p>
+      <div className="space-y-0.5">
+        {getSeasonalContext(industryCategory) && (
+          <p className="text-[10px] leading-snug text-amber-600">
+            {getSeasonalContext(industryCategory)}
+          </p>
+        )}
+        {pixelData?.pixelName && (
+          <p className="text-[10px] leading-snug text-ink/40">
+            Using data from your {pixelData.pixelName} pixel to personalize estimates.
+          </p>
+        )}
+        <p className="text-[10px] leading-snug text-ink/30 italic">
+          Industry estimates based on US market data.
+        </p>
+      </div>
 
       <BudgetStrengthIndicator learningStatus={testPlan.impact.learningStatus} impact={testPlan.impact}
         objectiveKey={objectiveKey} industryCategory={industryCategory}
-        priceCents={productArgs.priceCents} cpaSource={testPlan.impact.cpaSource} />
+        priceCents={productArgs.priceCents} cpaSource={testPlan.impact.cpaSource}
+        phasedPlan={testPlan.phasedPlan} />
 
       {objectiveKey === "OUTCOME_SALES" && (
         <ProfitabilityInsight
