@@ -14,6 +14,7 @@ import { lookupIndustryBenchmarks } from "@/playbooks/industryBenchmarks";
 import { OBJECTIVE_BUDGET_KNOWLEDGE } from "@/playbooks/objectivePlacementPlaybook";
 import { getSeasonalMultiplier } from "@/playbooks/seasonalityMultipliers";
 import { computePhasedPlan } from "@/playbooks/budgetPacingPlaybook";
+import { blendPixelCPA } from "@/lib/ads/business/pixelAwareCPA";
 
 const LEARNING_PHASE_EVENTS = 50;
 
@@ -32,6 +33,7 @@ export function computeBudgetImpact({
   marginPercent = null,
   priceCents = null,
   industryCategory = null,
+  pixelCPA = null,
 }) {
   if (!dailyCents || dailyCents <= 0) {
     return {
@@ -75,6 +77,18 @@ export function computeBudgetImpact({
   // Seasonal adjustment — what Meta charges fluctuates by month.
   const seasonalMultiplier = getSeasonalMultiplier(industryCategory);
   costPerEventCents = Math.round(costPerEventCents * seasonalMultiplier);
+
+  // Pixel CPA blending — use real pixel data when available (Sales only).
+  if (pixelCPA && objectiveKey === "OUTCOME_SALES" && pixelCPA.purchaseCpaCents) {
+    const blended = blendPixelCPA({
+      pixelPurchaseCpaCents: pixelCPA.purchaseCpaCents,
+      purchaseCount: pixelCPA.purchaseCount,
+      dataAgeDays: pixelCPA.dataAgeDays,
+      industryBenchmarkCpaCents: costPerEventCents,
+    });
+    costPerEventCents = blended.blendedCpaCents;
+    cpaSource = "pixel_blend";
+  }
 
   // Break-even CPA: max you can spend per sale and still profit (Sales only).
   // This is a profitability threshold, NOT a cost estimate.
@@ -156,16 +170,17 @@ export function computeTestPlan({
   marginPercent = null,
   priceCents = null,
   industryCategory = null,
+  pixelCPA = null,
 }) {
   if (!totalBudgetCents || totalBudgetCents <= 0) {
-    const impact = computeBudgetImpact({ dailyCents: 0, objectiveKey, marginPercent, priceCents, industryCategory });
+    const impact = computeBudgetImpact({ dailyCents: 0, objectiveKey, marginPercent, priceCents, industryCategory, pixelCPA });
     return { totalBudgetCents: 0, dailyCents: 0, durationDays: 7, budgetType: "lifetime", label: "$0 over 7 days", impact };
   }
 
   const phasedPlan = computePhasedPlan({ totalBudgetCents, objectiveKey, marginPercent, priceCents, industryCategory });
   const dailyCents = phasedPlan.phase1.dailyCents;
   const durationDays = phasedPlan.phase1.durationDays + (phasedPlan.remaining?.durationDays || 0);
-  const impact = computeBudgetImpact({ dailyCents, objectiveKey, marginPercent, priceCents, industryCategory });
+  const impact = computeBudgetImpact({ dailyCents, objectiveKey, marginPercent, priceCents, industryCategory, pixelCPA });
 
   const fmt = (c) => `$${Math.round(c / 100).toLocaleString()}`;
   const label = `${fmt(totalBudgetCents)} over ${durationDays} days (~${fmt(dailyCents)}/day)`;

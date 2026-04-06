@@ -4,26 +4,21 @@ import { useState, useCallback, useMemo, useEffect } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { XMarkIcon } from "@heroicons/react/24/outline";
 import IntakeQuestionCard from "./IntakeQuestionCard";
-import IntakeProductCard from "./IntakeProductCard";
 import IntakeProductPickerCard from "./IntakeProductPickerCard";
-import IntakeLandingPageCard from "./IntakeLandingPageCard";
 import IntakeMarginCard from "./IntakeMarginCard";
-import IntakeGoalCard from "./IntakeGoalCard";
-import IntakeBudgetCard from "./IntakeBudgetCard";
 import IntakeConfirmCard from "./IntakeConfirmCard";
+import IntakePixelCard from "./IntakePixelCard";
 import BudgetImpactSimulator from "./BudgetImpactSimulator";
-import IntakeStrategyReviewCard from "./IntakeStrategyReviewCard";
 
 const CANCEL_THRESHOLD = 1;
 
-const ALL_STEPS = ["product_pick", "product_details", "budget", "strategy_review", "products", "confirm"];
+const ALL_STEPS = ["product_pick", "product_details", "pixel_verify", "budget", "confirm"];
 
 const STEP_TIPS = {
   product_pick: "Pick the product you want to advertise. One product per campaign for cleaner data.",
   product_details: "Blot uses this to figure out how much you can spend per sale and stay profitable.",
+  pixel_verify: "Your Meta Pixel tracks what happens on your site after someone clicks your ad.",
   budget: "More budget = more data for Meta. The faster Meta learns who buys, the cheaper your ads get.",
-  strategy_review: "Review Blot's recommendations. Change anything you'd like.",
-  products: "Drop in images to test different angles and creative styles.",
 };
 
 /** Derive active steps — all steps are always active in the new flow. */
@@ -33,7 +28,7 @@ function getSteps() {
 
 /**
  * Main intake wizard — renders one question card at a time with slide transitions.
- * Budget → Goal → Products → Margin → Landing Page → Confirm.
+ * Product Pick → Product Details → Budget → Review & Confirm.
  */
 export default function IntakeQuestionBlock({
   intakeData,
@@ -60,6 +55,7 @@ export default function IntakeQuestionBlock({
     initialStep != null ? initialStep : hasInitial ? steps.length - 1 : 0
   );
   const [answers, setAnswers] = useState(startingAnswers);
+  const [drafts, setDrafts] = useState({});
   const [direction, setDirection] = useState(1);
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
   const [editingFromConfirm, setEditingFromConfirm] = useState(false);
@@ -97,13 +93,22 @@ export default function IntakeQuestionBlock({
     onChatAbout?.(key, currentStep, answers, intakeData?.[key]);
   }, [onChatAbout, currentStep, answers, intakeData]);
 
-  const handleResolveAnswer = useCallback((key, updatedAnswer) => {
-    setAnswers((prev) => ({ ...prev, [key]: updatedAnswer }));
-  }, []);
-
   const handleSelect = useCallback(
     (key, value) => {
-      setAnswers((prev) => ({ ...prev, [key]: value }));
+      setAnswers((prev) => {
+        const next = { ...prev, [key]: value };
+        // When a different product is selected, clear dependent steps so they re-initialize
+        if (key === "product_pick") {
+          const prevId = prev.product_pick?.id;
+          const newId = value?.id;
+          const sameProduct = prevId && newId && prevId === newId;
+          if (!sameProduct) {
+            delete next.product_details;
+            setDrafts((d) => { const n = { ...d }; delete n.product_details; return n; });
+          }
+        }
+        return next;
+      });
       advance();
     },
     [advance]
@@ -117,9 +122,10 @@ export default function IntakeQuestionBlock({
     [advance]
   );
 
-  const handleSubmit = useCallback((additionalNotes) => {
+  const handleSubmit = useCallback((confirmData) => {
     const finalAnswers = { ...answers };
-    if (additionalNotes?.trim()) finalAnswers.additional_notes = additionalNotes.trim();
+    if (confirmData?.objective) finalAnswers.objective = confirmData.objective;
+    if (confirmData?.optimizationEvent) finalAnswers.optimizationEvent = confirmData.optimizationEvent;
     onSubmit?.(finalAnswers);
   }, [answers, onSubmit]);
 
@@ -200,7 +206,7 @@ export default function IntakeQuestionBlock({
       )}
 
       {/* Content with slide transition */}
-      <div className="px-4 py-3 relative overflow-hidden">
+      <div className="px-4 py-3 relative overflow-visible">
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
             key={stepKey}
@@ -215,14 +221,11 @@ export default function IntakeQuestionBlock({
                 onSubmit={handleSubmit}
                 onCancel={handleCancel}
                 onEditStep={handleEditStep}
-                onResolveAnswer={handleResolveAnswer}
                 onChatAbout={() => handleChatAbout("confirm")}
                 disabled={disabled}
                 onPrev={() => goBack(currentStep - 1)}
-                initialNotes={initialAnswers?.additional_notes || ""}
-                businessModel={intakeData?.businessModel}
+                suggestedObjective={intakeData?.recommendations?.suggestedObjective || "OUTCOME_SALES"}
                 industryCategory={intakeData?.industryCategory}
-                goalOptions={intakeData?.goal?.options}
               />
             ) : stepKey === "product_pick" ? (
               <IntakeProductPickerCard
@@ -231,15 +234,26 @@ export default function IntakeQuestionBlock({
                 disabled={disabled}
                 onPrev={currentStep > 0 ? () => goBack(currentStep - 1) : undefined}
                 mentionedProductId={suggestedAnswers?._productHint}
+                selectedProductId={answers.product_pick?.id}
               />
             ) : stepKey === "product_details" ? (
               <IntakeMarginCard
+                key={`margin-${answers.product_pick?.id || ""}-${answers.product_pick?.name || ""}`}
                 products={answers.product_pick ? [answers.product_pick] : []}
                 previousData={answers.product_details}
+                draft={drafts.product_details}
                 onSelect={(val) => handleSelect("product_details", val)}
+                onDraftChange={(d) => setDrafts((prev) => ({ ...prev, product_details: d }))}
                 onChatAbout={() => handleChatAbout("product_details")}
                 disabled={disabled}
                 onPrev={() => goBack(currentStep - 1)}
+              />
+            ) : stepKey === "pixel_verify" ? (
+              <IntakePixelCard
+                previousPixel={answers.pixel_verify}
+                onSelect={(val) => handleSelect("pixel_verify", val)}
+                onPrev={() => goBack(currentStep - 1)}
+                disabled={disabled}
               />
             ) : stepKey === "budget" ? (
               <BudgetImpactSimulator
@@ -250,40 +264,12 @@ export default function IntakeQuestionBlock({
                 }}
                 objectiveKey={intakeData?.recommendations?.suggestedObjective || "OUTCOME_SALES"}
                 industryCategory={intakeData?.industryCategory}
-                initialDailyCents={answers.budget?.dailyCents}
-                recommendedDailyCents={intakeData?.recommendations?.suggestedDailyBudgetCents}
+                extractedBudget={answers.budget || suggestedAnswers?.budget || null}
+                pixelData={answers.pixel_verify || null}
                 onSelect={(val) => handleSelect("budget", val)}
                 onChatAbout={handleChatAbout}
                 onPrev={() => goBack(currentStep - 1)}
                 disabled={disabled}
-              />
-            ) : stepKey === "strategy_review" ? (
-              <IntakeStrategyReviewCard
-                recommendations={intakeData?.recommendations || {}}
-                product={{
-                  ...answers.product_pick,
-                  marginPercent: answers.product_details?.averageMargin,
-                  priceCents: answers.product_details?.products?.[0]?.price_cents,
-                }}
-                budget={answers.budget}
-                industryCategory={intakeData?.industryCategory}
-                onSelect={(val) => handleSelect("strategy_review", val)}
-                onChatAbout={() => handleChatAbout("strategy_review")}
-                onPrev={() => goBack(currentStep - 1)}
-                disabled={disabled}
-              />
-            ) : stepKey === "products" ? (
-              <IntakeProductCard
-                images={questionData?.images || []}
-                onSelect={(val) => handleSelect("products", val)}
-                onSkip={() => handleSkip("products")}
-                onChatAbout={() => handleChatAbout("products")}
-                onUploadFile={onUploadFile}
-                disabled={disabled}
-                onNext={advance}
-                onPrev={currentStep > 0 ? () => goBack(currentStep - 1) : undefined}
-                initialSelected={answers.products}
-                chatImages={chatImages}
               />
             ) : (
               <IntakeQuestionCard
