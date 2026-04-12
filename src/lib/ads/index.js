@@ -24,7 +24,6 @@ export {
   getGradientForLayout,
   createCanvasGradient,
   drawGradientBackground,
-  toCssGradient,
   getLuminance,
   darken,
   lighten,
@@ -42,6 +41,5 @@ export {
   getFormatDimensions,
   calculatePositions,
   recommendLayout,
-  calculateTextWidth,
 } from "./layouts.js";
 

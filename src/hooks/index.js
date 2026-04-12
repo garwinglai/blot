@@ -22,10 +22,6 @@ export {
   useMetaInsights,
   useMetaDemographics,
   useMetaCountryBreakdown,
-  useMetaPlacementBreakdown,
-  useMetaDeviceBreakdown,
-  useMetaDailyInsights,
-  useMetaAccountSummary,
 } from "./meta";
 
 // Ads (generated ads, layers, editor)

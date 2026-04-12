@@ -74,19 +74,3 @@ export function useMetaDemographics(objectId, datePreset = "last_30d") {
 export function useMetaCountryBreakdown(objectId, datePreset = "last_30d") {
   return useMetaInsights({ objectId, preset: "country", datePreset });
 }
-
-export function useMetaPlacementBreakdown(objectId, datePreset = "last_30d") {
-  return useMetaInsights({ objectId, preset: "placement", datePreset });
-}
-
-export function useMetaDeviceBreakdown(objectId, datePreset = "last_30d") {
-  return useMetaInsights({ objectId, preset: "device", datePreset });
-}
-
-export function useMetaDailyInsights(objectId, datePreset = "last_30d") {
-  return useMetaInsights({ objectId, preset: "daily", datePreset });
-}
-
-export function useMetaAccountSummary(datePreset = "last_30d") {
-  return useMetaInsights({ preset: "account", datePreset });
-}

@@ -411,24 +411,6 @@ export function recommendLayout({ hasProductImage, productAspect, brandPersonali
   return "product-center";
 }
 
-/**
- * Calculate text width constraint based on layout and format
- * @param {Object} layout - Layout template
- * @param {number} canvasWidth - Canvas width in pixels
- * @returns {number} Maximum text width in pixels
- */
-export function calculateTextWidth(layout, canvasWidth) {
-  const textPosition = layout.text.position;
-
-  // Side-positioned text gets narrower width
-  if (textPosition === "left" || textPosition === "right" || textPosition === "diagonal-left") {
-    return canvasWidth * 0.4; // 40% of canvas
-  }
-
-  // Centered text can be wider
-  return canvasWidth * 0.85; // 85% of canvas
-}
-
 // Export layout keys for UI selection
 export const LAYOUT_OPTIONS = Object.entries(LAYOUT_TEMPLATES).map(([key, layout]) => ({
   key,

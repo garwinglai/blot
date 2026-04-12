@@ -312,19 +312,6 @@ export function drawGradientBackground(ctx, gradient, width, height) {
 // CSS/SVG EXPORT HELPERS
 // =============================================================================
 
-/**
- * Convert gradient to CSS gradient string
- * @param {Object} gradient - Gradient configuration
- * @returns {string} CSS gradient string
- */
-export function toCssGradient(gradient) {
-  if (gradient.type === "radial") {
-    return `radial-gradient(circle at 50% 50%, ${gradient.colorStart} 0%, ${gradient.colorEnd} 100%)`;
-  } else {
-    return `linear-gradient(${gradient.angle}deg, ${gradient.colorStart} 0%, ${gradient.colorEnd} 100%)`;
-  }
-}
-
 // Export gradient type keys for UI selection
 export const GRADIENT_TYPE_OPTIONS = Object.entries(GRADIENT_TYPES).map(
   ([key, def]) => ({
