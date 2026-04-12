@@ -10,14 +10,3 @@ export function formatFileSize(bytes) {
   const i = Math.floor(Math.log(bytes) / Math.log(k));
   return Math.round(bytes / Math.pow(k, i)) + " " + sizes[i];
 }
-
-/**
- * Truncate text with ellipsis
- * @param {string} text - Text to truncate
- * @param {number} length - Max length (default: 40)
- * @returns {string} Truncated text
- */
-export function truncateText(text, length = 40) {
-  if (!text) return "";
-  return text.length > length ? text.slice(0, length) + "..." : text;
-}
