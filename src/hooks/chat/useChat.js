@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
-import useSWR from "swr";
+import useSWR, { mutate as globalMutate } from "swr";
 import { parseSSEStream } from "@/lib/utils";
 import { useStreamReveal } from "./useStreamReveal";
 
@@ -31,6 +31,7 @@ export function useChat(conversationId) {
   const [intakeResumeStep, setIntakeResumeStep] = useState(null);
   const [latestPlanMessageId, setLatestPlanMessageId] = useState(null);
   const [planRevising, setPlanRevising] = useState(false);
+  const [intakeDrafting, setIntakeDrafting] = useState(false);
   const intakeCancelledRef = useRef(false);
   const lastIntakeQuestionsRef = useRef(null);
   const lastIntakeAnswersRef = useRef(null);
@@ -62,39 +63,67 @@ export function useChat(conversationId) {
   const activeSendRef = useRef(false);
   const abortControllerRef = useRef(null);
 
-  // Reset streaming/thinking state when conversation is cleared (e.g. user clicks Home)
+  // Reset streaming/thinking state when conversation changes
   useEffect(() => {
-    if (!conversationId) {
-      // Auto-persist intake progress when navigating away mid-wizard
-      const prevConvId = autoSaveConvIdRef.current;
-      if (prevConvId && intakeActiveRef.current && intakeProgressRef.current) {
-        fetch(`/api/conversations/${prevConvId}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            metadata: { intake_paused: { ...intakeProgressRef.current, auto: true } },
-          }),
-        }).catch(() => {});
-      }
-      intakeProgressRef.current = null;
+    const prevConvId = autoSaveConvIdRef.current;
+    const isSwitch = prevConvId && prevConvId !== conversationId;
 
+    // Auto-persist intake progress when navigating away mid-wizard
+    if (isSwitch && intakeActiveRef.current && intakeProgressRef.current) {
+      fetch(`/api/conversations/${prevConvId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          metadata: { intake_paused: { ...intakeProgressRef.current, auto: true } },
+        }),
+      }).catch(() => {});
+    }
+    intakeProgressRef.current = null;
+
+    if (!conversationId || isSwitch) {
+      // Evict SWR cache for the conversation we're leaving so navigating
+      // back always fetches fresh data (the server may have finished
+      // processing a response while the user was away)
+      if (prevConvId) {
+        globalMutate(`/api/conversations/${prevConvId}`, undefined, { revalidate: false });
+      }
+
+      // Abort any in-flight SSE stream so old callbacks stop writing state
       abortControllerRef.current?.abort();
+      abortControllerRef.current = null;
+      activeSendRef.current = false;
+
+      // Reset ALL per-conversation state — always clear messages on switch
+      // so stale messages from the previous conversation don't block SWR sync
       setMessages([]);
       reveal.reset();
+      setIsLoading(false);
       setStreamingPromptForChoice(null);
+      setStreamingPlanData(null);
       setThinkingStep(null);
       setThinkingContent("");
       setPipelineSteps([]);
       setError(null);
       setActivePlanId(null);
-      setStreamingPlanData(null);
+      setPlanRevising(false);
+      setLatestPlanMessageId(null);
+
+      // Intake state
       setIntakeActive(false);
+      setIntakeDrafting(false);
       setIntakeQuestions(null);
       setIntakeInitialAnswers(null);
+      setIntakeSuggestedAnswers(null);
       setIntakeCancelled(false);
       setIntakePaused(null);
       setIntakeResumeStep(null);
-      setLatestPlanMessageId(null);
+
+      // Clear stale refs so they don't leak into the next conversation
+      intakeCancelledRef.current = false;
+      intakePausedRef.current = false;
+      intakeActiveRef.current = false;
+      lastIntakeQuestionsRef.current = null;
+      lastIntakeAnswersRef.current = null;
     }
     autoSaveConvIdRef.current = conversationId;
   }, [conversationId]);
@@ -112,17 +141,26 @@ export function useChat(conversationId) {
   const lastSyncedConvIdRef = useRef(null);
   messagesRef.current = messages;
   useEffect(() => {
-    // Track conversation ID even during active sends so post-send revalidation
-    // doesn't treat this as a conversation switch and overwrite streamed messages
     const isConversationSwitch = lastSyncedConvIdRef.current !== conversationId;
-    // Always update ref (including null) so A→null→A is detected as a switch
-    lastSyncedConvIdRef.current = conversationId;
 
-    if (activeSendRef.current) return;
-    if (!conversationData?.messages) {
-      if (!conversationId) setMessages([]);
+    if (activeSendRef.current) {
+      // Still update the ref during active sends so post-send revalidation
+      // doesn't treat this as a conversation switch
+      lastSyncedConvIdRef.current = conversationId;
       return;
     }
+    if (!conversationData?.messages) {
+      // Don't update lastSyncedConvIdRef yet — we haven't processed data for
+      // this conversation. isConversationSwitch must stay true until data arrives
+      // so the overwrite path fires instead of the stale length-check path.
+      if (!conversationId) {
+        setMessages([]);
+        lastSyncedConvIdRef.current = conversationId;
+      }
+      return;
+    }
+    // Now we have data — safe to update the ref
+    lastSyncedConvIdRef.current = conversationId;
     // When switching conversations, always overwrite
     if (isConversationSwitch) {
       setMessages(conversationData.messages);
@@ -349,24 +387,32 @@ export function useChat(conversationId) {
         let streamedContent = "";
         let pendingIntakeRef = null; // Buffer intake data from onPromptForChoice for use in onDone
 
+        // Guard: skip all state writes if the user navigated away from this conversation
+        const isStale = () => conversationIdRef.current !== activeConversationId;
+
         const result = await parseSSEStream(reader, {
           onUserMessage: (message) => {
+            if (isStale()) return;
             setMessages((prev) =>
               prev.map((m) => (m.id === optimisticId ? message : m))
             );
           },
           onThinking: (step) => {
+            if (isStale()) return;
             setThinkingStep(step);
             setThinkingContent("");
           },
           onThinkingDelta: (delta) => {
+            if (isStale()) return;
             setThinkingContent((prev) => prev + delta);
           },
           onPipelinePlan: (steps) => {
+            if (isStale()) return;
             setThinkingContent(""); // Hide thinking text box when checklist appears
             setPipelineSteps(steps.map((s) => ({ label: s.label, status: s.status || "pending" })));
           },
           onPipelineStep: ({ stepIndex, totalSteps, label, status }) => {
+            if (isStale()) return;
             setPipelineSteps((prev) => {
               const updated = [...prev];
               while (updated.length < totalSteps) {
@@ -377,22 +423,19 @@ export function useChat(conversationId) {
             });
           },
           onThinkingDone: () => {
+            if (isStale()) return;
             setThinkingContent("");
             setThinkingStep(null);
           },
           onPlanDocument: (data) => {
-            if (data?.plan_id) {
-              setActivePlanId(data.plan_id);
-              setStreamingPlanData(data);
-            }
-          },
-          onPlanDocumentUpdate: (data) => {
+            if (isStale()) return;
             if (data?.plan_id) {
               setActivePlanId(data.plan_id);
               setStreamingPlanData(data);
             }
           },
           onPromptForChoice: (data) => {
+            if (isStale()) return;
             if (data?.type === "intake_questions") {
               // Buffer intake data for onDone — don't set streamingPromptForChoice
               // so the thinking indicator stays visible until text starts streaming.
@@ -405,6 +448,7 @@ export function useChat(conversationId) {
             }
           },
           onChunk: (chunk) => {
+            if (isStale()) return;
             if (!streamedContent) {
               setThinkingStep(null);
               setThinkingContent("");
@@ -413,6 +457,7 @@ export function useChat(conversationId) {
             reveal.setTarget(streamedContent);
           },
           onDone: (message) => {
+            if (isStale()) return;
             setThinkingStep(null);
             setThinkingContent("");
             setPipelineSteps([]);
@@ -437,6 +482,8 @@ export function useChat(conversationId) {
                 && message.metadata?.prompt_for_choice?.type !== "intake_questions") {
               setLatestPlanMessageId(message.id);
               setPlanRevising(false);
+              setIntakeDrafting(false);
+              setIntakeActive(false);
             }
             // Activate intake from done message or buffered prompt_for_choice data
             const intakeData = message.metadata?.prompt_for_choice?.type === "intake_questions"
@@ -466,6 +513,10 @@ export function useChat(conversationId) {
         return result;
       } catch (err) {
         const isAbort = err.name === "AbortError";
+        // If the user navigated away, the abort is expected — don't touch state
+        const stale = conversationIdRef.current !== activeConversationId;
+        if (stale) return null;
+
         if (!isAbort) {
           console.error("sendMessage error:", err);
           setError(err.message);
@@ -477,6 +528,7 @@ export function useChat(conversationId) {
         setStreamingPromptForChoice(null);
         setStreamingPlanData(null);
         setIntakeActive(false);
+        setIntakeDrafting(false);
         setIntakeQuestions(null);
         setIntakeInitialAnswers(null);
         setIntakePaused(null);
@@ -488,9 +540,12 @@ export function useChat(conversationId) {
         if (err.type === "daily_limit_reached") throw err;
         return null;
       } finally {
-        abortControllerRef.current = null;
-        activeSendRef.current = false;
-        setIsLoading(false);
+        // Only clean up refs/loading if this send still owns the current conversation
+        if (conversationIdRef.current === activeConversationId) {
+          abortControllerRef.current = null;
+          activeSendRef.current = false;
+          setIsLoading(false);
+        }
       }
     },
     []
@@ -500,7 +555,7 @@ export function useChat(conversationId) {
     (answers) => {
       lastIntakeAnswersRef.current = answers;
       lastIntakeQuestionsRef.current = intakeQuestionsRef.current;
-      setIntakeActive(false);
+      setIntakeDrafting(true);
       setIntakeQuestions(null);
       setIntakeInitialAnswers(null);
       setIntakePaused(null);
@@ -512,7 +567,7 @@ export function useChat(conversationId) {
       return sendMessage(
         "Draft my campaign plan",
         undefined, undefined, undefined, undefined, undefined,
-        imageUrls, null, undefined,
+        imageUrls, null, { _hidden: true },
         { intakeBulkAnswers: answers }
       );
     },
@@ -630,6 +685,7 @@ export function useChat(conversationId) {
     error,
     activePlanId,
     intakeActive,
+    intakeDrafting,
     intakeQuestions,
     intakeInitialAnswers,
     intakeSuggestedAnswers,

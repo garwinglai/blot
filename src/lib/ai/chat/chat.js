@@ -6,7 +6,6 @@
 import { generateTextWithFallback, streamTextWithFallback } from "../core";
 import { buildMentionContext } from "../core";
 import { buildSystemPrompt } from "./prompts";
-import { buildPendingActionFromToolCall } from "../tools/blotCampaignTools";
 import { buildToolsForMode } from "../tools/buildToolsForMode";
 import { stripXmlFromContent } from "@/lib/utils/sanitizeContent";
 
@@ -17,19 +16,15 @@ const TOOL_THINKING_STEPS = {
   ask_budget_confirm: "Confirming budget...",
   set_budget_clarification: "Confirming budget...",
   ask_product_images: "Asking for product images...",
-  propose_create_campaign: "Setting up new campaign...",
-
-  propose_duplicate_campaign: "Duplicating campaign...",
-  propose_update_campaign: "Preparing updates...",
-  propose_push_campaign: "Preparing to push live...",
   list_campaigns: "Loading your campaigns...",
   analyze_ad_performance: "Pulling performance data...",
   propose_plan_document: "Building your campaign plan...",
-  update_plan_document: "Updating campaign plan...",
+  propose_plan_edit: "Evaluating your changes...",
   consult_product_catalog: "Loading your products...",
   consult_budget_assessment: "Running budget analysis...",
   consult_campaign_summary: "Pulling campaign overview...",
   consult_brand_context: "Loading your brand kit...",
+  confirm_campaign_intent: "Getting ready...",
 };
 
 /** Build messages array from history + new user message. Filter out empty content (Anthropic rejects it). */
@@ -130,7 +125,7 @@ const THINKING_INTENTS = new Set([
   "education",
 ]);
 
-export async function* chatStreamWithTools({ message, history = [], systemPrompt: systemPromptOverride, model: preferredModel, aspectRatio = null, layoutId = null, imageUrls = [], brandKit = null, businessProfile = null, supabase = null, userId = null, emitSSE = null, conversationId = null, mode = "converse", needsExtendedThinking = false, metaAccessToken = null, pixelId = null, adAccountId = null, needsDataConsult = false }) {
+export async function* chatStreamWithTools({ message, history = [], systemPrompt: systemPromptOverride, model: preferredModel, aspectRatio = null, layoutId = null, imageUrls = [], brandKit = null, businessProfile = null, supabase = null, userId = null, emitSSE = null, conversationId = null, mode = "converse", needsExtendedThinking = false, metaAccessToken = null, pixelId = null, adAccountId = null, needsDataConsult = false, activePlan = null, activePlanId = null }) {
   const tools = buildToolsForMode(mode, {
     userAspectRatio: aspectRatio,
     userLayoutId: layoutId,
@@ -145,6 +140,8 @@ export async function* chatStreamWithTools({ message, history = [], systemPrompt
     pixelId,
     adAccountId,
     needsDataConsult,
+    plan: activePlan,
+    planId: activePlanId,
   });
   // openrouter/auto doesn't reliably support tool calling — fall back to chat chain primary
   const toolSafeModel = preferredModel === "auto" ? null : preferredModel;
@@ -171,13 +168,11 @@ export async function* chatStreamWithTools({ message, history = [], systemPrompt
   }, toolSafeModel);
 
   let fullContent = "";
-  let pendingAction = null;
+  let pendingAction = null; // Set from tool results (plan edits, creative approvals)
   let promptForChoice = null;
   let budgetClarification = null;
   let planDocument = null;
-  let planDocumentUpdate = null;
   let analystCampaignId = null;
-  let toolStepEmitted = false;
   let lastToolCalls = [];
   let lastToolResults = {};
   let fallbackTokens = null;
@@ -191,11 +186,6 @@ export async function* chatStreamWithTools({ message, history = [], systemPrompt
     } else if (part.type === "tool-call") {
       console.info(`[Chat] tool-call: ${part.toolName}`);
       lastToolCalls.push({ toolName: part.toolName, args: part.args, toolCallId: part.toolCallId });
-      const isProposal = part.toolName.startsWith("propose_");
-      if (isProposal && !toolStepEmitted) {
-        pendingAction = buildPendingActionFromToolCall(part);
-        toolStepEmitted = true;
-      }
       yield { thinking: TOOL_THINKING_STEPS[part.toolName] || "Processing your request..." };
     } else if (part.type === "tool-result") {
       const output = typeof part.output === "string" ? part.output : JSON.stringify(part.output);
@@ -230,6 +220,12 @@ export async function* chatStreamWithTools({ message, history = [], systemPrompt
             recommended_cents: parsed.recommended_cents,
           };
           yield { promptForChoice };
+        } else if (part.toolName === "confirm_campaign_intent" && parsed.prompt_for_choice) {
+          promptForChoice = {
+            type: parsed.prompt_for_choice,
+            discovery: parsed.discovery,
+          };
+          yield { promptForChoice };
         } else if (part.toolName === "ask_product_images" && parsed.prompt_for_choice) {
           promptForChoice = {
             type: parsed.prompt_for_choice,
@@ -241,9 +237,9 @@ export async function* chatStreamWithTools({ message, history = [], systemPrompt
         } else if (part.toolName === "propose_plan_document" && parsed.plan_id) {
           planDocument = { plan_id: parsed.plan_id, plan_data: parsed.plan_data };
           yield { planDocument };
-        } else if (part.toolName === "update_plan_document" && parsed.plan_id) {
-          planDocumentUpdate = { plan_id: parsed.plan_id, plan_data: parsed.plan_data, changed_fields: parsed.changed_fields };
-          yield { planDocumentUpdate };
+        } else if (part.toolName === "propose_plan_edit" && parsed.pending_action) {
+          pendingAction = parsed.pending_action;
+          yield { pendingAction };
         } else if (part.toolName === "suggest_new_campaign" && parsed.suggest_new_chat) {
           yield { suggestNewChat: { detected_product: parsed.detected_product, reason: parsed.reason } };
         } else if (parsed.display_markdown) {
@@ -293,7 +289,7 @@ export async function* chatStreamWithTools({ message, history = [], systemPrompt
 
   const needsFallback = lastToolCalls.length > 0
     && !pendingAction && !promptForChoice
-    && !planDocument && !planDocumentUpdate
+    && !planDocument
     && (!fullContent.trim() || (hasConsultResults && contentTooShort));
 
   if (needsFallback) {
@@ -343,7 +339,7 @@ export async function* chatStreamWithTools({ message, history = [], systemPrompt
   // retry once without tools, then fall back to a hardcoded message.
   if (!fullContent.trim() && lastToolCalls.length === 0
     && !pendingAction && !promptForChoice
-    && !planDocument && !planDocumentUpdate) {
+    && !planDocument) {
     console.warn("[Chat] No output generated — retrying without tools");
     try {
       const { result: retryResult } = streamTextWithFallback("chat", {
@@ -380,11 +376,16 @@ export async function* chatStreamWithTools({ message, history = [], systemPrompt
     }
   }
 
+  // If confirm_campaign_intent was called but no text was written, use the discovery summary
+  if (promptForChoice?.type === "confirm_start_intake" && !fullContent.trim()) {
+    const fallbackText = promptForChoice.discovery?.summary || "Let's get your campaign planned out.";
+    fullContent += fallbackText;
+    yield { content: fallbackText, done: false };
+  }
+
   // If plan was created but multi-step failed to produce follow-up text, add a brief message
-  if ((planDocument || planDocumentUpdate) && !fullContent.trim()) {
-    const fallbackText = planDocument
-      ? "Here's your campaign plan — take a look and let me know if you'd like to change anything."
-      : "Your plan has been updated.";
+  if (planDocument && !fullContent.trim()) {
+    const fallbackText = "Let me know if you have questions or would like to change anything.";
     fullContent += fallbackText;
     yield { content: fallbackText, done: false };
   }
@@ -418,7 +419,6 @@ export async function* chatStreamWithTools({ message, history = [], systemPrompt
     promptForChoice: promptForChoice || undefined,
     budgetClarification: budgetClarification || undefined,
     planDocument: planDocument || undefined,
-    planDocumentUpdate: planDocumentUpdate || undefined,
     analystCampaignId: analystCampaignId || undefined,
     ...((!fullContent?.trim()) && { emptyResponse: true }),
   };

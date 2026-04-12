@@ -7,14 +7,14 @@
 import { createMetaClient } from "@/services/integrations";
 
 const PIXEL_EVENT_MAP = [
-  { key: "offsite_conversion.fb_pixel_purchase", label: "Purchase" },
-  { key: "offsite_conversion.fb_pixel_add_to_cart", label: "AddToCart" },
-  { key: "offsite_conversion.fb_pixel_initiate_checkout", label: "InitiateCheckout" },
-  { key: "offsite_conversion.fb_pixel_lead", label: "Lead" },
-  { key: "offsite_conversion.fb_pixel_complete_registration", label: "CompleteRegistration" },
-  { key: "offsite_conversion.fb_pixel_view_content", label: "ViewContent" },
-  { key: "offsite_conversion.fb_pixel_search", label: "Search" },
-  { key: "offsite_conversion.fb_pixel_add_payment_info", label: "AddPaymentInfo" },
+  { key: "offsite_conversion.fb_pixel_purchase", label: "PURCHASE" },
+  { key: "offsite_conversion.fb_pixel_add_to_cart", label: "ADD_TO_CART" },
+  { key: "offsite_conversion.fb_pixel_initiate_checkout", label: "INITIATE_CHECKOUT" },
+  { key: "offsite_conversion.fb_pixel_lead", label: "LEAD" },
+  { key: "offsite_conversion.fb_pixel_complete_registration", label: "COMPLETE_REGISTRATION" },
+  { key: "offsite_conversion.fb_pixel_view_content", label: "VIEW_CONTENT" },
+  { key: "offsite_conversion.fb_pixel_search", label: "SEARCH" },
+  { key: "offsite_conversion.fb_pixel_add_payment_info", label: "ADD_PAYMENT_INFO" },
 ];
 
 function parseEvents(actions) {

@@ -3,10 +3,11 @@
 import { useState, useEffect, useRef } from "react";
 import { mutate } from "swr";
 import { CheckIcon } from "@heroicons/react/24/solid";
+import ImageGridSkeleton from "./ImageGridSkeleton";
 
 const setsEqual = (a, b) => a.size === b.size && [...a].every((x) => b.has(x));
 
-export default function SelectScrapedImagesStep({ classifiedImages, brandImportStatus, onContinue, onBack, direction, initialSelected, onSelectionChange }) {
+export default function SelectScrapedImagesStep({ classifiedImages, brandImportStatus, importProgress, onContinue, onBack, direction, initialSelected, onSelectionChange }) {
   const [selected, setSelected] = useState(() => initialSelected ? new Set(initialSelected) : new Set());
   const [submitting, setSubmitting] = useState(false);
   const didAutoSkip = useRef(false);
@@ -102,10 +103,7 @@ export default function SelectScrapedImagesStep({ classifiedImages, brandImportS
       </div>
 
       {loading ? (
-        <div className="flex items-center justify-center gap-2 text-sm text-slate py-12">
-          <div className="w-4 h-4 border-2 border-plum border-t-transparent rounded-full animate-spin" />
-          <span>Scanning website images...</span>
-        </div>
+        <ImageGridSkeleton progress={importProgress} />
       ) : (
         <>
           <div className="mb-3 flex items-center justify-between">

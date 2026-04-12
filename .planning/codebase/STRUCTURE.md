@@ -243,7 +243,6 @@ blot/
 │   ├── creativeDirectionPlaybook.js
 │   ├── strategicAdvicePlaybook.js
 │   ├── platformBestPracticesPlaybook.js
-│   ├── productBudgetPlaybook.js
 │   ├── educationPlaybook.js
 │   └── ecommerceStrategyPlaybooks.js
 │

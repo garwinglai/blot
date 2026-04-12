@@ -1,8 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { motion } from "motion/react";
-import { ArrowLeftIcon } from "@heroicons/react/24/outline";
 import { useBrandKit } from "@/hooks/brand";
 import { usePlanDashboardData } from "@/hooks/plan";
 import ViabilityWarning from "@/components/features/chat/ViabilityWarning";
@@ -16,7 +14,7 @@ import GoalSection from "./GoalSection";
 import CreativeSection from "./CreativeSection";
 import AdvancedDetails from "./AdvancedDetails";
 
-export default function PlanBriefView({ plan, assets, onBackToChat, onApprove, onPush, onUpdate }) {
+export default function PlanBriefView({ plan, assets, onApprove, onPush, onUpdate }) {
   const [approving, setApproving] = useState(false);
   const [approveResult, setApproveResult] = useState(null);
   const [editingBudget, setEditingBudget] = useState(false);
@@ -47,21 +45,7 @@ export default function PlanBriefView({ plan, assets, onBackToChat, onApprove, o
   }
 
   return (
-    <motion.div
-      key="plan-brief"
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -8 }}
-      transition={{ duration: 0.25, ease: [0.25, 0.1, 0.25, 1] }}
-      className="flex-1 flex flex-col overflow-hidden min-h-0"
-    >
-      <div className="flex-shrink-0 px-6 pt-4 pb-2">
-        <button type="button" onClick={onBackToChat} className="flex items-center gap-1.5 text-sm text-slate hover:text-ink transition-colors">
-          <ArrowLeftIcon className="w-4 h-4" />
-          Back to Chat
-        </button>
-      </div>
-
+    <div className="flex-1 flex flex-col overflow-hidden min-h-0">
       <div className="flex-1 min-h-0 overflow-y-auto px-6">
         <div className="max-w-2xl mx-auto space-y-8 py-6">
           <BriefSummary plan={plan} data={pd} logoUrl={logoUrl} onUpdate={onUpdate} />
@@ -90,7 +74,7 @@ export default function PlanBriefView({ plan, assets, onBackToChat, onApprove, o
       <BudgetEditModal open={editingBudget} onClose={() => setEditingBudget(false)} plan={plan} data={pd} onUpdate={onUpdate} />
 
       <PlanFooter approving={approving} approveResult={approveResult} canApprove={canApprove} canPush={canPush} onApprove={handleApprove} onPush={onPush} />
-    </motion.div>
+    </div>
   );
 }
 
@@ -169,18 +153,23 @@ function PlanFooter({ approving, approveResult, canApprove, canPush, onApprove, 
 
   if ((canApprove || canPush) && !approveResult?.rendered_ads) {
     return (
-      <div className="flex-shrink-0 border-t border-slate/8 px-6 py-4">
-        <div className="max-w-2xl mx-auto flex items-center justify-end gap-3">
+      <div className="flex-shrink-0 border-t border-slate/12 bg-paper/80 backdrop-blur-sm px-6 py-4 shadow-[0_-2px_8px_rgba(0,0,0,0.04)]">
+        <div className="max-w-2xl mx-auto flex items-center justify-between">
           {canApprove && (
-            <button type="button" onClick={onApprove} className="px-5 py-2.5 text-sm font-medium rounded-lg bg-ink text-paper hover:bg-ink/80 transition-colors">
-              Approve Plan
-            </button>
+            <p className="text-sm text-slate/70">Once approved, we'll move onto creatives and hooks.</p>
           )}
-          {canPush && (
-            <button type="button" onClick={onPush} className="px-5 py-2.5 text-sm font-medium rounded-lg bg-plum text-paper hover:bg-plum/90 transition-colors">
-              Push to Meta
-            </button>
-          )}
+          <div className="flex items-center gap-3 ml-auto">
+            {canApprove && (
+              <button type="button" onClick={onApprove} className="px-5 py-2.5 text-sm font-medium rounded-lg bg-ink text-paper hover:bg-ink/80 transition-colors">
+                Approve Plan
+              </button>
+            )}
+            {canPush && (
+              <button type="button" onClick={onPush} className="px-5 py-2.5 text-sm font-medium rounded-lg bg-plum text-paper hover:bg-plum/90 transition-colors">
+                Push to Meta
+              </button>
+            )}
+          </div>
         </div>
       </div>
     );

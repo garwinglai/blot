@@ -1,0 +1,215 @@
+/**
+ * Profitability check — central viability gate for the strategy phase.
+ * Asks: at industry-prior performance, will this campaign make money?
+ *
+ * The math:
+ *   impressions   = (totalSpend × 1000) / cpm
+ *   clicks        = impressions × (ctr / 100)
+ *   conversions   = clicks × (cvr / 100)
+ *   revenue       = conversions × aov
+ *   grossProfit   = revenue × (margin / 100)
+ *   netProfit     = grossProfit − totalSpend
+ *   projectedRoas = revenue / totalSpend
+ *   breakEvenRoas = 100 / margin
+ *
+ * Verdict (with a 15% buffer to avoid declaring "profitable" on a knife-edge):
+ *   green  if projectedRoas ≥ breakEvenRoas × 1.15
+ *   amber  if within ±15% of breakEvenRoas
+ *   red    if projectedRoas < breakEvenRoas × 0.85
+ *
+ * Important: ROAS is independent of total budget — it's a ratio of revenue
+ * to spend, and revenue scales linearly with spend. Raising the budget does
+ * NOT improve the verdict. The only levers are AOV (price), margin, CPM
+ * (audience cost), CTR (creative quality), and CVR (landing page / offer fit).
+ *
+ * Returns null if any required input is missing — caller decides what to render.
+ */
+
+/** Buffer above break-even ROAS to count as "comfortably profitable" (green). */
+const VERDICT_BUFFER = 0.15;
+
+/**
+ * @typedef {Object} ProfitabilityInputs
+ * @property {number} aovCents - Average order value in cents (single product price for products)
+ * @property {number} marginPercent - Gross margin percent (0–100)
+ * @property {number} cpmCents - Cost per 1,000 impressions in cents
+ * @property {number} ctrPct - Click-through rate as a percent (e.g. 1.8 for 1.8%)
+ * @property {number} cvrPct - Conversion rate as a percent (e.g. 1.5 for 1.5%)
+ * @property {number} dailyBudgetCents - Daily budget in cents
+ * @property {number} durationDays - Campaign duration in days
+ *
+ * @typedef {"green" | "amber" | "red"} Verdict
+ *
+ * @typedef {Object} ProfitabilityAlternative
+ * @property {"raise_price" | "raise_margin" | "better_creative"} type
+ * @property {string} description - One-sentence plain-language description
+ * @property {number} [newAovCents] - Suggested new AOV (for raise_price)
+ * @property {number} [newMarginPercent] - Suggested new margin (for raise_margin)
+ *
+ * @typedef {Object} ProfitabilityResult
+ * @property {Verdict} verdict
+ * @property {number} projectedImpressions
+ * @property {number} projectedClicks
+ * @property {number} projectedConversions
+ * @property {number} projectedRevenueCents
+ * @property {number} projectedProfitCents
+ * @property {number} projectedRoas - Rounded to 2 decimals
+ * @property {number} breakEvenRoas - Rounded to 2 decimals
+ * @property {number} breakEvenCpaCents
+ * @property {number} gapPct - Percent above (+) or below (−) break-even ROAS
+ * @property {number} totalSpendCents
+ * @property {ProfitabilityAlternative[]} alternatives - Empty when verdict is green
+ */
+
+/**
+ * @param {ProfitabilityInputs} inputs
+ * @returns {ProfitabilityResult | null}
+ */
+export function computeProfitabilityCheck(inputs) {
+  const {
+    aovCents, marginPercent, cpmCents, ctrPct, cvrPct,
+    dailyBudgetCents, durationDays,
+  } = inputs || {};
+
+  // All inputs are required and must be positive — return null otherwise
+  // so the caller can fall back to a "we don't know yet" UI state.
+  if (
+    !aovCents || aovCents <= 0 ||
+    !marginPercent || marginPercent <= 0 ||
+    !cpmCents || cpmCents <= 0 ||
+    !ctrPct || ctrPct <= 0 ||
+    !cvrPct || cvrPct <= 0 ||
+    !dailyBudgetCents || dailyBudgetCents <= 0 ||
+    !durationDays || durationDays <= 0
+  ) {
+    return null;
+  }
+
+  const totalSpendCents = dailyBudgetCents * durationDays;
+
+  // Analytical funnel projections (no intermediate rounding) — these drive
+  // the verdict math. Rounding only happens at display time below.
+  const impressionsExact = (totalSpendCents * 1000) / cpmCents;
+  const clicksExact = impressionsExact * (ctrPct / 100);
+  const conversionsExact = clicksExact * (cvrPct / 100);
+  const revenueCentsExact = conversionsExact * aovCents;
+
+  // Profit math (analytical)
+  const grossProfitCentsExact = revenueCentsExact * (marginPercent / 100);
+  const netProfitCentsExact = grossProfitCentsExact - totalSpendCents;
+
+  // ROAS comparison — independent of budget because revenue scales linearly with spend
+  const projectedRoas = revenueCentsExact / totalSpendCents;
+  const breakEvenRoas = 100 / marginPercent;
+  const breakEvenCpaCents = Math.round(aovCents * (marginPercent / 100));
+
+  // Verdict — compare projected ROAS to break-even with buffer
+  const greenThreshold = breakEvenRoas * (1 + VERDICT_BUFFER);
+  const redThreshold = breakEvenRoas * (1 - VERDICT_BUFFER);
+
+  let verdict;
+  if (projectedRoas >= greenThreshold) verdict = "green";
+  else if (projectedRoas < redThreshold) verdict = "red";
+  else verdict = "amber";
+
+  const gapPct = Math.round(((projectedRoas - breakEvenRoas) / breakEvenRoas) * 100);
+
+  const alternatives = verdict === "green"
+    ? []
+    : computeAlternatives({
+        aovCents, marginPercent, cpmCents, ctrPct, cvrPct,
+        projectedRoas, greenThreshold,
+      });
+
+  return {
+    verdict,
+    // Funnel rounded for display — internally consistent with the analytical math
+    projectedImpressions: Math.round(impressionsExact),
+    projectedClicks: Math.round(clicksExact),
+    projectedConversions: Math.round(conversionsExact),
+    projectedRevenueCents: Math.round(revenueCentsExact),
+    projectedProfitCents: Math.round(netProfitCentsExact),
+    projectedRoas: Math.round(projectedRoas * 100) / 100,
+    breakEvenRoas: Math.round(breakEvenRoas * 100) / 100,
+    breakEvenCpaCents,
+    gapPct,
+    totalSpendCents,
+    alternatives,
+  };
+}
+
+/**
+ * Generate concrete alternatives that would tip the verdict to green.
+ * Up to 3 alternatives, only the realistic ones (within sane bounds).
+ *
+ * Note: budget changes are intentionally not surfaced — ROAS is a ratio
+ * and raising spend doesn't change profitability. The only real levers
+ * are price, margin, and creative quality (CTR).
+ */
+function computeAlternatives({
+  aovCents, marginPercent, cpmCents, ctrPct, cvrPct,
+  projectedRoas, greenThreshold,
+}) {
+  const alternatives = [];
+
+  // Alt 1: raise price (AOV) to reach green
+  // Solve: (CTR/100 × CVR/100 × newAov × 1000) / cpm ≥ greenThreshold
+  // newAov ≥ (greenThreshold × cpm) / (CTR/100 × CVR/100 × 1000)
+  const requiredAovCents = Math.ceil(
+    (greenThreshold * cpmCents) / ((ctrPct / 100) * (cvrPct / 100) * 1000)
+  );
+  if (requiredAovCents > aovCents && requiredAovCents <= aovCents * 3) {
+    alternatives.push({
+      type: "raise_price",
+      description: `Raise your price from $${(aovCents / 100).toFixed(0)} to $${(requiredAovCents / 100).toFixed(0)} to be profitable at industry performance.`,
+      newAovCents: requiredAovCents,
+    });
+  }
+
+  // Alt 2: improve margin to reach green
+  // Solve: greenThreshold = (1 + buffer) × 100 / newMargin ≤ projectedRoas
+  // newMargin ≥ (1 + buffer) × 100 / projectedRoas
+  const requiredMarginPct = Math.ceil((100 * (1 + VERDICT_BUFFER)) / projectedRoas);
+  if (requiredMarginPct > marginPercent && requiredMarginPct <= 95) {
+    alternatives.push({
+      type: "raise_margin",
+      description: `Improve your margin from ${marginPercent}% to ${requiredMarginPct}% (lower your costs or raise your price).`,
+      newMarginPercent: requiredMarginPct,
+    });
+  }
+
+  // Alt 3: better creative (50% CTR lift) — only suggest if it would actually work
+  // ROAS scales linearly with CTR, so newRoas = projectedRoas × (newCtr / oldCtr)
+  const boostedCtr = ctrPct * 1.5;
+  const boostedRoas = projectedRoas * (boostedCtr / ctrPct);
+  if (boostedRoas >= greenThreshold) {
+    alternatives.push({
+      type: "better_creative",
+      description: `Stronger creative could lift CTR by ~50% (industry avg ${ctrPct}% → ${boostedCtr.toFixed(1)}%) — better hooks and visuals are usually the fastest lever.`,
+    });
+  }
+
+  return alternatives.slice(0, 3);
+}
+
+/**
+ * Helper: extract working metric values from an industry benchmarks object.
+ * Centralizes the cpm low/high → midpoint conversion so callers don't
+ * have to know the schema.
+ *
+ * @param {Object} benchmarks - Industry benchmarks (curated shape)
+ * @returns {{ cpmCents: number | null, ctrPct: number | null, cvrPct: number | null }}
+ */
+export function extractBenchmarkMetrics(benchmarks) {
+  if (!benchmarks) return { cpmCents: null, ctrPct: null, cvrPct: null };
+
+  const cpmCents = benchmarks.cpm_low_cents != null && benchmarks.cpm_high_cents != null
+    ? Math.round((benchmarks.cpm_low_cents + benchmarks.cpm_high_cents) / 2)
+    : null;
+
+  return {
+    cpmCents,
+    ctrPct: benchmarks.ctr_pct ?? null,
+    cvrPct: benchmarks.conversion_rate_pct ?? null,
+  };
+}

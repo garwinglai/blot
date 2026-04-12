@@ -8,6 +8,7 @@ import { randomUUID } from "crypto";
 import { streamTextWithFallback } from "@/lib/ai/core";
 import { buildToolsForMode } from "@/lib/ai/tools/buildToolsForMode";
 import { prefillPlanFields } from "@/lib/ads/business/prefillPlanFields";
+import { rollupMetricsFromCampaigns, buildCalibratedMetricsPayload } from "@/lib/ads/business/rollupMetricsFromCampaigns";
 import { incrementUsage } from "@/lib/utils/rateLimit";
 import { stripXmlFromContent } from "@/lib/utils/sanitizeContent";
 import { refreshBenchmarksIfStale } from "@/lib/ads/business/benchmarkRefresh";
@@ -26,6 +27,7 @@ export async function runBulkIntakeController({
   conversation,
   userEmail,
   history,
+  discoveryData = null,
 }) {
   const safeEnqueue = (data) => {
     try {
@@ -88,10 +90,32 @@ export async function runBulkIntakeController({
   // 2. Separate additional notes from core intake answers
   const { additional_notes, ...coreAnswers } = intakeBulkAnswers;
 
-  // 3. Pre-fill deterministic fields from intake answers + brand kit
-  const prefilled = prefillPlanFields(coreAnswers, brandKit);
+  // 3. Compute calibrated metrics from the user's selected past campaigns (Phase 3).
+  //    Pure pass-through: rollup is computed for THIS plan only, never stored.
+  //    Each plan generation reflects exactly the user's current selection — no
+  //    cached carry-over, no cross-product contamination, no stale data.
+  //    If no past campaigns are selected, prefillPlanFields falls back to industry.
+  let calibratedMetrics = null;
+  const pastCampaigns = coreAnswers.historical_data?.selectedCampaigns || [];
+  if (pastCampaigns.length > 0 && Array.isArray(pastCampaigns) && pastCampaigns[0]?.insights) {
+    try {
+      const objectiveKey = coreAnswers.objective || "OUTCOME_LEADS";
+      const rollup = rollupMetricsFromCampaigns({ campaigns: pastCampaigns, currentObjective: objectiveKey });
+      calibratedMetrics = buildCalibratedMetricsPayload(rollup, "past_campaigns");
+      console.info(
+        `[BulkIntake] calibration: ${rollup.matchedObjectiveCount}/${rollup.campaignCount} matching campaigns, ` +
+        `cpm=${rollup.blendedCpmCents} ctr=${rollup.blendedCtrPct} cvr=${rollup.blendedCvrPct}`
+      );
+    } catch (err) {
+      console.error("[BulkIntake] calibration failed:", err.message);
+    }
+  }
 
-  // 4. Build plan-only tools
+  // 4. Pre-fill deterministic fields from intake answers + brand kit + calibrated metrics
+  const prefilled = prefillPlanFields(coreAnswers, brandKit, { calibratedMetrics });
+
+  // 5. Build plan-only tools — calibratedMetrics flows through context (not LLM args)
+  // so the persisted predictions reflect the same source as the prefill.
   const tools = buildToolsForMode("plan", {
     brandKit,
     businessProfile,
@@ -101,6 +125,7 @@ export async function runBulkIntakeController({
     conversationId,
     requestImageUrls: [],
     userMessage: "Generate campaign plan from intake answers",
+    calibratedMetrics,
   });
   const planOnlyTools = { propose_plan_document: tools.propose_plan_document };
 
@@ -125,22 +150,37 @@ export async function runBulkIntakeController({
     ? `\n\nADDITIONAL USER NOTES (incorporate into plan strategy and creative):\n"${additional_notes}"`
     : "";
 
+  const discoveryBlock = discoveryData
+    ? `\n\n## Campaign Context (from discovery)\n- Why: ${discoveryData.campaignContext}${discoveryData.offer ? `\n- Offer: ${discoveryData.offer}` : ""}${discoveryData.hasDeadline ? `\n- Deadline: ${discoveryData.deadline || "Time-sensitive"}` : ""}\nSummary: ${discoveryData.summary}\n\nUse this strategic context to inform the campaign name, hypothesis, rationale, creative angles, and urgency.`
+    : "";
+
   const planSystem = `You are Planner Blot, a campaign planning specialist. The user completed all intake questions. Here are their answers:
 ${answersContext}
 
 Brand: ${brandKit?.business_name || "Unknown business"}
 Website: ${brandKit?.website_url || "Not provided"}
-${notesBlock}${conversationContext}
+${notesBlock}${discoveryBlock}${conversationContext}
 
 USE THESE PRE-FILLED VALUES EXACTLY (do not change these):
 ${JSON.stringify(prefilled, null, 2)}
 
-Call propose_plan_document with the pre-filled values above, plus generate creative content:
+Call propose_plan_document with the pre-filled values above. You MUST pass these
+deterministic fields straight through (do not invent or modify):
+- objective, budget_cents, budget_period, schedule
+- margin_percent, aov_cents (from prefilled — never guess)
+- product_focus, image_urls, product_groups
+- user_goal_label, user_inferred_goal
+
+Then generate the creative/strategic content yourself:
 - creative_angles, creative_tone, key_messages
 - hooks, headlines, primary_text
 - hypothesis, rationale
 - trust_builders, learning_phase, decision_whys
-Make all creative content specific to this business and its products.`;
+
+The "predictions" field in the pre-filled values is the projected funnel and verdict
+at industry-prior performance — reference it when writing rationale/hypothesis so the
+plan reflects the realistic outlook. Make all creative content specific to this
+business and its products.`;
 
   // 6. Force AI to call propose_plan_document
   let planDocument = null;
@@ -163,7 +203,7 @@ Make all creative content specific to this business and its products.`;
 
     for await (const part of result.fullStream) {
       if (part.type === "tool-call") {
-        console.info(`[BulkIntake] tool-call: ${part.toolName}`);
+        console.info(`[BulkIntake] tool-call: ${part.toolName}`, JSON.stringify(part.input || part.args || {}).slice(0, 500));
       } else if (part.type === "tool-result") {
         const output = typeof part.output === "string" ? part.output : JSON.stringify(part.output);
         try {
@@ -176,7 +216,18 @@ Make all creative content specific to this business and its products.`;
           } else if (parsed.error) {
             console.error(`[BulkIntake] propose_plan_document error: ${parsed.error}`);
           }
-        } catch (_) {}
+        } catch (parseErr) {
+          console.error(`[BulkIntake] Failed to parse tool-result output:`, parseErr.message, "Raw output:", output.slice(0, 500));
+        }
+      } else if (part.type === "tool-error") {
+        // Tool execute() threw an exception — surface it instead of silently swallowing.
+        const errMsg = part.error?.message || part.error?.toString() || JSON.stringify(part.error);
+        console.error(`[BulkIntake] tool-error in ${part.toolName}:`, errMsg);
+        if (part.error?.stack) console.error(part.error.stack);
+      } else if (part.type === "error") {
+        const errMsg = part.error?.message || part.error?.toString() || JSON.stringify(part.error);
+        console.error(`[BulkIntake] stream error:`, errMsg);
+        if (part.error?.stack) console.error(part.error.stack);
       } else if (part.type === "text-delta") {
         fullContent += part.text;
         emitSSE({ type: "chunk", content: part.text });
@@ -195,7 +246,7 @@ Make all creative content specific to this business and its products.`;
 
   // Fallback text if plan was created but no AI text
   if (planDocument && !fullContent.trim()) {
-    fullContent = "Here's your campaign plan — take a look and let me know if you'd like to change anything.";
+    fullContent = "Here's your campaign plan. Let me know if you'd like to change anything.";
     emitSSE({ type: "chunk", content: fullContent });
   } else if (!planDocument && !fullContent.trim()) {
     fullContent = "I ran into an issue generating your plan. Let me know if you'd like to try again.";

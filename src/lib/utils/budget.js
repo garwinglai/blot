@@ -10,7 +10,7 @@ const PERIOD_LABELS = { daily: "day", weekly: "week", monthly: "month" };
  */
 export function formatBudgetDisplay(cents, period) {
   const dollars = (cents / 100).toFixed(0);
-  if (period === "total") return `$${dollars} total`;
+  if (period === "total" || period === "lifetime") return `$${dollars} total`;
   return `$${dollars}/${PERIOD_LABELS[period] || "day"}`;
 }
 
@@ -25,7 +25,8 @@ export function toDailyCents(cents, period, durationDays = 14) {
   switch (period) {
     case "weekly": return Math.round(cents / 7);
     case "monthly": return Math.round(cents / 30);
-    case "total": return Math.round(cents / Math.max(durationDays, 1));
+    case "total":
+    case "lifetime": return Math.round(cents / Math.max(durationDays, 1));
     default: return cents;
   }
 }

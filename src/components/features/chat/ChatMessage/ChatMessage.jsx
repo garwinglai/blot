@@ -6,15 +6,17 @@ import ReactMarkdown from "react-markdown";
 import ThinkingIndicator from "./ThinkingIndicator";
 import { parseContent } from "./parseContent";
 import { ApprovalCard } from "../ApprovalCard";
+import PlanEditApprovalCard from "../PlanEditApprovalCard";
+import { buildPlanEditPayload } from "@/lib/ads/business/applyPlanEdit";
 import AudienceTypeChoice from "../AudienceTypeChoice";
 import BudgetConfirmChoice from "../BudgetConfirmChoice";
 import { ProductImagesChoice } from "../ProductImagesChoice";
 import { ProductSelectionChoice } from "../ProductSelectionChoice";
-import ToolErrorCard from "../ApprovalCard/ToolErrorCard";
+import ToolErrorCard, { getPanelLink } from "../ApprovalCard/ToolErrorCard";
 import AgentLabel from "./AgentLabel";
-import PlanCard from "../PlanCard";
+import PlanInlineAction from "../PlanInlineAction";
 import IntakeQuestionBlock from "../IntakeQuestionBlock";
-import CreateCampaignConfirm from "../CreateCampaignConfirm";
+import StartIntakeConfirm from "../StartIntakeConfirm";
 import { CampaignSelectionChoice } from "../CampaignSelectionChoice";
 import { SeeCampaignCard } from "../SeeCampaignCard";
 import NewCampaignSuggestion from "./NewCampaignSuggestion";
@@ -61,9 +63,9 @@ const markdownComponents = {
     );
   },
   blockquote: ({ children }) => (
-    <div className="bg-[#FFF7ED] border border-[#FB923C] rounded-lg px-4 py-3 mt-2 text-sm text-ink [&>p]:mb-1 [&>p:last-child]:mb-0 [&_strong:first-child]:text-[#EA580C] [&_ul]:my-1 [&_ul]:pl-4 [&_ul]:space-y-0.5 [&_li]:pl-0">
+    <blockquote className="border-l-2 border-ink/15 pl-4 my-3 text-sm text-ink/75 [&>p]:mb-1 [&>p:last-child]:mb-0 [&_strong:first-child]:text-ink [&_ul]:my-1 [&_ul]:pl-4 [&_ul]:space-y-0.5 [&_li]:pl-0">
       {children}
-    </div>
+    </blockquote>
   ),
   a: ({ href, children }) => {
     if (href?.startsWith("/panel/")) {
@@ -115,12 +117,12 @@ function MessageContent({ content, isUser, variant }) {
   );
 }
 
-export default memo(function ChatMessage({ message, isThinking = false, isStreaming = false, variant, thinkingStep, thinkingContent, pipelineSteps, conversationId, isLatestPendingMessage = false, isLatestConfirmation = false, onRefetchMessages, onRejectWithFollowUp, onSendMessage, onChoiceSelected, onProductImagesChoiceSelected, onProductSelectionConfirm, onProductSelectionSelected, hasAudienceTypeSelected, hasProductImagesSelected, productImagesSelectionStatus = "pending", optimisticProductImagesResolved = false, hasBudgetAndObjective, hiddenChoiceMessageIds, hiddenProductImagesMessageIds, hiddenProductSelectionMessageIds, productSelectionCompletedCount, cascadedPendingAction, onCascadedPendingActionChange, onViewPlan, intakeActive, intakeInitialAnswers, intakeSuggestedAnswers, intakeCancelled, intakePaused, onSubmitIntake, onReviseIntake, onCancelIntake, onPauseIntakeForChat, onResumeIntake, onUploadFile, onNewChat, latestPlanMessageId, planRevising, chatImages, onIntakeProgressChange }) {
+export default memo(function ChatMessage({ message, isThinking = false, isStreaming = false, variant, thinkingStep, thinkingContent, pipelineSteps, conversationId, isLatestPendingMessage = false, isLatestActivePlanEdit = false, onPlanEditApply, currentPlan = null, isLatestConfirmation = false, onRefetchMessages, onRejectWithFollowUp, onSendMessage, onChoiceSelected, onProductImagesChoiceSelected, onProductSelectionConfirm, onProductSelectionSelected, hasAudienceTypeSelected, hasProductImagesSelected, productImagesSelectionStatus = "pending", optimisticProductImagesResolved = false, hasBudgetAndObjective, hiddenChoiceMessageIds, hiddenProductImagesMessageIds, hiddenProductSelectionMessageIds, productSelectionCompletedCount, cascadedPendingAction, onCascadedPendingActionChange, onViewPlan, intakeActive, intakeDrafting, intakeInitialAnswers, intakeSuggestedAnswers, intakeCancelled, intakePaused, onSubmitIntake, onReviseIntake, onCancelIntake, onPauseIntakeForChat, onResumeIntake, onUploadFile, onNewChat, latestPlanMessageId, planRevising, planViewed, chatImages, onIntakeProgressChange }) {
   const isUser = message?.role === "user";
 
   if (isThinking) {
     return (
-      <div className="py-2">
+      <div className="py-3">
         <ThinkingIndicator step={thinkingStep} content={thinkingContent} cycling pipelineSteps={pipelineSteps} />
       </div>
     );
@@ -130,6 +132,7 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
 
   // User message - left justified in ink box
   if (isUser) {
+    if (message.metadata?._hidden) return null;
     return (
       <div className="py-2">
         <div
@@ -166,8 +169,8 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
     !hiddenProductSelectionMessageIds?.has(message.id);
   const hasCampaignSelection = message.metadata?.prompt_for_choice?.type === "campaign_selection";
   const shouldShowCampaignSelection = hasCampaignSelection && !hiddenChoiceMessageIds?.has(message.id);
-  const hasConfirmCreateCampaign = message.metadata?.prompt_for_choice?.type === "confirm_create_campaign";
-  const shouldShowConfirmCreateCampaign = hasConfirmCreateCampaign && isLatestConfirmation && !hiddenChoiceMessageIds?.has(message.id);
+  const hasConfirmStartIntake = message.metadata?.prompt_for_choice?.type === "confirm_start_intake";
+  const shouldShowConfirmStartIntake = hasConfirmStartIntake && isLatestConfirmation && !hiddenChoiceMessageIds?.has(message.id);
   // AI message - left justified, no bubble, just text; show ApprovalCard when pending_action
   const [localCascaded, setLocalCascaded] = useState(null);
   const [rejected, setRejected] = useState(false);
@@ -266,10 +269,17 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
             disabled={!onSendMessage}
           />
         )}
-        {shouldShowConfirmCreateCampaign && (
-          <CreateCampaignConfirm
+        {shouldShowConfirmStartIntake && (
+          <StartIntakeConfirm
             onConfirm={() => {
-              onSendMessage?.("Let's create a campaign", { confirmCreateCampaign: true });
+              onSendMessage?.("Yes, let's plan this campaign", {
+                confirmStartIntake: true,
+                discoveryData: message.metadata?.prompt_for_choice?.discovery,
+              });
+              onChoiceSelected?.(message.id);
+            }}
+            onDecline={() => {
+              onSendMessage?.("Not yet, I have more questions");
               onChoiceSelected?.(message.id);
             }}
             disabled={!onSendMessage}
@@ -292,18 +302,15 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
         )}
         {hasPlanDocument && (!latestPlanMessageId || message.id === latestPlanMessageId) && (
           planRevising ? (
-            <p className="mt-3 text-sm text-slate/60 italic">Revising plan…</p>
+            <p className="mt-3 text-sm text-slate/60 italic">Revising plan...</p>
           ) : (
-            <PlanCard
-              planData={message.metadata.plan_data}
-              onViewPlan={onViewPlan || (() => onSendMessage?.("View plan"))}
-              onRevise={() => onReviseIntake ? onReviseIntake() : onSendMessage?.("I'd like to revise the plan")}
-            />
+            <PlanInlineAction onViewPlan={onViewPlan} viewed={planViewed} />
           )
         )}
         {message.metadata?.prompt_for_choice?.type === "intake_questions" && (
           intakeActive && !intakeInitialAnswers ? (
             <IntakeQuestionBlock
+              key={conversationId}
               intakeData={message.metadata.prompt_for_choice}
               suggestedAnswers={intakeSuggestedAnswers}
               onSubmit={onSubmitIntake}
@@ -313,13 +320,22 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
               onProgressChange={onIntakeProgressChange}
               disabled={!onSubmitIntake}
               chatImages={chatImages}
+              drafting={intakeDrafting}
             />
           ) : intakeCancelled ? (
             <p className="mt-3 text-sm text-slate/80 italic">campaign draft cancelled</p>
+          ) : latestPlanMessageId ? (
+            <p className="mt-3 text-sm text-slate/80 italic">drafted campaign</p>
           ) : null
         )}
         {message.metadata?.tool_error && (
-          <ToolErrorCard toolError={message.metadata.tool_error} />
+          <>
+            <ToolErrorCard toolError={message.metadata.tool_error} />
+            {(() => {
+              const link = getPanelLink(message.metadata.tool_error.error);
+              return link ? <PanelLinkButton panel={link.panel}>{link.label}</PanelLinkButton> : null;
+            })()}
+          </>
         )}
         {isStreaming && (
           <span
@@ -327,7 +343,54 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
           />
         )}
       </div>
-      {!rejected && pendingAction && isLatestPendingMessage && (
+      {!rejected && pendingAction && pendingAction.action === "update_plan" && (
+        <PlanEditApprovalCard
+          pendingAction={pendingAction}
+          isStale={!isLatestActivePlanEdit && (message.metadata?.pending_action_status || "pending") === "pending"}
+          appliedStatus={message.metadata?.pending_action_status || null}
+          appliedChanges={message.metadata?.applied_changes || null}
+          // Streaming inserts an optimistic message with id "temp-<uuid>" before
+          // the real DB row exists. Apply must be disabled until the real id
+          // arrives or the PATCH /api/messages/[id] call would target an invalid
+          // UUID, fail with a 500, and leave the card in a falsely-applied state.
+          messageIdReady={Boolean(message.id) && !String(message.id).startsWith("temp-")}
+          onApply={async (changesToApply, { useBlotVersion }) => {
+            if (!onPlanEditApply) return;
+            const { updates, regenerate } = buildPlanEditPayload({
+              changes: changesToApply,
+              evaluation: pendingAction.payload?.evaluation,
+              useBlotVersion,
+            });
+            return onPlanEditApply(updates, { regenerate });
+          }}
+          onPersistStatus={async ({ status, appliedChanges }) => {
+            // Defensive: never PATCH a temp id even if the button somehow fires.
+            if (!message.id || String(message.id).startsWith("temp-")) return;
+            try {
+              const res = await fetch(`/api/messages/${message.id}`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  pending_action_status: status,
+                  applied_changes: appliedChanges,
+                }),
+              });
+              if (!res.ok) {
+                const body = await res.text().catch(() => "");
+                console.error("[plan-edit] persist status failed", res.status, body);
+                return;
+              }
+              onRefetchMessages?.();
+            } catch (err) {
+              // Surface the error in the console instead of silently swallowing —
+              // the local card state still shows applied, but the persistence
+              // failure is a real bug we want to know about next time.
+              console.error("[plan-edit] persist status threw", err);
+            }
+          }}
+        />
+      )}
+      {!rejected && pendingAction && pendingAction.action !== "update_plan" && isLatestPendingMessage && (
         <ApprovalCard
           pendingAction={pendingAction}
           conversationId={conversationId}

@@ -2,8 +2,10 @@
 
 import { useState, useCallback, useEffect } from "react";
 import { mutate } from "swr";
+import { AnimatePresence, motion } from "motion/react";
 import { useBrandKit } from "@/hooks";
-import { ImportProgress, ErrorWithRetry } from "./ImportStatus";
+import { ErrorWithRetry } from "./ImportStatus";
+import { ReviewSkeleton } from "./ReviewSkeleton";
 import BrandReviewContent from "./BrandReviewContent";
 import HydrationSummaryBanner from "./HydrationSummaryBanner";
 import ImportSummaryBanner from "./ImportSummaryBanner";
@@ -62,30 +64,49 @@ export default function ConfirmBusinessStep({ brandImport, shopifyHydrate, impor
         </p>
       </div>
 
-      {isImporting ? (
-        <ImportProgress progress={brandImport.progress} />
-      ) : brandKit.loading ? (
-        <div className="flex items-center justify-center gap-2 text-sm text-slate py-8">
-          <div className="w-4 h-4 border-2 border-plum border-t-transparent rounded-full animate-spin" />
-          <span>Preparing your brand details...</span>
-        </div>
-      ) : isError ? (
+      {isError ? (
         <ErrorWithRetry error={brandImport.error} importUrl={importUrl} onRetry={() => brandImport.startImport(importUrl)} />
       ) : (
-        <div className="space-y-8">
-          <BrandReviewContent brandKit={brandKit} isGapFilling={isGapFilling} />
-          {hasSource && !shopifyHydrate && (
-            <>
-              <div className="border-t border-silver/40" />
-              <ImportSummaryBanner brandImport={brandImport} />
-            </>
+        <AnimatePresence mode="wait">
+          {isLoading ? (
+            <motion.div
+              key="skeleton"
+              initial={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.3 }}
+            >
+              <ReviewSkeleton progress={brandImport.progress} />
+            </motion.div>
+          ) : (
+            <motion.div
+              key="content"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ duration: 0.3 }}
+            >
+              <div className="space-y-8">
+                <BrandReviewContent brandKit={brandKit} isGapFilling={isGapFilling} />
+                {hasSource && !shopifyHydrate && (
+                  <>
+                    <div className="border-t border-silver/40" />
+                    <ImportSummaryBanner brandImport={brandImport} />
+                  </>
+                )}
+                {shopifyHydrate && (
+                  <>
+                    <div className="border-t border-silver/40" />
+                    <HydrationSummaryBanner shopifyHydrate={shopifyHydrate} shopifyData={shopifyData} />
+                  </>
+                )}
+              </div>
+            </motion.div>
           )}
-          {shopifyHydrate && (
-            <>
-              <div className="border-t border-silver/40" />
-              <HydrationSummaryBanner shopifyHydrate={shopifyHydrate} shopifyData={shopifyData} />
-            </>
-          )}
+        </AnimatePresence>
+      )}
+
+      {/* Floating footer */}
+      {!isError && !isLoading && (
+        <div className="sticky bottom-0 pt-4 pb-2 bg-gradient-to-t from-paper via-paper to-transparent">
           <button
             onClick={handleComplete}
             disabled={!canSubmit}

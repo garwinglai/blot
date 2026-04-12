@@ -125,6 +125,7 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
                 min="0"
                 value={price}
                 onChange={(e) => setPrice(e.target.value)}
+                title="Enter the price of one typical transaction, not an hourly rate or lifetime estimate."
                 className="w-20 text-[12px] px-1.5 py-0.5 border border-slate/15 rounded focus:border-plum focus:ring-1 focus:ring-plum/20 outline-none text-right"
               />
             </div>

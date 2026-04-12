@@ -9,6 +9,7 @@ import { z } from "zod";
 import { generateObjectWithFallback } from "@/lib/ai/core";
 import { diffIntakeAnswers } from "@/lib/ads/business/diffIntakeAnswers";
 import { patchPlanFromIntake } from "@/lib/ads/business/patchPlanFromIntake";
+import { rollupMetricsFromCampaigns, buildCalibratedMetricsPayload } from "@/lib/ads/business/rollupMetricsFromCampaigns";
 import { incrementUsage } from "@/lib/utils/rateLimit";
 
 const CREATIVE_SCHEMA = z.object({
@@ -52,7 +53,6 @@ const CREATIVE_SCHEMA = z.object({
     action: z.string(),
   })),
   audience_description: z.string(),
-  audience_interests: z.array(z.string()),
 });
 
 // Fields extracted from existing plan to feed as context to the AI
@@ -70,7 +70,6 @@ function extractCreativeContext(plan) {
     scaling_notes: plan.scaling_notes,
     decision_framework: plan.decision_framework,
     audience_description: plan.audience?.description,
-    audience_interests: plan.audience?.interests,
   };
 }
 
@@ -93,8 +92,22 @@ export async function runRevisionController({
   const { additional_notes, ...coreAnswers } = intakeBulkAnswers;
   const diff = diffIntakeAnswers(oldAnswers, intakeBulkAnswers);
 
+  // 1b. Recompute calibrated metrics from past campaigns (Phase 3, pass-through).
+  // Computed for THIS revision only — never stored. Same logic as the first-time path.
+  let calibratedMetrics = null;
+  const pastCampaigns = coreAnswers.historical_data?.selectedCampaigns || [];
+  if (pastCampaigns.length > 0 && Array.isArray(pastCampaigns) && pastCampaigns[0]?.insights) {
+    try {
+      const objectiveKey = coreAnswers.objective || "OUTCOME_LEADS";
+      const rollup = rollupMetricsFromCampaigns({ campaigns: pastCampaigns, currentObjective: objectiveKey });
+      calibratedMetrics = buildCalibratedMetricsPayload(rollup, "past_campaigns");
+    } catch (err) {
+      console.error("[Revision] calibration failed:", err.message);
+    }
+  }
+
   // 2. Patch deterministic fields
-  const patchedPlan = patchPlanFromIntake(existingPlanData, coreAnswers, brandKit, businessProfile);
+  const patchedPlan = patchPlanFromIntake(existingPlanData, coreAnswers, brandKit, businessProfile, { calibratedMetrics });
 
   // 3. Determine if AI call is needed
   const needsAI = diff.changed.length > 0 &&
@@ -162,7 +175,7 @@ Update the creative/strategic fields affected by the changes. Keep fields that a
         decision_whys: ai.decision_whys,
         scaling_notes: ai.scaling_notes,
         decision_framework: ai.decision_framework,
-        audience: { type: patchedPlan.audience?.type || "cold", description: ai.audience_description, interests: ai.audience_interests },
+        audience: { type: patchedPlan.audience?.type || "cold", description: ai.audience_description },
         success_metrics: { ...patchedPlan.success_metrics, kpis: ai.kpis },
       };
 

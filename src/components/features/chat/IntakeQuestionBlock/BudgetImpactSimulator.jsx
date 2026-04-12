@@ -2,34 +2,32 @@
 
 import { useState, useMemo, useCallback, useEffect, useRef } from "react";
 import { PencilSquareIcon } from "@heroicons/react/24/outline";
-import { computeTestPlan, computeRecommendedTotalBudget } from "@/lib/ads/business/computeBudgetImpact";
-import { getSeasonalContext } from "@/playbooks/seasonalityMultipliers";
+import { computeBudgetImpact, computeRecommendedTotalBudget } from "@/lib/ads/business/computeBudgetImpact";
+import { computeProfitabilityCheck, extractBenchmarkMetrics } from "@/lib/ads/business/profitabilityCheck";
+import {
+  rollupMetricsFromCampaigns,
+  buildCalibratedMetricsPayload,
+  resolveCalibratedMetrics,
+} from "@/lib/ads/business/rollupMetricsFromCampaigns";
+import { lookupIndustryBenchmarks } from "@/playbooks/industryBenchmarks";
 import BudgetStrengthIndicator from "./BudgetStrengthIndicator";
-import ProfitabilityInsight from "./ProfitabilityInsight";
-import BudgetClarification from "./BudgetClarification";
 import IntakeFooter from "./IntakeFooter";
 
 const MIN_TOTAL = 5000;   // $50
-const MAX_TOTAL = 500000;  // $5,000
-const STEP = 5000;         // $50 steps
+const MAX_TOTAL = 1000000; // $10,000
+const STEP = 5000;         // $50
 const fmt = (cents) => `$${Math.round(cents / 100).toLocaleString()}`;
 
-const THUMB_COLORS = {
-  stuck: "#F4A798",
-  slow: "#7d8791",
-  exits: "#795da5",
-};
-
 /**
- * Budget step — total-budget-first slider.
- * Derives daily pacing + test window from computeTestPlan().
+ * Budget step — simplified total budget collection.
+ * Collects total budget via slider, shows budget tip + Blot's minimum.
  */
 export default function BudgetImpactSimulator({
   product,
   objectiveKey = "OUTCOME_SALES",
   industryCategory,
   extractedBudget,
-  pixelData = null,
+  historicalData = null,
   onSelect,
   onChatAbout,
   onPrev,
@@ -40,39 +38,42 @@ export default function BudgetImpactSimulator({
     priceCents: product?.priceCents || product?.price_cents || null,
   }), [product]);
 
-  // Ambiguous budget needs clarification before showing slider
-  const [clarifying, setClarifying] = useState(
-    () => !!(extractedBudget?._rawPeriod === "ambiguous" && extractedBudget?._rawAmount)
-  );
+  const pastCampaignData = useMemo(() => {
+    const agg = historicalData?.aggregateCPA;
+    if (!agg?.eventCpaCents && !agg?.purchaseCpaCents) return null;
+    return {
+      eventCpaCents: agg.eventCpaCents ?? agg.purchaseCpaCents,
+      eventCount: agg.eventCount ?? agg.purchaseCount,
+      dataAgeDays: agg.dataAgeDays,
+      objectiveKey: historicalData.objectiveKey || null,
+    };
+  }, [historicalData]);
+
+  // User stated a rate ($/day, $/week, $/month) vs a total (explicit or ambiguous)
+  const userRate = extractedBudget?._userRate;
+  const period = extractedBudget?._rawPeriod;
+  const isTotalBudget = (period === "total" || period === "ambiguous") && extractedBudget?._rawAmount;
 
   const [totalBudgetCents, setTotalBudgetCents] = useState(() => {
-    if (extractedBudget?.totalBudgetCents) return extractedBudget.totalBudgetCents;
-    if (extractedBudget?.dailyCents) return extractedBudget.dailyCents * 14;
-    const { totalBudgetCents: rec } = computeRecommendedTotalBudget({
-      objectiveKey, ...productArgs, industryCategory,
-    });
-    return Math.min(Math.max(rec, MIN_TOTAL), MAX_TOTAL);
+    if (isTotalBudget) {
+      const amt = extractedBudget.totalBudgetCents || extractedBudget._rawAmount;
+      return Math.min(Math.max(amt, MIN_TOTAL), MAX_TOTAL);
+    }
+    return 0;
   });
 
+  const contextMessage = useMemo(() => {
+    if (isTotalBudget) return null;
+    if (userRate?.period === "daily") return `You mentioned ${fmt(userRate.amountCents)}/day. What's your total budget for this campaign?`;
+    if (userRate?.period === "weekly") return `You mentioned ${fmt(userRate.amountCents)}/week. What's your total budget for this campaign?`;
+    if (userRate?.period === "monthly") return `You mentioned ${fmt(userRate.amountCents)}/month. What's your total budget for this campaign?`;
+    return "What's your total budget for this campaign?";
+  }, [userRate, isTotalBudget]);
+
+  // Click-to-edit
   const [editing, setEditing] = useState(false);
   const [editValue, setEditValue] = useState("");
   const inputRef = useRef(null);
-
-  const pixelCPA = useMemo(() => {
-    if (!pixelData?.eventStats?.purchaseCPA) return null;
-    const cpa = pixelData.eventStats.purchaseCPA;
-    return {
-      purchaseCpaCents: cpa.last30Days || cpa.last90Days,
-      purchaseCount: pixelData.eventStats.events?.find((e) => e.eventType === "Purchase")?.count || 0,
-      dataAgeDays: cpa.last30Days ? 15 : 60,
-    };
-  }, [pixelData]);
-
-  const testPlan = useMemo(() => computeTestPlan({
-    totalBudgetCents, objectiveKey, ...productArgs, industryCategory, pixelCPA,
-  }), [totalBudgetCents, objectiveKey, productArgs, industryCategory, pixelCPA]);
-
-  const handleSlider = useCallback((e) => setTotalBudgetCents(Number(e.target.value)), []);
 
   const startEditing = useCallback(() => {
     if (disabled) return;
@@ -83,113 +84,148 @@ export default function BudgetImpactSimulator({
   const commitEdit = useCallback(() => {
     const parsed = parseInt(editValue, 10);
     if (parsed && parsed >= 50) {
-      setTotalBudgetCents(Math.max(parsed * 100, MIN_TOTAL));
+      setTotalBudgetCents(Math.min(Math.max(parsed * 100, MIN_TOTAL), MAX_TOTAL));
     }
     setEditing(false);
   }, [editValue]);
 
   useEffect(() => { if (editing) inputRef.current?.select(); }, [editing]);
 
-  const handleClarify = useCallback((resolved) => {
-    setTotalBudgetCents(Math.min(Math.max(resolved.totalBudgetCents || MIN_TOTAL, MIN_TOTAL), MAX_TOTAL));
-    setClarifying(false);
-  }, []);
+  // Blot's minimum — independent of slider, based on product economics + 50 events/week
+  const blotMinimum = useMemo(() => computeRecommendedTotalBudget({
+    objectiveKey, ...productArgs, industryCategory,
+  }), [objectiveKey, productArgs, industryCategory]);
+
+  // Slider-driven impact for the strength indicator
+  const dailyCents = Math.round(totalBudgetCents / 7);
+  const durationDays = 7; // Phase 1 budget — 7 days for the initial test window
+  const impact = useMemo(() => {
+    if (dailyCents <= 0) return { estimatedWeeklyEvents: 0 };
+    return computeBudgetImpact({
+      dailyCents, objectiveKey, ...productArgs, industryCategory, pastCampaignData,
+    });
+  }, [dailyCents, objectiveKey, productArgs, industryCategory, pastCampaignData]);
+
+  // Profitability verdict — the central viability gate (Phase 2 + Phase 3).
+  // Resolves CPM/CTR/CVR via the same Bayesian blend the server uses at plan
+  // generation, so the verdict the user sees here matches what gets persisted
+  // in plan_data.predictions. ROAS is independent of budget so the verdict
+  // is stable across slider movements, but per-sale projections scale with the funnel.
+  const resolvedMetrics = useMemo(() => {
+    const industryMetrics = extractBenchmarkMetrics(lookupIndustryBenchmarks(industryCategory));
+    // If the user picked past campaigns in step 3, run the rollup and let the
+    // shared resolver Bayesian-blend it with industry. Same logic as the server.
+    let planCalibrated = null;
+    const pastCampaigns = historicalData?.selectedCampaigns || [];
+    if (pastCampaigns.length > 0 && pastCampaigns[0]?.insights) {
+      const rollup = rollupMetricsFromCampaigns({
+        campaigns: pastCampaigns,
+        currentObjective: objectiveKey,
+      });
+      planCalibrated = buildCalibratedMetricsPayload(rollup, "past_campaigns");
+    }
+    return resolveCalibratedMetrics({
+      planCalibrated,
+      industryMetrics,
+      currentObjective: objectiveKey,
+    });
+  }, [historicalData, objectiveKey, industryCategory]);
+
+  const predictions = useMemo(() => {
+    if (dailyCents <= 0) return null;
+    return computeProfitabilityCheck({
+      aovCents: productArgs.priceCents,
+      marginPercent: productArgs.marginPercent,
+      cpmCents: resolvedMetrics.cpmCents,
+      ctrPct: resolvedMetrics.ctrPct,
+      cvrPct: resolvedMetrics.cvrPct,
+      dailyBudgetCents: dailyCents,
+      durationDays,
+    });
+  }, [dailyCents, durationDays, productArgs, resolvedMetrics]);
 
   const handleConfirm = useCallback(() => {
     onSelect?.({
       totalBudgetCents,
-      dailyCents: testPlan.dailyCents,
-      durationDays: testPlan.durationDays,
+      dailyCents: Math.round(totalBudgetCents / 7),
+      durationDays: 7,
       budgetType: "lifetime",
-      label: testPlan.label,
+      label: `${fmt(totalBudgetCents)} total`,
     });
-  }, [totalBudgetCents, testPlan, onSelect]);
-
-  const thumbColor = THUMB_COLORS[testPlan.impact.learningStatus] || THUMB_COLORS.stuck;
-
-  if (clarifying) {
-    return (
-      <div className="space-y-4">
-        <BudgetClarification amountCents={extractedBudget._rawAmount} onResolve={handleClarify} />
-        <IntakeFooter onBack={onPrev} disabled={disabled} />
-      </div>
-    );
-  }
+  }, [totalBudgetCents, onSelect]);
 
   return (
     <div className="space-y-4">
-      {/* Slider with click-to-edit total */}
-      <div className="space-y-2">
-        <div className="flex items-baseline justify-between">
-          {editing ? (
-            <div className="flex items-baseline gap-0.5">
-              <span className="text-[20px] font-semibold text-ink">$</span>
-              <input ref={inputRef} type="number" min={50} value={editValue}
-                onChange={(e) => setEditValue(e.target.value)}
-                onBlur={commitEdit}
-                onKeyDown={(e) => { if (e.key === "Enter") commitEdit(); if (e.key === "Escape") setEditing(false); }}
-                className="w-24 text-[20px] font-semibold text-ink bg-transparent border-b-2 border-plum/60 outline-none
-                  [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" />
-              <span className="text-[13px] font-normal text-slate ml-1">total</span>
-            </div>
-          ) : (
-            <button type="button" onClick={startEditing} disabled={disabled}
-              className="group/edit flex items-baseline gap-1.5 text-[20px] font-semibold text-ink border-b border-dashed border-slate/30 hover:border-plum/50 transition-colors cursor-text">
-              {fmt(totalBudgetCents)}<span className="text-[13px] font-normal text-slate ml-1">total</span>
-              <PencilSquareIcon className="w-4 h-4 text-plum/50 group-hover/edit:text-plum transition-colors mb-0.5" />
-            </button>
-          )}
-          <span className="text-[13px] text-slate">
-            {testPlan.phasedPlan?.remaining
-              ? <>~{fmt(testPlan.phasedPlan.phase1.dailyCents)}/day for 7 days, then ~{fmt(testPlan.phasedPlan.remaining.dailyCents)}/day for {testPlan.phasedPlan.remaining.durationDays} days</>
-              : <>~{fmt(testPlan.dailyCents)}/day for 7 days</>}
-          </span>
-        </div>
-        <input type="range" min={MIN_TOTAL} max={MAX_TOTAL} step={STEP} value={totalBudgetCents}
-          onChange={handleSlider} disabled={disabled}
-          style={{ "--thumb-color": thumbColor }}
-          className="w-full h-1.5 bg-slate/15 rounded-full appearance-none cursor-pointer
-            [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-5 [&::-webkit-slider-thumb]:h-5
-            [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-[var(--thumb-color)] [&::-webkit-slider-thumb]:cursor-pointer
-            [&::-webkit-slider-thumb]:shadow-sm [&::-webkit-slider-thumb]:transition-colors [&::-webkit-slider-thumb]:duration-200" />
-        <div className="flex items-center justify-between text-[11px] text-slate/50">
-          <span>{fmt(MIN_TOTAL)}</span>
-          <span>{fmt(MAX_TOTAL)}</span>
-        </div>
-      </div>
-
-      <div className="space-y-0.5">
-        {getSeasonalContext(industryCategory) && (
-          <p className="text-[10px] leading-snug text-amber-600">
-            {getSeasonalContext(industryCategory)}
-          </p>
-        )}
-        {pixelData?.pixelName && (
-          <p className="text-[10px] leading-snug text-ink/40">
-            Using data from your {pixelData.pixelName} pixel to personalize estimates.
-          </p>
-        )}
-        <p className="text-[10px] leading-snug text-ink/30 italic">
-          Industry estimates based on US market data.
-        </p>
-      </div>
-
-      <BudgetStrengthIndicator learningStatus={testPlan.impact.learningStatus} impact={testPlan.impact}
-        objectiveKey={objectiveKey} industryCategory={industryCategory}
-        priceCents={productArgs.priceCents} cpaSource={testPlan.impact.cpaSource}
-        phasedPlan={testPlan.phasedPlan} />
-
-      {objectiveKey === "OUTCOME_SALES" && (
-        <ProfitabilityInsight
-          profitabilityStatus={testPlan.impact.profitabilityStatus}
-          priceCents={productArgs.priceCents}
-          marginPercent={productArgs.marginPercent}
-          costPerEventCents={testPlan.impact.costPerEventCents}
-        />
+      {contextMessage && (
+        <p className="text-[13px] text-ink/60">{contextMessage}</p>
       )}
 
+      <BudgetSlider
+        totalBudgetCents={totalBudgetCents}
+        editing={editing}
+        editValue={editValue}
+        inputRef={inputRef}
+        disabled={disabled}
+        onSlider={(e) => setTotalBudgetCents(Number(e.target.value))}
+        onStartEdit={startEditing}
+        onEditChange={setEditValue}
+        onCommitEdit={commitEdit}
+        onCancelEdit={() => setEditing(false)}
+      />
+
+      <BudgetStrengthIndicator
+        predictions={predictions}
+        metricsSource={resolvedMetrics.source}
+        pastWeight={resolvedMetrics.pastWeight}
+        weeklyEvents={impact.estimatedWeeklyEvents}
+        objectiveKey={objectiveKey}
+        blotMinimum={blotMinimum}
+        priceCents={productArgs.priceCents}
+        industryCategory={industryCategory}
+      />
+
       <IntakeFooter onBack={onPrev} onChatAbout={onChatAbout ? () => onChatAbout("budget") : undefined}
-        onContinue={handleConfirm} disabled={disabled} />
+        onContinue={handleConfirm} continueDisabled={totalBudgetCents <= 0} disabled={disabled} />
+    </div>
+  );
+}
+
+function BudgetSlider({
+  totalBudgetCents, editing, editValue, inputRef, disabled,
+  onSlider, onStartEdit, onEditChange, onCommitEdit, onCancelEdit,
+}) {
+  return (
+    <div className="space-y-2">
+      <div className="flex items-baseline">
+        {editing ? (
+          <div className="flex items-baseline gap-0.5">
+            <span className="text-[20px] font-semibold text-ink">$</span>
+            <input ref={inputRef} type="number" min={50} max={10000} value={editValue}
+              onChange={(e) => onEditChange(e.target.value)}
+              onBlur={onCommitEdit}
+              onKeyDown={(e) => { if (e.key === "Enter") onCommitEdit(); if (e.key === "Escape") onCancelEdit(); }}
+              className="w-24 text-[20px] font-semibold text-ink bg-transparent border-b-2 border-plum/60 outline-none
+                [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" />
+            <span className="text-[13px] font-normal text-slate ml-1">total</span>
+          </div>
+        ) : (
+          <button type="button" onClick={onStartEdit} disabled={disabled}
+            className="group/edit flex items-baseline gap-1.5 text-[20px] font-semibold text-ink border-b border-dashed border-slate/30 hover:border-plum/50 transition-colors cursor-text">
+            {fmt(totalBudgetCents)}<span className="text-[13px] font-normal text-slate ml-1">total</span>
+            <PencilSquareIcon className="w-4 h-4 text-plum/50 group-hover/edit:text-plum transition-colors mb-0.5" />
+          </button>
+        )}
+      </div>
+      <input type="range" min={MIN_TOTAL} max={MAX_TOTAL} step={STEP} value={totalBudgetCents}
+        onChange={onSlider} disabled={disabled}
+        className="w-full h-1.5 bg-slate/15 rounded-full appearance-none cursor-pointer
+          [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-5 [&::-webkit-slider-thumb]:h-5
+          [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-plum [&::-webkit-slider-thumb]:cursor-pointer
+          [&::-webkit-slider-thumb]:shadow-sm" />
+      <div className="flex items-center justify-between text-[11px] text-slate/50">
+        <span>{fmt(MIN_TOTAL)}</span>
+        <span>{fmt(MAX_TOTAL)}</span>
+      </div>
     </div>
   );
 }

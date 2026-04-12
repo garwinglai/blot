@@ -8,19 +8,27 @@ import { generateObjectWithFallback } from "../core";
 import { MODES } from "./modeConstants";
 
 const classificationSchema = z.object({
-  mode: z.enum(["plan", "analyze", "execute", "converse"]),
+  // NOTE: "execute" mode removed — campaign execution tools are disabled until
+  // the full strategy pipeline (intake → plan → approve → push) is wired.
+  // Messages that would have been "execute" now route to "converse".
+  mode: z.enum(["plan", "analyze", "converse"]),
   knowledge_topics: z.array(z.string()),
   needs_web_search: z.boolean(),
   needs_extended_thinking: z.boolean(),
   needs_data_consult: z.boolean(),
   needs_help_response: z.boolean(),
+  discovery: z.object({
+    occasion: z.string().nullable().describe("Why they want to run ads, or null if not mentioned"),
+    offer: z.string().nullable().describe("Any promo/discount mentioned, or null"),
+    has_deadline: z.boolean().nullable().describe("Whether a deadline was mentioned, or null if unknown"),
+    deadline: z.string().nullable().describe("Deadline date if mentioned, or null"),
+  }).nullable().describe("Only extract when mode is plan. null for other modes."),
 });
 
 const CLASSIFIER_PROMPT = `Classify the user's message into exactly one mode:
 
-- plan: User expresses intent to CREATE, START, or SET UP a new campaign. They want to take action, not just ask questions. Examples: "run ads", "let's create a campaign", "I want to launch ads", "set up a campaign with $100", "let's get started with advertising", "I have $100, let's run some ads". If the user mentions a budget AND expresses desire to start/run/create, this is plan.
+- plan: User expresses intent to CREATE, START, SET UP, or RUN a new campaign. They want to take action, not just ask questions. This includes "push live", "launch", "run now", "go ahead and start". Examples: "run ads", "let's create a campaign", "I want to launch ads", "set up a campaign with $100", "let's get started with advertising", "I have $100, let's run some ads", "push it live", "run now". If the user mentions a budget AND expresses desire to start/run/create, this is plan.
 - analyze: User asks about existing campaign performance, metrics, ROAS, CPA, or wants to review/scale/kill campaigns.
-- execute: User wants to push a campaign live, duplicate, update, or take action on an approved plan.
 - converse: General questions, strategy advice, education, "what should my budget be", "how do ads work", greetings, off-topic. If the user is ASKING about ads/campaigns/budget/strategy but not expressing intent to create one right now, this is converse.
 
 IMPORTANT: The key distinction between plan and converse is ACTION INTENT vs QUESTION.
@@ -30,7 +38,14 @@ knowledge_topics: Pick relevant topics from [education, strategic_advice, creati
 needs_web_search: true if the message asks about current trends, benchmarks, competitors, "what's working now", platform changes, or industry-specific data.
 needs_extended_thinking: true if the message requires deep strategic analysis or complex reasoning.
 needs_data_consult: true if answering well requires the user's specific product data, margins, sales numbers, campaign metrics, or budget math. Examples: "is my budget enough?", "which product should I advertise?", "generate hooks for my products", "how are my ads doing?", "what's my break-even?". false for pure education ("what is ROAS?"), general strategy, or greetings. When unsure, set false.
-needs_help_response: true if the user is asking what Blot can do, how to use it, "help", "getting started", or similar onboarding questions.`;
+needs_help_response: true if the user is asking what Blot can do, how to use it, "help", "getting started", or similar onboarding questions.
+
+discovery: ONLY populate when mode is "plan". Extract from the current message AND recent conversation:
+- occasion: Why they want to run ads. "new product", "product launch", "sale", "clearance", "holiday", "Valentine's Day", "testing demand", "grow sales", "grand opening", etc. null if not mentioned.
+- offer: Any specific promotion. "20% off", "free shipping", "buy one get one", "bundle deal", "$10 off", etc. null if not mentioned.
+- has_deadline: true if they mention a deadline or time-sensitive event (holiday, "ends Friday", specific date). null if unclear.
+- deadline: The actual date or event if mentioned ("February 14", "this weekend", "April 30"). null if not mentioned.
+Set discovery to null when mode is not "plan".`;
 
 const FALLBACK = {
   mode: MODES.CONVERSE,
@@ -39,6 +54,7 @@ const FALLBACK = {
   needs_extended_thinking: false,
   needs_data_consult: false,
   needs_help_response: false,
+  discovery: null,
 };
 
 /**
@@ -63,8 +79,6 @@ export async function classifyMode({ content, recentMessages = [], metadata = {}
   const fastResult = tryFastConverse(content);
   if (fastResult) return fastResult;
 
-  // Bias toward execute when plan is approved
-  const planApproved = metadata.active_plan_id && metadata.plan_status === "approved";
   const hasActivePlan = !!metadata.active_plan_id;
 
   try {
@@ -74,10 +88,8 @@ export async function classifyMode({ content, recentMessages = [], metadata = {}
       .join("\n");
 
     let contextHints = "";
-    if (planApproved) {
-      contextHints = "[Context: User has an approved campaign plan ready to execute]\n\n";
-    } else if (hasActivePlan) {
-      contextHints = "[Context: User has an active draft campaign plan. If they want to modify budget, objective, audience, creative, or any plan field, classify as 'plan' so the update tool can be used.]\n\n";
+    if (hasActivePlan) {
+      contextHints = "[Context: User has an active campaign plan. If they want to modify budget, objective, audience, creative, or any plan field, classify as 'plan' so the update tool can be used.]\n\n";
     }
 
     const { object } = await generateObjectWithFallback("fast", {

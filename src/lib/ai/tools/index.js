@@ -1,9 +1,8 @@
 /**
- * AI tools: campaign actions, image requests, performance analysis.
+ * AI tools: campaign planning, performance analysis, creative batch.
  * Each tool lives in its own file (ARCHITECTURE: short files, one thing per file).
  */
 
 export {
   buildBlotTools,
-  buildPendingActionFromToolCall,
 } from "./blotCampaignTools";

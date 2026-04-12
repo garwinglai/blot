@@ -102,6 +102,12 @@ export const brandKitSchema = z.object({
   industry_benchmarks: z.any().nullable().optional(),
   benchmarks_fetched_at: z.string().nullable().optional(),
 
+  // NOTE: branding.calibrated_metrics and branding.learning_signals columns
+  // exist in the DB schema (Phase 0 migration) but aren't read here. Calibration
+  // is now computed fresh per plan generation from user-selected past campaigns —
+  // no caching, no cross-product carry-over. The columns are reserved for a
+  // future post-test review feature that may need a different shape entirely.
+
   // Assets — from assets table
   assets: z.array(assetSchema).default([]),
   logo_url: z.string().nullable().optional(),

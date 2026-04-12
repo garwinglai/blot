@@ -49,23 +49,20 @@ export default function AccountSection({
 
       <Modal
         isOpen={showDeleteModal}
-        onClose={() => setShowDeleteModal(false)}
+        onClose={deleteLoading ? () => {} : () => setShowDeleteModal(false)}
         title="Delete account"
       >
         <p className="text-sm text-slate mb-6">
           This will permanently delete your account and all associated data. This action cannot be undone.
         </p>
         <div className="flex gap-3 justify-end">
-          <Button variant="ghost" onClick={() => setShowDeleteModal(false)}>
+          <Button variant="ghost" onClick={() => setShowDeleteModal(false)} disabled={deleteLoading}>
             Cancel
           </Button>
           <Button
             variant="danger"
             loading={deleteLoading}
-            onClick={async () => {
-              await onDeleteAccount();
-              setShowDeleteModal(false);
-            }}
+            onClick={onDeleteAccount}
           >
             Delete account
           </Button>

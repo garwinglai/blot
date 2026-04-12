@@ -6,7 +6,6 @@
 const TRIGGERS = {
   '@': 'product',
   '#': 'asset',
-  '/': 'integration',
 };
 
 /**

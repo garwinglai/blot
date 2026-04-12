@@ -42,19 +42,22 @@ export default function ConnectMetaStep({ onConnect, onSkip, onContinue, onBack 
     }
   }, [lastResult]);
 
-  // After account connected, always show pixel step (single, multi, or missing)
+  // After account connected, always fetch and show pixel selector
   useEffect(() => {
     if (!didOAuthThisSession.current || !isConnected || !metaInt?.ad_account_id) return;
     if (pixelsToSelect !== null) return; // Already showing pixel step
-    const meta = metaInt.metadata;
-    // Show pixel step for all cases: available pixels, needs selection, or missing
-    if (meta?.available_pixels?.length || meta?.needs_pixel_selection || meta?.pixel_id) {
-      setPixelsToSelect(meta.available_pixels?.length ? meta.available_pixels : []);
-    } else {
-      // No pixel data at all — show empty pixel step so user sees the explanation
+    fetchPixels();
+  }, [isConnected, metaInt?.ad_account_id]);
+
+  const fetchPixels = async () => {
+    try {
+      const res = await fetch("/api/integrations/meta/refresh-pixels", { method: "POST" });
+      const data = await res.json();
+      setPixelsToSelect(data.pixels?.length ? data.pixels : []);
+    } catch {
       setPixelsToSelect([]);
     }
-  }, [isConnected, metaInt?.ad_account_id]);
+  };
 
   const fetchAdAccounts = async () => {
     try {
@@ -68,7 +71,7 @@ export default function ConnectMetaStep({ onConnect, onSkip, onContinue, onBack 
     }
   };
 
-  const busy = !!connecting || !!adAccounts || !!pixelsToSelect;
+  const busy = !!connecting || (!!adAccounts && !isConnected) || !!pixelsToSelect;
 
   return (
     <div>
@@ -108,8 +111,11 @@ export default function ConnectMetaStep({ onConnect, onSkip, onContinue, onBack 
       ) : isConnected && metaInt?.ad_account_id ? (
         <ConnectedState
           accountName={metaInt.metadata?.ad_account_name || metaInt.ad_account_id}
+          pixelName={metaInt.metadata?.pixel_name}
           pixelStatus={metaInt.metadata?.pixel_status}
           onContinue={onContinue}
+          onChangeAccount={() => startOAuth(INTEGRATIONS.meta)}
+          onChangePixel={fetchPixels}
         />
       ) : adAccounts ? (
         <InlineAccountSelector
@@ -145,26 +151,47 @@ export default function ConnectMetaStep({ onConnect, onSkip, onContinue, onBack 
   );
 }
 
-function ConnectedState({ accountName, pixelStatus, onContinue }) {
+function ConnectedState({ accountName, pixelName, pixelStatus, onContinue, onChangeAccount, onChangePixel }) {
   return (
-    <div className="space-y-3">
-      <div className="flex items-center gap-2 text-sm text-emerald-600 font-medium justify-center mb-1">
-        <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
-          <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
-        </svg>
-        Connected
+    <div className="space-y-4">
+      <div className="rounded-lg border border-slate/15 divide-y divide-slate/10 text-left">
+        <ConnectedRow
+          label="Ad Account"
+          value={accountName}
+          onAction={onChangeAccount}
+          actionLabel="Change"
+        />
+        <ConnectedRow
+          label="Pixel"
+          value={pixelName || "Not connected"}
+          badge={pixelStatus && <PixelStatusBadge status={pixelStatus} />}
+          onAction={onChangePixel}
+          actionLabel={pixelName ? "Change" : "Connect"}
+          muted={!pixelName}
+        />
       </div>
-      <p className="text-xs text-slate mb-2">{accountName}</p>
-      {pixelStatus && (
-        <div className="flex justify-center mb-2">
-          <PixelStatusBadge status={pixelStatus} />
-        </div>
-      )}
       <button
         onClick={onContinue}
         className="w-full px-4 py-3 bg-plum text-white rounded-lg hover:bg-plum/90 font-medium transition-colors"
       >
         Continue
+      </button>
+    </div>
+  );
+}
+
+function ConnectedRow({ label, value, badge, onAction, actionLabel, muted }) {
+  return (
+    <div className="flex items-center justify-between px-4 py-3">
+      <div className="min-w-0 flex-1">
+        <span className="text-xs text-slate block mb-0.5">{label}</span>
+        <div className="flex items-center gap-2">
+          <p className={`text-sm font-medium truncate ${muted ? "text-slate" : "text-ink"}`}>{value}</p>
+          {badge}
+        </div>
+      </div>
+      <button onClick={onAction} className="text-xs text-plum hover:underline shrink-0 ml-3">
+        {actionLabel}
       </button>
     </div>
   );

@@ -61,12 +61,13 @@ export async function runStreamController({
   userEmail = null,
   mode = "converse",
   intakeOptions = null,
-  confirmIntakePrompt = false,
   needsExtendedThinking = false,
   metaAccessToken = null,
   pixelId = null,
   adAccountId = null,
   needsDataConsult = false,
+  activePlan = null,
+  activePlanId = null,
 }) {
   // safeEnqueue: enqueue without throwing when client has disconnected (e.g. navigate away)
   const safeEnqueue = (data) => {
@@ -104,7 +105,6 @@ export async function runStreamController({
   let budgetClarification = null;
   let toolError = null;
   let planDocument = null;
-  let planDocumentUpdate = null;
   let analystCampaignId = null;
   let suggestNewChat = null;
   let hadThinking = false;
@@ -153,6 +153,8 @@ export async function runStreamController({
         pixelId,
         adAccountId,
         needsDataConsult,
+        activePlan,
+        activePlanId,
       })
     : chatStream({
         message: content,
@@ -194,9 +196,6 @@ export async function runStreamController({
         safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "plan_document", data: planDocument })}\n\n`));
         // Clear thinking indicator since plan card will appear
         safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "thinking_done" })}\n\n`));
-      } else if (chunk.planDocumentUpdate) {
-        planDocumentUpdate = chunk.planDocumentUpdate;
-        safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "plan_document_update", data: planDocumentUpdate })}\n\n`));
       } else if (chunk.suggestNewChat) {
         suggestNewChat = chunk.suggestNewChat;
       } else if (chunk.tool_error) {
@@ -242,10 +241,6 @@ export async function runStreamController({
   if (intakeOptions && !promptForChoice) {
     promptForChoice = { type: "intake_questions", ...intakeOptions };
   }
-  // Attach confirmation prompt when intake is suggested but not yet confirmed
-  if (confirmIntakePrompt && !promptForChoice) {
-    promptForChoice = { type: "confirm_create_campaign" };
-  }
   // Clear any premature plan document when intake is active — plan comes from bulk controller after intake answers
   if (intakeOptions && planDocument) {
     console.warn("[StreamHandler] Clearing premature planDocument during fresh intake");
@@ -265,11 +260,6 @@ export async function runStreamController({
     ...(promptForChoice && { prompt_for_choice: promptForChoice }),
     ...(toolError && { tool_error: toolError }),
     ...(planDocument && { plan_id: planDocument.plan_id, plan_data: planDocument.plan_data }),
-    ...(planDocumentUpdate && {
-      plan_id: planDocumentUpdate.plan_id,
-      plan_data: planDocumentUpdate.plan_data,
-      plan_update: { plan_id: planDocumentUpdate.plan_id, changed_fields: planDocumentUpdate.changed_fields },
-    }),
     ...(analystCampaignId && { see_campaign: { campaign_id: analystCampaignId } }),
     ...(suggestNewChat && { suggest_new_chat: true, detected_product: suggestNewChat.detected_product }),
   };

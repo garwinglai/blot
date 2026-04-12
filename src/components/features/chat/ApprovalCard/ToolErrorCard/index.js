@@ -1,1 +1,1 @@
-export { default } from "./ToolErrorCard";
+export { default, getPanelLink } from "./ToolErrorCard";

@@ -27,6 +27,18 @@ function computeProfitCents(priceCents, marginPercent) {
   return Math.round(priceCents * (marginPercent / 100));
 }
 
+function normalizeUrl(raw) {
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  return `https://${trimmed}`;
+}
+
+function isValidUrl(raw) {
+  const normalized = normalizeUrl(raw);
+  try { const u = new URL(normalized); return u.hostname.includes("."); } catch { return false; }
+}
+
 function saveProductFields(productId, fields) {
   fetch("/api/shopify/products", {
     method: "PATCH",
@@ -40,23 +52,44 @@ function saveProductFields(productId, fields) {
 export default function IntakeMarginCard({
   products = [],
   previousData,
+  draft,
   onSelect,
+  onDraftChange,
   onChatAbout,
   disabled,
   onPrev,
 }) {
   const product = products[0];
   const prev = previousData?.products?.[0];
+  const prevMatchesCurrent = prev?.id && product?.id && prev.id === product.id;
 
   const [margin, setMargin] = useState(() =>
-    prev?.margin_percent ?? product?.marginPercent ?? product?.margin_percent ?? ""
+    (prevMatchesCurrent ? prev?.margin_percent : null) ?? draft?.margin ?? product?.marginPercent ?? product?.margin_percent ?? ""
   );
-  const [price, setPrice] = useState(() =>
-    centsToDollars(prev?.price_cents ?? product?.priceCents ?? product?.price_cents)
-  );
+  const [price, setPrice] = useState(() => {
+    if (prevMatchesCurrent && prev?.price_cents != null) return centsToDollars(prev.price_cents);
+    if (draft?.price != null) return draft.price;
+    return centsToDollars(product?.priceCents ?? product?.price_cents);
+  });
   const [url, setUrl] = useState(() =>
-    prev?.url ?? product?.productUrl ?? product?.product_url ?? ""
+    (prevMatchesCurrent ? prev?.url : null) ?? draft?.url ?? product?.productUrl ?? product?.product_url ?? ""
   );
+
+  // Reset form when the product changes — runs during render (React recommended pattern).
+  // Works even if AnimatePresence reuses the component without remounting.
+  const productKey = `${product?.id || ""}-${product?.name || ""}`;
+  const [trackedKey, setTrackedKey] = useState(productKey);
+  if (productKey !== trackedKey) {
+    setTrackedKey(productKey);
+    setMargin(product?.marginPercent ?? product?.margin_percent ?? "");
+    setPrice(centsToDollars(product?.priceCents ?? product?.price_cents));
+    setUrl(product?.productUrl ?? product?.product_url ?? "");
+  }
+
+  // Save draft to parent so values survive unmount/remount during step navigation
+  useEffect(() => {
+    onDraftChange?.({ price, margin, url });
+  }, [price, margin, url]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleMarginChange = (raw) => {
     const val = raw.replace(/[^0-9]/g, "");
@@ -79,7 +112,7 @@ export default function IntakeMarginCard({
     const m = typeof margin === "number" ? margin : DEFAULT_MARGIN;
     const priceCents = dollarsToCents(price);
     const profitCents = computeProfitCents(priceCents, m);
-    const trimmedUrl = url.trim() || null;
+    const trimmedUrl = normalizeUrl(url) || null;
 
     const result = [{
       id: product?.id || "product",
@@ -124,7 +157,7 @@ export default function IntakeMarginCard({
   const mNum = typeof margin === "number" ? margin : 0;
   const priceCents = dollarsToCents(price);
   const profitCents = computeProfitCents(priceCents, mNum);
-  const isValid = typeof margin === "number" && margin > 0 && margin <= 100 && priceCents != null && priceCents > 0;
+  const isValid = typeof margin === "number" && margin > 0 && margin <= 100 && priceCents != null && priceCents > 0 && isValidUrl(url);
 
   return (
     <div className="flex flex-col gap-4">
@@ -137,12 +170,12 @@ export default function IntakeMarginCard({
       </div>
 
       {/* Price + Margin card */}
-      <div className="rounded-lg border border-slate/15 px-3 py-3">
+      <div>
         <div className="grid grid-cols-2 gap-3">
           <div className="flex flex-col gap-1">
             <label className="text-[12px] text-slate/60">Price</label>
-            <div className="flex items-center gap-1">
-              <span className="text-[13px] text-slate/50">$</span>
+            <div className="flex items-center border border-slate/20 rounded-lg bg-paper focus-within:ring-1 focus-within:ring-plum/30">
+              <span className="text-[13px] text-slate/40 pl-2.5 select-none">$</span>
               <input
                 type="text"
                 inputMode="decimal"
@@ -150,33 +183,35 @@ export default function IntakeMarginCard({
                 onChange={(e) => handlePriceChange(e.target.value)}
                 placeholder="0.00"
                 disabled={disabled}
-                className="w-full text-[13px] text-ink bg-paper border border-slate/20 rounded-lg px-2.5 py-1.5 outline-none focus:ring-1 focus:ring-plum/30 tabular-nums"
+                className="w-full text-[13px] text-ink bg-transparent px-1.5 py-1.5 outline-none tabular-nums"
               />
             </div>
           </div>
           <div className="flex flex-col gap-1">
-            <label className="text-[12px] text-slate/60">Margin</label>
-            <div className="flex items-center gap-1">
+            <div className="flex items-center justify-between">
+              <label className="text-[12px] text-slate/60">Margin</label>
+              {profitCents ? (
+                <span className="text-[12px] font-medium text-plum">{formatDollars(profitCents)} profit</span>
+              ) : null}
+            </div>
+            <div className="flex items-center border border-slate/20 rounded-lg bg-paper focus-within:ring-1 focus-within:ring-plum/30">
               <input
                 type="text"
                 inputMode="numeric"
                 value={margin === "" ? "" : margin}
                 onChange={(e) => handleMarginChange(e.target.value)}
                 disabled={disabled}
-                className="w-full text-[13px] text-ink bg-paper border border-slate/20 rounded-lg px-2.5 py-1.5 outline-none focus:ring-1 focus:ring-plum/30"
+                className="w-full text-[13px] text-ink bg-transparent pl-2.5 pr-1.5 py-1.5 outline-none"
               />
-              <span className="text-[13px] text-slate/50">%</span>
+              <span className="text-[13px] text-slate/40 pr-2.5 select-none">%</span>
             </div>
           </div>
         </div>
-        {profitCents ? (
-          <p className="text-[12px] font-medium text-plum mt-2 text-right">{formatDollars(profitCents)} profit per sale</p>
-        ) : null}
       </div>
 
       {/* Landing page URL */}
       <div className="flex flex-col gap-1">
-        <label className="text-[13px] font-medium text-ink">Where should ads send people?</label>
+        <label className="text-[12px] text-slate/60">Ad destination <span className="text-slate/40">(product link)</span></label>
         <input
           type="url"
           value={url}

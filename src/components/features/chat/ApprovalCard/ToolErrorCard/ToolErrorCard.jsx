@@ -1,5 +1,20 @@
 "use client";
 
+export const ERROR_PANEL_LINKS = [
+  { pattern: /meta.*not (found|connected)|no meta account|connect.*meta/i, panel: "settings", label: "Connect Meta" },
+  { pattern: /no campaigns found|create a campaign first/i, panel: "campaigns", label: "View campaigns" },
+  { pattern: /no assets|no images uploaded/i, panel: "assets", label: "Add assets" },
+  { pattern: /brand kit.*not set|no brand (kit|colors|identity)/i, panel: "brandkit", label: "Set up brand kit" },
+  { pattern: /no products|products not found/i, panel: "products", label: "Add products" },
+];
+
+export function getPanelLink(error) {
+  for (const { pattern, panel, label } of ERROR_PANEL_LINKS) {
+    if (pattern.test(error)) return { panel, label };
+  }
+  return null;
+}
+
 export default function ToolErrorCard({ toolError }) {
   if (!toolError?.error) return null;
 

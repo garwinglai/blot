@@ -1,23 +1,24 @@
 "use client";
 
-import { useState, useCallback, useMemo, useEffect } from "react";
+import { useState, useCallback, useMemo, useEffect, useRef } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { XMarkIcon } from "@heroicons/react/24/outline";
 import IntakeQuestionCard from "./IntakeQuestionCard";
 import IntakeProductPickerCard from "./IntakeProductPickerCard";
 import IntakeMarginCard from "./IntakeMarginCard";
 import IntakeConfirmCard from "./IntakeConfirmCard";
-import IntakePixelCard from "./IntakePixelCard";
+import IntakeHistoricalDataCard from "./IntakeHistoricalDataCard";
 import BudgetImpactSimulator from "./BudgetImpactSimulator";
+import IntakeDraftingState from "./IntakeDraftingState";
 
-const CANCEL_THRESHOLD = 1;
+const CANCEL_THRESHOLD = 0;
 
-const ALL_STEPS = ["product_pick", "product_details", "pixel_verify", "budget", "confirm"];
+const ALL_STEPS = ["product_pick", "product_details", "historical_data", "budget", "confirm"];
 
 const STEP_TIPS = {
   product_pick: "Pick the product you want to advertise. One product per campaign for cleaner data.",
   product_details: "Blot uses this to figure out how much you can spend per sale and stay profitable.",
-  pixel_verify: "Your Meta Pixel tracks what happens on your site after someone clicks your ad.",
+  historical_data: "Past ad performance helps Blot set smarter budgets and goals.",
   budget: "More budget = more data for Meta. The faster Meta learns who buys, the cheaper your ads get.",
 };
 
@@ -42,6 +43,7 @@ export default function IntakeQuestionBlock({
   initialStep,
   suggestedAnswers,
   chatImages,
+  drafting,
 }) {
   const steps = useMemo(() => getSteps(), []);
 
@@ -57,6 +59,31 @@ export default function IntakeQuestionBlock({
   const [answers, setAnswers] = useState(startingAnswers);
   const [drafts, setDrafts] = useState({});
   const [direction, setDirection] = useState(1);
+
+  // Prefetch campaign data on mount so step 3 doesn't need to load
+  const [campaignFetch, setCampaignFetch] = useState({ phase: "loading", campaigns: null });
+  const hasFetched = useRef(false);
+
+  const fetchCampaigns = useCallback(async () => {
+    setCampaignFetch({ phase: "loading", campaigns: null });
+    try {
+      const res = await fetch("/api/ads/meta/campaigns?datePreset=maximum");
+      if (!res.ok) { setCampaignFetch({ phase: "no_integration", campaigns: null }); return; }
+      const data = await res.json();
+      const withSpend = (data.campaigns || []).filter((c) => c.insights?.spend > 0);
+      if (!withSpend.length) { setCampaignFetch({ phase: "no_campaigns", campaigns: [] }); return; }
+      setCampaignFetch({ phase: "select", campaigns: withSpend });
+    } catch {
+      setCampaignFetch({ phase: "no_integration", campaigns: null });
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!hasFetched.current) {
+      hasFetched.current = true;
+      fetchCampaigns();
+    }
+  }, [fetchCampaigns]);
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
   const [editingFromConfirm, setEditingFromConfirm] = useState(false);
 
@@ -104,6 +131,7 @@ export default function IntakeQuestionBlock({
           const sameProduct = prevId && newId && prevId === newId;
           if (!sameProduct) {
             delete next.product_details;
+            delete next.historical_data;
             setDrafts((d) => { const n = { ...d }; delete n.product_details; return n; });
           }
         }
@@ -151,10 +179,28 @@ export default function IntakeQuestionBlock({
   const STEP_QUESTIONS = {
     product_pick: "Which product do you want to advertise?",
     product_details: "Product price & margin",
+    historical_data: "Do you have past ad data for this product?",
   };
   const currentQuestion = STEP_QUESTIONS[stepKey] || questionData?.question || "";
   const stepNumber = currentStep + 1;
   const totalSteps = steps.length - 1;
+
+  if (drafting) {
+    return (
+      <div className="mt-3 rounded-xl border border-slate/20 overflow-hidden bg-paper">
+        <AnimatePresence mode="wait">
+          <motion.div
+            key="drafting"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: 0.3 }}
+          >
+            <IntakeDraftingState />
+          </motion.div>
+        </AnimatePresence>
+      </div>
+    );
+  }
 
   return (
     <div className="mt-3 rounded-xl border border-slate/20 overflow-hidden bg-paper">
@@ -190,16 +236,16 @@ export default function IntakeQuestionBlock({
 
       {/* Cancel confirmation */}
       {showCancelConfirm && (
-        <div className="flex items-center justify-between px-4 py-2.5 bg-amber-50 border-b border-amber-200/60">
-          <span className="text-[13px] text-amber-800">Discard your answers?</span>
+        <div className="flex items-center justify-between px-4 py-2.5 bg-plum/5 border-b border-plum/15">
+          <span className="text-[13px] text-ink/70">Cancel campaign setup?</span>
           <div className="flex items-center gap-2">
             <button type="button" onClick={() => setShowCancelConfirm(false)}
-              className="text-[12px] text-amber-700 hover:text-amber-900 px-2 py-0.5 transition-colors">
+              className="text-[12px] text-plum hover:text-plum/80 px-2 py-0.5 transition-colors">
               Keep going
             </button>
             <button type="button" onClick={onCancel}
-              className="text-[12px] text-red-600 hover:text-red-700 font-medium px-2 py-0.5 transition-colors">
-              Discard
+              className="text-[12px] text-ink/40 hover:text-ink/60 font-medium px-2 py-0.5 transition-colors">
+              Cancel
             </button>
           </div>
         </div>
@@ -219,13 +265,13 @@ export default function IntakeQuestionBlock({
               <IntakeConfirmCard
                 answers={answers}
                 onSubmit={handleSubmit}
-                onCancel={handleCancel}
                 onEditStep={handleEditStep}
                 onChatAbout={() => handleChatAbout("confirm")}
                 disabled={disabled}
                 onPrev={() => goBack(currentStep - 1)}
                 suggestedObjective={intakeData?.recommendations?.suggestedObjective || "OUTCOME_SALES"}
                 industryCategory={intakeData?.industryCategory}
+                discoverySummary={suggestedAnswers?._discoverySummary}
               />
             ) : stepKey === "product_pick" ? (
               <IntakeProductPickerCard
@@ -248,12 +294,17 @@ export default function IntakeQuestionBlock({
                 disabled={disabled}
                 onPrev={() => goBack(currentStep - 1)}
               />
-            ) : stepKey === "pixel_verify" ? (
-              <IntakePixelCard
-                previousPixel={answers.pixel_verify}
-                onSelect={(val) => handleSelect("pixel_verify", val)}
+            ) : stepKey === "historical_data" ? (
+              <IntakeHistoricalDataCard
+                previousData={answers.historical_data}
+                onSelect={(val) => handleSelect("historical_data", val)}
+                onSkip={() => handleSkip("historical_data")}
                 onPrev={() => goBack(currentStep - 1)}
                 disabled={disabled}
+                suggestedObjective={intakeData?.recommendations?.suggestedObjective || "OUTCOME_SALES"}
+                prefetchedPhase={campaignFetch.phase}
+                prefetchedCampaigns={campaignFetch.campaigns}
+                onRefresh={fetchCampaigns}
               />
             ) : stepKey === "budget" ? (
               <BudgetImpactSimulator
@@ -265,7 +316,7 @@ export default function IntakeQuestionBlock({
                 objectiveKey={intakeData?.recommendations?.suggestedObjective || "OUTCOME_SALES"}
                 industryCategory={intakeData?.industryCategory}
                 extractedBudget={answers.budget || suggestedAnswers?.budget || null}
-                pixelData={answers.pixel_verify || null}
+                historicalData={answers.historical_data || null}
                 onSelect={(val) => handleSelect("budget", val)}
                 onChatAbout={handleChatAbout}
                 onPrev={() => goBack(currentStep - 1)}

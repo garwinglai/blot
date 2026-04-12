@@ -79,9 +79,15 @@ export function useConversations(initialId = null) {
         setCurrentId(conversation.id);
         router.push(`/home/${conversation.id}`);
       }
-      // When navigate: false, caller controls when to set currentId
-      // (prevents SWR from fetching empty conversation and overwriting optimistic messages)
-      mutate(); // Refresh the list
+      // Optimistically add to the list — don't refetch because the server
+      // filters by !inner(id) and the conversation has no messages yet
+      mutate(
+        (current) => ({
+          ...current,
+          conversations: [conversation, ...(current?.conversations || [])],
+        }),
+        { revalidate: false }
+      );
       return conversation;
     } catch (err) {
       console.error("Failed to create conversation:", err);

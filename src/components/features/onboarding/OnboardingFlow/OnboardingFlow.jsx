@@ -144,6 +144,13 @@ export default function OnboardingFlow() {
     await goToNext();
   };
 
+  const handleSkipOnboarding = async () => {
+    await completeOnboarding();
+    try { sessionStorage.removeItem("blot:pendingConvId"); } catch {}
+    try { sessionStorage.setItem("blot:welcomeFlow", "true"); } catch {}
+    router.replace("/home");
+  };
+
   const handleComplete = async () => {
     await updateState({ businessConfirmed: true });
     await completeOnboarding();
@@ -225,6 +232,7 @@ export default function OnboardingFlow() {
               <SelectScrapedImagesStep
                 classifiedImages={brandImport.classifiedImages}
                 brandImportStatus={brandImport.status}
+                importProgress={brandImport.progress}
                 onContinue={goToNext}
                 onBack={goToPrev}
                 direction={directionRef.current}
@@ -257,6 +265,12 @@ export default function OnboardingFlow() {
           </PageTransition>
         </div>
       </div>
+      <button
+        onClick={handleSkipOnboarding}
+        className="fixed bottom-6 right-6 text-sm text-plum/70 hover:text-plum transition-colors cursor-pointer z-50"
+      >
+        Skip and visit Blot &rarr;
+      </button>
     </div>
   );
 }

@@ -33,6 +33,7 @@ export const INDUSTRY_BENCHMARKS = {
     cpm_low_cents: 1000, cpm_high_cents: 2000,
     ctr_pct: 1.5, conversion_rate_pct: 1.2, avg_roas: 2.5,
     competitiveness: "medium",
+    cpe_cents: 12, cpm_awareness_cents: 750, cpi_cents: null,
     // CPC: WS25 traffic $0.79-$0.81. CPA: TW25 improved -6% YoY from ~$43.84. ROAS: TW25 2.54.
     // CPL: Blot estimate*. CVR: Blot estimate*.
     sources: [
@@ -45,6 +46,7 @@ export const INDUSTRY_BENCHMARKS = {
     cpm_low_cents: 900, cpm_high_cents: 1800,
     ctr_pct: 1.9, conversion_rate_pct: 2.0, avg_roas: 1.6,
     competitiveness: "low",
+    cpe_cents: 5, cpm_awareness_cents: 675, cpi_cents: null,
     // CPC: WS25 Restaurants $0.72; DTC food slightly lower. CTR: TW25 1.85%. CVR: TW25 2.02%.
     // CPA: LB26 Food & Drink CAC $20.47. ROAS: TW25 1.56.
     // CPL: Blot estimate*.
@@ -58,6 +60,7 @@ export const INDUSTRY_BENCHMARKS = {
     cpm_low_cents: 1000, cpm_high_cents: 2000,
     ctr_pct: 1.8, conversion_rate_pct: 1.6, avg_roas: 1.9,
     competitiveness: "medium",
+    cpe_cents: 8, cpm_awareness_cents: 750, cpi_cents: null,
     // CPC: SA25 Retail $0.86, WS25 avg $0.70; blended. CPA: TW25 all-industry median $38.17.
     // CVR: TW25 median 1.57%. ROAS: TW25 median 1.93.
     // CPL: Blot estimate*.
@@ -71,6 +74,7 @@ export const INDUSTRY_BENCHMARKS = {
     cpm_low_cents: 1100, cpm_high_cents: 2300,
     ctr_pct: 1.6, conversion_rate_pct: 1.5, avg_roas: 1.9,
     competitiveness: "medium",
+    cpe_cents: 10, cpm_awareness_cents: 825, cpi_cents: null,
     // CPC: WS25 Health & Fitness traffic $0.80. CPL: WS25 Health & Fitness leads $52.98.
     // CPA: TW25 Health & Wellness $38.55. CTR: WS25 1.63%.
     // CVR: Blot estimate*. ROAS: Blot estimate (near TW25 median)*.
@@ -84,6 +88,7 @@ export const INDUSTRY_BENCHMARKS = {
     cpm_low_cents: 950, cpm_high_cents: 1900,
     ctr_pct: 1.8, conversion_rate_pct: 2.1, avg_roas: 1.6,
     competitiveness: "low",
+    cpe_cents: 6, cpm_awareness_cents: 713, cpi_cents: null,
     // CPC: WS25 traffic $0.74. CPL: WS25 leads $51.42. CPA: LB26 Beauty CAC $34.29.
     // CTR: WS25 1.81%. ROAS: AM26 Beauty 1.57.
     // CVR: Blot estimate*.
@@ -97,6 +102,7 @@ export const INDUSTRY_BENCHMARKS = {
     cpm_low_cents: 1400, cpm_high_cents: 2800,
     ctr_pct: 1.1, conversion_rate_pct: 1.0, avg_roas: 1.6,
     competitiveness: "high",
+    cpe_cents: 25, cpm_awareness_cents: 1050, cpi_cents: 350,
     // CPC: SA25 SaaS $1.69; conservative $1.30 for SMB SaaS. CPL: AM26 B2B SaaS $63.40.
     // CPA: No 2025 source; carried from WS17 $55.21*. ROAS: AM26 B2B SaaS 1.60.
     // CTR: Blot estimate*. CVR: Blot estimate*.
@@ -110,6 +116,7 @@ export const INDUSTRY_BENCHMARKS = {
     cpm_low_cents: 1300, cpm_high_cents: 2600,
     ctr_pct: 1.2, conversion_rate_pct: 1.2, avg_roas: null,
     competitiveness: "high",
+    cpe_cents: 20, cpm_awareness_cents: 975, cpi_cents: null,
     // CPC: WS25 $0.75 Business / $1.00 Personal; blended. CPL: WS25 Personal Services $30.57.
     // CPA: Blot estimate*. CTR: WS25 Business Services 1.38%; conservative 1.2.
     // ROAS: null (service business). CVR: Blot estimate*.
@@ -122,6 +129,7 @@ export const INDUSTRY_BENCHMARKS = {
     cpm_low_cents: 1000, cpm_high_cents: 2100,
     ctr_pct: 1.4, conversion_rate_pct: 1.7, avg_roas: 2.2,
     competitiveness: "medium",
+    cpe_cents: 10, cpm_awareness_cents: 750, cpi_cents: null,
     // CPC: WS25 Furniture $0.85. CPL: WS25 Furniture $40.04. CPA: TW25 median ~$38; PP26 $30-70.
     // CTR: WS25 Furniture 1.39%. ROAS: TW25 Home & Garden 2.18.
     // CVR: Blot estimate*.
@@ -135,6 +143,7 @@ export const INDUSTRY_BENCHMARKS = {
     cpm_low_cents: 1100, cpm_high_cents: 2200,
     ctr_pct: 1.3, conversion_rate_pct: 1.0, avg_roas: null,
     competitiveness: "medium",
+    cpe_cents: 15, cpm_awareness_cents: 825, cpi_cents: null,
     // CPC: WS25 Home & Home Improvement $0.99. CPL: WS25 $41.26.
     // CPA: WS17 Home Improvement $44.66*. CTR: WS25 1.28%.
     // ROAS: null (service business). CVR: Blot estimate*.
@@ -147,6 +156,7 @@ export const INDUSTRY_BENCHMARKS = {
     cpm_low_cents: 850, cpm_high_cents: 1700,
     ctr_pct: 1.8, conversion_rate_pct: 2.0, avg_roas: 3.5,
     competitiveness: "low",
+    cpe_cents: 5, cpm_awareness_cents: 638, cpi_cents: null,
     // CPA: TW25 Baby $30.04. ROAS: AM26 Baby Products 4.39x; conservative 3.5.
     // CPC, CPL, CTR, CVR: Blot estimates* — no per-industry 2025 source found.
     sources: [
@@ -159,6 +169,7 @@ export const INDUSTRY_BENCHMARKS = {
     cpm_low_cents: 1500, cpm_high_cents: 3000,
     ctr_pct: 1.8, conversion_rate_pct: 0.7, avg_roas: null,
     competitiveness: "high",
+    cpe_cents: 25, cpm_awareness_cents: 1125, cpi_cents: null,
     // CPC: WS25 traffic $0.86 (leads $4.10 — much higher). CPL: WS25 $18.17.
     // CPA: WS17 $28.70* (legal rarely runs purchase campaigns). CTR: WS25 1.76%.
     // ROAS: null (lead-gen business). CVR: Blot estimate*.
@@ -173,6 +184,7 @@ export const INDUSTRY_BENCHMARKS = {
     cpm_low_cents: 850, cpm_high_cents: 1700,
     ctr_pct: 1.3, conversion_rate_pct: 2.0, avg_roas: 2.0,
     competitiveness: "low",
+    cpe_cents: 6, cpm_awareness_cents: 638, cpi_cents: null,
     // CPC: WS25 $0.86. CPA: TW25 Lifestyle & Boutique $29.99. CTR: WS25 1.29%.
     // CPL: Blot estimate*. CVR: Blot estimate*. ROAS: Blot estimate (near TW25 median)*.
     sources: [
@@ -185,6 +197,7 @@ export const INDUSTRY_BENCHMARKS = {
     cpm_low_cents: 1050, cpm_high_cents: 2200,
     ctr_pct: 2.8, conversion_rate_pct: 1.4, avg_roas: 2.3,
     competitiveness: "medium",
+    cpe_cents: 4, cpm_awareness_cents: 788, cpi_cents: null,
     // CPC: WS25 Travel $0.51. CTR: WS25 Travel 2.76%. CPA: TW25 Travel Accessories $48.37.
     // ROAS: TW25 Travel Accessories 2.25.
     // CPL: Blot estimate*. CVR: Blot estimate*.
@@ -198,6 +211,7 @@ export const INDUSTRY_BENCHMARKS = {
     cpm_low_cents: 1200, cpm_high_cents: 2500,
     ctr_pct: 1.5, conversion_rate_pct: 1.3, avg_roas: 2.0,
     competitiveness: "high",
+    cpe_cents: 12, cpm_awareness_cents: 900, cpi_cents: 300,
     // CPC: WS25 $0.86. CPL: WS25 $28.22. CTR: WS25 1.45%.
     // CPA: Blot estimate*. CVR: Blot estimate*. ROAS: Blot estimate*.
     sources: [
@@ -209,6 +223,7 @@ export const INDUSTRY_BENCHMARKS = {
     cpm_low_cents: 800, cpm_high_cents: 1600,
     ctr_pct: 2.1, conversion_rate_pct: 1.6, avg_roas: 1.2,
     competitiveness: "low",
+    cpe_cents: 3, cpm_awareness_cents: 600, cpi_cents: 200,
     // CPC: WS25 Arts & Entertainment $0.49. CPL: WS25 $18.17. CPA: SA25 Media CPP $18.23.
     // CTR: WS25 2.10%. ROAS: TW25 Media & Publishing 1.17.
     // CVR: Blot estimate*.
@@ -222,6 +237,7 @@ export const INDUSTRY_BENCHMARKS = {
     cpm_low_cents: 950, cpm_high_cents: 1900,
     ctr_pct: 2.1, conversion_rate_pct: 1.9, avg_roas: 2.3,
     competitiveness: "medium",
+    cpe_cents: 5, cpm_awareness_cents: 713, cpi_cents: 250,
     // CPC: WS25 Sports $0.41 / Health & Fitness $0.80; blended ~$0.60.
     // CPL: WS25 Sports & Recreation $19.30. CPA: PP26 Fitness $15-45 midpoint.
     // CTR: WS25 Sports 2.60%; conservative 2.1. ROAS: TW25 Sports & Outdoors 2.28.
@@ -236,6 +252,7 @@ export const INDUSTRY_BENCHMARKS = {
     cpm_low_cents: 1600, cpm_high_cents: 3200,
     ctr_pct: 1.0, conversion_rate_pct: 0.8, avg_roas: 2.5,
     competitiveness: "high",
+    cpe_cents: 28, cpm_awareness_cents: 1200, cpi_cents: 500,
     // CPC: WS25 traffic $1.22 (highest traffic CPC). CPA: WS17 $41.43; WS19 $41.28.
     // CPL: WS24 $38.09 (no WS25 data). CTR: WS25 0.98%. ROAS: AM26 Finance 3.50; conservative 2.5.
     // CVR: Blot estimate*.
@@ -249,6 +266,7 @@ export const INDUSTRY_BENCHMARKS = {
     cpm_low_cents: 1500, cpm_high_cents: 3000,
     ctr_pct: 1.7, conversion_rate_pct: 0.9, avg_roas: null,
     competitiveness: "high",
+    cpe_cents: 18, cpm_awareness_cents: 1125, cpi_cents: null,
     // CPC: WS25 traffic $0.91. CPL: WS25 leads $16.61. CPA: Two Minute Reports median $45*.
     // CTR: WS25 1.68%. ROAS: null (typically lead-gen).
     // CVR: Blot estimate*.
@@ -261,6 +279,7 @@ export const INDUSTRY_BENCHMARKS = {
     cpm_low_cents: 700, cpm_high_cents: 1400,
     ctr_pct: 2.1, conversion_rate_pct: 1.8, avg_roas: null,
     competitiveness: "low",
+    cpe_cents: 4, cpm_awareness_cents: 525, cpi_cents: null,
     // CPC: SA25 Nonprofit median $0.39. CPA: SA25 Nonprofit CPP $28.18.
     // ROAS: null (nonprofit). CPL, CTR, CVR: Blot estimates*.
     sources: [
@@ -272,6 +291,7 @@ export const INDUSTRY_BENCHMARKS = {
     cpm_low_cents: 800, cpm_high_cents: 1600,
     ctr_pct: 1.6, conversion_rate_pct: 2.4, avg_roas: 1.6,
     competitiveness: "low",
+    cpe_cents: 4, cpm_awareness_cents: 600, cpi_cents: null,
     // CPC: WS25 Animals & Pets $0.78 (up 39% YoY). ROAS: TW25 Pets 1.58.
     // CPA: WS19 $15.29 adjusted for inflation*; TW25 improved -5.57% YoY.
     // CTR: WS25 1.64%. CPL, CVR: Blot estimates*.
@@ -285,6 +305,7 @@ export const INDUSTRY_BENCHMARKS = {
     cpm_low_cents: 680, cpm_high_cents: 1400,
     ctr_pct: 1.7, conversion_rate_pct: 3.0, avg_roas: null,
     competitiveness: "low",
+    cpe_cents: 4, cpm_awareness_cents: 510, cpi_cents: null,
     // CPC: WS25 Restaurants & Food $0.72. CPL: WS25 $3.16 (exact match).
     // CTR: WS25 1.67%. CPA: PP26 Restaurants $8-25 range*. ROAS: null (local business).
     // CVR: Blot estimate* (restaurants have high impulse/order rates).
@@ -304,6 +325,9 @@ export const BENCHMARK_BOUNDS = {
   ctr_pct:          { min: 0.3, max: 5.0 },
   conversion_rate_pct: { min: 0.2, max: 8.0 },
   avg_roas:         { min: 0.5, max: 15.0 },
+  cpe_cents:            { min: 1, max: 100 },
+  cpm_awareness_cents:  { min: 200, max: 4000 },
+  cpi_cents:            { min: 50, max: 1500 },
 };
 
 /** Clamp benchmarks within sane bounds. */

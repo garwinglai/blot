@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef, useEffect, useLayoutEffect, useCallback } from "react";
 import { useMentions } from "./useMentions";
 import useChatInputDrop from "./useChatInputDrop";
 
@@ -86,9 +86,7 @@ export default function useChatInput({
       setValue(prefillText);
       onPrefillConsumed?.();
       inputRef.current?.focus();
-      if (prefillText.endsWith("@") || prefillText.endsWith("#")) {
-        handleInputChange(prefillText, prefillText.length);
-      }
+      handleInputChange(prefillText, prefillText.length);
     }
   }, [prefillText, onPrefillConsumed, handleInputChange]);
 
@@ -124,11 +122,13 @@ export default function useChatInput({
     ta.style.height = Math.min(ta.scrollHeight, MAX_TEXTAREA_HEIGHT) + "px";
   }, []);
 
-  useEffect(() => {
-    const id = requestAnimationFrame(() => {
-      requestAnimationFrame(() => resizeTextarea());
-    });
-    return () => cancelAnimationFrame(id);
+  // useLayoutEffect runs synchronously after DOM mutations, before paint, so
+  // the textarea is never visible at a stale inline height. This matters after
+  // Fast Refresh / HMR, where the DOM node persists with the prior session's
+  // style.height — useEffect + rAF would let the user see that stale height
+  // for several frames before correcting it.
+  useLayoutEffect(() => {
+    resizeTextarea();
   }, [value, resizeTextarea]);
 
   useEffect(() => {

@@ -16,7 +16,6 @@ import { PLAYBOOK_META as hormozi } from "@/playbooks/hormoziCreativeConstraints
 import { PLAYBOOK_META as landingPage } from "@/playbooks/landingPagePlaybook";
 import { PLAYBOOK_META as objectivePlacement } from "@/playbooks/objectivePlacementPlaybook";
 import { PLAYBOOK_META as platformBestPractices } from "@/playbooks/platformBestPracticesPlaybook";
-import { PLAYBOOK_META as productBudget } from "@/playbooks/productBudgetPlaybook";
 import { PLAYBOOK_META as scaling } from "@/playbooks/scalingPlaybook";
 import { PLAYBOOK_META as segmentEfficiency } from "@/playbooks/segmentEfficiencyPlaybook";
 import { PLAYBOOK_META as statisticalSignificance } from "@/playbooks/statisticalSignificancePlaybook";
@@ -43,7 +42,6 @@ const PLAYBOOKS = [
   { slug: "landing-page", name: "Landing Page", file: "landingPagePlaybook.js", meta: landingPage },
   { slug: "objective-placement", name: "Objective & Placement", file: "objectivePlacementPlaybook.js", meta: objectivePlacement },
   { slug: "platform-best-practices", name: "Platform Best Practices", file: "platformBestPracticesPlaybook.js", meta: platformBestPractices },
-  { slug: "product-budget", name: "Product Budget", file: "productBudgetPlaybook.js", meta: productBudget },
   { slug: "scaling", name: "Scaling", file: "scalingPlaybook.js", meta: scaling },
   { slug: "segment-efficiency", name: "Segment Efficiency", file: "segmentEfficiencyPlaybook.js", meta: segmentEfficiency },
   { slug: "statistical-significance", name: "Statistical Significance", file: "statisticalSignificancePlaybook.js", meta: statisticalSignificance },

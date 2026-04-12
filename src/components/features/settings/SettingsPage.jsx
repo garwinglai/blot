@@ -58,12 +58,12 @@ export default function SettingsPage() {
       if (res.ok) {
         router.push("/");
         router.refresh();
+        return; // Keep modal open + loading until redirect completes
       }
     } catch (err) {
       console.error("Delete account error:", err);
-    } finally {
-      setDeleteLoading(false);
     }
+    setDeleteLoading(false);
   };
 
   const handleResetPassword = async () => {

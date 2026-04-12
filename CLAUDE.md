@@ -106,6 +106,33 @@ From `.claude/PRODUCTION-GRADE.md`:
 - **No business logic in client components** — keep it server-side.
 - **Extend existing patterns** rather than inventing new ones.
 
+## Design Philosophy
+
+Blot's design bar is set by Steve Jobs and Dieter Rams. Apply these principles to every UI decision — chat, ApprovalCards, dashboards, settings, marketing pages.
+
+**Jobs principles:**
+1. **Design is how it works.** Aesthetics and function are the same thing. If it looks beautiful but the interaction is confusing, the design failed. Judge a component by what the user can do with it, not just how it renders.
+2. **Simple is harder than complex.** Work hard to make thinking clean. The first version is usually too complex — strip it down until only the essential remains, then strip again.
+3. **Start with the customer experience, work backward to the technology.** Never let what's easy to build dictate what the user sees. Decide the ideal interaction first, then figure out how to implement it.
+4. **Say no to a thousand things.** Focus is a design discipline. Every feature, button, setting, or option you add is a tax on the ones that matter. Default to removing, not adding.
+5. **Care about the parts nobody sees.** Loading states, empty states, error states, hover states, the spacing inside a card no one inspects. Quality is the sum of details users never consciously notice.
+6. **Real artists ship.** Perfection that never ships is worth zero. Bias toward landing it, then iterating.
+
+**Rams principles (the ones Jobs/Ive built on):**
+- **Good design is as little design as possible.** Less, but better. Concentrate on the essential, omit the nonessential.
+- **Good design is unobtrusive.** UI should be neutral and restrained — leave room for the user's own work and content.
+- **Good design is honest.** Don't make a product appear more innovative, powerful, or valuable than it is. No fake gradients pretending to be depth, no skeuomorphic lies.
+- **Good design is thorough down to the last detail.** Nothing arbitrary. Every pixel is a decision.
+- **Good design is long-lasting.** Avoid trends. Trendy design is dated tomorrow.
+
+**How to apply this in Blot specifically:**
+- Chat is the primary surface — every ApprovalCard, every intake question, every notification must feel inevitable, not bolted on
+- Prefer fewer, denser, more intentional components over more options
+- When in doubt: remove a button, shrink a label, delete an explanation
+- No AI slop patterns: no purposeless gradients, no excessive emoji, no decorative icons, no "AI shimmer" effects
+- Plain language over jargon (this is already in feedback memory — applies here too)
+- When you're tempted to add a tooltip, fix the label instead
+
 ## Code Conventions
 
 From `.cursor/rules/architecture.mdc`:

@@ -3,11 +3,12 @@
 import dynamic from "next/dynamic";
 import { XMarkIcon } from "@heroicons/react/24/outline";
 
-const CampaignsPanel = dynamic(() => import("./panels/CampaignsPanel"));
-const AssetsPanel = dynamic(() => import("./panels/AssetsPanel"));
-const CanvasPanel = dynamic(() => import("./panels/CanvasPanel"));
-const BrandKitPanel = dynamic(() => import("./panels/BrandKitPanel"));
-const SettingsPanel = dynamic(() => import("./panels/SettingsPanel"));
+const CampaignsPanel = dynamic(() => import("./panels/CampaignsPanel"), { loading: () => <div className="h-full" />, ssr: false });
+const AssetsPanel = dynamic(() => import("./panels/AssetsPanel"), { loading: () => <div className="h-full" />, ssr: false });
+const CanvasPanel = dynamic(() => import("./panels/CanvasPanel"), { loading: () => <div className="h-full" />, ssr: false });
+const BrandKitPanel = dynamic(() => import("./panels/BrandKitPanel"), { loading: () => <div className="h-full" />, ssr: false });
+const SettingsPanel = dynamic(() => import("./panels/SettingsPanel"), { loading: () => <div className="h-full" />, ssr: false });
+import PlanPanel from "./panels/PlanPanel";
 
 export default function ContextPanel({ panel, panelData, onClose }) {
   return (
@@ -24,6 +25,7 @@ export default function ContextPanel({ panel, panelData, onClose }) {
       {panel === "canvas" && <CanvasPanel />}
       {panel === "brandkit" && <BrandKitPanel />}
       {panel === "settings" && <SettingsPanel />}
+      {panel === "plan" && <PlanPanel planId={panelData?.planId} />}
     </div>
   );
 }

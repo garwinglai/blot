@@ -31,6 +31,7 @@ export default function ActiveView({
   onViewPlan,
   streamingPlanData,
   intakeActive,
+  intakeDrafting,
   intakeInitialAnswers,
   intakeSuggestedAnswers,
   intakeQuestions,
@@ -48,6 +49,9 @@ export default function ActiveView({
   planRevising,
   chatImages,
   onIntakeProgressChange,
+  planViewed,
+  onPlanEditApply,
+  currentPlan,
 }) {
   return (
     <motion.div
@@ -82,6 +86,7 @@ export default function ActiveView({
             onViewPlan={onViewPlan}
             streamingPlanData={streamingPlanData}
             intakeActive={intakeActive}
+            intakeDrafting={intakeDrafting}
             intakeInitialAnswers={intakeInitialAnswers}
             intakeSuggestedAnswers={intakeSuggestedAnswers}
             intakeQuestions={intakeQuestions}
@@ -99,6 +104,9 @@ export default function ActiveView({
             planRevising={planRevising}
             chatImages={chatImages}
             onIntakeProgressChange={onIntakeProgressChange}
+            planViewed={planViewed}
+            onPlanEditApply={onPlanEditApply}
+            currentPlan={currentPlan}
           />
           <div ref={messagesEndRef} />
         </div>

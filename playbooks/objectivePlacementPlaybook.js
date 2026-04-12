@@ -62,10 +62,34 @@ export const OBJECTIVE_BUDGET_KNOWLEDGE = {
       minDailyCentsForLearning: 610,
       minTotal7DayCents: 4250,
     },
+    OUTCOME_AWARENESS: {
+      eventsNeeded: 50,
+      eventType: "impressions (x1000)",
+      typicalCostPerEventCents: 750,
+      minDailyCentsForLearning: 5400,
+      minTotal7DayCents: 37500,
+    },
+    OUTCOME_ENGAGEMENT: {
+      eventsNeeded: 50,
+      eventType: "engagements",
+      typicalCostPerEventCents: 10,
+      minDailyCentsForLearning: 72,
+      minTotal7DayCents: 500,
+    },
   },
   ladder: "Business-model-aware: Product/eComm always stays on Sales (clickers ≠ buyers). Services stay on Leads (Traffic only at <$10/day). SaaS stays on Leads (Traffic acceptable at low budgets).",
   insistMessage:
     "User can proceed with their choice. Surface: what we recommend, why, and that results may be affected (Learning Limited).",
+};
+
+/** Shared event name labels by objective — single source of truth for all budget functions. */
+export const EVENT_NAMES = {
+  OUTCOME_SALES: "sales",
+  OUTCOME_LEADS: "leads",
+  OUTCOME_TRAFFIC: "clicks",
+  OUTCOME_AWARENESS: "impressions (x1000)",
+  OUTCOME_ENGAGEMENT: "engagements",
+  OUTCOME_APP_PROMOTION: "installs",
 };
 
 /** @deprecated Import from benchmarks.js instead. Kept for backwards compatibility. */

@@ -96,6 +96,38 @@ input[type="range"], input[type="color"], input[type="file"] {
 .animate-faq-shimmer-vertical-reverse { animation: shimmer-vertical-reverse linear infinite; }
 
 /* ==========================================================================
+   Animations: Skeleton Loading Shimmer
+   Left-to-right gradient sweep for placeholder content
+   ========================================================================== */
+
+@keyframes skeleton-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+.animate-skeleton-shimmer {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    transparent 35%,
+    rgba(255, 255, 255, 0.15) 50%,
+    transparent 65%,
+    transparent 100%
+  );
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 2.2s ease-in-out infinite;
+}
+
+@keyframes progress-indeterminate {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(400%); }
+}
+
+.animate-progress-indeterminate {
+  animation: progress-indeterminate 1.5s ease-in-out infinite;
+}
+
+/* ==========================================================================
    Animations: Nav Active Glow Effect
    Organic color morphing with hue rotation
    ========================================================================== */
@@ -296,6 +328,25 @@ input[type="range"], input[type="color"], input[type="file"] {
 
 .checklist-pulse {
   animation: checklist-pulse 2s ease-in-out 3;
+}
+
+.plan-thumbnail-glow {
+  position: absolute;
+  inset: -3px;
+  border-radius: 0.5rem;
+  background: linear-gradient(
+    135deg,
+    rgba(56, 189, 248, 0.5) 0%,
+    var(--color-plum) 50%,
+    rgba(56, 189, 248, 0.5) 100%
+  );
+  background-size: 300% 300%;
+  filter: blur(6px);
+  pointer-events: none;
+  z-index: 0;
+  animation:
+    checklist-glow-morph 2s ease-in-out 2,
+    checklist-glow-fade 4s ease-in-out forwards;
 }
 
 /* ==========================================================================

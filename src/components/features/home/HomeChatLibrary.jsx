@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback } from "react";
 import Image from "next/image";
 import { motion, AnimatePresence } from "motion/react";
-import { XMarkIcon, TrashIcon, DocumentTextIcon } from "@heroicons/react/24/outline";
+import { XMarkIcon, TrashIcon, DocumentTextIcon, PencilIcon, CheckIcon } from "@heroicons/react/24/outline";
 import { GlowEffect, Modal, Button } from "@/components/ui";
 import { GLOW_COLORS } from "@/constants/glowColors";
 
@@ -17,10 +17,13 @@ export default function HomeChatLibrary({
   onSelect,
   onDelete,
   onDeleteAll,
+  onUpdateTitle,
 }) {
   const [conversationToDelete, setConversationToDelete] = useState(null);
   const [showDeleteAllConfirm, setShowDeleteAllConfirm] = useState(false);
   const [dontAskAgain, setDontAskAgain] = useState(false);
+  const [editingId, setEditingId] = useState(null);
+  const [editValue, setEditValue] = useState("");
 
   // Toggle overlay-active class on body to dim nav glow effects
   useEffect(() => {
@@ -34,11 +37,12 @@ export default function HomeChatLibrary({
     };
   }, [isOpen]);
 
-  // Dismiss confirmations when library closes
+  // Dismiss confirmations and editing when library closes
   useEffect(() => {
     if (!isOpen) {
       setConversationToDelete(null);
       setShowDeleteAllConfirm(false);
+      setEditingId(null);
     }
   }, [isOpen]);
 
@@ -70,6 +74,26 @@ export default function HomeChatLibrary({
     setConversationToDelete(null);
     setDontAskAgain(false);
   }, []);
+
+  const handleEditClick = useCallback((e, conv) => {
+    e.stopPropagation();
+    setEditingId(conv.id);
+    setEditValue(conv.title || "");
+  }, []);
+
+  const handleEditSave = useCallback((e) => {
+    if (e) e.stopPropagation();
+    const trimmed = editValue.trim();
+    if (trimmed && editingId) {
+      onUpdateTitle?.(editingId, trimmed);
+    }
+    setEditingId(null);
+  }, [editingId, editValue, onUpdateTitle]);
+
+  const handleEditKeyDown = useCallback((e) => {
+    if (e.key === "Enter") { e.preventDefault(); handleEditSave(); }
+    if (e.key === "Escape") { e.stopPropagation(); setEditingId(null); }
+  }, [handleEditSave]);
 
   const handleConfirmDeleteAll = useCallback(async () => {
     await onDeleteAll?.();
@@ -156,12 +180,24 @@ export default function HomeChatLibrary({
                       className={`group flex items-center gap-2 px-3 py-3 rounded-lg transition-colors ${conv.id === activeConversationId ? "bg-slate/10" : ""}`}
                       whileHover={{ backgroundColor: "rgba(0, 0, 0, 0.04)", x: 4 }}
                       transition={{ duration: 0.15 }}
-                      onClick={() => onSelect(conv.id)}
+                      onClick={() => editingId !== conv.id && onSelect(conv.id)}
                     >
                       <div className="flex-1 min-w-0">
-                        <p className="font-medium text-ink truncate">
-                          {conv.title || "Untitled conversation"}
-                        </p>
+                        {editingId === conv.id ? (
+                          <input
+                            autoFocus
+                            value={editValue}
+                            onChange={(e) => setEditValue(e.target.value)}
+                            onKeyDown={handleEditKeyDown}
+                            onBlur={handleEditSave}
+                            onClick={(e) => e.stopPropagation()}
+                            className="w-full font-medium text-ink bg-transparent border-b border-plum/40 outline-none py-0.5 text-sm"
+                          />
+                        ) : (
+                          <p className="font-medium text-ink truncate">
+                            {conv.title || "New conversation"}
+                          </p>
+                        )}
                         <div className="flex items-center gap-1.5 mt-0.5">
                           <p className="text-xs text-slate">
                             {formatDate(conv.updated_at)}
@@ -171,15 +207,38 @@ export default function HomeChatLibrary({
                           )}
                         </div>
                       </div>
-                      {onDelete && (
-                        <button
-                          onClick={(e) => handleDeleteClick(e, conv.id)}
-                          className="opacity-0 group-hover:opacity-100 p-1.5 rounded bg-white/90 text-slate hover:bg-apricot hover:text-paper transition-all"
-                          aria-label="Delete conversation"
-                        >
-                          <TrashIcon className="w-4 h-4" />
-                        </button>
-                      )}
+                      <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-all">
+                        {editingId === conv.id ? (
+                          <button
+                            onClick={(e) => { e.stopPropagation(); handleEditSave(); }}
+                            className="p-1.5 rounded bg-white/90 text-plum hover:bg-plum/10 transition-all"
+                            aria-label="Save title"
+                          >
+                            <CheckIcon className="w-4 h-4" />
+                          </button>
+                        ) : (
+                          <>
+                            {onUpdateTitle && (
+                              <button
+                                onClick={(e) => handleEditClick(e, conv)}
+                                className="p-1.5 rounded bg-white/90 text-slate hover:bg-plum/10 hover:text-plum transition-all"
+                                aria-label="Edit title"
+                              >
+                                <PencilIcon className="w-4 h-4" />
+                              </button>
+                            )}
+                            {onDelete && (
+                              <button
+                                onClick={(e) => handleDeleteClick(e, conv.id)}
+                                className="p-1.5 rounded bg-white/90 text-slate hover:bg-apricot hover:text-paper transition-all"
+                                aria-label="Delete conversation"
+                              >
+                                <TrashIcon className="w-4 h-4" />
+                              </button>
+                            )}
+                          </>
+                        )}
+                      </div>
                     </motion.div>
                   ))}
                 </div>

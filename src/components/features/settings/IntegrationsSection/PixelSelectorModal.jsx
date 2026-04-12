@@ -18,10 +18,7 @@ export default function PixelSelectorModal({ integration, onSelect, onGoToCampai
 
   useEffect(() => {
     if (!integration) return;
-    // If pixel was auto-selected (single pixel), pre-select it
     if (alreadySelected) { setSelectedId(alreadySelected); }
-    const existing = metadata?.available_pixels;
-    if (existing?.length) setPixels(existing.map((p) => ({ ...p, status: null })));
     refreshPixels();
   }, [integration]);
 
@@ -52,6 +49,7 @@ export default function PixelSelectorModal({ integration, onSelect, onGoToCampai
       });
       if (!res.ok) { setError((await res.json()).error || "Failed to save"); return; }
       setSaved(true);
+      window.dispatchEvent(new CustomEvent("meta-pixels-updated"));
     } catch { setError("Something went wrong. Please try again."); }
     finally { setSaving(false); }
   };

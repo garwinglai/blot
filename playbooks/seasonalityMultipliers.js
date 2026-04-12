@@ -9,7 +9,7 @@
  * OVERRIDES are added only where multiple sources confirm a different pattern.
  *
  * Mar-Sep are 1.0 (no reliable monthly signal — data is inconsistent
- * across years). Once a campaign runs, pixel CPA replaces these estimates.
+ * across years). Once a campaign runs, past campaign data replaces these estimates.
  *
  * Sources verified against live pages (Apr 2026):
  * - Gupta Media 2024: full-year monthly CPM, billions of impressions

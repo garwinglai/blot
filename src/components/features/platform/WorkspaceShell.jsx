@@ -29,9 +29,8 @@ export default function WorkspaceShell() {
         )}
       </AnimatePresence>
       <motion.div
-        layout
+        animate={{ flex: chatFlex }}
         transition={{ duration: 0.25, ease: "easeInOut" }}
-        style={{ flex: chatFlex }}
         className="min-h-0 min-w-0 overflow-hidden"
       >
         <PersistentChatPanel />

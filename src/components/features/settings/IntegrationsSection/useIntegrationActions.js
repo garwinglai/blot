@@ -40,11 +40,12 @@ export default function useIntegrationActions() {
     const metaInt = integrations.find((i) => i.platform === "meta" && i.ad_account_id);
     if (!metaInt) return;
     const meta = metaInt.metadata;
-    // Show pixel selector if there are pixels to choose from or a pixel was auto-selected
-    if (meta?.needs_pixel_selection || meta?.available_pixels?.length || meta?.pixel_status === "missing") {
+    // Show pixel selector if no pixel was auto-selected (single pixel case)
+    if (!meta?.pixel_id) {
       setPixelSelector({ ...INTEGRATIONS.meta, userIntegration: metaInt });
     } else {
       showNotification("Meta Ads connected successfully", "info");
+      window.dispatchEvent(new CustomEvent("meta-pixels-updated"));
     }
   }, [integrations]);
 

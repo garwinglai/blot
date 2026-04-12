@@ -3,44 +3,65 @@
  * Same tool imports, keyed off mode instead of agent.
  */
 
-import { proposalTools } from "./proposalTools";
 import { createAnalyzeAdPerformanceTool } from "./analyzeAdPerformance";
 import { createListCampaignsTool } from "./listCampaigns";
 import { createProposePlanDocumentTool } from "./proposePlanDocument";
-import { createUpdatePlanDocumentTool } from "./updatePlanDocument";
+import { createProposePlanEditTool } from "./proposePlanEdit";
 import { createSuggestNewCampaignTool } from "./suggestNewCampaign";
 import { createConsultProductCatalogTool } from "./consultProductCatalog";
 import { createConsultBudgetAssessmentTool } from "./consultBudgetAssessment";
 import { createConsultCampaignSummaryTool } from "./consultCampaignSummary";
 import { createConsultBrandContextTool } from "./consultBrandContext";
+import { createConfirmCampaignIntentTool } from "./confirmCampaignIntent";
 /**
  * @param {string} mode - "plan" | "analyze" | "execute" | "converse"
  * @param {Object} [context] - Tool context (brandKit, supabase, userId, etc.)
  * @returns {Object} Tool definitions for the mode
  */
 export function buildToolsForMode(mode, context = {}) {
+  // propose_plan_edit is registered universally whenever a plan is open in the
+  // side panel — regardless of which mode the classifier picked. The classifier
+  // often routes imperative messages like "change the budget to $10k" to execute
+  // mode, but the user's intent is clearly an edit, not a brand-new campaign.
+  // Making the tool universally available means the AI always has the right
+  // surface to call the moment a plan is in context.
+  const planEditTool = context.plan && context.planId
+    ? { propose_plan_edit: createProposePlanEditTool(context) }
+    : {};
+
   switch (mode) {
-    case "plan":
+    case "plan": {
+      // propose_plan_document and propose_plan_edit are mutually exclusive:
+      // _document is for first-time creation, _edit is for changes to an
+      // existing plan. propose_plan_document errors when called on an existing
+      // draft, so the AI is forced down the right path.
       return {
         propose_plan_document: createProposePlanDocumentTool(context),
-        update_plan_document: createUpdatePlanDocumentTool(context),
         suggest_new_campaign: createSuggestNewCampaignTool(),
         consult_brand_context: createConsultBrandContextTool(context),
+        confirm_campaign_intent: createConfirmCampaignIntentTool(),
+        ...planEditTool,
       };
+    }
 
     case "analyze":
       return {
         list_campaigns: createListCampaignsTool(),
         analyze_ad_performance: createAnalyzeAdPerformanceTool(),
+        ...planEditTool,
       };
 
+    // Execute mode — campaign creation/push tools are disabled (will be rebuilt
+    // later with the full strategy pipeline). For now, route execute-classified
+    // messages to the same tools as analyze so the AI can still help with
+    // performance questions and plan edits.
     case "execute":
       return {
-        ...proposalTools,
         analyze_ad_performance: createAnalyzeAdPerformanceTool(),
+        ...planEditTool,
       };
 
-    case "converse":
+    case "converse": {
       return {
         consult_product_catalog: createConsultProductCatalogTool(context),
         consult_budget_assessment: createConsultBudgetAssessmentTool(context),
@@ -48,7 +69,9 @@ export function buildToolsForMode(mode, context = {}) {
         ...(context.metaAccessToken && {
           consult_campaign_summary: createConsultCampaignSummaryTool(context),
         }),
+        ...planEditTool,
       };
+    }
     default:
       return {};
   }

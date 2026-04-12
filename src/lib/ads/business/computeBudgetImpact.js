@@ -11,10 +11,10 @@
  */
 
 import { lookupIndustryBenchmarks } from "@/playbooks/industryBenchmarks";
-import { OBJECTIVE_BUDGET_KNOWLEDGE } from "@/playbooks/objectivePlacementPlaybook";
+import { OBJECTIVE_BUDGET_KNOWLEDGE, EVENT_NAMES } from "@/playbooks/objectivePlacementPlaybook";
 import { getSeasonalMultiplier } from "@/playbooks/seasonalityMultipliers";
 import { computePhasedPlan } from "@/playbooks/budgetPacingPlaybook";
-import { blendPixelCPA } from "@/lib/ads/business/pixelAwareCPA";
+import { blendPastCPA } from "@/lib/ads/business/pastCampaignBlending";
 
 const LEARNING_PHASE_EVENTS = 50;
 
@@ -33,7 +33,7 @@ export function computeBudgetImpact({
   marginPercent = null,
   priceCents = null,
   industryCategory = null,
-  pixelCPA = null,
+  pastCampaignData = null,
 }) {
   if (!dailyCents || dailyCents <= 0) {
     return {
@@ -68,6 +68,12 @@ export function computeBudgetImpact({
     costPerEventCents = benchmarks?.cpc_cents || 80;
   } else if (objectiveKey === "OUTCOME_LEADS") {
     costPerEventCents = benchmarks?.cpl_cents || 2800;
+  } else if (objectiveKey === "OUTCOME_AWARENESS") {
+    costPerEventCents = benchmarks?.cpm_awareness_cents || 750;
+  } else if (objectiveKey === "OUTCOME_ENGAGEMENT") {
+    costPerEventCents = benchmarks?.cpe_cents || 10;
+  } else if (objectiveKey === "OUTCOME_APP_PROMOTION") {
+    costPerEventCents = benchmarks?.cpi_cents || 300;
   } else {
     costPerEventCents = knowledge?.typicalCostPerEventCents || 3800;
   }
@@ -78,16 +84,22 @@ export function computeBudgetImpact({
   const seasonalMultiplier = getSeasonalMultiplier(industryCategory);
   costPerEventCents = Math.round(costPerEventCents * seasonalMultiplier);
 
-  // Pixel CPA blending — use real pixel data when available (Sales only).
-  if (pixelCPA && objectiveKey === "OUTCOME_SALES" && pixelCPA.purchaseCpaCents) {
-    const blended = blendPixelCPA({
-      pixelPurchaseCpaCents: pixelCPA.purchaseCpaCents,
-      purchaseCount: pixelCPA.purchaseCount,
-      dataAgeDays: pixelCPA.dataAgeDays,
-      industryBenchmarkCpaCents: costPerEventCents,
-    });
-    costPerEventCents = blended.blendedCpaCents;
-    cpaSource = "pixel_blend";
+  // Past campaign data blending — use real data when available, skip on objective mismatch.
+  if (pastCampaignData && (pastCampaignData.eventCpaCents || pastCampaignData.purchaseCpaCents)) {
+    const matchesObjective = !pastCampaignData.objectiveKey || pastCampaignData.objectiveKey === objectiveKey;
+    if (matchesObjective) {
+      const blended = blendPastCPA({
+        pastCpaCents: pastCampaignData.eventCpaCents ?? pastCampaignData.purchaseCpaCents,
+        eventCount: pastCampaignData.eventCount ?? pastCampaignData.purchaseCount,
+        dataAgeDays: pastCampaignData.dataAgeDays,
+        industryBenchmarkCpaCents: costPerEventCents,
+        objectiveKey,
+      });
+      costPerEventCents = blended.blendedCpaCents;
+      cpaSource = "past_campaign_blend";
+    } else {
+      cpaSource = "industry_benchmark_mismatch";
+    }
   }
 
   // Break-even CPA: max you can spend per sale and still profit (Sales only).
@@ -134,8 +146,8 @@ export function computeBudgetImpact({
 
   // Blot's recommended budget = enough for 50 events/week at industry CPA
   const blotRecommendedDailyCents = Math.ceil((LEARNING_PHASE_EVENTS * costPerEventCents) / 7);
-  const eventName = objectiveKey === "OUTCOME_SALES" ? "sales" : objectiveKey === "OUTCOME_LEADS" ? "leads" : "clicks";
-  const blotRecommendedReason = `$${Math.round(blotRecommendedDailyCents / 100)}/day targets ~50 ${eventName}/week — enough for Meta to optimize`;
+  const eventName = EVENT_NAMES[objectiveKey] || "events";
+  const blotRecommendedReason = `$${Math.round(blotRecommendedDailyCents / 100)}/day targets 50 ${eventName}/week, enough for Meta to optimize`;
 
   return {
     estimatedWeeklyEvents,
@@ -170,20 +182,20 @@ export function computeTestPlan({
   marginPercent = null,
   priceCents = null,
   industryCategory = null,
-  pixelCPA = null,
+  pastCampaignData = null,
 }) {
   if (!totalBudgetCents || totalBudgetCents <= 0) {
-    const impact = computeBudgetImpact({ dailyCents: 0, objectiveKey, marginPercent, priceCents, industryCategory, pixelCPA });
+    const impact = computeBudgetImpact({ dailyCents: 0, objectiveKey, marginPercent, priceCents, industryCategory, pastCampaignData });
     return { totalBudgetCents: 0, dailyCents: 0, durationDays: 7, budgetType: "lifetime", label: "$0 over 7 days", impact };
   }
 
-  const phasedPlan = computePhasedPlan({ totalBudgetCents, objectiveKey, marginPercent, priceCents, industryCategory });
+  const phasedPlan = computePhasedPlan({ totalBudgetCents, objectiveKey, marginPercent, priceCents, industryCategory, pastCampaignData });
   const dailyCents = phasedPlan.phase1.dailyCents;
   const durationDays = phasedPlan.phase1.durationDays + (phasedPlan.remaining?.durationDays || 0);
-  const impact = computeBudgetImpact({ dailyCents, objectiveKey, marginPercent, priceCents, industryCategory, pixelCPA });
+  const impact = computeBudgetImpact({ dailyCents, objectiveKey, marginPercent, priceCents, industryCategory, pastCampaignData });
 
   const fmt = (c) => `$${Math.round(c / 100).toLocaleString()}`;
-  const label = `${fmt(totalBudgetCents)} over ${durationDays} days (~${fmt(dailyCents)}/day)`;
+  const label = `${fmt(totalBudgetCents)} over ${durationDays} days (${fmt(dailyCents)}/day)`;
 
   return { totalBudgetCents, dailyCents, durationDays, budgetType: "lifetime", label, impact, phasedPlan };
 }
@@ -208,6 +220,12 @@ export function computeRecommendedTotalBudget({
     costPerEventCents = benchmarks?.cpc_cents || 80;
   } else if (objectiveKey === "OUTCOME_LEADS") {
     costPerEventCents = benchmarks?.cpl_cents || 2800;
+  } else if (objectiveKey === "OUTCOME_AWARENESS") {
+    costPerEventCents = benchmarks?.cpm_awareness_cents || 750;
+  } else if (objectiveKey === "OUTCOME_ENGAGEMENT") {
+    costPerEventCents = benchmarks?.cpe_cents || 10;
+  } else if (objectiveKey === "OUTCOME_APP_PROMOTION") {
+    costPerEventCents = benchmarks?.cpi_cents || 300;
   } else {
     costPerEventCents = 3800;
   }
@@ -217,9 +235,8 @@ export function computeRecommendedTotalBudget({
 
   const TARGET_EVENTS = 50;
   const totalBudgetCents = TARGET_EVENTS * costPerEventCents;
-  const eventName = objectiveKey === "OUTCOME_SALES" ? "sales"
-    : objectiveKey === "OUTCOME_LEADS" ? "leads" : "clicks";
-  const reason = `~50 ${eventName} at ~$${Math.round(costPerEventCents / 100)} each — enough for Meta to exit learning phase.`;
+  const eventName = EVENT_NAMES[objectiveKey] || "events";
+  const reason = `50 ${eventName} at $${Math.round(costPerEventCents / 100)} each, enough for Meta to exit learning phase.`;
 
   return { totalBudgetCents, seasonalMultiplier, reason };
 }

@@ -21,6 +21,8 @@ import { inferBusinessModel } from "@/playbooks/businessModelMap";
 import { computeBudgetBreakdown, parseBudgetInput } from "./budgetComputation";
 import { computePhasedPlan } from "@/playbooks/budgetPacingPlaybook";
 import { getSeasonalMultiplier } from "@/playbooks/seasonalityMultipliers";
+import { computeProfitabilityCheck, extractBenchmarkMetrics } from "./profitabilityCheck";
+import { resolveCalibratedMetrics } from "./rollupMetricsFromCampaigns";
 
 const GOAL_TO_META = {
   sales: "OUTCOME_SALES",
@@ -57,15 +59,50 @@ const DEFAULT_MARGIN_BY_MODEL = {
 };
 
 /**
+ * Thin wrapper around resolveCalibratedMetrics — extracts industry from the
+ * curated benchmarks shape and delegates to the shared helper.
+ */
+function resolveMetrics({ planCalibrated, industryBenchmarks, currentObjective }) {
+  return resolveCalibratedMetrics({
+    planCalibrated,
+    industryMetrics: extractBenchmarkMetrics(industryBenchmarks),
+    currentObjective,
+  });
+}
+
+/**
  * @param {Object} answers - Intake answers keyed by question
  * @param {Object} [brandKit] - Brand kit data
+ * @param {Object} [options] - Caller-provided overrides
+ * @param {Object} [options.calibratedMetrics] - Pre-computed metrics from past campaigns (this run)
  * @returns {Object} Pre-filled fields for propose_plan_document
  */
-export function prefillPlanFields(answers, brandKit) {
+export function prefillPlanFields(answers, brandKit, options = {}) {
   const model = inferBusinessModel(brandKit);
+
+  // Objective resolution. The active intake flow has NO user-facing goal step —
+  // Blot picks the objective via intakeData.recommendations.suggestedObjective,
+  // which the confirm step submits as `answers.objective`. Read that first. Only
+  // fall back to legacy `answers.goal`-derivation for tests / dead code paths.
   const goalRaw = answers.goal?.value || answers.goal?.label || "";
-  const inferredGoal = inferUserGoal(goalRaw) || "leads";
-  const metaObjective = GOAL_TO_META[inferredGoal] || "OUTCOME_LEADS";
+  let metaObjective;
+  let inferredGoal;
+  if (answers.objective) {
+    // Confirm step set this — Blot's chosen objective for the new campaign
+    metaObjective = answers.objective;
+    const reverseMap = {
+      OUTCOME_SALES: "sales",
+      OUTCOME_LEADS: "leads",
+      OUTCOME_TRAFFIC: "traffic",
+      OUTCOME_AWARENESS: "awareness",
+      OUTCOME_ENGAGEMENT: "engagement",
+    };
+    inferredGoal = reverseMap[metaObjective] || inferUserGoal(goalRaw) || "leads";
+  } else {
+    // Legacy path — used by tests and any dead IntakeGoalCard reference
+    inferredGoal = inferUserGoal(goalRaw) || "leads";
+    metaObjective = GOAL_TO_META[inferredGoal] || "OUTCOME_LEADS";
+  }
 
   const budgetAnswer = answers.budget || {};
   let dailyCents, durationDays, budgetPeriod, totalBudgetCents;
@@ -100,11 +137,16 @@ export function prefillPlanFields(answers, brandKit) {
     budgetPeriod = "daily";
   }
 
+  // Margin/price comes from the product_details intake step (IntakeMarginCard).
+  // The shape stored in answers.product_details is:
+  //   { label, products: [{ id, name, price_cents, margin_percent, ... }], averageMargin }
+  const productDetails = answers.product_details;
+
   const phasedPlan = computePhasedPlan({
     totalBudgetCents,
     objectiveKey: metaObjective,
     marginPercent: DEFAULT_MARGIN_BY_MODEL[model],
-    priceCents: answers.margin?.products?.[0]?.price_cents || null,
+    priceCents: productDetails?.products?.[0]?.price_cents || null,
     industryCategory: brandKit?.industry || null,
   });
 
@@ -113,26 +155,51 @@ export function prefillPlanFields(answers, brandKit) {
   if (defaultMargin === null) {
     // Nonprofits: margin not applicable
     marginPercent = null;
-  } else if (answers.margin?.products?.length) {
-    marginPercent = answers.margin.averageMargin || Math.round(
-      answers.margin.products.reduce((s, p) => s + (p.margin_percent || defaultMargin), 0) / answers.margin.products.length
+  } else if (productDetails?.products?.length) {
+    marginPercent = productDetails.averageMargin || Math.round(
+      productDetails.products.reduce((s, p) => s + (p.margin_percent || defaultMargin), 0) / productDetails.products.length
     );
-  } else if (answers.margin?.isCustom) {
-    const match = answers.margin.label?.match(/(\d+)/);
+  } else if (productDetails?.isCustom) {
+    const match = productDetails.label?.match(/(\d+)/);
     marginPercent = match ? parseInt(match[1]) : defaultMargin;
   } else {
-    marginPercent = answers.margin?.value || answers.margin?.percent || defaultMargin;
+    marginPercent = productDetails?.value || productDetails?.percent || defaultMargin;
   }
 
-  const marginProducts = answers.margin?.products?.filter(p => p.price_cents > 0) || [];
-  // WARNING: brandKit.aov_cents may include non-Meta channels.
-  // Used for rough break-even estimates only, not as a Meta performance target.
-  // Pixel-based CPA is preferred when available.
-  const aovCents = model === "product" && marginProducts.length > 0
+  const marginProducts = productDetails?.products?.filter(p => p.price_cents > 0) || [];
+  // AOV comes from the user's selected product price, never from Shopify aggregates.
+  // Shopify all-channel AOV is biased upward (email, repeat, direct buyers spend more
+  // than Meta cold traffic), so it's never used in Blot's strategy math. Services use
+  // the same path — they live in the products table as offerings with a transaction price.
+  const aovCents = marginProducts.length > 0
     ? Math.round(marginProducts.reduce((s, p) => s + p.price_cents, 0) / marginProducts.length)
-    : brandKit?.aov_cents || null;
+    : null;
 
   const industryBenchmarks = brandKit?.industry_benchmarks || null;
+
+  // Resolve metrics via the product-level calibration fallback chain (Phase 3):
+  // plan-specific calibrated → industry → none.
+  // The caller is responsible for combining the current run's rollup with the
+  // selected product's stored calibration into a single options.calibratedMetrics.
+  // Calibration is rejected if its objective doesn't match the current campaign.
+  const metrics = resolveMetrics({
+    planCalibrated: options.calibratedMetrics || null,
+    industryBenchmarks,
+    currentObjective: metaObjective,
+  });
+
+  // Profitability check — central viability gate. Computed here so the LLM
+  // can see the projected outcomes in the prefilled JSON when generating
+  // creative rationale. proposePlanDocument re-computes this defensively.
+  const predictions = computeProfitabilityCheck({
+    aovCents,
+    marginPercent,
+    cpmCents: metrics.cpmCents,
+    ctrPct: metrics.ctrPct,
+    cvrPct: metrics.cvrPct,
+    dailyBudgetCents: dailyCents,
+    durationDays,
+  });
 
   // Use the user's chosen objective directly — don't silently downgrade.
   // The viability warning handles budget misalignment with recommendations.
@@ -167,7 +234,6 @@ export function prefillPlanFields(answers, brandKit) {
     },
     audience_type: "cold",
     audience_description: brandKit?.target_audience || "Broad audience — let Meta find your best customers",
-    audience_interests: [],
     product_focus: productFocus,
     product_groups: productGroups,
     product_name: answers.products?.productName || brandKit?.business_name || "Product",
@@ -176,6 +242,7 @@ export function prefillPlanFields(answers, brandKit) {
     image_status: { ready: readyImages, needs_work: needsWorkImages },
     landing_page: landingPage,
     margin_percent: marginPercent,
+    aov_cents: aovCents,
     user_goal_label: goalRaw,
     user_inferred_goal: inferredGoal,
     optimization_event: answers.optimizationEvent || null,
@@ -187,5 +254,8 @@ export function prefillPlanFields(answers, brandKit) {
       seasonalMultiplier: getSeasonalMultiplier(brandKit?.industry),
       cpaSource: "industry_benchmark",
     },
+    predictions,
+    metrics_source: metrics.source,
+    metrics_past_weight: metrics.pastWeight,
   };
 }

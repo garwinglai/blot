@@ -4,7 +4,7 @@ import RichText from "../RichText";
 
 export default function Quote({ content }) {
   return (
-    <blockquote className="border-l-4 border-silver pl-4 italic my-6 text-slate">
+    <blockquote className="border-l-2 border-plum/30 pl-5 my-6 text-ink/70 italic">
       <RichText richText={content.rich_text} />
     </blockquote>
   );

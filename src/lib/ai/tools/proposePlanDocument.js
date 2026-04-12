@@ -21,7 +21,6 @@ import { calculateBreakEvenROAS, calculateBreakEvenCPA } from "@/lib/ads/busines
 import { getBudgetAdequacySuggestion } from "@/playbooks/budgetAdequacyPlaybook";
 import { buildCampaignStructure } from "@/lib/ads/draft/buildCampaignStructure";
 import { getCreativeMixByTier, getCTAsForObjective } from "@/playbooks/campaignStrategyPlaybooks";
-import { maxProductsForBudget } from "@/playbooks/productBudgetPlaybook";
 import { META_CTA_DISPLAY } from "@/playbooks/creativePlacementPlaybook";
 import {
   inferAwarenessFromObjective,
@@ -33,6 +32,8 @@ import {
 import { getLearningPhaseTemplate, getDecisionWhyTemplates } from "@/playbooks/educationPlaybook";
 import { buildGoalRecommendation } from "@/playbooks/objectivePlacementPlaybook";
 import { learningPhaseViabilityCheck } from "@/lib/ads/business/learningPhaseViability";
+import { computeProfitabilityCheck, extractBenchmarkMetrics } from "@/lib/ads/business/profitabilityCheck";
+import { resolveCalibratedMetrics } from "@/lib/ads/business/rollupMetricsFromCampaigns";
 import { inferBusinessModel } from "@/playbooks/businessModelMap";
 
 import { formatBudgetDisplay } from "@/lib/utils/budget";
@@ -46,18 +47,24 @@ const OBJECTIVE_TO_META = {
 };
 
 export function createProposePlanDocumentTool(context) {
-  const { supabase, userId, conversationId, businessProfile, brandKit } = context;
+  const { supabase, userId, conversationId, businessProfile, brandKit, calibratedMetrics } = context;
 
   return tool({
     description:
-      "Create a structured campaign plan document. Call when you have at minimum: objective, budget, audience, and creative angles. " +
+      "Create a structured campaign plan document for the FIRST time in a conversation. Call when you have at minimum: objective, budget, audience, and creative angles. " +
       "The tool automatically computes ad sets, CTAs, creative mix, success targets, and awareness-driven hook/headline patterns. " +
-      "You provide strategic/creative fields; the tool computes structural/deterministic fields.",
+      "You provide strategic/creative fields; the tool computes structural/deterministic fields. " +
+      "DO NOT call this tool for changes to an existing plan — use propose_plan_edit instead. " +
+      "This tool will error if a draft plan already exists in the conversation.",
     inputSchema: z.object({
       campaign_name: z.string().describe("Descriptive campaign name"),
       objective: z.enum(["SALES", "LEADS", "TRAFFIC", "AWARENESS", "ENGAGEMENT"]),
       budget_cents: z.number().int().positive().describe("Budget in cents (e.g. 5000 = $50)"),
-      budget_period: z.enum(["daily", "weekly", "monthly", "total"]).default("daily"),
+      // "lifetime" and "total" are aliases — both mean "budget_cents is the total
+      // across the campaign duration" (vs "daily" which means per-day spend).
+      // The new BudgetImpactSimulator outputs "lifetime"; legacy paths use "total".
+      // TODO consolidate to one term codebase-wide.
+      budget_period: z.enum(["daily", "weekly", "monthly", "total", "lifetime"]).default("daily"),
       schedule: z.object({
         start_date: z.string().optional(),
         end_date: z.string().optional(),
@@ -66,7 +73,6 @@ export function createProposePlanDocumentTool(context) {
       // Audience (AI-provided)
       audience_type: z.enum(["cold", "warm", "lookalike", "mixed"]).default("cold"),
       audience_description: z.string().describe("Target audience description"),
-      audience_interests: z.array(z.string()).optional().default([]),
       // Creative (AI copy)
       creative_angles: z.array(z.string()).optional().default([]).describe("Angle keys: benefit, promo, social_proof, curiosity, lifestyle, comparison, authority, stat_driven"),
       creative_tone: z.string().optional(),
@@ -99,8 +105,11 @@ export function createProposePlanDocumentTool(context) {
       // KPIs (AI-provided, targets are computed)
       kpis: z.array(z.string()).optional().default([]),
       scaling_notes: z.string().optional().default("").describe("Optional scaling/refresh notes"),
-      // Margin (from intake per-product margins)
-      margin_percent: z.number().min(0).max(100).optional().describe("Profit margin % from intake (per-product average)"),
+      // Margin (from intake per-product margins) — nullish: can be number, null, or omitted
+      margin_percent: z.number().min(0).max(100).nullish().describe("Profit margin % from intake (per-product average)"),
+      // AOV in cents — pass through from prefilled.aov_cents (selected product price).
+      // Nullish because the user may not have picked a product yet (no Shopify fallback).
+      aov_cents: z.number().int().min(0).nullish().describe("Average order value in cents — from prefilled.aov_cents"),
       // Trust & transparency (AI-generated per business)
       trust_builders: z.object({
         post_launch_commitment: z.string(),
@@ -170,7 +179,6 @@ export function createProposePlanDocumentTool(context) {
 
       // ── DETERMINISTIC: Creative mix ──
       const creativeMix = getCreativeMixByTier(budgetTier);
-      const maxProducts = maxProductsForBudget(dailyBudgetCents, budgetTier);
 
       // ── DETERMINISTIC: Awareness chain ──
       const awarenessLevel = inferAwarenessFromObjective(metaObjective);
@@ -187,7 +195,10 @@ export function createProposePlanDocumentTool(context) {
       }
 
       // ── DETERMINISTIC: Success metrics ──
-      const aovCents = brandKit?.aov_cents || businessProfile?.AOV || null;
+      // AOV comes from the user's selected product price (passed via args.aov_cents from
+      // prefillPlanFields). Shopify all-channel AOV is never used — it's biased upward
+      // by email/repeat/direct buyers and would make break-even math dishonest.
+      const aovCents = args.aov_cents || null;
       const marginPercent = args.margin_percent || null;
       let targetRoas = null;
       let targetCpaCents = null;
@@ -198,6 +209,27 @@ export function createProposePlanDocumentTool(context) {
       if (aovCents && aovCents > 0 && marginPercent && marginPercent > 0) {
         targetCpaCents = calculateBreakEvenCPA(aovCents, marginPercent);
       }
+
+      // ── DETERMINISTIC: Profitability check ──
+      // The central viability gate. Uses the shared resolveCalibratedMetrics
+      // helper for Bayesian blending of past calibration with industry benchmarks.
+      // Same logic as prefillPlanFields, so the persisted predictions match what
+      // the user saw in the budget step UI.
+      const resolvedMetrics = resolveCalibratedMetrics({
+        planCalibrated: calibratedMetrics,
+        industryMetrics: extractBenchmarkMetrics(brandKit?.industry_benchmarks),
+        currentObjective: metaObjective,
+      });
+      const metricsSource = resolvedMetrics.source;
+      const predictions = computeProfitabilityCheck({
+        aovCents,
+        marginPercent,
+        cpmCents: resolvedMetrics.cpmCents,
+        ctrPct: resolvedMetrics.ctrPct,
+        cvrPct: resolvedMetrics.cvrPct,
+        dailyBudgetCents,
+        durationDays: args.schedule?.duration_days || 14,
+      });
 
       // ── DETERMINISTIC: Learning phase viability ──
       const viability = learningPhaseViabilityCheck({
@@ -253,7 +285,7 @@ export function createProposePlanDocumentTool(context) {
           headline_formulas: headlineFormulasByAngle,
         },
         success: targetRoas
-          ? `Break-even ROAS: ${targetRoas}x${targetCpaCents ? `. Break-even CPA: $${(targetCpaCents / 100).toFixed(2)}` : ""} — based on ${aovCents ? `$${(aovCents / 100).toFixed(0)} AOV` : "brand kit"} at ${marginPercent}% margin.`
+          ? `Break-even ROAS: ${targetRoas}x${targetCpaCents ? `. Break-even CPA: $${(targetCpaCents / 100).toFixed(2)}` : ""} — based on ${aovCents ? `$${(aovCents / 100).toFixed(0)} product price` : "your selected product"} at ${marginPercent}% margin.`
           : "Complete the intake margin question for personalized ROAS/CPA targets.",
         scaling: `Creative refresh: ${tierDef.refreshCadence}. Allocate 10-20% budget for testing new concepts; shift 80-90% to proven winners after learning phase.`,
       };
@@ -278,7 +310,6 @@ export function createProposePlanDocumentTool(context) {
         audience: {
           type: args.audience_type,
           description: args.audience_description,
-          interests: args.audience_interests,
         },
         // Architecture (COMPUTED)
         ad_sets: adSets,
@@ -304,7 +335,6 @@ export function createProposePlanDocumentTool(context) {
           primary_text: args.primary_text,
           ctas: validCTAs.slice(0, creativeMix.ctas).map((cta) => META_CTA_DISPLAY[cta] || cta),
         },
-        max_products: maxProducts,
         // Success (COMPUTED)
         success_metrics: {
           target_roas: targetRoas,
@@ -330,9 +360,22 @@ export function createProposePlanDocumentTool(context) {
           creativeMixCount: creativeMix.hooks + creativeMix.headlines,
           refreshCadence: tierDef.refreshCadence,
         }),
-        // Margin (persisted for updates/regeneration)
+        // Margin + AOV (persisted for updates/regeneration)
         margin_percent: marginPercent,
-        // Learning phase viability (computed, informational)
+        aov_cents: aovCents,
+        // Profitability check — central viability prediction. Captures the verdict
+        // and the funnel projections at industry-prior performance. Phase 2 wires
+        // this into the budget step UI as the headline metric.
+        predictions,
+        // Source label for the metrics used in `predictions` — lets the UI/audit
+        // distinguish "based on your past campaigns" vs "industry averages".
+        metrics_source: metricsSource,
+        // Bayesian past-weight (0–1). Effective contribution of past data to the
+        // blended metrics, after directional dampening. UI can show "75% your data,
+        // 25% industry" so users see exactly how much their history influenced the math.
+        metrics_past_weight: resolvedMetrics.pastWeight,
+        // Learning phase viability (computed, informational — kept for now;
+        // demoted to secondary signal in Phase 2 when the budget step UI updates)
         viability,
         // Lifecycle scaffolding (populated in future phases)
         performance_snapshots: [],
@@ -340,7 +383,7 @@ export function createProposePlanDocumentTool(context) {
         creative_versions: [],
       };
 
-      // ── Persist (replace any existing draft for this conversation) ──
+      // ── Persist (creation only — error if a draft already exists) ──
       let planId;
       if (conversationId) {
         const { data: existing } = await supabase
@@ -354,13 +397,13 @@ export function createProposePlanDocumentTool(context) {
           .maybeSingle();
 
         if (existing) {
-          // Update existing draft instead of creating a duplicate
-          const { error: updateErr } = await supabase
-            .from("campaign_plans")
-            .update({ plan_data: planData, viability, version: 1, current_phase: "learning", updated_at: new Date().toISOString() })
-            .eq("id", existing.id);
-          if (updateErr) return JSON.stringify({ error: `Failed to update plan: ${updateErr.message}` });
-          planId = existing.id;
+          // A draft plan already exists. Force the AI to use propose_plan_edit instead
+          // so the user gets a HITL approval card for any change.
+          return JSON.stringify({
+            error:
+              "A draft plan already exists in this conversation. Use propose_plan_edit to modify it — the user must approve any change via the HITL card.",
+            existing_plan_id: existing.id,
+          });
         }
       }
 

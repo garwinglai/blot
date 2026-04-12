@@ -4,6 +4,7 @@ import { useEffect, useCallback, useState, useMemo, useRef, } from "react";
 import { useParams } from "next/navigation";
 import { useUser, useAssets, useChat, useConversations, useIntegrations, useProducts } from "@/hooks";
 import { usePlan } from "@/hooks/usePlan";
+import { useBrandKit } from "@/hooks/brand";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { useHomeScroll } from "@/components/features/home/useHomeScroll";
 import { extractImagesFromMessages } from "@/lib/utils/extractImagesFromMessages";
@@ -24,12 +25,12 @@ export function useChatOrchestration() {
   const { assets, uploadFile } = useAssets();
   const { integrations } = useIntegrations();
   const { products } = useProducts();
-  const { activePanel, panelData, newChatSignal } = useWorkspace();
+  const { activePanel, panelData, newChatSignal, openPanel, closePanel } = useWorkspace();
   const newChatSignalRef = useRef(newChatSignal);
 
   const {
     conversations, currentId, createConversation, navigateToConversation,
-    selectConversation, deleteConversation, deleteAllConversations, resetConversation,
+    selectConversation, updateConversationTitle, deleteConversation, deleteAllConversations, resetConversation,
     refresh, isLoading: isConversationsLoading,
   } = useConversations(conversationId);
 
@@ -38,7 +39,7 @@ export function useChatOrchestration() {
     streamingContent, streamingPromptForChoice, thinkingStep, thinkingContent,
     pipelineSteps, error, activePlanId, streamingPlanData,
     sendMessage, clearError, refetchMessages,
-    intakeActive, intakeQuestions, intakeInitialAnswers, intakeSuggestedAnswers, intakeCancelled,
+    intakeActive, intakeDrafting, intakeQuestions, intakeInitialAnswers, intakeSuggestedAnswers, intakeCancelled,
     intakePaused, intakeResumeStep, submitIntakeAnswers, reviseIntake, cancelIntake, pauseIntakeForChat, resumeIntake,
     trackIntakeProgress, latestPlanMessageId, planRevising, updateMessagePlanData,
   } = useChat(currentId);
@@ -47,8 +48,17 @@ export function useChatOrchestration() {
   const [prefillText, setPrefillText] = useState(null);
   const [pendingMessage, setPendingMessage] = useState(null);
   const [usageCapModal, setUsageCapModal] = useState({ open: false, used: 0, cap: 0 });
-  const [centerView, setCenterView] = useState("chat");
   const [homeResetKey, setHomeResetKey] = useState(0);
+  const [planViewed, _setPlanViewed] = useState(false);
+  const [planThumbnailAnimated, setPlanThumbnailAnimated] = useState(false);
+
+  // Persist planViewed per conversation so it survives reload
+  const setPlanViewed = useCallback((val) => {
+    _setPlanViewed(val);
+    if (val && currentId) {
+      try { localStorage.setItem(`blot:planViewed:${currentId}`, "1"); } catch {}
+    }
+  }, [currentId]);
   const [optimisticProductImagesResolved, setOptimisticProductImagesResolved] = useState(false);
   const [welcomeFlow, setWelcomeFlow] = useState(false);
 
@@ -83,6 +93,7 @@ export function useChatOrchestration() {
 
   const resolvedPlanId = activePlanId || conversationData?.conversation?.metadata?.active_plan_id || null;
   const { plan, isLoading: isPlanLoading, error: planError, updatePlan, approvePlan, pushToMeta, mutate: mutatePlan } = usePlan(resolvedPlanId);
+  const { brandKit } = useBrandKit();
 
   const handlePlanUpdate = useCallback(async (updates, options) => {
     const updatedPlan = await updatePlan(updates, options);
@@ -106,8 +117,14 @@ export function useChatOrchestration() {
     }
   }, [streamingPlanData, resolvedPlanId, mutatePlan]);
 
-  useEffect(() => { setCenterView("chat"); }, [currentId]);
-  useEffect(() => { setOptimisticProductImagesResolved(false); }, [currentId]);
+  useEffect(() => {
+    setOptimisticProductImagesResolved(false);
+    setPlanThumbnailAnimated(false);
+    // Restore planViewed from localStorage for this conversation
+    try {
+      _setPlanViewed(currentId ? localStorage.getItem(`blot:planViewed:${currentId}`) === "1" : false);
+    } catch { _setPlanViewed(false); }
+  }, [currentId]);
   useEffect(() => {
     if (productImagesSelectionStatus === "has_images") setOptimisticProductImagesResolved(false);
   }, [productImagesSelectionStatus]);
@@ -116,7 +133,6 @@ export function useChatOrchestration() {
     setPendingMessage(null);
     setPrefillText(null);
     setShowLibrary(false);
-    setCenterView("chat");
     resetConversation();
     setHomeResetKey((k) => k + 1);
   }, [resetConversation]);
@@ -128,7 +144,6 @@ export function useChatOrchestration() {
       setPendingMessage(null);
       setPrefillText(null);
       setShowLibrary(false);
-      setCenterView("chat");
       setHomeResetKey((k) => k + 1);
     }
     return result;
@@ -140,7 +155,6 @@ export function useChatOrchestration() {
       setPendingMessage(null);
       setPrefillText(null);
       setShowLibrary(false);
-      setCenterView("chat");
       setHomeResetKey((k) => k + 1);
     }
     return result;
@@ -165,12 +179,56 @@ export function useChatOrchestration() {
           if (!newConv) { setPendingMessage(null); return; }
           convId = newConv.id;
           navigateToConversation(convId);
+          // Set a preview title from the message so the library never shows "Untitled"
+          const previewTitle = content.length > 50 ? content.substring(0, 50) + "..." : content;
+          refresh(
+            (current) => ({
+              ...current,
+              conversations: (current?.conversations || []).map((c) =>
+                c.id === convId ? { ...c, title: previewTitle } : c
+              ),
+            }),
+            { revalidate: false }
+          );
         }
         setPendingMessage(null);
-        const pageContext = activePanel ? { panel: activePanel, ...panelData } : undefined;
+        // Build pageContext. Plan context is independent of panel state — when a
+        // plan exists in this conversation, we always send it so the chat stays
+        // plan-aware whether or not the side panel is open. The panel field stays
+        // accurate to whatever the user is actually viewing.
+        const planContextFields = resolvedPlanId && plan?.plan_data
+          ? {
+              planId: resolvedPlanId,
+              plan_data: plan.plan_data,
+              brand_kit_summary: {
+                business_name: brandKit?.business?.name || brandKit?.business_name || null,
+                industry: brandKit?.business?.industry || brandKit?.industry || null,
+                profit_margin_percent:
+                  brandKit?.profit_margin_percent ??
+                  brandKit?.business?.profit_margin_percent ??
+                  brandKit?.business?.margin_percent ??
+                  null,
+                // AOV is intentionally not included here — it lives on plan_data.aov_cents
+                // (selected product price). brandKit.aov_cents is Shopify all-channel and
+                // would be optimistically biased for Meta strategy reasoning.
+              },
+            }
+          : null;
+        let pageContext;
+        if (activePanel || planContextFields) {
+          pageContext = {
+            ...(activePanel ? { panel: activePanel, ...panelData } : {}),
+            ...(planContextFields || {}),
+          };
+        }
         const extraBody = { ...(contextImageUrl ? { contextImageUrl } : {}), ...(pageContext ? { pageContext } : {}) };
         if (convId) await sendMessage(content, mentions, convId, model, _ar, _layoutId, imageUrls, null, extraMetadata, Object.keys(extraBody).length ? extraBody : undefined);
-        if (wasNew) setTimeout(() => refresh(), 500);
+        if (wasNew) {
+          // Title generation runs async on the server after the stream closes.
+          // Delay refresh to give the DB write time to complete.
+          refresh();
+          setTimeout(() => refresh(), 2000);
+        }
       } catch (err) {
         if (err?.type === "daily_limit_reached") {
           setUsageCapModal({ open: true, used: err.used || 0, cap: err.cap || 0 });
@@ -179,7 +237,7 @@ export function useChatOrchestration() {
         setPendingMessage(null);
       }
     },
-    [currentId, createConversation, navigateToConversation, sendMessage, activePanel, panelData, refresh]
+    [currentId, createConversation, navigateToConversation, sendMessage, activePanel, panelData, refresh, plan, resolvedPlanId, brandKit]
   );
 
   const handleRejectWithFollowUp = useCallback((message = "No thanks, I'll pass on this.") => {
@@ -208,7 +266,50 @@ export function useChatOrchestration() {
 
   useHomeScroll({ displayMessages: msgs, streamingContent, thinkingContent, isLoading, isFetchingConversation, messages, messagesEndRef, scrollContainerEl, conversationId: currentId });
 
-  const handleViewPlan = useCallback(() => setCenterView("plan"), []);
+  const hasPlan = Boolean(resolvedPlanId);
+
+  // Auto-close plan panel when switching to a conversation without a plan
+  useEffect(() => {
+    if (!hasPlan && activePanel === "plan") closePanel();
+  }, [hasPlan, activePanel, closePanel]);
+
+  // Auto-open plan panel when a fresh update_plan pending action arrives.
+  // The user shouldn't have to remember to open the panel before asking Blot
+  // to edit a plan — Blot evaluates, surfaces the approval card, and slides
+  // the panel open so the user can see the plan they're about to change.
+  // Tracks the message id we last reacted to so we don't re-fire on every
+  // render or when stale cards exist further up the conversation.
+  const autoOpenedRef = useRef(null);
+  useEffect(() => {
+    if (!msgs?.length) return;
+    const lastMsg = msgs[msgs.length - 1];
+    if (lastMsg?.role !== "assistant") return;
+    const action = lastMsg?.metadata?.pending_action;
+    if (action?.action !== "update_plan") return;
+    const status = lastMsg?.metadata?.pending_action_status || "pending";
+    if (status !== "pending") return;
+    if (autoOpenedRef.current === lastMsg.id) return;
+    autoOpenedRef.current = lastMsg.id;
+    if (activePanel === "plan") return;
+    const planId = action.payload?.plan_id || resolvedPlanId;
+    if (planId) openPanel("plan", { planId });
+  }, [msgs, activePanel, openPanel, resolvedPlanId]);
+
+  // Reset auto-open tracking when switching conversations so a new conversation
+  // can re-trigger the auto-open if it has its own update_plan card.
+  useEffect(() => {
+    autoOpenedRef.current = null;
+  }, [currentId]);
+
+  const handleViewPlan = useCallback(() => {
+    if (!resolvedPlanId) return;
+    if (activePanel === "plan") {
+      closePanel();
+    } else {
+      openPanel("plan", { planId: resolvedPlanId });
+      setPlanViewed(true);
+    }
+  }, [resolvedPlanId, activePanel, openPanel, closePanel]);
 
   return {
     // Identity & assets
@@ -226,15 +327,17 @@ export function useChatOrchestration() {
     hasAudienceTypeSelected, hasProductImagesSelected, productImagesSelectionStatus,
     optimisticProductImagesResolved, hasBudgetAndObjective,
     // Intake
-    intakeActive, intakeQuestions, intakeInitialAnswers, intakeSuggestedAnswers, intakeCancelled,
+    intakeActive, intakeDrafting, intakeQuestions, intakeInitialAnswers, intakeSuggestedAnswers, intakeCancelled,
     intakePaused, intakeResumeStep, submitIntakeAnswers, reviseIntake, cancelIntake, pauseIntakeForChat, resumeIntake, trackIntakeProgress,
     // Handlers
     handleSend, handleNewChat, handleSelectConversation, handleRejectWithFollowUp,
     handleSendQuickReply, handleConfirmProductSelection, handleViewPlan, refetchMessages,
+    // Plan panel state
+    planViewed, hasPlan, planThumbnailAnimated, setPlanThumbnailAnimated,
     // UI state
     showLibrary, setShowLibrary, prefillText, setPrefillText,
-    usageCapModal, setUsageCapModal, centerView, setCenterView, homeResetKey,
-    deleteConversation: handleDeleteConversation, deleteAllConversations: handleDeleteAllConversations,
+    usageCapModal, setUsageCapModal, homeResetKey,
+    deleteConversation: handleDeleteConversation, deleteAllConversations: handleDeleteAllConversations, updateConversationTitle,
     isLoading,
     welcomeFlow, setWelcomeFlow,
   };

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { ShoppingBagIcon, ExclamationTriangleIcon, PlusIcon } from "@heroicons/react/24/outline";
 import useSWR from "swr";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
@@ -17,10 +17,16 @@ export default function IntakeProductPickerCard({
   onPrev,
   mentionedProductId,
   mentionedMultiple = false,
+  selectedProductId,
 }) {
   const { data: products } = useSWR("shopify-products", fetchShopifyProducts, { refreshInterval: 3000 });
   const { openPanel } = useWorkspace();
-  const [selectedId, setSelectedId] = useState(mentionedProductId || null);
+  const [selectedId, setSelectedId] = useState(selectedProductId || mentionedProductId || null);
+
+  // Sync selection when returning to this step with an existing answer
+  useEffect(() => {
+    if (selectedProductId) setSelectedId(selectedProductId);
+  }, [selectedProductId]);
 
   const productList = useMemo(() => {
     if (!products?.length) return [];

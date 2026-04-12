@@ -8,10 +8,11 @@ import { getAuthUser } from "@/lib/utils/withAuth";
 import { buildGoalRecommendation } from "@/playbooks/objectivePlacementPlaybook";
 import { inferBusinessModel } from "@/playbooks/businessModelMap";
 import { computeBudgetBreakdown } from "@/lib/ads/business/budgetComputation";
-import { getBudgetTier } from "@/lib/ads/business/tiers";
+import { getBudgetTier, BUDGET_TIERS } from "@/lib/ads/business/tiers";
 import { learningPhaseViabilityCheck } from "@/lib/ads/business/learningPhaseViability";
 import { appendAuditEntry, checkVersionBump, buildStrategicSnapshot } from "@/lib/ads/business/planAudit";
 import { toDailyCents } from "@/lib/utils/budget";
+import { getDecisionWhyTemplates, getLearningPhaseTemplate } from "@/playbooks/educationPlaybook";
 
 export async function GET(request, { params }) {
   try {
@@ -65,7 +66,20 @@ export async function PATCH(request, { params }) {
     const updatePayload = { updated_at: new Date().toISOString() };
 
     if (updates && typeof updates === "object") {
-      updatePayload.plan_data = { ...existing.plan_data, ...updates };
+      // Special-case: user_overrides is an append-only audit log of moments where
+      // the user picked their own value over Blot's recommendation. The client
+      // sends a `_user_overrides_append` field instead of `user_overrides` so we
+      // can read the existing array server-side and append atomically — avoiding
+      // a race where two rapid edits both read a stale snapshot and the second
+      // overwrites the first's append.
+      const { _user_overrides_append, ...rest } = updates;
+      updatePayload.plan_data = deepMergePlanData(existing.plan_data || {}, rest);
+      if (Array.isArray(_user_overrides_append) && _user_overrides_append.length > 0) {
+        const existingOverrides = Array.isArray(existing.plan_data?.user_overrides)
+          ? existing.plan_data.user_overrides
+          : [];
+        updatePayload.plan_data.user_overrides = [...existingOverrides, ..._user_overrides_append];
+      }
     }
 
     // Regenerate deterministic fields when requested
@@ -109,6 +123,28 @@ export async function PATCH(request, { params }) {
           brandKit: { industry: pd.industry, business_type: pd.business_type },
         });
         updatePayload.viability = pd.viability;
+      }
+
+      // Regenerate decision_whys + learning_phase whenever a relevant field changed,
+      // so the rationale ledger stays fresh after any chat-driven plan edit.
+      if (regenerate.includes("decision_whys") || regenerate.includes("learning_phase")) {
+        const durationDays = pd.schedule?.duration_days || 14;
+        const dailyCents = toDailyCents(pd.budget_cents || 5000, pd.budget_period || "daily", durationDays);
+        const tier = pd.budget_tier || getBudgetTier(dailyCents);
+        const tierDef = BUDGET_TIERS[tier];
+        const objectiveKey = (pd.objective || "").replace("OUTCOME_", "") || "LEADS";
+        pd.decision_whys = getDecisionWhyTemplates({
+          objective: objectiveKey,
+          audienceType: pd.audience?.type || "cold",
+          budgetTier: tier,
+          creativeMixCount: (pd.creative_mix?.hooks || 0) + (pd.creative_mix?.headlines || 0),
+          refreshCadence: tierDef?.refreshCadence || pd.refresh_cadence || "biweekly",
+        });
+        pd.learning_phase = getLearningPhaseTemplate({
+          dailyBudgetCents: dailyCents,
+          objective: objectiveKey,
+          durationDays,
+        });
       }
     }
 
@@ -169,4 +205,35 @@ export async function PATCH(request, { params }) {
     console.error("[plans/patch]", err);
     return NextResponse.json({ error: err.message }, { status: 500 });
   }
+}
+
+/**
+ * Recursively merge `updates` into `base`, preserving sibling fields inside
+ * nested objects. Arrays and primitives in `updates` overwrite the value in
+ * `base` (no array concatenation — that's the caller's job, e.g. user_overrides
+ * is appended client-side before being passed in).
+ */
+function deepMergePlanData(base, updates) {
+  if (base == null || typeof base !== "object" || Array.isArray(base)) {
+    return updates;
+  }
+  if (updates == null || typeof updates !== "object" || Array.isArray(updates)) {
+    return updates;
+  }
+  const result = { ...base };
+  for (const [key, value] of Object.entries(updates)) {
+    if (
+      value &&
+      typeof value === "object" &&
+      !Array.isArray(value) &&
+      result[key] &&
+      typeof result[key] === "object" &&
+      !Array.isArray(result[key])
+    ) {
+      result[key] = deepMergePlanData(result[key], value);
+    } else {
+      result[key] = value;
+    }
+  }
+  return result;
 }

@@ -12,6 +12,7 @@ import MentionSearchModal from "./mentions/MentionSearchModal";
 import ChatInputField from "./components/ChatInputField";
 import ChatInputUploadOverlay from "./components/ChatInputUploadOverlay";
 import ChatInputToolbar from "./components/ChatInputToolbar";
+import PlanThumbnail from "../PlanThumbnail";
 
 export default function ChatInput({
   onSubmit,
@@ -29,6 +30,10 @@ export default function ChatInput({
   intakePaused = null,
   onResumeIntake = null,
   chatImages = [],
+  hasPlan = false,
+  onViewPlan,
+  planThumbnailAnimated = false,
+  onPlanThumbnailAnimated,
 }) {
   const { openPanel } = useWorkspace();
 
@@ -106,14 +111,29 @@ export default function ChatInput({
           </button>
         </div>
       )}
-      <ChatImageRow
-        images={imageRow.combinedImages}
-        activeImageIds={imageRow.activeImageIds}
-        multiSelectOrder={imageRow.multiSelectOrder}
-        onThumbnailClick={imageRow.handleThumbnailClick}
-        onRemove={imageRow.handleRemoveDraft}
-        getSelectionNumber={imageRow.getSelectionNumber}
-      />
+      <div className="flex items-end gap-0 mb-2">
+        <div className="flex-1 min-w-0">
+          <ChatImageRow
+            images={imageRow.combinedImages}
+            activeImageIds={imageRow.activeImageIds}
+            multiSelectOrder={imageRow.multiSelectOrder}
+            onThumbnailClick={imageRow.handleThumbnailClick}
+            onRemove={imageRow.handleRemoveDraft}
+            getSelectionNumber={imageRow.getSelectionNumber}
+          />
+        </div>
+        {hasPlan && (
+          <>
+            {imageRow.combinedImages.length > 0 && (
+              <div className="w-px h-8 bg-slate/15 mx-2 flex-shrink-0" />
+            )}
+            <PlanThumbnail
+              onClick={() => { onViewPlan?.(); onPlanThumbnailAnimated?.(); }}
+              shouldAnimate={!planThumbnailAnimated}
+            />
+          </>
+        )}
+      </div>
       {imageRow.combinedImages.length > 1 && (
         <p className="text-[11px] text-ink/50 pl-2 mb-1 select-none">
           cmd+click to select multiple

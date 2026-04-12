@@ -3,6 +3,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
+import { useTransition } from "react";
 
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { NotificationBell } from "@/components/features/platform/NotificationBell";
@@ -10,15 +11,17 @@ import { NotificationBell } from "@/components/features/platform/NotificationBel
 export default function TopBar() {
   const { activePanel, closePanel, triggerNewChat } = useWorkspace();
   const router = useRouter();
+  const [isPending, startTransition] = useTransition();
 
   const handleLogoClick = (e) => {
     e.preventDefault();
     closePanel();
     triggerNewChat();
-    router.push("/home");
+    startTransition(() => router.push("/home"));
   };
 
-  const handleSettingsClick = () => {
+  const handleSettingsClick = (e) => {
+    e.preventDefault();
     try {
       if (activePanel) {
         sessionStorage.setItem("blot-panel-state", JSON.stringify({ activePanel }));
@@ -26,10 +29,11 @@ export default function TopBar() {
         sessionStorage.removeItem("blot-panel-state");
       }
     } catch (_) {}
+    startTransition(() => router.push("/settings"));
   };
 
   return (
-    <div className="relative z-20 flex items-center justify-between px-5 pt-4 pb-1">
+    <div className={`relative z-20 flex items-center justify-between px-5 pt-4 pb-1 transition-opacity ${isPending ? "opacity-60" : ""}`}>
       <Link href="/home" onClick={handleLogoClick} className="hover:opacity-80 transition-opacity">
         <Image
           src="/logo/wordmark-primary.png"

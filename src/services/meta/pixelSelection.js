@@ -7,37 +7,25 @@ import { getPixelsForAdAccount, computePixelStatus, sharePixelToBlot } from "./p
 
 /**
  * Detect pixels on an ad account, auto-select if single, attempt sharing.
- * @returns {Promise<{pixelStatus, pixelId, pixelName, pixelShared, needsPixelSelection, availablePixels}>}
+ * @returns {Promise<{pixelStatus, pixelId, pixelName, pixelShared}>}
  */
 export async function detectAndSharePixel(accessToken, adAccountId) {
   try {
     const pixels = await getPixelsForAdAccount(accessToken, adAccountId);
 
     if (pixels.length === 0) {
-      return { pixelStatus: "missing", pixelId: null, pixelName: null, pixelShared: false, needsPixelSelection: false, availablePixels: [] };
+      return { pixelStatus: "missing", pixelId: null, pixelName: null, pixelShared: false };
     }
 
     if (pixels.length === 1) {
       return await selectAndShare(accessToken, pixels[0]);
     }
 
-    // Multiple pixels — pick the best status from the most recently fired
-    const sorted = [...pixels].sort((a, b) =>
-      new Date(b.last_fired_time || 0) - new Date(a.last_fired_time || 0)
-    );
-    const bestStatus = computePixelStatus(sorted[0].last_fired_time);
-
-    return {
-      pixelStatus: bestStatus,
-      pixelId: null,
-      pixelName: null,
-      pixelShared: false,
-      needsPixelSelection: true,
-      availablePixels: pixels,
-    };
+    // Multiple pixels — user needs to pick one (pixel_id stays null)
+    return { pixelStatus: null, pixelId: null, pixelName: null, pixelShared: false };
   } catch (err) {
     console.error("[Pixel Selection] Failed:", err.message);
-    return { pixelStatus: "missing", pixelId: null, pixelName: null, pixelShared: false, needsPixelSelection: false, availablePixels: [] };
+    return { pixelStatus: "missing", pixelId: null, pixelName: null, pixelShared: false };
   }
 }
 
@@ -53,7 +41,5 @@ export async function selectAndShare(accessToken, pixel) {
     pixelId: pixel.id,
     pixelName: pixel.name,
     pixelShared: shareResult.success,
-    needsPixelSelection: false,
-    availablePixels: [],
   };
 }

@@ -233,11 +233,16 @@ export default function ProductManagementPanel() {
       {/* Product List */}
       <div className="flex-1 overflow-y-auto px-3 py-2 space-y-1.5">
         {sorted.length === 0 ? (
-          <div className="flex flex-col items-center justify-center gap-3 py-12 px-4">
+          <div className="flex flex-col items-center justify-center gap-2 py-12 px-4">
             <ShoppingBagIcon className="w-10 h-10 text-slate/20" />
             <p className="text-[13px] text-slate/50 text-center">
-              {search ? "No products match your search" : "No products yet. Connect Shopify or add manually."}
+              {search ? "No products match your search" : "Add what you sell — products, services, or packages."}
             </p>
+            {!search && (
+              <p className="text-[11px] text-slate/40 text-center max-w-[240px]">
+                For the price, use what one typical transaction costs — not an hourly rate or lifetime estimate.
+              </p>
+            )}
           </div>
         ) : (
           sorted.map((p) => {

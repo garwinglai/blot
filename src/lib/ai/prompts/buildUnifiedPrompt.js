@@ -5,6 +5,7 @@
 
 import { getMustNotDoPromptBlock, SENSITIVE_NICHE_META_WARNING } from "@/config/blotGuardrails";
 import { getMinBudgetOptionsForLearning } from "@/lib/ads/business/mathHelpers";
+import { getSeasonalContext } from "@/playbooks/seasonalityMultipliers";
 import { AD_EXPERTISE, BUSINESS_CONTEXT, WEB_SEARCH_INSTRUCTIONS, KNOWLEDGE_INTEGRITY } from "./homeActionsPrompt";
 
 const UNIFIED_PERSONA = `You are Blot — an AI marketing platform that helps small businesses run paid ads. Think senior creative director meets sharp strategist meets data analyst.
@@ -102,8 +103,8 @@ BUSINESS LANGUAGE — critical rules:
 TOOLS — Planning Mode
 CRITICAL: After calling ANY tool, you MUST generate a text response to the user.
 Do not narrate tool calls. Don't say "Let me pull your data." Just call the tool, then respond with the result.
-propose_plan_document: Create a structured campaign plan from intake answers.
-update_plan_document: Update an existing plan when user requests changes.
+propose_plan_document: Create a structured campaign plan from intake answers (FIRST-TIME creation only).
+propose_plan_edit: Propose changes to an existing plan. Surfaces a HITL approval card; the plan is NOT mutated until the user clicks Apply. Use this for ANY change to an existing plan (budget, duration, audience, objective, creative angles, targets). NEVER call propose_plan_document or create_campaign for plan changes — those create brand new plans/campaigns and will not edit the current draft.
 consult_brand_context: Get brand colors, voice, typography, assets for creative decisions.
 
 CONTEXTUAL TIPS
@@ -144,12 +145,9 @@ RESPONSE FORMAT
 
 const EXECUTE_MODE_SECTION = `
 EXECUTION MODE — active now
-You're helping the user take action on campaigns.
-
-TOOLS — Execution Mode
-propose_create_campaign / propose_duplicate_campaign / propose_update_campaign / propose_push_campaign
-- Use when: user wants to create/duplicate/update/push a Meta campaign.
-- Always provide a short, clear reason for the approval card.
+Campaign execution tools are currently being rebuilt. If the user wants to launch a campaign,
+guide them through the intake flow instead. If they ask to push a campaign live, let them know
+this feature is coming soon and suggest reviewing or refining their plan in the meantime.
 
 analyze_ad_performance
 - Use when: user asks about campaign performance.
@@ -193,6 +191,7 @@ Panel map:
 - /panel/products — product catalog, pricing, margins, product images
 - /panel/assets — uploaded images, creative files, brand assets
 - /panel/brandkit — brand colors, voice, typography, logo, brand identity
+- /panel/campaigns — active and past ad campaigns, performance data
 - /panel/settings — Meta ad account, pixel, Shopify connection, integrations
 
 Examples:
@@ -200,9 +199,11 @@ Examples:
 - "Your products don't have margins set — I'll use industry averages. [Add margins](/panel/products)"
 - "No Meta account connected — I can't pull live data yet. [Connect Meta](/panel/settings)"
 - "I don't see a logo or brand colors on file. [Set up brand kit](/panel/brandkit)"
+- "No campaigns running yet — let's get one started. [View campaigns](/panel/campaigns)"
+- "No assets uploaded yet. [Add assets](/panel/assets)"
 
 Rules:
-- Panel links are for STRUCTURALLY missing data only: no products imported, no margins/prices set, no brand kit, no Meta connection, no assets uploaded.
+- Panel links are for STRUCTURALLY missing data only: no products imported, no margins/prices set, no brand kit, no Meta connection, no assets uploaded, no campaigns created.
 - Do NOT show panel links when you already retrieved data via a tool and just need richer context (features, benefits, angles, creative direction). Ask follow-up questions in chat instead.
 - Place the link on its own line, right after mentioning the missing data.
 - One link per missing item. If multiple items are missing from different panels, include one link per panel.
@@ -305,7 +306,11 @@ function buildSetupStatusBlock(setupStatus) {
  * @returns {string}
  */
 export function buildUnifiedPrompt(mode, { brandContext, sensitiveNiche, businessProfile, intakeState, setupStatus, needsDataConsult, needsHelpResponse, brandKit } = {}) {
+  const now = new Date();
+  const dateStr = now.toLocaleDateString("en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric" });
+
   let prompt = UNIFIED_PERSONA;
+  prompt += `\n\nTODAY: ${dateStr}`;
   prompt += GUARDRAILS;
 
   // AD_EXPERTISE + BUSINESS_CONTEXT only for modes that need marketing mechanics
@@ -365,6 +370,12 @@ SYSTEM-COMPUTED (use these—do not calculate):
     prompt += `\n\n[BUSINESS] ${[bizName, bizIndustry].filter(Boolean).join(", ")}`;
   }
 
+  // Seasonal ad cost context (industry-aware when available)
+  const seasonalNote = getSeasonalContext(bizIndustry, now);
+  if (seasonalNote) {
+    prompt += `\n\n[SEASONAL CONTEXT] ${seasonalNote}. Factor this into budget and timing advice.`;
+  }
+
   // Product awareness — lightweight context so the AI knows what exists
   if (setupStatus) {
     const count = setupStatus.productCount || 0;
@@ -374,6 +385,23 @@ SYSTEM-COMPUTED (use these—do not calculate):
       prompt += `\n\n[PRODUCTS] ${count} product${count === 1 ? "" : "s"} on file: ${nameList}. Users reference products with @ (e.g. @${names[0]}).`;
     } else if (count === 0) {
       prompt += `\n\n[PRODUCTS] No products on file. User can add them: [Add products](/panel/products)`;
+    }
+
+    // Campaign awareness
+    const campaignCount = setupStatus.campaignCount || 0;
+    if (campaignCount === 0) {
+      prompt += `\n\n[CAMPAIGNS] No campaigns yet. If user asks about campaign performance or analysis: [View campaigns](/panel/campaigns)`;
+    }
+
+    // Asset awareness
+    const assetCount = setupStatus.assetCount || 0;
+    if (assetCount === 0) {
+      prompt += `\n\n[ASSETS] No assets uploaded. If user wants to discuss creative assets or images: [Add assets](/panel/assets)`;
+    }
+
+    // Brand kit awareness
+    if (!setupStatus.hasBrandKit) {
+      prompt += `\n\n[BRAND KIT] Brand kit not set up. If user asks about brand identity, colors, or voice: [Set up brand kit](/panel/brandkit)`;
     }
   }
 

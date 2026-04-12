@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 
 const WorkspaceContext = createContext(null);
 
-const VALID_PANELS = ["campaigns", "assets", "canvas", "brandkit", "settings"];
+const VALID_PANELS = ["campaigns", "assets", "canvas", "brandkit", "settings", "plan"];
 
 export function WorkspaceProvider({ children }) {
   const [activePanel, setActivePanel] = useState(null);
@@ -19,7 +19,9 @@ export function WorkspaceProvider({ children }) {
     if (panel && VALID_PANELS.includes(panel)) {
       setActivePanel(panel);
       const cid = searchParams.get("cid");
+      const pid = searchParams.get("pid");
       if (cid) setPanelData({ campaignId: cid });
+      else if (pid) setPanelData({ planId: pid });
     }
   }, [searchParams]);
 
@@ -29,6 +31,8 @@ export function WorkspaceProvider({ children }) {
       url.searchParams.set("panel", panel);
       if (data?.campaignId) url.searchParams.set("cid", data.campaignId);
       else url.searchParams.delete("cid");
+      if (data?.planId) url.searchParams.set("pid", data.planId);
+      else url.searchParams.delete("pid");
     } else {
       url.searchParams.delete("panel");
       url.searchParams.delete("cid");

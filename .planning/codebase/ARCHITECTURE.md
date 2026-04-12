@@ -105,7 +105,6 @@
   - `creativeDirectionPlaybook.js`: Creative direction by industry
   - `strategicAdvicePlaybook.js`: Strategic advice by objective
   - `platformBestPracticesPlaybook.js`: Meta platform best practices
-  - `productBudgetPlaybook.js`: Product tier → budget mapping
 - Depends on: None (pure logic)
 - Used by: Tools, AI prompts, route handlers
 

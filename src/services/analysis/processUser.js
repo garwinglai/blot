@@ -26,6 +26,7 @@ import { createNotifications } from "@/services/analysis/createNotifications";
 import { recordOutcome } from "@/services/analysis/recordOutcome";
 import { detectPhaseTransition } from "@/lib/ads/business/detectPhaseTransition";
 import { appendAuditEntry, buildStrategicSnapshot } from "@/lib/ads/business/planAudit";
+import { getAdSets } from "@/services/meta/adsets";
 
 export async function processUserPipeline(adminClient, integration) {
   const userId = integration.user_id;
@@ -119,6 +120,26 @@ export async function processUserPipeline(adminClient, integration) {
       .maybeSingle();
 
     if (linkedPlan) {
+      // Sync learning phase status from Meta adsets to plan
+      try {
+        const adsets = await getAdSets(integration.access_token, campaignId, { includeInsights: false });
+        const learningAdset = adsets.find(a => a.learningStatus === "LEARNING");
+        const overallLearningStatus = learningAdset ? "LEARNING"
+          : adsets.some(a => a.learningStatus === "LEARNING_LIMITED") ? "LEARNING_LIMITED"
+          : adsets.length > 0 ? (adsets[0].learningStatus || null) : null;
+        const existingStatus = linkedPlan.plan_data?._learningStatus;
+        if (overallLearningStatus !== existingStatus) {
+          const updatedPlanData = { ...linkedPlan.plan_data, _learningStatus: overallLearningStatus };
+          await adminClient
+            .from("campaign_plans")
+            .update({ plan_data: updatedPlanData })
+            .eq("id", linkedPlan.id);
+          linkedPlan.plan_data = updatedPlanData;
+        }
+      } catch (err) {
+        console.warn(`[cron] Failed to sync learning status for campaign ${campaignId}:`, err.message);
+      }
+
       const newPhase = detectPhaseTransition(
         { weeklyConversions, deliveryStatus: campaignRow?.delivery_status, hasScaleAction },
         linkedPlan.current_phase,

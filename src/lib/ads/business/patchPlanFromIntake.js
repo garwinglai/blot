@@ -8,10 +8,11 @@ import { prefillPlanFields } from "./prefillPlanFields";
 import { BUDGET_TIERS, getBudgetTier } from "./tiers";
 import { calculateBreakEvenROAS, calculateBreakEvenCPA } from "./mathHelpers";
 import { learningPhaseViabilityCheck } from "./learningPhaseViability";
+import { computeProfitabilityCheck, extractBenchmarkMetrics } from "./profitabilityCheck";
+import { resolveCalibratedMetrics } from "./rollupMetricsFromCampaigns";
 import { classifyPlanChange, checkLearningPhaseLock } from "./learningPhaseLock";
 import { buildCampaignStructure } from "@/lib/ads/draft/buildCampaignStructure";
 import { getCreativeMixByTier, getCTAsForObjective } from "@/playbooks/campaignStrategyPlaybooks";
-import { maxProductsForBudget } from "@/playbooks/productBudgetPlaybook";
 import { META_CTA_DISPLAY } from "@/playbooks/creativePlacementPlaybook";
 import {
   inferAwarenessFromObjective,
@@ -33,7 +34,9 @@ const OBJECTIVE_TO_META = {
 };
 
 export function patchPlanFromIntake(existingPlan, newAnswers, brandKit, businessProfile, options = {}) {
-  const prefilled = prefillPlanFields(newAnswers, brandKit);
+  // options.calibratedMetrics — Phase 3 calibration computed by the caller (revisionController)
+  // from past campaign rollup. Passed through to prefillPlanFields' fallback chain.
+  const prefilled = prefillPlanFields(newAnswers, brandKit, { calibratedMetrics: options.calibratedMetrics });
 
   // Learning phase guard — block destructive changes during learning
   const learningStatus = options.learningStatus || existingPlan._learningStatus || null;
@@ -110,7 +113,6 @@ export function patchPlanFromIntake(existingPlan, newAnswers, brandKit, business
     ...merged.ad_copy,
     ctas: validCTAs.slice(0, creativeMix.ctas).map((cta) => META_CTA_DISPLAY[cta] || cta),
   };
-  merged.max_products = maxProductsForBudget(dailyCents, budgetTier);
   merged.refresh_cadence = tierDef.refreshCadence;
 
   // Awareness chain
@@ -132,8 +134,9 @@ export function patchPlanFromIntake(existingPlan, newAnswers, brandKit, business
     headline_formulas_by_angle: headlineFormulasByAngle,
   };
 
-  // Success metrics
-  const aovCents = brandKit?.aov_cents || businessProfile?.AOV || null;
+  // Success metrics — AOV comes from prefilled (selected product price), never Shopify aggregates
+  const aovCents = prefilled.aov_cents;
+  merged.aov_cents = aovCents;
   const marginPercent = merged.margin_percent;
   let targetRoas = null;
   let targetCpaCents = null;
@@ -149,7 +152,27 @@ export function patchPlanFromIntake(existingPlan, newAnswers, brandKit, business
     target_cpa_cents: targetCpaCents,
   };
 
-  // Viability
+  // Profitability check — re-computed to keep predictions in sync after intake edits.
+  // Uses the shared resolveCalibratedMetrics helper (Bayesian blending of past
+  // calibration with industry benchmarks). Same logic as bulkIntakeController.
+  const resolvedMetrics = resolveCalibratedMetrics({
+    planCalibrated: options.calibratedMetrics,
+    industryMetrics: extractBenchmarkMetrics(brandKit?.industry_benchmarks),
+    currentObjective: metaObjective,
+  });
+  merged.predictions = computeProfitabilityCheck({
+    aovCents,
+    marginPercent,
+    cpmCents: resolvedMetrics.cpmCents,
+    ctrPct: resolvedMetrics.ctrPct,
+    cvrPct: resolvedMetrics.cvrPct,
+    dailyBudgetCents: dailyCents,
+    durationDays: merged.schedule?.duration_days || 14,
+  });
+  merged.metrics_source = resolvedMetrics.source;
+  merged.metrics_past_weight = resolvedMetrics.pastWeight;
+
+  // Viability (kept as secondary signal — Phase 2 demotes it in the UI)
   merged.viability = learningPhaseViabilityCheck({
     dailyBudgetCents: dailyCents,
     targetCpaCents,
@@ -186,7 +209,7 @@ export function patchPlanFromIntake(existingPlan, newAnswers, brandKit, business
       headline_formulas: headlineFormulasByAngle,
     },
     success: targetRoas
-      ? `Break-even ROAS: ${targetRoas}x${targetCpaCents ? `. Break-even CPA: $${(targetCpaCents / 100).toFixed(2)}` : ""} — based on ${aovCents ? `$${(aovCents / 100).toFixed(0)} AOV` : "brand kit"} at ${marginPercent}% margin.`
+      ? `Break-even ROAS: ${targetRoas}x${targetCpaCents ? `. Break-even CPA: $${(targetCpaCents / 100).toFixed(2)}` : ""} — based on ${aovCents ? `$${(aovCents / 100).toFixed(0)} product price` : "your selected product"} at ${marginPercent}% margin.`
       : "Complete the intake margin question for personalized ROAS/CPA targets.",
     scaling: `Creative refresh: ${tierDef.refreshCadence}. Allocate 10-20% budget for testing new concepts; shift 80-90% to proven winners after learning phase.`,
   };

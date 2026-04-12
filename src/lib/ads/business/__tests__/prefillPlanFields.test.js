@@ -5,6 +5,13 @@ import { prefillPlanFields } from "../prefillPlanFields";
 vi.mock("@/playbooks/objectivePlacementPlaybook", () => ({
   inferUserGoal: () => "sales",
   recommendObjective: () => ({ metaObjective: "OUTCOME_SALES", userFacingReason: null }),
+  EVENT_NAMES: {
+    OUTCOME_SALES: "sales",
+    OUTCOME_LEADS: "leads",
+    OUTCOME_TRAFFIC: "clicks",
+    OUTCOME_AWARENESS: "impressions (x1000)",
+    OUTCOME_ENGAGEMENT: "engagements",
+  },
 }));
 vi.mock("@/playbooks/businessModelMap", () => ({
   inferBusinessModel: () => "product",
@@ -16,7 +23,7 @@ describe("prefillPlanFields", () => {
   describe("image_status", () => {
     it("counts ready and needs_work from imageStatus", () => {
       const answers = {
-        goal: { label: "Drive online sales", objectiveKey: "OUTCOME_SALES" },
+        objective: "OUTCOME_SALES",
         budget: { dailyCents: 5000, durationDays: 14 },
         products: {
           imageStatus: { a: "ready", b: "needs_work", c: "ready", d: "needs_work" },
@@ -30,7 +37,7 @@ describe("prefillPlanFields", () => {
 
     it("defaults to zero counts when imageStatus is missing", () => {
       const answers = {
-        goal: { label: "Drive online sales" },
+        objective: "OUTCOME_SALES",
         budget: { dailyCents: 5000, durationDays: 14 },
         products: { imageUrls: [], productGroups: [] },
       };
@@ -40,7 +47,7 @@ describe("prefillPlanFields", () => {
 
     it("defaults to zero counts when products answer is missing", () => {
       const answers = {
-        goal: { label: "Drive online sales" },
+        objective: "OUTCOME_SALES",
         budget: { dailyCents: 5000, durationDays: 14 },
       };
       const result = prefillPlanFields(answers, baseBrandKit);
@@ -51,7 +58,7 @@ describe("prefillPlanFields", () => {
   describe("product_name", () => {
     it("uses productName from answers when present", () => {
       const answers = {
-        goal: { label: "Drive online sales" },
+        objective: "OUTCOME_SALES",
         budget: { dailyCents: 5000, durationDays: 14 },
         products: { productName: "Coffee Mug", imageUrls: [], productGroups: [] },
       };
@@ -61,7 +68,7 @@ describe("prefillPlanFields", () => {
 
     it("falls back to brandKit business_name", () => {
       const answers = {
-        goal: { label: "Drive online sales" },
+        objective: "OUTCOME_SALES",
         budget: { dailyCents: 5000, durationDays: 14 },
         products: { imageUrls: [], productGroups: [] },
       };
@@ -71,7 +78,7 @@ describe("prefillPlanFields", () => {
 
     it("falls back to 'Product' when both are missing", () => {
       const answers = {
-        goal: { label: "Drive online sales" },
+        objective: "OUTCOME_SALES",
         budget: { dailyCents: 5000, durationDays: 14 },
       };
       const result = prefillPlanFields(answers, {});
@@ -82,7 +89,7 @@ describe("prefillPlanFields", () => {
   describe("existing behavior preserved", () => {
     it("returns correct budget fields from daily budget", () => {
       const answers = {
-        goal: { label: "Drive online sales" },
+        objective: "OUTCOME_SALES",
         budget: { dailyCents: 10000, durationDays: 14 },
       };
       const result = prefillPlanFields(answers, baseBrandKit);
@@ -93,7 +100,7 @@ describe("prefillPlanFields", () => {
 
     it("returns landing_page from answers", () => {
       const answers = {
-        goal: { label: "Drive online sales" },
+        objective: "OUTCOME_SALES",
         budget: { dailyCents: 5000, durationDays: 14 },
         landing_page: { label: "https://shop.com/product" },
       };
@@ -103,11 +110,243 @@ describe("prefillPlanFields", () => {
 
     it("returns landing_page from brandKit when answers missing", () => {
       const answers = {
-        goal: { label: "Drive online sales" },
+        objective: "OUTCOME_SALES",
         budget: { dailyCents: 5000, durationDays: 14 },
       };
       const result = prefillPlanFields(answers, baseBrandKit);
       expect(result.landing_page).toBe("https://test.com");
+    });
+  });
+
+  describe("aov_cents and predictions", () => {
+    const brandKitWithBenchmarks = {
+      ...baseBrandKit,
+      industry_benchmarks: {
+        cpm_low_cents: 1000,
+        cpm_high_cents: 2000,
+        ctr_pct: 1.8,
+        conversion_rate_pct: 1.6,
+      },
+    };
+
+    it("returns aov_cents from selected product price", () => {
+      const answers = {
+        objective: "OUTCOME_SALES",
+        budget: { dailyCents: 5000, durationDays: 14 },
+        product_details: {
+          products: [{ price_cents: 5000, margin_percent: 50 }],
+          averageMargin: 50,
+        },
+      };
+      const result = prefillPlanFields(answers, brandKitWithBenchmarks);
+      expect(result.aov_cents).toBe(5000);
+    });
+
+    it("averages aov_cents across multiple selected products", () => {
+      const answers = {
+        objective: "OUTCOME_SALES",
+        budget: { dailyCents: 5000, durationDays: 14 },
+        product_details: {
+          products: [
+            { price_cents: 4000, margin_percent: 50 },
+            { price_cents: 6000, margin_percent: 50 },
+          ],
+          averageMargin: 50,
+        },
+      };
+      const result = prefillPlanFields(answers, brandKitWithBenchmarks);
+      expect(result.aov_cents).toBe(5000);
+    });
+
+    it("returns null aov_cents when no products selected (no Shopify fallback)", () => {
+      const answers = {
+        objective: "OUTCOME_SALES",
+        budget: { dailyCents: 5000, durationDays: 14 },
+      };
+      // Brand kit has aov_cents but it should NOT be used
+      const brandKit = { ...brandKitWithBenchmarks, aov_cents: 9999 };
+      const result = prefillPlanFields(answers, brandKit);
+      expect(result.aov_cents).toBeNull();
+    });
+
+    it("computes predictions when aov, margin, and benchmarks are all available", () => {
+      const answers = {
+        objective: "OUTCOME_SALES",
+        budget: { dailyCents: 5000, durationDays: 14 },
+        product_details: {
+          products: [{ price_cents: 5000, margin_percent: 50 }],
+          averageMargin: 50,
+        },
+      };
+      const result = prefillPlanFields(answers, brandKitWithBenchmarks);
+      expect(result.predictions).not.toBeNull();
+      expect(result.predictions.verdict).toMatch(/green|amber|red/);
+      expect(result.predictions.breakEvenRoas).toBe(2.0); // 100 / 50
+      expect(result.predictions.totalSpendCents).toBe(70000); // 5000 × 14
+    });
+
+    it("returns null predictions when aov is missing", () => {
+      const answers = {
+        objective: "OUTCOME_SALES",
+        budget: { dailyCents: 5000, durationDays: 14 },
+      };
+      const result = prefillPlanFields(answers, brandKitWithBenchmarks);
+      expect(result.predictions).toBeNull();
+    });
+
+    it("returns null predictions when industry benchmarks are missing", () => {
+      const answers = {
+        objective: "OUTCOME_SALES",
+        budget: { dailyCents: 5000, durationDays: 14 },
+        product_details: {
+          products: [{ price_cents: 5000, margin_percent: 50 }],
+          averageMargin: 50,
+        },
+      };
+      const result = prefillPlanFields(answers, baseBrandKit); // no industry_benchmarks
+      expect(result.predictions).toBeNull();
+    });
+  });
+
+  describe("calibrated metrics fallback chain", () => {
+    const validAnswers = {
+      objective: "OUTCOME_SALES",
+      budget: { dailyCents: 5000, durationDays: 14 },
+      product_details: {
+        products: [{ price_cents: 5000, margin_percent: 50 }],
+        averageMargin: 50,
+      },
+    };
+    const industryBenchmarks = {
+      cpm_low_cents: 1000,
+      cpm_high_cents: 2000,
+      ctr_pct: 1.8,
+      conversion_rate_pct: 1.6,
+    };
+    // Note: the inferUserGoal mock returns "sales" → metaObjective = OUTCOME_SALES.
+    // Calibrated metrics must have a matching objective field to be used.
+    // total_events drives the Bayesian half-point — high events = past dominates.
+    const calibratedFromPlan = {
+      meta_cpm_cents: 1200,
+      meta_ctr_pct: 2.5,
+      meta_cvr_pct: 3.0,
+      objective: "OUTCOME_SALES",
+      source: "past_campaigns",
+      total_events: 500, // way past the 50 half-point → ~91% past weight
+    };
+
+    it("uses plan-specific calibrated metrics when objective matches AND has enough events", () => {
+      const brandKit = {
+        ...baseBrandKit,
+        industry_benchmarks: industryBenchmarks,
+      };
+      const result = prefillPlanFields(validAnswers, brandKit, {
+        calibratedMetrics: calibratedFromPlan,
+      });
+      // 500 events → effective weight ~0.91 → "past_campaigns" label
+      expect(result.metrics_source).toBe("past_campaigns");
+      expect(result.predictions).not.toBeNull();
+    });
+
+    it("blends past with industry when sample is small (Bayesian half-point)", () => {
+      const brandKit = {
+        ...baseBrandKit,
+        industry_benchmarks: industryBenchmarks,
+      };
+      const result = prefillPlanFields(validAnswers, brandKit, {
+        calibratedMetrics: { ...calibratedFromPlan, total_events: 25 },
+      });
+      // 25 events → effective weight ~0.33 → "blend" label
+      expect(result.metrics_source).toBe("blend");
+    });
+
+    it("falls back to industry when past data has near-zero events", () => {
+      const brandKit = {
+        ...baseBrandKit,
+        industry_benchmarks: industryBenchmarks,
+      };
+      const result = prefillPlanFields(validAnswers, brandKit, {
+        calibratedMetrics: { ...calibratedFromPlan, total_events: 2 },
+      });
+      // 2 events → effective weight ~0.04 → "industry_benchmark" label (below 0.1 threshold)
+      expect(result.metrics_source).toBe("industry_benchmark");
+    });
+
+    it("ignores calibrated metrics when objective does NOT match", () => {
+      const brandKit = {
+        ...baseBrandKit,
+        industry_benchmarks: industryBenchmarks,
+      };
+      const result = prefillPlanFields(validAnswers, brandKit, {
+        calibratedMetrics: {
+          ...calibratedFromPlan,
+          objective: "OUTCOME_TRAFFIC", // mismatch
+        },
+      });
+      expect(result.metrics_source).toBe("industry_benchmark");
+    });
+
+    it("ignores calibrated metrics with no objective field (legacy untagged data)", () => {
+      const brandKit = {
+        ...baseBrandKit,
+        industry_benchmarks: industryBenchmarks,
+      };
+      const result = prefillPlanFields(validAnswers, brandKit, {
+        calibratedMetrics: {
+          meta_cpm_cents: 1200,
+          meta_ctr_pct: 2.5,
+          meta_cvr_pct: 3.0,
+          source: "past_campaigns",
+          total_events: 500,
+          // no objective field — old row from before the strict-matching fix
+        },
+      });
+      expect(result.metrics_source).toBe("industry_benchmark");
+    });
+
+    it("ignores brandKit.calibrated_metrics — no cross-product fallback", () => {
+      // brandKit.calibrated_metrics exists from a prior product but should NOT
+      // be used. New plans without their own calibration fall through to industry.
+      const brandKit = {
+        ...baseBrandKit,
+        industry_benchmarks: industryBenchmarks,
+        calibrated_metrics: {
+          meta_cpm_cents: 9999, // wildly different — would change verdict if used
+          meta_ctr_pct: 0.1,
+          meta_cvr_pct: 0.1,
+          source: "past_campaigns",
+        },
+      };
+      const result = prefillPlanFields(validAnswers, brandKit);
+      // Should fall through to industry, NOT use the brand-level calibration
+      expect(result.metrics_source).toBe("industry_benchmark");
+    });
+
+    it("falls back to industry benchmarks when no calibration is passed", () => {
+      const brandKit = {
+        ...baseBrandKit,
+        industry_benchmarks: industryBenchmarks,
+      };
+      const result = prefillPlanFields(validAnswers, brandKit);
+      expect(result.metrics_source).toBe("industry_benchmark");
+    });
+
+    it("returns metrics_source 'none' when nothing is available", () => {
+      const result = prefillPlanFields(validAnswers, baseBrandKit);
+      expect(result.metrics_source).toBe("none");
+      expect(result.predictions).toBeNull();
+    });
+
+    it("treats calibrated metrics with all-null fields as missing", () => {
+      const brandKit = {
+        ...baseBrandKit,
+        industry_benchmarks: industryBenchmarks,
+      };
+      const result = prefillPlanFields(validAnswers, brandKit, {
+        calibratedMetrics: { meta_cpm_cents: null, meta_ctr_pct: null, meta_cvr_pct: null },
+      });
+      // Should fall through to industry, not get stuck on the empty object
+      expect(result.metrics_source).toBe("industry_benchmark");
     });
   });
 });

@@ -2,7 +2,6 @@
 
 import { useState, useEffect, useRef } from "react";
 import CategoryPicker from "./CategoryPicker";
-import CollectionProgress from "./CollectionProgress";
 
 const SOURCE_ORDER = ["website", "shopify", "canva"];
 
@@ -42,9 +41,17 @@ export default function BrandSourceStep({ brandSources, loading, sourceStatus, o
     }
   };
 
-  // Auto-skip if no data or no conflicts between sources
+  // Auto-skip: while still loading, when no data, or when no conflicts
   useEffect(() => {
-    if (loading || didAutoSkip.current) return;
+    if (didAutoSkip.current) return;
+
+    // Still loading — skip immediately so the next step can show its skeleton
+    if (loading) {
+      didAutoSkip.current = true;
+      if (direction === "backward") onBack();
+      else onResolve({ colors: null, fonts: null, logoSource: null });
+      return;
+    }
 
     if (!hasAnyData) {
       didAutoSkip.current = true;
@@ -65,14 +72,7 @@ export default function BrandSourceStep({ brandSources, loading, sourceStatus, o
     }
   }, [loading, hasAnyData, hasConflict, direction, onBack]);
 
-  if (loading) {
-    return (
-      <div className="text-center">
-        <h1 className="text-2xl font-semibold text-ink mb-2">Reviewing your brand</h1>
-        <CollectionProgress sourceStatus={sourceStatus || {}} />
-      </div>
-    );
-  }
+  if (loading) return null;
 
   if (!hasAnyData) return null; // auto-skip handled above
 

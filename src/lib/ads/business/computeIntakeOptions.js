@@ -32,9 +32,9 @@ BUDGET_OPTIONS_BY_OBJECTIVE.OUTCOME_AWARENESS = BUDGET_OPTIONS_BY_OBJECTIVE.OUTC
 BUDGET_OPTIONS_BY_OBJECTIVE.OUTCOME_ENGAGEMENT = BUDGET_OPTIONS_BY_OBJECTIVE.OUTCOME_TRAFFIC;
 
 const MARGIN_OPTIONS = [
-  { id: "margin_25", value: 25, label: "~25%", description: "Lower margin — food, commodities, high-volume" },
-  { id: "margin_40", value: 40, label: "~40%", description: "Average margin — most products and services", recommended: true },
-  { id: "margin_60", value: 60, label: "~60%", description: "Higher margin — digital, premium, consulting" },
+  { id: "margin_25", value: 25, label: "About 25%", description: "Lower margin, food, commodities, high-volume" },
+  { id: "margin_40", value: 40, label: "About 40%", description: "Average margin, most products and services", recommended: true },
+  { id: "margin_60", value: 60, label: "About 60%", description: "Higher margin, digital, premium, consulting" },
   { id: "margin_custom", label: "Type your margin %", isCustomInput: true },
 ];
 
@@ -122,6 +122,9 @@ export function computeIntakeOptions(brandKit, assets = [], extractedBudget = nu
     margin: marginQuestion ? { question: marginQuestion, options: MARGIN_OPTIONS } : null,
     businessModel,
     industryCategory: brandKit?.industry || null,
+    recommendations: {
+      suggestedObjective: topPicks[0]?.objectiveKey || "OUTCOME_SALES",
+    },
   };
 }
 

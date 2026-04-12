@@ -5,6 +5,7 @@ import { ChatInput } from "@/components/features/chat";
 import HomeGreeting from "./HomeGreeting";
 import HomeFooter from "./HomeFooter";
 import { WelcomeMessage } from "./WelcomeMessage";
+import WelcomeSkeleton from "./WelcomeMessage/WelcomeSkeleton";
 
 /**
  * Centered chat block shown on the initial home page (no conversation).
@@ -30,6 +31,7 @@ export default function IdleView({
   compact = false,
   chatImages = [],
   welcomeFlow = false,
+  checklistLoading = false,
 }) {
   const handleWelcomePrompt = (text) => {
     onDismissWelcome?.();
@@ -37,6 +39,9 @@ export default function IdleView({
       onSelectPrompt?.(text);
     }
   };
+
+  // Wait for checklist data before showing welcome flow so everything appears together
+  const showWelcomeSkeleton = welcomeFlow && checklistLoading;
 
   return (
     <motion.div
@@ -48,7 +53,9 @@ export default function IdleView({
       className="flex-1 flex flex-col items-center justify-center px-6 overflow-hidden"
     >
       <div className="w-full max-w-2xl min-w-0">
-        {welcomeFlow ? (
+        {showWelcomeSkeleton ? (
+          <WelcomeSkeleton />
+        ) : welcomeFlow ? (
           <WelcomeMessage
             userName={userName}
             onSelectPrompt={handleWelcomePrompt}

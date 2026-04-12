@@ -73,10 +73,9 @@ When in doubt, ask. Never invent compliance.`;
 const TOOL_INSTRUCTIONS = `
 TOOLS — Agent Blot
 
-propose_create_campaign / propose_duplicate_campaign / propose_update_campaign / propose_push_campaign (Meta direct)
-- Use when: user wants to create/duplicate/update/push an EXISTING Meta campaign (they have ad account connected).
-- Create campaign: need name and objective. Duplicate/update/push: need campaign id.
-- Always provide a short, clear reason for the approval card.
+Campaign execution (create/push/duplicate) is currently being rebuilt.
+If the user wants to launch a campaign, guide them through the intake flow.
+If they ask to push live, let them know this feature is coming soon.
 
 IMAGE GENERATION — TEMPORARILY UNAVAILABLE
 When the user asks to generate images, create ad creatives, edit images, remove backgrounds, or anything related to image generation/editing, respond:

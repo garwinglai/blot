@@ -40,14 +40,6 @@ export async function POST(request) {
       status: computePixelStatus(p.last_fired_time),
     }));
 
-    // Update metadata with fresh pixel list
-    await supabase
-      .from("user_integrations")
-      .update({
-        metadata: { ...integration.metadata, available_pixels: pixels },
-      })
-      .eq("id", integration.id);
-
     return NextResponse.json({ pixels: enriched });
   } catch (err) {
     console.error("[Refresh Pixels] Unexpected error:", err);

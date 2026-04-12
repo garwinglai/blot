@@ -13,8 +13,30 @@ function getLatestPendingMessageId(messages) {
   return null;
 }
 
-export default function ChatHistory({ messages = [], isLoading = false, streamingContent = "", streamingPromptForChoice = null, thinkingStep, thinkingContent, pipelineSteps, variant, conversationId, onRefetchMessages, onRejectWithFollowUp, onSendMessage, onProductSelectionConfirm, hasAudienceTypeSelected, hasProductImagesSelected, productImagesSelectionStatus = "pending", optimisticProductImagesResolved = false, hasBudgetAndObjective, onProductImagesChoiceSelected, onViewPlan, streamingPlanData, intakeActive, intakeInitialAnswers, intakeSuggestedAnswers, intakeQuestions, intakeCancelled, intakePaused, intakeResumeStep, onSubmitIntake, onReviseIntake, onCancelIntake, onPauseIntakeForChat, onResumeIntake, onUploadFile, onNewChat, latestPlanMessageId, planRevising, chatImages, onIntakeProgressChange }) {
+/**
+ * Find the most recent assistant message that contains a plan_edit pending_action
+ * with status === "pending" (or no status set yet — defaults to pending).
+ *
+ * Earlier plan_edit cards in the same conversation that are also "pending" render
+ * as stale (no buttons, faded "no action taken" label). This is the derived stale
+ * state — recomputed every render, so reloads, navigation, and logouts stay
+ * consistent without any DB writes.
+ */
+function getLatestActivePlanEditId(messages) {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    if (m?.role !== "assistant") continue;
+    const pa = m?.metadata?.pending_action;
+    if (pa?.action !== "update_plan") continue;
+    const status = m?.metadata?.pending_action_status || "pending";
+    if (status === "pending") return m.id;
+  }
+  return null;
+}
+
+export default function ChatHistory({ messages = [], isLoading = false, streamingContent = "", streamingPromptForChoice = null, thinkingStep, thinkingContent, pipelineSteps, variant, conversationId, onRefetchMessages, onRejectWithFollowUp, onSendMessage, onProductSelectionConfirm, hasAudienceTypeSelected, hasProductImagesSelected, productImagesSelectionStatus = "pending", optimisticProductImagesResolved = false, hasBudgetAndObjective, onProductImagesChoiceSelected, onViewPlan, streamingPlanData, intakeActive, intakeDrafting, intakeInitialAnswers, intakeSuggestedAnswers, intakeQuestions, intakeCancelled, intakePaused, intakeResumeStep, onSubmitIntake, onReviseIntake, onCancelIntake, onPauseIntakeForChat, onResumeIntake, onUploadFile, onNewChat, latestPlanMessageId, planRevising, planViewed, chatImages, onIntakeProgressChange, onPlanEditApply, currentPlan }) {
   const latestPendingId = getLatestPendingMessageId(messages);
+  const latestActivePlanEditId = getLatestActivePlanEditId(messages);
   const [cascadedPendingAction, setCascadedPendingAction] = useState(null);
 
   useEffect(() => {
@@ -78,14 +100,14 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
     setProductSelectionCompletedCount((prev) => new Map(prev).set(messageId, count));
   }, []);
 
-  // Only the latest confirm_create_campaign message shows the button —
+  // Only the latest confirm_start_intake message shows the button —
   // suppress when an intake_questions message exists later (user already clicked it)
   const lastConfirmMsgId = useMemo(() => {
     let confirmId = null;
     let hasIntakeAfterConfirm = false;
     for (let i = messages.length - 1; i >= 0; i--) {
       const type = messages[i].metadata?.prompt_for_choice?.type;
-      if (!confirmId && type === "confirm_create_campaign") {
+      if (!confirmId && type === "confirm_start_intake") {
         confirmId = messages[i].id;
       }
       if (type === "intake_questions" && !confirmId) {
@@ -97,7 +119,7 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
 
 
   return (
-    <div className="min-h-0 overflow-y-auto space-y-4 px-1 pt-4 pb-12">
+    <div className="min-h-0 overflow-y-auto space-y-1 px-1 pt-4 pb-12">
         {messages.map((message) => (
           <ChatMessage
             key={message.id}
@@ -105,6 +127,9 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
             variant={variant}
             conversationId={conversationId}
             isLatestPendingMessage={message.role === "assistant" && message.id === latestPendingId}
+            isLatestActivePlanEdit={message.role === "assistant" && message.id === latestActivePlanEditId}
+            onPlanEditApply={onPlanEditApply}
+            currentPlan={currentPlan}
             isLatestConfirmation={message.id === lastConfirmMsgId}
             onRefetchMessages={onRefetchMessages}
             onRejectWithFollowUp={onRejectWithFollowUp}
@@ -126,6 +151,7 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
             onCascadedPendingActionChange={setCascadedPendingAction}
             onViewPlan={onViewPlan}
             intakeActive={intakeActive}
+            intakeDrafting={intakeDrafting}
             intakeInitialAnswers={intakeInitialAnswers}
             intakeSuggestedAnswers={intakeSuggestedAnswers}
             intakeCancelled={intakeCancelled}
@@ -139,6 +165,7 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
             onNewChat={onNewChat}
             latestPlanMessageId={latestPlanMessageId}
             planRevising={planRevising}
+            planViewed={planViewed}
             chatImages={chatImages}
             onIntakeProgressChange={onIntakeProgressChange}
           />
@@ -156,7 +183,7 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
               },
             }}
             isStreaming={!!streamingContent && !streamingPromptForChoice}
-            isLatestConfirmation={streamingPromptForChoice?.type === "confirm_create_campaign"}
+            isLatestConfirmation={streamingPromptForChoice?.type === "confirm_start_intake"}
             variant={variant}
             conversationId={conversationId}
             onRefetchMessages={onRefetchMessages}
@@ -179,6 +206,7 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
             onCascadedPendingActionChange={setCascadedPendingAction}
             onViewPlan={onViewPlan}
             intakeActive={intakeActive}
+            intakeDrafting={intakeDrafting}
             intakeInitialAnswers={intakeInitialAnswers}
             intakeSuggestedAnswers={intakeSuggestedAnswers}
             intakeCancelled={intakeCancelled}
@@ -189,6 +217,7 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
             onPauseIntakeForChat={onPauseIntakeForChat}
             onResumeIntake={onResumeIntake}
             onUploadFile={onUploadFile}
+            planViewed={planViewed}
             chatImages={chatImages}
           />
         )}
@@ -197,6 +226,7 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
       )}
       {intakeActive && intakeInitialAnswers && (
         <IntakeQuestionBlock
+          key={conversationId}
           intakeData={intakeQuestions}
           initialAnswers={intakeInitialAnswers}
           initialStep={intakeResumeStep}
@@ -207,6 +237,7 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
           onProgressChange={onIntakeProgressChange}
           disabled={!onSubmitIntake || isLoading}
           chatImages={chatImages}
+          drafting={intakeDrafting}
         />
       )}
     </div>

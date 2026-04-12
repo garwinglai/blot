@@ -9,7 +9,7 @@ const RISK_STYLES = {
 
 /**
  * Unified viability display — handles healthy and high risk states.
- * Used in PlanCard (compact) and PlanBriefView (full).
+ * Used in PlanBriefView (full).
  * @param {{ viability: object, variant?: "compact"|"full" }} props
  */
 export default function ViabilityWarning({ viability, variant = "compact", onAction }) {

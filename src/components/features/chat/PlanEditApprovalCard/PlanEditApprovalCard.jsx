@@ -1,0 +1,363 @@
+"use client";
+
+import { useState, useRef, useMemo, useEffect } from "react";
+import { Button } from "@/components/ui/Button";
+import DiffRow from "./DiffRow";
+
+/**
+ * PlanEditApprovalCard — HITL approval surface for plan changes proposed in chat.
+ *
+ * Four states:
+ *  1. pending      — empty checkboxes + adaptive 2-or-3 buttons
+ *  2. applying     — sequential row animation, no buttons
+ *  3. applied      — checked rows, no buttons (permanent)
+ *  4. final-no-op  — faded rows + italic label ("kept as is" or "no action taken")
+ *
+ * State machine:
+ *  - "applied" / "kept_as_is" come from message metadata (persisted, survives reload)
+ *  - "stale" comes from a derived isStale prop computed by ChatHistory walk
+ *  - "applying" is local state during the API request
+ *  - "pending" is the default
+ *
+ * Three button variants are adaptive:
+ *  - Blot has a stronger recommendation → 3 buttons (Blot's version, your version, keep)
+ *  - Blot agrees with the user → 2 buttons (Apply, keep)
+ */
+export default function PlanEditApprovalCard({
+  pendingAction,
+  isStale = false,
+  appliedStatus = null,
+  appliedChanges = null,
+  onApply,
+  onPersistStatus,
+  messageIdReady = true,
+}) {
+  const payload = pendingAction?.payload || {};
+  const evaluation = payload.evaluation || {};
+  const proposedChanges = payload.changes || [];
+
+  const guardrailViolation = evaluation.guardrailViolation;
+  const recommendation = evaluation.recommendation;
+
+  const [phase, setPhase] = useState("idle");
+  const [rowStatuses, setRowStatuses] = useState([]);
+  const [activeChanges, setActiveChanges] = useState(proposedChanges);
+  const [errorMessage, setErrorMessage] = useState(null);
+  const requestSettledRef = useRef(false);
+
+  // Track mount state so the animation loop bails if the component unmounts
+  // mid-apply. Otherwise setState fires on an unmounted component.
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const isPersistedDone = appliedStatus === "applied" || appliedStatus === "kept_as_is";
+  const isFinalNoOp = appliedStatus === "kept_as_is" || (isStale && phase === "idle");
+
+  // Build merged "Blot's version" — substitutes only the disagreed fields
+  const blotChanges = useMemo(() => {
+    if (!recommendation?.changes) return null;
+    return recommendation.changes.map((rc) => ({
+      field: rc.field,
+      new_value: rc.value,
+    }));
+  }, [recommendation]);
+
+  // ── Render: applied (persisted, permanent) ─────────────────────────────────
+  if (appliedStatus === "applied") {
+    const rows = appliedChanges?.length ? appliedChanges : proposedChanges;
+    return (
+      <Shell>
+        {rows.map((c, i) => {
+          const display = renderChangeDisplay(c, payload);
+          return (
+            <DiffRow
+              key={`${c.field}-${i}`}
+              status="done"
+              label={display.label}
+              fromDisplay={display.from}
+              toDisplay={display.to}
+            />
+          );
+        })}
+      </Shell>
+    );
+  }
+
+  // ── Render: kept-as-is or stale (final no-op) ──────────────────────────────
+  if (isFinalNoOp || isPersistedDone) {
+    const labelText = appliedStatus === "kept_as_is" ? "kept as is" : "no action taken";
+    return (
+      <Shell>
+        {proposedChanges.map((c, i) => {
+          const display = renderChangeDisplay(c, payload);
+          return (
+            <DiffRow
+              key={`${c.field}-${i}`}
+              status="muted"
+              label={display.label}
+              fromDisplay={display.from}
+              toDisplay={display.to}
+              faded
+            />
+          );
+        })}
+        <p className="mt-2 text-[11px] italic text-slate/60">{labelText}</p>
+      </Shell>
+    );
+  }
+
+  // ── Pending or applying ────────────────────────────────────────────────────
+  const isApplying = phase === "applying-blot" || phase === "applying-user";
+  const showAdaptiveBlotButton = !!recommendation && !guardrailViolation;
+  const applyDisabled = isApplying || !!guardrailViolation || !messageIdReady;
+
+  async function handleApply(useBlotVersion) {
+    if (applyDisabled) return;
+    const changesToApply = useBlotVersion && blotChanges ? blotChanges : proposedChanges;
+    setActiveChanges(changesToApply);
+    setPhase(useBlotVersion ? "applying-blot" : "applying-user");
+    setErrorMessage(null);
+    requestSettledRef.current = false;
+
+    const initialStatuses = changesToApply.map((_, i) => (i === 0 ? "spinning" : "pending"));
+    setRowStatuses(initialStatuses);
+
+    const applyPromise = (async () => {
+      try {
+        await onApply(changesToApply, { useBlotVersion });
+        requestSettledRef.current = true;
+        return { ok: true };
+      } catch (err) {
+        requestSettledRef.current = true;
+        return { ok: false, error: err?.message || "Failed to apply changes" };
+      }
+    })();
+
+    // Sequential animation, hybrid pacing — pause on the last row if the
+    // request hasn't settled yet so we never lie about completion.
+    const ROW_DURATION_MS = 400;
+    for (let i = 0; i < changesToApply.length; i++) {
+      await sleep(ROW_DURATION_MS);
+      if (!mountedRef.current) return;
+      const isLastRow = i === changesToApply.length - 1;
+      if (!isLastRow) {
+        setRowStatuses((prev) => {
+          const next = [...prev];
+          next[i] = "done";
+          next[i + 1] = "spinning";
+          return next;
+        });
+      } else {
+        while (!requestSettledRef.current) {
+          // eslint-disable-next-line no-await-in-loop
+          await sleep(80);
+          if (!mountedRef.current) return;
+        }
+      }
+    }
+
+    const result = await applyPromise;
+    if (!mountedRef.current) return;
+    if (!result.ok) {
+      setRowStatuses((prev) => prev.map(() => "pending"));
+      setPhase("idle");
+      setErrorMessage(result.error || "Something went wrong.");
+      return;
+    }
+
+    setRowStatuses((prev) => prev.map(() => "done"));
+    setPhase("done");
+
+    if (onPersistStatus) {
+      try {
+        await onPersistStatus({
+          status: "applied",
+          appliedChanges: changesToApply,
+        });
+      } catch (_) {
+        // non-fatal
+      }
+    }
+  }
+
+  async function handleKeepAsIs() {
+    if (applyDisabled) return;
+    setPhase("done");
+    if (onPersistStatus) {
+      try {
+        await onPersistStatus({ status: "kept_as_is", appliedChanges: null });
+      } catch (_) {
+        // non-fatal
+      }
+    }
+  }
+
+  // Transient "done" view between local apply and the persisted status flowing back
+  if (phase === "done" && !isPersistedDone) {
+    return (
+      <Shell>
+        {activeChanges.map((c, i) => {
+          const display = renderChangeDisplay(c, payload);
+          return (
+            <DiffRow
+              key={`${c.field}-${i}`}
+              status="done"
+              label={display.label}
+              fromDisplay={display.from}
+              toDisplay={display.to}
+            />
+          );
+        })}
+      </Shell>
+    );
+  }
+
+  // ── Active state: pending or applying ──────────────────────────────────────
+  return (
+    <Shell>
+      {(isApplying ? activeChanges : proposedChanges).map((c, i) => {
+        const display = renderChangeDisplay(c, payload);
+        return (
+          <DiffRow
+            key={`${c.field}-${i}`}
+            status={isApplying ? rowStatuses[i] || "pending" : "pending"}
+            label={display.label}
+            fromDisplay={display.from}
+            toDisplay={display.to}
+            blotSuggestion={isApplying ? null : display.blotSuggestion}
+          />
+        );
+      })}
+
+      {guardrailViolation && (
+        <p className="mt-2 text-[11px] text-apricot">{guardrailViolation.message}</p>
+      )}
+
+      {errorMessage && <p className="mt-2 text-[11px] text-apricot">{errorMessage}</p>}
+
+      <div className="mt-3 flex items-center justify-end gap-2">
+        {!messageIdReady && !isApplying && (
+          <span className="mr-auto text-[10px] text-slate/50 italic">saving</span>
+        )}
+        {showAdaptiveBlotButton && (
+          <Button
+            variant="secondary"
+            size="sm"
+            className="!px-3 !py-1 !text-[11px] !rounded-md"
+            onClick={() => handleApply(true)}
+            disabled={applyDisabled}
+            loading={phase === "applying-blot"}
+          >
+            Apply Blot's
+          </Button>
+        )}
+        <Button
+          variant={showAdaptiveBlotButton ? "outline" : "secondary"}
+          size="sm"
+          className="!px-3 !py-1 !text-[11px] !rounded-md"
+          onClick={() => handleApply(false)}
+          disabled={applyDisabled}
+          loading={phase === "applying-user"}
+        >
+          {showAdaptiveBlotButton ? "Apply yours" : "Apply"}
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="!px-3 !py-1 !text-[11px] !rounded-md"
+          onClick={handleKeepAsIs}
+          disabled={isApplying}
+        >
+          Keep as is
+        </Button>
+      </div>
+    </Shell>
+  );
+}
+
+// ───────────────────────────────────────────────────────────────────────────
+// Helpers
+// ───────────────────────────────────────────────────────────────────────────
+
+/**
+ * Single shell — subtle border, "tasks" label inline, no header band, no
+ * footer band, no background fills. Less but better.
+ */
+function Shell({ children }) {
+  return (
+    <div className="mt-2 rounded-lg border border-slate/15 px-4 py-3">
+      <p className="text-[10px] uppercase tracking-[0.12em] text-slate/55 mb-2">tasks</p>
+      {children}
+    </div>
+  );
+}
+
+function renderChangeDisplay(change, payload) {
+  const label = humanLabel(change.field);
+  const planSnapshot = payload?.plan_snapshot || payload?.planSnapshot || null;
+  const evaluation = payload?.evaluation || {};
+  const recommendation = evaluation.recommendation;
+
+  const from = planSnapshot ? formatValue(change.field, getNested(planSnapshot, change.field)) : "";
+  const to = formatValue(change.field, change.new_value);
+
+  let blotSuggestion = null;
+  if (recommendation?.changes) {
+    const subst = recommendation.changes.find((rc) => rc.field === change.field && rc.isBlotSubstitution);
+    if (subst) blotSuggestion = formatValue(change.field, subst.value);
+  }
+
+  return { label, from, to, blotSuggestion };
+}
+
+const FIELD_LABELS = {
+  budget_cents: "budget",
+  budget_period: "budget period",
+  "schedule.duration_days": "duration",
+  "schedule.start_date": "start date",
+  "schedule.end_date": "end date",
+  objective: "objective",
+  "audience.type": "audience type",
+  "audience.description": "audience",
+  "creative_direction.angles": "creative angles",
+  "creative_direction.tone": "tone",
+  "creative_direction.key_messages": "key messages",
+  "success_metrics.target_roas": "target ROAS",
+  "success_metrics.target_cpa_cents": "target CPA",
+  "success_metrics.kpis": "KPIs",
+  margin_percent: "profit margin",
+  product_focus: "product focus",
+  campaign_name: "campaign name",
+  hypothesis: "hypothesis",
+  rationale: "rationale",
+};
+
+function humanLabel(field) {
+  return FIELD_LABELS[field] || field.replace(/_/g, " ");
+}
+
+function formatValue(field, value) {
+  if (value == null || value === "") return "(unset)";
+  if (field === "budget_cents" || field === "success_metrics.target_cpa_cents") {
+    return `$${Math.round(value / 100)}`;
+  }
+  if (field === "schedule.duration_days") return `${value} days`;
+  if (field === "success_metrics.target_roas") return `${Number(value).toFixed(1)}x`;
+  if (field === "margin_percent") return `${value}%`;
+  if (Array.isArray(value)) return value.join(", ");
+  return String(value);
+}
+
+function getNested(obj, path) {
+  if (!obj || !path) return undefined;
+  return path.split(".").reduce((o, k) => (o == null ? undefined : o[k]), obj);
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}

@@ -22,6 +22,7 @@ import { buildUnifiedPrompt } from "@/lib/ai/prompts/buildUnifiedPrompt";
 import { getKnowledgeBlockForTopic } from "@/lib/ads/business/knowledgeBlocks";
 import { MODES } from "@/lib/ai/classification/modeConstants";
 import { extractBudgetWithPeriod, extractObjectiveFromText, extractBusinessMetricsFromText } from "@/lib/ads/business/extractBusinessMetrics";
+import { formatBudgetDisplay } from "@/lib/utils/budget";
 import { inferBusinessModel } from "@/playbooks/businessModelMap";
 
 export const runtime = "nodejs";
@@ -124,7 +125,6 @@ export async function POST(request) {
     let needsDataConsult = false;
     let needsHelpResponse = false;
     let intakeOptions = null;
-    let confirmIntakePrompt = false;
     let classifiedMode = MODES.CONVERSE;
     let metaIntegration = null;
 
@@ -196,9 +196,10 @@ export async function POST(request) {
         hasPixel: !!metaInt?.metadata?.pixel_id,
       };
       classifiedMode = classification.mode;
-      // Override classifier when user explicitly confirmed campaign creation
-      const confirmCreateCampaign = extraMetadata?.confirmCreateCampaign;
-      if (confirmCreateCampaign) classifiedMode = MODES.PLAN;
+      // Override classifier when user confirmed campaign intent discovery
+      const confirmStartIntake = extraMetadata?.confirmStartIntake;
+      const discoveryData = extraMetadata?.discoveryData || null;
+      if (confirmStartIntake) classifiedMode = MODES.PLAN;
       shouldWebSearch = classification.needs_web_search;
       needsExtendedThinking = classification.needs_extended_thinking || false;
       needsDataConsult = classification.needs_data_consult || false;
@@ -240,8 +241,15 @@ export async function POST(request) {
         const isFreshIntake = !intakeCancel && !intakeDeferredAnswers && !intakeChatAbout
           && intakeAnswerCount === 0 && intakeState?.status !== "complete";
         if (isFreshIntake) {
-          if (confirmCreateCampaign) {
-            // User confirmed — compute intake options (existing flow)
+          if (confirmStartIntake) {
+            // User confirmed via discovery — persist discovery data and compute intake options
+            if (discoveryData) {
+              const convMeta = conversation?.metadata || {};
+              await supabase.from("conversations").update({
+                metadata: { ...convMeta, discovery_intent: discoveryData },
+              }).eq("id", conversationId).eq("user_id", user.id);
+            }
+
             const { data: rawAssets } = await supabase
               .from("assets")
               .select("id, file_name, file_type, mime_type, source_url, storage_path, asset_category")
@@ -280,18 +288,34 @@ export async function POST(request) {
             if (extractedBudget) {
               const amt = extractedBudget.amountCents;
               const period = extractedBudget.period;
-              const amtLabel = `$${(amt / 100).toFixed(0)}${period === "daily" ? "/day" : period === "total" ? " total" : ""}`;
+              const amtLabel = formatBudgetDisplay(amt, period);
+              let totalBudgetCents;
+              let dailyCents = null;
+              if (period === "total") {
+                totalBudgetCents = amt;
+              } else if (period === "daily") {
+                dailyCents = amt;
+                totalBudgetCents = amt * 14;
+              } else if (period === "weekly") {
+                dailyCents = Math.round(amt / 7);
+                totalBudgetCents = amt * 2;
+              } else if (period === "monthly") {
+                dailyCents = Math.round(amt / 30);
+                totalBudgetCents = amt;
+              } else {
+                totalBudgetCents = null;
+              }
               extracted.budget = {
                 id: "budget_custom",
-                dailyCents: period === "daily" ? amt : period === "total" ? null : amt,
-                totalCents: period === "total" ? amt : null,
-                durationDays: 14,
+                totalBudgetCents,
+                dailyCents,
                 label: amtLabel,
                 isCustom: true,
                 needsReview: period === "ambiguous",
                 ambiguousCadence: period === "ambiguous",
                 _rawAmount: amt,
                 _rawPeriod: period,
+                _userRate: (period !== "total" && period !== "ambiguous") ? { amountCents: amt, period } : null,
               };
             }
             if (extractedObjective && intakeOptions?.goal?.options) {
@@ -299,11 +323,9 @@ export async function POST(request) {
               const match = allGoals.find(o => o.objectiveKey === extractedObjective);
               if (match) extracted.goal = match;
             }
-            // Hints from chat history for landing page, margin, price
             if (historyMetrics.grossMarginPercent) extracted._marginHint = historyMetrics.grossMarginPercent;
             if (urlMatches.length > 0) extracted._landingPageHint = urlMatches[0];
             if (historyMetrics.AOV) extracted._priceHint = historyMetrics.AOV;
-            // Extract product hint from @mentions in current message or chat history
             const currentProductMentions = mentions?.products || [];
             if (currentProductMentions.length > 0) {
               extracted._productHint = currentProductMentions[0];
@@ -314,6 +336,10 @@ export async function POST(request) {
                 .find((m) => m.metadata?.mentions?.products?.length > 0)
                 ?.metadata?.mentions?.products?.[0];
               if (historyProductId) extracted._productHint = historyProductId;
+            }
+            // Include discovery summary for intake review step
+            if (discoveryData?.summary) {
+              extracted._discoverySummary = discoveryData.summary;
             }
             if (Object.keys(extracted).length > 0) {
               intakeOptions._extracted = extracted;
@@ -330,9 +356,42 @@ CRITICAL RULES:
 - Just acknowledge their intent naturally, like: "Let's build that campaign for [product]."
 - The UI does the heavy lifting — your job is just a warm 1-2 sentence handoff.`;
           } else {
-            // No confirmation yet — show confirmation button instead of intake
-            confirmIntakePrompt = true;
-            systemPromptOverride += `\n\n[CAMPAIGN CREATION SUGGESTED] A "Create a campaign" button is rendered by the UI below your message automatically — you do NOT need to provide any link, button, or call-to-action. Your response MUST be 1-2 sentences max — a brief, confident acknowledgment of their intent. Do NOT include markdown links, URLs, or any text that says "click here" or "create a campaign". Do NOT give budget advice, strategy breakdowns, or ask questions. The intake questionnaire handles all of that.`;
+            // Discovery mode — inject pre-extracted context from classifier
+            const disc = classification.discovery || {};
+            const knownParts = [];
+            const missingParts = [];
+            if (disc.occasion) knownParts.push(`Occasion: ${disc.occasion}`);
+            else missingParts.push("occasion (why they want to run ads)");
+            if (disc.offer) knownParts.push(`Offer: ${disc.offer}`);
+            else if (disc.offer === null) missingParts.push("offer (any discount/promotion, or none)");
+            if (disc.has_deadline != null) {
+              knownParts.push(`Deadline: ${disc.has_deadline ? (disc.deadline || "yes, time-sensitive") : "none"}`);
+            } else {
+              missingParts.push("deadline (time-sensitive or not)");
+            }
+
+            const knownBlock = knownParts.length > 0
+              ? `\nALREADY KNOWN (do NOT re-ask these):\n${knownParts.map(p => `- ${p}`).join("\n")}`
+              : "";
+            const missingBlock = missingParts.length > 0
+              ? `\nSTILL MISSING (ask about these):\n${missingParts.map(p => `- ${p}`).join("\n")}`
+              : "";
+
+            // If everything is known, tell the AI to just confirm
+            const allKnown = missingParts.length === 0;
+
+            systemPromptOverride += `\n\n[DISCOVERY MODE] Before starting the intake questionnaire, you need three things: occasion, offer, and deadline.
+${knownBlock}${missingBlock}
+
+${allKnown
+  ? "All context is known. Write a short summary of their campaign goals and call confirm_campaign_intent immediately."
+  : "Ask ONE short natural question about the missing items. Do NOT re-ask what's already known."}
+
+RULES:
+- Either ask a question OR call confirm_campaign_intent. NEVER both in the same response.
+- 1-2 sentences max. No em dashes. No semicolons. No filler like "Nice!" or "Great choice!".
+- "No offer" and "no deadline" are valid. If the user says "just want to test" that counts as occasion + no offer + no deadline.
+- Do NOT call propose_plan_document or update_plan_document.`;
           }
         }
 
@@ -370,8 +429,8 @@ INSTRUCTIONS:
 - The user will return to the questionnaire when ready (via a "Continue campaign plan" button).`;
       }
 
-      // ── Inject active plan context (for plan and execute modes) ──
-      if (classifiedMode === MODES.PLAN || classifiedMode === MODES.EXECUTE) {
+      // ── Inject active plan context (for plan mode) ──
+      if (classifiedMode === MODES.PLAN) {
         const activePlanId = conversation?.metadata?.active_plan_id;
         if (activePlanId) {
           const { data: activePlan } = await supabase
@@ -388,7 +447,7 @@ INSTRUCTIONS:
 - Budget: ${pd.budget_display || "—"}
 - Audience: ${pd.audience?.description || "—"} (${pd.audience?.type || "—"})
 - Ad Sets: ${(pd.ad_sets || []).map(a => `${a.name} (${a.budget_split_pct}%)`).join(", ") || "—"}
-When the user asks to change something, call update_plan_document with plan_id="${activePlan.id}" and only the changed fields.`;
+When the user asks to change anything about this plan, call propose_plan_edit with the plan_id="${activePlan.id}" and the changed fields. NEVER call propose_plan_document or create_campaign for plan changes — those create brand new plans/campaigns and will not edit this draft. propose_plan_edit surfaces a HITL approval card; the plan is not mutated until the user clicks Apply.`;
           }
         }
       }
@@ -424,7 +483,7 @@ When the user asks to change something, call update_plan_document with plan_id="
         conversation_id: conversationId,
         role: "user",
         content,
-        metadata: { mentions, ...(imageUrlsForMessage?.length > 0 && { image_urls: imageUrlsForMessage }), ...(intakeCancel && { intakeCancel: true }) },
+        metadata: { mentions, ...(imageUrlsForMessage?.length > 0 && { image_urls: imageUrlsForMessage }), ...(intakeCancel && { intakeCancel: true }), ...(extraMetadata?._hidden && { _hidden: true }) },
       })
       .select()
       .single();
@@ -464,6 +523,7 @@ When the user asks to change something, call update_plan_document with plan_id="
               conversation,
               userEmail: user.email,
               history: history || [],
+              discoveryData: conversation?.metadata?.discovery_intent || null,
             });
           } catch (error) {
             console.error("Bulk intake error:", error);
@@ -483,12 +543,25 @@ When the user asks to change something, call update_plan_document with plan_id="
         try {
           let finalSystemPrompt = systemPromptOverride;
 
-          // Inject page context from the client
-          const VALID_PANELS = ["campaigns", "assets", "canvas", "brandkit"];
-          const safeContext = pageContext?.panel && VALID_PANELS.includes(pageContext.panel) ? pageContext : null;
+          // Inject page context from the client. Plan context is independent
+          // of panel state — when the conversation has an active plan, we
+          // inject it whether or not the side panel is open.
+          const VALID_PANELS = ["campaigns", "assets", "canvas", "brandkit", "plan"];
+          const hasPlanContext = pageContext?.plan_data && pageContext?.planId;
+          const hasValidPanel = pageContext?.panel && VALID_PANELS.includes(pageContext.panel);
+          const safeContext = (hasPlanContext || hasValidPanel) ? pageContext : null;
+          let activePlan = null;
+          let activePlanId = null;
           if (safeContext && finalSystemPrompt) {
-            const safeCid = safeContext.campaignId && /^[\w-]+$/.test(safeContext.campaignId) ? safeContext.campaignId : null;
-            finalSystemPrompt += `\n\n[PAGE CONTEXT]\nThe user currently has the ${safeContext.panel} panel open.${safeCid ? ` They are viewing campaign ID: ${safeCid}` : ""}`;
+            if (hasPlanContext) {
+              finalSystemPrompt += buildPlanContextBlock(safeContext);
+              activePlan = safeContext.plan_data;
+              activePlanId = /^[\w-]+$/.test(safeContext.planId) ? safeContext.planId : null;
+            }
+            if (hasValidPanel && safeContext.panel !== "plan") {
+              const safeCid = safeContext.campaignId && /^[\w-]+$/.test(safeContext.campaignId) ? safeContext.campaignId : null;
+              finalSystemPrompt += `\n\n[PAGE CONTEXT]\nThe user currently has the ${safeContext.panel} panel open.${safeCid ? ` They are viewing campaign ID: ${safeCid}` : ""}`;
+            }
           }
 
           if (searchResultsPromise) {
@@ -526,13 +599,12 @@ When the user asks to change something, call update_plan_document with plan_id="
             metaAccessToken: metaIntegration?.access_token || null,
             pixelId: metaIntegration?.metadata?.pixel_id || null,
             adAccountId: metaIntegration?.ad_account_id || null,
-            // When showing the "Create Campaign" button (confirmIntakePrompt), use converse
-            // mode so the AI can't call propose_plan_document and bypass the intake wizard.
-            mode: confirmIntakePrompt ? MODES.CONVERSE : classifiedMode,
+            mode: classifiedMode,
             intakeOptions,
-            confirmIntakePrompt,
             needsExtendedThinking: intakeOptions ? false : needsExtendedThinking,
             needsDataConsult,
+            activePlan,
+            activePlanId,
           });
 
           // Save title generated concurrently with the stream
@@ -562,4 +634,94 @@ When the user asks to change something, call update_plan_document with plan_id="
       { status: 500, headers: { "Content-Type": "application/json" } }
     );
   }
+}
+
+function buildPlanContextBlock(ctx) {
+  const pd = ctx.plan_data || {};
+  const bk = ctx.brand_kit_summary || {};
+  const planId = ctx.planId && /^[\w-]+$/.test(ctx.planId) ? ctx.planId : null;
+  const dollars = (cents) => (cents == null ? null : `$${Math.round(cents / 100)}`);
+  // Strip newlines, control chars, and bracket sequences from user-controlled
+  // fields before interpolating them into the system prompt. Prevents prompt
+  // injection via fields like campaign_name and audience.description that may
+  // echo intake answers from the user.
+  const sanitize = (val) => {
+    if (val == null) return val;
+    return String(val)
+      .replace(/[\r\n\t]+/g, " ")
+      .replace(/\[(SYSTEM|USER|ASSISTANT|TOOL)/gi, "(\u200B$1")
+      .replace(/[\x00-\x1F\x7F]/g, "")
+      .slice(0, 800)
+      .trim();
+  };
+  const budgetLine = pd.budget_display || dollars(pd.budget_cents) || "unset";
+  const durationDays = pd.schedule?.duration_days || null;
+  const targetRoas = pd.success_metrics?.target_roas;
+  const targetCpa = pd.success_metrics?.target_cpa_cents;
+  const audience = sanitize(pd.audience?.description || pd.audience?.type) || "unset";
+  const decisionWhys = pd.decision_whys || {};
+  const learning = pd.learning_phase || {};
+  const viability = pd.viability || {};
+  const predictions = pd.predictions || null;
+  const metricsSource = pd.metrics_source || null;
+  const metricsPastWeight = pd.metrics_past_weight;
+  const sourceLabel = metricsSource === "past_campaigns"
+    ? `your past Meta campaign data (${Math.round((metricsPastWeight || 1) * 100)}% your data)`
+    : metricsSource === "blend"
+      ? `a blend of your past Meta data (${Math.round((metricsPastWeight || 0) * 100)}%) and industry averages`
+      : metricsSource === "industry_benchmark"
+        ? "industry averages for the user's category"
+        : null;
+
+  const lines = [
+    "",
+    "",
+    "[PAGE CONTEXT — PLAN OPEN]",
+    `The user has a campaign plan open in the side panel${planId ? ` (plan_id: ${planId})` : ""}. Use the values and reasoning below to ground every answer.`,
+    "",
+    "PLAN VALUES:",
+    `- Campaign: ${sanitize(pd.campaign_name) || "Untitled"}`,
+    `- Objective: ${sanitize(pd.objective) || "unset"}`,
+    `- Budget: ${budgetLine} (${pd.budget_period || "daily"})${durationDays ? ` over ${durationDays} days` : ""}`,
+    `- Audience: ${audience}`,
+    pd.aov_cents ? `- Product price (AOV): ${dollars(pd.aov_cents)}` : null,
+    targetRoas ? `- Target ROAS: ${targetRoas}x` : null,
+    targetCpa ? `- Target CPA: ${dollars(targetCpa)}` : null,
+    pd.product_focus ? `- Product focus: ${sanitize(pd.product_focus)}` : null,
+    "",
+    "WHY THIS PLAN LOOKS THIS WAY (from rationale ledger):",
+    decisionWhys.objective ? `- Objective: ${sanitize(decisionWhys.objective)}` : null,
+    decisionWhys.targeting ? `- Targeting: ${sanitize(decisionWhys.targeting)}` : null,
+    decisionWhys.budget_split ? `- Budget split: ${sanitize(decisionWhys.budget_split)}` : null,
+    decisionWhys.creative_mix ? `- Creative mix: ${sanitize(decisionWhys.creative_mix)}` : null,
+    decisionWhys.refresh_cadence ? `- Refresh cadence: ${sanitize(decisionWhys.refresh_cadence)}` : null,
+    learning.explanation ? `- Learning phase: ${sanitize(learning.explanation)}` : null,
+    viability.warning ? `- Viability warning: ${sanitize(viability.warning)}` : null,
+    "",
+    predictions ? "PROFITABILITY VERDICT (computed from CPM/CTR/CVR funnel math):" : null,
+    predictions ? `- Verdict: ${predictions.verdict} (${predictions.gapPct >= 0 ? "+" : ""}${predictions.gapPct}% vs break-even)` : null,
+    predictions ? `- Projected ROAS: ${predictions.projectedRoas}x  |  Break-even ROAS: ${predictions.breakEvenRoas}x` : null,
+    predictions ? `- Projected funnel: ${predictions.projectedConversions} conversions, ${dollars(predictions.projectedRevenueCents)} revenue, ${dollars(predictions.projectedProfitCents)} net` : null,
+    predictions && sourceLabel ? `- Math source: ${sourceLabel}` : null,
+    predictions ? "" : null,
+    "BRAND KIT CONTEXT:",
+    bk.business_name ? `- Business: ${sanitize(bk.business_name)}` : null,
+    bk.industry ? `- Industry: ${sanitize(bk.industry)}` : null,
+    (bk.profit_margin_percent ?? bk.margin_percent) != null
+      ? `- Profit margin: ${bk.profit_margin_percent ?? bk.margin_percent}%`
+      : null,
+    "",
+    "RULES WHEN A PLAN IS OPEN:",
+    "1. ROUTING. When the user asks a question about this plan, answer using the rationale above and cite the specific reason — never invent. When the user asks to CHANGE anything about this plan (budget, duration, audience, objective, creative angles, targets, etc.), call propose_plan_edit. This is the ONLY tool you should call for plan changes. Never call propose_plan_document — that tool is for first-time plan creation only and will error here. Never call create_campaign or any other proposal tool — those tools push BRAND NEW campaigns LIVE to Meta and do not edit this draft plan. \"Change the budget to X\" means edit the plan, not create a new campaign.",
+    "2. ADVISORY VOICE. Be direct, confident, and caring — like a senior media buyer who wants the user to succeed. Acknowledge what they asked for in one sentence. Honestly evaluate it using the rationale and viability data above. If a change is risky, say so plainly. If it is fine, say so plainly. End with a short prompt like \"What do you want to do?\" Plain language only. No em dashes. No semicolons. Write like a human, not an AI.",
+    "3. CITE SOURCES. Every claim about whether a change is sound must reference a playbook, benchmark, or brand-kit fact. Never claim something you cannot cite. The propose_plan_edit tool returns a sources list — quote it.",
+    "4. NEVER REFUSE. The user has final say on their own campaign. Surface honest concerns, then surface the approval card with their requested values. Only the deterministic guardrails (config/blotGuardrails) are hard stops.",
+    "5. BUNDLING. If the user asks for multiple changes in one message (\"change budget to $200 and audience to women 35+\"), pass them as ONE propose_plan_edit call with all changes in the array. One card, one approval.",
+    "6. RESURFACE LOGIC. If the conversation already has a previous propose_plan_edit call that the user did not act on, look at the user's most recent message and decide:",
+    "   - Refining the same change (\"ok but what about $600?\") — call propose_plan_edit again with the new value, bundling everything still in flight.",
+    "   - Asking a follow-up question about the change — answer it, then call propose_plan_edit again at the end with the original or refined proposal.",
+    "   - Pivoted to a new topic entirely — drop the proposal, do not call propose_plan_edit.",
+    "   - Said \"yes do it\" or \"go ahead\" — still call propose_plan_edit. The button click is the only valid HITL signal. Never apply silently just because the user said yes in chat.",
+  ];
+  return lines.filter((l) => l !== null).join("\n");
 }

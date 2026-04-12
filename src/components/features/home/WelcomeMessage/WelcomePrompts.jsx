@@ -26,13 +26,13 @@ const PROMPTS = [
     id: "create-campaign",
     icon: RocketLaunchIcon,
     label: "Create a new campaign",
-    prompt: "Create a new campaign",
+    prompt: "Create a new campaign with my product @",
   },
   {
     id: "create-variations",
     icon: PhotoIcon,
     label: "Create ad variations with my product",
-    prompt: "Create ad variations with my product",
+    prompt: "Create ad variations with my product @",
   },
 ];
 
