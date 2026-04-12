@@ -450,6 +450,22 @@ INSTRUCTIONS:
 When the user asks to change anything about this plan, call propose_plan_edit with the plan_id="${activePlan.id}" and the changed fields. NEVER call propose_plan_document or create_campaign for plan changes — those create brand new plans/campaigns and will not edit this draft. propose_plan_edit surfaces a HITL approval card; the plan is not mutated until the user clicks Apply.`;
           }
         }
+
+        // Inject learning signals from past campaigns (Phase 6).
+        // Even when empty, the read path exists so future post-test review
+        // writes flow automatically without code changes.
+        const signals = brandKit?.learning_signals;
+        if (signals && typeof signals === "object") {
+          const parts = [];
+          if (signals.winning_angles?.length) parts.push(`Winning creative angles: ${signals.winning_angles.join(", ")}`);
+          if (signals.losing_angles?.length) parts.push(`Losing creative angles (avoid): ${signals.losing_angles.join(", ")}`);
+          if (signals.winning_audiences?.length) parts.push(`Best-performing audiences: ${signals.winning_audiences.join(", ")}`);
+          if (signals.losing_audiences?.length) parts.push(`Underperforming audiences: ${signals.losing_audiences.join(", ")}`);
+          if (signals.notes?.length) parts.push(`Learnings: ${signals.notes.join("; ")}`);
+          if (parts.length > 0) {
+            systemPromptOverride += `\n\nLEARNINGS FROM PAST CAMPAIGNS:\n${parts.join("\n")}\nUse these when generating creative strategy, selecting angles, and writing hooks/headlines.`;
+          }
+        }
       }
 
       // ── Inject campaign selection for analyze mode ──

@@ -1,10 +1,15 @@
 /**
- * POST /api/plans/:id/push — Push approved plan to Meta as draft campaign.
+ * POST /api/plans/:id/push — Push approved plan to Meta.
+ *
+ * Pre-launch validation (Phase 5):
+ *   - Sales campaigns require an active pixel
+ *   - Blockers prevent the push; remediation steps are returned
  */
 
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { appendAuditEntry, buildStrategicSnapshot } from "@/lib/ads/business/planAudit";
+import { runPreLaunchChecks } from "@/lib/ads/business/preLaunchChecks";
 
 export async function POST(request, { params }) {
   try {
@@ -25,21 +30,47 @@ export async function POST(request, { params }) {
       return NextResponse.json({ error: "Plan not found" }, { status: 404 });
     }
 
-    if (plan.status !== "ready") {
+    if (plan.status !== "approved") {
       return NextResponse.json(
-        { error: `Plan must be in "ready" status to push. Current: "${plan.status}"` },
+        { error: `Plan must be approved before pushing. Current status: "${plan.status}"` },
         { status: 400 }
       );
     }
 
-    // Update plan status
+    // ── Pre-launch validation (Phase 5) ──
+    let metaCreds = { accessToken: null, adAccountId: null };
+    const { data: integration } = await supabase
+      .from("user_integrations")
+      .select("access_token, ad_account_id")
+      .eq("user_id", user.id)
+      .eq("platform", "meta")
+      .eq("is_active", true)
+      .not("ad_account_id", "is", null)
+      .limit(1)
+      .single();
+
+    if (integration) {
+      metaCreds = { accessToken: integration.access_token, adAccountId: integration.ad_account_id };
+    }
+
+    const checks = await runPreLaunchChecks(plan.plan_data, metaCreds);
+
+    if (!checks.pass) {
+      return NextResponse.json({
+        success: false,
+        blocked: true,
+        blockers: checks.blockers,
+        warnings: checks.warnings,
+      }, { status: 422 });
+    }
+
+    // ── Push ──
     await supabase
       .from("campaign_plans")
       .update({ status: "pushed", updated_at: new Date().toISOString() })
       .eq("id", id)
       .eq("user_id", user.id);
 
-    // Baseline audit entry — the true starting line for all future optimization tracking.
     await appendAuditEntry(supabase, id, {
       action: "plan_launched",
       version: plan.version || 1,
@@ -47,11 +78,13 @@ export async function POST(request, { params }) {
       action_type: "status_change",
       by: "user",
       snapshot: buildStrategicSnapshot(plan.plan_data),
+      pixel: checks.pixelResolution?.pixel?.id || null,
     });
 
     return NextResponse.json({
       success: true,
       plan_id: plan.id,
+      warnings: checks.warnings,
     });
   } catch (err) {
     console.error("[plans/push]", err);

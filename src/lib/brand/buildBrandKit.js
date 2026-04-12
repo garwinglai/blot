@@ -37,7 +37,7 @@ export async function buildBrandKit(supabase, userId) {
   const [brandingResult, assetsResult] = await Promise.all([
     supabase
       .from("branding")
-      .select("id, brand_colors, typography_styles, brand_voice, visual_style_tags, value_props, tagline, tone_descriptors, photography_style, visual_profile, ad_guidance, scraped_pages, homepage_screenshot_url, words_to_avoid")
+      .select("id, brand_colors, typography_styles, brand_voice, visual_style_tags, value_props, tagline, tone_descriptors, photography_style, visual_profile, ad_guidance, scraped_pages, homepage_screenshot_url, words_to_avoid, learning_signals")
       .eq("business_id", bp.id)
       .single(),
     supabase
@@ -120,6 +120,9 @@ export async function buildBrandKit(supabase, userId) {
 
     // Strategy
     ad_guidance: branding.ad_guidance,
+
+    // Learning signals (populated by post-test review, read by plan generation)
+    learning_signals: branding.learning_signals || null,
 
     // Assets
     assets,

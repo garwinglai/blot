@@ -13,6 +13,9 @@ import { incrementUsage } from "@/lib/utils/rateLimit";
 import { stripXmlFromContent } from "@/lib/utils/sanitizeContent";
 import { refreshBenchmarksIfStale } from "@/lib/ads/business/benchmarkRefresh";
 import { runRevisionController } from "./revisionController";
+import { getPixelsForAdAccount } from "@/services/meta/pixel";
+import { resolvePixel } from "@/lib/ads/business/pixelResolution";
+import { getOrCreateWebsiteAudience } from "@/services/meta/customAudiences";
 
 export async function runBulkIntakeController({
   controller,
@@ -111,11 +114,58 @@ export async function runBulkIntakeController({
     }
   }
 
-  // 4. Pre-fill deterministic fields from intake answers + brand kit + calibrated metrics
-  const prefilled = prefillPlanFields(coreAnswers, brandKit, { calibratedMetrics });
+  // 4a. Pixel resolution + retargeting pool check (Phase 5).
+  //     Resolve which pixel matches the landing page, then check Website Custom
+  //     Audience size for retargeting eligibility. Graceful no-op if Meta not connected.
+  const hasPixel = businessProfile?.hasPixel === true;
+  let resolvedPixel = null;
+  let retargetingPool = null;
 
-  // 5. Build plan-only tools — calibratedMetrics flows through context (not LLM args)
-  // so the persisted predictions reflect the same source as the prefill.
+  if (hasPixel) {
+    try {
+      const { data: integration } = await supabase
+        .from("user_integrations")
+        .select("access_token, ad_account_id")
+        .eq("user_id", userId)
+        .eq("platform", "meta")
+        .eq("is_active", true)
+        .not("ad_account_id", "is", null)
+        .limit(1)
+        .single();
+
+      if (integration?.access_token) {
+        const pixels = await getPixelsForAdAccount(integration.access_token, integration.ad_account_id);
+        const landingPage = coreAnswers.product_details?.products?.[0]?.url || brandKit?.website_url || null;
+        const resolution = resolvePixel(pixels, landingPage);
+
+        if (resolution.pixel) {
+          resolvedPixel = { id: resolution.pixel.id, name: resolution.pixel.name };
+
+          // Check retargeting pool via Website Custom Audience
+          try {
+            const wca = await getOrCreateWebsiteAudience(
+              integration.access_token, integration.ad_account_id,
+              { pixelId: resolution.pixel.id, retentionDays: 30 }
+            );
+            retargetingPool = { audienceId: wca.audienceId, approximateCount: wca.approximateCount };
+            console.info(`[BulkIntake] WCA pool: ${wca.approximateCount} visitors (${wca.isNew ? "new" : "existing"})`);
+          } catch (err) {
+            console.warn("[BulkIntake] WCA check failed:", err.message);
+          }
+        }
+      }
+    } catch (err) {
+      console.warn("[BulkIntake] pixel resolution failed:", err.message);
+    }
+  }
+
+  // 4b. Pre-fill deterministic fields from intake answers + brand kit + calibrated metrics
+  const prefilled = prefillPlanFields(coreAnswers, brandKit, {
+    calibratedMetrics, hasPixel, resolvedPixel, retargetingPool,
+  });
+
+  // 5. Build plan-only tools — calibratedMetrics and audienceConfig flow through context
+  // (not LLM args) so the persisted predictions reflect the same source as the prefill.
   const tools = buildToolsForMode("plan", {
     brandKit,
     businessProfile,
@@ -126,6 +176,7 @@ export async function runBulkIntakeController({
     requestImageUrls: [],
     userMessage: "Generate campaign plan from intake answers",
     calibratedMetrics,
+    audienceConfig: prefilled.audience_config || null,
   });
   const planOnlyTools = { propose_plan_document: tools.propose_plan_document };
 

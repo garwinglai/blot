@@ -23,6 +23,7 @@ import { computePhasedPlan } from "@/playbooks/budgetPacingPlaybook";
 import { getSeasonalMultiplier } from "@/playbooks/seasonalityMultipliers";
 import { computeProfitabilityCheck, extractBenchmarkMetrics } from "./profitabilityCheck";
 import { resolveCalibratedMetrics } from "./rollupMetricsFromCampaigns";
+import { buildAudienceConfig } from "./audienceStrategy";
 
 const GOAL_TO_META = {
   sales: "OUTCOME_SALES",
@@ -75,6 +76,9 @@ function resolveMetrics({ planCalibrated, industryBenchmarks, currentObjective }
  * @param {Object} [brandKit] - Brand kit data
  * @param {Object} [options] - Caller-provided overrides
  * @param {Object} [options.calibratedMetrics] - Pre-computed metrics from past campaigns (this run)
+ * @param {boolean} [options.hasPixel] - Whether active Meta pixel exists
+ * @param {Object} [options.resolvedPixel] - { id, name } from pixel resolution (Phase 5)
+ * @param {Object} [options.retargetingPool] - { audienceId, approximateCount } from WCA (Phase 5)
  * @returns {Object} Pre-filled fields for propose_plan_document
  */
 export function prefillPlanFields(answers, brandKit, options = {}) {
@@ -220,6 +224,22 @@ export function prefillPlanFields(answers, brandKit, options = {}) {
 
   const isLifetime = budgetPeriod === "lifetime";
 
+  // Phase 4: Build audience config from geo, customer list, and pixel data.
+  // This determines ad set structure (cold, lookalike, retargeting).
+  const geo = answers.geo || { country: "US", states: [] };
+  const customerList = answers.customer_list?.skipped ? null : (answers.customer_list || null);
+  const audienceConfig = buildAudienceConfig({
+    customerList,
+    geo,
+    hasPixel: options.hasPixel || false,
+    retargetingPool: options.retargetingPool || null,
+    resolvedPixel: options.resolvedPixel || null,
+  });
+
+  // Derive audience_type from audienceConfig
+  const hasMultipleAudienceTypes = audienceConfig.lookalike.viable || audienceConfig.retargeting.eligible;
+  const audienceType = hasMultipleAudienceTypes ? "mixed" : "cold";
+
   return {
     campaign_name: `${brandKit?.business_name || "Campaign"} — ${goalRaw || "Growth"}`,
     objective: blotObjective,
@@ -232,8 +252,9 @@ export function prefillPlanFields(answers, brandKit, options = {}) {
         end_date: new Date(Date.now() + durationDays * 86400000).toISOString().split("T")[0],
       }),
     },
-    audience_type: "cold",
+    audience_type: audienceType,
     audience_description: brandKit?.target_audience || "Broad audience — let Meta find your best customers",
+    audience_config: audienceConfig,
     product_focus: productFocus,
     product_groups: productGroups,
     product_name: answers.products?.productName || brandKit?.business_name || "Product",

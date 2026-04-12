@@ -47,7 +47,7 @@ const OBJECTIVE_TO_META = {
 };
 
 export function createProposePlanDocumentTool(context) {
-  const { supabase, userId, conversationId, businessProfile, brandKit, calibratedMetrics } = context;
+  const { supabase, userId, conversationId, businessProfile, brandKit, calibratedMetrics, audienceConfig } = context;
 
   return tool({
     description:
@@ -71,7 +71,7 @@ export function createProposePlanDocumentTool(context) {
         duration_days: z.number().int().min(1).optional(),
       }).optional(),
       // Audience (AI-provided)
-      audience_type: z.enum(["cold", "warm", "lookalike", "mixed"]).default("cold"),
+      audience_type: z.enum(["cold", "warm", "lookalike", "retargeting", "mixed"]).default("cold"),
       audience_description: z.string().describe("Target audience description"),
       // Creative (AI copy)
       creative_angles: z.array(z.string()).optional().default([]).describe("Angle keys: benefit, promo, social_proof, curiosity, lifestyle, comparison, authority, stat_driven"),
@@ -160,17 +160,26 @@ export function createProposePlanDocumentTool(context) {
         businessModel: inferBusinessModel(brandKit),
       });
 
-      // ── DETERMINISTIC: Campaign structure ──
+      // ── DETERMINISTIC: Campaign structure (Phase 4: audience-aware) ──
       const structure = buildCampaignStructure({
         budgetCents: dailyBudgetCents,
         objective: metaObjective,
         businessProfile: businessProfile || {},
+        audienceConfig: audienceConfig || null,
       });
-      const adSets = structure.ad_sets.map((as, i) => ({
+      const adSets = structure.ad_sets.map((as) => ({
         name: as.name,
-        budget_split_pct: structure.ad_sets.length === 1 ? 100 : Math.round(100 / structure.ad_sets.length),
+        audience_type: as.audience_type || "cold",
+        budget_split_pct: as.budget_split_pct ?? (structure.ad_sets.length === 1 ? 100 : Math.round(100 / structure.ad_sets.length)),
         budget_cents: as.budget_cents,
-        targeting_notes: "Let Meta optimize (Advantage+)",
+        targeting: as.targeting || {},
+        targeting_notes: as.audience_type === "retargeting"
+          ? "Website visitors (last 30 days)"
+          : as.audience_type === "lookalike"
+            ? "People similar to your customers"
+            : "Let Meta optimize (Advantage+)",
+        exclude_existing_customers: as.exclude_existing_customers || false,
+        optimization_event: as.optimization_event,
       }));
 
       // ── DETERMINISTIC: CTAs ──
@@ -272,7 +281,7 @@ export function createProposePlanDocumentTool(context) {
       const sectionContext = {
         strategy: args.rationale || null,
         audience: structure.reasoning
-          ? `${structure.reasoning} Audience type: ${args.audience_type}.`
+          ? `${structure.reasoning} Audience type: ${args.audience_type}.${audienceConfig?.geo?.states?.length ? ` Geo: ${audienceConfig.geo.states.join(", ")}` : " Geo: US nationwide"}`
           : null,
         architecture: `${budgetTier.replace("_", " ")} (${budgetDisplay}). ${structure.campaignType} campaign with ${adSets.length} ad set(s). ${structure.reasoning}`,
         creative: `Your ${args.objective} objective targets ${awarenessDef.label} audiences. Hook strategy: ${awarenessDef.hookFocus}. With ${budgetDisplay} budget (${budgetTier.replace("_", " ")}), we recommend ${tierDef.creatives.min}-${tierDef.creatives.max} creatives across your chosen angles: ${selectedAngles.join(", ") || "default"}.`,
@@ -306,10 +315,15 @@ export function createProposePlanDocumentTool(context) {
         hypothesis: args.hypothesis,
         rationale: args.rationale,
         schedule: args.schedule || {},
-        // Audience
+        // Audience (Phase 4: includes geo + audience structure)
         audience: {
           type: args.audience_type,
           description: args.audience_description,
+          geo: audienceConfig?.geo || { country: "US", states: [] },
+          exclude_existing_customers: audienceConfig?.excludeExistingCustomers || false,
+          lookalike: audienceConfig?.lookalike || null,
+          retargeting: audienceConfig?.retargeting || null,
+          customer_list_audience_id: audienceConfig?.customerListAudienceId || null,
         },
         // Architecture (COMPUTED)
         ad_sets: adSets,

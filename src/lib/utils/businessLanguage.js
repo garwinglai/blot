@@ -15,6 +15,7 @@ const AUDIENCE_TYPE_DISPLAY = {
   cold: "New potential customers",
   warm: "People who already know your brand",
   lookalike: "People similar to your best customers",
+  retargeting: "People who visited your site",
   mixed: "A blend of new and existing audiences",
 };
 

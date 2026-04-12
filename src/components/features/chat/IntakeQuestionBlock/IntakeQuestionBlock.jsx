@@ -8,17 +8,21 @@ import IntakeProductPickerCard from "./IntakeProductPickerCard";
 import IntakeMarginCard from "./IntakeMarginCard";
 import IntakeConfirmCard from "./IntakeConfirmCard";
 import IntakeHistoricalDataCard from "./IntakeHistoricalDataCard";
+import IntakeGeoCard from "./IntakeGeoCard";
+import IntakeCustomerListCard from "./IntakeCustomerListCard";
 import BudgetImpactSimulator from "./BudgetImpactSimulator";
 import IntakeDraftingState from "./IntakeDraftingState";
 
 const CANCEL_THRESHOLD = 0;
 
-const ALL_STEPS = ["product_pick", "product_details", "historical_data", "budget", "confirm"];
+const ALL_STEPS = ["product_pick", "product_details", "historical_data", "geo", "customer_list", "budget", "confirm"];
 
 const STEP_TIPS = {
   product_pick: "Pick the product you want to advertise. One product per campaign for cleaner data.",
   product_details: "Blot uses this to figure out how much you can spend per sale and stay profitable.",
   historical_data: "Past ad performance helps Blot set smarter budgets and goals.",
+  geo: "Blot targets the US by default. You can narrow to specific states if your product is regional.",
+  customer_list: "Upload a customer list so Blot can find people like your best buyers on Meta.",
   budget: "More budget = more data for Meta. The faster Meta learns who buys, the cheaper your ads get.",
 };
 
@@ -180,6 +184,8 @@ export default function IntakeQuestionBlock({
     product_pick: "Which product do you want to advertise?",
     product_details: "Product price & margin",
     historical_data: "Do you have past ad data for this product?",
+    geo: "Where do you want to run ads?",
+    customer_list: "Do you have an existing customer list?",
   };
   const currentQuestion = STEP_QUESTIONS[stepKey] || questionData?.question || "";
   const stepNumber = currentStep + 1;
@@ -305,6 +311,23 @@ export default function IntakeQuestionBlock({
                 prefetchedPhase={campaignFetch.phase}
                 prefetchedCampaigns={campaignFetch.campaigns}
                 onRefresh={fetchCampaigns}
+              />
+            ) : stepKey === "geo" ? (
+              <IntakeGeoCard
+                previousData={answers.geo}
+                onSelect={(val) => handleSelect("geo", val)}
+                onPrev={() => goBack(currentStep - 1)}
+                onChatAbout={() => handleChatAbout("geo")}
+                disabled={disabled}
+              />
+            ) : stepKey === "customer_list" ? (
+              <IntakeCustomerListCard
+                previousData={answers.customer_list}
+                onSelect={(val) => handleSelect("customer_list", val)}
+                onSkip={() => handleSkip("customer_list")}
+                onPrev={() => goBack(currentStep - 1)}
+                onChatAbout={() => handleChatAbout("customer_list")}
+                disabled={disabled}
               />
             ) : stepKey === "budget" ? (
               <BudgetImpactSimulator

@@ -4,7 +4,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What is Blot
 
-Blot is an agentic AI marketing platform that helps small business owners run paid ads. It features a chat-first interface where an AI creative director guides users through campaign creation, ad creative generation, and performance analysis — all with human-in-the-loop approval before execution.
+Blot is an AI ad agency that must outperform human advertisers and traditional ad agencies. It's a chat-first platform where an AI creative director handles the full ads workflow — strategy, campaign creation, creative generation, targeting, budgeting, and performance analysis — with human-in-the-loop approval before execution.
+
+**The bar:** Blot doesn't just automate ads. It must make better strategic decisions than a manual advertiser or a $3k/month agency. Better audience selection, better budget allocation, better creative judgment, better kill/scale/refresh timing. If Blot can't outperform agencies on strategy, it doesn't take off as a product.
 
 ## Commands
 

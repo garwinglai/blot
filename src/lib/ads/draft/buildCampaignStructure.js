@@ -1,7 +1,14 @@
 /**
- * Deterministic campaign structure — Phase 2.
- * Builds ad_sets from budget, objective, and businessProfile.
+ * Deterministic campaign structure — Phase 2 + Phase 4.
+ * Builds ad_sets from budget, objective, businessProfile, and audienceConfig.
  * Meta-aligned: consolidate ad sets for faster learning.
+ *
+ * Default: 1 broad (cold) ad set. A lookalike split only happens when:
+ *   1. Customer list has 500+ matched users on Meta
+ *   2. Budget is high enough that BOTH ad sets can exit learning phase
+ * Retargeting splits are deferred to Phase 5 (needs verified pixel pool size).
+ *
+ * Every ad_set includes audience_type ("cold" or "lookalike") and geo targeting.
  *
  * @see Meta: "Combine ad sets... When you run too many ad sets at the same time, each one gets fewer opportunities to learn."
  * @see Meta: ~50 optimization events in 7 days to exit learning phase
@@ -14,12 +21,9 @@ import {
   calculateMinBudgetForLearning,
 } from "@/lib/ads/business/mathHelpers";
 
-const BROAD_AD_SET_NAME_SINGLE = "Broad audience — Let Meta find your best audience (recommended)";
-const BROAD_AD_SET_NAME_PREFIX = "Broad audience";
-
-/** AOV thresholds in cents. Low < $50 = 5000, High > $200 = 20000 */
-const AOV_LOW_CENTS = 5000;
-const AOV_HIGH_CENTS = 20000;
+const BROAD_AD_SET_NAME = "Broad audience — Let Meta find your best customers";
+const LOOKALIKE_AD_SET_NAME = "Lookalike — People similar to your customers";
+const RETARGETING_AD_SET_NAME = "Retargeting — People who visited your site";
 
 /**
  * Build deterministic campaign structure.
@@ -27,47 +31,103 @@ const AOV_HIGH_CENTS = 20000;
  * @param {number} params.budgetCents - Daily budget in cents
  * @param {string} params.objective - Meta objective (OUTCOME_LEADS, OUTCOME_SALES, etc.)
  * @param {Object} [params.businessProfile] - From buildBusinessProfile
- * @returns {{ ad_sets: Array<{ name: string, budget_cents: number, targeting?: object, optimization_event: string }>, campaignType: string, reasoning: string }}
+ * @param {Object} [params.audienceConfig] - From buildAudienceConfig (Phase 4)
+ * @returns {{ ad_sets: Array, campaignType: string, reasoning: string }}
  */
-export function buildCampaignStructure({ budgetCents, objective, businessProfile = {} }) {
+export function buildCampaignStructure({ budgetCents, objective, businessProfile = {}, audienceConfig = null }) {
   const tier = getBudgetTier(budgetCents);
   const tierDef = BUDGET_TIERS[tier] || BUDGET_TIERS.tier_0;
   const isColdStart = businessProfile.isColdStart === true;
   const aovCents = businessProfile.AOV != null ? Number(businessProfile.AOV) : null;
   const margin = businessProfile.grossMarginPercent != null ? Number(businessProfile.grossMarginPercent) : null;
-
-  // Cold start: 1 broad ad set regardless of tier (Meta: build signal first)
-  let maxAdSets = tierDef.maxAdSets;
-  if (isColdStart) {
-    maxAdSets = 1;
-  } else if (aovCents != null && aovCents > 0) {
-    // Low AOV (<$50): prefer 1 broad; more ad sets dilute learning
-    if (aovCents < AOV_LOW_CENTS) {
-      maxAdSets = Math.min(maxAdSets, 1);
-    }
-    // High AOV (>$200): allow tier max
-  }
-
   const campaignType = tierDef.campaignType;
+  const optimizationEvent = objective === "OUTCOME_SALES" ? "OUTCOME_SALES" : objective || "OUTCOME_LEADS";
   const targetCPA = getTargetCPA(aovCents, margin);
-  const minBudgetPerAdSet = targetCPA > 0
-    ? calculateMinBudgetForLearning(targetCPA, 50)
-    : 0;
 
-  // Split budget across ad sets; ensure each gets at least minBudgetPerAdSet when we have target CPA
-  const numAdSets = Math.max(1, maxAdSets);
-  let budgetPerAdSet = Math.floor(budgetCents / numAdSets);
+  const geo = audienceConfig?.geo || { country: "US", states: [] };
+  const geoTargeting = buildGeoTargeting(geo);
 
-  if (minBudgetPerAdSet > 0 && budgetPerAdSet < minBudgetPerAdSet && numAdSets > 1) {
-    // Can't support this many ad sets at min budget — reduce to 1
-    const adSets = buildAdSets(1, budgetCents, objective);
-    const reasoning = buildReasoning(tier, budgetCents, businessProfile, 1, true);
-    return { ad_sets: adSets, campaignType, reasoning };
+  // Cold start: always 1 broad ad set, no splits
+  if (isColdStart) {
+    const adSets = [buildColdAdSet(budgetCents, optimizationEvent, geoTargeting, audienceConfig)];
+    return { ad_sets: adSets, campaignType, reasoning: "New to ads -- one broad audience lets Meta build signal first. Scale after you have results." };
   }
 
-  const adSets = buildAdSets(numAdSets, budgetCents, objective);
-  const reasoning = buildReasoning(tier, budgetCents, businessProfile, numAdSets, false);
-  return { ad_sets: adSets, campaignType, reasoning };
+  // Determine which audience splits are viable (signal exists)
+  const hasLookalike = audienceConfig?.lookalike?.viable === true;
+  const hasRetargeting = audienceConfig?.retargeting?.eligible === true;
+
+  // No audience signals: 1 broad ad set
+  if (!hasLookalike && !hasRetargeting) {
+    const adSets = [buildColdAdSet(budgetCents, optimizationEvent, geoTargeting, audienceConfig)];
+    return {
+      ad_sets: adSets,
+      campaignType,
+      reasoning: `At $${(budgetCents / 100).toFixed(0)}/day, one broad audience lets Meta find your best customers. Simple setup, faster learning.`,
+    };
+  }
+
+  // Calculate budget splits. Retargeting gets its % first, then lookalike, then cold gets the rest.
+  const retPct = hasRetargeting ? audienceConfig.retargeting.budgetPct : 0;
+  const lookPct = hasLookalike ? 25 : 0;
+  const coldPct = 100 - retPct - lookPct;
+
+  const coldCents = Math.round(budgetCents * coldPct / 100);
+  const lookCents = hasLookalike ? Math.round(budgetCents * lookPct / 100) : 0;
+  const retCents = hasRetargeting ? (budgetCents - coldCents - lookCents) : 0;
+
+  // Budget gate: every ad set needs enough for Meta to exit learning
+  if (targetCPA > 0) {
+    const minPerSet = calculateMinBudgetForLearning(targetCPA, 50);
+    const allCents = [coldCents, lookCents, retCents].filter((c) => c > 0);
+    if (allCents.some((c) => c < minPerSet)) {
+      const adSets = [buildColdAdSet(budgetCents, optimizationEvent, geoTargeting, audienceConfig)];
+      return {
+        ad_sets: adSets,
+        campaignType,
+        reasoning: `At $${(budgetCents / 100).toFixed(0)}/day, one broad audience ensures enough budget for Meta to exit learning (~50 events/week). Audience splits available at higher budgets.`,
+      };
+    }
+  }
+
+  // Build ad sets
+  const adSets = [buildColdAdSet(coldCents, optimizationEvent, geoTargeting, audienceConfig)];
+  adSets[0].budget_split_pct = coldPct;
+
+  if (hasLookalike) {
+    adSets.push({
+      name: LOOKALIKE_AD_SET_NAME,
+      audience_type: "lookalike",
+      budget_cents: lookCents,
+      budget_split_pct: lookPct,
+      targeting: { ...geoTargeting, source_audience_id: audienceConfig.customerListAudienceId },
+      optimization_event: optimizationEvent,
+      exclude_existing_customers: audienceConfig?.excludeExistingCustomers || false,
+    });
+  }
+
+  if (hasRetargeting) {
+    adSets.push({
+      name: RETARGETING_AD_SET_NAME,
+      audience_type: "retargeting",
+      budget_cents: retCents,
+      budget_split_pct: retPct,
+      targeting: { ...geoTargeting, retargeting_audience_id: audienceConfig.retargeting.audienceId, retargeting_window_days: 30 },
+      optimization_event: optimizationEvent,
+      exclude_existing_customers: false,
+    });
+  }
+
+  const parts = ["broad audience"];
+  if (hasLookalike) parts.push("lookalike");
+  if (hasRetargeting) parts.push("retargeting");
+  const budget = `$${(budgetCents / 100).toFixed(0)}/day`;
+
+  return {
+    ad_sets: adSets,
+    campaignType,
+    reasoning: `At ${budget}, ${adSets.length} ad sets: ${parts.join(", ")}. Each audience type serves a different stage of the funnel.`,
+  };
 }
 
 function getTargetCPA(aovCents, marginPercent) {
@@ -75,35 +135,22 @@ function getTargetCPA(aovCents, marginPercent) {
   return calculateBreakEvenCPA(aovCents, marginPercent);
 }
 
-function buildAdSets(count, totalBudgetCents, objective) {
-  const budgetPer = Math.floor(totalBudgetCents / count);
-  const optimizationEvent = objective === "OUTCOME_SALES" ? "OUTCOME_SALES" : objective || "OUTCOME_LEADS";
-  const adSets = [];
-  for (let i = 0; i < count; i++) {
-    const name =
-      count === 1
-        ? BROAD_AD_SET_NAME_SINGLE
-        : `${BROAD_AD_SET_NAME_PREFIX} ${i + 1} — Let Meta find your best audience (recommended)`;
-    adSets.push({
-      name,
-      budget_cents: budgetPer,
-      targeting: {},
-      optimization_event: optimizationEvent,
-    });
-  }
-  return adSets;
+function buildColdAdSet(budgetCents, optimizationEvent, geoTargeting, audienceConfig) {
+  return {
+    name: BROAD_AD_SET_NAME,
+    audience_type: "cold",
+    budget_cents: budgetCents,
+    budget_split_pct: 100, // will be recalculated if other ad sets exist
+    targeting: { ...geoTargeting },
+    optimization_event: optimizationEvent,
+    exclude_existing_customers: audienceConfig?.excludeExistingCustomers || false,
+  };
 }
 
-function buildReasoning(tier, budgetCents, profile, numAdSets, reducedForLearning) {
-  const budget = `$${(budgetCents / 100).toFixed(0)}/day`;
-  if (profile?.isColdStart) {
-    return `New to ads—one broad audience lets Meta build signal first. Scale after you have results.`;
+function buildGeoTargeting(geo) {
+  if (!geo || !geo.country) return { countries: ["US"] };
+  if (geo.states?.length) {
+    return { countries: [geo.country], regions: geo.states.map((s) => ({ key: `US:${s}` })) };
   }
-  if (reducedForLearning) {
-    return `At ${budget}, one broad audience ensures enough budget per ad set for Meta to exit learning (~50 events/week).`;
-  }
-  if (numAdSets === 1) {
-    return `At ${budget}, one broad audience lets Meta find your best customers. Simple setup, faster learning.`;
-  }
-  return `At ${budget}, ${numAdSets} audience(s). Consolidating helps Meta exit learning faster.`;
+  return { countries: [geo.country] };
 }

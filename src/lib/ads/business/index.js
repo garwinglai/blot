@@ -6,3 +6,9 @@ export {
   getMinBudgetOptionsForLearning,
 } from "./mathHelpers";
 export { BUDGET_TIERS, getBudgetTier } from "./tiers";
+export {
+  assessLookalikeViability,
+  assessRetargetingViability,
+  shouldExcludeExistingCustomers,
+  buildAudienceConfig,
+} from "./audienceStrategy";

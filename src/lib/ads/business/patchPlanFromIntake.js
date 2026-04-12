@@ -72,7 +72,17 @@ export function patchPlanFromIntake(existingPlan, newAnswers, brandKit, business
   merged.user_experience_level = prefilled.user_experience_level || "new";
   merged.budget_pacing = prefilled.budget_pacing;
   merged.image_status = prefilled.image_status;
-  if (merged.audience) merged.audience.type = prefilled.audience_type || "cold";
+  if (merged.audience) {
+    merged.audience.type = prefilled.audience_type || "cold";
+    // Phase 4: update audience config in plan
+    if (prefilled.audience_config) {
+      merged.audience.geo = prefilled.audience_config.geo;
+      merged.audience.exclude_existing_customers = prefilled.audience_config.excludeExistingCustomers;
+      merged.audience.lookalike = prefilled.audience_config.lookalike;
+      merged.audience.retargeting = prefilled.audience_config.retargeting;
+      merged.audience.customer_list_audience_id = prefilled.audience_config.customerListAudienceId;
+    }
+  }
 
   // ── Recompute deterministic fields ──
   const metaObjective = OBJECTIVE_TO_META[merged.objective] || "OUTCOME_LEADS";
@@ -90,17 +100,25 @@ export function patchPlanFromIntake(existingPlan, newAnswers, brandKit, business
     : formatBudgetDisplay(dailyCents, merged.budget_period);
   merged.budget_tier = budgetTier;
 
-  // Campaign structure
+  // Campaign structure (Phase 4: audience-aware)
   const structure = buildCampaignStructure({
     budgetCents: dailyCents,
     objective: metaObjective,
     businessProfile: businessProfile || {},
+    audienceConfig: prefilled.audience_config || null,
   });
   merged.ad_sets = structure.ad_sets.map((as) => ({
     name: as.name,
-    budget_split_pct: structure.ad_sets.length === 1 ? 100 : Math.round(100 / structure.ad_sets.length),
+    audience_type: as.audience_type || "cold",
+    budget_split_pct: as.budget_split_pct ?? (structure.ad_sets.length === 1 ? 100 : Math.round(100 / structure.ad_sets.length)),
     budget_cents: as.budget_cents,
-    targeting_notes: "Let Meta optimize (Advantage+)",
+    targeting: as.targeting || {},
+    targeting_notes: as.audience_type === "retargeting"
+      ? "Website visitors (last 30 days)"
+      : as.audience_type === "lookalike"
+        ? "People similar to your customers"
+        : "Let Meta optimize (Advantage+)",
+    exclude_existing_customers: as.exclude_existing_customers || false,
     optimization_event: merged.optimization_event,
   }));
   merged.architecture_reasoning = structure.reasoning;
@@ -196,7 +214,7 @@ export function patchPlanFromIntake(existingPlan, newAnswers, brandKit, business
   merged.section_context = {
     ...merged.section_context,
     audience: structure.reasoning
-      ? `${structure.reasoning} Audience type: ${merged.audience?.type || "cold"}.`
+      ? `${structure.reasoning} Audience type: ${merged.audience?.type || "cold"}.${prefilled.audience_config?.geo?.states?.length ? ` Geo: ${prefilled.audience_config.geo.states.join(", ")}` : " Geo: US nationwide"}`
       : merged.section_context?.audience,
     architecture: `${budgetTier.replace("_", " ")} (${merged.budget_display}). ${structure.campaignType || "Standard"} campaign with ${merged.ad_sets.length} ad set(s). ${structure.reasoning}`,
     creative: `Your ${merged.objective} objective targets ${awarenessDef.label} audiences. Hook strategy: ${awarenessDef.hookFocus}. With ${merged.budget_display} budget (${budgetTier.replace("_", " ")}), we recommend ${tierDef.creatives.min}-${tierDef.creatives.max} creatives across: ${selectedAngles.join(", ") || "default"}.`,

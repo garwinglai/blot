@@ -106,6 +106,20 @@ export default function IntakeConfirmCard({
         </div>
       </ReviewRow>
 
+      {/* Geo */}
+      <ReviewRow label="Location" onEdit={() => onEditStep?.("geo")} disabled={disabled}>
+        <ValueOrEmpty value={answers.geo?.label || "United States"} />
+      </ReviewRow>
+
+      {/* Customer List */}
+      <ReviewRow label="Customer List" onEdit={() => onEditStep?.("customer_list")} disabled={disabled}>
+        <ValueOrEmpty value={
+          answers.customer_list?.skipped
+            ? "Skipped"
+            : answers.customer_list?.label || null
+        } />
+      </ReviewRow>
+
       {/* Budget */}
       <ReviewRow label="Budget" onEdit={() => onEditStep?.("budget")} disabled={disabled}>
         <ValueOrEmpty value={budget?.label} />

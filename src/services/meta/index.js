@@ -61,6 +61,16 @@ export {
   createCreative,
 } from "./ads";
 
+// Custom Audiences (Phase 4 + 5)
+export {
+  createCustomAudience,
+  addUsersToAudience,
+  getAudienceDetails,
+  createAudienceFromList,
+  createWebsiteCustomAudience,
+  getOrCreateWebsiteAudience,
+} from "./customAudiences";
+
 // Shared utilities
 export { normalizeAdAccountId } from "./utils";
 export { getMinimumBudgets, OBJECTIVE_TO_MIN_FIELD } from "./minimumBudgets";
