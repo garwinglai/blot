@@ -1,4 +1,2 @@
 export { useClickOutside } from "./useClickOutside";
-export { useDropdown } from "./useDropdown";
 export { useTypewriter } from "./useTypewriter";
-export { useExpandable } from "./useExpandable";

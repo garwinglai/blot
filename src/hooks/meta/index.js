@@ -1,7 +1,7 @@
 export { useMetaAccounts } from "./useMetaAccounts";
 export { useMetaCampaigns, useMetaCampaign } from "./useMetaCampaigns";
-export { useMetaAdSets, useMetaAdSet } from "./useMetaAdSets";
-export { useMetaAds, useMetaAd } from "./useMetaAds";
+export { useMetaAdSets } from "./useMetaAdSets";
+export { useMetaAds } from "./useMetaAds";
 export {
   useMetaInsights,
   useMetaDemographics,

@@ -18,9 +18,7 @@ export {
   useMetaCampaigns,
   useMetaCampaign,
   useMetaAdSets,
-  useMetaAdSet,
   useMetaAds,
-  useMetaAd,
   useMetaInsights,
   useMetaDemographics,
   useMetaCountryBreakdown,
@@ -31,7 +29,7 @@ export {
 } from "./meta";
 
 // Ads (generated ads, layers, editor)
-export { useAds, useAd, useAdLayers, useAdEditor, useAdHistory } from "./ads";
+export { useAds, useAd, useAdLayers, useAdEditor } from "./ads";
 
 // Leads
 export {
@@ -50,7 +48,7 @@ export { useIntegrations } from "./integrations";
 export { useExecuteBlotAction } from "./actions";
 
 // UI utilities
-export { useClickOutside, useDropdown, useTypewriter, useExpandable } from "./ui";
+export { useClickOutside, useTypewriter } from "./ui";
 
 // Billing
 export { useSubscription, useUsage } from "./billing";
