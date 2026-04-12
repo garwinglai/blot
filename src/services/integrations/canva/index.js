@@ -7,5 +7,4 @@ export {
   decodeOAuthState,
 } from "./oauth";
 
-export { normalizeBrandKit } from "./normalizeBrandKit";
 export { refreshCanvaToken } from "./refreshToken";
