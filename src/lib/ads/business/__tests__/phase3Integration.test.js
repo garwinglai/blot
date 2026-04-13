@@ -448,12 +448,9 @@ describe("extractUserSignals — extraction", () => {
   });
 });
 
-// ─── patchPlanFromIntake field removal verification ─────────────
+// ─── Phase 3 field contract ─────────────────────────────────────
 
-describe("patchPlanFromIntake — removed fields", () => {
-  // We can't easily import patchPlanFromIntake due to its deep dependency tree,
-  // but we can verify the contract: given an old-shape plan, the cleanup deletes
-  // are specified correctly. This test validates the list of fields to delete.
+describe("Phase 3 — field contract", () => {
   const REMOVED_FIELDS = [
     "goal_recommendation",
     "section_context",
@@ -468,16 +465,11 @@ describe("patchPlanFromIntake — removed fields", () => {
     "performance_snapshots",
     "action_log",
     "creative_versions",
+    "ad_copy",
   ];
 
-  it("documents all fields that should be removed from old plans", () => {
-    // This test serves as a contract — if you add/remove from this list,
-    // update the delete block in patchPlanFromIntake.js too
-    expect(REMOVED_FIELDS).toHaveLength(13);
-    expect(REMOVED_FIELDS).toContain("goal_recommendation");
-    expect(REMOVED_FIELDS).toContain("creative_direction");
-    expect(REMOVED_FIELDS).toContain("hypothesis");
-    expect(REMOVED_FIELDS).toContain("trust_builders");
+  it("documents all fields removed from plan_data", () => {
+    expect(REMOVED_FIELDS).toHaveLength(14);
   });
 
   const NEW_FIELDS = [
@@ -488,7 +480,7 @@ describe("patchPlanFromIntake — removed fields", () => {
     "user_signals",
   ];
 
-  it("documents all new fields that should be added to plans", () => {
+  it("documents all new fields added to plan_data", () => {
     expect(NEW_FIELDS).toHaveLength(5);
   });
 });

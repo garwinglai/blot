@@ -4,7 +4,6 @@
  *
  * Deterministic fields (never AI-guessed):
  * - ad_sets from buildCampaignStructure()
- * - CTAs from getCTAsForObjective()
  * - success metrics from calculateBreakEvenROAS/CPA
  * - profitability predictions from computeProfitabilityCheck()
  * - creative_capacity, decision_whys, game_plan, learning_phase (Phase 3)
@@ -21,8 +20,6 @@ import { BUDGET_TIERS, getBudgetTier } from "@/lib/ads/business/tiers";
 import { calculateBreakEvenROAS, calculateBreakEvenCPA } from "@/lib/ads/business/mathHelpers";
 import { getBudgetAdequacySuggestion } from "@/playbooks/budgetAdequacyPlaybook";
 import { buildCampaignStructure } from "@/lib/ads/draft/buildCampaignStructure";
-import { getCreativeMixByTier, getCTAsForObjective } from "@/playbooks/campaignStrategyPlaybooks";
-import { META_CTA_DISPLAY } from "@/playbooks/creativePlacementPlaybook";
 import { learningPhaseViabilityCheck } from "@/lib/ads/business/learningPhaseViability";
 import { computeProfitabilityCheck, extractBenchmarkMetrics } from "@/lib/ads/business/profitabilityCheck";
 import { resolveCalibratedMetrics } from "@/lib/ads/business/rollupMetricsFromCampaigns";
@@ -141,10 +138,6 @@ export function createProposePlanDocumentTool(context) {
         exclude_existing_customers: as.exclude_existing_customers || false,
         optimization_event: as.optimization_event,
       }));
-
-      // ── DETERMINISTIC: CTAs ──
-      const validCTAs = getCTAsForObjective(metaObjective);
-      const creativeMix = getCreativeMixByTier(budgetTier);
 
       // ── DETERMINISTIC: Success metrics ──
       // AOV comes from the user's selected product price (passed via args.aov_cents from
@@ -302,10 +295,6 @@ export function createProposePlanDocumentTool(context) {
         // Optimization event (COMPUTED)
         optimization_event: optimizationEvent,
         optimization_event_detail: optimizationEventDetail,
-        // CTAs (COMPUTED — deterministic from objective)
-        ad_copy: {
-          ctas: validCTAs.slice(0, creativeMix.ctas).map((cta) => META_CTA_DISPLAY[cta] || cta),
-        },
         // Success (COMPUTED)
         success_metrics: {
           target_roas: targetRoas,

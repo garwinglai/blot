@@ -5,7 +5,7 @@
  * with structured data: enums, actual numbers, and thresholds. The UI renders these
  * as expandable "why Blot chose this" rows backed by real math.
  *
- * All inputs come from prior computation steps in proposePlanDocument / patchPlanFromIntake.
+ * All inputs come from prior computation steps in proposePlanDocument.
  */
 
 /**

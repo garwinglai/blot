@@ -79,8 +79,8 @@ export function blendMetric({ pastValue, industryValue, basePastWeight }) {
 
 /**
  * Resolve CPM/CTR/CVR via Bayesian blending of past calibration with industry.
- * Single source of truth — used by prefillPlanFields, proposePlanDocument, and
- * patchPlanFromIntake. See full docs in prefillPlanFields.resolveMetrics caller.
+ * Single source of truth — used by prefillPlanFields and proposePlanDocument.
+ * See full docs in prefillPlanFields.resolveMetrics caller.
  *
  * @param {Object} args
  * @param {Object|null} args.planCalibrated - Per-plan calibrated metrics payload
