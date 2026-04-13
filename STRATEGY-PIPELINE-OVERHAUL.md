@@ -575,13 +575,15 @@ Store in plan_data. Read during creative phase (Phase 7+, not in this overhaul).
 
 Fields removed from `proposePlanDocument.js` plan_data assembly:
 - Dead: `performance_snapshots`, `action_log`, `creative_versions`
-- Premature creative: `ad_copy.hooks`, `ad_copy.headlines`, `ad_copy.primary_text`, `hook_strategy`, `creative_direction`, `awareness_level`
+- Premature creative: `ad_copy` (entire object including hooks, headlines, primary_text, ctas), `hook_strategy`, `creative_direction`, `awareness_level`
 - LLM prose: `hypothesis`, `rationale`, `trust_builders`, `section_context`
-- Redundant: `architecture_reasoning`, `goal_recommendation`, `creative_mix` (from plan_data storage — import kept for CTA slicing)
+- Redundant: `architecture_reasoning`, `goal_recommendation`, `creative_mix`
+
+CTAs were the last creative field — they're deterministic from objective but already computed independently by the creative pipeline at approval time. No reason to store them in plan_data.
 
 Also removed from zod `inputSchema`: `creative_angles`, `creative_tone`, `key_messages`, `hooks`, `headlines`, `primary_text`, `hypothesis`, `rationale`, `trust_builders`, `learning_phase` (old shape), `decision_whys` (old shape).
 
-`patchPlanFromIntake.js`: Same removals. Added explicit `delete` calls for removed fields so old plans get cleaned up on revision.
+Removed imports from proposePlanDocument: `getCreativeMixByTier`, `getCTAsForObjective`, `META_CTA_DISPLAY` (no longer needed in plan creation path).
 
 **3A-downstream. Cleaned up all consumers of removed fields:**
 - `proposePlanEdit.js`: Removed `creative_direction.angles`, `.tone`, `.key_messages`, `hypothesis`, `rationale` from ALLOWED_FIELDS and plan_snapshot
@@ -644,14 +646,19 @@ Also removed from zod `inputSchema`: `creative_angles`, `creative_tone`, `key_me
 #### Files created
 - `src/lib/ads/business/creativeCapacity.js`
 - `src/lib/ads/business/__tests__/creativeCapacity.test.js`
+- `src/lib/ads/business/__tests__/phase3Integration.test.js`
 - `src/lib/ads/business/buildDecisionWhys.js`
 - `src/lib/ads/business/buildGamePlan.js`
 - `src/lib/ads/business/buildLearningPhase.js`
 - `src/lib/ads/business/extractUserSignals.js`
 
+#### Files deleted (dead code)
+- `src/app/api/chat/stream/revisionController.js` — revision controller (intake re-submission after plan exists). Dead: UI hides intake after plan generation, no path re-submits `intakeBulkAnswers` once a draft exists.
+- `src/lib/ads/business/patchPlanFromIntake.js` — plan patching for intake revisions. Only called from revisionController.
+- `src/lib/ads/business/diffIntakeAnswers.js` — intake answer diffing. Only called from revisionController.
+
 #### Files modified
-- `src/lib/ai/tools/proposePlanDocument.js` — field removals, new imports, creative_capacity/decision_whys/game_plan/learning_phase/user_signals computation + storage
-- `src/lib/ads/business/patchPlanFromIntake.js` — field removals, new imports, same new fields on revision path, explicit delete of old fields
+- `src/lib/ai/tools/proposePlanDocument.js` — field removals, removed CTA imports, new imports, creative_capacity/decision_whys/game_plan/learning_phase/user_signals computation + storage
 - `src/lib/ai/tools/proposePlanEdit.js` — removed creative_direction/hypothesis/rationale from ALLOWED_FIELDS + plan_snapshot
 - `src/components/features/chat/PlanEditApprovalCard/PlanEditApprovalCard.jsx` — removed dead FIELD_LABELS
 - `src/components/features/home/PlanBriefView/BriefSummary.jsx` — removed hypothesis display/edit
@@ -660,8 +667,9 @@ Also removed from zod `inputSchema`: `creative_angles`, `creative_tone`, `key_me
 - `src/lib/ads/business/evaluatePlanChange.js` — removed creative_direction.angles, imported toMetaObjective
 - `src/lib/ai/prompts/planAgentPrompt.js` — removed trust_builders/creative instructions, updated tool descriptions
 - `src/lib/ai/prompts/buildUnifiedPrompt.js` — updated to reflect deterministic fields
-- `src/app/api/chat/stream/bulkIntakeController.js` — user_signals extraction + updated system prompt
+- `src/app/api/chat/stream/bulkIntakeController.js` — user_signals extraction, updated system prompt, removed revision path
 - `src/lib/ads/business/prefillPlanFields.js` — imported META_TO_BLOT from objectiveMapping.js (Phase 2 cleanup)
+- `src/lib/ads/business/rollupMetricsFromCampaigns.js` — updated comment (removed patchPlanFromIntake reference)
 
 #### Creative batch pipeline impact
 Verified that `runCreativeBatchForPlan.js` and `renderCreativeBatch.js` do NOT read any of the removed fields. The creative pipeline only reads: `objective`, `campaign_name`, `budget_cents`, `ad_sets` from plan_data. It generates hooks, headlines, copy, and awareness independently via `creativePlanFromPlaybook()` and `generateCreativeBatch()`.
@@ -670,21 +678,22 @@ Verified that `runCreativeBatchForPlan.js` and `renderCreativeBatch.js` do NOT r
 `plans/[id]/approve/route.js` reads plan_data only to pass to `runCreativeBatchForPlan`. That function accesses `objective`, `campaign_name`, `budget_cents`, `ad_sets` — none of the removed fields. No adjustments needed.
 
 #### Deviations from plan
-- **creative_mix removed from plan_data but import kept**: The `getCreativeMixByTier` import stays because `creativeMix.ctas` is still used for CTA slicing in both proposePlanDocument and patchPlanFromIntake. The `creative_mix` field itself is no longer stored in plan_data.
-- **patchPlanFromIntake uses explicit delete**: Rather than just not writing fields, `patchPlanFromIntake` explicitly deletes old fields from the merged plan. This cleans up old plans on revision without requiring a migration.
-- **plans/[id]/route.js regeneration gutted**: The PATCH route's `regenerate` array handling for `"goal"`, `"decision_whys"`, and `"learning_phase"` was removed entirely. These are now computed by the creation/revision paths. Phase 6 should re-add regeneration using the new structured functions if chat-driven edits need to trigger recomputation.
+- **ad_copy removed entirely (including ctas)**: Plan said to keep `ad_copy.ctas`. Post-review decision: CTAs are deterministic from objective and already computed independently by the creative pipeline at approval time (`getMetaCTAsForObjective` in generateCreativeBatch.js). No reason to duplicate in plan_data. Removed `getCreativeMixByTier`, `getCTAsForObjective`, `META_CTA_DISPLAY` imports entirely from proposePlanDocument.
+- **Revision path deleted as dead code**: Plan said to update patchPlanFromIntake with new fields. Post-review audit: the entire revision path (revisionController → patchPlanFromIntake → diffIntakeAnswers) is unreachable in the current UX. After plan generation, ChatMessage.jsx hides intake and shows "drafted campaign". `onReviseIntake()` exists in useChat but is never called from UI. Users edit via chat (proposePlanEdit) or direct form edits (PATCH route). All three files deleted.
+- **plans/[id]/route.js regeneration gutted**: The PATCH route's `regenerate` array handling for `"goal"`, `"decision_whys"`, and `"learning_phase"` was removed entirely. These are now computed at plan creation only. Phase 6 should re-add regeneration using the new structured functions if chat-driven edits need to trigger recomputation.
 - **GoalSection kept but simplified**: Rather than deleting GoalSection entirely (that's Phase 6), removed the goal_recommendation dependency. The objective selector still works.
 - **BriefSummary simplified**: Removed hypothesis display entirely rather than replacing it. Phase 6 redesigns the plan brief header.
 - **user_signals is rule-based only**: No LLM extraction. Keyword matching for angles, regex for hooks/audience/constraints. Sufficient for the creative phase to reference.
 
 #### Issues for later phases
 - **Phase 4:** `decision_whys.objective` now carries `profitability_verdict` from predictions — Phase 4's benchmark resolution can enrich this with platform benchmark comparison
-- **Phase 6:** `plans/[id]/route.js` PATCH regeneration needs to be rebuilt using the new structured functions (`buildDecisionWhys`, `buildLearningPhase`, `buildGamePlan`, `computeCreativeCapacity`) when chat-driven plan edits trigger recomputation. Currently only the creation and revision paths compute these fields.
+- **Phase 6:** `plans/[id]/route.js` PATCH regeneration needs to be rebuilt using the new structured functions (`buildDecisionWhys`, `buildLearningPhase`, `buildGamePlan`, `computeCreativeCapacity`) when chat-driven plan edits trigger recomputation. Currently only the creation path computes these fields.
 - **Phase 6:** BriefSummary.jsx and GoalSection.jsx are simplified stubs — the plan brief redesign should replace them with components that render from the new structured data (decision_whys, game_plan, learning_phase, creative_capacity)
 - **Phase 7+:** user_signals.mentioned_angles and mentioned_hooks should feed into the creative pipeline — `creativePlanFromPlaybook` or `generateCreativeBatch` should read plan_data.user_signals when available
+- **Future:** If intake revision is needed again (e.g. "redo my plan from scratch"), build a new path that re-runs proposePlanDocument rather than patching an existing plan. The old revision approach added complexity for no UX benefit.
 
 #### Test results
-102 tests passing (11 new creativeCapacity tests + 91 existing). Build passes clean.
+140 tests passing (11 creativeCapacity + 38 phase3Integration + 91 existing). Build passes clean.
 
 ---
 
