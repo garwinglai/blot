@@ -70,7 +70,7 @@ export async function GET(request) {
 
   let query = supabase
     .from("products")
-    .select("id, shopify_product_id, title, product_url, price_cents, margin_percent")
+    .select("id, shopify_product_id, title, product_url, price_cents, margin_percent, product_type")
     .eq("user_id", user.id)
     .order("created_at", { ascending: false })
     .limit(50);
@@ -118,6 +118,7 @@ export async function GET(request) {
     product_url: p.product_url,
     price_cents: p.price_cents,
     margin_percent: p.margin_percent,
+    product_type: p.product_type || null,
     images: assetsByProduct[p.id] || [],
   }));
 

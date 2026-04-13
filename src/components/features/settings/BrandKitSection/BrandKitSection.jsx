@@ -42,7 +42,7 @@ export function BrandKitSection() {
   }
 
   return (
-    <div className="pb-12">
+    <div className="pb-16 relative">
       <ImportHero onImport={handleImport} isLoading={isImporting} hasExistingData={hasExistingData} error={importError} onClearError={clearError} progress={progress} elapsedSeconds={elapsedSeconds} lastImportDuration={lastImportDuration} sourceUrl={brandKit.business?.source_url} lastScrapedAt={brandKit.business?.last_scraped_at} />
 
       {/* Tab row */}
@@ -102,10 +102,12 @@ export function BrandKitSection() {
         </div>
       )}
 
-      <div className="mt-6 text-center text-sm text-slate/60">
-        {brandKit.saveStatus === "saving" && "Saving..."}
-        {brandKit.saveStatus === "saved" && "Saved"}
-        {brandKit.saveStatus === "error" && "Error saving"}
+      <div className="sticky bottom-0 left-0 right-0 py-2 text-center text-sm bg-paper/90 backdrop-blur-sm border-t border-silver/10">
+        <span className={brandKit.saveStatus === "error" ? "text-apricot" : "text-slate/60"}>
+          {brandKit.saveStatus === "saving" && "Saving..."}
+          {brandKit.saveStatus === "saved" && "Saved"}
+          {brandKit.saveStatus === "error" && "Error saving"}
+        </span>
       </div>
     </div>
   );
