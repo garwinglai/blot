@@ -29,9 +29,9 @@ export default function PlanThumbnail({ onClick, shouldAnimate }) {
         whileHover={{ scale: 1.07 }}
         whileTap={{ scale: 0.93 }}
         transition={{ type: "spring", stiffness: 400, damping: 17 }}
-        className="relative z-10 w-11 h-11 rounded-lg bg-sky/10 border border-sky/20 flex items-center justify-center hover:bg-sky/18 hover:border-sky/35 hover:shadow-[0_0_8px_rgba(56,189,248,0.15)] active:bg-sky/25 transition-all duration-150 cursor-pointer"
+        className={`relative z-10 w-11 h-11 rounded-lg bg-paper border border-slate/20 flex items-center justify-center hover:border-plum/30 hover:shadow-sm active:bg-slate/5 transition-all duration-150 cursor-pointer ${showGlow ? "plan-thumbnail-pulse" : ""}`}
       >
-        <DocumentTextIcon className="w-5 h-5 text-sky" />
+        <DocumentTextIcon className="w-5 h-5 text-plum" />
       </motion.button>
     </motion.div>
   );

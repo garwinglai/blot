@@ -333,20 +333,31 @@ input[type="range"], input[type="color"], input[type="file"] {
 .plan-thumbnail-glow {
   position: absolute;
   inset: -3px;
-  border-radius: 0.5rem;
+  border-radius: 0.625rem;
   background: linear-gradient(
     135deg,
-    rgba(56, 189, 248, 0.5) 0%,
-    var(--color-plum) 50%,
-    rgba(56, 189, 248, 0.5) 100%
+    var(--color-plum) 0%,
+    var(--color-apricot) 25%,
+    var(--color-grape) 50%,
+    var(--color-apricot) 75%,
+    var(--color-plum) 100%
   );
   background-size: 300% 300%;
   filter: blur(6px);
   pointer-events: none;
   z-index: 0;
   animation:
-    checklist-glow-morph 2s ease-in-out 2,
-    checklist-glow-fade 4s ease-in-out forwards;
+    checklist-glow-morph 2s ease-in-out 3,
+    checklist-glow-fade 6s ease-in-out forwards;
+}
+
+@keyframes plan-thumbnail-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.06); }
+}
+
+.plan-thumbnail-pulse {
+  animation: plan-thumbnail-pulse 2s ease-in-out 3;
 }
 
 /* ==========================================================================
