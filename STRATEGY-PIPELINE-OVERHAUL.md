@@ -110,9 +110,18 @@ if (args.budget_period === "lifetime" || args.budget_period === "total") {
 - `src/lib/ads/draft/buildCampaignStructure.js` — tiered lookalike allocation percentages
 - `src/components/features/chat/IntakeQuestionBlock/IntakeCustomerListCard.jsx` — timeout handling, strong tier, processing state
 
+**Follow-up: Budget period consolidation + display bug fix** (same session)
+- Consolidated `"total"` → `"lifetime"` as the canonical budget period term across 12 files
+- `"total"` kept as backwards-compatible alias in `src/lib/utils/budget.js` toDailyCents and the zod schema
+- Fixed `usePlanDashboardData.js`: had its own local `toDailyCents` that didn't handle `"lifetime"` — caused $5k budget to display as $35k in PlanBriefView
+- Fixed `plans/[id]/route.js`: `buildGoalRecommendation` received raw `budget_cents` without period conversion
+- Updated: extractBusinessMetrics, setBudgetClarification, budgetComputation, streamHandler, route.js, BudgetImpactSimulator, BusinessProfile typedef
+- `usePlanDashboardData.js` now imports shared `toDailyCents` from `src/lib/utils/budget.js` instead of a local copy
+
 #### Deviations from plan
 - **patchPlanFromIntake.js was modified** (plan said no changes needed) — added `optimization_event_detail` computation and `daily_budget_cents` for consistency with proposePlanDocument
 - **Optimization event surfaced in DecisionSplit** instead of IntakeConfirmCard (user direction)
+- **Budget period consolidation** was not in original Phase 1 scope — discovered as root cause of a $35k display bug during testing
 
 #### Issues for later phases
 - **Phase 5:** Async background polling for customer list match count. When `viability: "processing"`, plan generates without lookalike. Future phase should re-check and update plan_data when match count resolves. Surface retry in PlanBriefView.
@@ -124,6 +133,22 @@ if (args.budget_period === "lifetime" || args.budget_period === "total") {
 - `daily_budget_cents` — computed daily budget (always daily, regardless of budget_period)
 - `optimization_event` — top-level event choice (PURCHASE, ADD_TO_CART, etc.)
 - `optimization_event_detail` — structured reason: { chosen, reason, weekly_purchases, weekly_atc, switched_from_purchase }
+
+#### Critical context for all future phases
+
+**Budget field naming in plan_data (read this before touching budget logic):**
+- `plan_data.budget_cents` = raw user input. Meaning depends on `budget_period`:
+  - If `budget_period === "lifetime"`: this is the TOTAL budget (e.g., 500000 = $5,000 total)
+  - If `budget_period === "daily"`: this is the per-day budget (e.g., 5000 = $50/day)
+- `plan_data.daily_budget_cents` = always the daily equivalent, regardless of period
+- `plan_data.ad_sets[].budget_cents` = always daily, per ad set (derived from `daily_budget_cents`)
+- Always use `toDailyCents()` from `src/lib/utils/budget.js` when reading `budget_cents` — never assume it's daily
+- Users currently only enter total budget (BudgetImpactSimulator hardcodes `budgetType: "lifetime"`, `durationDays: 7`)
+
+**Budget period terminology:**
+- Canonical term is `"lifetime"` (matches Meta API). `"total"` is a backwards-compatible alias.
+- The shared `toDailyCents()` in `src/lib/utils/budget.js` handles both. Always use this, never write a local copy.
+- The zod schema in proposePlanDocument.js accepts both for DB backwards compatibility.
 
 ---
 
