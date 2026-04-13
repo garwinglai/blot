@@ -46,7 +46,7 @@ const CONSTRAINT_PATTERNS = [
  */
 export function extractUserSignals(history) {
   const userMessages = (history || [])
-    .filter(m => m.role === "user" && m.content)
+    .filter(m => m && m.role === "user" && m.content)
     .map(m => m.content);
 
   const mentionedAngles = new Set();
