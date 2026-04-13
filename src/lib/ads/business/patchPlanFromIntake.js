@@ -15,17 +15,12 @@ import { computeBudgetImpact } from "./computeBudgetImpact";
 import { buildCampaignStructure } from "@/lib/ads/draft/buildCampaignStructure";
 import { getCreativeMixByTier, getCTAsForObjective } from "@/playbooks/campaignStrategyPlaybooks";
 import { META_CTA_DISPLAY } from "@/playbooks/creativePlacementPlaybook";
-import {
-  inferAwarenessFromObjective,
-  AWARENESS_LEVELS,
-  HOOK_VARIANTS,
-  HOOK_PATTERNS_BY_ANGLE,
-  HEADLINE_FORMULAS,
-} from "@/playbooks/creativePlaybooks";
-import { buildGoalRecommendation } from "@/playbooks/objectivePlacementPlaybook";
-import { inferBusinessModel } from "@/playbooks/businessModelMap";
 import { formatBudgetDisplay } from "@/lib/utils/budget";
 import { BLOT_TO_META } from "./objectiveMapping";
+import { computeCreativeCapacity } from "./creativeCapacity";
+import { buildDecisionWhys } from "./buildDecisionWhys";
+import { buildGamePlan, deriveAudienceStrategy } from "./buildGamePlan";
+import { buildLearningPhase } from "./buildLearningPhase";
 
 export function patchPlanFromIntake(existingPlan, newAnswers, brandKit, businessProfile, options = {}) {
   // options.calibratedMetrics — Phase 3 calibration computed by the caller (revisionController)
@@ -141,36 +136,13 @@ export function patchPlanFromIntake(existingPlan, newAnswers, brandKit, business
     exclude_existing_customers: as.exclude_existing_customers || false,
     optimization_event: merged.optimization_event,
   }));
-  merged.architecture_reasoning = structure.reasoning;
-
-  // Creative mix + CTAs
+  // CTAs (deterministic from objective)
   const creativeMix = getCreativeMixByTier(budgetTier);
-  merged.creative_mix = creativeMix;
   const validCTAs = getCTAsForObjective(metaObjective);
   merged.ad_copy = {
-    ...merged.ad_copy,
     ctas: validCTAs.slice(0, creativeMix.ctas).map((cta) => META_CTA_DISPLAY[cta] || cta),
   };
   merged.refresh_cadence = tierDef.refreshCadence;
-
-  // Awareness chain
-  const awarenessLevel = inferAwarenessFromObjective(metaObjective);
-  const awarenessDef = AWARENESS_LEVELS[awarenessLevel] || AWARENESS_LEVELS.solution_aware;
-  const hookVariants = HOOK_VARIANTS[awarenessLevel] || HOOK_VARIANTS.solution_aware;
-  const selectedAngles = merged.creative_direction?.angles || [];
-  const hookPatternsByAngle = {};
-  const headlineFormulasByAngle = {};
-  for (const angle of selectedAngles) {
-    if (HOOK_PATTERNS_BY_ANGLE[angle]) hookPatternsByAngle[angle] = HOOK_PATTERNS_BY_ANGLE[angle];
-    if (HEADLINE_FORMULAS[angle]) headlineFormulasByAngle[angle] = HEADLINE_FORMULAS[angle];
-  }
-  merged.awareness_level = awarenessLevel;
-  merged.hook_strategy = {
-    focus: awarenessDef.hookFocus,
-    variants: hookVariants,
-    patterns_by_angle: hookPatternsByAngle,
-    headline_formulas_by_angle: headlineFormulasByAngle,
-  };
 
   // Success metrics — AOV comes from prefilled (selected product price), never Shopify aggregates
   const aovCents = prefilled.aov_cents;
@@ -220,37 +192,63 @@ export function patchPlanFromIntake(existingPlan, newAnswers, brandKit, business
     brandKit,
   });
 
-  // Goal recommendation — business-model-aware
-  merged.goal_recommendation = buildGoalRecommendation({
-    userGoal: merged.user_inferred_goal || "leads",
-    dailyCents,
-    aovCents,
-    marginPct: marginPercent,
-    industryBenchmarks: brandKit?.industry_benchmarks,
-    businessModel: inferBusinessModel(brandKit),
+  // Creative capacity
+  merged.creative_capacity = computeCreativeCapacity({
+    dailyBudgetCents: dailyCents,
+    targetCpaCents,
+    adSetCount: merged.ad_sets.length,
+    optimizationEvent: merged.optimization_event,
+    durationDays: merged.schedule?.duration_days || 14,
   });
 
-  // Section context
-  merged.section_context = {
-    ...merged.section_context,
-    audience: structure.reasoning
-      ? `${structure.reasoning} Audience type: ${merged.audience?.type || "cold"}.${prefilled.audience_config?.geo?.states?.length ? ` Geo: ${prefilled.audience_config.geo.states.join(", ")}` : " Geo: US nationwide"}`
-      : merged.section_context?.audience,
-    architecture: `${budgetTier.replace("_", " ")} (${merged.budget_display}). ${structure.campaignType || "Standard"} campaign with ${merged.ad_sets.length} ad set(s). ${structure.reasoning}`,
-    creative: `Your ${merged.objective} objective targets ${awarenessDef.label} audiences. Hook strategy: ${awarenessDef.hookFocus}. With ${merged.budget_display} budget (${budgetTier.replace("_", " ")}), we recommend ${tierDef.creatives.min}-${tierDef.creatives.max} creatives across: ${selectedAngles.join(", ") || "default"}.`,
-    creative_framework: {
-      awareness_level: awarenessLevel,
-      awareness_label: awarenessDef.label,
-      hook_focus: awarenessDef.hookFocus,
-      hook_variants: hookVariants,
-      hook_patterns: hookPatternsByAngle,
-      headline_formulas: headlineFormulasByAngle,
-    },
-    success: targetRoas
-      ? `Break-even ROAS: ${targetRoas}x${targetCpaCents ? `. Break-even CPA: $${(targetCpaCents / 100).toFixed(2)}` : ""} — based on ${aovCents ? `$${(aovCents / 100).toFixed(0)} product price` : "your selected product"} at ${marginPercent}% margin.`
-      : "Complete the intake margin question for personalized ROAS/CPA targets.",
-    scaling: `Creative refresh: ${tierDef.refreshCadence}. Allocate 10-20% budget for testing new concepts; shift 80-90% to proven winners after learning phase.`,
-  };
+  // Decision rationale (structured)
+  merged.decision_whys = buildDecisionWhys({
+    objective: merged.objective,
+    optimizationEventDetail: merged.optimization_event_detail,
+    viability: merged.viability,
+    structure,
+    audienceConfig: prefilled.audience_config || null,
+    dailyBudgetCents: dailyCents,
+    targetCpaCents,
+    creativeCapacity: merged.creative_capacity,
+    refreshCadence: tierDef.refreshCadence,
+    predictions: merged.predictions,
+  });
+
+  // Learning phase projections
+  merged.learning_phase = buildLearningPhase({
+    dailyBudgetCents: dailyCents,
+    targetCpaCents,
+    adSetCount: merged.ad_sets.length,
+    optimizationEvent: merged.optimization_event,
+    durationDays: merged.schedule?.duration_days || 14,
+    predictions: merged.predictions,
+  });
+
+  // Game plan with checkpoint schedule
+  const audienceStrategy = deriveAudienceStrategy(merged.ad_sets);
+  merged.game_plan = buildGamePlan({
+    durationDays: merged.schedule?.duration_days || 14,
+    userExperienceLevel: merged.user_experience_level || "new",
+    audienceStrategy,
+    optimizationEvent: merged.optimization_event,
+    hasPixel: businessProfile?.hasPixel || false,
+  });
+
+  // Clean up removed fields from prior phases (in case they exist on old plans)
+  delete merged.goal_recommendation;
+  delete merged.section_context;
+  delete merged.architecture_reasoning;
+  delete merged.creative_direction;
+  delete merged.hook_strategy;
+  delete merged.awareness_level;
+  delete merged.creative_mix;
+  delete merged.hypothesis;
+  delete merged.rationale;
+  delete merged.trust_builders;
+  delete merged.performance_snapshots;
+  delete merged.action_log;
+  delete merged.creative_versions;
 
   return merged;
 }

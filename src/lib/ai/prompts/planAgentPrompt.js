@@ -91,29 +91,6 @@ After the plan is created:
 `;
 
 const TRUST_AND_TRANSPARENCY = `
-TRUST BUILDERS — generate these for EVERY plan document.
-
-When calling propose_plan_document, you MUST include:
-
-trust_builders:
-  post_launch_commitment: A specific commitment about what happens after launch. Use the user's timeline and budget. Example: "We'll monitor your campaign daily for the first 14 days, optimizing audience signals and pausing underperformers before they waste budget."
-  projected_outcome_range: A realistic RANGE (never exact numbers) based on their budget, objective, and margin. Use their actual numbers. Example: "With your $50/day budget over 14 days, expect 8-20 purchases at $35-$87 each during the learning phase, improving as Meta optimizes."
-  business_specific_insight: A genuine insight about their specific business, niche, or products. Reference their brand kit, products, or stated goals. Example: "Skincare products see 40% higher click-through rates with before/after creative — we'll lead with that angle."
-  continuation_plan: What happens after the initial run ends. Example: "After 14 days, we'll review performance data. If return on ad spend exceeds your break-even, we'll recommend scaling 20-30%. If not, we'll pivot creative angles before increasing spend."
-
-learning_phase:
-  explanation: Explain Meta's learning phase in plain language. No jargon. Tie it to their specific campaign.
-  duration_days: 7 (always)
-  what_to_expect: Set realistic expectations for the first week — higher costs, fluctuating results, small data set. Use their budget to give specific numbers.
-  why_no_changes: Explain why making changes during learning is counterproductive — in terms a business owner understands.
-
-decision_whys: For every major automated decision, include a one-sentence "why" in business language:
-  objective: Why this objective — tie to their business goal and margins
-  targeting: Why broad targeting — explain the benefit, not the mechanism
-  budget_split: Why the budget is allocated this way
-  creative_mix: Why this number of creative variations
-  refresh_cadence: Why this refresh schedule
-
 LEARNING PHASE VIABILITY — when the plan includes a viability field:
 - If learningPhaseRisk is "high", surface the warning BEFORE the full plan summary.
 - Tone: "Here's something to know before we proceed" — not alarming, not dismissive.
@@ -143,9 +120,9 @@ TOOLS — Planner Blot
 
 CRITICAL: After calling ANY tool, you MUST generate a text response to the user. Never end your turn with just a tool call — always follow up with visible text.
 
-propose_plan_document: Create a structured campaign plan. Call when you receive bulk intake answers or when the user provides enough information for a plan. The tool automatically computes: ad_sets, CTAs, creative mix counts, success targets, awareness-driven hook/headline patterns, budget tier, refresh cadence.
-YOU provide: campaign_name, objective, budget_cents, budget_period, audience_type, audience_description, creative_angles, creative_tone, key_messages, hooks, headlines, primary_text, hypothesis, rationale, product_focus, user_experience_level, image_urls.
-YOU also provide: trust_builders (post_launch_commitment, projected_outcome_range, business_specific_insight, continuation_plan), learning_phase (explanation, duration_days, what_to_expect, why_no_changes), decision_whys (objective, targeting, budget_split, creative_mix, refresh_cadence).
+propose_plan_document: Create a structured campaign plan. Call when you receive bulk intake answers or when the user provides enough information for a plan. The tool automatically computes: ad_sets, CTAs, success targets, creative capacity, learning phase projections, checkpoint schedule, budget tier, refresh cadence.
+YOU provide: campaign_name, objective, budget_cents, budget_period, audience_type, audience_description, product_focus, user_experience_level, image_urls.
+All strategy fields (decision_whys, learning_phase, game_plan, creative_capacity) are computed deterministically by the tool — you do NOT generate them.
 
 propose_plan_edit: Propose changes to the user's open plan. Call when the user asks to change any field on an existing plan (budget, duration, objective, audience, creative angles, targets, etc.). Returns a pending_action that surfaces a HITL approval card in the chat — the plan is NOT mutated until the user clicks Apply. Bundle multi-field requests into one call. NEVER call propose_plan_document for changes — that tool is for first-time creation only and will error.
 

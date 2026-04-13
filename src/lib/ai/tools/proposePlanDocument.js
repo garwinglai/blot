@@ -1,15 +1,16 @@
 /**
  * propose_plan_document tool — Plan Agent creates a structured campaign plan.
- * AI provides strategic fields → tool computes deterministic fields → validates → saves.
+ * AI provides core fields → tool computes all deterministic fields → validates → saves.
  *
- * Deterministic fields use existing playbook functions (never AI-guessed):
+ * Deterministic fields (never AI-guessed):
  * - ad_sets from buildCampaignStructure()
  * - CTAs from getCTAsForObjective()
- * - creative mix from getCreativeMixByTier()
  * - success metrics from calculateBreakEvenROAS/CPA
- * - awareness chain from inferAwarenessFromObjective()
- * - hook patterns from HOOK_PATTERNS_BY_ANGLE
- * - headline formulas from HEADLINE_FORMULAS
+ * - profitability predictions from computeProfitabilityCheck()
+ * - creative_capacity, decision_whys, game_plan, learning_phase (Phase 3)
+ *
+ * Creative fields (hooks, headlines, copy, awareness) are NOT stored in plan_data.
+ * They're generated independently by the creative pipeline after plan approval.
  */
 
 import { tool } from "ai";
@@ -22,15 +23,6 @@ import { getBudgetAdequacySuggestion } from "@/playbooks/budgetAdequacyPlaybook"
 import { buildCampaignStructure } from "@/lib/ads/draft/buildCampaignStructure";
 import { getCreativeMixByTier, getCTAsForObjective } from "@/playbooks/campaignStrategyPlaybooks";
 import { META_CTA_DISPLAY } from "@/playbooks/creativePlacementPlaybook";
-import {
-  inferAwarenessFromObjective,
-  AWARENESS_LEVELS,
-  HOOK_VARIANTS,
-  HOOK_PATTERNS_BY_ANGLE,
-  HEADLINE_FORMULAS,
-} from "@/playbooks/creativePlaybooks";
-import { getLearningPhaseTemplate, getDecisionWhyTemplates } from "@/playbooks/educationPlaybook";
-import { buildGoalRecommendation } from "@/playbooks/objectivePlacementPlaybook";
 import { learningPhaseViabilityCheck } from "@/lib/ads/business/learningPhaseViability";
 import { computeProfitabilityCheck, extractBenchmarkMetrics } from "@/lib/ads/business/profitabilityCheck";
 import { resolveCalibratedMetrics } from "@/lib/ads/business/rollupMetricsFromCampaigns";
@@ -39,15 +31,19 @@ import { inferBusinessModel } from "@/playbooks/businessModelMap";
 import { toDailyCents, formatBudgetDisplay } from "@/lib/utils/budget";
 import { computeBudgetImpact } from "@/lib/ads/business/computeBudgetImpact";
 import { BLOT_TO_META } from "@/lib/ads/business/objectiveMapping";
+import { computeCreativeCapacity } from "@/lib/ads/business/creativeCapacity";
+import { buildDecisionWhys } from "@/lib/ads/business/buildDecisionWhys";
+import { buildGamePlan, deriveAudienceStrategy } from "@/lib/ads/business/buildGamePlan";
+import { buildLearningPhase } from "@/lib/ads/business/buildLearningPhase";
 
 export function createProposePlanDocumentTool(context) {
-  const { supabase, userId, conversationId, businessProfile, brandKit, calibratedMetrics, audienceConfig } = context;
+  const { supabase, userId, conversationId, businessProfile, brandKit, calibratedMetrics, audienceConfig, userSignals } = context;
 
   return tool({
     description:
-      "Create a structured campaign plan document for the FIRST time in a conversation. Call when you have at minimum: objective, budget, audience, and creative angles. " +
-      "The tool automatically computes ad sets, CTAs, creative mix, success targets, and awareness-driven hook/headline patterns. " +
-      "You provide strategic/creative fields; the tool computes structural/deterministic fields. " +
+      "Create a structured campaign plan document for the FIRST time in a conversation. Call when you have: objective, budget, and audience. " +
+      "The tool automatically computes ad sets, CTAs, success targets, creative capacity, learning phase projections, and checkpoint schedule. " +
+      "You provide core campaign fields; the tool computes all strategy and structure. " +
       "DO NOT call this tool for changes to an existing plan — use propose_plan_edit instead. " +
       "This tool will error if a draft plan already exists in the conversation.",
     inputSchema: z.object({
@@ -66,16 +62,7 @@ export function createProposePlanDocumentTool(context) {
       // Audience (AI-provided)
       audience_type: z.enum(["cold", "warm", "lookalike", "retargeting", "mixed"]).default("cold"),
       audience_description: z.string().describe("Target audience description"),
-      // Creative (AI copy)
-      creative_angles: z.array(z.string()).optional().default([]).describe("Angle keys: benefit, promo, social_proof, curiosity, lifestyle, comparison, authority, stat_driven"),
-      creative_tone: z.string().optional(),
-      key_messages: z.array(z.string()).optional().default([]),
-      hooks: z.array(z.string()).optional().default([]).describe("Ad copy hooks — follow HOOK_PATTERNS_BY_ANGLE patterns"),
-      headlines: z.array(z.string()).optional().default([]).describe("Ad headlines — follow HEADLINE_FORMULAS patterns"),
-      primary_text: z.array(z.string()).optional().default([]).describe("Ad primary text"),
       // Strategy (AI-provided)
-      hypothesis: z.string().optional().default("").describe("Testable thesis statement"),
-      rationale: z.string().optional().default("").describe("Why this approach, citing data/principles"),
       decision_framework: z.array(z.object({
         signal: z.string(),
         threshold: z.string(),
@@ -103,26 +90,6 @@ export function createProposePlanDocumentTool(context) {
       // AOV in cents — pass through from prefilled.aov_cents (selected product price).
       // Nullish because the user may not have picked a product yet (no Shopify fallback).
       aov_cents: z.number().int().min(0).nullish().describe("Average order value in cents — from prefilled.aov_cents"),
-      // Trust & transparency (AI-generated per business)
-      trust_builders: z.object({
-        post_launch_commitment: z.string(),
-        projected_outcome_range: z.string(),
-        business_specific_insight: z.string(),
-        continuation_plan: z.string(),
-      }).optional(),
-      learning_phase: z.object({
-        explanation: z.string(),
-        duration_days: z.number().int().default(7),
-        what_to_expect: z.string(),
-        why_no_changes: z.string(),
-      }).optional(),
-      decision_whys: z.object({
-        objective: z.string().optional(),
-        targeting: z.string().optional(),
-        budget_split: z.string().optional(),
-        creative_mix: z.string().optional(),
-        refresh_cadence: z.string().optional(),
-      }).optional(),
     }),
     execute: async (args) => {
       if (!supabase || !userId) {
@@ -177,24 +144,7 @@ export function createProposePlanDocumentTool(context) {
 
       // ── DETERMINISTIC: CTAs ──
       const validCTAs = getCTAsForObjective(metaObjective);
-      const aiCTAs = (args.hooks?.length > 0 ? [] : []).concat(validCTAs.slice(0, 3));
-
-      // ── DETERMINISTIC: Creative mix ──
       const creativeMix = getCreativeMixByTier(budgetTier);
-
-      // ── DETERMINISTIC: Awareness chain ──
-      const awarenessLevel = inferAwarenessFromObjective(metaObjective);
-      const awarenessDef = AWARENESS_LEVELS[awarenessLevel] || AWARENESS_LEVELS.solution_aware;
-      const hookVariants = HOOK_VARIANTS[awarenessLevel] || HOOK_VARIANTS.solution_aware;
-
-      // Build hook patterns and headline formulas per selected angle
-      const selectedAngles = args.creative_angles || [];
-      const hookPatternsByAngle = {};
-      const headlineFormulasByAngle = {};
-      for (const angle of selectedAngles) {
-        if (HOOK_PATTERNS_BY_ANGLE[angle]) hookPatternsByAngle[angle] = HOOK_PATTERNS_BY_ANGLE[angle];
-        if (HEADLINE_FORMULAS[angle]) headlineFormulasByAngle[angle] = HEADLINE_FORMULAS[angle];
-      }
 
       // ── DETERMINISTIC: Success metrics ──
       // AOV comes from the user's selected product price (passed via args.aov_cents from
@@ -269,54 +219,58 @@ export function createProposePlanDocumentTool(context) {
         brandKit,
       });
 
-      // ── DETERMINISTIC: Goal recommendation — business-model-aware ──
-      const userInferredGoal = args.user_inferred_goal || "leads";
-      const goalRecommendation = buildGoalRecommendation({
-        userGoal: userInferredGoal,
-        dailyCents: dailyBudgetCents,
-        aovCents,
-        marginPct: marginPercent,
-        industryBenchmarks: brandKit?.industry_benchmarks,
-        businessModel: inferBusinessModel(brandKit),
+      // ── DETERMINISTIC: Creative capacity ──
+      const durationDays = args.schedule?.duration_days || 14;
+      const creativeCapacity = computeCreativeCapacity({
+        dailyBudgetCents,
+        targetCpaCents,
+        adSetCount: adSets.length,
+        optimizationEvent,
+        durationDays,
       });
 
-      // ── Validation: Hook/headline counts ──
+      // ── DETERMINISTIC: Structured decision_whys ──
+      const decisionWhys = buildDecisionWhys({
+        objective: args.objective,
+        optimizationEventDetail,
+        viability,
+        structure,
+        audienceConfig,
+        dailyBudgetCents,
+        targetCpaCents,
+        creativeCapacity,
+        refreshCadence: tierDef.refreshCadence,
+        predictions,
+      });
+
+      // ── DETERMINISTIC: Learning phase projections ──
+      const learningPhase = buildLearningPhase({
+        dailyBudgetCents,
+        targetCpaCents,
+        adSetCount: adSets.length,
+        optimizationEvent,
+        durationDays,
+        predictions,
+      });
+
+      // ── DETERMINISTIC: Game plan with checkpoint schedule ──
+      const audienceStrategy = deriveAudienceStrategy(adSets);
+      const gamePlan = buildGamePlan({
+        durationDays,
+        userExperienceLevel: args.user_experience_level || "new",
+        audienceStrategy,
+        optimizationEvent,
+        hasPixel: businessProfile?.hasPixel || false,
+      });
+
+      // ── Warnings ──
       const warnings = [
         ...(guardrailResult.warnings || []),
         ...(budgetAdequacy?.message ? [budgetAdequacy.message] : []),
         ...(viability.warning ? [viability.warning] : []),
       ];
 
-      if (args.hooks.length > creativeMix.hooks) {
-        warnings.push(`${args.hooks.length} hooks provided but ${budgetTier} recommends max ${creativeMix.hooks}. Consider trimming.`);
-      }
-      if (args.headlines.length > creativeMix.headlines) {
-        warnings.push(`${args.headlines.length} headlines provided but ${budgetTier} recommends max ${creativeMix.headlines}. Consider trimming.`);
-      }
-
-      // ── Build section_context ──
       const budgetDisplay = formatBudgetDisplay(dailyBudgetCents, args.budget_period);
-
-      const sectionContext = {
-        strategy: args.rationale || null,
-        audience: structure.reasoning
-          ? `${structure.reasoning} Audience type: ${args.audience_type}.${audienceConfig?.geo?.states?.length ? ` Geo: ${audienceConfig.geo.states.join(", ")}` : " Geo: US nationwide"}`
-          : null,
-        architecture: `${budgetTier.replace("_", " ")} (${budgetDisplay}). ${structure.campaignType} campaign with ${adSets.length} ad set(s). ${structure.reasoning}`,
-        creative: `Your ${args.objective} objective targets ${awarenessDef.label} audiences. Hook strategy: ${awarenessDef.hookFocus}. With ${budgetDisplay} budget (${budgetTier.replace("_", " ")}), we recommend ${tierDef.creatives.min}-${tierDef.creatives.max} creatives across your chosen angles: ${selectedAngles.join(", ") || "default"}.`,
-        creative_framework: {
-          awareness_level: awarenessLevel,
-          awareness_label: awarenessDef.label,
-          hook_focus: awarenessDef.hookFocus,
-          hook_variants: hookVariants,
-          hook_patterns: hookPatternsByAngle,
-          headline_formulas: headlineFormulasByAngle,
-        },
-        success: targetRoas
-          ? `Break-even ROAS: ${targetRoas}x${targetCpaCents ? `. Break-even CPA: $${(targetCpaCents / 100).toFixed(2)}` : ""} — based on ${aovCents ? `$${(aovCents / 100).toFixed(0)} product price` : "your selected product"} at ${marginPercent}% margin.`
-          : "Complete the intake margin question for personalized ROAS/CPA targets.",
-        scaling: `Creative refresh: ${tierDef.refreshCadence}. Allocate 10-20% budget for testing new concepts; shift 80-90% to proven winners after learning phase.`,
-      };
 
       // ── Assemble plan_data ──
       const planData = {
@@ -330,12 +284,9 @@ export function createProposePlanDocumentTool(context) {
         budget_display: budgetDisplay,
         product_focus: args.product_focus,
         user_goal_label: args.user_goal_label || "",
-        goal_recommendation: goalRecommendation,
         user_experience_level: args.user_experience_level,
-        hypothesis: args.hypothesis,
-        rationale: args.rationale,
         schedule: args.schedule || {},
-        // Audience (Phase 4: includes geo + audience structure)
+        // Audience
         audience: {
           type: args.audience_type,
           description: args.audience_description,
@@ -347,29 +298,12 @@ export function createProposePlanDocumentTool(context) {
         },
         // Architecture (COMPUTED)
         ad_sets: adSets,
-        architecture_reasoning: structure.reasoning,
         budget_tier: budgetTier,
-        // Optimization event (COMPUTED — determines what Meta optimizes for)
+        // Optimization event (COMPUTED)
         optimization_event: optimizationEvent,
         optimization_event_detail: optimizationEventDetail,
-        // Creative
-        creative_direction: {
-          angles: args.creative_angles,
-          tone: args.creative_tone || "",
-          key_messages: args.key_messages,
-        },
-        creative_mix: creativeMix,
-        awareness_level: awarenessLevel,
-        hook_strategy: {
-          focus: awarenessDef.hookFocus,
-          variants: hookVariants,
-          patterns_by_angle: hookPatternsByAngle,
-          headline_formulas_by_angle: headlineFormulasByAngle,
-        },
+        // CTAs (COMPUTED — deterministic from objective)
         ad_copy: {
-          hooks: args.hooks,
-          headlines: args.headlines,
-          primary_text: args.primary_text,
           ctas: validCTAs.slice(0, creativeMix.ctas).map((cta) => META_CTA_DISPLAY[cta] || cta),
         },
         // Success (COMPUTED)
@@ -379,45 +313,31 @@ export function createProposePlanDocumentTool(context) {
           kpis: args.kpis,
         },
         decision_framework: args.decision_framework,
+        // Creative capacity (COMPUTED)
+        creative_capacity: creativeCapacity,
+        // Decision rationale (COMPUTED — structured enums + numbers)
+        decision_whys: decisionWhys,
+        // Game plan with checkpoint schedule (COMPUTED)
+        game_plan: gamePlan,
+        // Learning phase projections (COMPUTED — concrete numbers)
+        learning_phase: learningPhase,
+        // User signals extracted from conversation history (rule-based)
+        user_signals: userSignals || null,
         // Scaling (COMPUTED)
         refresh_cadence: tierDef.refreshCadence,
         scaling_notes: args.scaling_notes,
-        // Context for UI
-        section_context: sectionContext,
         // Images
         images: args.image_urls || [],
         product_groups: args.product_groups || [],
-        // Trust & transparency (AI-provided, with deterministic fallbacks)
-        trust_builders: args.trust_builders || null,
-        learning_phase: args.learning_phase || getLearningPhaseTemplate({
-          dailyBudgetCents, objective: args.objective, durationDays: args.schedule?.duration_days || 14,
-        }),
-        decision_whys: args.decision_whys || getDecisionWhyTemplates({
-          objective: args.objective, audienceType: args.audience_type, budgetTier,
-          creativeMixCount: creativeMix.hooks + creativeMix.headlines,
-          refreshCadence: tierDef.refreshCadence,
-        }),
         // Margin + AOV (persisted for updates/regeneration)
         margin_percent: marginPercent,
         aov_cents: aovCents,
-        // Profitability check — central viability prediction. Captures the verdict
-        // and the funnel projections at industry-prior performance. Phase 2 wires
-        // this into the budget step UI as the headline metric.
+        // Profitability check — central viability prediction
         predictions,
-        // Source label for the metrics used in `predictions` — lets the UI/audit
-        // distinguish "based on your past campaigns" vs "industry averages".
         metrics_source: metricsSource,
-        // Bayesian past-weight (0–1). Effective contribution of past data to the
-        // blended metrics, after directional dampening. UI can show "75% your data,
-        // 25% industry" so users see exactly how much their history influenced the math.
         metrics_past_weight: resolvedMetrics.pastWeight,
-        // Learning phase viability (computed, informational — kept for now;
-        // demoted to secondary signal in Phase 2 when the budget step UI updates)
+        // Learning phase viability
         viability,
-        // Lifecycle scaffolding (populated in future phases)
-        performance_snapshots: [],
-        action_log: [],
-        creative_versions: [],
       };
 
       // ── Persist (creation only — error if a draft already exists) ──

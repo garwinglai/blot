@@ -6,7 +6,7 @@
 
 **Branch:** `gar/full-agency-platform` (continue from current work)
 **Total phases:** 7 (each is one Claude session, one commit)
-**Status:** Phase 2 complete
+**Status:** Phase 3 complete
 
 ## How This Document Works
 
@@ -564,6 +564,127 @@ Store in plan_data. Read during creative phase (Phase 7+, not in this overhaul).
    - $100/day, $30 CPA, 2 ad sets → should get 4-5 per ad set
 3. Test user_signals: mention "I want to try urgency messaging" in chat before intake. Verify it appears in plan_data.user_signals.mentioned_angles.
 4. Verify existing plan PATCH/edit flows still work (patchPlanFromIntake writes same new fields).
+
+### Phase 3 — Completed
+
+**Date:** 2026-04-12
+
+#### What was built
+
+**3A. Removed dead and premature fields from plan_data**
+
+Fields removed from `proposePlanDocument.js` plan_data assembly:
+- Dead: `performance_snapshots`, `action_log`, `creative_versions`
+- Premature creative: `ad_copy.hooks`, `ad_copy.headlines`, `ad_copy.primary_text`, `hook_strategy`, `creative_direction`, `awareness_level`
+- LLM prose: `hypothesis`, `rationale`, `trust_builders`, `section_context`
+- Redundant: `architecture_reasoning`, `goal_recommendation`, `creative_mix` (from plan_data storage — import kept for CTA slicing)
+
+Also removed from zod `inputSchema`: `creative_angles`, `creative_tone`, `key_messages`, `hooks`, `headlines`, `primary_text`, `hypothesis`, `rationale`, `trust_builders`, `learning_phase` (old shape), `decision_whys` (old shape).
+
+`patchPlanFromIntake.js`: Same removals. Added explicit `delete` calls for removed fields so old plans get cleaned up on revision.
+
+**3A-downstream. Cleaned up all consumers of removed fields:**
+- `proposePlanEdit.js`: Removed `creative_direction.angles`, `.tone`, `.key_messages`, `hypothesis`, `rationale` from ALLOWED_FIELDS and plan_snapshot
+- `PlanEditApprovalCard.jsx`: Removed `creative_direction.angles/tone/key_messages`, `hypothesis`, `rationale` from FIELD_LABELS
+- `BriefSummary.jsx`: Removed hypothesis display and edit functionality. Now shows campaign name + status only
+- `GoalSection.jsx`: Removed `goal_recommendation` display. Kept objective selector
+- `plans/[id]/route.js`: Removed `estimated_reach_low/high` writes, `goal_recommendation` regeneration, `decision_whys`/`learning_phase` regeneration (old educationPlaybook functions). Removed imports: `buildGoalRecommendation`, `inferBusinessModel`, `computeBudgetBreakdown`, `BUDGET_TIERS`, `getDecisionWhyTemplates`, `getLearningPhaseTemplate`
+- `evaluatePlanChange.js`: Removed `creative_direction.angles` case + `handleCreativeAngles()` function. Replaced local `normalizeObjective()` with imported `toMetaObjective()` from objectiveMapping.js
+- `planAgentPrompt.js`: Removed TRUST BUILDERS section (entire ~40 lines of LLM instructions for trust_builders, learning_phase prose, decision_whys prose). Updated tool instructions to reflect deterministic computation
+- `buildUnifiedPrompt.js`: Updated to reflect deterministic fields
+- `bulkIntakeController.js`: Updated system prompt — removed instructions to generate creative/strategy fields
+
+**Phase 2 cleanup (noted in Phase 2 completed section):**
+- `prefillPlanFields.js`: Imported `META_TO_BLOT` from `objectiveMapping.js`, eliminated local duplicate map
+- `evaluatePlanChange.js`: Imported `toMetaObjective()` from `objectiveMapping.js`, eliminated local `normalizeObjective()` function
+
+**3B. Creative capacity computation** — `src/lib/ads/business/creativeCapacity.js`
+- `computeCreativeCapacity({ dailyBudgetCents, targetCpaCents, adSetCount, optimizationEvent, durationDays })`
+- Handles null `targetCpaCents` with budget-only fallback ($10/day per creative floor)
+- Returns: `{ total_creatives, suggested_angles, variants_per_angle, spend_per_creative_daily_cents, days_to_evaluate, spend_per_creative_total_cents, confidence }`
+- Confidence levels: "high" (2x+ headroom), "moderate" (1.2x+), "tight" (<1.2x), "estimated" (no CPA data)
+- 11 tests in `__tests__/creativeCapacity.test.js`, all passing
+
+**3C. Structured decision_whys** — `src/lib/ads/business/buildDecisionWhys.js`
+- `buildDecisionWhys({ objective, optimizationEventDetail, viability, structure, audienceConfig, dailyBudgetCents, targetCpaCents, creativeCapacity, refreshCadence, predictions })`
+- Returns structured objects with enums + actual numbers:
+  - `objective`: { chosen, reason, learning_phase_risk, weekly_events_projected, profitability_verdict }
+  - `optimization_event`: { chosen, alternative, reason, weekly_events_purchase, weekly_events_atc, switched_from_purchase }
+  - `audience`: { ad_set_count, reason, budget_per_set_daily_cents, lookalike_tier, lookalike_match_count, min_budget_for_learning_cents }
+  - `budget_split`: { cold_pct, lookalike_pct, retargeting_pct, reason }
+  - `creative_capacity`: { total_creatives, suggested_angles, variants_per_angle, spend_per_creative_daily_cents, confidence, reason }
+  - `refresh_cadence`: { cadence, reason }
+- Computed from same inputs already available (no new data dependencies)
+
+**3D. Game plan with checkpoint schedule** — `src/lib/ads/business/buildGamePlan.js`
+- `buildGamePlan({ durationDays, userExperienceLevel, audienceStrategy, optimizationEvent, hasPixel })`
+- `deriveAudienceStrategy(adSets)` — maps ad set types to strategy label
+- Checkpoint schedule adapts to campaign:
+  - Day 1 pixel_health (new advertisers or has pixel, campaigns >= 3 days)
+  - Day 3 early_signal (campaigns >= 5 days)
+  - Day 7 learning_review + audience_comparison (if lookalike/full funnel)
+  - Day 14 strategy_decision (campaigns >= 14 days)
+  - Day 21 mid_flight_review (campaigns >= 25 days)
+  - Day N-1 wrap_up (campaigns >= 10 days)
+- Contingencies: cpa_above_150pct, zero_conversions_day5, learning_exit, creative_fatigue, atc_no_purchase_day10 (ADD_TO_CART only)
+
+**3E. Learning phase with concrete numbers** — `src/lib/ads/business/buildLearningPhase.js`
+- `buildLearningPhase({ dailyBudgetCents, targetCpaCents, adSetCount, optimizationEvent, durationDays, predictions })`
+- Returns: `{ events_needed: 50, events_per_day_needed, projected_events_per_day, min_daily_spend_cents, days_to_exit, status }`
+- Status: "on_track" (projected >= needed), "tight" (60-100% of needed), "at_risk" (<60%), "unknown" (no CPA data)
+- Uses profitability check projections when available, falls back to budget/CPA estimate
+- Discounts effective CPA for cheaper events (ADD_TO_CART 0.25x, LINK_CLICK 0.05x)
+
+**3F. User signals extraction** — `src/lib/ads/business/extractUserSignals.js`
+- `extractUserSignals(history)` — rule-based, no LLM call
+- Scans user messages for: angle keywords (10 angle types), hook patterns (quoted phrases + "as a hook"), audience patterns (demographics, targeting phrases), constraint patterns (negative/positive requirements)
+- Returns: `{ mentioned_angles, mentioned_hooks, audience_hints, constraints }`
+- Integrated into `bulkIntakeController.js` — extracted before plan generation, passed through tool context, stored in `plan_data.user_signals`
+
+#### Files created
+- `src/lib/ads/business/creativeCapacity.js`
+- `src/lib/ads/business/__tests__/creativeCapacity.test.js`
+- `src/lib/ads/business/buildDecisionWhys.js`
+- `src/lib/ads/business/buildGamePlan.js`
+- `src/lib/ads/business/buildLearningPhase.js`
+- `src/lib/ads/business/extractUserSignals.js`
+
+#### Files modified
+- `src/lib/ai/tools/proposePlanDocument.js` — field removals, new imports, creative_capacity/decision_whys/game_plan/learning_phase/user_signals computation + storage
+- `src/lib/ads/business/patchPlanFromIntake.js` — field removals, new imports, same new fields on revision path, explicit delete of old fields
+- `src/lib/ai/tools/proposePlanEdit.js` — removed creative_direction/hypothesis/rationale from ALLOWED_FIELDS + plan_snapshot
+- `src/components/features/chat/PlanEditApprovalCard/PlanEditApprovalCard.jsx` — removed dead FIELD_LABELS
+- `src/components/features/home/PlanBriefView/BriefSummary.jsx` — removed hypothesis display/edit
+- `src/components/features/home/PlanBriefView/GoalSection.jsx` — removed goal_recommendation display
+- `src/app/api/plans/[id]/route.js` — removed estimated_reach, goal_recommendation, old decision_whys/learning_phase regen
+- `src/lib/ads/business/evaluatePlanChange.js` — removed creative_direction.angles, imported toMetaObjective
+- `src/lib/ai/prompts/planAgentPrompt.js` — removed trust_builders/creative instructions, updated tool descriptions
+- `src/lib/ai/prompts/buildUnifiedPrompt.js` — updated to reflect deterministic fields
+- `src/app/api/chat/stream/bulkIntakeController.js` — user_signals extraction + updated system prompt
+- `src/lib/ads/business/prefillPlanFields.js` — imported META_TO_BLOT from objectiveMapping.js (Phase 2 cleanup)
+
+#### Creative batch pipeline impact
+Verified that `runCreativeBatchForPlan.js` and `renderCreativeBatch.js` do NOT read any of the removed fields. The creative pipeline only reads: `objective`, `campaign_name`, `budget_cents`, `ad_sets` from plan_data. It generates hooks, headlines, copy, and awareness independently via `creativePlanFromPlaybook()` and `generateCreativeBatch()`.
+
+#### Fields the approve route reads
+`plans/[id]/approve/route.js` reads plan_data only to pass to `runCreativeBatchForPlan`. That function accesses `objective`, `campaign_name`, `budget_cents`, `ad_sets` — none of the removed fields. No adjustments needed.
+
+#### Deviations from plan
+- **creative_mix removed from plan_data but import kept**: The `getCreativeMixByTier` import stays because `creativeMix.ctas` is still used for CTA slicing in both proposePlanDocument and patchPlanFromIntake. The `creative_mix` field itself is no longer stored in plan_data.
+- **patchPlanFromIntake uses explicit delete**: Rather than just not writing fields, `patchPlanFromIntake` explicitly deletes old fields from the merged plan. This cleans up old plans on revision without requiring a migration.
+- **plans/[id]/route.js regeneration gutted**: The PATCH route's `regenerate` array handling for `"goal"`, `"decision_whys"`, and `"learning_phase"` was removed entirely. These are now computed by the creation/revision paths. Phase 6 should re-add regeneration using the new structured functions if chat-driven edits need to trigger recomputation.
+- **GoalSection kept but simplified**: Rather than deleting GoalSection entirely (that's Phase 6), removed the goal_recommendation dependency. The objective selector still works.
+- **BriefSummary simplified**: Removed hypothesis display entirely rather than replacing it. Phase 6 redesigns the plan brief header.
+- **user_signals is rule-based only**: No LLM extraction. Keyword matching for angles, regex for hooks/audience/constraints. Sufficient for the creative phase to reference.
+
+#### Issues for later phases
+- **Phase 4:** `decision_whys.objective` now carries `profitability_verdict` from predictions — Phase 4's benchmark resolution can enrich this with platform benchmark comparison
+- **Phase 6:** `plans/[id]/route.js` PATCH regeneration needs to be rebuilt using the new structured functions (`buildDecisionWhys`, `buildLearningPhase`, `buildGamePlan`, `computeCreativeCapacity`) when chat-driven plan edits trigger recomputation. Currently only the creation and revision paths compute these fields.
+- **Phase 6:** BriefSummary.jsx and GoalSection.jsx are simplified stubs — the plan brief redesign should replace them with components that render from the new structured data (decision_whys, game_plan, learning_phase, creative_capacity)
+- **Phase 7+:** user_signals.mentioned_angles and mentioned_hooks should feed into the creative pipeline — `creativePlanFromPlaybook` or `generateCreativeBatch` should read plan_data.user_signals when available
+
+#### Test results
+102 tests passing (11 new creativeCapacity tests + 91 existing). Build passes clean.
 
 ---
 

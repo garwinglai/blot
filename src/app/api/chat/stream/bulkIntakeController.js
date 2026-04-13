@@ -13,6 +13,7 @@ import { incrementUsage } from "@/lib/utils/rateLimit";
 import { stripXmlFromContent } from "@/lib/utils/sanitizeContent";
 import { refreshBenchmarksIfStale } from "@/lib/ads/business/benchmarkRefresh";
 import { runRevisionController } from "./revisionController";
+import { extractUserSignals } from "@/lib/ads/business/extractUserSignals";
 import { getPixelsForAdAccount } from "@/services/meta/pixel";
 import { resolvePixel } from "@/lib/ads/business/pixelResolution";
 import { getOrCreateWebsiteAudience } from "@/services/meta/customAudiences";
@@ -159,7 +160,10 @@ export async function runBulkIntakeController({
     }
   }
 
-  // 4b. Pre-fill deterministic fields from intake answers + brand kit + calibrated metrics
+  // 4b. Extract user signals from conversation history (rule-based, no LLM call)
+  const userSignals = extractUserSignals(history);
+
+  // 4c. Pre-fill deterministic fields from intake answers + brand kit + calibrated metrics
   const prefilled = prefillPlanFields(coreAnswers, brandKit, {
     calibratedMetrics, hasPixel, resolvedPixel, retargetingPool,
   });
@@ -177,6 +181,7 @@ export async function runBulkIntakeController({
     userMessage: "Generate campaign plan from intake answers",
     calibratedMetrics,
     audienceConfig: prefilled.audience_config || null,
+    userSignals,
   });
   const planOnlyTools = { propose_plan_document: tools.propose_plan_document };
 
@@ -222,16 +227,10 @@ deterministic fields straight through (do not invent or modify):
 - product_focus, image_urls, product_groups
 - user_goal_label, user_inferred_goal
 
-Then generate the creative/strategic content yourself:
-- creative_angles, creative_tone, key_messages
-- hooks, headlines, primary_text
-- hypothesis, rationale
-- trust_builders, learning_phase, decision_whys
-
-The "predictions" field in the pre-filled values is the projected funnel and verdict
-at industry-prior performance — reference it when writing rationale/hypothesis so the
-plan reflects the realistic outlook. Make all creative content specific to this
-business and its products.`;
+All strategy fields (decision_whys, learning_phase, game_plan, creative_capacity)
+are computed deterministically by the tool — do NOT generate them yourself.
+Creative fields (hooks, headlines, copy) are generated after plan approval —
+do NOT include them in this call.`;
 
   // 6. Force AI to call propose_plan_document
   let planDocument = null;

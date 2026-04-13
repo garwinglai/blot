@@ -90,7 +90,7 @@ STRATEGIC FRAMEWORK
 
 TRUST BUILDERS — generate these for EVERY plan document.
 When calling propose_plan_document, you MUST include:
-trust_builders, learning_phase, decision_whys (see tool parameters for details).
+All strategy fields (decision_whys, learning_phase, game_plan, creative_capacity) are computed deterministically by the tool.
 
 BUSINESS LANGUAGE — critical rules:
 - Never say "OUTCOME_SALES" — say "drive sales" or "sales campaign"

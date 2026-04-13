@@ -324,17 +324,12 @@ const FIELD_LABELS = {
   objective: "objective",
   "audience.type": "audience type",
   "audience.description": "audience",
-  "creative_direction.angles": "creative angles",
-  "creative_direction.tone": "tone",
-  "creative_direction.key_messages": "key messages",
   "success_metrics.target_roas": "target ROAS",
   "success_metrics.target_cpa_cents": "target CPA",
   "success_metrics.kpis": "KPIs",
   margin_percent: "profit margin",
   product_focus: "product focus",
   campaign_name: "campaign name",
-  hypothesis: "hypothesis",
-  rationale: "rationale",
 };
 
 function humanLabel(field) {

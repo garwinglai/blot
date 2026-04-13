@@ -5,14 +5,10 @@
 
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
-import { buildGoalRecommendation } from "@/playbooks/objectivePlacementPlaybook";
-import { inferBusinessModel } from "@/playbooks/businessModelMap";
-import { computeBudgetBreakdown } from "@/lib/ads/business/budgetComputation";
-import { getBudgetTier, BUDGET_TIERS } from "@/lib/ads/business/tiers";
+import { getBudgetTier } from "@/lib/ads/business/tiers";
 import { learningPhaseViabilityCheck } from "@/lib/ads/business/learningPhaseViability";
 import { appendAuditEntry, checkVersionBump, buildStrategicSnapshot } from "@/lib/ads/business/planAudit";
 import { toDailyCents } from "@/lib/utils/budget";
-import { getDecisionWhyTemplates, getLearningPhaseTemplate } from "@/playbooks/educationPlaybook";
 
 export async function GET(request, { params }) {
   try {
@@ -86,34 +82,10 @@ export async function PATCH(request, { params }) {
     if (regenerate?.length > 0 && updatePayload.plan_data) {
       const pd = updatePayload.plan_data;
 
-      if (regenerate.includes("goal")) {
-        const goalKey = (pd.objective || "").replace("OUTCOME_", "").toLowerCase() || "leads";
-        const goalDailyCents = toDailyCents(pd.budget_cents || 5000, pd.budget_period || "daily", pd.schedule?.duration_days || 14);
-        pd.goal_recommendation = buildGoalRecommendation({
-          userGoal: goalKey,
-          dailyCents: goalDailyCents,
-          aovCents: pd.aov_cents,
-          marginPct: pd.margin_percent,
-          businessModel: inferBusinessModel({ industry: pd.industry, business_type: pd.business_type }),
-        });
-      }
-
       if (regenerate.includes("budget") || regenerate.includes("goal")) {
         const durationDays = pd.schedule?.duration_days || 14;
         const dailyCents = toDailyCents(pd.budget_cents || 5000, pd.budget_period || "daily", durationDays);
-        const totalCents = dailyCents * durationDays;
-        const breakdown = computeBudgetBreakdown(totalCents);
         pd.budget_tier = getBudgetTier(dailyCents);
-        pd.estimated_reach_low = breakdown.estimatedReachLow;
-        pd.estimated_reach_high = breakdown.estimatedReachHigh;
-        const goalKey = (pd.objective || "").replace("OUTCOME_", "").toLowerCase() || "leads";
-        pd.goal_recommendation = buildGoalRecommendation({
-          userGoal: goalKey,
-          dailyCents,
-          aovCents: pd.aov_cents,
-          marginPct: pd.margin_percent,
-          businessModel: inferBusinessModel({ industry: pd.industry, business_type: pd.business_type }),
-        });
         const metaObj = pd.objective?.startsWith("OUTCOME_") ? pd.objective : `OUTCOME_${pd.objective || "LEADS"}`;
         pd.viability = learningPhaseViabilityCheck({
           dailyBudgetCents: dailyCents,
@@ -124,28 +96,6 @@ export async function PATCH(request, { params }) {
           brandKit: { industry: pd.industry, business_type: pd.business_type },
         });
         updatePayload.viability = pd.viability;
-      }
-
-      // Regenerate decision_whys + learning_phase whenever a relevant field changed,
-      // so the rationale ledger stays fresh after any chat-driven plan edit.
-      if (regenerate.includes("decision_whys") || regenerate.includes("learning_phase")) {
-        const durationDays = pd.schedule?.duration_days || 14;
-        const dailyCents = toDailyCents(pd.budget_cents || 5000, pd.budget_period || "daily", durationDays);
-        const tier = pd.budget_tier || getBudgetTier(dailyCents);
-        const tierDef = BUDGET_TIERS[tier];
-        const objectiveKey = (pd.objective || "").replace("OUTCOME_", "") || "LEADS";
-        pd.decision_whys = getDecisionWhyTemplates({
-          objective: objectiveKey,
-          audienceType: pd.audience?.type || "cold",
-          budgetTier: tier,
-          creativeMixCount: (pd.creative_mix?.hooks || 0) + (pd.creative_mix?.headlines || 0),
-          refreshCadence: tierDef?.refreshCadence || pd.refresh_cadence || "biweekly",
-        });
-        pd.learning_phase = getLearningPhaseTemplate({
-          dailyBudgetCents: dailyCents,
-          objective: objectiveKey,
-          durationDays,
-        });
       }
     }
 

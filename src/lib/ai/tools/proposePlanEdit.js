@@ -26,16 +26,11 @@ const ALLOWED_FIELDS = new Set([
   "objective",
   "audience.type",
   "audience.description",
-  "creative_direction.angles",
-  "creative_direction.tone",
-  "creative_direction.key_messages",
   "success_metrics.target_roas",
   "success_metrics.target_cpa_cents",
   "success_metrics.kpis",
   "margin_percent",
   "product_focus",
-  "hypothesis",
-  "rationale",
 ]);
 
 export function createProposePlanEditTool(context) {
@@ -58,7 +53,7 @@ export function createProposePlanEditTool(context) {
               .string()
               .describe(
                 "Dotted path of the field to change. Examples: budget_cents, schedule.duration_days, " +
-                  "objective, audience.type, audience.description, creative_direction.angles, " +
+                  "objective, audience.type, audience.description, " +
                   "success_metrics.target_cpa_cents, margin_percent."
               ),
             new_value: z
@@ -126,12 +121,9 @@ export function createProposePlanEditTool(context) {
             budget_period: plan.budget_period,
             schedule: plan.schedule,
             audience: plan.audience,
-            creative_direction: plan.creative_direction,
             success_metrics: plan.success_metrics,
             margin_percent: plan.margin_percent,
             product_focus: plan.product_focus,
-            hypothesis: plan.hypothesis,
-            rationale: plan.rationale,
           },
         },
         reason: evaluation.reasoning,

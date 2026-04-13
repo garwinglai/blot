@@ -24,21 +24,15 @@ import { getSeasonalMultiplier } from "@/playbooks/seasonalityMultipliers";
 import { computeProfitabilityCheck, extractBenchmarkMetrics } from "./profitabilityCheck";
 import { resolveCalibratedMetrics } from "./rollupMetricsFromCampaigns";
 import { buildAudienceConfig } from "./audienceStrategy";
+import { BLOT_TO_META, META_TO_BLOT } from "./objectiveMapping";
 
+// Intake goal labels → Meta objective keys
 const GOAL_TO_META = {
   sales: "OUTCOME_SALES",
   leads: "OUTCOME_LEADS",
   traffic: "OUTCOME_TRAFFIC",
   awareness: "OUTCOME_AWARENESS",
   engagement: "OUTCOME_ENGAGEMENT",
-};
-
-const META_TO_BLOT = {
-  OUTCOME_SALES: "SALES",
-  OUTCOME_LEADS: "LEADS",
-  OUTCOME_TRAFFIC: "TRAFFIC",
-  OUTCOME_AWARENESS: "AWARENESS",
-  OUTCOME_ENGAGEMENT: "ENGAGEMENT",
 };
 
 const PRODUCT_FOCUS_BY_MODEL = {

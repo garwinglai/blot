@@ -19,6 +19,7 @@ import { buildGoalRecommendation } from "@/playbooks/objectivePlacementPlaybook"
 import { runGuardrails } from "@/lib/ads/guardrails";
 import { getBudgetTier } from "@/lib/ads/business/tiers";
 import { inferBusinessModel } from "@/playbooks/businessModelMap";
+import { toMetaObjective } from "@/lib/ads/business/objectiveMapping";
 
 const FIELD_LABELS = {
   budget_cents: "budget",
@@ -27,7 +28,6 @@ const FIELD_LABELS = {
   objective: "campaign objective",
   "audience.type": "audience type",
   "audience.description": "audience description",
-  "creative_direction.angles": "creative angles",
   "success_metrics.target_roas": "target ROAS",
   "success_metrics.target_cpa_cents": "target CPA",
   margin_percent: "profit margin",
@@ -146,8 +146,6 @@ function evaluateField(field, newValue, plan, hypothetical, brandKit) {
     case "audience.type":
     case "audience.description":
       return { field, ...handleAudience(field, newValue) };
-    case "creative_direction.angles":
-      return { field, ...handleCreativeAngles() };
     case "success_metrics.target_roas":
     case "success_metrics.target_cpa_cents":
       return { field, ...handleTargetMetric(field, newValue, hypothetical, brandKit) };
@@ -171,7 +169,7 @@ function handleBudgetOrDuration(field, newValue, hypothetical, brandKit) {
   const dailyBudgetCents = hypothetical.budget_cents;
   const durationDays = hypothetical.schedule?.duration_days || 14;
   const totalBudgetCents = dailyBudgetCents * durationDays;
-  const metaObjective = normalizeObjective(hypothetical.objective);
+  const metaObjective = toMetaObjective(hypothetical.objective);
   const industry = brandKit.industry || null;
   const margin = brandKit.profit_margin_percent ?? brandKit.margin_percent ?? hypothetical.margin_percent ?? null;
   // AOV comes from the plan's persisted aov_cents (selected product price), never from
@@ -310,23 +308,9 @@ function handleAudience(field, newValue) {
   };
 }
 
-function handleCreativeAngles() {
-  return {
-    verdict: "neutral",
-    reasoning:
-      `Updating creative angles. Meta's Andromeda system uses creative diversity to match ads to audience segments, ` +
-      `so a varied set of angles is healthy.`,
-    sources: ["creativePlaybooks"],
-    recommendedValue: null,
-    recommendedReasoning: null,
-    needsWebSearch: false,
-    webSearchQuery: null,
-  };
-}
-
 function handleTargetMetric(field, newValue, hypothetical, brandKit) {
   const dailyBudgetCents = hypothetical.budget_cents;
-  const metaObjective = normalizeObjective(hypothetical.objective);
+  const metaObjective = toMetaObjective(hypothetical.objective);
   const industry = brandKit.industry || null;
   const targetCpaCents =
     field === "success_metrics.target_cpa_cents" ? newValue : hypothetical.success_metrics?.target_cpa_cents;
@@ -382,7 +366,7 @@ function handleMargin(newValue) {
 // ───────────────────────────────────────────────────────────────────────────
 
 function checkGuardrails(hypothetical) {
-  const metaObjective = normalizeObjective(hypothetical.objective);
+  const metaObjective = toMetaObjective(hypothetical.objective);
   const dailyBudgetCents = hypothetical.budget_cents || 0;
   const draft = {
     objective: metaObjective,
@@ -395,12 +379,6 @@ function checkGuardrails(hypothetical) {
     field: "budget_cents",
     message: result.error || "Plan does not meet Meta's minimum requirements.",
   };
-}
-
-function normalizeObjective(obj) {
-  if (!obj) return "OUTCOME_LEADS";
-  const upper = obj.toString().toUpperCase();
-  return upper.startsWith("OUTCOME_") ? upper : `OUTCOME_${upper}`;
 }
 
 function deepClone(plan) {
