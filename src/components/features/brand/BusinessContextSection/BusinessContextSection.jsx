@@ -2,6 +2,7 @@
 
 import { Input, TextArea, SectionHeader } from "@/components/ui";
 import IndustryDropdown from "./IndustryDropdown";
+import BusinessTypeDropdown from "./BusinessTypeDropdown";
 
 function ScrapeGapBanner() {
   return (
@@ -50,13 +51,23 @@ export default function BusinessContextSection({ business, onUpdate, isGapFillin
         </div>
 
         <div>
+          <SectionHeader label="Business Type" subtitle="How your business operates" />
+          {showSkeleton("business_type") ? <FieldSkeleton /> : (
+            <BusinessTypeDropdown
+              value={business?.business_type || ""}
+              onChange={(value) => handleChange("business_type", value)}
+            />
+          )}
+        </div>
+
+        <div>
           <SectionHeader label="Description" subtitle="The elevator pitch" />
           {showSkeleton("business_description") ? <FieldSkeleton tall /> : (
             <TextArea
               value={business?.business_description || ""}
               onChange={(e) => handleChange("business_description", e.target.value)}
               placeholder="We help businesses do amazing things..."
-              rows={4}
+              rows={3}
             />
           )}
         </div>
@@ -81,7 +92,7 @@ export default function BusinessContextSection({ business, onUpdate, isGapFillin
               value={business?.target_audience || ""}
               onChange={(e) => handleChange("target_audience", e.target.value)}
               placeholder="Small business owners, busy professionals..."
-              rows={4}
+              rows={3}
             />
           )}
         </div>

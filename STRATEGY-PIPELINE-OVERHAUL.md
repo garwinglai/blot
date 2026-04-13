@@ -6,7 +6,7 @@
 
 **Branch:** `gar/full-agency-platform` (continue from current work)
 **Total phases:** 7 (each is one Claude session, one commit)
-**Status:** Phase 3 complete
+**Status:** Phase 4 complete
 
 ## How This Document Works
 
@@ -784,6 +784,103 @@ Monthly job that:
 2. Manually insert a few rows into platform_benchmarks matching a test user's profile. Create a plan — verify `benchmark_source` in plan_data shows "blot_platform".
 3. Run the aggregation cron manually. Verify it populates platform_benchmarks from existing campaign_metrics_daily data (if any exists).
 4. Create plans for different AOV/budget/industry combos — verify the relaxation logic works (exact match > relaxed match > external).
+
+### Phase 4 — Completed
+
+**Date:** 2026-04-13
+
+#### What was built
+
+**4A. business_type and product_type data sources**
+
+- `business_type` already existed in `business_profiles` table (set during brand kit import via smartCrawl.js AI classification). Values: 'product', 'saas', 'service', 'restaurant', 'ecommerce', 'other'.
+- Added `business_type` dropdown to `BusinessContextSection.jsx` — shows in both onboarding (ConfirmBusinessStep → BrandReviewContent) and BrandKitPanel (BrandKitSection → BrandInfoTab → BusinessContextSection). Pre-filled from scrape, editable via `BusinessTypeDropdown.jsx`.
+- Updated `/api/brand-kit` GET and POST to read/write `business_type` from `business_profiles`.
+- Added `product_type` column to `products` table via migration (`20260413_add_product_type_to_products.sql`). Values: 'physical_product', 'digital_product', 'service', 'subscription'.
+- Added product_type `<select>` dropdown to `ProductRow.jsx` in the thumbnail row, aligned bottom-right. Autosaves via existing debounced PATCH to `/api/shopify/products`.
+- Updated products PATCH API route to accept and save `product_type`.
+
+**Derivation for benchmark keying:**
+- `product_type` for benchmarks: derived from `business_type` via `deriveProductType()` — product/ecommerce → physical_product, saas → digital_product, service/restaurant → service.
+- `geo_region`: derived from intake `geo.states` array via `deriveGeoRegion()` — all states in same US region → that region, mixed → "national".
+- `aov_bracket`: from AOV via `toAovBracket()` — "0_25" | "25_75" | "75_200" | "200_plus" (thresholds: $25, $75, $200).
+- `daily_budget_bracket`: from daily budget via `toBudgetBracket()` — "0_15" | "15_50" | "50_150" | "150_plus" (thresholds: $15, $50, $150).
+
+**4B. Benchmark resolution function** — `src/lib/ads/business/resolveBenchmarks.js`
+
+Function signature:
+```js
+async function resolveBenchmarks({
+  supabase, adPlatform, industry, businessType, productType,
+  aovCents, dailyBudgetCents, objective, optimizationEvent, geoRegion,
+}) → { source, confidence, cpmCents, ctrPct, cvrPct, cpaCents, roas, campaignCount }
+```
+
+Fallback chain:
+1. **Exact match** from `platform_benchmarks` (all dimensions match, 10+ campaigns) → source: "blot_platform", confidence: "high"
+2. **Relaxed match** — progressively drops geo_region, then budget bracket, then AOV bracket, then optimization_event (5+ campaigns) → source: "blot_platform_relaxed", confidence: "moderate"
+3. **External industry** from curated `INDUSTRY_BENCHMARKS` (per-industry data) → source: "industry_external", confidence: "moderate"
+4. **Cross-industry fallback** from `BENCHMARKS` medians → source: "industry_cross_industry", confidence: "low"
+
+Platform queries fail gracefully (try/catch) — falls through to external.
+
+**4C. Wired into plan creation pipeline**
+
+Resolution flow:
+1. `bulkIntakeController.js` calls `resolveBenchmarks()` once (has supabase + all inputs)
+2. Result passed to `prefillPlanFields()` via `options.resolvedBenchmarks`
+3. Result passed to `proposePlanDocument` via `context.resolvedBenchmarks`
+4. Both use resolved benchmarks as the industry prior for `resolveCalibratedMetrics()` Bayesian blend
+5. Falls back to `extractBenchmarkMetrics(brandKit?.industry_benchmarks)` if no resolved benchmarks available (backward-compatible)
+
+New fields in plan_data:
+- `benchmark_source`: "blot_platform" | "blot_platform_relaxed" | "industry_external" | "industry_cross_industry"
+- `benchmark_confidence`: "high" | "moderate" | "low"
+
+**4D. Monthly aggregation cron** — `src/app/api/cron/aggregate-benchmarks/route.js`
+
+- Schedule: Monthly (1st of each month, manual or Vercel cron)
+- Auth: `CRON_SECRET` bearer token
+- Pipeline:
+  1. Queries `campaign_metrics_daily` (entity_type='campaign') across all users
+  2. Aggregates per campaign (sum days, spend, impressions, clicks, conversions)
+  3. Filters: 7+ days of data AND 10+ conversions
+  4. JOINs with `business_profiles` (industry, business_type) and `campaign_plans` (objective, daily_budget_cents, aov_cents)
+  5. Groups by benchmark dimensions, computes p25/median/p75 for CPM, CTR, CVR, CPA, ROAS
+  6. Only publishes buckets with 5+ campaigns
+  7. Upserts into `platform_benchmarks` for current month period
+- Gracefully handles empty data (returns `{ status: "no_data" }` or `{ status: "insufficient_data" }`)
+
+#### Files created
+- `src/lib/ads/business/resolveBenchmarks.js` — 3-layer benchmark resolution + bracket helpers + geo/product derivation
+- `src/components/features/brand/BusinessContextSection/BusinessTypeDropdown.jsx` — dropdown component for business type selection
+- `src/app/api/cron/aggregate-benchmarks/route.js` — monthly aggregation cron
+- `supabase/migrations/20260413_add_product_type_to_products.sql` — adds product_type column to products table
+
+#### Files modified
+- `src/app/api/chat/stream/bulkIntakeController.js` — imports resolveBenchmarks, resolves once before prefill, passes to both prefillPlanFields and proposePlanDocument context
+- `src/lib/ads/business/prefillPlanFields.js` — resolveMetrics() accepts resolvedBenchmarks, uses as industry prior when available
+- `src/lib/ai/tools/proposePlanDocument.js` — destructures resolvedBenchmarks from context, uses as industry prior, persists benchmark_source + benchmark_confidence in plan_data
+- `src/components/features/brand/BusinessContextSection/BusinessContextSection.jsx` — added BusinessTypeDropdown under business name
+- `src/components/features/home/HomeAssetsPanel/ProductRow.jsx` — added product_type dropdown in thumbnail row, wired to autosave
+- `src/app/api/brand-kit/route.js` — GET/POST now read/write business_type from business_profiles
+- `src/app/api/shopify/products/route.js` — PATCH now accepts and saves product_type
+
+#### Deviations from plan
+- **business_type and product_type added to UI** (plan only said "add to intake flow or brand kit setup"). Added business_type dropdown to BusinessContextSection (covers both onboarding and brand kit panel) and product_type dropdown directly to ProductRow. Both are pre-fillable from scrape/existing data and manually editable.
+- **No new intake step**: business_type comes from scraping (already populated during brand kit import). product_type is per-product (set in ProductRow). Neither requires a new intake question — they're editable in brand kit and product management UIs.
+- **Resolution happens in bulkIntakeController, not inside resolveCalibratedMetrics**: The plan said "replace the extractBenchmarkMetrics() call" in resolveCalibratedMetrics. Instead, the resolution happens once upstream (in bulkIntakeController) and the result is passed down. This avoids making resolveCalibratedMetrics async and keeps the Bayesian blend function pure/testable. Both call sites (prefillPlanFields and proposePlanDocument) receive the pre-resolved benchmarks.
+- **BudgetImpactSimulator.jsx not updated**: Client component, no supabase access. Continues using extractBenchmarkMetrics for its budget simulation UI. This is a preview tool — the canonical benchmark resolution happens server-side in the plan pipeline.
+- **Cron uses direct aggregation instead of RPC**: The plan mentioned an RPC. Built a direct-query approach instead (simpler, no DB function needed, handles empty data gracefully). An RPC can be added later for performance if needed.
+
+#### Issues for later phases
+- **Phase 6:** Plan brief redesign should display `benchmark_source` and `benchmark_confidence` in ShowTheMath or transparency section — users should see "Based on 47 similar campaigns on Blot" vs "Based on industry averages".
+- **Phase 5:** When checkpoint evaluation runs, it should compare actual metrics against the benchmark_source that was used in projections — stored in plan_data.benchmark_source.
+- **Future:** When platform_benchmarks has enough data, the cron should also aggregate by `optimization_event` and `geo_region` dimensions (currently null). Need more campaigns first.
+- **Future:** BudgetImpactSimulator.jsx could call a lightweight API to get platform benchmarks client-side, or the resolved benchmarks could be passed through as prefilled context.
+
+#### Test results
+386 tests passing (all existing). Build passes clean.
 
 ---
 

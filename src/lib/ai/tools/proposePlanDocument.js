@@ -34,7 +34,7 @@ import { buildGamePlan, deriveAudienceStrategy } from "@/lib/ads/business/buildG
 import { buildLearningPhase } from "@/lib/ads/business/buildLearningPhase";
 
 export function createProposePlanDocumentTool(context) {
-  const { supabase, userId, conversationId, businessProfile, brandKit, calibratedMetrics, audienceConfig, userSignals } = context;
+  const { supabase, userId, conversationId, businessProfile, brandKit, calibratedMetrics, audienceConfig, userSignals, resolvedBenchmarks } = context;
 
   return tool({
     description:
@@ -183,15 +183,19 @@ export function createProposePlanDocumentTool(context) {
 
       // ── DETERMINISTIC: Profitability check ──
       // The central viability gate. Uses the shared resolveCalibratedMetrics
-      // helper for Bayesian blending of past calibration with industry benchmarks.
-      // Same logic as prefillPlanFields, so the persisted predictions match what
-      // the user saw in the budget step UI.
+      // helper for Bayesian blending of past calibration with benchmark priors.
+      // Phase 4: benchmark prior comes from 3-layer hierarchy (platform > industry > cross-industry)
+      // resolved once in bulkIntakeController and passed via context.
+      const benchmarkMetrics = resolvedBenchmarks
+        ? { cpmCents: resolvedBenchmarks.cpmCents, ctrPct: resolvedBenchmarks.ctrPct, cvrPct: resolvedBenchmarks.cvrPct }
+        : extractBenchmarkMetrics(brandKit?.industry_benchmarks);
       const resolvedMetrics = resolveCalibratedMetrics({
         planCalibrated: calibratedMetrics,
-        industryMetrics: extractBenchmarkMetrics(brandKit?.industry_benchmarks),
+        industryMetrics: benchmarkMetrics,
         currentObjective: metaObjective,
       });
       const metricsSource = resolvedMetrics.source;
+      const benchmarkSource = resolvedBenchmarks?.source || "industry_external";
       const predictions = computeProfitabilityCheck({
         aovCents,
         marginPercent,
@@ -325,6 +329,9 @@ export function createProposePlanDocumentTool(context) {
         predictions,
         metrics_source: metricsSource,
         metrics_past_weight: resolvedMetrics.pastWeight,
+        // Benchmark hierarchy source (Phase 4)
+        benchmark_source: benchmarkSource,
+        benchmark_confidence: resolvedBenchmarks?.confidence || "moderate",
         // Learning phase viability
         viability,
       };

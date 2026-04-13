@@ -161,7 +161,7 @@ export async function PATCH(request) {
   const { user, error, supabase } = await getAuthUser();
   if (error) return Response.json({ error }, { status: 401 });
 
-  const { productId, title, price_cents, margin_percent, product_url, set_default_asset_id, link_asset_ids, unlink_asset_ids } = await request.json();
+  const { productId, title, price_cents, margin_percent, product_url, product_type, set_default_asset_id, link_asset_ids, unlink_asset_ids } = await request.json();
   if (!productId) return Response.json({ error: "productId required" }, { status: 400 });
 
   const { data: prod } = await supabase
@@ -196,6 +196,7 @@ export async function PATCH(request) {
   if (price_cents !== undefined) updates.price_cents = price_cents;
   if (margin_percent !== undefined) updates.margin_percent = margin_percent;
   if (product_url !== undefined) updates.product_url = product_url;
+  if (product_type !== undefined) updates.product_type = product_type;
 
   if (Object.keys(updates).length > 0) {
     const { error: updateError } = await supabase

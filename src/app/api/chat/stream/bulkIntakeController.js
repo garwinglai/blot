@@ -13,6 +13,7 @@ import { incrementUsage } from "@/lib/utils/rateLimit";
 import { stripXmlFromContent } from "@/lib/utils/sanitizeContent";
 import { refreshBenchmarksIfStale } from "@/lib/ads/business/benchmarkRefresh";
 import { extractUserSignals } from "@/lib/ads/business/extractUserSignals";
+import { resolveBenchmarks, deriveGeoRegion, deriveProductType, toAovBracket, toBudgetBracket } from "@/lib/ads/business/resolveBenchmarks";
 import { getPixelsForAdAccount } from "@/services/meta/pixel";
 import { resolvePixel } from "@/lib/ads/business/pixelResolution";
 import { getOrCreateWebsiteAudience } from "@/services/meta/customAudiences";
@@ -138,9 +139,43 @@ export async function runBulkIntakeController({
   // 4b. Extract user signals from conversation history (rule-based, no LLM call)
   const userSignals = extractUserSignals(history);
 
-  // 4c. Pre-fill deterministic fields from intake answers + brand kit + calibrated metrics
+  // 4c. Resolve benchmarks via 3-layer hierarchy (platform > industry > cross-industry).
+  //     Resolve once here and pass through to both prefillPlanFields and proposePlanDocument.
+  let resolvedBenchmarks = null;
+  try {
+    const geo = coreAnswers.geo || { country: "US", states: [] };
+    const productDetails = coreAnswers.product_details;
+    const marginProducts = productDetails?.products?.filter(p => p.price_cents > 0) || [];
+    const quickAovCents = marginProducts.length > 0
+      ? Math.round(marginProducts.reduce((s, p) => s + p.price_cents, 0) / marginProducts.length)
+      : null;
+    const budgetAnswer = coreAnswers.budget || {};
+    const quickDailyCents = budgetAnswer.dailyCents
+      || (budgetAnswer.totalBudgetCents ? Math.round(budgetAnswer.totalBudgetCents / (budgetAnswer.durationDays || 14)) : null)
+      || (budgetAnswer.totalCents ? Math.round(budgetAnswer.totalCents / 14) : null)
+      || 3000;
+    const blotObjective = coreAnswers.objective
+      ? ({ OUTCOME_SALES: "SALES", OUTCOME_LEADS: "LEADS", OUTCOME_TRAFFIC: "TRAFFIC", OUTCOME_AWARENESS: "AWARENESS", OUTCOME_ENGAGEMENT: "ENGAGEMENT" }[coreAnswers.objective] || "LEADS")
+      : "LEADS";
+
+    resolvedBenchmarks = await resolveBenchmarks({
+      supabase,
+      adPlatform: "meta",
+      industry: brandKit?.industry || businessProfile?.industry || null,
+      businessType: brandKit?.business_type || businessProfile?.business_type || null,
+      aovCents: quickAovCents,
+      dailyBudgetCents: quickDailyCents,
+      objective: blotObjective,
+      geoRegion: deriveGeoRegion(geo),
+    });
+    console.info(`[BulkIntake] benchmarks resolved: source=${resolvedBenchmarks.source}, confidence=${resolvedBenchmarks.confidence}`);
+  } catch (err) {
+    console.warn("[BulkIntake] benchmark resolution failed, falling back to industry:", err.message);
+  }
+
+  // 4d. Pre-fill deterministic fields from intake answers + brand kit + calibrated metrics
   const prefilled = prefillPlanFields(coreAnswers, brandKit, {
-    calibratedMetrics, hasPixel, resolvedPixel, retargetingPool,
+    calibratedMetrics, hasPixel, resolvedPixel, retargetingPool, resolvedBenchmarks,
   });
 
   // 5. Build plan-only tools — calibratedMetrics and audienceConfig flow through context
@@ -157,6 +192,7 @@ export async function runBulkIntakeController({
     calibratedMetrics,
     audienceConfig: prefilled.audience_config || null,
     userSignals,
+    resolvedBenchmarks,
   });
   const planOnlyTools = { propose_plan_document: tools.propose_plan_document };
 

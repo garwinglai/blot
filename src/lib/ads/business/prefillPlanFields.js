@@ -54,13 +54,17 @@ const DEFAULT_MARGIN_BY_MODEL = {
 };
 
 /**
- * Thin wrapper around resolveCalibratedMetrics — extracts industry from the
- * curated benchmarks shape and delegates to the shared helper.
+ * Thin wrapper around resolveCalibratedMetrics — uses pre-resolved benchmarks
+ * from the 3-layer hierarchy if available, falls back to extractBenchmarkMetrics.
  */
-function resolveMetrics({ planCalibrated, industryBenchmarks, currentObjective }) {
+function resolveMetrics({ planCalibrated, industryBenchmarks, currentObjective, resolvedBenchmarks }) {
+  // Phase 4: prefer pre-resolved benchmarks (platform > industry > cross-industry)
+  const industryMetrics = resolvedBenchmarks
+    ? { cpmCents: resolvedBenchmarks.cpmCents, ctrPct: resolvedBenchmarks.ctrPct, cvrPct: resolvedBenchmarks.cvrPct }
+    : extractBenchmarkMetrics(industryBenchmarks);
   return resolveCalibratedMetrics({
     planCalibrated,
-    industryMetrics: extractBenchmarkMetrics(industryBenchmarks),
+    industryMetrics,
     currentObjective,
   });
 }
@@ -184,6 +188,7 @@ export function prefillPlanFields(answers, brandKit, options = {}) {
     planCalibrated: options.calibratedMetrics || null,
     industryBenchmarks,
     currentObjective: metaObjective,
+    resolvedBenchmarks: options.resolvedBenchmarks || null,
   });
 
   // Profitability check — central viability gate. Computed here so the LLM

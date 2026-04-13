@@ -14,7 +14,7 @@ export async function GET() {
     // Find or create business_profiles — prefer the row with data (last_scraped_at)
     let { data: businessProfile } = await supabase
       .from("business_profiles")
-      .select("id, business_name, industry, business_description, target_audience, source_url, last_scraped_at, industry_benchmarks, benchmarks_fetched_at, profit_margin_percent, aov_cents_override")
+      .select("id, business_name, industry, business_type, business_description, target_audience, source_url, last_scraped_at, industry_benchmarks, benchmarks_fetched_at, profit_margin_percent, aov_cents_override")
       .eq("user_id", user.id)
       .order("last_scraped_at", { ascending: false, nullsFirst: false })
       .limit(1)
@@ -24,7 +24,7 @@ export async function GET() {
       const { data: newBp, error: createBpError } = await supabase
         .from("business_profiles")
         .insert({ user_id: user.id })
-        .select("id, business_name, industry, business_description, target_audience, source_url, last_scraped_at, industry_benchmarks, benchmarks_fetched_at, profit_margin_percent, aov_cents_override")
+        .select("id, business_name, industry, business_type, business_description, target_audience, source_url, last_scraped_at, industry_benchmarks, benchmarks_fetched_at, profit_margin_percent, aov_cents_override")
         .single();
 
       if (createBpError) {
@@ -89,6 +89,7 @@ export async function GET() {
         id: businessProfile.id,
         business_name: businessProfile.business_name || "",
         industry: businessProfile.industry || "",
+        business_type: businessProfile.business_type || "",
         business_description: businessProfile.business_description || "",
         target_audience: businessProfile.target_audience || "",
         source_url: businessProfile.source_url || "",
@@ -157,6 +158,7 @@ export async function POST(request) {
       const businessUpdate = { updated_at: new Date().toISOString() };
       if (business.business_name !== undefined) businessUpdate.business_name = business.business_name;
       if (business.industry !== undefined) businessUpdate.industry = business.industry;
+      if (business.business_type !== undefined) businessUpdate.business_type = business.business_type;
       if (business.business_description !== undefined) businessUpdate.business_description = business.business_description;
       if (business.target_audience !== undefined) businessUpdate.target_audience = business.target_audience;
       if (business.source_url !== undefined) businessUpdate.source_url = business.source_url;
@@ -201,7 +203,7 @@ export async function POST(request) {
     // Fetch updated business profile for response
     const { data: updatedBusiness } = await supabase
       .from("business_profiles")
-      .select("id, business_name, industry, business_description, target_audience, source_url, last_scraped_at, aov_cents_override, profit_margin_percent")
+      .select("id, business_name, industry, business_type, business_description, target_audience, source_url, last_scraped_at, aov_cents_override, profit_margin_percent")
       .eq("id", businessProfile.id)
       .single();
 
@@ -211,6 +213,7 @@ export async function POST(request) {
         id: updatedBusiness?.id || businessProfile.id,
         business_name: updatedBusiness?.business_name || "",
         industry: updatedBusiness?.industry || "",
+        business_type: updatedBusiness?.business_type || "",
         business_description: updatedBusiness?.business_description || "",
         target_audience: updatedBusiness?.target_audience || "",
         source_url: updatedBusiness?.source_url || "",
