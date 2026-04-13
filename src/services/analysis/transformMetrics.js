@@ -48,6 +48,7 @@ export function transformBreakdownRow(insight, userId, entityType, breakdownType
     entity_id: insight.adId || insight.adsetId || insight.campaignId,
     breakdown_type: breakdownType,
     breakdown_value: breakdownValue,
+    placement_category: breakdownType === "placement" ? mapPlacementCategory(breakdownValue) : null,
     spend_cents: insight.spend || 0,
     impressions: insight.impressions || 0,
     clicks: insight.clicks || 0,
@@ -98,6 +99,34 @@ function extractConversionValueCents(actionValues) {
 function extractRoas(purchaseRoas) {
   if (!purchaseRoas || !Array.isArray(purchaseRoas) || purchaseRoas.length === 0) return 0;
   return parseFloat(purchaseRoas[0].value) || 0;
+}
+
+const PLACEMENT_CATEGORY_MAP = {
+  facebook_feed: "feed",
+  instagram_feed: "feed",
+  facebook_marketplace: "feed",
+  instagram_explore: "feed",
+  instagram_explore_home: "feed",
+  facebook_stories: "stories",
+  instagram_stories: "stories",
+  facebook_reels: "reels",
+  instagram_reels: "reels",
+  facebook_reels_overlay: "reels",
+  facebook_video_feeds: "video",
+  facebook_instream_video: "video",
+  facebook_search_results: "search",
+  instagram_search_results: "search",
+  messenger_inbox: "messaging",
+  messenger_stories: "messaging",
+  audience_network_classic: "display",
+  audience_network_rewarded_video: "display",
+  instagram_shops: "shopping",
+  facebook_shops: "shopping",
+};
+
+function mapPlacementCategory(breakdownValue) {
+  if (!breakdownValue) return null;
+  return PLACEMENT_CATEGORY_MAP[breakdownValue] || "other";
 }
 
 function getBreakdownValue(insight, breakdownType) {

@@ -6,7 +6,7 @@
 
 **Branch:** `gar/full-agency-platform` (continue from current work)
 **Total phases:** 7 (each is one Claude session, one commit)
-**Status:** NOT STARTED
+**Status:** Phase 2 complete
 
 ## How This Document Works
 
@@ -309,6 +309,60 @@ export function toPlatformObjective(blotObjective, platform) { ... }
 4. Check `product_learnings`, `platform_benchmarks`, `plan_checkpoints` tables exist (empty is fine)
 5. Create a new campaign plan — verify `plan_data.objective` stores "SALES" not "OUTCOME_SALES"
 6. Push a plan to Meta — verify the push route translates "SALES" to "OUTCOME_SALES" correctly
+
+### Phase 2 — Completed
+
+**Date:** 2026-04-12
+
+#### What was built
+
+**2A. ad_platform column** — Added `ad_platform TEXT NOT NULL DEFAULT 'meta'` to 6 tables: campaign_metrics_daily, campaign_metrics_breakdowns, campaign_funnel_daily, campaign_health_scores, diagnosis_results, lifecycle_actions. Existing unique constraints intentionally NOT updated (all data is Meta-only). SQL comment documents this for future multi-platform phase.
+
+**2B. placement_category** — Added nullable `placement_category TEXT` to campaign_metrics_breakdowns. Updated `transformMetrics.js` to compute normalized category ('feed', 'stories', 'reels', 'video', 'search', 'messaging', 'display', 'shopping', 'other') from raw Meta placement strings when `breakdownType === "placement"`.
+
+**2C. product_learnings table** — Created with full schema per plan. RLS: user_id-scoped (4 user policies + 2 service role). FK refs to products(id), campaign_plans(id), auth.users(id).
+
+**2D. platform_benchmarks table** — Created with full schema per plan. No user_id. RLS: SELECT for all authenticated users. Service role writes only. UNIQUE constraint on the full dimension key.
+
+**2E. plan_checkpoints table** — Created with full schema per plan. RLS: user_id-scoped same pattern. Index on (user_id, plan_id, checkpoint_day).
+
+**2F. Objective normalization** — Created `src/lib/ads/business/objectiveMapping.js` as central mapping utility. Exports: BLOT_TO_META, META_TO_BLOT, toPlatformObjective(), toBlotObjective(), toMetaObjective(). Replaced duplicated OBJECTIVE_TO_META maps in proposePlanDocument.js and patchPlanFromIntake.js with imports from objectiveMapping.js. Added toPlatformObjective import to push route (preparatory — route currently just marks status).
+
+**Bug fixes discovered during Phase 2:**
+- `usePlanDashboardData.js` L58: compared `pd.objective` against `"OUTCOME_SALES"` but plan_data stores `"SALES"` — event name always fell through to "click". Fixed to compare against Blot-normalized.
+- `usePlanDashboardData.test.js`: same bug in local computeDashboard copy + test assertions. Fixed.
+- `rollupMetricsFromCampaigns.js` L91: objective comparison used strict equality without normalization. Added defensive `toMetaObjective()` normalization on both sides.
+
+#### Files created
+- `supabase/migrations/20260412_strategy_pipeline_schema.sql` — all schema changes
+- `src/lib/ads/business/objectiveMapping.js` — central objective mapping utility
+
+#### Files modified
+- `src/services/analysis/transformMetrics.js` — placement_category mapping + PLACEMENT_CATEGORY_MAP
+- `src/lib/ai/tools/proposePlanDocument.js` — import BLOT_TO_META from objectiveMapping, removed local map
+- `src/lib/ads/business/patchPlanFromIntake.js` — import BLOT_TO_META from objectiveMapping, removed local map
+- `src/hooks/plan/usePlanDashboardData.js` — fixed objective comparison bug
+- `src/hooks/plan/usePlanDashboardData.test.js` — fixed objective comparison bug in test
+- `src/lib/ads/business/rollupMetricsFromCampaigns.js` — defensive objective normalization, import toMetaObjective
+- `src/app/api/plans/[id]/push/route.js` — import toPlatformObjective, added preparatory translation
+
+#### Deviations from plan
+- **Bug fixes added**: usePlanDashboardData.js and rollupMetricsFromCampaigns.js were not in the original Phase 2 scope but were existing bugs caused by the objective format inconsistency. Fixed them as part of the normalization work.
+- **Push route objective translation is preparatory**: The route doesn't yet call Meta API — it just marks status = "pushed". The `metaObjective` variable is computed but not yet used. When the actual Meta API push is wired, it's ready.
+
+#### Issues for later phases
+- **Phase 3:** `prefillPlanFields.js` still has its own `GOAL_TO_META` and `META_TO_BLOT` maps (lines 28-42). Should import from objectiveMapping.js to eliminate the third copy. Not done in Phase 2 to minimize blast radius.
+- **Phase 3:** `evaluatePlanChange.js` has a local `normalizeObjective()` function (L400) that duplicates `toMetaObjective()`. Should import from objectiveMapping.js.
+- **Phase 7+:** When a second ad platform ships, existing unique constraints on campaign_metrics_daily, campaign_metrics_breakdowns, campaign_funnel_daily, and campaign_health_scores must be updated to include `ad_platform`.
+
+#### Critical context for all future phases
+
+**Objective format in plan_data (read this before touching objective logic):**
+- `plan_data.objective` stores Blot-normalized format: `"SALES"`, `"LEADS"`, `"TRAFFIC"`, `"AWARENESS"`, `"ENGAGEMENT"`
+- All internal computation functions (buildCampaignStructure, getCTAsForObjective, inferAwarenessFromObjective, etc.) expect Meta-native format (`"OUTCOME_SALES"`, etc.)
+- Always convert at the call site: `const metaObjective = BLOT_TO_META[plan_data.objective]`
+- Use `objectiveMapping.js` as the single source of truth — never define local maps
+- `toMetaObjective()` handles both formats defensively (normalizes "SALES" → "OUTCOME_SALES", passes through "OUTCOME_SALES" unchanged)
 
 ---
 

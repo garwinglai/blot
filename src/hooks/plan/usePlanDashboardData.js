@@ -55,7 +55,7 @@ export function usePlanDashboardData(pd, brandKit) {
 
     // "Why this plan" explanations
     const viability = pd.viability || {};
-    const eventName = pd.objective === "OUTCOME_SALES" ? "sale" : pd.objective === "OUTCOME_LEADS" ? "lead" : "click";
+    const eventName = pd.objective === "SALES" ? "sale" : pd.objective === "LEADS" ? "lead" : "click";
     const cpaDollars = viability.effectiveCpaCents ? Math.round(viability.effectiveCpaCents / 100) : null;
     const dailyDollars = Math.round(dailyCents / 100);
 

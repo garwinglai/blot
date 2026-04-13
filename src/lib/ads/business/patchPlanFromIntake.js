@@ -25,14 +25,7 @@ import {
 import { buildGoalRecommendation } from "@/playbooks/objectivePlacementPlaybook";
 import { inferBusinessModel } from "@/playbooks/businessModelMap";
 import { formatBudgetDisplay } from "@/lib/utils/budget";
-
-const OBJECTIVE_TO_META = {
-  SALES: "OUTCOME_SALES",
-  LEADS: "OUTCOME_LEADS",
-  TRAFFIC: "OUTCOME_TRAFFIC",
-  AWARENESS: "OUTCOME_AWARENESS",
-  ENGAGEMENT: "OUTCOME_ENGAGEMENT",
-};
+import { BLOT_TO_META } from "./objectiveMapping";
 
 export function patchPlanFromIntake(existingPlan, newAnswers, brandKit, businessProfile, options = {}) {
   // options.calibratedMetrics — Phase 3 calibration computed by the caller (revisionController)
@@ -86,7 +79,7 @@ export function patchPlanFromIntake(existingPlan, newAnswers, brandKit, business
   }
 
   // ── Recompute deterministic fields ──
-  const metaObjective = OBJECTIVE_TO_META[merged.objective] || "OUTCOME_LEADS";
+  const metaObjective = BLOT_TO_META[merged.objective] || "OUTCOME_LEADS";
   const DEFAULT_EVENTS = { OUTCOME_SALES: "PURCHASE", OUTCOME_LEADS: "LEAD", OUTCOME_TRAFFIC: "LANDING_PAGE_VIEW" };
   merged.optimization_event = prefilled.optimization_event || DEFAULT_EVENTS[metaObjective] || "PURCHASE";
   const isLifetime = merged.budget_period === "lifetime";

@@ -38,14 +38,7 @@ import { inferBusinessModel } from "@/playbooks/businessModelMap";
 
 import { toDailyCents, formatBudgetDisplay } from "@/lib/utils/budget";
 import { computeBudgetImpact } from "@/lib/ads/business/computeBudgetImpact";
-
-const OBJECTIVE_TO_META = {
-  SALES: "OUTCOME_SALES",
-  LEADS: "OUTCOME_LEADS",
-  TRAFFIC: "OUTCOME_TRAFFIC",
-  AWARENESS: "OUTCOME_AWARENESS",
-  ENGAGEMENT: "OUTCOME_ENGAGEMENT",
-};
+import { BLOT_TO_META } from "@/lib/ads/business/objectiveMapping";
 
 export function createProposePlanDocumentTool(context) {
   const { supabase, userId, conversationId, businessProfile, brandKit, calibratedMetrics, audienceConfig } = context;
@@ -136,7 +129,7 @@ export function createProposePlanDocumentTool(context) {
         return JSON.stringify({ error: "Authentication required" });
       }
 
-      const metaObjective = OBJECTIVE_TO_META[args.objective] || "OUTCOME_LEADS";
+      const metaObjective = BLOT_TO_META[args.objective] || "OUTCOME_LEADS";
       const dailyBudgetCents = toDailyCents(args.budget_cents, args.budget_period, args.schedule?.duration_days || 14);
       const budgetTier = getBudgetTier(dailyBudgetCents);
       const tierDef = BUDGET_TIERS[budgetTier];

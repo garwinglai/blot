@@ -10,6 +10,7 @@ import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { appendAuditEntry, buildStrategicSnapshot } from "@/lib/ads/business/planAudit";
 import { runPreLaunchChecks } from "@/lib/ads/business/preLaunchChecks";
+import { toPlatformObjective } from "@/lib/ads/business/objectiveMapping";
 
 export async function POST(request, { params }) {
   try {
@@ -63,6 +64,10 @@ export async function POST(request, { params }) {
         warnings: checks.warnings,
       }, { status: 422 });
     }
+
+    // Translate Blot-normalized objective to Meta-native for API push.
+    // Currently unused (route only marks status); ready for when Meta API calls are wired.
+    const metaObjective = toPlatformObjective(plan.plan_data.objective, "meta");
 
     // ── Push ──
     await supabase

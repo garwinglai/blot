@@ -1,3 +1,5 @@
+import { toMetaObjective } from "./objectiveMapping";
+
 /**
  * Bayesian past-vs-industry blending — half-point at 50 events.
  *
@@ -89,7 +91,7 @@ export function blendMetric({ pastValue, industryValue, basePastWeight }) {
 export function resolveCalibratedMetrics({ planCalibrated, industryMetrics, currentObjective }) {
   const industry = industryMetrics || { cpmCents: null, ctrPct: null, cvrPct: null };
   const objectiveMatches = planCalibrated?.objective && currentObjective
-    && planCalibrated.objective === currentObjective;
+    && toMetaObjective(planCalibrated.objective) === toMetaObjective(currentObjective);
 
   const hasUsablePast = planCalibrated && objectiveMatches && (
     planCalibrated.meta_cpm_cents != null ||

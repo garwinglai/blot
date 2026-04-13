@@ -47,7 +47,7 @@ function computeDashboard(pd, brandKit) {
   });
 
   const viability = pd.viability || {};
-  const eventName = pd.objective === "OUTCOME_SALES" ? "sale" : pd.objective === "OUTCOME_LEADS" ? "lead" : "click";
+  const eventName = pd.objective === "SALES" ? "sale" : pd.objective === "LEADS" ? "lead" : "click";
   const cpaDollars = viability.effectiveCpaCents ? Math.round(viability.effectiveCpaCents / 100) : null;
   const dailyDollars = Math.round(dailyCents / 100);
 
@@ -217,9 +217,9 @@ describe("computeDashboard", () => {
   });
 
   it("maps objective to event name", () => {
-    expect(computeDashboard({ budget_cents: 1, objective: "OUTCOME_SALES" }, {}).eventName).toBe("sale");
-    expect(computeDashboard({ budget_cents: 1, objective: "OUTCOME_LEADS" }, {}).eventName).toBe("lead");
-    expect(computeDashboard({ budget_cents: 1, objective: "OUTCOME_TRAFFIC" }, {}).eventName).toBe("click");
+    expect(computeDashboard({ budget_cents: 1, objective: "SALES" }, {}).eventName).toBe("sale");
+    expect(computeDashboard({ budget_cents: 1, objective: "LEADS" }, {}).eventName).toBe("lead");
+    expect(computeDashboard({ budget_cents: 1, objective: "TRAFFIC" }, {}).eventName).toBe("click");
   });
 
   it("uses budget_display from plan data when available", () => {
