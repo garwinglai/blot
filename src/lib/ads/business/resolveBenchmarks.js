@@ -263,6 +263,7 @@ export async function resolveBenchmarks({
 
   // If missing required dimensions or no supabase, skip platform layer
   if (!supabase || !industry || !businessType || !objective) {
+    console.warn("[resolveBenchmarks] skipping platform layer — missing:", { supabase: !!supabase, industry, businessType, objective });
     return getExternalBenchmarks(industry);
   }
 
@@ -278,9 +279,12 @@ export async function resolveBenchmarks({
     geoRegion: geoRegion || "national",
   };
 
+  console.info("[resolveBenchmarks] dims:", JSON.stringify(dims));
+
   try {
     // Layer 1: Exact match from platform benchmarks
     const exact = await queryPlatformBenchmarks(supabase, dims);
+    console.info("[resolveBenchmarks] exact match:", exact ? `${exact.campaign_count} campaigns` : "null");
     if (exact?.campaign_count >= 10) {
       return formatPlatformResult(exact, "blot_platform", "high");
     }

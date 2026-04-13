@@ -150,9 +150,10 @@ export async function runBulkIntakeController({
       ? Math.round(marginProducts.reduce((s, p) => s + p.price_cents, 0) / marginProducts.length)
       : null;
     const budgetAnswer = coreAnswers.budget || {};
+    // Intake always sends dailyCents (totalBudgetCents / 7). Fallback to
+    // deriving from total is kept for safety but shouldn't fire in practice.
     const quickDailyCents = budgetAnswer.dailyCents
-      || (budgetAnswer.totalBudgetCents ? Math.round(budgetAnswer.totalBudgetCents / (budgetAnswer.durationDays || 14)) : null)
-      || (budgetAnswer.totalCents ? Math.round(budgetAnswer.totalCents / 14) : null)
+      || (budgetAnswer.totalBudgetCents ? Math.round(budgetAnswer.totalBudgetCents / 7) : null)
       || 3000;
     const blotObjective = coreAnswers.objective
       ? ({ OUTCOME_SALES: "SALES", OUTCOME_LEADS: "LEADS", OUTCOME_TRAFFIC: "TRAFFIC", OUTCOME_AWARENESS: "AWARENESS", OUTCOME_ENGAGEMENT: "ENGAGEMENT" }[coreAnswers.objective] || "LEADS")
