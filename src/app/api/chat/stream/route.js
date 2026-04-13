@@ -291,7 +291,7 @@ export async function POST(request) {
               const amtLabel = formatBudgetDisplay(amt, period);
               let totalBudgetCents;
               let dailyCents = null;
-              if (period === "total") {
+              if (period === "lifetime" || period === "total") {
                 totalBudgetCents = amt;
               } else if (period === "daily") {
                 dailyCents = amt;
@@ -315,7 +315,7 @@ export async function POST(request) {
                 ambiguousCadence: period === "ambiguous",
                 _rawAmount: amt,
                 _rawPeriod: period,
-                _userRate: (period !== "total" && period !== "ambiguous") ? { amountCents: amt, period } : null,
+                _userRate: (period !== "lifetime" && period !== "total" && period !== "ambiguous") ? { amountCents: amt, period } : null,
               };
             }
             if (extractedObjective && intakeOptions?.goal?.options) {

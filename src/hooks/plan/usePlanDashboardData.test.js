@@ -10,16 +10,7 @@ import { describe, it, expect } from "vitest";
 // Import the helpers and dependencies directly
 import { calculateBreakEvenROAS, calculateBreakEvenCPA } from "@/lib/ads/business/mathHelpers";
 import { lookupIndustryBenchmarks } from "@/playbooks/industryBenchmarks";
-
-// Re-implement the pure computation from usePlanDashboardData for testing
-// (the hook wraps this in useMemo, but the math is identical)
-function toDailyCents(cents, period, durationDays) {
-  if (!cents) return 0;
-  if (period === "weekly") return Math.round(cents / 7);
-  if (period === "monthly") return Math.round(cents / 30);
-  if (period === "total") return Math.round(cents / (durationDays || 14));
-  return cents;
-}
+import { toDailyCents } from "@/lib/utils/budget";
 
 function parseDays(threshold) {
   const m = threshold?.match(/(\d+)\s*days?/i);
@@ -95,8 +86,13 @@ describe("toDailyCents", () => {
     expect(toDailyCents(14000, "total", 14)).toBe(1000);
   });
 
-  it("uses fallback 14 days when total has no duration", () => {
-    expect(toDailyCents(14000, "total", 0)).toBe(1000);
+  it("converts lifetime to daily using duration", () => {
+    expect(toDailyCents(14000, "lifetime", 14)).toBe(1000);
+  });
+
+  it("uses floor of 1 day when total has 0 duration", () => {
+    // Shared toDailyCents uses Math.max(durationDays, 1) to avoid division by 0
+    expect(toDailyCents(14000, "total", 0)).toBe(14000);
   });
 });
 

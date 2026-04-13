@@ -61,10 +61,9 @@ export function createProposePlanDocumentTool(context) {
       campaign_name: z.string().describe("Descriptive campaign name"),
       objective: z.enum(["SALES", "LEADS", "TRAFFIC", "AWARENESS", "ENGAGEMENT"]),
       budget_cents: z.number().int().positive().describe("Budget in cents (e.g. 5000 = $50)"),
-      // "lifetime" and "total" are aliases — both mean "budget_cents is the total
-      // across the campaign duration" (vs "daily" which means per-day spend).
-      // The new BudgetImpactSimulator outputs "lifetime"; legacy paths use "total".
-      // TODO consolidate to one term codebase-wide.
+      // "lifetime" means budget_cents is the total across the campaign duration
+      // (vs "daily" which means per-day spend). "total" kept as alias for
+      // backwards compatibility with existing plan_data in the DB.
       budget_period: z.enum(["daily", "weekly", "monthly", "total", "lifetime"]).default("daily"),
       schedule: z.object({
         start_date: z.string().optional(),

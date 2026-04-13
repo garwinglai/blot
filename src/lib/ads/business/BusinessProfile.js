@@ -5,7 +5,7 @@
  *
  * @typedef {Object} BusinessProfile
  * @property {number} [budgetAmount] - Budget in cents (when known from conversation)
- * @property {"daily"|"total"} [budgetPeriod]
+ * @property {"daily"|"lifetime"} [budgetPeriod]
  * @property {import("./tiers").BudgetTier} [budgetTier] - From getBudgetTier when budget known
  * @property {boolean} isColdStart - No Meta pixel or no conversion history
  * @property {string[]} primaryProductIds - Asset IDs for product images (empty if unknown)

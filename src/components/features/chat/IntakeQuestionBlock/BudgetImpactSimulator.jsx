@@ -52,7 +52,7 @@ export default function BudgetImpactSimulator({
   // User stated a rate ($/day, $/week, $/month) vs a total (explicit or ambiguous)
   const userRate = extractedBudget?._userRate;
   const period = extractedBudget?._rawPeriod;
-  const isTotalBudget = (period === "total" || period === "ambiguous") && extractedBudget?._rawAmount;
+  const isTotalBudget = (period === "lifetime" || period === "total" || period === "ambiguous") && extractedBudget?._rawAmount;
 
   const [totalBudgetCents, setTotalBudgetCents] = useState(() => {
     if (isTotalBudget) {

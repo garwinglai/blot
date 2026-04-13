@@ -26,7 +26,7 @@ const fmt = (cents) => `$${(cents / 100).toLocaleString("en-US", { maximumFracti
 function resolveToTotalCents({ amountCents, period }) {
   if (period === "daily") return amountCents * 14;
   if (period === "weekly") return amountCents * 2;
-  // "total", "ambiguous", "monthly" → treat as total
+  // "lifetime", "total", "ambiguous", "monthly" → treat as total
   return amountCents;
 }
 

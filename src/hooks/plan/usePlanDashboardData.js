@@ -1,15 +1,7 @@
 import { useMemo } from "react";
 import { calculateBreakEvenROAS, calculateBreakEvenCPA } from "@/lib/ads/business/mathHelpers";
 import { lookupIndustryBenchmarks } from "@/playbooks/industryBenchmarks";
-
-/** Convert budget to daily cents based on cadence. */
-function toDailyCents(cents, period, durationDays) {
-  if (!cents) return 0;
-  if (period === "weekly") return Math.round(cents / 7);
-  if (period === "monthly") return Math.round(cents / 30);
-  if (period === "total") return Math.round(cents / (durationDays || 14));
-  return cents; // daily
-}
+import { toDailyCents } from "@/lib/utils/budget";
 
 /** Parse "7 days" from threshold string, fallback 7. */
 function parseDays(threshold) {

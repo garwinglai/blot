@@ -88,9 +88,10 @@ export async function PATCH(request, { params }) {
 
       if (regenerate.includes("goal")) {
         const goalKey = (pd.objective || "").replace("OUTCOME_", "").toLowerCase() || "leads";
+        const goalDailyCents = toDailyCents(pd.budget_cents || 5000, pd.budget_period || "daily", pd.schedule?.duration_days || 14);
         pd.goal_recommendation = buildGoalRecommendation({
           userGoal: goalKey,
-          dailyCents: pd.budget_cents || 5000,
+          dailyCents: goalDailyCents,
           aovCents: pd.aov_cents,
           marginPct: pd.margin_percent,
           businessModel: inferBusinessModel({ industry: pd.industry, business_type: pd.business_type }),

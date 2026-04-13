@@ -232,7 +232,7 @@ export async function runStreamController({
     const adequacy = getBudgetAdequacySuggestion({ budgetCents: dailyCents, budgetPeriod: "daily", objective: "OUTCOME_LEADS" });
     if (adequacy.message) {
       budgetAdequacyMessage = adequacy.message;
-      const budgetDisplay = period === "weekly" ? `$${(amountCents / 100).toFixed(0)}/week` : period === "monthly" ? `$${(amountCents / 100).toFixed(0)}/month` : period === "total" ? `$${(amountCents / 100).toFixed(0)} total` : `$${(amountCents / 100).toFixed(0)}/day`;
+      const budgetDisplay = period === "weekly" ? `$${(amountCents / 100).toFixed(0)}/week` : period === "monthly" ? `$${(amountCents / 100).toFixed(0)}/month` : (period === "lifetime" || period === "total") ? `$${(amountCents / 100).toFixed(0)} total` : `$${(amountCents / 100).toFixed(0)}/day`;
       promptForChoice = { type: "budget_confirm", budget_display: budgetDisplay, recommended_display: `$${(adequacy.recommendedCents / 100).toFixed(0)}/day`, budget_cents: dailyCents, recommended_cents: adequacy.recommendedCents };
     }
   }

@@ -99,14 +99,14 @@ const OBJECTIVE_MAP = {
   awareness: "OUTCOME_AWARENESS",
 };
 
-/** @typedef {{ amountCents: number, period: "daily" | "weekly" | "monthly" | "total" | "ambiguous" }} BudgetExtraction */
+/** @typedef {{ amountCents: number, period: "daily" | "weekly" | "monthly" | "lifetime" | "ambiguous" }} BudgetExtraction */
 
 /**
  * Convert budget to daily cents for Meta (daily or total).
  * Weekly/monthly are spread across days; total needs caller to provide duration.
  *
  * @param {number} amountCents - Amount in cents
- * @param {"daily"|"weekly"|"monthly"|"total"} period
+ * @param {"daily"|"weekly"|"monthly"|"lifetime"} period
  * @returns {number | null} Daily budget in cents, or null for total (use duration)
  */
 export function toDailyBudgetCents(amountCents, period) {
@@ -118,6 +118,7 @@ export function toDailyBudgetCents(amountCents, period) {
       return Math.round(amountCents / 7);
     case "monthly":
       return Math.round(amountCents / 30);
+    case "lifetime":
     case "total":
       return null;
     default:
@@ -175,7 +176,7 @@ export function extractBudgetWithPeriod(text) {
     normalized.match(/\$?\s*(\d+(?:,\d{3})*(?:\.\d+)?)\s*(?:dollar)?\s*budget\b/i);
   if (totalMatch) {
     const cents = parseNum(totalMatch);
-    if (cents) return { amountCents: cents, period: "total" };
+    if (cents) return { amountCents: cents, period: "lifetime" };
   }
 
   // Confirmation reply: infer period from user's shorthand (amount from previous msg in concatenated string)
@@ -192,7 +193,7 @@ export function extractBudgetWithPeriod(text) {
     if (amt) {
       const cents = parseNum(amt);
       if (cents) {
-        if (hasTotal) return { amountCents: cents, period: "total" };
+        if (hasTotal) return { amountCents: cents, period: "lifetime" };
         if (hasMonthly) return { amountCents: cents, period: "monthly" };
         if (hasWeekly) return { amountCents: cents, period: "weekly" };
         if (hasDaily) return { amountCents: cents, period: "daily" };

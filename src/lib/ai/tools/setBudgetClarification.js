@@ -17,7 +17,7 @@ export function createSetBudgetClarificationTool() {
     inputSchema: z.object({
       amount_cents: z.number().int().positive().describe("Budget amount in cents (from user's original message)"),
       period: z
-        .enum(["daily", "weekly", "monthly", "total"])
+        .enum(["daily", "weekly", "monthly", "lifetime"])
         .describe("Inferred period from their clarification reply"),
     }),
     execute: async ({ amount_cents, period }) => {

@@ -58,7 +58,7 @@ export function parseBudgetInput(input) {
   }
   if (isTotal) {
     const breakdown = computeBudgetBreakdown(cents);
-    return { valid: true, cadence: "total", totalCents: cents, dailyCents: breakdown.dailyCents, durationDays: breakdown.durationDays };
+    return { valid: true, cadence: "lifetime", totalCents: cents, dailyCents: breakdown.dailyCents, durationDays: breakdown.durationDays };
   }
   return { valid: true, cadence: "ambiguous", rawCents: cents };
 }
