@@ -1,0 +1,846 @@
+# Strategy Pipeline Overhaul — Phased Build Plan
+
+> Blot must outperform human advertisers and ad agencies on strategy.
+> This plan restructures the campaign pipeline so every plan is data-driven,
+> transparent, and gets smarter over time.
+
+**Branch:** `gar/full-agency-platform` (continue from current work)
+**Total phases:** 7 (each is one Claude session, one commit)
+**Status:** NOT STARTED
+
+## How This Document Works
+
+This is the **single source of truth** for the overhaul. Each phase is built in a separate Claude session using the prompts in `PHASE-PROMPTS.md`.
+
+**After completing each phase**, the session adds a "Phase N -- Completed" subsection documenting:
+- What was actually built (vs what was planned)
+- Any deviations and why
+- Any issues that affect later phases
+- Files created/modified
+
+**Before starting a phase**, the session reads all prior completed sections to understand what actually shipped. This prevents drift between the plan and reality.
+
+If a phase makes decisions that change later phases, it notes them in the completed section AND updates the affected phase's plan section.
+
+---
+
+## Phase 1: Critical Bug Fixes + Code-Level Issues
+
+**Goal:** Fix data integrity issues that make current plans unreliable.
+
+### 1A. Budget period bug in proposePlanDocument.js
+
+**File:** `src/lib/ai/tools/proposePlanDocument.js` ~L140
+
+**Bug:** `const dailyBudgetCents = args.budget_cents` regardless of `budget_period`. When period is "lifetime" or "total", ALL downstream math (profitability, viability, ad set budgets, learning phase gates) is computed against the wrong number. A $1,000 lifetime budget looks like $1,000/day.
+
+**Fix:** Derive daily spend from budget_cents + budget_period + duration:
+```js
+let dailyBudgetCents = args.budget_cents;
+if (args.budget_period === "lifetime" || args.budget_period === "total") {
+  const durationDays = args.schedule?.duration_days || 14;
+  dailyBudgetCents = Math.round(args.budget_cents / durationDays);
+}
+```
+
+**Also check:** `patchPlanFromIntake.js` — same issue when user switches between daily/lifetime. Verify `buildCampaignStructure` always receives daily spend, not lifetime total.
+
+### 1B. Optimization event visibility
+
+**File:** `src/components/features/chat/IntakeQuestionBlock/IntakeConfirmCard.jsx`
+
+**Bug:** `recommendEvent()` silently switches from PURCHASE to ADD_TO_CART when weekly events < 5. User never sees this decision or why.
+
+**Fix:** Add a visible row in the confirm card showing the optimization event and a one-line explanation: "Optimizing for add-to-cart (your budget supports ~3 purchases/week, but ~15 add-to-carts — giving Meta more signal to learn)."
+
+### 1C. Additional code fixes
+
+- **Lookalike allocation:** `buildCampaignStructure.js` — vary by confidence tier (15% marginal, 25% useful, 30% strong/10k+) instead of fixed 25%
+- **Customer list timeout:** `IntakeCustomerListCard.jsx` — when polling times out with matchCount=-1, show "Still processing" message instead of silently treating as "skip"
+
+> **Removed from this phase (handled by Phase 6):**
+> - WhyThisPlan null when margin missing — WhyThisPlan.jsx gets deleted and replaced by ShowTheMath.jsx in Phase 6
+> - GoalSection editable picker — GoalSection.jsx gets deleted entirely in Phase 6
+
+### How to test
+
+1. Create a campaign plan with budget_period = "lifetime", total = $500, 14 days. Verify:
+   - Daily budget shows ~$35.71/day (not $500/day)
+   - Profitability check uses daily rate
+   - Ad set budgets sum to daily rate
+2. Create a plan with low budget ($15/day). Verify:
+   - Confirm card shows "Optimizing for add-to-cart" with explanation
+   - Plan brief shows the optimization event choice in strategy section
+3. Upload a customer list with 300 matches. Verify lookalike gets 15% (marginal), not 25%.
+
+### Phase 1 — Completed
+
+**Date:** 2026-04-12
+
+#### What was built
+
+**1A. Budget period bug fix** — `proposePlanDocument.js`
+- Used existing `toDailyCents()` utility from `src/lib/utils/budget.js` to convert lifetime/total budgets to daily equivalent
+- Added `daily_budget_cents` field to plan_data for clarity (original `budget_cents` preserved for Meta push)
+- `patchPlanFromIntake.js` already handled this correctly — no changes needed there (added `daily_budget_cents` for consistency)
+
+**1B. Optimization event visibility** — `proposePlanDocument.js`, `patchPlanFromIntake.js`, `DecisionSplit.jsx`
+- Surfaced in PlanBriefView's DecisionSplit (not IntakeConfirmCard — per design decision)
+- Added `optimization_event` and `optimization_event_detail` to plan_data at top level
+- Uses `computeBudgetImpact()` to determine weekly purchase volume and switch to ADD_TO_CART when < 5/week
+- `optimization_event_detail` stores: chosen event, reason enum, weekly_purchases, weekly_atc, switched_from_purchase flag
+- DecisionSplit renders plain-English explanation when event switches from PURCHASE
+
+**1C1. Lookalike allocation by confidence tier** — `audienceStrategy.js`, `buildCampaignStructure.js`, `IntakeCustomerListCard.jsx`
+- New "strong" tier (10k+ matches) added to `assessLookalikeViability()`
+- Marginal tier (100-499) changed from `viable: false` to `viable: true` — budget gate in buildCampaignStructure still protects against underfunded splits
+- Tiered allocation: marginal 15%, useful 25%, strong 30%
+- Updated VIABILITY_LABELS with "strong" and "processing" entries
+
+**1C2. Customer list timeout handling** — `IntakeCustomerListCard.jsx`
+- When pollMatchCount returns -1 (timeout), viability set to "processing" instead of falling through to "skip"
+- Shows "Meta is still matching your list" message with guidance to continue or re-upload
+- Downstream safety: matchCount -1 treated as < 100 by assessLookalikeViability, so plan generates without lookalike (safe default)
+
+#### Files modified
+- `src/lib/ai/tools/proposePlanDocument.js` — budget period fix, optimization_event + detail, import toDailyCents + computeBudgetImpact
+- `src/lib/ads/business/patchPlanFromIntake.js` — optimization_event_detail computation, daily_budget_cents, import computeBudgetImpact
+- `src/components/features/home/PlanBriefView/DecisionSplit.jsx` — optimization event row with explanation
+- `src/lib/ads/business/audienceStrategy.js` — marginal viable, strong tier, LOOKALIKE_STRONG constant
+- `src/lib/ads/draft/buildCampaignStructure.js` — tiered lookalike allocation percentages
+- `src/components/features/chat/IntakeQuestionBlock/IntakeCustomerListCard.jsx` — timeout handling, strong tier, processing state
+
+#### Deviations from plan
+- **patchPlanFromIntake.js was modified** (plan said no changes needed) — added `optimization_event_detail` computation and `daily_budget_cents` for consistency with proposePlanDocument
+- **Optimization event surfaced in DecisionSplit** instead of IntakeConfirmCard (user direction)
+
+#### Issues for later phases
+- **Phase 5:** Async background polling for customer list match count. When `viability: "processing"`, plan generates without lookalike. Future phase should re-check and update plan_data when match count resolves. Surface retry in PlanBriefView.
+- **Phase 3:** `optimization_event_detail` feeds directly into `decision_whys.optimization_event` — structured data already matches the planned schema
+- **Phase 6:** DecisionSplit gets absorbed into StrategySection — optimization event row moves there
+- **Phase 3:** The new `strong` tier in audienceStrategy.js should be referenced in `decision_whys.audience`
+
+#### New fields in plan_data
+- `daily_budget_cents` — computed daily budget (always daily, regardless of budget_period)
+- `optimization_event` — top-level event choice (PURCHASE, ADD_TO_CART, etc.)
+- `optimization_event_detail` — structured reason: { chosen, reason, weekly_purchases, weekly_atc, switched_from_purchase }
+
+---
+
+## Phase 2: Schema Migrations + Cross-Platform Prep
+
+**Goal:** Clean database schema, add new tables, add platform columns for future multi-platform support. No business logic changes — just schema.
+
+### 2A. Add `ad_platform` column to existing tables
+
+Add `ad_platform TEXT NOT NULL DEFAULT 'meta'` to:
+- `campaign_metrics_daily`
+- `campaign_metrics_breakdowns`
+- `campaign_funnel_daily`
+- `campaign_health_scores`
+- `diagnosis_results`
+- `lifecycle_actions`
+
+This is a non-breaking migration. All existing rows get 'meta'. No code changes needed.
+
+### 2B. Add `placement_category` to breakdowns
+
+Add `placement_category TEXT` to `campaign_metrics_breakdowns`.
+
+Normalized categories: 'feed', 'stories', 'reels', 'search', 'display', 'video', 'shopping', 'messaging', 'other'.
+
+Update `transformMetrics.js` to write both the raw `breakdown_value` (platform-native string like "instagram_stories") AND the normalized `placement_category` ('stories').
+
+### 2C. Create `product_learnings` table
+
+```sql
+product_learnings (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES auth.users(id),
+  product_id UUID REFERENCES products(id),
+  plan_id UUID REFERENCES campaign_plans(id),
+  campaign_id TEXT,
+  ad_platform TEXT NOT NULL DEFAULT 'meta',
+
+  -- Campaign context
+  campaign_number INTEGER,
+  daily_budget_cents INTEGER,
+  duration_days INTEGER,
+  objective TEXT,
+  optimization_event TEXT,
+  ad_set_count INTEGER,
+  creative_count INTEGER,
+  placement_categories TEXT[],
+
+  -- Qualitative
+  winning_angles TEXT[],
+  losing_angles TEXT[],
+  audience_insights JSONB,
+  creative_insights JSONB,
+
+  -- Quantitative
+  actual_metrics JSONB,
+  projected_metrics JSONB,
+  variance JSONB,
+
+  -- Trajectory
+  cpa_change_pct NUMERIC,
+  roas_change_pct NUMERIC,
+  blot_assessment TEXT,
+  blot_next_recommendation TEXT,
+
+  -- Meta
+  total_spend_cents INTEGER,
+  created_at TIMESTAMPTZ DEFAULT now()
+)
+```
+
+Add RLS policy: users can only read/write their own rows.
+
+### 2D. Create `platform_benchmarks` table
+
+```sql
+platform_benchmarks (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  ad_platform TEXT NOT NULL,
+  placement_category TEXT,
+  industry TEXT NOT NULL,
+  business_type TEXT NOT NULL,
+  product_type TEXT NOT NULL,
+  aov_bracket TEXT NOT NULL,
+  daily_budget_bracket TEXT NOT NULL,
+  objective TEXT NOT NULL,
+  optimization_event TEXT,
+  geo_region TEXT,
+
+  campaign_count INTEGER,
+  total_spend_cents BIGINT,
+
+  median_cpm_cents INTEGER,
+  p25_cpm_cents INTEGER,
+  p75_cpm_cents INTEGER,
+  median_ctr_pct NUMERIC(5,2),
+  median_cvr_pct NUMERIC(5,2),
+  median_cpa_cents INTEGER,
+  median_roas NUMERIC(5,2),
+
+  period TEXT NOT NULL,
+  computed_at TIMESTAMPTZ DEFAULT now(),
+
+  UNIQUE(ad_platform, industry, business_type, product_type,
+         aov_bracket, daily_budget_bracket, objective,
+         optimization_event, geo_region, period)
+)
+```
+
+No RLS needed — this is platform-wide anonymized data. Read-only for all authenticated users.
+
+### 2E. Create `plan_checkpoints` table
+
+```sql
+plan_checkpoints (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  plan_id UUID NOT NULL REFERENCES campaign_plans(id),
+  campaign_id TEXT,
+  ad_platform TEXT NOT NULL DEFAULT 'meta',
+  user_id UUID NOT NULL REFERENCES auth.users(id),
+
+  checkpoint_day INTEGER NOT NULL,
+  checkpoint_type TEXT NOT NULL,
+  checkpoint_date TIMESTAMPTZ,
+
+  projected_metrics JSONB,
+  actual_metrics JSONB,
+  variance JSONB,
+
+  assessment TEXT,
+  recommendation TEXT,
+  reasoning JSONB,
+
+  status TEXT DEFAULT 'pending',
+  created_at TIMESTAMPTZ DEFAULT now()
+)
+```
+
+Add RLS policy: users can only read/write their own rows.
+
+### 2F. Normalize objectives in plan_data
+
+Update `proposePlanDocument.js` and `patchPlanFromIntake.js`: store Blot-normalized objectives (SALES, LEADS, TRAFFIC, AWARENESS, ENGAGEMENT) in plan_data. Move the Meta translation (`OUTCOME_SALES`, etc.) to the push route only.
+
+Create a mapping utility:
+```js
+// src/lib/ads/business/objectiveMapping.js
+export const BLOT_TO_META = { SALES: "OUTCOME_SALES", ... };
+export const BLOT_TO_GOOGLE = { SALES: "MAXIMIZE_CONVERSIONS", ... }; // future
+export function toPlatformObjective(blotObjective, platform) { ... }
+```
+
+### How to test
+
+1. Run all migrations: `npx supabase db push` (or however migrations are applied)
+2. Verify existing `campaign_metrics_daily` rows all have `ad_platform = 'meta'`
+3. Trigger a metrics sync (or wait for cron) — verify new rows have `placement_category` populated
+4. Check `product_learnings`, `platform_benchmarks`, `plan_checkpoints` tables exist (empty is fine)
+5. Create a new campaign plan — verify `plan_data.objective` stores "SALES" not "OUTCOME_SALES"
+6. Push a plan to Meta — verify the push route translates "SALES" to "OUTCOME_SALES" correctly
+
+---
+
+## Phase 3: plan_data Cleanup + New Fields
+
+**Goal:** Remove bloated/premature fields from plan_data. Add creative_capacity, game_plan, user_signals, structured decision_whys, upgraded learning_phase.
+
+### 3A. Remove dead and premature fields from proposePlanDocument.js
+
+**Remove from plan_data assembly (in proposePlanDocument.js and patchPlanFromIntake.js):**
+
+Dead fields:
+- `performance_snapshots` (initialized empty, never read)
+- `action_log` (initialized empty, never read)
+- `creative_versions` (initialized empty, never read)
+- `estimated_reach_low`, `estimated_reach_high` (computed, never read)
+
+Premature creative fields (belong in creative phase after approval):
+- `ad_copy.hooks`, `ad_copy.headlines`, `ad_copy.primary_text` (keep `ad_copy.ctas` — those are deterministic from objective)
+- `hook_strategy` (variants, patterns_by_angle, headline_formulas_by_angle)
+- `creative_direction` (angles, tone, key_messages) — entire object
+- `hypothesis` (LLM prose)
+- `rationale` (LLM prose)
+- `section_context` (UI prose blobs — the new Plan Brief renders from structured data)
+- `trust_builders` (LLM prose)
+- `awareness_level` (creative phase input)
+
+Redundant fields:
+- `architecture_reasoning` (absorbed into decision_whys.audience)
+- `goal_recommendation` (absorbed into decision_whys.objective)
+
+**Also remove imports:** `inferAwarenessFromObjective`, `HOOK_VARIANTS`, `HOOK_PATTERNS_BY_ANGLE`, `HEADLINE_FORMULAS`, `getCreativeMixByTier` (some may still be needed for creative phase — only remove from plan creation path).
+
+### 3B. Add `creative_capacity` computation
+
+**New file:** `src/lib/ads/business/creativeCapacity.js`
+
+```js
+export function computeCreativeCapacity({
+  dailyBudgetCents,
+  targetCpaCents,
+  adSetCount,
+  optimizationEvent,
+  durationDays,
+}) {
+  const effectiveDailyPerSet = Math.round(dailyBudgetCents / adSetCount);
+
+  // Min spend to evaluate one creative: 2.5x CPA for conversions
+  const minSpend = getMinSpendPerCreative(targetCpaCents, optimizationEvent);
+
+  const evalDays = Math.min(7, durationDays);
+  const budgetPerCreative = effectiveDailyPerSet * evalDays;
+
+  let maxCreatives = Math.floor(budgetPerCreative / minSpend);
+
+  // Per-ad-set cap aligned with Meta research (3-5 sweet spot)
+  const perAdSetCap =
+    effectiveDailyPerSet >= 15000 ? 8 :
+    effectiveDailyPerSet >= 7500 ? 6 :
+    effectiveDailyPerSet >= 3000 ? 5 : 4;
+
+  maxCreatives = Math.max(2, Math.min(maxCreatives, perAdSetCap));
+
+  const variantsPerAngle = maxCreatives >= 6 ? 2 : 1;
+  const suggestedAngles = Math.max(2, Math.floor(maxCreatives / variantsPerAngle));
+
+  return {
+    total_creatives: maxCreatives,
+    suggested_angles: suggestedAngles,
+    variants_per_angle: variantsPerAngle,
+    spend_per_creative_daily_cents: Math.round(effectiveDailyPerSet / maxCreatives),
+    days_to_evaluate: evalDays,
+    spend_per_creative_total_cents: Math.round((effectiveDailyPerSet / maxCreatives) * evalDays),
+    confidence: categorize(effectiveDailyPerSet, maxCreatives, minSpend),
+  };
+}
+
+function getMinSpendPerCreative(targetCpaCents, event) {
+  // ADD_TO_CART events are ~3-4x cheaper than PURCHASE
+  if (event === "ADD_TO_CART" || event === "INITIATE_CHECKOUT")
+    return Math.round(targetCpaCents * 0.7 * 2.5);
+  if (event === "LINK_CLICK")
+    return Math.round(targetCpaCents * 0.1 * 50); // ~50 clicks for signal
+  return Math.round(targetCpaCents * 2.5); // PURCHASE, LEAD
+}
+```
+
+Integrate into `proposePlanDocument.js` and `patchPlanFromIntake.js`: compute and store `plan_data.creative_capacity`.
+
+### 3C. Add structured `decision_whys`
+
+Replace LLM-generated prose with structured data computed deterministically:
+
+```js
+decision_whys: {
+  objective: {
+    chosen: "SALES",
+    reason: "budget_supports_learning",  // enum
+    weekly_events: 12,
+    threshold: 7,
+  },
+  optimization_event: {
+    chosen: "PURCHASE",
+    alternative: "ADD_TO_CART",
+    reason: "sufficient_volume",
+    weekly_events_purchase: 12,
+    weekly_events_atc: 48,
+  },
+  audience: {
+    ad_set_count: 2,
+    reason: "lookalike_viable",
+    lookalike_match_count: 1200,
+    budget_per_set_daily_cents: 2250,
+    min_budget_for_learning_cents: 1750,
+  },
+  budget_split: {
+    cold_pct: 75,
+    lookalike_pct: 25,
+    retargeting_pct: 0,
+    reason: "lookalike_useful_budget_sufficient",
+  },
+}
+```
+
+Compute this in `proposePlanDocument.js` from the same inputs already available (profitability check, audience config, buildCampaignStructure output).
+
+### 3D. Add `game_plan` with checkpoint schedule
+
+Computed deterministically based on user context:
+
+```js
+game_plan: {
+  user_type: "new_advertiser",  // new | has_data | experienced
+  audience_strategy: "cold_plus_lookalike",
+  launch_date: null,  // set when pushed
+  checkpoints: [
+    { day: 3, type: "pixel_health", description: "Verify pixel firing" },
+    { day: 7, type: "learning_review", description: "First performance read" },
+    { day: 14, type: "strategy_decision", description: "Kill, scale, or refresh" },
+  ],
+  contingencies: [
+    { trigger: "cpa_above_150pct", action: "pause_investigate" },
+    { trigger: "zero_conversions_day5", action: "check_pixel_and_landing" },
+    { trigger: "learning_exit", action: "assess_scale_opportunity" },
+  ],
+  next_checkpoint_day: null,
+  latest_checkpoint: null,
+}
+```
+
+Adapt checkpoint schedule based on:
+- Duration (7-day campaign gets day 3 + day 7 only)
+- User type (new advertiser gets extra pixel check at day 1)
+- Audience strategy (lookalike campaigns get audience comparison at day 7)
+
+### 3E. Add `learning_phase` with concrete numbers
+
+Replace LLM explanation strings with computed data:
+
+```js
+learning_phase: {
+  events_needed: 50,
+  events_per_day_needed: 7,
+  projected_events_per_day: 12,
+  min_daily_spend_cents: 8750,  // CPA x 7
+  days_to_exit: 5,              // projected
+  status: "on_track",           // on_track | tight | at_risk
+}
+```
+
+### 3F. Add `user_signals` extraction
+
+**In `bulkIntakeController.js`:** Before calling `proposePlanDocument`, extract user signals from conversation history. Add a lightweight extraction step (can be LLM-assisted or rule-based):
+
+```js
+user_signals: {
+  mentioned_angles: [],      // "I want to test before/after"
+  mentioned_hooks: [],       // "free shipping works well for us"
+  audience_hints: [],        // "our customers are mostly moms 25-40"
+  constraints: [],           // "don't use red in the ads"
+  source_message_ids: [],    // reference back to chat messages
+}
+```
+
+Store in plan_data. Read during creative phase (Phase 7+, not in this overhaul).
+
+### How to test
+
+1. Create a new campaign plan. Inspect plan_data in Supabase:
+   - Verify dead fields are gone (no performance_snapshots, action_log, creative_versions)
+   - Verify premature creative fields are gone (no ad_copy.hooks, hook_strategy, creative_direction, hypothesis, rationale, section_context, trust_builders)
+   - Verify `creative_capacity` exists with total_creatives, suggested_angles, variants_per_angle, confidence
+   - Verify `decision_whys` has structured objects (not strings)
+   - Verify `game_plan` has checkpoints array adapted to campaign duration
+   - Verify `learning_phase` has concrete numbers
+2. Test creative capacity with different scenarios:
+   - $15/day, $25 CPA, 1 ad set → should get 2-3 creatives
+   - $50/day, $12 CPA, 1 ad set → should get 4-5 creatives
+   - $100/day, $30 CPA, 2 ad sets → should get 4-5 per ad set
+3. Test user_signals: mention "I want to try urgency messaging" in chat before intake. Verify it appears in plan_data.user_signals.mentioned_angles.
+4. Verify existing plan PATCH/edit flows still work (patchPlanFromIntake writes same new fields).
+
+---
+
+## Phase 4: Benchmark Hierarchy + Platform Benchmarks Wiring
+
+**Goal:** Wire the three-layer benchmark system: user's own data > Blot platform benchmarks > external industry benchmarks.
+
+### 4A. Add business_type and product_type to intake
+
+**During intake or brand kit setup**, Blot needs to know:
+- `business_type`: "online", "local", "hybrid"
+- `product_type`: "physical_product", "digital_product", "service", "subscription"
+
+Add these to the brand kit or intake flow. Store in `business_profiles` or `branding` table.
+
+Also derive `geo_region` from the intake geo answer (map states to regions: us_northeast, us_southeast, us_west, us_midwest, or "national" if nationwide).
+
+Also derive `aov_bracket` from product price and `daily_budget_bracket` from budget.
+
+### 4B. Create benchmark resolution function
+
+**New file:** `src/lib/ads/business/resolveBenchmarks.js`
+
+```js
+export async function resolveBenchmarks({
+  supabase,
+  adPlatform,
+  industry,
+  businessType,
+  productType,
+  aovCents,
+  dailyBudgetCents,
+  objective,
+  optimizationEvent,
+  geoRegion,
+}) {
+  // Layer 1: Blot platform benchmarks (most specific match)
+  const platformBench = await queryPlatformBenchmarks(supabase, {
+    adPlatform,
+    industry,
+    businessType,
+    productType,
+    aovBracket: toBracket(aovCents, AOV_BRACKETS),
+    budgetBracket: toBracket(dailyBudgetCents, BUDGET_BRACKETS),
+    objective,
+    optimizationEvent,
+    geoRegion,
+  });
+
+  if (platformBench && platformBench.campaign_count >= 10) {
+    return { source: "blot_platform", confidence: "high", ...platformBench };
+  }
+
+  // Layer 1b: Relax dimensions (drop budget bracket, then AOV bracket)
+  const relaxed = await queryRelaxed(supabase, { ... });
+  if (relaxed && relaxed.campaign_count >= 5) {
+    return { source: "blot_platform_relaxed", confidence: "moderate", ...relaxed };
+  }
+
+  // Layer 2: External industry benchmarks (current hardcoded playbook)
+  const external = getExternalBenchmarks(industry);
+  return { source: "industry_external", confidence: "low", ...external };
+}
+```
+
+### 4C. Wire into resolveCalibratedMetrics
+
+Update `rollupMetricsFromCampaigns.js` → `resolveCalibratedMetrics()`:
+- Replace the direct `extractBenchmarkMetrics()` call with `resolveBenchmarks()`
+- The Bayesian blend formula stays the same — only the "industry prior" source changes
+- Persist `benchmark_source` in plan_data alongside `metrics_source`
+
+### 4D. Create monthly aggregation cron
+
+**New file:** `src/app/api/cron/aggregate-benchmarks/route.js`
+
+Monthly job that:
+1. Queries `campaign_metrics_daily` across all users (only campaigns with 7+ days data, 10+ conversions)
+2. JOINs with `business_profiles` (industry, business_type), `products` (product_type, price for AOV bracket), `campaign_plans` (objective, optimization_event, budget)
+3. Groups by all platform_benchmarks dimensions
+4. Computes p25, median, p75 for CPM, CTR, CVR, CPA, ROAS
+5. Only publishes buckets with 5+ campaigns
+6. Upserts into `platform_benchmarks` for current month period
+
+### How to test
+
+1. Since platform_benchmarks will be empty initially, verify the benchmark resolution falls through to external industry benchmarks (current behavior, no regression).
+2. Manually insert a few rows into platform_benchmarks matching a test user's profile. Create a plan — verify `benchmark_source` in plan_data shows "blot_platform".
+3. Run the aggregation cron manually. Verify it populates platform_benchmarks from existing campaign_metrics_daily data (if any exists).
+4. Create plans for different AOV/budget/industry combos — verify the relaxation logic works (exact match > relaxed match > external).
+
+---
+
+## Phase 5: Checkpoint System + Product Learnings Write Path
+
+**Goal:** Wire the cron pipeline to write checkpoints (projected vs actual) and product learnings at campaign end.
+
+### 5A. Extend daily cron with checkpoint evaluation
+
+**File:** `src/services/analysis/processUser.js`
+
+After existing `computeHealthScore` + `runDiagnosis` step, add:
+
+```js
+// Check if any plans have due checkpoints
+const activePlans = await getActivePlansWithCheckpoints(supabase, userId);
+for (const plan of activePlans) {
+  const daysSinceLaunch = diffDays(plan.game_plan.launch_date, now);
+  const dueCheckpoints = plan.game_plan.checkpoints
+    .filter(cp => cp.day <= daysSinceLaunch && !alreadyCreated(cp, plan.id));
+
+  for (const cp of dueCheckpoints) {
+    const actual = await aggregateActualMetrics(supabase, plan.campaign_id, plan.game_plan.launch_date, now);
+    const projected = plan.predictions;  // from plan_data
+    const variance = computeVariance(projected, actual);
+    const assessment = assessPerformance(variance, cp.type);
+
+    await insertCheckpoint(supabase, {
+      plan_id: plan.id,
+      campaign_id: plan.campaign_id,
+      checkpoint_day: cp.day,
+      checkpoint_type: cp.type,
+      projected_metrics: projected,
+      actual_metrics: actual,
+      variance,
+      assessment: assessment.verdict,
+      recommendation: assessment.recommendation,
+      reasoning: assessment.reasoning,
+    });
+
+    // Update plan_data.game_plan.latest_checkpoint
+    await updatePlanLatestCheckpoint(supabase, plan.id, { ... });
+
+    // Notify user
+    await createNotification(supabase, userId, { ... });
+  }
+}
+```
+
+### 5B. Set launch_date on push
+
+**File:** `src/app/api/plans/[id]/push/route.js`
+
+When plan is pushed successfully, update `plan_data.game_plan.launch_date = new Date().toISOString()` and `plan_data.game_plan.next_checkpoint_day = checkpoints[0].day`.
+
+### 5C. Write product_learnings at campaign end
+
+**New file:** `src/services/analysis/writeProductLearnings.js`
+
+Triggered at the final checkpoint (day 30 or campaign end, whichever comes first):
+
+1. Read `test_evaluations` for winning/losing ads
+2. Map winning ads back to creative angle tags (from `creative_experiments`)
+3. Read `campaign_metrics_daily` aggregate for actual metrics
+4. Read `plan_data.predictions` for projected metrics
+5. Compute variance per metric
+6. Count previous `product_learnings` rows for this product to get `campaign_number`
+7. Compute trajectory: `cpa_change_pct` and `roas_change_pct` vs previous row
+8. Write one row to `product_learnings`
+
+### 5D. Read product_learnings at plan gen time
+
+**File:** `src/app/api/chat/stream/bulkIntakeController.js`
+
+Before calling `proposePlanDocument`, query `product_learnings` for the selected product:
+- Pass to the tool context as `pastLearnings`
+- Include in system prompt: "Past campaigns for this product: [trajectory summary]"
+- Feed winning/losing angles into `user_signals.prior_learnings`
+
+### How to test
+
+1. Push a plan to Meta. Verify `plan_data.game_plan.launch_date` is set.
+2. Manually advance time (or modify launch_date to 8 days ago). Run the cron. Verify:
+   - `plan_checkpoints` row created for day 7
+   - `plan_data.game_plan.latest_checkpoint` updated
+   - Notification created for user
+3. Check the checkpoint row: projected_metrics matches plan predictions, actual_metrics matches campaign_metrics_daily aggregate, variance is computed correctly.
+4. For product_learnings: when a campaign ends (or reaches final checkpoint), verify a row is written with winning/losing angles, actual vs projected, trajectory vs previous campaign.
+5. Start a new campaign for the same product. Verify bulkIntakeController reads product_learnings and injects past performance context.
+
+---
+
+## Phase 6: Plan Brief View Redesign
+
+**Goal:** Rebuild the Plan Brief from a dashboard into a strategy presentation.
+
+### 6A. New component structure
+
+Replace the current flat list of sections with a narrative arc:
+
+```
+PlanBriefView/
+  PlanBriefView.jsx          -- Main container (slimmed down)
+  VerdictHero.jsx            -- NEW: Go/no-go with projection chart
+  StrategySection.jsx        -- NEW: What Blot decided and why
+  GamePlanSection.jsx         -- NEW: Post-launch decision tree
+  ShowTheMath.jsx            -- NEW: Expandable math/transparency
+  CreativeCapacityCard.jsx   -- NEW: How many angles/variants
+  PlanFooter.jsx             -- Extracted from PlanBriefView
+```
+
+### 6B. VerdictHero (Section 1)
+
+Big, bold, no scrolling required. Not a badge — the opening statement.
+
+- Green: "Projected to return $2.30 for every $1 spent" + projected profit
+- Amber: "Break-even is tight — here's how we're managing the risk"
+- Red: "This campaign isn't projected to be profitable at current metrics" + what would change it
+
+Below: compact number row (spend, duration, projected conversions, projected ROAS/CPA).
+
+Include a simple projection chart — visual funnel showing spend > impressions > clicks > conversions > revenue. User feedback: "add projection charts for easy understanding."
+
+### 6C. StrategySection (Section 2)
+
+What Blot decided, rendered from structured `decision_whys`:
+
+- **Objective**: Plain-English statement with reasoning: "We're optimizing for purchases because your budget supports ~12 purchase events per week (Meta needs 7/day to learn)."
+- **Audience**: Ad set structure elevated (not collapsed): "2 ad sets. 75% finding new customers, 25% reaching people like your 1,200 matched customers."
+- **Budget rationale**: "$40/day for 14 days = $560 total. That's enough for ~56 purchases at your projected $10 CPA."
+
+All rendered from `decision_whys` structured data — no LLM prose.
+
+### 6D. GamePlanSection (Section 3)
+
+Rendered from `plan_data.game_plan`. Adapted per user type:
+
+- **New advertiser**: Extra emphasis on "don't panic during learning phase", pixel health check
+- **Has past data**: Reference past campaign performance, show trajectory
+- **Lookalike warm audience**: Audience comparison checkpoint at day 7
+
+Shows timeline: Learning (day 1-7) > First read (day 7-10) > Decision point (day 14) > Safety net.
+
+Each checkpoint shows what Blot checks and what actions it takes for each outcome.
+
+### 6E. ShowTheMath (Section 4 — expandable)
+
+Collapsible section containing:
+- Data source badge (past campaigns, blended, industry, or Blot platform)
+- Break-even formula chain
+- Projection chain (CPM > CTR > CVR > conversions > ROAS)
+- Blot vs Meta responsibility split (current DecisionSplit content)
+
+### 6F. CreativeCapacityCard (Section 5)
+
+Rendered from `plan_data.creative_capacity`:
+- "Your budget supports testing 3 angles with 2 variants each (6 total creatives)"
+- Spend per creative, days to first read, confidence level
+- Curated to their specific business/budget/objective — not generic tiers
+
+If `user_signals` has mentioned angles: "You mentioned wanting to test urgency messaging — we'll include that as one of your 3 angles in the creative phase."
+
+### 6G. Delete old components
+
+Remove:
+- `BriefSummary.jsx` (hypothesis prose)
+- `GoalSection.jsx` (editable objective picker — killed in Phase 1)
+- `DecisionSplit.jsx` (absorbed into ShowTheMath)
+- `HeadlineSentence` (absorbed into VerdictHero)
+- `MetricCardsRow.jsx` (absorbed into VerdictHero)
+- `ProjectedOutcomes.jsx` (absorbed into VerdictHero chart)
+- `SafetyNet.jsx` (absorbed into GamePlanSection)
+- `DataNudge` (should never appear on plan brief)
+- `MetricHighlight.jsx` (only used by MetricCardsRow)
+
+Keep:
+- `AdvancedDetails.jsx` — may still be useful for deep-dive, but evaluate
+- `BudgetEditModal.jsx` — keep but move trigger somewhere less prominent
+- `CreativeSection.jsx` — product images, but integrate into CreativeCapacityCard
+
+### How to test
+
+1. Create a campaign plan with all intake steps completed. Verify:
+   - VerdictHero shows at top with correct verdict color + projection chart
+   - StrategySection shows objective, audience, budget rationale in plain English
+   - GamePlanSection shows adapted timeline (check with new user vs user with past campaigns)
+   - ShowTheMath is collapsed but expandable with full formula chains
+   - CreativeCapacityCard shows correct creative count for the budget
+2. Create a plan with low budget ($15/day) — verify GamePlanSection shows appropriate caution
+3. Create a plan with past product_learnings — verify StrategySection references past performance
+4. Create a plan where user mentioned angles in chat — verify CreativeCapacityCard references them
+5. Verify all old components are gone (no BriefSummary, no GoalSection chips, no HeadlineSentence, etc.)
+6. Test mobile responsiveness of new layout
+
+---
+
+## Phase 7: Integration Testing + Polish
+
+**Goal:** End-to-end verification. Ensure all phases work together. Clean up any loose ends.
+
+### 7A. Full pipeline walkthrough
+
+Run the complete flow 3 times with different scenarios:
+
+**Scenario A: New advertiser, low budget**
+- No past campaigns, no customer list, no pixel
+- $20/day, 14 days, physical product, $35 AOV, 45% margin
+- Expected: 1 ad set (cold), ADD_TO_CART optimization, 2-3 creatives, amber/red verdict, cautious game plan
+
+**Scenario B: Experienced advertiser, healthy budget**
+- 5+ past campaigns, customer list with 800 matches, active pixel
+- $80/day, 30 days, online service, $150 AOV, 70% margin
+- Expected: 2 ad sets (cold + lookalike), PURCHASE optimization, 5-6 creatives, green verdict, confident game plan with audience comparison checkpoint
+
+**Scenario C: High AOV, tight margin**
+- 2 past campaigns, no customer list, stale pixel
+- $50/day, 14 days, digital product, $500 AOV, 30% margin
+- Expected: 1 ad set (cold), PURCHASE (despite low event volume — high AOV), 2 creatives, amber verdict with "raise margin" alternative
+
+### 7B. Verify checkpoint data flow
+
+For any pushed campaign (or simulated):
+- Verify checkpoint cron creates rows at correct days
+- Verify plan_data.game_plan.latest_checkpoint stays current
+- Verify chat context includes checkpoint data (not hallucinating performance)
+
+### 7C. Verify product learnings trajectory
+
+If any campaigns have completed:
+- Verify product_learnings row written with correct trajectory
+- Start new campaign for same product — verify past learnings surface in plan and system prompt
+
+### 7D. Verify benchmark hierarchy
+
+- Check if platform_benchmarks has data (run aggregation cron if needed)
+- Verify resolveBenchmarks falls through correctly: platform > relaxed > external
+- Verify plan_data.benchmark_source reflects which layer was used
+
+### 7E. Polish
+
+- Remove any dead imports from removed fields
+- Verify no console warnings from missing props
+- Check that plan PATCH/edit flows still work with new plan_data shape
+- Verify approve flow still works (creative batch generation reads plan_data correctly)
+- Verify push flow still works with Blot-normalized objectives
+
+### How to test
+
+All scenarios above. This phase is purely testing and fixing — no new features.
+
+---
+
+## Phase Dependencies
+
+```
+Phase 1 (Bug fixes)           ← No dependencies, ship first
+Phase 2 (Schema + migrations) ← No dependencies, can parallel with 1
+Phase 3 (plan_data cleanup)   ← Depends on Phase 2 (new tables exist)
+Phase 4 (Benchmark hierarchy) ← Depends on Phase 2 (platform_benchmarks table)
+Phase 5 (Checkpoints + learnings) ← Depends on Phase 2 + 3 (tables + game_plan in plan_data)
+Phase 6 (Plan Brief redesign) ← Depends on Phase 3 (clean plan_data with new fields)
+Phase 7 (Integration testing) ← Depends on all phases
+```
+
+Phases 1 and 2 can run in parallel.
+Phases 3 and 4 can run in parallel (both depend on 2).
+Phase 5 depends on 3.
+Phase 6 depends on 3.
+Phase 7 is last.

@@ -18,6 +18,7 @@
 /** Lookalike viability thresholds based on Meta match count */
 const LOOKALIKE_SKIP = 100;
 const LOOKALIKE_MARGINAL = 500;
+const LOOKALIKE_STRONG = 10000;
 
 /** Minimum Website Custom Audience size for retargeting */
 const RETARGETING_MIN_POOL = 1000;
@@ -36,7 +37,10 @@ export function assessLookalikeViability(matchCount) {
     return { viable: false, tier: "skip", matchCount };
   }
   if (matchCount < LOOKALIKE_MARGINAL) {
-    return { viable: false, tier: "marginal", matchCount };
+    return { viable: true, tier: "marginal", matchCount };
+  }
+  if (matchCount >= LOOKALIKE_STRONG) {
+    return { viable: true, tier: "strong", matchCount };
   }
   return { viable: true, tier: "useful", matchCount };
 }

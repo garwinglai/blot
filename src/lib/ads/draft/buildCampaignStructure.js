@@ -68,8 +68,12 @@ export function buildCampaignStructure({ budgetCents, objective, businessProfile
   }
 
   // Calculate budget splits. Retargeting gets its % first, then lookalike, then cold gets the rest.
+  // Lookalike allocation varies by confidence tier: marginal (15%), useful (25%), strong (30%)
   const retPct = hasRetargeting ? audienceConfig.retargeting.budgetPct : 0;
-  const lookPct = hasLookalike ? 25 : 0;
+  const lookTier = audienceConfig?.lookalike?.tier;
+  const lookPct = hasLookalike
+    ? (lookTier === "marginal" ? 15 : lookTier === "strong" ? 30 : 25)
+    : 0;
   const coldPct = 100 - retPct - lookPct;
 
   const coldCents = Math.round(budgetCents * coldPct / 100);

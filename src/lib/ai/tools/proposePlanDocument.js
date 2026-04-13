@@ -36,7 +36,8 @@ import { computeProfitabilityCheck, extractBenchmarkMetrics } from "@/lib/ads/bu
 import { resolveCalibratedMetrics } from "@/lib/ads/business/rollupMetricsFromCampaigns";
 import { inferBusinessModel } from "@/playbooks/businessModelMap";
 
-import { formatBudgetDisplay } from "@/lib/utils/budget";
+import { toDailyCents, formatBudgetDisplay } from "@/lib/utils/budget";
+import { computeBudgetImpact } from "@/lib/ads/business/computeBudgetImpact";
 
 const OBJECTIVE_TO_META = {
   SALES: "OUTCOME_SALES",
@@ -137,7 +138,7 @@ export function createProposePlanDocumentTool(context) {
       }
 
       const metaObjective = OBJECTIVE_TO_META[args.objective] || "OUTCOME_LEADS";
-      const dailyBudgetCents = args.budget_cents;
+      const dailyBudgetCents = toDailyCents(args.budget_cents, args.budget_period, args.schedule?.duration_days || 14);
       const budgetTier = getBudgetTier(dailyBudgetCents);
       const tierDef = BUDGET_TIERS[budgetTier];
 
@@ -217,6 +218,32 @@ export function createProposePlanDocumentTool(context) {
       }
       if (aovCents && aovCents > 0 && marginPercent && marginPercent > 0) {
         targetCpaCents = calculateBreakEvenCPA(aovCents, marginPercent);
+      }
+
+      // ── DETERMINISTIC: Optimization event ──
+      // For SALES objective, check if budget supports enough purchase events
+      // for Meta to exit learning. If not, switch to ADD_TO_CART.
+      const industryCategory = brandKit?.industry || businessProfile?.industry || null;
+      let optimizationEvent = "PURCHASE";
+      let optimizationEventDetail = null;
+      if (metaObjective === "OUTCOME_SALES") {
+        const budgetImpact = computeBudgetImpact({
+          dailyCents: dailyBudgetCents,
+          objectiveKey: metaObjective,
+          priceCents: aovCents,
+          marginPercent,
+          industryCategory,
+        });
+        const weeklyPurchases = Math.round(budgetImpact.estimatedWeeklyEvents);
+        optimizationEvent = weeklyPurchases >= 5 ? "PURCHASE" : "ADD_TO_CART";
+        const weeklyAtc = Math.round(weeklyPurchases * 4);
+        optimizationEventDetail = {
+          chosen: optimizationEvent,
+          reason: optimizationEvent === "PURCHASE" ? "sufficient_volume" : "insufficient_purchase_volume",
+          weekly_purchases: weeklyPurchases,
+          weekly_atc: weeklyAtc,
+          switched_from_purchase: optimizationEvent !== "PURCHASE",
+        };
       }
 
       // ── DETERMINISTIC: Profitability check ──
@@ -305,7 +332,8 @@ export function createProposePlanDocumentTool(context) {
         campaign_name: args.campaign_name,
         business_name: brandKit?.business_name || businessProfile?.name || "",
         objective: args.objective,
-        budget_cents: dailyBudgetCents,
+        budget_cents: args.budget_cents,
+        daily_budget_cents: dailyBudgetCents,
         budget_period: args.budget_period,
         budget_display: budgetDisplay,
         product_focus: args.product_focus,
@@ -329,6 +357,9 @@ export function createProposePlanDocumentTool(context) {
         ad_sets: adSets,
         architecture_reasoning: structure.reasoning,
         budget_tier: budgetTier,
+        // Optimization event (COMPUTED — determines what Meta optimizes for)
+        optimization_event: optimizationEvent,
+        optimization_event_detail: optimizationEventDetail,
         // Creative
         creative_direction: {
           angles: args.creative_angles,

@@ -8,6 +8,8 @@ const VIABILITY_LABELS = {
   skip: "Too few matches for a lookalike audience",
   marginal: "Marginal match count -- lookalike may underperform",
   useful: "Strong match count for lookalike targeting",
+  strong: "Excellent match count for lookalike targeting",
+  processing: "Meta is still processing your list -- lookalike targeting not yet available",
 };
 
 /**
@@ -73,7 +75,9 @@ export default function IntakeCustomerListCard({
       setPhase("processing");
       const matchCount = await pollMatchCount(data.audienceId);
 
-      const viability = matchCount < 100 ? "skip" : matchCount < 500 ? "marginal" : "useful";
+      const viability = matchCount === -1
+        ? "processing"
+        : matchCount < 100 ? "skip" : matchCount < 500 ? "marginal" : matchCount >= 10000 ? "strong" : "useful";
       setResult({
         source: "csv",
         audienceId: data.audienceId,
@@ -124,9 +128,17 @@ export default function IntakeCustomerListCard({
             <CheckCircleIcon className="w-4 h-4 text-emerald-500" />
             <span className="text-[13px] font-medium text-ink">{result.label}</span>
           </div>
-          {result.matchCount != null && result.matchCount >= 0 && (
+          {result.viability === "processing" ? (
             <div className="flex items-start gap-2">
-              {result.viability === "useful" ? (
+              <ExclamationTriangleIcon className="w-3.5 h-3.5 text-amber-500 mt-0.5 shrink-0" />
+              <div>
+                <p className="text-[12px] text-ink/70">Meta is still matching your list</p>
+                <p className="text-[11px] text-ink/50">You can continue now -- we'll build the plan without lookalike targeting. You can re-upload later to add it.</p>
+              </div>
+            </div>
+          ) : result.matchCount != null && result.matchCount >= 0 ? (
+            <div className="flex items-start gap-2">
+              {result.viability === "useful" || result.viability === "strong" ? (
                 <CheckCircleIcon className="w-3.5 h-3.5 text-emerald-500 mt-0.5 shrink-0" />
               ) : (
                 <ExclamationTriangleIcon className="w-3.5 h-3.5 text-amber-500 mt-0.5 shrink-0" />
@@ -136,7 +148,7 @@ export default function IntakeCustomerListCard({
                 <p className="text-[11px] text-ink/50">{VIABILITY_LABELS[result.viability]}</p>
               </div>
             </div>
-          )}
+          ) : null}
         </div>
       )}
 

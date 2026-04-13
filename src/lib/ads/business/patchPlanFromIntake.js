@@ -11,6 +11,7 @@ import { learningPhaseViabilityCheck } from "./learningPhaseViability";
 import { computeProfitabilityCheck, extractBenchmarkMetrics } from "./profitabilityCheck";
 import { resolveCalibratedMetrics } from "./rollupMetricsFromCampaigns";
 import { classifyPlanChange, checkLearningPhaseLock } from "./learningPhaseLock";
+import { computeBudgetImpact } from "./computeBudgetImpact";
 import { buildCampaignStructure } from "@/lib/ads/draft/buildCampaignStructure";
 import { getCreativeMixByTier, getCTAsForObjective } from "@/playbooks/campaignStrategyPlaybooks";
 import { META_CTA_DISPLAY } from "@/playbooks/creativePlacementPlaybook";
@@ -92,6 +93,32 @@ export function patchPlanFromIntake(existingPlan, newAnswers, brandKit, business
   const dailyCents = isLifetime
     ? Math.round(merged.budget_cents / (merged.schedule?.duration_days || 14))
     : merged.budget_cents;
+  merged.daily_budget_cents = dailyCents;
+
+  // Optimization event detail — for SALES, check if budget supports enough purchases
+  const industryCategory = brandKit?.industry || businessProfile?.industry || null;
+  if (metaObjective === "OUTCOME_SALES") {
+    const budgetImpact = computeBudgetImpact({
+      dailyCents,
+      objectiveKey: metaObjective,
+      priceCents: prefilled.aov_cents,
+      marginPercent: merged.margin_percent,
+      industryCategory,
+    });
+    const weeklyPurchases = Math.round(budgetImpact.estimatedWeeklyEvents);
+    const computedEvent = weeklyPurchases >= 5 ? "PURCHASE" : "ADD_TO_CART";
+    merged.optimization_event = computedEvent;
+    merged.optimization_event_detail = {
+      chosen: computedEvent,
+      reason: computedEvent === "PURCHASE" ? "sufficient_volume" : "insufficient_purchase_volume",
+      weekly_purchases: weeklyPurchases,
+      weekly_atc: Math.round(weeklyPurchases * 4),
+      switched_from_purchase: computedEvent !== "PURCHASE",
+    };
+  } else {
+    merged.optimization_event_detail = null;
+  }
+
   const budgetTier = getBudgetTier(dailyCents);
   const tierDef = BUDGET_TIERS[budgetTier];
 
