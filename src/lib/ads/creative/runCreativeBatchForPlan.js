@@ -17,16 +17,9 @@ import { creativePlanFromPlaybook } from "./creativePlanFromPlaybook";
 import { toCreativeBatchSummary } from "./creativeBatchSchema";
 import { buildBrandKit } from "@/lib/brand";
 import { ANGLE_TYPES } from "@/lib/ads/angleTypes";
+import { BLOT_TO_META } from "@/lib/ads/business/objectiveMapping";
 
 const VALID_ANGLE_IDS = Object.keys(ANGLE_TYPES);
-
-const OBJECTIVE_MAP = {
-  SALES: "OUTCOME_SALES",
-  LEADS: "OUTCOME_LEADS",
-  TRAFFIC: "OUTCOME_TRAFFIC",
-  AWARENESS: "OUTCOME_AWARENESS",
-  ENGAGEMENT: "OUTCOME_ENGAGEMENT",
-};
 
 export async function runCreativeBatchForPlan({ supabase, userId, planId, brandKit, awarenessOverride }) {
 
@@ -42,7 +35,7 @@ export async function runCreativeBatchForPlan({ supabase, userId, planId, brandK
 
   const pd = plan.plan_data || {};
   const draft = {
-    objective: OBJECTIVE_MAP[pd.objective] || pd.objective || "OUTCOME_LEADS",
+    objective: BLOT_TO_META[pd.objective] || pd.objective || "OUTCOME_LEADS",
     campaign_name: pd.campaign_name || "Campaign",
     budget_total_cents: pd.budget_cents || 0,
     ad_sets: pd.ad_sets || [{ name: "Broad", targeting: {} }],

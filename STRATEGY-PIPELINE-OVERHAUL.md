@@ -6,7 +6,7 @@
 
 **Branch:** `gar/full-agency-platform` (continue from current work)
 **Total phases:** 7 (each is one Claude session, one commit)
-**Status:** Phase 6 complete
+**Status:** COMPLETED (2026-04-13)
 
 ## How This Document Works
 
@@ -1336,6 +1336,264 @@ If any campaigns have completed:
 ### How to test
 
 All scenarios above. This phase is purely testing and fixing — no new features.
+
+### Phase 7 — Completed
+
+**Date:** 2026-04-13
+
+#### Scenario A Results: New advertiser, low budget ($20/day, 14 days, $35 AOV, 45% margin)
+
+**Pipeline trace (code-level walkthrough):**
+- Budget: `toDailyCents(28000, "lifetime", 14)` = 2000 cents ($20/day) ✓
+- Objective: SALES → `OUTCOME_SALES` via `BLOT_TO_META` ✓
+- Optimization event: `computeBudgetImpact` → weekly purchases 3-4 (industry fallback CPA ~$38) → switches to ADD_TO_CART ✓
+- Campaign structure: no customer list, no pixel → 1 ad set (cold) ✓
+- Creative capacity: 2-4 creatives depending on projected CPA. ADD_TO_CART discount (0.7x) gives more headroom ✓
+- Verdict: amber or red depending on industry benchmarks (45% margin → breakEvenRoas = 2.22x) ✓
+- Game plan: user_type="new_advertiser", checkpoints at day 1, 3, 7, 14, 13 ✓
+- Decision_whys: structured objects with enums (objective.reason, audience.reason="broad_only") ✓
+- Learning_phase: concrete numbers (events_needed=50, status=tight/at_risk at $20/day) ✓
+- All new plan_data fields present. No dead fields (performance_snapshots, action_log, etc.) ✓
+
+**What broke:** Nothing in the data flow. Two UI label mismatches found (fixed below).
+
+**Scenario B Results: Experienced advertiser, healthy budget ($80/day, 30 days, $150 AOV, 70% margin)
+
+**Pipeline trace:**
+- Budget: 8000 cents/day ($80/day) ✓
+- Objective: SALES → PURCHASE (weekly events >> 5 at this budget) ✓
+- Campaign structure: 800 customer list matches → "useful" tier → 2 ad sets (75% cold, 25% lookalike) ✓
+- Creative capacity: With break-even CPA ($105), capacity was only 2 creatives (min floor). **BUG: break-even CPA is the wrong metric for creative capacity** — it's the max tolerable, not the projected. Fixed to use projected CPA from profitability check (see Fix 3 below). With projected CPA (~$25-40 from benchmarks), capacity = 4-6 creatives ✓
+- Verdict: green (70% margin → breakEvenRoas = 1.43x, well within healthy budget range) ✓
+- Game plan: **BUG: user_type always "new_advertiser"** because prefillPlanFields hardcoded `user_experience_level: "new"`. Fixed to derive from past campaigns (see Fix 4 below). With 5+ past campaigns → "experienced" ✓
+- Audience comparison checkpoint at day 7 (lookalike campaign) ✓
+
+**What broke:** Two logic bugs (creative capacity CPA source, experience level derivation). Both fixed.
+
+**Scenario C Results: High AOV, tight margin ($50/day, 14 days, $500 AOV, 30% margin)
+
+**Pipeline trace:**
+- Budget: 5000 cents/day ($50/day) ✓
+- Objective: SALES → PURCHASE (high AOV means fewer events needed but each is valuable) ✓
+- Campaign structure: no customer list, stale pixel → 1 ad set (cold) ✓
+- Creative capacity: break-even CPA = $150, projected CPA much lower → 2-4 creatives ✓
+- Verdict: amber (30% margin → breakEvenRoas = 3.33x, tight) with "raise_margin" alternative ✓
+- Game plan: user_type="has_data" (2 past campaigns → intermediate) ✓
+
+**What broke:** Same creative capacity CPA bug as Scenario B. Fixed by the same change.
+
+#### Fixes applied
+
+**Fix 1: GamePlanSection.jsx — Contingency action label mismatches**
+- `refresh_creative` → was missing from `CONTINGENCY_ACTIONS` (had `refresh_creatives`)
+- `check_checkout_flow` → was missing (had `evaluate_funnel`)
+- Fixed both keys to match `buildGamePlan.js` output
+
+**Fix 2: StrategySection.jsx — Audience reason label mismatches**
+- `broad_only` → was missing from `AUDIENCE_REASON_LABELS` (had `cold_only`)
+- `retargeting_viable` → was missing
+- Fixed label keys to match `buildDecisionWhys.js` output
+
+**Fix 3: proposePlanDocument.js — Creative capacity uses projected CPA**
+- **Bug:** `computeCreativeCapacity` received break-even CPA (`targetCpaCents = aov × margin`). For high-AOV products ($150+ AOV), break-even CPA is $100+, making min-spend-per-creative $250+, which caps creatives at 2 (the floor).
+- **Fix:** Use projected CPA from profitability check (`totalSpendCents / projectedConversions`) as the targetCpaCents. This reflects what Meta will likely charge, not the max tolerable. Falls back to break-even CPA when predictions are unavailable.
+- **Also added:** `resolved_metrics` (cpmCents, ctrPct, cvrPct) stored in plan_data so the PATCH route can recompute predictions on budget edit.
+
+**Fix 4: prefillPlanFields.js — Derive user_experience_level from past data**
+- **Bug:** Hardcoded `user_experience_level: "new"` regardless of past campaigns or product learnings.
+- **Fix:** New `deriveExperienceLevel(pastCampaigns, pastLearnings)` function: 0 campaigns → "new", 1-4 → "intermediate", 5+ → "experienced". Called with `answers.historical_data.selectedCampaigns` and `options.pastLearnings`.
+- **Also:** `pastLearnings` now passed through to `prefillPlanFields` from `bulkIntakeController`.
+
+**Fix 5: runCreativeBatchForPlan.js — Eliminated duplicate objective mapping**
+- **Bug:** Local `OBJECTIVE_MAP` duplicated `BLOT_TO_META` from `objectiveMapping.js`.
+- **Fix:** Imported `BLOT_TO_META` from `objectiveMapping.js`, removed local map. Single source of truth per Phase 2's objective normalization.
+
+**Fix 6: plans/[id]/route.js — PATCH route recomputes all derived fields on budget edit**
+- **Bug:** Budget edits via BudgetEditModal (or chat-driven proposePlanEdit) only recomputed `budget_tier` and `viability`. All other derived fields (predictions, creative_capacity, learning_phase, decision_whys, game_plan, daily_budget_cents) became stale.
+- **Fix:** When `regenerate` includes "budget" or "goal", the PATCH route now recomputes:
+  - `daily_budget_cents` from `toDailyCents()`
+  - `predictions` from `computeProfitabilityCheck()` using stored `resolved_metrics`
+  - `creative_capacity` from `computeCreativeCapacity()` with projected CPA
+  - `learning_phase` from `buildLearningPhase()`
+  - `decision_whys` from `buildDecisionWhys()`
+  - `game_plan` from `buildGamePlan()`
+- **Limitation:** `audienceConfig` is not available in the PATCH route (no supabase context for customer list lookups). Audience-dependent fields use what's already stored in plan_data.
+
+#### Files modified
+- `src/components/features/home/PlanBriefView/GamePlanSection.jsx` — contingency action labels
+- `src/components/features/home/PlanBriefView/StrategySection.jsx` — audience reason labels
+- `src/lib/ai/tools/proposePlanDocument.js` — projected CPA for creative capacity, resolved_metrics in plan_data
+- `src/lib/ads/business/prefillPlanFields.js` — deriveExperienceLevel function, wired to pastLearnings
+- `src/app/api/chat/stream/bulkIntakeController.js` — pass pastLearnings to prefillPlanFields
+- `src/lib/ads/creative/runCreativeBatchForPlan.js` — import BLOT_TO_META, remove local OBJECTIVE_MAP
+- `src/app/api/plans/[id]/route.js` — full derived field recomputation on budget edit
+
+#### Verification results
+- **Approve flow:** `runCreativeBatchForPlan` reads only `objective`, `campaign_name`, `budget_cents`, `ad_sets` from plan_data. None of the removed creative fields are referenced. Creative pipeline generates hooks/headlines/copy independently via `creativePlanFromPlaybook()`. ✓
+- **Push flow:** `toPlatformObjective(plan_data.objective, "meta")` translates Blot-normalized to Meta-native. `launch_date` and `next_checkpoint_day` set atomically with status update. ✓
+- **PATCH/edit flow:** BudgetEditModal sends `{ budget_cents, budget_period, schedule }` with `regenerate: ["budget"]`. All derived fields now recomputed. ✓
+- **Dead imports:** Full codebase search — no imports reference deleted Phase 6 components (BriefSummary, GoalSection, DecisionSplit, etc.) or Phase 3 deletions (patchPlanFromIntake, revisionController, diffIntakeAnswers). ✓
+- **Tests:** 469 tests passing (28 test files). Build passes clean. No console warnings from missing props. ✓
+
+#### Final plan_data shape (actual)
+
+```js
+{
+  // Core
+  campaign_name: String,
+  business_name: String,
+  objective: "SALES" | "LEADS" | "TRAFFIC" | "AWARENESS" | "ENGAGEMENT",
+  budget_cents: Number,           // raw user input (daily or lifetime)
+  daily_budget_cents: Number,     // always daily equivalent
+  budget_period: "daily" | "lifetime",
+  budget_display: String,
+  budget_tier: String,
+  product_focus: String,
+  user_goal_label: String,
+  user_experience_level: "new" | "intermediate" | "experienced",
+  schedule: { duration_days, start_date?, end_date? },
+
+  // Audience
+  audience: {
+    type: "cold" | "mixed",
+    description: String,
+    geo: { country, states[] },
+    exclude_existing_customers: Boolean,
+    lookalike: Object | null,
+    retargeting: Object | null,
+    customer_list_audience_id: String | null,
+  },
+
+  // Architecture (COMPUTED)
+  ad_sets: [{
+    name: String,
+    audience_type: "cold" | "lookalike" | "retargeting",
+    budget_split_pct: Number,
+    budget_cents: Number,           // daily, per ad set
+    targeting: Object,
+    targeting_notes: String,
+    exclude_existing_customers: Boolean,
+    optimization_event: String,
+  }],
+
+  // Optimization event (COMPUTED)
+  optimization_event: "PURCHASE" | "ADD_TO_CART" | "LEAD" | "LINK_CLICK",
+  optimization_event_detail: {
+    chosen: String,
+    reason: "sufficient_volume" | "insufficient_purchase_volume",
+    weekly_purchases: Number,
+    weekly_atc: Number,
+    switched_from_purchase: Boolean,
+  },
+
+  // Success metrics (COMPUTED)
+  success_metrics: {
+    target_roas: Number | null,
+    target_cpa_cents: Number | null,
+    kpis: String[],
+  },
+
+  // Creative capacity (COMPUTED)
+  creative_capacity: {
+    total_creatives: Number,
+    suggested_angles: Number,
+    variants_per_angle: Number,
+    spend_per_creative_daily_cents: Number,
+    days_to_evaluate: Number,
+    spend_per_creative_total_cents: Number,
+    confidence: "high" | "moderate" | "tight" | "estimated",
+  },
+
+  // Decision rationale (COMPUTED — structured enums + numbers)
+  decision_whys: {
+    objective: { chosen, reason, learning_phase_risk, weekly_events_projected, profitability_verdict },
+    optimization_event: { chosen, alternative, reason, weekly_events_purchase, weekly_events_atc, switched_from_purchase },
+    audience: { ad_set_count, reason, budget_per_set_daily_cents, lookalike_tier?, lookalike_match_count?, min_budget_for_learning_cents? },
+    budget_split: { cold_pct, lookalike_pct, retargeting_pct, reason },
+    creative_capacity: { total_creatives, suggested_angles, variants_per_angle, spend_per_creative_daily_cents, confidence, reason },
+    refresh_cadence: { cadence, reason },
+  },
+
+  // Game plan with checkpoint schedule (COMPUTED)
+  game_plan: {
+    user_type: "new_advertiser" | "has_data" | "experienced",
+    audience_strategy: "cold" | "cold_plus_lookalike" | "full_funnel" | "cold_plus_retargeting",
+    launch_date: ISO String | null,
+    checkpoints: [{ day, type, description }],
+    contingencies: [{ trigger, action, description }],
+    next_checkpoint_day: Number | null,
+  },
+
+  // Learning phase projections (COMPUTED)
+  learning_phase: {
+    events_needed: 50,
+    events_per_day_needed: Number,
+    projected_events_per_day: Number | null,
+    min_daily_spend_cents: Number | null,
+    days_to_exit: Number | null,
+    status: "on_track" | "tight" | "at_risk" | "unknown",
+  },
+
+  // User signals (RULE-BASED extraction from conversation)
+  user_signals: {
+    mentioned_angles: String[],
+    mentioned_hooks: String[],
+    audience_hints: String[],
+    constraints: String[],
+  } | null,
+
+  // Profitability (COMPUTED)
+  predictions: {
+    verdict: "green" | "amber" | "red",
+    projectedImpressions, projectedClicks, projectedConversions,
+    projectedRevenueCents, projectedProfitCents,
+    projectedRoas, breakEvenRoas, breakEvenCpaCents,
+    gapPct, totalSpendCents, alternatives[],
+  } | null,
+
+  // Metrics provenance
+  metrics_source: "past_campaigns" | "blend" | "industry_benchmark",
+  metrics_past_weight: Number | null,
+  resolved_metrics: { cpmCents, ctrPct, cvrPct },
+  benchmark_source: "blot_platform" | "blot_platform_relaxed" | "industry_external" | "industry_cross_industry",
+  benchmark_confidence: "high" | "moderate" | "low",
+
+  // Past product learnings (informational)
+  prior_learnings: {
+    campaign_count, latest_cpa_cents, latest_roas,
+    cpa_trend_pct, roas_trend_pct, winning_angles[], losing_angles[],
+  } | null,
+
+  // Remaining fields
+  decision_framework: [{ signal, threshold, action }],
+  viability: Object,
+  refresh_cadence: String,
+  scaling_notes: String,
+  margin_percent: Number | null,
+  aov_cents: Number | null,
+  images: String[],
+  product_groups: [{ name, images[] }],
+}
+```
+
+#### Known issues and follow-ups deferred
+
+1. **audience_comparison checkpoint lacks per-ad-set breakdown:** Creates a row with campaign-level metrics. Should enrich with ad-set-level data from `campaign_metrics_daily` entity_type='adset'.
+2. **Product matching by ilike(title, productName) is fragile:** Consider storing `product_id` directly in plan_data during intake.
+3. **learning_exit contingency timing:** Checks `_learningStatus` but the sync happens earlier in the cron pipeline. May fire on the same cycle as the status transition.
+4. **VerdictHero funnel depends on predictions:** If predictions is null (missing margin or AOV), no funnel shows. Could fall back to usePlanDashboardData's funnel computation.
+5. **BudgetEditModal sends cadence (daily/weekly/monthly):** But plan_data budget math assumes daily or lifetime. Weekly/monthly cadence editing would need additional conversion logic.
+6. **PATCH route audienceConfig unavailable:** Decision_whys.audience fields are recomputed without full audienceConfig context. Lookalike tier and match count come from what's already in plan_data via the structure.
+
+#### Overhaul summary
+
+All 7 phases complete. The strategy pipeline now:
+- **Computes all strategy deterministically** — no LLM-generated prose for decisions. Structured data with enums and actual numbers.
+- **Uses 3-layer benchmark hierarchy** — Blot platform data > industry benchmarks > cross-industry fallbacks.
+- **Tracks campaign checkpoints** — scheduled reviews + daily contingency alerts, time-aware with scaling thresholds.
+- **Writes product learnings** — cross-campaign trajectory tracking, fed back into future plans.
+- **Presents strategy as a narrative** — VerdictHero, StrategySection, GamePlanSection, ShowTheMath, CreativeCapacityCard.
+- **Keeps derived fields fresh** — PATCH route recomputes all dependent fields on budget/objective edits.
 
 ---
 

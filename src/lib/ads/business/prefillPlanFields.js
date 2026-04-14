@@ -79,6 +79,13 @@ function resolveMetrics({ planCalibrated, industryBenchmarks, currentObjective, 
  * @param {Object} [options.retargetingPool] - { audienceId, approximateCount } from WCA (Phase 5)
  * @returns {Object} Pre-filled fields for propose_plan_document
  */
+function deriveExperienceLevel(pastCampaigns, pastLearnings) {
+  const count = pastLearnings?.length || pastCampaigns?.length || 0;
+  if (count >= 5) return "experienced";
+  if (count >= 1) return "intermediate";
+  return "new";
+}
+
 export function prefillPlanFields(answers, brandKit, options = {}) {
   const model = inferBusinessModel(brandKit);
 
@@ -257,7 +264,10 @@ export function prefillPlanFields(answers, brandKit, options = {}) {
     product_focus: productFocus,
     product_groups: productGroups,
     product_name: answers.products?.productName || brandKit?.business_name || "Product",
-    user_experience_level: "new",
+    user_experience_level: deriveExperienceLevel(
+      answers.historical_data?.selectedCampaigns,
+      options.pastLearnings,
+    ),
     image_urls: productImages,
     image_status: { ready: readyImages, needs_work: needsWorkImages },
     landing_page: landingPage,

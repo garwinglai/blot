@@ -16,10 +16,10 @@ const OPT_REASON_LABELS = {
 };
 
 const AUDIENCE_REASON_LABELS = {
-  cold_only: "Starting fresh with new audiences",
+  broad_only: "Starting fresh with new audiences",
   lookalike_viable: "Your customer list matched enough people to build a lookalike",
+  retargeting_viable: "Enough site visitors to re-engage with retargeting",
   full_funnel: "Budget supports cold, lookalike, and retargeting",
-  budget_limited: "Budget works best focused on one audience",
 };
 
 export default function StrategySection({ data, dashboard }) {

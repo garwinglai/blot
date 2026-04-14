@@ -9,6 +9,11 @@ import { getBudgetTier } from "@/lib/ads/business/tiers";
 import { learningPhaseViabilityCheck } from "@/lib/ads/business/learningPhaseViability";
 import { appendAuditEntry, checkVersionBump, buildStrategicSnapshot } from "@/lib/ads/business/planAudit";
 import { toDailyCents } from "@/lib/utils/budget";
+import { computeProfitabilityCheck } from "@/lib/ads/business/profitabilityCheck";
+import { computeCreativeCapacity } from "@/lib/ads/business/creativeCapacity";
+import { buildLearningPhase } from "@/lib/ads/business/buildLearningPhase";
+import { buildDecisionWhys } from "@/lib/ads/business/buildDecisionWhys";
+import { buildGamePlan, deriveAudienceStrategy } from "@/lib/ads/business/buildGamePlan";
 
 export async function GET(request, { params }) {
   try {
@@ -85,17 +90,81 @@ export async function PATCH(request, { params }) {
       if (regenerate.includes("budget") || regenerate.includes("goal")) {
         const durationDays = pd.schedule?.duration_days || 14;
         const dailyCents = toDailyCents(pd.budget_cents || 5000, pd.budget_period || "daily", durationDays);
+        pd.daily_budget_cents = dailyCents;
         pd.budget_tier = getBudgetTier(dailyCents);
         const metaObj = pd.objective?.startsWith("OUTCOME_") ? pd.objective : `OUTCOME_${pd.objective || "LEADS"}`;
+        const adSetCount = pd.ad_sets?.length || 1;
+        const targetCpaCents = pd.success_metrics?.target_cpa_cents || null;
+        const optimizationEvent = pd.optimization_event || "PURCHASE";
+
         pd.viability = learningPhaseViabilityCheck({
           dailyBudgetCents: dailyCents,
-          targetCpaCents: pd.success_metrics?.target_cpa_cents || null,
-          adSetCount: pd.ad_sets?.length || 1,
+          targetCpaCents,
+          adSetCount,
           metaObjective: metaObj,
           industryCategory: pd.industry || null,
           brandKit: { industry: pd.industry, business_type: pd.business_type },
         });
         updatePayload.viability = pd.viability;
+
+        // Recompute predictions if resolved_metrics are stored
+        if (pd.resolved_metrics) {
+          pd.predictions = computeProfitabilityCheck({
+            aovCents: pd.aov_cents,
+            marginPercent: pd.margin_percent,
+            cpmCents: pd.resolved_metrics.cpmCents,
+            ctrPct: pd.resolved_metrics.ctrPct,
+            cvrPct: pd.resolved_metrics.cvrPct,
+            dailyBudgetCents: dailyCents,
+            durationDays,
+          });
+        }
+
+        // Recompute creative capacity with projected CPA
+        const projectedCpaCents = pd.predictions?.projectedConversions > 0
+          ? Math.round(pd.predictions.totalSpendCents / pd.predictions.projectedConversions)
+          : targetCpaCents;
+        pd.creative_capacity = computeCreativeCapacity({
+          dailyBudgetCents: dailyCents,
+          targetCpaCents: projectedCpaCents || targetCpaCents,
+          adSetCount,
+          optimizationEvent,
+          durationDays,
+        });
+
+        // Recompute learning phase
+        pd.learning_phase = buildLearningPhase({
+          dailyBudgetCents: dailyCents,
+          targetCpaCents,
+          adSetCount,
+          optimizationEvent,
+          durationDays,
+          predictions: pd.predictions,
+        });
+
+        // Recompute decision_whys with available data
+        pd.decision_whys = buildDecisionWhys({
+          objective: pd.objective,
+          optimizationEventDetail: pd.optimization_event_detail,
+          viability: pd.viability,
+          structure: { ad_sets: pd.ad_sets || [] },
+          audienceConfig: null,
+          dailyBudgetCents: dailyCents,
+          targetCpaCents,
+          creativeCapacity: pd.creative_capacity,
+          refreshCadence: pd.refresh_cadence,
+          predictions: pd.predictions,
+        });
+
+        // Recompute game plan
+        const audienceStrategy = deriveAudienceStrategy(pd.ad_sets || []);
+        pd.game_plan = buildGamePlan({
+          durationDays,
+          userExperienceLevel: pd.user_experience_level || "new",
+          audienceStrategy,
+          optimizationEvent,
+          hasPixel: false,
+        });
       }
     }
 

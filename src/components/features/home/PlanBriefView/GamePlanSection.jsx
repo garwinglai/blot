@@ -125,8 +125,8 @@ const CONTINGENCY_ACTIONS = {
   pause_investigate: "Pause and investigate",
   check_pixel_and_landing: "Check pixel setup and landing page",
   assess_scale_opportunity: "Assess scaling opportunity",
-  refresh_creatives: "Refresh creatives",
-  evaluate_funnel: "Evaluate checkout funnel",
+  refresh_creative: "Refresh creative",
+  check_checkout_flow: "Check checkout flow",
 };
 
 function CheckpointRow({ checkpoint, isLast }) {

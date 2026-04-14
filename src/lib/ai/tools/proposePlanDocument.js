@@ -217,10 +217,18 @@ export function createProposePlanDocumentTool(context) {
       });
 
       // ── DETERMINISTIC: Creative capacity ──
+      // Use projected CPA (what Meta will likely charge) rather than break-even
+      // CPA (max tolerable). Break-even CPA for high-AOV products can be $100+,
+      // making the min-spend-per-creative unrealistically large and capping
+      // creatives at 2. Projected CPA from profitability check uses industry
+      // benchmarks and reflects actual expected cost.
       const durationDays = args.schedule?.duration_days || 14;
+      const projectedCpaCents = predictions?.projectedConversions > 0
+        ? Math.round(predictions.totalSpendCents / predictions.projectedConversions)
+        : targetCpaCents;
       const creativeCapacity = computeCreativeCapacity({
         dailyBudgetCents,
-        targetCpaCents,
+        targetCpaCents: projectedCpaCents || targetCpaCents,
         adSetCount: adSets.length,
         optimizationEvent,
         durationDays,
@@ -329,6 +337,12 @@ export function createProposePlanDocumentTool(context) {
         predictions,
         metrics_source: metricsSource,
         metrics_past_weight: resolvedMetrics.pastWeight,
+        // Resolved metrics stored for PATCH route recomputation
+        resolved_metrics: {
+          cpmCents: resolvedMetrics.cpmCents,
+          ctrPct: resolvedMetrics.ctrPct,
+          cvrPct: resolvedMetrics.cvrPct,
+        },
         // Benchmark hierarchy source (Phase 4)
         benchmark_source: benchmarkSource,
         benchmark_confidence: resolvedBenchmarks?.confidence || "moderate",

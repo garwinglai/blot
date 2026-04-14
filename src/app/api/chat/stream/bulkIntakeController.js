@@ -212,7 +212,7 @@ export async function runBulkIntakeController({
 
   // 4f. Pre-fill deterministic fields from intake answers + brand kit + calibrated metrics
   const prefilled = prefillPlanFields(coreAnswers, brandKit, {
-    calibratedMetrics, hasPixel, resolvedPixel, retargetingPool, resolvedBenchmarks,
+    calibratedMetrics, hasPixel, resolvedPixel, retargetingPool, resolvedBenchmarks, pastLearnings,
   });
 
   // 5. Build plan-only tools — calibratedMetrics and audienceConfig flow through context
