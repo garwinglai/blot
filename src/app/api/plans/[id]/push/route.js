@@ -69,10 +69,29 @@ export async function POST(request, { params }) {
     // Currently unused (route only marks status); ready for when Meta API calls are wired.
     const metaObjective = toPlatformObjective(plan.plan_data.objective, "meta");
 
-    // ── Push ──
+    // ── Push — set launch_date + first checkpoint ──
+    const gamePlan = plan.plan_data?.game_plan || {};
+    const checkpoints = gamePlan.checkpoints || [];
+    const firstCheckpointDay = checkpoints.length > 0
+      ? Math.min(...checkpoints.map((cp) => cp.day))
+      : null;
+
+    const updatedPlanData = {
+      ...plan.plan_data,
+      game_plan: {
+        ...gamePlan,
+        launch_date: new Date().toISOString(),
+        next_checkpoint_day: firstCheckpointDay,
+      },
+    };
+
     await supabase
       .from("campaign_plans")
-      .update({ status: "pushed", updated_at: new Date().toISOString() })
+      .update({
+        status: "pushed",
+        plan_data: updatedPlanData,
+        updated_at: new Date().toISOString(),
+      })
       .eq("id", id)
       .eq("user_id", user.id);
 
@@ -82,7 +101,7 @@ export async function POST(request, { params }) {
       trigger: "push_to_meta",
       action_type: "status_change",
       by: "user",
-      snapshot: buildStrategicSnapshot(plan.plan_data),
+      snapshot: buildStrategicSnapshot(updatedPlanData),
       pixel: checks.pixelResolution?.pixel?.id || null,
     });
 

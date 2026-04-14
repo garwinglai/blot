@@ -1,0 +1,654 @@
+/**
+ * Checkpoint evaluation for active campaign plans.
+ *
+ * Two concerns run on every cron cycle:
+ *   1. Scheduled checkpoints — projected-vs-actual comparison at planned days
+ *   2. Daily contingency checks — anomaly detection between checkpoints
+ *
+ * Time-aware: uses hoursSinceLaunch (not calendar days) so an 8pm launch
+ * gets a full day of data before the first check, regardless of cron time.
+ *
+ * Writes to plan_checkpoints (single source of truth for campaign narrative).
+ * Advances plan_data.game_plan.next_checkpoint_day after each checkpoint.
+ */
+
+import { appendAuditEntry } from "@/lib/ads/business/planAudit";
+import { writeProductLearnings } from "@/services/analysis/writeProductLearnings";
+
+// ── Thresholds ──
+
+// Base variance thresholds (percentage points)
+const THRESHOLDS = {
+  on_track: 20,       // within 20% of projected
+  watch: 40,          // 20-40% worse than projected
+  // >40% = underperforming
+  outperforming: -20,  // 20%+ better than projected (negative variance = good)
+};
+
+// Early checkpoints get wider tolerance (less data = more noise)
+const AGE_MULTIPLIERS = {
+  1: 1.8,   // day 1: very noisy
+  3: 1.5,   // day 3: still noisy
+  7: 1.2,   // day 7: learning phase boundary
+  14: 1.0,  // day 14+: real signal
+};
+
+function getAgeMultiplier(checkpointDay) {
+  if (checkpointDay <= 1) return AGE_MULTIPLIERS[1];
+  if (checkpointDay <= 3) return AGE_MULTIPLIERS[3];
+  if (checkpointDay <= 7) return AGE_MULTIPLIERS[7];
+  return AGE_MULTIPLIERS[14];
+}
+
+// Minimum hours since launch before evaluating a checkpoint day
+// Ensures a full reporting cycle of data exists
+function minHoursForDay(day) {
+  return (day * 24) - 4; // 4-hour grace (Meta reporting lag)
+}
+
+// ── Main entry point ──
+
+/**
+ * Evaluate checkpoints for all active plans belonging to a user.
+ * Called from processUser.js after health scoring + diagnosis.
+ */
+export async function evaluateCheckpoints(adminClient, userId, campaignIds) {
+  const now = new Date();
+
+  // Fetch all pushed plans for this user's active campaigns
+  const { data: plans } = await adminClient
+    .from("campaign_plans")
+    .select("id, campaign_id, plan_data, version, status")
+    .eq("user_id", userId)
+    .eq("status", "pushed")
+    .in("campaign_id", campaignIds);
+
+  if (!plans || plans.length === 0) return;
+
+  for (const plan of plans) {
+    const gamePlan = plan.plan_data?.game_plan;
+    if (!gamePlan?.launch_date) continue;
+
+    const launchDate = new Date(gamePlan.launch_date);
+    const hoursSinceLaunch = (now - launchDate) / (1000 * 60 * 60);
+    if (hoursSinceLaunch < 0) continue; // future launch date (shouldn't happen)
+
+    // 1. Evaluate scheduled checkpoints
+    await evaluateScheduledCheckpoints(
+      adminClient, userId, plan, gamePlan, hoursSinceLaunch, now,
+    );
+
+    // 2. Evaluate daily contingencies (runs every cycle, independent of schedule)
+    await evaluateContingencies(
+      adminClient, userId, plan, gamePlan, hoursSinceLaunch, now,
+    );
+  }
+}
+
+// ── Scheduled checkpoint evaluation ──
+
+async function evaluateScheduledCheckpoints(
+  adminClient, userId, plan, gamePlan, hoursSinceLaunch, now,
+) {
+  const checkpoints = gamePlan.checkpoints || [];
+  if (checkpoints.length === 0) return;
+
+  // Fetch already-created checkpoint rows for this plan (scheduled only)
+  const { data: existing } = await adminClient
+    .from("plan_checkpoints")
+    .select("checkpoint_day, checkpoint_type")
+    .eq("plan_id", plan.id)
+    .neq("checkpoint_type", "contingency_alert");
+
+  const createdDays = new Set((existing || []).map((r) => r.checkpoint_day));
+
+  // Find due checkpoints: enough time elapsed AND not already created
+  const dueCheckpoints = checkpoints.filter(
+    (cp) => hoursSinceLaunch >= minHoursForDay(cp.day) && !createdDays.has(cp.day),
+  );
+
+  if (dueCheckpoints.length === 0) return;
+
+  // Aggregate actual metrics from launch to now
+  const launchDateStr = gamePlan.launch_date.split("T")[0];
+  const actual = await aggregateActualMetrics(
+    adminClient, userId, plan.campaign_id, launchDateStr,
+  );
+
+  const projected = plan.plan_data?.predictions || {};
+
+  for (const cp of dueCheckpoints) {
+    const variance = computeVariance(projected, actual);
+    const multiplier = getAgeMultiplier(cp.day);
+    const assessment = assessPerformance(variance, cp.type, multiplier, actual);
+    const recommendation = buildRecommendation(cp.type, assessment, variance, actual, projected);
+
+    // Insert checkpoint row
+    await adminClient.from("plan_checkpoints").insert({
+      plan_id: plan.id,
+      campaign_id: plan.campaign_id,
+      user_id: userId,
+      checkpoint_day: cp.day,
+      checkpoint_type: cp.type,
+      checkpoint_date: now.toISOString(),
+      projected_metrics: projected,
+      actual_metrics: actual,
+      variance,
+      assessment: assessment.verdict,
+      recommendation: recommendation.text,
+      reasoning: {
+        ...assessment,
+        recommendation_detail: recommendation,
+        checkpoint_description: cp.description,
+        hours_since_launch: Math.round(hoursSinceLaunch),
+        age_multiplier: multiplier,
+      },
+      status: "complete",
+    });
+
+    // Audit log
+    await appendAuditEntry(adminClient, plan.id, {
+      action: "checkpoint_evaluated",
+      version: plan.version || 1,
+      trigger: `checkpoint:day_${cp.day}_${cp.type}`,
+      action_type: "blot_auto",
+      by: "blot",
+      checkpoint_day: cp.day,
+      assessment: assessment.verdict,
+    });
+
+    // Notification
+    await createCheckpointNotification(
+      adminClient, userId, plan.campaign_id, cp, assessment, recommendation,
+    );
+
+    // Product learnings: preliminary at strategy_decision, final at wrap_up
+    if (cp.type === "strategy_decision" || cp.type === "wrap_up") {
+      try {
+        await writeProductLearnings(adminClient, {
+          userId,
+          plan,
+          trigger: cp.type,
+        });
+      } catch (err) {
+        console.error(`[checkpoint] writeProductLearnings failed for plan ${plan.id}:`, err.message);
+      }
+    }
+  }
+
+  // Advance next_checkpoint_day to the next unprocessed checkpoint
+  const allProcessedDays = new Set([
+    ...createdDays,
+    ...dueCheckpoints.map((cp) => cp.day),
+  ]);
+  const nextCheckpoint = checkpoints
+    .filter((cp) => !allProcessedDays.has(cp.day))
+    .sort((a, b) => a.day - b.day)[0];
+
+  const updatedGamePlan = {
+    ...gamePlan,
+    next_checkpoint_day: nextCheckpoint?.day || null,
+  };
+
+  await adminClient
+    .from("campaign_plans")
+    .update({
+      plan_data: { ...plan.plan_data, game_plan: updatedGamePlan },
+    })
+    .eq("id", plan.id);
+}
+
+// ── Daily contingency evaluation ──
+
+async function evaluateContingencies(
+  adminClient, userId, plan, gamePlan, hoursSinceLaunch, now,
+) {
+  // Only run contingencies after 24 hours (need at least 1 day of data)
+  if (hoursSinceLaunch < 20) return;
+
+  const contingencies = gamePlan.contingencies || [];
+  if (contingencies.length === 0) return;
+
+  const daysSinceLaunch = Math.floor(hoursSinceLaunch / 24);
+  const launchDateStr = gamePlan.launch_date.split("T")[0];
+
+  // Check which contingencies already fired today (avoid duplicate alerts)
+  const todayStr = now.toISOString().split("T")[0];
+  const { data: todayAlerts } = await adminClient
+    .from("plan_checkpoints")
+    .select("reasoning")
+    .eq("plan_id", plan.id)
+    .eq("checkpoint_type", "contingency_alert")
+    .gte("created_at", `${todayStr}T00:00:00Z`);
+
+  const firedToday = new Set(
+    (todayAlerts || []).map((a) => a.reasoning?.trigger).filter(Boolean),
+  );
+
+  // Fetch recent metrics for contingency checks
+  const trailing3Days = new Date(now);
+  trailing3Days.setDate(trailing3Days.getDate() - 3);
+  const trailing3Str = trailing3Days.toISOString().split("T")[0];
+
+  const { data: recentRows } = await adminClient
+    .from("campaign_metrics_daily")
+    .select("date, spend_cents, conversions, conversion_value_cents, impressions, clicks, cpm_cents, ctr, roas, frequency")
+    .eq("user_id", userId)
+    .eq("campaign_id", plan.campaign_id)
+    .eq("entity_type", "campaign")
+    .gte("date", trailing3Str)
+    .order("date", { ascending: true });
+
+  const recent = recentRows || [];
+  if (recent.length === 0) return;
+
+  const predictions = plan.plan_data?.predictions || {};
+  const targetCpaCents = predictions.breakEvenCpaCents || 0;
+  const totalConversions = recent.reduce((s, r) => s + (r.conversions || 0), 0);
+  const totalSpend = recent.reduce((s, r) => s + (r.spend_cents || 0), 0);
+  const recentCpa = totalConversions > 0 ? Math.round(totalSpend / totalConversions) : null;
+  const avgFrequency = recent.reduce((s, r) => s + (r.frequency || 0), 0) / recent.length;
+  const avgCtr = recent.reduce((s, r) => s + (r.ctr || 0), 0) / recent.length;
+
+  // Also fetch all-time conversions for zero-conversion check
+  const allActual = await aggregateActualMetrics(
+    adminClient, userId, plan.campaign_id, launchDateStr,
+  );
+
+  for (const c of contingencies) {
+    if (firedToday.has(c.trigger)) continue;
+
+    const triggered = checkContingencyTrigger(c.trigger, {
+      recentCpa, targetCpaCents, daysSinceLaunch,
+      totalConversionsAllTime: allActual.conversions,
+      avgFrequency, avgCtr, recent,
+      optimizationEvent: plan.plan_data?.optimization_event,
+      learningStatus: plan.plan_data?._learningStatus,
+    });
+
+    if (!triggered) continue;
+
+    await adminClient.from("plan_checkpoints").insert({
+      plan_id: plan.id,
+      campaign_id: plan.campaign_id,
+      user_id: userId,
+      checkpoint_day: daysSinceLaunch,
+      checkpoint_type: "contingency_alert",
+      checkpoint_date: now.toISOString(),
+      projected_metrics: predictions,
+      actual_metrics: allActual,
+      variance: null,
+      assessment: triggered.severity,
+      recommendation: triggered.recommendation,
+      reasoning: {
+        trigger: c.trigger,
+        action: c.action,
+        detail: triggered.detail,
+        metrics_snapshot: {
+          recent_cpa_cents: recentCpa,
+          target_cpa_cents: targetCpaCents,
+          total_conversions: allActual.conversions,
+          avg_frequency: Math.round(avgFrequency * 100) / 100,
+          avg_ctr: Math.round(avgCtr * 10000) / 10000,
+          days_since_launch: daysSinceLaunch,
+        },
+      },
+      status: "complete",
+    });
+
+    await createCheckpointNotification(adminClient, userId, plan.campaign_id, {
+      day: daysSinceLaunch,
+      type: "contingency_alert",
+      description: c.description,
+    }, { verdict: triggered.severity }, { text: triggered.recommendation });
+  }
+}
+
+// ── Contingency trigger checks ──
+
+function checkContingencyTrigger(trigger, ctx) {
+  switch (trigger) {
+    case "cpa_above_150pct": {
+      if (!ctx.recentCpa || !ctx.targetCpaCents || ctx.targetCpaCents === 0) return null;
+      const ratio = ctx.recentCpa / ctx.targetCpaCents;
+      if (ratio < 1.5) return null;
+      return {
+        severity: "underperforming",
+        recommendation: `CPA is ${Math.round(ratio * 100)}% of target over the last 3 days ($${(ctx.recentCpa / 100).toFixed(2)} actual vs $${(ctx.targetCpaCents / 100).toFixed(2)} target). Review audience targeting, creative quality, and landing page.`,
+        detail: `3-day trailing CPA ${Math.round(ratio * 100)}% of target`,
+      };
+    }
+
+    case "zero_conversions_day5": {
+      if (ctx.daysSinceLaunch < 5) return null;
+      if (ctx.totalConversionsAllTime > 0) return null;
+      return {
+        severity: "underperforming",
+        recommendation: `No conversions after ${ctx.daysSinceLaunch} days. Check: (1) pixel is firing on conversion page, (2) landing page loads correctly, (3) offer is compelling. Consider pausing to investigate.`,
+        detail: `Zero conversions after ${ctx.daysSinceLaunch} days`,
+      };
+    }
+
+    case "learning_exit": {
+      if (ctx.learningStatus !== "SUCCESS" && ctx.learningStatus !== "ACTIVE") return null;
+      // Only fire once — check if learning was previously LEARNING/LEARNING_LIMITED
+      // This fires when the status transitions to a non-learning state
+      // The cron already syncs _learningStatus; we check for the exit signal
+      if (ctx.learningStatus === "LEARNING" || ctx.learningStatus === "LEARNING_LIMITED") return null;
+      return {
+        severity: "outperforming",
+        recommendation: `Campaign exited learning phase. Performance data is now reliable. Consider scaling budget 20-30% if CPA/ROAS are within target.`,
+        detail: "Learning phase complete",
+      };
+    }
+
+    case "creative_fatigue": {
+      if (ctx.avgFrequency < 3) return null;
+      return {
+        severity: "watch",
+        recommendation: `Ad frequency is ${ctx.avgFrequency.toFixed(1)} over the last 3 days (threshold: 3.0). Your audience is seeing ads too often. Refresh creative or expand targeting.`,
+        detail: `Frequency ${ctx.avgFrequency.toFixed(1)} exceeds 3.0 threshold`,
+      };
+    }
+
+    case "atc_no_purchase_day10": {
+      if (ctx.daysSinceLaunch < 10) return null;
+      if (ctx.optimizationEvent !== "ADD_TO_CART") return null;
+      // Can't easily check ATC vs purchase without funnel data; use conversions as proxy
+      if (ctx.totalConversionsAllTime > 0) return null;
+      return {
+        severity: "watch",
+        recommendation: `Optimizing for add-to-cart but no purchases after ${ctx.daysSinceLaunch} days. Check: (1) checkout flow works, (2) shipping costs aren't surprising customers, (3) payment methods are available.`,
+        detail: `ATC optimization, zero purchases after ${ctx.daysSinceLaunch} days`,
+      };
+    }
+
+    default:
+      return null;
+  }
+}
+
+// ── Metric aggregation ──
+
+export async function aggregateActualMetrics(adminClient, userId, campaignId, sinceDateStr) {
+  const { data: rows } = await adminClient
+    .from("campaign_metrics_daily")
+    .select("spend_cents, impressions, clicks, conversions, conversion_value_cents, cpm_cents, ctr, roas")
+    .eq("user_id", userId)
+    .eq("campaign_id", campaignId)
+    .eq("entity_type", "campaign")
+    .gte("date", sinceDateStr);
+
+  if (!rows || rows.length === 0) {
+    return {
+      spend_cents: 0, impressions: 0, clicks: 0, conversions: 0,
+      conversion_value_cents: 0, cpa_cents: 0, roas: 0, ctr_pct: 0, cpm_cents: 0,
+      days_with_data: 0,
+    };
+  }
+
+  const totals = rows.reduce(
+    (acc, r) => ({
+      spend_cents: acc.spend_cents + (r.spend_cents || 0),
+      impressions: acc.impressions + (r.impressions || 0),
+      clicks: acc.clicks + (r.clicks || 0),
+      conversions: acc.conversions + (r.conversions || 0),
+      conversion_value_cents: acc.conversion_value_cents + (r.conversion_value_cents || 0),
+    }),
+    { spend_cents: 0, impressions: 0, clicks: 0, conversions: 0, conversion_value_cents: 0 },
+  );
+
+  return {
+    ...totals,
+    cpa_cents: totals.conversions > 0 ? Math.round(totals.spend_cents / totals.conversions) : 0,
+    roas: totals.spend_cents > 0
+      ? Math.round((totals.conversion_value_cents / totals.spend_cents) * 100) / 100
+      : 0,
+    ctr_pct: totals.impressions > 0
+      ? Math.round((totals.clicks / totals.impressions) * 10000) / 100
+      : 0,
+    cpm_cents: totals.impressions > 0
+      ? Math.round((totals.spend_cents / totals.impressions) * 1000)
+      : 0,
+    days_with_data: rows.length,
+  };
+}
+
+// ── Variance computation ──
+
+function computeVariance(projected, actual) {
+  const v = {};
+
+  // CPA: lower is better, so positive variance = worse
+  if (projected.breakEvenCpaCents && actual.cpa_cents) {
+    const target = projected.breakEvenCpaCents;
+    v.cpa_pct = Math.round(((actual.cpa_cents - target) / target) * 100);
+  }
+
+  // ROAS: higher is better, so negative variance = worse
+  if (projected.projectedRoas && actual.roas) {
+    v.roas_pct = Math.round(((actual.roas - projected.projectedRoas) / projected.projectedRoas) * 100);
+  }
+
+  // Conversions: higher is better
+  if (projected.projectedConversions && actual.conversions !== undefined) {
+    v.conversions_pct = Math.round(
+      ((actual.conversions - projected.projectedConversions) / projected.projectedConversions) * 100,
+    );
+  }
+
+  // CTR: higher is better (compare against projected or benchmark)
+  // No direct CTR projection in predictions, skip for now
+
+  // Spend pacing: actual spend vs expected spend
+  if (projected.totalSpendCents && actual.spend_cents !== undefined) {
+    v.spend_pacing_pct = Math.round(((actual.spend_cents - projected.totalSpendCents) / projected.totalSpendCents) * 100);
+  }
+
+  return v;
+}
+
+// ── Assessment ──
+
+function assessPerformance(variance, checkpointType, ageMultiplier, actual) {
+  // For launch_health, focus on delivery signals not conversion metrics
+  if (checkpointType === "launch_health") {
+    return assessLaunchHealth(actual);
+  }
+
+  const scaledOnTrack = THRESHOLDS.on_track * ageMultiplier;
+  const scaledWatch = THRESHOLDS.watch * ageMultiplier;
+
+  // Primary metric: CPA for conversion campaigns, ROAS as secondary
+  const cpaPct = variance.cpa_pct;
+  const roasPct = variance.roas_pct;
+
+  // Use CPA as primary signal (most campaigns optimize for cost)
+  const primary = cpaPct !== undefined ? cpaPct : (roasPct !== undefined ? -roasPct : null);
+
+  if (primary === null) {
+    // No conversion data yet — assess on delivery signals
+    if (actual.impressions === 0) {
+      return { verdict: "underperforming", reason: "no_delivery", detail: "Campaign has zero impressions" };
+    }
+    if (actual.clicks === 0 && actual.impressions > 100) {
+      return { verdict: "watch", reason: "no_clicks", detail: `${actual.impressions} impressions but zero clicks` };
+    }
+    return { verdict: "on_track", reason: "early_delivery", detail: "Delivering impressions, awaiting conversions" };
+  }
+
+  // Outperforming: CPA significantly below target (negative primary)
+  if (primary < THRESHOLDS.outperforming) {
+    return { verdict: "outperforming", reason: "below_target", detail: `Primary metric ${primary}% vs target (better than projected)` };
+  }
+
+  if (Math.abs(primary) <= scaledOnTrack) {
+    return { verdict: "on_track", reason: "within_tolerance", detail: `Primary metric ${primary}% vs target (within ${Math.round(scaledOnTrack)}% tolerance)` };
+  }
+
+  if (primary <= scaledWatch) {
+    return { verdict: "watch", reason: "above_tolerance", detail: `Primary metric ${primary}% above target (watch zone: ${Math.round(scaledOnTrack)}-${Math.round(scaledWatch)}%)` };
+  }
+
+  return { verdict: "underperforming", reason: "significantly_above_target", detail: `Primary metric ${primary}% above target (threshold: ${Math.round(scaledWatch)}%)` };
+}
+
+function assessLaunchHealth(actual) {
+  if (actual.impressions === 0) {
+    return {
+      verdict: "underperforming",
+      reason: "no_delivery",
+      detail: "Campaign has zero impressions after launch. Check ad account status, payment method, and ad review status.",
+    };
+  }
+
+  if (actual.spend_cents === 0) {
+    return {
+      verdict: "underperforming",
+      reason: "no_spend",
+      detail: "Impressions flowing but zero spend recorded. May be a reporting lag — recheck in 24 hours.",
+    };
+  }
+
+  // CPM sanity check: $1-$80 CPM range is normal for Meta
+  if (actual.cpm_cents > 8000) {
+    return {
+      verdict: "watch",
+      reason: "high_cpm",
+      detail: `CPM is $${(actual.cpm_cents / 100).toFixed(2)} — unusually high. Audience may be too narrow or competitive.`,
+    };
+  }
+
+  return {
+    verdict: "on_track",
+    reason: "healthy_launch",
+    detail: `Campaign delivering: ${actual.impressions} impressions, $${(actual.spend_cents / 100).toFixed(2)} spent, $${(actual.cpm_cents / 100).toFixed(2)} CPM.`,
+  };
+}
+
+// ── Recommendations ──
+
+function buildRecommendation(checkpointType, assessment, variance, actual, projected) {
+  const verdict = assessment.verdict;
+
+  // Type-specific recommendations
+  switch (checkpointType) {
+    case "launch_health":
+      if (verdict === "on_track") {
+        return { text: "Campaign launched successfully. Delivery and costs look normal. Next check at day 3.", actions: [] };
+      }
+      if (verdict === "underperforming") {
+        return {
+          text: assessment.detail,
+          actions: ["check_ad_account", "check_payment", "check_ad_review"],
+        };
+      }
+      return { text: assessment.detail, actions: ["monitor"] };
+
+    case "early_signal":
+      if (verdict === "on_track" || verdict === "outperforming") {
+        return { text: `Early signals look healthy. ${actual.clicks} clicks from ${actual.impressions} impressions. Waiting for conversion data to stabilize.`, actions: [] };
+      }
+      if (verdict === "underperforming" && actual.impressions === 0) {
+        return { text: "Campaign still not delivering after 3 days. Investigate immediately.", actions: ["pause_investigate"] };
+      }
+      return { text: `Early metrics are mixed. ${assessment.detail}. Still early — will have a clearer picture at day 7.`, actions: ["monitor"] };
+
+    case "learning_review": {
+      const cpaStr = actual.cpa_cents > 0 ? `$${(actual.cpa_cents / 100).toFixed(2)}` : "N/A";
+      const roasStr = actual.roas > 0 ? `${actual.roas}x` : "N/A";
+      if (verdict === "on_track") {
+        return { text: `First week performance: CPA ${cpaStr}, ROAS ${roasStr}. Learning phase progressing. Hold steady.`, actions: [] };
+      }
+      if (verdict === "outperforming") {
+        return { text: `Strong first week: CPA ${cpaStr}, ROAS ${roasStr} — beating projections. Consider scaling at day 14 if this holds.`, actions: ["consider_scale"] };
+      }
+      if (verdict === "watch") {
+        return { text: `First week mixed: CPA ${cpaStr}, ROAS ${roasStr}. ${assessment.detail}. Still in learning — don't make changes yet. Reassess at day 14.`, actions: ["monitor"] };
+      }
+      return { text: `First week concerning: CPA ${cpaStr}, ROAS ${roasStr}. ${assessment.detail}. Review targeting and creative. If no improvement by day 14, consider pausing.`, actions: ["review_targeting", "review_creative"] };
+    }
+
+    case "audience_comparison":
+      return { text: `Audience comparison checkpoint. Review per-ad-set performance to identify which audience segments are performing best.`, actions: ["compare_ad_sets"] };
+
+    case "strategy_decision": {
+      const cpaStr = actual.cpa_cents > 0 ? `$${(actual.cpa_cents / 100).toFixed(2)}` : "N/A";
+      const roasStr = actual.roas > 0 ? `${actual.roas}x` : "N/A";
+      if (verdict === "outperforming") {
+        return { text: `Two weeks in: CPA ${cpaStr}, ROAS ${roasStr}. Outperforming projections. Scale budget 20-30% and test new creative angles.`, actions: ["scale_budget", "expand_creative"] };
+      }
+      if (verdict === "on_track") {
+        return { text: `Two weeks in: CPA ${cpaStr}, ROAS ${roasStr}. On track with projections. Continue and reassess at next checkpoint.`, actions: [] };
+      }
+      if (verdict === "watch") {
+        return { text: `Two weeks in: CPA ${cpaStr}, ROAS ${roasStr}. Below projections but not critical. Refresh underperforming creatives and tighten targeting.`, actions: ["refresh_creative", "tighten_targeting"] };
+      }
+      return { text: `Two weeks in: CPA ${cpaStr}, ROAS ${roasStr}. Significantly underperforming. Recommend pausing, reviewing strategy, and relaunching with adjusted creative and targeting.`, actions: ["pause_campaign", "review_strategy"] };
+    }
+
+    case "mid_flight_review": {
+      if (verdict === "on_track" || verdict === "outperforming") {
+        return { text: `Mid-flight review: campaign performing well. Check creative frequency and refresh if needed.`, actions: [] };
+      }
+      return { text: `Mid-flight review: ${assessment.detail}. Consider creative refresh and audience expansion.`, actions: ["refresh_creative", "expand_audience"] };
+    }
+
+    case "wrap_up": {
+      const cpaStr = actual.cpa_cents > 0 ? `$${(actual.cpa_cents / 100).toFixed(2)}` : "N/A";
+      const roasStr = actual.roas > 0 ? `${actual.roas}x` : "N/A";
+      const spentStr = `$${(actual.spend_cents / 100).toFixed(2)}`;
+      return {
+        text: `Campaign wrap-up: ${actual.conversions} conversions, ${spentStr} spent, CPA ${cpaStr}, ROAS ${roasStr}. ${verdict === "on_track" || verdict === "outperforming" ? "Met or exceeded projections." : "Below projections."} Learnings captured for next campaign.`,
+        actions: [],
+      };
+    }
+
+    default:
+      return { text: assessment.detail, actions: [] };
+  }
+}
+
+// ── Notifications ──
+
+async function createCheckpointNotification(adminClient, userId, campaignId, checkpoint, assessment, recommendation) {
+  const verdictLabels = {
+    on_track: "On Track",
+    watch: "Needs Attention",
+    underperforming: "Underperforming",
+    outperforming: "Outperforming",
+  };
+
+  const typeLabels = {
+    launch_health: "Launch Health",
+    early_signal: "Early Signal",
+    learning_review: "Week 1 Review",
+    audience_comparison: "Audience Comparison",
+    strategy_decision: "Strategy Decision",
+    mid_flight_review: "Mid-Flight Review",
+    wrap_up: "Campaign Wrap-Up",
+    contingency_alert: "Alert",
+  };
+
+  const title = `Day ${checkpoint.day}: ${typeLabels[checkpoint.type] || checkpoint.type} — ${verdictLabels[assessment.verdict] || assessment.verdict}`;
+
+  // Deduplicate: check existing unread
+  const { data: existing } = await adminClient
+    .from("notifications")
+    .select("id")
+    .eq("user_id", userId)
+    .eq("campaign_id", campaignId)
+    .eq("title", title)
+    .eq("is_read", false)
+    .limit(1);
+
+  if (existing && existing.length > 0) return;
+
+  await adminClient.from("notifications").insert({
+    user_id: userId,
+    campaign_id: campaignId,
+    title,
+    body: recommendation.text,
+    type: "checkpoint",
+  });
+}

@@ -27,6 +27,8 @@ import { recordOutcome } from "@/services/analysis/recordOutcome";
 import { detectPhaseTransition } from "@/lib/ads/business/detectPhaseTransition";
 import { appendAuditEntry, buildStrategicSnapshot } from "@/lib/ads/business/planAudit";
 import { getAdSets } from "@/services/meta/adsets";
+import { evaluateCheckpoints } from "@/services/analysis/evaluateCheckpoints";
+import { writeProductLearnings } from "@/services/analysis/writeProductLearnings";
 
 export async function processUserPipeline(adminClient, integration) {
   const userId = integration.user_id;
@@ -161,11 +163,33 @@ export async function processUserPipeline(adminClient, integration) {
           by: "blot",
           snapshot: buildStrategicSnapshot({ ...linkedPlan.plan_data, current_phase: newPhase }),
         });
+
+        // Early-pause product learnings: capture what we learned even from failed campaigns
+        if (newPhase === "paused" && linkedPlan.plan_data?.game_plan?.launch_date) {
+          try {
+            await writeProductLearnings(adminClient, {
+              userId,
+              plan: linkedPlan,
+              trigger: "early_pause",
+            });
+          } catch (err) {
+            console.warn(`[cron] Early-pause learnings failed for plan ${linkedPlan.id}:`, err.message);
+          }
+        }
       }
     }
 
     // Create notifications for new diagnoses and actions
     await createNotifications(adminClient, userId, campaignId, diagnoses, actions);
+  }
+
+  // Checkpoint evaluation for active plans (scheduled + contingency)
+  if (campaignIds.length > 0) {
+    try {
+      await evaluateCheckpoints(adminClient, userId, campaignIds);
+    } catch (err) {
+      console.error(`[cron] Checkpoint evaluation failed for user ${userId}:`, err.message);
+    }
   }
 
   // Record outcomes for actions executed 72+ hours ago

@@ -174,7 +174,43 @@ export async function runBulkIntakeController({
     console.warn("[BulkIntake] benchmark resolution failed, falling back to industry:", err.message);
   }
 
-  // 4d. Pre-fill deterministic fields from intake answers + brand kit + calibrated metrics
+  // 4e. Query product learnings for the selected product (accumulated cross-campaign data)
+  let pastLearnings = null;
+  try {
+    const productName = coreAnswers.product_details?.products?.[0]?.name
+      || coreAnswers.products?.productName || null;
+    if (productName) {
+      // Try matching by product name → product_id → product_learnings
+      const { data: product } = await supabase
+        .from("products")
+        .select("id")
+        .eq("user_id", userId)
+        .ilike("title", productName)
+        .limit(1)
+        .maybeSingle();
+
+      let learningsQuery = supabase
+        .from("product_learnings")
+        .select("campaign_number, winning_angles, losing_angles, actual_metrics, projected_metrics, variance, cpa_change_pct, roas_change_pct, blot_assessment, blot_next_recommendation, objective, optimization_event, daily_budget_cents, duration_days, created_at")
+        .eq("user_id", userId)
+        .order("created_at", { ascending: false })
+        .limit(5);
+
+      if (product?.id) {
+        learningsQuery = learningsQuery.eq("product_id", product.id);
+      }
+
+      const { data: learnings } = await learningsQuery;
+      if (learnings && learnings.length > 0) {
+        pastLearnings = learnings;
+        console.info(`[BulkIntake] Found ${learnings.length} past product learnings for "${productName}"`);
+      }
+    }
+  } catch (err) {
+    console.warn("[BulkIntake] product learnings query failed:", err.message);
+  }
+
+  // 4f. Pre-fill deterministic fields from intake answers + brand kit + calibrated metrics
   const prefilled = prefillPlanFields(coreAnswers, brandKit, {
     calibratedMetrics, hasPixel, resolvedPixel, retargetingPool, resolvedBenchmarks,
   });
@@ -194,6 +230,7 @@ export async function runBulkIntakeController({
     audienceConfig: prefilled.audience_config || null,
     userSignals,
     resolvedBenchmarks,
+    pastLearnings,
   });
   const planOnlyTools = { propose_plan_document: tools.propose_plan_document };
 
@@ -218,6 +255,22 @@ export async function runBulkIntakeController({
     ? `\n\nADDITIONAL USER NOTES (incorporate into plan strategy and creative):\n"${additional_notes}"`
     : "";
 
+  const learningsBlock = pastLearnings && pastLearnings.length > 0
+    ? `\n\n## Past Campaign Learnings for This Product\n${pastLearnings.map((l, i) => {
+        const num = l.campaign_number || (pastLearnings.length - i);
+        const cpa = l.actual_metrics?.cpa_cents ? `$${(l.actual_metrics.cpa_cents / 100).toFixed(2)}` : "N/A";
+        const roas = l.actual_metrics?.roas ? `${l.actual_metrics.roas}x` : "N/A";
+        const status = l.blot_assessment === "complete" ? "completed"
+          : l.blot_assessment === "complete_early_stop" ? "stopped early"
+          : "in progress";
+        const winners = l.winning_angles?.length > 0 ? `Winners: ${l.winning_angles.join(", ")}` : "";
+        const losers = l.losing_angles?.length > 0 ? `Losers: ${l.losing_angles.join(", ")}` : "";
+        const cpaDelta = l.cpa_change_pct != null ? ` (${l.cpa_change_pct > 0 ? "+" : ""}${l.cpa_change_pct}% vs prior)` : "";
+        const roasDelta = l.roas_change_pct != null ? ` (${l.roas_change_pct > 0 ? "+" : ""}${l.roas_change_pct}% vs prior)` : "";
+        return `Campaign ${num} (${status}): CPA ${cpa}${cpaDelta}, ROAS ${roas}${roasDelta}. ${winners} ${losers} ${l.blot_next_recommendation || ""}`.trim();
+      }).join("\n")}\n\nUse these learnings: double down on winning angles, avoid losing angles, and factor trajectory into projections.`
+    : "";
+
   const discoveryBlock = discoveryData
     ? `\n\n## Campaign Context (from discovery)\n- Why: ${discoveryData.campaignContext}${discoveryData.offer ? `\n- Offer: ${discoveryData.offer}` : ""}${discoveryData.hasDeadline ? `\n- Deadline: ${discoveryData.deadline || "Time-sensitive"}` : ""}\nSummary: ${discoveryData.summary}\n\nUse this strategic context to inform the campaign name, hypothesis, rationale, creative angles, and urgency.`
     : "";
@@ -227,7 +280,7 @@ ${answersContext}
 
 Brand: ${brandKit?.business_name || "Unknown business"}
 Website: ${brandKit?.website_url || "Not provided"}
-${notesBlock}${discoveryBlock}${conversationContext}
+${notesBlock}${discoveryBlock}${learningsBlock}${conversationContext}
 
 USE THESE PRE-FILLED VALUES EXACTLY (do not change these):
 ${JSON.stringify(prefilled, null, 2)}

@@ -34,7 +34,7 @@ import { buildGamePlan, deriveAudienceStrategy } from "@/lib/ads/business/buildG
 import { buildLearningPhase } from "@/lib/ads/business/buildLearningPhase";
 
 export function createProposePlanDocumentTool(context) {
-  const { supabase, userId, conversationId, businessProfile, brandKit, calibratedMetrics, audienceConfig, userSignals, resolvedBenchmarks } = context;
+  const { supabase, userId, conversationId, businessProfile, brandKit, calibratedMetrics, audienceConfig, userSignals, resolvedBenchmarks, pastLearnings } = context;
 
   return tool({
     description:
@@ -334,6 +334,16 @@ export function createProposePlanDocumentTool(context) {
         benchmark_confidence: resolvedBenchmarks?.confidence || "moderate",
         // Learning phase viability
         viability,
+        // Past product learnings summary (for context in future reads)
+        prior_learnings: pastLearnings ? {
+          campaign_count: pastLearnings.length,
+          latest_cpa_cents: pastLearnings[0]?.actual_metrics?.cpa_cents || null,
+          latest_roas: pastLearnings[0]?.actual_metrics?.roas || null,
+          cpa_trend_pct: pastLearnings[0]?.cpa_change_pct || null,
+          roas_trend_pct: pastLearnings[0]?.roas_change_pct || null,
+          winning_angles: [...new Set(pastLearnings.flatMap((l) => l.winning_angles || []))],
+          losing_angles: [...new Set(pastLearnings.flatMap((l) => l.losing_angles || []))],
+        } : null,
       };
 
       // ── Persist (creation only — error if a draft already exists) ──

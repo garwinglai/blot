@@ -41,26 +41,23 @@ export function buildGamePlan({
     user_type: userExperienceLevel === "new" ? "new_advertiser"
       : userExperienceLevel === "experienced" ? "experienced" : "has_data",
     audience_strategy: audienceStrategy,
-    launch_date: null, // set when pushed to Meta
+    launch_date: null, // set when pushed to Meta (full ISO timestamp)
     checkpoints,
     contingencies,
     next_checkpoint_day: checkpoints.length > 0 ? checkpoints[0].day : null,
-    latest_checkpoint: null,
   };
 }
 
 function buildCheckpoints({ durationDays, userExperienceLevel, audienceStrategy, optimizationEvent, hasPixel }) {
   const checks = [];
 
-  // Day 1: pixel health check for new advertisers or when pixel exists
-  if (userExperienceLevel === "new" || hasPixel) {
-    if (durationDays >= 3) {
-      checks.push({
-        day: 1,
-        type: "pixel_health",
-        description: "Verify pixel is firing and tracking events correctly",
-      });
-    }
+  // Day 1: launch health check — pixel, delivery pacing, CPM sanity
+  if (durationDays >= 3) {
+    checks.push({
+      day: 1,
+      type: "launch_health",
+      description: "Verify campaign launched correctly — pixel firing, budget spending, CPMs reasonable",
+    });
   }
 
   // Day 3: early signal check

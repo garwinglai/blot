@@ -6,7 +6,7 @@
 
 **Branch:** `gar/full-agency-platform` (continue from current work)
 **Total phases:** 7 (each is one Claude session, one commit)
-**Status:** Phase 4 complete
+**Status:** Phase 5 complete
 
 ## How This Document Works
 
@@ -970,6 +970,134 @@ Before calling `proposePlanDocument`, query `product_learnings` for the selected
 3. Check the checkpoint row: projected_metrics matches plan predictions, actual_metrics matches campaign_metrics_daily aggregate, variance is computed correctly.
 4. For product_learnings: when a campaign ends (or reaches final checkpoint), verify a row is written with winning/losing angles, actual vs projected, trajectory vs previous campaign.
 5. Start a new campaign for the same product. Verify bulkIntakeController reads product_learnings and injects past performance context.
+
+### Phase 5 — Completed
+
+**Date:** 2026-04-13
+
+#### What was built
+
+**5A. Checkpoint evaluation module** — `src/services/analysis/evaluateCheckpoints.js`
+
+Two-concern system running on every cron cycle:
+
+1. **Scheduled checkpoints** — At planned days (1, 3, 7, 14, 21, N-1), aggregates actual metrics from `campaign_metrics_daily` since launch, compares to `plan_data.predictions`, computes variance, assesses performance, writes `plan_checkpoints` row.
+
+2. **Daily contingency checks** — Independent of schedule, runs every cycle after 20+ hours since launch. Checks trailing 3-day metrics against contingency triggers (CPA 150%+, zero conversions, creative fatigue/frequency > 3, learning exit, ATC-no-purchase). Writes to same `plan_checkpoints` table with `checkpoint_type: "contingency_alert"`.
+
+**Time-aware evaluation:** Uses `hoursSinceLaunch` (not calendar days). A day-1 checkpoint requires 20+ hours of data (`day * 24 - 4`). An 8pm launch gets checked the following day with a full day of data, not at the next 3am cron with 7 hours.
+
+**Assessment thresholds scale by checkpoint age:**
+- Day 1: base thresholds × 1.8 (very noisy, wide tolerance)
+- Day 3: × 1.5
+- Day 7: × 1.2 (learning phase boundary)
+- Day 14+: × 1.0 (real signal)
+
+**Assessment categories:**
+- `on_track`: primary metric within scaled 20% threshold
+- `watch`: 20-40% worse (scaled)
+- `underperforming`: 40%+ worse (scaled) or zero delivery
+- `outperforming`: 20%+ better than projected
+
+**Primary metric selection:** CPA for conversion campaigns (most common). Falls back to ROAS. If no conversion data yet, assesses on delivery signals (impressions, clicks).
+
+**launch_health checkpoint (day 1):** Renamed from `pixel_health`. Checks: impressions flowing, spend recording, CPM sanity ($1-$80 range). Catches under-delivery, payment issues, and ad review blocks.
+
+**Recommendations are display-ready:** Plain English with actual dollar amounts. Example: "First week performance: CPA $12.00, ROAS 1.8x. Learning phase progressing. Hold steady." Designed for direct rendering in the plan brief (Phase 6).
+
+**Notification pattern:** Each checkpoint/contingency creates a notification via deduplication check (same title + campaign + unread). Type: "checkpoint". Title format: "Day 7: Week 1 Review — On Track".
+
+**5B. Push route — launch_date + next_checkpoint_day** — `src/app/api/plans/[id]/push/route.js`
+
+When plan pushed successfully:
+- Sets `plan_data.game_plan.launch_date` to full ISO timestamp (not just date — needed for hour-level precision)
+- Sets `plan_data.game_plan.next_checkpoint_day` to the first checkpoint's day number
+- Updates `plan_data` in same DB write as status change (atomic)
+- Audit snapshot uses updated plan_data (includes launch_date)
+
+**5C. Product learnings write path** — `src/services/analysis/writeProductLearnings.js`
+
+Triggered at three points:
+1. `strategy_decision` checkpoint (day 14) — writes preliminary row (`blot_assessment: "in_progress"`)
+2. `wrap_up` checkpoint (final day) — upserts to final (`blot_assessment: "complete"`)
+3. Early pause (campaign transitions to "paused" phase with 5+ days data) — writes final (`blot_assessment: "complete_early_stop"`)
+
+Pipeline:
+1. Aggregates actual metrics from launch (reuses `aggregateActualMetrics` from evaluateCheckpoints)
+2. Reads `test_evaluations` for latest ad-level winner/loser entity IDs
+3. Maps winning ads → `generated_ads.angle` → creative angle names
+4. Resolves product by matching `plan_data.product_name` against `products.title` (ilike)
+5. Counts previous completed `product_learnings` for `campaign_number`
+6. Computes trajectory: `cpa_change_pct` and `roas_change_pct` vs most recent completed row
+7. Upserts: if preliminary row exists for this plan, updates it; otherwise inserts new row
+
+Includes `blot_next_recommendation` — plain English guidance for next campaign based on variance and winning/losing angles.
+
+**5D. Product learnings read path** — `bulkIntakeController.js` + `proposePlanDocument.js`
+
+In `bulkIntakeController.js`:
+- Queries `product_learnings` by matching product name → `products.id` → `product_learnings.product_id`
+- Fetches up to 5 most recent learnings (ordered by created_at desc)
+- Builds `learningsBlock` for system prompt: campaign-by-campaign trajectory with CPA, ROAS, deltas, winning/losing angles, and recommendations
+- Passes `pastLearnings` array through tool context to `proposePlanDocument`
+
+In `proposePlanDocument.js`:
+- Stores `prior_learnings` summary in plan_data: campaign count, latest CPA/ROAS, trend percentages, aggregated winning/losing angles across all past campaigns
+- This makes each plan self-documenting: you can see what past data informed it
+
+#### Files created
+- `src/services/analysis/evaluateCheckpoints.js` — checkpoint evaluation + contingency checks + metric aggregation
+- `src/services/analysis/writeProductLearnings.js` — product learnings write/upsert
+
+#### Files modified
+- `src/app/api/plans/[id]/push/route.js` — launch_date, next_checkpoint_day, uses updatedPlanData for audit snapshot
+- `src/services/analysis/processUser.js` — imports + calls evaluateCheckpoints after campaign loop, early-pause product learnings trigger on phase transition to "paused"
+- `src/app/api/chat/stream/bulkIntakeController.js` — product learnings query (step 4e), pastLearnings in tool context, learningsBlock in system prompt
+- `src/lib/ai/tools/proposePlanDocument.js` — destructures pastLearnings from context, stores prior_learnings summary in plan_data
+- `src/lib/ads/business/buildGamePlan.js` — renamed pixel_health → launch_health (broader scope: pixel + delivery + CPM), removed latest_checkpoint from return shape, launch_health now fires for all campaigns (not just new advertisers)
+
+#### Design decisions (from brainstorming before build)
+
+**plan_checkpoints is the single source of truth for campaign narrative.** No separate `campaign_intelligence` snapshot — the checkpoint rows themselves ARE the intelligence. Each row is self-contained with assessment, recommendation, reasoning, and metrics. Read them chronologically for the full story. Always query the full set (6-8 rows max per campaign, indexed), never maintain a stale pointer.
+
+**Dropped `latest_checkpoint` from game_plan.** Redundant with the plan_checkpoints table. `next_checkpoint_day` is kept because it serves a real purpose (tells the cron which checkpoint is due without querying). The plan brief (Phase 6) queries plan_checkpoints directly for display.
+
+**Contingency alerts write to plan_checkpoints** (not a separate system). Type: `contingency_alert`. This keeps the campaign narrative unified — scheduled checks and anomaly alerts are part of the same story.
+
+**Time-aware evaluation** uses `hoursSinceLaunch` instead of calendar days. An 8pm launch gets checked the following day with a full day of data. This avoids the "7 hours of data on a day-1 check" problem without new infrastructure (no QStash, no dynamic scheduling). Meta's own reporting lag is 6-24 hours, so sub-day precision beyond this is noise.
+
+**Assessment thresholds scale by checkpoint age.** Day 3 gets 1.5x wider tolerance than day 14. This prevents false alarms on noisy early data while catching real problems in mature data.
+
+**Product learnings trigger at three points** (not just wrap_up). Preliminary at day 14 (so a second campaign for the same product can reference mid-flight data from the first), final at wrap_up, and final on early pause. Failures are data — a campaign killed at day 8 teaches what NOT to do.
+
+**Product learnings upsert** — preliminary row gets updated (not duplicated) when wrap_up fires. Keyed on `(plan_id, user_id)`.
+
+#### Deviations from plan
+
+- **No `plan_data.game_plan.latest_checkpoint`**: Plan called for updating this field. Dropped after design review — redundant with plan_checkpoints table, adds sync risk.
+- **`pixel_health` renamed to `launch_health`**: Plan had pixel_health at day 1 for new advertisers only. Broadened to all campaigns (delivery pacing, CPM sanity, not just pixel) because under-delivery is the #1 silent campaign failure.
+- **Daily contingency evaluation added**: Not in original Phase 5 plan. Added because without it, Blot is a scheduled reporter (checks day 7, day 14) but blind between checkpoints. A good media buyer checks daily. Contingencies make Blot reactive.
+- **Threshold scaling by checkpoint age added**: Original plan had flat 20%/40% thresholds. Scaled by age to reduce noise on early checkpoints.
+- **Product learnings at strategy_decision (day 14) as preliminary**: Original plan only triggered at final checkpoint. Added preliminary write so second campaigns for the same product can reference in-flight data.
+- **Early-pause trigger added**: Original plan didn't handle paused campaigns. Added because failed campaigns are valuable learning data.
+- **Product learnings injected into system prompt** (not just tool context): The LLM sees the full trajectory in the system prompt, not just structured data. This lets it reason about the history naturally.
+- **`user_signals.prior_learnings` not used**: Plan said to feed winning/losing angles into user_signals. Instead stored as `prior_learnings` in plan_data (cleaner separation — user_signals = from conversation, prior_learnings = from past campaigns).
+
+#### Issues for later phases
+
+- **Phase 6:** Plan brief should display checkpoint results. Query `plan_checkpoints` for the plan and render timeline: pre-launch shows schedule, post-launch overlays actual results. Each checkpoint record has display-ready recommendation text.
+- **Phase 6:** `benchmark_source` and `benchmark_confidence` should render in ShowTheMath (noted in Phase 4).
+- **Phase 6:** `prior_learnings` in plan_data should render in the plan brief — "Based on 3 previous campaigns for this product" with trajectory graph.
+- **Phase 7:** Contingency evaluation for `learning_exit` trigger needs refinement. Currently checks `_learningStatus` but the sync happens earlier in the cron pipeline. May fire on the same cycle the status transitions — verify ordering.
+- **Phase 7:** `audience_comparison` checkpoint doesn't yet do per-ad-set analysis. It creates a row with campaign-level metrics. Phase 7 should enrich with ad-set-level breakdown from `campaign_metrics_daily` entity_type='adset'.
+- **Phase 7:** Product matching by `ilike(title, productName)` is fragile. If product names diverge between plans and the products table, learnings won't link. Consider storing `product_id` directly in plan_data during intake if a product is selected from the database.
+- **Future:** When platform_benchmarks has enough data, product_learnings trajectory should also feed back into benchmark aggregation (user's own campaigns enriching the platform-wide benchmarks).
+
+#### New fields in plan_data
+- `prior_learnings`: `{ campaign_count, latest_cpa_cents, latest_roas, cpa_trend_pct, roas_trend_pct, winning_angles[], losing_angles[] }` — summary of past product learnings that informed this plan
+
+#### Removed fields from plan_data
+- `game_plan.latest_checkpoint` — dropped (redundant with plan_checkpoints table)
 
 ---
 
