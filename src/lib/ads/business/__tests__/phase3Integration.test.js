@@ -176,12 +176,12 @@ describe("buildGamePlan — shape and adaptation", () => {
     expect(result).toHaveProperty("checkpoints");
     expect(result).toHaveProperty("contingencies");
     expect(result).toHaveProperty("next_checkpoint_day");
-    expect(result).toHaveProperty("latest_checkpoint", null);
+    expect(result).not.toHaveProperty("latest_checkpoint");
     expect(Array.isArray(result.checkpoints)).toBe(true);
     expect(Array.isArray(result.contingencies)).toBe(true);
   });
 
-  it("new advertiser gets pixel_health at day 1", () => {
+  it("all campaigns get launch_health at day 1", () => {
     const result = buildGamePlan({
       durationDays: 14,
       userExperienceLevel: "new",
@@ -189,12 +189,12 @@ describe("buildGamePlan — shape and adaptation", () => {
       optimizationEvent: "PURCHASE",
       hasPixel: false,
     });
-    const pixelCheck = result.checkpoints.find(c => c.type === "pixel_health");
-    expect(pixelCheck).toBeDefined();
-    expect(pixelCheck.day).toBe(1);
+    const launchCheck = result.checkpoints.find(c => c.type === "launch_health");
+    expect(launchCheck).toBeDefined();
+    expect(launchCheck.day).toBe(1);
   });
 
-  it("experienced advertiser without pixel skips pixel_health", () => {
+  it("experienced advertiser also gets launch_health", () => {
     const result = buildGamePlan({
       durationDays: 14,
       userExperienceLevel: "experienced",
@@ -202,8 +202,8 @@ describe("buildGamePlan — shape and adaptation", () => {
       optimizationEvent: "PURCHASE",
       hasPixel: false,
     });
-    const pixelCheck = result.checkpoints.find(c => c.type === "pixel_health");
-    expect(pixelCheck).toBeUndefined();
+    const launchCheck = result.checkpoints.find(c => c.type === "launch_health");
+    expect(launchCheck).toBeDefined();
   });
 
   it("short campaign (5 days) gets fewer checkpoints", () => {
@@ -214,7 +214,7 @@ describe("buildGamePlan — shape and adaptation", () => {
       optimizationEvent: "PURCHASE",
       hasPixel: false,
     });
-    // Should have pixel_health + early_signal, but NOT learning_review or strategy_decision
+    // Should have launch_health + early_signal, but NOT learning_review or strategy_decision
     expect(result.checkpoints.some(c => c.type === "strategy_decision")).toBe(false);
     expect(result.checkpoints.some(c => c.type === "learning_review")).toBe(false);
   });

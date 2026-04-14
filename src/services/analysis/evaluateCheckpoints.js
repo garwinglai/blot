@@ -652,3 +652,17 @@ async function createCheckpointNotification(adminClient, userId, campaignId, che
     type: "checkpoint",
   });
 }
+
+// ── Exports for testing ──
+
+export const _testExports = {
+  getAgeMultiplier,
+  minHoursForDay,
+  computeVariance,
+  assessPerformance,
+  assessLaunchHealth,
+  checkContingencyTrigger,
+  buildRecommendation,
+  THRESHOLDS,
+  AGE_MULTIPLIERS,
+};
