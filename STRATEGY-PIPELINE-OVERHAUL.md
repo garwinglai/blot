@@ -6,7 +6,7 @@
 
 **Branch:** `gar/full-agency-platform` (continue from current work)
 **Total phases:** 7 (each is one Claude session, one commit)
-**Status:** Phase 5 complete
+**Status:** Phase 6 complete
 
 ## How This Document Works
 
@@ -1202,6 +1202,84 @@ Keep:
 4. Create a plan where user mentioned angles in chat — verify CreativeCapacityCard references them
 5. Verify all old components are gone (no BriefSummary, no GoalSection chips, no HeadlineSentence, etc.)
 6. Test mobile responsiveness of new layout
+
+### Phase 6 — Completed
+
+**Date:** 2026-04-13
+
+#### What was built
+
+**6A. New component structure** — Complete rebuild of PlanBriefView from dashboard to strategy presentation.
+
+New components created:
+- `VerdictHero.jsx` — Hero section answering "will this work?" immediately. Renders `predictions.verdict` as a colored statement (green/amber/red) with specific ROAS/profit numbers. Compact metric row below (spend, duration, conversions, ROAS, break-even CPA). Funnel visualization: spend > impressions > clicks > conversions > revenue as proportional bars.
+- `StrategySection.jsx` — Renders `decision_whys` as plain-English paragraphs. Three blocks: Objective (what we're optimizing for + weekly event volume), Audience (ad set count + budget split percentages + lookalike match count), Budget (daily x days = total + projected conversions at projected CPA). Handles optimization event switch explanation from `optimization_event_detail`.
+- `GamePlanSection.jsx` — Renders `game_plan` as a visual timeline with checkpoint dots. Adapts intro by `user_type` (new_advertiser/has_data/experienced). Shows `learning_phase` status bar (on_track/tight/at_risk/unknown) with events needed and projected days to exit. Shows `prior_learnings` reference when available (campaign count, last ROAS, CPA trend, winning angles). Contingencies rendered as "if X then Y" rows.
+- `ShowTheMath.jsx` — Expandable/collapsible section. Source badge with confidence dot (green/amber/grey based on `benchmark_confidence`). Supports all `benchmark_source` values including Phase 4's `blot_platform` and `blot_platform_relaxed`. Break-even formula chain. Projection chain. Blot vs Meta responsibility split (absorbed from old DecisionSplit).
+- `CreativeCapacityCard.jsx` — Renders `creative_capacity`: angles x variants = total creatives, spend per creative, days to first read, confidence level. References `user_signals.mentioned_angles` when present. Product images merged in from old CreativeSection (thumbnails by product group or flat list).
+- `PlanFooter.jsx` — Extracted from PlanBriefView. All approve/push/error/blocker states, verdict badge. No logic changes.
+
+**PlanBriefView.jsx rewritten** — Slimmed to ~100 lines. New narrative arc: PlanHeader > VerdictHero > StrategySection > GamePlanSection > CreativeCapacityCard > ShowTheMath > AdvancedDetails. PlanHeader is an inline function (name + status badge) replacing BriefSummary. ViabilityWarning removed from main flow (verdict information now in VerdictHero).
+
+#### plan_data fields each component reads
+
+| Component | Fields |
+|---|---|
+| VerdictHero | `predictions` (verdict, projectedRoas, projectedProfitCents, gapPct, projectedImpressions/Clicks/Conversions, projectedRevenueCents, totalSpendCents, breakEvenCpaCents, alternatives) |
+| StrategySection | `decision_whys` (objective, optimization_event, audience, budget_split), `ad_sets`, `audience`, `objective`, `predictions`, `optimization_event_detail` |
+| GamePlanSection | `game_plan` (user_type, checkpoints, contingencies), `learning_phase` (events_needed, projected_events_per_day, days_to_exit, status), `prior_learnings` (campaign_count, latest_roas, cpa_trend_pct, winning_angles) |
+| ShowTheMath | `predictions`, `metrics_source`, `benchmark_source`, `benchmark_confidence`, `metrics_past_weight`, `ad_sets`, `audience`, `objective` |
+| CreativeCapacityCard | `creative_capacity` (total_creatives, suggested_angles, variants_per_angle, spend_per_creative_daily_cents, days_to_evaluate, confidence), `user_signals` (mentioned_angles), `product_groups`, `images`/`image_urls` |
+| AdvancedDetails | `audience`, `ad_sets`, `schedule`, `success_metrics`, `refresh_cadence`, `scaling_notes` (unchanged) |
+| PlanFooter | `predictions.verdict` (unchanged) |
+
+Also reads from `usePlanDashboardData` hook: `totalSpendCents`, `durationDays`, `dailyDollars`, `targetRoas`, `targetCpaCents`, `marginPercent`, `aovCents`, `industry`.
+
+#### Files created
+- `src/components/features/home/PlanBriefView/VerdictHero.jsx`
+- `src/components/features/home/PlanBriefView/StrategySection.jsx`
+- `src/components/features/home/PlanBriefView/GamePlanSection.jsx`
+- `src/components/features/home/PlanBriefView/ShowTheMath.jsx`
+- `src/components/features/home/PlanBriefView/CreativeCapacityCard.jsx`
+- `src/components/features/home/PlanBriefView/PlanFooter.jsx`
+
+#### Files modified
+- `src/components/features/home/PlanBriefView/PlanBriefView.jsx` — complete rewrite
+
+#### Files deleted
+- `BriefSummary.jsx` — replaced by inline PlanHeader in PlanBriefView
+- `GoalSection.jsx` — objective display absorbed into StrategySection
+- `DecisionSplit.jsx` — Blot/Meta split absorbed into ShowTheMath, optimization event row absorbed into StrategySection
+- `HeadlineSentence` (inline function) — absorbed into VerdictHero compact metric row
+- `MetricCardsRow.jsx` — absorbed into VerdictHero compact metric row
+- `MetricHighlight.jsx` — only used by MetricCardsRow
+- `ProjectedOutcomes.jsx` — funnel visualization absorbed into VerdictHero
+- `SafetyNet.jsx` — contingencies absorbed into GamePlanSection
+- `WhyThisPlan.jsx` — formula chains absorbed into ShowTheMath
+- `CreativeSection.jsx` — product images absorbed into CreativeCapacityCard
+- `DataNudge` (inline function) — removed entirely (plan brief should always have predictions data from Phase 3+)
+
+#### Components kept
+- `AdvancedDetails.jsx` — kept as-is. Still useful for deep-dive into ad set structure, geo targeting, schedule, KPIs. Collapsed by default. No changes needed.
+- `BudgetEditModal.jsx` — kept as-is. Trigger moved to VerdictHero "Edit budget" link (less prominent than the old pencil icon on MetricCardsRow).
+
+#### Deviations from plan
+- **ViabilityWarning removed from PlanBriefView**: The plan didn't explicitly mention it, but the old PlanBriefView rendered ViabilityWarning between MetricCardsRow and ProjectedOutcomes. VerdictHero now handles the "will this work?" question more comprehensively — the colored verdict statement + alternatives replaces ViabilityWarning's role. ViabilityWarning still exists as a component for other use cases but is no longer imported here.
+- **PlanHeader is inline, not a separate file**: BriefSummary.jsx was replaced by a 15-line inline function in PlanBriefView. Not worth a separate file for name + status badge.
+- **Logo removed from header**: BriefSummary showed the brand logo next to the campaign name. Removed — the logo doesn't add information value in the plan brief context.
+- **CreativeSection merged into CreativeCapacityCard** (as planned): Product images and groups render alongside creative capacity numbers.
+- **`plans/[id]/route.js` PATCH regeneration NOT rebuilt**: Phase 3 noted this was needed. Deferred to Phase 7 — the rebuild requires testing plan edits end-to-end, which is Phase 7's scope. Currently, editing budget/objective in the plan brief works via direct field updates, but the derived fields (decision_whys, game_plan, learning_phase, creative_capacity) are not recomputed on edit. They're only computed at creation time.
+- **GoalSection objective selector removed entirely**: Plan said GoalSection was "killed in Phase 1" but it was actually simplified (selector kept). Now fully removed — objective changes should go through chat, not a direct picker, since changing objective requires recomputing all derived fields.
+
+#### Issues for later phases
+- **Phase 7:** `plans/[id]/route.js` PATCH regeneration still needs rebuilding. When a user edits budget, objective, or audience via chat (proposePlanEdit), the derived fields (decision_whys, game_plan, learning_phase, creative_capacity) should be recomputed using the Phase 3 functions. Currently only creation path computes them.
+- **Phase 7:** GoalSection removal means there's no UI for changing objective. Users can change objective via chat. If a direct picker is needed, it should be added to AdvancedDetails or as a chat suggestion.
+- **Phase 7:** VerdictHero's funnel chart reads from `predictions` (computed from profitabilityCheck). If predictions is null (missing margin or AOV), the hero shows no funnel. The `usePlanDashboardData` hook has its own funnel computation from industry benchmarks — these could be reconciled so VerdictHero always shows a funnel.
+- **Phase 7:** Checkpoint results display. GamePlanSection currently shows the pre-launch checkpoint schedule. Post-launch, it should query `plan_checkpoints` for actual results and overlay them on the timeline (e.g., "Day 7: CPA $12, On Track"). This requires a new hook or API call — deferred to Phase 7 integration testing.
+- **Future:** AdvancedDetails could be simplified now that StrategySection covers audience structure and budget split. Consider merging the unique content (geo, schedule, KPIs) into other sections.
+
+#### Test results
+469 tests passing (all existing). Build passes clean.
 
 ---
 
