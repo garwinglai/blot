@@ -149,7 +149,7 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
                 max="100"
                 value={margin}
                 onChange={(e) => setMargin(e.target.value)}
-                className="w-14 text-[12px] pl-1.5 pr-5 py-0.5 border border-slate/15 rounded focus:border-plum focus:ring-1 focus:ring-plum/20 outline-none text-right"
+                className="w-20 text-[12px] pl-1.5 pr-5 py-0.5 border border-slate/15 rounded focus:border-plum focus:ring-1 focus:ring-plum/20 outline-none text-right"
               />
               <span className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[11px] text-slate/40 pointer-events-none">%</span>
             </div>
