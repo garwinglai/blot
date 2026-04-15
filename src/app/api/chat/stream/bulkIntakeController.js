@@ -324,7 +324,7 @@ do NOT include them in this call.`;
         try {
           const parsed = JSON.parse(output);
           if (part.toolName === "propose_plan_document" && parsed.plan_id) {
-            planDocument = { plan_id: parsed.plan_id, plan_data: parsed.plan_data };
+            planDocument = { plan_id: parsed.plan_id, plan_data: parsed.plan_data, campaign_entity_id: parsed.campaign_entity_id, campaign_name: parsed.campaign_name };
             emitSSE({ type: "plan_document", data: planDocument });
             emitSSE({ type: "thinking_done" });
             console.info(`[BulkIntake] Plan document created: ${parsed.plan_id}`);
@@ -374,7 +374,7 @@ do NOT include them in this call.`;
   // Build message metadata
   const messageMetadata = {
     mode: "plan",
-    ...(planDocument && { plan_id: planDocument.plan_id, plan_data: planDocument.plan_data }),
+    ...(planDocument && { plan_id: planDocument.plan_id, plan_data: planDocument.plan_data, campaign_entity_id: planDocument.campaign_entity_id, campaign_name: planDocument.campaign_name }),
   };
 
   const optimisticMessage = {
