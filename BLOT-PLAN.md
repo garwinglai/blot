@@ -10,7 +10,7 @@
 | Day | Date | Sub-phases | Focus | Status |
 |-----|------|-----------|-------|--------|
 | 1 | Apr 15 | 1A, 1B, 1C | Foundation: campaigns table, plan sync, sidebar | done |
-| 2 | Apr 16 | 1D, 1E, 2A (start) | Campaign cards, notification nav, begin Meta push | |
+| 2 | Apr 16 | 1D, 1E, 2A (start) | Campaign cards, notification nav, begin Meta push | 1D done (ahead) |
 | 3 | Apr 17 | 2A (finish), 2B | Complete Meta push, token refresh, campaign sync | |
 | 4 | Apr 18 | 3A, 3B, 3C, 3D | Monitoring: chat context, fresh data, webhooks, email/cron | |
 | 5 | Apr 19 | 4A, 4B, 4C, 4D | Strategy: playbooks, ABO/CBO, learning loop, thresholds | |
@@ -322,7 +322,7 @@ Working full-time with Claude Code. 3-4 sub-phases per day. Aggressive pace.
 - Update ChatMessage rendering to handle campaign link card type
 - Update CampaignsPanel to read from /api/campaigns (our DB) instead of Meta API
 
-**Completed Apr 15:** CampaignLinkCard component (name, status badge, open panel button). proposePlanDocument returns campaign_entity_id + campaign_name. streamHandler includes both in message metadata. ChatMessage renders card when campaign_entity_id present. New useCampaigns hook (SWR, GET /api/campaigns). CampaignsContent rewritten to use DB-backed campaigns instead of Meta API direct fetch.
+**Completed Apr 15:** CampaignLinkCard component — "View Campaign Plan" button with campaign name, opens campaigns panel. Replaces PlanInlineAction (removed). proposePlanDocument returns campaign_entity_id + campaign_name. Both streamHandler and bulkIntakeController pass campaign fields through to message metadata. New useCampaigns hook (SWR, GET /api/campaigns). CampaignsContent merges DB campaigns (all stages) with Meta campaigns (live metrics) — deduplicates by meta_campaign_id. Design decision: no persistent widget above chat input; CampaignLinkCard in message history is the canonical navigation to any campaign plan.
 
 #### 1E: Notification Navigation
 - Add conversation_id column to notifications (nullable migration)
