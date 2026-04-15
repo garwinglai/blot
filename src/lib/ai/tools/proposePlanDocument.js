@@ -433,7 +433,7 @@ export function createProposePlanDocumentTool(context) {
         }
       }
 
-      return JSON.stringify({ plan_id: planId, plan_data: planData, budget_display: budgetDisplay, warnings });
+      return JSON.stringify({ plan_id: planId, campaign_entity_id: campaign.id, campaign_name: args.campaign_name, plan_data: planData, budget_display: budgetDisplay, warnings });
     },
   });
 }

@@ -316,11 +316,13 @@ Working full-time with Claude Code. 3-4 sub-phases per day. Aggressive pace.
 
 **Completed Apr 15:** Sidebar: Campaigns, Products, Assets, BrandKit (no Canvas, no Settings). Products promoted to own panel. Settings removed from sidebar but kept as valid panel for programmatic opens (6 callsites). PlanThumbnail removed from ChatInput. All openPanel("assets", {tab:"products"}) updated to openPanel("products").
 
-#### 1D: Campaign Link Cards in Chat
+#### 1D: Campaign Link Cards in Chat ✓
 - When Blot creates a plan in chat, render a campaign link card in the message: campaign name, status badge, "Open Campaign" button
 - Add campaign_entity_id to chat message metadata when plan is created
 - Update ChatMessage rendering to handle campaign link card type
 - Update CampaignsPanel to read from /api/campaigns (our DB) instead of Meta API
+
+**Completed Apr 15:** CampaignLinkCard component (name, status badge, open panel button). proposePlanDocument returns campaign_entity_id + campaign_name. streamHandler includes both in message metadata. ChatMessage renders card when campaign_entity_id present. New useCampaigns hook (SWR, GET /api/campaigns). CampaignsContent rewritten to use DB-backed campaigns instead of Meta API direct fetch.
 
 #### 1E: Notification Navigation
 - Add conversation_id column to notifications (nullable migration)

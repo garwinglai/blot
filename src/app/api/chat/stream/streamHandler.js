@@ -259,7 +259,7 @@ export async function runStreamController({
     ...(pendingAction && { pending_action: { id: randomUUID(), ...pendingAction } }),
     ...(promptForChoice && { prompt_for_choice: promptForChoice }),
     ...(toolError && { tool_error: toolError }),
-    ...(planDocument && { plan_id: planDocument.plan_id, plan_data: planDocument.plan_data }),
+    ...(planDocument && { plan_id: planDocument.plan_id, plan_data: planDocument.plan_data, campaign_entity_id: planDocument.campaign_entity_id, campaign_name: planDocument.campaign_name }),
     ...(analystCampaignId && { see_campaign: { campaign_id: analystCampaignId } }),
     ...(suggestNewChat && { suggest_new_chat: true, detected_product: suggestNewChat.detected_product }),
   };

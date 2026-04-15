@@ -19,6 +19,7 @@ import IntakeQuestionBlock from "../IntakeQuestionBlock";
 import StartIntakeConfirm from "../StartIntakeConfirm";
 import { CampaignSelectionChoice } from "../CampaignSelectionChoice";
 import { SeeCampaignCard } from "../SeeCampaignCard";
+import { CampaignLinkCard } from "../CampaignLinkCard";
 import NewCampaignSuggestion from "./NewCampaignSuggestion";
 import PanelLinkButton from "./PanelLinkButton";
 
@@ -306,6 +307,13 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
           ) : (
             <PlanInlineAction onViewPlan={onViewPlan} viewed={planViewed} />
           )
+        )}
+        {message.metadata?.campaign_entity_id && (
+          <CampaignLinkCard
+            campaignId={message.metadata.campaign_entity_id}
+            campaignName={message.metadata.campaign_name || message.metadata.plan_data?.campaign_name}
+            status="planning"
+          />
         )}
         {message.metadata?.prompt_for_choice?.type === "intake_questions" && (
           intakeActive && !intakeInitialAnswers ? (
