@@ -1,16 +1,26 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, useEffect } from "react";
 import { BellIcon } from "@heroicons/react/24/outline";
 import { useNotifications, useClickOutside } from "@/hooks";
 import NotificationItem from "./NotificationItem";
 
 export default function NotificationBell() {
   const [open, setOpen] = useState(false);
+  const [isPulsing, setIsPulsing] = useState(false);
   const ref = useRef(null);
   const { notifications, unreadCount, isLoading, markAsRead } = useNotifications();
 
   useClickOutside(ref, () => setOpen(false));
+
+  // Pulse for 8 seconds on mount when there are unread notifications
+  useEffect(() => {
+    if (unreadCount > 0) {
+      setIsPulsing(true);
+      const timer = setTimeout(() => setIsPulsing(false), 8000);
+      return () => clearTimeout(timer);
+    }
+  }, [unreadCount > 0]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleItemClick = async (notification) => {
     if (!notification.is_read) {
@@ -34,7 +44,22 @@ export default function NotificationBell() {
             {badge}
           </span>
         )}
+        {isPulsing && (
+          <span
+            className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 rounded-full bg-red-500/60"
+            style={{
+              animation: "notif-ping 1.5s cubic-bezier(0, 0, 0.2, 1) infinite",
+            }}
+          />
+        )}
       </button>
+
+      <style jsx>{`
+        @keyframes notif-ping {
+          0% { transform: scale(1); opacity: 0.6; }
+          75%, 100% { transform: scale(2.2); opacity: 0; }
+        }
+      `}</style>
 
       {open && (
         <div className="absolute right-0 top-full mt-2 w-80 bg-paper border border-slate/20 rounded-xl shadow-lg max-h-[320px] overflow-y-auto z-50">

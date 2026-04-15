@@ -10,7 +10,7 @@
 | Day | Date | Sub-phases | Focus | Status |
 |-----|------|-----------|-------|--------|
 | 1 | Apr 15 | 1A, 1B, 1C | Foundation: campaigns table, plan sync, sidebar | done |
-| 2 | Apr 16 | 1D, 1E, 2A (start) | Campaign cards, notification nav, begin Meta push | 1D done (ahead) |
+| 2 | Apr 16 | 1D, 1E, 2A (start) | Campaign cards, notification nav, begin Meta push | 1D, 1E done |
 | 3 | Apr 17 | 2A (finish), 2B | Complete Meta push, token refresh, campaign sync | |
 | 4 | Apr 18 | 3A, 3B, 3C, 3D | Monitoring: chat context, fresh data, webhooks, email/cron | |
 | 5 | Apr 19 | 4A, 4B, 4C, 4D | Strategy: playbooks, ABO/CBO, learning loop, thresholds | |
@@ -328,6 +328,8 @@ Working full-time with Claude Code. 3-4 sub-phases per day. Aggressive pace.
 - Add conversation_id column to notifications (nullable migration)
 - On notification click: create new conversation with metadata.campaign_id, navigate to it, open campaign panel
 - Add pulse animation on NotificationBell (CSS keyframes, 5-10s on mount when unread)
+
+**Completed Apr 15:** conversation_id column already existed in notifications table (created with original migration). NotificationItem click handler now creates a focused conversation via POST /api/conversations with campaign_id + notification_context in metadata, then navigates to `/home/{convId}?panel=campaigns&cid={campaignId}` — WorkspaceContext picks up URL params and opens the campaign panel automatically. Pulse animation: 8-second ping animation on the unread badge (scale + fade ring, 1.5s cubic-bezier loop, auto-stops via state timeout). Navigating state prevents double-clicks. POST /api/conversations extended to accept notificationContext in body, stored in conversation metadata.
 
 ---
 

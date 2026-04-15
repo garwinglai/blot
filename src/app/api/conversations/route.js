@@ -106,9 +106,11 @@ export async function POST(request) {
     }
 
     let campaignId = null;
+    let notificationContext = null;
     try {
       const body = await request.json();
       campaignId = body?.campaignId ?? null;
+      notificationContext = body?.notificationContext ?? null;
     } catch {
       // No body or invalid JSON — create normal (home) conversation
     }
@@ -125,7 +127,9 @@ export async function POST(request) {
 
     const insertPayload = { user_id: user.id };
     if (campaignId && typeof campaignId === "string") {
-      insertPayload.metadata = { type: "campaign", campaign_id: campaignId };
+      const metadata = { type: "campaign", campaign_id: campaignId };
+      if (notificationContext) metadata.notification_context = notificationContext;
+      insertPayload.metadata = metadata;
     }
 
     const { data: conversation, error } = await supabase

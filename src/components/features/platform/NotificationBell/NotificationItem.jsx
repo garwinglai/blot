@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { timeAgo } from "@/lib/utils/timeAgo";
 
@@ -14,11 +15,36 @@ const SEVERITY_COLORS = {
 
 export default function NotificationItem({ notification, onClick }) {
   const router = useRouter();
+  const [navigating, setNavigating] = useState(false);
 
-  const handleClick = () => {
+  const handleClick = async () => {
     onClick?.(notification);
-    if (notification.campaign_id) {
-      router.push(`/ads/campaign/${notification.campaign_id}`);
+
+    if (!notification.campaign_id || navigating) return;
+    setNavigating(true);
+
+    try {
+      // Create a focused conversation scoped to this campaign
+      const res = await fetch("/api/conversations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          campaignId: notification.campaign_id,
+          notificationContext: notification.title,
+        }),
+      });
+
+      if (!res.ok) return;
+      const { conversation } = await res.json();
+
+      // Navigate to the conversation with campaign panel open
+      router.push(
+        `/home/${conversation.id}?panel=campaigns&cid=${notification.campaign_id}`
+      );
+    } catch (err) {
+      console.error("Failed to create notification conversation:", err);
+    } finally {
+      setNavigating(false);
     }
   };
 
@@ -28,7 +54,8 @@ export default function NotificationItem({ notification, onClick }) {
     <button
       type="button"
       onClick={handleClick}
-      className={`w-full text-left px-4 py-3 border-b border-slate/10 last:border-b-0 hover:bg-slate/5 transition-colors ${!notification.is_read ? "bg-plum/5" : ""}`}
+      disabled={navigating}
+      className={`w-full text-left px-4 py-3 border-b border-slate/10 last:border-b-0 hover:bg-slate/5 transition-colors ${!notification.is_read ? "bg-plum/5" : ""} ${navigating ? "opacity-60 pointer-events-none" : ""}`}
     >
       <div className="flex items-start gap-2.5">
         <span className={`w-2 h-2 rounded-full shrink-0 mt-1.5 ${dotColor}`} />
