@@ -95,6 +95,14 @@ export async function POST(request, { params }) {
       .eq("id", id)
       .eq("user_id", user.id);
 
+    // Sync campaign entity status to live
+    if (plan.campaign_entity_id) {
+      await supabase
+        .from("campaigns")
+        .update({ status: "live" })
+        .eq("id", plan.campaign_entity_id);
+    }
+
     await appendAuditEntry(supabase, id, {
       action: "plan_launched",
       version: plan.version || 1,

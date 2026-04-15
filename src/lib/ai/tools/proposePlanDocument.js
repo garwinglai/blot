@@ -385,6 +385,19 @@ export function createProposePlanDocumentTool(context) {
       }
 
       if (!planId) {
+        // Create campaign entity first — plan links to it via campaign_entity_id
+        const { data: campaign, error: campaignErr } = await supabase
+          .from("campaigns")
+          .insert({
+            user_id: userId,
+            name: args.campaign_name,
+            status: "planning",
+            source: "blot",
+          })
+          .select("id")
+          .single();
+        if (campaignErr) return JSON.stringify({ error: `Failed to create campaign: ${campaignErr.message}` });
+
         const { data: row, error } = await supabase
           .from("campaign_plans")
           .insert({
@@ -395,6 +408,7 @@ export function createProposePlanDocumentTool(context) {
             version: 1,
             current_phase: "learning",
             viability,
+            campaign_entity_id: campaign.id,
           })
           .select("id")
           .single();

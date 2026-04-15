@@ -55,7 +55,7 @@ export async function PATCH(request, { params }) {
     // Fetch existing plan
     const { data: existing, error: fetchErr } = await supabase
       .from("campaign_plans")
-      .select("id, plan_data, status, version")
+      .select("id, plan_data, status, version, campaign_entity_id")
       .eq("id", id)
       .eq("user_id", user.id)
       .single();
@@ -170,6 +170,17 @@ export async function PATCH(request, { params }) {
 
     if (newStatus) {
       updatePayload.status = newStatus;
+
+      // Sync campaign entity status
+      if (existing.campaign_entity_id) {
+        const campaignStatus = { draft: "draft", approved: "approved", images_pending: "approved", ready: "ready", pushed: "live" }[newStatus];
+        if (campaignStatus) {
+          await supabase
+            .from("campaigns")
+            .update({ status: campaignStatus })
+            .eq("id", existing.campaign_entity_id);
+        }
+      }
     }
 
     // Version bump + audit for post-launch plans only

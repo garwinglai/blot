@@ -22,7 +22,7 @@ export async function POST(request, { params }) {
     const { id } = await params;
     const { data: existing, error: fetchErr } = await supabase
       .from("campaign_plans")
-      .select("id, status, plan_data, conversation_id")
+      .select("id, status, plan_data, conversation_id, campaign_entity_id")
       .eq("id", id)
       .eq("user_id", user.id)
       .single();
@@ -49,6 +49,14 @@ export async function POST(request, { params }) {
 
     if (updateErr) {
       return NextResponse.json({ error: "Failed to approve plan" }, { status: 500 });
+    }
+
+    // Sync campaign entity status
+    if (existing.campaign_entity_id) {
+      await supabase
+        .from("campaigns")
+        .update({ status: "approved" })
+        .eq("id", existing.campaign_entity_id);
     }
 
     // 2. Generate text creatives (hooks, headlines, CTAs)

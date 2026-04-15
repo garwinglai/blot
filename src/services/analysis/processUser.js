@@ -82,6 +82,29 @@ export async function processUserPipeline(adminClient, integration) {
   // Score + diagnose + lifecycle per campaign
   const campaignIds = [...new Set(coreRows.filter((r) => r.campaign_id).map((r) => r.campaign_id))];
 
+  // Import unrecognized Meta campaigns into campaigns table
+  if (campaignIds.length > 0) {
+    const { data: knownCampaigns } = await adminClient
+      .from("campaigns")
+      .select("meta_campaign_id")
+      .eq("user_id", userId)
+      .in("meta_campaign_id", campaignIds);
+
+    const knownIds = new Set((knownCampaigns || []).map((c) => c.meta_campaign_id));
+    const unknownIds = campaignIds.filter((id) => !knownIds.has(id));
+
+    if (unknownIds.length > 0) {
+      const rows = unknownIds.map((metaId) => ({
+        user_id: userId,
+        name: `Imported Campaign ${metaId.slice(-6)}`,
+        status: "imported",
+        source: "imported",
+        meta_campaign_id: metaId,
+      }));
+      await adminClient.from("campaigns").insert(rows);
+    }
+  }
+
   for (const campaignId of campaignIds) {
     const data = await fetchCampaignData(adminClient, userId, campaignId);
     const healthScore = computeHealthScore(data, profileData);
