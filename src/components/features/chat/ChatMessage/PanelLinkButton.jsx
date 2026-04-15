@@ -13,7 +13,7 @@ import {
 const PANEL_MAP = {
   brandkit:  { panel: "brandkit",  Icon: SwatchIcon },
   assets:    { panel: "assets",    Icon: CubeIcon },
-  products:  { panel: "assets",    Icon: ShoppingBagIcon, data: { tab: "products" } },
+  products:  { panel: "products",  Icon: ShoppingBagIcon },
   settings:  { panel: "settings",  Icon: Cog6ToothIcon },
   campaigns: { panel: "campaigns", Icon: ChartBarIcon },
 };

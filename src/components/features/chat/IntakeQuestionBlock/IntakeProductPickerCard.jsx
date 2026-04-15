@@ -60,7 +60,7 @@ export default function IntakeProductPickerCard({
         <p className="text-[13px] text-slate/60">No products found. Connect Shopify or add manually.</p>
         <button
           type="button"
-          onClick={() => openPanel("assets", { tab: "products" })}
+          onClick={() => openPanel("products")}
           className="flex items-center gap-1.5 px-3 py-1.5 text-[13px] font-medium text-plum hover:bg-plum/10 rounded-lg transition-colors"
         >
           <PlusIcon className="w-4 h-4" />

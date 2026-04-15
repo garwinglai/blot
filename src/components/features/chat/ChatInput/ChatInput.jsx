@@ -12,8 +12,6 @@ import MentionSearchModal from "./mentions/MentionSearchModal";
 import ChatInputField from "./components/ChatInputField";
 import ChatInputUploadOverlay from "./components/ChatInputUploadOverlay";
 import ChatInputToolbar from "./components/ChatInputToolbar";
-import PlanThumbnail from "../PlanThumbnail";
-
 export default function ChatInput({
   onSubmit,
   assets = [],
@@ -30,15 +28,11 @@ export default function ChatInput({
   intakePaused = null,
   onResumeIntake = null,
   chatImages = [],
-  hasPlan = false,
-  onViewPlan,
-  planThumbnailAnimated = false,
-  onPlanThumbnailAnimated,
 }) {
   const { openPanel } = useWorkspace();
 
   const handleAddNew = useCallback((triggerType) => {
-    openPanel("assets", triggerType === 'product' ? { tab: "products" } : undefined);
+    openPanel(triggerType === 'product' ? "products" : "assets");
   }, [openPanel]);
 
   const ui = useChatInput({
@@ -122,17 +116,6 @@ export default function ChatInput({
             getSelectionNumber={imageRow.getSelectionNumber}
           />
         </div>
-        {hasPlan && (
-          <>
-            {imageRow.combinedImages.length > 0 && (
-              <div className="w-px h-8 bg-slate/15 mx-2 flex-shrink-0" />
-            )}
-            <PlanThumbnail
-              onClick={() => { onViewPlan?.(); onPlanThumbnailAnimated?.(); }}
-              shouldAnimate={!planThumbnailAnimated}
-            />
-          </>
-        )}
       </div>
       {imageRow.combinedImages.length > 1 && (
         <p className="text-[11px] text-ink/50 pl-2 mb-1 select-none">

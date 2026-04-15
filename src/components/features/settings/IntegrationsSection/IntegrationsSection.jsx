@@ -114,7 +114,7 @@ export default function IntegrationsSection() {
         isOpen={shopifyHydrationOpen}
         onClose={() => setShopifyHydrationOpen(false)}
         hydration={shopifyHydration}
-        onGoToAssets={() => { setShopifyHydrationOpen(false); openPanel("assets", { tab: "products" }); router.push("/home"); }}
+        onGoToAssets={() => { setShopifyHydrationOpen(false); openPanel("products"); router.push("/home"); }}
       />
 
       <CanvaSyncModal

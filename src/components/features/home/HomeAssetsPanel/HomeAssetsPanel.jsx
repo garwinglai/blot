@@ -10,9 +10,8 @@ import HomeAssetsPanelFooter from "./HomeAssetsPanelFooter";
 
 const CanvaImportModal = lazy(() => import("./CanvaImportModal/CanvaImportModal"));
 const ShopifyImportModal = lazy(() => import("./ShopifyImportModal/ShopifyImportModal"));
-const ProductManagementPanel = lazy(() => import("./ProductManagementPanel"));
 
-export default function HomeAssetsPanel({ highlightUpload, showProducts, onShowProducts, onBackToAssets }) {
+export default function HomeAssetsPanel({ highlightUpload }) {
   const {
     searchQuery,
     setSearchQuery,
@@ -52,14 +51,6 @@ export default function HomeAssetsPanel({ highlightUpload, showProducts, onShowP
   const [shopifyImportOpen, setShopifyImportOpen] = useState(false);
   const inputId = "home-assets-upload";
 
-  if (showProducts) {
-    return (
-      <Suspense fallback={<div className="flex-1 flex items-center justify-center text-[13px] text-slate/50">Loading...</div>}>
-        <ProductManagementPanel />
-      </Suspense>
-    );
-  }
-
   return (
     <div className="flex flex-col h-full overflow-hidden">
       <HomeAssetsPanelToolbar
@@ -91,7 +82,7 @@ export default function HomeAssetsPanel({ highlightUpload, showProducts, onShowP
         onCategoryChange={handleCategoryChange}
         isCollapsed={false}
       />
-      <HomeAssetsPanelFooter onEditProducts={onShowProducts} />
+      <HomeAssetsPanelFooter />
 
       {canvaImportOpen && (
         <Suspense fallback={null}>

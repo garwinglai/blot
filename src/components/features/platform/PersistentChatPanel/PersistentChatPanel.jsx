@@ -171,10 +171,6 @@ function ChatView({ o, footerProps }) {
               intakePaused={o.intakePaused}
               onResumeIntake={o.resumeIntake}
               chatImages={o.chatImages}
-              hasPlan={o.hasPlan}
-              onViewPlan={o.handleViewPlan}
-              planThumbnailAnimated={o.planThumbnailAnimated}
-              onPlanThumbnailAnimated={() => o.setPlanThumbnailAnimated(true)}
             />
             <HomeFooter
               hasActiveConversation
