@@ -163,7 +163,7 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
         </div>
       </div>
 
-      <div className="flex items-end justify-between gap-2">
+      <div className="flex items-start justify-between gap-2">
         <div className="flex items-start gap-1.5 flex-wrap">
           {images.map((img, idx) => {
             const isDefault = idx === 0;
@@ -216,7 +216,7 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
         <select
           value={productType}
           onChange={(e) => setProductType(e.target.value)}
-          className="text-[11px] text-slate px-1.5 py-1 rounded border border-slate/15 bg-paper focus:border-plum focus:ring-1 focus:ring-plum/20 outline-none shrink-0"
+          className="h-10 text-[11px] text-slate px-1.5 rounded border border-slate/15 bg-paper focus:border-plum focus:ring-1 focus:ring-plum/20 outline-none shrink-0"
         >
           <option value="">Type</option>
           {PRODUCT_TYPES.map((t) => (
