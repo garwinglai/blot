@@ -362,6 +362,7 @@ export function createProposePlanDocumentTool(context) {
 
       // ── Persist (creation only — error if a draft already exists) ──
       let planId;
+      let campaignEntityId;
       if (conversationId) {
         const { data: existing } = await supabase
           .from("campaign_plans")
@@ -397,6 +398,7 @@ export function createProposePlanDocumentTool(context) {
           .select("id")
           .single();
         if (campaignErr) return JSON.stringify({ error: `Failed to create campaign: ${campaignErr.message}` });
+        campaignEntityId = campaign.id;
 
         const { data: row, error } = await supabase
           .from("campaign_plans")
@@ -433,7 +435,7 @@ export function createProposePlanDocumentTool(context) {
         }
       }
 
-      return JSON.stringify({ plan_id: planId, campaign_entity_id: campaign.id, campaign_name: args.campaign_name, plan_data: planData, budget_display: budgetDisplay, warnings });
+      return JSON.stringify({ plan_id: planId, campaign_entity_id: campaignEntityId, campaign_name: args.campaign_name, plan_data: planData, budget_display: budgetDisplay, warnings });
     },
   });
 }
