@@ -33,7 +33,7 @@ export default function TopBar() {
   };
 
   return (
-    <div className={`relative z-20 flex items-center justify-between px-5 pt-4 pb-1 transition-opacity ${isPending ? "opacity-60" : ""}`}>
+    <div className={`relative z-30 flex items-center justify-between px-5 pt-4 pb-1 transition-opacity ${isPending ? "opacity-60" : ""}`}>
       <Link href="/home" onClick={handleLogoClick} className="hover:opacity-80 transition-opacity">
         <Image
           src="/logo/wordmark-primary.png"

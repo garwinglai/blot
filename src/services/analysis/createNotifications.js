@@ -22,6 +22,7 @@ export async function createNotifications(adminClient, userId, campaignId, diagn
     rows.push({
       user_id: userId,
       campaign_id: campaignId,
+      action_id: a.id || null,
       title: formatActionTitle(a.action_type),
       body: a.reasoning || "",
       type: "action",
@@ -33,11 +34,11 @@ export async function createNotifications(adminClient, userId, campaignId, diagn
   // Deduplicate: check existing unread notifications for this campaign
   const { data: existing } = await adminClient
     .from("notifications")
-    .select("title, campaign_id")
+    .select("title, campaign_id, action_id")
     .eq("user_id", userId).eq("campaign_id", campaignId).eq("is_read", false);
 
-  const existingKeys = new Set((existing || []).map((n) => `${n.campaign_id}:${n.title}`));
-  const newRows = rows.filter((r) => !existingKeys.has(`${r.campaign_id}:${r.title}`));
+  const existingKeys = new Set((existing || []).map((n) => `${n.campaign_id}:${n.title}:${n.action_id || ""}`));
+  const newRows = rows.filter((r) => !existingKeys.has(`${r.campaign_id}:${r.title}:${r.action_id || ""}`));
 
   if (newRows.length > 0) {
     await adminClient.from("notifications").insert(newRows);

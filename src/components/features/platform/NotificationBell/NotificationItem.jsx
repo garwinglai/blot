@@ -24,25 +24,40 @@ export default function NotificationItem({ notification, onClick }) {
     setNavigating(true);
 
     try {
-      // Create a focused conversation scoped to this campaign
-      const res = await fetch("/api/conversations", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          campaignId: notification.campaign_id,
-          notificationContext: notification.title,
-        }),
-      });
+      let conversationId = notification.conversation_id;
 
-      if (!res.ok) return;
-      const { conversation } = await res.json();
+      if (!conversationId) {
+        // Create a focused conversation scoped to this campaign
+        const res = await fetch("/api/conversations", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            campaignId: notification.campaign_id,
+            notificationContext: notification.title,
+            notificationBody: notification.body || "",
+          }),
+        });
 
-      // Navigate to the conversation with campaign panel open
+        if (!res.ok) return;
+        const { conversation } = await res.json();
+        conversationId = conversation.id;
+
+        // Link conversation to this notification for future clicks
+        fetch("/api/notifications", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            notificationIds: [notification.id],
+            conversationId,
+          }),
+        }).catch(() => {});
+      }
+
       router.push(
-        `/home/${conversation.id}?panel=campaigns&cid=${notification.campaign_id}`
+        `/home/${conversationId}?panel=campaigns&cid=${notification.campaign_id}`
       );
     } catch (err) {
-      console.error("Failed to create notification conversation:", err);
+      console.error("Failed to handle notification click:", err);
     } finally {
       setNavigating(false);
     }

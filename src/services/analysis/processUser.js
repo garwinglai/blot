@@ -129,7 +129,7 @@ export async function processUserPipeline(adminClient, integration) {
     const refreshBrief = buildCreativeBrief({ diagnoses });
     const actions = buildLifecycleActions({ adEvals, adSetEvals, budgetEval: { ...budgetEval, campaignId }, refreshBrief });
 
-    await upsertLifecycleResults(adminClient, userId, campaignId, { adEvals, adSetEvals, actions });
+    const insertedActions = await upsertLifecycleResults(adminClient, userId, campaignId, { adEvals, adSetEvals, actions });
 
     // Phase transition detection
     const weeklyConversions = data.coreMetrics
@@ -202,8 +202,8 @@ export async function processUserPipeline(adminClient, integration) {
       }
     }
 
-    // Create notifications for new diagnoses and actions
-    await createNotifications(adminClient, userId, campaignId, diagnoses, actions);
+    // Create notifications for new diagnoses and actions (pass inserted actions with DB IDs)
+    await createNotifications(adminClient, userId, campaignId, diagnoses, insertedActions);
   }
 
   // Checkpoint evaluation for active plans (scheduled + contingency)

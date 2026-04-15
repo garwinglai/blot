@@ -32,7 +32,7 @@ export default function NotificationBell() {
   const badge = unreadCount > 0 ? (unreadCount > 9 ? "9+" : String(unreadCount)) : null;
 
   return (
-    <div ref={ref} className="relative">
+    <div ref={ref} className={`relative ${open ? "z-50" : ""}`}>
       <button
         onClick={() => setOpen((prev) => !prev)}
         className="p-1.5 rounded-lg text-ink/70 hover:text-ink/50 active:text-ink/40 transition-colors relative"

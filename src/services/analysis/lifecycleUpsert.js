@@ -60,9 +60,15 @@ export async function upsertLifecycleResults(adminClient, userId, campaignId, re
       status: "pending",
     }));
 
-    const { error } = await adminClient.from("lifecycle_actions").insert(actionRows);
+    const { data: inserted, error } = await adminClient
+      .from("lifecycle_actions")
+      .insert(actionRows)
+      .select("id, action_type");
     if (error) console.error("[lifecycleUpsert] lifecycle_actions:", error.message);
+    return inserted || [];
   }
+
+  return [];
 }
 
 function buildEvalRow(userId, campaignId, level, evalResult) {

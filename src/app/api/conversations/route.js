@@ -107,10 +107,12 @@ export async function POST(request) {
 
     let campaignId = null;
     let notificationContext = null;
+    let notificationBody = null;
     try {
       const body = await request.json();
       campaignId = body?.campaignId ?? null;
       notificationContext = body?.notificationContext ?? null;
+      notificationBody = body?.notificationBody ?? null;
     } catch {
       // No body or invalid JSON — create normal (home) conversation
     }
@@ -144,6 +146,26 @@ export async function POST(request) {
         { error: "Failed to create conversation" },
         { status: 500 }
       );
+    }
+
+    // Insert initial assistant message when created from a notification
+    if (notificationContext && conversation) {
+      const greeting = notificationBody
+        ? `${notificationContext}\n\n${notificationBody}\n\nWant me to dig into the details?`
+        : `${notificationContext}\n\nWant me to dig into the details?`;
+
+      await supabase.from("chat_messages").insert({
+        conversation_id: conversation.id,
+        role: "assistant",
+        content: greeting,
+        metadata: { source: "notification" },
+      });
+
+      // Set conversation title from notification
+      await supabase
+        .from("conversations")
+        .update({ title: notificationContext })
+        .eq("id", conversation.id);
     }
 
     return NextResponse.json({ conversation });
