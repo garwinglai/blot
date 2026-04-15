@@ -165,7 +165,7 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
         </div>
       </div>
 
-      <div className="flex items-start justify-between gap-2">
+      <div className="flex items-center justify-between gap-2">
         <div className="flex items-start gap-1.5 flex-wrap">
           {images.map((img, idx) => {
             const isDefault = idx === 0;
