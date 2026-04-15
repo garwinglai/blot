@@ -142,7 +142,7 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
             </div>
           </div>
           <div>
-            <div className="flex items-baseline gap-1 mb-0.5">
+            <div className="flex items-baseline gap-2 mb-0.5">
               <span className="text-[9px] text-slate/40">Margin</span>
               {marginPct > 0 && priceCents > 0 && (
                 <span className="text-[9px] text-emerald-600">
