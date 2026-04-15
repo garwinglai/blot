@@ -124,7 +124,7 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
           )}
         </div>
 
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex items-center gap-2 shrink-0">
           <div>
             <span className="text-[9px] text-slate/40 block mb-0.5">Price</span>
             <div className="relative">
