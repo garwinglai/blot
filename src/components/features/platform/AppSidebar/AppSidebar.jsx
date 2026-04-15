@@ -6,7 +6,6 @@ import {
   ShoppingBagIcon,
   PhotoIcon,
   PaintBrushIcon,
-  Cog6ToothIcon,
   ChevronRightIcon,
   ChevronLeftIcon,
 } from "@heroicons/react/24/outline";
@@ -15,12 +14,10 @@ import SidebarButton from "./SidebarButton";
 
 const MENU_ITEMS = [
   { id: "campaigns", icon: BuildingStorefrontIcon, label: "Campaigns" },
-  { id: "products", icon: ShoppingBagIcon, label: "Products" },
   { id: "divider-1", divider: true },
+  { id: "products", icon: ShoppingBagIcon, label: "Products" },
   { id: "assets", icon: PhotoIcon, label: "Assets" },
   { id: "brandkit", icon: PaintBrushIcon, label: "Brand Kit" },
-  { id: "divider-2", divider: true },
-  { id: "settings", icon: Cog6ToothIcon, label: "Settings" },
 ];
 
 export default function AppSidebar() {
