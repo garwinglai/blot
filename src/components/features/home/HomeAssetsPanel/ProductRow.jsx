@@ -141,8 +141,15 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
               />
             </div>
           </div>
-          <div className="relative">
-            <span className="text-[9px] text-slate/40 block mb-0.5">Margin</span>
+          <div>
+            <div className="flex items-baseline gap-1 mb-0.5">
+              <span className="text-[9px] text-slate/40">Margin</span>
+              {marginPct > 0 && priceCents > 0 && (
+                <span className="text-[9px] text-emerald-600">
+                  ${((priceCents * marginPct) / 10000).toFixed(2)}
+                </span>
+              )}
+            </div>
             <div className="relative">
               <input
                 type="number"
@@ -154,11 +161,6 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
               />
               <span className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[11px] text-slate/40 pointer-events-none">%</span>
             </div>
-            {marginPct > 0 && priceCents > 0 && (
-              <p className="absolute right-0 top-full text-[10px] text-emerald-600 mt-0.5">
-                ${((priceCents * marginPct) / 10000).toFixed(2)}
-              </p>
-            )}
           </div>
         </div>
       </div>
@@ -216,7 +218,7 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
         <select
           value={productType}
           onChange={(e) => setProductType(e.target.value)}
-          className="h-10 text-[11px] text-slate px-1.5 rounded border border-slate/15 bg-paper focus:border-plum focus:ring-1 focus:ring-plum/20 outline-none shrink-0"
+          className="self-center text-[11px] text-slate px-1.5 py-1 rounded border border-slate/15 bg-paper focus:border-plum focus:ring-1 focus:ring-plum/20 outline-none shrink-0"
         >
           <option value="">Type</option>
           {PRODUCT_TYPES.map((t) => (
