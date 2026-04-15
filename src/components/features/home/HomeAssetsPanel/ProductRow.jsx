@@ -83,7 +83,7 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
       onDragStart={handleDragStart}
       className="rounded-lg border border-slate/12 p-2.5 space-y-2 relative group cursor-grab active:cursor-grabbing"
     >
-      <div className="flex items-start gap-2">
+      <div className="flex items-start justify-between gap-2">
         <div className="flex-1 min-w-0">
           {isEditingName ? (
             <input
