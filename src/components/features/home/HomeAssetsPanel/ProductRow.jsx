@@ -83,7 +83,7 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
       onDragStart={handleDragStart}
       className="rounded-lg border border-slate/12 p-2.5 space-y-2 group cursor-grab active:cursor-grabbing"
     >
-      {/* Row 1: Name + Price + Margin + Type + Delete */}
+      {/* Row 1: Name + Price + Margin + Delete */}
       <div className="flex items-center gap-2">
         <div className="flex-1 min-w-0">
           {isEditingName ? (
@@ -114,7 +114,7 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
               min="0"
               value={price}
               onChange={(e) => setPrice(e.target.value)}
-              title="Enter the price of one typical transaction, not an hourly rate or lifetime estimate."
+              title="Price per transaction"
               className="w-16 text-[12px] px-1 py-0.5 border border-slate/15 rounded focus:border-plum focus:ring-1 focus:ring-plum/20 outline-none text-right"
             />
           </div>
@@ -134,16 +134,6 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
               ${((priceCents * marginPct) / 10000).toFixed(2)}
             </span>
           )}
-          <select
-            value={productType}
-            onChange={(e) => setProductType(e.target.value)}
-            className="text-[11px] text-slate px-1 py-0.5 rounded border border-slate/15 bg-paper focus:border-plum focus:ring-1 focus:ring-plum/20 outline-none"
-          >
-            <option value="">Type</option>
-            {PRODUCT_TYPES.map((t) => (
-              <option key={t.value} value={t.value}>{t.label}</option>
-            ))}
-          </select>
           <button
             type="button"
             onClick={() => {
@@ -158,53 +148,76 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
         </div>
       </div>
 
+      {/* Row 2: URL + Type */}
+      <div className="flex items-center gap-2">
+        <div className="flex-1 min-w-0">
+          {isEditingUrl ? (
+            <input
+              type="url"
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              onBlur={() => setIsEditingUrl(false)}
+              onKeyDown={(e) => e.key === "Enter" && setIsEditingUrl(false)}
+              autoFocus
+              placeholder="https://yourstore.com/products/..."
+              className="w-full text-[11px] text-ink px-1.5 py-0.5 border border-slate/15 rounded focus:border-plum focus:ring-1 focus:ring-plum/20 outline-none"
+            />
+          ) : (
+            <p
+              onClick={() => setIsEditingUrl(true)}
+              className="text-[11px] text-slate/40 truncate cursor-text hover:text-plum/60 transition-colors leading-tight"
+            >
+              {url || "Add product URL"}
+            </p>
+          )}
+        </div>
+        <select
+          value={productType}
+          onChange={(e) => setProductType(e.target.value)}
+          className="shrink-0 text-[11px] text-slate px-1 py-0.5 rounded border border-slate/15 bg-paper focus:border-plum focus:ring-1 focus:ring-plum/20 outline-none"
+        >
+          <option value="">Type</option>
+          {PRODUCT_TYPES.map((t) => (
+            <option key={t.value} value={t.value}>{t.label}</option>
+          ))}
+        </select>
+      </div>
+
       {/* Row 3: Images */}
-      <div className="flex items-start gap-1.5 flex-wrap">
-        {images.map((img, idx) => {
-          const isDefault = idx === 0;
-          return (
-            <div key={img.id} className="flex flex-col items-center" style={{ minHeight: "52px" }}>
-              <div className="relative group/thumb">
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!isDefault) onSetDefaultImage?.(img.id);
-                  }}
-                  className={`w-10 h-10 rounded overflow-hidden transition-all bg-slate/8 ${
-                    isDefault
-                      ? "ring-1 ring-plum/50"
-                      : "border border-slate/15 hover:border-plum/40 cursor-pointer"
-                  }`}
-                >
-                  <img
-                    src={img.url}
-                    alt={img.name}
-                    className="w-full h-full object-cover opacity-0 transition-opacity duration-200"
-                    onLoad={(e) => e.target.classList.replace("opacity-0", "opacity-100")}
-                  />
-                </button>
-                <button
-                  type="button"
-                  onClick={(e) => { e.stopPropagation(); onRemoveImage?.(img); }}
-                  className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-ink/70 text-paper flex items-center justify-center opacity-0 group-hover/thumb:opacity-100 transition-opacity hover:bg-apricot"
-                >
-                  <XMarkIcon className="w-2.5 h-2.5" />
-                </button>
-              </div>
-              {isDefault ? (
-                <span className="text-[8px] text-plum/70 font-medium mt-0.5 leading-none">default</span>
-              ) : (
-                <span className="text-[8px] mt-0.5 leading-none">&nbsp;</span>
-              )}
-            </div>
-          );
-        })}
+      <div className="flex items-center gap-1.5 flex-wrap">
+        {images.map((img, idx) => (
+          <div key={img.id} className="relative group/thumb">
+            <button
+              type="button"
+              onClick={() => { if (idx !== 0) onSetDefaultImage?.(img.id); }}
+              className={`w-9 h-9 rounded overflow-hidden transition-all bg-slate/8 ${
+                idx === 0
+                  ? "ring-1 ring-plum/50"
+                  : "border border-slate/15 hover:border-plum/40 cursor-pointer"
+              }`}
+            >
+              <img
+                src={img.url}
+                alt={img.name}
+                className="w-full h-full object-cover opacity-0 transition-opacity duration-200"
+                onLoad={(e) => e.target.classList.replace("opacity-0", "opacity-100")}
+              />
+            </button>
+            <button
+              type="button"
+              onClick={(e) => { e.stopPropagation(); onRemoveImage?.(img); }}
+              className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-ink/70 text-paper flex items-center justify-center opacity-0 group-hover/thumb:opacity-100 transition-opacity hover:bg-apricot"
+            >
+              <XMarkIcon className="w-2.5 h-2.5" />
+            </button>
+          </div>
+        ))}
         <button
           type="button"
           onClick={onAddImages}
-          className="w-10 h-10 rounded border border-dashed border-slate/20 flex items-center justify-center hover:border-plum/40 hover:bg-plum/5 transition-colors group/add"
+          className="w-9 h-9 rounded border border-dashed border-slate/20 flex items-center justify-center hover:border-plum/40 hover:bg-plum/5 transition-colors group/add"
         >
-          <PlusIcon className="w-4 h-4 text-slate/30 group-hover/add:text-plum transition-colors" />
+          <PlusIcon className="w-3.5 h-3.5 text-slate/30 group-hover/add:text-plum transition-colors" />
         </button>
       </div>
 
