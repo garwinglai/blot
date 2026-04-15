@@ -301,12 +301,8 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
         {hasPlanDocument && latestPlanMessageId && message.id !== latestPlanMessageId && (
           <p className="mt-3 text-sm text-slate/60 italic">Plan updated</p>
         )}
-        {hasPlanDocument && (!latestPlanMessageId || message.id === latestPlanMessageId) && (
-          planRevising ? (
-            <p className="mt-3 text-sm text-slate/60 italic">Revising plan...</p>
-          ) : (
-            <PlanInlineAction onViewPlan={onViewPlan} viewed={planViewed} />
-          )
+        {hasPlanDocument && (!latestPlanMessageId || message.id === latestPlanMessageId) && planRevising && (
+          <p className="mt-3 text-sm text-slate/60 italic">Revising plan...</p>
         )}
         {message.metadata?.campaign_entity_id && (
           <CampaignLinkCard
