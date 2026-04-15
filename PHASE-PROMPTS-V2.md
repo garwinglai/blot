@@ -2,7 +2,7 @@
 
 > Each prompt = one Claude Code session = one commit.
 > Copy-paste into a fresh session. After completing, update `BLOT-PLAN.md` with a "Completed" section under that sub-phase.
-> **After each phase completion:** Update `UNIFIED-PLAN-DRAFT.md` section 2 ("What's Actually Built") with what was completed, changed, or removed. Update `BLOT-PLAN.md` progress tracker with done/partial/blocked status.
+> **After each phase completion:** Update `BLOT-PLAN.md` — mark progress tracker status (done/partial/blocked) and add a "Completed" section under the sub-phase with what was built, changed, or removed.
 > Commit and push after each sub-phase.
 
 ---
@@ -40,7 +40,7 @@ Read these files first:
 - supabase/migrations/ (list all to understand existing schema)
 - src/app/api/plans/ (understand plan API structure)
 
-Only do the migration. No backend or frontend changes. After completing, update UNIFIED-PLAN-DRAFT.md (section 2) and BLOT-PLAN.md progress tracker. Commit: "Phase 1A: campaigns table migration"
+Only do the migration. No backend or frontend changes. After completing, update BLOT-PLAN.md: mark progress tracker status and add a "Completed" section under the sub-phase. Commit: "Phase 1A: campaigns table migration"
 ```
 
 ### Testing
@@ -90,7 +90,7 @@ Wire plan lifecycle to campaign entity.
 
 Read the existing plan API routes and proposePlanDocument tool first. Follow existing patterns.
 
-After completing, update UNIFIED-PLAN-DRAFT.md (section 2) and BLOT-PLAN.md progress tracker. Commit: "Phase 1B: plan-campaign sync wiring"
+After completing, update BLOT-PLAN.md: mark progress tracker status and add a "Completed" section under the sub-phase. Commit: "Phase 1B: plan-campaign sync wiring"
 ```
 
 ### Testing
@@ -143,7 +143,7 @@ Restructure sidebar: Campaigns, Products, Assets, BrandKit, Settings. Remove Can
 
 Read all files in src/components/features/platform/ before starting.
 
-After completing, update UNIFIED-PLAN-DRAFT.md (section 2) and BLOT-PLAN.md progress tracker. Commit: "Phase 1C: sidebar restructure — products promoted, canvas removed"
+After completing, update BLOT-PLAN.md: mark progress tracker status and add a "Completed" section under the sub-phase. Commit: "Phase 1C: sidebar restructure — products promoted, canvas removed"
 ```
 
 ### Testing
@@ -198,7 +198,7 @@ When Blot creates a plan, show a campaign link card in chat instead of PlanThumb
 
 Read: src/components/features/chat/ChatMessage/, src/components/features/chat/SeeCampaignCard/ (similar pattern), src/app/api/chat/stream/streamHandler.js
 
-After completing, update UNIFIED-PLAN-DRAFT.md (section 2) and BLOT-PLAN.md progress tracker. Commit: "Phase 1D: campaign link cards in chat"
+After completing, update BLOT-PLAN.md: mark progress tracker status and add a "Completed" section under the sub-phase. Commit: "Phase 1D: campaign link cards in chat"
 ```
 
 ### Testing
@@ -246,7 +246,7 @@ Redesign notification click to create focused conversations.
 
 Read: src/components/features/platform/NotificationBell/, src/services/analysis/createNotifications.js, src/hooks/chat/useConversations.js (for conversation creation pattern)
 
-After completing, update UNIFIED-PLAN-DRAFT.md (section 2) and BLOT-PLAN.md progress tracker. Commit: "Phase 1E: notification navigation — focused conversations"
+After completing, update BLOT-PLAN.md: mark progress tracker status and add a "Completed" section under the sub-phase. Commit: "Phase 1E: notification navigation — focused conversations"
 ```
 
 ### Testing
@@ -302,7 +302,7 @@ This is the CRITICAL blocker. Wire the push endpoint to actually create campaign
 
 CRITICAL: Test with Meta test ad account only. Do not push to real accounts without manual verification.
 
-After completing, update UNIFIED-PLAN-DRAFT.md (section 2) and BLOT-PLAN.md progress tracker. Commit: "Phase 2A: wire push endpoint to Meta API"
+After completing, update BLOT-PLAN.md: mark progress tracker status and add a "Completed" section under the sub-phase. Commit: "Phase 2A: wire push endpoint to Meta API"
 ```
 
 ### Testing
@@ -354,7 +354,7 @@ Read BLOT-PLAN.md — focus on Phase 2B.
 
 Read: src/services/integrations/meta/oauth.js, src/services/analysis/processUser.js
 
-After completing, update UNIFIED-PLAN-DRAFT.md (section 2) and BLOT-PLAN.md progress tracker. Commit: "Phase 2B: token refresh and campaign status sync"
+After completing, update BLOT-PLAN.md: mark progress tracker status and add a "Completed" section under the sub-phase. Commit: "Phase 2B: token refresh and campaign status sync"
 ```
 
 ### Testing
@@ -403,7 +403,7 @@ Make chat aware of which campaign the user is looking at.
 
 Read: src/app/api/chat/stream/route.js (look for pageContext pattern), src/components/features/platform/PersistentChatPanel/
 
-After completing, update UNIFIED-PLAN-DRAFT.md (section 2) and BLOT-PLAN.md progress tracker. Commit: "Phase 3A: campaign context injection in chat"
+After completing, update BLOT-PLAN.md: mark progress tracker status and add a "Completed" section under the sub-phase. Commit: "Phase 3A: campaign context injection in chat"
 ```
 
 ### Testing
@@ -453,7 +453,7 @@ Fetch fresh metrics from Meta when user opens campaign detail.
 
 Read: src/services/meta/insights.js, src/components/features/ads/AdCampaign/
 
-After completing, update UNIFIED-PLAN-DRAFT.md (section 2) and BLOT-PLAN.md progress tracker. Commit: "Phase 3B: on-demand fresh campaign data"
+After completing, update BLOT-PLAN.md: mark progress tracker status and add a "Completed" section under the sub-phase. Commit: "Phase 3B: on-demand fresh campaign data"
 ```
 
 ### Testing
@@ -501,7 +501,7 @@ Set up Meta webhook endpoint for critical events.
 
 Read: Meta webhook documentation patterns, src/services/analysis/createNotifications.js
 
-After completing, update UNIFIED-PLAN-DRAFT.md (section 2) and BLOT-PLAN.md progress tracker. Commit: "Phase 3C: Meta webhook endpoint"
+After completing, update BLOT-PLAN.md: mark progress tracker status and add a "Completed" section under the sub-phase. Commit: "Phase 3C: Meta webhook endpoint"
 ```
 
 ### Testing
@@ -548,7 +548,7 @@ Read BLOT-PLAN.md — focus on Phase 3D.
    - Migration: create cron_metrics table (id, run_date DATE, users_processed INT, total_duration_ms INT, avg_per_user_ms INT, estimated_max_users INT, at_capacity_pct INT)
    - Update sync-metrics cron route: record timing, insert cron_metrics row, log warning if > 70%
 
-After completing, update UNIFIED-PLAN-DRAFT.md (section 2) and BLOT-PLAN.md progress tracker. Commit: "Phase 3D: email notifications and cron capacity tracker"
+After completing, update BLOT-PLAN.md: mark progress tracker status and add a "Completed" section under the sub-phase. Commit: "Phase 3D: email notifications and cron capacity tracker"
 ```
 
 ### Testing
@@ -610,7 +610,7 @@ Create 4 new playbooks. Each must have PLAYBOOK_META (lastReviewed, nextReviewDu
    - Hot: urgency 30%, testimonial 30%, offer 25%, scarcity 15%
    - Sources: KlientBoost, industry convention (note: not rigorously validated)
 
-After completing, update UNIFIED-PLAN-DRAFT.md (section 2) and BLOT-PLAN.md progress tracker. Commit: "Phase 4A: four new strategy playbooks"
+After completing, update BLOT-PLAN.md: mark progress tracker status and add a "Completed" section under the sub-phase. Commit: "Phase 4A: four new strategy playbooks"
 ```
 
 ### Testing
@@ -662,7 +662,7 @@ Update plan generation to output testing + scaling campaign structure for tier_2
 
 5. Update plan brief to show testing vs scaling campaign structure
 
-After completing, update UNIFIED-PLAN-DRAFT.md (section 2) and BLOT-PLAN.md progress tracker. Commit: "Phase 4B: multi-campaign ABO testing + CBO scaling structure"
+After completing, update BLOT-PLAN.md: mark progress tracker status and add a "Completed" section under the sub-phase. Commit: "Phase 4B: multi-campaign ABO testing + CBO scaling structure"
 ```
 
 ### Testing
@@ -711,7 +711,7 @@ Wire product learnings into new plan generation.
 
 3. Surface in plan brief: "Based on your past campaigns, benefit hooks outperformed curiosity by 23%. Starting with proven angles."
 
-After completing, update UNIFIED-PLAN-DRAFT.md (section 2) and BLOT-PLAN.md progress tracker. Commit: "Phase 4C: learning feedback loop"
+After completing, update BLOT-PLAN.md: mark progress tracker status and add a "Completed" section under the sub-phase. Commit: "Phase 4C: learning feedback loop"
 ```
 
 ### Testing
@@ -760,7 +760,7 @@ Surface scaling and pausing rules in the plan brief so users know what to expect
 
 3. Update budget allocation defaults in audienceStrategy.js: 70% prospecting, 30% retargeting. Adjust if retargeting pool < 1000.
 
-After completing, update UNIFIED-PLAN-DRAFT.md (section 2) and BLOT-PLAN.md progress tracker. Commit: "Phase 4D: scaling and pausing thresholds in plan brief"
+After completing, update BLOT-PLAN.md: mark progress tracker status and add a "Completed" section under the sub-phase. Commit: "Phase 4D: scaling and pausing thresholds in plan brief"
 ```
 
 ### Testing
@@ -827,7 +827,7 @@ Review and polish the landing page for launch.
 
 Follow Jobs/Rams design philosophy. Every element should earn its place. If something is decorative without function, remove it.
 
-After completing, update UNIFIED-PLAN-DRAFT.md (section 2) and BLOT-PLAN.md progress tracker. Commit: "Phase 9A: landing page polish for launch"
+After completing, update BLOT-PLAN.md: mark progress tracker status and add a "Completed" section under the sub-phase. Commit: "Phase 9A: landing page polish for launch"
 ```
 
 ### Testing
@@ -886,7 +886,7 @@ Add subscription gating so expired trials can't access the platform for free.
 
 Read: src/components/features/platform/ for where to place banners/counters
 
-After completing, update UNIFIED-PLAN-DRAFT.md (section 2) and BLOT-PLAN.md progress tracker. Commit: "Phase 9B: subscription gating and upgrade prompts"
+After completing, update BLOT-PLAN.md: mark progress tracker status and add a "Completed" section under the sub-phase. Commit: "Phase 9B: subscription gating and upgrade prompts"
 ```
 
 ### Testing
@@ -943,7 +943,7 @@ Handle failed payments and validate token pricing.
 
 4. Usage display: show remaining tokens near chat input (subtle, like "~12 messages remaining today")
 
-After completing, update UNIFIED-PLAN-DRAFT.md (section 2) and BLOT-PLAN.md progress tracker. Commit: "Phase 9C: payment recovery UX and token validation"
+After completing, update BLOT-PLAN.md: mark progress tracker status and add a "Completed" section under the sub-phase. Commit: "Phase 9C: payment recovery UX and token validation"
 ```
 
 ### Testing
@@ -1002,7 +1002,7 @@ For each integration, test the actual flow and report pass/fail:
 
 For each check: mark PASS or FAIL in BLOT-PLAN.md Phase 10A checklist. For any FAIL, document the issue and fix before launch.
 
-After completing, update UNIFIED-PLAN-DRAFT.md (section 2) and BLOT-PLAN.md progress tracker. Commit: "Phase 10A: pre-launch integration verification — [X/Y passed]"
+After completing, update BLOT-PLAN.md: mark progress tracker status and add a "Completed" section under the sub-phase. Commit: "Phase 10A: pre-launch integration verification — [X/Y passed]"
 ```
 
 ### Testing

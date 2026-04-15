@@ -288,7 +288,7 @@ Working full-time with Claude Code. 3-4 sub-phases per day. Aggressive pace.
 
 ### Phase 1: Data Architecture
 
-#### 1A: Campaigns Table & Migration
+#### 1A: Campaigns Table & Migration ✓
 - Create `campaigns` table (id, user_id, name, status, source, meta_campaign_id, product_id, timestamps)
 - Status enum: planning, draft, approved, ready, live, paused, completed, imported
 - Source enum: blot, imported
@@ -297,18 +297,24 @@ Working full-time with Claude Code. 3-4 sub-phases per day. Aggressive pace.
 - Migration script to create campaigns rows from existing campaign_plans records
 - Fix `creative_experiments.draft_id` broken FK (drop or migrate to plan_id)
 
-#### 1B: Backend Wiring — Plan ↔ Campaign Sync
+**Completed Apr 15:** Migration `20260415_phase1a_campaigns_table.sql`. campaigns table with CHECK constraints, RLS, service role policy, updated_at trigger. campaign_entity_id on campaign_plans. Backfill from existing plans. draft_id already fixed by `20260331_remove_campaign_drafts.sql`.
+
+#### 1B: Backend Wiring — Plan ↔ Campaign Sync ✓
 - Update `proposePlanDocument` tool: when creating a plan, also create a `campaigns` row (status: planning). Set campaign_entity_id on the plan.
 - Update plan API routes (PATCH, approve, push): sync campaigns.status when plan.status changes
 - Add `GET /api/campaigns` route: returns campaigns from our DB with health enrichment
 - Update daily cron (`processUser.js`): when syncing Meta campaigns, if meta_campaign_id not in our campaigns table, create row with source: imported
 
-#### 1C: Sidebar Restructure
+**Completed Apr 15:** proposePlanDocument creates campaign entity before plan. PATCH/approve/push routes sync campaign status. New GET /api/campaigns with health join. processUser bulk-imports unrecognized Meta campaigns.
+
+#### 1C: Sidebar Restructure ✓
 - Update AppSidebar: items become Campaigns, Products, Assets, BrandKit, Settings
 - Extract ProductManagementPanel from HomeAssetsPanel into its own ProductsPanel
 - Update WorkspaceContext VALID_PANELS: add 'products', remove 'canvas'
 - Update ContextPanel: add ProductsPanel dynamic import, remove Canvas from sidebar routing (Canvas still exists as a component, just not a sidebar destination)
 - Remove PlanThumbnail from above ChatInput
+
+**Completed Apr 15:** Sidebar: Campaigns, Products, Assets, BrandKit (no Canvas, no Settings). Products promoted to own panel. Settings removed from sidebar but kept as valid panel for programmatic opens (6 callsites). PlanThumbnail removed from ChatInput. All openPanel("assets", {tab:"products"}) updated to openPanel("products").
 
 #### 1D: Campaign Link Cards in Chat
 - When Blot creates a plan in chat, render a campaign link card in the message: campaign name, status badge, "Open Campaign" button
