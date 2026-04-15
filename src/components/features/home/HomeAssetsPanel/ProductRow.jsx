@@ -218,7 +218,7 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
         <select
           value={productType}
           onChange={(e) => setProductType(e.target.value)}
-          className="mt-[11px] text-[11px] text-slate px-1.5 py-1 rounded border border-slate/15 bg-paper focus:border-plum focus:ring-1 focus:ring-plum/20 outline-none shrink-0"
+          className="text-[11px] text-slate px-1.5 py-1 rounded border border-slate/15 bg-paper focus:border-plum focus:ring-1 focus:ring-plum/20 outline-none shrink-0"
         >
           <option value="">Type</option>
           {PRODUCT_TYPES.map((t) => (
