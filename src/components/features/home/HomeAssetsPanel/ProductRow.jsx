@@ -127,8 +127,8 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
         <div className="flex items-center gap-2 shrink-0">
           <div>
             <span className="text-[9px] text-slate/40 block mb-0.5">Price</span>
-            <div className="flex items-center gap-0.5">
-              <span className="text-[11px] text-slate/40">$</span>
+            <div className="relative">
+              <span className="absolute left-1.5 top-1/2 -translate-y-1/2 text-[11px] text-slate/40 pointer-events-none">$</span>
               <input
                 type="number"
                 step="0.01"
@@ -136,22 +136,22 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
                 value={price}
                 onChange={(e) => setPrice(e.target.value)}
                 title="Enter the price of one typical transaction, not an hourly rate or lifetime estimate."
-                className="w-20 text-[12px] px-1.5 py-0.5 border border-slate/15 rounded focus:border-plum focus:ring-1 focus:ring-plum/20 outline-none text-right"
+                className="w-20 text-[12px] pl-4 pr-1.5 py-0.5 border border-slate/15 rounded focus:border-plum focus:ring-1 focus:ring-plum/20 outline-none text-right"
               />
             </div>
           </div>
           <div className="relative">
             <span className="text-[9px] text-slate/40 block mb-0.5">Margin</span>
-            <div className="flex items-center gap-0.5">
+            <div className="relative">
               <input
                 type="number"
                 min="0"
                 max="100"
                 value={margin}
                 onChange={(e) => setMargin(e.target.value)}
-                className="w-12 text-[12px] px-1.5 py-0.5 border border-slate/15 rounded focus:border-plum focus:ring-1 focus:ring-plum/20 outline-none text-right"
+                className="w-14 text-[12px] pl-1.5 pr-5 py-0.5 border border-slate/15 rounded focus:border-plum focus:ring-1 focus:ring-plum/20 outline-none text-right"
               />
-              <span className="text-[11px] text-slate/40">%</span>
+              <span className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[11px] text-slate/40 pointer-events-none">%</span>
             </div>
             {marginPct > 0 && priceCents > 0 && (
               <p className="absolute right-0 top-full text-[10px] text-emerald-600 mt-0.5">
