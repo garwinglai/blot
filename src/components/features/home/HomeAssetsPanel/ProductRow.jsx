@@ -83,8 +83,8 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
       onDragStart={handleDragStart}
       className="rounded-lg border border-slate/12 p-2.5 space-y-2 group cursor-grab active:cursor-grabbing"
     >
-      {/* Row 1: Name + URL + Delete */}
-      <div className="flex items-start gap-2">
+      {/* Row 1: Name + Price + Margin + Type + Delete */}
+      <div className="flex items-center gap-2">
         <div className="flex-1 min-w-0">
           {isEditingName ? (
             <input
@@ -104,43 +104,8 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
               {name || "Untitled product"}
             </span>
           )}
-          {isEditingUrl ? (
-            <input
-              type="url"
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
-              onBlur={() => setIsEditingUrl(false)}
-              onKeyDown={(e) => e.key === "Enter" && setIsEditingUrl(false)}
-              autoFocus
-              placeholder="https://yourstore.com/products/..."
-              className="w-full text-[11px] text-ink px-1.5 py-0.5 mt-0.5 border border-slate/15 rounded focus:border-plum focus:ring-1 focus:ring-plum/20 outline-none"
-            />
-          ) : (
-            <p
-              onClick={() => setIsEditingUrl(true)}
-              className="text-[11px] text-slate/40 truncate cursor-text hover:text-plum/60 transition-colors mt-0.5 leading-tight"
-            >
-              {url || "Add product URL"}
-            </p>
-          )}
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            try { if (localStorage.getItem(SKIP_CONFIRM_KEY) === "true") { onDelete?.(product.shopify_product_id || product.id); return; } } catch (_) {}
-            setShowDeleteConfirm(true);
-          }}
-          className="shrink-0 p-1 rounded text-slate/30 hover:bg-apricot/10 hover:text-apricot transition-colors opacity-0 group-hover:opacity-100"
-          aria-label="Delete product"
-        >
-          <TrashIcon className="w-3.5 h-3.5" />
-        </button>
-      </div>
-
-      {/* Row 2: Price + Margin + Type */}
-      <div className="flex items-end gap-2">
-        <div className="shrink-0">
-          <span className="text-[9px] text-slate/40 block mb-0.5">Price</span>
+        <div className="flex items-center gap-1.5 shrink-0">
           <div className="flex items-center gap-0.5">
             <span className="text-[11px] text-slate/40">$</span>
             <input
@@ -150,12 +115,9 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
               value={price}
               onChange={(e) => setPrice(e.target.value)}
               title="Enter the price of one typical transaction, not an hourly rate or lifetime estimate."
-              className="w-[72px] text-[12px] px-1.5 py-0.5 border border-slate/15 rounded focus:border-plum focus:ring-1 focus:ring-plum/20 outline-none text-right"
+              className="w-16 text-[12px] px-1 py-0.5 border border-slate/15 rounded focus:border-plum focus:ring-1 focus:ring-plum/20 outline-none text-right"
             />
           </div>
-        </div>
-        <div className="shrink-0">
-          <span className="text-[9px] text-slate/40 block mb-0.5">Margin</span>
           <div className="flex items-center gap-0.5">
             <input
               type="number"
@@ -163,28 +125,36 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
               max="100"
               value={margin}
               onChange={(e) => setMargin(e.target.value)}
-              className="w-12 text-[12px] px-1.5 py-0.5 border border-slate/15 rounded focus:border-plum focus:ring-1 focus:ring-plum/20 outline-none text-right"
+              className="w-10 text-[12px] px-1 py-0.5 border border-slate/15 rounded focus:border-plum focus:ring-1 focus:ring-plum/20 outline-none text-right"
             />
             <span className="text-[11px] text-slate/40">%</span>
           </div>
-        </div>
-        {marginPct > 0 && priceCents > 0 && (
-          <span className="text-[10px] text-emerald-600 pb-0.5">
-            ${((priceCents * marginPct) / 10000).toFixed(2)}
-          </span>
-        )}
-        <div className="ml-auto shrink-0">
-          <span className="text-[9px] text-slate/40 block mb-0.5">Type</span>
+          {marginPct > 0 && priceCents > 0 && (
+            <span className="text-[10px] text-emerald-600">
+              ${((priceCents * marginPct) / 10000).toFixed(2)}
+            </span>
+          )}
           <select
             value={productType}
             onChange={(e) => setProductType(e.target.value)}
-            className="text-[11px] text-slate px-1.5 py-[3px] rounded border border-slate/15 bg-paper focus:border-plum focus:ring-1 focus:ring-plum/20 outline-none"
+            className="text-[11px] text-slate px-1 py-0.5 rounded border border-slate/15 bg-paper focus:border-plum focus:ring-1 focus:ring-plum/20 outline-none"
           >
-            <option value="">Select</option>
+            <option value="">Type</option>
             {PRODUCT_TYPES.map((t) => (
               <option key={t.value} value={t.value}>{t.label}</option>
             ))}
           </select>
+          <button
+            type="button"
+            onClick={() => {
+              try { if (localStorage.getItem(SKIP_CONFIRM_KEY) === "true") { onDelete?.(product.shopify_product_id || product.id); return; } } catch (_) {}
+              setShowDeleteConfirm(true);
+            }}
+            className="p-1 rounded text-slate/30 hover:bg-apricot/10 hover:text-apricot transition-colors opacity-0 group-hover:opacity-100"
+            aria-label="Delete product"
+          >
+            <TrashIcon className="w-3.5 h-3.5" />
+          </button>
         </div>
       </div>
 
