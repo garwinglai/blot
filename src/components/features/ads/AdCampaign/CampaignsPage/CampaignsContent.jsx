@@ -19,6 +19,7 @@ export default function CampaignsContent({ onSelectCampaign }) {
   const [datePreset, setDatePreset] = useState("maximum");
   const [activeFilter, setActiveFilter] = useState("all");
   const [syncing, setSyncing] = useState(false);
+  const [lastSynced, setLastSynced] = useState(null);
 
   const metaIntegration = integrations?.find((i) => i.platform === "meta" && i.is_active);
   const isConnected = !!metaIntegration || metaAccounts.length > 0;
@@ -38,9 +39,14 @@ export default function CampaignsContent({ onSelectCampaign }) {
   const handleRefresh = useCallback(async () => {
     setSyncing(true);
     try {
-      await fetch("/api/campaigns/sync-meta", { method: "POST" });
+      const res = await fetch("/api/campaigns/sync-meta", { method: "POST" });
+      const data = await res.json();
+      if (data.errors?.length) console.warn("[sync-meta]", data.errors);
       await Promise.all([mutateMeta(), mutateDb()]);
-    } catch (_) {}
+      setLastSynced(new Date());
+    } catch (err) {
+      console.error("[sync-meta]", err);
+    }
     setSyncing(false);
   }, [mutateMeta, mutateDb]);
 
@@ -77,14 +83,21 @@ export default function CampaignsContent({ onSelectCampaign }) {
           <p className="text-slate">View and manage your ad campaigns</p>
         </div>
         {isConnected && (
-          <button
-            onClick={handleRefresh}
-            disabled={syncing}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm text-slate hover:text-ink border border-slate/20 rounded-lg hover:bg-slate/5 transition-colors disabled:opacity-50"
-          >
-            <ArrowPathIcon className={`w-4 h-4 ${syncing ? "animate-spin" : ""}`} />
-            {syncing ? "Syncing..." : "Refresh"}
-          </button>
+          <div className="flex flex-col items-end gap-1">
+            <button
+              onClick={handleRefresh}
+              disabled={syncing}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm text-slate hover:text-ink border border-slate/20 rounded-lg hover:bg-slate/5 transition-colors disabled:opacity-50"
+            >
+              <ArrowPathIcon className={`w-4 h-4 ${syncing ? "animate-spin" : ""}`} />
+              {syncing ? "Syncing..." : "Refresh"}
+            </button>
+            {lastSynced && (
+              <p className="text-[11px] text-slate/50">
+                Last synced {lastSynced.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
+              </p>
+            )}
+          </div>
         )}
       </header>
 

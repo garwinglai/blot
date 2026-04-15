@@ -11,8 +11,8 @@ const BASIC_FIELDS = "id,name,effective_status,objective";
 const STATUS_MAP = {
   ACTIVE: "live",
   PAUSED: "paused",
-  DELETED: "archived",
-  ARCHIVED: "archived",
+  DELETED: "completed",
+  ARCHIVED: "completed",
 };
 
 export async function syncMetaCampaignsToDb(supabase, userId, accessToken, adAccountId) {
@@ -38,7 +38,7 @@ export async function syncMetaCampaignsToDb(supabase, userId, accessToken, adAcc
       user_id: userId,
       name: c.name,
       status: STATUS_MAP[c.effective_status] || "imported",
-      source: "meta",
+      source: "imported",
       meta_campaign_id: c.id,
     }));
 

@@ -332,7 +332,7 @@ Working full-time with Claude Code. 3-4 sub-phases per day. Aggressive pace.
 
 **Completed Apr 15:** conversation_id column already existed in notifications table (created with original migration). NotificationItem click handler now creates a focused conversation via POST /api/conversations with campaign_id + notification_context in metadata, then navigates to `/home/{convId}?panel=campaigns&cid={campaignId}` — WorkspaceContext picks up URL params and opens the campaign panel automatically. Pulse animation: 8-second ping animation on the unread badge (scale + fade ring, 1.5s cubic-bezier loop, auto-stops via state timeout). Navigating state prevents double-clicks. POST /api/conversations extended to accept notificationContext in body, stored in conversation metadata. Initial assistant message inserted on notification-created conversations ("title + body + Want me to dig into the details?"). TopBar z-30 for proper stacking above GettingStartedChecklist.
 
-**Notification lifecycle (completed Apr 15):** Migration adds `action_id` (FK to lifecycle_actions) and `read_at` to notifications. GET /api/notifications: diagnosis notifications only shown when unread (vanish on read), action notifications persist while linked lifecycle_action is pending. Badge count re-surfaces unresolved actions after 24h. PATCH extended with `read_at` timestamp + optional `conversationId` to link notification to conversation. Conversation dedup: first click creates + links, subsequent clicks reuse. useNotifications subscribes to lifecycle_actions UPDATE events for instant refresh when actions are approved/dismissed. createNotifications stores action_id. upsertLifecycleResults returns inserted IDs.
+**Notification lifecycle (completed Apr 15):** Migration adds `action_id` (FK to lifecycle_actions) and `read_at` to notifications. GET /api/notifications: diagnosis notifications only shown when unread (vanish on read), action notifications shown while linked lifecycle_action is pending OR unlinked (legacy, left join). Badge count re-surfaces unresolved actions after 24h. PATCH extended with `read_at` timestamp + optional `conversationId` to link notification to conversation. Conversation dedup: first click creates + links, subsequent clicks reuse. useNotifications real-time: subscribes to notifications INSERT + lifecycle_actions UPDATE for instant dropdown refresh. createNotifications stores action_id. upsertLifecycleResults returns inserted IDs. Supabase publication: notifications + lifecycle_actions added to supabase_realtime.
 
 #### 1F: Meta Campaign Sync & Refresh
 - syncMetaCampaignsToDb utility: fetches Meta campaigns (basic data, no insights), imports missing ones to DB with real names
@@ -341,7 +341,12 @@ Working full-time with Claude Code. 3-4 sub-phases per day. Aggressive pace.
 - Post-connect sync: select-accounts route fires syncMetaCampaignsToDb after creating integrations (fire-and-forget)
 - Daily cron: processUser.js replaces generic "Imported Campaign XXXX" import with syncMetaCampaignsToDb
 
-**Completed Apr 15:** syncMetaCampaignsToDb in `services/meta/campaigns/syncToDb.js`. New `POST /api/campaigns/sync-meta` route. CampaignsContent refresh button (ArrowPathIcon, spinner on sync). select-accounts calls syncMetaCampaignsToDb fire-and-forget after integration creation. processUser.js uses syncMetaCampaignsToDb instead of generic import. DB campaigns table is the "Blot is monitoring this campaign" registry; Meta API remains the display source of truth.
+**Completed Apr 15:** syncMetaCampaignsToDb in `services/meta/campaigns/syncToDb.js`. New `POST /api/campaigns/sync-meta` route with debug output. CampaignsContent: refresh button (ArrowPathIcon, spinner on sync, "Last synced" timestamp below). select-accounts calls syncMetaCampaignsToDb fire-and-forget after integration creation. processUser.js uses syncMetaCampaignsToDb instead of generic import. Source constraint fix: uses `source: "imported"` (CHECK allows only `blot`/`imported`). Status mapping: ACTIVE→live, PAUSED→paused, DELETED/ARCHIVED→completed. DB campaigns table is the "Blot is monitoring this campaign" registry; Meta API remains the display source of truth for the panel display layer.
+
+**Architecture decisions (Apr 15):**
+- Campaigns panel always pulls fresh from Meta API + DB drafts, merges + deduplicates. DB is not a cache — it anchors Blot's analysis (plans, health scores, diagnoses, actions, notifications).
+- Campaign detail panel currently passes DB UUID as campaignId to Meta API → fails for DB-only campaigns. Fix deferred to Phase 7A ("Fetch from /api/campaigns, enrich with Meta fresh data on detail open").
+- Notification click opens campaign panel with `cid={DB UUID}` — works end-to-end (conversation + initial message), panel detail resolution is Phase 7A scope.
 
 ---
 
@@ -480,6 +485,7 @@ Working full-time with Claude Code. 3-4 sub-phases per day. Aggressive pace.
 - Rewrite CampaignsPanel: card per campaign (name, status badge, key metric, health dot)
 - Filter tabs: Active, Drafts, Completed
 - Fetch from /api/campaigns (our DB), enrich with Meta fresh data on detail open
+- **Critical:** CampaignDetailContent must resolve DB UUID → meta_campaign_id before calling Meta API. Currently fails when opened from notifications or DB-only campaigns (discovered in 1E/1F testing).
 
 #### 7B: Campaign Detail — Performance Funnel
 - Rewrite CampaignDetailContent Section 1: horizontal funnel (spend → impressions → clicks → conversions → revenue)

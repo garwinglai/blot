@@ -12,7 +12,7 @@ export async function POST() {
     const { user, error: authError, supabase } = await getAuthUser();
     if (authError || !user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-    const { data: integrations } = await supabase
+    const { data: integrations, error: intError } = await supabase
       .from("user_integrations")
       .select("access_token, ad_account_id")
       .eq("user_id", user.id)
@@ -20,23 +20,40 @@ export async function POST() {
       .eq("is_active", true)
       .not("ad_account_id", "is", null);
 
+    if (intError) {
+      return NextResponse.json({ error: "Failed to fetch integrations", detail: intError.message }, { status: 500 });
+    }
+
     if (!integrations?.length) {
-      return NextResponse.json({ synced: [], count: 0 });
+      return NextResponse.json({ synced: [], count: 0, message: "No active Meta integrations found" });
     }
 
     const allSynced = [];
+    const errors = [];
+    const debug = [];
     for (const int of integrations) {
+      debug.push({
+        adAccountId: int.ad_account_id,
+        hasToken: !!int.access_token,
+        tokenLength: int.access_token?.length || 0,
+      });
       try {
         const synced = await syncMetaCampaignsToDb(supabase, user.id, int.access_token, int.ad_account_id);
         allSynced.push(...synced);
       } catch (err) {
         console.error(`[sync-meta] Failed for ${int.ad_account_id}:`, err.message);
+        errors.push({ adAccountId: int.ad_account_id, error: err.message });
       }
     }
 
-    return NextResponse.json({ synced: allSynced, count: allSynced.length });
+    return NextResponse.json({
+      synced: allSynced,
+      count: allSynced.length,
+      errors: errors.length > 0 ? errors : undefined,
+      _debug: debug,
+    });
   } catch (err) {
     console.error("[sync-meta] Error:", err);
-    return NextResponse.json({ error: "Failed to sync campaigns" }, { status: 500 });
+    return NextResponse.json({ error: "Failed to sync campaigns", detail: err.message }, { status: 500 });
   }
 }

@@ -27,10 +27,9 @@ export async function GET() {
     // Action notifications: join with lifecycle_actions to check resolution
     const actionPromise = supabase
       .from("notifications")
-      .select("*, lifecycle_actions!action_id(status)")
+      .select("*, lifecycle_actions!action_id!left(status)")
       .eq("user_id", user.id)
       .eq("type", "action")
-      .not("action_id", "is", null)
       .order("created_at", { ascending: false })
       .limit(20);
 
@@ -41,9 +40,9 @@ export async function GET() {
       return NextResponse.json({ error: "Failed to fetch notifications" }, { status: 500 });
     }
 
-    // Keep only action notifications whose lifecycle_action is still pending
+    // Keep action notifications that are unlinked (legacy) or whose action is still pending
     const actionNotifs = (rawActions || [])
-      .filter((n) => n.lifecycle_actions?.status === "pending")
+      .filter((n) => !n.action_id || n.lifecycle_actions?.status === "pending")
       .map(({ lifecycle_actions, ...n }) => n);
 
     // Merge, sort by created_at desc, cap at 20
