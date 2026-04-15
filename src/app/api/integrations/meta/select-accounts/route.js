@@ -7,6 +7,7 @@
 
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
+import { syncMetaCampaignsToDb } from "@/services/meta/campaigns";
 
 export async function POST(request) {
   try {
@@ -128,6 +129,13 @@ async function createAccountIntegrations(supabase, user, baseIntegration, adAcco
     return NextResponse.json(
       { error: "Failed to save selections" },
       { status: 500 }
+    );
+  }
+
+  // Fire-and-forget: sync Meta campaigns to DB for each new integration
+  for (const int of insertedData) {
+    syncMetaCampaignsToDb(supabase, user.id, int.access_token, int.ad_account_id).catch((err) =>
+      console.warn("[Select Accounts] Campaign sync failed:", err.message)
     );
   }
 

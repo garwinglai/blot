@@ -19,3 +19,5 @@ export {
 } from "./write";
 
 export { asyncCopyCampaign } from "./asyncCopy";
+
+export { syncMetaCampaignsToDb } from "./syncToDb";

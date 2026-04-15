@@ -1,13 +1,10 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
-import Link from "next/link";
-import { PlusIcon } from "@heroicons/react/24/outline";
+import { useState, useEffect, useMemo, useCallback } from "react";
+import { ArrowPathIcon } from "@heroicons/react/24/outline";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
-import { GlowEffect } from "@/components/ui";
 import { useIntegrations, useMetaAccounts, useMetaCampaigns } from "@/hooks";
 import { useCampaigns } from "@/hooks/campaign";
-import { GLOW_COLORS } from "@/constants/glowColors";
 import CampaignFilters from "./CampaignFilters";
 import CampaignList from "./CampaignList";
 import EmptyState from "./EmptyState";
@@ -21,7 +18,7 @@ export default function CampaignsContent({ onSelectCampaign }) {
   const [selectedAccountId, setSelectedAccountId] = useState(null);
   const [datePreset, setDatePreset] = useState("maximum");
   const [activeFilter, setActiveFilter] = useState("all");
-  const [isButtonHovered, setIsButtonHovered] = useState(false);
+  const [syncing, setSyncing] = useState(false);
 
   const metaIntegration = integrations?.find((i) => i.platform === "meta" && i.is_active);
   const isConnected = !!metaIntegration || metaAccounts.length > 0;
@@ -32,18 +29,23 @@ export default function CampaignsContent({ onSelectCampaign }) {
     }
   }, [metaAccounts, selectedAccountId]);
 
-  // Fetch from both sources: Meta API (live campaigns with metrics) + our DB (all stages)
-  const { campaigns: metaCampaigns, accountStatus, isLoading: metaLoading, error: metaError } = useMetaCampaigns({
+  const { campaigns: metaCampaigns, accountStatus, isLoading: metaLoading, error: metaError, mutate: mutateMeta } = useMetaCampaigns({
     adAccountId: selectedAccountId,
     datePreset,
   });
-  const { campaigns: dbCampaigns, isLoading: dbLoading } = useCampaigns();
+  const { campaigns: dbCampaigns, isLoading: dbLoading, mutate: mutateDb } = useCampaigns();
 
-  // Merge: Meta campaigns (rich metrics) take priority, then add DB-only campaigns (planning/draft/approved)
+  const handleRefresh = useCallback(async () => {
+    setSyncing(true);
+    try {
+      await fetch("/api/campaigns/sync-meta", { method: "POST" });
+      await Promise.all([mutateMeta(), mutateDb()]);
+    } catch (_) {}
+    setSyncing(false);
+  }, [mutateMeta, mutateDb]);
+
   const mergedCampaigns = useMemo(() => {
     const metaIds = new Set(metaCampaigns.map((c) => c.id));
-
-    // DB campaigns that are NOT yet on Meta (pre-launch stages)
     const dbOnly = dbCampaigns
       .filter((c) => !c.meta_campaign_id || !metaIds.has(c.meta_campaign_id))
       .map((c) => ({
@@ -57,7 +59,6 @@ export default function CampaignsContent({ onSelectCampaign }) {
         _dbStatus: c.status,
         _isDbOnly: true,
       }));
-
     return [...dbOnly, ...metaCampaigns];
   }, [metaCampaigns, dbCampaigns]);
 
@@ -75,29 +76,16 @@ export default function CampaignsContent({ onSelectCampaign }) {
           <h1 className="text-3xl font-semibold text-ink mb-2">Campaigns</h1>
           <p className="text-slate">View and manage your ad campaigns</p>
         </div>
-        <div className="flex items-center gap-3">
-          <div
-            className="relative inline-block"
-            onMouseEnter={() => setIsButtonHovered(true)}
-            onMouseLeave={() => setIsButtonHovered(false)}
+        {isConnected && (
+          <button
+            onClick={handleRefresh}
+            disabled={syncing}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm text-slate hover:text-ink border border-slate/20 rounded-lg hover:bg-slate/5 transition-colors disabled:opacity-50"
           >
-            <GlowEffect
-              colors={GLOW_COLORS}
-              mode="rotate"
-              blur="medium"
-              duration={isButtonHovered ? 1 : 5}
-              scale={isButtonHovered ? 1.1 : 1}
-              className="rounded-lg transition-transform duration-300"
-            />
-            <Link
-              href="/home"
-              className="relative inline-flex items-center gap-2 px-4 py-2 bg-ink text-white text-sm font-medium rounded-lg hover:bg-ink/90 transition-colors"
-            >
-              <PlusIcon className="w-4 h-4" />
-              New Campaign
-            </Link>
-          </div>
-        </div>
+            <ArrowPathIcon className={`w-4 h-4 ${syncing ? "animate-spin" : ""}`} />
+            {syncing ? "Syncing..." : "Refresh"}
+          </button>
+        )}
       </header>
 
       {!isConnected && dbCampaigns.length === 0 ? (

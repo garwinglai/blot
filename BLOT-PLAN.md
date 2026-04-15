@@ -10,7 +10,7 @@
 | Day | Date | Sub-phases | Focus | Status |
 |-----|------|-----------|-------|--------|
 | 1 | Apr 15 | 1A, 1B, 1C | Foundation: campaigns table, plan sync, sidebar | done |
-| 2 | Apr 16 | 1D, 1E, 2A (start) | Campaign cards, notification nav, begin Meta push | 1D, 1E done |
+| 2 | Apr 16 | 1D, 1E, 1F, 2A (start) | Campaign cards, notifications, Meta sync, begin Meta push | 1D, 1E, 1F done |
 | 3 | Apr 17 | 2A (finish), 2B | Complete Meta push, token refresh, campaign sync | |
 | 4 | Apr 18 | 3A, 3B, 3C, 3D | Monitoring: chat context, fresh data, webhooks, email/cron | |
 | 5 | Apr 19 | 4A, 4B, 4C, 4D | Strategy: playbooks, ABO/CBO, learning loop, thresholds | |
@@ -272,6 +272,7 @@ Working full-time with Claude Code. 3-4 sub-phases per day. Aggressive pace.
 - 8D: Seasonality + attribution improvements
 - 8F: Product recommendation
 - 8G: Dead code cleanup
+- 8H: Multi-ad-account support (add ad_account_id to campaigns table, scope panel queries per account, account switcher in notifications, per-account campaign filtering)
 
 **What users get at launch:**
 - Sign up → onboarding → create campaign plan → generate creatives → push to Meta → monitor in campaign panel with funnel + health + recommendations → chat about campaigns with real data → subscription gating with Stripe
@@ -329,7 +330,18 @@ Working full-time with Claude Code. 3-4 sub-phases per day. Aggressive pace.
 - On notification click: create new conversation with metadata.campaign_id, navigate to it, open campaign panel
 - Add pulse animation on NotificationBell (CSS keyframes, 5-10s on mount when unread)
 
-**Completed Apr 15:** conversation_id column already existed in notifications table (created with original migration). NotificationItem click handler now creates a focused conversation via POST /api/conversations with campaign_id + notification_context in metadata, then navigates to `/home/{convId}?panel=campaigns&cid={campaignId}` — WorkspaceContext picks up URL params and opens the campaign panel automatically. Pulse animation: 8-second ping animation on the unread badge (scale + fade ring, 1.5s cubic-bezier loop, auto-stops via state timeout). Navigating state prevents double-clicks. POST /api/conversations extended to accept notificationContext in body, stored in conversation metadata.
+**Completed Apr 15:** conversation_id column already existed in notifications table (created with original migration). NotificationItem click handler now creates a focused conversation via POST /api/conversations with campaign_id + notification_context in metadata, then navigates to `/home/{convId}?panel=campaigns&cid={campaignId}` — WorkspaceContext picks up URL params and opens the campaign panel automatically. Pulse animation: 8-second ping animation on the unread badge (scale + fade ring, 1.5s cubic-bezier loop, auto-stops via state timeout). Navigating state prevents double-clicks. POST /api/conversations extended to accept notificationContext in body, stored in conversation metadata. Initial assistant message inserted on notification-created conversations ("title + body + Want me to dig into the details?"). TopBar z-30 for proper stacking above GettingStartedChecklist.
+
+**Notification lifecycle (completed Apr 15):** Migration adds `action_id` (FK to lifecycle_actions) and `read_at` to notifications. GET /api/notifications: diagnosis notifications only shown when unread (vanish on read), action notifications persist while linked lifecycle_action is pending. Badge count re-surfaces unresolved actions after 24h. PATCH extended with `read_at` timestamp + optional `conversationId` to link notification to conversation. Conversation dedup: first click creates + links, subsequent clicks reuse. useNotifications subscribes to lifecycle_actions UPDATE events for instant refresh when actions are approved/dismissed. createNotifications stores action_id. upsertLifecycleResults returns inserted IDs.
+
+#### 1F: Meta Campaign Sync & Refresh
+- syncMetaCampaignsToDb utility: fetches Meta campaigns (basic data, no insights), imports missing ones to DB with real names
+- POST /api/campaigns/sync-meta: on-demand sync API for refresh button
+- Campaigns panel: replace "New Campaign" button with "Refresh" button that syncs + revalidates SWR
+- Post-connect sync: select-accounts route fires syncMetaCampaignsToDb after creating integrations (fire-and-forget)
+- Daily cron: processUser.js replaces generic "Imported Campaign XXXX" import with syncMetaCampaignsToDb
+
+**Completed Apr 15:** syncMetaCampaignsToDb in `services/meta/campaigns/syncToDb.js`. New `POST /api/campaigns/sync-meta` route. CampaignsContent refresh button (ArrowPathIcon, spinner on sync). select-accounts calls syncMetaCampaignsToDb fire-and-forget after integration creation. processUser.js uses syncMetaCampaignsToDb instead of generic import. DB campaigns table is the "Blot is monitoring this campaign" registry; Meta API remains the display source of truth.
 
 ---
 

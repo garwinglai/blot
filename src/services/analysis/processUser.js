@@ -29,6 +29,7 @@ import { appendAuditEntry, buildStrategicSnapshot } from "@/lib/ads/business/pla
 import { getAdSets } from "@/services/meta/adsets";
 import { evaluateCheckpoints } from "@/services/analysis/evaluateCheckpoints";
 import { writeProductLearnings } from "@/services/analysis/writeProductLearnings";
+import { syncMetaCampaignsToDb } from "@/services/meta/campaigns";
 
 export async function processUserPipeline(adminClient, integration) {
   const userId = integration.user_id;
@@ -82,27 +83,11 @@ export async function processUserPipeline(adminClient, integration) {
   // Score + diagnose + lifecycle per campaign
   const campaignIds = [...new Set(coreRows.filter((r) => r.campaign_id).map((r) => r.campaign_id))];
 
-  // Import unrecognized Meta campaigns into campaigns table
-  if (campaignIds.length > 0) {
-    const { data: knownCampaigns } = await adminClient
-      .from("campaigns")
-      .select("meta_campaign_id")
-      .eq("user_id", userId)
-      .in("meta_campaign_id", campaignIds);
-
-    const knownIds = new Set((knownCampaigns || []).map((c) => c.meta_campaign_id));
-    const unknownIds = campaignIds.filter((id) => !knownIds.has(id));
-
-    if (unknownIds.length > 0) {
-      const rows = unknownIds.map((metaId) => ({
-        user_id: userId,
-        name: `Imported Campaign ${metaId.slice(-6)}`,
-        status: "imported",
-        source: "imported",
-        meta_campaign_id: metaId,
-      }));
-      await adminClient.from("campaigns").insert(rows);
-    }
+  // Import unrecognized Meta campaigns with real names from the API
+  try {
+    await syncMetaCampaignsToDb(adminClient, userId, integration.access_token, integration.ad_account_id);
+  } catch (err) {
+    console.warn(`[cron] Campaign sync failed for user ${userId}:`, err.message);
   }
 
   for (const campaignId of campaignIds) {
