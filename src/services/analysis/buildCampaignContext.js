@@ -10,6 +10,7 @@
  */
 
 import { fetchCampaignHealthData } from "./fetchCampaignHealthData";
+import { fetchFreshCampaignData } from "./fetchFreshData";
 
 // ── Health-only context (existing) ──────────────────────────────
 
@@ -43,26 +44,27 @@ export async function buildCampaignContext(supabase, userId, campaignId) {
  *
  * @param {object} supabase - User-scoped Supabase client
  * @param {string} userId
- * @param {string} campaignId - UUID from campaigns table
+ * @param {string} campaignId - UUID from campaigns table or Meta campaign ID
+ * @param {string|null} accessToken - Meta API token (optional; enables fresh metrics)
  * @returns {Promise<string>} Formatted context block or empty string
  */
-export async function assembleCampaignContext(supabase, userId, campaignId) {
+export async function assembleCampaignContext(supabase, userId, campaignId, accessToken = null) {
   try {
-    const { data: campaign } = await supabase
-      .from("campaigns")
-      .select("id, name, status, source, meta_campaign_id, product_id")
-      .eq("id", campaignId)
-      .single();
+    // campaignId may be a UUID (DB campaigns table) or a numeric Meta campaign ID
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(campaignId);
+    const { data: campaign } = isUuid
+      ? await supabase.from("campaigns").select("id, name, status, source, meta_campaign_id, product_id").eq("id", campaignId).single()
+      : await supabase.from("campaigns").select("id, name, status, source, meta_campaign_id, product_id").eq("meta_campaign_id", campaignId).single();
 
     if (!campaign) return "";
 
     const metaId = campaign.meta_campaign_id;
 
-    // Parallel fetch all related data
-    const [planResult, healthData, decisionResult, learningsResult, checkpointResult] = await Promise.all([
+    // Parallel fetch all related data (DB + optional fresh Meta metrics)
+    const [planResult, healthData, decisionResult, learningsResult, checkpointResult, freshData] = await Promise.all([
       supabase.from("campaign_plans")
         .select("id, status, plan_data")
-        .eq("campaign_entity_id", campaignId)
+        .eq("campaign_entity_id", campaign.id)
         .order("created_at", { ascending: false })
         .limit(1).maybeSingle(),
       metaId ? fetchCampaignHealthData(supabase, userId, [metaId]) : Promise.resolve({}),
@@ -84,6 +86,9 @@ export async function assembleCampaignContext(supabase, userId, campaignId) {
             .eq("user_id", userId).eq("campaign_id", metaId)
             .order("checkpoint_day", { ascending: false }).limit(3)
         : Promise.resolve({ data: [] }),
+      (metaId && accessToken)
+        ? fetchFreshCampaignData(accessToken, metaId).catch(() => null)
+        : Promise.resolve(null),
     ]);
 
     const plan = planResult?.data;
@@ -98,6 +103,7 @@ export async function assembleCampaignContext(supabase, userId, campaignId) {
     ctx += `\nStatus: ${campaign.status} | Source: ${campaign.source}`;
     if (metaId) ctx += ` | Meta ID: ${metaId}`;
 
+    if (freshData) ctx += fmtFreshMetrics(freshData);
     if (pd.campaign_name) ctx += fmtPlanBlock(pd);
     if (health) ctx += `\n\nHEALTH: ${health.composite_health?.toUpperCase() || "UNKNOWN"}\n` + fmtHealthBlock(health);
     if (diagnoses?.length) ctx += fmtDiagnoses(diagnoses);
@@ -107,7 +113,7 @@ export async function assembleCampaignContext(supabase, userId, campaignId) {
     if (checkpoints.length) ctx += fmtCheckpoints(checkpoints);
     if (learnings) ctx += fmtLearnings(learnings);
 
-    const hasAnyData = health || diagnoses?.length || plan || decisions.length || checkpoints.length || learnings;
+    const hasAnyData = freshData || health || diagnoses?.length || plan || decisions.length || checkpoints.length || learnings;
     if (!hasAnyData) ctx += "\nNote: Data still collecting. Detailed metrics appear after 48+ hours of running.";
 
     ctx += "\n\nRULES WHEN CAMPAIGN CONTEXT IS PRESENT:";
@@ -206,5 +212,26 @@ function fmtLearnings(learnings) {
     s += `\n- Actual CPA: ${dollars(am.cpa_cents)} vs projected ${dollars(pm.cpa_cents)} (${diff > 0 ? "+" : ""}${diff}%)`;
   }
   if (am?.roas && pm.roas) s += `\n- Actual ROAS: ${am.roas}x vs projected ${pm.roas}x`;
+  return s;
+}
+
+function fmtFreshMetrics(data) {
+  const dollars = (c) => c != null ? `$${(c / 100).toFixed(2)}` : "—";
+  let s = "\n\nCURRENT METRICS (live from Meta):";
+  if (data.lifetime) {
+    const m = data.lifetime;
+    s += `\n- Lifetime: ${dollars(m.spend)} spent | ${m.impressions.toLocaleString()} impressions | ${m.clicks} clicks | ${m.conversions} conversions`;
+    if (m.roas) s += ` | ${m.roas.toFixed(2)}x ROAS`;
+    s += ` | ${m.ctr.toFixed(2)}% CTR | ${dollars(m.cpc)} CPC | ${dollars(m.cpm)} CPM | ${m.frequency.toFixed(1)} frequency`;
+  }
+  if (data.last7Days) {
+    const m = data.last7Days;
+    s += `\n- Last 7 days: ${dollars(m.spend)} spent | ${m.impressions.toLocaleString()} impressions | ${m.clicks} clicks | ${m.conversions} conversions`;
+    if (m.roas) s += ` | ${m.roas.toFixed(2)}x ROAS`;
+    s += ` | ${m.ctr.toFixed(2)}% CTR`;
+  }
+  if (!data.lifetime && !data.last7Days) {
+    s += "\n- No metrics available yet.";
+  }
   return s;
 }

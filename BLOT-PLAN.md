@@ -419,6 +419,8 @@ Working full-time with Claude Code. 3-4 sub-phases per day. Aggressive pace.
 - Wire into campaign detail panel: fetch fresh data on mount, show loading state while fetching
 - Wire into chat: when user asks about campaign performance, fetch fresh data before responding (via analyzeAdPerformance tool enhancement)
 
+**Completed Apr 16:** `fetchFreshCampaignData()` in `src/services/analysis/fetchFreshData.js`. Fetches lifetime + last 7 days metrics from Meta API via `getInsightsWithBreakdowns()` in parallel. Returns summarized object: spend, impressions, reach, clicks, conversions (purchase/lead), ROAS, CTR, CPC, CPM, frequency. `assembleCampaignContext()` updated with optional `accessToken` parameter — when provided, fresh Meta metrics are fetched alongside DB data in the same Promise.all and included as `CURRENT METRICS (live from Meta)` section. Route passes `metaIntegration?.access_token`. Campaign detail panel and `analyze_ad_performance` tool already fetch from Meta API directly — no changes needed. Also fixed 3A bug: campaignId from panel could be Meta ID (not UUID); added format detection to query by `meta_campaign_id` when numeric.
+
 #### 3C: Meta Webhooks
 - Create src/app/api/webhooks/meta/route.js
 - GET handler for verification challenge (hub.verify_token)
@@ -584,43 +586,88 @@ Working full-time with Claude Code. 3-4 sub-phases per day. Aggressive pace.
 
 ---
 
-### Phase 8: Intelligence & Polish (v2)
+### Phase 8: Data Visualization in Chat
+
+Chat should render data in the best format for comprehension — tables for comparisons, charts for trends, plain text for explanations, and combinations where appropriate. Like Claude.ai's approach: numbers in tables/charts, analysis in prose.
+
+**Needs design discussion before building.** Key decisions:
+- Chart rendering approach: client-side (lightweight chart lib) vs server-rendered images vs markdown tables
+- Which data types get which format: daily spend → line chart, ad set comparison → table, health verdict → prose
+- How charts interact with the chat stream (inline vs expandable)
+- Whether charts are interactive (hover tooltips, zoom) or static
+
+Candidate data for visualization:
+- Spend/revenue/ROAS over time (line chart)
+- Ad set or ad comparison (table or bar chart)
+- Demographic/placement breakdown (bar chart or table)
+- Funnel drop-off (funnel chart)
+- Projected vs actual metrics (overlay chart)
+- Health score signals (radar/spider chart)
+
+---
+
+### Phase 9: Intelligence & Polish (v2)
 
 Each item below is its own session/commit:
 
-#### 8A: Cross-Campaign Intelligence
+#### 9A: Cross-Campaign Intelligence
 - Query platform_benchmarks during plan creation for matching dimensions
 - Surface: "Based on X similar campaigns, median CPA is $Y"
 
-#### 8B: LTV Modeling
+#### 9B: LTV Modeling
 - Optional user input: repeat_purchase_pct, customer_ltv_cents on products table
 - Show both first-purchase and LTV-adjusted verdicts in plan brief
 - Auto-compute from Shopify order history when 90+ days available
 
-#### 8C: Landing Page Analysis
+#### 9C: Landing Page Analysis
 - Pre-launch check: Firecrawl scrape + Lighthouse API for Core Web Vitals
 - Warning (not blocker): "Page loads in 4.2s. Pages over 3s lose 53% of visitors."
 
-#### 8D: Seasonality & Attribution
+#### 9D: Seasonality & Attribution
 - Add source URLs to seasonality multipliers
 - UTM params on push (from 2A), Shopify order reconciliation
 - Show Meta-attributed vs UTM-verified conversion counts
 
-#### 8E: Cross-Campaign Budget Optimizer
+#### 9E: Cross-Campaign Budget Optimizer
 - When 2+ active campaigns: compute portfolio ROAS, recommend reallocation
 - Surface as recommendation card
 
-#### 8F: Product Recommendation
+#### 9F: Product Recommendation
 - Enhance consultProductCatalog tool: rank products by advertisability score
 - Surface ranked list with reasoning when user asks "which product?"
 
-#### 8G: Dead Code Cleanup
+#### 9G: Time & Day Optimization
+- Analyze performance by hour-of-day and day-of-week from Meta breakdown data
+- Surface recommendations: "Your best conversion window is Tue-Thu 6-9pm. Consider ad scheduling."
+- Add time-based breakdown to campaign_metrics_breakdowns (breakdown_type: 'hourly_dow')
+
+#### 9H: Geo Expansion Recommendations
+- When a campaign performs well in its target geo, analyze adjacent/similar markets
+- Surface: "Your CPA in CA is $28. Similar demographics in OR/WA suggest $30-35 CPA. Consider expanding."
+- Uses geographic breakdown data already in campaign_metrics_breakdowns
+
+#### 9I: Competitive Landscape Analysis
+- Use Exa/Firecrawl to research competitor ad strategies in the user's niche
+- Surface during plan creation: "Competitors in [niche] are running [formats] with [angles]"
+- Inform creative angle selection and differentiation
+
+#### 9J: Cross-Campaign Cannibalization Detection
+- When 2+ active campaigns target overlapping audiences, detect frequency overlap
+- Surface warning: "Campaign A and B share 60% audience overlap. Combined frequency is 4.8."
+- Recommend consolidation or audience exclusion
+
+#### 9K: Seasonal Strategy Engine
+- Beyond basic multipliers: proactive recommendations tied to upcoming events/seasons
+- "Black Friday is 6 weeks out. Based on your niche, start testing creative now for a Nov 15 scale-up."
+- Calendar-driven triggers with lead-time recommendations
+
+#### 9L: Dead Code Cleanup
 - Remove `sharePixelToBlot()` from `src/services/meta/pixel.js` — shares user's pixel to Blot's Business Manager via `META_BLOT_BUSINESS_ID`. Redundant because Blot reads pixel data through the user's own OAuth token. Function is called in `pixelSelection.js` but failure is silently ignored. Remove the function, remove the call, remove `META_BLOT_BUSINESS_ID` env var.
 - Audit for other dead code: `test_new_angle` action type (referenced in spec but never wired to `buildLifecycleActions`), execute mode stub in `buildUnifiedPrompt.js`, any remaining `campaign_drafts` references
 
 ---
 
-### Phase 9: Landing Page, Billing & Launch Polish
+### Phase 10: Landing Page, Billing & Launch Polish
 
 **What's already built:**
 - Landing page: full marketing site (Hero, ChatDemo, Capabilities, FAQ, HowItWorks, CTA). At `src/components/features/landing/LandingPage.jsx`

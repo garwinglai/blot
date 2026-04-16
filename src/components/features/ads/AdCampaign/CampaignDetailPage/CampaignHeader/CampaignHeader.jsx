@@ -1,7 +1,6 @@
 "use client";
 
-import Link from "next/link";
-import { ArrowLeftIcon, InformationCircleIcon } from "@heroicons/react/24/outline";
+import { InformationCircleIcon } from "@heroicons/react/24/outline";
 import { getDeliveryReason } from "./deliveryStatus";
 import HealthBadge from "../../shared/HealthBadge";
 
@@ -25,14 +24,6 @@ export default function CampaignHeader({ campaign, accountStatus, healthStatus }
 
   return (
     <header className="mb-6">
-      <Link
-        href="/ads/campaign"
-        className="inline-flex items-center gap-2 text-sm text-slate hover:text-ink transition-colors mb-6"
-      >
-        <ArrowLeftIcon className="w-4 h-4" />
-        Back to campaigns
-      </Link>
-
       <div>
         <h1 className="text-3xl font-semibold text-ink">{campaign.name}</h1>
         <div className="flex items-center justify-between gap-4 mt-1">
