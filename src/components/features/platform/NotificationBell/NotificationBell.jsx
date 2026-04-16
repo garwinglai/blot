@@ -14,7 +14,7 @@ export default function NotificationBell() {
   const [reconnectOpen, setReconnectOpen] = useState(false);
   const [reconnecting, setReconnecting] = useState(false);
   const ref = useRef(null);
-  const { notifications, unreadCount, isLoading, markAsRead, markAllAsRead, clearAll } = useNotifications();
+  const { notifications, unreadCount, isLoading, markAsRead, clearAll } = useNotifications();
 
   useClickOutside(ref, () => setOpen(false));
 
@@ -27,23 +27,15 @@ export default function NotificationBell() {
     }
   }, [unreadCount > 0]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Auto-mark as read 1.5s after opening
-  useEffect(() => {
-    if (!open || unreadCount === 0) return;
-    const timer = setTimeout(() => markAllAsRead(), 1500);
-    return () => clearTimeout(timer);
-  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const handleItemClick = useCallback(async (notification) => {
-    if (!notification.is_read) {
-      await markAsRead([notification.id]);
-    }
+  const handleItemClick = useCallback((notification) => {
     // Meta expired notifications open reconnect modal instead of navigating
     if (notification.title === META_EXPIRED_TITLE) {
       setOpen(false);
       setReconnectOpen(true);
+      if (!notification.is_read) markAsRead([notification.id]);
       return;
     }
+    if (!notification.is_read) markAsRead([notification.id]);
     setOpen(false);
   }, [markAsRead]);
 

@@ -110,9 +110,8 @@ export async function DELETE() {
 
     const { error } = await supabase
       .from("notifications")
-      .update({ is_read: true, read_at: new Date().toISOString() })
-      .eq("user_id", user.id)
-      .eq("is_read", false);
+      .delete()
+      .eq("user_id", user.id);
 
     if (error) {
       console.error("[notifications] Clear error:", error);
