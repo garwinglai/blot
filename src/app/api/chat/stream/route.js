@@ -9,7 +9,7 @@ import { buildCampaignAnalystPrompt, generateTitle } from "@/lib/ai";
 import { checkUserDailyLimit } from "@/lib/utils/rateLimit";
 import { fetchUserData, formatBrandKitAsContext } from "@/services/data-context";
 import { fetchCampaignContext } from "@/services/meta";
-import { buildCampaignContext } from "@/services/analysis/buildCampaignContext";
+import { buildCampaignContext, assembleCampaignContext } from "@/services/analysis/buildCampaignContext";
 import { buildBrandKit } from "@/lib/brand";
 import { buildBusinessProfile, requiresNicheConfirmation } from "@/lib/ads/business/BusinessProfile";
 import { refreshBenchmarksIfStale } from "@/lib/ads/business/benchmarkRefresh";
@@ -576,7 +576,12 @@ When the user asks to change anything about this plan, call propose_plan_edit wi
             }
             if (hasValidPanel && safeContext.panel !== "plan") {
               const safeCid = safeContext.campaignId && /^[\w-]+$/.test(safeContext.campaignId) ? safeContext.campaignId : null;
-              finalSystemPrompt += `\n\n[PAGE CONTEXT]\nThe user currently has the ${safeContext.panel} panel open.${safeCid ? ` They are viewing campaign ID: ${safeCid}` : ""}`;
+              if (safeContext.panel === "campaigns" && safeCid) {
+                const campaignCtx = await assembleCampaignContext(supabase, user.id, safeCid);
+                finalSystemPrompt += campaignCtx || `\n\n[PAGE CONTEXT]\nThe user currently has the campaigns panel open. They are viewing campaign ID: ${safeCid}`;
+              } else {
+                finalSystemPrompt += `\n\n[PAGE CONTEXT]\nThe user currently has the ${safeContext.panel} panel open.${safeCid ? ` They are viewing campaign ID: ${safeCid}` : ""}`;
+              }
             }
           }
 

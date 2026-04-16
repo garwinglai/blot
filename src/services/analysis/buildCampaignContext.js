@@ -2,17 +2,17 @@
  * Build campaign context for chat system prompt injection.
  * Read-only: queries stored cron results, formats as markdown.
  * Never crashes chat — returns empty string on any error.
+ *
+ * Two entry points:
+ * - buildCampaignContext()      — health-only (used by campaign-specific conversations)
+ * - assembleCampaignContext()   — full context: plan, health, decisions, checkpoints, learnings
+ *                                  (used when campaigns panel is open)
  */
 
 import { fetchCampaignHealthData } from "./fetchCampaignHealthData";
 
-/**
- * Fetch and format campaign health/lifecycle data for AI context.
- * @param {object} supabase - Supabase client (user-scoped or admin)
- * @param {string} userId
- * @param {string} campaignId
- * @returns {Promise<string>} Markdown context block or empty string
- */
+// ── Health-only context (existing) ──────────────────────────────
+
 export async function buildCampaignContext(supabase, userId, campaignId) {
   try {
     const dataMap = await fetchCampaignHealthData(supabase, userId, [campaignId]);
@@ -23,34 +23,10 @@ export async function buildCampaignContext(supabase, userId, campaignId) {
     }
 
     let context = "\n[CAMPAIGN HEALTH]\n";
-
-    if (health) {
-      context += `Overall: ${health.composite_health?.toUpperCase() || "UNKNOWN"}\n`;
-      context += `Signals: break-even=${fmtSignal(health.break_even_signal)}, benchmark=${fmtSignal(health.benchmark_signal)}, trajectory=${fmtSignal(health.trajectory_signal)}, funnel=${fmtSignal(health.funnel_signal)}, segment=${fmtSignal(health.segment_signal)}, creative=${fmtSignal(health.creative_signal)}\n`;
-    }
-
-    if (diagnoses?.length > 0) {
-      context += `\nActive issues (${diagnoses.length}):\n`;
-      for (const d of diagnoses) {
-        context += `- [${d.severity}] ${d.title}${d.prescription ? ` → ${d.prescription}` : ""}\n`;
-      }
-    }
-
-    if (evaluations?.length > 0) {
-      context += `\nTest evaluations:\n`;
-      for (const e of evaluations) {
-        const winnerNote = e.winner_entity_id ? ` Winner: ${e.winner_entity_id} (${e.winner_reason})` : "";
-        context += `- ${e.level} level: ${e.status}.${winnerNote}\n`;
-      }
-    }
-
-    if (actions?.length > 0) {
-      context += `\nPending recommendations (${actions.length}):\n`;
-      for (const a of actions) {
-        context += `- [${a.severity}] ${a.action_type} on ${a.entity_type} ${a.entity_id}: ${a.reasoning}\n`;
-      }
-    }
-
+    if (health) context += fmtHealthBlock(health);
+    if (diagnoses?.length) context += fmtDiagnoses(diagnoses);
+    if (evaluations?.length) context += fmtEvaluations(evaluations);
+    if (actions?.length) context += fmtActions(actions);
     return context;
   } catch (err) {
     console.error("[buildCampaignContext] Failed:", err.message);
@@ -58,7 +34,177 @@ export async function buildCampaignContext(supabase, userId, campaignId) {
   }
 }
 
+// ── Full campaign context (Phase 3A) ────────────────────────────
+
+/**
+ * Assemble comprehensive campaign context for chat injection.
+ * Takes a campaign entity UUID (campaigns table), fetches campaign row,
+ * linked plan, health, diagnoses, decisions, checkpoints, and learnings.
+ *
+ * @param {object} supabase - User-scoped Supabase client
+ * @param {string} userId
+ * @param {string} campaignId - UUID from campaigns table
+ * @returns {Promise<string>} Formatted context block or empty string
+ */
+export async function assembleCampaignContext(supabase, userId, campaignId) {
+  try {
+    const { data: campaign } = await supabase
+      .from("campaigns")
+      .select("id, name, status, source, meta_campaign_id, product_id")
+      .eq("id", campaignId)
+      .single();
+
+    if (!campaign) return "";
+
+    const metaId = campaign.meta_campaign_id;
+
+    // Parallel fetch all related data
+    const [planResult, healthData, decisionResult, learningsResult, checkpointResult] = await Promise.all([
+      supabase.from("campaign_plans")
+        .select("id, status, plan_data")
+        .eq("campaign_entity_id", campaignId)
+        .order("created_at", { ascending: false })
+        .limit(1).maybeSingle(),
+      metaId ? fetchCampaignHealthData(supabase, userId, [metaId]) : Promise.resolve({}),
+      metaId
+        ? supabase.from("decision_log")
+            .select("recommendation, action_taken, outcome, created_at")
+            .eq("user_id", userId).eq("campaign_id", metaId)
+            .order("created_at", { ascending: false }).limit(5)
+        : Promise.resolve({ data: [] }),
+      campaign.product_id
+        ? supabase.from("product_learnings")
+            .select("winning_angles, losing_angles, actual_metrics, projected_metrics, variance, blot_assessment, total_spend_cents")
+            .eq("user_id", userId).eq("product_id", campaign.product_id)
+            .order("created_at", { ascending: false }).limit(1).maybeSingle()
+        : Promise.resolve({ data: null }),
+      metaId
+        ? supabase.from("plan_checkpoints")
+            .select("checkpoint_day, checkpoint_type, projected_metrics, actual_metrics, variance, assessment, recommendation")
+            .eq("user_id", userId).eq("campaign_id", metaId)
+            .order("checkpoint_day", { ascending: false }).limit(3)
+        : Promise.resolve({ data: [] }),
+    ]);
+
+    const plan = planResult?.data;
+    const pd = plan?.plan_data || {};
+    const { health, diagnoses, actions, evaluations } = metaId ? (healthData[metaId] || {}) : {};
+    const decisions = decisionResult?.data || [];
+    const learnings = learningsResult?.data || null;
+    const checkpoints = checkpointResult?.data || [];
+
+    // Build formatted context block
+    let ctx = `\n\n[CAMPAIGN CONTEXT: ${campaign.name}]`;
+    ctx += `\nStatus: ${campaign.status} | Source: ${campaign.source}`;
+    if (metaId) ctx += ` | Meta ID: ${metaId}`;
+
+    if (pd.campaign_name) ctx += fmtPlanBlock(pd);
+    if (health) ctx += `\n\nHEALTH: ${health.composite_health?.toUpperCase() || "UNKNOWN"}\n` + fmtHealthBlock(health);
+    if (diagnoses?.length) ctx += fmtDiagnoses(diagnoses);
+    if (evaluations?.length) ctx += fmtEvaluations(evaluations);
+    if (actions?.length) ctx += fmtActions(actions);
+    if (decisions.length) ctx += fmtDecisions(decisions);
+    if (checkpoints.length) ctx += fmtCheckpoints(checkpoints);
+    if (learnings) ctx += fmtLearnings(learnings);
+
+    const hasAnyData = health || diagnoses?.length || plan || decisions.length || checkpoints.length || learnings;
+    if (!hasAnyData) ctx += "\nNote: Data still collecting. Detailed metrics appear after 48+ hours of running.";
+
+    ctx += "\n\nRULES WHEN CAMPAIGN CONTEXT IS PRESENT:";
+    ctx += "\n1. Ground every answer in the data above. Cite specific numbers.";
+    ctx += "\n2. Lead with the health verdict and key issues, then actionable next steps.";
+    ctx += "\n3. Be direct. The user is viewing this campaign and wants real analysis, not generic advice.";
+
+    return ctx;
+  } catch (err) {
+    console.error("[assembleCampaignContext] Failed:", err.message);
+    return "";
+  }
+}
+
+// ── Shared formatters ───────────────────────────────────────────
+
 function fmtSignal(signal) {
   if (!signal) return "—";
   return signal.status || signal.severity || JSON.stringify(signal);
+}
+
+function fmtHealthBlock(health) {
+  let s = `Overall: ${health.composite_health?.toUpperCase() || "UNKNOWN"}\n`;
+  s += `Signals: break-even=${fmtSignal(health.break_even_signal)}, benchmark=${fmtSignal(health.benchmark_signal)}, trajectory=${fmtSignal(health.trajectory_signal)}, funnel=${fmtSignal(health.funnel_signal)}, segment=${fmtSignal(health.segment_signal)}, creative=${fmtSignal(health.creative_signal)}\n`;
+  return s;
+}
+
+function fmtDiagnoses(diagnoses) {
+  let s = `\nActive issues (${diagnoses.length}):\n`;
+  for (const d of diagnoses) s += `- [${d.severity}] ${d.title}${d.prescription ? ` → ${d.prescription}` : ""}\n`;
+  return s;
+}
+
+function fmtEvaluations(evaluations) {
+  let s = "\nTest evaluations:\n";
+  for (const e of evaluations) {
+    const w = e.winner_entity_id ? ` Winner: ${e.winner_entity_id} (${e.winner_reason})` : "";
+    s += `- ${e.level} level: ${e.status}.${w}\n`;
+  }
+  return s;
+}
+
+function fmtActions(actions) {
+  let s = `\nPending recommendations (${actions.length}):\n`;
+  for (const a of actions) s += `- [${a.severity}] ${a.action_type} on ${a.entity_type} ${a.entity_id}: ${a.reasoning}\n`;
+  return s;
+}
+
+function fmtPlanBlock(pd) {
+  const dollars = (c) => c != null ? `$${Math.round(c / 100)}` : null;
+  let s = "\n\nPLAN:";
+  s += `\n- Objective: ${pd.objective || "—"}`;
+  s += `\n- Budget: ${pd.budget_display || "—"}`;
+  s += `\n- Audience: ${pd.audience?.description || pd.audience?.type || "—"}`;
+  if (pd.aov_cents) s += `\n- Product price: ${dollars(pd.aov_cents)}`;
+  if (pd.success_metrics?.target_roas) s += `\n- Target ROAS: ${pd.success_metrics.target_roas}x`;
+  if (pd.success_metrics?.target_cpa_cents) s += `\n- Target CPA: ${dollars(pd.success_metrics.target_cpa_cents)}`;
+  const p = pd.predictions;
+  if (p) {
+    s += `\n- Verdict: ${p.verdict} (${p.gapPct >= 0 ? "+" : ""}${p.gapPct}% vs break-even)`;
+    s += `\n- Projected ROAS: ${p.projectedRoas}x | Break-even: ${p.breakEvenRoas}x`;
+  }
+  return s;
+}
+
+function fmtDecisions(decisions) {
+  let s = "\n\nRecent decisions:";
+  for (const d of decisions) {
+    const date = new Date(d.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+    s += `\n- ${date}: ${d.action_taken || d.recommendation || "—"} → ${d.outcome || "pending"}`;
+  }
+  return s;
+}
+
+function fmtCheckpoints(checkpoints) {
+  let s = "\n\nCheckpoints:";
+  for (const c of checkpoints) {
+    const v = c.variance || {};
+    const varStr = v.spend_pct != null ? ` (spend ${v.spend_pct > 0 ? "+" : ""}${v.spend_pct}%, conversions ${v.conversions_pct != null ? (v.conversions_pct > 0 ? "+" : "") + v.conversions_pct + "%" : "—"})` : "";
+    s += `\n- Day ${c.checkpoint_day} (${c.checkpoint_type}): ${c.assessment || "—"}${varStr}`;
+    if (c.recommendation) s += ` → ${c.recommendation}`;
+  }
+  return s;
+}
+
+function fmtLearnings(learnings) {
+  const dollars = (c) => c != null ? `$${Math.round(c / 100)}` : null;
+  let s = "\n\nProduct learnings:";
+  if (learnings.winning_angles?.length) s += `\n- Winning angles: ${learnings.winning_angles.join(", ")}`;
+  if (learnings.losing_angles?.length) s += `\n- Losing angles: ${learnings.losing_angles.join(", ")}`;
+  if (learnings.blot_assessment) s += `\n- Assessment: ${learnings.blot_assessment}`;
+  const am = learnings.actual_metrics;
+  const pm = learnings.projected_metrics || {};
+  if (am?.cpa_cents && pm.cpa_cents) {
+    const diff = Math.round(((am.cpa_cents - pm.cpa_cents) / pm.cpa_cents) * 100);
+    s += `\n- Actual CPA: ${dollars(am.cpa_cents)} vs projected ${dollars(pm.cpa_cents)} (${diff > 0 ? "+" : ""}${diff}%)`;
+  }
+  if (am?.roas && pm.roas) s += `\n- Actual ROAS: ${am.roas}x vs projected ${pm.roas}x`;
+  return s;
 }

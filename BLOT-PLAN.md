@@ -12,7 +12,7 @@
 | 1 | Apr 15 | 1A, 1B, 1C | Foundation: campaigns table, plan sync, sidebar | done |
 | 2 | Apr 16 | 1D, 1E, 1F, 2A | Campaign cards, notifications, Meta sync, Meta push | done |
 | 3 | Apr 17 | 2B | Token refresh, campaign sync | done |
-| 4 | Apr 18 | 3A, 3B, 3C, 3D | Monitoring: chat context, fresh data, webhooks, email/cron | |
+| 4 | Apr 18 | 3A, 3B, 3C, 3D | Monitoring: chat context, fresh data, webhooks, email/cron | partial |
 | 5 | Apr 19 | 4A, 4B, 4C, 4D | Strategy: playbooks, ABO/CBO, learning loop, thresholds | |
 | 6 | Apr 20 | 5A, 5B, 5C | Intake: single-page form, past campaigns, geo auto-detect | |
 | 7 | Apr 21 | 6A, 6B, 6C, 6D | Creative: service templates, Fal.ai, review panel, quality gates | |
@@ -411,6 +411,8 @@ Working full-time with Claude Code. 3-4 sub-phases per day. Aggressive pace.
 - Update chat stream route: when request includes campaignId (from panel context), inject [CAMPAIGN CONTEXT] block into system prompt
 - Update PersistentChatPanel: pass activePanel + panelData.campaignId in chat requests
 - Test: open campaign panel, chat about "how's this campaign?" — Blot responds with real data
+
+**Completed Apr 16:** `assembleCampaignContext()` in `src/services/analysis/buildCampaignContext.js`. Fetches campaign row by UUID, then parallel-fetches linked plan (via campaign_entity_id), health data (via meta_campaign_id through fetchCampaignHealthData), decision_log (last 5), product_learnings (by product_id), and plan_checkpoints (last 3). Returns formatted `[CAMPAIGN CONTEXT: {name}]` block with plan details, health verdict + signals, active issues, test evaluations, pending recommendations, recent decisions, checkpoints, and product learnings. Includes AI rules for grounding answers in data. Chat stream route updated: when campaigns panel is open with a campaignId, calls assembleCampaignContext instead of thin page context line. PersistentChatPanel already sends panelData.campaignId via pageContext — no changes needed.
 
 #### 3B: On-Demand Fresh Data
 - Create fetchFreshCampaignData() service: pulls latest insights from Meta API, merges with DB health data
