@@ -25,6 +25,7 @@ export default function NotificationBell() {
       const timer = setTimeout(() => setIsPulsing(false), 8000);
       return () => clearTimeout(timer);
     }
+    setIsPulsing(false);
   }, [unreadCount > 0]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleItemClick = useCallback((notification) => {
