@@ -393,12 +393,13 @@ Working full-time with Claude Code. 3-4 sub-phases per day. Aggressive pace.
 - Update processUser.js: match Meta campaign statuses to campaigns table (paused on Meta → paused in DB, active on Meta but paused in DB → update to live)
 - **Page selection (new):** Add Facebook Page picker to Meta integration flow (ConnectMetaStep + IntegrationsSection). Fetch promote_pages, auto-select if one page, show picker if multiple. Store page_id + page_name in user_integrations.metadata. pushPlanToMeta reads stored page_id instead of live API call.
 
-**Completed (2B — token refresh + campaign status sync):**
-- `refreshMetaTokenIfNeeded` now returns `{ integration, refreshStatus }` with status: `refreshed`, `failed`, `expired`, or `not_needed`
-- `processUser.js`: on `expired` or `failed` status, creates a notification ("Meta connection expired") and skips user processing
-- `syncMetaCampaignsToDb` now returns `{ imported, statusChanges }` — imports new campaigns AND compares statuses of existing ones against Meta
-- Status divergence (e.g. campaign paused in Meta Ads Manager) updates the DB and creates a notification per change
-- `sync-meta/route.js` updated for new return shape
+**Completed (2B):**
+- **Token refresh:** `refreshMetaTokenIfNeeded` returns `{ integration, refreshStatus }` (refreshed/failed/expired/not_needed). On expired/failed: creates notification + skips user processing.
+- **Campaign status sync:** `syncMetaCampaignsToDb` returns `{ imported, statusChanges }` — imports new campaigns AND compares all 12 Meta `effective_status` values (ACTIVE, PAUSED, DELETED, ARCHIVED, IN_PROCESS, WITH_ISSUES, PENDING_REVIEW, DISAPPROVED, PREAPPROVED, PENDING_BILLING_INFO, CAMPAIGN_PAUSED, ADSET_PAUSED). Status divergence updates DB + creates per-campaign notification.
+- **Notification UX overhaul:** Two-section dropdown (New/Earlier), clear all footer (deletes rows, cron resurfaces), plum/grape/apricot brand colors (replaced red), pulse stops immediately when notifications cleared.
+- **Reconnect modal:** Clicking "Meta connection expired" notification opens modal with "Reconnect Meta" button. Opens OAuth in popup (not main window). Notification row deleted on reconnect click.
+- **OAuth reconnect stability:** Callback now updates existing integration row instead of delete+insert — preserves row ID, ad_account_id, and pixel metadata across reconnects. No more FK breakage.
+- **DELETE /api/notifications:** Supports both delete-all (no body) and delete-specific (notificationIds in body).
 - Page selection deferred — not needed for token refresh / status sync scope
 
 ---
