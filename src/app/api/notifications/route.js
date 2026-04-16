@@ -1,7 +1,8 @@
 /**
  * Notifications API Route
- * GET  /api/notifications — list user's notifications (smart filtering by type)
- * PATCH /api/notifications — mark as read, link conversation
+ * GET    /api/notifications — list user's notifications (smart filtering by type)
+ * PATCH  /api/notifications — mark as read, link conversation
+ * DELETE /api/notifications — clear all notifications (cron resurfaces important ones)
  */
 
 import { NextResponse } from "next/server";
@@ -99,5 +100,28 @@ export async function PATCH(request) {
   } catch (err) {
     console.error("[notifications] PATCH error:", err);
     return NextResponse.json({ error: "Failed to update notifications" }, { status: 500 });
+  }
+}
+
+export async function DELETE() {
+  try {
+    const { user, error: authError, supabase } = await getAuthUser();
+    if (authError || !user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+    const { error } = await supabase
+      .from("notifications")
+      .update({ is_read: true, read_at: new Date().toISOString() })
+      .eq("user_id", user.id)
+      .eq("is_read", false);
+
+    if (error) {
+      console.error("[notifications] Clear error:", error);
+      return NextResponse.json({ error: "Failed to clear notifications" }, { status: 500 });
+    }
+
+    return NextResponse.json({ success: true });
+  } catch (err) {
+    console.error("[notifications] DELETE error:", err);
+    return NextResponse.json({ error: "Failed to clear notifications" }, { status: 500 });
   }
 }

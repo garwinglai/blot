@@ -5,12 +5,12 @@ import { useRouter } from "next/navigation";
 import { timeAgo } from "@/lib/utils/timeAgo";
 
 const SEVERITY_COLORS = {
-  critical: "bg-red-500",
-  warning: "bg-red-500",
-  watch: "bg-amber-500",
-  info: "bg-emerald-500",
-  diagnosis: "bg-amber-500",
-  action: "bg-red-500",
+  critical: "bg-apricot",
+  warning: "bg-apricot",
+  watch: "bg-grape",
+  info: "bg-grape",
+  diagnosis: "bg-grape",
+  action: "bg-plum",
 };
 
 export default function NotificationItem({ notification, onClick }) {

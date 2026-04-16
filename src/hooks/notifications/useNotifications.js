@@ -39,6 +39,11 @@ export function useNotifications() {
     mutate();
   };
 
+  const clearAll = async () => {
+    await fetch("/api/notifications", { method: "DELETE" });
+    mutate();
+  };
+
   return {
     notifications: data?.notifications || [],
     unreadCount: data?.unreadCount || 0,
@@ -46,6 +51,7 @@ export function useNotifications() {
     error,
     markAsRead,
     markAllAsRead,
+    clearAll,
     mutate,
   };
 }
