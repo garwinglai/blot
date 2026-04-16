@@ -92,8 +92,18 @@ export async function GET(request) {
     const needsAccountSelection = hasAdAccounts && !hasSingleAccount;
     const setupRequired = !hasAdAccounts || needsAccountSelection;
 
-    // First, delete any existing Meta integrations for this user
-    // This handles reconnection cleanly - user will re-select their accounts
+    // Preserve ad account selection from previous integration (for reconnects)
+    const { data: previousInt } = await supabase
+      .from("user_integrations")
+      .select("ad_account_id, metadata")
+      .eq("user_id", user.id)
+      .eq("platform", "meta")
+      .maybeSingle();
+
+    const previousAdAccountId = previousInt?.ad_account_id;
+    const previousMetadata = previousInt?.metadata || {};
+
+    // Delete old integration — we'll carry over ad_account_id if it's still valid
     const { error: deleteError } = await supabase
       .from("user_integrations")
       .delete()
@@ -102,8 +112,17 @@ export async function GET(request) {
 
     if (deleteError) {
       console.error("[Meta Callback] Failed to clear old integrations:", deleteError);
-      // Continue anyway - insert might still work
     }
+
+    // If user previously selected an ad account and it still exists, carry it over
+    const validPreviousAccount = previousAdAccountId && adAccounts.some((a) => a.id === previousAdAccountId);
+    const resolvedAdAccountId = validPreviousAccount
+      ? previousAdAccountId
+      : hasSingleAccount ? adAccounts[0].id : null;
+
+    const isReconnect = !!validPreviousAccount;
+    const resolvedSetupRequired = resolvedAdAccountId ? false : setupRequired;
+    const resolvedNeedsSelection = resolvedAdAccountId ? false : needsAccountSelection;
 
     // Build the integration record
     const integrationData = {
@@ -114,25 +133,30 @@ export async function GET(request) {
       access_token: longLived.accessToken,
       token_expires_at: expiresAt.toISOString(),
       scopes: ["ads_management", "ads_read", "business_management"],
-      // Only auto-select if there's exactly one account
-      ad_account_id: hasSingleAccount ? adAccounts[0].id : null,
+      ad_account_id: resolvedAdAccountId,
       is_active: true,
       connected_at: new Date().toISOString(),
       last_synced_at: new Date().toISOString(),
       metadata: {
-        setup_required: setupRequired,
-        needs_account_selection: needsAccountSelection,
+        setup_required: resolvedSetupRequired,
+        needs_account_selection: resolvedNeedsSelection,
         ad_accounts: adAccounts.map((a) => ({
           id: a.id,
           name: a.name,
           status: a.account_status,
           currency: a.currency,
         })),
-        // Store account name if single account (pixel selection happens in the UI)
-        ...(hasSingleAccount && {
-          ad_account_name: adAccounts[0].name,
-          ad_account_currency: adAccounts[0].currency,
-          ad_account_status: adAccounts[0].account_status,
+        // Carry over pixel data from previous integration on reconnect
+        ...(isReconnect && previousMetadata.pixel_id && {
+          pixel_id: previousMetadata.pixel_id,
+          pixel_name: previousMetadata.pixel_name,
+          pixel_status: previousMetadata.pixel_status,
+        }),
+        // Store account details
+        ...(resolvedAdAccountId && {
+          ad_account_name: adAccounts.find((a) => a.id === resolvedAdAccountId)?.name,
+          ad_account_currency: adAccounts.find((a) => a.id === resolvedAdAccountId)?.currency,
+          ad_account_status: adAccounts.find((a) => a.id === resolvedAdAccountId)?.account_status,
         }),
       },
     };
@@ -151,14 +175,14 @@ export async function GET(request) {
 
     // Redirect to oauth-callback page (works for both popup and redirect flows)
     let redirectUrl;
-    if (!hasAdAccounts) {
-      // No ad accounts - need to create one
+    if (isReconnect) {
+      // Reconnect — ad account preserved, skip selection
+      redirectUrl = "/settings/oauth-callback?integration=meta&status=connected";
+    } else if (!hasAdAccounts) {
       redirectUrl = "/settings/oauth-callback?integration=meta&status=setup_required";
-    } else if (needsAccountSelection) {
-      // Multiple accounts - need to select one
+    } else if (resolvedNeedsSelection) {
       redirectUrl = "/settings/oauth-callback?integration=meta&status=select_account";
     } else {
-      // Single account - auto-selected, fully connected
       redirectUrl = "/settings/oauth-callback?integration=meta&status=connected";
     }
 
