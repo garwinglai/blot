@@ -14,6 +14,14 @@ const STATUS_MAP = {
   PAUSED: "paused",
   DELETED: "completed",
   ARCHIVED: "completed",
+  IN_PROCESS: "draft",
+  WITH_ISSUES: "live",
+  PENDING_REVIEW: "draft",
+  DISAPPROVED: "paused",
+  PREAPPROVED: "draft",
+  PENDING_BILLING_INFO: "paused",
+  CAMPAIGN_PAUSED: "paused",
+  ADSET_PAUSED: "paused",
 };
 
 /**
