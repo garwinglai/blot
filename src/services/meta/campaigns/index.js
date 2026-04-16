@@ -21,3 +21,5 @@ export {
 export { asyncCopyCampaign } from "./asyncCopy";
 
 export { syncMetaCampaignsToDb } from "./syncToDb";
+
+export { pushPlanToMeta, fetchPageId } from "./push";

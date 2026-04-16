@@ -1,16 +1,15 @@
 /**
  * POST /api/plans/:id/push — Push approved plan to Meta.
  *
- * Pre-launch validation (Phase 5):
- *   - Sales campaigns require an active pixel
- *   - Blockers prevent the push; remediation steps are returned
+ * Pre-launch validation, then creates campaign + ad sets + creatives + ads
+ * on Meta via the Marketing API. Stores Meta IDs back in our DB.
  */
 
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { appendAuditEntry, buildStrategicSnapshot } from "@/lib/ads/business/planAudit";
 import { runPreLaunchChecks } from "@/lib/ads/business/preLaunchChecks";
-import { toPlatformObjective } from "@/lib/ads/business/objectiveMapping";
+import { pushPlanToMeta } from "@/services/meta/campaigns/push";
 
 export async function POST(request, { params }) {
   try {
@@ -30,7 +29,6 @@ export async function POST(request, { params }) {
     if (fetchErr || !plan) {
       return NextResponse.json({ error: "Plan not found" }, { status: 404 });
     }
-
     if (plan.status !== "approved") {
       return NextResponse.json(
         { error: `Plan must be approved before pushing. Current status: "${plan.status}"` },
@@ -38,8 +36,7 @@ export async function POST(request, { params }) {
       );
     }
 
-    // ── Pre-launch validation (Phase 5) ──
-    let metaCreds = { accessToken: null, adAccountId: null };
+    // ── Meta credentials ──
     const { data: integration } = await supabase
       .from("user_integrations")
       .select("access_token, ad_account_id")
@@ -50,26 +47,85 @@ export async function POST(request, { params }) {
       .limit(1)
       .single();
 
-    if (integration) {
-      metaCreds = { accessToken: integration.access_token, adAccountId: integration.ad_account_id };
+    if (!integration?.access_token || !integration?.ad_account_id) {
+      return NextResponse.json(
+        { error: "Meta account not connected. Connect your ad account in Settings." },
+        { status: 422 }
+      );
     }
 
-    const checks = await runPreLaunchChecks(plan.plan_data, metaCreds);
+    const { access_token: accessToken, ad_account_id: adAccountId } = integration;
 
+    // ── Pre-launch checks ──
+    const checks = await runPreLaunchChecks(plan.plan_data, { accessToken, adAccountId });
     if (!checks.pass) {
       return NextResponse.json({
-        success: false,
-        blocked: true,
-        blockers: checks.blockers,
-        warnings: checks.warnings,
+        success: false, blocked: true,
+        blockers: checks.blockers, warnings: checks.warnings,
       }, { status: 422 });
     }
 
-    // Translate Blot-normalized objective to Meta-native for API push.
-    // Currently unused (route only marks status); ready for when Meta API calls are wired.
-    const metaObjective = toPlatformObjective(plan.plan_data.objective, "meta");
+    // ── Fetch creative experiments + generated ads ──
+    const { data: experiments } = await supabase
+      .from("creative_experiments")
+      .select("id, angle_id, primary_text, headlines, hooks, ctas")
+      .eq("plan_id", id);
 
-    // ── Push — set launch_date + first checkpoint ──
+    const expIds = (experiments || []).map((e) => e.id);
+    const { data: generatedAds } = expIds.length > 0
+      ? await supabase
+          .from("generated_ads")
+          .select("id, title, image_url, status, experiment_id, metadata")
+          .in("experiment_id", expIds)
+          .neq("status", "failed")
+      : { data: [] };
+
+    if (!generatedAds?.length) {
+      return NextResponse.json(
+        { error: "No ad creatives found. Generate creatives before pushing to Meta." },
+        { status: 422 }
+      );
+    }
+
+    // ── Landing page URL (plan_data > brand kit fallback) ──
+    let landingPageUrl = plan.plan_data.landing_page || plan.plan_data.audience?.landing_page || "";
+    if (!landingPageUrl) {
+      const { data: brandKit } = await supabase
+        .from("brand_kits").select("website_url")
+        .eq("user_id", user.id).limit(1).single();
+      landingPageUrl = brandKit?.website_url || "";
+    }
+
+    // ── Push to Meta ──
+    const pixelId = checks.pixelResolution?.pixel?.id || null;
+    const campaignName = plan.plan_data.campaign_name || "Campaign";
+
+    const result = await pushPlanToMeta({
+      accessToken, adAccountId,
+      planData: plan.plan_data, campaignName,
+      experiments: experiments || [], generatedAds: generatedAds || [],
+      pixelId, landingPageUrl,
+    });
+
+    // ── Store Meta IDs in DB ──
+    if (plan.campaign_entity_id) {
+      await supabase.from("campaigns")
+        .update({ meta_campaign_id: result.metaCampaignId, status: "paused" })
+        .eq("id", plan.campaign_entity_id);
+    }
+
+    // Store first meta_ad_id per generated_ad
+    const adIdMap = {};
+    for (const { generatedAdId, metaAdId } of result.createdAds) {
+      if (!adIdMap[generatedAdId]) adIdMap[generatedAdId] = metaAdId;
+    }
+    await Promise.all(
+      Object.entries(adIdMap).map(([genId, metaAdId]) =>
+        supabase.from("generated_ads").update({ meta_ad_id: metaAdId }).eq("id", genId)
+      )
+    );
+
+    // ── Update plan status + audit ──
     const gamePlan = plan.plan_data?.game_plan || {};
     const checkpoints = gamePlan.checkpoints || [];
     const firstCheckpointDay = checkpoints.length > 0
@@ -85,23 +141,9 @@ export async function POST(request, { params }) {
       },
     };
 
-    await supabase
-      .from("campaign_plans")
-      .update({
-        status: "pushed",
-        plan_data: updatedPlanData,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", id)
-      .eq("user_id", user.id);
-
-    // Sync campaign entity status to live
-    if (plan.campaign_entity_id) {
-      await supabase
-        .from("campaigns")
-        .update({ status: "live" })
-        .eq("id", plan.campaign_entity_id);
-    }
+    await supabase.from("campaign_plans")
+      .update({ status: "pushed", plan_data: updatedPlanData, updated_at: new Date().toISOString() })
+      .eq("id", id).eq("user_id", user.id);
 
     await appendAuditEntry(supabase, id, {
       action: "plan_launched",
@@ -110,12 +152,15 @@ export async function POST(request, { params }) {
       action_type: "status_change",
       by: "user",
       snapshot: buildStrategicSnapshot(updatedPlanData),
-      pixel: checks.pixelResolution?.pixel?.id || null,
+      pixel: pixelId,
+      meta_campaign_id: result.metaCampaignId,
     });
 
     return NextResponse.json({
       success: true,
       plan_id: plan.id,
+      meta_campaign_id: result.metaCampaignId,
+      ads_created: result.createdAds.length,
       warnings: checks.warnings,
     });
   } catch (err) {

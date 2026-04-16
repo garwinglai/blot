@@ -19,6 +19,7 @@ export async function createAdSet(accessToken, adAccountId, params) {
   if (params.lifetimeBudget != null) body.lifetime_budget = String(params.lifetimeBudget);
   if (params.optimizationGoal) body.optimization_goal = params.optimizationGoal;
   if (params.billingEvent) body.billing_event = params.billingEvent;
+  body.bid_strategy = params.bidStrategy || "LOWEST_COST_WITHOUT_CAP";
   if (params.promotedObject) body.promoted_object = JSON.stringify(params.promotedObject);
   if (params.startTime) body.start_time = params.startTime;
   if (params.endTime) body.end_time = params.endTime;

@@ -16,7 +16,11 @@ export async function createCampaign(accessToken, adAccountId, params) {
   };
   if (params.dailyBudget != null) body.daily_budget = String(params.dailyBudget);
   if (params.lifetimeBudget != null) body.lifetime_budget = String(params.lifetimeBudget);
-  if (params.specialAdCategories?.length) body.special_ad_categories = JSON.stringify(params.specialAdCategories);
+  body.special_ad_categories = JSON.stringify(params.specialAdCategories || []);
+  // ABO (no campaign budget) requires this field explicitly
+  if (!params.dailyBudget && !params.lifetimeBudget) {
+    body.is_adset_budget_sharing_enabled = "false";
+  }
   const res = await client.request(`/${accountId}/campaigns`, { method: "POST", body });
   return { id: res.id };
 }

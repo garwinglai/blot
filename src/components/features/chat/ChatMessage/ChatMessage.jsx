@@ -307,6 +307,7 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
         {message.metadata?.campaign_entity_id && (
           <CampaignLinkCard
             campaignId={message.metadata.campaign_entity_id}
+            planId={message.metadata.plan_id}
             campaignName={message.metadata.campaign_name || message.metadata.plan_data?.campaign_name}
             status="planning"
           />

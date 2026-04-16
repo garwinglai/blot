@@ -15,7 +15,7 @@
 import { getPixelsForAdAccount, computePixelStatus } from "@/services/meta/pixel";
 import { resolvePixel, checkPixelHealth } from "./pixelResolution";
 
-const PIXEL_REQUIRED_OBJECTIVES = ["SALES", "OUTCOME_SALES"];
+const PIXEL_REQUIRED_OBJECTIVES = ["SALES", "OUTCOME_SALES", "LEADS", "OUTCOME_LEADS"];
 
 const REMEDIATION_STEPS = {
   missing: [

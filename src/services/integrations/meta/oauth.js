@@ -101,7 +101,7 @@ export async function getLongLivedToken(shortLivedToken) {
  */
 export function buildAuthUrl(state) {
   const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
-  const scopes = ["ads_management", "ads_read", "business_management"].join(",");
+  const scopes = ["ads_management", "ads_read", "business_management", "pages_read_engagement", "pages_show_list"].join(",");
 
   const url = new URL("https://www.facebook.com/v25.0/dialog/oauth");
   url.searchParams.set("client_id", process.env.META_APP_ID);

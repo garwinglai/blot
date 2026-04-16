@@ -10,8 +10,8 @@
 | Day | Date | Sub-phases | Focus | Status |
 |-----|------|-----------|-------|--------|
 | 1 | Apr 15 | 1A, 1B, 1C | Foundation: campaigns table, plan sync, sidebar | done |
-| 2 | Apr 16 | 1D, 1E, 1F, 2A (start) | Campaign cards, notifications, Meta sync, begin Meta push | 1D, 1E, 1F done |
-| 3 | Apr 17 | 2A (finish), 2B | Complete Meta push, token refresh, campaign sync | |
+| 2 | Apr 16 | 1D, 1E, 1F, 2A | Campaign cards, notifications, Meta sync, Meta push | done |
+| 3 | Apr 17 | 2B | Token refresh, campaign sync | |
 | 4 | Apr 18 | 3A, 3B, 3C, 3D | Monitoring: chat context, fresh data, webhooks, email/cron | |
 | 5 | Apr 19 | 4A, 4B, 4C, 4D | Strategy: playbooks, ABO/CBO, learning loop, thresholds | |
 | 6 | Apr 20 | 5A, 5B, 5C | Intake: single-page form, past campaigns, geo auto-detect | |
@@ -352,22 +352,46 @@ Working full-time with Claude Code. 3-4 sub-phases per day. Aggressive pace.
 
 ### Phase 2: Campaign Push to Meta
 
-#### 2A: Push Endpoint — Create Campaign on Meta
+#### 2A: Push Endpoint — Create Campaign on Meta ✅
 - Rewrite `src/app/api/plans/[id]/push/route.js`:
   - After pre-launch checks pass: createCampaign() with plan data (name, objective, budget, status PAUSED initially)
   - createAdSet() for each ad set in plan (targeting, optimization_goal, budget)
   - createCreative() + createAd() for each generated ad (image, primary_text, headline, CTA, link_url with UTMs)
   - Store meta_campaign_id on campaigns table
-  - Activate campaign (update to ACTIVE)
-  - Update campaigns.status to live, campaign_plans.status to pushed
+  - Campaign stays PAUSED — user activates via "Go Live" action or Ads Manager
+  - Update campaigns.status to paused, campaign_plans.status to pushed
 - Add meta_ad_id column to generated_ads (migration)
 - Store meta_ad_id on each generated_ad after createAd()
 
-#### 2B: Token Refresh & Campaign Sync
+**Completed (Apr 15):**
+- Migration: `20260416_phase2a_meta_ad_id.sql` — meta_ad_id TEXT on generated_ads
+- Push orchestration: `src/services/meta/campaigns/push.js` — pushPlanToMeta() with fetchPageId, resolveOptimization, UTM append, partial result on error
+- Route rewrite: fetches experiments + generated_ads, calls pushPlanToMeta, stores meta_campaign_id on campaigns, meta_ad_id on generated_ads, updates status + audit
+- Objective-aware optimization: SALES/LEADS → OFFSITE_CONVERSIONS + pixel promoted_object, TRAFFIC → LINK_CLICKS, AWARENESS → REACH, ENGAGEMENT → POST_ENGAGEMENT
+- ABO budget: daily_budget on each ad set (not campaign-level CBO)
+- Lifetime budget support: uses lifetimeBudget + start/end times when budget_period is lifetime/total
+- Creatives reuse: one creative per generated_ad, one ad per adSet x creative
+- Campaigns push as PAUSED (not ACTIVE) — user activates manually or via future "Go Live" action
+- Meta API fixes discovered during testing:
+  - `special_ad_categories=[]` always sent (Meta requires it even when empty)
+  - `is_adset_budget_sharing_enabled=false` for ABO campaigns (no campaign-level budget)
+  - `bid_strategy=LOWEST_COST_WITHOUT_CAP` default on all ad sets
+  - SALES/LEADS without pixel throw hard error (no silent fallback to LINK_CLICKS)
+- OAuth scopes: added `pages_read_engagement`, `pages_show_list` to `buildAuthUrl()` for page access
+- preLaunchChecks: added LEADS/OUTCOME_LEADS to PIXEL_REQUIRED_OBJECTIVES
+- Privacy policy: self-hosted (replaced Termly embed), added Meta Marketing API data sections
+- CampaignLinkCard: temporarily opens plan panel instead of campaigns panel (reverted in Phase 7A)
+
+**Cleanup done (Apr 15):** Test routes deleted, debug logging removed, archive-on-failure restored, skipCreatives reverted, unused updateCampaign import removed.
+
+**Blocking:** Meta app in Development mode — business verification submitted (Apr 14), app review submission in progress (Apr 15). Creative creation blocked until app goes Live. Campaign + ad set creation verified working.
+
+#### 2B: Token Refresh, Campaign Sync & Page Selection
 - Implement token refresh in meta/oauth.js: refreshLongLivedToken()
 - In daily cron: check token_expires_at < 7 days from now, refresh if needed
 - Handle refresh failure: create notification "Meta connection expired. Reconnect in Settings."
 - Update processUser.js: match Meta campaign statuses to campaigns table (paused on Meta → paused in DB, active on Meta but paused in DB → update to live)
+- **Page selection (new):** Add Facebook Page picker to Meta integration flow (ConnectMetaStep + IntegrationsSection). Fetch promote_pages, auto-select if one page, show picker if multiple. Store page_id + page_name in user_integrations.metadata. pushPlanToMeta reads stored page_id instead of live API call.
 
 ---
 
@@ -411,6 +435,9 @@ Working full-time with Claude Code. 3-4 sub-phases per day. Aggressive pace.
 - Update buildCampaignStructure(): support campaigns array output
 - Update plan_data schema to support campaigns array
 - Update push endpoint (Phase 2A) to handle multi-campaign push
+- **CBO push support (new):** When campaign strategy is CBO, set dailyBudget/lifetimeBudget on campaign (not ad sets), omit is_adset_budget_sharing_enabled. When ABO, current behavior (budget on ad sets, is_adset_budget_sharing_enabled=false).
+- **Bid strategy support (new):** Default LOWEST_COST_WITHOUT_CAP for new/learning campaigns. Add COST_CAP support for scaling campaigns with known target CPA. Store bid_strategy in plan_data, pipe through createAdSet. Must handle existing imported campaigns that may use any bid strategy.
+- **special_ad_categories detection (new):** Map brand_kit industry to Meta special categories (real estate → HOUSING, lending/mortgage → CREDIT, staffing/recruiting → EMPLOYMENT). Add confirmation step in intake for flagged industries. Store in plan_data, pass to createCampaign. Also surface during brand kit scrape if detected.
 
 #### 4C: Learning Feedback Loop
 - Update prefillPlanFields.js: query product_learnings for same product
@@ -435,6 +462,7 @@ Working full-time with Claude Code. 3-4 sub-phases per day. Aggressive pace.
 - Budget slider with impact preview (keep BudgetImpactSimulator inline)
 - Customer list + additional notes as collapsible sections
 - Single "Generate Campaign Plan" submit button
+- **Pixel section (new):** Show pixel status inline in intake. "Required" badge for SALES/LEADS (blocks plan generation if missing, links to Settings). "Recommended" badge for TRAFFIC/AWARENESS/ENGAGEMENT with one-line benefit ("Track which clicks turn into sales"). Pre-fill from user_integrations.metadata.pixel_id. If no pixel connected, show inline connect prompt.
 
 #### 5B: Past Campaign Selection Improvement
 - Group past campaigns by objective relevance in intake
@@ -486,6 +514,7 @@ Working full-time with Claude Code. 3-4 sub-phases per day. Aggressive pace.
 - Filter tabs: Active, Drafts, Completed
 - Fetch from /api/campaigns (our DB), enrich with Meta fresh data on detail open
 - **Critical:** CampaignDetailContent must resolve DB UUID → meta_campaign_id before calling Meta API. Currently fails when opened from notifications or DB-only campaigns (discovered in 1E/1F testing).
+- **Revert CampaignLinkCard (new):** CampaignLinkCard in chat currently opens the plan panel (`openPanel("plan", { planId })`) as a temporary workaround because the campaigns panel fails with DB UUIDs. Once 7A fixes UUID → meta_campaign_id resolution, revert CampaignLinkCard to open the campaigns panel with campaign detail view. The plan panel should still be accessible from within the campaign detail (e.g., "View Plan" tab/link).
 
 #### 7B: Campaign Detail — Performance Funnel
 - Rewrite CampaignDetailContent Section 1: horizontal funnel (spend → impressions → clicks → conversions → revenue)
