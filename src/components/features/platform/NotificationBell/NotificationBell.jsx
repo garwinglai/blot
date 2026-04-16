@@ -34,9 +34,9 @@ export default function NotificationBell() {
       setReconnectOpen(true);
       // Delete the notification — reconnecting resolves it
       fetch("/api/notifications", {
-        method: "PATCH",
+        method: "DELETE",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ notificationIds: [notification.id], markAllRead: false }),
+        body: JSON.stringify({ notificationIds: [notification.id] }),
       }).then(() => mutate());
       return;
     }

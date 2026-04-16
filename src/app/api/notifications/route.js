@@ -103,16 +103,24 @@ export async function PATCH(request) {
   }
 }
 
-export async function DELETE() {
+export async function DELETE(request) {
   try {
     const { user, error: authError, supabase } = await getAuthUser();
     if (authError || !user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-    const { error } = await supabase
-      .from("notifications")
-      .delete()
-      .eq("user_id", user.id);
+    // Optional body with specific IDs — if omitted, delete all
+    let notificationIds;
+    try {
+      const body = await request.json();
+      notificationIds = body.notificationIds;
+    } catch { /* no body = delete all */ }
 
+    let query = supabase.from("notifications").delete().eq("user_id", user.id);
+    if (Array.isArray(notificationIds) && notificationIds.length > 0) {
+      query = query.in("id", notificationIds);
+    }
+
+    const { error } = await query;
     if (error) {
       console.error("[notifications] Clear error:", error);
       return NextResponse.json({ error: "Failed to clear notifications" }, { status: 500 });
