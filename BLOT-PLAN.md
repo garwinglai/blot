@@ -419,7 +419,7 @@ Working full-time with Claude Code. 3-4 sub-phases per day. Aggressive pace.
 - Wire into campaign detail panel: fetch fresh data on mount, show loading state while fetching
 - Wire into chat: when user asks about campaign performance, fetch fresh data before responding (via analyzeAdPerformance tool enhancement)
 
-**Completed Apr 16:** `fetchFreshCampaignData()` in `src/services/analysis/fetchFreshData.js`. Fetches lifetime + last 7 days metrics from Meta API via `getInsightsWithBreakdowns()` in parallel. Returns summarized object: spend, impressions, reach, clicks, conversions (purchase/lead), ROAS, CTR, CPC, CPM, frequency. `assembleCampaignContext()` updated with optional `accessToken` parameter — when provided, fresh Meta metrics are fetched alongside DB data in the same Promise.all and included as `CURRENT METRICS (live from Meta)` section. Route passes `metaIntegration?.access_token`. Campaign detail panel and `analyze_ad_performance` tool already fetch from Meta API directly — no changes needed. Also fixed 3A bug: campaignId from panel could be Meta ID (not UUID); added format detection to query by `meta_campaign_id` when numeric.
+**Completed Apr 16:** `fetchFreshCampaignData()` in `src/services/analysis/fetchFreshData.js`. 5 parallel Meta API calls: lifetime insights, last-7d insights, campaign details (effective_status, budget_remaining, issues_info, objective, timing), ad set summaries (learning_stage_info, targeting, per-ad-set metrics capped at 10), and daily insights (last 14d for trend/dormancy analysis). Returns `{ lifetime, last7Days, campaignDetail, adSetSummaries, dailyTrend }`. Daily trend derives: daysDormant, spendTrendPct, recentAvgDailySpend, frequency trajectory. `assembleCampaignContext()` formats all sections into CURRENT METRICS block with campaign status line, lifetime/7d metrics, trend signals, and per-ad-set breakdown. Strategic rules injected: budget pacing, dormancy + learning reset risk, ad set comparison, fatigue detection. Route passes `metaIntegration?.access_token`. Also fixed 3A bug: campaignId format detection for Meta IDs vs UUIDs.
 
 #### 3C: Meta Webhooks
 - Create src/app/api/webhooks/meta/route.js
@@ -436,6 +436,8 @@ Working full-time with Claude Code. 3-4 sub-phases per day. Aggressive pace.
 ---
 
 ### Phase 4: Strategy Engine
+
+**Available signals from Phase 3B enrichment:** `fetchFreshCampaignData` now provides campaign effective_status, budget_remaining, issues_info, ad set learning_stage_info (LEARNING/SUCCESS/LEARNING_LIMITED), per-ad-set metrics (spend, conversions, CPA, ROAS), daily spend trends (dormancy days, spend trend %, frequency trajectory). Playbook rules and diagnosis logic can consume these without additional API calls.
 
 #### 4A: New Playbooks
 - Create testingStrategyPlaybook.js: ABO testing, CBO scaling, budget-based structure, winner graduation criteria, continuous testing

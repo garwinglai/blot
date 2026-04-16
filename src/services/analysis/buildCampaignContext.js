@@ -120,6 +120,19 @@ export async function assembleCampaignContext(supabase, userId, campaignId, acce
     ctx += "\n1. Ground every answer in the data above. Cite specific numbers.";
     ctx += "\n2. Lead with the health verdict and key issues, then actionable next steps.";
     ctx += "\n3. Be direct. The user is viewing this campaign and wants real analysis, not generic advice.";
+    if (freshData) {
+      ctx += "\n4. You already have CURRENT METRICS above with live data from Meta. Do NOT call analyze_ad_performance. Only call the tool if the user specifically asks for ad-level creative breakdowns.";
+      if (freshData.campaignDetail) {
+        ctx += "\n5. Use campaign status and budget data to assess pacing. If budget_remaining is low relative to run time, flag it.";
+        ctx += "\n6. If campaign is PAUSED or dormant, note days since last activity and that Meta resets the learning phase after ~7 days of inactivity. Restarting means 3-5 days of higher CPAs while it re-learns.";
+      }
+      if (freshData.adSetSummaries?.length) {
+        ctx += `\n7. Compare ad sets by CPA and ROAS to identify winners. Flag any in LEARNING or LEARNING_LIMITED phase.`;
+      }
+      if (freshData.dailyTrend) {
+        ctx += "\n8. Use trend data to spot declining performance. Negative spend trend + rising frequency = creative fatigue. Specify the direction and numbers.";
+      }
+    }
 
     return ctx;
   } catch (err) {
@@ -217,20 +230,67 @@ function fmtLearnings(learnings) {
 
 function fmtFreshMetrics(data) {
   const dollars = (c) => c != null ? `$${(c / 100).toFixed(2)}` : "—";
+  const fmtDate = (d) => d ? new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : null;
   let s = "\n\nCURRENT METRICS (live from Meta):";
+
+  // Campaign status
+  if (data.campaignDetail) {
+    const cd = data.campaignDetail;
+    s += `\nStatus: ${cd.effectiveStatus} | Objective: ${cd.objective}`;
+    if (cd.dailyBudget) s += ` | Daily budget: ${dollars(cd.dailyBudget)}`;
+    else if (cd.lifetimeBudget) s += ` | Lifetime budget: ${dollars(cd.lifetimeBudget)}`;
+    if (cd.budgetRemaining != null) s += ` | Remaining: ${dollars(cd.budgetRemaining)}`;
+    if (cd.bidStrategy) s += ` | Bid: ${cd.bidStrategy}`;
+    const dates = [fmtDate(cd.startTime) ? `Started: ${fmtDate(cd.startTime)}` : null, fmtDate(cd.endTime) ? `Ends: ${fmtDate(cd.endTime)}` : null].filter(Boolean);
+    if (dates.length) s += `\n${dates.join(" | ")}`;
+    if (cd.hasIssues && cd.issuesInfo.length) s += `\nDelivery issues: ${cd.issuesInfo.join("; ")}`;
+  }
+
+  // Lifetime + last 7 days
   if (data.lifetime) {
     const m = data.lifetime;
-    s += `\n- Lifetime: ${dollars(m.spend)} spent | ${m.impressions.toLocaleString()} impressions | ${m.clicks} clicks | ${m.conversions} conversions`;
+    s += `\n- Lifetime: ${dollars(m.spend)} spent | ${m.impressions.toLocaleString()} impr | ${m.clicks} clicks | ${m.conversions} conv`;
     if (m.roas) s += ` | ${m.roas.toFixed(2)}x ROAS`;
-    s += ` | ${m.ctr.toFixed(2)}% CTR | ${dollars(m.cpc)} CPC | ${dollars(m.cpm)} CPM | ${m.frequency.toFixed(1)} frequency`;
+    s += ` | ${m.ctr.toFixed(2)}% CTR | ${dollars(m.cpc)} CPC | ${dollars(m.cpm)} CPM | ${m.frequency.toFixed(1)} freq`;
   }
   if (data.last7Days) {
     const m = data.last7Days;
-    s += `\n- Last 7 days: ${dollars(m.spend)} spent | ${m.impressions.toLocaleString()} impressions | ${m.clicks} clicks | ${m.conversions} conversions`;
+    s += `\n- Last 7d: ${dollars(m.spend)} spent | ${m.impressions.toLocaleString()} impr | ${m.clicks} clicks | ${m.conversions} conv`;
     if (m.roas) s += ` | ${m.roas.toFixed(2)}x ROAS`;
     s += ` | ${m.ctr.toFixed(2)}% CTR`;
   }
-  if (!data.lifetime && !data.last7Days) {
+
+  // Daily trend
+  if (data.dailyTrend) {
+    const dt = data.dailyTrend;
+    s += `\n- Trend (${dt.periodDays}d): `;
+    if (dt.daysDormant != null && dt.daysDormant > 0) s += `DORMANT ${dt.daysDormant}d | `;
+    else s += `active | `;
+    s += `${dt.daysWithSpend}/${dt.periodDays} days spending`;
+    if (dt.spendTrendPct != null) s += ` | spend trend: ${dt.spendTrendPct > 0 ? "+" : ""}${dt.spendTrendPct}%`;
+    s += ` | avg daily: ${dollars(dt.recentAvgDailySpend)}`;
+    if (dt.frequencyRecent > 0) s += ` | freq recent: ${dt.frequencyRecent} vs prior: ${dt.frequencyPrior}`;
+  }
+
+  // Ad set summaries
+  if (data.adSetSummaries?.length) {
+    s += `\n\nAD SETS (${data.adSetSummaries.length}):`;
+    for (const as of data.adSetSummaries) {
+      let line = `\n- ${as.name}: ${as.effectiveStatus}`;
+      if (as.isLearning) line += ` [LEARNING]`;
+      else if (as.learningStatus === "LEARNING_LIMITED") line += ` [LIMITED]`;
+      if (as.dailyBudget) line += ` | ${dollars(as.dailyBudget)}/d`;
+      else if (as.lifetimeBudget) line += ` | ${dollars(as.lifetimeBudget)} lifetime`;
+      line += ` | spend: ${dollars(as.spend)} | conv: ${as.conversions}`;
+      if (as.costPerResult) line += ` | CPA: ${dollars(as.costPerResult)}`;
+      if (as.roas) line += ` | ROAS: ${typeof as.roas === "number" ? as.roas.toFixed(2) : as.roas}x`;
+      line += ` | CTR: ${as.ctr.toFixed(2)}%`;
+      if (as.targeting) line += ` | ${as.targeting}`;
+      s += line;
+    }
+  }
+
+  if (!data.lifetime && !data.last7Days && !data.campaignDetail) {
     s += "\n- No metrics available yet.";
   }
   return s;

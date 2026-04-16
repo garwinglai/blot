@@ -1,21 +1,29 @@
 /**
  * Fetch current campaign metrics from Meta API on demand.
- * Returns lifetime + last 7 days for trend comparison.
+ * Returns lifetime + last 7 days + campaign details + ad set summaries + daily trend.
  * Never throws — returns null on any error so chat isn't blocked.
  */
 
-import { getInsightsWithBreakdowns, extractActionValue, ACTION_TYPES } from "@/services/meta/insights";
+import { getInsightsWithBreakdowns, getDailyInsights, extractActionValue, ACTION_TYPES } from "@/services/meta/insights";
+import { getCampaign } from "@/services/meta/campaigns";
+import { getAdSets } from "@/services/meta/adsets";
 
 export async function fetchFreshCampaignData(accessToken, metaCampaignId) {
   try {
-    const [lifetimeResult, weekResult] = await Promise.all([
+    const [lifetimeResult, weekResult, campaignDetail, adSetsResult, dailyResult] = await Promise.all([
       getInsightsWithBreakdowns(accessToken, metaCampaignId, { datePreset: "maximum" }),
       getInsightsWithBreakdowns(accessToken, metaCampaignId, { datePreset: "last_7d" }),
+      getCampaign(accessToken, metaCampaignId, { datePreset: "maximum" }).catch(() => null),
+      getAdSets(accessToken, metaCampaignId, { datePreset: "maximum", includeInsights: true }).catch(() => null),
+      getDailyInsights(accessToken, metaCampaignId, { datePreset: "last_14d" }).catch(() => ({ data: [] })),
     ]);
 
     return {
       lifetime: summarizeInsights(lifetimeResult?.data?.[0]),
       last7Days: summarizeInsights(weekResult?.data?.[0]),
+      campaignDetail: campaignDetail ? summarizeCampaignDetail(campaignDetail) : null,
+      adSetSummaries: adSetsResult?.length ? summarizeAdSets(adSetsResult) : null,
+      dailyTrend: dailyResult?.data?.length ? summarizeDailyTrend(dailyResult.data) : null,
     };
   } catch (err) {
     console.error("[fetchFreshCampaignData] Failed:", err.message);
@@ -46,5 +54,89 @@ function summarizeInsights(row) {
     cpc: row.cpc || 0,
     cpm: row.cpm || 0,
     frequency: row.frequency || 0,
+  };
+}
+
+function summarizeCampaignDetail(campaign) {
+  return {
+    effectiveStatus: campaign.effectiveStatus,
+    objective: campaign.objective,
+    dailyBudget: campaign.dailyBudget,
+    lifetimeBudget: campaign.lifetimeBudget,
+    budgetRemaining: campaign.budgetRemaining,
+    bidStrategy: campaign.bidStrategy,
+    startTime: campaign.startTime,
+    endTime: campaign.endTime || campaign.stopTime,
+    hasIssues: campaign.hasIssues,
+    issuesInfo: campaign.issuesInfo?.map(i => i.error_summary || i.error_message).filter(Boolean) || [],
+  };
+}
+
+function summarizeAdSets(adSets) {
+  return adSets.slice(0, 10).map(as => ({
+    name: as.name,
+    effectiveStatus: as.effectiveStatus,
+    isLearning: as.isLearning,
+    learningStatus: as.learningStatus,
+    dailyBudget: as.dailyBudget,
+    lifetimeBudget: as.lifetimeBudget,
+    targeting: summarizeTargeting(as.targeting),
+    spend: as.insights?.spend || 0,
+    conversions: as.insights?.conversions || 0,
+    costPerResult: as.insights?.costPerResult || 0,
+    ctr: as.insights?.ctr || 0,
+    roas: as.insights?.purchaseRoas || 0,
+  }));
+}
+
+function summarizeTargeting(t) {
+  if (!t) return null;
+  const parts = [];
+  if (t.ageMin || t.ageMax) parts.push(`${t.ageMin || 18}-${t.ageMax || 65}`);
+  const genderMap = { 1: "M", 2: "F" };
+  if (t.genders?.length) parts.push(t.genders.map(g => genderMap[g] || "All").join("/"));
+  const locs = t.locations?.slice(0, 3).map(l => l.value || l.name || l.key).filter(Boolean);
+  if (locs?.length) parts.push(locs.join(", "));
+  return parts.join(" | ") || null;
+}
+
+function summarizeDailyTrend(dailyRows) {
+  const sorted = [...dailyRows].sort((a, b) => (a.dateStart || "").localeCompare(b.dateStart || ""));
+  if (!sorted.length) return null;
+
+  const lastDayWithSpend = [...sorted].reverse().find(d => d.spend > 0);
+
+  // Days since last spend (dormancy signal)
+  const today = new Date();
+  const lastSpendDate = lastDayWithSpend?.dateStop ? new Date(lastDayWithSpend.dateStop) : null;
+  const daysDormant = lastSpendDate ? Math.floor((today - lastSpendDate) / 86400000) : null;
+
+  // Trend: compare last 3 days avg vs prior 4 days avg
+  const recent3 = sorted.slice(-3);
+  const prior4 = sorted.slice(-7, -3);
+  const avgSpend = (rows) => rows.length ? rows.reduce((s, r) => s + (r.spend || 0), 0) / rows.length : 0;
+  const recentAvgSpend = avgSpend(recent3);
+  const priorAvgSpend = avgSpend(prior4);
+  const spendTrend = priorAvgSpend > 0
+    ? Math.round(((recentAvgSpend - priorAvgSpend) / priorAvgSpend) * 100)
+    : null;
+
+  // Frequency trend (creative fatigue signal)
+  const avgFreq = (rows) => {
+    const valid = rows.filter(r => r.frequency > 0);
+    return valid.length ? valid.reduce((s, r) => s + r.frequency, 0) / valid.length : 0;
+  };
+
+  const daysWithSpend = sorted.filter(r => r.spend > 0).length;
+
+  return {
+    periodDays: sorted.length,
+    daysWithSpend,
+    daysDormant,
+    spendTrendPct: spendTrend,
+    recentAvgDailySpend: Math.round(recentAvgSpend),
+    frequencyRecent: parseFloat(avgFreq(recent3).toFixed(2)),
+    frequencyPrior: parseFloat(avgFreq(prior4).toFixed(2)),
+    lastSpendDate: lastDayWithSpend?.dateStop || null,
   };
 }
