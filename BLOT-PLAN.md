@@ -11,7 +11,7 @@
 |-----|------|-----------|-------|--------|
 | 1 | Apr 15 | 1A, 1B, 1C | Foundation: campaigns table, plan sync, sidebar | done |
 | 2 | Apr 16 | 1D, 1E, 1F, 2A | Campaign cards, notifications, Meta sync, Meta push | done |
-| 3 | Apr 17 | 2B | Token refresh, campaign sync | |
+| 3 | Apr 17 | 2B | Token refresh, campaign sync | done |
 | 4 | Apr 18 | 3A, 3B, 3C, 3D | Monitoring: chat context, fresh data, webhooks, email/cron | |
 | 5 | Apr 19 | 4A, 4B, 4C, 4D | Strategy: playbooks, ABO/CBO, learning loop, thresholds | |
 | 6 | Apr 20 | 5A, 5B, 5C | Intake: single-page form, past campaigns, geo auto-detect | |
@@ -392,6 +392,14 @@ Working full-time with Claude Code. 3-4 sub-phases per day. Aggressive pace.
 - Handle refresh failure: create notification "Meta connection expired. Reconnect in Settings."
 - Update processUser.js: match Meta campaign statuses to campaigns table (paused on Meta → paused in DB, active on Meta but paused in DB → update to live)
 - **Page selection (new):** Add Facebook Page picker to Meta integration flow (ConnectMetaStep + IntegrationsSection). Fetch promote_pages, auto-select if one page, show picker if multiple. Store page_id + page_name in user_integrations.metadata. pushPlanToMeta reads stored page_id instead of live API call.
+
+**Completed (2B — token refresh + campaign status sync):**
+- `refreshMetaTokenIfNeeded` now returns `{ integration, refreshStatus }` with status: `refreshed`, `failed`, `expired`, or `not_needed`
+- `processUser.js`: on `expired` or `failed` status, creates a notification ("Meta connection expired") and skips user processing
+- `syncMetaCampaignsToDb` now returns `{ imported, statusChanges }` — imports new campaigns AND compares statuses of existing ones against Meta
+- Status divergence (e.g. campaign paused in Meta Ads Manager) updates the DB and creates a notification per change
+- `sync-meta/route.js` updated for new return shape
+- Page selection deferred — not needed for token refresh / status sync scope
 
 ---
 

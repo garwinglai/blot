@@ -1,6 +1,7 @@
 /**
- * Import Meta campaigns into the local campaigns table.
- * Fetches basic campaign data (no insights), inserts missing ones with real names.
+ * Import Meta campaigns into the local campaigns table and sync statuses.
+ * Fetches basic campaign data (no insights), inserts missing ones with real names,
+ * and updates statuses of existing campaigns that diverged from Meta.
  * Called on Meta connect, on-demand refresh, and daily cron.
  */
 
@@ -15,6 +16,9 @@ const STATUS_MAP = {
   ARCHIVED: "completed",
 };
 
+/**
+ * @returns {{ imported: object[], statusChanges: { campaignId: string, name: string, oldStatus: string, newStatus: string }[] }}
+ */
 export async function syncMetaCampaignsToDb(supabase, userId, accessToken, adAccountId) {
   const client = createMetaClient(accessToken);
   const response = await client.request(`/${adAccountId}/campaigns`, {
@@ -22,18 +26,20 @@ export async function syncMetaCampaignsToDb(supabase, userId, accessToken, adAcc
   });
 
   const metaCampaigns = response.data || [];
-  if (metaCampaigns.length === 0) return [];
+  if (metaCampaigns.length === 0) return { imported: [], statusChanges: [] };
 
   const metaIds = metaCampaigns.map((c) => c.id);
   const { data: existing } = await supabase
     .from("campaigns")
-    .select("meta_campaign_id")
+    .select("id, name, status, meta_campaign_id")
     .eq("user_id", userId)
     .in("meta_campaign_id", metaIds);
 
-  const knownIds = new Set((existing || []).map((c) => c.meta_campaign_id));
+  const existingByMetaId = new Map((existing || []).map((c) => [c.meta_campaign_id, c]));
+
+  // --- Import new campaigns ---
   const newRows = metaCampaigns
-    .filter((c) => !knownIds.has(c.id))
+    .filter((c) => !existingByMetaId.has(c.id))
     .map((c) => ({
       user_id: userId,
       name: c.name,
@@ -42,13 +48,43 @@ export async function syncMetaCampaignsToDb(supabase, userId, accessToken, adAcc
       meta_campaign_id: c.id,
     }));
 
-  if (newRows.length === 0) return [];
+  let imported = [];
+  if (newRows.length > 0) {
+    const { data, error } = await supabase
+      .from("campaigns")
+      .insert(newRows)
+      .select("id, name, meta_campaign_id");
+    if (error) console.error("[syncMetaCampaigns] import error:", error.message);
+    imported = data || [];
+  }
 
-  const { data: inserted, error } = await supabase
-    .from("campaigns")
-    .insert(newRows)
-    .select("id, name, meta_campaign_id");
+  // --- Sync statuses of existing campaigns ---
+  const statusChanges = [];
 
-  if (error) console.error("[syncMetaCampaigns]", error.message);
-  return inserted || [];
+  for (const metaCampaign of metaCampaigns) {
+    const dbRow = existingByMetaId.get(metaCampaign.id);
+    if (!dbRow) continue;
+
+    const metaStatus = STATUS_MAP[metaCampaign.effective_status];
+    if (!metaStatus || metaStatus === dbRow.status) continue;
+
+    const { error } = await supabase
+      .from("campaigns")
+      .update({ status: metaStatus })
+      .eq("id", dbRow.id);
+
+    if (error) {
+      console.error(`[syncMetaCampaigns] status update failed for ${dbRow.id}:`, error.message);
+      continue;
+    }
+
+    statusChanges.push({
+      campaignId: dbRow.id,
+      name: dbRow.name || metaCampaign.name,
+      oldStatus: dbRow.status,
+      newStatus: metaStatus,
+    });
+  }
+
+  return { imported, statusChanges };
 }

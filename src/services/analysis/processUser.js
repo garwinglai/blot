@@ -35,9 +35,16 @@ export async function processUserPipeline(adminClient, integration) {
   const userId = integration.user_id;
 
   // Refresh token if expiring soon
-  await refreshMetaTokenIfNeeded(adminClient, integration);
-  if (new Date(integration.token_expires_at) < new Date()) {
-    console.warn(`[cron] Token expired for user ${userId}, skipping`);
+  const { refreshStatus } = await refreshMetaTokenIfNeeded(adminClient, integration);
+
+  if (refreshStatus === "expired" || refreshStatus === "failed") {
+    console.warn(`[cron] Token ${refreshStatus} for user ${userId}, skipping`);
+    await adminClient.from("notifications").insert({
+      user_id: userId,
+      title: "Meta connection expired",
+      body: "Your Meta access has expired. Please reconnect in Settings to keep your campaigns syncing.",
+      type: "diagnosis",
+    });
     return;
   }
 
@@ -83,9 +90,28 @@ export async function processUserPipeline(adminClient, integration) {
   // Score + diagnose + lifecycle per campaign
   const campaignIds = [...new Set(coreRows.filter((r) => r.campaign_id).map((r) => r.campaign_id))];
 
-  // Import unrecognized Meta campaigns with real names from the API
+  // Import unrecognized Meta campaigns and sync statuses
   try {
-    await syncMetaCampaignsToDb(adminClient, userId, integration.access_token, integration.ad_account_id);
+    const { statusChanges } = await syncMetaCampaignsToDb(
+      adminClient, userId, integration.access_token, integration.ad_account_id
+    );
+
+    // Notify on status changes detected from Meta
+    for (const change of statusChanges) {
+      const title = change.newStatus === "paused"
+        ? `${change.name} paused on Meta`
+        : change.newStatus === "live"
+          ? `${change.name} resumed on Meta`
+          : `${change.name} status changed to ${change.newStatus}`;
+
+      await adminClient.from("notifications").insert({
+        user_id: userId,
+        campaign_id: change.campaignId,
+        title,
+        body: `Campaign was ${change.oldStatus}, now ${change.newStatus} on Meta.`,
+        type: "diagnosis",
+      });
+    }
   } catch (err) {
     console.warn(`[cron] Campaign sync failed for user ${userId}:`, err.message);
   }
