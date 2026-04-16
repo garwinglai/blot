@@ -39,12 +39,13 @@ export async function processUserPipeline(adminClient, integration) {
 
   if (refreshStatus === "expired" || refreshStatus === "failed") {
     console.warn(`[cron] Token ${refreshStatus} for user ${userId}, skipping`);
-    await adminClient.from("notifications").insert({
+    const { error: notifErr } = await adminClient.from("notifications").insert({
       user_id: userId,
       title: "Meta connection expired",
       body: "Your Meta access has expired. Please reconnect in Settings to keep your campaigns syncing.",
       type: "diagnosis",
     });
+    if (notifErr) console.error(`[cron] Failed to create expiry notification:`, notifErr.message);
     return;
   }
 

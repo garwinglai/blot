@@ -14,7 +14,7 @@ export default function NotificationBell() {
   const [reconnectOpen, setReconnectOpen] = useState(false);
   const [reconnecting, setReconnecting] = useState(false);
   const ref = useRef(null);
-  const { notifications, unreadCount, isLoading, markAsRead, clearAll } = useNotifications();
+  const { notifications, unreadCount, isLoading, markAsRead, clearAll, mutate } = useNotifications();
 
   useClickOutside(ref, () => setOpen(false));
 
@@ -32,12 +32,17 @@ export default function NotificationBell() {
     if (notification.title === META_EXPIRED_TITLE) {
       setOpen(false);
       setReconnectOpen(true);
-      if (!notification.is_read) markAsRead([notification.id]);
+      // Delete the notification — reconnecting resolves it
+      fetch("/api/notifications", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ notificationIds: [notification.id], markAllRead: false }),
+      }).then(() => mutate());
       return;
     }
     if (!notification.is_read) markAsRead([notification.id]);
     setOpen(false);
-  }, [markAsRead]);
+  }, [markAsRead, mutate]);
 
   const handleReconnect = async () => {
     setReconnecting(true);
@@ -45,7 +50,41 @@ export default function NotificationBell() {
       const res = await fetch("/api/integrations/meta/connect", { method: "POST" });
       if (!res.ok) throw new Error("Failed to connect");
       const { authUrl } = await res.json();
-      window.location.href = authUrl;
+      // Open in popup — callback page handles postMessage + close
+      const w = 600, h = 700;
+      const left = window.screenX + (window.outerWidth - w) / 2;
+      const top = window.screenY + (window.outerHeight - h) / 2;
+      const popup = window.open(authUrl, "meta_oauth", `width=${w},height=${h},left=${left},top=${top}`);
+
+      // Listen for callback result
+      const onMessage = (e) => {
+        if (e.origin !== window.location.origin || e.data?.type !== "oauth_callback") return;
+        window.removeEventListener("message", onMessage);
+        setReconnecting(false);
+        setReconnectOpen(false);
+        mutate(); // Refresh notifications
+      };
+      window.addEventListener("message", onMessage);
+
+      // Fallback: poll localStorage if postMessage doesn't fire
+      const poll = setInterval(() => {
+        try {
+          const raw = localStorage.getItem("oauth_callback_result");
+          if (!raw) return;
+          const result = JSON.parse(raw);
+          if (Date.now() - result.timestamp < 5000) {
+            clearInterval(poll);
+            localStorage.removeItem("oauth_callback_result");
+            window.removeEventListener("message", onMessage);
+            setReconnecting(false);
+            setReconnectOpen(false);
+            mutate();
+          }
+        } catch { /* ignore */ }
+      }, 500);
+
+      // Cleanup after 2 minutes
+      setTimeout(() => { clearInterval(poll); window.removeEventListener("message", onMessage); }, 120000);
     } catch {
       setReconnecting(false);
     }
