@@ -92,39 +92,28 @@ export async function GET(request) {
     const needsAccountSelection = hasAdAccounts && !hasSingleAccount;
     const setupRequired = !hasAdAccounts || needsAccountSelection;
 
-    // Preserve ad account selection from previous integration (for reconnects)
+    // Check for existing integration (reconnect vs first connect)
     const { data: previousInt } = await supabase
       .from("user_integrations")
-      .select("ad_account_id, metadata")
+      .select("id, ad_account_id, metadata")
       .eq("user_id", user.id)
       .eq("platform", "meta")
       .maybeSingle();
 
+    const isReconnect = !!previousInt;
     const previousAdAccountId = previousInt?.ad_account_id;
     const previousMetadata = previousInt?.metadata || {};
 
-    // Delete old integration — we'll carry over ad_account_id if it's still valid
-    const { error: deleteError } = await supabase
-      .from("user_integrations")
-      .delete()
-      .eq("user_id", user.id)
-      .eq("platform", "meta");
-
-    if (deleteError) {
-      console.error("[Meta Callback] Failed to clear old integrations:", deleteError);
-    }
-
-    // If user previously selected an ad account and it still exists, carry it over
+    // If user previously selected an ad account and it still exists, keep it
     const validPreviousAccount = previousAdAccountId && adAccounts.some((a) => a.id === previousAdAccountId);
     const resolvedAdAccountId = validPreviousAccount
       ? previousAdAccountId
       : hasSingleAccount ? adAccounts[0].id : null;
 
-    const isReconnect = !!validPreviousAccount;
     const resolvedSetupRequired = resolvedAdAccountId ? false : setupRequired;
     const resolvedNeedsSelection = resolvedAdAccountId ? false : needsAccountSelection;
 
-    // Build the integration record
+    // Build updated fields
     const integrationData = {
       user_id: user.id,
       platform: "meta",
@@ -146,7 +135,7 @@ export async function GET(request) {
           status: a.account_status,
           currency: a.currency,
         })),
-        // Carry over pixel data from previous integration on reconnect
+        // Preserve pixel data on reconnect
         ...(isReconnect && previousMetadata.pixel_id && {
           pixel_id: previousMetadata.pixel_id,
           pixel_name: previousMetadata.pixel_name,
@@ -161,10 +150,20 @@ export async function GET(request) {
       },
     };
 
-    // Insert new integration record
-    const { error: insertError } = await supabase
-      .from("user_integrations")
-      .insert(integrationData);
+    // Upsert: update existing row on reconnect, insert on first connect
+    let insertError;
+    if (isReconnect) {
+      const { error } = await supabase
+        .from("user_integrations")
+        .update(integrationData)
+        .eq("id", previousInt.id);
+      insertError = error;
+    } else {
+      const { error } = await supabase
+        .from("user_integrations")
+        .insert(integrationData);
+      insertError = error;
+    }
 
     if (insertError) {
       console.error("[Meta Callback] Failed to save integration:", insertError);
