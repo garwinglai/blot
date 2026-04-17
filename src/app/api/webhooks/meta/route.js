@@ -6,6 +6,8 @@
 
 import crypto from "crypto";
 import { createAdminClient } from "@/services/database/admin";
+import { maybeSendAlert } from "@/services/email/campaignAlerts";
+import { appendAuditEntry } from "@/lib/ads/business/planAudit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -116,13 +118,37 @@ async function handleAdRejection(value, adAccountId, supabase) {
     campaignId = exp?.campaign_id || null;
   }
 
+  const rejectionBody = "Your ad was rejected during Meta review. Common reasons include restricted content, misleading claims, or landing page issues. Chat with Blot to review and fix it.";
+
   await supabase.from("notifications").insert({
     user_id: ad.user_id,
     campaign_id: campaignId,
     title: "Ad rejected by Meta",
-    body: "Your ad was rejected during Meta review. Check the ad for policy violations and resubmit.",
+    body: rejectionBody,
     type: "meta_webhook",
+    is_critical: true,
   });
+
+  maybeSendAlert(supabase, ad.user_id, "ad_rejections", {
+    title: "Ad rejected by Meta",
+    body: rejectionBody,
+  });
+
+  // Write to campaign audit log for permanent Blot memory
+  if (campaignId) {
+    const { data: plan } = await supabase
+      .from("campaign_plans")
+      .select("id")
+      .eq("campaign_id", campaignId)
+      .maybeSingle();
+    if (plan) {
+      appendAuditEntry(supabase, plan.id, {
+        action: "ad_rejected",
+        meta_ad_id: String(metaAdId),
+        by: "meta_webhook",
+      }).catch((err) => console.warn("[webhook:meta] audit log write failed:", err.message));
+    }
+  }
 
   console.log(`[webhook:meta] ad rejection: notified user ${ad.user_id}, ad ${metaAdId}`);
 }
@@ -132,11 +158,17 @@ async function handleAccountRestriction(value, adAccountId, supabase) {
   if (users.length === 0) return;
 
   for (const { user_id } of users) {
+    const restrictionBody = "Your Meta ad account has been restricted and active campaigns may be paused. This is usually a policy flag. Chat with Blot for next steps on filing an appeal.";
     await supabase.from("notifications").insert({
       user_id,
       title: "Meta ad account restricted",
-      body: "Your Meta ad account has been restricted. Active campaigns may be paused. Check Meta Business Manager for details.",
+      body: restrictionBody,
       type: "meta_webhook",
+      is_critical: true,
+    });
+    maybeSendAlert(supabase, user_id, "account_issues", {
+      title: "Meta ad account restricted",
+      body: restrictionBody,
     });
   }
 
@@ -148,11 +180,17 @@ async function handleSpendCap(value, adAccountId, supabase) {
   if (users.length === 0) return;
 
   for (const { user_id } of users) {
+    const spendCapBody = "Your Meta ad account has hit its spending limit and ads have stopped delivering. You can raise the cap in Meta Business Settings or chat with Blot to adjust your strategy.";
     await supabase.from("notifications").insert({
       user_id,
       title: "Meta spend cap reached",
-      body: "Your Meta ad account has reached its spending limit. Ads will stop delivering until the cap is raised.",
+      body: spendCapBody,
       type: "meta_webhook",
+      is_critical: true,
+    });
+    maybeSendAlert(supabase, user_id, "performance_alerts", {
+      title: "Meta spend cap reached",
+      body: spendCapBody,
     });
   }
 

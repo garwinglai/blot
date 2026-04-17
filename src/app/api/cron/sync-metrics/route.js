@@ -27,6 +27,8 @@ export async function GET(request) {
     .eq("is_active", true)
     .not("ad_account_id", "is", null);
 
+  const cronStart = Date.now();
+
   for (const integration of integrations || []) {
     try {
       await processUserPipeline(adminClient, integration);
@@ -37,5 +39,31 @@ export async function GET(request) {
     }
   }
 
-  return NextResponse.json({ ok: true, processed, errors });
+  // Record capacity metrics
+  const totalDurationMs = Date.now() - cronStart;
+  const totalUsers = (integrations || []).length;
+  let metrics = null;
+
+  if (totalUsers > 0) {
+    const avgPerUserMs = Math.round(totalDurationMs / totalUsers);
+    const estimatedMaxUsers = avgPerUserMs > 0 ? Math.floor(300000 / avgPerUserMs) : 0;
+    const atCapacityPct = Math.floor((totalDurationMs / 300000) * 100);
+
+    metrics = { totalDurationMs, avgPerUserMs, estimatedMaxUsers, atCapacityPct };
+
+    await adminClient.from("cron_metrics").insert({
+      run_date: new Date().toISOString().split("T")[0],
+      users_processed: totalUsers,
+      total_duration_ms: totalDurationMs,
+      avg_per_user_ms: avgPerUserMs,
+      estimated_max_users: estimatedMaxUsers,
+      at_capacity_pct: atCapacityPct,
+    });
+
+    if (atCapacityPct > 70) {
+      console.warn(`[cron] CAPACITY WARNING: ${atCapacityPct}% of 300s limit used (${totalDurationMs}ms for ${totalUsers} users)`);
+    }
+  }
+
+  return NextResponse.json({ ok: true, processed, errors, metrics });
 }

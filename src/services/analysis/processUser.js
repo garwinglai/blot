@@ -30,6 +30,7 @@ import { getAdSets } from "@/services/meta/adsets";
 import { evaluateCheckpoints } from "@/services/analysis/evaluateCheckpoints";
 import { writeProductLearnings } from "@/services/analysis/writeProductLearnings";
 import { syncMetaCampaignsToDb } from "@/services/meta/campaigns";
+import { maybeSendAlert } from "@/services/email/campaignAlerts";
 
 export async function processUserPipeline(adminClient, integration) {
   const userId = integration.user_id;
@@ -39,13 +40,29 @@ export async function processUserPipeline(adminClient, integration) {
 
   if (refreshStatus === "expired" || refreshStatus === "failed") {
     console.warn(`[cron] Token ${refreshStatus} for user ${userId}, skipping`);
+
+    // Dedup: skip if unread token expiry notification already exists
+    const { data: existingExpiry } = await adminClient
+      .from("notifications")
+      .select("id")
+      .eq("user_id", userId)
+      .eq("title", "Meta connection expired")
+      .limit(1);
+    if (existingExpiry?.length) return;
+
+    const expiryBody = "Your Meta access has expired and campaigns are no longer syncing. Reconnect in Settings to resume, or chat with Blot for help.";
     const { error: notifErr } = await adminClient.from("notifications").insert({
       user_id: userId,
       title: "Meta connection expired",
-      body: "Your Meta access has expired. Please reconnect in Settings to keep your campaigns syncing.",
+      body: expiryBody,
       type: "diagnosis",
+      is_critical: true,
     });
     if (notifErr) console.error(`[cron] Failed to create expiry notification:`, notifErr.message);
+    maybeSendAlert(adminClient, userId, "account_issues", {
+      title: "Meta connection expired",
+      body: expiryBody,
+    });
     return;
   }
 

@@ -445,50 +445,61 @@ After completing, update BLOT-PLAN.md: mark progress tracker status and add a "C
 
 ---
 
-## 3D: Email Notifications & Cron Tracker
+## 3D: Email Notifications, Cron Tracker & Notification UX Overhaul
 
 ### What & Why
 
 Bell notifications are great when users have Blot open, but many users won't be staring at the app 24/7. When something critical happens (ad rejected, account restricted, budget exhausted), they need an email.
 
-This also adds a cron capacity tracker — as user count grows, the daily cron that processes all users needs monitoring. If it starts taking too long, we need to know before it silently fails by timing out (Vercel has a 5-minute max duration for cron).
+This also adds a cron capacity tracker, and overhauls the notification UX: critical notifications can't be silently dismissed, every notification has actionable text, and clicking "Chat" gives Blot full context about the alert so it can provide real strategic advice.
 
 ```
 Read BLOT-PLAN.md — focus on Phase 3D.
 
 1. Email alerts:
-   - Create src/services/email/campaignAlerts.js: sendCriticalAlert(userId, { title, body, campaignName })
-   - Use Resend (read src/services/email/ for existing patterns)
-   - Template: clean, minimal email with alert details + "Open Blot" button
-   - Wire into createNotifications.js: when type is 'critical' AND user has email_notifications_enabled, also send email
+   - src/services/email/campaignAlerts.js: sendCriticalAlert + maybeSendAlert (fire-and-forget)
+   - Uses Resend, looks up email_preferences JSONB on business_profiles
+   - 4 email categories: account_issues, ad_rejections, performance_alerts, action_recommendations
+   - Wired into: createNotifications.js, processUser.js, webhooks/meta, evaluateCheckpoints.js
 
-2. Migration: add email_notifications_enabled boolean to business_profiles (default true)
+2. Settings UI: Notifications tab in /settings with 4 toggle rows (all default on)
 
-3. Settings UI: add toggle in settings panel (src/components/features/platform/panels/ or similar)
+3. Cron capacity tracker: cron_metrics table, timing in sync-metrics route, warns at 70%
 
-4. Cron capacity tracker:
-   - Migration: create cron_metrics table (id, run_date DATE, users_processed INT, total_duration_ms INT, avg_per_user_ms INT, estimated_max_users INT, at_capacity_pct INT)
-   - Update sync-metrics cron route: record timing, insert cron_metrics row, log warning if > 70%
-
-After completing, update BLOT-PLAN.md: mark progress tracker status and add a "Completed" section under the sub-phase. Commit: "Phase 3D: email notifications and cron capacity tracker"
+4. Notification UX overhaul:
+   - is_critical flag on notifications (ad rejected, account restricted, spend cap, token expired)
+   - Click notification row = open chat conversation. X button = dismiss (or modal for critical).
+   - Critical dismiss modal: side-by-side "I've resolved this" + "Chat about this" buttons
+   - Better notification bodies: actionable text explaining what happened and what to do
+   - Notification context injection: [NOTIFICATION CONTEXT] block in AI system prompt (both campaign + general paths)
+   - Conversations store structured notification metadata for AI context
+   - Audit log: ad rejections write to campaign plan audit log via appendAuditEntry
+   - Token expiry dedup fix
+   - Flat notification list (removed New/Earlier split, Clear all, pulse animation, read/unread)
+   - Simplified notifications API (single query, critical guard on delete with resolve flow)
 ```
 
 ### Testing
 
 **Claude Code — run these checks:**
-1. Apply migrations — verify email_notifications_enabled column on business_profiles, cron_metrics table created
+1. Apply migrations — verify email_preferences column, cron_metrics table, is_critical column
 2. `npm run build` — no build errors
-3. Verify campaignAlerts.js exists and uses Resend
-4. Read createNotifications.js — verify it checks email_notifications_enabled and sends email for critical notifications
-5. Read sync-metrics cron route — verify it records timing and inserts cron_metrics row
-6. Verify settings UI has email notification toggle
+3. Verify campaignAlerts.js exists with sendCriticalAlert + maybeSendAlert
+4. Read createNotifications.js — verify maybeSendAlert calls after inserts
+5. Read notifications/route.js — verify simplified GET, critical guard on DELETE
+6. Read NotificationBell.jsx — verify flat list, critical modal, click-row-to-chat
+7. Read chat/stream/route.js — verify [NOTIFICATION CONTEXT] injection in both paths
 
 **Frontend (manual):**
-1. Start dev server, go to Settings — verify "Email notifications" toggle is visible
-2. Toggle it off/on — check business_profiles table that the value changes
-3. Manually insert a critical notification via Supabase with your user_id — verify email is sent (check Resend dashboard or email inbox)
-4. Trigger the sync-metrics cron — check cron_metrics table for a new timing row
-5. Verify the email template looks clean (no broken HTML, "Open Blot" button works)
+1. Start dev server, go to Settings > Notifications — verify 4 toggles visible
+2. Toggle off/on — check business_profiles.email_preferences updates in DB
+3. Check notification bell — click row opens chat, X on hover dismisses
+4. Insert a critical notification (is_critical: true) — verify X shows modal, not delete
+5. Click "Chat about this" in modal — verify conversation opens with AI context
+6. Click "I've resolved this" — verify notification is deleted
+7. Insert non-critical notification — verify X deletes immediately
+8. Trigger sync-metrics cron — check cron_metrics table for timing row
+10. Send test webhook — verify email sent (check Resend dashboard)
 
 ---
 

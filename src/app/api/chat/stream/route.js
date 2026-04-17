@@ -134,6 +134,7 @@ export async function POST(request) {
       : null;
 
     const campaignId = conversation.metadata?.campaign_id;
+    const notificationCtx = conversation.metadata?.notification_context || null;
     let systemPromptOverride;
     let brandKit = null;
     let businessProfile = null;
@@ -152,6 +153,10 @@ export async function POST(request) {
         buildCampaignContext(supabase, user.id, campaignId),
       ]);
       systemPromptOverride = buildCampaignAnalystPrompt(summary || "") + (healthContext || "");
+      if (notificationCtx) {
+        const nc = typeof notificationCtx === "string" ? { title: notificationCtx } : notificationCtx;
+        systemPromptOverride = `\n[NOTIFICATION CONTEXT]\nThe user opened this chat from a notification.\nType: ${nc.type || "unknown"}\nTitle: ${nc.title}\nDetails: ${nc.body || "None"}\nRespond with specific, actionable advice for this situation. Do not ask what they need help with.\n\n` + systemPromptOverride;
+      }
       classifiedMode = MODES.ANALYZE;
     } else if (intakeBulkAnswers) {
       // ── Bulk intake short-circuit — handled below ──
@@ -264,6 +269,11 @@ export async function POST(request) {
         needsHelpResponse,
         brandKit: kit,
       });
+
+      if (notificationCtx) {
+        const nc = typeof notificationCtx === "string" ? { title: notificationCtx } : notificationCtx;
+        systemPromptOverride = `\n[NOTIFICATION CONTEXT]\nThe user opened this chat from a notification.\nType: ${nc.type || "unknown"}\nTitle: ${nc.title}\nDetails: ${nc.body || "None"}\nRespond with specific, actionable advice for this situation. Do not ask what they need help with.\n\n` + systemPromptOverride;
+      }
 
       // Knowledge block injection from classifier topics
       const businessModel = inferBusinessModel(kit);

@@ -73,5 +73,8 @@ export { useNotifications } from "./notifications";
 // Campaign health
 export { useCampaignHealth, useCampaignsHealth } from "./campaign";
 
+// Settings
+export { useEmailPreferences } from "./settings";
+
 // Utils
 export { useAutoSave } from "./utils";

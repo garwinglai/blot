@@ -13,7 +13,7 @@
 | 2 | Apr 16 | 1D, 1E, 1F, 2A | Campaign cards, notifications, Meta sync, Meta push | done |
 | 3 | Apr 17 | 2B | Token refresh, campaign sync | done |
 | 4 | Apr 16 | 3A, 3B | Chat context injection, fresh data, enriched signals, unified analysis path | done |
-| 5 | Apr 17 | 3C, 3D | Webhooks, email notifications, cron tracker | partial (3C done) |
+| 5 | Apr 17 | 3C, 3D | Webhooks, email notifications, cron tracker | done |
 | 6 | Apr 18 | 4A | Playbooks + lifecycle detection + chat injection mechanism | |
 | 7 | Apr 19 | 4B, 4C, 4D, 4E | ABO/CBO, learning loop, thresholds, execution tools | |
 | 8 | Apr 20 | 5A, 5B, 5C | Intake: single-page form, past campaigns, geo auto-detect | |
@@ -451,6 +451,40 @@ Working full-time with Claude Code. 3-4 sub-phases per day. Aggressive pace.
 - Add email_notifications_enabled boolean to business_profiles (default true)
 - Settings UI: toggle in SettingsPanel
 - Cron capacity tracker: timing in cron route, cron_metrics table (migration), log warning at 70% capacity
+
+**Completed:**
+
+*Email notifications:*
+- Migrations: `email_preferences` JSONB on business_profiles (4 categories, all default true), `cron_metrics` table, `is_critical` boolean on notifications
+- `campaignAlerts.js`: `sendCriticalAlert` + `maybeSendAlert` (fire-and-forget preference check + send)
+- Email wired into: createNotifications.js (diagnoses/actions), processUser.js (token expiry), webhooks/meta (rejection/restriction/spend cap), evaluateCheckpoints.js (checkpoint alerts)
+- API route: GET/PATCH `/api/settings/notifications` for preference management
+- Settings UI: Notifications tab in `/settings` with 4 toggle rows (account issues, ad rejections, performance alerts, action recommendations)
+- Removed email template headers (broken logo) from all emails (waitlist, verification, campaign alerts)
+
+*Cron capacity tracker:*
+- Timing instrumentation in sync-metrics route, inserts cron_metrics row, warns at 70% of 300s Vercel limit
+
+*Notification UX overhaul:*
+- `is_critical` flag set at creation for: ad rejected, account restricted, spend cap reached, token expired
+- Click notification row = open chat conversation with full context. X button = dismiss (or modal for critical).
+- Critical dismiss modal: side-by-side "I've resolved this" (secondary) + "Chat about this" (primary) buttons. User can close modal but notification persists until resolved or chatted about.
+- Notification context injection: `[NOTIFICATION CONTEXT]` block prepended to AI system prompt when conversation starts from notification (both campaign-scoped and general paths in chat/stream/route.js)
+- Conversations created from notifications store structured metadata: `{ type, title, body, notification_id }` in `metadata.notification_context`
+- Initial assistant greeting: bold title, body paragraph, "I can help you with this. What would you like to do?"
+- Audit log: ad rejections write to campaign plan's audit_log via `appendAuditEntry` for permanent Blot memory
+- Better notification bodies: actionable text for all webhook notifications (ad rejected, account restricted, spend cap, token expired)
+- Action notification bodies prepend "Blot recommends this based on your campaign data."
+- Token expiry dedup: checks for existing notification before inserting (fixes daily duplicate bug)
+- Flat notification list: removed New/Earlier split, removed read/unread distinction, removed "Clear all" button
+- Simplified notifications API: single query for GET (was three parallel queries), critical guard on DELETE (returns 400 for critical unless `resolve: true`)
+- Removed: reconnect modal (token expiry now handled by critical modal), pulse animation, markAsRead/markAllAsRead
+- Hook: `useNotifications` now exposes `deleteNotification`, `resolveNotification`, `chatFromNotification`
+
+*Deviations from original Phase 3D spec:*
+- Used `email_preferences` JSONB instead of `email_notifications_enabled` boolean (more flexible, supports 4 categories without future migrations)
+- Notification UX overhaul was added to scope (not in original spec) based on product discussion about critical notification handling
+- Original spec had separate email toggle in SettingsPanel; built as full Notifications tab in `/settings` route instead
 
 ---
 

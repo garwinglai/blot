@@ -106,13 +106,17 @@ export async function POST(request) {
     }
 
     let campaignId = null;
-    let notificationContext = null;
+    let notificationTitle = null;
     let notificationBody = null;
+    let notificationType = null;
+    let notificationId = null;
     try {
       const body = await request.json();
       campaignId = body?.campaignId ?? null;
-      notificationContext = body?.notificationContext ?? null;
+      notificationTitle = body?.notificationTitle ?? body?.notificationContext ?? null;
       notificationBody = body?.notificationBody ?? null;
+      notificationType = body?.notificationType ?? null;
+      notificationId = body?.notificationId ?? null;
     } catch {
       // No body or invalid JSON — create normal (home) conversation
     }
@@ -128,9 +132,20 @@ export async function POST(request) {
       .then(() => {});
 
     const insertPayload = { user_id: user.id };
+    const metadata = {};
     if (campaignId && typeof campaignId === "string") {
-      const metadata = { type: "campaign", campaign_id: campaignId };
-      if (notificationContext) metadata.notification_context = notificationContext;
+      metadata.type = "campaign";
+      metadata.campaign_id = campaignId;
+    }
+    if (notificationTitle) {
+      metadata.notification_context = {
+        type: notificationType || "unknown",
+        title: notificationTitle,
+        body: notificationBody || "",
+        notification_id: notificationId || null,
+      };
+    }
+    if (Object.keys(metadata).length > 0) {
       insertPayload.metadata = metadata;
     }
 
@@ -149,10 +164,10 @@ export async function POST(request) {
     }
 
     // Insert initial assistant message when created from a notification
-    if (notificationContext && conversation) {
+    if (notificationTitle && conversation) {
       const greeting = notificationBody
-        ? `${notificationContext}\n\n${notificationBody}\n\nWant me to dig into the details?`
-        : `${notificationContext}\n\nWant me to dig into the details?`;
+        ? `**${notificationTitle}**\n\n${notificationBody}\n\nI can help you with this. What would you like to do?`
+        : `**${notificationTitle}**\n\nI can help you with this. What would you like to do?`;
 
       await supabase.from("chat_messages").insert({
         conversation_id: conversation.id,
@@ -161,10 +176,9 @@ export async function POST(request) {
         metadata: { source: "notification" },
       });
 
-      // Set conversation title from notification
       await supabase
         .from("conversations")
-        .update({ title: notificationContext })
+        .update({ title: notificationTitle })
         .eq("id", conversation.id);
     }
 

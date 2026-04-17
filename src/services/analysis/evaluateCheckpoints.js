@@ -13,6 +13,7 @@
  */
 
 import { appendAuditEntry } from "@/lib/ads/business/planAudit";
+import { maybeSendAlert } from "@/services/email/campaignAlerts";
 import { writeProductLearnings } from "@/services/analysis/writeProductLearnings";
 
 // ── Thresholds ──
@@ -650,6 +651,11 @@ async function createCheckpointNotification(adminClient, userId, campaignId, che
     title,
     body: recommendation.text,
     type: "checkpoint",
+  });
+
+  maybeSendAlert(adminClient, userId, "performance_alerts", {
+    title,
+    body: recommendation.text,
   });
 }
 

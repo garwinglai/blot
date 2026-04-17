@@ -1,14 +1,14 @@
 import { Resend } from "resend";
 
 let _resend = null;
-function getResendClient() {
+export function getResendClient() {
   if (!process.env.RESEND_API_KEY) return null;
   if (!_resend) _resend = new Resend(process.env.RESEND_API_KEY);
   return _resend;
 }
 
 // Get the app URL for logo and links
-const getAppUrl = () => {
+export const getAppUrl = () => {
   if (process.env.NEXT_PUBLIC_APP_URL) {
     return process.env.NEXT_PUBLIC_APP_URL;
   }
@@ -32,10 +32,6 @@ export async function sendWaitlistConfirmationEmail(email) {
     }
 
     const appUrl = getAppUrl();
-    const logoUrl = `${appUrl}/logo/wordmark-secondary.png`;
-
-    // Log the URL for debugging (remove in production if needed)
-    console.log("Email logo URL:", logoUrl);
 
     const resend = getResendClient();
     if (!resend) {
@@ -59,23 +55,6 @@ export async function sendWaitlistConfirmationEmail(email) {
               <tr>
                 <td style="padding: 40px 20px;">
                   <table role="presentation" style="max-width: 600px; margin: 0 auto; width: 100%;">
-                    <!-- Logo -->
-                    <tr>
-                      <td style="padding: 20px; background-color: rgb(42, 42, 46); text-align: center; vertical-align: middle;">
-                        <img 
-                          src="${logoUrl}" 
-                          alt="Blot" 
-                          width="120" 
-                          height="35" 
-                          style="height: 45px; width: auto; max-width: 140px; display: block; margin: 0 auto; border: 0; vertical-align: middle;" 
-                        />
-                      </td>
-                    </tr>
-                    <tr>
-                      <td style="padding-bottom: 20px;"></td>
-                    </tr>
-                    
-                    <!-- Main Content -->
                     <tr>
                       <td>
                         <h1 style="font-size: 28px; font-weight: 600; color: #1a1a1a; margin: 0 0 24px 0; line-height: 1.2;">
@@ -197,9 +176,6 @@ export async function sendVerificationEmail(email, confirmationUrl) {
       return { success: false, error: "Email service not configured" };
     }
 
-    const appUrl = getAppUrl();
-    const logoUrl = `${appUrl}/logo/wordmark-secondary.png`;
-
     const { data, error } = await resend.emails.send({
       from: process.env.RESEND_FROM_EMAIL || "Blot <onboarding@resend.dev>",
       to: [email],
@@ -216,12 +192,6 @@ export async function sendVerificationEmail(email, confirmationUrl) {
               <tr>
                 <td style="padding: 40px 20px;">
                   <table role="presentation" style="max-width: 600px; margin: 0 auto; width: 100%;">
-                    <tr>
-                      <td style="padding: 20px; background-color: rgb(42, 42, 46); text-align: center;">
-                        <img src="${logoUrl}" alt="Blot" width="120" height="35" style="height: 45px; width: auto; max-width: 140px; display: block; margin: 0 auto;" />
-                      </td>
-                    </tr>
-                    <tr><td style="padding-bottom: 20px;"></td></tr>
                     <tr>
                       <td>
                         <h1 style="font-size: 24px; font-weight: 600; color: #1a1a1a; margin: 0 0 16px 0;">Verify your email</h1>

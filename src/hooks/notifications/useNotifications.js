@@ -9,34 +9,59 @@ export function useNotifications() {
     revalidateOnFocus: true,
   });
 
-  // Real-time: revalidate on new notifications + action resolution
+  // Real-time: revalidate on new or deleted notifications
   useEffect(() => {
     const supabase = createClient();
     const channel = supabase
       .channel("notifications-realtime")
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "notifications" }, () => mutate())
-      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "lifecycle_actions" }, () => mutate())
+      .on("postgres_changes", { event: "DELETE", schema: "public", table: "notifications" }, () => mutate())
       .subscribe();
 
     return () => { supabase.removeChannel(channel); };
   }, [mutate]);
 
-  const markAsRead = async (notificationIds) => {
-    await fetch("/api/notifications", {
-      method: "PATCH",
+  const deleteNotification = async (id) => {
+    const res = await fetch("/api/notifications", {
+      method: "DELETE",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ notificationIds }),
+      body: JSON.stringify({ notificationIds: [id] }),
+    });
+    if (!res.ok) {
+      const body = await res.json();
+      if (body.error === "critical_notification") return { blocked: true };
+    }
+    mutate();
+    return { blocked: false };
+  };
+
+  const resolveNotification = async (id) => {
+    await fetch("/api/notifications", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ notificationIds: [id], resolve: true }),
     });
     mutate();
   };
 
-  const markAllAsRead = async () => {
-    await fetch("/api/notifications", {
-      method: "PATCH",
+  const chatFromNotification = async (notification) => {
+    const res = await fetch("/api/conversations", {
+      method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ markAllRead: true }),
+      body: JSON.stringify({
+        campaignId: notification.campaign_id || undefined,
+        notificationType: notification.type,
+        notificationTitle: notification.title,
+        notificationBody: notification.body || "",
+        notificationId: notification.id,
+      }),
     });
-    mutate();
+    if (!res.ok) return null;
+    const { conversation } = await res.json();
+    const url = notification.campaign_id
+      ? `/home/${conversation.id}?panel=campaigns&cid=${notification.campaign_id}`
+      : `/home/${conversation.id}`;
+    return { conversationId: conversation.id, url };
   };
 
   const clearAll = async () => {
@@ -49,8 +74,9 @@ export function useNotifications() {
     unreadCount: data?.unreadCount || 0,
     isLoading,
     error,
-    markAsRead,
-    markAllAsRead,
+    deleteNotification,
+    resolveNotification,
+    chatFromNotification,
     clearAll,
     mutate,
   };
