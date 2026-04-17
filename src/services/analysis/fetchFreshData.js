@@ -7,14 +7,16 @@
 import { getInsightsWithBreakdowns, getDailyInsights, extractActionValue, ACTION_TYPES } from "@/services/meta/insights";
 import { getCampaign } from "@/services/meta/campaigns";
 import { getAdSets } from "@/services/meta/adsets";
+import { getAdsByCampaign } from "@/services/meta/ads";
 
 export async function fetchFreshCampaignData(accessToken, metaCampaignId) {
   try {
-    const [lifetimeResult, weekResult, campaignDetail, adSetsResult, dailyResult] = await Promise.all([
+    const [lifetimeResult, weekResult, campaignDetail, adSetsResult, adsResult, dailyResult] = await Promise.all([
       getInsightsWithBreakdowns(accessToken, metaCampaignId, { datePreset: "maximum" }),
       getInsightsWithBreakdowns(accessToken, metaCampaignId, { datePreset: "last_7d" }),
       getCampaign(accessToken, metaCampaignId, { datePreset: "maximum" }).catch(() => null),
       getAdSets(accessToken, metaCampaignId, { datePreset: "maximum", includeInsights: true }).catch(() => null),
+      getAdsByCampaign(accessToken, metaCampaignId, { datePreset: "maximum", includeInsights: true }).catch(() => null),
       getDailyInsights(accessToken, metaCampaignId, { datePreset: "last_14d" }).catch(() => ({ data: [] })),
     ]);
 
@@ -24,8 +26,9 @@ export async function fetchFreshCampaignData(accessToken, metaCampaignId) {
     return {
       lifetime,
       last7Days: summarizeInsights(weekResult?.data?.[0]),
-      campaignDetail: campaignDetail ? summarizeCampaignDetail(campaignDetail) : null,
+      campaignDetail: campaignDetail ? summarizeCampaignDetail(campaignDetail, lifetime?.spend || 0) : null,
       adSetSummaries: adSetsResult?.length ? summarizeAdSets(adSetsResult) : null,
+      adSummaries: adsResult?.length ? summarizeAds(adsResult) : null,
       dailyTrend: summarizeDailyTrend(dailyResult?.data || [], lastActivityDate),
     };
   } catch (err) {
@@ -62,18 +65,30 @@ function summarizeInsights(row) {
   };
 }
 
-function summarizeCampaignDetail(campaign) {
+function summarizeCampaignDetail(campaign, lifetimeSpend) {
+  const startTime = campaign.startTime;
+  const dailyBudget = campaign.dailyBudget;
+
+  // Activity ratio: how many days did the campaign actually spend vs how long it existed
+  let activityRatio = null;
+  if (startTime && dailyBudget > 0 && lifetimeSpend > 0) {
+    const campaignAgeDays = Math.max(1, Math.floor((Date.now() - new Date(startTime).getTime()) / 86400000));
+    const estimatedDaysActive = Math.round(lifetimeSpend / dailyBudget);
+    activityRatio = { campaignAgeDays, estimatedDaysActive, pct: Math.round((estimatedDaysActive / campaignAgeDays) * 100) };
+  }
+
   return {
     effectiveStatus: campaign.effectiveStatus,
     objective: campaign.objective,
-    dailyBudget: campaign.dailyBudget,
+    dailyBudget,
     lifetimeBudget: campaign.lifetimeBudget,
     budgetRemaining: campaign.budgetRemaining,
     bidStrategy: campaign.bidStrategy,
-    startTime: campaign.startTime,
+    startTime,
     endTime: campaign.endTime || campaign.stopTime,
     hasIssues: campaign.hasIssues,
     issuesInfo: campaign.issuesInfo?.map(i => i.error_summary || i.error_message).filter(Boolean) || [],
+    activityRatio,
   };
 }
 
@@ -92,6 +107,32 @@ function summarizeAdSets(adSets) {
     ctr: as.insights?.ctr || 0,
     roas: as.insights?.purchaseRoas || 0,
   }));
+}
+
+function summarizeAds(ads) {
+  return ads.slice(0, 15).map(ad => {
+    const c = ad.creative || {};
+    // Determine creative format
+    const format = c.videoId ? "Video" : c.assetFeedSpec ? "Carousel" : c.imageUrl ? "Image" : "Link";
+    return {
+      name: ad.name,
+      adsetName: ad.adsetName || null,
+      effectiveStatus: ad.effectiveStatus,
+      format,
+      headline: c.headline || c.title || null,
+      body: c.body ? (c.body.length > 80 ? c.body.slice(0, 80) + "..." : c.body) : null,
+      cta: c.callToActionDisplay || c.callToAction || null,
+      imageUrl: c.imageUrl || c.thumbnailUrl || null,
+      spend: ad.insights?.spend || 0,
+      impressions: ad.insights?.impressions || 0,
+      clicks: ad.insights?.clicks || 0,
+      ctr: ad.insights?.ctr || 0,
+      conversions: ad.insights?.conversions || 0,
+      costPerResult: ad.insights?.costPerResult || 0,
+      qualityRanking: ad.qualityRankings?.interpretation?.quality || null,
+      engagementRanking: ad.qualityRankings?.interpretation?.engagementRate || null,
+    };
+  });
 }
 
 function summarizeTargeting(t) {

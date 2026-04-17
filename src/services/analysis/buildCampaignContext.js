@@ -244,6 +244,11 @@ function fmtFreshMetrics(data) {
     const dates = [fmtDate(cd.startTime) ? `Started: ${fmtDate(cd.startTime)}` : null, fmtDate(cd.endTime) ? `Ends: ${fmtDate(cd.endTime)}` : null].filter(Boolean);
     if (dates.length) s += `\n${dates.join(" | ")}`;
     if (cd.hasIssues && cd.issuesInfo.length) s += `\nDelivery issues: ${cd.issuesInfo.join("; ")}`;
+    if (cd.activityRatio) {
+      const ar = cd.activityRatio;
+      s += `\nActivity: ~${ar.estimatedDaysActive} days active out of ${ar.campaignAgeDays} days (${ar.pct}% activity rate)`;
+      if (ar.pct < 30) s += ` — MOSTLY INACTIVE, treat as dormant`;
+    }
   }
 
   // Lifetime + last 7 days
@@ -288,6 +293,20 @@ function fmtFreshMetrics(data) {
       if (as.roas) line += ` | ROAS: ${typeof as.roas === "number" ? as.roas.toFixed(2) : as.roas}x`;
       line += ` | CTR: ${as.ctr.toFixed(2)}%`;
       if (as.targeting) line += ` | ${as.targeting}`;
+      s += line;
+    }
+  }
+
+  // Ad summaries
+  if (data.adSummaries?.length) {
+    s += `\n\nADS (${data.adSummaries.length}):`;
+    for (const ad of data.adSummaries) {
+      let line = `\n- ${ad.name}: ${ad.effectiveStatus} | ${ad.format}`;
+      if (ad.headline) line += ` | "${ad.headline}"`;
+      line += ` | spend: ${dollars(ad.spend)} | ${ad.impressions.toLocaleString()} impr | ${ad.clicks} clicks | ${ad.ctr.toFixed(2)}% CTR`;
+      if (ad.conversions) line += ` | ${ad.conversions} conv`;
+      if (ad.costPerResult) line += ` | CPA: ${dollars(ad.costPerResult)}`;
+      if (ad.qualityRanking) line += ` | quality: ${ad.qualityRanking}`;
       s += line;
     }
   }

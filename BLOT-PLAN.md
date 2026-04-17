@@ -437,13 +437,42 @@ Working full-time with Claude Code. 3-4 sub-phases per day. Aggressive pace.
 
 ### Phase 4: Strategy Engine
 
-**Available signals from Phase 3B enrichment:** `fetchFreshCampaignData` now provides campaign effective_status, budget_remaining, issues_info, ad set learning_stage_info (LEARNING/SUCCESS/LEARNING_LIMITED), per-ad-set metrics (spend, conversions, CPA, ROAS), daily spend trends (dormancy days, spend trend %, frequency trajectory). Playbook rules and diagnosis logic can consume these without additional API calls.
+**Available signals from Phase 3B enrichment:** `fetchFreshCampaignData` now provides campaign effective_status, budget_remaining, issues_info, ad set learning_stage_info (LEARNING/SUCCESS/LEARNING_LIMITED), per-ad-set metrics (spend, conversions, CPA, ROAS), daily spend trends (dormancy days, spend trend %, frequency trajectory), activity ratio (actual days spending vs campaign age), and compact ad summaries (name, format, status, key metrics). Playbook rules and diagnosis logic can consume these without additional API calls.
 
-#### 4A: New Playbooks
-- Create testingStrategyPlaybook.js: ABO testing, CBO scaling, budget-based structure, winner graduation criteria, continuous testing
-- Create creativeStrategyByBusinessType.js: templates/formats/image strategy per business type (e-commerce, local service, online service, SaaS). Cite sources.
-- Create scalingDecisionPlaybook.js: scale thresholds, amounts, cooldowns, revert rules
-- Create funnelMessagingPlaybook.js: angle defaults per audience temperature, noted as convention not proven science
+**CRITICAL: Playbooks must flow into chat, not just plan generation.** When a user has a campaign open and asks questions, the AI needs the same strategic reasoning a $3k/mo agency provides. Right now the AI has all the data but no decision framework — it sees numbers without knowing what they mean. Playbooks fix this.
+
+#### 4A: New Playbooks + Chat Injection
+
+**Playbook files** (in `playbooks/`):
+- Create `campaignLifecyclePlaybook.js`: Rules for each campaign stage. The AI must know what stage a campaign is in and what actions are appropriate.
+  - **Learning phase** (0-50 optimization events, 3-7 days): Do NOT change anything. No budget changes, no audience changes, no creative pauses. Tell the user to wait.
+  - **Optimizing phase** (learning complete, stable metrics): Test incrementally. One variable at a time. Compare ad sets by CPA, identify winner after statistical significance (500+ impressions per ad, 20+ conversions).
+  - **Scaling phase** (proven ROAS above break-even): Increase budget max 20% every 3 days. Monitor CPA for 48h after each increase. If CPA rises >15%, revert and wait 3 days.
+  - **Declining phase** (frequency >3.0 on cold, ROAS declining 3+ consecutive days): Diagnose first — is it creative fatigue (rising frequency), audience saturation (shrinking reach), or seasonal?
+  - **Dormant phase** (7+ days no spend): Learning phase is RESET. Treat restart as new campaign. Budget first 5-7 days as "learning cost." Consider duplicating vs resuming (Meta sometimes favors new campaign IDs).
+  - **"Live but no budget" pattern**: Calculate activity ratio (actual days spending / campaign age). If <30%, campaign was mostly inactive. Treat as dormant regardless of status.
+- Create `testingStrategyPlaybook.js`: ABO testing, CBO scaling, budget-based structure, winner graduation criteria, continuous testing
+- Create `creativeStrategyByBusinessType.js`: templates/formats/image strategy per business type (e-commerce, local service, online service, SaaS). Cite sources.
+- Create `scalingDecisionPlaybook.js`: scale thresholds, amounts, cooldowns, revert rules
+- Create `funnelMessagingPlaybook.js`: angle defaults per audience temperature, noted as convention not proven science
+
+**Threshold constants** (in playbooks or a shared constants file):
+- Frequency fatigue: >3.0 on cold/broad audiences, >5.0 on warm/retargeting
+- CPA variance: <10% from target = healthy, 10-30% = watch, >30% = action needed
+- Minimum sample: 500 impressions per ad, 20 clicks, 48+ hours before making decisions
+- Learning phase: ~50 optimization events or 7 days (whichever comes first)
+- Scaling cadence: max +20% budget every 3 days, monitor 48h after
+- Kill threshold: >2x target CPA after 1,000+ impressions with no trend improvement
+- Dormancy reset: 7+ days no spend = learning phase lost
+
+**Chat injection mechanism:**
+- Update `assembleCampaignContext()` in `buildCampaignContext.js`: after building the data block, detect campaign lifecycle stage from the enriched signals (effective_status, dormancy days, activity ratio, learning_stage_info, frequency trend, ROAS trajectory)
+- Inject the relevant playbook section as a `[STRATEGIC FRAMEWORK]` block in the system prompt, AFTER the data and BEFORE the rules
+- Example: if campaign is dormant 45 days → inject dormant phase rules. If ad set is in LEARNING → inject learning phase rules. If frequency >3.0 and rising → inject creative fatigue rules.
+- This way the AI doesn't guess thresholds — it reads deterministic rules grounded in the data it already has
+- Playbook injection should be **concise** (100-200 tokens per relevant section, not the entire playbook). Pick the 1-2 most relevant sections based on campaign state.
+
+**Why this matters:** Without playbook injection, the AI improvises strategy from its training data. It might say "just unpause it" for a months-dormant campaign because it doesn't have the rule that says "7+ days = learning reset." With injection, it says "this campaign has been dormant 92 days. Learning phase is reset. Here's the restart protocol." That's the difference between generic AI and a 10x agency.
 
 #### 4B: Multi-Campaign Structure (ABO Testing + CBO Scaling)
 - Update proposePlanDocument: for tier_2+ budgets, output multi-campaign structure (testing ABO 15-20% + scaling CBO 80-85%). For tier_0/tier_1: single Advantage+ campaign.
