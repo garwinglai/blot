@@ -87,16 +87,18 @@ export default function NotificationItem({ notification, onClick, onDelete }) {
           )}
           <p className="text-[11px] text-slate/40 mt-1">{timeAgo(notification.created_at)}</p>
         </div>
-        <button
-          type="button"
+        <span
+          role="button"
+          tabIndex={0}
           onClick={handleDelete}
-          className="shrink-0 mt-0.5 p-1 rounded text-slate/30 hover:text-slate/60 opacity-0 group-hover:opacity-100 transition-opacity"
+          onKeyDown={(e) => e.key === "Enter" && handleDelete(e)}
+          className="shrink-0 mt-0.5 p-1 rounded text-slate/30 hover:text-slate/60 opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
           aria-label="Dismiss notification"
         >
           <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
             <path d="M3.5 3.5l7 7M10.5 3.5l-7 7" />
           </svg>
-        </button>
+        </span>
       </div>
     </button>
   );
