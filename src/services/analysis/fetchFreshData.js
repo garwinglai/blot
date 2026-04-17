@@ -18,12 +18,15 @@ export async function fetchFreshCampaignData(accessToken, metaCampaignId) {
       getDailyInsights(accessToken, metaCampaignId, { datePreset: "last_14d" }).catch(() => ({ data: [] })),
     ]);
 
+    const lifetime = summarizeInsights(lifetimeResult?.data?.[0]);
+    const lastActivityDate = lifetime?.dateStop || null;
+
     return {
-      lifetime: summarizeInsights(lifetimeResult?.data?.[0]),
+      lifetime,
       last7Days: summarizeInsights(weekResult?.data?.[0]),
       campaignDetail: campaignDetail ? summarizeCampaignDetail(campaignDetail) : null,
       adSetSummaries: adSetsResult?.length ? summarizeAdSets(adSetsResult) : null,
-      dailyTrend: dailyResult?.data?.length ? summarizeDailyTrend(dailyResult.data) : null,
+      dailyTrend: summarizeDailyTrend(dailyResult?.data || [], lastActivityDate),
     };
   } catch (err) {
     console.error("[fetchFreshCampaignData] Failed:", err.message);
@@ -44,6 +47,8 @@ function summarizeInsights(row) {
   const roas = roasArr[0]?.value ? parseFloat(roasArr[0].value) : null;
 
   return {
+    dateStart: row.dateStart || null,
+    dateStop: row.dateStop || null,
     spend: row.spend || 0,
     impressions: row.impressions || 0,
     reach: row.reach || 0,
@@ -100,16 +105,26 @@ function summarizeTargeting(t) {
   return parts.join(" | ") || null;
 }
 
-function summarizeDailyTrend(dailyRows) {
+function summarizeDailyTrend(dailyRows, lastActivityDate = null) {
   const sorted = [...dailyRows].sort((a, b) => (a.dateStart || "").localeCompare(b.dateStart || ""));
-  if (!sorted.length) return null;
 
-  const lastDayWithSpend = [...sorted].reverse().find(d => d.spend > 0);
+  const lastDayWithSpend = sorted.length
+    ? [...sorted].reverse().find(d => d.spend > 0)
+    : null;
 
-  // Days since last spend (dormancy signal)
+  // Days since last spend — use daily data if available, fall back to lifetime dateStop
   const today = new Date();
-  const lastSpendDate = lastDayWithSpend?.dateStop ? new Date(lastDayWithSpend.dateStop) : null;
+  const lastSpendDate = lastDayWithSpend?.dateStop
+    ? new Date(lastDayWithSpend.dateStop)
+    : lastActivityDate
+      ? new Date(lastActivityDate)
+      : null;
   const daysDormant = lastSpendDate ? Math.floor((today - lastSpendDate) / 86400000) : null;
+
+  // If no daily rows at all, still return the dormancy signal from lifetime data
+  if (!sorted.length) {
+    return daysDormant != null ? { periodDays: 0, daysWithSpend: 0, daysDormant, lastSpendDate: lastActivityDate } : null;
+  }
 
   // Trend: compare last 3 days avg vs prior 4 days avg
   const recent3 = sorted.slice(-3);
@@ -137,6 +152,6 @@ function summarizeDailyTrend(dailyRows) {
     recentAvgDailySpend: Math.round(recentAvgSpend),
     frequencyRecent: parseFloat(avgFreq(recent3).toFixed(2)),
     frequencyPrior: parseFloat(avgFreq(prior4).toFixed(2)),
-    lastSpendDate: lastDayWithSpend?.dateStop || null,
+    lastSpendDate: lastDayWithSpend?.dateStop || lastActivityDate || null,
   };
 }

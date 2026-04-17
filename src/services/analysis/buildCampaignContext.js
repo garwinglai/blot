@@ -263,13 +263,15 @@ function fmtFreshMetrics(data) {
   // Daily trend
   if (data.dailyTrend) {
     const dt = data.dailyTrend;
-    s += `\n- Trend (${dt.periodDays}d): `;
-    if (dt.daysDormant != null && dt.daysDormant > 0) s += `DORMANT ${dt.daysDormant}d | `;
-    else s += `active | `;
-    s += `${dt.daysWithSpend}/${dt.periodDays} days spending`;
-    if (dt.spendTrendPct != null) s += ` | spend trend: ${dt.spendTrendPct > 0 ? "+" : ""}${dt.spendTrendPct}%`;
-    s += ` | avg daily: ${dollars(dt.recentAvgDailySpend)}`;
-    if (dt.frequencyRecent > 0) s += ` | freq recent: ${dt.frequencyRecent} vs prior: ${dt.frequencyPrior}`;
+    if (dt.daysDormant != null && dt.daysDormant > 0) {
+      const lastDate = dt.lastSpendDate ? fmtDate(dt.lastSpendDate) : "unknown";
+      s += `\n- DORMANT: ${dt.daysDormant} days since last activity (last spend: ${lastDate}). Learning phase is RESET.`;
+    } else if (dt.periodDays > 0) {
+      s += `\n- Trend (${dt.periodDays}d): active | ${dt.daysWithSpend}/${dt.periodDays} days spending`;
+      if (dt.spendTrendPct != null) s += ` | spend trend: ${dt.spendTrendPct > 0 ? "+" : ""}${dt.spendTrendPct}%`;
+      s += ` | avg daily: ${dollars(dt.recentAvgDailySpend)}`;
+      if (dt.frequencyRecent > 0) s += ` | freq recent: ${dt.frequencyRecent} vs prior: ${dt.frequencyPrior}`;
+    }
   }
 
   // Ad set summaries
