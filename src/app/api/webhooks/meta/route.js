@@ -70,10 +70,10 @@ export async function POST(request) {
 
 // ── Signature verification ──
 
-function verifySignature(rawBody, signature) {
-  if (!signature || !process.env.META_APP_SECRET) return false;
+function verifySignature(rawBody, signature, secret = process.env.META_APP_SECRET) {
+  if (!signature || !secret) return false;
   const expected = "sha256=" + crypto
-    .createHmac("sha256", process.env.META_APP_SECRET)
+    .createHmac("sha256", secret)
     .update(rawBody)
     .digest("hex");
   try {
@@ -170,3 +170,13 @@ async function lookupUsersByAdAccount(adAccountId, supabase) {
     .eq("is_active", true);
   return data || [];
 }
+
+// ── Exports for testing ──
+
+export const _testExports = {
+  verifySignature,
+  handleAdRejection,
+  handleAccountRestriction,
+  handleSpendCap,
+  lookupUsersByAdAccount,
+};
