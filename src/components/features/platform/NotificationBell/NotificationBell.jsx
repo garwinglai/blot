@@ -28,22 +28,32 @@ export default function NotificationBell() {
     setIsPulsing(false);
   }, [unreadCount > 0]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const deleteNotification = useCallback((id) => {
+    fetch("/api/notifications", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ notificationIds: [id] }),
+    }).then(() => mutate());
+  }, [mutate]);
+
   const handleItemClick = useCallback((notification) => {
     // Meta expired notifications open reconnect modal instead of navigating
     if (notification.title === META_EXPIRED_TITLE) {
       setOpen(false);
       setReconnectOpen(true);
-      // Delete the notification — reconnecting resolves it
-      fetch("/api/notifications", {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ notificationIds: [notification.id] }),
-      }).then(() => mutate());
+      deleteNotification(notification.id);
       return;
     }
-    if (!notification.is_read) markAsRead([notification.id]);
+    // Read-only notifications (diagnosis, checkpoint, meta_webhook): delete on click
+    // Action notifications: keep until action is complete
+    const readOnlyTypes = ["diagnosis", "checkpoint", "meta_webhook"];
+    if (readOnlyTypes.includes(notification.type)) {
+      deleteNotification(notification.id);
+    } else if (!notification.is_read) {
+      markAsRead([notification.id]);
+    }
     setOpen(false);
-  }, [markAsRead, mutate]);
+  }, [markAsRead, mutate, deleteNotification]);
 
   const handleReconnect = async () => {
     setReconnecting(true);
@@ -150,7 +160,7 @@ export default function NotificationBell() {
                       <span className="text-[11px] font-medium text-plum uppercase tracking-wide">New</span>
                     </div>
                     {newNotifs.map((n) => (
-                      <NotificationItem key={n.id} notification={n} onClick={handleItemClick} />
+                      <NotificationItem key={n.id} notification={n} onClick={handleItemClick} onDelete={deleteNotification} />
                     ))}
                   </>
                 )}
@@ -162,7 +172,7 @@ export default function NotificationBell() {
                       </div>
                     )}
                     {pendingNotifs.map((n) => (
-                      <NotificationItem key={n.id} notification={n} onClick={handleItemClick} />
+                      <NotificationItem key={n.id} notification={n} onClick={handleItemClick} onDelete={deleteNotification} />
                     ))}
                   </>
                 )}

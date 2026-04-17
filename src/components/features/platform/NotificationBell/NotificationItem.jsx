@@ -14,7 +14,7 @@ const SEVERITY_COLORS = {
   action: "bg-plum",
 };
 
-export default function NotificationItem({ notification, onClick }) {
+export default function NotificationItem({ notification, onClick, onDelete }) {
   const router = useRouter();
   const [navigating, setNavigating] = useState(false);
 
@@ -64,6 +64,11 @@ export default function NotificationItem({ notification, onClick }) {
     }
   };
 
+  const handleDelete = (e) => {
+    e.stopPropagation();
+    onDelete?.(notification.id);
+  };
+
   const dotColor = SEVERITY_COLORS[notification.type] || "bg-slate/40";
 
   return (
@@ -71,17 +76,27 @@ export default function NotificationItem({ notification, onClick }) {
       type="button"
       onClick={handleClick}
       disabled={navigating}
-      className={`w-full text-left px-4 py-3 border-b border-slate/10 last:border-b-0 hover:bg-slate/5 transition-colors ${!notification.is_read ? "bg-plum/5" : ""} ${navigating ? "opacity-60 pointer-events-none" : ""}`}
+      className={`group w-full text-left px-4 py-3 border-b border-slate/10 last:border-b-0 hover:bg-slate/5 transition-colors ${!notification.is_read ? "bg-plum/5" : ""} ${navigating ? "opacity-60 pointer-events-none" : ""}`}
     >
       <div className="flex items-start gap-2.5">
         <span className={`w-2 h-2 rounded-full shrink-0 mt-1.5 ${dotColor}`} />
         <div className="flex-1 min-w-0">
-          <p className="text-sm font-medium text-ink truncate">{notification.title}</p>
+          <p className="text-sm font-medium text-ink">{notification.title}</p>
           {notification.body && (
-            <p className="text-xs text-slate/60 truncate mt-0.5">{notification.body}</p>
+            <p className="text-xs text-slate/60 mt-0.5">{notification.body}</p>
           )}
           <p className="text-[11px] text-slate/40 mt-1">{timeAgo(notification.created_at)}</p>
         </div>
+        <button
+          type="button"
+          onClick={handleDelete}
+          className="shrink-0 mt-0.5 p-1 rounded text-slate/30 hover:text-slate/60 opacity-0 group-hover:opacity-100 transition-opacity"
+          aria-label="Dismiss notification"
+        >
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+            <path d="M3.5 3.5l7 7M10.5 3.5l-7 7" />
+          </svg>
+        </button>
       </div>
     </button>
   );
