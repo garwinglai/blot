@@ -334,7 +334,7 @@ After completing, update BLOT-PLAN.md: mark progress tracker status and add a "C
 
 ### What & Why
 
-Meta long-lived tokens expire after 60 days. Right now, there's no token refresh — tokens will silently expire and the daily cron will start failing for affected users with no warning. Users would need to manually reconnect Meta in settings, and they wouldn't even know to do so.
+Meta long-lived tokens expire after 60 days. Right now, there's no token refresh — tokens will silently expire and the daily cron will start failing for affected users with no warning. Users would need to manually reconnect Meta in settings, and they wouldn't even know to do so.befo
 
 This phase adds proactive token refresh (refresh when < 7 days from expiry) and graceful failure handling (notify user if refresh fails). It also adds campaign status sync: the daily cron will compare Meta's campaign statuses with our DB and update accordingly. If someone pauses a campaign directly in Meta Ads Manager, Blot's DB will reflect that change and notify the user.
 
@@ -375,102 +375,20 @@ After completing, update BLOT-PLAN.md: mark progress tracker status and add a "C
 
 ---
 
-## 3A: Chat Context Injection
+## 3A-3B: Chat Context Injection + Fresh Data — COMPLETED
 
-### What & Why
-
-Right now, if you have the campaigns panel open showing a specific campaign, and you type "how's this campaign doing?" in chat, Blot has no idea which campaign you're looking at. The chat system doesn't know what panel is open or what data the user is viewing.
-
-This phase makes the chat context-aware. When the campaigns panel is open with a specific campaign selected, every chat message will include that campaign's full context — plan data, health scores, diagnoses, recent decisions, product learnings, checkpoint results. Blot can then give specific, data-backed answers like "Your CPA is $42, which is 15% above your break-even of $36. The diagnosis system flagged creative fatigue — your frequency hit 3.2."
-
-This is one of the key "Action → Variable Reward" pieces in the Hook Model: asking Blot a question about your campaign gives you an instant, insightful answer that you couldn't get from a static dashboard.
-
-```
-Read BLOT-PLAN.md — focus on Phase 3A.
-
-Make chat aware of which campaign the user is looking at.
-
-1. Create assembleCampaignContext() in src/services/analysis/buildCampaignContext.js:
-   - Input: supabase client, campaignId
-   - Fetch: campaign row, linked plan (plan_data), campaign_health_scores, diagnosis_results (pending), lifecycle_actions (pending), decision_log (last 5), product_learnings, plan_checkpoints (last 3)
-   - Return: formatted text block with all data
-
-2. Update chat stream route (src/app/api/chat/stream/route.js):
-   - Accept campaignId in request body
-   - If present: call assembleCampaignContext(), inject as [CAMPAIGN CONTEXT: {name}] block in system prompt (after mode-specific section)
-
-3. Update PersistentChatPanel: when sending message, include campaignId from WorkspaceContext panelData if activePanel is 'campaigns' and a specific campaign is open
-
-Read: src/app/api/chat/stream/route.js (look for pageContext pattern), src/components/features/platform/PersistentChatPanel/
-
-After completing, update BLOT-PLAN.md: mark progress tracker status and add a "Completed" section under the sub-phase. Commit: "Phase 3A: campaign context injection in chat"
-```
-
-### Testing
-
-**Claude Code — run these checks:**
-1. `npm run build` — no build errors
-2. Verify assembleCampaignContext function exists in buildCampaignContext.js
-3. Read chat stream route — verify it accepts campaignId and calls assembleCampaignContext
-4. Read PersistentChatPanel — verify it sends campaignId when campaign panel is open
-5. Verify the context block format includes all data sources (plan, health, diagnoses, decisions, learnings, checkpoints)
-
-**Frontend (manual):**
-1. Start dev server, open a campaign in the campaigns panel
-2. Type "how's this campaign doing?" in chat
-3. Blot's response should reference specific data from that campaign (name, metrics, status) — not ask "which campaign?"
-4. Close the campaign panel, ask the same question — Blot should NOT have campaign context (should ask which one or give general advice)
-5. Open a different campaign, ask about performance — response should be about the newly selected campaign
-
----
-
-## 3B: On-Demand Fresh Data
-
-### What & Why
-
-The daily cron syncs metrics from Meta once per day at 6am UTC. This means campaign data in Blot can be up to 24 hours stale. When a user opens a campaign and asks "how's it going?", they might be seeing yesterday's numbers.
-
-This phase adds on-demand fresh data fetching. When a user opens a campaign detail view, Blot fetches the latest metrics directly from Meta's API in real-time. The chat's `analyzeAdPerformance` tool also gets upgraded to pull fresh data instead of relying on the daily snapshot.
-
-This is important for trust — users need to believe Blot is showing them current data, especially if they just made changes to their campaign.
-
-```
-Read BLOT-PLAN.md — focus on Phase 3B.
-
-Fetch fresh metrics from Meta when user opens campaign detail.
-
-1. Create fetchFreshCampaignData() in src/services/analysis/fetchFreshData.js:
-   - Input: accessToken, metaCampaignId
-   - Call getInsightsWithBreakdowns() for last 7 days + lifetime
-   - Return: { spend, impressions, clicks, conversions, roas, ctr, cpc, cpm, frequency }
-
-2. Wire into campaign detail panel: on mount, if campaign has meta_campaign_id, call /api/campaigns/[id]/fresh endpoint that fetches from Meta
-   - Create GET /api/campaigns/[id]/fresh route
-   - Merge fresh Meta data with DB health data
-   - Return combined object
-
-3. Update analyzeAdPerformance tool: when called for a specific campaign, fetch fresh data instead of relying on daily metrics
-
-Read: src/services/meta/insights.js, src/components/features/ads/AdCampaign/
-
-After completing, update BLOT-PLAN.md: mark progress tracker status and add a "Completed" section under the sub-phase. Commit: "Phase 3B: on-demand fresh campaign data"
-```
-
-### Testing
-
-**Claude Code — run these checks:**
-1. `npm run build` — no build errors
-2. Verify fetchFreshCampaignData function exists and calls getInsightsWithBreakdowns
-3. Verify `/api/campaigns/[id]/fresh` route exists with GET handler
-4. Read analyzeAdPerformance tool — verify it uses fresh data for specific campaigns
-5. Verify the fresh endpoint merges Meta data with DB health data
-
-**Frontend (manual):**
-1. Start dev server with a connected Meta account that has active campaigns
-2. Open a campaign in the campaigns panel — there should be a brief loading state while fresh data fetches
-3. Metrics shown should be current (compare with Meta Ads Manager directly)
-4. In chat, ask "what's my campaign's ROAS?" while viewing a campaign — response should use fresh numbers
-5. Open a campaign with no meta_campaign_id (a planning-stage campaign) — should gracefully skip the fresh data fetch
+> **Done Apr 16.** Scope expanded beyond original spec. See BLOT-PLAN.md Phase 3A/3B "Completed" sections for full details.
+>
+> **What was built:**
+> - `assembleCampaignContext()` — unified context builder. Fetches from DB (plan, health, diagnoses, decisions, checkpoints, learnings) AND Meta API (6 parallel calls: lifetime insights, last-7d insights, campaign details with effective_status/budget/issues, ad sets with learning phase/targeting/metrics, individual ads with creative/headline/format/quality, 14-day daily insights for trend analysis)
+> - Activity ratio detection: "live but no budget" campaigns flagged as MOSTLY INACTIVE
+> - Dormancy detection: falls back to lifetime dateStop when daily data is empty (handles months-dormant campaigns)
+> - `hasCampaignContext` flag threads through route → streamHandler → chat → buildToolsForMode to suppress data-reading tools (`analyze_ad_performance`, `list_campaigns`) when context is already injected
+> - Removed legacy back button from CampaignHeader
+>
+> **Architecture established:** Data flows through context injection, not tools. Tools reserved for actions. See "Architecture: Unified Analysis Path" section in BLOT-PLAN.md.
+>
+> **Still needs (future session):** Merge campaign-bound conversation path (Path A: `conversation.metadata.campaign_id` at route.js line 148) into the same `assembleCampaignContext` system. Currently uses old `buildCampaignAnalystPrompt`.
 
 ---
 
@@ -570,67 +488,98 @@ After completing, update BLOT-PLAN.md: mark progress tracker status and add a "C
 
 ---
 
-## 4A: New Playbooks
+## 4A: Playbooks + Campaign Lifecycle + Chat Injection
 
 ### What & Why
 
-Blot's strategy engine runs on playbooks — deterministic decision logic backed by industry research. The existing 29 playbooks cover budgets, benchmarks, creatives, and objectives, but are missing key areas: how to structure testing vs scaling campaigns, how creative strategy varies by business type, when to scale or pause campaigns, and how messaging angles should shift based on audience temperature (cold/warm/hot).
+Blot has all the campaign data (Phase 3A/3B gave us real-time Meta metrics, ad set learning phase, activity ratios, dormancy detection). But the AI improvises strategy from training data instead of applying deterministic rules. When a user asks "should I restart this campaign?", the AI sees the numbers but doesn't know: what frequency means fatigue, when CPA is "too high", how long learning phase lasts, or that 7+ days dormant = learning reset.
 
-These 4 new playbooks fill those gaps. They're pure logic files — no UI, no API changes. But they provide the decision framework that Phase 4B-4D will wire into plan generation and the campaign panel.
+This phase builds the strategic brain: playbooks with concrete thresholds, a lifecycle detection system, and a mechanism to inject the relevant playbook rules into the chat context when a campaign is open. After this, the AI doesn't guess strategy — it reads and explains deterministic verdicts.
 
-Every rule must cite its source. These are not AI opinions — they're research-backed heuristics.
+**This is the most important phase for beating agencies.** Agencies win because their strategists have internalized rules of thumb over years of experience. This phase encodes those rules.
 
 ```
-Read BLOT-PLAN.md — focus on Phase 4A.
+Read BLOT-PLAN.md — focus on Phase 4A. Read the full "Phase 4: Strategy Engine" section including the "CRITICAL: Playbooks must flow into chat" note and the detailed campaignLifecyclePlaybook spec.
 
-Create 4 new playbooks. Each must have PLAYBOOK_META (lastReviewed, nextReviewDue, sources with URLs).
+Also read these files to understand what data is already available for playbook rules:
+- src/services/analysis/fetchFreshData.js (what Meta data is fetched: campaign detail, ad sets with learning phase, daily trends, activity ratio)
+- src/services/analysis/buildCampaignContext.js (how context is built + where playbook injection should go)
+- playbooks/ (existing playbooks — follow the PLAYBOOK_META pattern)
 
-1. playbooks/testingStrategyPlaybook.js
+Build 5 playbooks + the chat injection mechanism.
+
+1. playbooks/campaignLifecyclePlaybook.js — THE MOST CRITICAL ONE
+   - Export: detectLifecycleStage(campaignData), getStageRules(stage), LIFECYCLE_THRESHOLDS
+   - Stages: learning, optimizing, scaling, declining, dormant
+   - Detection logic uses signals from fetchFreshCampaignData:
+     - learning: any ad set has learningStatus === "LEARNING" or learningStatus === "LEARNING_LIMITED"
+     - optimizing: learning complete, stable metrics, not yet scaled
+     - scaling: budget increased recently, ROAS above break-even
+     - declining: frequency >3.0 on cold AND rising, or ROAS declining 3+ consecutive days
+     - dormant: daysDormant > 7 OR activityRatio.pct < 30
+   - Each stage returns rules: what actions are appropriate, what to avoid, what thresholds apply
+   - Include "live but no budget" pattern: if activityRatio.pct < 30%, treat as dormant regardless of status
+   - THRESHOLDS constant: { frequencyFatigueCold: 3.0, frequencyFatigueWarm: 5.0, minConversionsForDecision: 50, minImpressionsPerAd: 500, learningPhaseEvents: 50, learningPhaseDays: 7, dormancyResetDays: 7, maxBudgetIncreasePct: 20, budgetCooldownDays: 3, killThresholdMultiplier: 2.0, killMinImpressions: 1000 }
+
+2. playbooks/testingStrategyPlaybook.js
    - Export: getTestingStructure(dailyBudgetCents, budgetTier), getWinnerGraduationCriteria(), getContinuousTestingRules()
    - Budget < $100/day: single Advantage+ campaign
    - Budget $100+/day: ABO testing (15-20% budget) + CBO scaling (80-85%)
    - Winner graduation: p < 0.05, outperformance > 15%, 500+ impressions, 5+ days
-   - Sources: Meta Help Center, Gradezilla ABO vs CBO 2026, Pilothouse 3-3-3
 
-2. playbooks/creativeStrategyByBusinessType.js
-   - Export: getCreativeStrategy(businessType), getRecommendedTemplates(businessType), getImageStrategy(businessType)
+3. playbooks/creativeStrategyByBusinessType.js
+   - Export: getCreativeStrategy(businessType), getRecommendedTemplates(businessType)
    - Cover: ecommerce, service_local, service_online, saas
-   - Sources: Meta for Business, WordStream 2026, AdStellar, Gethookd.ai
 
-3. playbooks/scalingDecisionPlaybook.js
+4. playbooks/scalingDecisionPlaybook.js
    - Export: getScaleThresholds(), getPauseThresholds(), getRevertRules()
-   - Scale: ROAS >= 1.5x break-even, 3+ days, healthy, learning exited, 3+ days since last
+   - Scale: ROAS >= 1.5x break-even, 3+ days, healthy, learning exited
    - Pause: CPA > 200% target, 5+ days post-learning
-   - Sources: Meta scaling best practices, Birch
 
-4. playbooks/funnelMessagingPlaybook.js
-   - Export: getAngleWeights(audienceTemperature), NOTE that these are defaults
-   - Cold: benefit 35%, curiosity 25%, education 20%, social_proof 20%
-   - Warm: social_proof 35%, case_study 25%, FOMO 20%, comparison 20%
-   - Hot: urgency 30%, testimonial 30%, offer 25%, scarcity 15%
-   - Sources: KlientBoost, industry convention (note: not rigorously validated)
+5. playbooks/funnelMessagingPlaybook.js
+   - Export: getAngleWeights(audienceTemperature)
+   - Cold/Warm/Hot defaults with sources
 
-After completing, update BLOT-PLAN.md: mark progress tracker status and add a "Completed" section under the sub-phase. Commit: "Phase 4A: four new strategy playbooks"
+6. CHAT INJECTION MECHANISM — update assembleCampaignContext() in buildCampaignContext.js:
+   - After building the data block, import and call detectLifecycleStage(freshData)
+   - Get the stage rules via getStageRules(stage)
+   - Inject as [STRATEGIC ASSESSMENT] block between the data and the RULES:
+     - Campaign lifecycle stage: {stage}
+     - Key signals: {why this stage was detected}
+     - What to do: {stage-specific rules}
+     - What NOT to do: {stage-specific warnings}
+   - Keep injection concise: 100-200 tokens per relevant section
+   - Example for dormant campaign:
+     "[STRATEGIC ASSESSMENT]
+     Stage: DORMANT (92 days since last activity, 12% activity ratio)
+     Key signal: Campaign was live but barely ran (25 active days out of 203). Learning phase is RESET.
+     Action: Do NOT resume. If re-testing this product, create a new campaign with proper budget ($20+/day) and 3+ creatives. Duplicating may outperform resuming (Meta sometimes favors new campaign IDs).
+     Avoid: Don't tell user to 'just unpause it' — the algorithm has no learning data."
+
+Each playbook must have PLAYBOOK_META (lastReviewed, nextReviewDue, sources with URLs).
+
+After completing, update BLOT-PLAN.md: mark progress tracker status and add a "Completed" section under the sub-phase. Commit: "Phase 4A: strategy playbooks with lifecycle detection and chat injection"
 ```
 
 ### Testing
 
 **Claude Code — run these checks:**
 1. `npm run build` — no build errors
-2. Verify all 4 playbook files exist in playbooks/
-3. Each file has PLAYBOOK_META with lastReviewed, nextReviewDue, sources (with URLs)
-4. Import and call each exported function in a quick node script or test:
-   - `getTestingStructure(5000, 'tier_1')` should return single campaign structure
-   - `getTestingStructure(15000, 'tier_2')` should return ABO + CBO structure
-   - `getWinnerGraduationCriteria()` should return { pValue: 0.05, outperformance: 0.15, ... }
-   - `getScaleThresholds()` should return thresholds object
-   - `getPauseThresholds()` should return thresholds object
-   - `getAngleWeights('cold')` should return weights summing to ~100%
-   - `getCreativeStrategy('ecommerce')` should return strategy object
-5. Verify angle weights sum to 100% for each temperature (cold, warm, hot)
+2. Verify all 5 playbook files exist in playbooks/
+3. Each file has PLAYBOOK_META with sources
+4. Test lifecycle detection:
+   - Campaign with learningStatus "LEARNING" on an ad set → should detect "learning" stage
+   - Campaign with daysDormant > 7 → should detect "dormant" stage
+   - Campaign with activityRatio.pct < 30 → should detect "dormant" stage
+   - Campaign with frequency >3.0 and rising → should detect "declining" stage
+5. Read assembleCampaignContext — verify it calls detectLifecycleStage and injects [STRATEGIC ASSESSMENT]
+6. Verify LIFECYCLE_THRESHOLDS exports all threshold constants
 
 **Frontend (manual):**
-No frontend changes — these are backend logic files. Testing is purely via code verification.
+1. Open a dormant campaign (paused for 7+ days) → ask "should I restart?" → Blot should immediately say NO and cite dormancy days + learning reset, not hedge
+2. Open an active campaign with good metrics → ask "should I scale?" → Blot should reference specific ROAS vs break-even threshold
+3. Open a campaign with rising frequency → ask "why are results getting worse?" → Blot should cite frequency fatigue threshold (>3.0)
+4. The AI should NOT call analyze_ad_performance — data is pre-loaded
 
 ---
 
@@ -782,21 +731,92 @@ After completing, update BLOT-PLAN.md: mark progress tracker status and add a "C
 
 ---
 
-## Phases 5-8
+## 4E: Execution Tools (Campaign Actions via Chat)
 
-Phases 5-8 follow the same pattern. Each sub-phase prompt is in BLOT-PLAN.md Section 3. When you reach them, write a focused prompt following the examples above:
-- State the goal in one sentence
-- List the files to read first
-- List exactly what to build (numbered)
-- End with the commit message
-- **Include a "What & Why" section explaining the context**
-- **Include a "Testing" section with both Claude Code checks and frontend manual tests**
+### What & Why
 
-Keep each session focused on ONE sub-phase.
+Blot can now analyze campaigns with full data context (3A/3B) and will soon have strategic playbooks that tell it WHEN to recommend actions (4A). But it can't ACT. When Blot says "pause this underperforming ad set" or the user says "scale my budget to $30/day", the user has to go to Meta Ads Manager manually. A real agency executes for you.
+
+This phase adds basic campaign mutation tools: pause, resume, scale budget, duplicate. Each action surfaces an ApprovalCard for HITL confirmation before executing on Meta. The Meta API mutation functions already exist (`updateCampaign`, `updateAdSet`, `bulkUpdateAds`, `copyCampaign` in `src/services/meta/`) — we just need AI tool wrappers with approval cards.
+
+```
+Read BLOT-PLAN.md — focus on Phase 4E. Phase 4A playbooks should be complete.
+
+Read these files first:
+- src/lib/ai/tools/buildToolsForMode.js (how tools are registered per mode)
+- src/lib/ai/tools/proposePlanEdit.js (pattern for HITL approval cards — follow this pattern exactly)
+- src/services/meta/campaigns/write.js, src/services/meta/adsets/write.js, src/services/meta/ads/write.js (existing mutation functions)
+- src/app/api/chat/stream/streamHandler.js (how tool results are streamed to client)
+
+Build 4 execution tools:
+
+1. src/lib/ai/tools/pauseCampaignEntity.js
+   - Tool name: pause_entity
+   - Params: entity_type (campaign/adset/ad), entity_id, reason
+   - Returns structured data for ApprovalCard: { action: "pause", entity_type, entity_id, entity_name, reason }
+   - On approval (via a new API route): call updateCampaign/updateAdSet/bulkUpdateAds with status: "PAUSED"
+   - Log to decision_log table
+
+2. src/lib/ai/tools/resumeCampaignEntity.js
+   - Tool name: resume_entity
+   - Same pattern as pause, status: "ACTIVE"
+   - Include learning phase warning in the approval card if dormancy > 7 days
+
+3. src/lib/ai/tools/scaleBudget.js
+   - Tool name: scale_budget
+   - Params: entity_type (campaign/adset), entity_id, new_budget_cents, reason
+   - Guardrail: reject if increase > 50% in one change (return error message, don't surface card)
+   - On approval: call updateCampaign/updateAdSet with new daily_budget or lifetime_budget
+
+4. src/lib/ai/tools/duplicateCampaign.js
+   - Tool name: duplicate_campaign
+   - Params: campaign_id, new_name
+   - On approval: call copyCampaign, create new campaigns row in DB
+
+5. Register in buildToolsForMode.js:
+   - Add all 4 tools to "analyze" and "execute" modes, but ONLY when hasCampaignContext is true
+   - These tools require campaign context to know what entity to act on
+
+6. Create approval/execution API route: POST /api/campaign-actions/execute
+   - Accepts: action_type, entity_type, entity_id, params
+   - Validates user owns the entity
+   - Executes the Meta API mutation
+   - Logs to decision_log
+   - Returns success/failure
+
+After completing, update BLOT-PLAN.md: mark progress tracker status and add a "Completed" section under the sub-phase. Commit: "Phase 4E: execution tools — pause, resume, scale, duplicate via chat"
+```
+
+### Testing
+
+**Claude Code — run these checks:**
+1. `npm run build` — no build errors
+2. Verify all 4 tool files exist in src/lib/ai/tools/
+3. Read buildToolsForMode — verify tools are added to analyze/execute modes only when hasCampaignContext is true
+4. Verify budget guardrail: scaleBudget rejects >50% increases
+5. Verify /api/campaign-actions/execute route exists with POST handler
+6. Verify decision_log insert on execution
+
+**Frontend (manual):**
+1. Open a campaign, ask "pause this campaign" → ApprovalCard should appear with pause action
+2. Click approve → campaign should be paused on Meta, decision_log entry created
+3. Ask "scale budget to $30/day" → ApprovalCard with new budget
+4. Ask "scale budget to $500/day" (if current is $20) → should reject as >50% increase
+5. Ask "duplicate this campaign" → ApprovalCard with duplicate action
 
 ---
 
-## 9A: Landing Page Review & Polish
+## Phases 5-7
+
+Phases 5-7 prompts are in BLOT-PLAN.md. When you reach them, write a focused prompt following the pattern above. Each sub-phase = one Claude Code session = one commit. Key references:
+
+- **Phase 5 (Intake Redesign):** Single-page form, past campaign selection, geo auto-detect. Read BLOT-PLAN.md Phase 5.
+- **Phase 6 (Creative):** Service templates, Fal.ai integration, review panel, quality gates. Read BLOT-PLAN.md Phase 6.
+- **Phase 7 (Campaign Panel):** Campaign list redesign, funnel view, recommendation cards, performance orb, living document, post-test review. Read BLOT-PLAN.md Phase 7.
+
+---
+
+## 10A: Landing Page Review & Polish
 
 ### What & Why
 
@@ -851,7 +871,7 @@ After completing, update BLOT-PLAN.md: mark progress tracker status and add a "C
 
 ---
 
-## 9B: Subscription Gating
+## 10B: Subscription Gating
 
 ### What & Why
 
@@ -910,7 +930,7 @@ After completing, update BLOT-PLAN.md: mark progress tracker status and add a "C
 
 ---
 
-## 9C: Payment Recovery & Token Validation
+## 10C: Payment Recovery & Token Validation
 
 ### What & Why
 
@@ -967,7 +987,7 @@ After completing, update BLOT-PLAN.md: mark progress tracker status and add a "C
 
 ---
 
-## 10A: Pre-Launch Integration Verification
+## 11A: Pre-Launch Integration Verification
 
 ### What & Why
 

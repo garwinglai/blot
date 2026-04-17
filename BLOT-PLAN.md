@@ -12,13 +12,15 @@
 | 1 | Apr 15 | 1A, 1B, 1C | Foundation: campaigns table, plan sync, sidebar | done |
 | 2 | Apr 16 | 1D, 1E, 1F, 2A | Campaign cards, notifications, Meta sync, Meta push | done |
 | 3 | Apr 17 | 2B | Token refresh, campaign sync | done |
-| 4 | Apr 18 | 3A, 3B, 3C, 3D | Monitoring: chat context, fresh data, webhooks, email/cron | partial |
-| 5 | Apr 19 | 4A, 4B, 4C, 4D | Strategy: playbooks, ABO/CBO, learning loop, thresholds | |
-| 6 | Apr 20 | 5A, 5B, 5C | Intake: single-page form, past campaigns, geo auto-detect | |
-| 7 | Apr 21 | 6A, 6B, 6C, 6D | Creative: service templates, Fal.ai, review panel, quality gates | |
-| 8 | Apr 22 | 7A, 7B, 7C, 7F | Campaign panel: list, funnel, recommendations, performance orb | |
-| 9 | Apr 23 | 7D, 7E, 9A | Living document, post-test review, landing page | |
-| 10 | Apr 24 | 9B, 9C, 10A, deploy | Billing gating, payment recovery, integration check, launch | |
+| 4 | Apr 16 | 3A, 3B | Chat context injection, fresh data, enriched signals, unified analysis path | done |
+| 5 | Apr 17 | 3C, 3D | Webhooks, email notifications, cron tracker | |
+| 6 | Apr 18 | 4A | Playbooks + lifecycle detection + chat injection mechanism | |
+| 7 | Apr 19 | 4B, 4C, 4D, 4E | ABO/CBO, learning loop, thresholds, execution tools | |
+| 8 | Apr 20 | 5A, 5B, 5C | Intake: single-page form, past campaigns, geo auto-detect | |
+| 9 | Apr 21 | 6A, 6B, 6C, 6D | Creative: service templates, Fal.ai, review panel, quality gates | |
+| 10 | Apr 22 | 7A, 7B, 7C, 7F | Campaign panel: list, funnel, recommendations, performance orb | |
+| 11 | Apr 23 | 7D, 7E, 10A | Living document, post-test review, landing page | |
+| 12 | Apr 24 | 10B, 10C, 11A, deploy | Billing gating, payment recovery, integration check, launch | |
 
 **33 sub-phases total. Mark each day: done / partial / blocked / ahead.**
 
@@ -494,6 +496,31 @@ Working full-time with Claude Code. 3-4 sub-phases per day. Aggressive pace.
 - Update buildGamePlan(): include scaling_rules and pausing_rules as structured data
 - Update GamePlanSection component: display "When ROAS > X for 3+ days: scale 15%" and "When CPA > Y for 5+ days: pause"
 - Update budget allocation defaults in audienceStrategy.js: 70/30 prospecting/retargeting base
+
+#### 4E: Execution Tools (Campaign Actions via Chat)
+
+**Why:** Right now Blot can analyze and recommend but can't ACT. When Blot says "pause this ad set" or the user says "scale my budget to $30/day", the user has to go to Meta Ads Manager and do it manually. A real agency executes for you.
+
+**Scope:** Basic campaign mutations via chat with HITL approval. Each action surfaces an ApprovalCard — user clicks to confirm before execution.
+
+**Tools to build** (in `src/lib/ai/tools/`):
+- `pause_campaign` — pause campaign/ad set/ad. Params: entity_type, entity_id, reason. Calls `updateCampaign/updateAdSet/bulkUpdateAds` with `status: "PAUSED"`.
+- `resume_campaign` — resume paused campaign/ad set/ad. Same structure, `status: "ACTIVE"`.
+- `scale_budget` — change daily/lifetime budget on campaign or ad set. Params: entity_type, entity_id, new_budget_cents, reason. Guardrail: max +50% per change, must cite data.
+- `duplicate_campaign` — copy a campaign for fresh testing. Params: campaign_id, new_name. Calls `copyCampaign`.
+
+**Wiring:**
+- Add to `buildToolsForMode("analyze")` and `buildToolsForMode("execute")` — but ONLY when `hasCampaignContext` is true (user must be viewing a campaign)
+- Each tool returns structured data for an ApprovalCard (same pattern as propose_plan_edit)
+- On approval: execute the mutation on Meta, log to `decision_log`, create audit entry
+- On rejection: log dismissal, no mutation
+
+**Not in this phase** (needs creative pipeline from Phase 6):
+- Swap creative / add new ad
+- Change targeting / audience
+- Create lookalike audience
+
+**Meta API functions already exist for all of this** — `updateCampaign`, `updateAdSet`, `bulkUpdateAds`, `copyCampaign` in `src/services/meta/`.
 
 ---
 
