@@ -617,6 +617,28 @@ Working full-time with Claude Code. 3-4 sub-phases per day. Aggressive pace.
 
 ---
 
+### Architecture: Unified Analysis Path (in progress)
+
+**Principle: Data flows through context injection, not tools. Tools are for actions, not reads.**
+
+**Current state (Phase 3B complete):**
+- When campaigns panel is open with a campaign selected, `assembleCampaignContext()` injects comprehensive data (campaign details, ad sets with learning phase, individual ads with creative/metrics, daily trends, dormancy, activity ratio, health scores, plan data, decisions, learnings) into the system prompt
+- `hasCampaignContext` flag suppresses `analyze_ad_performance` and `list_campaigns` tools when data is already injected — no tool/context conflicts
+- Data-reading tools only activate when NO campaign context is pre-loaded (e.g., user asks "how are my ads?" without the panel open)
+
+**Still needs unification (future session):**
+- Campaign-bound conversations (Path A: `conversation.metadata.campaign_id`) still use the old `buildCampaignAnalystPrompt` + `fetchCampaignContext`. Should migrate to `assembleCampaignContext` for consistent behavior.
+- Create single `analyzeCampaign()` entry point that both paths call
+- Long-term: data-reading tools (`analyze_ad_performance`, `list_campaigns`) become context-only. Tools reserved for ACTIONS: `propose_budget_change`, `propose_creative_refresh`, `execute_approved_change` (all with HITL approval)
+
+**Architecture layers:**
+1. **Data** (what we know): Meta API + DB health + plans + learnings → always available when campaign is in context
+2. **Analysis** (what it means): Playbook rules evaluate data, output verdicts with thresholds → Phase 4
+3. **Reasoning** (what to do): LLM synthesizes data + analysis, explains in plain language → current (improved by layers 1-2)
+4. **Action** (how to do it): HITL tools for mutations → future phases
+
+---
+
 ### Phase 8: Data Visualization in Chat
 
 Chat should render data in the best format for comprehension — tables for comparisons, charts for trends, plain text for explanations, and combinations where appropriate. Like Claude.ai's approach: numbers in tables/charts, analysis in prose.

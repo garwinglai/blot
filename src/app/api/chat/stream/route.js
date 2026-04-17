@@ -669,6 +669,7 @@ When the user asks to change anything about this plan, call propose_plan_edit wi
           const safeContext = hasPlanContext || hasValidPanel ? pageContext : null;
           let activePlan = null;
           let activePlanId = null;
+          let hasCampaignContext = false;
           if (safeContext && finalSystemPrompt) {
             if (hasPlanContext) {
               finalSystemPrompt += buildPlanContextBlock(safeContext);
@@ -683,6 +684,7 @@ When the user asks to change anything about this plan, call propose_plan_edit wi
               if (safeContext.panel === "campaigns" && safeCid) {
                 const campaignCtx = await assembleCampaignContext(supabase, user.id, safeCid, metaIntegration?.access_token || null);
                 finalSystemPrompt += campaignCtx || `\n\n[PAGE CONTEXT]\nThe user currently has the campaigns panel open. They are viewing campaign ID: ${safeCid}`;
+                if (campaignCtx) hasCampaignContext = true;
               } else {
                 finalSystemPrompt += `\n\n[PAGE CONTEXT]\nThe user currently has the ${safeContext.panel} panel open.${safeCid ? ` They are viewing campaign ID: ${safeCid}` : ""}`;
               }
@@ -734,6 +736,7 @@ When the user asks to change anything about this plan, call propose_plan_edit wi
             needsDataConsult,
             activePlan,
             activePlanId,
+            hasCampaignContext,
           });
 
           // Save title generated concurrently with the stream

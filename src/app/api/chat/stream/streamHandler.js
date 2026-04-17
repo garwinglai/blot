@@ -68,6 +68,7 @@ export async function runStreamController({
   needsDataConsult = false,
   activePlan = null,
   activePlanId = null,
+  hasCampaignContext = false,
 }) {
   // safeEnqueue: enqueue without throwing when client has disconnected (e.g. navigate away)
   const safeEnqueue = (data) => {
@@ -155,6 +156,7 @@ export async function runStreamController({
         needsDataConsult,
         activePlan,
         activePlanId,
+        hasCampaignContext,
       })
     : chatStream({
         message: content,

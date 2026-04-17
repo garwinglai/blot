@@ -125,7 +125,7 @@ const THINKING_INTENTS = new Set([
   "education",
 ]);
 
-export async function* chatStreamWithTools({ message, history = [], systemPrompt: systemPromptOverride, model: preferredModel, aspectRatio = null, layoutId = null, imageUrls = [], brandKit = null, businessProfile = null, supabase = null, userId = null, emitSSE = null, conversationId = null, mode = "converse", needsExtendedThinking = false, metaAccessToken = null, pixelId = null, adAccountId = null, needsDataConsult = false, activePlan = null, activePlanId = null }) {
+export async function* chatStreamWithTools({ message, history = [], systemPrompt: systemPromptOverride, model: preferredModel, aspectRatio = null, layoutId = null, imageUrls = [], brandKit = null, businessProfile = null, supabase = null, userId = null, emitSSE = null, conversationId = null, mode = "converse", needsExtendedThinking = false, metaAccessToken = null, pixelId = null, adAccountId = null, needsDataConsult = false, activePlan = null, activePlanId = null, hasCampaignContext = false }) {
   const tools = buildToolsForMode(mode, {
     userAspectRatio: aspectRatio,
     userLayoutId: layoutId,
@@ -142,6 +142,7 @@ export async function* chatStreamWithTools({ message, history = [], systemPrompt
     needsDataConsult,
     plan: activePlan,
     planId: activePlanId,
+    hasCampaignContext,
   });
   // openrouter/auto doesn't reliably support tool calling — fall back to chat chain primary
   const toolSafeModel = preferredModel === "auto" ? null : preferredModel;

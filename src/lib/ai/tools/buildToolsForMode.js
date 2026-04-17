@@ -45,6 +45,12 @@ export function buildToolsForMode(mode, context = {}) {
     }
 
     case "analyze":
+      // When campaign context is already injected into the system prompt
+      // (via assembleCampaignContext), the AI has all campaign/ad set/ad data.
+      // Skip data-reading tools to prevent redundant fetches and conflicting results.
+      if (context.hasCampaignContext) {
+        return { ...planEditTool };
+      }
       return {
         list_campaigns: createListCampaignsTool(),
         analyze_ad_performance: createAnalyzeAdPerformanceTool(),
@@ -56,6 +62,9 @@ export function buildToolsForMode(mode, context = {}) {
     // messages to the same tools as analyze so the AI can still help with
     // performance questions and plan edits.
     case "execute":
+      if (context.hasCampaignContext) {
+        return { ...planEditTool };
+      }
       return {
         analyze_ad_performance: createAnalyzeAdPerformanceTool(),
         ...planEditTool,
