@@ -432,12 +432,16 @@ After completing, update BLOT-PLAN.md: mark progress tracker status and add a "C
 5. Verify ad rejection handling creates a notification
 6. Verify account restriction handling creates a notification
 7. Verify META_WEBHOOK_VERIFY_TOKEN is referenced (not hardcoded)
+8. `npm run test` — 13 vitest tests pass for signature verification + all 3 handlers
 
 **Frontend (manual):**
 1. Test the GET verification endpoint: `curl "http://localhost:3000/api/webhooks/meta?hub.mode=subscribe&hub.verify_token=YOUR_TOKEN&hub.challenge=test123"` — should return "test123"
 2. Test with wrong token — should return 403
-3. Test POST with a mock ad rejection payload (construct a valid HMAC signature) — verify notification is created in Supabase
-4. After deploying to Vercel: register the webhook URL in Meta App Dashboard and verify the subscription succeeds
+3. Test POST with a mock payload — use Node to compute HMAC (macOS openssl may not work): create a test-webhook.sh script that uses `node -e "require('crypto').createHmac('sha256', SECRET).update(PAYLOAD).digest('hex')"` to sign, then curl the endpoint. Verify notification appears in bell with full body text and apricot dot. Verify clicking notification deletes it from DB. Verify dismiss X button works.
+4. Test ad rejection: insert a test generated_ads row with a meta_ad_id, fire ad_review_feedback webhook, verify status changes to 'rejected' in Supabase and notification appears.
+5. After deploying to Vercel: register the webhook URL in Meta App Dashboard and verify the subscription succeeds (see Phase 10A checklist).
+
+**Completed Apr 16.** All tests pass. Migration must be applied manually in Supabase SQL Editor before ad rejection status update works.
 
 ---
 

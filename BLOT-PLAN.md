@@ -430,7 +430,14 @@ Working full-time with Claude Code. 3-4 sub-phases per day. Aggressive pace.
 - Handle spend_cap reached events
 - Document: webhook subscription setup in Meta App Dashboard
 
-**Completed Apr 16:** Webhook endpoint at `src/app/api/webhooks/meta/route.js`. GET verification handshake + POST with HMAC-SHA256 signature verification (timingSafeEqual). Handles 3 event types: `ad_review_feedback` (updates generated_ads status to 'rejected', creates notification), `account_status` (account restriction notification), `spend_cap` (spend cap reached notification). New notification type `meta_webhook` with apricot severity color. Migration adds 'rejected' to generated_ads CHECK constraint. Notifications route updated to query meta_webhook type. Always returns 200 to Meta to prevent retry storms.
+**Completed Apr 16:** Webhook endpoint at `src/app/api/webhooks/meta/route.js`. GET verification handshake + POST with HMAC-SHA256 signature verification (timingSafeEqual). Handles 3 event types: `ad_review_feedback` (updates generated_ads status to 'rejected', creates notification), `account_status` (account restriction notification), `spend_cap` (spend cap reached notification). New notification type `meta_webhook` with apricot severity color. Migration `20260416_phase3c_rejected_status.sql` adds 'rejected' to generated_ads CHECK constraint. Notifications route updated to query meta_webhook type. Always returns 200 to Meta to prevent retry storms. 13 vitest tests covering signature verification and all 3 handlers.
+
+**Notification UX improvements (shipped with 3C):**
+- Full body text visible (removed truncation from title and body)
+- Read-only notifications (diagnosis, checkpoint, meta_webhook) delete from DB on click instead of just marking as read
+- Action notifications persist until the action is complete
+- Dismiss X button (visible on hover) on all notifications for manual deletion
+- Files changed: `NotificationItem.jsx` (full text + dismiss button), `NotificationBell.jsx` (delete-on-read logic + onDelete prop)
 
 **Webhook registration (after Meta app approved):**
 1. Meta App Dashboard → Settings → Webhooks → Subscribe to "Ad Account" object
