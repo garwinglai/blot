@@ -11,6 +11,8 @@
 
 import { fetchCampaignHealthData } from "./fetchCampaignHealthData";
 import { fetchFreshCampaignData } from "./fetchFreshData";
+import { buildLifecycleTimeline } from "./buildLifecycleTimeline";
+import { detectLifecycleStage, getStageRules } from "@/playbooks/campaignLifecyclePlaybook";
 
 // ── Health-only context (existing) ──────────────────────────────
 
@@ -61,7 +63,7 @@ export async function assembleCampaignContext(supabase, userId, campaignId, acce
     const metaId = campaign.meta_campaign_id;
 
     // Parallel fetch all related data (DB + optional fresh Meta metrics)
-    const [planResult, healthData, decisionResult, learningsResult, checkpointResult, freshData] = await Promise.all([
+    const [planResult, healthData, decisionResult, learningsResult, checkpointResult, freshData, dailyMetricsResult] = await Promise.all([
       supabase.from("campaign_plans")
         .select("id, status, plan_data")
         .eq("campaign_entity_id", campaign.id)
@@ -89,6 +91,13 @@ export async function assembleCampaignContext(supabase, userId, campaignId, acce
       (metaId && accessToken)
         ? fetchFreshCampaignData(accessToken, metaId).catch(() => null)
         : Promise.resolve(null),
+      // Daily metrics for lifecycle timeline reconstruction (start/stop pattern detection)
+      metaId
+        ? supabase.from("campaign_metrics_daily")
+            .select("date, spend_cents, impressions, clicks, conversions, conversion_value_cents")
+            .eq("user_id", userId).eq("campaign_id", metaId).eq("entity_type", "campaign")
+            .order("date", { ascending: true })
+        : Promise.resolve({ data: [] }),
     ]);
 
     const plan = planResult?.data;
@@ -97,6 +106,11 @@ export async function assembleCampaignContext(supabase, userId, campaignId, acce
     const decisions = decisionResult?.data || [];
     const learnings = learningsResult?.data || null;
     const checkpoints = checkpointResult?.data || [];
+    const dailyMetrics = dailyMetricsResult?.data || [];
+
+    // Build lifecycle timeline from stored daily metrics (detects start/stop patterns)
+    const startDate = freshData?.campaignDetail?.startTime || null;
+    const lifecycle = buildLifecycleTimeline(dailyMetrics, startDate);
 
     // Build formatted context block
     let ctx = `\n\n[CAMPAIGN CONTEXT: ${campaign.name}]`;
@@ -104,6 +118,7 @@ export async function assembleCampaignContext(supabase, userId, campaignId, acce
     if (metaId) ctx += ` | Meta ID: ${metaId}`;
 
     if (freshData) ctx += fmtFreshMetrics(freshData);
+    if (lifecycle) ctx += `\n\n[CAMPAIGN LIFECYCLE]\n${lifecycle.summary}`;
     if (pd.campaign_name) ctx += fmtPlanBlock(pd);
     if (health) ctx += `\n\nHEALTH: ${health.composite_health?.toUpperCase() || "UNKNOWN"}\n` + fmtHealthBlock(health);
     if (diagnoses?.length) ctx += fmtDiagnoses(diagnoses);
@@ -116,6 +131,13 @@ export async function assembleCampaignContext(supabase, userId, campaignId, acce
     const hasAnyData = freshData || health || diagnoses?.length || plan || decisions.length || checkpoints.length || learnings;
     if (!hasAnyData) ctx += "\nNote: Data still collecting. Detailed metrics appear after 48+ hours of running.";
 
+    // Strategic framework injection — lifecycle detection + stage-specific rules
+    if (freshData) {
+      ctx += fmtStrategicFramework(freshData, pd);
+    } else if (hasAnyData) {
+      ctx += "\n\n[STRATEGIC FRAMEWORK]\nLive metrics unavailable — analysis based on stored data only. Lifecycle stage cannot be determined without fresh Meta data.";
+    }
+
     ctx += "\n\nRULES WHEN CAMPAIGN CONTEXT IS PRESENT:";
     ctx += "\n1. Ground every answer in the data above. Cite specific numbers.";
     ctx += "\n2. Lead with the health verdict and key issues, then actionable next steps.";
@@ -124,19 +146,48 @@ export async function assembleCampaignContext(supabase, userId, campaignId, acce
       ctx += "\n4. You already have CURRENT METRICS above with live data from Meta. Do NOT call analyze_ad_performance. Only call the tool if the user specifically asks for ad-level creative breakdowns.";
       if (freshData.campaignDetail) {
         ctx += "\n5. Use campaign status and budget data to assess pacing. If budget_remaining is low relative to run time, flag it.";
-        ctx += "\n6. If campaign is PAUSED or dormant, note days since last activity and that Meta resets the learning phase after ~7 days of inactivity. Restarting means 3-5 days of higher CPAs while it re-learns.";
       }
       if (freshData.adSetSummaries?.length) {
-        ctx += `\n7. Compare ad sets by CPA and ROAS to identify winners. Flag any in LEARNING or LEARNING_LIMITED phase.`;
+        ctx += `\n6. Compare ad sets by CPA and ROAS to identify winners. Flag any in LEARNING or LEARNING_LIMITED phase.`;
       }
       if (freshData.dailyTrend) {
-        ctx += "\n8. Use trend data to spot declining performance. Negative spend trend + rising frequency = creative fatigue. Specify the direction and numbers.";
+        ctx += "\n7. Use trend data to spot declining performance. Negative spend trend + rising frequency = creative fatigue. Specify the direction and numbers.";
       }
     }
 
     return ctx;
   } catch (err) {
     console.error("[assembleCampaignContext] Failed:", err.message);
+    return "";
+  }
+}
+
+// ── Strategic framework formatter ──────────────────────────────
+
+function fmtStrategicFramework(freshData, planData) {
+  try {
+    const lifecycle = detectLifecycleStage(freshData, planData);
+    const rules = getStageRules(lifecycle.primaryStage);
+
+    let s = "\n\n[STRATEGIC FRAMEWORK]";
+    s += `\nStage: ${lifecycle.primaryStage.toUpperCase()} — ${lifecycle.primaryEvidence}`;
+
+    // Stage-specific do/don't rules (concise — pick top 2 each)
+    if (rules.actions?.length) {
+      s += "\nDo: " + rules.actions.slice(0, 2).join(". ") + ".";
+    }
+    if (rules.avoid?.length) {
+      s += "\nDon't: " + rules.avoid.slice(0, 2).join(". ") + ".";
+    }
+
+    // Alerts for secondary signals
+    if (lifecycle.alerts?.length) {
+      s += "\nAlert: " + lifecycle.alerts.join(" | ");
+    }
+
+    return s;
+  } catch (err) {
+    console.error("[fmtStrategicFramework] Failed:", err.message);
     return "";
   }
 }

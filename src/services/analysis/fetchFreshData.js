@@ -185,6 +185,44 @@ function summarizeDailyTrend(dailyRows, lastActivityDate = null) {
 
   const daysWithSpend = sorted.filter(r => r.spend > 0).length;
 
+  // Per-day conversions and ROAS — enables declining detection with real data
+  const dailyConversions = sorted.map(row => {
+    const actions = row.actions || row.raw?.actions || [];
+    return extractActionValue(actions, ACTION_TYPES.PURCHASE)
+      || extractActionValue(actions, ACTION_TYPES.OMNI_PURCHASE)
+      || extractActionValue(actions, ACTION_TYPES.LEAD)
+      || 0;
+  });
+
+  const dailyConversionValue = sorted.map(row => {
+    const actionValues = row.actionValues || row.raw?.action_values || [];
+    if (!Array.isArray(actionValues)) return 0;
+    const pv = actionValues.find(a => a.action_type === "purchase" || a.action_type === "omni_purchase");
+    return pv ? parseFloat(pv.value) || 0 : 0;
+  });
+
+  const dailyRoas = sorted.map((row, i) => {
+    const spend = row.spend || 0;
+    if (spend <= 0) return null;
+    const roasArr = row.purchaseRoas || row.raw?.purchase_roas || [];
+    if (roasArr[0]?.value) return parseFloat(roasArr[0].value);
+    // Fall back to computing from conversion value / spend
+    return dailyConversionValue[i] > 0 ? dailyConversionValue[i] / spend : null;
+  });
+
+  // ROAS trend: recent 3-day avg vs prior 4-day avg (same pattern as spend trend)
+  const avgRoas = (indices) => {
+    const valid = indices.map(i => dailyRoas[i]).filter(r => r != null && r > 0);
+    return valid.length ? valid.reduce((s, r) => s + r, 0) / valid.length : null;
+  };
+  const recentRoasIndices = sorted.slice(-3).map((_, i) => sorted.length - 3 + i);
+  const priorRoasIndices = sorted.slice(-7, -3).map((_, i) => Math.max(0, sorted.length - 7) + i);
+  const recentAvgRoas = avgRoas(recentRoasIndices);
+  const priorAvgRoas = avgRoas(priorRoasIndices);
+  const roasTrend = (priorAvgRoas != null && priorAvgRoas > 0 && recentAvgRoas != null)
+    ? Math.round(((recentAvgRoas - priorAvgRoas) / priorAvgRoas) * 100)
+    : null;
+
   return {
     periodDays: sorted.length,
     daysWithSpend,
@@ -194,5 +232,9 @@ function summarizeDailyTrend(dailyRows, lastActivityDate = null) {
     frequencyRecent: parseFloat(avgFreq(recent3).toFixed(2)),
     frequencyPrior: parseFloat(avgFreq(prior4).toFixed(2)),
     lastSpendDate: lastDayWithSpend?.dateStop || lastActivityDate || null,
+    // Per-day metrics for lifecycle detection
+    dailyConversions,
+    dailyRoas: dailyRoas.filter(r => r != null),
+    roasTrend,
   };
 }

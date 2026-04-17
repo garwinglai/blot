@@ -14,7 +14,7 @@
 | 3 | Apr 17 | 2B | Token refresh, campaign sync | done |
 | 4 | Apr 16 | 3A, 3B | Chat context injection, fresh data, enriched signals, unified analysis path | done |
 | 5 | Apr 17 | 3C, 3D | Webhooks, email notifications, cron tracker | done |
-| 6 | Apr 18 | 4A | Playbooks + lifecycle detection + chat injection mechanism | |
+| 6 | Apr 17 | 4A | Playbooks + lifecycle detection + chat injection mechanism | done |
 | 7 | Apr 19 | 4B, 4C, 4D, 4E | ABO/CBO, learning loop, thresholds, execution tools | |
 | 8 | Apr 20 | 5A, 5B, 5C | Intake: single-page form, past campaigns, geo auto-detect | |
 | 9 | Apr 21 | 6A, 6B, 6C, 6D | Creative: service templates, Fal.ai, review panel, quality gates | |
@@ -37,6 +37,44 @@ Blot is an AI ad strategist and operator. It helps businesses strategize on runn
 **Why Blot can win:** Real-time data access, no emotional reactions, systematic testing with statistical rigor, compounding cross-user intelligence, instant creative velocity. Every feature serves one intention: helping businesses succeed through ads.
 
 **The bar:** Blot doesn't just automate. It must make better strategic decisions than a human media buyer. Better audience selection, better budget allocation, better creative judgment, better kill/scale/refresh timing. If Blot can't outperform agencies on strategy, it doesn't ship.
+
+### How Blot Outperforms Agencies 10x — AI-First Advantages
+
+Agencies aren't perfect. Copying their playbooks gets us to parity, not 10x. Blot wins by doing what AI is structurally better at, then layering agency best practices on top for the areas where human-derived rules still apply.
+
+**1. Continuous monitoring, not periodic check-ins.**
+An agency checks dashboards 1-2x per day. In those gaps, a campaign can burn hundreds of dollars on a CPA spike, a broken landing page, or a rejected creative. Blot's cron runs every 6 hours and webhooks catch critical events instantly. The value: catching the $500 mistake 23 hours before the agency would.
+- Key phases: 3C (webhooks), 3D (cron + email alerts), 7C (recommendations)
+
+**2. Multi-signal correlation in a single pass.**
+A human strategist checks CPA, then goes and checks frequency, then looks at creative performance — sequentially. Blot evaluates ALL signals simultaneously and finds compounding root causes: "CPA spiked because your best creative fatigued (CTR down 18%) while frequency hit 3.2 — these are compounding, not independent problems." Humans miss correlations. AI finds them.
+- Key phases: 4A (lifecycle detection with holistic signals), monitoring pipeline (scoring + diagnosis)
+
+**3. Zero sunk-cost bias.**
+Agencies emotionally invest in campaigns they spent hours building. "Let's give it another week" when the data says kill it now. Blot has zero attachment. If the numbers say kill it at day 3, it says kill it at day 3. No ego, no politics, no client-management hedging.
+- Key phases: 4A (scaling/pause thresholds), 7E (post-test review)
+
+**4. Perfect institutional memory.**
+After 10 campaigns, an agency strategist has general impressions. Blot has exact records: which angles won, which lost, actual CPA vs projected, variance analysis, creative format performance by audience type. Campaign 11 starts with all of that data pre-loaded and weighted.
+- Key phases: 4C (learning feedback loop), 7E (product learnings)
+
+**5. Compounding cross-user intelligence (the moat).**
+This is what agencies literally cannot do. Over time, Blot sees patterns across every user's campaigns. "For ecommerce selling $50-100 products, benefit hooks with UGC imagery have a median CTR of 2.3% vs 1.1% for studio shots across 400 campaigns on Blot." No single agency has this cross-client pattern recognition at scale. This is the long-term flywheel.
+- Key phases: 9A (platform benchmarks), industry benchmarks
+
+**6. Same-day creative iteration.**
+Agency creative cycle: brief (day 1) → designer queues it (day 2-3) → first draft (day 4-5) → revision (day 6-7) → live (day 8+). Blot: detect fatigue → generate 3 variations → user approves → live. Same day. When a winning creative starts dying, hours matter.
+- Key phases: 6B (Fal.ai generation), 6E (creative iteration loop)
+
+**7. Transparent reasoning with data lineage.**
+Agencies say "we recommend scaling." Blot says "Scale 15% because: ROAS is 2.4x vs 1.6x break-even for 5 consecutive days, frequency is 1.8 (healthy), learning phase exited 8 days ago, last scale was 4 days ago with no CPA increase." Every recommendation shows its work. Users learn while Blot operates.
+- Key phases: 4A (chat injection), 7C (recommendation cards with data trace)
+
+**8. Statistical discipline, never gut calls.**
+An agency strategist might pause an ad after 2 days because "it doesn't feel right." Blot waits for statistical significance: minimum impressions, enough conversions for the confidence tier, minimum time elapsed. No premature decisions, no premature confidence either.
+- Key phases: 4A (thresholds), existing statisticalSignificancePlaybook
+
+**Framework for every feature decision:** Does this feature leverage an AI structural advantage (1-8 above)? If yes, build it. If it's just copying what agencies do, it should be research-backed agency best practice layered on top, not the core differentiator. AI advantages first, agency knowledge second.
 
 ### Hook Model (Nir Eyal) — Baked Into Every UI Decision
 
@@ -492,40 +530,222 @@ Working full-time with Claude Code. 3-4 sub-phases per day. Aggressive pace.
 
 **Available signals from Phase 3B enrichment:** `fetchFreshCampaignData` now provides campaign effective_status, budget_remaining, issues_info, ad set learning_stage_info (LEARNING/SUCCESS/LEARNING_LIMITED), per-ad-set metrics (spend, conversions, CPA, ROAS), daily spend trends (dormancy days, spend trend %, frequency trajectory), activity ratio (actual days spending vs campaign age), and compact ad summaries (name, format, status, key metrics). Playbook rules and diagnosis logic can consume these without additional API calls.
 
-**CRITICAL: Playbooks must flow into chat, not just plan generation.** When a user has a campaign open and asks questions, the AI needs the same strategic reasoning a $3k/mo agency provides. Right now the AI has all the data but no decision framework — it sees numbers without knowing what they mean. Playbooks fix this.
+**CRITICAL: Playbooks must flow into chat, not just plan generation.** When a user has a campaign open and asks questions, the AI needs deterministic decision frameworks — not improvised advice from training data. Playbooks encode the rules. Chat injection makes the AI read them.
+
+**AI-first approach to playbooks:** Agency playbooks are static — written once, applied uniformly. Blot's playbooks start with research-backed defaults but are designed to be overridden by actual performance data as it accumulates. The playbooks are the floor, not the ceiling. Blot's structural advantages (multi-signal correlation, perfect memory, zero bias) apply on top.
+
+**Data collection for cross-user intelligence (starts Phase 4A, aggregated in Phase 9A):**
+- Tag each campaign plan with `structure_type` (ADVANTAGE_PLUS, ABO_TEST, CBO_SCALE, DCO, ASC) in `plan_data`
+- When `writeProductLearnings` runs at campaign completion, include structure_type, business_type, industry, aov_bracket, budget_bracket in the outcome record
+- Over time, Blot aggregates: "For ecommerce at $50-100/day, Advantage+ campaigns produce median CPA of $X vs ABO at $Y across N campaigns on Blot"
+- Early stage: use industry benchmarks and Meta research. As Blot's own data grows, weight shifts toward Blot-derived intelligence
+- This is the cross-user moat (AI advantage #5). Data collection MUST start from day one.
+
+**Budget intelligence strategy (logic in Phase 4A lifecycle playbook, UI in Phase 5A intake redesign):**
+
+Blot recommends budget type (daily vs lifetime) based on campaign context — not a user dropdown:
+- First campaign / testing new product → Lifetime budget. Hard cap. User feels safe.
+- Scaling proven campaign → Daily budget. Flexible for 15-20% increases.
+- Time-limited promotion → Lifetime budget. Natural end date.
+- Always-on prospecting/retargeting → Daily budget. No natural end point.
+- Budget type can change as campaign moves through lifecycle stages (testing → scaling).
+
+Blot recommends a TOTAL campaign budget upfront, not just a daily rate. Phased breakdown:
+- Phase 1 (Learning): 50 events × estimated CPA = learning cost (~7 days)
+- Phase 2 (Optimize): 2 weeks at learning daily rate for testing/trimming
+- Phase 3 (Scale): only if Phase 2 proves profitability, budget increases gradually
+- Kill-switch guarantee: if campaign isn't working by day 3, Blot kills it early and redirects remaining budget
+
+**When user's budget is below Blot's recommendation — adaptive strategy (ranked):**
+
+The key insight: front-loading budget into learning phase is WRONG. Learning has the highest CPAs — front-loading means burning more money at the worst exchange rate. What matters is whether the daily rate is high enough to hit 50 events in 7 days.
+
+Calculate required daily rate: `(50 events / 7 days) × estimated CPA`
+
+Example: Estimated CPA is $15. Required daily: ~$107/day. Learning cost: ~$750.
+
+*Scenario A — Budget $1,500 (covers learning + optimization):*
+Proceed normally. Lifetime budget for Phase 1-2 ($750 learning + $750 optimization). If profitable, switch to daily budget for Phase 3 scaling.
+
+*Scenario B — Budget $800 (covers learning, barely covers optimization):*
+Proceed but warn: "Your budget covers a full learning phase but leaves little for optimization. If results are good, you'll need to add budget to capitalize on what Meta learned."
+
+*Scenario C — Budget $400 (can't cover learning at required rate):*
+Three options, ranked by preference:
+
+1. **Step down the optimization event (best option — the AI move agencies rarely make).**
+   If budget can't support 50 purchase events, optimize for a cheaper event:
+   - PURCHASE ($15/event) → ADD_TO_CART ($3/event) → LANDING_PAGE_VIEW ($0.50/event)
+   - At $400 over 7 days (~$57/day): purchases ~4/day (28 total, won't exit learning) vs add-to-carts ~19/day (133 total, exits learning fast)
+   - Blot optimizes for ADD_TO_CART, exits learning, Meta learns who's interested. Once enough pixel data accumulates, Blot recommends stepping UP to PURCHASE in a future campaign.
+   - Note: `IntakeConfirmCard.jsx` already has partial logic for this (switches to ADD_TO_CART when weekly events < 5). Phase 5A makes this explicit to the user with reasoning.
+
+2. **Accept slower learning.**
+   Spread budget over 14 days instead of 7. Meta may still exit learning, just slower (10-14 days). CPAs stay elevated longer, but budget isn't wasted. Some campaigns exit learning with fewer than 50 events — the 50 is Meta's guideline, not a hard wall.
+
+3. **Be honest.**
+   "This budget won't generate enough data for Meta to optimize. You'll be in Learning Limited the entire campaign, meaning 20-30% higher CPAs. If you can increase to $X, we can run a proper test."
+
+**Kill-switch advantage (AI advantage #3 — zero sunk-cost bias):**
+An agency sets a $500 learning budget and lets it run for 7 days regardless. Blot monitors daily via cron. If by day 3, signals are clearly wrong — zero conversions, CTR below 0.5%, CPA 3x target — Blot surfaces: "Day 3: This angle isn't working. 0 conversions, $150 spent, 0.3% CTR. Kill this and redirect the remaining $350 to a different approach?" User approves, remaining budget gets redeployed immediately. Total budget goes further because Blot fails fast and redirects — not after a 7-day waiting period.
+
+**Daily metrics coverage (already in place):** The cron pipeline (`transformMetrics.js`) stores comprehensive daily values in `campaign_metrics_daily`: spend_cents, impressions, reach, clicks, conversions, conversion_value_cents (revenue), roas, ctr, cpc_cents, cpm_cents, frequency, quality/engagement/conversion rankings — per day, per entity (campaign/adset/ad). Plus funnel data per ad in `campaign_funnel_daily`. **Gap:** Real-time path (`fetchFreshCampaignData`) doesn't extract per-day conversions/revenue from daily insights — only spend and frequency. Fix in 4A: enhance `summarizeDailyTrend` to include daily ROAS, conversions, and conversion value so lifecycle detection uses real data, not proxies.
 
 #### 4A: New Playbooks + Chat Injection
 
-**Playbook files** (in `playbooks/`):
-- Create `campaignLifecyclePlaybook.js`: Rules for each campaign stage. The AI must know what stage a campaign is in and what actions are appropriate.
-  - **Learning phase** (0-50 optimization events, 3-7 days): Do NOT change anything. No budget changes, no audience changes, no creative pauses. Tell the user to wait.
-  - **Optimizing phase** (learning complete, stable metrics): Test incrementally. One variable at a time. Compare ad sets by CPA, identify winner after statistical significance (500+ impressions per ad, 20+ conversions).
-  - **Scaling phase** (proven ROAS above break-even): Increase budget max 20% every 3 days. Monitor CPA for 48h after each increase. If CPA rises >15%, revert and wait 3 days.
-  - **Declining phase** (frequency >3.0 on cold, ROAS declining 3+ consecutive days): Diagnose first — is it creative fatigue (rising frequency), audience saturation (shrinking reach), or seasonal?
-  - **Dormant phase** (7+ days no spend): Learning phase is RESET. Treat restart as new campaign. Budget first 5-7 days as "learning cost." Consider duplicating vs resuming (Meta sometimes favors new campaign IDs).
-  - **"Live but no budget" pattern**: Calculate activity ratio (actual days spending / campaign age). If <30%, campaign was mostly inactive. Treat as dormant regardless of status.
-- Create `testingStrategyPlaybook.js`: ABO testing, CBO scaling, budget-based structure, winner graduation criteria, continuous testing
-- Create `creativeStrategyByBusinessType.js`: templates/formats/image strategy per business type (e-commerce, local service, online service, SaaS). Cite sources.
-- Create `scalingDecisionPlaybook.js`: scale thresholds, amounts, cooldowns, revert rules
-- Create `funnelMessagingPlaybook.js`: angle defaults per audience temperature, noted as convention not proven science
+**Playbook 1: `campaignLifecyclePlaybook.js`** — the decision engine.
+Detects which stage a campaign is in and returns stage-specific rules. Uses signals already available from `fetchFreshCampaignData`. No new API calls.
 
-**Threshold constants** (in playbooks or a shared constants file):
-- Frequency fatigue: >3.0 on cold/broad audiences, >5.0 on warm/retargeting
-- CPA variance: <10% from target = healthy, 10-30% = watch, >30% = action needed
-- Minimum sample: 500 impressions per ad, 20 clicks, 48+ hours before making decisions
-- Learning phase: ~50 optimization events or 7 days (whichever comes first)
-- Scaling cadence: max +20% budget every 3 days, monitor 48h after
-- Kill threshold: >2x target CPA after 1,000+ impressions with no trend improvement
-- Dormancy reset: 7+ days no spend = learning phase lost
+Stage detection uses a waterfall for PRIMARY stage, but returns ALL signal evaluations so the AI has holistic context:
+
+```
+{
+  primaryStage: "learning",
+  primaryEvidence: "2 of 3 ad sets in LEARNING status",
+  allSignals: { dormancy, learning, declining, scaling, optimizing },
+  alerts: ["Frequency is 3.2 and rising — approaching fatigue. Monitor post-learning."]
+}
+```
+
+- **Dormant** (checked first): `daysDormant >= 7` OR (`activityRatio.pct < 30` AND campaign age > 14 days). Learning phase is likely reset. Don't resume — consider duplicating.
+  - Research: Meta Help Center (2628521100959440) confirms learning resets on extended pause. "7 days" is practitioner consensus (Jon Loomer, Andrew Hubbard), not a Meta-documented exact threshold. Present honestly to users.
+  - "Live but no budget" pattern: activityRatio < 30% on 14+ day old campaigns = effectively dormant even if status shows ACTIVE.
+  - Minimum age gate (14 days) prevents false positives on young campaigns.
+- **Learning** (second): any ad set has `learningStatus === "LEARNING"` or `"LEARNING_LIMITED"`. Absolute rule: don't change anything.
+  - Research: Meta documents ~50 optimization events in 7 days to exit learning (Meta Help Center).
+  - Budget changes >20% during learning trigger reset (Meta budget change guidelines — documented).
+- **Declining** (third): frequency above threshold AND rising, OR negative spend trend with declining conversions. Diagnose root cause before action.
+  - Research: frequency >3.0 for cold audiences = fatigue signal (industry consensus, Benly.ai, Search Engine Land, Sagum). >5.0 for warm/retargeting.
+  - NOTE: Need per-day ROAS to detect consecutive declining days. Current `fetchFreshCampaignData` doesn't compute this — will add daily conversion value extraction to `summarizeDailyTrend`.
+- **Scaling** (fourth): recent budget increase (spend trend > +10%) AND ROAS above break-even. Rules: be careful, monitor CPA for 48h.
+  - Research: max +20% budget change to avoid learning reset (Meta documented). 3-day cooldown (practitioner consensus).
+- **Optimizing** (default): learning complete, metrics stable, none of above triggered. Normal testing and optimization rules apply.
+
+The waterfall determines the primary stage, but ALL signals are evaluated every time. Alerts surface secondary concerns: "You're in learning (don't change anything), but frequency is already 3.2 and approaching the 3.0 threshold. Once learning exits, you may need creative refresh immediately."
+
+**Playbook 2: `testingStrategyPlaybook.js`** — campaign structure decision tree.
+
+Exports `recommendCampaignStructure({ budgetTier, businessType, objective, hasProductCatalog })` → returns `{ structure, reasoning, creativeSpec }`.
+
+The structure decision DRIVES the creative spec — Blot controls the creative pipeline, so it decides the optimal structure first, then generates exactly what's needed. The decision tree does NOT depend on how many creatives exist at decision time.
+
+Decision tree (evaluated in order):
+1. **Ecommerce + product catalog + $50+/day** → ASC (Advantage+ Shopping Campaign). Meta's ML handles targeting, bidding, and creative for catalog ads. Research: Meta reports ASC drives ~12% lower CPA vs manual campaigns for ecommerce (Meta Q4 2024). Blot's role: set up, monitor, recommend creative refreshes. creativeSpec: product-specific variations from catalog.
+2. **Budget under $100/day** → DCO within Advantage+ campaign. One ad set, asset_feed_spec with component arrays. Meta tests all combinations automatically (e.g., 5 images × 5 headlines × 3 CTAs = 375 combos). Best for small budgets — no budget splitting needed, Meta's ML handles testing. Research: Meta recommends DCO for smaller advertisers. Jon Loomer, Foxwell Digital confirm DCO outperforms static ads at low budgets. creativeSpec: `{ images: 5, headlines: 5, descriptions: 5, ctas: 3, format: "components" }` (counts from creative capacity math).
+3. **Budget $100-300/day** → ABO testing (15-20% budget) + CBO scaling (80-85%). Testing campaign: one creative per ad set, controlled variables. Scaling campaign: proven winners, Meta optimizes budget across ad sets. creativeSpec: `{ adsPerAdSet: 1, adSets: 3-4, format: "distinct_ads" }`.
+4. **Budget $300+/day** → Same ABO + CBO with more ad sets. Can afford parallel tests (audience AND creative testing simultaneously). creativeSpec: `{ adsPerAdSet: 1, adSets: 5-6, format: "distinct_ads" }`.
+
+Exception: if user explicitly provides fixed complete creatives (not components) and count < 3, fall back to Advantage+ with static ads regardless of budget tier. Note: "Limited creative diversity — fewer signals for Meta to optimize."
+
+DCO implementation note: push endpoint needs `asset_feed_spec` support (arrays of images, headlines, bodies, CTAs instead of fixed creative). Logic in 4A playbook, push wiring in 4B.
+
+- Winner graduation (for ABO): p < 0.05 significance, 15%+ outperformance, 500+ impressions, 5+ days.
+- Continuous testing rule: always reserve 15-20% budget for new creative, even when scaling works.
+
+**Playbook 3: `creativeStrategyByBusinessType.js`** — recommendations, not hard locks.
+- Covers: ecommerce, service_local, service_online, saas.
+- Surfaces as recommendations with context: "UGC-style imagery typically outperforms polished studio for ecommerce (Meta Creative Shop data). Your own data will override this once available."
+- Shows performance breakdown per creative type when user data exists: "Your benefit hooks: 2.1% CTR. Your curiosity hooks: 0.8% CTR."
+- Starting defaults are research-backed (Meta Creative Shop, Triple Whale data). Specific multiplier claims are NOT hardcoded — Blot learns what works for each user.
+
+**Playbook 4: `scalingDecisionPlaybook.js`** — guardrails with configurable thresholds.
+- Scale gate: ROAS >= 1.5x break-even for 3+ consecutive days, learning exited, frequency below fatigue threshold (1.5x multiplier is a configurable default, not a hard research number — reasoning: need profitability buffer before committing more spend).
+- Pause gate: CPA > 2x target after 1,000+ impressions with no improving trend. CPA > 150% target for 5+ days post-learning.
+- Revert rule: after scaling, if CPA rises >15% from pre-scale baseline within 48h, revert and wait 3 days.
+- Additional cases: budget acceleration burn-in (Meta often overspends first 24h after increase — account for this), seasonal CPM inflation (flag scaling during high-CPM periods), audience size cap (frequency rising with budget = audience too small for this spend level).
+- Imports existing `SCALING_RULES` from `scalingPlaybook.js` — composing, not duplicating.
+
+**Playbook 5: `funnelMessagingPlaybook.js`** — angle priority by audience temperature.
+- Cold: Benefit > Curiosity > Social Proof > Promo (order, not weights — specific percentages are NOT research-backed).
+- Warm: Social Proof > Benefit > Promo > Urgency.
+- Hot: Promo > Urgency > Social Proof > Benefit.
+- Explicitly noted as conventional defaults, not hard science. Override with user's actual performance data when available.
+
+**Threshold constants** (in playbooks or a shared constants file). Research backing noted for each:
+- Frequency fatigue: >3.0 cold, >5.0 warm (industry consensus — Benly.ai, Search Engine Land, Sagum)
+- CPA variance: <10% healthy, 10-30% watch, >30% action (configurable defaults, not hard research)
+- Minimum sample: 500 impressions per ad, 48+ hours (practitioner consensus for minimum viable data)
+- Learning phase: ~50 optimization events or 7 days (Meta documented)
+- Scaling cadence: max +20% every 3 days, 48h monitor (20% is Meta documented, 3-day cooldown is practitioner consensus)
+- Kill threshold: >2x target CPA after 1,000+ impressions, no improving trend (configurable, reasoning-based)
+- Dormancy: 7+ days no spend = learning likely reset (practitioner consensus, not exact Meta threshold)
 
 **Chat injection mechanism:**
-- Update `assembleCampaignContext()` in `buildCampaignContext.js`: after building the data block, detect campaign lifecycle stage from the enriched signals (effective_status, dormancy days, activity ratio, learning_stage_info, frequency trend, ROAS trajectory)
-- Inject the relevant playbook section as a `[STRATEGIC FRAMEWORK]` block in the system prompt, AFTER the data and BEFORE the rules
-- Example: if campaign is dormant 45 days → inject dormant phase rules. If ad set is in LEARNING → inject learning phase rules. If frequency >3.0 and rising → inject creative fatigue rules.
-- This way the AI doesn't guess thresholds — it reads deterministic rules grounded in the data it already has
-- Playbook injection should be **concise** (100-200 tokens per relevant section, not the entire playbook). Pick the 1-2 most relevant sections based on campaign state.
+- Update `assembleCampaignContext()` in `buildCampaignContext.js`: after building the data block, call `detectLifecycleStage(freshData)` and inject a `[STRATEGIC FRAMEWORK]` block
+- Injection includes: primary stage + evidence, alerts for secondary signals, stage-specific do/don't rules
+- Concise: 100-200 tokens per relevant section. Primary stage rules + any alerts. Not the entire playbook.
+- Only injected when `freshData` is available. If Meta API fails, skip injection — AI still has stored health data. One-line note: "Live metrics unavailable — analysis based on stored data only."
+- AI reads deterministic verdicts, then explains them in plain language. It doesn't guess thresholds.
+- Also add per-day ROAS computation to `summarizeDailyTrend` in `fetchFreshData.js` (extract `action_values` from daily insights) so declining detection has real data, not proxies.
 
-**Why this matters:** Without playbook injection, the AI improvises strategy from its training data. It might say "just unpause it" for a months-dormant campaign because it doesn't have the rule that says "7+ days = learning reset." With injection, it says "this campaign has been dormant 92 days. Learning phase is reset. Here's the restart protocol." That's the difference between generic AI and a 10x agency.
+**Plan cascade re-evaluation (decision functions in 4A, orchestrator wiring in 4B/5A):**
+
+A plan is an interconnected system. Changing one variable cascades. When ANY plan variable changes, Blot must: (1) accept the specific change, (2) re-run the full decision pipeline, (3) show what changed and why, (4) preserve user intent — never override what the user explicitly set.
+
+Two types of plan values:
+- **User-set** (locked on re-evaluation): budget amount, product selection, geo targeting, specific creatives the user wants to use, objective if user-chosen
+- **Blot-derived** (re-evaluated on any change): campaign structure, creative spec, budget phasing, optimization event, target CPA/ROAS, profitability projections, ad set structure, bid strategy
+
+The rule: user-set values are sacred. Blot-derived values get re-evaluated against the new inputs.
+
+Core function: `reEvaluatePlan(currentPlanData, changedField, newValue)` in `src/lib/ads/business/`. Calls all decision functions (recommendCampaignStructure, computeProfitabilityCheck, learningPhaseViabilityCheck, etc.) with updated inputs, diffs against current plan, returns change summary.
+
+**Cascade examples:**
+
+*Example 1 — User reduces creatives from 5 to 2 (provides their own fixed ads):*
+```
+Changed: creative_count 5 → 2, format "components" → "fixed_ads" (user-set, locked)
+Re-evaluate structure:
+  - DCO requires component arrays, not fixed ads → switch to Advantage+ with 2 static ads
+Re-evaluate learning:
+  - 2 ads = less creative diversity, Meta has fewer signals
+  - Note: "Consider adding a third variation after seeing initial results"
+Re-evaluate profitability: unchanged (budget/product economics same)
+```
+Response: "Updated to your 2 creatives. Switched from DCO to Advantage+ with static ads since you're providing complete ads, not component variations. One note — with only 2 creatives, if one underperforms we have less to fall back on."
+
+*Example 2 — User increases budget from $400 to $2,000:*
+```
+Changed: budget $400 → $2,000 (user-set, locked)
+Re-evaluate tier: tier_0 → tier_1
+Re-evaluate structure:
+  - $2,000 / 14 days = ~$143/day, above $100 threshold
+  - DCO → ABO testing (15%) + CBO scaling (85%)
+Re-evaluate creative spec:
+  - Was: 5 images, 5 headlines (DCO components)
+  - Now: 3-4 distinct creatives for ABO test ad sets
+Re-evaluate optimization event:
+  - At $143/day, estimated CPA $15: ~9.5 events/day = ~67/week
+  - 67 > 50 → switch ADD_TO_CART → PURCHASE
+Re-evaluate learning:
+  - Learning cost: 50 × $15 = $750. Budget $2,000 covers learning + optimization.
+  - Phase 1: $750 learning. Phase 2: $1,250 optimization.
+Re-evaluate profitability: re-run with new daily budget, projections improve
+```
+Response: "Here's what $2,000 changes: Campaign structure upgraded to ABO testing + CBO scaling (your budget supports proper split testing now). Switched to purchase optimization — you'll get enough events for Meta to optimize for sales directly. Creatives: 3-4 distinct ads instead of DCO components. Phasing: $750 learning, $1,250 optimization."
+
+*Example 3 — User changes objective from SALES to LEADS:*
+```
+Changed: objective OUTCOME_SALES → OUTCOME_LEADS (user-set, locked)
+Re-evaluate optimization event: PURCHASE → LEAD (different CPA benchmarks)
+Re-evaluate profitability: can't compute profit per sale, switch to cost-per-lead framing
+Re-evaluate creative spec: lead gen creative — form-focused, value exchange messaging, CTA SIGN_UP
+Re-evaluate pixel: LEADS requires pixel with Lead event. Check if configured, warn if not.
+Campaign structure: unchanged (budget-driven)
+```
+Response: "Switched to lead generation. Updated creative direction to lead capture messaging. Note: lead campaigns need the Lead event configured on your Meta pixel — [check status]. Profitability framing switches from ROAS to cost per lead since leads don't have direct revenue."
+
+**Completed (4A):**
+- `playbooks/campaignLifecyclePlaybook.js`: `detectLifecycleStage(freshData, planData)` with waterfall priority (dormant → learning → declining → scaling → optimizing). Returns `{ primaryStage, primaryEvidence, allSignals, alerts }` — evaluates ALL signals every pass, primary sets main advice, alerts surface secondary concerns. `getStageRules(stage)` returns actions/avoid/thresholds per stage. `LIFECYCLE_THRESHOLDS` constant with all thresholds tagged by research quality. `recommendBudgetType(ctx)` for daily vs lifetime selection. Imports from `creativeFatiguePlaybook` and `scalingPlaybook` — composes, doesn't duplicate.
+- `playbooks/testingStrategyPlaybook.js`: `recommendCampaignStructure({ budgetTier, dailyBudgetCents, businessType, objective, hasProductCatalog })` — decision tree: ASC → DCO → ABO+CBO. Returns `{ structure, reasoning, creativeSpec, budgetSplit? }`. Structure drives creative generation (not reverse). `applyFixedCreativeOverride()` for when user provides fixed ads. `getWinnerGraduationCriteria()`, `getContinuousTestingRules()`. DCO push wiring deferred to 4B.
+- `playbooks/creativeStrategyByBusinessType.js`: `getCreativeStrategy(businessType)` — recommendations (not locks) for ecommerce, service_local, service_online, saas. Formats, angle priorities, image direction, copy guidance, CTAs. No hardcoded performance multipliers. Defaults are starting points; user data overrides.
+- `playbooks/scalingDecisionPlaybook.js`: `evaluateScaleReadiness()` with full gate checking (ROAS, consecutive days, learning, frequency, cooldown, seasonal). `getScaleThresholds()`, `getPauseThresholds()`, `getRevertRules()`. `getScaleRecommendation(currentBudgetCents)` with budget acceleration grace period note. Composes existing `SCALING_RULES`.
+- `playbooks/funnelMessagingPlaybook.js`: `getAngleWeights(audienceTemperature)` — priority order (not percentages) for cold/warm/hot. Explicitly noted as conventional defaults, not hard science. `inferTemperatureFromObjective()`.
+- `src/services/analysis/fetchFreshData.js`: Enhanced `summarizeDailyTrend` — now extracts per-day conversions (from actions), conversion values (from action_values), and ROAS. Returns `dailyConversions`, `dailyRoas`, `roasTrend` (recent 3-day avg vs prior 4-day avg). Enables real declining detection instead of proxies.
+- `src/services/analysis/buildCampaignContext.js`: `assembleCampaignContext()` now calls `detectLifecycleStage(freshData, planData)` and injects `[STRATEGIC FRAMEWORK]` block between data and rules. Shows primary stage + evidence + top 2 do/don't rules + alerts. Graceful fallback when freshData is null. Removed hardcoded dormancy rule from RULES section (now handled by lifecycle playbook). Also queries `campaign_metrics_daily` and calls `buildLifecycleTimeline()` — injects `[CAMPAIGN LIFECYCLE]` block for campaigns with complex start/stop histories.
+- `src/services/analysis/buildLifecycleTimeline.js`: NEW. Reconstructs run/pause timeline from daily metrics. Groups consecutive spending days into "runs" (2+ day gap = new run). Per-run: days, spend, conversions, CPA, ROAS, whether enough for learning. Pauses: duration, whether learning reset (7+ days). Summary includes: start count, learning resets, stale data guidance, stop-start pattern detection. Only injects context when campaign has 2+ runs — simple campaigns skip this.
+- Dormancy recency fix: activity ratio <30% only triggers dormancy when campaign is also NOT currently spending (daysDormant >= 7). If currently active (daysDormant < 7), surfaces as an alert instead: "Low historical activity — evaluate current run independently." Prevents false dormancy flag on campaigns that were restarted after a long pause.
+- Alert routing fix: alerts now surface from all signals with alert text, not just triggered signals. Allows contextual notes (like low activity on active campaigns) to reach the AI.
 
 #### 4B: Multi-Campaign Structure (ABO Testing + CBO Scaling)
 - Update proposePlanDocument: for tier_2+ budgets, output multi-campaign structure (testing ABO 15-20% + scaling CBO 80-85%). For tier_0/tier_1: single Advantage+ campaign.
@@ -583,6 +803,26 @@ What to build:
 
 **Meta API functions already exist for all of this** — `updateCampaign`, `updateAdSet`, `bulkUpdateAds`, `copyCampaign` in `src/services/meta/`.
 
+#### 4H: Chat Context Awareness & Panel Chat
+
+**Problem:** When a user opens a campaign panel, the chat silently gets campaign context — but the user doesn't know. They can open a campaign, switch to products, come back to chat, and have no idea what the AI is currently "seeing." This also means the chat can talk to different campaigns just by opening/closing panels, with no visual indication.
+
+**Context indicator (TopBar):**
+- When chat has context of a specific panel, show a chip in the platform TopBar: "Chatting with Campaign: Summer Sale" or "Chatting with Products"
+- Reflects the CURRENT panel context, not sticky — changes when user switches panels
+- Click the chip → opens that panel (quick-switch back)
+- Click X on the chip → clears context, returns to general chat
+- Implementation: TopBar reads `activePanel` + `panelData` from `WorkspaceContext`. Renders a small context chip. No new state management needed.
+
+**Product chat:**
+- When products panel is open, inject product context into chat (same pattern as campaign context)
+- User can say "change the price to $49" or "update margin to 35%" — Blot executes with HITL approval
+- Needs: `assembleProductContext()` function, product-specific tools (`edit_product_field`), chat stream route checking for product panel context
+
+**Chat context history:**
+- When user switches panels during a conversation, the AI should know: "User was just looking at Campaign X, now looking at Product Y"
+- Don't lose previous context entirely — note the switch so the AI can reference both if relevant
+
 #### 4G: Retargeting Funnel Automation
 **Needs discussion before building.** Agencies build full-funnel structures, not just one campaign.
 
@@ -602,7 +842,13 @@ What to build:
 - Redesign IntakeQuestionBlock: all fields visible at once (not step-by-step wizard)
 - Pre-fill from Shopify (product, price, margin, URL) and business_profiles
 - Product picker: dropdown (few products) or searchable list (6+). "Blot suggests" top 2-3 if 6+ products.
-- Budget slider with impact preview (keep BudgetImpactSimulator inline)
+- **Budget step redesign:** Flip from "what do you want to spend?" to "here's what Blot recommends and why."
+  - Blot computes recommended total from product economics (learning cost + optimization + scale runway)
+  - Hero: "Recommended budget: $1,200" with one-line context
+  - Expandable phase breakdown: Learning ($350, ~7d) → Optimize ($400, ~14d) → Scale (if profitable)
+  - Kill-switch guarantee: "If not working by day 3, Blot kills it early. You won't spend the full amount on something failing."
+  - "Adjust" link opens slider pre-set to recommended amount. Below-recommendation triggers adaptive strategy (step down event → slower learning → honest warning). See Phase 4 "Budget intelligence strategy" for full logic.
+  - Budget type (daily vs lifetime) is Blot's recommendation, not a user dropdown
 - Customer list + additional notes as collapsible sections
 - Single "Generate Campaign Plan" submit button
 - **Pixel section (new):** Show pixel status inline in intake. "Required" badge for SALES/LEADS (blocks plan generation if missing, links to Settings). "Recommended" badge for TRAFFIC/AWARENESS/ENGAGEMENT with one-line benefit ("Track which clicks turn into sales"). Pre-fill from user_integrations.metadata.pixel_id. If no pixel connected, show inline connect prompt.
