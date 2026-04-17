@@ -1002,7 +1002,7 @@ This is the pre-launch checklist. Run through every integration on the PRODUCTIO
 
 For each integration, test the actual flow and report pass/fail:
 
-1. META: Test OAuth connect, ad account selection, pixel detection, campaign push (test account), cron sync. Check App Review status.
+1. META: Test OAuth connect, ad account selection, pixel detection, campaign push (test account), cron sync. Check App Review status. Register webhook URL in Meta App Dashboard (Settings → Webhooks → Ad Account), verify GET handshake succeeds, use Meta's webhook test tool to fire a test ad_review_feedback event, confirm notification appears in bell.
 
 2. STRIPE: Test checkout flow (use Stripe test mode), verify webhook fires, verify token cap enforcement (send messages until 429), test customer portal.
 

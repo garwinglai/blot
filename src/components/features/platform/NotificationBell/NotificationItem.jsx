@@ -7,6 +7,7 @@ import { timeAgo } from "@/lib/utils/timeAgo";
 const SEVERITY_COLORS = {
   critical: "bg-apricot",
   warning: "bg-apricot",
+  meta_webhook: "bg-apricot",
   watch: "bg-grape",
   info: "bg-grape",
   diagnosis: "bg-grape",

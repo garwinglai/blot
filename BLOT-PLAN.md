@@ -13,7 +13,7 @@
 | 2 | Apr 16 | 1D, 1E, 1F, 2A | Campaign cards, notifications, Meta sync, Meta push | done |
 | 3 | Apr 17 | 2B | Token refresh, campaign sync | done |
 | 4 | Apr 16 | 3A, 3B | Chat context injection, fresh data, enriched signals, unified analysis path | done |
-| 5 | Apr 17 | 3C, 3D | Webhooks, email notifications, cron tracker | |
+| 5 | Apr 17 | 3C, 3D | Webhooks, email notifications, cron tracker | partial (3C done) |
 | 6 | Apr 18 | 4A | Playbooks + lifecycle detection + chat injection mechanism | |
 | 7 | Apr 19 | 4B, 4C, 4D, 4E | ABO/CBO, learning loop, thresholds, execution tools | |
 | 8 | Apr 20 | 5A, 5B, 5C | Intake: single-page form, past campaigns, geo auto-detect | |
@@ -423,11 +423,21 @@ Working full-time with Claude Code. 3-4 sub-phases per day. Aggressive pace.
 
 **Completed Apr 16:** `fetchFreshCampaignData()` in `src/services/analysis/fetchFreshData.js`. 5 parallel Meta API calls: lifetime insights, last-7d insights, campaign details (effective_status, budget_remaining, issues_info, objective, timing), ad set summaries (learning_stage_info, targeting, per-ad-set metrics capped at 10), and daily insights (last 14d for trend/dormancy analysis). Returns `{ lifetime, last7Days, campaignDetail, adSetSummaries, dailyTrend }`. Daily trend derives: daysDormant, spendTrendPct, recentAvgDailySpend, frequency trajectory. `assembleCampaignContext()` formats all sections into CURRENT METRICS block with campaign status line, lifetime/7d metrics, trend signals, and per-ad-set breakdown. Strategic rules injected: budget pacing, dormancy + learning reset risk, ad set comparison, fatigue detection. Route passes `metaIntegration?.access_token`. Also fixed 3A bug: campaignId format detection for Meta IDs vs UUIDs.
 
-#### 3C: Meta Webhooks
+#### 3C: Meta Webhooks ✓
 - Create src/app/api/webhooks/meta/route.js
 - GET handler for verification challenge (hub.verify_token)
 - POST handler: verify signature (X-Hub-Signature-256), handle ad_review_status (rejection → notification), handle ad_account status changes
+- Handle spend_cap reached events
 - Document: webhook subscription setup in Meta App Dashboard
+
+**Completed Apr 16:** Webhook endpoint at `src/app/api/webhooks/meta/route.js`. GET verification handshake + POST with HMAC-SHA256 signature verification (timingSafeEqual). Handles 3 event types: `ad_review_feedback` (updates generated_ads status to 'rejected', creates notification), `account_status` (account restriction notification), `spend_cap` (spend cap reached notification). New notification type `meta_webhook` with apricot severity color. Migration adds 'rejected' to generated_ads CHECK constraint. Notifications route updated to query meta_webhook type. Always returns 200 to Meta to prevent retry storms.
+
+**Webhook registration (after Meta app approved):**
+1. Meta App Dashboard → Settings → Webhooks → Subscribe to "Ad Account" object
+2. Callback URL: `https://<your-domain>/api/webhooks/meta`
+3. Verify token: value of `META_WEBHOOK_VERIFY_TOKEN` env var
+4. Subscribe to fields: `ad_review_feedback`, `account_status`, `spend_cap`
+5. Env vars required: `META_WEBHOOK_VERIFY_TOKEN` (random string), `META_APP_SECRET` (already exists)
 
 #### 3D: Email Notifications & Cron Tracker
 - Email alerts: src/services/email/campaignAlerts.js using Resend. Send for: ad rejection, budget exhausted, account issues.
@@ -815,6 +825,8 @@ End-to-end verification of every external service. Run through each on productio
 - [ ] Daily cron syncs metrics from Meta
 - [ ] Token refresh works (or token is fresh enough for launch window)
 - [ ] App Review status: approved → publish app. Not approved → add first users as testers.
+- [ ] Webhook verification: register URL in Meta App Dashboard, confirm GET handshake succeeds
+- [ ] Webhook test: use Meta's webhook testing tool to send a test ad_review_feedback event, confirm notification created in Supabase
 
 **Stripe (launch-critical):**
 - [ ] Checkout flow: user can subscribe to starter/pro plan

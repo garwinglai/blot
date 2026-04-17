@@ -34,10 +34,20 @@ export async function GET() {
       .order("created_at", { ascending: false })
       .limit(20);
 
-    const [{ data: diagNotifs, error: e1 }, { data: rawActions, error: e2 }] = await Promise.all([diagPromise, actionPromise]);
+    // Meta webhook notifications (ad rejection, account restriction, spend cap)
+    const webhookPromise = supabase
+      .from("notifications")
+      .select("*")
+      .eq("user_id", user.id)
+      .eq("type", "meta_webhook")
+      .eq("is_read", false)
+      .order("created_at", { ascending: false })
+      .limit(10);
 
-    if (e1 || e2) {
-      console.error("[notifications] Fetch error:", e1 || e2);
+    const [{ data: diagNotifs, error: e1 }, { data: rawActions, error: e2 }, { data: webhookNotifs, error: e3 }] = await Promise.all([diagPromise, actionPromise, webhookPromise]);
+
+    if (e1 || e2 || e3) {
+      console.error("[notifications] Fetch error:", e1 || e2 || e3);
       return NextResponse.json({ error: "Failed to fetch notifications" }, { status: 500 });
     }
 
@@ -47,15 +57,16 @@ export async function GET() {
       .map(({ lifecycle_actions, ...n }) => n);
 
     // Merge, sort by created_at desc, cap at 20
-    const notifications = [...(diagNotifs || []), ...actionNotifs]
+    const notifications = [...(diagNotifs || []), ...actionNotifs, ...(webhookNotifs || [])]
       .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
       .slice(0, 20);
 
-    // Badge count: unread diagnoses + action notifications that are unread OR re-surfaced (read > 24h ago)
+    // Badge count: unread diagnoses + action notifications that are unread OR re-surfaced (read > 24h ago) + webhook alerts
     const resurfaceCutoff = new Date(Date.now() - RESURFACE_MS).toISOString();
     const unreadCount =
       (diagNotifs || []).length +
-      actionNotifs.filter((n) => !n.is_read || !n.read_at || n.read_at < resurfaceCutoff).length;
+      actionNotifs.filter((n) => !n.is_read || !n.read_at || n.read_at < resurfaceCutoff).length +
+      (webhookNotifs || []).length;
 
     return NextResponse.json({ notifications, unreadCount });
   } catch (err) {
