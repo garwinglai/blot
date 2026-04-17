@@ -566,12 +566,33 @@ Working full-time with Claude Code. 3-4 sub-phases per day. Aggressive pace.
 - On approval: execute the mutation on Meta, log to `decision_log`, create audit entry
 - On rejection: log dismissal, no mutation
 
+#### 4F: Audience Building & Lookalike Management
+**Needs discussion before building.** A real agency doesn't just pick interests — they build audiences from data.
+
+What to build:
+- Custom audience creation from pixel data (website visitors, purchasers, cart abandoners) via Meta API
+- Lookalike audience generation from converter lists (1%, 3%, 5% lookalikes)
+- Audience refresh triggers: when frequency >3.0 on a custom audience or reach declines 20%+ week-over-week, surface recommendation to refresh or expand
+- Audience size validation: warn if custom audience <1,000 people (too small for learning phase)
+- Store audience metadata in campaign plan for Blot's memory
+
 **Not in this phase** (needs creative pipeline from Phase 6):
 - Swap creative / add new ad
 - Change targeting / audience
 - Create lookalike audience
 
 **Meta API functions already exist for all of this** — `updateCampaign`, `updateAdSet`, `bulkUpdateAds`, `copyCampaign` in `src/services/meta/`.
+
+#### 4G: Retargeting Funnel Automation
+**Needs discussion before building.** Agencies build full-funnel structures, not just one campaign.
+
+What to build:
+- TOF (cold/prospecting) → MOF (engaged/website visitors) → BOF (cart abandoners/past purchasers) funnel structure
+- Automated budget split recommendations: 70% TOF / 20% MOF / 10% BOF as default, adjusted by data
+- Funnel-aware creative strategy: TOF = broad awareness angles, MOF = social proof/education, BOF = urgency/offers
+- Escalation rules: when TOF fills the MOF audience enough, Blot recommends launching MOF campaign
+- Funnel health monitoring: if MOF CPA is higher than TOF, something is wrong (audience mismatch or creative fatigue)
+- Requires Phase 4F audience building for custom audience creation
 
 ---
 
@@ -626,6 +647,17 @@ Working full-time with Claude Code. 3-4 sub-phases per day. Aggressive pace.
 - Product visibility check (product occupies >15% of image area)
 - Brand color histogram check (at least one brand color present)
 - Wire creative strategy advice into chat (business-type-aware recommendations)
+
+#### 6E: Creative Iteration Loop
+Agencies don't generate creative once — they run a structured test-learn-iterate cycle. Blot must do the same.
+
+- **Test phase:** Generate 3-5 creatives with different hooks/angles for each ad set. Push all to Meta.
+- **Measure phase:** After sufficient data (500+ impressions per creative, 48+ hours), rank by CTR and CPA. Identify winner and losers.
+- **Iterate phase:** Take the winning hook/angle, generate 3 variations (different images, slight copy tweaks, different layouts). Push variations alongside the original winner.
+- **Cull phase:** Pause losers from the previous round. The winner pool grows over time.
+- **Orchestration:** Cron-driven. On each daily run, check if any ad set has enough data for a creative decision. If so, surface recommendation: "Creative A is winning with 2.1% CTR vs 0.8% average. Generate variations?"
+- **Fatigue detection:** When a winning creative's CTR declines 30%+ from peak or frequency >4.0, trigger refresh: "Creative A is fatiguing. Time for fresh variations."
+- Ties into Phase 4C (learning feedback loop) and Phase 6C (creative review panel)
 
 ---
 
@@ -986,6 +1018,61 @@ These plans are completed or superseded. Keep for historical reference only.
 | `project_plan_living_document.md` | Planned | Folded into Phase 7 |
 | `project_budget_step_redesign.md` | Superseded | Archive |
 | `plan.md` (root) | Partially built | Superseded — monitoring work folded into Phases 2-3 |
+
+---
+
+### Phase 12: Structured Reporting (v2)
+
+Agencies send clients weekly/monthly reports. Blot should do the same automatically. This is a retention driver (users see value) and a proof-of-value mechanism (justifies the subscription cost).
+
+#### 12A: Weekly Performance Summary Email
+- Scheduled email (weekly, configurable day): "Here's how your campaigns performed this week"
+- Content: spend, revenue, ROAS, CPA, conversions for each active campaign
+- Comparison: this week vs last week (trend arrows)
+- Blot's highlights: actions taken, recommendations made, what improved
+- "Open Blot" CTA to dig into details
+- Uses existing Resend infrastructure + email_preferences (new category: `weekly_reports`)
+
+#### 12B: Monthly Report
+- More comprehensive than weekly: month-over-month trends, total profit generated, best/worst campaigns
+- Blot's track record: prediction accuracy, recommendations that paid off
+- Cost justification: "Blot managed $X in ad spend and generated $Y in revenue. Your plan costs $Z/mo."
+- Exportable as PDF or shareable link (for showing to boss/partner/investor)
+
+#### 12C: Campaign Scorecards
+- Per-campaign one-page summary: objective, budget, results, Blot's verdict
+- Generated when a campaign completes or reaches a milestone
+- Stored in the living document and accessible from campaign panel
+
+---
+
+### Phase 13: Client-Facing Output (v2)
+
+For users who need to show results to a boss, partner, or investor.
+
+#### 13A: Shareable Dashboard Link
+- Public (authenticated by token) read-only view of campaign performance
+- Clean, presentation-ready layout with key metrics, charts, and Blot's analysis
+- Configurable: user picks which campaigns/metrics to include
+- Auto-updating: link always shows latest data
+
+#### 13B: PDF Export
+- One-click export of campaign performance or monthly report as PDF
+- Branded with Blot + user's brand (if brand kit available)
+- Suitable for client meetings, investor updates, or internal reviews
+
+---
+
+### v3 Vision: Multi-Platform (future)
+
+Blot is Meta-only through v1 and v2. The v3 vision expands to Google Ads, TikTok, and LinkedIn. This means:
+- Platform-agnostic campaign data model (already partially in place with `campaigns` table abstracting from Meta)
+- Per-platform API services (like `src/services/meta/` but for Google, TikTok, LinkedIn)
+- Cross-platform budget optimization: "Move $X from Meta to Google, your search CPA is 40% lower"
+- Unified reporting across platforms
+- Platform-specific playbook rules (Google keyword strategy, TikTok creative formats, LinkedIn B2B targeting)
+
+Not specced out yet. Will be planned when v2 is stable and Meta is proven.
 
 ---
 
