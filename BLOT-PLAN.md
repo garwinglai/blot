@@ -934,6 +934,7 @@ What to build:
   - Budget type (daily vs lifetime) is Blot's recommendation, not a user dropdown
 - Customer list + additional notes as collapsible sections
 - Single "Generate Campaign Plan" submit button
+- **Facebook Page selection (deferred from 2B):** Add Page picker to Meta integration flow (ConnectMetaStep + IntegrationsSection). Fetch promote_pages, auto-select if one page, show picker if multiple. Store page_id + page_name in user_integrations.metadata. pushPlanToMeta reads stored page_id instead of live fetchPageId() API call.
 - **Pixel section (new):** Show pixel status inline in intake. "Required" badge for SALES/LEADS (blocks plan generation if missing, links to Settings). "Recommended" badge for TRAFFIC/AWARENESS/ENGAGEMENT with one-line benefit ("Track which clicks turn into sales"). Pre-fill from user_integrations.metadata.pixel_id. If no pixel connected, show inline connect prompt.
 
 #### 5B: Past Campaign Selection Improvement
