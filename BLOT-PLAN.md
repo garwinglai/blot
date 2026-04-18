@@ -292,8 +292,9 @@ Working full-time with Claude Code. 3-4 sub-phases per day. Aggressive pace.
 **Progress notes:**
 - Days 1-2 ran ahead of schedule: completed through 4A (originally planned for Day 5)
 - Day 3: 4B was originally Day 5 scope. Also fixed plan cascade regeneration gaps (optimization_event_detail, target_roas, target_cpa_cents, budget_display, refresh_cadence) and intake drafting error recovery
-- Remaining for Day 4+: 2B (token refresh), 4C-4H, then Phases 5-10
-- 3A (chat context injection) and 3B (on-demand fresh data) were completed in prior sessions
+- Remaining for Day 4+: 4C-4H, then Phases 5-10
+- 2B (token refresh, campaign sync) completed in prior session
+- 3A (chat context injection) and 3B (on-demand fresh data) completed in prior sessions
 
 **Parallel track — Meta App Setup & Review (start Day 1, runs alongside coding):**
 
