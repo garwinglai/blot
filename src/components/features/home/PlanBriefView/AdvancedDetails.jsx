@@ -4,12 +4,15 @@ import { useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { ChevronRightIcon } from "@heroicons/react/24/outline";
 import { getAudienceTypeDisplay } from "@/lib/utils/businessLanguage";
+import { getCampaignsFromPlan } from "@/lib/ads/draft/getCampaignsFromPlan";
 
 export default function AdvancedDetails({ plan, data }) {
   const [open, setOpen] = useState(false);
   const pd = data || plan?.plan_data || {};
   const audience = pd.audience || {};
   const adSets = pd.ad_sets || [];
+  const campaigns = getCampaignsFromPlan(pd);
+  const isMultiCampaign = campaigns.length > 1;
   const schedule = pd.schedule;
   const kpis = pd.success_metrics?.kpis || [];
   const refreshCadence = pd.refresh_cadence;
@@ -44,12 +47,29 @@ export default function AdvancedDetails({ plan, data }) {
               {/* Ad Set Structure */}
               {adSets.length > 0 && (
                 <DetailBlock label="Ad Sets">
-                  <p className="text-[13px] text-ink/70 mb-2">{buildAdSetExplanation(adSets)}</p>
-                  <div className="space-y-2">
-                    {adSets.map((as, i) => (
-                      <AdSetRow key={i} adSet={as} />
-                    ))}
-                  </div>
+                  {isMultiCampaign ? (
+                    campaigns.map((c, ci) => (
+                      <div key={ci} className={ci > 0 ? "mt-3" : ""}>
+                        <p className="text-[11px] font-medium text-slate/70 uppercase tracking-wide mb-1">
+                          {c.purpose === "test" ? "Testing Campaign" : "Scaling Campaign"} ({c.budget_pct}%)
+                        </p>
+                        <div className="space-y-2">
+                          {(c.ad_sets || []).map((as, i) => (
+                            <AdSetRow key={i} adSet={as} />
+                          ))}
+                        </div>
+                      </div>
+                    ))
+                  ) : (
+                    <>
+                      <p className="text-[13px] text-ink/70 mb-2">{buildAdSetExplanation(adSets)}</p>
+                      <div className="space-y-2">
+                        {adSets.map((as, i) => (
+                          <AdSetRow key={i} adSet={as} />
+                        ))}
+                      </div>
+                    </>
+                  )}
                   {audience.exclude_existing_customers && (
                     <p className="text-[11px] text-ink/50 mt-2">Existing customers excluded from cold and lookalike audiences</p>
                   )}

@@ -19,7 +19,7 @@ import { markIntakeComplete } from "@/lib/ads/business/intakeState";
 import { BUDGET_TIERS, getBudgetTier } from "@/lib/ads/business/tiers";
 import { calculateBreakEvenROAS, calculateBreakEvenCPA } from "@/lib/ads/business/mathHelpers";
 import { getBudgetAdequacySuggestion } from "@/playbooks/budgetAdequacyPlaybook";
-import { buildCampaignStructure } from "@/lib/ads/draft/buildCampaignStructure";
+import { buildMultiCampaignStructure } from "@/lib/ads/draft/buildMultiCampaignStructure";
 import { learningPhaseViabilityCheck } from "@/lib/ads/business/learningPhaseViability";
 import { computeProfitabilityCheck, extractBenchmarkMetrics } from "@/lib/ads/business/profitabilityCheck";
 import { resolveCalibratedMetrics } from "@/lib/ads/business/rollupMetricsFromCampaigns";
@@ -117,17 +117,21 @@ export function createProposePlanDocumentTool(context) {
         businessModel: inferBusinessModel(brandKit),
       });
 
-      // ── DETERMINISTIC: Campaign structure (Phase 4: audience-aware) ──
-      const structure = buildCampaignStructure({
+      // ── DETERMINISTIC: Campaign structure (Phase 4B: multi-campaign) ──
+      const multiStructure = buildMultiCampaignStructure({
         budgetCents: dailyBudgetCents,
         objective: metaObjective,
         businessProfile: businessProfile || {},
         audienceConfig: audienceConfig || null,
+        brandKit: brandKit || {},
+        isFirstCampaign: businessProfile?.isColdStart || false,
+        hasEndDate: !!args.schedule?.end_date,
       });
-      const adSets = structure.ad_sets.map((as) => ({
+      const campaigns = multiStructure.campaigns;
+      const adSets = multiStructure.ad_sets_flat.map((as) => ({
         name: as.name,
         audience_type: as.audience_type || "cold",
-        budget_split_pct: as.budget_split_pct ?? (structure.ad_sets.length === 1 ? 100 : Math.round(100 / structure.ad_sets.length)),
+        budget_split_pct: as.budget_split_pct ?? (multiStructure.ad_sets_flat.length === 1 ? 100 : Math.round(100 / multiStructure.ad_sets_flat.length)),
         budget_cents: as.budget_cents,
         targeting: as.targeting || {},
         targeting_notes: as.audience_type === "retargeting"
@@ -239,7 +243,7 @@ export function createProposePlanDocumentTool(context) {
         objective: args.objective,
         optimizationEventDetail,
         viability,
-        structure,
+        structure: { ad_sets: adSets },
         audienceConfig,
         dailyBudgetCents,
         targetCpaCents,
@@ -301,8 +305,11 @@ export function createProposePlanDocumentTool(context) {
           retargeting: audienceConfig?.retargeting || null,
           customer_list_audience_id: audienceConfig?.customerListAudienceId || null,
         },
-        // Architecture (COMPUTED)
-        ad_sets: adSets,
+        // Architecture (COMPUTED — Phase 4B multi-campaign)
+        campaigns: campaigns,
+        structure_decision: multiStructure.structure_decision,
+        budget_type: multiStructure.budget_type,
+        ad_sets: adSets, // flattened backward compat view
         budget_tier: budgetTier,
         // Optimization event (COMPUTED)
         optimization_event: optimizationEvent,
@@ -386,19 +393,28 @@ export function createProposePlanDocumentTool(context) {
       }
 
       if (!planId) {
-        // Create campaign entity first — plan links to it via campaign_entity_id
-        const { data: campaign, error: campaignErr } = await supabase
-          .from("campaigns")
-          .insert({
-            user_id: userId,
-            name: args.campaign_name,
-            status: "planning",
-            source: "blot",
-          })
-          .select("id")
-          .single();
-        if (campaignErr) return JSON.stringify({ error: `Failed to create campaign: ${campaignErr.message}` });
-        campaignEntityId = campaign.id;
+        // Create campaign entities — one per campaign in multi-campaign plans
+        const campaignEntityIds = [];
+        for (const campaignEntry of campaigns) {
+          const campaignLabel = campaigns.length > 1
+            ? `${args.campaign_name} — ${campaignEntry.purpose}`
+            : args.campaign_name;
+          const { data: campaign, error: campaignErr } = await supabase
+            .from("campaigns")
+            .insert({
+              user_id: userId,
+              name: campaignLabel,
+              status: "planning",
+              source: "blot",
+              campaign_role: campaignEntry.campaign_role,
+            })
+            .select("id")
+            .single();
+          if (campaignErr) return JSON.stringify({ error: `Failed to create campaign: ${campaignErr.message}` });
+          campaignEntry.campaign_entity_id = campaign.id;
+          campaignEntityIds.push({ id: campaign.id, role: campaignEntry.campaign_role });
+        }
+        campaignEntityId = campaignEntityIds[0].id; // primary for backward compat
 
         const { data: row, error } = await supabase
           .from("campaign_plans")
@@ -410,7 +426,8 @@ export function createProposePlanDocumentTool(context) {
             version: 1,
             current_phase: "learning",
             viability,
-            campaign_entity_id: campaign.id,
+            campaign_entity_id: campaignEntityId,
+            campaign_entity_ids: campaignEntityIds,
           })
           .select("id")
           .single();

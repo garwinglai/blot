@@ -12,10 +12,10 @@
  */
 
 const REGEN_RULES = {
-  budget_cents: ["budget", "decision_whys", "learning_phase"],
+  budget_cents: ["budget", "decision_whys", "learning_phase", "structure"],
   budget_period: ["budget", "decision_whys", "learning_phase"],
   "schedule.duration_days": ["budget", "decision_whys", "learning_phase"],
-  objective: ["goal", "budget", "decision_whys", "learning_phase"],
+  objective: ["goal", "budget", "decision_whys", "learning_phase", "structure"],
   "audience.type": ["decision_whys"],
   "audience.description": ["decision_whys"],
   "creative_direction.angles": ["decision_whys"],

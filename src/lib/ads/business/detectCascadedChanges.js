@@ -1,0 +1,124 @@
+/**
+ * Detect downstream changes that a plan edit would trigger.
+ *
+ * Re-runs recommendCampaignStructure and recommendBudgetType with hypothetical
+ * values, diffs against current plan. Returns an array of cascaded changes
+ * the AI can explain to the user.
+ *
+ * @param {Object} originalPlan - Current plan_data
+ * @param {Object} hypotheticalPlan - Plan with proposed changes applied
+ * @param {Object} brandKit - { industry, business_type, ... }
+ * @returns {Array<{ field: string, from: any, to: any, reason: string, severity: string }>}
+ */
+
+import { recommendCampaignStructure } from "@/playbooks/testingStrategyPlaybook";
+import { recommendBudgetType } from "@/playbooks/campaignLifecyclePlaybook";
+import { getBudgetTier } from "@/lib/ads/business/tiers";
+import { computeBudgetImpact } from "@/lib/ads/business/computeBudgetImpact";
+
+export function detectCascadedChanges(originalPlan, hypotheticalPlan, brandKit) {
+  const changes = [];
+  const safeBrandKit = brandKit || {};
+
+  const origDailyCents = originalPlan.daily_budget_cents || originalPlan.budget_cents || 0;
+  const hypDailyCents = hypotheticalPlan.daily_budget_cents || hypotheticalPlan.budget_cents || 0;
+  const hypObjective = hypotheticalPlan.objective || "SALES";
+
+  // ── Structure change ──
+  const origStructure = originalPlan.structure_decision?.structure || "ADVANTAGE_PLUS";
+  const hypBudgetTier = getBudgetTier(hypDailyCents);
+  const hypDecision = recommendCampaignStructure({
+    budgetTier: hypBudgetTier,
+    dailyBudgetCents: hypDailyCents,
+    businessType: safeBrandKit.business_type || "ecommerce",
+    objective: hypObjective,
+    hasProductCatalog: false,
+  });
+
+  if (hypDecision.structure !== origStructure) {
+    changes.push({
+      field: "structure_decision.structure",
+      from: origStructure,
+      to: hypDecision.structure,
+      reason: hypDecision.reasoning,
+      severity: "structure_change",
+    });
+  }
+
+  // ── Budget type change ──
+  const origBudgetType = originalPlan.budget_type?.type || "daily";
+  const hypBudgetType = recommendBudgetType({
+    isFirstCampaign: false,
+    isTesting: hypDecision.structure === "ABO_CBO",
+    hasEndDate: !!hypotheticalPlan.schedule?.end_date,
+  });
+
+  if (hypBudgetType.type !== origBudgetType) {
+    changes.push({
+      field: "budget_type",
+      from: origBudgetType,
+      to: hypBudgetType.type,
+      reason: hypBudgetType.reasoning,
+      severity: "budget_type_change",
+    });
+  }
+
+  // ── Optimization event change (budget or objective change) ──
+  const origEvent = originalPlan.optimization_event || "PURCHASE";
+  if (hypObjective === "SALES" || hypotheticalPlan.objective?.includes("SALES")) {
+    const metaObj = hypObjective.startsWith("OUTCOME_") ? hypObjective : `OUTCOME_${hypObjective}`;
+    const industry = safeBrandKit.industry || originalPlan.industry || null;
+    try {
+      const impact = computeBudgetImpact({
+        dailyCents: hypDailyCents,
+        objectiveKey: metaObj,
+        priceCents: hypotheticalPlan.aov_cents || null,
+        marginPercent: hypotheticalPlan.margin_percent || null,
+        industryCategory: industry,
+      });
+      const weeklyPurchases = Math.round(impact.estimatedWeeklyEvents || 0);
+      const newEvent = weeklyPurchases >= 5 ? "PURCHASE" : "ADD_TO_CART";
+      if (newEvent !== origEvent) {
+        changes.push({
+          field: "optimization_event",
+          from: origEvent,
+          to: newEvent,
+          reason: newEvent === "ADD_TO_CART"
+            ? `At $${Math.round(hypDailyCents / 100)}/day, estimated ${weeklyPurchases} purchases/week isn't enough for Meta to optimize. Stepping down to Add to Cart for faster learning.`
+            : `At $${Math.round(hypDailyCents / 100)}/day, estimated ${weeklyPurchases} purchases/week is enough. Stepping up to Purchase optimization.`,
+          severity: "optimization_change",
+        });
+      }
+    } catch {
+      // computeBudgetImpact may fail with missing data — skip event cascade
+    }
+  } else if (hypObjective !== originalPlan.objective) {
+    // Objective changed away from SALES — event changes
+    const eventMap = { LEADS: "LEAD", TRAFFIC: "LINK_CLICK", AWARENESS: "REACH", ENGAGEMENT: "POST_ENGAGEMENT" };
+    const newEvent = eventMap[hypObjective] || origEvent;
+    if (newEvent !== origEvent) {
+      changes.push({
+        field: "optimization_event",
+        from: origEvent,
+        to: newEvent,
+        reason: `Objective changed to ${hypObjective} — optimization event updated accordingly.`,
+        severity: "optimization_change",
+      });
+    }
+  }
+
+  // ── Creative spec change ──
+  const origFormat = originalPlan.campaigns?.[0]?.creative_format || "static_ads";
+  const newFormat = hypDecision.creativeSpec?.format || "static_ads";
+  if (newFormat !== origFormat) {
+    changes.push({
+      field: "creative_format",
+      from: origFormat,
+      to: newFormat,
+      reason: `Campaign structure changed from ${origStructure} to ${hypDecision.structure} — creative format updates from ${origFormat} to ${newFormat}.`,
+      severity: "creative_change",
+    });
+  }
+
+  return changes;
+}

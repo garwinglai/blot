@@ -9,6 +9,7 @@ import GamePlanSection from "./GamePlanSection";
 import ShowTheMath from "./ShowTheMath";
 import CreativeCapacityCard from "./CreativeCapacityCard";
 import AdvancedDetails from "./AdvancedDetails";
+import CampaignStructureSection from "./CampaignStructureSection";
 import BudgetEditModal from "./BudgetEditModal";
 import PlanFooter from "./PlanFooter";
 
@@ -66,6 +67,9 @@ export default function PlanBriefView({ plan, assets, onApprove, onPush, onUpdat
 
           {/* Section 2: Strategy decisions */}
           <StrategySection data={pd} dashboard={dashboard} />
+
+          {/* Section 2.5: Campaign structure (Phase 4B) */}
+          {pd.campaigns && <CampaignStructureSection data={pd} />}
 
           {/* Section 3: Game plan timeline */}
           <GamePlanSection data={pd} />

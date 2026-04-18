@@ -276,18 +276,24 @@ Each sub-phase is scoped to complete in a single Claude Code session. After each
 
 Working full-time with Claude Code. 3-4 sub-phases per day. Aggressive pace.
 
-| Day | Sub-phases | Focus |
-|-----|-----------|-------|
-| 1 (Apr 15) | 1A, 1B, 1C | Foundation: campaigns table, plan sync, sidebar restructure |
-| 2 (Apr 16) | 1D, 1E, 2A (start) | Campaign cards, notification nav, begin Meta push |
-| 3 (Apr 17) | 2A (finish), 2B | Complete Meta push, token refresh, campaign sync |
-| 4 (Apr 18) | 3A, 3B, 3C, 3D | All monitoring: chat context, fresh data, webhooks, email/cron |
-| 5 (Apr 19) | 4A, 4B, 4C, 4D | All strategy: playbooks, ABO/CBO structure, learning loop, thresholds |
-| 6 (Apr 20) | 5A, 5B, 5C | All intake: single-page form, past campaign grouping, geo auto-detect |
-| 7 (Apr 21) | 6A, 6B, 6C, 6D | All creative: service templates, Fal.ai scenes, review panel, quality gates |
-| 8 (Apr 22) | 7A, 7B, 7C | Campaign panel: list, funnel, recommendations |
-| 9 (Apr 23) | 7D, 7E, 9A | Living document, post-test review, landing page polish |
-| 10 (Apr 24) | 9B, 9C, 10A, deploy | Subscription gating, payment recovery, integration check, launch |
+| Day | Sub-phases (planned) | Actual | Status |
+|-----|-----------|--------|--------|
+| 1 (Apr 15) | 1A, 1B, 1C | 1A, 1B, 1C, 1D, 1E, 1F, 2A | Ahead — completed 7 sub-phases |
+| 2 (Apr 16) | 1D, 1E, 2A (start) | 3C, 3D, 4A | Ahead — monitoring + strategy playbooks |
+| 3 (Apr 17) | 2A (finish), 2B | 4B + plan cascade + regeneration audit | Ahead — multi-campaign structure, DCO push, full cascade engine, 42 new tests |
+| 4 (Apr 18) | 3A, 3B, 3C, 3D | | |
+| 5 (Apr 19) | 4A, 4B, 4C, 4D | | |
+| 6 (Apr 20) | 5A, 5B, 5C | | |
+| 7 (Apr 21) | 6A, 6B, 6C, 6D | | |
+| 8 (Apr 22) | 7A, 7B, 7C | | |
+| 9 (Apr 23) | 7D, 7E, 9A | | |
+| 10 (Apr 24) | 9B, 9C, 10A, deploy | | |
+
+**Progress notes:**
+- Days 1-2 ran ahead of schedule: completed through 4A (originally planned for Day 5)
+- Day 3: 4B was originally Day 5 scope. Also fixed plan cascade regeneration gaps (optimization_event_detail, target_roas, target_cpa_cents, budget_display, refresh_cadence) and intake drafting error recovery
+- Remaining for Day 4+: 2B (token refresh), 4C-4H, then Phases 5-10
+- 3A (chat context injection) and 3B (on-demand fresh data) were completed in prior sessions
 
 **Parallel track — Meta App Setup & Review (start Day 1, runs alongside coding):**
 
@@ -747,14 +753,90 @@ Response: "Switched to lead generation. Updated creative direction to lead captu
 - Dormancy recency fix: activity ratio <30% only triggers dormancy when campaign is also NOT currently spending (daysDormant >= 7). If currently active (daysDormant < 7), surfaces as an alert instead: "Low historical activity — evaluate current run independently." Prevents false dormancy flag on campaigns that were restarted after a long pause.
 - Alert routing fix: alerts now surface from all signals with alert text, not just triggered signals. Allows contextual notes (like low activity on active campaigns) to reach the AI.
 
-#### 4B: Multi-Campaign Structure (ABO Testing + CBO Scaling)
-- Update proposePlanDocument: for tier_2+ budgets, output multi-campaign structure (testing ABO 15-20% + scaling CBO 80-85%). For tier_0/tier_1: single Advantage+ campaign.
-- Update buildCampaignStructure(): support campaigns array output
-- Update plan_data schema to support campaigns array
-- Update push endpoint (Phase 2A) to handle multi-campaign push
-- **CBO push support (new):** When campaign strategy is CBO, set dailyBudget/lifetimeBudget on campaign (not ad sets), omit is_adset_budget_sharing_enabled. When ABO, current behavior (budget on ad sets, is_adset_budget_sharing_enabled=false).
-- **Bid strategy support (new):** Default LOWEST_COST_WITHOUT_CAP for new/learning campaigns. Add COST_CAP support for scaling campaigns with known target CPA. Store bid_strategy in plan_data, pipe through createAdSet. Must handle existing imported campaigns that may use any bid strategy.
-- **special_ad_categories detection (new):** Map brand_kit industry to Meta special categories (real estate → HOUSING, lending/mortgage → CREDIT, staffing/recruiting → EMPLOYMENT). Add confirmation step in intake for flagged industries. Store in plan_data, pass to createCampaign. Also surface during brand kit scrape if detected.
+#### 4B: Multi-Campaign Structure + DCO Push + Plan Cascade — COMPLETE (Apr 18)
+
+**Three deliverables:** (1) Multi-campaign structure in plans, (2) DCO + multi-campaign push support, (3) Plan cascade re-evaluation.
+
+**Campaign structure vs ad set structure — two orthogonal decisions:**
+- Strategy structure (from `recommendCampaignStructure`): DCO / ABO+CBO / Advantage+ — decides how many Meta campaigns and their purpose
+- Audience structure (from `buildCampaignStructure`): broad / lookalike / retargeting — decides which ad sets within each campaign
+- These compose: `buildMultiCampaignStructure` calls `recommendCampaignStructure` for strategy, then `buildCampaignStructure` per-campaign with constraints:
+  - ABO test campaign: broad audience only (isolate creative variable)
+  - CBO scale campaign: all audience types (broad + lookalike + retargeting if available)
+  - Single-campaign types (DCO, Advantage+): all audiences in one campaign
+
+**plan_data.campaigns array:**
+- Always an array (single-element for small budgets, multi for large)
+- Each element: `{ structure_type, purpose, budget_pct, ad_sets: [...], creative_format, creative_spec }`
+- DCO: `campaigns[0]: { structure_type: "DCO", purpose: "combined", creative_format: "components", creative_spec: { images: 5, headlines: 5, descriptions: 5, ctas: 3 } }`
+- ABO+CBO: `campaigns[0]: { structure_type: "ABO_TEST", purpose: "creative_testing", budget_pct: 15, ad_sets: [broad] }`, `campaigns[1]: { structure_type: "CBO_SCALE", purpose: "scaling", budget_pct: 85, ad_sets: [broad, lookalike?, retargeting?] }`
+- Advantage+: `campaigns[0]: { structure_type: "ADVANTAGE_PLUS", purpose: "combined" }`
+- ASC deferred — requires product catalog integration that doesn't exist yet. `recommendCampaignStructure` gates on `hasProductCatalog` (always false).
+
+**Multi-campaign DB storage:**
+- Two rows in `campaigns` table for ABO+CBO, both linked to same `plan_id`
+- Add `campaign_role` column: "test" | "scale" | "combined"
+- Existing sync code works (one row = one Meta campaign)
+
+**Push endpoint updates:**
+- Multi-campaign: loop over `plan_data.campaigns` array, create separate Meta campaigns per element
+- DCO: create ad with `asset_feed_spec` (component arrays) instead of fixed creative. Add `assetFeedSpec` support to `createCreative`.
+- CBO: set budget on campaign level (not ad sets). `createCampaign` already supports `dailyBudget`/`lifetimeBudget` — just need to pass it for CBO campaigns. `is_adset_budget_sharing_enabled` omitted (defaults to true on Meta side).
+- ABO: current behavior (budget on ad sets, `is_adset_budget_sharing_enabled=false`)
+- Store all created meta_campaign_ids — one `campaigns` table row per Meta campaign
+
+**Plan cascade re-evaluation:**
+- Extend `evaluatePlanChange` (not a separate function) to return `cascadedChanges` alongside verdicts
+- After evaluating user's change, re-run `recommendCampaignStructure`, `recommendBudgetType`, `computeProfitabilityCheck`, `learningPhaseViabilityCheck` with updated values
+- Diff against current plan, return `cascadedChanges: [{ field, oldValue, newValue, reason }]`
+- Wire into `proposePlanEdit`: after user approves, apply cascaded changes to plan_data
+- Already-pushed plans: detect `meta_campaign_id` on plan, flag `requiresMetaRecreation: true` when structure changes. AI warns user, doesn't auto-archive.
+
+**Bid strategy:** Default LOWEST_COST_WITHOUT_CAP everywhere. COST_CAP deferred until we have historical CPA data from real campaigns (requires `bid_amount` field, risky if set too low). Store `bid_strategy` in plan_data for future use.
+
+**special_ad_categories detection:** Map brand_kit industry to Meta special categories (real estate → HOUSING, lending/mortgage → CREDIT, staffing/recruiting → EMPLOYMENT). Store in plan_data, pass to createCampaign.
+
+**Plan brief UI:** Add `CampaignStructureSection` component — renders per structure type:
+- DCO: component counts, explanation that Meta auto-combines
+- ABO+CBO: two-row layout showing test vs scale campaigns with budgets
+- Single campaign: current ad set view
+
+**Completed (Apr 18):**
+- `src/lib/ads/draft/buildMultiCampaignStructure.js`: Composer function — calls `recommendCampaignStructure` for strategy, `buildCampaignStructure` per campaign for audiences, `recommendBudgetType` for budget type. ABO test: broad only. CBO scale: all audiences.
+- `src/lib/ads/draft/getCampaignsFromPlan.js`: Backward compat — normalizes old plans (pre-4B) into single-campaign array.
+- `src/lib/ai/tools/proposePlanDocument.js`: Uses `buildMultiCampaignStructure`, stores `campaigns` array + `structure_decision` + `budget_type` in plan_data. Creates one campaigns table row per campaign entry with `campaign_role`.
+- `src/services/meta/campaigns/push.js`: Multi-campaign loop, DCO creative via `asset_feed_spec`, CBO campaign-level budget, ABO ad-set-level budget. Error handling archives all partially-created campaigns.
+- `src/services/meta/ads/write.js`: `createCreative` now supports `assetFeedSpec` parameter for DCO.
+- `src/services/meta/ads/buildAssetFeedSpec.js`: Builds `asset_feed_spec` from generated ads + experiments.
+- `src/app/api/plans/[id]/push/route.js`: Multi-campaign DB writes — updates all campaign entities, stores `campaign_entity_ids` on plan.
+- `src/lib/ads/business/detectCascadedChanges.js`: Re-runs playbooks with hypothetical values, detects structure/budget-type/optimization/creative cascades.
+- `src/lib/ads/business/evaluatePlanChange.js`: Extended with `cascadedChanges` and `requiresMetaRecreation` in return value.
+- `src/lib/ads/business/applyPlanEdit.js`: Added `"structure"` to REGEN_RULES for budget_cents and objective.
+- `src/app/api/plans/[id]/route.js`: PATCH handler recomputes `campaigns`, `ad_sets`, `structure_decision`, `budget_type` when `regenerate` includes `"structure"`.
+- `src/lib/ads/business/specialAdCategories.js`: Maps industry to Meta special_ad_categories (HOUSING, CREDIT, EMPLOYMENT).
+- `CampaignStructureSection/`: Plan brief UI showing DCO component counts or ABO+CBO campaign cards.
+- `CascadeWarning.jsx`: Renders cascaded changes and Meta recreation warning in PlanEditApprovalCard.
+- `AdvancedDetails.jsx`: Shows per-campaign ad sets when multi-campaign.
+- `StrategySection.jsx`: Shows structure type with explanation.
+- Migration: `campaign_role` column on campaigns, `campaign_entity_ids` JSONB on campaign_plans.
+- Tests: 42 new vitest tests for buildMultiCampaignStructure, getCampaignsFromPlan, detectCascadedChanges, specialAdCategories, buildAssetFeedSpec. All 524 tests passing.
+
+**Bugs found & fixed during 4B verification:**
+- `structure is not defined` — leftover reference to old variable in proposePlanDocument's buildDecisionWhys call
+- CBO lifetime campaigns missing `end_time` on campaign object — Meta API would reject. Added startTime/endTime support to createCampaign.
+- DCO `descriptions` array never populated in buildAssetFeedSpec — added extraction from exp.descriptions
+- Empty experiments → empty bodies/titles → Meta rejects DCO creative. Added fallback defaults.
+- `getCampaignsFromPlan(null)` returned campaign with `budget_cents: undefined` — now returns `[]`
+- DCO `createdAds` count inflated (N generated ads x M ad sets mapped to each Meta ad) — fixed to 1 mapping per Meta ad
+- Intake drafting stuck on tool error — `intakeDrafting`/`intakeActive` not cleared when AI responded with error instead of plan. Added detection in useChat.js done handler.
+- No-op changes appearing in approval card (AI sending budget $1100→$1100 alongside real changes) — proposePlanEdit now filters out changes where new_value matches current plan value.
+
+**Regeneration audit — 5 gaps fixed in PATCH /api/plans/[id]:**
+- `optimization_event_detail` — never recomputed. Now rebuilds with fresh weekly_purchases/weekly_atc/reason.
+- `success_metrics.target_roas` — not recomputed on margin change. Now recalculates via calculateBreakEvenROAS.
+- `success_metrics.target_cpa_cents` — not recomputed on margin/AOV change. Now recalculates via calculateBreakEvenCPA. This was the most consequential gap: stale target_cpa_cents poisoned viability, learning_phase, creative_capacity, and decision_whys downstream.
+- `budget_display` — cosmetic string not updated. Now recalculates via formatBudgetDisplay.
+- `refresh_cadence` — depends on budget_tier but never updated. Now reads from BUDGET_TIERS[tier].refreshCadence.
 
 #### 4C: Learning Feedback Loop
 - Update prefillPlanFields.js: query product_learnings for same product
@@ -926,6 +1008,8 @@ Agencies don't generate creative once — they run a structured test-learn-itera
 - Section 3: always-present action card with data trace
 - Action cards: What, Why, Data, Approve/Dismiss
 - Table toggle for power users
+- **Winner graduation (ABO → CBO):** For multi-campaign plans (ABO_TEST + CBO_SCALE), automatically detect when a creative in the ABO test campaign meets graduation criteria (`getWinnerGraduationCriteria`: p<0.05, 15%+ outperformance, 500+ impressions, 5+ days). Surface recommendation card: "Creative X is outperforming by 23%. Move it to the scaling campaign?" On approval, duplicate winning ad into CBO campaign ad sets, pause loser in ABO test. Log to decision_log.
+- **Cross-campaign frequency monitoring:** For multi-campaign plans, monitor combined frequency across both campaigns for overlapping audiences. Alert when combined frequency >3.0 (cold) or >5.0 (warm). Surface recommendation: "People are seeing your ads X times across both campaigns. Consider pausing the lower-performing campaign or refreshing creatives."
 
 #### 7D: Plan as Living Document
 - After push, PlanBriefView transitions to live mode: actuals vs projections

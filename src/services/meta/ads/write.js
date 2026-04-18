@@ -86,9 +86,18 @@ export async function createCreative(accessToken, adAccountId, params) {
         ? params.objectStorySpec
         : JSON.stringify(params.objectStorySpec);
   }
+  // DCO: asset_feed_spec with component arrays (images, headlines, descriptions, CTAs)
+  if (params.assetFeedSpec) {
+    body.asset_feed_spec =
+      typeof params.assetFeedSpec === "string"
+        ? params.assetFeedSpec
+        : JSON.stringify(params.assetFeedSpec);
+  }
   if (params.linkUrl) body.link_url = params.linkUrl;
   if (params.imageHash) body.image_hash = params.imageHash;
-  if (!body.object_story_spec) throw new Error("createCreative requires objectStorySpec");
+  if (!body.object_story_spec && !body.asset_feed_spec) {
+    throw new Error("createCreative requires objectStorySpec or assetFeedSpec");
+  }
   const res = await client.request(`/${accountId}/adcreatives`, { method: "POST", body });
   return { id: res.id };
 }

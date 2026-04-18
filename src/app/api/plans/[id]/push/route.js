@@ -96,28 +96,40 @@ export async function POST(request, { params }) {
       landingPageUrl = brandKit?.website_url || "";
     }
 
-    // ── Push to Meta ──
+    // ── Push to Meta (Phase 4B: multi-campaign) ──
     const pixelId = checks.pixelResolution?.pixel?.id || null;
     const campaignName = plan.plan_data.campaign_name || "Campaign";
+
+    // Fetch brand kit for special_ad_categories
+    const { data: brandKitData } = await supabase
+      .from("brand_kits").select("industry")
+      .eq("user_id", user.id).limit(1).maybeSingle();
 
     const result = await pushPlanToMeta({
       accessToken, adAccountId,
       planData: plan.plan_data, campaignName,
       experiments: experiments || [], generatedAds: generatedAds || [],
       pixelId, landingPageUrl,
+      brandKit: brandKitData || {},
     });
 
-    // ── Store Meta IDs in DB ──
-    if (plan.campaign_entity_id) {
-      await supabase.from("campaigns")
-        .update({ meta_campaign_id: result.metaCampaignId, status: "paused" })
-        .eq("id", plan.campaign_entity_id);
+    // ── Store Meta IDs in DB (multi-campaign) ──
+    const campaignEntityIds = [];
+    for (const campaignResult of result.campaignResults) {
+      if (campaignResult.campaignEntityId) {
+        await supabase.from("campaigns")
+          .update({ meta_campaign_id: campaignResult.metaCampaignId, status: "paused" })
+          .eq("id", campaignResult.campaignEntityId);
+        campaignEntityIds.push({ id: campaignResult.campaignEntityId, role: campaignResult.campaignRole });
+      }
     }
 
     // Store first meta_ad_id per generated_ad
     const adIdMap = {};
-    for (const { generatedAdId, metaAdId } of result.createdAds) {
-      if (!adIdMap[generatedAdId]) adIdMap[generatedAdId] = metaAdId;
+    for (const campaignResult of result.campaignResults) {
+      for (const { generatedAdId, metaAdId } of campaignResult.createdAds) {
+        if (!adIdMap[generatedAdId]) adIdMap[generatedAdId] = metaAdId;
+      }
     }
     await Promise.all(
       Object.entries(adIdMap).map(([genId, metaAdId]) =>
@@ -132,6 +144,7 @@ export async function POST(request, { params }) {
       ? Math.min(...checkpoints.map((cp) => cp.day))
       : null;
 
+    const primaryCampaignId = result.campaignResults[0]?.metaCampaignId || null;
     const updatedPlanData = {
       ...plan.plan_data,
       game_plan: {
@@ -141,8 +154,17 @@ export async function POST(request, { params }) {
       },
     };
 
+    const planUpdate = {
+      status: "pushed",
+      plan_data: updatedPlanData,
+      updated_at: new Date().toISOString(),
+    };
+    if (campaignEntityIds.length > 0) {
+      planUpdate.campaign_entity_ids = campaignEntityIds;
+    }
+
     await supabase.from("campaign_plans")
-      .update({ status: "pushed", plan_data: updatedPlanData, updated_at: new Date().toISOString() })
+      .update(planUpdate)
       .eq("id", id).eq("user_id", user.id);
 
     await appendAuditEntry(supabase, id, {
@@ -153,14 +175,18 @@ export async function POST(request, { params }) {
       by: "user",
       snapshot: buildStrategicSnapshot(updatedPlanData),
       pixel: pixelId,
-      meta_campaign_id: result.metaCampaignId,
+      meta_campaign_id: primaryCampaignId,
+      meta_campaign_ids: result.campaignResults.map((r) => r.metaCampaignId),
     });
 
+    const totalAds = result.campaignResults.reduce((sum, r) => sum + r.createdAds.length, 0);
     return NextResponse.json({
       success: true,
       plan_id: plan.id,
-      meta_campaign_id: result.metaCampaignId,
-      ads_created: result.createdAds.length,
+      meta_campaign_id: primaryCampaignId,
+      meta_campaign_ids: result.campaignResults.map((r) => r.metaCampaignId),
+      campaigns_created: result.campaignResults.length,
+      ads_created: totalAds,
       warnings: checks.warnings,
     });
   } catch (err) {

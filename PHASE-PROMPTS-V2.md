@@ -696,11 +696,21 @@ After completing, update BLOT-PLAN.md: mark progress tracker status and add a "C
 
 Phase 4A built the playbooks and decision tree (recommendCampaignStructure). This phase wires those decisions into plan generation and the push endpoint. Three things need to happen:
 
-1. **Multi-campaign structure in plans.** The decision tree from 4A recommends DCO / ABO+CBO / ASC based on budget and business type. proposePlanDocument needs to use this and output the right structure in plan_data.
+1. **Multi-campaign structure in plans.** The decision tree from 4A recommends DCO / ABO+CBO based on budget and business type. proposePlanDocument needs to use this and output the right structure in plan_data.
 2. **DCO push support.** For DCO campaigns, the push endpoint needs to create ads with `asset_feed_spec` (component arrays) instead of fixed creatives. For ABO/CBO, the existing per-ad push works but needs multi-campaign loop support.
 3. **Plan cascade re-evaluation.** When a user changes ANY plan variable (budget, creatives, objective), Blot must re-run the full decision pipeline and update all downstream Blot-derived values. See "Plan cascade re-evaluation" in BLOT-PLAN.md for the full spec with examples.
 
 **Key principle from design discussion:** There are two types of plan values. User-set values (budget amount, product, geo, specific creatives user provides, objective if user-chosen) are SACRED — never override. Blot-derived values (campaign structure, creative spec, budget phasing, optimization event, profitability projections) get re-evaluated when any input changes.
+
+**Architecture note — two orthogonal structure decisions that must compose:**
+- **Strategy structure** (from `recommendCampaignStructure`): DCO / ABO+CBO / Advantage+ — how many Meta campaigns and their purpose
+- **Audience structure** (from `buildCampaignStructure`): broad / lookalike / retargeting — which ad sets within each campaign
+- New `buildMultiCampaignStructure` composes both: calls strategy first, then distributes audiences per-campaign
+- ABO test campaign: broad audience only (isolate creative variable)
+- CBO scale campaign: all audience types (broad + lookalike + retargeting if available)
+- Single-campaign types (DCO, Advantage+): all audiences in one campaign
+
+**ASC deferred:** `recommendCampaignStructure` gates on `hasProductCatalog` (always false). No product catalog integration exists. ASC is effectively disabled until that's built.
 
 ```
 Read BLOT-PLAN.md — focus on Phase 4B, "Plan cascade re-evaluation" section (with the 3 one-shot examples), and the "Budget intelligence strategy" section. Phase 4A playbooks must exist.
@@ -708,40 +718,57 @@ Read BLOT-PLAN.md — focus on Phase 4B, "Plan cascade re-evaluation" section (w
 Also read:
 - src/lib/ai/tools/proposePlanDocument.js (current plan generation)
 - src/lib/ai/tools/proposePlanEdit.js (current plan editing — needs cascade wiring)
+- src/lib/ads/business/evaluatePlanChange.js (current verdict engine — extend with cascade)
 - src/services/meta/campaigns/push.js (current push — needs DCO + multi-campaign support)
+- src/services/meta/ads/write.js (createCreative — needs asset_feed_spec support)
+- src/lib/ads/draft/buildCampaignStructure.js (current audience-based structure)
 - playbooks/testingStrategyPlaybook.js (4A — recommendCampaignStructure, creativeSpec)
 - playbooks/campaignLifecyclePlaybook.js (4A — recommendBudgetType)
 
-1. Update proposePlanDocument to call recommendCampaignStructure():
-   - plan_data.campaigns becomes an array with structure_type tag on each
-   - DCO: campaigns[0]: { structure_type: "DCO", purpose: "combined", creative_format: "components", creative_spec: { images: 5, headlines: 5, ... } }
-   - ABO+CBO: campaigns[0]: { structure_type: "ABO_TEST", purpose: "creative_testing", budget_pct: 15 }, campaigns[1]: { structure_type: "CBO_SCALE", purpose: "scaling", budget_pct: 85 }
-   - ASC: campaigns[0]: { structure_type: "ASC", purpose: "combined" }
-   - Simple: campaigns[0]: { structure_type: "ADVANTAGE_PLUS", purpose: "combined" }
+1. Build buildMultiCampaignStructure() in src/lib/ads/draft/:
+   - Calls recommendCampaignStructure() to get strategy type
+   - Calls buildCampaignStructure() per-campaign with audience constraints:
+     - ABO_TEST: broad only (force isColdStart=true to suppress audience splits)
+     - CBO_SCALE: all audience types
+     - DCO/ADVANTAGE_PLUS: all audience types (single campaign)
+   - Returns campaigns array with structure_type, purpose, budget_pct, ad_sets, creative_format, creative_spec
+   - plan_data.campaigns is ALWAYS an array (single-element for small budgets, multi for ABO+CBO)
+
+2. Update proposePlanDocument to call buildMultiCampaignStructure():
+   - Replace current buildCampaignStructure() call
+   - plan_data.campaigns replaces plan_data.ad_sets as the primary structure
+   - Keep plan_data.ad_sets as a flattened view for backward compatibility (flatten all campaigns' ad_sets)
    - Call recommendBudgetType() — store budget_type in plan_data
 
-2. Update push endpoint to handle:
+3. Update push endpoint to handle multi-campaign + DCO:
    - Multi-campaign: loop over plan_data.campaigns array, create separate Meta campaigns
-   - DCO: create ad with asset_feed_spec instead of fixed creative
-   - CBO: set budget on campaign level (not ad sets), omit is_adset_budget_sharing_enabled
-   - ABO: current behavior (budget on ad sets)
+   - DCO: create ad with asset_feed_spec (add assetFeedSpec param to createCreative in ads/write.js)
+   - CBO: pass dailyBudget/lifetimeBudget to createCampaign, do NOT set budget on ad sets
+   - ABO: current behavior (budget on ad sets, is_adset_budget_sharing_enabled=false)
+   - Store results: one row per Meta campaign in campaigns table with campaign_role ("test"/"scale"/"combined")
+   - On failure of any campaign in the loop, archive all partially-created campaigns
 
-3. Build reEvaluatePlan(currentPlanData, changedField, newValue) in src/lib/ads/business/:
-   - Identify if changed field is user-set or Blot-derived
-   - Re-run: recommendCampaignStructure, computeProfitabilityCheck, learningPhaseViabilityCheck, recommendBudgetType
+4. Extend evaluatePlanChange with cascade logic:
+   - After existing per-field evaluation, re-run recommendCampaignStructure, recommendBudgetType, computeProfitabilityCheck, learningPhaseViabilityCheck with hypothetical values
    - Diff against current plan
-   - Return: { changes: [...], summary: "..." } for the AI to explain
-   - See BLOT-PLAN.md cascade examples:
-     * User reduces creatives 5→2 with fixed ads → DCO switches to Advantage+ static
-     * User increases budget $400→$2,000 → tier changes, structure upgrades to ABO+CBO, event steps up to PURCHASE
-     * User changes objective SALES→LEADS → optimization event changes, profitability reframed
+   - Add cascadedChanges to return: [{ field, oldValue, newValue, reason }]
+   - Already-pushed detection: if plan has meta_campaign_id and cascade changes structure_type, set requiresMetaRecreation: true
+   - DO NOT build a separate reEvaluatePlan function — extend the existing evaluatePlanChange
 
-4. Wire reEvaluatePlan into proposePlanEdit:
-   - After applying the user's specific change, call reEvaluatePlan
-   - Apply all cascaded changes to plan_data
+5. Wire cascade into proposePlanEdit:
+   - After user approves, apply cascadedChanges from evaluatePlanChange to plan_data
    - Return change summary in tool result so AI can explain what changed and why
 
-5. Update plan brief UI to show structure-specific views
+6. Add campaign_role column to campaigns table (migration)
+
+7. Update plan brief UI — CampaignStructureSection component:
+   - DCO: component counts + "Meta tests combinations automatically"
+   - ABO+CBO: two-row layout showing test vs scale campaigns with budgets and purposes
+   - Single campaign: current ad set view
+
+8. special_ad_categories detection:
+   - Map brand_kit industry to Meta categories (real estate → HOUSING, lending/mortgage → CREDIT, staffing/recruiting → EMPLOYMENT)
+   - Store in plan_data, pass to createCampaign
 
 After completing, update BLOT-PLAN.md. Commit: "Phase 4B: multi-campaign structure, DCO push, plan cascade re-evaluation"
 ```
@@ -750,14 +777,17 @@ After completing, update BLOT-PLAN.md. Commit: "Phase 4B: multi-campaign structu
 
 **Claude Code — run these checks:**
 1. `npm run build` — no build errors
-2. Read proposePlanDocument — verify it calls recommendCampaignStructure and outputs campaigns array with structure_type
+2. Read proposePlanDocument — verify it calls buildMultiCampaignStructure and outputs campaigns array with structure_type
 3. Verify plan_data.campaigns is always an array (single-element for small budgets, multi for large)
-4. Read push.js — verify DCO path creates asset_feed_spec, ABO/CBO path creates separate campaigns
-5. Test reEvaluatePlan with mock data:
-   - Change budget from $400 to $2,000 → structure should change, event should step up
-   - Change creative count from 5 to 2 with format "fixed_ads" → should switch away from DCO
-   - Change objective from SALES to LEADS → optimization event should change
-6. Read proposePlanEdit — verify it calls reEvaluatePlan and applies cascaded changes
+4. Verify plan_data.ad_sets still exists as flattened backward-compat view
+5. Read push.js — verify DCO path creates asset_feed_spec, ABO/CBO path creates separate campaigns
+6. Read ads/write.js — verify createCreative supports assetFeedSpec parameter
+7. Read evaluatePlanChange — verify it returns cascadedChanges array alongside verdicts
+8. Test cascade with mock data:
+   - Change budget from $400 to $2,000 → structure should change from DCO to ABO+CBO, event should step up
+   - Change creative count from 5 to 2 with format "fixed_ads" → should switch away from DCO to Advantage+ static
+   - Change objective from SALES to LEADS → optimization event should change, profitability reframed
+9. Read proposePlanEdit — verify it applies cascadedChanges after user approval
 
 **Frontend (manual):**
 1. Create campaign plan with **$50/day** budget → plan should show DCO structure with component counts
@@ -765,6 +795,7 @@ After completing, update BLOT-PLAN.md. Commit: "Phase 4B: multi-campaign structu
 3. Edit the $50/day plan: change budget to $200/day → plan should automatically switch to ABO + CBO, creative spec should change from components to distinct ads, and the change should be explained
 4. Edit a plan: reduce creatives to 2 fixed ads → structure should cascade (DCO → Advantage+ static)
 5. For ABO+CBO plan: approve and push → check Meta Ads Manager for two separate campaigns created
+6. Verify campaigns table has two rows for ABO+CBO plan with campaign_role "test" and "scale"
 
 ---
 

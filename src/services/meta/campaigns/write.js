@@ -16,6 +16,9 @@ export async function createCampaign(accessToken, adAccountId, params) {
   };
   if (params.dailyBudget != null) body.daily_budget = String(params.dailyBudget);
   if (params.lifetimeBudget != null) body.lifetime_budget = String(params.lifetimeBudget);
+  // Lifetime budget campaigns require end_time (Meta rejects without it)
+  if (params.startTime) body.start_time = params.startTime;
+  if (params.endTime) body.end_time = params.endTime;
   body.special_ad_categories = JSON.stringify(params.specialAdCategories || []);
   // ABO (no campaign budget) requires this field explicitly
   if (!params.dailyBudget && !params.lifetimeBudget) {

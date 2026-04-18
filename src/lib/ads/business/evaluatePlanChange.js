@@ -20,6 +20,7 @@ import { runGuardrails } from "@/lib/ads/guardrails";
 import { getBudgetTier } from "@/lib/ads/business/tiers";
 import { inferBusinessModel } from "@/playbooks/businessModelMap";
 import { toMetaObjective } from "@/lib/ads/business/objectiveMapping";
+import { detectCascadedChanges } from "@/lib/ads/business/detectCascadedChanges";
 
 const FIELD_LABELS = {
   budget_cents: "budget",
@@ -83,6 +84,11 @@ export function evaluatePlanChange({ plan, brandKit, proposedChanges }) {
     }
   }
 
+  // ── Cascade: detect downstream changes (Phase 4B) ──
+  const cascadedChanges = detectCascadedChanges(plan, hypothetical, safeBrandKit);
+  const requiresMetaRecreation = !!(plan.meta_campaign_id || plan.campaigns?.some(c => c.campaign_entity_id)) &&
+    cascadedChanges.some((c) => c.severity === "structure_change");
+
   // Aggregate worst per-field verdict
   let aggregateVerdict = "good";
   for (const v of perFieldVerdicts) {
@@ -122,6 +128,8 @@ export function evaluatePlanChange({ plan, brandKit, proposedChanges }) {
     needsWebSearch,
     webSearchQuery,
     guardrailViolation,
+    cascadedChanges,
+    requiresMetaRecreation,
     perFieldReasons: perFieldVerdicts.map((v) => ({
       field: v.field,
       label: FIELD_LABELS[v.field] || v.field,
