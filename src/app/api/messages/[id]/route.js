@@ -13,7 +13,7 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
 
-const ALLOWED_STATUSES = new Set(["pending", "applied", "kept_as_is"]);
+const ALLOWED_STATUSES = new Set(["pending", "applied", "kept_as_is", "dismissed"]);
 
 export async function PATCH(request, { params }) {
   try {

@@ -396,12 +396,15 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
           }}
         />
       )}
-      {!rejected && pendingAction && pendingAction.action === "campaign_action" && (
+      {pendingAction && pendingAction.action === "campaign_action" && (
         <CampaignActionApprovalCard
           pendingAction={pendingAction}
           messageId={message.id}
+          appliedStatus={message.metadata?.pending_action_status || null}
+          appliedResult={message.metadata?.applied_changes?.execute_result || null}
           onApplied={handleApprovalSuccess}
           onDismissed={handleReject}
+          onRefetchMessages={onRefetchMessages}
         />
       )}
       {!rejected && pendingAction && pendingAction.action !== "update_plan" && pendingAction.action !== "campaign_action" && isLatestPendingMessage && (

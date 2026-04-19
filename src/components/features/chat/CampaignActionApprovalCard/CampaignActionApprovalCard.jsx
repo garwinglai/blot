@@ -37,8 +37,11 @@ const ACTION_VERBS = {
 export default function CampaignActionApprovalCard({
   pendingAction,
   messageId,
+  appliedStatus = null,
+  appliedResult = null,
   onApplied,
   onDismissed,
+  onRefetchMessages,
 }) {
   const payload = pendingAction?.payload || {};
   const {
@@ -50,12 +53,46 @@ export default function CampaignActionApprovalCard({
     is_proactive = false,
   } = payload;
 
-  const [phase, setPhase] = useState("idle"); // idle | applying | done | dismissed
+  // If the message metadata already records an applied or dismissed status,
+  // the card renders its terminal state on mount. This survives reloads,
+  // navigation, and logouts — the click isn't a local-state-only decision.
+  const initialPhase = appliedStatus === "applied"
+    ? "done"
+    : appliedStatus === "dismissed"
+      ? "dismissed"
+      : "idle";
+
+  const [phase, setPhase] = useState(initialPhase);
   const [errorMessage, setErrorMessage] = useState(null);
-  const [resultSummary, setResultSummary] = useState(null);
+  const [resultSummary, setResultSummary] = useState(
+    appliedStatus === "applied"
+      ? buildResultSummary(action_type, payload, appliedResult || {})
+      : appliedStatus === "dismissed"
+        ? "Dismissed."
+        : null
+  );
   const [showSnooze, setShowSnooze] = useState(false);
 
   const messageReady = Boolean(messageId) && !String(messageId).startsWith("temp-");
+
+  async function persistStatus(status, extra = {}) {
+    if (!messageReady) return;
+    try {
+      await fetch(`/api/messages/${messageId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          pending_action_status: status,
+          applied_changes: extra,
+        }),
+      });
+      onRefetchMessages?.();
+    } catch (err) {
+      // Non-fatal: local state already reflects the decision. Logging so we
+      // can diagnose if reload-persistence breaks.
+      console.error("[CampaignActionApprovalCard] persistStatus failed", err);
+    }
+  }
 
   async function handleApprove() {
     if (!messageReady) return;
@@ -80,11 +117,12 @@ export default function CampaignActionApprovalCard({
       }
       setResultSummary(buildResultSummary(action_type, payload, data));
       setPhase("done");
+      // Persist the applied status on the message metadata so reloading the
+      // page does NOT re-render the approval buttons. Without this the card
+      // reverts to idle on refresh because phase is just local state.
+      await persistStatus("applied", { execute_result: data?.result || null });
       // Trigger SWR revalidation so the campaign panel, history log, and any
       // campaign-scoped UI reflects the new state without a page reload.
-      // Matches any SWR key that includes the Meta campaign ID or campaign
-      // entity data — covers useMetaCampaign, useCampaignHealth,
-      // useCampaigns, and the /history endpoint.
       const campaignId = payload.campaign_id || payload.entity_id;
       mutate(
         (key) => typeof key === "string" && (
@@ -134,6 +172,7 @@ export default function CampaignActionApprovalCard({
       }
       setPhase("dismissed");
       setResultSummary(`Snoozed: ${preset.label.toLowerCase()}.`);
+      await persistStatus("dismissed", { snooze: { scope: preset.scope, until: snoozeUntil } });
       onDismissed?.(preset);
     } catch (err) {
       setPhase("idle");
