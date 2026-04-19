@@ -9,6 +9,16 @@ import { buildSystemPrompt } from "./prompts";
 import { buildToolsForMode } from "../tools/buildToolsForMode";
 import { stripXmlFromContent } from "@/lib/utils/sanitizeContent";
 
+// Phase 4E: tool names whose results return { pending_action } for the
+// unified CampaignActionApprovalCard. Keep this in sync with buildToolsForMode.
+const CAMPAIGN_ACTION_TOOLS = new Set([
+  "pause_entity",
+  "resume_entity",
+  "scale_budget",
+  "duplicate_campaign",
+  "recommend_revert_scale",
+]);
+
 // ── Helpers ──────────────────────────────────────────────────────────
 
 const TOOL_THINKING_STEPS = {
@@ -239,6 +249,12 @@ export async function* chatStreamWithTools({ message, history = [], systemPrompt
           planDocument = { plan_id: parsed.plan_id, plan_data: parsed.plan_data };
           yield { planDocument };
         } else if (part.toolName === "propose_plan_edit" && parsed.pending_action) {
+          pendingAction = parsed.pending_action;
+          yield { pendingAction };
+        } else if (CAMPAIGN_ACTION_TOOLS.has(part.toolName) && parsed.pending_action) {
+          // Phase 4E: pause/resume/scale/duplicate/revert tools return the same
+          // pending_action shape. Without this branch the tool result is dropped
+          // and the approval card never surfaces — AI just narrates the action.
           pendingAction = parsed.pending_action;
           yield { pendingAction };
         } else if (part.toolName === "suggest_new_campaign" && parsed.suggest_new_chat) {
