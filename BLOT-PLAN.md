@@ -850,9 +850,12 @@ Response: "Switched to lead generation. Updated creative direction to lead captu
 - Populate `audience_insights` JSONB (currently always-null ghost field) from `level='adset'` rows in `test_evaluations` — `lifecycleUpsert.js` already writes them; only the read path is missing.
 
 **Math layer:**
-- Bayesian-blend historical CPA across completed learnings using the existing 50-event half-point.
+- Bayesian-blend historical CPA across completed learnings using the existing 50-event half-point (matches Meta's learning-phase exit threshold — same anchor `rollupMetricsFromCampaigns` uses).
+- **Prior is projected CPA from current campaign math, NOT break-even.** Break-even is a business constraint (max allowable), not a probabilistic forecast — blending toward it produces meaningless numbers between "what happened" and "what can't happen." Projected CPA = `predictions.totalSpendCents / predictions.projectedConversions`, derived from Bayesian-blended CPM/CTR/CVR — a real probabilistic prior that's independent of this product's history.
 - Apply a confidence multiplier per row: `SUCCESS` = 1.0×, `LEARNING` = 0.5×, `LEARNING_LIMITED` = 0.25×, `complete_early_stop` = 0.25×. Decisive losers (CPA variance > 50%) excluded from blend; counted only for angle/audience signal.
-- Expose `expected_cpa_cents` on `plan_data` alongside `target_cpa_cents`. Break-even stays as the viability ceiling; expected is the projection.
+- Confidence label: `high` (≥100 weighted events + all-SUCCESS), `med` (30–100), `low` (<30 OR past_weight < 0.3 — prior dominating, expected mostly echoes projection).
+- When no prior available (missing predictions), return raw weighted historical average with confidence forced low.
+- Expose `expected_cpa_cents` on `plan_data` alongside `target_cpa_cents`. Break-even stays as the viability ceiling; expected is the probabilistic projection.
 
 **Plan-generation layer:**
 - `prefillPlanFields` returns `expected_cpa_cents`, `suggested_angle` (single — see Phase 6 deferred note), `audience_priorities` ranked from prior winners, plus a confidence string for UI.
@@ -872,19 +875,52 @@ Response: "Switched to lead generation. Updated creative direction to lead captu
 - Audience-level learning consumption beyond winner prioritization (full-funnel audience escalation) → Phase 4F + 4G.
 
 **Completed:**
-- `applyProductLearnings` helper (src/lib/ads/business/applyProductLearnings.js) with 16 tests. Bayesian CPA blend with confidence multipliers for Meta's `learning_stage_info` (SUCCESS 1.0, LEARNING 0.5, LEARNING_LIMITED 0.25, complete_early_stop 0.25). Decisive-loser exclusion at CPA variance > 50%.
-- `writeProductLearnings` now records `learning_status` (from cron-synced `plan_data._learningStatus`), populates `audience_insights` from ad-set-level `test_evaluations` (was always-null ghost field), and writes `creative_count` from the experiment.
-- Push route persists `meta_adset_id` into `plan_data.campaigns[].ad_sets[]` (and flat `plan_data.ad_sets[]`) so audience_insights can map winner_entity_id → audience_type at completion time.
-- `bulkIntakeController` uses `product_details.products[0].id` from intake directly (name match is fallback), filters to `blot_assessment IN ('complete', 'complete_early_stop')`, selects `audience_insights`.
-- `prefillPlanFields` calls `applyProductLearnings`, returns `expected_cpa_cents`, `expected_cpa_confidence`, `suggested_angle`, `suggested_angle_rationale`, `audience_priorities`, `learning_summary`. Passes `audiencePriorities` into `buildAudienceConfig`.
-- `buildAudienceConfig` accepts `audiencePriorities`, exposes `preferredAudienceType`. `buildCampaignStructure` tilts budget split toward preferred type (+10pp capped at 60%) when multi-ad-set.
-- `pickAngle` accepts `opts.suggestedAngle` override; historical winner wins over brand-hint logic. `runCreativeBatchForPlan` passes `pd.suggested_angle` through.
+
+*Data layer*
+- `writeProductLearnings` records `learning_status` (from cron-synced `plan_data._learningStatus`), populates `audience_insights` from ad-set-level `test_evaluations` (was always-null ghost field), writes `creative_count` from the experiment.
+- `buildAudienceInsights` helper exported for testability — maps `winner_entity_id` → `audience_type` via persisted `meta_adset_id`. Handles legacy flat `ad_sets` fallback, JSON-string `variations`, unknown/unmapped ad sets.
+- Push route (`/api/plans/[id]/push`) persists `meta_adset_id` into `plan_data.campaigns[].ad_sets[]` (and legacy flat `plan_data.ad_sets[]`) so `audience_insights` can map winners → audience_type at completion time. Positional mapping from push result's `adSetMappings`.
+- `bulkIntakeController` uses `product_details.products[0].dbId` (UUID) from intake directly, falls back to `id` only if UUID-shaped, else name match. Filters to `blot_assessment IN ('complete', 'complete_early_stop')`, selects `audience_insights`.
+
+*Math layer*
+- `applyProductLearnings` helper (src/lib/ads/business/applyProductLearnings.js). Bayesian CPA blend using existing 50-event half-point.
+- **Prior is `projectedCpaCents` (from `predictions.totalSpendCents / projectedConversions`), NOT break-even.** Break-even retained only as last-resort fallback for backward compat.
+- Confidence multipliers for `learning_status`: SUCCESS 1.0, LEARNING 0.5, LEARNING_LIMITED 0.25, complete_early_stop 0.25.
+- Confidence label: high (≥100 events + all-SUCCESS), med (30–100), low (<30 OR past_weight <0.3 — prior dominating).
+- Decisive losers (CPA variance >50%) excluded from blend; counted in summary for honest user framing.
+- Angle selection: picks lowest-CPA completed campaign's winning angle, excluding any angle from the most-recent decisive loser.
+- Audience priorities: ranks winning audience types by weighted average CPA, excludes types from decisive losers' losing_audiences.
+
+*Plan-generation layer*
+- `prefillPlanFields` calls `applyProductLearnings` with projectedCpaCents prior. Returns `expected_cpa_cents`, `expected_cpa_confidence`, `suggested_angle`, `suggested_angle_rationale`, `audience_priorities`, `learning_summary`. Passes `audiencePriorities` into `buildAudienceConfig`.
+- `buildAudienceConfig` accepts `audiencePriorities`, exposes `preferredAudienceType`.
+- `buildCampaignStructure` tilts budget split toward `preferredAudienceType` (+10pp capped at 60%) when multi-ad-set structure exists. Rebalances proportionally, re-normalizes cents. Reasoning text appended when tilt applies.
+- `pickAngle` accepts `opts.suggestedAngle`. **Override wins as long as angle exists in `ANGLE_TYPES` — NO funnel-stage filter.** Data > theory: if benefit won for this product at SALES objective (SALES normally gets hot-funnel-only angles: promo/social_proof/authority), benefit still wins. Brand-hint logic only runs when no historical winner.
+- `runCreativeBatchForPlan` passes `pd.suggested_angle` through to `creativePlanFromPlaybook`.
 - `proposePlanDocument` accepts new args, writes all decisional fields into `plan_data`. `target_cpa_cents` unchanged (remains break-even ceiling).
-- `/api/product-learnings?product_id=<uuid>` endpoint + `useProductLearnings` SWR hook. `BudgetImpactSimulator` fetches and surfaces historical CPA in `BudgetStrengthIndicator` with confidence label.
-- `VerdictHero` renders historical-blend expected CPA as a metric row tile when present, labeled by objective (CPA / CPL / CPC).
-- `PriorLearningsNote` rewritten — honest copy, objective-aware cost label, renders suggested angle rationale and primary audience insight from real numbers. Fabricated percentages removed.
-- `evaluateCheckpoints.computeVariance` writes `expected_cpa_pct` when `plan_data.expected_cpa_cents` exists. `assessPerformance` attaches a `regression_note` when CPA is >20% above historical norm — separate from break-even variance, so regressions visible even when break-even is green.
-- Tests: 16 new in `applyProductLearnings.test.js`, 3 new Phase 4C scenarios in `prefillPlanFields.test.js`. Full suite 543/543 passing.
+
+*Surface layer*
+- `/api/product-learnings?product_id=<uuid>` endpoint. UUID pattern validation — returns `{learnings: []}` for non-UUID input (manual products carry `shopify_product_id`-style strings in their `id` field).
+- `useProductLearnings` SWR hook. UUID-validates client-side too — skips network fetch entirely for non-UUID ids.
+- `IntakeMarginCard` preserves `dbId` in its `product_details` output (was dropping it).
+- `BudgetImpactSimulator` uses `product.dbId` (not `product.id`), passes `projectedCpaCents` to the hook. `BudgetStrengthIndicator` renders `HistoricalCpaLine` (blue tile: "Your historical CPA: $X · N campaigns · confidence").
+- `VerdictHero` renders historical-blend expected CPA as a metric row tile when present. Labeled by objective (CPA / CPL / CPC).
+- `PriorLearningsNote` rewritten — honest copy, objective-aware cost label, renders `suggested_angle_rationale` and primary audience insight from real numbers. Fabricated percentages removed.
+- `evaluateCheckpoints.computeVariance` writes `expected_cpa_pct` when `plan_data.expected_cpa_cents` exists. `assessPerformance` attaches `regression_note` when CPA is >20% above historical norm — separate from break-even variance.
+
+*Tests — 35 new (full suite 582/582 passing)*
+- `applyProductLearnings.test.js` — 19 tests. Full coverage: 0/1/2+ learnings, mixed learning_status, all-early-stop, decisive-loser exclusion, conflicting winners, audience priorities, confidence labels, past_weight <0.3 rule, prior fallback chain (projected → break-even → raw historical), objective-aware cost label.
+- `buildAudienceInsights.test.js` — 9 tests. Null paths, winner/loser bucketing, legacy flat ad_sets fallback, unknown ad set skipping, JSON-string variations, eval status passthrough.
+- `pickAngleOverride.test.js` — 8 tests. Override wins over default and brand-hint, off-funnel historical winner still wins (the data-beats-theory case), invalid angle falls back.
+- `audienceTilt.test.js` — 8 tests. Default split unchanged when no priority, +10pp redistribution, cap at 60%, no-op when preferred absent from structure, budget_cents re-normalized.
+- `evaluateCheckpoints.test.js` extensions — 11 tests for `expected_cpa_pct` variance and `regression_note` behavior (fires only >20%, attached across all verdicts including outperforming).
+- `prefillPlanFields.test.js` extensions — 3 Phase 4C scenarios: no learnings, 2 SUCCESS blend, audiencePriorities flows into audienceConfig.
+
+*Bugs surfaced + fixed during end-to-end testing*
+- **UUID handling for manual products** (4-layer defense added). `products.id` is UUID but intake's `product_details.products[0].id` is `shopify_product_id` ("manual-<ts>" string). Real UUID lives in `dbId`. Fixes: IntakeMarginCard preserves dbId, BudgetImpactSimulator reads dbId, hook validates UUID, API returns `[]` for non-UUID (not 500), bulkIntakeController uses dbId when UUID-shaped.
+- **Break-even was wrong Bayesian prior.** Initial 4C shipped with `breakEvenCpaCents` as the prior; produced an honest-but-meaningless $19 forecast for a user whose historical CPA was $24. Swapped to `projectedCpaCents` (real probabilistic prior from current campaign math). New forecast: $26, matches actual performance within $2.
+- **pickAngle funnel-filter gate.** Initial 4C required `candidates.includes(suggestedAngle)` for override to apply. Backfired: SALES → hot-funnel only → `benefit` not in candidates → override skipped → fell through to brand-hint → picked `promo`. Removed the gate.
+- **Creative schema upper bounds mismatch** (pre-existing, not 4C). `getCreativeMixByTier.tier_3` asks AI for 8 headlines; schema capped at 6 → `AI_NoObjectGeneratedError`. Bumped caps across all fields. Blocked approve flow for any tier_3 plan.
 
 #### 4D: Scaling/Pausing Thresholds in Plan Brief
 - Update buildGamePlan(): include scaling_rules and pausing_rules as structured data
