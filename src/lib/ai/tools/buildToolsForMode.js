@@ -91,6 +91,11 @@ export function buildToolsForMode(mode, context = {}) {
       };
 
     case "converse": {
+      // Phase 4E: campaign action tools are ALSO available in converse mode
+      // when a campaign is open. The AI picks between consult_* (educational
+      // questions) and campaign action tools (pause/resume/scale/duplicate)
+      // based on user intent, rather than being forced into analyze mode
+      // for every message while a campaign panel is open.
       return {
         consult_product_catalog: createConsultProductCatalogTool(context),
         consult_budget_assessment: createConsultBudgetAssessmentTool(context),
@@ -99,6 +104,7 @@ export function buildToolsForMode(mode, context = {}) {
           consult_campaign_summary: createConsultCampaignSummaryTool(context),
         }),
         ...planEditTool,
+        ...campaignActionTools,
       };
     }
     default:

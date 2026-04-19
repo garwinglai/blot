@@ -245,15 +245,6 @@ export async function POST(request) {
       const confirmStartIntake = extraMetadata?.confirmStartIntake;
       const discoveryData = extraMetadata?.discoveryData || null;
       if (confirmStartIntake) classifiedMode = MODES.PLAN;
-      // Phase 4E: when the user has a specific campaign open in the panel,
-      // force ANALYZE mode so the campaign action tools (pause/resume/scale/
-      // duplicate/revert) are available. The LLM classifier routinely sends
-      // "pause this" / "resume the TOF campaign" to CONVERSE, where those
-      // tools aren't registered — the AI then responds with "I don't have
-      // the ability to do that through Blot's tools," which is a lie.
-      if (pageContext?.panel === "campaigns" && pageContext?.campaignId) {
-        classifiedMode = MODES.ANALYZE;
-      }
       shouldWebSearch = classification.needs_web_search;
       needsExtendedThinking = classification.needs_extended_thinking || false;
       needsDataConsult = classification.needs_data_consult || false;
