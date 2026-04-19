@@ -38,6 +38,7 @@ export default function GamePlanSection({ data }) {
   });
   const scalingRules = hasStoredRules ? gamePlan.scaling_rules : fallback.scaling_rules;
   const pausingRules = hasStoredRules ? gamePlan.pausing_rules : fallback.pausing_rules;
+  const revertRule = hasStoredRules ? gamePlan.revert_rule : fallback?.revert_rule;
   const rulesUnavailableReason = hasStoredRules
     ? gamePlan.rules_unavailable_reason
     : fallback.rules_unavailable_reason;
@@ -64,10 +65,11 @@ export default function GamePlanSection({ data }) {
         ))}
       </div>
 
-      {/* Scale & Pause Rules (Phase 4D) */}
+      {/* Scale & Pause Rules (Phase 4D) + Revert watch (Phase 4E) */}
       <ScalePauseRules
         scalingRules={scalingRules}
         pausingRules={pausingRules}
+        revertRule={revertRule}
         unavailableReason={rulesUnavailableReason}
       />
     </div>
@@ -160,7 +162,7 @@ function CheckpointRow({ checkpoint, isLast }) {
   );
 }
 
-function ScalePauseRules({ scalingRules, pausingRules, unavailableReason }) {
+function ScalePauseRules({ scalingRules, pausingRules, revertRule, unavailableReason }) {
   if (unavailableReason === "awareness_objective") {
     return (
       <div className="mt-5">
@@ -185,7 +187,27 @@ function ScalePauseRules({ scalingRules, pausingRules, unavailableReason }) {
         {pausingRules.map((rule) => (
           <RuleLine key={rule.id} rule={rule} />
         ))}
+        {revertRule && <RevertWatchLine rule={revertRule} />}
       </div>
+    </div>
+  );
+}
+
+function RevertWatchLine({ rule }) {
+  const costNoun = COST_NOUNS[rule.cost_label] || COST_NOUNS.CPA;
+  const sources = (rule.sources_cited || []).join(", ");
+  return (
+    <div className="pt-1">
+      <p className="text-[12px] text-ink/70 leading-relaxed">
+        After any scale, Blot watches your {costNoun} for {rule.monitor_hours}h.
+        If it rises <strong>{rule.cpa_rise_threshold_pct}%+</strong> from the pre-scale baseline,
+        Blot will recommend reverting.
+      </p>
+      {sources && (
+        <p className="text-[11px] text-slate/60 leading-relaxed mt-0.5">
+          Practitioner consensus ({sources}). Not Meta-documented.
+        </p>
+      )}
     </div>
   );
 }

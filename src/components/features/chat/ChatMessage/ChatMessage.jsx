@@ -7,6 +7,7 @@ import ThinkingIndicator from "./ThinkingIndicator";
 import { parseContent } from "./parseContent";
 import { ApprovalCard } from "../ApprovalCard";
 import PlanEditApprovalCard from "../PlanEditApprovalCard";
+import CampaignActionApprovalCard from "../CampaignActionApprovalCard";
 import { buildPlanEditPayload } from "@/lib/ads/business/applyPlanEdit";
 import AudienceTypeChoice from "../AudienceTypeChoice";
 import BudgetConfirmChoice from "../BudgetConfirmChoice";
@@ -395,7 +396,15 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
           }}
         />
       )}
-      {!rejected && pendingAction && pendingAction.action !== "update_plan" && isLatestPendingMessage && (
+      {!rejected && pendingAction && pendingAction.action === "campaign_action" && (
+        <CampaignActionApprovalCard
+          pendingAction={pendingAction}
+          messageId={message.id}
+          onApplied={handleApprovalSuccess}
+          onDismissed={handleReject}
+        />
+      )}
+      {!rejected && pendingAction && pendingAction.action !== "update_plan" && pendingAction.action !== "campaign_action" && isLatestPendingMessage && (
         <ApprovalCard
           pendingAction={pendingAction}
           conversationId={conversationId}

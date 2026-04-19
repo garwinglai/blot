@@ -13,6 +13,12 @@ import { createConsultBudgetAssessmentTool } from "./consultBudgetAssessment";
 import { createConsultCampaignSummaryTool } from "./consultCampaignSummary";
 import { createConsultBrandContextTool } from "./consultBrandContext";
 import { createConfirmCampaignIntentTool } from "./confirmCampaignIntent";
+// Phase 4E: campaign action tools (pause/resume/scale/duplicate/revert)
+import { createPauseEntityTool } from "./pauseEntity";
+import { createResumeEntityTool } from "./resumeEntity";
+import { createScaleBudgetTool } from "./scaleBudget";
+import { createDuplicateCampaignTool } from "./duplicateCampaign";
+import { createRecommendRevertScaleTool } from "./recommendRevertScale";
 /**
  * @param {string} mode - "plan" | "analyze" | "execute" | "converse"
  * @param {Object} [context] - Tool context (brandKit, supabase, userId, etc.)
@@ -27,6 +33,20 @@ export function buildToolsForMode(mode, context = {}) {
   // surface to call the moment a plan is in context.
   const planEditTool = context.plan && context.planId
     ? { propose_plan_edit: createProposePlanEditTool(context) }
+    : {};
+
+  // Phase 4E: campaign action tools. Gated on hasCampaignContext — user must
+  // be viewing a specific campaign for these to surface. Per the no-hard-blocks
+  // rule, every "guardrail" (learning phase, >20% change, cooldown) renders
+  // as a warning on the ApprovalCard. The Approve button stays live.
+  const campaignActionTools = context.hasCampaignContext
+    ? {
+      pause_entity: createPauseEntityTool(context),
+      resume_entity: createResumeEntityTool(context),
+      scale_budget: createScaleBudgetTool(context),
+      duplicate_campaign: createDuplicateCampaignTool(context),
+      recommend_revert_scale: createRecommendRevertScaleTool(context),
+    }
     : {};
 
   switch (mode) {
@@ -49,7 +69,7 @@ export function buildToolsForMode(mode, context = {}) {
       // (via assembleCampaignContext), the AI has all campaign/ad set/ad data.
       // Skip data-reading tools to prevent redundant fetches and conflicting results.
       if (context.hasCampaignContext) {
-        return { ...planEditTool };
+        return { ...planEditTool, ...campaignActionTools };
       }
       return {
         list_campaigns: createListCampaignsTool(),
@@ -58,12 +78,12 @@ export function buildToolsForMode(mode, context = {}) {
       };
 
     // Execute mode — campaign creation/push tools are disabled (will be rebuilt
-    // later with the full strategy pipeline). For now, route execute-classified
-    // messages to the same tools as analyze so the AI can still help with
-    // performance questions and plan edits.
+    // later with the full strategy pipeline). With campaign context, Phase 4E
+    // campaign action tools surface here too so imperative "scale to $30/day"
+    // messages route correctly.
     case "execute":
       if (context.hasCampaignContext) {
-        return { ...planEditTool };
+        return { ...planEditTool, ...campaignActionTools };
       }
       return {
         analyze_ad_performance: createAnalyzeAdPerformanceTool(),

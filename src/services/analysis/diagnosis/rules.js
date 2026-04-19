@@ -85,14 +85,9 @@ export const DIAGNOSIS_RULES = [
       hs.funnel?.status !== "bottleneck" &&
       hs.segment?.status !== "wasteful",
   },
-  {
-    key: "scale_opportunity",
-    title: "Campaign performing well — scale opportunity",
-    severity: "info",
-    prescription: "Consider increasing budget by 15-20%. All signals are healthy.",
-    match: (hs) =>
-      hs.breakEven?.status === "above" &&
-      hs.breakEven?.ratio >= 1.5 &&
-      hs.compositeHealth === "healthy",
-  },
+  // Phase 4E: removed the simple scale_opportunity rule (1.5x ratio + composite healthy).
+  // Proactive scaling moved to evaluateCheckpoints cron surface with the full
+  // evaluateScaleReadiness() gate (ROAS, consecutive days, learning, frequency,
+  // cooldown, delivery issues). Users get a notification + ApprovalCard when
+  // every condition is met, not a diagnosis row.
 ];

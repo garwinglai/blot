@@ -12,7 +12,7 @@
  * Thresholds sourced from playbooks/scalingDecisionPlaybook.js.
  */
 
-import { getScaleThresholds, getPauseThresholds } from "../../../../playbooks/scalingDecisionPlaybook";
+import { getScaleThresholds, getPauseThresholds, getRevertRules } from "../../../../playbooks/scalingDecisionPlaybook";
 
 const REGRESSION_THRESHOLD_PCT = 20;
 const REGRESSION_DAYS_REQUIRED = 3;
@@ -22,7 +22,7 @@ const REGRESSION_DAYS_REQUIRED = 3;
  * @param {number|null} params.targetCpaCents - Break-even CPA
  * @param {number|null} params.expectedCpaCents - Phase 4C Bayesian projection (nullable)
  * @param {string|null} params.objective - Meta objective (OUTCOME_SALES, OUTCOME_LEADS, etc.)
- * @returns {{ scaling_rules: Array, pausing_rules: Array, rules_unavailable_reason?: string }}
+ * @returns {{ scaling_rules: Array, pausing_rules: Array, revert_rule?: Object, rules_unavailable_reason?: string }}
  */
 export function buildScalePauseRules({ targetCpaCents, expectedCpaCents, objective } = {}) {
   const normalizedObjective = normalizeObjective(objective);
@@ -93,7 +93,21 @@ export function buildScalePauseRules({ targetCpaCents, expectedCpaCents, objecti
     });
   }
 
-  return { scaling_rules, pausing_rules };
+  // Phase 4E: revert_rule surfaces alongside scaling_rules. After any scale,
+  // Blot watches CPA for N hours. If it rises X% from the pre-scale baseline,
+  // Blot recommends reverting. Thresholds sourced from scalingDecisionPlaybook
+  // so the plan brief stays in sync with runtime behavior.
+  const revertRules = getRevertRules();
+  const revert_rule = {
+    id: "revert_watch",
+    cpa_rise_threshold_pct: revertRules.cpaRiseThresholdPct,
+    monitor_hours: revertRules.monitorHours,
+    source: "practitioner_consensus",
+    sources_cited: ["Marpipe", "Admetrics"],
+    cost_label: costLabel,
+  };
+
+  return { scaling_rules, pausing_rules, revert_rule };
 }
 
 /**

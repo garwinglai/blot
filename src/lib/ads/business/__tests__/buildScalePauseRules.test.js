@@ -122,6 +122,44 @@ describe("buildScalePauseRules", () => {
     });
   });
 
+  describe("revert_rule (Phase 4E)", () => {
+    it("is present when scaling_rules is non-empty", () => {
+      const result = buildScalePauseRules({
+        targetCpaCents: 3600,
+        objective: "OUTCOME_SALES",
+      });
+      expect(result.revert_rule).toBeDefined();
+      expect(result.revert_rule.id).toBe("revert_watch");
+      expect(result.revert_rule.cpa_rise_threshold_pct).toBe(15);
+      expect(result.revert_rule.monitor_hours).toBe(48);
+      expect(result.revert_rule.source).toBe("practitioner_consensus");
+      expect(result.revert_rule.sources_cited).toEqual(["Marpipe", "Admetrics"]);
+    });
+
+    it("carries the objective-aware cost label", () => {
+      const sales = buildScalePauseRules({ targetCpaCents: 3600, objective: "OUTCOME_SALES" });
+      const leads = buildScalePauseRules({ targetCpaCents: 3600, objective: "OUTCOME_LEADS" });
+      expect(sales.revert_rule.cost_label).toBe("CPA");
+      expect(leads.revert_rule.cost_label).toBe("CPL");
+    });
+
+    it("is absent for AWARENESS objective", () => {
+      const result = buildScalePauseRules({
+        targetCpaCents: 3600,
+        objective: "OUTCOME_AWARENESS",
+      });
+      expect(result.revert_rule).toBeUndefined();
+    });
+
+    it("is absent when target CPA is missing", () => {
+      const result = buildScalePauseRules({
+        targetCpaCents: null,
+        objective: "OUTCOME_SALES",
+      });
+      expect(result.revert_rule).toBeUndefined();
+    });
+  });
+
   describe("missing inputs", () => {
     it("returns empty rules with reason when targetCpaCents is null", () => {
       const result = buildScalePauseRules({

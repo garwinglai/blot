@@ -1006,6 +1006,89 @@ Deferred from Phase 4D because revert requires a recorded scale baseline, which 
 
 **Research provenance for plan brief copy:** 15% CPA rise threshold and 48h window are practitioner consensus (Marpipe, Admetrics — 2026-03-27 accessed). Meta does not document these. Surface honestly if users ask.
 
+**Completed (Apr 19):**
+
+*New AI tools* (`src/lib/ai/tools/`)
+- `pauseEntity.js` — HITL ApprovalCard for pause on campaign/adset/ad. Returns `pending_action { action: "campaign_action", payload }`.
+- `resumeEntity.js` — Resume with dormancy warning when last-spend row is 7+ days old (cheap DB check, no Meta API call).
+- `scaleBudget.js` — Computes trailing-7d baseline CPA from `campaign_metrics_daily`, stores in payload. `evaluateScaleReadiness` signals (learning phase, >20% change, >50% change, cooldown) render as **warnings on the card, never tool errors** — per `feedback_no_hard_blocks`. Approve button stays live.
+- `duplicateCampaign.js` — Warns when source has >3 ads (Meta deep-copy sync limit). Payload explains the two-stage flow: Meta copy PAUSED + new draft plan + second HITL approval before launch.
+- `recommendRevertScale.js` — Proactive card (includes snooze selector). Reads the matching `scaling_history[]` entry, computes current CPA from post-grace metrics.
+
+*Execute API route* (`src/app/api/campaign-actions/execute/route.js`)
+- POST handler with ownership gate (campaigns.meta_campaign_id + campaign_metrics_daily lookups + plan_data.campaigns[].ad_sets[].meta_adset_id fallback).
+- Dispatch on `action_type`: pause/resume/scale/duplicate/revert/dismissed.
+- On scale success: appends to `plan_data.scaling_history[]` + mirrors new budget into `plan_data.campaigns[].ad_sets[].budget_cents` (Q5-A live-state sync).
+- On duplicate success: INSERTs new `campaigns` row (`status='planning'`) + clones source `plan_data` into new `campaign_plans` row (`status='draft'`, scaling_history/audit_log cleared, launch timestamps removed, meta IDs stripped). Returns new `plan_id`.
+- On revert: same path as scale but with `previous_budget_cents` + marks `scaling_history[N].reverted_at`.
+- On dismissed: writes `decision_log` with `action_type='dismissed'` and `params: { snooze_until, scope }` — the cron watcher reads this in `shouldSurfaceRecommendation`.
+- Every mutation writes a `decision_log` row using the new columns (`action_type`, `entity_type`, `entity_id`, `params`, `result`, `error`, `executed_at`).
+
+*History API + UI trust surface*
+- `src/app/api/campaigns/[id]/history/route.js` — merges `decision_log` rows + plan `audit_log` entries for a campaign, scoped to user_id.
+- `src/components/features/ads/AdCampaign/CampaignDetailPage/CampaignHistoryLog/` — timeline view on OverviewTab under a details disclosure. Renders verb + entity + budget delta + reason + outcome. Answers Q5 trust ask.
+
+*ApprovalCard UI* (`src/components/features/chat/CampaignActionApprovalCard/`)
+- Unified card for all 5 action types. Shared Shell + action-specific ActionSummary.
+- Warnings render in an amber-outlined block with source citation (Meta documented / practitioner consensus / Blot design) and `sources_cited` list.
+- Snooze selector on proactive cards (5 presets: tomorrow / 3 days / 7 days / not again for campaign / mute action_type 48h). Snooze POSTs `action_type='dismissed'` with scope + snooze_until so the cron gate respects it next pass.
+- Transparency line on proactive cards: *"Blot will keep surfacing this opportunity. [Mute for 48h?]"*
+- Routed in `ChatMessage.jsx` for `pending_action.action === "campaign_action"`.
+
+*Revert watcher + proactive scale surfacing* (`src/services/analysis/evaluateCheckpoints.js`)
+- `evaluateRevertConditions(adminClient, userId, plan)` — iterates `plan_data.scaling_history[]`, filters to unreverted entries in the [24h grace, 72h outer] post-scale window. Computes current CPA from `campaign_metrics_daily` rows after grace end. If rise ≥ `getRevertRules().cpaRiseThresholdPct` (15%) and entity is not in learning, fires notification + optional email (gated by unread dedup).
+- `evaluateProactiveScale(adminClient, userId, plan)` — CBO campaigns only (budget_level === "campaign"). Calls `evaluateScaleReadiness()` with ROAS, consecutiveDaysAbove, learningExited, frequency, lastScaledAt computed from DB rows. Fires notification when `canScale: true`.
+- Both guarded by `shouldSurfaceRecommendation` → checks `decision_log` for active dismissals (by `params.scope` + `snoozed_action_type` + optional `snoozed_entity_id`) and `notifications` for unread duplicates.
+- `renewOrCreateNotification` bumps `created_at` on unread duplicate rows (resurfaces in-app) and suppresses the email — `maybeSendAlert` only fires when `shouldEmail === true`.
+
+*Shared helper* (`src/lib/ads/business/shouldSurfaceRecommendation.js`)
+- Encodes entity identity in `notifications.type` as `recommend_<action>:<entity_type>:<entity_id>` so dedup works without a notifications-table migration.
+- `buildNotificationType(actionType, entityType, entityId)` exported for direct checks.
+
+*Replace simple scale rule* (`src/services/analysis/diagnosis/rules.js`)
+- Deleted the old `scale_opportunity` rule (simple 1.5× ratio + composite healthy). Proactive scaling moved to the cron surface with the full `evaluateScaleReadiness()` gate. Diagnosis tests updated.
+
+*Plan brief + scale/pause rules*
+- `src/lib/ads/business/buildScalePauseRules.js` — adds `revert_rule` to the returned object when `scaling_rules` is non-empty. Shape: `{ id: "revert_watch", cpa_rise_threshold_pct: 15, monitor_hours: 48, source: "practitioner_consensus", sources_cited: ["Marpipe", "Admetrics"], cost_label }`. Absent for AWARENESS and `no_target_cpa`.
+- `src/components/features/home/PlanBriefView/GamePlanSection.jsx` — new `RevertWatchLine` under scale/pause rules. Primary copy objective-aware (`cost per sale` / `cost per lead` / `cost per click`). Muted secondary line: *"Practitioner consensus (Marpipe, Admetrics). Not Meta-documented."*
+
+*Tool registration*
+- `src/lib/ai/tools/buildToolsForMode.js` — registers `pause_entity`, `resume_entity`, `scale_budget`, `duplicate_campaign`, `recommend_revert_scale` in `"analyze"` and `"execute"` modes, gated on `context.hasCampaignContext === true`.
+
+*Migration* (user-applied via Supabase SQL Editor)
+- `decision_log` extended with `action_type`, `entity_type`, `entity_id`, `action_id`, `params JSONB`, `result JSONB`, `error TEXT`, `executed_at TIMESTAMPTZ` + indexes `idx_dl_user_action`, `idx_dl_entity`. Side effect: fixes a pre-existing bug in `/api/lifecycle-actions` that was silently failing inserts against non-existent columns.
+
+*Tests — 25 new (full suite 623/623 passing)*
+- `scaleBudget.test.js` — 9 tests. Warnings surface for each guardrail condition (learning, +20% learning-reset, +50% cap, cooldown); baseline CPA computed from trailing 7d; card always surfaces regardless of warning count (no hard blocks).
+- `shouldSurfaceRecommendation.test.js` — 12 tests. Snooze respects entity + action_type_all scopes, ignores expired, ignores mismatched. Unread-dedup returns existingNotificationId + shouldEmail:false. renewOrCreateNotification renews vs inserts correctly.
+- `buildScalePauseRules.test.js` extensions — 4 tests. `revert_rule` present with correct thresholds when scaling_rules non-empty; absent for AWARENESS and missing target_cpa; objective-aware cost_label.
+- `diagnosis.test.js` — 1 test updated to confirm `scale_opportunity` no longer fires.
+
+**Supporting product feedback saved to memory:**
+- `feedback_no_hard_blocks.md` — Blot never hard-rejects a user action. Every guardrail surfaces as a warning on the card; Approve stays live. Tool-level errors only for genuinely impossible actions (unauthorized, invalid inputs, Meta API rejection).
+- `feedback_notification_dismissal_ux.md` — User picks snooze cadence (5 presets). Email dedup against unread in-app notifications. Renew `updated_at` on duplicates to resurface without re-emailing.
+
+**Verification status:**
+- `npm run build` clean. Both new API routes registered (`/api/campaign-actions/execute`, `/api/campaigns/[id]/history`).
+- `npm run test` 623/623 passing.
+- **Manual end-to-end pending.** Per the existing Meta-app-in-development-mode memory, creative creation is blocked. Pause/resume/scale on existing live entities should work. Duplicate via deep-copy will test how Meta handles the copy call on this app's permissions. Revert flow requires a scale to happen first, then either wait 24h+ or insert a fake `scaling_history` entry via Supabase SQL Editor to force the cron condition.
+
+**Gotchas for future sessions:**
+- **Dev server restart required** after `evaluateCheckpoints.js`, `buildScalePauseRules.js`, `shouldSurfaceRecommendation.js`, the new API routes, `buildToolsForMode.js`, or the new tool files. Next.js HMR does not pick up server-side lib/API route changes reliably. Fix: `rm -rf .next && npm run dev` + hard browser refresh.
+- **Notifications dedup key** is stored as `type = recommend_<action>:<entity_type>:<entity_id>` to avoid a notifications-table migration. If a future phase wants to query by action type cleanly, consider adding `action_type` and `entity_id` columns.
+- **ABO ad-set-level proactive scaling is deferred.** `evaluateProactiveScale` currently only fires for CBO campaigns (`budget_level === "campaign"`). ABO structures need the same logic applied per ad_set. The tool itself (`scale_budget`) already handles both — only the cron surface is CBO-only.
+- **Duplicate deep-copy creatives:** Meta's sync `/copies` endpoint caps at 3 ads. Sources with more ads need regeneration in the new plan. The tool warns upfront; the new plan's creatives inherit from the source plan_data minus meta_adset_id / meta_campaign_id (cleared for safety so the duplicate doesn't try to point at the source's Meta entities).
+- **`decision_log` pre-existing bug fixed as a side effect.** The migration you applied made `/api/lifecycle-actions/route.js:85-92` inserts land correctly. Those writes were previously failing silently because `action_type` and `action_id` columns didn't exist on `decision_log` before today.
+- **The plan-edit audit RPC `jsonb_array_append`** may not exist in Supabase; `appendAuditEntry` has a read-modify-write fallback. If the fallback is always firing, consider creating the RPC.
+
+**Product architecture notes (Q1–Q7 resolutions for future phase sessions):**
+- **Q1 — scaling_history lives in `plan_data.scaling_history[]`** (top-level, single array per plan). Each entry: `{ scaled_at, entity_type, entity_id, baseline_cpa_cents, baseline_source, previous_budget_cents, new_budget_cents, reverted_at }`. Revert watcher + cooldown check scan this one array.
+- **Q2 — revert trigger path is cron → notification + email → chat → `recommend_revert_scale` ApprovalCard** (with snooze selector). Email gated by unread dedup. Matches 1E notification safety rule.
+- **Q3 — ownership authorization**: campaigns via `meta_campaign_id + user_id`; adset/ad via `campaign_metrics_daily.entity_id + user_id` → parent campaign; fallback for fresh adsets via `plan_data.campaigns[].ad_sets[].meta_adset_id` scan within user's plans.
+- **Q4 — learning-phase handling**: warning on card (not block). `evaluateScaleReadiness` reasons surface as warnings via the tool. Proactive cron surface skips entity when any recent effective_status is LEARNING/LEARNING_LIMITED (meaningless signal).
+- **Q5 — plan mirrors Meta live state**: scale/revert updates `plan_data.campaigns[].ad_sets[].budget_cents` (and legacy flat `plan_data.ad_sets[]`) in place. Launch intent preserved in `decision_log` history + `plan_audit` entries. History log UI renders the full trail.
+- **Q7 — duplicate is deep-copy + new draft plan**. Meta `/copies` with `deepCopy: true`. New `campaigns` row `status='planning'`. New `campaign_plans` row `status='draft'` with cloned plan_data (scaling_history + audit_log + launch timestamps + meta IDs cleared). Second HITL approval required to flip PAUSED → ACTIVE on Meta.
+
 #### 4F: Audience Building & Lookalike Management
 **Needs discussion before building.** A real agency doesn't just pick interests — they build audiences from data.
 
