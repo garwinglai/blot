@@ -1049,13 +1049,40 @@ After completing, update BLOT-PLAN.md: mark progress tracker status and add a "C
 7. Grep: no lingering references to the removed `CONTINGENCY_LABELS` / `CONTINGENCY_ACTIONS` exports.
 
 **Frontend (manual):**
-1. Start dev server. Create a campaign plan with SALES objective, $90 AOV, 40% margin → break-even CPA = $36. Verify plan brief shows: scale below **$24** (3+ days), pause above **$72** (5+ days). "Cost per sale" copy.
-2. Create a plan with LEADS objective → copy should read "cost per lead / CPL."
-3. Create a plan with TRAFFIC objective → "cost per click / CPC."
-4. Create a plan with AWARENESS → section shows a single explanatory note, no CPA thresholds.
-5. Create a plan for a product that has prior learnings (Phase 4C populated `expected_cpa_cents`) → verify the regression-alert line appears as a secondary tile with the historical norm.
-6. Edit the plan (change margin → triggers target_cpa_cents recompute) → reload plan brief → verify the dollar amounts updated.
-7. View an OLD plan (pre-4D) — verify it still renders scale/pause rules via the runtime fallback, not broken.
+
+> **IMPORTANT — dev server restart:** After any change to `buildGamePlan.js`, `proposePlanDocument.js`, `buildScalePauseRules.js`, or `/api/plans/[id]/route.js`, kill the dev server and run `rm -rf .next && npm run dev`. Next.js HMR does not pick up server-side library changes reliably. Then hard-refresh the browser (Cmd+Shift+R). If the user reports "I don't see the new UI" after a plan generation, this is almost always the cause.
+
+> **IMPORTANT — objective selection:** Users cannot currently pick an objective in the intake flow. `computeIntakeOptions.js:126` auto-selects `suggestedObjective` from the brand kit (`topPicks[0]?.objectiveKey`, usually OUTCOME_SALES for ecommerce, OUTCOME_LEADS for services). To exercise non-default paths during manual testing, use the workarounds listed below.
+
+1. **SALES path (default for most accounts):** Start dev server. Create a campaign with $90 AOV, 40% margin → break-even CPA = $36. In the plan brief, verify:
+   - Scale rule: "If your cost per sale stays below **$24** for 3+ days after Blot exits learning phase, Blot recommends increasing your budget by 15%."
+   - Pause rule: "If your cost per sale exceeds **$72** for 5+ days after Blot exits learning phase, Blot recommends pausing."
+   - Dollar amounts use `Math.round(cents/100)` rounding — verify with low-CPA products too (e.g., $7.49 break-even → $5 / $15 thresholds, math check: 7.49÷1.5=4.99, 7.49×2=14.98).
+
+2. **LEADS path** (can't pick directly in intake). Use EITHER:
+   - (a) Flip brand kit to a service business (Settings → BrandKit → change `business_type` / `industry`), generate a new plan, revert after. Or
+   - (b) In chat, ask Blot to change the objective on an existing plan: "change this campaign to lead generation." This hits `proposePlanEdit` → PATCH with `regenerate: ["goal", "structure", ...]` (see `applyPlanEdit.js:18` REGEN_RULES) and recomputes `game_plan.scaling_rules` with CPL labels.
+   - Verify: "cost per lead / CPL" copy replaces "cost per sale."
+
+3. **TRAFFIC path:** Same trick — chat-driven edit ("change to a traffic campaign"). Verify "cost per click / CPC" copy.
+
+4. **AWARENESS path:** Same trick. Verify the block renders a SINGLE explanatory note ("This campaign optimizes for reach and frequency. Cost-based scale and pause thresholds don't apply here.") with no dollar thresholds.
+
+5. **Phase 4C regression rule:** Create a plan for a product that has ≥1 `product_learnings` row with `blot_assessment IN ('complete', 'complete_early_stop')`. Verify the plan brief shows a THIRD rule line: "If your cost per sale runs 20%+ above your historical $X norm ($Y) for 3+ days, Blot will flag it for review." where `$X` = stored `expected_cpa_cents` and `$Y` = `round($X × 1.2)`.
+
+6. **Plan edit recompute:** On any plan, trigger a margin/AOV change via chat ("change margin to 60%"). Approve the plan edit. Refresh the plan brief and verify dollar thresholds updated (new break-even × 2 for pause, new break-even ÷ 1.5 for scale).
+
+7. **Runtime fallback for old plans (pre-4D):** Open a plan created before this phase. Its stored `plan_data.game_plan` lacks `scaling_rules` / `pausing_rules`. The component runtime-computes from `data.success_metrics.target_cpa_cents` + `data.expected_cpa_cents` + `data.objective`. Verify the rules still render — no blank section, no crash.
+
+8. **Supabase verification (optional, for debugging):** If rules don't render, query the plan directly:
+   ```sql
+   SELECT plan_data->'game_plan'->'scaling_rules' AS scale,
+          plan_data->'game_plan'->'pausing_rules' AS pause,
+          plan_data->'success_metrics'->>'target_cpa_cents' AS tcpa,
+          plan_data->>'objective' AS obj
+   FROM campaign_plans ORDER BY created_at DESC LIMIT 1;
+   ```
+   If `scale`/`pause` are populated but the UI is empty → stale client bundle (restart dev server + hard refresh). If they're `null` → `target_cpa_cents` missing (margin/AOV not captured in intake). If one is `[]` with `rules_unavailable_reason`, inspect the reason.
 
 ---
 

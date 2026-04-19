@@ -955,6 +955,28 @@ Response: "Switched to lead generation. Updated creative direction to lead captu
 - `src/components/features/home/PlanBriefView/GamePlanSection.jsx`: Removed `CONTINGENCY_LABELS`, `CONTINGENCY_ACTIONS`, and the `ContingencyRow` renderer. New `ScalePauseRules` + `RuleLine` components. Reads `game_plan.scaling_rules` / `pausing_rules` when stored; runtime-fallback via `buildScalePauseRules` for old plans (from `data.success_metrics.target_cpa_cents` + `data.expected_cpa_cents` + `data.objective`). AWARENESS renders a single explanatory note. HITL copy ("Blot recommends"). Relative learning-phase phrasing ("after Blot exits learning phase"). Cost nouns: "cost per sale" / "cost per lead" / "cost per click".
 - Tests: 16 new in `__tests__/buildScalePauseRules.test.js` covering interpolation math, regression conditional, objective-aware labels, AWARENESS skip, missing-input paths, short-form objective normalization, `getCostLabel` helper. Full suite 598/598 passing.
 
+**End-to-end verified (Apr 19):**
+- Generated a SALES plan with $7.49 break-even CPA. Stored `game_plan.scaling_rules[0].cpa_threshold_cents: 499` ($4.99 = $7.49/1.5) and `pausing_rules[0].cpa_threshold_cents: 1498` ($14.98 = $7.49×2). Math correct.
+- Low-CPA rounding path verified — rules render as $5 / $15 via `Math.round(cents/100)`.
+- `expected_cpa_cents: null` → regression rule correctly omitted (single pause rule rendered).
+- `objective: "SALES"` stored in short form — helper normalizes to `OUTCOME_SALES` for label selection.
+
+**Gotchas for future Claude Code sessions:**
+- **Dev server restart required after buildGamePlan.js / proposePlanDocument.js / lib-layer changes.** Next.js HMR does NOT pick up server-side library changes reliably. If a user reports "I don't see the new UI after a plan regen," first suspect: stale server bundle. Fix: `rm -rf .next && npm run dev` + hard browser refresh (Cmd+Shift+R).
+- **Component-only changes (GamePlanSection.jsx etc.)** hot-reload cleanly, but if the browser cached an earlier broken bundle, still hard-refresh.
+- **Low-AOV products push thresholds below $10.** The `Math.round(cents/100)` rendering will collapse e.g. $4.99 → $5. That's the right call for readability, but validate visually that thresholds still read as distinct values (a product priced low enough that scale threshold rounds to $0 would need a different rendering path — not seen in practice yet).
+
+**Product architecture note — objective selection (relevant for Phase 4D + any future phase that surfaces objective-specific copy):**
+The current intake flow does NOT let the user pick an objective. `computeIntakeOptions` at `src/lib/ads/business/computeIntakeOptions.js:126` sets `recommendations.suggestedObjective` from the top-ranked `objectiveKey` (derived from brand kit / business model). The confirm step submits that as `answers.objective` (see `IntakeConfirmCard.jsx:144`). Downstream, `prefillPlanFields.js:100-110` reads it.
+
+**Implications for testing objective-dependent UI (LEADS / TRAFFIC / AWARENESS paths):**
+1. Default intake always produces the business's default objective (usually SALES for ecommerce, LEADS for services).
+2. To exercise non-default paths manually:
+   - **Chat plan-edit**: ask Blot to change objective post-generation. `applyPlanEdit.js:18` includes `objective: [..., "goal", "structure"]` in REGEN_RULES, so PATCH regen fires and Phase 4D rules recompute.
+   - **Brand kit flip**: temporarily change industry/business_type in Settings → BrandKit, generate a new plan, revert.
+   - **Direct Supabase edit**: mutate `plan_data.objective` on a draft plan. Note that stored `scaling_rules`/`pausing_rules` won't recompute — the component's runtime fallback reads the fresh objective only if stored rules are blanked out (set to null). This is the code path that verifies the fallback.
+3. **If future phases introduce a user-facing objective picker**, remove this caveat and simplify test paths.
+
 #### 4E: Execution Tools (Campaign Actions via Chat)
 
 **Why:** Right now Blot can analyze and recommend but can't ACT. When Blot says "pause this ad set" or the user says "scale my budget to $30/day", the user has to go to Meta Ads Manager and do it manually. A real agency executes for you.
