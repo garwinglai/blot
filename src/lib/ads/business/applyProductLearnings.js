@@ -3,12 +3,13 @@
  * next campaign plan.
  *
  * Inputs: pastLearnings rows (already filtered to completed/early-stop), the
- * break-even CPA for the new campaign, and the Meta objective.
+ * new campaign's projected CPA (the Bayesian prior), and the Meta objective.
  *
  * Outputs (all nullable — caller handles the absence gracefully):
- *   - expectedCpaCents: Bayesian blend of historical actual CPA with break-even,
- *     using the same 50-event half-point as rollupMetricsFromCampaigns. Confidence
- *     multipliers downweight rows that were still in Meta's learning phase or
+ *   - expectedCpaCents: Bayesian blend of historical actual CPA with a prior
+ *     derived from the current campaign's math. 50-event half-point matches
+ *     Meta's learning-phase exit threshold (and rollupMetricsFromCampaigns).
+ *     Confidence multipliers downweight rows that were still in learning or
  *     were early-stopped.
  *   - expectedCpaConfidence: "high" | "med" | "low" | null
  *   - suggestedAngle + suggestedAngleRationale: the angle most recently associated
@@ -18,6 +19,17 @@
  *     decisive losers excluded. Consumed by buildAudienceConfig.
  *   - learningSummary: small payload the plan brief can render verbatim, with
  *     real numbers (no fabricated percentages).
+ *
+ * Prior choice — why projected CPA, not break-even:
+ *   Break-even (AOV × margin / 100) is a business constraint — the MAX CPA
+ *   before you lose money. It's not a probabilistic forecast, so blending
+ *   toward it produces a number that mixes "what happened" with "what can't
+ *   happen" — meaningless as an estimate.
+ *   Projected CPA comes from predictions.totalSpendCents / projectedConversions,
+ *   where projectedConversions uses Bayesian-blended CPM/CTR/CVR from intake-
+ *   selected past campaigns + industry benchmarks. It's a real forecast, and
+ *   it's already independent of this product's history — correct prior for
+ *   an independence-of-sources Bayesian blend.
  *
  * Confidence multipliers — multiplied against each row's event count before the
  * Bayesian blend, and used to pick the final confidence label:
@@ -61,6 +73,9 @@ function isDecisiveLoser(learningRow) {
 
 function confidenceLabel(effectivePastWeight, totalWeightedEvents, allSuccess) {
   if (effectivePastWeight <= 0 || totalWeightedEvents <= 0) return null;
+  // When the prior dominates (past weight < 0.3), we're mostly echoing the
+  // projected CPA with a light historical nudge. Mark low regardless of events.
+  if (effectivePastWeight < 0.3) return "low";
   if (totalWeightedEvents >= 100 && allSuccess) return "high";
   if (totalWeightedEvents >= 30) return "med";
   return "low";
@@ -69,7 +84,12 @@ function confidenceLabel(effectivePastWeight, totalWeightedEvents, allSuccess) {
 /**
  * @param {Array} pastLearnings - product_learnings rows, ordered most-recent first
  * @param {Object} opts
- * @param {number|null} opts.breakEvenCpaCents - Break-even CPA for the new campaign
+ * @param {number|null} opts.projectedCpaCents - Projected CPA prior (preferred:
+ *   predictions.totalSpendCents / predictions.projectedConversions). This is a
+ *   real probabilistic forecast derived from Bayesian-blended CPM/CTR/CVR.
+ * @param {number|null} [opts.breakEvenCpaCents] - Break-even CPA. Used only as
+ *   a last-resort fallback when no projected CPA is available. Not a real prior
+ *   (it's a business constraint) — included for backward compatibility.
  * @param {string|null} [opts.objective] - Meta objective (reserved — future filtering)
  * @returns {{
  *   expectedCpaCents: number|null,
@@ -101,7 +121,11 @@ export function applyProductLearnings(pastLearnings, opts = {}) {
 
   if (!pastLearnings?.length) return empty;
 
-  const { breakEvenCpaCents } = opts;
+  // Prior selection: projected CPA is the correct Bayesian prior. Break-even is
+  // a business constraint (max allowable), kept only as backward-compat fallback
+  // when predictions aren't available. When neither exists and we have product
+  // history, we return the raw historical average — pastWeight effectively 1.0.
+  const priorCpaCents = opts.projectedCpaCents || opts.breakEvenCpaCents || null;
   const rows = pastLearnings.filter((r) => r?.actual_metrics?.cpa_cents);
 
   // Bucket rows for summary counts
@@ -118,7 +142,7 @@ export function applyProductLearnings(pastLearnings, opts = {}) {
   let expectedCpaConfidence = null;
   let effectivePastWeight = 0;
 
-  if (blendRows.length > 0 && breakEvenCpaCents) {
+  if (blendRows.length > 0) {
     let weightedEventTotal = 0;
     let weightedCpaNumerator = 0;
 
@@ -134,14 +158,23 @@ export function applyProductLearnings(pastLearnings, opts = {}) {
     if (weightedEventTotal > 0) {
       const pastCpaAvg = weightedCpaNumerator / weightedEventTotal;
       effectivePastWeight = bayesianPastWeight(weightedEventTotal);
-      expectedCpaCents = Math.round(
-        pastCpaAvg * effectivePastWeight + breakEvenCpaCents * (1 - effectivePastWeight),
-      );
       const allSuccess = blendRows.every(
         (r) => r.actual_metrics?.learning_status === "SUCCESS"
           || r.actual_metrics?.learning_status === "ACTIVE",
       );
-      expectedCpaConfidence = confidenceLabel(effectivePastWeight, weightedEventTotal, allSuccess);
+
+      if (priorCpaCents) {
+        // Standard Bayesian blend against the projected-CPA prior
+        expectedCpaCents = Math.round(
+          pastCpaAvg * effectivePastWeight + priorCpaCents * (1 - effectivePastWeight),
+        );
+        expectedCpaConfidence = confidenceLabel(effectivePastWeight, weightedEventTotal, allSuccess);
+      } else {
+        // No prior available — return the weighted historical average raw.
+        // Confidence forced to "low" because we have no sanity anchor.
+        expectedCpaCents = Math.round(pastCpaAvg);
+        expectedCpaConfidence = weightedEventTotal >= 30 ? "low" : "low";
+      }
     }
   }
 

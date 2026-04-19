@@ -27,7 +27,7 @@ const fetchLearnings = async (productId) => {
  * Returns `{ learnings, applied, isLoading }`. All fields null / empty when
  * productId is missing or the fetch fails.
  */
-export function useProductLearnings(productId, { breakEvenCpaCents, objective } = {}) {
+export function useProductLearnings(productId, { projectedCpaCents, breakEvenCpaCents, objective } = {}) {
   const validId = isUuid(productId) ? productId : null;
   const { data: learnings, error, isLoading } = useSWR(
     validId ? ["product-learnings", validId] : null,
@@ -36,7 +36,7 @@ export function useProductLearnings(productId, { breakEvenCpaCents, objective } 
   );
 
   const applied = learnings?.length
-    ? applyProductLearnings(learnings, { breakEvenCpaCents, objective })
+    ? applyProductLearnings(learnings, { projectedCpaCents, breakEvenCpaCents, objective })
     : null;
 
   return { learnings: learnings || [], applied, error, isLoading };

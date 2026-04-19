@@ -150,10 +150,16 @@ export default function BudgetImpactSimulator({
   // campaigns (no rows → no surfacing).
   // Use dbId (products.id UUID) not id (shopify_product_id which is
   // "manual-<timestamp>" for manually-entered products — not a valid UUID).
+  // Prior is the current campaign's projected CPA (from predictions), same as
+  // the server-side blend — a real forecast, not the break-even constraint.
+  const projectedCpaCents = predictions?.projectedConversions > 0
+    ? Math.round(predictions.totalSpendCents / predictions.projectedConversions)
+    : null;
   const { applied: learningsApplied } = useProductLearnings(
     product?.dbId || null,
     {
-      breakEvenCpaCents: predictions?.breakEvenCpaCents || null,
+      projectedCpaCents,
+      breakEvenCpaCents: predictions?.breakEvenCpaCents || null, // fallback
       objective: objectiveKey,
     },
   );

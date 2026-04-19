@@ -234,8 +234,15 @@ export function prefillPlanFields(answers, brandKit, options = {}) {
   // Phase 4C: Turn product_learnings into decisional inputs — expected CPA,
   // suggested angle, audience priorities. Gracefully no-ops when learnings are
   // absent (first-time campaigns).
+  // Prior for the CPA blend is the current campaign's projected CPA — a real
+  // probabilistic forecast (not a business constraint). Derived from predictions
+  // which use Bayesian-blended CPM/CTR/CVR.
+  const projectedCpaCents = predictions?.projectedConversions > 0
+    ? Math.round(predictions.totalSpendCents / predictions.projectedConversions)
+    : null;
   const learningsApplied = applyProductLearnings(options.pastLearnings || [], {
-    breakEvenCpaCents: predictions?.breakEvenCpaCents || null,
+    projectedCpaCents,
+    breakEvenCpaCents: predictions?.breakEvenCpaCents || null, // fallback only
     objective: metaObjective,
   });
 
