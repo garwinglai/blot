@@ -26,13 +26,10 @@ export function createScaleBudgetTool(context) {
 
   return tool({
     description:
-      "CALL THIS IMMEDIATELY when the user says scale / increase / decrease / change / bump the budget, " +
-      "OR when performance analysis shows sustained outperformance (ROAS >= 1.5x break-even for 3+ days, " +
-      "learning exited, frequency below fatigue). Returns a pending_action with a pre-scale CPA baseline " +
-      "that the revert watcher compares against post-scale CPA. Include current_budget_cents from the " +
-      "campaign context. Every guardrail (learning phase, >20% change, >50% change, cooldown) surfaces as " +
-      "a WARNING on the approval card, never a tool error — the user has final say. DO NOT refuse to call " +
-      "this tool even if you think the scale is too aggressive; surface the warning and let the user decide.",
+      "Change the daily or lifetime budget on a campaign or ad set. Call this whenever the user says " +
+      "scale, increase, decrease, change, or bump the budget. Include current_budget_cents from the " +
+      "campaign context. Guardrails (learning, large change, cooldown) surface as warnings on the card, " +
+      "never errors — the user has final say. Nothing hits Meta until they approve.",
     inputSchema: z.object({
       entity_type: z.enum(ENTITY_TYPES),
       entity_id: z.string().describe("Meta ID"),

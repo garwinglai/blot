@@ -85,6 +85,23 @@ export async function POST(request) {
   const accessToken = integration.access_token;
   const adAccountId = integration.ad_account_id;
 
+  // Auto-resolve plan_id from the Blot campaigns row so the AI doesn't need to
+  // pass it. Imported campaigns have no linked plan — that's fine, scale/revert
+  // will skip the scaling_history write in that case.
+  let resolvedPlanId = actionParams.plan_id || null;
+  if (!resolvedPlanId && campaignRow?.id) {
+    const { data: planLink } = await supabase
+      .from("campaign_plans")
+      .select("id")
+      .eq("user_id", user.id)
+      .eq("campaign_entity_id", campaignRow.id)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    resolvedPlanId = planLink?.id || null;
+  }
+  const enrichedParams = { ...actionParams, plan_id: resolvedPlanId };
+
   let result = null;
   let errorMessage = null;
   let newPlanId = null;
@@ -93,20 +110,22 @@ export async function POST(request) {
     switch (action_type) {
       case "pause":
         result = await executeStatusChange({
-          accessToken, entity_type, entity_id, status: "PAUSED",
+          supabase, userId: user.id, accessToken,
+          entity_type, entity_id, campaignRow, status: "PAUSED",
         });
         break;
 
       case "resume":
         result = await executeStatusChange({
-          accessToken, entity_type, entity_id, status: "ACTIVE",
+          supabase, userId: user.id, accessToken,
+          entity_type, entity_id, campaignRow, status: "ACTIVE",
         });
         break;
 
       case "scale":
         result = await executeScale({
           supabase, userId: user.id, accessToken,
-          entity_type, entity_id, actionParams, parentMetaCampaignId,
+          entity_type, entity_id, actionParams: enrichedParams, parentMetaCampaignId,
         });
         break;
 
@@ -114,14 +133,14 @@ export async function POST(request) {
         // Revert is a scale with the previous budget. Also marks the history entry.
         result = await executeRevert({
           supabase, userId: user.id, accessToken,
-          entity_type, entity_id, actionParams, parentMetaCampaignId,
+          entity_type, entity_id, actionParams: enrichedParams, parentMetaCampaignId,
         });
         break;
 
       case "duplicate": {
         const dup = await executeDuplicate({
           supabase, userId: user.id, accessToken, adAccountId,
-          entity_id, actionParams, sourceCampaignRow: campaignRow,
+          entity_id, actionParams: enrichedParams, sourceCampaignRow: campaignRow,
         });
         result = dup.result;
         newPlanId = dup.newPlanId;
@@ -149,10 +168,11 @@ export async function POST(request) {
     executed_at: errorMessage ? null : startedAt,
   });
 
-  // Append to plan_audit for plan-level visibility
-  if (!errorMessage && actionParams.plan_id) {
+  // Append to plan_audit for plan-level visibility (uses the resolved id so
+  // imported campaigns without a plan simply skip this step cleanly)
+  if (!errorMessage && resolvedPlanId) {
     try {
-      await appendAuditEntry(supabase, actionParams.plan_id, {
+      await appendAuditEntry(supabase, resolvedPlanId, {
         action: action_type,
         reason: actionParams.reason || null,
         entity_type,
@@ -258,10 +278,25 @@ function findAdSetInPlan(planData, metaAdSetId) {
 }
 
 // ── Status change (pause / resume) ─────────────────────────────────────────
+// Semantics: campaign-level pause/resume on Meta does NOT cascade child
+// statuses — child ad sets and ads retain their own status and resume with
+// their prior state when the parent is re-enabled. This matches Meta's own
+// behavior and preserves any deliberate per-entity pauses the user made.
+// For ad set pause: child ads stop delivering because the parent is off, but
+// their own status is preserved. Same principle for ads under ads sets.
 
-async function executeStatusChange({ accessToken, entity_type, entity_id, status }) {
+async function executeStatusChange({ supabase, userId, accessToken, entity_type, entity_id, campaignRow, status }) {
   if (entity_type === "campaign") {
     await updateCampaign(accessToken, entity_id, { status });
+    // Sync local Blot campaigns.status so the dashboard / context stays truthful
+    if (campaignRow?.id) {
+      const localStatus = status === "PAUSED" ? "paused" : "live";
+      await supabase
+        .from("campaigns")
+        .update({ status: localStatus, updated_at: new Date().toISOString() })
+        .eq("id", campaignRow.id)
+        .eq("user_id", userId);
+    }
   } else if (entity_type === "adset") {
     await updateAdSet(accessToken, entity_id, { status });
   } else if (entity_type === "ad") {
@@ -496,6 +531,7 @@ async function executeDuplicate({
 
   // 3. Clone source plan_data into a new campaign_plans row with status='draft'
   let newPlanId = null;
+  let planCloneNote = null;
   const { data: sourcePlans } = await supabase
     .from("campaign_plans")
     .select("plan_data, conversation_id")
@@ -525,6 +561,12 @@ async function executeDuplicate({
       .select("id")
       .single();
     newPlanId = inserted?.id || null;
+  } else if (newCampaignRow) {
+    // Source campaign had no Blot plan (e.g., imported from Meta without going
+    // through intake). The duplicate exists on Meta but won't have a Blot plan
+    // to strategize against. The UI response surfaces this so the user knows
+    // to run intake for it.
+    planCloneNote = "source_had_no_plan";
   }
 
   return {
@@ -532,6 +574,7 @@ async function executeDuplicate({
       new_meta_campaign_id: newMetaCampaignId,
       new_campaign_entity_id: newCampaignRow?.id || null,
       ad_object_ids: copy.adObjectIds || [],
+      plan_clone_note: planCloneNote,
     },
     newPlanId,
   };
