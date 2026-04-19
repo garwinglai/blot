@@ -392,7 +392,14 @@ function buildResultSummary(action_type, payload, data) {
     return `Reverted to $${Math.round((payload.new_budget_cents || 0) / 100)}.`;
   }
   if (action_type === "duplicate") {
-    return `Duplicate created as draft. Review the new plan to launch.`;
+    const result = data?.result || {};
+    if (result.deep_copy_fallback) {
+      return "Duplicate created as draft (structure only — Meta's dev-mode rules blocked creative copy). Regenerate creatives in the new plan before launching.";
+    }
+    if (result.plan_clone_note === "source_had_no_plan") {
+      return "Duplicate created on Meta (PAUSED). Source had no Blot plan, so run intake to build one for the copy.";
+    }
+    return "Duplicate created as draft. Review the new plan to launch.";
   }
   return "Done.";
 }

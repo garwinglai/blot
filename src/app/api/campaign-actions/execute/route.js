@@ -503,12 +503,33 @@ async function executeDuplicate({
     throw new Error("new_name required for duplicate");
   }
 
-  // 1. Meta deep-copy. Meta caps deep copies at 3 ads sync; we take what we get.
-  const copy = await copyCampaign(accessToken, entity_id, {
-    deepCopy: true,
-    renameSuffix: ` — ${new_name}`,
-    statusOption: "PAUSED",
-  });
+  // 1. Meta copy. Prefer deep-copy (creatives carry over), but Meta rejects
+  // deep-copy when the source campaign's creatives were made by an app that's
+  // still in development mode — error_subcode 1885183. Fall back to
+  // structure-only in that case; the user will regenerate creatives in the
+  // drafted plan.
+  let copy;
+  let deepCopyFailed = false;
+  try {
+    copy = await copyCampaign(accessToken, entity_id, {
+      deepCopy: true,
+      renameSuffix: ` — ${new_name}`,
+      statusOption: "PAUSED",
+    });
+  } catch (err) {
+    const subcode = err?.errorSubcode || err?.error_subcode || null;
+    const msg = err?.message || String(err);
+    const isDevModeCreativeError = subcode === 1885183
+      || /development mode/i.test(msg)
+      || /must be in public/i.test(msg);
+    if (!isDevModeCreativeError) throw err;
+    deepCopyFailed = true;
+    copy = await copyCampaign(accessToken, entity_id, {
+      deepCopy: false,
+      renameSuffix: ` — ${new_name}`,
+      statusOption: "PAUSED",
+    });
+  }
   const newMetaCampaignId = copy.copiedCampaignId;
   if (!newMetaCampaignId) {
     throw new Error("Meta returned no copied_campaign_id");
@@ -575,6 +596,7 @@ async function executeDuplicate({
       new_campaign_entity_id: newCampaignRow?.id || null,
       ad_object_ids: copy.adObjectIds || [],
       plan_clone_note: planCloneNote,
+      deep_copy_fallback: deepCopyFailed || false,
     },
     newPlanId,
   };
