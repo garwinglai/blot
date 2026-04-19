@@ -148,8 +148,10 @@ export default function BudgetImpactSimulator({
   // Phase 4C: fetch prior product_learnings for this product and run the same
   // Bayesian blend the server does at plan generation. Null-safe for first-time
   // campaigns (no rows → no surfacing).
+  // Use dbId (products.id UUID) not id (shopify_product_id which is
+  // "manual-<timestamp>" for manually-entered products — not a valid UUID).
   const { applied: learningsApplied } = useProductLearnings(
-    product?.id || null,
+    product?.dbId || null,
     {
       breakEvenCpaCents: predictions?.breakEvenCpaCents || null,
       objective: objectiveKey,

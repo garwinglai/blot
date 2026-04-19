@@ -116,6 +116,11 @@ export default function IntakeMarginCard({
 
     const result = [{
       id: product?.id || "product",
+      // Preserve the products.id UUID (Phase 4C). `id` is the shopify_product_id
+      // which is a "manual-<timestamp>" string for manually-entered products —
+      // not a valid UUID. dbId is the real products table primary key, used for
+      // product_learnings lookup.
+      dbId: product?.dbId || null,
       name: product?.name || "Product",
       url: trimmedUrl,
       price_cents: priceCents,

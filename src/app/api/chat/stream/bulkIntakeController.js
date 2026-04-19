@@ -175,15 +175,27 @@ export async function runBulkIntakeController({
   }
 
   // 4e. Query product learnings for the selected product (accumulated cross-campaign data)
-  // Phase 4C: prefer product_id from intake directly; fall back to name match.
+  // Phase 4C: prefer products.id UUID (dbId) from intake; fall back to name match.
+  // `products[0].id` is the shopify_product_id (e.g. "manual-<ts>"), not a UUID —
+  // so we use `dbId` (the real products table primary key) when present, and
+  // fall back to name lookup for older intake shapes that didn't plumb dbId.
   // Filter to completed assessments only — in-progress rows are half-baked and
   // would poison the confidence math in applyProductLearnings.
+  const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   let pastLearnings = null;
   try {
     const productFromIntake = coreAnswers.product_details?.products?.[0] || null;
     const productName = productFromIntake?.name
       || coreAnswers.products?.productName || null;
-    let productId = productFromIntake?.id || null;
+
+    // dbId is the preferred source — it's the products.id UUID. id can be a
+    // shopify_product_id string; only use it if it happens to be a UUID.
+    let productId = null;
+    if (productFromIntake?.dbId && UUID_PATTERN.test(productFromIntake.dbId)) {
+      productId = productFromIntake.dbId;
+    } else if (productFromIntake?.id && UUID_PATTERN.test(productFromIntake.id)) {
+      productId = productFromIntake.id;
+    }
 
     if (!productId && productName) {
       const { data: product } = await supabase
