@@ -1086,86 +1086,269 @@ After completing, update BLOT-PLAN.md: mark progress tracker status and add a "C
 
 ---
 
-## 4E: Execution Tools (Campaign Actions via Chat)
+## 4E: Execution Tools (Campaign Actions via Chat) + Revert Wiring
 
 ### What & Why
 
-Blot can now analyze campaigns with full data context (3A/3B) and will soon have strategic playbooks that tell it WHEN to recommend actions (4A). But it can't ACT. When Blot says "pause this underperforming ad set" or the user says "scale my budget to $30/day", the user has to go to Meta Ads Manager manually. A real agency executes for you.
+Blot can analyze (3A/3B) and strategize (4A-4D), but it can't ACT. When Blot says "pause this underperforming ad set" or the user says "scale my budget to $30/day," the user goes to Meta Ads Manager and does it manually. A real agency executes for you.
 
-This phase adds basic campaign mutation tools: pause, resume, scale budget, duplicate. Each action surfaces an ApprovalCard for HITL confirmation before executing on Meta. The Meta API mutation functions already exist (`updateCampaign`, `updateAdSet`, `bulkUpdateAds`, `copyCampaign` in `src/services/meta/`) — we just need AI tool wrappers with approval cards.
+This phase adds four campaign mutation tools (pause, resume, scale budget, duplicate), each gated by a HITL ApprovalCard. It also wires the **revert rule** bundled from Phase 4D: once `scale_budget` records a baseline, `evaluateCheckpoints` watches for 15%+ CPA rise within 48h and recommends reverting. Meta mutation functions already exist in `src/services/meta/`; this phase adds tool wrappers, the execute API route, authorization, baseline tracking, revert detection, and the ApprovalCard plumbing.
+
+Per BLOT-PLAN §1.7 (transparent reasoning) and the CLAUDE.md HITL constraint: **no autonomous execution**. Every mutation requires user approval. Every approval produces a `decision_log` row with rationale.
 
 ```
-Read BLOT-PLAN.md — focus on Phase 4E. Phase 4A playbooks should be complete.
+Read BLOT-PLAN.md — focus on Phase 4E AND the Phase 4D completed section. 4D set the doc and test patterns this phase should mirror. Also re-read the "Gotchas for future sessions" block inside 4D — the dev-server-restart issue bit us once already and will bite again in 4E because we're touching server-side lib files.
 
-Read these files first:
-- src/lib/ai/tools/buildToolsForMode.js (how tools are registered per mode)
-- src/lib/ai/tools/proposePlanEdit.js (pattern for HITL approval cards — follow this pattern exactly)
-- src/services/meta/campaigns/write.js, src/services/meta/adsets/write.js, src/services/meta/ads/write.js (existing mutation functions)
-- src/app/api/chat/stream/streamHandler.js (how tool results are streamed to client)
+## PART 1 — Preflight reads (do these before planning, do NOT write code yet)
 
-Build 4 execution tools:
+Read each file and note what you learned. If anything contradicts the assumptions in this prompt, flag it in the gap discussion below.
 
-1. src/lib/ai/tools/pauseCampaignEntity.js
-   - Tool name: pause_entity
-   - Params: entity_type (campaign/adset/ad), entity_id, reason
-   - Returns structured data for ApprovalCard: { action: "pause", entity_type, entity_id, entity_name, reason }
-   - On approval (via a new API route): call updateCampaign/updateAdSet/bulkUpdateAds with status: "PAUSED"
-   - Log to decision_log table
+- src/lib/ai/tools/buildToolsForMode.js — how tools are registered per mode, where `hasCampaignContext` is computed, what it contains
+- src/lib/ai/tools/proposePlanEdit.js — the canonical HITL ApprovalCard pattern. 4E tools must match this structure exactly (return shape, tool name convention, client-side approval flow)
+- src/services/meta/campaigns/write.js — `updateCampaign`, `copyCampaign` (does it copy creatives natively? reset start_time? carry over learning phase signals?)
+- src/services/meta/adsets/write.js — `updateAdSet`, budget change semantics
+- src/services/meta/ads/write.js — `bulkUpdateAds`
+- src/app/api/chat/stream/streamHandler.js — how tool results stream to the client, what SSE events the client listens for on approval/rejection
+- src/services/analysis/evaluateCheckpoints.js — where the post-scale watcher will hook in, how current checkpoints fire notifications
+- src/services/analysis/diagnosis/rules.js — the existing `scale_opportunity` rule that needs replacement with the full `evaluateScaleReadiness()` gate
+- playbooks/scalingDecisionPlaybook.js — `getScaleThresholds`, `getPauseThresholds`, `getRevertRules`, `evaluateScaleReadiness` (defined, never called today)
+- src/services/meta/campaigns/push.js — establishes the pattern for creating campaigns; duplicate tool will echo parts of this
 
-2. src/lib/ai/tools/resumeCampaignEntity.js
-   - Tool name: resume_entity
-   - Same pattern as pause, status: "ACTIVE"
-   - Include learning phase warning in the approval card if dormancy > 7 days
+Supabase schema — read via MCP if available, else via migration files:
+- `campaigns` table (columns for ownership + Meta IDs — what's the join path from meta_adset_id or meta_ad_id back to user_id?)
+- `decision_log` table (shape, columns, required vs optional fields). Document what's there.
+- `campaign_plans` table (plan_data JSONB — confirm no existing `scaling_history` key)
+- `campaign_metrics_daily` (confirm it has the per-day CPA / spend / conversions fields needed for baseline compute)
 
-3. src/lib/ai/tools/scaleBudget.js
-   - Tool name: scale_budget
-   - Params: entity_type (campaign/adset), entity_id, new_budget_cents, reason
-   - Guardrail: reject if increase > 50% in one change (return error message, don't surface card)
-   - On approval: call updateCampaign/updateAdSet with new daily_budget or lifetime_budget
-   - **Baseline snapshot:** compute trailing 7-day CPA from `campaign_metrics_daily`, append `{ scaled_at, baseline_cpa_cents, new_budget_cents, previous_budget_cents, entity_type, entity_id }` to `plan_data.scaling_history` array (JSONB, no schema change). Enables revert rule downstream.
+## PART 2 — Gap discussion (bring these to me as numbered questions with your recommendations BEFORE writing a plan)
 
-4. src/lib/ai/tools/duplicateCampaign.js
-   - Tool name: duplicate_campaign
-   - Params: campaign_id, new_name
-   - On approval: call copyCampaign, create new campaigns row in DB
+Mirror the flow we used in 4D. Do not skip this step. For each question below, answer with what the preflight reads revealed, then give your recommendation and why.
 
-5. Revert rule (wired alongside scale_budget — deferred from Phase 4D):
-   - Extend `src/services/analysis/evaluateCheckpoints.js`: read most recent `plan_data.scaling_history` entry. If `scaled_at` is < 72h old AND > 24h old (24h grace for Meta's budget acceleration burn-in), compute trailing 24-48h CPA and compare to baseline.
-   - If rise ≥ `getRevertRules().cpaRiseThresholdPct` (15%) within the 48h monitor window, surface a revert recommendation.
-   - Wire `evaluateScaleReadiness()` from `playbooks/scalingDecisionPlaybook.js` into runtime — currently defined but never called. Replace the diagnosis/rules.js `scale_opportunity` rule with the full gate check (ROAS consecutive days, learning exited, frequency below fatigue, cooldown).
-   - New tool `src/lib/ai/tools/recommendRevertScale.js`: surfaces revert as ApprovalCard. On approval, calls `scale_budget` with previous budget from history.
-   - Plan brief: update GamePlanSection (from Phase 4D) to append a "revert watch" line to the Scale & Pause Rules block once this phase ships: "After any scale, Blot watches CPA for 48h. If it rises 15%+ from the pre-scale baseline, Blot will recommend reverting." Source line: "Threshold based on practitioner consensus (Marpipe, Admetrics)."
+Q1. **scaling_history location.** When a user scales one ad set inside a multi-campaign (ABO+CBO) plan, where does the baseline attach?
+    Options:
+    (a) `plan_data.scaling_history[]` — single array per plan, each entry carries `{ entity_type, entity_id, ... }`. Simple read, but all history for all entities is in one blob.
+    (b) `plan_data.campaigns[i].ad_sets[j].scaling_history[]` — nested per-entity. Clean mapping, harder to scan globally for cooldown checks.
+    (c) A new top-level `scaling_history` array on the `campaigns` (entity) table row. Out of scope unless migration is already approved.
+    Pick one. Explain the revert-watcher read path and how cooldown is enforced across entities.
 
-5. Register in buildToolsForMode.js:
-   - Add all 4 tools to "analyze" and "execute" modes, but ONLY when hasCampaignContext is true
-   - These tools require campaign context to know what entity to act on
+Q2. **Revert recommendation trigger path.** Once `evaluateCheckpoints` detects the revert condition, how does the recommendation reach the user?
+    Options:
+    (a) Cron → creates notification row → user clicks → new chat with scaling_history in context → AI calls `recommend_revert_scale` tool → ApprovalCard surfaces
+    (b) Cron → writes a `revert_needed` flag on `plan_data` → on next chat the AI sees flag → proactively surfaces the tool
+    (c) Cron → creates a `pending_recommendations` row with full ApprovalCard payload → campaign panel renders it directly, no AI roundtrip needed
+    Pick one. This is the biggest architecture call in 4E — the wrong choice means rework. Reference what's already in 1E (notification navigation) and 3D (cron + email alerts).
 
-6. Create approval/execution API route: POST /api/campaign-actions/execute
-   - Accepts: action_type, entity_type, entity_id, params
-   - Validates user owns the entity
-   - Executes the Meta API mutation
-   - Logs to decision_log
-   - Returns success/failure
+Q3. **Authorization model for POST /api/campaign-actions/execute.** User sends `entity_type` + `entity_id` (Meta ID). How do we verify ownership without trusting the client?
+    Map out the join paths based on the preflight reads:
+    - campaign: `campaigns WHERE meta_campaign_id = ? AND user_id = ?`
+    - adset: `campaigns JOIN ??? WHERE meta_adset_id = ? AND user_id = ?` — fill in the join
+    - ad: similar
+    If a lookup path doesn't exist in schema, flag it as a blocker.
 
-After completing, update BLOT-PLAN.md: mark progress tracker status and add a "Completed" section under the sub-phase. Commit: "Phase 4E: execution tools — pause, resume, scale, duplicate via chat"
+Q4. **Learning-phase guardrail for scale_budget.** Meta resets learning on >20% budget change ([Meta documented](https://www.facebook.com/business/help/214319341922580) — already cited in scalingDecisionPlaybook). What's the right behavior?
+    Options:
+    (a) Hard reject — tool returns error, no card surfaces
+    (b) Soft warning — card renders with a prominent warning ("Still in learning — scaling will reset it"), proceeds on approve
+    (c) Use `detectLifecycleStage` from Phase 4A to check stage. If `primaryStage === "learning"`: block or warn (pick one)
+    Same question for revert — don't trigger revert recommendations on campaigns in learning. Recommend both gates.
+
+Q5. **Plan/Meta drift.** When `scale_budget` fires, does the local `plan_data.ad_sets[i].budget_cents` (or `campaigns[i].ad_sets[j].budget_cents` per 4B) update to match?
+    The plan is the living document per 4B. If we don't update, future analysis reads stale budgets. If we do, we need to hit all layers of the multi-campaign structure plus the flat `ad_sets` legacy array. Recommend the strategy and implementation path.
+
+Q6. **decision_log schema adequacy.** Does the existing table support what this phase writes? Minimum columns: `user_id`, `campaign_id` (FK), `action_type` ('pause'|'resume'|'scale'|'duplicate'|'revert'), `entity_type`, `entity_id` (Meta ID), `params` JSONB, `result` JSONB, `error` TEXT, `executed_at`.
+    - If yes: confirm and move on.
+    - If no: CLAUDE.md forbids schema changes without explicit approval. Flag it, stop, and ask me before proposing a migration.
+
+Q7. **copyCampaign behavior.** Based on reading `src/services/meta/campaigns/write.js` — does Meta's copy API copy creatives, ad sets, and targeting natively, or do we need to re-push creative after? If not native, duplicate_campaign scope grows (needs to re-fetch creatives from plan + repush). Report what you found and whether the tool needs expanded scope.
+
+After I answer, produce a tight plan (~6–8 file changes, modeled on 4D's plan doc), then wait for approval before building.
+
+## PART 3 — Tools to build (after plan approval)
+
+Tool shape pattern: match `proposePlanEdit` exactly. Each tool is an AI-callable function that returns structured ApprovalCard data. Approval triggers a POST to `/api/campaign-actions/execute`.
+
+### Tool 1: `src/lib/ai/tools/pauseCampaignEntity.js`
+- Tool name: `pause_entity`
+- Params (zod): `entity_type` enum(campaign|adset|ad), `entity_id` (Meta ID), `reason` (string, ≥ 10 chars — force the AI to justify with data)
+- Returns: ApprovalCard payload `{ action: "pause", entity_type, entity_id, entity_name, current_status, reason }`
+- `entity_name` comes from a DB lookup against `campaigns` (or joined tables per Q3)
+- On approval: API route calls the appropriate Meta write function with `status: "PAUSED"`, then updates the local `campaigns.status` column to match, then writes `decision_log`
+- On rejection: logs dismissal with `decision_log.result = "dismissed"`, no mutation
+
+### Tool 2: `src/lib/ai/tools/resumeCampaignEntity.js`
+- Tool name: `resume_entity`
+- Same pattern as pause, `status: "ACTIVE"`
+- Additional ApprovalCard field: `warnings` array. If the entity was dormant ≥ 7 days (per `campaignLifecyclePlaybook.detectLifecycleStage`), include: `"Resuming after extended pause — learning phase likely reset."` (research: Meta Help Center on learning reset + practitioner consensus on 7-day threshold, already documented in 4A playbook)
+
+### Tool 3: `src/lib/ai/tools/scaleBudget.js`
+- Tool name: `scale_budget`
+- Params: `entity_type` enum(campaign|adset), `entity_id`, `new_budget_cents` (int, positive), `reason` (≥ 10 chars)
+- **Guardrails** (fail fast, return error, do NOT surface card):
+  - Increase > 50% in a single change → reject
+  - Entity in learning phase (per Q4 decision) → reject or warn per Q4
+  - Cooldown: if most recent `scaling_history` entry for this entity is < `getRevertRules().cooldownDays` (3 days) old → reject with "Cooldown: last scaled N hours ago"
+- Before the card: compute projected ROAS / CPA impact of the new budget (use `computeBudgetImpact` if applicable). Include in the card payload so the user sees "at $X/day, expected CPA $Y."
+- On approval: API route calls `updateCampaign` or `updateAdSet` with new `daily_budget` or `lifetime_budget`
+- **Baseline snapshot on approval:** compute `baseline_cpa_cents` = trailing 7-day CPA from `campaign_metrics_daily` for this entity (not the aggregate plan — the specific entity being scaled). Append to scaling_history per Q1 decision. Entry shape:
+  ```
+  { scaled_at: ISO, entity_type, entity_id, baseline_cpa_cents, previous_budget_cents, new_budget_cents, baseline_source: "trailing_7d" | "insufficient_data_fallback", reverted_at: null }
+  ```
+- **Plan drift update per Q5:** if Q5 decision is "update in place," also mutate `plan_data.campaigns[i].ad_sets[j].budget_cents` (and legacy flat `plan_data.ad_sets`) so future analysis reads the current state.
+
+### Tool 4: `src/lib/ai/tools/duplicateCampaign.js`
+- Tool name: `duplicate_campaign`
+- Params: `campaign_id` (Meta ID), `new_name` (string), `reason`
+- Guardrails: require the source campaign belongs to the current user (Q3 join path)
+- On approval: calls `copyCampaign` (scope confirmed or expanded per Q7). New campaign must default to PAUSED status so the user can review before launching.
+- Creates a new `campaigns` table row linked to the same `plan_id`. If Q7 confirmed creatives don't auto-copy, this phase must include the re-push logic OR scope down duplicate to an explicit warning ("Duplicated structure only — re-approve creatives before launch").
+
+### Tool 5 (NEW): `src/lib/ai/tools/recommendRevertScale.js`
+- Tool name: `recommend_revert_scale`
+- Triggered per Q2 decision path
+- Params: `entity_type`, `entity_id`, `scaling_history_index` (which entry to revert)
+- Returns ApprovalCard with: `current_cpa_cents`, `baseline_cpa_cents`, `rise_pct`, `previous_budget_cents`, `reason_text`, source provenance ("Threshold based on practitioner consensus — Marpipe, Admetrics. Not Meta-documented.")
+- On approval: calls `scale_budget`'s execution path internally with `previous_budget_cents`. Marks the original scaling_history entry `reverted_at: ISO`.
+
+## PART 4 — API route
+
+### `src/app/api/campaign-actions/execute/route.js` (NEW)
+- Method: POST
+- Body: `{ action_type, entity_type, entity_id, params }`
+- Flow:
+  1. `getAuthUser()` → if no user, 401
+  2. Authorization lookup per Q3 → if entity doesn't belong to user, 403
+  3. Dispatch to the appropriate Meta write function
+  4. On success: write `decision_log` row, update local DB (campaigns.status, campaign_plans.plan_data if applicable)
+  5. On failure: write `decision_log` with `error` populated, return 500 with the Meta error message
+- For `scale`: also write `scaling_history` entry per Q1
+- Returns: `{ success: boolean, entity, error? }`
+
+## PART 5 — Revert rule wiring (the Phase 4D deferred piece)
+
+### Runtime watcher: `src/services/analysis/evaluateCheckpoints.js`
+- Add a new check function (e.g., `evaluateRevertConditions`) that runs per campaign per cron pass
+- Read most recent `scaling_history` entry per Q1 location
+- Window: `scaled_at` between 24h and 72h ago. The 24h grace covers Meta's budget acceleration burn-in (documented in `getRevertRules().budgetAccelerationGracePeriod`). The 72h outer bound is the monitor window (`getRevertRules().monitorHours` = 48 + 24 grace).
+- Compute current CPA: trailing 24-48h post-scale from `campaign_metrics_daily` (exclude the grace period)
+- If `(current_cpa - baseline_cpa) / baseline_cpa >= getRevertRules().cpaRiseThresholdPct / 100` (15%): fire revert via Q2 trigger path
+- Skip check when entity is in learning phase (Q4)
+
+### Replace simple scale rule: `src/services/analysis/diagnosis/rules.js`
+- Find `scale_opportunity` (the simple 1.5x ratio + healthy composite match). Replace with a call to `evaluateScaleReadiness()` from scalingDecisionPlaybook (full gate: ROAS consecutive days, learning exited, frequency, cooldown, delivery issues, seasonal warnings)
+- The returned `{ canScale, reasons, warnings }` shape feeds the diagnosis rule's prescription and card text
+
+### Plan brief update: `src/components/features/home/PlanBriefView/GamePlanSection.jsx`
+- Extend the Scale & Pause Rules block (from Phase 4D) to include a revert_rule tile — only when `scaling_rules` is non-empty (AWARENESS and no-target-cpa paths skip)
+- Copy: "After any scale, Blot watches CPA for 48h. If it rises 15%+ from the pre-scale baseline, Blot will recommend reverting."
+- Secondary muted copy for honesty: "This threshold is based on practitioner consensus (Marpipe, Admetrics) — not Meta-documented."
+
+### `src/lib/ads/business/buildScalePauseRules.js` (extend from Phase 4D)
+- Add a `revert_rule` field to the returned object (only when scaling_rules is non-empty):
+  ```
+  revert_rule: {
+    id: "revert_watch",
+    cpa_rise_threshold_pct: 15,
+    monitor_hours: 48,
+    source: "practitioner_consensus",
+    sources_cited: ["Marpipe", "Admetrics"]
+  }
+  ```
+- Corresponding test coverage: revert_rule present when scaling_rules exist, absent when AWARENESS / no_target_cpa
+
+## PART 6 — Registration and wiring
+
+### `src/lib/ai/tools/buildToolsForMode.js`
+- Register all 5 tools in `"analyze"` and `"execute"` modes, gated on `hasCampaignContext === true`
+- `recommend_revert_scale` may need broader gating depending on Q2's trigger path
+
+### Dev-server-restart reminder (from 4D)
+This phase modifies `evaluateCheckpoints.js`, `buildScalePauseRules.js`, the new API route, and `buildToolsForMode.js`. ALL server-side. After changes:
+```
+# Stop dev server, then:
+rm -rf .next && npm run dev
+```
+Hard-refresh browser. Next.js HMR does not pick up server-side lib or API route changes reliably.
+
+## PART 7 — After completion
+
+Mirror the Phase 4D completion doc structure in BLOT-PLAN.md. The "Completed" section under 4E must include:
+
+1. **File list** — every file changed + one-line description of what each does (pattern: 4D completed section, ~10 bullets).
+2. **End-to-end verified** — actual test run with real data. Minimum:
+   - A `scaling_history` entry written by executing `scale_budget` on a test campaign (paste the JSONB blob)
+   - Supabase query confirming `decision_log` row inserted
+   - A simulated revert condition (manually insert a scaling_history entry dated 25h ago with low baseline_cpa_cents, force a metrics row with high post-scale CPA, run cron, confirm revert recommendation surfaces)
+   - Confirmation that the plan brief renders the "revert watch" line beneath the scale/pause rules
+3. **Gotchas for future sessions** — any surprise that bit you during the build (HMR, auth edge case, Meta API quirk, test flakiness)
+4. **Product architecture notes** — decisions future phases need to know:
+   - Where scaling_history lives (Q1 resolved)
+   - Trigger path for revert (Q2 resolved)
+   - Authorization join paths (Q3 resolved)
+   - Learning-phase gate semantics (Q4 resolved)
+   - Plan/Meta drift strategy (Q5 resolved)
+
+Also update the progress tracker row for Day 7 to mark 4E done.
+
+Commit: "Phase 4E: execution tools (pause, resume, scale, duplicate) + revert wiring"
+Push without being asked (per user's feedback_proactive_push memory).
 ```
 
 ### Testing
 
-**Claude Code — run these checks:**
-1. `npm run build` — no build errors
-2. Verify all 4 tool files exist in src/lib/ai/tools/
-3. Read buildToolsForMode — verify tools are added to analyze/execute modes only when hasCampaignContext is true
-4. Verify budget guardrail: scaleBudget rejects >50% increases
-5. Verify /api/campaign-actions/execute route exists with POST handler
-6. Verify decision_log insert on execution
+**Claude Code — automated checks:**
+1. `npm run build` — no errors, no warnings introduced
+2. Full test suite passes. New tests required:
+   - `scaleBudget.test.js` — guardrail paths (>50%, learning phase, cooldown)
+   - `buildScalePauseRules.test.js` extensions — revert_rule present/absent cases
+   - `evaluateCheckpoints.test.js` extensions — revert condition detection, 24h grace window, 72h outer bound
+   - `authorization.test.js` — at least one test per entity_type verifying wrong-user is rejected
+3. Grep: zero lingering references to the old simple `scale_opportunity` match in diagnosis/rules.js
+4. Grep: `decision_log` writes appear in every mutation path (pause, resume, scale, duplicate, revert, dismissal)
 
-**Frontend (manual):**
-1. Open a campaign, ask "pause this campaign" → ApprovalCard should appear with pause action
-2. Click approve → campaign should be paused on Meta, decision_log entry created
-3. Ask "scale budget to $30/day" → ApprovalCard with new budget
-4. Ask "scale budget to $500/day" (if current is $20) → should reject as >50% increase
-5. Ask "duplicate this campaign" → ApprovalCard with duplicate action
+**Frontend (manual) — golden path scenarios:**
+
+> Same dev-server-restart rules as 4D. Touch a lib file, restart and hard-refresh.
+
+1. **Pause happy path:** View a live campaign in the panel. In chat: "pause this campaign, CPA is too high." Expect ApprovalCard with the pause payload + the reason visible. Approve → verify in Meta Ads Manager the campaign is paused, `campaigns.status` in DB is updated, `decision_log` row appears with `action_type: "pause"`.
+
+2. **Scale happy path:** Campaign at $20/day. Chat: "scale to $25/day." ApprovalCard shows projected impact. Approve → Meta shows $25/day, `plan_data.scaling_history` gets a new entry (paste it, check `baseline_cpa_cents` looks right), `plan_data.ad_sets[i].budget_cents` or `plan_data.campaigns[i].ad_sets[j].budget_cents` updates per Q5.
+
+3. **Learning-phase gate:** Find a campaign in learning (confirm via `detectLifecycleStage`). Try to scale → expect the behavior chosen in Q4 (hard reject or warn).
+
+4. **>50% guardrail:** Campaign at $20, chat "scale to $50" → expect rejection. Verify no ApprovalCard, no `scaling_history` entry, optionally a `decision_log` row with `error: "increase_exceeds_50_pct"`.
+
+5. **Cooldown guardrail:** Scale once, immediately try to scale again → expect rejection citing cooldown. Verify the cooldown duration matches `getRevertRules().cooldownDays` (3 days).
+
+6. **Revert end-to-end** (highest value test):
+   - Scale a campaign. Record the `scaling_history` entry.
+   - Manually insert a fake `scaling_history` entry dated 25h ago with a low `baseline_cpa_cents` (via Supabase UPDATE) to force the revert condition
+   - Insert fake `campaign_metrics_daily` rows for the same entity with CPA >15% above the fake baseline
+   - Trigger the cron manually (or wait)
+   - Verify revert recommendation appears via the Q2 trigger path (notification + chat, or pending_recommendations card, etc.)
+   - Approve → verify budget restored on Meta, `scaling_history[N].reverted_at` timestamp set, `decision_log` row with `action_type: "revert"`
+
+7. **Duplicate:** Chat "duplicate this campaign as 'Test B'." ApprovalCard appears. Approve → verify new campaign exists on Meta as PAUSED, new `campaigns` DB row, linked to same `plan_id`. If Q7 revealed creatives don't auto-copy, verify the ApprovalCard warned about this upfront.
+
+8. **Authorization:** Get another user's `meta_campaign_id` (can be your secondary test account). In browser devtools, fire a POST to `/api/campaign-actions/execute` with that entity_id. Expect 403. Verify no mutation happened on Meta.
+
+9. **Plan brief — revert watch line:** After scaling a campaign, reload the plan brief. Scale & Pause Rules block should now include the revert watch line ("After any scale, Blot watches CPA for 48h...") beneath the pause rule. Secondary provenance line ("practitioner consensus") should be visible.
+
+**Supabase verification queries (for debugging when things don't fire):**
+```sql
+-- Most recent decision_log entries
+SELECT * FROM decision_log WHERE user_id = :uid ORDER BY executed_at DESC LIMIT 10;
+
+-- scaling_history on a plan
+SELECT plan_data->'scaling_history' FROM campaign_plans WHERE id = :plan_id;
+
+-- Campaign status sync between DB and intent
+SELECT id, status, meta_campaign_id, updated_at FROM campaigns WHERE meta_campaign_id = :meta_id;
+
+-- Verify plan/Meta drift closed (Q5)
+SELECT plan_data->'campaigns' FROM campaign_plans WHERE id = :plan_id;
+```
+
+If the revert recommendation doesn't fire, the most likely causes in order: (a) `scaled_at` outside the 24–72h window, (b) insufficient `campaign_metrics_daily` rows post-scale for baseline compute, (c) Q2 trigger path not wired end-to-end, (d) learning-phase gate (Q4) blocking check.
 
 ---
 
