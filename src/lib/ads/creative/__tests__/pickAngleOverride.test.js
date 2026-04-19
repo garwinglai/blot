@@ -45,12 +45,23 @@ describe("creativePlanFromPlaybook pickAngle — Phase 4C override", () => {
     expect(plan.angle_id).toBe("benefit");
   });
 
-  it("suggestedAngle not in recommended angles for objective → falls back", () => {
-    // LEADS maps to "warm" funnel. Curiosity is cold-only — not recommended here.
+  it("suggestedAngle off-funnel STILL wins — historical data beats funnel theory", () => {
+    // Curiosity is cold-funnel only; LEADS maps to warm. Pre-4C logic would have
+    // filtered this out. Phase 4C trusts user's actual product data over the
+    // funnel mapping — if curiosity won for this product at LEADS objective,
+    // use it. That's the whole point of the feedback loop.
     const plan = creativePlanFromPlaybook(baseDraft, { ad_guidance: {} }, {
       suggestedAngle: "curiosity",
     });
-    expect(plan.angle_id).not.toBe("curiosity");
+    expect(plan.angle_id).toBe("curiosity");
+  });
+
+  it("suggestedAngle on different-funnel objective (benefit at SALES/hot) still wins", () => {
+    // SALES maps to hot funnel. Benefit is cold/warm. Historical data overrides.
+    const salesDraft = { ...baseDraft, objective: "OUTCOME_SALES" };
+    const plan = creativePlanFromPlaybook(salesDraft, { ad_guidance: {} }, {
+      suggestedAngle: "benefit",
+    });
     expect(plan.angle_id).toBe("benefit");
   });
 

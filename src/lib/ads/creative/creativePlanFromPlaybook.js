@@ -28,16 +28,19 @@ import {
  * Deterministically pick best angle for draft + brandKit.
  * Uses objective → funnel → recommended angles; prefers benefit as baseline.
  *
- * Phase 4C: when opts.suggestedAngle is supplied (from prior product_learnings)
- * and is valid for this objective, it wins. Brand-hint logic applies only when
- * no historical winner is known.
+ * Phase 4C: when opts.suggestedAngle is supplied (from prior product_learnings),
+ * it wins as long as the angle exists in ANGLE_TYPES. We intentionally DO NOT
+ * gate on candidates.includes() — the funnel-stage mapping is a prior, but
+ * the user's actual product data is evidence. A benefit angle that historically
+ * won at SALES objective for this product should override the theory that
+ * says SALES is hot-funnel-only.
  */
 function pickAngle(draft, brandKit, opts = {}) {
   const objective = draft.objective || "OUTCOME_LEADS";
   const candidates = getRecommendedAngles(objective);
 
-  // Phase 4C override: historical winner for this product
-  if (opts.suggestedAngle && ANGLE_TYPES[opts.suggestedAngle] && candidates.includes(opts.suggestedAngle)) {
+  // Phase 4C override: historical winner for this product. Data > theory.
+  if (opts.suggestedAngle && ANGLE_TYPES[opts.suggestedAngle]) {
     return opts.suggestedAngle;
   }
 
