@@ -517,7 +517,9 @@ async function executeDuplicate({
       statusOption: "PAUSED",
     });
   } catch (err) {
-    const subcode = err?.errorSubcode || err?.error_subcode || null;
+    // Meta client (services/integrations/meta/oauth.js) throws errors with
+    // .code and .subcode properties set from the Meta response payload.
+    const subcode = err?.subcode ?? null;
     const msg = err?.message || String(err);
     const isDevModeCreativeError = subcode === 1885183
       || /development mode/i.test(msg)
