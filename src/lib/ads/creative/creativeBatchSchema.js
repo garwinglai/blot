@@ -41,10 +41,14 @@ export const creativeBatchOutputSchema = z.object({
   awareness_level: awarenessSchema.describe("Schwartz awareness: unaware → most_aware"),
   creative_types: creativeTypeSchema.describe("Archetypes e.g. ugc, testimonial, demo"),
   persona_inferred: z.string().optional().describe("Brief inferred persona from draft context"),
-  hooks: coerceToArray(z.array(creativeOptionSchema).min(2).max(6)).describe("Attention-grabbing hooks"),
-  headlines: coerceToArray(z.array(creativeOptionSchema).min(2).max(6)).describe("Meta ad headlines"),
-  primary_text: coerceToArray(z.array(creativeOptionSchema).min(1).max(4)).describe("Primary ad body copy options"),
-  ctas: coerceToArray(z.array(creativeOptionSchema).min(1).max(5)).describe("Call-to-action options, apply 5-part CTA when possible"),
+  // Upper bounds must match or exceed the highest counts in getCreativeMixByTier
+  // (playbooks/campaignStrategyPlaybooks.js). tier_3 asks for 6 hooks and 8
+  // headlines; keeping a small headroom so the AI doesn't fail validation on
+  // a one-off overshoot.
+  hooks: coerceToArray(z.array(creativeOptionSchema).min(2).max(8)).describe("Attention-grabbing hooks"),
+  headlines: coerceToArray(z.array(creativeOptionSchema).min(2).max(10)).describe("Meta ad headlines"),
+  primary_text: coerceToArray(z.array(creativeOptionSchema).min(1).max(6)).describe("Primary ad body copy options"),
+  ctas: coerceToArray(z.array(creativeOptionSchema).min(1).max(6)).describe("Call-to-action options, apply 5-part CTA when possible"),
   creative_direction_notes: z.string().optional().describe("High-level direction for visual execution"),
   brand_tone_score: z.number().min(0).max(1).optional().describe("0-1 alignment with brand voice"),
 });
