@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import { mutate } from "swr";
+import { DocumentTextIcon, ChevronRightIcon } from "@heroicons/react/24/outline";
 import { Button } from "@/components/ui/Button";
+import { useWorkspace } from "@/contexts/WorkspaceContext";
 
 /**
  * CampaignActionApprovalCard — unified HITL approval surface for the five
@@ -64,6 +66,9 @@ export default function CampaignActionApprovalCard({
 
   const [phase, setPhase] = useState(initialPhase);
   const [errorMessage, setErrorMessage] = useState(null);
+  // Persist the full execute response (including new_plan_id + new_meta_campaign_id)
+  // so the duplicate CTA works across page reloads.
+  const [executeResult, setExecuteResult] = useState(appliedResult || null);
   const [resultSummary, setResultSummary] = useState(
     appliedStatus === "applied"
       ? buildResultSummary(action_type, payload, appliedResult || {})
@@ -72,6 +77,7 @@ export default function CampaignActionApprovalCard({
         : null
   );
   const [showSnooze, setShowSnooze] = useState(false);
+  const { openPanel } = useWorkspace();
 
   const messageReady = Boolean(messageId) && !String(messageId).startsWith("temp-");
 
@@ -115,12 +121,19 @@ export default function CampaignActionApprovalCard({
         setErrorMessage(data?.error || `Failed (${res.status})`);
         return;
       }
+      // Merge result + top-level new_plan_id so the CTA (and reload restoration)
+      // both have everything they need from one object.
+      const persistedResult = {
+        ...(data?.result || {}),
+        ...(data?.new_plan_id && { new_plan_id: data.new_plan_id }),
+      };
+      setExecuteResult(persistedResult);
       setResultSummary(buildResultSummary(action_type, payload, data));
       setPhase("done");
       // Persist the applied status on the message metadata so reloading the
       // page does NOT re-render the approval buttons. Without this the card
       // reverts to idle on refresh because phase is just local state.
-      await persistStatus("applied", { execute_result: data?.result || null });
+      await persistStatus("applied", { execute_result: persistedResult });
       // Trigger SWR revalidation so the campaign panel, history log, and any
       // campaign-scoped UI reflects the new state without a page reload.
       const campaignId = payload.campaign_id || payload.entity_id;
@@ -181,9 +194,29 @@ export default function CampaignActionApprovalCard({
   }
 
   if (phase === "done") {
+    const newPlanId = executeResult?.new_plan_id;
+    const newMetaCampaignId = executeResult?.new_meta_campaign_id;
+    const showDuplicateCta = action_type === "duplicate" && (newPlanId || newMetaCampaignId);
     return (
       <Shell action_type={action_type} entity_name={entity_name}>
         <p className="mt-2 text-[11px] italic text-slate/60">{resultSummary || "Done."}</p>
+        {showDuplicateCta && (
+          <button
+            type="button"
+            onClick={() => {
+              if (newPlanId) openPanel("plan", { planId: newPlanId });
+              else openPanel("campaigns", { campaignId: newMetaCampaignId });
+            }}
+            className="mt-3 flex items-center gap-3 px-4 py-3 rounded-xl border border-slate/15 hover:border-plum/30 hover:bg-plum/3 transition-colors w-full text-left"
+          >
+            <DocumentTextIcon className="w-5 h-5 text-plum/50 shrink-0" />
+            <div className="flex-1 min-w-0">
+              <p className="text-[13px] font-medium text-ink">Review new plan</p>
+              <p className="text-[11px] text-slate/50 truncate">{payload.new_name || "Duplicated campaign"}</p>
+            </div>
+            <ChevronRightIcon className="w-4 h-4 text-slate/30 shrink-0" />
+          </button>
+        )}
       </Shell>
     );
   }
@@ -394,7 +427,14 @@ function buildResultSummary(action_type, payload, data) {
   if (action_type === "duplicate") {
     const result = data?.result || {};
     if (result.deep_copy_fallback) {
-      return "Duplicate created as draft (structure only — Meta's dev-mode rules blocked creative copy). Regenerate creatives in the new plan before launching.";
+      const reason = result.deep_copy_fallback_reason;
+      if (reason === "too_many_ads") {
+        return "Duplicate created as draft (structure only — Meta caps deep copy at 3 ads per sync call, and this source has more). Regenerate creatives in the new plan.";
+      }
+      if (reason === "dev_mode") {
+        return "Duplicate created as draft (structure only — Meta's dev-mode rules blocked creative copy). Regenerate creatives in the new plan before launching.";
+      }
+      return "Duplicate created as draft (structure only). Regenerate creatives in the new plan.";
     }
     if (result.plan_clone_note === "source_had_no_plan") {
       return "Duplicate created on Meta (PAUSED). Source had no Blot plan, so run intake to build one for the copy.";

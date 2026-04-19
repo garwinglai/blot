@@ -503,13 +503,15 @@ async function executeDuplicate({
     throw new Error("new_name required for duplicate");
   }
 
-  // 1. Meta copy. Prefer deep-copy (creatives carry over), but Meta rejects
-  // deep-copy when the source campaign's creatives were made by an app that's
-  // still in development mode — error_subcode 1885183. Fall back to
-  // structure-only in that case; the user will regenerate creatives in the
-  // drafted plan.
+  // 1. Meta copy. Prefer deep-copy (creatives carry over). Meta rejects
+  // deep-copy in two known cases we can recover from by falling back to
+  // structure-only (deep_copy: false):
+  //   1885183 — creatives made by a dev-mode app. Clears when app goes Live.
+  //   1885194 — copy too large (>3 ads in a sync call). Permanent Meta cap.
+  // In both cases the user regenerates creatives in the drafted plan.
   let copy;
   let deepCopyFailed = false;
+  let deepCopyFailedReason = null;
   try {
     copy = await copyCampaign(accessToken, entity_id, {
       deepCopy: true,
@@ -524,8 +526,12 @@ async function executeDuplicate({
     const isDevModeCreativeError = subcode === 1885183
       || /development mode/i.test(msg)
       || /must be in public/i.test(msg);
-    if (!isDevModeCreativeError) throw err;
+    const isTooManyAdsError = subcode === 1885194
+      || /too large/i.test(msg)
+      || /fewer than 3/i.test(msg);
+    if (!isDevModeCreativeError && !isTooManyAdsError) throw err;
     deepCopyFailed = true;
+    deepCopyFailedReason = isDevModeCreativeError ? "dev_mode" : "too_many_ads";
     copy = await copyCampaign(accessToken, entity_id, {
       deepCopy: false,
       renameSuffix: ` — ${new_name}`,
@@ -599,6 +605,7 @@ async function executeDuplicate({
       ad_object_ids: copy.adObjectIds || [],
       plan_clone_note: planCloneNote,
       deep_copy_fallback: deepCopyFailed || false,
+      deep_copy_fallback_reason: deepCopyFailedReason,
     },
     newPlanId,
   };
