@@ -23,11 +23,14 @@ export function createDuplicateCampaignTool(context) {
 
   return tool({
     description:
-      "Propose duplicating a campaign as a fresh test. Creates a copy on Meta (PAUSED), a new " +
-      "campaigns row (draft status), and a new plan document the user can edit before launching. " +
-      "The new campaign does NOT go live until the user approves the drafted plan — this is a two-stage HITL flow. " +
-      "Use this when the user wants to test variations of a proven structure, or when creative fatigue " +
-      "warrants a fresh restart without disrupting the original.",
+      "CALL THIS IMMEDIATELY when the user says duplicate / clone / copy a campaign. " +
+      "DO NOT run a creative consultation before calling — the duplicate creates a DRAFT PLAN where " +
+      "the user will refine angles, copy, and creative details before launching. Your job here is to " +
+      "START the duplicate, not to brief the creative. If the user hasn't picked a name, propose one " +
+      "like 'Source Name — Test B' and call the tool. Flow: Meta deep-copies the campaign PAUSED, " +
+      "Blot inserts a new campaigns row (draft status) and a new plan document, the user reviews the " +
+      "drafted plan and approves to launch (second HITL gate). Any creative direction the user mentions " +
+      "('try social proof angles') goes into the reason parameter — NOT into a follow-up Q&A.",
     inputSchema: z.object({
       campaign_id: z.string().describe("Meta ID of the source campaign to duplicate"),
       source_name: z.string().describe("Source campaign name (for display)"),

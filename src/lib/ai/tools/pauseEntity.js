@@ -19,10 +19,11 @@ export function createPauseEntityTool(context) {
 
   return tool({
     description:
-      "Propose pausing a campaign, ad set, or ad on Meta. Call this when the user asks to pause, " +
-      "or when performance analysis clearly warrants it (CPA well above target, no improving trend). " +
-      "Returns a pending_action that surfaces a HITL approval card. The entity is NOT paused until " +
-      "the user clicks Approve. Always include a specific reason citing the data you saw.",
+      "CALL THIS IMMEDIATELY when the user says pause / stop / turn off / kill a campaign, ad set, or ad, " +
+      "OR when performance analysis clearly warrants it (CPA well above target, no improving trend). " +
+      "Returns a pending_action that surfaces a HITL approval card. DO NOT respond with 'I'm pausing...' " +
+      "or similar — nothing happens on Meta until the tool is called and the user approves the card. " +
+      "Always include a specific reason citing the data you saw.",
     inputSchema: z.object({
       entity_type: z.enum(ENTITY_TYPES).describe("What to pause: campaign, adset, or ad"),
       entity_id: z.string().describe("Meta ID of the entity"),

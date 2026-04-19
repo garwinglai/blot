@@ -19,9 +19,11 @@ export function createResumeEntityTool(context) {
 
   return tool({
     description:
-      "Propose resuming a paused campaign, ad set, or ad on Meta. Call this when the user asks to " +
-      "restart a paused entity. Returns a pending_action that surfaces an approval card. If the entity " +
-      "has been paused for 7+ days, the card will include a dormancy warning about Meta's learning phase reset.",
+      "CALL THIS IMMEDIATELY when the user says resume / unpause / restart / turn back on a paused " +
+      "entity that EXISTS ON META. Returns a pending_action that surfaces an approval card. Do NOT " +
+      "call this for draft plans that were never pushed to Meta — for those, explain the user needs to " +
+      "launch the plan via the plan brief first. If the entity has been paused for 7+ days, the card " +
+      "automatically includes a dormancy warning about Meta's learning phase reset.",
     inputSchema: z.object({
       entity_type: z.enum(ENTITY_TYPES),
       entity_id: z.string().describe("Meta ID of the entity"),
