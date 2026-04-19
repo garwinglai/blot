@@ -15,7 +15,7 @@
 | 4 | Apr 16 | 3A, 3B | Chat context injection, fresh data, enriched signals, unified analysis path | done |
 | 5 | Apr 17 | 3C, 3D | Webhooks, email notifications, cron tracker | done |
 | 6 | Apr 17 | 4A | Playbooks + lifecycle detection + chat injection mechanism | done |
-| 7 | Apr 19 | 4B, 4C, 4D, 4E | ABO/CBO, learning loop, thresholds, execution tools | 4C done |
+| 7 | Apr 19 | 4B, 4C, 4D, 4E | ABO/CBO, learning loop, thresholds, execution tools | 4B, 4C, 4D done |
 | 8 | Apr 20 | 5A, 5B, 5C | Intake: single-page form, past campaigns, geo auto-detect | |
 | 9 | Apr 21 | 6A, 6B, 6C, 6D | Creative: service templates, Fal.ai, review panel, quality gates | |
 | 10 | Apr 22 | 7A, 7B, 7C, 7F | Campaign panel: list, funnel, recommendations, performance orb | |
@@ -923,9 +923,37 @@ Response: "Switched to lead generation. Updated creative direction to lead captu
 - **Creative schema upper bounds mismatch** (pre-existing, not 4C). `getCreativeMixByTier.tier_3` asks AI for 8 headlines; schema capped at 6 → `AI_NoObjectGeneratedError`. Bumped caps across all fields. Blocked approve flow for any tier_3 plan.
 
 #### 4D: Scaling/Pausing Thresholds in Plan Brief
-- Update buildGamePlan(): include scaling_rules and pausing_rules as structured data
-- Update GamePlanSection component: display "When ROAS > X for 3+ days: scale 15%" and "When CPA > Y for 5+ days: pause"
-- Update budget allocation defaults in audienceStrategy.js: 70/30 prospecting/retargeting base
+
+**Why:** Users approve a plan and push it live, then wonder "when will Blot scale? When will it pause?" The rules exist in `scalingDecisionPlaybook` but aren't surfaced. Per BLOT-PLAN §1.7 (transparent reasoning with data lineage), every recommendation shows its work. This is the pre-launch contract: Blot tells users exactly what it'll watch for, grounded in their specific numbers.
+
+**What we show:** A "Scale & Pause Rules" block in GamePlanSection, replacing the generic agency-prose contingencies ("Pause and investigate"). All thresholds interpolated from the user's `target_cpa_cents` (break-even) — not generic percentages.
+
+**Anchoring decisions:**
+- **Pause rule anchored to `target_cpa_cents` (break-even × 2).** Matches runtime: `evaluateCheckpoints` already fires `cpa_above_150pct` against break-even. Plan brief must mirror runtime behavior.
+- **Scale rule expressed as CPA floor (break-even ÷ 1.5).** Same vocabulary as pause. No ROAS jargon. `1.5× break-even ROAS` and `CPA < break-even / 1.5` are mathematically identical gates — CPA reads cleaner for non-marketers.
+- **Regression-alert line when `expected_cpa_cents` exists (Phase 4C):** secondary "investigate, don't pause" tile. Anchored to historical norm, not break-even.
+- **Objective-aware copy:** reuse Phase 4C's `costLabel` switch (`OUTCOME_LEADS → CPL`, `OUTCOME_TRAFFIC → CPC`, default `CPA`). For AWARENESS objective, skip the section entirely — no meaningful CPA anchor.
+- **Relative learning-phase phrasing:** "after Blot exits learning phase," not "by day 12." Learning exit is a Meta runtime signal; fake precision erodes trust.
+- **HITL language:** "Blot recommends" (not "Blot will"). Reinforces human-in-the-loop is non-negotiable.
+
+**Deferred (intentionally):**
+- **Audience split 70/30 in `audienceStrategy.js`:** removed from scope. Current tiered viability logic (retargeting 15–25% above 1000-pool, lookalike 15–30% by confidence tier, cold = remainder) is research-backed and more sophisticated than a flat 70/30. Replacing would regress behavior.
+- **Revert rule surface + enforcement:** moved to Phase 4E (below). Revert logic requires a recorded scale baseline — which only exists once the `scale_budget` tool writes one. Surfacing a revert rule Blot can't enforce = false advertising. Ships together with 4E.
+- **Lookalike seeding from sub-1000 retargeting pools:** Phase 4F (audience building). When pool is 100–999, too small for retargeting but viable as a lookalike seed (Meta allows 100-match seeds).
+
+**Implementation:**
+- `buildGamePlan()` (src/lib/ads/business/buildGamePlan.js): add `scaling_rules` + `pausing_rules` arrays to returned game_plan. Import `getScaleThresholds` / `getPauseThresholds` from `playbooks/scalingDecisionPlaybook.js`. Interpolate with `target_cpa_cents`, `expected_cpa_cents`, `objective`. Keep existing `contingencies` array (still consumed by `evaluateCheckpoints.js` at runtime).
+- `GamePlanSection.jsx`: replace the `contingencies` rendering block with a structured Scale & Pause Rules block. Read `scaling_rules` / `pausing_rules` from game_plan; fall back to runtime compute if missing (old plans). Objective-aware cost label. Conditional regression-alert line when `expected_cpa_cents` is populated.
+- `/api/plans/[id]/route.js`: recompute `game_plan` on PATCH when `target_cpa_cents`, `expected_cpa_cents`, or `objective` changes (extend existing regen flow from Phase 4B).
+- Tests: scale/pause interpolation math, objective-aware labels, regression rule conditional, AWARENESS skip, missing target_cpa_cents graceful handling.
+
+**Completed (Apr 18):**
+- `src/lib/ads/business/buildScalePauseRules.js`: NEW pure helper. Returns `{ scaling_rules, pausing_rules, rules_unavailable_reason? }` from `{ targetCpaCents, expectedCpaCents, objective }`. Scale threshold = `round(targetCpaCents / 1.5)`, pause = `targetCpaCents × 2`, regression = `round(expectedCpaCents × 1.2)`. Normalizes short-form objectives ("SALES" → "OUTCOME_SALES"). AWARENESS returns empty arrays with reason `"awareness_objective"`. Missing/zero `targetCpaCents` returns reason `"no_target_cpa"`. Cost label switch reuses Phase 4C pattern (LEADS → CPL, TRAFFIC → CPC, default → CPA).
+- `src/lib/ads/business/buildGamePlan.js`: Accepts `targetCpaCents`, `expectedCpaCents`, `objective`. Calls `buildScalePauseRules` and merges `scaling_rules`, `pausing_rules`, `rules_unavailable_reason` into returned game_plan. Existing `contingencies` array preserved — `evaluateCheckpoints.js` still reads it at runtime.
+- `src/lib/ai/tools/proposePlanDocument.js`: Passes `targetCpaCents`, `args.expected_cpa_cents`, `metaObjective` into `buildGamePlan`.
+- `src/app/api/plans/[id]/route.js`: PATCH regen (budget|goal path) passes the same three params to `buildGamePlan`, so rules recompute when margin/AOV/objective changes.
+- `src/components/features/home/PlanBriefView/GamePlanSection.jsx`: Removed `CONTINGENCY_LABELS`, `CONTINGENCY_ACTIONS`, and the `ContingencyRow` renderer. New `ScalePauseRules` + `RuleLine` components. Reads `game_plan.scaling_rules` / `pausing_rules` when stored; runtime-fallback via `buildScalePauseRules` for old plans (from `data.success_metrics.target_cpa_cents` + `data.expected_cpa_cents` + `data.objective`). AWARENESS renders a single explanatory note. HITL copy ("Blot recommends"). Relative learning-phase phrasing ("after Blot exits learning phase"). Cost nouns: "cost per sale" / "cost per lead" / "cost per click".
+- Tests: 16 new in `__tests__/buildScalePauseRules.test.js` covering interpolation math, regression conditional, objective-aware labels, AWARENESS skip, missing-input paths, short-form objective normalization, `getCostLabel` helper. Full suite 598/598 passing.
 
 #### 4E: Execution Tools (Campaign Actions via Chat)
 
@@ -936,7 +964,7 @@ Response: "Switched to lead generation. Updated creative direction to lead captu
 **Tools to build** (in `src/lib/ai/tools/`):
 - `pause_campaign` — pause campaign/ad set/ad. Params: entity_type, entity_id, reason. Calls `updateCampaign/updateAdSet/bulkUpdateAds` with `status: "PAUSED"`.
 - `resume_campaign` — resume paused campaign/ad set/ad. Same structure, `status: "ACTIVE"`.
-- `scale_budget` — change daily/lifetime budget on campaign or ad set. Params: entity_type, entity_id, new_budget_cents, reason. Guardrail: max +50% per change, must cite data.
+- `scale_budget` — change daily/lifetime budget on campaign or ad set. Params: entity_type, entity_id, new_budget_cents, reason. Guardrail: max +50% per change, must cite data. **On execution: snapshot baseline CPA to `plan_data.scaling_history` JSONB (no schema change).** Baseline is trailing 7-day CPA at scale time — enables revert check downstream.
 - `duplicate_campaign` — copy a campaign for fresh testing. Params: campaign_id, new_name. Calls `copyCampaign`.
 
 **Wiring:**
@@ -944,6 +972,17 @@ Response: "Switched to lead generation. Updated creative direction to lead captu
 - Each tool returns structured data for an ApprovalCard (same pattern as propose_plan_edit)
 - On approval: execute the mutation on Meta, log to `decision_log`, create audit entry
 - On rejection: log dismissal, no mutation
+
+**Revert rule (wired alongside `scale_budget`):**
+Deferred from Phase 4D because revert requires a recorded scale baseline, which only exists once `scale_budget` writes one. Shipping together keeps the scale/revert story in one PR.
+
+- `scale_budget` on execution writes `{ scaled_at, baseline_cpa_cents, new_budget_cents, previous_budget_cents }` to `plan_data.scaling_history` array. JSONB — no schema change.
+- Extend `evaluateCheckpoints.js`: when most recent scaling_history entry is < 72h old, compare current 24-48h CPA against baseline. If rise ≥ `getRevertRules().cpaRiseThresholdPct` (15%, practitioner consensus — not Meta-documented) within 48h monitor window, surface revert recommendation. Grace period: skip check in first 24h (Meta front-loads spend after budget increase — CPA looks inflated).
+- Revert recommendation surfaces as an ApprovalCard via a new `recommend_revert_scale` tool path (same ApprovalCard pattern). On approval, call `scale_budget` with the previous budget.
+- Wire `evaluateScaleReadiness()` into the runtime scale recommendation path (currently defined in `scalingDecisionPlaybook.js` but never called). Replaces the basic diagnosis rule match in `diagnosis/rules.js:scale_opportunity`.
+- **Only once the above is wired**, add a "revert watch" line to `GamePlanSection` Scale & Pause Rules block: "After any scale, Blot watches for CPA rise. If your cost per sale rises 15%+ within 48h, Blot will recommend reverting."
+
+**Research provenance for plan brief copy:** 15% CPA rise threshold and 48h window are practitioner consensus (Marpipe, Admetrics — 2026-03-27 accessed). Meta does not document these. Surface honestly if users ask.
 
 #### 4F: Audience Building & Lookalike Management
 **Needs discussion before building.** A real agency doesn't just pick interests — they build audiences from data.

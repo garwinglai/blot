@@ -962,51 +962,100 @@ After completing, update BLOT-PLAN.md progress tracker (Day 7 row), add a "Compl
 
 ---
 
-## 4D: Scaling/Pausing Thresholds in Plan
+## 4D: Scaling/Pausing Thresholds in Plan Brief
 
 ### What & Why
 
-Users approve a plan and push it live, but then don't know when Blot will recommend changes. "When will you scale my budget?" "When do you pause?" These rules exist in the playbooks but aren't surfaced to the user.
+Users approve a plan and push it live, then wonder "when will Blot scale? When will it pause?" Rules exist in `scalingDecisionPlaybook.js` but aren't surfaced. Per BLOT-PLAN §1.7 — transparent reasoning with data lineage — every recommendation must show its work. This phase is the pre-launch contract: Blot tells users exactly what it'll watch for, grounded in their specific numbers (not generic percentages).
 
-This phase displays concrete scaling and pausing thresholds in the plan brief, in plain language with dollar amounts: "If your cost per sale stays below $18 for 3+ days, Blot will recommend increasing your budget by 15%." "If your cost per sale exceeds $72 for 5+ days after the learning phase, Blot will recommend pausing."
+**The display:** A "Scale & Pause Rules" block in GamePlanSection replaces the generic agency-prose contingencies ("Pause and investigate"). All thresholds interpolated from the user's actual `target_cpa_cents` (break-even CPA).
 
-This builds user trust — they know exactly what rules Blot follows, and those rules are grounded in their specific numbers (not generic percentages).
+**Anchoring decisions (why CPA, why break-even, why relative phrasing):**
+- Pause rule anchored to `target_cpa_cents × 2` (break-even ceiling). Matches runtime — `evaluateCheckpoints` already fires `cpa_above_150pct` against break-even. Plan brief must mirror what Blot actually does.
+- Scale rule expressed as CPA floor (`target_cpa_cents ÷ 1.5`). Mathematically identical to "ROAS > 1.5× break-even" but CPA reads cleaner for non-marketers. Keep one vocabulary throughout.
+- Regression-alert line when `expected_cpa_cents` exists (Phase 4C): "investigate, don't pause" — anchored to historical norm, secondary to the hard break-even pause rail.
+- Objective-aware cost label: reuse Phase 4C pattern (`OUTCOME_LEADS → CPL`, `OUTCOME_TRAFFIC → CPC`, default `CPA`). For `OUTCOME_AWARENESS`, skip the section — no meaningful CPA anchor.
+- Relative learning-phase phrasing: "after Blot exits learning phase," not "by day 12." Learning exit is a runtime signal from Meta; absolute days invent false precision.
+- HITL copy: "Blot recommends" — never "Blot will" — reinforces human-in-the-loop.
+
+**Explicitly deferred:**
+- Audience split 70/30 (originally in 4D) — removed. Current tiered viability logic in `audienceStrategy.js` is more sophisticated and research-backed; replacing regresses behavior.
+- Revert rule surface + enforcement → Phase 4E. Revert requires a scale baseline that only exists once `scale_budget` records one. Surfacing an unenforceable rule = false advertising.
 
 ```
 Read BLOT-PLAN.md — focus on Phase 4D.
+Read the Phase 4A completed notes for `scalingDecisionPlaybook.js` (lines ~745-755) and Phase 4C completed notes for `applyProductLearnings` (lines ~880-923) before editing.
 
-Surface scaling and pausing rules in the plan brief so users know what to expect.
+Surface scaling and pausing rules in the plan brief in plain-language CPA vocabulary, grounded in the user's break-even numbers.
 
 1. Update buildGamePlan() (src/lib/ads/business/buildGamePlan.js):
-   - Add scaling_rules and pausing_rules to game_plan structure
-   - Import thresholds from scalingDecisionPlaybook.js (Phase 4A)
+   - Import `getScaleThresholds`, `getPauseThresholds` from `playbooks/scalingDecisionPlaybook.js`.
+   - Accept `targetCpaCents`, `expectedCpaCents` (nullable), `objective` as inputs (pass them through from `proposePlanDocument.js`).
+   - Add two new fields to the returned game_plan:
+     - `scaling_rules`: array of structured rules. Each: `{ id, trigger, cpa_threshold_cents, days_required, after_learning_exit, action, scale_pct, source: "break_even" | "expected" }`.
+       - Rule 1: id="scale_trigger", trigger="cpa_below", cpa_threshold_cents = round(targetCpaCents / 1.5), days_required = 3, after_learning_exit = true, action="recommend_scale", scale_pct = 15, source="break_even".
+     - `pausing_rules`: array of structured rules.
+       - Rule 1: id="pause_break_even", trigger="cpa_above", cpa_threshold_cents = targetCpaCents * 2, days_required = 5, after_learning_exit = true, action="recommend_pause", source="break_even".
+       - Rule 2 (only when expectedCpaCents is set): id="regression_alert", trigger="cpa_above", cpa_threshold_cents = round(expectedCpaCents * 1.2), days_required = 3, after_learning_exit = false, action="flag_for_review", source="expected".
+   - For objective === "OUTCOME_AWARENESS": return `scaling_rules: []` and `pausing_rules: []` (no CPA anchor for awareness).
+   - When targetCpaCents is missing/0: return empty arrays with a note in game_plan (`rules_unavailable_reason: "no_target_cpa"`).
+   - KEEP the existing `contingencies` array — `evaluateCheckpoints.js` still consumes it at runtime.
 
-2. Update GamePlanSection component (src/components/features/home/PlanBriefView/):
-   - Display: "If ROAS > {1.5x break-even} for 3+ days → Blot recommends scaling 15%"
-   - Display: "If CPA > {200% target} for 5+ days after learning → Blot recommends pausing"
-   - Use plain language, dollar amounts, not percentages
+2. Update GamePlanSection (src/components/features/home/PlanBriefView/GamePlanSection/GamePlanSection.jsx):
+   - Replace the existing CONTINGENCY_LABELS/ACTIONS block and its rendering (~lines 52-62, 138-152, 174-179) with a new "Scale & Pause Rules" block.
+   - Read `data.game_plan.scaling_rules` and `data.game_plan.pausing_rules`. If missing (old plans), compute at runtime from `data.success_metrics.target_cpa_cents`, `data.expected_cpa_cents`, `data.objective` using a small shared helper.
+   - Inline cost-label switch (3 lines, matches applyProductLearnings:245-248 pattern):
+     ```
+     const costLabel = objective === "OUTCOME_LEADS" ? "CPL"
+       : objective === "OUTCOME_TRAFFIC" ? "CPC"
+       : "CPA";
+     ```
+   - Render strings (dollar-formatted via existing `formatCurrency` helper):
+     - Scale: "If your cost per {sale|lead|click} stays below $X for 3+ days after Blot exits learning phase, Blot recommends increasing your budget by 15%."
+     - Pause: "If your cost per {sale|lead|click} exceeds $Y for 5+ days after learning, Blot recommends pausing."
+     - Regression (conditional): "If your cost per {sale|lead|click} runs 20%+ above your historical $Z norm for 3+ days, Blot will flag it for review."
+   - For AWARENESS objective: render a single note — "This campaign optimizes for reach and frequency. Scale/pause rules based on cost thresholds don't apply here."
+   - Keep existing checkpoints rendering (day 1/3/7/14/21/28) — unchanged.
 
-3. Update budget allocation defaults in audienceStrategy.js: 70% prospecting, 30% retargeting. Adjust if retargeting pool < 1000.
+3. Shared helper: `src/lib/ads/business/buildScalePauseRules.js` (new file, ~40 lines).
+   - Export `buildScalePauseRules({ targetCpaCents, expectedCpaCents, objective })` returning `{ scaling_rules, pausing_rules }`.
+   - Pure function, no side effects. Consumed by both `buildGamePlan` (at plan generation) and `GamePlanSection` fallback runtime compute.
+   - Source-of-truth for interpolation math — one place to update.
 
-After completing, update BLOT-PLAN.md: mark progress tracker status and add a "Completed" section under the sub-phase. Commit: "Phase 4D: scaling and pausing thresholds in plan brief"
+4. Update PATCH plan regen: `/api/plans/[id]/route.js`.
+   - When `target_cpa_cents`, `expected_cpa_cents`, or `objective` changes, recompute `game_plan.scaling_rules` and `game_plan.pausing_rules` via the shared helper. Extend existing regen flow (Phase 4B added "structure" regen — follow same pattern).
+
+5. Tests (`src/lib/ads/business/__tests__/buildScalePauseRules.test.js` — new file, vitest):
+   - Scale rule interpolation: targetCpaCents=3600 → scale threshold = 2400 (break-even ÷ 1.5).
+   - Pause rule interpolation: targetCpaCents=3600 → pause threshold = 7200 (break-even × 2).
+   - Regression rule only included when expectedCpaCents is set.
+   - Regression threshold: expectedCpaCents=2400 → regression threshold = 2880 (1.2×).
+   - Objective labels: LEADS → CPL, TRAFFIC → CPC, default → CPA (label flows into the rule metadata or is computed at render — pick one, document it).
+   - OUTCOME_AWARENESS → returns empty arrays.
+   - targetCpaCents=0 or null → returns empty arrays with reason.
+
+After completing, update BLOT-PLAN.md: mark progress tracker status and add a "Completed" section under the 4D sub-phase documenting exact files changed, test count, and any bugs surfaced during verification. Commit: "Phase 4D: scale and pause rules in plan brief, CPA-anchored and objective-aware"
 ```
 
 ### Testing
 
 **Claude Code — run these checks:**
-1. `npm run build` — no build errors
-2. Read buildGamePlan.js — verify scaling_rules and pausing_rules are in the game_plan output
-3. Read GamePlanSection — verify it renders scaling and pausing rules
-4. Verify rules use dollar amounts (not percentages) — grep for "$" in the display strings
-5. Read audienceStrategy.js — verify 70/30 prospecting/retargeting default
+1. `npm run build` — no build errors.
+2. Test suite passes (new tests + existing).
+3. Read `buildGamePlan.js` — verify `scaling_rules` and `pausing_rules` flow into game_plan and cover the three objective paths (SALES/LEADS/AWARENESS).
+4. Read `GamePlanSection.jsx` — verify the old `CONTINGENCY_LABELS` rendering is removed and the new block is rendered. Verify fallback runtime compute for old plans.
+5. Read `buildScalePauseRules.js` — verify math matches (break-even ÷ 1.5 for scale, break-even × 2 for pause, 1.2× expected for regression).
+6. Verify `/api/plans/[id]/route.js` regen includes the new fields when target_cpa_cents / expected_cpa_cents / objective changes.
+7. Grep: no lingering references to the removed `CONTINGENCY_LABELS` / `CONTINGENCY_ACTIONS` exports.
 
 **Frontend (manual):**
-1. Start dev server, create a campaign plan with a product that has a known margin
-2. In the plan brief, scroll to the game plan section
-3. You should see scaling rules: "If your cost per sale stays below $X for 3+ days..."
-4. You should see pausing rules: "If your cost per sale exceeds $X for 5+ days..."
-5. The dollar amounts should be specific to THIS plan (calculated from the product's margin and AOV), not generic
-6. Verify the numbers make sense (e.g., pause threshold should be 2x the target CPA)
+1. Start dev server. Create a campaign plan with SALES objective, $90 AOV, 40% margin → break-even CPA = $36. Verify plan brief shows: scale below **$24** (3+ days), pause above **$72** (5+ days). "Cost per sale" copy.
+2. Create a plan with LEADS objective → copy should read "cost per lead / CPL."
+3. Create a plan with TRAFFIC objective → "cost per click / CPC."
+4. Create a plan with AWARENESS → section shows a single explanatory note, no CPA thresholds.
+5. Create a plan for a product that has prior learnings (Phase 4C populated `expected_cpa_cents`) → verify the regression-alert line appears as a secondary tile with the historical norm.
+6. Edit the plan (change margin → triggers target_cpa_cents recompute) → reload plan brief → verify the dollar amounts updated.
+7. View an OLD plan (pre-4D) — verify it still renders scale/pause rules via the runtime fallback, not broken.
 
 ---
 
@@ -1046,11 +1095,19 @@ Build 4 execution tools:
    - Params: entity_type (campaign/adset), entity_id, new_budget_cents, reason
    - Guardrail: reject if increase > 50% in one change (return error message, don't surface card)
    - On approval: call updateCampaign/updateAdSet with new daily_budget or lifetime_budget
+   - **Baseline snapshot:** compute trailing 7-day CPA from `campaign_metrics_daily`, append `{ scaled_at, baseline_cpa_cents, new_budget_cents, previous_budget_cents, entity_type, entity_id }` to `plan_data.scaling_history` array (JSONB, no schema change). Enables revert rule downstream.
 
 4. src/lib/ai/tools/duplicateCampaign.js
    - Tool name: duplicate_campaign
    - Params: campaign_id, new_name
    - On approval: call copyCampaign, create new campaigns row in DB
+
+5. Revert rule (wired alongside scale_budget — deferred from Phase 4D):
+   - Extend `src/services/analysis/evaluateCheckpoints.js`: read most recent `plan_data.scaling_history` entry. If `scaled_at` is < 72h old AND > 24h old (24h grace for Meta's budget acceleration burn-in), compute trailing 24-48h CPA and compare to baseline.
+   - If rise ≥ `getRevertRules().cpaRiseThresholdPct` (15%) within the 48h monitor window, surface a revert recommendation.
+   - Wire `evaluateScaleReadiness()` from `playbooks/scalingDecisionPlaybook.js` into runtime — currently defined but never called. Replace the diagnosis/rules.js `scale_opportunity` rule with the full gate check (ROAS consecutive days, learning exited, frequency below fatigue, cooldown).
+   - New tool `src/lib/ai/tools/recommendRevertScale.js`: surfaces revert as ApprovalCard. On approval, calls `scale_budget` with previous budget from history.
+   - Plan brief: update GamePlanSection (from Phase 4D) to append a "revert watch" line to the Scale & Pause Rules block once this phase ships: "After any scale, Blot watches CPA for 48h. If it rises 15%+ from the pre-scale baseline, Blot will recommend reverting." Source line: "Threshold based on practitioner consensus (Marpipe, Admetrics)."
 
 5. Register in buildToolsForMode.js:
    - Add all 4 tools to "analyze" and "execute" modes, but ONLY when hasCampaignContext is true

@@ -7,9 +7,14 @@
  * - Audience strategy (lookalike campaigns get audience comparison)
  * - Optimization event (ADD_TO_CART gets adjusted thresholds)
  *
- * Contingencies are deterministic kill/scale/refresh rules that replace
- * the old AI-generated decision_framework.
+ * Contingencies are deterministic runtime triggers still read by
+ * evaluateCheckpoints.js. Phase 4D adds scaling_rules + pausing_rules:
+ * dollar-anchored, objective-aware rules surfaced to the user in the
+ * plan brief. These do not replace contingencies — they are the
+ * user-facing contract; contingencies remain the runtime signal names.
  */
+
+import { buildScalePauseRules } from "./buildScalePauseRules";
 
 /**
  * @param {Object} params
@@ -18,6 +23,9 @@
  * @param {string} params.audienceStrategy - cold | cold_plus_lookalike | full_funnel
  * @param {string} params.optimizationEvent - PURCHASE, ADD_TO_CART, LEAD, etc.
  * @param {boolean} params.hasPixel - Whether active Meta pixel exists
+ * @param {number|null} [params.targetCpaCents] - Break-even CPA, drives scale/pause rules
+ * @param {number|null} [params.expectedCpaCents] - Phase 4C Bayesian projection, nullable
+ * @param {string|null} [params.objective] - Meta objective (OUTCOME_SALES, OUTCOME_LEADS, etc.)
  * @returns {Object} game_plan
  */
 export function buildGamePlan({
@@ -26,6 +34,9 @@ export function buildGamePlan({
   audienceStrategy = "cold",
   optimizationEvent = "PURCHASE",
   hasPixel = false,
+  targetCpaCents = null,
+  expectedCpaCents = null,
+  objective = null,
 }) {
   const checkpoints = buildCheckpoints({
     durationDays,
@@ -36,6 +47,11 @@ export function buildGamePlan({
   });
 
   const contingencies = buildContingencies(optimizationEvent);
+  const scalePauseRules = buildScalePauseRules({
+    targetCpaCents,
+    expectedCpaCents,
+    objective,
+  });
 
   return {
     user_type: userExperienceLevel === "new" ? "new_advertiser"
@@ -44,6 +60,9 @@ export function buildGamePlan({
     launch_date: null, // set when pushed to Meta (full ISO timestamp)
     checkpoints,
     contingencies,
+    scaling_rules: scalePauseRules.scaling_rules,
+    pausing_rules: scalePauseRules.pausing_rules,
+    rules_unavailable_reason: scalePauseRules.rules_unavailable_reason || null,
     next_checkpoint_day: checkpoints.length > 0 ? checkpoints[0].day : null,
   };
 }

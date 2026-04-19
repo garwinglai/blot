@@ -276,6 +276,9 @@ export function createProposePlanDocumentTool(context) {
         audienceStrategy,
         optimizationEvent,
         hasPixel: businessProfile?.hasPixel || false,
+        targetCpaCents,
+        expectedCpaCents: args.expected_cpa_cents || null,
+        objective: metaObjective,
       });
 
       // ── Warnings ──

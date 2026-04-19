@@ -1,5 +1,7 @@
 "use client";
 
+import { buildScalePauseRules } from "@/lib/ads/business/buildScalePauseRules";
+
 const CHECKPOINT_ICONS = {
   launch_health: "rocket",
   early_signal: "signal",
@@ -24,8 +26,21 @@ export default function GamePlanSection({ data }) {
   const userType = gamePlan.user_type || "new_advertiser";
   const intro = USER_TYPE_INTRO[userType] || USER_TYPE_INTRO.new_advertiser;
   const checkpoints = gamePlan.checkpoints;
-  const contingencies = gamePlan.contingencies || [];
   const priorLearnings = data?.prior_learnings;
+
+  // Phase 4D: scaling_rules + pausing_rules live on game_plan for new plans.
+  // Old plans lack them — runtime-fallback from target_cpa_cents + objective.
+  const hasStoredRules = gamePlan.scaling_rules != null && gamePlan.pausing_rules != null;
+  const fallback = hasStoredRules ? null : buildScalePauseRules({
+    targetCpaCents: data?.success_metrics?.target_cpa_cents || null,
+    expectedCpaCents: data?.expected_cpa_cents || null,
+    objective: data?.objective,
+  });
+  const scalingRules = hasStoredRules ? gamePlan.scaling_rules : fallback.scaling_rules;
+  const pausingRules = hasStoredRules ? gamePlan.pausing_rules : fallback.pausing_rules;
+  const rulesUnavailableReason = hasStoredRules
+    ? gamePlan.rules_unavailable_reason
+    : fallback.rules_unavailable_reason;
 
   return (
     <div>
@@ -49,17 +64,12 @@ export default function GamePlanSection({ data }) {
         ))}
       </div>
 
-      {/* Contingencies */}
-      {contingencies.length > 0 && (
-        <div className="mt-5">
-          <p className="text-[12px] font-medium text-slate uppercase tracking-wide mb-2">Safety net</p>
-          <div className="space-y-1.5">
-            {contingencies.map((c, i) => (
-              <ContingencyRow key={i} contingency={c} />
-            ))}
-          </div>
-        </div>
-      )}
+      {/* Scale & Pause Rules (Phase 4D) */}
+      <ScalePauseRules
+        scalingRules={scalingRules}
+        pausingRules={pausingRules}
+        unavailableReason={rulesUnavailableReason}
+      />
     </div>
   );
 }
@@ -135,22 +145,6 @@ function LearningPhaseBar({ learningPhase }) {
   );
 }
 
-const CONTINGENCY_LABELS = {
-  cpa_above_150pct: "CPA spikes 50%+ above target",
-  zero_conversions_day5: "Zero conversions by day 5",
-  learning_exit: "Meta exits learning phase",
-  creative_fatigue: "Ad frequency exceeds 3",
-  atc_no_purchase_day10: "Add-to-carts but no purchases by day 10",
-};
-
-const CONTINGENCY_ACTIONS = {
-  pause_investigate: "Pause and investigate",
-  check_pixel_and_landing: "Check pixel setup and landing page",
-  assess_scale_opportunity: "Assess scaling opportunity",
-  refresh_creative: "Refresh creative",
-  check_checkout_flow: "Check checkout flow",
-};
-
 function CheckpointRow({ checkpoint, isLast }) {
   return (
     <div className={`relative pl-5 ${isLast ? "pb-0" : "pb-4"}`}>
@@ -166,19 +160,80 @@ function CheckpointRow({ checkpoint, isLast }) {
   );
 }
 
-function ContingencyRow({ contingency }) {
-  const trigger = CONTINGENCY_LABELS[contingency.trigger] || contingency.trigger;
-  const action = CONTINGENCY_ACTIONS[contingency.action] || contingency.action;
+function ScalePauseRules({ scalingRules, pausingRules, unavailableReason }) {
+  if (unavailableReason === "awareness_objective") {
+    return (
+      <div className="mt-5">
+        <p className="text-[12px] font-medium text-slate uppercase tracking-wide mb-2">Scale &amp; pause rules</p>
+        <p className="text-[13px] text-ink/60 leading-relaxed">
+          This campaign optimizes for reach and frequency. Cost-based scale and pause thresholds don&apos;t apply here.
+        </p>
+      </div>
+    );
+  }
+
+  const hasAny = (scalingRules?.length || 0) + (pausingRules?.length || 0) > 0;
+  if (!hasAny) return null;
 
   return (
-    <div className="flex items-start gap-2 text-[12px]">
-      <span className="text-ink/50 shrink-0">If</span>
-      <span className="text-ink/70">{trigger}</span>
-      <span className="text-ink/50 shrink-0">then</span>
-      <span className="font-medium text-ink/70">{action}</span>
+    <div className="mt-5">
+      <p className="text-[12px] font-medium text-slate uppercase tracking-wide mb-2">Scale &amp; pause rules</p>
+      <div className="space-y-1.5">
+        {scalingRules.map((rule) => (
+          <RuleLine key={rule.id} rule={rule} />
+        ))}
+        {pausingRules.map((rule) => (
+          <RuleLine key={rule.id} rule={rule} />
+        ))}
+      </div>
     </div>
   );
 }
+
+function RuleLine({ rule }) {
+  const dollars = `$${Math.round(rule.cpa_threshold_cents / 100)}`;
+  const costNoun = COST_NOUNS[rule.cost_label] || COST_NOUNS.CPA;
+  const afterLearning = rule.after_learning_exit ? " after Blot exits learning phase" : "";
+
+  let sentence;
+  if (rule.action === "recommend_scale") {
+    sentence = (
+      <>
+        If your {costNoun} stays below <strong>{dollars}</strong> for {rule.days_required}+ days{afterLearning},
+        Blot recommends increasing your budget by {rule.scale_pct}%.
+      </>
+    );
+  } else if (rule.action === "recommend_pause") {
+    sentence = (
+      <>
+        If your {costNoun} exceeds <strong>{dollars}</strong> for {rule.days_required}+ days{afterLearning},
+        Blot recommends pausing.
+      </>
+    );
+  } else if (rule.action === "flag_for_review") {
+    const baseline = `$${Math.round(rule.baseline_cpa_cents / 100)}`;
+    sentence = (
+      <>
+        If your {costNoun} runs {rule.threshold_pct_above}%+ above your historical {baseline} norm
+        (<strong>{dollars}</strong>) for {rule.days_required}+ days, Blot will flag it for review.
+      </>
+    );
+  } else {
+    return null;
+  }
+
+  return (
+    <p className="text-[12px] text-ink/70 leading-relaxed">
+      {sentence}
+    </p>
+  );
+}
+
+const COST_NOUNS = {
+  CPA: "cost per sale",
+  CPL: "cost per lead",
+  CPC: "cost per click",
+};
 
 function formatType(type) {
   return (type || "").replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());

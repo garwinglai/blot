@@ -223,7 +223,9 @@ export async function PATCH(request, { params }) {
           predictions: pd.predictions,
         });
 
-        // Recompute game plan
+        // Recompute game plan — Phase 4D: pass target_cpa_cents, expected_cpa_cents,
+        // objective so scaling_rules and pausing_rules recompute when break-even
+        // shifts (margin/AOV edits) or objective changes.
         const audienceStrategy = deriveAudienceStrategy(pd.ad_sets || []);
         pd.game_plan = buildGamePlan({
           durationDays,
@@ -231,6 +233,9 @@ export async function PATCH(request, { params }) {
           audienceStrategy,
           optimizationEvent,
           hasPixel: false,
+          targetCpaCents,
+          expectedCpaCents: pd.expected_cpa_cents || null,
+          objective: metaObj,
         });
       }
 
