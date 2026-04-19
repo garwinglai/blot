@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { mutate } from "swr";
 import { Button } from "@/components/ui/Button";
 
 /**
@@ -79,6 +80,22 @@ export default function CampaignActionApprovalCard({
       }
       setResultSummary(buildResultSummary(action_type, payload, data));
       setPhase("done");
+      // Trigger SWR revalidation so the campaign panel, history log, and any
+      // campaign-scoped UI reflects the new state without a page reload.
+      // Matches any SWR key that includes the Meta campaign ID or campaign
+      // entity data — covers useMetaCampaign, useCampaignHealth,
+      // useCampaigns, and the /history endpoint.
+      const campaignId = payload.campaign_id || payload.entity_id;
+      mutate(
+        (key) => typeof key === "string" && (
+          key.includes(`/api/meta/campaigns`)
+          || key.includes(`/api/campaigns/health`)
+          || key.includes(`/api/campaigns?`)
+          || (campaignId && key.includes(String(campaignId)))
+        ),
+        undefined,
+        { revalidate: true }
+      );
       onApplied?.(data);
     } catch (err) {
       setPhase("idle");

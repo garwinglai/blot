@@ -55,12 +55,19 @@ export function buildToolsForMode(mode, context = {}) {
       // _document is for first-time creation, _edit is for changes to an
       // existing plan. propose_plan_document errors when called on an existing
       // draft, so the AI is forced down the right path.
+      //
+      // Phase 4E: when a campaign panel is open, the classifier routinely sends
+      // imperative messages like "duplicate this" or "resume TOF" to plan mode
+      // (since "duplicate" = creating something new). Register campaign action
+      // tools here too so those messages don't dead-end with "I don't have the
+      // ability". Each tool still self-guards via hasCampaignContext internally.
       return {
         propose_plan_document: createProposePlanDocumentTool(context),
         suggest_new_campaign: createSuggestNewCampaignTool(),
         consult_brand_context: createConsultBrandContextTool(context),
         confirm_campaign_intent: createConfirmCampaignIntentTool(),
         ...planEditTool,
+        ...campaignActionTools,
       };
     }
 
