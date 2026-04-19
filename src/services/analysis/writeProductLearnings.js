@@ -255,7 +255,7 @@ export async function writeProductLearnings(adminClient, { userId, plan, trigger
  * Returns null when no mapping exists (pre-4C campaigns) or no adset-level
  * evaluation has run.
  */
-function buildAudienceInsights(adSetEval, planData) {
+export function buildAudienceInsights(adSetEval, planData) {
   if (!adSetEval) return null;
 
   // Flatten all ad sets across multi-campaign plans into a single lookup

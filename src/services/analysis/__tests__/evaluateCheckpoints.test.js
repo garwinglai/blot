@@ -349,3 +349,88 @@ describe("buildRecommendation", () => {
     expect(r.text).toContain("Below projections");
   });
 });
+
+// ── Phase 4C: expected_cpa variance + regression_note ──
+
+describe("computeVariance — Phase 4C expected_cpa_pct", () => {
+  const projected = { breakEvenCpaCents: 5000, projectedRoas: 2, projectedConversions: 40, totalSpendCents: 100000 };
+  const actual = { cpa_cents: 3000, roas: 2.5, conversions: 50, spend_cents: 90000, impressions: 50000 };
+
+  it("does NOT write expected_cpa_pct when plan_data.expected_cpa_cents is absent", () => {
+    const v = computeVariance(projected, actual, { /* no expected_cpa_cents */ });
+    expect(v.expected_cpa_pct).toBeUndefined();
+  });
+
+  it("writes expected_cpa_pct when plan_data.expected_cpa_cents is present", () => {
+    const v = computeVariance(projected, actual, { expected_cpa_cents: 2500 });
+    // actual 3000 vs expected 2500 → +20%
+    expect(v.expected_cpa_pct).toBe(20);
+  });
+
+  it("expected_cpa_pct is negative when actual beats historical", () => {
+    const better = { ...actual, cpa_cents: 2000 };
+    const v = computeVariance(projected, better, { expected_cpa_cents: 2500 });
+    expect(v.expected_cpa_pct).toBe(-20);
+  });
+
+  it("does not write expected_cpa_pct when planData is null", () => {
+    const v = computeVariance(projected, actual, null);
+    expect(v.expected_cpa_pct).toBeUndefined();
+  });
+
+  it("does not write expected_cpa_pct when actual.cpa_cents is 0", () => {
+    const noCpa = { ...actual, cpa_cents: 0 };
+    const v = computeVariance(projected, noCpa, { expected_cpa_cents: 2500 });
+    expect(v.expected_cpa_pct).toBeUndefined();
+  });
+});
+
+describe("assessPerformance — Phase 4C regression_note", () => {
+  const actual = { cpa_cents: 3000, conversions: 10, impressions: 10000, clicks: 120, spend_cents: 30000 };
+
+  it("no regression_note when expected_cpa_pct is undefined", () => {
+    const variance = { cpa_pct: 0 };
+    const result = assessPerformance(variance, "learning_review", 1.0, actual);
+    expect(result.regression_note).toBeUndefined();
+  });
+
+  it("no regression_note when expected_cpa_pct is 20 or below (threshold)", () => {
+    const variance = { cpa_pct: 0, expected_cpa_pct: 20 };
+    const result = assessPerformance(variance, "learning_review", 1.0, actual);
+    expect(result.regression_note).toBeUndefined();
+  });
+
+  it("attaches regression_note when expected_cpa_pct is >20 even if breakeven variance is on-track", () => {
+    // cpa_pct = 0 (at break-even target) but expected_cpa_pct = 40 (40% over historical norm)
+    const variance = { cpa_pct: 0, expected_cpa_pct: 40 };
+    const result = assessPerformance(variance, "learning_review", 1.0, actual);
+    expect(result.verdict).toBe("on_track"); // verdict unchanged
+    expect(result.regression_note).toMatch(/40%/);
+    expect(result.regression_note).toMatch(/historical norm/i);
+  });
+
+  it("regression_note attached even when verdict is outperforming (breakeven)", () => {
+    // CPA well below break-even (-40%) but still above user's historical norm (+25%)
+    const variance = { cpa_pct: -40, expected_cpa_pct: 25 };
+    const result = assessPerformance(variance, "learning_review", 1.0, actual);
+    expect(result.verdict).toBe("outperforming");
+    expect(result.regression_note).toMatch(/25%/);
+  });
+
+  it("no regression_note when expected_cpa_pct is negative (improving vs historical)", () => {
+    const variance = { cpa_pct: 5, expected_cpa_pct: -10 };
+    const result = assessPerformance(variance, "learning_review", 1.0, actual);
+    expect(result.regression_note).toBeUndefined();
+  });
+
+  it("regression_note survives the early-delivery fallback path (no conversion data)", () => {
+    // No conversion yet — primary is null, but we might still want the note
+    // Note: this path is pre-conversion, so regression won't apply realistically.
+    // Verified it doesn't crash the assessment.
+    const variance = { expected_cpa_pct: 30 }; // no cpa_pct
+    const earlyActual = { cpa_cents: 0, conversions: 0, impressions: 500, clicks: 10 };
+    const result = assessPerformance(variance, "learning_review", 1.0, earlyActual);
+    expect(result.verdict).toBe("on_track");
+    expect(result.regression_note).toMatch(/30%/);
+  });
+});
