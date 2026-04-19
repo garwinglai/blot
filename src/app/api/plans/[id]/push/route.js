@@ -145,8 +145,33 @@ export async function POST(request, { params }) {
       : null;
 
     const primaryCampaignId = result.campaignResults[0]?.metaCampaignId || null;
+
+    // Persist Meta ad set IDs back into plan_data so audience-level learnings
+    // (Phase 4C) can map winner_entity_id → audience_type after the campaign runs.
+    const resultsByRole = new Map(result.campaignResults.map((r) => [r.campaignRole, r]));
+    const planCampaigns = (plan.plan_data?.campaigns || []).map((c) => {
+      const res = resultsByRole.get(c.campaign_role) || resultsByRole.get("combined");
+      if (!res?.adSetMappings) return c;
+      return {
+        ...c,
+        meta_campaign_id: res.metaCampaignId,
+        ad_sets: (c.ad_sets || []).map((as, i) => ({
+          ...as,
+          meta_adset_id: res.adSetMappings[i]?.meta_adset_id || as.meta_adset_id || null,
+        })),
+      };
+    });
+    // Also update the legacy flat ad_sets field for consistency.
+    const flatMappings = result.campaignResults.flatMap((r) => r.adSetMappings || []);
+    const planAdSetsFlat = (plan.plan_data?.ad_sets || []).map((as, i) => ({
+      ...as,
+      meta_adset_id: flatMappings[i]?.meta_adset_id || as.meta_adset_id || null,
+    }));
+
     const updatedPlanData = {
       ...plan.plan_data,
+      campaigns: planCampaigns.length > 0 ? planCampaigns : plan.plan_data?.campaigns,
+      ad_sets: planAdSetsFlat.length > 0 ? planAdSetsFlat : plan.plan_data?.ad_sets,
       game_plan: {
         ...gamePlan,
         launch_date: new Date().toISOString(),

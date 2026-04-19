@@ -175,12 +175,17 @@ export async function runBulkIntakeController({
   }
 
   // 4e. Query product learnings for the selected product (accumulated cross-campaign data)
+  // Phase 4C: prefer product_id from intake directly; fall back to name match.
+  // Filter to completed assessments only — in-progress rows are half-baked and
+  // would poison the confidence math in applyProductLearnings.
   let pastLearnings = null;
   try {
-    const productName = coreAnswers.product_details?.products?.[0]?.name
+    const productFromIntake = coreAnswers.product_details?.products?.[0] || null;
+    const productName = productFromIntake?.name
       || coreAnswers.products?.productName || null;
-    if (productName) {
-      // Try matching by product name → product_id → product_learnings
+    let productId = productFromIntake?.id || null;
+
+    if (!productId && productName) {
       const { data: product } = await supabase
         .from("products")
         .select("id")
@@ -188,22 +193,26 @@ export async function runBulkIntakeController({
         .ilike("title", productName)
         .limit(1)
         .maybeSingle();
+      productId = product?.id || null;
+    }
 
+    if (productId || productName) {
       let learningsQuery = supabase
         .from("product_learnings")
-        .select("campaign_number, winning_angles, losing_angles, actual_metrics, projected_metrics, variance, cpa_change_pct, roas_change_pct, blot_assessment, blot_next_recommendation, objective, optimization_event, daily_budget_cents, duration_days, created_at")
+        .select("campaign_number, winning_angles, losing_angles, audience_insights, actual_metrics, projected_metrics, variance, cpa_change_pct, roas_change_pct, blot_assessment, blot_next_recommendation, objective, optimization_event, daily_budget_cents, duration_days, created_at")
         .eq("user_id", userId)
+        .in("blot_assessment", ["complete", "complete_early_stop"])
         .order("created_at", { ascending: false })
         .limit(5);
 
-      if (product?.id) {
-        learningsQuery = learningsQuery.eq("product_id", product.id);
+      if (productId) {
+        learningsQuery = learningsQuery.eq("product_id", productId);
       }
 
       const { data: learnings } = await learningsQuery;
       if (learnings && learnings.length > 0) {
         pastLearnings = learnings;
-        console.info(`[BulkIntake] Found ${learnings.length} past product learnings for "${productName}"`);
+        console.info(`[BulkIntake] Found ${learnings.length} completed product learnings for "${productName || productId}"`);
       }
     }
   } catch (err) {
@@ -231,6 +240,7 @@ export async function runBulkIntakeController({
     userSignals,
     resolvedBenchmarks,
     pastLearnings,
+    learningSummary: prefilled.learning_summary || null,
   });
   const planOnlyTools = { propose_plan_document: tools.propose_plan_document };
 
@@ -291,6 +301,8 @@ deterministic fields straight through (do not invent or modify):
 - margin_percent, aov_cents (from prefilled — never guess)
 - product_focus, image_urls, product_groups
 - user_goal_label, user_inferred_goal
+- expected_cpa_cents, expected_cpa_confidence (from prefilled — Phase 4C learning blend)
+- suggested_angle, suggested_angle_rationale (from prefilled — historical winner for this product)
 
 All strategy fields (decision_whys, learning_phase, game_plan, creative_capacity)
 are computed deterministically by the tool — do NOT generate them yourself.

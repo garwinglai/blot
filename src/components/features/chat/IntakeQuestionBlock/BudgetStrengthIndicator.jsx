@@ -44,6 +44,7 @@ export default function BudgetStrengthIndicator({
   blotMinimum,
   priceCents,
   industryCategory,
+  historicalLearnings,
 }) {
   return (
     <div className="space-y-3">
@@ -55,6 +56,9 @@ export default function BudgetStrengthIndicator({
           pastWeight={pastWeight}
         />
       )}
+      {historicalLearnings?.expectedCpaCents && (
+        <HistoricalCpaLine learnings={historicalLearnings} />
+      )}
       <LearningPhaseNote
         predictions={predictions}
         weeklyEvents={weeklyEvents}
@@ -63,6 +67,24 @@ export default function BudgetStrengthIndicator({
         priceCents={priceCents}
         industryCategory={industryCategory}
       />
+    </div>
+  );
+}
+
+// Phase 4C: show the user's blended historical cost-per-result next to the
+// break-even verdict. Confidence label is honest — one campaign is low, three
+// completed SUCCESS campaigns is high.
+function HistoricalCpaLine({ learnings }) {
+  const { expectedCpaCents, expectedCpaConfidence, learningSummary } = learnings;
+  const count = learningSummary?.campaign_count || 0;
+  const label = learningSummary?.cost_label || "CPA";
+  const campaignNoun = count === 1 ? "campaign" : "campaigns";
+  return (
+    <div className="rounded-lg bg-sky/5 border border-sky/15 px-3 py-2">
+      <p className="text-[12px] text-ink/70 leading-snug">
+        <span className="font-medium text-ink">Your historical {label}: ${Math.round(expectedCpaCents / 100)}</span>
+        <span className="text-ink/50"> · {count} past {campaignNoun}{expectedCpaConfidence ? ` · ${expectedCpaConfidence} confidence` : ""}</span>
+      </p>
     </div>
   );
 }

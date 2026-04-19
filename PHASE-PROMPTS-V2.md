@@ -803,50 +803,109 @@ After completing, update BLOT-PLAN.md. Commit: "Phase 4B: multi-campaign structu
 
 ### What & Why
 
-Right now, every new campaign starts from scratch — industry benchmarks, default angle weights, no memory of what worked before. But Blot already records `product_learnings` after campaigns run (winning/losing angles, actual CPA/ROAS, variance from projections).
+Right now, every new campaign starts from scratch — industry benchmarks, default angle weights, no memory of what worked before. Blot writes `product_learnings` after campaigns run (winning/losing angles, actual CPA/ROAS, variance), but the data is decorative — `prior_learnings` shows up in the plan brief as a note and nothing else consumes it.
 
-This phase wires those learnings into new plan generation. If a user runs their second campaign for the same product, Blot should start with what worked: "Benefit hooks outperformed curiosity by 23% last time — starting with proven angles." CPA targets should come from actual historical data, not industry benchmarks. One new test angle gets added alongside the proven winners.
+This phase wires those learnings into plan generation as decisional data. Second-and-later campaigns for the same product start from what actually worked: historical CPA influences projections, prior winning angles bias creative selection, prior winning audiences bias the ad-set structure. Confidence is computed honestly — Meta's own learning-phase status decides how much weight a past campaign earns.
 
-This is the "Investment" part of the Hook Model — every campaign makes Blot smarter for the next one. Users who run 3+ campaigns get a meaningfully better product than first-time users.
+This is the AI-native compounding moat. Agencies forget; Blot doesn't. Every campaign makes Blot's next decision for that product structurally better.
+
+### Scope (revised after audit)
+
+The original prompt said "80% past, 20% industry, exclude losers <3 months old" — neither number is research-backed. We replace those with confidence-aware Bayesian blending using existing infrastructure (`rollupMetricsFromCampaigns.bayesianPastWeight`, the 50-event half-point that already governs the intake-side blend).
+
+**What's in scope:**
+- Use `product_id` directly from intake (drop name `ILIKE` weak link).
+- Filter `product_learnings` query to completed assessments only.
+- Capture Meta's `learning_stage_info` into `product_learnings.actual_metrics.learning_status` at write time. Apply confidence multipliers when blending CPA.
+- Populate `audience_insights` (currently always-null ghost field) from adset-level `test_evaluations` — `lifecycleUpsert.js` already writes them, only the read path is missing.
+- Bayesian-blend historical CPA → expose `expected_cpa_cents` on plan_data alongside (not replacing) `target_cpa_cents`.
+- `pickAngle` becomes learning-aware (single-angle for now — generalizes to array in Phase 6E).
+- `buildAudienceConfig` accepts `priorAudienceInsights`; winners get larger budget split.
+- Surface honestly: BudgetImpactSimulator, VerdictHero, PriorLearningsNote, checkpoint variance compare against `expected_cpa_cents` when present.
+
+**Deferred (intentionally — see BLOT-PLAN.md):**
+- Multi-angle creative batches → **Phase 6E**. 4C stores `suggested_angle` singular; generalizes to array there.
+- Cross-user pattern injection from `platform_benchmarks` → **Phase 9A**.
+- Lead-quality / LTV feedback for service businesses → **Phase 9B**.
+- Full-funnel audience escalation logic → **Phase 4G** (4C provides the data foundation).
 
 ```
-Read BLOT-PLAN.md — focus on Phase 4C.
+Read BLOT-PLAN.md — focus on Phase 4C. Read PHASE-PROMPTS-V2.md section 4C for the full revised scope.
 
-Wire product learnings into new plan generation.
+Wire product_learnings into plan generation as decisional data, not decoration.
 
-1. Read: src/lib/ads/business/prefillPlanFields.js, src/services/analysis/writeProductLearnings.js (understand what's stored)
+DATA LAYER:
+1. Read: src/lib/ads/business/prefillPlanFields.js, src/services/analysis/writeProductLearnings.js, src/app/api/chat/stream/bulkIntakeController.js, src/services/analysis/lifecycleUpsert.js, src/services/meta/adsets/transform.js
+2. Update bulkIntakeController.js product_learnings query:
+   - Use coreAnswers.product_details.products[0].id directly when present; ILIKE name match only as fallback
+   - Add filter: blot_assessment IN ('complete', 'complete_early_stop')
+3. Update writeProductLearnings.js:
+   - Fetch ad set learning_stage_info via the meta adsets sync data already in DB; pick worst status across the campaign's ad sets; write into actual_metrics.learning_status
+   - Add a second test_evaluations query for level='adset', map winner_entity_id → ad set's audience_type and config (from plan_data.ad_sets), build winning/losing audience buckets with their CPAs, write into audience_insights JSONB
+   - Populate creative_count from generated_ads count for the experiment
 
-2. Update prefillPlanFields.js:
-   - Query product_learnings for same product_id (or matching product name)
-   - If 2+ completed learnings exist:
-     - Set benchmark weight: 80% actual past data, 20% industry
-     - Extract winning_angles and losing_angles
-     - Inject into plan: start with winning angles, exclude losers (<3 months old), add ONE new test angle
-     - Set CPA target from actual historical CPA average
-   - If 0-1 learnings: use current Bayesian blend (no change)
+MATH LAYER:
+4. New helper src/lib/ads/business/applyProductLearnings.js:
+   - Input: pastLearnings array, breakEvenCpaCents
+   - Compute expectedCpaCents via Bayesian blend on completed rows only
+     - Confidence multiplier: SUCCESS=1.0, LEARNING=0.5, LEARNING_LIMITED=0.25, complete_early_stop=0.25
+     - Exclude rows with CPA variance > 50% (decisive losers) from CPA blend
+     - Reuse bayesianPastWeight (50-event half-point) on totalEvents = sum(actual.conversions × confidenceMultiplier)
+   - Compute suggestedAngle: pick from best-performing campaign (lowest CPA among completed); exclude angle from most-recent decisive loser
+   - Compute audiencePriorities: rank audience types by historical CPA; exclude decisive losers
+   - Return { expectedCpaCents, expectedCpaConfidence: 'high'|'med'|'low'|null, suggestedAngle, suggestedAngleRationale, audiencePriorities, learningSummary }
+   - Tests: 0/1/2+ learnings; all-early-stop; mixed learning_status; conflicting winners across campaigns; missing product_id
 
-3. Surface in plan brief: "Based on your past campaigns, benefit hooks outperformed curiosity by 23%. Starting with proven angles."
+PLAN-GENERATION LAYER:
+5. Update prefillPlanFields.js:
+   - Call applyProductLearnings; pass results through to return object
+   - Pass audiencePriorities into buildAudienceConfig
+6. Update src/lib/ads/business/audienceStrategy.js buildAudienceConfig:
+   - Accept priorAudienceInsights param; if a winning audience type is present, prioritize it in the structure (largest budget split); if a decisive loser, deprioritize/exclude
+7. Update src/lib/ads/creative/creativePlanFromPlaybook.js pickAngle:
+   - Accept opts.suggestedAngle; if present, use it; otherwise fall back to current logic
+8. Update src/lib/ai/tools/proposePlanDocument.js:
+   - Pass new fields (expected_cpa_cents, suggested_angle, suggested_angle_rationale, expected_cpa_confidence) into plan_data
+   - When passing draft to creative pipeline (or via the angle field on creative_experiments wiring), include suggested_angle
 
-After completing, update BLOT-PLAN.md: mark progress tracker status and add a "Completed" section under the sub-phase. Commit: "Phase 4C: learning feedback loop"
+SURFACE LAYER:
+9. Update src/components/features/chat/IntakeQuestionBlock/BudgetImpactSimulator.jsx (or BudgetStrengthIndicator.jsx):
+   - When historical CPA available, render "Your historical CPA: $X (N campaigns, confidence: high/med/low)" beside break-even
+10. Update src/components/features/home/PlanBriefView/VerdictHero.jsx:
+    - Add secondary line "Your historical CPA: $X (N campaigns)" when expected_cpa_cents present
+11. Update src/components/features/home/PlanBriefView/GamePlanSection.jsx PriorLearningsNote:
+    - Branch CPA/CPL label by objective (SALES → CPA, LEADS → CPL, TRAFFIC → CPC)
+    - Show audience insight when present ("Lookalike-from-purchasers won — using as primary ad set")
+    - Show angle rationale when present ("Starting with benefit angle — won last campaign")
+    - Drop made-up percentages; quote real numbers only
+12. Update src/services/analysis/evaluateCheckpoints.js computeVariance:
+    - When plan_data.expected_cpa_cents exists, compute a second variance vs expected (separate from break-even)
+    - Surface "regression vs your norm" as its own assessment signal
+
+After completing, update BLOT-PLAN.md progress tracker (Day 7 row), add a "Completed" section under 4C, commit: "Phase 4C: learning feedback loop"
 ```
 
 ### Testing
 
 **Claude Code — run these checks:**
 1. `npm run build` — no build errors
-2. Read prefillPlanFields.js — verify it queries product_learnings
-3. Verify the 80/20 weighting logic for 2+ learnings
-4. Verify winning angles are injected and losing angles (<3 months) are excluded
-5. Verify CPA target uses historical average when available
-6. Verify the "Based on your past campaigns..." text appears in plan brief generation
+2. Read applyProductLearnings.js + tests; verify Bayesian + confidence multipliers behave per spec at the boundary cases (0, 1, 2+ learnings; all-early-stop; mixed learning_status)
+3. Read writeProductLearnings.js — verify learning_status written to actual_metrics, audience_insights populated from level='adset' test_evaluations, creative_count populated
+4. Read bulkIntakeController.js — verify product_id used directly from intake answer, blot_assessment filter applied
+5. Read prefillPlanFields.js + audienceStrategy.js — verify audiencePriorities flows into buildAudienceConfig and reorders ad sets
+6. Read pickAngle in creativePlanFromPlaybook.js — verify suggestedAngle override is honored
+7. Read PriorLearningsNote — verify objective-aware CPA/CPL/CPC labels, audience + angle rationales render, no fabricated percentages
+8. Read evaluateCheckpoints.js — verify expected_cpa variance is computed separately from break-even variance when expected exists
 
 **Frontend (manual):**
-1. To properly test this, you need product_learnings data. Insert 2+ test rows in Supabase for a product with winning/losing angles
-2. Create a new campaign plan for that product
-3. Plan brief should mention past campaign performance: "Based on your past campaigns..."
-4. Plan angles should prioritize the winning angles from learnings
-5. CPA target should be based on historical data, not just industry benchmarks
-6. At least one new test angle should be included alongside winners
+1. Insert 2+ rows in product_learnings for a test product with mixed angles, audience configs, and learning_status values (one SUCCESS, one LEARNING). Include populated audience_insights.
+2. Create a new campaign plan for that product via intake.
+3. Budget step (BudgetImpactSimulator) should show "Your historical CPA" beside break-even.
+4. Plan brief VerdictHero should show secondary historical CPA line with confidence label.
+5. Plan brief PriorLearningsNote should mention winning audience type and angle in plain language with real numbers.
+6. plan_data should contain expected_cpa_cents, suggested_angle, suggested_angle_rationale, audience_priorities.
+7. Approve plan → creative pipeline should pick the suggested angle (verify via creative_experiments.angle_id).
+8. Run a checkpoint manually (or simulate) — verify variance assessment differentiates "vs break-even" from "vs your norm."
 
 ---
 

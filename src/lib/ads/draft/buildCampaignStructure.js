@@ -122,16 +122,68 @@ export function buildCampaignStructure({ budgetCents, objective, businessProfile
     });
   }
 
+  // Phase 4C: if prior learnings flagged a preferred audience type, tilt the
+  // split toward it (+10pp, capped at 60%), rebalancing the others
+  // proportionally. Modest tilt — we stay diversified, but weight toward what
+  // worked. Only applies when the preferred type is actually present here.
+  const preferred = audienceConfig?.preferredAudienceType;
+  if (preferred && adSets.length > 1 && adSets.some((a) => a.audience_type === preferred)) {
+    tiltAdSetBudgets(adSets, preferred, budgetCents);
+  }
+
   const parts = ["broad audience"];
   if (hasLookalike) parts.push("lookalike");
   if (hasRetargeting) parts.push("retargeting");
   const budget = `$${(budgetCents / 100).toFixed(0)}/day`;
+  const tiltNote = preferred && adSets.some((a) => a.audience_type === preferred && adSets.length > 1)
+    ? ` ${audienceTypeLabel(preferred)} budget weighted up — this audience type won for this product previously.`
+    : "";
 
   return {
     ad_sets: adSets,
     campaignType,
-    reasoning: `At ${budget}, ${adSets.length} ad sets: ${parts.join(", ")}. Each audience type serves a different stage of the funnel.`,
+    reasoning: `At ${budget}, ${adSets.length} ad sets: ${parts.join(", ")}. Each audience type serves a different stage of the funnel.${tiltNote}`,
   };
+}
+
+function audienceTypeLabel(type) {
+  return type === "cold" ? "Broad"
+    : type === "lookalike" ? "Lookalike"
+    : type === "retargeting" ? "Retargeting"
+    : type;
+}
+
+/**
+ * Tilt the adSets budget splits toward `preferred` by +10pp (capped at 60),
+ * rebalancing the others proportionally. Mutates adSets in place.
+ */
+function tiltAdSetBudgets(adSets, preferred, totalBudgetCents) {
+  const TILT_POINTS = 10;
+  const MAX_PCT = 60;
+
+  const targetIdx = adSets.findIndex((a) => a.audience_type === preferred);
+  if (targetIdx < 0) return;
+
+  const current = adSets[targetIdx].budget_split_pct || 0;
+  const newPct = Math.min(current + TILT_POINTS, MAX_PCT);
+  const delta = newPct - current;
+  if (delta <= 0) return;
+
+  // Pull `delta` proportionally from the others
+  const others = adSets.filter((_, i) => i !== targetIdx);
+  const othersTotal = others.reduce((sum, a) => sum + (a.budget_split_pct || 0), 0);
+  if (othersTotal <= 0) return;
+
+  adSets[targetIdx].budget_split_pct = newPct;
+  for (const a of others) {
+    const share = (a.budget_split_pct || 0) / othersTotal;
+    a.budget_split_pct = Math.max(0, Math.round((a.budget_split_pct || 0) - delta * share));
+  }
+
+  // Re-normalize cents so they sum to totalBudgetCents and match new pcts
+  for (const a of adSets) {
+    a.budget_cents = Math.round(totalBudgetCents * (a.budget_split_pct || 0) / 100);
+  }
 }
 
 function getTargetCPA(aovCents, marginPercent) {

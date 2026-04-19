@@ -25,6 +25,7 @@ import { computeProfitabilityCheck, extractBenchmarkMetrics } from "./profitabil
 import { resolveCalibratedMetrics } from "./rollupMetricsFromCampaigns";
 import { buildAudienceConfig } from "./audienceStrategy";
 import { BLOT_TO_META, META_TO_BLOT } from "./objectiveMapping";
+import { applyProductLearnings } from "./applyProductLearnings";
 
 // Intake goal labels → Meta objective keys
 const GOAL_TO_META = {
@@ -230,8 +231,18 @@ export function prefillPlanFields(answers, brandKit, options = {}) {
 
   const isLifetime = budgetPeriod === "lifetime";
 
+  // Phase 4C: Turn product_learnings into decisional inputs — expected CPA,
+  // suggested angle, audience priorities. Gracefully no-ops when learnings are
+  // absent (first-time campaigns).
+  const learningsApplied = applyProductLearnings(options.pastLearnings || [], {
+    breakEvenCpaCents: predictions?.breakEvenCpaCents || null,
+    objective: metaObjective,
+  });
+
   // Phase 4: Build audience config from geo, customer list, and pixel data.
   // This determines ad set structure (cold, lookalike, retargeting).
+  // Phase 4C: audiencePriorities reorders the structure when prior winning
+  // audience types exist for this product.
   const geo = answers.geo || { country: "US", states: [] };
   const customerList = answers.customer_list?.skipped ? null : (answers.customer_list || null);
   const audienceConfig = buildAudienceConfig({
@@ -240,6 +251,7 @@ export function prefillPlanFields(answers, brandKit, options = {}) {
     hasPixel: options.hasPixel || false,
     retargetingPool: options.retargetingPool || null,
     resolvedPixel: options.resolvedPixel || null,
+    audiencePriorities: learningsApplied.audiencePriorities,
   });
 
   // Derive audience_type from audienceConfig
@@ -287,5 +299,12 @@ export function prefillPlanFields(answers, brandKit, options = {}) {
     predictions,
     metrics_source: metrics.source,
     metrics_past_weight: metrics.pastWeight,
+    // Phase 4C: learning-derived fields. All nullable when no past data exists.
+    expected_cpa_cents: learningsApplied.expectedCpaCents,
+    expected_cpa_confidence: learningsApplied.expectedCpaConfidence,
+    suggested_angle: learningsApplied.suggestedAngle,
+    suggested_angle_rationale: learningsApplied.suggestedAngleRationale,
+    audience_priorities: learningsApplied.audiencePriorities,
+    learning_summary: learningsApplied.learningSummary,
   };
 }

@@ -15,7 +15,7 @@
 | 4 | Apr 16 | 3A, 3B | Chat context injection, fresh data, enriched signals, unified analysis path | done |
 | 5 | Apr 17 | 3C, 3D | Webhooks, email notifications, cron tracker | done |
 | 6 | Apr 17 | 4A | Playbooks + lifecycle detection + chat injection mechanism | done |
-| 7 | Apr 19 | 4B, 4C, 4D, 4E | ABO/CBO, learning loop, thresholds, execution tools | |
+| 7 | Apr 19 | 4B, 4C, 4D, 4E | ABO/CBO, learning loop, thresholds, execution tools | 4C done |
 | 8 | Apr 20 | 5A, 5B, 5C | Intake: single-page form, past campaigns, geo auto-detect | |
 | 9 | Apr 21 | 6A, 6B, 6C, 6D | Creative: service templates, Fal.ai, review panel, quality gates | |
 | 10 | Apr 22 | 7A, 7B, 7C, 7F | Campaign panel: list, funnel, recommendations, performance orb | |
@@ -840,11 +840,51 @@ Response: "Switched to lead generation. Updated creative direction to lead captu
 - `refresh_cadence` — depends on budget_tier but never updated. Now reads from BUDGET_TIERS[tier].refreshCadence.
 
 #### 4C: Learning Feedback Loop
-- Update prefillPlanFields.js: query product_learnings for same product
-- If past data with 2+ completed campaigns: weight 80% past, 20% industry benchmark
-- Start with previously winning angles, exclude recent losers (<3 months)
-- Set CPA target from actual historical CPA
-- Suggest testing ONE new angle alongside proven winners
+
+**Scope (revised after audit):** Wire `product_learnings` into plan generation as decisional data, not decorative. The original "80/20 weight" framing is replaced with confidence-aware Bayesian blending using existing infra (`rollupMetricsFromCampaigns.bayesianPastWeight`).
+
+**Data layer:**
+- Use `product_details.products[0].id` from intake directly (drop the name `ILIKE` weak link).
+- Filter `product_learnings` query to `blot_assessment IN ('complete', 'complete_early_stop')`.
+- Add `learning_status` to `actual_metrics` JSONB at write time, sourced from Meta's `learning_stage_info` (already ingested by `services/meta/adsets/transform.js`). Worst status across the campaign's ad sets wins.
+- Populate `audience_insights` JSONB (currently always-null ghost field) from `level='adset'` rows in `test_evaluations` — `lifecycleUpsert.js` already writes them; only the read path is missing.
+
+**Math layer:**
+- Bayesian-blend historical CPA across completed learnings using the existing 50-event half-point.
+- Apply a confidence multiplier per row: `SUCCESS` = 1.0×, `LEARNING` = 0.5×, `LEARNING_LIMITED` = 0.25×, `complete_early_stop` = 0.25×. Decisive losers (CPA variance > 50%) excluded from blend; counted only for angle/audience signal.
+- Expose `expected_cpa_cents` on `plan_data` alongside `target_cpa_cents`. Break-even stays as the viability ceiling; expected is the projection.
+
+**Plan-generation layer:**
+- `prefillPlanFields` returns `expected_cpa_cents`, `suggested_angle` (single — see Phase 6 deferred note), `audience_priorities` ranked from prior winners, plus a confidence string for UI.
+- `creativePlanFromPlaybook.pickAngle` becomes learning-aware: prefer angle from best-performing past campaign, exclude angle from most-recent decisive loser. No calendar-based exclusion.
+- `buildAudienceConfig` accepts `priorAudienceInsights`; winners get the larger budget split.
+
+**Surface layer:**
+- `BudgetImpactSimulator` shows historical CPA vs break-even when ≥1 completed learning exists.
+- `VerdictHero` adds "Your historical CPA: $X (N campaigns, confidence: high/med/low)" secondary line.
+- `PriorLearningsNote` rewritten with honest copy + audience insight + confidence framing. CPA/CPL label branches on objective.
+- `evaluateCheckpoints` variance compares against `expected_cpa_cents` when present, break-even otherwise. New "regression vs your norm" surface separate from "exceeds break-even."
+
+**Deferred (out of 4C — see notes elsewhere):**
+- Multi-angle creative batches → Phase 6 (creative pipeline). 4C stores `suggested_angle` singular; generalizes to array there.
+- Cross-user pattern injection from `platform_benchmarks` → Phase 9A.
+- Lead-quality / LTV feedback loop for service businesses → Phase 9B.
+- Audience-level learning consumption beyond winner prioritization (full-funnel audience escalation) → Phase 4F + 4G.
+
+**Completed:**
+- `applyProductLearnings` helper (src/lib/ads/business/applyProductLearnings.js) with 16 tests. Bayesian CPA blend with confidence multipliers for Meta's `learning_stage_info` (SUCCESS 1.0, LEARNING 0.5, LEARNING_LIMITED 0.25, complete_early_stop 0.25). Decisive-loser exclusion at CPA variance > 50%.
+- `writeProductLearnings` now records `learning_status` (from cron-synced `plan_data._learningStatus`), populates `audience_insights` from ad-set-level `test_evaluations` (was always-null ghost field), and writes `creative_count` from the experiment.
+- Push route persists `meta_adset_id` into `plan_data.campaigns[].ad_sets[]` (and flat `plan_data.ad_sets[]`) so audience_insights can map winner_entity_id → audience_type at completion time.
+- `bulkIntakeController` uses `product_details.products[0].id` from intake directly (name match is fallback), filters to `blot_assessment IN ('complete', 'complete_early_stop')`, selects `audience_insights`.
+- `prefillPlanFields` calls `applyProductLearnings`, returns `expected_cpa_cents`, `expected_cpa_confidence`, `suggested_angle`, `suggested_angle_rationale`, `audience_priorities`, `learning_summary`. Passes `audiencePriorities` into `buildAudienceConfig`.
+- `buildAudienceConfig` accepts `audiencePriorities`, exposes `preferredAudienceType`. `buildCampaignStructure` tilts budget split toward preferred type (+10pp capped at 60%) when multi-ad-set.
+- `pickAngle` accepts `opts.suggestedAngle` override; historical winner wins over brand-hint logic. `runCreativeBatchForPlan` passes `pd.suggested_angle` through.
+- `proposePlanDocument` accepts new args, writes all decisional fields into `plan_data`. `target_cpa_cents` unchanged (remains break-even ceiling).
+- `/api/product-learnings?product_id=<uuid>` endpoint + `useProductLearnings` SWR hook. `BudgetImpactSimulator` fetches and surfaces historical CPA in `BudgetStrengthIndicator` with confidence label.
+- `VerdictHero` renders historical-blend expected CPA as a metric row tile when present, labeled by objective (CPA / CPL / CPC).
+- `PriorLearningsNote` rewritten — honest copy, objective-aware cost label, renders suggested angle rationale and primary audience insight from real numbers. Fabricated percentages removed.
+- `evaluateCheckpoints.computeVariance` writes `expected_cpa_pct` when `plan_data.expected_cpa_cents` exists. `assessPerformance` attaches a `regression_note` when CPA is >20% above historical norm — separate from break-even variance, so regressions visible even when break-even is green.
+- Tests: 16 new in `applyProductLearnings.test.js`, 3 new Phase 4C scenarios in `prefillPlanFields.test.js`. Full suite 543/543 passing.
 
 #### 4D: Scaling/Pausing Thresholds in Plan Brief
 - Update buildGamePlan(): include scaling_rules and pausing_rules as structured data
@@ -917,6 +957,10 @@ What to build:
 - Funnel health monitoring: if MOF CPA is higher than TOF, something is wrong (audience mismatch or creative fatigue)
 - Requires Phase 4F audience building for custom audience creation
 
+**Pickup from 4C (audience learning consumption):**
+- Phase 4C populates `product_learnings.audience_insights` (winning vs losing audience types per past campaign) and adds basic prioritization in `buildAudienceConfig`. That's the seed.
+- Here: extend to full-funnel logic. Read `audience_insights` across multiple past campaigns to detect patterns ("lookalike-1%-from-purchasers wins consistently"), trigger funnel escalation (TOF saturated → launch MOF), and auto-adjust the 70/20/10 split based on per-stage actual CPA.
+
 ---
 
 ### Phase 5: Intake Redesign
@@ -988,6 +1032,12 @@ Agencies don't generate creative once — they run a structured test-learn-itera
 - **Orchestration:** Cron-driven. On each daily run, check if any ad set has enough data for a creative decision. If so, surface recommendation: "Creative A is winning with 2.1% CTR vs 0.8% average. Generate variations?"
 - **Fatigue detection:** When a winning creative's CTR declines 30%+ from peak or frequency >4.0, trigger refresh: "Creative A is fatiguing. Time for fresh variations."
 - Ties into Phase 4C (learning feedback loop) and Phase 6C (creative review panel)
+
+**Pickup from 4C (multi-angle generalization):**
+- Phase 4C stores `plan_data.suggested_angle` (singular) + `suggested_angle_rationale`. Generalize to `suggested_angles[]` (array) when multi-angle batches land here.
+- `pickAngle` becomes `pickAngles` returning a ranked list. Winners-from-learnings stay top-ranked; "ONE new test angle" gets injected as the second slot when 2+ completed learnings exist.
+- `generated_ads.angle` already supports arbitrary angle IDs — no schema change needed.
+- `writeProductLearnings` will start producing meaningful within-campaign winner/loser angle splits (today they're degenerate because all ads in a campaign share one angle).
 
 ---
 
@@ -1108,11 +1158,13 @@ Each item below is its own session/commit:
 #### 9A: Cross-Campaign Intelligence
 - Query platform_benchmarks during plan creation for matching dimensions
 - Surface: "Based on X similar campaigns, median CPA is $Y"
+- **Pickup from 4C:** wire `platform_benchmarks` into the same Bayesian blend as `expected_cpa_cents`. Per-user history dominates; cross-user prior fills the gap when user has <2 completed campaigns. Cross-user data is the moat agencies cannot copy — gated to post-launch when real campaign volume exists.
 
 #### 9B: LTV Modeling
 - Optional user input: repeat_purchase_pct, customer_ltv_cents on products table
 - Show both first-purchase and LTV-adjusted verdicts in plan brief
 - Auto-compute from Shopify order history when 90+ days available
+- **Pickup from 4C:** add lead-quality feedback for service-business `OUTCOME_LEADS` campaigns. Today `product_learnings` stores `cpa_cents` (really CPL for leads) but no close-rate or LTV signal — meaning historical "winning" leads campaigns might be producing junk leads. New schema fields: `lead_close_rate_pct`, `lead_ltv_cents`. Sources: CRM integration when available, user self-report at wrap_up checkpoint when not.
 
 #### 9C: Landing Page Analysis
 - Pre-launch check: Firecrawl scrape + Lighthouse API for Core Web Vitals

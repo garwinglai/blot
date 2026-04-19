@@ -119,7 +119,7 @@ async function evaluateScheduledCheckpoints(
   const projected = plan.plan_data?.predictions || {};
 
   for (const cp of dueCheckpoints) {
-    const variance = computeVariance(projected, actual);
+    const variance = computeVariance(projected, actual, plan.plan_data);
     const multiplier = getAgeMultiplier(cp.day);
     const assessment = assessPerformance(variance, cp.type, multiplier, actual);
     const recommendation = buildRecommendation(cp.type, assessment, variance, actual, projected);
@@ -417,13 +417,22 @@ export async function aggregateActualMetrics(adminClient, userId, campaignId, si
 
 // ── Variance computation ──
 
-function computeVariance(projected, actual) {
+function computeVariance(projected, actual, planData) {
   const v = {};
 
   // CPA: lower is better, so positive variance = worse
   if (projected.breakEvenCpaCents && actual.cpa_cents) {
     const target = projected.breakEvenCpaCents;
     v.cpa_pct = Math.round(((actual.cpa_cents - target) / target) * 100);
+  }
+
+  // Phase 4C: variance vs the historical-blend expected CPA.
+  // This is "regression vs your norm" — separate from "exceeds break-even."
+  // Surfaced even when break-even variance is green so honest regressions
+  // don't hide behind a loose ceiling.
+  if (planData?.expected_cpa_cents && actual.cpa_cents) {
+    const expected = planData.expected_cpa_cents;
+    v.expected_cpa_pct = Math.round(((actual.cpa_cents - expected) / expected) * 100);
   }
 
   // ROAS: higher is better, so negative variance = worse
@@ -464,34 +473,46 @@ function assessPerformance(variance, checkpointType, ageMultiplier, actual) {
   const cpaPct = variance.cpa_pct;
   const roasPct = variance.roas_pct;
 
+  // Phase 4C: "regression vs your norm" — surfaced when the campaign is running
+  // materially worse than the user's historical performance on this product.
+  // 20% threshold is distinct from the break-even thresholds (40% on_track,
+  // 80% watch) because the user's own norm is a tighter goalpost than break-even.
+  const expectedCpaPct = variance.expected_cpa_pct;
+  let regressionNote = null;
+  if (typeof expectedCpaPct === "number" && expectedCpaPct > 20) {
+    regressionNote = `CPA is ${expectedCpaPct}% above your historical norm for this product`;
+  }
+
   // Use CPA as primary signal (most campaigns optimize for cost)
   const primary = cpaPct !== undefined ? cpaPct : (roasPct !== undefined ? -roasPct : null);
+
+  const attachNote = (result) => regressionNote ? { ...result, regression_note: regressionNote } : result;
 
   if (primary === null) {
     // No conversion data yet — assess on delivery signals
     if (actual.impressions === 0) {
-      return { verdict: "underperforming", reason: "no_delivery", detail: "Campaign has zero impressions" };
+      return attachNote({ verdict: "underperforming", reason: "no_delivery", detail: "Campaign has zero impressions" });
     }
     if (actual.clicks === 0 && actual.impressions > 100) {
-      return { verdict: "watch", reason: "no_clicks", detail: `${actual.impressions} impressions but zero clicks` };
+      return attachNote({ verdict: "watch", reason: "no_clicks", detail: `${actual.impressions} impressions but zero clicks` });
     }
-    return { verdict: "on_track", reason: "early_delivery", detail: "Delivering impressions, awaiting conversions" };
+    return attachNote({ verdict: "on_track", reason: "early_delivery", detail: "Delivering impressions, awaiting conversions" });
   }
 
   // Outperforming: CPA significantly below target (negative primary)
   if (primary < THRESHOLDS.outperforming) {
-    return { verdict: "outperforming", reason: "below_target", detail: `Primary metric ${primary}% vs target (better than projected)` };
+    return attachNote({ verdict: "outperforming", reason: "below_target", detail: `Primary metric ${primary}% vs target (better than projected)` });
   }
 
   if (Math.abs(primary) <= scaledOnTrack) {
-    return { verdict: "on_track", reason: "within_tolerance", detail: `Primary metric ${primary}% vs target (within ${Math.round(scaledOnTrack)}% tolerance)` };
+    return attachNote({ verdict: "on_track", reason: "within_tolerance", detail: `Primary metric ${primary}% vs target (within ${Math.round(scaledOnTrack)}% tolerance)` });
   }
 
   if (primary <= scaledWatch) {
-    return { verdict: "watch", reason: "above_tolerance", detail: `Primary metric ${primary}% above target (watch zone: ${Math.round(scaledOnTrack)}-${Math.round(scaledWatch)}%)` };
+    return attachNote({ verdict: "watch", reason: "above_tolerance", detail: `Primary metric ${primary}% above target (watch zone: ${Math.round(scaledOnTrack)}-${Math.round(scaledWatch)}%)` });
   }
 
-  return { verdict: "underperforming", reason: "significantly_above_target", detail: `Primary metric ${primary}% above target (threshold: ${Math.round(scaledWatch)}%)` };
+  return attachNote({ verdict: "underperforming", reason: "significantly_above_target", detail: `Primary metric ${primary}% above target (threshold: ${Math.round(scaledWatch)}%)` });
 }
 
 function assessLaunchHealth(actual) {

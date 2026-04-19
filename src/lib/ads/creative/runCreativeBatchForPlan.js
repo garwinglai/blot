@@ -44,7 +44,11 @@ export async function runCreativeBatchForPlan({ supabase, userId, planId, brandK
   let kit = brandKit;
   if (!kit) kit = await buildBrandKit(supabase, userId);
 
-  const creativePlan = creativePlanFromPlaybook(draft, kit, { awarenessOverride: awarenessOverride || undefined });
+  const creativePlan = creativePlanFromPlaybook(draft, kit, {
+    awarenessOverride: awarenessOverride || undefined,
+    // Phase 4C: historical winner angle for this product (null for first-time campaigns)
+    suggestedAngle: pd.suggested_angle || undefined,
+  });
   const batch = await generateCreativeBatch({ draft, brandKit: kit, creativePlan });
   const angleId = VALID_ANGLE_IDS.includes(batch.angle_id) ? batch.angle_id : "benefit";
 

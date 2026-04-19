@@ -225,6 +225,14 @@ async function pushSingleCampaign({
     campaignRole: campaignEntry.campaign_role || "combined",
     campaignEntityId: campaignEntry.campaign_entity_id || null,
     adSetIds: metaAdSetIds,
+    // Audit-friendly positional mapping so the plan can remember which Meta
+    // ad set was which audience bucket once the campaign is running.
+    adSetMappings: adSets.map((adSet, i) => ({
+      index: i,
+      name: adSet.name,
+      audience_type: adSet.audience_type || null,
+      meta_adset_id: metaAdSetIds[i] || null,
+    })),
     createdAds,
   };
 }

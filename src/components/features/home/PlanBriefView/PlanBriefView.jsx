@@ -63,6 +63,7 @@ export default function PlanBriefView({ plan, assets, onApprove, onPush, onUpdat
             predictions={pd.predictions}
             dashboard={dashboard}
             onEditBudget={() => setEditingBudget(true)}
+            planData={pd}
           />
 
           {/* Section 2: Strategy decisions */}

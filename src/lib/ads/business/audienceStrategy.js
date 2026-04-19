@@ -84,9 +84,13 @@ export function shouldExcludeExistingCustomers({ hasCustomerList, hasVerifiedPix
  * @param {boolean} params.hasPixel - Active pixel exists
  * @param {Object|null} params.retargetingPool - { audienceId, approximateCount } from WCA check
  * @param {Object|null} params.resolvedPixel - { id, name } from pixel resolution
+ * @param {Array<{audience_type: string, avg_cpa_cents: number, campaigns: number}>} [params.audiencePriorities]
+ *   Phase 4C — ranked list of prior winning audience types from applyProductLearnings.
+ *   When present, the primary audience preference is tagged so downstream structure
+ *   builders can weight budget splits toward the historical winner. No-op when empty.
  * @returns {Object} audienceConfig for buildCampaignStructure
  */
-export function buildAudienceConfig({ customerList, geo, hasPixel, retargetingPool, resolvedPixel }) {
+export function buildAudienceConfig({ customerList, geo, hasPixel, retargetingPool, resolvedPixel, audiencePriorities }) {
   const lookalike = customerList?.matchCount
     ? assessLookalikeViability(customerList.matchCount)
     : { viable: false, tier: "skip", matchCount: null };
@@ -101,6 +105,12 @@ export function buildAudienceConfig({ customerList, geo, hasPixel, retargetingPo
     hasVerifiedPixel,
   });
 
+  // Phase 4C: surface the historical preferred audience so downstream
+  // consumers (buildMultiCampaignStructure / UI copy) can honor it.
+  const preferredAudienceType = Array.isArray(audiencePriorities) && audiencePriorities.length > 0
+    ? audiencePriorities[0].audience_type
+    : null;
+
   return {
     geo: geo || { country: "US", states: [] },
     lookalike,
@@ -112,5 +122,7 @@ export function buildAudienceConfig({ customerList, geo, hasPixel, retargetingPo
     resolvedPixel: resolvedPixel || null,
     excludeExistingCustomers: excludeExisting,
     customerListAudienceId: customerList?.audienceId || null,
+    preferredAudienceType,
+    audiencePriorities: audiencePriorities || [],
   };
 }

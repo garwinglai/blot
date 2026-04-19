@@ -35,7 +35,7 @@ export default function GamePlanSection({ data }) {
 
       {/* Prior learnings reference */}
       {priorLearnings?.campaign_count > 0 && (
-        <PriorLearningsNote learnings={priorLearnings} />
+        <PriorLearningsNote learnings={priorLearnings} data={data} />
       )}
 
       {/* Learning phase status */}
@@ -64,27 +64,49 @@ export default function GamePlanSection({ data }) {
   );
 }
 
-function PriorLearningsNote({ learnings }) {
-  const { campaign_count, latest_roas, cpa_trend_pct, winning_angles } = learnings;
-  let note = `Based on ${campaign_count} previous campaign${campaign_count > 1 ? "s" : ""} for this product`;
-  if (latest_roas) note += ` (last ROAS: ${latest_roas.toFixed(1)}x)`;
-  note += ".";
+function PriorLearningsNote({ learnings, data }) {
+  const { campaign_count, latest_roas, cpa_trend_pct } = learnings;
+
+  // Phase 4C: prefer decisional fields (suggested_angle, audience_priorities)
+  // over the aggregated winning_angles display list. Objective-aware labels.
+  const costLabel = data?.learning_summary?.cost_label || "CPA";
+  const campaignNoun = campaign_count === 1 ? "campaign" : "campaigns";
 
   const trend = cpa_trend_pct != null
     ? cpa_trend_pct < 0
-      ? ` CPA improved ${Math.abs(Math.round(cpa_trend_pct))}% from the previous campaign.`
-      : ` CPA increased ${Math.round(cpa_trend_pct)}% from the previous campaign.`
+      ? ` ${costLabel} improved ${Math.abs(Math.round(cpa_trend_pct))}% from the previous campaign.`
+      : ` ${costLabel} increased ${Math.round(cpa_trend_pct)}% from the previous campaign.`
     : "";
 
-  const angles = winning_angles?.length > 0
-    ? ` Winning angles: ${winning_angles.join(", ")}.`
+  const roasNote = latest_roas && data?.objective === "SALES"
+    ? ` Last ROAS: ${latest_roas.toFixed(1)}x.`
+    : "";
+
+  const suggestedAngle = data?.suggested_angle;
+  const suggestedRationale = data?.suggested_angle_rationale;
+  const angleLine = suggestedAngle
+    ? ` Starting with ${suggestedAngle} angle${suggestedRationale ? ` — ${suggestedRationale.toLowerCase()}` : ""}.`
+    : "";
+
+  const topAudience = data?.audience_priorities?.[0];
+  const audienceLine = topAudience
+    ? ` ${audienceTypeLabel(topAudience.audience_type)} audience wins for this product — weighted as primary ad set.`
     : "";
 
   return (
     <div className="rounded-lg bg-sky/5 border border-sky/15 px-3 py-2 mb-4">
-      <p className="text-[13px] text-ink/70 leading-relaxed">{note}{trend}{angles}</p>
+      <p className="text-[13px] text-ink/70 leading-relaxed">
+        Based on {campaign_count} previous {campaignNoun} for this product.{trend}{roasNote}{angleLine}{audienceLine}
+      </p>
     </div>
   );
+}
+
+function audienceTypeLabel(type) {
+  if (type === "cold") return "Broad";
+  if (type === "lookalike") return "Lookalike";
+  if (type === "retargeting") return "Retargeting";
+  return type || "Primary";
 }
 
 function LearningPhaseBar({ learningPhase }) {

@@ -349,4 +349,78 @@ describe("prefillPlanFields", () => {
       expect(result.metrics_source).toBe("industry_benchmark");
     });
   });
+
+  describe("product learnings integration (Phase 4C)", () => {
+    const brandKitWithBenchmarks = {
+      ...baseBrandKit,
+      industry_benchmarks: {
+        cpm_low_cents: 1000,
+        cpm_high_cents: 2000,
+        ctr_pct: 1.8,
+        conversion_rate_pct: 1.6,
+      },
+    };
+    const baseAnswers = {
+      objective: "OUTCOME_SALES",
+      budget: { dailyCents: 5000, durationDays: 14, totalBudgetCents: 70000, budgetType: "lifetime" },
+      product_details: {
+        products: [{ id: "p1", name: "Test", price_cents: 5000, margin_percent: 50 }],
+        averageMargin: 50,
+      },
+      products: { imageUrls: [], productGroups: [] },
+    };
+
+    it("no learnings → all learning-derived fields are null/empty", () => {
+      const result = prefillPlanFields(baseAnswers, brandKitWithBenchmarks, {});
+      expect(result.expected_cpa_cents).toBeNull();
+      expect(result.expected_cpa_confidence).toBeNull();
+      expect(result.suggested_angle).toBeNull();
+      expect(result.audience_priorities).toEqual([]);
+      expect(result.learning_summary).toBeNull();
+    });
+
+    it("2 SUCCESS learnings → expected CPA blended, confidence computed", () => {
+      const pastLearnings = [
+        {
+          blot_assessment: "complete",
+          winning_angles: ["benefit"],
+          losing_angles: [],
+          variance: { cpa_pct: 10 },
+          actual_metrics: { cpa_cents: 2000, conversions: 60, learning_status: "SUCCESS" },
+        },
+        {
+          blot_assessment: "complete",
+          winning_angles: ["benefit"],
+          losing_angles: [],
+          variance: { cpa_pct: 5 },
+          actual_metrics: { cpa_cents: 2400, conversions: 40, learning_status: "SUCCESS" },
+        },
+      ];
+      const result = prefillPlanFields(baseAnswers, brandKitWithBenchmarks, { pastLearnings });
+      expect(result.expected_cpa_cents).toBeGreaterThan(0);
+      expect(result.suggested_angle).toBe("benefit");
+      expect(result.learning_summary.campaign_count).toBe(2);
+      expect(result.learning_summary.cost_label).toBe("CPA");
+    });
+
+    it("audience_priorities flows into audienceConfig.preferredAudienceType", () => {
+      const pastLearnings = [
+        {
+          blot_assessment: "complete",
+          winning_angles: ["benefit"],
+          variance: { cpa_pct: 10 },
+          actual_metrics: { cpa_cents: 2000, conversions: 40, learning_status: "SUCCESS" },
+          audience_insights: {
+            winning_audiences: [
+              { audience_type: "lookalike", cpa_cents: 2000, conversions: 30 },
+            ],
+            losing_audiences: [],
+          },
+        },
+      ];
+      const result = prefillPlanFields(baseAnswers, brandKitWithBenchmarks, { pastLearnings });
+      expect(result.audience_config.preferredAudienceType).toBe("lookalike");
+      expect(result.audience_priorities[0].audience_type).toBe("lookalike");
+    });
+  });
 });

@@ -27,10 +27,20 @@ import {
 /**
  * Deterministically pick best angle for draft + brandKit.
  * Uses objective → funnel → recommended angles; prefers benefit as baseline.
+ *
+ * Phase 4C: when opts.suggestedAngle is supplied (from prior product_learnings)
+ * and is valid for this objective, it wins. Brand-hint logic applies only when
+ * no historical winner is known.
  */
-function pickAngle(draft, brandKit) {
+function pickAngle(draft, brandKit, opts = {}) {
   const objective = draft.objective || "OUTCOME_LEADS";
   const candidates = getRecommendedAngles(objective);
+
+  // Phase 4C override: historical winner for this product
+  if (opts.suggestedAngle && ANGLE_TYPES[opts.suggestedAngle] && candidates.includes(opts.suggestedAngle)) {
+    return opts.suggestedAngle;
+  }
+
   // Prefer benefit for most cases; pick promo if brand hints at offers
   const angleText = (brandKit?.ad_guidance?.competitive_angle ?? "").toLowerCase();
   const hasPromoHint = angleText.includes("offer") || angleText.includes("discount");
@@ -53,7 +63,7 @@ export function creativePlanFromPlaybook(draft, brandKit, opts = {}) {
   const objective = draft.objective || "OUTCOME_LEADS";
   const budgetCents = draft.budget_total_cents || 0;
   const tier = getBudgetTier(budgetCents);
-  const angleId = pickAngle(draft, brandKit);
+  const angleId = pickAngle(draft, brandKit, { suggestedAngle: opts.suggestedAngle });
   const angleDef = ANGLE_TYPES[angleId] || ANGLE_TYPES.benefit;
   const awareness =
     opts.awarenessOverride ||

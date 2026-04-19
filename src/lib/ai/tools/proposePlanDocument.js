@@ -34,7 +34,7 @@ import { buildGamePlan, deriveAudienceStrategy } from "@/lib/ads/business/buildG
 import { buildLearningPhase } from "@/lib/ads/business/buildLearningPhase";
 
 export function createProposePlanDocumentTool(context) {
-  const { supabase, userId, conversationId, businessProfile, brandKit, calibratedMetrics, audienceConfig, userSignals, resolvedBenchmarks, pastLearnings } = context;
+  const { supabase, userId, conversationId, businessProfile, brandKit, calibratedMetrics, audienceConfig, userSignals, resolvedBenchmarks, pastLearnings, learningSummary } = context;
 
   return tool({
     description:
@@ -87,6 +87,12 @@ export function createProposePlanDocumentTool(context) {
       // AOV in cents — pass through from prefilled.aov_cents (selected product price).
       // Nullish because the user may not have picked a product yet (no Shopify fallback).
       aov_cents: z.number().int().min(0).nullish().describe("Average order value in cents — from prefilled.aov_cents"),
+      // Phase 4C: learning-derived fields. AI must pass these through verbatim
+      // from the prefilled values. They are nullish — absent for first-time campaigns.
+      expected_cpa_cents: z.number().int().min(0).nullish().describe("Historical-blend expected CPA from prefilled.expected_cpa_cents"),
+      expected_cpa_confidence: z.enum(["high", "med", "low"]).nullish().describe("Confidence label from prefilled.expected_cpa_confidence"),
+      suggested_angle: z.string().nullish().describe("Prior winning angle for this product from prefilled.suggested_angle"),
+      suggested_angle_rationale: z.string().nullish().describe("Plain-language justification from prefilled.suggested_angle_rationale"),
     }),
     execute: async (args) => {
       if (!supabase || !userId) {
@@ -365,6 +371,15 @@ export function createProposePlanDocumentTool(context) {
           winning_angles: [...new Set(pastLearnings.flatMap((l) => l.winning_angles || []))],
           losing_angles: [...new Set(pastLearnings.flatMap((l) => l.losing_angles || []))],
         } : null,
+        // Phase 4C decisional fields — separate from prior_learnings summary.
+        // target_cpa_cents above stays as break-even (the viability ceiling);
+        // expected_cpa_cents is the historical-blend projection.
+        expected_cpa_cents: args.expected_cpa_cents || null,
+        expected_cpa_confidence: args.expected_cpa_confidence || null,
+        suggested_angle: args.suggested_angle || null,
+        suggested_angle_rationale: args.suggested_angle_rationale || null,
+        audience_priorities: audienceConfig?.audiencePriorities || [],
+        learning_summary: learningSummary || null,
       };
 
       // ── Persist (creation only — error if a draft already exists) ──

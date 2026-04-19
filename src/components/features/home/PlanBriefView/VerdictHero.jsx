@@ -45,7 +45,7 @@ function fmt(n) {
   return n.toLocaleString();
 }
 
-export default function VerdictHero({ predictions, dashboard, onEditBudget }) {
+export default function VerdictHero({ predictions, dashboard, onEditBudget, planData }) {
   const verdict = predictions?.verdict;
   const style = VERDICT_CONFIG[verdict] || VERDICT_CONFIG.amber;
   const statement = buildVerdictStatement(predictions);
@@ -56,6 +56,16 @@ export default function VerdictHero({ predictions, dashboard, onEditBudget }) {
   if (predictions?.projectedConversions != null) metrics.push({ label: "Conversions", value: fmt(predictions.projectedConversions) });
   if (predictions?.projectedRoas != null) metrics.push({ label: "ROAS", value: `${predictions.projectedRoas.toFixed(1)}x` });
   if (predictions?.breakEvenCpaCents) metrics.push({ label: "Break-even CPA", value: `$${Math.round(predictions.breakEvenCpaCents / 100)}` });
+  // Phase 4C: historical-blend expected CPA shown next to break-even so the user
+  // sees both the ceiling and the actual projection from their past data.
+  if (planData?.expected_cpa_cents) {
+    const conf = planData.expected_cpa_confidence;
+    const costLabel = planData.learning_summary?.cost_label || "CPA";
+    metrics.push({
+      label: `Your ${costLabel}${conf ? ` (${conf})` : ""}`,
+      value: `$${Math.round(planData.expected_cpa_cents / 100)}`,
+    });
+  }
 
   return (
     <div>

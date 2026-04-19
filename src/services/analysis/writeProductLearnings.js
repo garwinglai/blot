@@ -50,27 +50,27 @@ export async function writeProductLearnings(adminClient, { userId, plan, trigger
     variance.conversions_pct = Math.round(((actual.conversions - projected.projectedConversions) / projected.projectedConversions) * 100);
   }
 
-  // 4. Read test_evaluations for winning/losing ads
+  // 4. Read test_evaluations for winning/losing ads AND ad sets
   const { data: evals } = await adminClient
     .from("test_evaluations")
-    .select("level, winner_entity_id, winner_reason, variations, status")
+    .select("level, winner_entity_id, winner_reason, variations, status, evaluated_at")
     .eq("user_id", userId)
     .eq("campaign_id", campaignId)
-    .eq("level", "ad")
-    .order("evaluated_at", { ascending: false })
-    .limit(1);
+    .in("level", ["ad", "adset"])
+    .order("evaluated_at", { ascending: false });
 
-  const latestEval = evals?.[0];
+  const latestAdEval = (evals || []).find((e) => e.level === "ad");
+  const latestAdSetEval = (evals || []).find((e) => e.level === "adset");
   let winningAngles = [];
   let losingAngles = [];
 
-  if (latestEval) {
-    const variations = typeof latestEval.variations === "string"
-      ? JSON.parse(latestEval.variations)
-      : (latestEval.variations || []);
+  if (latestAdEval) {
+    const variations = typeof latestAdEval.variations === "string"
+      ? JSON.parse(latestAdEval.variations)
+      : (latestAdEval.variations || []);
 
     const winnerIds = new Set();
-    if (latestEval.winner_entity_id) winnerIds.add(latestEval.winner_entity_id);
+    if (latestAdEval.winner_entity_id) winnerIds.add(latestAdEval.winner_entity_id);
 
     // Map ad entity IDs back to creative angles via generated_ads → creative_experiments
     const entityIds = variations.map((v) => v.id).filter(Boolean);
@@ -97,6 +97,11 @@ export async function writeProductLearnings(adminClient, { userId, plan, trigger
       }
     }
   }
+
+  // Ad-set-level winners — used for audience_insights (Phase 4C).
+  // Maps Meta winner_entity_id → audience_type via plan_data.ad_sets[i].meta_adset_id
+  // (persisted during push).
+  const audienceInsights = buildAudienceInsights(latestAdSetEval, planData);
 
   // 5. Resolve product — match plan_data.product_name to products table
   let productId = null;
@@ -152,6 +157,21 @@ export async function writeProductLearnings(adminClient, { userId, plan, trigger
     : trigger === "early_pause" ? "complete_early_stop"
     : "complete";
 
+  // 7b. Count generated creatives for this plan (was previously null ghost field)
+  let creativeCount = null;
+  const { count: gAdCount } = await adminClient
+    .from("generated_ads")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", userId)
+    .in("experiment_id",
+      (await adminClient
+        .from("creative_experiments")
+        .select("id")
+        .eq("plan_id", plan.id)
+      ).data?.map((r) => r.id) || ["00000000-0000-0000-0000-000000000000"]
+    );
+  if (typeof gAdCount === "number") creativeCount = gAdCount;
+
   // 8. Build the learnings row
   const learningsRow = {
     user_id: userId,
@@ -165,16 +185,16 @@ export async function writeProductLearnings(adminClient, { userId, plan, trigger
     objective: planData.objective || null,
     optimization_event: planData.optimization_event || null,
     ad_set_count: planData.ad_sets?.length || null,
-    creative_count: null, // could query generated_ads count if needed
+    creative_count: creativeCount,
     placement_categories: null,
     winning_angles: winningAngles.length > 0 ? winningAngles : null,
     losing_angles: losingAngles.length > 0 ? losingAngles : null,
-    audience_insights: null, // future: extract from ad_set-level test_evaluations
-    creative_insights: latestEval ? {
-      winner_reason: latestEval.winner_reason,
-      eval_status: latestEval.status,
-      variation_count: (typeof latestEval.variations === "string"
-        ? JSON.parse(latestEval.variations) : latestEval.variations || []).length,
+    audience_insights: audienceInsights,
+    creative_insights: latestAdEval ? {
+      winner_reason: latestAdEval.winner_reason,
+      eval_status: latestAdEval.status,
+      variation_count: (typeof latestAdEval.variations === "string"
+        ? JSON.parse(latestAdEval.variations) : latestAdEval.variations || []).length,
     } : null,
     actual_metrics: {
       spend_cents: actual.spend_cents,
@@ -187,6 +207,9 @@ export async function writeProductLearnings(adminClient, { userId, plan, trigger
       ctr_pct: actual.ctr_pct,
       cpm_cents: actual.cpm_cents,
       days_with_data: actual.days_with_data,
+      // Meta's learning-phase status — drives confidence weighting in
+      // applyProductLearnings (Phase 4C). Cron already syncs this into plan_data.
+      learning_status: planData._learningStatus || null,
     },
     projected_metrics: {
       projected_conversions: projected.projectedConversions || null,
@@ -222,6 +245,74 @@ export async function writeProductLearnings(adminClient, { userId, plan, trigger
       .from("product_learnings")
       .insert(learningsRow);
   }
+}
+
+/**
+ * Build audience_insights JSONB from ad-set-level test_evaluations.
+ *
+ * Maps Meta winner_entity_id → audience_type via the persisted
+ * plan_data.campaigns[].ad_sets[].meta_adset_id mapping written at push time.
+ * Returns null when no mapping exists (pre-4C campaigns) or no adset-level
+ * evaluation has run.
+ */
+function buildAudienceInsights(adSetEval, planData) {
+  if (!adSetEval) return null;
+
+  // Flatten all ad sets across multi-campaign plans into a single lookup
+  const adSetLookup = new Map();
+  const campaigns = planData.campaigns || [{ ad_sets: planData.ad_sets || [] }];
+  for (const c of campaigns) {
+    for (const as of (c.ad_sets || [])) {
+      if (as.meta_adset_id) {
+        adSetLookup.set(as.meta_adset_id, {
+          audience_type: as.audience_type || null,
+          name: as.name || null,
+          targeting: as.targeting || null,
+          optimization_event: as.optimization_event || null,
+        });
+      }
+    }
+  }
+
+  if (adSetLookup.size === 0) return null;
+
+  const variations = typeof adSetEval.variations === "string"
+    ? JSON.parse(adSetEval.variations)
+    : (adSetEval.variations || []);
+
+  const winnerIds = new Set();
+  if (adSetEval.winner_entity_id) winnerIds.add(adSetEval.winner_entity_id);
+
+  const winningAudiences = [];
+  const losingAudiences = [];
+
+  for (const v of variations) {
+    const meta = adSetLookup.get(v.id);
+    if (!meta) continue; // Unknown ad set — no mapping, skip
+    const bucket = {
+      meta_adset_id: v.id,
+      audience_type: meta.audience_type,
+      name: meta.name,
+      cpa_cents: v.cpa_cents || null,
+      conversions: v.conversions || 0,
+      impressions: v.impressions || 0,
+      ctr_pct: v.ctr || null,
+    };
+    if (winnerIds.has(v.id)) {
+      winningAudiences.push(bucket);
+    } else {
+      losingAudiences.push(bucket);
+    }
+  }
+
+  if (winningAudiences.length === 0 && losingAudiences.length === 0) return null;
+
+  return {
+    winning_audiences: winningAudiences,
+    losing_audiences: losingAudiences,
+    eval_status: adSetEval.status,
+    evaluated_at: adSetEval.evaluated_at || null,
+  };
 }
 
 function buildNextRecommendation(assessment, variance, winningAngles, losingAngles) {

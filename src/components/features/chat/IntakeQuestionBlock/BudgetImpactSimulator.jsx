@@ -12,6 +12,7 @@ import {
 import { lookupIndustryBenchmarks } from "@/playbooks/industryBenchmarks";
 import BudgetStrengthIndicator from "./BudgetStrengthIndicator";
 import IntakeFooter from "./IntakeFooter";
+import { useProductLearnings } from "@/hooks/products/useProductLearnings";
 
 const MIN_TOTAL = 5000;   // $50
 const MAX_TOTAL = 1000000; // $10,000
@@ -144,6 +145,17 @@ export default function BudgetImpactSimulator({
     });
   }, [dailyCents, durationDays, productArgs, resolvedMetrics]);
 
+  // Phase 4C: fetch prior product_learnings for this product and run the same
+  // Bayesian blend the server does at plan generation. Null-safe for first-time
+  // campaigns (no rows → no surfacing).
+  const { applied: learningsApplied } = useProductLearnings(
+    product?.id || null,
+    {
+      breakEvenCpaCents: predictions?.breakEvenCpaCents || null,
+      objective: objectiveKey,
+    },
+  );
+
   const handleConfirm = useCallback(() => {
     onSelect?.({
       totalBudgetCents,
@@ -182,6 +194,7 @@ export default function BudgetImpactSimulator({
         blotMinimum={blotMinimum}
         priceCents={productArgs.priceCents}
         industryCategory={industryCategory}
+        historicalLearnings={learningsApplied}
       />
 
       <IntakeFooter onBack={onPrev} onChatAbout={onChatAbout ? () => onChatAbout("budget") : undefined}
