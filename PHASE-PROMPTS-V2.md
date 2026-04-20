@@ -1506,7 +1506,36 @@ After all three ship, sanity checks:
 
 ---
 
-## 4I: Action UX Polish
+## 4I: Action UX Polish — COMPLETED (2026-04-20)
+
+Shipped as six commits on `gar/full-agency-platform`:
+- `4401629` — 4I.1 ApprovalCard redesign (verb-leads hierarchy, WarningChip, mobile stacking, danger-solid variant)
+- `07237a1` — 4I.1 follow-up: collapse two redundant magnitude warnings into one severity-scaled warning; rename disclosure "Why Blot suggests this" → "Reasoning"
+- `612d2a6` — 4I.1 warning-quality pass: add pauseEntity learning-phase warning, drop generic/informational warnings from resume/duplicate/archive, gate Reasoning disclosure on `is_proactive`
+- `6b72b6b` — 4I.3 notification greeting rewrite (drop `**title**\n\nbody` template + filler CTA)
+- `3bc6e26` — 4I.4 inline campaign selector (new `ask_campaign_for_action` tool, picker → action handoff)
+- `ee4d39a` — 4I.2 timed-pause tracking (migration + pauseEntity `resume_after_days` + cron watcher + pre-rendered resume card)
+
+Full completed notes (what changed, why, gotchas for later phases) are in BLOT-PLAN.md under `### Phase 4: Performance & Learning` > `#### 4I: Action UX Polish`.
+
+### Durable learnings from this session (apply to future phase sessions)
+
+**Design workflow that worked:** for UI redesigns, build a temporary preview route under `/design-preview/<topic>/page.jsx` with current + proposed components side by side, add the route to `middleware.js` publicRoutes, use `/browse` to screenshot at desktop + mobile, iterate until the user approves, then migrate the proposed code into production files and delete the scaffold. Better than commit-then-visual-review.
+
+**Action-card product rules (saved to memory as `feedback_action_card_principles.md`):**
+1. Reasoning disclosure on proactive cards only. Reactive cards (user-initiated) don't show it — the user already has their own reason.
+2. Every warning must be user-specific (tied to the user's actual data) AND research-backed (citable source). Don't restate what the verb already says.
+3. Silence beats hedging. If the data needed to make a check isn't available, don't fire a conditional "if..." warning.
+
+Apply these whenever adding new action tools (e.g., future 4I.4 product actions, 4G funnel actions, 4F audience actions).
+
+**Tool-side gotchas:**
+- Supabase MCP is read-only — `apply_migration` + `execute_sql` writes fail. Migration files get committed, but the user applies them via `supabase db push` or the dashboard. Don't assume the migration is live just because the file is in git.
+- Next.js dev server caches the service-file module graph between cron hits. After editing a file deep in `src/services/` that gets imported by a route handler, restart the dev server before testing the cron — hot-reload doesn't always invalidate the full import chain.
+- The unified action card (`CampaignActionApprovalCard`) renders for ALL six action types (pause/resume/scale/revert/duplicate/archive). Adding a new action type means updating `VERB_COPY` + `buildTersePrimary` + `buildDetail` + `buildResultSummary` — and mirroring each in `MultiActionApprovalCard`. These are duplicated today; extract to `src/components/features/chat/_shared/` if a third approval-card surface ever appears.
+
+<details>
+<summary>Original 4I prompt (kept for reference)</summary>
 
 ### What & Why
 
@@ -1583,6 +1612,8 @@ After all four ship, update BLOT-PLAN.md Phase 4I to move items into a Completed
 ### Testing
 
 Each sub-phase has its own manual test in the prompt. Run `npm run build` + full `npx vitest run` after each commit.
+
+</details>
 
 ---
 
