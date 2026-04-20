@@ -235,7 +235,11 @@ export default function CampaignActionApprovalCard({
   // ── Active (idle or applying) ─────────────────────────────────────────────
   const terse = buildTersePrimary(payload);
   const detail = buildDetail(payload);
-  const hasDetail = Boolean(detail);
+  // Only show the "Reasoning" disclosure on proactive cards — when Blot
+  // initiated the suggestion. On reactive cards (user asked for the action)
+  // the user already knows why; showing Blot's reasoning reads as
+  // justification and can contradict warnings surfaced alongside.
+  const hasDetail = Boolean(detail) && is_proactive;
 
   return (
     <Shell action_type={action_type} entity_name={entity_name}>

@@ -47,17 +47,12 @@ export function createDuplicateCampaignTool(context) {
       if (source_ad_count > META_DEEP_COPY_AD_LIMIT) {
         const remainder = source_ad_count - META_DEEP_COPY_AD_LIMIT;
         warnings.push({
-          text: `This source has ${source_ad_count} ads. Meta's deep-copy API copies up to ${META_DEEP_COPY_AD_LIMIT} ads per sync call — the other ${remainder} will need to be regenerated from the new plan.`,
+          headline: `Only ${META_DEEP_COPY_AD_LIMIT} of ${source_ad_count} ads will carry over.`,
+          text: `Meta's deep-copy API copies up to ${META_DEEP_COPY_AD_LIMIT} ads per sync call. The other ${remainder} ad${remainder === 1 ? "" : "s"} will need to be regenerated from the new plan.`,
           source: "meta_documented",
           sources_cited: ["Meta Marketing API"],
         });
       }
-
-      warnings.push({
-        text: `The copy lands on Meta as PAUSED and in Blot as a draft. You'll review and edit the new plan, then approve to go live. Scale history and audit log start fresh for the new campaign.`,
-        source: "blot_design",
-        sources_cited: [],
-      });
 
       const pendingAction = {
         action: "campaign_action",

@@ -37,6 +37,10 @@ export function createArchiveEntityTool(context) {
         });
       }
 
+      // No warnings on archive: the verb ("Archive permanently"), the terse
+      // primary, and the two-step danger confirm already convey permanence.
+      // Per 4I.1 polish — only surface warnings that are user-specific and
+      // actionable, not universal restatements of what the verb already says.
       const pendingAction = {
         action: "campaign_action",
         payload: {
@@ -46,18 +50,7 @@ export function createArchiveEntityTool(context) {
           entity_name,
           reason,
           confirmation_required: true,
-          warnings: [
-            {
-              text: "Archive is permanent. You won't be able to restart this " + entity_type + " later. If you want to run it again, you'll need to duplicate it first, then launch the copy.",
-              source: "meta_documented",
-              sources_cited: ["Meta Help Center"],
-            },
-            {
-              text: "Historical performance data stays queryable, but the " + entity_type + " won't appear in the active dashboard.",
-              source: "blot_design",
-              sources_cited: [],
-            },
-          ],
+          warnings: [],
           is_proactive: false,
         },
         reason,

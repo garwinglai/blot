@@ -235,7 +235,9 @@ function RowPending({ action, decision, onToggle, disabled, isFirst }) {
   const isDenied = decision === "deny";
   const verb = VERB_COPY[action.action_type] || action.action_type;
   const terse = buildTersePrimary(action);
-  const detail = buildDetail(action);
+  // Reasoning detail only surfaces on proactive rows (Blot-initiated).
+  // Reactive rows (user-initiated) skip it — user already knows why.
+  const detail = action.is_proactive ? buildDetail(action) : null;
   const warnings = Array.isArray(action.warnings) ? action.warnings : [];
   const hasDisclosure = !isDenied && (warnings.length > 0 || detail);
 

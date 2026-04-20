@@ -88,18 +88,13 @@ export function createResumeEntityTool(context) {
 
       if (daysDormant !== null && daysDormant >= DORMANCY_THRESHOLD_DAYS) {
         warnings.push({
-          text: `This ${entity_type} has been dormant ${daysDormant} days. Meta's learning phase likely reset — expect a 3-5 day period of higher CPA while it re-learns on the restart.`,
-          source: "practitioner_consensus",
-          sources_cited: ["Jon Loomer", "Andrew Hubbard"],
-        });
-      } else if (daysDormant === null) {
-        // Neither DB nor Meta signal available — advisory note instead of silence
-        warnings.push({
-          text: `If this ${entity_type} has been paused more than 7 days, Meta's learning phase has likely reset. The restart will behave like a fresh campaign for the first 3-5 days.`,
+          headline: `Dormant ${daysDormant} days — Meta likely reset learning.`,
+          text: `This ${entity_type} has been dormant ${daysDormant} days. Meta's learning phase has likely reset — expect a 3–5 day period of higher CPA while it re-learns on the restart.`,
           source: "practitioner_consensus",
           sources_cited: ["Jon Loomer", "Andrew Hubbard"],
         });
       }
+      // If we don't know how long it's been dormant, stay silent — no hedging.
 
       const pendingAction = {
         action: "campaign_action",

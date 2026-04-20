@@ -1161,6 +1161,20 @@ Scope collected from testing Phase 4E end-to-end. These are follow-ups, not bloc
 - `VERB_COPY` lives in both card files. Adding a new action type in later phases (e.g., `edit_product_field` in 4I.4) requires updating both. If 4I.4 adds product actions, extract `VERB_COPY` to a shared module at that point.
 - 4I.2 (timed-pause tracking) will need to add a `resume_reminder` variant to the verb copy or extend the `resume` verb with a "per your 10-day pause" context line. Flag for 4I.2.
 
+*Warning + reasoning quality pass (follow-up, same day):*
+- Shipped after dogfooding surfaced two rules: (1) if the user is asking for the action, just take it — don't also justify it back at them. (2) Only surface warnings that are user-specific AND research-backed; don't restate what the verb already says.
+- `src/lib/ai/tools/pauseEntity.js` — added a learning-phase warning. When the entity is currently in Meta's learning phase (checks `campaign_metrics_daily.effective_status` over the trailing 5 days for LEARNING / LEARNING_LIMITED), warns: *"This campaign is still in Meta's learning phase"* + detail explaining that pausing + resuming resets learning. Meta-documented. User-specific. Warning only fires when the data actually shows learning; missing data = silence.
+- `src/lib/ai/tools/resumeEntity.js` — dropped the fallback advisory that fired when neither DB nor Meta delivered dormancy data. Previously hedged *"if this has been paused more than 7 days..."*. Now: warn only when we have a real `daysDormant` measurement; otherwise silent.
+- `src/lib/ai/tools/duplicateCampaign.js` — dropped the always-on *"copy lands on Meta as PAUSED..."* info block. Redundant with the terse primary copy on the card (*"New plan: 'X'. Launches paused so you can review."*). Kept the >3-ads Meta API limit warning (user-specific + actionable with a specific remainder count).
+- `src/lib/ai/tools/archiveEntity.js` — dropped both warnings (*"Archive is permanent"* + *"Historical data stays queryable"*). Permanence is already communicated by the verb (*"Archive permanently"*), the terse primary (*"Blot will stop managing it. Data stays in Meta."*), and the two-step `danger-solid` confirm.
+- `src/components/features/chat/CampaignActionApprovalCard/CampaignActionApprovalCard.jsx` — Reasoning disclosure now gated on `is_proactive === true`. Reactive cards hide it entirely. The `reason` field still persists in the payload + database (for audit log, history view) — it just doesn't render on reactive cards.
+- `src/components/features/chat/MultiActionApprovalCard/MultiActionApprovalCard.jsx` — same gate on each row's disclosure. Only warnings drive the row disclosure for reactive rows; reasoning only joins the disclosure when the row itself is proactive.
+
+*Design decisions captured (durable, will outlast this phase):*
+- **"Just take the action" principle.** If the user asked for it, Blot executes with minimal ceremony. Reasoning belongs on proactive recommendations only — when Blot initiated the suggestion and owes the user a justification.
+- **Warning quality bar.** Every warning must be (a) user-specific — tied to the user's actual data or stated input — and (b) research-backed with citeable sources. Generic restatements of what the verb already says don't belong. When in doubt about data availability, prefer silence to hedging.
+- **Reasoning label: "Reasoning" (not "Why Blot suggests this").** Neutral in both reactive and proactive contexts. Works even when Blot is surfacing a recommendation that it also warns about (e.g. revert recommendations cite a non-Meta-documented threshold and are upfront about it).
+
 #### 4F: Audience Building & Lookalike Management
 **Needs discussion before building.** A real agency doesn't just pick interests — they build audiences from data.
 
