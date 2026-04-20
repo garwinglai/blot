@@ -2,7 +2,13 @@
 
 import { useState } from "react";
 import { mutate } from "swr";
-import { DocumentTextIcon, ChevronRightIcon } from "@heroicons/react/24/outline";
+import {
+  DocumentTextIcon,
+  ChevronRightIcon,
+  ChevronDownIcon,
+  ChevronUpIcon,
+  ExclamationCircleIcon,
+} from "@heroicons/react/24/outline";
 import { Button } from "@/components/ui/Button";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 
@@ -10,31 +16,30 @@ import { useWorkspace } from "@/contexts/WorkspaceContext";
  * CampaignActionApprovalCard — unified HITL approval surface for the five
  * Phase 4E campaign actions: pause, resume, scale, duplicate, revert.
  *
- * Follows the PlanEditApprovalCard visual language (Shell + warnings + buttons).
+ * Phase 4I.1 redesign: verb-leads hierarchy, ultra-terse primary copy,
+ * warnings as plain-language chips with "Why?" disclosures, reasoning tucked
+ * behind a single "Why Blot suggests this" toggle. Data contract is unchanged
+ * — only the render layer.
  *
- * Per feedback_no_hard_blocks: warnings display on the card with their cited
- * sources, but the Approve button stays live — user has final say.
- *
- * Per feedback_notification_dismissal_ux: proactive cards (is_proactive=true)
- * render a snooze selector. Snooze sends action_type='dismissed' with the
- * chosen snooze_until + scope so the cron watcher respects the user's choice.
+ * Per feedback_no_hard_blocks: warnings display with sources, approve stays live.
+ * Per feedback_notification_dismissal_ux: proactive cards render snooze presets.
  */
 
 const SNOOZE_PRESETS = [
-  { id: "day_1", label: "Remind me tomorrow", hours: 24, scope: "entity" },
-  { id: "day_3", label: "Remind me in 3 days", hours: 24 * 3, scope: "entity" },
-  { id: "day_7", label: "Remind me in 7 days", hours: 24 * 7, scope: "entity" },
-  { id: "not_again", label: "Don't remind again for this campaign", hours: 24 * 365, scope: "entity" },
+  { id: "day_1", label: "Tomorrow", hours: 24, scope: "entity" },
+  { id: "day_3", label: "In 3 days", hours: 24 * 3, scope: "entity" },
+  { id: "day_7", label: "In a week", hours: 24 * 7, scope: "entity" },
+  { id: "not_again", label: "Never again for this campaign", hours: 24 * 365, scope: "entity" },
   { id: "mute_48h", label: "Mute all of these for 48 hours", hours: 48, scope: "action_type_all" },
 ];
 
-const ACTION_VERBS = {
-  pause: "Pause",
-  resume: "Resume",
-  scale: "Scale budget",
-  duplicate: "Duplicate",
-  revert: "Revert budget",
-  archive: "Archive (permanent)",
+const VERB_COPY = {
+  pause: "Pause this campaign",
+  resume: "Resume this campaign",
+  scale: "Increase daily budget",
+  revert: "Roll back the budget increase",
+  duplicate: "Duplicate this campaign",
+  archive: "Archive permanently",
 };
 
 function capitalize(s) {
@@ -61,9 +66,6 @@ export default function CampaignActionApprovalCard({
     confirmation_required = false,
   } = payload;
 
-  // If the message metadata already records an applied or dismissed status,
-  // the card renders its terminal state on mount. This survives reloads,
-  // navigation, and logouts — the click isn't a local-state-only decision.
   const initialPhase = appliedStatus === "applied"
     ? "done"
     : appliedStatus === "dismissed"
@@ -72,8 +74,6 @@ export default function CampaignActionApprovalCard({
 
   const [phase, setPhase] = useState(initialPhase);
   const [errorMessage, setErrorMessage] = useState(null);
-  // Persist the full execute response (including new_plan_id + new_meta_campaign_id)
-  // so the duplicate CTA works across page reloads.
   const [executeResult, setExecuteResult] = useState(appliedResult || null);
   const [resultSummary, setResultSummary] = useState(
     appliedStatus === "applied"
@@ -83,9 +83,9 @@ export default function CampaignActionApprovalCard({
         : null
   );
   const [showSnooze, setShowSnooze] = useState(false);
+  const [showDetail, setShowDetail] = useState(false);
   // Irreversible actions (archive) require an explicit second-click confirm
-  // to guard against misclicks. Toggled when the user hits the initial
-  // "Archive…" button; reveals "Yes, archive permanently" + "Cancel".
+  // to guard against misclicks.
   const [confirmingIrreversible, setConfirmingIrreversible] = useState(false);
   const { openPanel } = useWorkspace();
 
@@ -104,8 +104,6 @@ export default function CampaignActionApprovalCard({
       });
       onRefetchMessages?.();
     } catch (err) {
-      // Non-fatal: local state already reflects the decision. Logging so we
-      // can diagnose if reload-persistence breaks.
       console.error("[CampaignActionApprovalCard] persistStatus failed", err);
     }
   }
@@ -131,8 +129,6 @@ export default function CampaignActionApprovalCard({
         setErrorMessage(data?.error || `Failed (${res.status})`);
         return;
       }
-      // Merge result + top-level new_plan_id so the CTA (and reload restoration)
-      // both have everything they need from one object.
       const persistedResult = {
         ...(data?.result || {}),
         ...(data?.new_plan_id && { new_plan_id: data.new_plan_id }),
@@ -140,12 +136,7 @@ export default function CampaignActionApprovalCard({
       setExecuteResult(persistedResult);
       setResultSummary(buildResultSummary(action_type, payload, data));
       setPhase("done");
-      // Persist the applied status on the message metadata so reloading the
-      // page does NOT re-render the approval buttons. Without this the card
-      // reverts to idle on refresh because phase is just local state.
       await persistStatus("applied", { execute_result: persistedResult });
-      // Trigger SWR revalidation so the campaign panel, history log, and any
-      // campaign-scoped UI reflects the new state without a page reload.
       const campaignId = payload.campaign_id || payload.entity_id;
       mutate(
         (key) => typeof key === "string" && (
@@ -203,13 +194,14 @@ export default function CampaignActionApprovalCard({
     }
   }
 
+  // ── Terminal: applied ─────────────────────────────────────────────────────
   if (phase === "done") {
     const newPlanId = executeResult?.new_plan_id;
     const newMetaCampaignId = executeResult?.new_meta_campaign_id;
     const showDuplicateCta = action_type === "duplicate" && (newPlanId || newMetaCampaignId);
     return (
       <Shell action_type={action_type} entity_name={entity_name}>
-        <p className="mt-2 text-[11px] italic text-slate/60">{resultSummary || "Done."}</p>
+        <p className="text-[12px] text-ink/80 leading-snug">{resultSummary || "Done."}</p>
         {showDuplicateCta && (
           <button
             type="button"
@@ -231,31 +223,50 @@ export default function CampaignActionApprovalCard({
     );
   }
 
+  // ── Terminal: dismissed ───────────────────────────────────────────────────
   if (phase === "dismissed") {
     return (
       <Shell action_type={action_type} entity_name={entity_name}>
-        <p className="mt-2 text-[11px] italic text-slate/60">{resultSummary}</p>
+        <p className="text-[12px] italic text-slate/60">{resultSummary}</p>
       </Shell>
     );
   }
 
+  // ── Active (idle or applying) ─────────────────────────────────────────────
+  const terse = buildTersePrimary(payload);
+  const detail = buildDetail(payload);
+  const hasDetail = Boolean(detail);
+
   return (
     <Shell action_type={action_type} entity_name={entity_name}>
-      <ActionSummary payload={payload} />
+      {terse && <p className="text-[13px] text-ink/85 leading-snug">{terse}</p>}
 
-      {warnings.length > 0 && <WarningsList warnings={warnings} />}
+      {warnings.length > 0 && (
+        <div className="mt-3 space-y-2">
+          {warnings.map((w, i) => <WarningChip key={i} warning={w} />)}
+        </div>
+      )}
 
-      {is_proactive && !showSnooze && (
-        <p className="mt-2 text-[11px] text-slate/60 italic">
-          Blot will keep surfacing this opportunity.{" "}
+      {hasDetail && (
+        <>
           <button
             type="button"
-            onClick={() => setShowSnooze(true)}
-            className="underline underline-offset-2 hover:text-ink/70"
+            onClick={() => setShowDetail((v) => !v)}
+            className="mt-3 inline-flex items-center gap-1 text-[11px] text-slate/70 hover:text-ink transition-colors"
           >
-            Snooze reminders?
+            {showDetail
+              ? <ChevronUpIcon className="w-3.5 h-3.5" />
+              : <ChevronDownIcon className="w-3.5 h-3.5" />}
+            <span className="underline underline-offset-2 decoration-slate/30">
+              {showDetail ? "Hide detail" : "Why Blot suggests this"}
+            </span>
           </button>
-        </p>
+          {showDetail && (
+            <div className="mt-2 pl-3 border-l-2 border-slate/20">
+              <p className="text-[12px] text-ink/75 leading-relaxed">{detail}</p>
+            </div>
+          )}
+        </>
       )}
 
       {showSnooze && (
@@ -266,26 +277,32 @@ export default function CampaignActionApprovalCard({
         />
       )}
 
-      {errorMessage && <p className="mt-2 text-[11px] text-apricot">{errorMessage}</p>}
+      {errorMessage && (
+        <p className="mt-2 text-[11px] text-apricot">{errorMessage}</p>
+      )}
 
       {!showSnooze && (
-        <div className="mt-3 flex items-center justify-end gap-2">
-          {!messageReady && <span className="mr-auto text-[10px] text-slate/50 italic">saving</span>}
+        <div className="mt-4 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2">
+          {!messageReady && (
+            <span className="sm:mr-auto text-[10px] text-slate/50 italic text-center sm:text-left">
+              saving
+            </span>
+          )}
           {confirmation_required && confirmingIrreversible ? (
             <>
               <Button
                 variant="ghost"
                 size="sm"
-                className="!px-3 !py-1 !text-[11px] !rounded-md"
+                className="!px-3 !py-1.5 !text-[12px] !rounded-md w-full sm:w-auto"
                 onClick={() => setConfirmingIrreversible(false)}
                 disabled={phase === "applying"}
               >
                 Cancel
               </Button>
               <Button
-                variant="primary"
+                variant="danger-solid"
                 size="sm"
-                className="!px-3 !py-1 !text-[11px] !rounded-md !bg-apricot hover:!bg-apricot/90"
+                className="!px-3 !py-1.5 !text-[12px] !rounded-md w-full sm:w-auto"
                 onClick={handleApprove}
                 loading={phase === "applying"}
                 disabled={phase === "applying" || !messageReady}
@@ -298,27 +315,27 @@ export default function CampaignActionApprovalCard({
               <Button
                 variant="ghost"
                 size="sm"
-                className="!px-3 !py-1 !text-[11px] !rounded-md"
-                onClick={() => handleDismiss({ id: "once", hours: 0, scope: "entity", label: "Not now" })}
+                className="!px-3 !py-1.5 !text-[12px] !rounded-md w-full sm:w-auto"
+                onClick={() => {
+                  if (is_proactive) setShowSnooze(true);
+                  else handleDismiss({ id: "once", hours: 0, scope: "entity", label: "Not now" });
+                }}
                 disabled={phase === "applying"}
               >
-                Not now
+                {is_proactive ? "Remind me later" : "Not now"}
               </Button>
               <Button
-                variant="primary"
+                variant={confirmation_required ? "danger" : "primary"}
                 size="sm"
-                className="!px-3 !py-1 !text-[11px] !rounded-md"
+                className="!px-3 !py-1.5 !text-[12px] !rounded-md w-full sm:w-auto"
                 onClick={() => {
-                  if (confirmation_required) {
-                    setConfirmingIrreversible(true);
-                  } else {
-                    handleApprove();
-                  }
+                  if (confirmation_required) setConfirmingIrreversible(true);
+                  else handleApprove();
                 }}
                 loading={phase === "applying"}
                 disabled={phase === "applying" || !messageReady}
               >
-                {confirmation_required ? `${capitalize(action_type)}…` : "Approve"}
+                {confirmation_required ? `${capitalize(action_type)}…` : primaryCta(action_type)}
               </Button>
             </>
           )}
@@ -328,16 +345,16 @@ export default function CampaignActionApprovalCard({
   );
 }
 
-// ── Sub-components ─────────────────────────────────────────────────────────
+// ── Sub-components ────────────────────────────────────────────────────────
 
 function Shell({ action_type, entity_name, children }) {
-  const verb = ACTION_VERBS[action_type] || "Campaign action";
+  const verb = VERB_COPY[action_type] || "Campaign action";
   return (
-    <div className="mt-2 rounded-lg border border-slate/15 px-4 py-3">
-      <div className="flex items-baseline justify-between gap-2 mb-1">
-        <p className="text-[10px] uppercase tracking-[0.12em] text-slate/55">{verb}</p>
+    <div className="mt-2 rounded-lg border border-slate/15 px-4 py-3.5">
+      <div className="mb-2.5">
+        <p className="text-[13px] font-semibold text-ink leading-tight">{verb}</p>
         {entity_name && (
-          <p className="text-[11px] text-slate truncate max-w-[60%]" title={entity_name}>
+          <p className="text-[11px] text-slate/65 mt-0.5 truncate" title={entity_name}>
             {entity_name}
           </p>
         )}
@@ -347,112 +364,146 @@ function Shell({ action_type, entity_name, children }) {
   );
 }
 
-function ActionSummary({ payload }) {
-  const { action_type } = payload;
+function WarningChip({ warning }) {
+  const [open, setOpen] = useState(false);
+  const headline = warning.headline || shortenText(warning.text);
+  const hasMore = warning.text && warning.text !== headline;
+  const hasSources = Array.isArray(warning.sources_cited) && warning.sources_cited.length > 0;
+  const hasExtra = hasMore || hasSources || warning.source;
 
-  if (action_type === "scale" || action_type === "revert") {
-    const from = payload.current_budget_cents;
-    const to = payload.new_budget_cents;
-    const baseline = payload.baseline_cpa_cents;
-    const rise = payload.rise_pct;
-    return (
-      <div className="space-y-1.5 text-[12px] text-ink/80 leading-relaxed">
-        <p>
-          Budget: <strong>${Math.round((from || 0) / 100)}</strong> →{" "}
-          <strong>${Math.round((to || 0) / 100)}</strong>
-          {payload.increase_pct != null && (
-            <span className="text-slate/70"> ({payload.increase_pct > 0 ? "+" : ""}{payload.increase_pct}%)</span>
-          )}
-        </p>
-        {baseline != null && (
-          <p className="text-slate/70">
-            Pre-scale CPA baseline: <strong>${(baseline / 100).toFixed(2)}</strong>
-            {rise != null && <span> (current runs {rise > 0 ? "+" : ""}{rise}%)</span>}
-          </p>
-        )}
-        {payload.reason && <p className="text-slate/70 italic">{payload.reason}</p>}
-      </div>
-    );
-  }
-
-  if (action_type === "duplicate") {
-    return (
-      <div className="space-y-1.5 text-[12px] text-ink/80 leading-relaxed">
-        <p>
-          Duplicate <strong>{payload.entity_name}</strong> as <strong>{payload.new_name}</strong>.
-        </p>
-        {payload.reason && <p className="text-slate/70 italic">{payload.reason}</p>}
-      </div>
-    );
-  }
-
-  // pause / resume
   return (
-    <div className="space-y-1.5 text-[12px] text-ink/80 leading-relaxed">
-      <p>
-        {action_type === "pause" ? "Pause" : "Resume"} the {payload.entity_type} on Meta.
-      </p>
-      {payload.reason && <p className="text-slate/70 italic">{payload.reason}</p>}
-    </div>
-  );
-}
-
-function WarningsList({ warnings }) {
-  return (
-    <div className="mt-2 space-y-2 rounded-md border border-amber-500/20 bg-amber-50/40 px-3 py-2">
-      {warnings.map((w, i) => (
-        <div key={i}>
-          <p className="text-[12px] text-ink/80 leading-relaxed">{w.text}</p>
-          {w.sources_cited && w.sources_cited.length > 0 && (
-            <p className="text-[10px] text-slate/60 mt-0.5">
-              {sourceLabel(w.source)} ({w.sources_cited.join(", ")})
-            </p>
+    <div className="border-l-2 border-apricot/70 pl-3 py-0.5">
+      <div className="flex items-start gap-2">
+        <ExclamationCircleIcon className="w-3.5 h-3.5 text-apricot shrink-0 mt-0.5" />
+        <div className="flex-1 min-w-0">
+          <p className="text-[12px] text-ink/85 leading-snug">{headline}</p>
+          {hasExtra && (
+            <button
+              type="button"
+              onClick={() => setOpen((v) => !v)}
+              className="mt-1 text-[10px] text-slate/65 hover:text-ink inline-flex items-center gap-1"
+            >
+              <span className="underline underline-offset-2 decoration-slate/30">
+                {open ? "Hide" : "Why?"}
+              </span>
+            </button>
           )}
-          {w.sources_cited && w.sources_cited.length === 0 && w.source && (
-            <p className="text-[10px] text-slate/60 mt-0.5">{sourceLabel(w.source)}</p>
+          {open && (
+            <div className="mt-1.5 space-y-1">
+              {hasMore && (
+                <p className="text-[11px] text-ink/75 leading-relaxed">{warning.text}</p>
+              )}
+              {hasSources && (
+                <p className="text-[10px] text-slate/65">
+                  Source: {sourceLabel(warning.source)} · {warning.sources_cited.join(", ")}
+                </p>
+              )}
+              {!hasSources && warning.source && (
+                <p className="text-[10px] text-slate/65">Source: {sourceLabel(warning.source)}</p>
+              )}
+            </div>
           )}
         </div>
-      ))}
+      </div>
     </div>
   );
 }
 
 function SnoozeSelector({ onPick, onCancel, disabled }) {
   return (
-    <div className="mt-3 rounded-md border border-slate/15 px-3 py-2">
-      <p className="text-[11px] font-medium text-ink/80 mb-2">Stop reminding me about this</p>
-      <div className="space-y-1">
+    <div className="mt-3 rounded-md border border-slate/15 px-3 py-2.5">
+      <p className="text-[11px] font-medium text-ink mb-1.5">Stop reminding me</p>
+      <div className="space-y-0.5">
         {SNOOZE_PRESETS.map((p) => (
           <button
             key={p.id}
             type="button"
             onClick={() => onPick(p)}
             disabled={disabled}
-            className="block w-full text-left text-[11px] text-ink/70 hover:text-ink hover:bg-slate/5 rounded px-2 py-1 transition"
+            className="block w-full text-left text-[11px] text-ink/75 hover:bg-ink/5 rounded px-2 py-1.5 transition"
           >
             {p.label}
           </button>
         ))}
       </div>
-      <div className="mt-2 flex justify-end">
+      <div className="mt-1 flex justify-end">
         <button
           type="button"
           onClick={onCancel}
           disabled={disabled}
-          className="text-[10px] text-slate/60 hover:text-slate"
+          className="text-[10px] text-slate/60 hover:text-ink px-2 py-1"
         >
-          cancel
+          Cancel
         </button>
       </div>
     </div>
   );
 }
 
+// ── Helpers ───────────────────────────────────────────────────────────────
+
+function buildTersePrimary(p) {
+  const t = p.action_type;
+  if (t === "scale" || t === "revert") {
+    const from = Math.round((p.current_budget_cents || 0) / 100);
+    const to = Math.round((p.new_budget_cents || 0) / 100);
+    const pct = p.increase_pct != null
+      ? ` (${p.increase_pct > 0 ? "+" : ""}${p.increase_pct}%)`
+      : "";
+    return `$${from}/day → $${to}/day${pct}.`;
+  }
+  if (t === "duplicate") {
+    return `New plan: "${p.new_name || "Copy"}". Launches paused so you can review.`;
+  }
+  if (t === "archive") return "Blot will stop managing it. Data stays in Meta.";
+  if (t === "pause") return "Ads stop delivering. Resume anytime.";
+  if (t === "resume") return "Ads start delivering again.";
+  return "";
+}
+
+function buildDetail(p) {
+  const t = p.action_type;
+  if (t === "scale" || t === "revert") {
+    const bits = [];
+    if (p.reason) bits.push(p.reason);
+    if (p.baseline_cpa_cents != null) {
+      const baseline = (p.baseline_cpa_cents / 100).toFixed(2);
+      const rise = p.rise_pct;
+      if (rise != null) {
+        bits.push(
+          `CPA before the last scale was $${baseline}; it's now ${rise > 0 ? "up" : "down"} ${Math.abs(rise)}%.`
+        );
+      } else {
+        bits.push(`CPA before scaling was $${baseline}.`);
+      }
+    }
+    return bits.join(" ");
+  }
+  return p.reason || "";
+}
+
+function primaryCta(t) {
+  if (t === "pause") return "Pause";
+  if (t === "resume") return "Resume";
+  if (t === "scale") return "Scale";
+  if (t === "revert") return "Revert";
+  if (t === "duplicate") return "Duplicate";
+  return "Approve";
+}
+
+function shortenText(text) {
+  if (!text) return "";
+  const firstSentence = text.split(/[.!?](\s|$)/)[0];
+  if (firstSentence.length < 80) return firstSentence + (text.endsWith(".") ? "." : "");
+  return firstSentence.slice(0, 78).trim() + "…";
+}
+
 function sourceLabel(source) {
   switch (source) {
-    case "meta_documented": return "Meta documented";
-    case "practitioner_consensus": return "Practitioner consensus";
-    case "blot_design": return "Blot design";
+    case "meta_documented": return "Meta docs";
+    case "practitioner_consensus": return "Consensus";
+    case "adaptive_math": return "Blot calc";
+    case "blot_design": return "Blot";
     default: return source || "";
   }
 }

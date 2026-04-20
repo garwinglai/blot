@@ -1141,6 +1141,26 @@ Scope collected from testing Phase 4E end-to-end. These are follow-ups, not bloc
 
 4. **Campaign selection when no panel is open.** Today, if the user says *"pause my campaign"* without a campaign panel open, the AI has no campaign context and either asks *"which campaign?"* in text or fails. Better UX: render a `CampaignSelectionChoice` card (pattern already exists in `src/components/features/chat/CampaignSelectionChoice/`) listing the user's active campaigns. On select, inject that campaign's context into the next turn's system prompt so subsequent action tools fire against it — without requiring the user to physically open the campaign panel. The `hasCampaignContext` flag becomes true for that message turn.
 
+**Completed (2026-04-20):**
+
+*ApprovalCard redesign (Phase 4I.1):*
+- `src/components/features/chat/CampaignActionApprovalCard/CampaignActionApprovalCard.jsx` — full render rewrite. Data contract (`pending_action` payload, state machine, API calls, persistence) unchanged. New visual hierarchy: verb headline bold 13px on line 1 (`Increase daily budget`, `Pause this campaign`, etc.), entity name 11px slate/65 on line 2, one terse primary sentence (`$40/day → $80/day (+100%).`), warnings as plain-language headlines with apricot left-border accent (dropped the amber-on-amber fill), per-warning `Why?` disclosure for full text + sources, and a single `Why Blot suggests this` disclosure for the longer reason+baseline detail. Source labels shortened: `Meta docs`, `Consensus`, `Blot calc`, `Blot`. Snooze presets reworded to `Tomorrow / In 3 days / In a week / Never again for this campaign / Mute all of these for 48 hours`. Button row uses `flex-col-reverse sm:flex-row` with `w-full sm:w-auto` — stacks full-width on mobile, primary action always on top/right.
+- `src/components/features/chat/MultiActionApprovalCard/MultiActionApprovalCard.jsx` — same visual language. Row list uses `divide-y divide-slate/10` instead of per-row borders (eliminated the nested-border look inside the card). Each row: verb + entity on line 1, terse summary on line 2, single `{n} warnings · Why?` disclosure to reveal warnings + detail. Approve/Deny replaced with Include/Skip `ToggleChip` at `min-h-[32px]` (up from ~20px — tappable). Submit button reads `Run {n} actions`. Success rows show a plum checkmark icon.
+- `src/components/ui/Button/Button.jsx` — added `danger-solid` variant (`bg-apricot text-paper hover:bg-apricot/90`) for the destructive-confirm state (archive's second-click). Existing `danger` variant (outline) stays for primary destructive. Both feed the two-step archive confirm.
+- **Bug fix surfaced during the redesign:** the previous `CampaignActionApprovalCard.ActionSummary` had no `archive` case, so archive cards rendered *"Resume the campaign on Meta."* (fell through to the pause/resume default). Fixed by routing archive through the new `buildTersePrimary` + `VERB_COPY` tables, which cover all six action types.
+
+*Design decisions:*
+- **Detail behind disclosures by default.** User feedback was explicit: *"the description and context is too much. User just wants to know what I should do."* Primary copy is one terse line per card; everything else (reason, baseline math, full warning text, sources) is gated behind `Why?` or `Why Blot suggests this`. Later phases adding new warning types should follow the same pattern: a short plain-English headline up top, deeper explanation in the disclosure.
+- **Plain language over mechanical phrasing.** "Pre-scale CPA baseline: $24.50 (current runs +18%)" is now "CPA before the last scale was $24.50; it's now up 18%." Applies to all new primary/detail copy.
+- **Warnings get accent color, not fill.** Apricot-on-apricot read as apologetic. A 2px apricot left-border + neutral body is louder visually and more scannable.
+- **Mobile-first button row.** `flex-col-reverse sm:flex-row` + `w-full sm:w-auto` is the pattern. Future approval surfaces should use it.
+
+*Gotchas / follow-ups:*
+- `WarningChip` appears in both `CampaignActionApprovalCard` and `MultiActionApprovalCard` (duplicated, ~40 lines each). If a third approval card needs it, extract to `src/components/features/chat/_shared/WarningChip.jsx`.
+- `buildTersePrimary` + `buildDetail` + `sourceLabel` are also duplicated. Same extraction call when there's a third consumer.
+- `VERB_COPY` lives in both card files. Adding a new action type in later phases (e.g., `edit_product_field` in 4I.4) requires updating both. If 4I.4 adds product actions, extract `VERB_COPY` to a shared module at that point.
+- 4I.2 (timed-pause tracking) will need to add a `resume_reminder` variant to the verb copy or extend the `resume` verb with a "per your 10-day pause" context line. Flag for 4I.2.
+
 #### 4F: Audience Building & Lookalike Management
 **Needs discussion before building.** A real agency doesn't just pick interests — they build audiences from data.
 

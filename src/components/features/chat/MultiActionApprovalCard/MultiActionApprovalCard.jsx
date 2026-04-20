@@ -2,28 +2,28 @@
 
 import { useState } from "react";
 import { mutate } from "swr";
+import { ChevronDownIcon, ChevronUpIcon, CheckIcon, ExclamationCircleIcon } from "@heroicons/react/24/outline";
 import { Button } from "@/components/ui/Button";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 
 /**
- * MultiActionApprovalCard — Phase 4E.2.
+ * MultiActionApprovalCard — Phase 4E.2, redesigned in 4I.1.
  *
- * Renders when the user asks Blot for multiple actions in one message
- * (e.g., "pause this campaign and duplicate it"). Each action is a row
- * with its own approve/deny toggle. One submit button at the bottom
- * executes only the approved rows.
+ * User asked Blot for multiple actions ("pause this and duplicate it"). Each
+ * action is a row with Include/Skip. One submit runs only included rows.
  *
- * Design intent: deliberate, explicit per-row decision-making. User can
- * veto one proposal and keep the other without canceling the whole batch.
+ * Visual language matches CampaignActionApprovalCard: verb leads, terse
+ * primary copy, warnings + detail behind a single "Why?" disclosure per row.
+ * Rows are separated by dividers — no nested borders.
  */
 
-const ACTION_VERBS = {
-  pause: "Pause",
-  resume: "Resume",
-  scale: "Scale budget",
-  duplicate: "Duplicate",
-  revert: "Revert budget",
-  archive: "Archive (permanent)",
+const VERB_COPY = {
+  pause: "Pause this campaign",
+  resume: "Resume this campaign",
+  scale: "Increase daily budget",
+  revert: "Roll back the budget increase",
+  duplicate: "Duplicate this campaign",
+  archive: "Archive permanently",
 };
 
 export default function MultiActionApprovalCard({
@@ -78,7 +78,6 @@ export default function MultiActionApprovalCard({
 
     const approved = actions.filter((a) => rowDecisions[a.row_id] === "approve");
     if (approved.length === 0) {
-      // Treat "all denied" as a dismissal
       setPhase("dismissed");
       await persistStatus("dismissed", { reason: "all_rows_denied" });
       onDismissed?.();
@@ -114,7 +113,6 @@ export default function MultiActionApprovalCard({
       }
     }
 
-    // Mark denied rows explicitly so the done state reflects them
     for (const action of actions) {
       if (rowDecisions[action.row_id] === "deny") {
         results[action.row_id] = { status: "denied" };
@@ -124,7 +122,6 @@ export default function MultiActionApprovalCard({
     setRowResults(results);
     setPhase("done");
 
-    // SWR refresh — invalidate campaign/health/history caches that might have changed
     mutate(
       (key) => typeof key === "string" && (
         key.includes("/api/meta/campaigns")
@@ -156,62 +153,61 @@ export default function MultiActionApprovalCard({
     }));
   }
 
-  // ── Terminal states ──────────────────────────────────────────────────
-
+  // ── Terminal: done ────────────────────────────────────────────────────────
   if (phase === "done") {
     return (
-      <Shell>
-        <p className="text-[10px] uppercase tracking-[0.12em] text-slate/55 mb-2">Actions — done</p>
-        <div className="space-y-2">
-          {actions.map((action) => {
+      <Shell title="Actions — done">
+        <div className="divide-y divide-slate/10">
+          {actions.map((action, idx) => {
             const r = rowResults[action.row_id];
-            return (
-              <RowDone key={action.row_id} action={action} result={r} openPanel={openPanel} />
-            );
+            return <RowDone key={action.row_id} action={action} result={r} openPanel={openPanel} isFirst={idx === 0} />;
           })}
         </div>
       </Shell>
     );
   }
 
+  // ── Terminal: dismissed ───────────────────────────────────────────────────
   if (phase === "dismissed") {
     return (
-      <Shell>
-        <p className="text-[10px] uppercase tracking-[0.12em] text-slate/55 mb-2">Actions</p>
-        <p className="text-[11px] italic text-slate/60">Dismissed — no actions executed.</p>
+      <Shell title="Actions">
+        <p className="text-[12px] italic text-slate/60">Dismissed — no actions executed.</p>
       </Shell>
     );
   }
 
-  // ── Active (idle or applying) state ──────────────────────────────────
-
+  // ── Active ────────────────────────────────────────────────────────────────
   const approvedCount = Object.values(rowDecisions).filter((d) => d === "approve").length;
 
   return (
-    <Shell>
-      <p className="text-[10px] uppercase tracking-[0.12em] text-slate/55 mb-2">
-        Proposed actions ({actions.length})
-      </p>
-      <div className="space-y-2">
-        {actions.map((action) => (
+    <Shell title={`${actions.length} things to do`} meta="pick what ships">
+      <div className="divide-y divide-slate/10">
+        {actions.map((action, idx) => (
           <RowPending
             key={action.row_id}
             action={action}
             decision={rowDecisions[action.row_id]}
             onToggle={() => toggleRow(action.row_id)}
             disabled={phase === "applying"}
+            isFirst={idx === 0}
           />
         ))}
       </div>
 
-      {errorMessage && <p className="mt-2 text-[11px] text-apricot">{errorMessage}</p>}
+      {errorMessage && (
+        <p className="mt-2 text-[11px] text-apricot">{errorMessage}</p>
+      )}
 
-      <div className="mt-3 flex items-center justify-end gap-2">
-        {!messageReady && <span className="mr-auto text-[10px] text-slate/50 italic">saving</span>}
+      <div className="mt-4 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2">
+        {!messageReady && (
+          <span className="sm:mr-auto text-[10px] text-slate/50 italic text-center sm:text-left">
+            saving
+          </span>
+        )}
         <Button
           variant="ghost"
           size="sm"
-          className="!px-3 !py-1 !text-[11px] !rounded-md"
+          className="!px-3 !py-1.5 !text-[12px] !rounded-md w-full sm:w-auto"
           onClick={handleCancel}
           disabled={phase === "applying"}
         >
@@ -220,165 +216,285 @@ export default function MultiActionApprovalCard({
         <Button
           variant="primary"
           size="sm"
-          className="!px-3 !py-1 !text-[11px] !rounded-md"
+          className="!px-3 !py-1.5 !text-[12px] !rounded-md w-full sm:w-auto"
           onClick={handleSubmit}
           loading={phase === "applying"}
           disabled={phase === "applying" || !messageReady}
         >
-          Submit ({approvedCount})
+          Run {approvedCount} {approvedCount === 1 ? "action" : "actions"}
         </Button>
       </div>
     </Shell>
   );
 }
 
-// ── Row components ─────────────────────────────────────────────────────
+// ── Rows ──────────────────────────────────────────────────────────────────
 
-function RowPending({ action, decision, onToggle, disabled }) {
-  const summary = buildActionSummary(action);
+function RowPending({ action, decision, onToggle, disabled, isFirst }) {
+  const [open, setOpen] = useState(false);
   const isDenied = decision === "deny";
+  const verb = VERB_COPY[action.action_type] || action.action_type;
+  const terse = buildTersePrimary(action);
+  const detail = buildDetail(action);
   const warnings = Array.isArray(action.warnings) ? action.warnings : [];
+  const hasDisclosure = !isDenied && (warnings.length > 0 || detail);
+
   return (
-    <div className={`px-3 py-2 rounded-md border ${isDenied ? "border-slate/10 bg-slate/3 opacity-60" : "border-slate/15"}`}>
-      <div className="flex items-start justify-between gap-3">
+    <div className={`px-1 ${isFirst ? "pb-3" : "py-3"} ${isDenied ? "opacity-50" : ""}`}>
+      <div className="flex items-start gap-3">
         <div className="flex-1 min-w-0">
-          <p className="text-[12px] font-medium text-ink">
-            {ACTION_VERBS[action.action_type] || action.action_type}
-            {action.entity_name ? <span className="text-slate/70 font-normal"> — {action.entity_name}</span> : null}
+          <p className={`text-[12px] font-semibold text-ink leading-tight ${isDenied ? "line-through" : ""}`}>
+            {verb}
+            {action.entity_name && (
+              <span className="font-normal text-slate/65"> — {action.entity_name}</span>
+            )}
           </p>
-          {summary && (
-            <p className={`text-[11px] mt-0.5 ${isDenied ? "line-through text-slate/50" : "text-slate/70"}`}>
-              {summary}
+          {terse && (
+            <p className={`text-[11px] mt-0.5 ${isDenied ? "line-through text-slate/50" : "text-ink/75"}`}>
+              {terse}
             </p>
           )}
-          {action.reason && !isDenied && (
-            <p className="text-[11px] mt-0.5 text-slate/60 italic">{action.reason}</p>
+          {hasDisclosure && (
+            <button
+              type="button"
+              onClick={() => setOpen((v) => !v)}
+              disabled={disabled}
+              className="mt-1 text-[10px] text-slate/65 hover:text-ink inline-flex items-center gap-1"
+            >
+              {open
+                ? <ChevronUpIcon className="w-3 h-3" />
+                : <ChevronDownIcon className="w-3 h-3" />}
+              <span className="underline underline-offset-2 decoration-slate/30">
+                {warnings.length > 0
+                  ? `${warnings.length} ${warnings.length === 1 ? "warning" : "warnings"}${detail ? " · Why?" : ""}`
+                  : "Why?"}
+              </span>
+            </button>
           )}
         </div>
-        <div className="flex gap-1 shrink-0">
-          <button
-            type="button"
-            onClick={() => { if (!disabled && decision !== "approve") onToggle(); }}
-            disabled={disabled}
-            className={`px-2 py-1 text-[10px] rounded-md transition-colors ${decision === "approve" ? "bg-sky text-paper" : "bg-slate/10 text-slate hover:bg-slate/15"}`}
-          >
-            Approve
-          </button>
-          <button
-            type="button"
-            onClick={() => { if (!disabled && decision !== "deny") onToggle(); }}
-            disabled={disabled}
-            className={`px-2 py-1 text-[10px] rounded-md transition-colors ${decision === "deny" ? "bg-apricot text-paper" : "bg-slate/10 text-slate hover:bg-slate/15"}`}
-          >
-            Deny
-          </button>
-        </div>
+        <ToggleChip
+          approved={decision === "approve"}
+          onToggle={onToggle}
+          disabled={disabled}
+        />
       </div>
-      {warnings.length > 0 && !isDenied && (
-        <div className="mt-2 space-y-1 rounded-md border border-amber-500/20 bg-amber-50/40 px-2 py-1.5">
-          {warnings.map((w, i) => (
-            <div key={i}>
-              <p className="text-[11px] text-ink/80 leading-relaxed">{w.text}</p>
-              {w.sources_cited && w.sources_cited.length > 0 && (
-                <p className="text-[9px] text-slate/60 mt-0.5">
-                  {sourceLabel(w.source)} ({w.sources_cited.join(", ")})
-                </p>
-              )}
-              {(!w.sources_cited || w.sources_cited.length === 0) && w.source && (
-                <p className="text-[9px] text-slate/60 mt-0.5">{sourceLabel(w.source)}</p>
-              )}
+
+      {open && !isDenied && (
+        <div className="mt-2 space-y-2">
+          {warnings.map((w, i) => <WarningChip key={i} warning={w} />)}
+          {detail && (
+            <div className="pl-3 border-l-2 border-slate/20">
+              <p className="text-[11px] text-ink/75 leading-relaxed">{detail}</p>
             </div>
-          ))}
+          )}
         </div>
       )}
     </div>
   );
 }
 
-function sourceLabel(source) {
-  switch (source) {
-    case "meta_documented": return "Meta documented";
-    case "practitioner_consensus": return "Practitioner consensus";
-    case "adaptive_math": return "Adaptive math";
-    case "blot_design": return "Blot design";
-    default: return source || "";
-  }
-}
+function RowDone({ action, result, openPanel, isFirst }) {
+  const verb = VERB_COPY[action.action_type] || action.action_type;
 
-function RowDone({ action, result, openPanel }) {
-  const verb = ACTION_VERBS[action.action_type] || action.action_type;
   if (!result || result.status === "denied") {
     return (
-      <div className="flex items-center gap-2 px-3 py-2 rounded-md border border-slate/10">
+      <div className={`px-1 ${isFirst ? "pb-3" : "py-3"} flex items-center gap-2`}>
         <span className="text-[11px] text-slate/50 line-through">
-          {verb} — {action.entity_name || action.entity_type}
+          {verb}{action.entity_name ? ` — ${action.entity_name}` : ""}
         </span>
-        <span className="text-[10px] text-slate/40 italic ml-auto">denied</span>
+        <span className="text-[10px] text-slate/40 italic ml-auto">skipped</span>
       </div>
     );
   }
+
   if (result.status === "error") {
     return (
-      <div className="px-3 py-2 rounded-md border border-apricot/30 bg-apricot/5">
-        <p className="text-[11px] text-ink font-medium">
-          {verb} — {action.entity_name || action.entity_type}
+      <div className={`px-1 ${isFirst ? "pb-3" : "py-3"}`}>
+        <p className="text-[12px] font-medium text-ink">
+          {verb}{action.entity_name ? ` — ${action.entity_name}` : ""}
         </p>
         <p className="text-[11px] text-apricot mt-0.5">Failed: {result.error}</p>
       </div>
     );
   }
+
   // success
   const newPlanId = result.new_plan_id;
   const newMetaCampaignId = result.new_meta_campaign_id;
   const showDuplicateCta = action.action_type === "duplicate" && (newPlanId || newMetaCampaignId);
+
   return (
-    <div className="px-3 py-2 rounded-md border border-slate/15">
-      <p className="text-[11px] text-ink">
-        {verb} — {action.entity_name || action.entity_type}
-      </p>
-      {result.summary && <p className="text-[11px] text-slate/60 italic mt-0.5">{result.summary}</p>}
-      {showDuplicateCta && (
-        <button
-          type="button"
-          onClick={() => {
-            if (newPlanId) openPanel("plan", { planId: newPlanId });
-            else openPanel("campaigns", { campaignId: newMetaCampaignId });
-          }}
-          className="mt-1.5 text-[11px] text-sky hover:text-sky/80 underline underline-offset-2"
-        >
-          {newPlanId ? "Review new plan →" : "Open new campaign →"}
-        </button>
-      )}
+    <div className={`px-1 ${isFirst ? "pb-3" : "py-3"}`}>
+      <div className="flex items-start gap-2">
+        <CheckIcon className="w-3.5 h-3.5 text-plum shrink-0 mt-0.5" />
+        <div className="flex-1 min-w-0">
+          <p className="text-[12px] font-medium text-ink">
+            {verb}{action.entity_name ? ` — ${action.entity_name}` : ""}
+          </p>
+          {result.summary && (
+            <p className="text-[11px] text-slate/70 mt-0.5">{result.summary}</p>
+          )}
+          {showDuplicateCta && (
+            <button
+              type="button"
+              onClick={() => {
+                if (newPlanId) openPanel("plan", { planId: newPlanId });
+                else openPanel("campaigns", { campaignId: newMetaCampaignId });
+              }}
+              className="mt-1.5 text-[11px] text-plum hover:text-plum/80 underline underline-offset-2"
+            >
+              {newPlanId ? "Review new plan →" : "Open new campaign →"}
+            </button>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
 
-function Shell({ children }) {
+function ToggleChip({ approved, onToggle, disabled }) {
   return (
-    <div className="mt-2 rounded-lg border border-slate/15 px-4 py-3">
+    <button
+      type="button"
+      onClick={onToggle}
+      disabled={disabled}
+      className={`shrink-0 inline-flex items-center gap-1.5 min-h-[32px] px-2.5 rounded-md text-[11px] font-medium transition-colors ${
+        approved
+          ? "bg-plum text-paper hover:bg-plum/90"
+          : "bg-slate/10 text-slate hover:bg-slate/15"
+      }`}
+    >
+      {approved ? (
+        <>
+          <CheckIcon className="w-3.5 h-3.5" />
+          <span>Include</span>
+        </>
+      ) : (
+        <span>Skip</span>
+      )}
+    </button>
+  );
+}
+
+function WarningChip({ warning }) {
+  const [open, setOpen] = useState(false);
+  const headline = warning.headline || shortenText(warning.text);
+  const hasMore = warning.text && warning.text !== headline;
+  const hasSources = Array.isArray(warning.sources_cited) && warning.sources_cited.length > 0;
+  const hasExtra = hasMore || hasSources || warning.source;
+
+  return (
+    <div className="border-l-2 border-apricot/70 pl-3 py-0.5">
+      <div className="flex items-start gap-2">
+        <ExclamationCircleIcon className="w-3.5 h-3.5 text-apricot shrink-0 mt-0.5" />
+        <div className="flex-1 min-w-0">
+          <p className="text-[11px] text-ink/85 leading-snug">{headline}</p>
+          {hasExtra && (
+            <button
+              type="button"
+              onClick={() => setOpen((v) => !v)}
+              className="mt-1 text-[10px] text-slate/65 hover:text-ink inline-flex items-center gap-1"
+            >
+              <span className="underline underline-offset-2 decoration-slate/30">
+                {open ? "Hide" : "Why?"}
+              </span>
+            </button>
+          )}
+          {open && (
+            <div className="mt-1.5 space-y-1">
+              {hasMore && (
+                <p className="text-[11px] text-ink/75 leading-relaxed">{warning.text}</p>
+              )}
+              {hasSources && (
+                <p className="text-[10px] text-slate/65">
+                  Source: {sourceLabel(warning.source)} · {warning.sources_cited.join(", ")}
+                </p>
+              )}
+              {!hasSources && warning.source && (
+                <p className="text-[10px] text-slate/65">Source: {sourceLabel(warning.source)}</p>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Shell({ title, meta, children }) {
+  return (
+    <div className="mt-2 rounded-lg border border-slate/15 px-4 py-3.5">
+      <div className="flex items-baseline justify-between gap-2 mb-3">
+        <p className="text-[13px] font-semibold text-ink">{title}</p>
+        {meta && (
+          <p className="text-[10px] uppercase tracking-[0.12em] text-slate/55">{meta}</p>
+        )}
+      </div>
       {children}
     </div>
   );
 }
 
-// ── Helpers ────────────────────────────────────────────────────────────
+// ── Helpers ───────────────────────────────────────────────────────────────
 
-function buildActionSummary(action) {
-  if (action.action_type === "scale" || action.action_type === "revert") {
-    const from = action.current_budget_cents;
-    const to = action.new_budget_cents;
-    if (from != null && to != null) {
-      return `$${Math.round(from / 100)} → $${Math.round(to / 100)}`;
+function buildTersePrimary(p) {
+  const t = p.action_type;
+  if (t === "scale" || t === "revert") {
+    const from = Math.round((p.current_budget_cents || 0) / 100);
+    const to = Math.round((p.new_budget_cents || 0) / 100);
+    if (from && to) {
+      const pct = p.increase_pct != null
+        ? ` (${p.increase_pct > 0 ? "+" : ""}${p.increase_pct}%)`
+        : "";
+      return `$${from}/day → $${to}/day${pct}.`;
     }
     return null;
   }
-  if (action.action_type === "duplicate") {
-    return action.new_name ? `as "${action.new_name}"` : null;
+  if (t === "duplicate") {
+    return p.new_name ? `New plan: "${p.new_name}". Launches paused so you can review.` : null;
   }
-  if (action.action_type === "archive") {
-    return "permanent";
-  }
+  if (t === "archive") return "Blot will stop managing it. Data stays in Meta.";
+  if (t === "pause") return "Ads stop delivering. Resume anytime.";
+  if (t === "resume") return "Ads start delivering again.";
   return null;
+}
+
+function buildDetail(p) {
+  const t = p.action_type;
+  if (t === "scale" || t === "revert") {
+    const bits = [];
+    if (p.reason) bits.push(p.reason);
+    if (p.baseline_cpa_cents != null) {
+      const baseline = (p.baseline_cpa_cents / 100).toFixed(2);
+      const rise = p.rise_pct;
+      if (rise != null) {
+        bits.push(
+          `CPA before the last scale was $${baseline}; it's now ${rise > 0 ? "up" : "down"} ${Math.abs(rise)}%.`
+        );
+      } else {
+        bits.push(`CPA before scaling was $${baseline}.`);
+      }
+    }
+    return bits.join(" ");
+  }
+  return p.reason || "";
+}
+
+function shortenText(text) {
+  if (!text) return "";
+  const firstSentence = text.split(/[.!?](\s|$)/)[0];
+  if (firstSentence.length < 80) return firstSentence + (text.endsWith(".") ? "." : "");
+  return firstSentence.slice(0, 78).trim() + "…";
+}
+
+function sourceLabel(source) {
+  switch (source) {
+    case "meta_documented": return "Meta docs";
+    case "practitioner_consensus": return "Consensus";
+    case "adaptive_math": return "Blot calc";
+    case "blot_design": return "Blot";
+    default: return source || "";
+  }
 }
 
 function buildResultSummary(action, data) {
