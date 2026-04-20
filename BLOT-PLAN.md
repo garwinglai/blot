@@ -1177,6 +1177,32 @@ What to build:
 - When user switches panels during a conversation, the AI should know: "User was just looking at Campaign X, now looking at Product Y"
 - Don't lose previous context entirely — note the switch so the AI can reference both if relevant
 
+**Completed (2026-04-20):**
+
+*Context indicator chip (Phase 4H.1):*
+- `src/app/(platform)/ChatContextChip.jsx` — NEW. Reads `activePanel` + `panelData` from `useWorkspace()` and `useCampaigns()` for name resolution. Renders a muted pill in the TopBar center slot: "Chatting with: [campaign name]" when campaigns panel is open with a valid `campaignId`, or "Chatting with: Products" when products panel is open. Hidden for plan/assets/brandkit/settings/no-panel. Click body → `openPanel(activePanel, panelData)`. Click X → `closePanel()`. Truncates names at 22 chars.
+- `src/app/(platform)/TopBar.jsx` — restructured from 2-column to 3-column flex layout (logo-left / chip-center / controls-right). Each third uses `flex-1` so the chip stays centered without shifting the logo or NotificationBell when it appears/disappears.
+
+*Product chat catalog context (Phase 4H.2):*
+- `src/services/analysis/assembleProductContext.js` — NEW. Catalog-level (no `productId` param by design — scope locked with user). Fetches all user products (cap 30, ordered by `created_at desc`), per-product campaign history + latest campaign from `campaigns` table, and `product_learnings` (winning/losing angles + actual-vs-projected CPA/ROAS variance). Returns a `[PAGE CONTEXT — PRODUCTS PANEL OPEN]` block with catalog rows, learning rows, and 5 rules: match by title, ask if ambiguous, don't call data-read tools, never invent attributes. Sanitizes user-controlled fields (product titles, angle strings) with the same regex pattern as `buildPlanContextBlock`. Returns `""` on any failure — never throws. Zero products → friendly empty-state block.
+- `src/app/api/chat/stream/route.js` — added `"products"` to `VALID_PANELS` (was missing — products branch would have been a no-op without it). New products branch in the panel-context switch between `campaigns` and the fallback `else`. Intentionally does NOT set `hasCampaignContext` — products panel has no scale/pause/resume/duplicate actions gated on it.
+
+*Panel-switch context history (Phase 4H.3):*
+- `src/app/api/chat/stream/route.js` — builds a compact `pageContextSnapshot = { panel, campaignId?, label }` when the current turn has a campaigns or products panel context. For campaigns, resolves a human-readable campaign name via a single `SELECT name` (handles both UUID and Meta-id inputs). Looks up the last assistant message's `metadata.page_context` via a single SELECT on `chat_messages`. When prev exists AND differs (different panel OR different `campaignId`), appends a `[PAGE CONTEXT SWITCH]` note to `finalSystemPrompt` with `Previously: <prev.label>` / `Now: <current.label>` so the AI can cross-reference prior and current context ("is this product compatible with that campaign's budget?").
+- `src/app/api/chat/stream/streamHandler.js` — accepts `pageContextSnapshot` param. Added `...(pageContextSnapshot && { page_context: pageContextSnapshot })` to `messageMetadata` so the snapshot persists on the assistant message row. No schema change — reuses existing `chat_messages.metadata` JSONB column, mirroring the `pending_action` pattern.
+- Scope matches the chip: campaigns + products only. Plan-panel context uses `buildPlanContextBlock` and is independent of panel switch detection (plan context fires whenever the conversation has an active plan, regardless of panel).
+
+*Design decisions (captured here since they're durable and affect later phases):*
+- **Product context is catalog-level, not per-product.** No new UI gesture on ProductRow. Blot loads the whole catalog and infers product focus from the user's mention by name. When ambiguous, the AI is instructed to ask. Rationale: simplifies UX, avoids adding a "select a product" affordance that conflicts with the existing name-click rename. Phase 4I.4 (product-specific actions like `edit_product_field`) can layer on top without re-architecting.
+- **No schema change.** Panel-switch memory reuses `chat_messages.metadata` JSONB.
+- **Chip hidden for plan panel.** Plan panel already has a clear visual frame (the plan thumbnail + pushed state in chat). Adding a chip on top would be redundant.
+
+*Gotchas / follow-ups:*
+- `VALID_PANELS` lives in two places: `src/contexts/WorkspaceContext.jsx:8` (already had "products") and `src/app/api/chat/stream/route.js:724` (was missing — fixed in 4H.2). Anyone adding a new panel in the future must update both.
+- `hasCampaignContext` only gates campaign action tools (scale/pause/resume/duplicate). Products panel MUST keep this false — future product-action tools should be gated on a separate `hasProductContext` flag if/when built in 4I.4.
+- The chip's click-to-reopen flow is intentionally idempotent: calling `openPanel(activePanel, panelData)` when the panel is already open is a no-op. This avoids conflicting with the plan-panel auto-close at `useChatOrchestration.js:282-291` (just-fixed prev-conv-id ref logic).
+- Campaign name lookup adds one small `SELECT name` per turn when panel = campaigns. Negligible cost. Could be optimized later by having `assembleCampaignContext` return both block and name in a tuple, but not worth the API churn today.
+
 #### 4G: Retargeting Funnel Automation
 **Needs discussion before building.** Agencies build full-funnel structures, not just one campaign.
 
