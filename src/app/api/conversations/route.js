@@ -109,6 +109,30 @@ async function tryBuildProactivePendingAction({ supabase, userId, notificationTy
   };
 }
 
+/**
+ * Build the assistant greeting for a notification-opened chat.
+ *
+ * Body is the organic summary written by the notification generator (e.g.
+ * "BOF campaign has been paused 7 days — Meta's learning phase likely
+ * reset..."). We use it verbatim so the greeting reads like a normal Blot
+ * chat message, renders through ChatMessage's ReactMarkdown pipeline like
+ * any other assistant message, and doesn't carry the template-y bold
+ * title banner the previous format produced.
+ *
+ * Some notification bodies historically prefix with "Blot recommends this
+ * based on your campaign data." — strip that so the user gets the signal,
+ * not the boilerplate. Leaves everything else untouched.
+ */
+function buildNotificationGreeting({ title, body }) {
+  const cleaned = (body || "")
+    .replace(/^Blot recommends (this )?based on your campaign data\.?\s*/i, "")
+    .trim();
+  if (cleaned) return cleaned;
+  // Body missing → fall back to title as a single conversational line.
+  // Notifications should always have a body; this is a safety net.
+  return (title || "").trim();
+}
+
 export async function GET(request) {
   try {
     const { user, error: authError, supabase } = await getAuthUser();
@@ -276,9 +300,16 @@ export async function POST(request) {
         supabase, userId: user.id, notificationType, notificationBody,
       });
 
-      const greeting = notificationBody
-        ? `**${notificationTitle}**\n\n${notificationBody}${proactivePayload ? "" : "\n\nI can help you with this. What would you like to do?"}`
-        : `**${notificationTitle}**${proactivePayload ? "" : "\n\nI can help you with this. What would you like to do?"}`;
+      // Greeting mirrors how Blot writes normal chat messages — no bolded
+      // template banner and no generic "I can help you with this" filler.
+      // The notification body is already the conversational summary; the
+      // attached ApprovalCard (when present) is the call-to-action. When
+      // there's no card, the body ends with its own context and the user
+      // can reply naturally.
+      const greeting = buildNotificationGreeting({
+        title: notificationTitle,
+        body: notificationBody,
+      });
 
       const greetingMetadata = { source: "notification" };
       if (proactivePayload) {

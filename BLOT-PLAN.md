@@ -1175,6 +1175,11 @@ Scope collected from testing Phase 4E end-to-end. These are follow-ups, not bloc
 - **Warning quality bar.** Every warning must be (a) user-specific — tied to the user's actual data or stated input — and (b) research-backed with citeable sources. Generic restatements of what the verb already says don't belong. When in doubt about data availability, prefer silence to hedging.
 - **Reasoning label: "Reasoning" (not "Why Blot suggests this").** Neutral in both reactive and proactive contexts. Works even when Blot is surfacing a recommendation that it also warns about (e.g. revert recommendations cite a non-Meta-documented threshold and are upfront about it).
 
+*Notification-chat greeting format (Phase 4I.3):*
+- `src/app/api/conversations/route.js` — dropped the hardcoded `**${notificationTitle}**\n\n${notificationBody}` template + generic "I can help you with this. What would you like to do?" filler. New `buildNotificationGreeting({ title, body })` helper uses `notificationBody` directly (trimmed), stripping a common "Blot recommends this based on your campaign data." boilerplate prefix from the notification generator. Falls back to title if body is empty (safety net — notifications should always have a body).
+- Why it matters: the notification title is already shown as the conversation's sidebar title, so repeating it as a bold banner on line 1 read as system chrome, not an AI message. Removing it + the generic CTA filler lets the greeting render through ChatMessage's ReactMarkdown pipeline the same way any normal assistant message does. Pre-rendered ApprovalCards (from `tryBuildProactivePendingAction`) sit below the greeting and serve as their own CTA — no filler needed.
+- Scope: this is a greeting-render change, not a notification-generation change. If a notification body is poorly written, that's a fix for the notification generator (e.g. `createNotifications.js`, `evaluateCheckpoints.js`), not for the greeting builder.
+
 #### 4F: Audience Building & Lookalike Management
 **Needs discussion before building.** A real agency doesn't just pick interests — they build audiences from data.
 
