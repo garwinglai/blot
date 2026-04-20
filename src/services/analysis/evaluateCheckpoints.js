@@ -58,6 +58,14 @@ function minHoursForDay(day) {
 export async function evaluateCheckpoints(adminClient, userId, campaignIds) {
   const now = new Date();
 
+  // Phase 4I.2: timed-pause watcher. Independent of plans/launch_date —
+  // fires whenever now() >= any campaign's scheduled resume_at.
+  try {
+    await evaluateScheduledResumes(adminClient, userId);
+  } catch (err) {
+    console.error(`[cron] Scheduled-resume evaluation failed for user ${userId}:`, err.message);
+  }
+
   // Fetch all pushed plans for this user. We deliberately do NOT filter by
   // campaignIds (the list of campaigns Meta returned data for in this cron
   // cycle): a paused or low-delivery campaign still deserves revert / proactive
@@ -690,6 +698,57 @@ async function createCheckpointNotification(adminClient, userId, campaignId, che
     title,
     body: recommendation.text,
   });
+}
+
+// ── Phase 4I.2: scheduled-resume watcher ──────────────────────────
+//
+// When the user paused a campaign with a duration ("pause for 10 days"), we
+// stored resume_at on the campaigns row. Once the schedule elapses, fire a
+// notification so the user remembers and can resume with one tap.
+//
+// Resume happens only after the user approves the pre-rendered ApprovalCard
+// in the notification-opened chat. This watcher just surfaces the reminder;
+// it never mutates Meta directly.
+export async function evaluateScheduledResumes(adminClient, userId) {
+  const nowIso = new Date().toISOString();
+
+  const { data: rows, error } = await adminClient
+    .from("campaigns")
+    .select("id, name, meta_campaign_id, resume_at, resume_reason")
+    .eq("user_id", userId)
+    .eq("status", "paused")
+    .not("resume_at", "is", null)
+    .lte("resume_at", nowIso);
+
+  if (error) {
+    console.error("[evaluateScheduledResumes]", error.message);
+    return;
+  }
+  if (!rows || rows.length === 0) return;
+
+  for (const row of rows) {
+    if (!row.meta_campaign_id) continue; // can't act on a campaign that never made it to Meta
+
+    const title = `${row.name || "Campaign"} is ready to resume`;
+    const body = row.resume_reason
+      ? `You scheduled a resume for today when you paused this campaign. Original note: "${row.resume_reason}"`
+      : "You scheduled a resume for today when you paused this campaign.";
+
+    const notifResult = await renewOrCreateNotification(adminClient, {
+      userId,
+      campaignId: row.meta_campaign_id,
+      conversationId: null,
+      actionType: "resume",
+      entityType: "campaign",
+      entityId: row.meta_campaign_id,
+      title,
+      body,
+    });
+
+    if (notifResult.shouldEmail) {
+      maybeSendAlert(adminClient, userId, "performance_alerts", { title, body });
+    }
+  }
 }
 
 // ── Phase 4E: revert watcher ───────────────────────────────────────

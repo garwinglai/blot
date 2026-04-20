@@ -18,9 +18,66 @@ import { getRevertRules } from "@/playbooks/scalingDecisionPlaybook";
  */
 async function tryBuildProactivePendingAction({ supabase, userId, notificationType, notificationBody }) {
   if (!notificationType || typeof notificationType !== "string") return null;
-  const match = notificationType.match(/^recommend_(revert):(campaign|adset):(.+)$/);
+  const match = notificationType.match(/^recommend_(revert|resume):(campaign|adset):(.+)$/);
   if (!match) return null;
   const [, action, entity_type, entity_id] = match;
+
+  // Phase 4I.2: resume ApprovalCard. Loaded from campaigns.resume_reason so
+  // the user sees the context they set when they paused.
+  if (action === "resume") {
+    if (entity_type !== "campaign") return null;
+    const { data: camp } = await supabase
+      .from("campaigns")
+      .select("name, resume_reason, resume_at, meta_campaign_id")
+      .eq("user_id", userId)
+      .eq("meta_campaign_id", entity_id)
+      .maybeSingle();
+    if (!camp) return null;
+
+    const reason = camp.resume_reason
+      || notificationBody
+      || "You scheduled a resume for today when you paused this campaign.";
+
+    // Compute real dormancy from the latest day of spend so the warning is
+    // user-specific — same check resumeEntity.js uses at tool-call time.
+    // No signal → no warning (per the 4I.1 "silence over hedging" rule).
+    const warnings = [];
+    const { data: lastSpendRows } = await supabase
+      .from("campaign_metrics_daily")
+      .select("date")
+      .eq("user_id", userId)
+      .eq("entity_type", "campaign")
+      .eq("entity_id", entity_id)
+      .gt("spend_cents", 0)
+      .order("date", { ascending: false })
+      .limit(1);
+    const lastSpend = lastSpendRows?.[0]?.date;
+    if (lastSpend) {
+      const daysDormant = Math.floor((Date.now() - Date.parse(lastSpend)) / 86400000);
+      if (daysDormant >= 7) {
+        warnings.push({
+          headline: `Dormant ${daysDormant} days — Meta likely reset learning.`,
+          text: `This campaign hasn't delivered in ${daysDormant} days. Meta's learning phase has likely reset — expect 3–5 days of higher CPA while it re-learns on the restart.`,
+          source: "practitioner_consensus",
+          sources_cited: ["Jon Loomer", "Andrew Hubbard"],
+        });
+      }
+    }
+
+    return {
+      action: "campaign_action",
+      reason,
+      payload: {
+        action_type: "resume",
+        entity_type: "campaign",
+        entity_id,
+        entity_name: camp.name || "Campaign",
+        reason,
+        warnings,
+        is_proactive: true,
+      },
+    };
+  }
 
   if (action !== "revert") return null;
 

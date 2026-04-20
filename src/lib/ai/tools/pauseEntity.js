@@ -25,15 +25,24 @@ export function createPauseEntityTool(context) {
   return tool({
     description:
       "Pause a campaign, ad set, or ad on Meta. Call this whenever the user says pause, stop, turn off, " +
-      "or kill — also when performance analysis clearly warrants it. Surfaces a HITL approval card; " +
-      "nothing hits Meta until the user approves.",
+      "or kill — also when performance analysis clearly warrants it. When the user specifies a duration " +
+      "(e.g. 'pause for 10 days', 'pause until next Monday'), pass resume_after_days so Blot surfaces a " +
+      "resume recommendation when the window elapses. Surfaces a HITL approval card; nothing hits Meta " +
+      "until the user approves.",
     inputSchema: z.object({
       entity_type: z.enum(ENTITY_TYPES).describe("What to pause: campaign, adset, or ad"),
       entity_id: z.string().describe("Meta ID of the entity"),
       entity_name: z.string().describe("Human-readable name shown on the approval card"),
       reason: z.string().min(10).describe("Strategic reason with specific numbers (e.g., 'CPA $45 vs $20 target, 0 conversions in 5 days')"),
+      resume_after_days: z
+        .number()
+        .int()
+        .min(1)
+        .max(365)
+        .optional()
+        .describe("If the user specified a pause duration, days from now when Blot should remind them to resume. Only set for campaign-level pauses — not supported on ad sets or ads."),
     }),
-    execute: async ({ entity_type, entity_id, entity_name, reason }) => {
+    execute: async ({ entity_type, entity_id, entity_name, reason, resume_after_days }) => {
       if (!hasCampaignContext) {
         return JSON.stringify({
           error: "Open a campaign panel first — pause requires an active campaign in context.",
@@ -76,6 +85,18 @@ export function createPauseEntityTool(context) {
         }
       }
 
+      // Timed-pause: only supported on campaigns — ad-set / ad level paused-
+      // resume scheduling isn't wired into the execute route. The AI is also
+      // instructed in the description above.
+      const timedResume =
+        entity_type === "campaign" && Number.isInteger(resume_after_days) && resume_after_days > 0
+          ? {
+            resume_at: new Date(Date.now() + resume_after_days * 86400 * 1000).toISOString(),
+            resume_after_days,
+            resume_reason: reason,
+          }
+          : null;
+
       const pendingAction = {
         action: "campaign_action",
         payload: {
@@ -86,6 +107,11 @@ export function createPauseEntityTool(context) {
           reason,
           warnings,
           is_proactive: false,
+          ...(timedResume && {
+            resume_at: timedResume.resume_at,
+            resume_after_days: timedResume.resume_after_days,
+            resume_reason: timedResume.resume_reason,
+          }),
         },
         reason,
       };

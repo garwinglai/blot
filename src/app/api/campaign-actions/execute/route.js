@@ -112,6 +112,9 @@ export async function POST(request) {
         result = await executeStatusChange({
           supabase, userId: user.id, accessToken,
           entity_type, entity_id, campaignRow, status: "PAUSED",
+          resumeSchedule: enrichedParams.resume_at && entity_type === "campaign"
+            ? { resume_at: enrichedParams.resume_at, resume_reason: enrichedParams.resume_reason || null }
+            : null,
         });
         break;
 
@@ -119,6 +122,7 @@ export async function POST(request) {
         result = await executeStatusChange({
           supabase, userId: user.id, accessToken,
           entity_type, entity_id, campaignRow, status: "ACTIVE",
+          clearResumeSchedule: entity_type === "campaign",
         });
         break;
 
@@ -292,15 +296,36 @@ function findAdSetInPlan(planData, metaAdSetId) {
 // For ad set pause: child ads stop delivering because the parent is off, but
 // their own status is preserved. Same principle for ads under ads sets.
 
-async function executeStatusChange({ supabase, userId, accessToken, entity_type, entity_id, campaignRow, status }) {
+async function executeStatusChange({
+  supabase, userId, accessToken,
+  entity_type, entity_id, campaignRow, status,
+  resumeSchedule = null,       // Phase 4I.2: { resume_at, resume_reason } on timed pauses
+  clearResumeSchedule = false, // Phase 4I.2: true on resume to null out the schedule
+}) {
   if (entity_type === "campaign") {
     await updateCampaign(accessToken, entity_id, { status });
-    // Sync local Blot campaigns.status so the dashboard / context stays truthful
+    // Sync local Blot campaigns.status + any scheduled-resume columns. The
+    // resume_at / resume_reason fields are additive (Phase 4I.2 migration);
+    // writing them only when we have a schedule or are clearing one keeps
+    // normal pauses untouched.
     if (campaignRow?.id) {
       const localStatus = status === "PAUSED" ? "paused" : "live";
+      const patch = { status: localStatus, updated_at: new Date().toISOString() };
+      if (resumeSchedule) {
+        patch.resume_at = resumeSchedule.resume_at;
+        patch.resume_reason = resumeSchedule.resume_reason;
+      } else if (status === "PAUSED") {
+        // Pause without a duration clears any prior schedule — the user is
+        // overriding their earlier timed pause with an indefinite one.
+        patch.resume_at = null;
+        patch.resume_reason = null;
+      } else if (clearResumeSchedule) {
+        patch.resume_at = null;
+        patch.resume_reason = null;
+      }
       await supabase
         .from("campaigns")
-        .update({ status: localStatus, updated_at: new Date().toISOString() })
+        .update(patch)
         .eq("id", campaignRow.id)
         .eq("user_id", userId);
     }
@@ -309,7 +334,7 @@ async function executeStatusChange({ supabase, userId, accessToken, entity_type,
   } else if (entity_type === "ad") {
     await bulkUpdateAds(accessToken, [entity_id], { status });
   }
-  return { status };
+  return { status, ...(resumeSchedule && { resume_at: resumeSchedule.resume_at }) };
 }
 
 // ── Archive (irreversible on Meta) ─────────────────────────────────────────
