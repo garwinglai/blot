@@ -166,11 +166,17 @@ export async function* chatStreamWithTools({ message, history = [], systemPrompt
     ? true
     : !THINKING_INTENTS.has(mode);
   const reducedThinking = !disableThinking && mode === "converse" && !needsExtendedThinking;
+  // Phase 4E.3: always allow parallel tool calls on turns with tools.
+  // Without this, Claude defaults to single-tool-per-step and leans toward
+  // "I'll do X first, then Y" — which breaks the multi-action UX.
+  const baseAnthropic = hasTools ? { disable_parallel_tool_use: false } : {};
   const providerOptions = disableThinking
-    ? { anthropic: { thinking: { type: "disabled" } } }
+    ? { anthropic: { ...baseAnthropic, thinking: { type: "disabled" } } }
     : reducedThinking
-      ? { anthropic: { thinking: { type: "enabled", budgetTokens: 1024 } } }
-      : undefined;
+      ? { anthropic: { ...baseAnthropic, thinking: { type: "enabled", budgetTokens: 1024 } } }
+      : hasTools
+        ? { anthropic: baseAnthropic }
+        : undefined;
   const { result } = streamTextWithFallback("chat", {
     system: systemPromptOverride,
     messages: toMessages(history, message),
