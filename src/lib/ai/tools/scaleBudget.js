@@ -14,7 +14,7 @@
 
 import { tool } from "ai";
 import { z } from "zod";
-import { getRevertRules } from "@/playbooks/scalingDecisionPlaybook";
+import { getRevertRules, computeAdaptiveCooldownHours } from "@/playbooks/scalingDecisionPlaybook";
 
 const ENTITY_TYPES = ["campaign", "adset"];
 const LARGE_INCREASE_PCT = 20;  // Meta documented: >20% triggers learning reset
@@ -76,13 +76,9 @@ export function createScaleBudgetTool(context) {
       // Load scaling_history from whichever plan owns this entity. `plan` in
       // tool context only flows for plan-panel chats, so for campaign-panel
       // chats we fall back to a DB lookup so the cooldown warning still fires.
-      const revertRules = getRevertRules();
       let scalingHistory = Array.isArray(plan?.scaling_history) ? plan.scaling_history : [];
       if (scalingHistory.length === 0 && supabase && userId) {
         try {
-          // Find ANY pushed plan for this user whose scaling_history contains
-          // an entry for this entity. campaign-level entities match campaign_id;
-          // ad-set entities can be found via plan_data.campaigns[].ad_sets[].
           const { data: linkedPlans } = await supabase
             .from("campaign_plans")
             .select("plan_data")
@@ -103,22 +99,12 @@ export function createScaleBudgetTool(context) {
         .filter((s) => s && s.entity_id === entity_id && !s.reverted_at)
         .sort((a, b) => Date.parse(b.scaled_at || 0) - Date.parse(a.scaled_at || 0))[0];
 
-      if (mostRecentForEntity?.scaled_at) {
-        const hoursSinceLastScale = (Date.now() - Date.parse(mostRecentForEntity.scaled_at)) / 3600000;
-        const cooldownHours = revertRules.cooldownDays * 24;
-        if (hoursSinceLastScale < cooldownHours) {
-          const hoursRemaining = Math.ceil(cooldownHours - hoursSinceLastScale);
-          warnings.push({
-            text: `You last scaled this ${entity_type} ${Math.round(hoursSinceLastScale)}h ago. Practitioner guidance is a ${revertRules.cooldownDays}-day cooldown between scales — ~${hoursRemaining}h remaining. Back-to-back scaling compounds CPA volatility.`,
-            source: "practitioner_consensus",
-            sources_cited: ["Marpipe", "Admetrics"],
-          });
-        }
-      }
-
-      // ── Compute pre-scale baseline CPA from trailing 7d ──
+      // ── Compute pre-scale baseline CPA + signal for adaptive cooldown ──
       let baseline_cpa_cents = null;
       let baseline_source = "unavailable";
+      let dailyConversions = null;
+      let cpaVariancePct = null;
+      let inLearning = false;
       if (supabase && userId) {
         try {
           const since = new Date(Date.now() - TRAILING_DAYS_FOR_BASELINE * 86400000).toISOString().split("T")[0];
@@ -141,8 +127,19 @@ export function createScaleBudgetTool(context) {
               baseline_source = rows.length >= 3 ? "trailing_7d" : "insufficient_data_fallback";
             }
 
-            // Warning: entity in learning phase
-            const inLearning = rows.some((r) =>
+            // Inputs for adaptive cooldown math
+            dailyConversions = totals.conv / rows.length;
+            const dailyCpas = rows
+              .filter((r) => (r.conversions || 0) > 0)
+              .map((r) => r.spend_cents / r.conversions);
+            if (dailyCpas.length >= 3) {
+              const mean = dailyCpas.reduce((a, b) => a + b, 0) / dailyCpas.length;
+              const variance = dailyCpas.reduce((a, b) => a + (b - mean) ** 2, 0) / dailyCpas.length;
+              const stddev = Math.sqrt(variance);
+              cpaVariancePct = mean > 0 ? (stddev / mean) * 100 : null;
+            }
+
+            inLearning = rows.some((r) =>
               r.effective_status && ["LEARNING", "LEARNING_LIMITED"].includes(String(r.effective_status).toUpperCase())
             );
             if (inLearning) {
@@ -155,6 +152,27 @@ export function createScaleBudgetTool(context) {
           }
         } catch (err) {
           console.warn("[scaleBudget] baseline/learning check failed:", err.message);
+        }
+      }
+
+      // ── Adaptive cooldown check (statistically tuned to this campaign) ──
+      if (mostRecentForEntity?.scaled_at) {
+        const cooldown = computeAdaptiveCooldownHours({
+          dailyConversions,
+          cpaVariancePct,
+          increasePct: increase_pct,
+          inLearning,
+        });
+        const hoursSinceLastScale = (Date.now() - Date.parse(mostRecentForEntity.scaled_at)) / 3600000;
+        if (hoursSinceLastScale < cooldown.hours) {
+          const hoursRemaining = Math.ceil(cooldown.hours - hoursSinceLastScale);
+          const daysLabel = cooldown.hours >= 48 ? `${Math.round(cooldown.hours / 24)}-day` : `${cooldown.hours}h`;
+          const fitContext = buildCooldownFitContext(cooldown, dailyConversions, cpaVariancePct, inLearning);
+          warnings.push({
+            text: `Blot recommends a ${daysLabel} cooldown for this ${entity_type}${fitContext}. You last scaled ${Math.round(hoursSinceLastScale)}h ago — ~${hoursRemaining}h remaining. Back-to-back scaling compounds CPA volatility.`,
+            source: "adaptive_math",
+            sources_cited: ["Cohen (1988)", "Marpipe", "Admetrics", "Meta Help Center"],
+          });
         }
       }
 
@@ -180,4 +198,25 @@ export function createScaleBudgetTool(context) {
       return JSON.stringify({ pending_action: pendingAction });
     },
   });
+}
+
+/**
+ * Humanize why Blot picked this specific cooldown length, given the inputs.
+ * Example output: " (high daily volume, stable CPA)" or " (low volume, noisy CPA)".
+ */
+function buildCooldownFitContext(cooldownResult, dailyConversions, cpaVariancePct, inLearning) {
+  if (cooldownResult.reason === "insufficient_signal_default") return "";
+  if (cooldownResult.reason === "learning_phase_minimum" || inLearning) {
+    return " (learning phase — extra time for Meta to stabilize)";
+  }
+  const parts = [];
+  if (typeof dailyConversions === "number") {
+    if (dailyConversions >= 50) parts.push("high daily volume");
+    else if (dailyConversions < 5) parts.push("low daily volume");
+  }
+  if (typeof cpaVariancePct === "number") {
+    if (cpaVariancePct >= 40) parts.push("noisy daily CPA");
+    else if (cpaVariancePct <= 15) parts.push("stable daily CPA");
+  }
+  return parts.length > 0 ? ` (${parts.join(", ")})` : "";
 }

@@ -114,7 +114,10 @@ describe("scaleBudget tool", () => {
     const payload = extractPayload(out);
     const cooldown = payload.warnings.find((w) => /cooldown/i.test(w.text));
     expect(cooldown).toBeDefined();
-    expect(cooldown.source).toBe("practitioner_consensus");
+    // Phase 4E.1: cooldown warnings now cite adaptive math (Cohen + practitioner),
+    // replacing the static practitioner-only default.
+    expect(cooldown.source).toBe("adaptive_math");
+    expect(cooldown.sources_cited).toContain("Cohen (1988)");
   });
 
   it("does NOT surface cooldown warning when scaling_history entry was reverted", async () => {

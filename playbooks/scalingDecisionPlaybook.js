@@ -153,6 +153,97 @@ export function evaluateScaleReadiness({
 }
 
 /**
+ * Adaptive cooldown hours between scales.
+ *
+ * Principle: cooldown = time needed to separate post-scale CPA signal from
+ * noise with enough statistical power to act on. A fixed 3-day default ignores
+ * the signals we already have (volume, variance, change size, learning).
+ *
+ * Math:
+ *   - Required events to detect the revert-threshold-sized CPA change follows
+ *     Cohen's rule of thumb: n ≈ 16 / d², where d = (effect size / CV).
+ *   - effect = revert threshold (15%). CV = coefficient of variation of
+ *     recent daily CPA (stddev/mean). High CV → smaller d → more events needed.
+ *   - Time to accumulate required events = required_conv / daily_conversions.
+ *
+ * Overlays on top of the statistical time:
+ *   - Change size: Meta documents >20% budget change triggers learning reset.
+ *     +20% adds 12h, +50% adds 24h — to ride out the re-learning period
+ *     regardless of statistical power.
+ *   - Learning phase: during learning, Meta's algorithm is itself unstable.
+ *     Force at least 4 days.
+ *
+ * Hard guardrails (non-negotiable):
+ *   - Floor 24h — Meta's budget acceleration window. Post-scale CPA is
+ *     meaningless noise in the first 24h regardless of volume.
+ *   - Ceiling 168h (7d) — beyond a week, Meta's learning has likely reset
+ *     for unrelated reasons, cooldown becomes moot.
+ *
+ * Research backing:
+ *   - Cohen, J. (1988) Statistical Power Analysis, 2nd ed. — n = 16/d² for
+ *     α=0.05, power=0.8. Practical default for A/B-style detection.
+ *   - Meta Budget Change Guidelines — >20% resets learning [documented].
+ *   - Marpipe / Admetrics — 3-day practitioner default (what we're replacing).
+ *
+ * @param {object} params
+ * @param {number|null} [params.dailyConversions] - Avg conversions/day, trailing 7d
+ * @param {number|null} [params.cpaVariancePct] - CV of daily CPA as percent (stddev/mean × 100)
+ * @param {number} [params.increasePct=0] - Absolute budget change %
+ * @param {boolean} [params.inLearning=false] - Entity currently in Meta learning phase
+ * @returns {{ hours: number, reason: string, inputs: object }}
+ */
+export function computeAdaptiveCooldownHours({
+  dailyConversions = null,
+  cpaVariancePct = null,
+  increasePct = 0,
+  inLearning = false,
+} = {}) {
+  const FLOOR_HOURS = 24;
+  const CEILING_HOURS = 168;
+  const DEFAULT_HOURS = 72;
+
+  const inputs = { dailyConversions, cpaVariancePct, increasePct, inLearning };
+
+  // Insufficient signal → fall back to the practitioner default
+  if (dailyConversions == null || cpaVariancePct == null) {
+    const hours = inLearning ? Math.max(DEFAULT_HOURS, 96) : DEFAULT_HOURS;
+    return {
+      hours,
+      reason: inLearning
+        ? "insufficient_signal_learning"
+        : "insufficient_signal_default",
+      inputs,
+    };
+  }
+
+  // Statistical time-to-significance
+  const cv = Math.max(cpaVariancePct / 100, 0.05); // floor CV at 5% to avoid overly-low n
+  const threshold = 0.15; // matches revert threshold — "detect a change worth reverting"
+  const d = threshold / cv;
+  const requiredConv = Math.max(16 / (d * d), 20); // 20-event floor for practical significance
+  const dailyVol = Math.max(dailyConversions, 0.5);
+  let hours = (requiredConv / dailyVol) * 24;
+
+  // Change-size overlay — Meta learning reset effect
+  if (increasePct >= 50) hours += 24;
+  else if (increasePct >= 20) hours += 12;
+
+  // Learning-phase minimum
+  if (inLearning) hours = Math.max(hours, 96);
+
+  // Clamp to physical guardrails
+  const rawHours = hours;
+  hours = Math.round(Math.max(FLOOR_HOURS, Math.min(CEILING_HOURS, hours)));
+
+  let reason = "computed";
+  if (rawHours < FLOOR_HOURS) reason = "clamped_to_floor";
+  else if (rawHours > CEILING_HOURS) reason = "clamped_to_ceiling";
+  else if (inLearning && rawHours === 96) reason = "learning_phase_minimum";
+
+  return { hours, reason, inputs };
+}
+
+/**
  * Calculate the recommended new budget after a scale-up.
  * Delegates to scalingPlaybook's calculateScaledBudget.
  *
