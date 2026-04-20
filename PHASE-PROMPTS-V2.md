@@ -1358,65 +1358,149 @@ If the revert recommendation doesn't fire, the most likely causes in order: (a) 
 
 When a user opens a campaign panel, the chat silently gets campaign context injected into the system prompt. But the user has no idea. They can open a campaign, switch to products, come back to chat, and not know what the AI is currently "seeing." The same chat can talk to different campaigns just by opening/closing panels, with zero visual indication.
 
-This creates confusion: "Wait, is Blot still looking at my Summer Sale campaign or did it switch when I opened products?" An agency account manager always tells you what they're looking at. Blot should too.
+This creates confusion: *"Is Blot still looking at my Summer Sale campaign or did it switch when I opened products?"* An agency account manager always tells you what they're looking at. Blot should too.
 
-This phase adds: (1) a context indicator in the TopBar showing what the chat currently has access to, (2) product panel chat support (same pattern as campaign chat), and (3) context history so the AI knows when the user switched views.
+This phase adds: (1) a context indicator chip in the platform TopBar showing what the chat currently has access to, (2) product panel chat support (same pattern as campaign chat), and (3) context history so the AI can reference both panels when the user switches mid-conversation.
 
 ```
-Read BLOT-PLAN.md — focus on Phase 4H. Read the "Architecture: Unified Analysis Path" section for context on how panel → chat context injection works.
+Read BLOT-PLAN.md sections:
+- #### 4H: Chat Context Awareness & Panel Chat (scope)
+- Architecture: Unified Analysis Path (in progress) — context injection path
+- #### 4E Completed + Post-ship follow-ups (very recent work, don't step on)
 
-Also read these files:
-- src/app/(platform)/layout.jsx (platform layout, TopBar location)
-- src/components/features/platform/WorkspaceShell/ (WorkspaceContext — tracks activePanel, panelData)
-- src/components/features/platform/PersistentChatPanel/ (how chat sends pageContext with panel info)
-- src/app/api/chat/stream/route.js (where pageContext is read and context is injected)
+Read these files before writing any code:
+- src/contexts/WorkspaceContext.jsx (activePanel, panelData, openPanel, closePanel, URL sync)
+- src/app/(platform)/TopBar.jsx (existing platform TopBar — add the chip here)
+- src/components/features/platform/WorkspaceShell.jsx (how panels render)
+- src/components/features/platform/PersistentChatPanel/useChatOrchestration.js (how pageContext gets sent with messages — RECENTLY EDITED for plan-panel persistence, read carefully to avoid regressing)
+- src/app/api/chat/stream/route.js (line ~687 onwards: where pageContext is read, hasCampaignContext computed, system prompt injected)
 - src/services/analysis/buildCampaignContext.js (assembleCampaignContext — the pattern to follow for products)
+- src/components/features/platform/panels/ProductsPanel.jsx (products panel — see what props it takes for product selection)
 
-Build 3 things:
+Build three things as separate commits:
 
-1. CONTEXT INDICATOR — in the platform TopBar (NOT the landing page TopNav)
-   - Read activePanel + panelData from WorkspaceContext
-   - When campaigns panel is open with a campaign: show chip "Chatting with Campaign: {name}"
-   - When products panel is open: show chip "Chatting with Products"
-   - When no contextual panel is open: no chip (general chat)
-   - Click the chip text → opens/focuses that panel (quick-switch back if user closed it)
-   - Click X on the chip → clears panel context, returns to general chat (closes panel)
-   - Chip should be subtle — not dominate the TopBar. Small, muted color, left-aligned near center.
-   - Keep component under 50 lines. Read from existing context, no new state.
+## 1. Context indicator chip in TopBar
 
-2. PRODUCT CHAT — when products panel is open, inject product context into chat
-   - Create assembleProductContext(supabase, userId, productId) in src/services/analysis/ (follow assembleCampaignContext pattern)
-   - Fetches: product name, price, margin, images, any campaign_plans linked to this product, product_learnings
-   - Formats as [PRODUCT CONTEXT: {name}] block with product details + any campaign history
-   - Update chat stream route: when pageContext.panel === "products" and pageContext.productId exists, call assembleProductContext
-   - Product-specific tools (edit_product_field) — DEFER to a later phase. For now, just inject context so the AI can answer questions about the product.
+Add a subtle chip to the platform TopBar that shows what chat is currently seeing.
 
-3. CONTEXT HISTORY — track panel switches within a conversation
-   - When pageContext changes between messages in the same conversation, note the switch in the system prompt
-   - Example: previous message had campaignId X, current message has productId Y → inject note: "User switched from viewing Campaign: Summer Sale to viewing Products."
-   - This lets the AI reference both if relevant: "You were just looking at your Summer Sale campaign which had a $37 CPA. This product's margin means you'd need a CPA below $25 to be profitable."
-   - Implementation: store the previous pageContext in conversation metadata or compare with the last message's metadata
+- Read activePanel + panelData from useWorkspace()
+- When activePanel === "campaigns" with a campaignId: fetch the campaign name (reuse useMetaCampaign hook or a lighter DB lookup) and render a small chip: "Chatting with: <campaign name>"
+- When activePanel === "products" with a productId: chip reads "Chatting with: <product name>"
+- Otherwise: no chip (general chat — TopBar stays lean)
 
-After completing, update BLOT-PLAN.md: mark progress tracker status and add a "Completed" section under the sub-phase. Commit: "Phase 4H: chat context awareness — indicator, product chat, context history"
+Chip behavior:
+- Click the chip body → calls openPanel(activePanel, panelData) — opens or focuses the panel if user closed it
+- Click X on the chip → closePanel() — clears chat context. Panel also closes (matches the closePanel contract).
+- Chip style: subtle, muted, small. Does NOT dominate the TopBar. Left-aligned or center-aligned, not pulling focus from New Chat button.
+
+Keep the chip component ≤ 60 lines. No new state — read from existing context.
+
+Testing:
+- Open a campaign → chip appears with that campaign's name
+- Close the campaign panel (X button on the panel) → chip stays (chat still has context per the current session)
+- Click the chip body → panel re-opens with the same campaign
+- Click X on the chip → panel closes AND chip disappears (general chat)
+- Open products panel → chip switches to "Chatting with: <product name>"
+
+## 2. Product chat — assembleProductContext
+
+Follow the assembleCampaignContext pattern exactly.
+
+Create src/services/analysis/assembleProductContext.js:
+- Signature: `async function assembleProductContext(supabase, userId, productId)`
+- Returns a formatted string block (or empty string on error — never throws)
+- Block shape:
+  ```
+  [PRODUCT CONTEXT: <name>]
+  Price: $X | Margin: Y% | AOV: $Z
+  Description: <short>
+  Shopify: <synced/manual>
+
+  Campaign history (N campaigns run for this product):
+  - <campaign_name>: <outcome summary>
+  - ...
+
+  Product learnings:
+  <summary of winning/losing angles + audiences from product_learnings table>
+  ```
+
+Fetches in parallel (Promise.all):
+- `products` row (name, price, margin_percent, description, images)
+- `campaign_plans` where plan_data->'product_details'->'products'->0->>'dbId' = productId (plus the legacy 'id' match)
+- `product_learnings` where product_id = productId, status IN ('complete', 'complete_early_stop')
+
+Error handling: try/catch wrapper, return "" on any failure. Log to console.
+
+Wire into src/app/api/chat/stream/route.js:
+- Near line 694 where panel branches are handled, add:
+  ```
+  if (safeContext.panel === "products" && safeContext.productId) {
+    const productCtx = await assembleProductContext(supabase, user.id, safeContext.productId);
+    finalSystemPrompt += productCtx || `\n\n[PAGE CONTEXT]\nThe user currently has the products panel open. Viewing product ID: ${safeContext.productId}`;
+  }
+  ```
+- Do NOT set hasCampaignContext — that's campaign-specific. The 4E campaign action tools shouldn't fire on products.
+
+Testing:
+- Open a product → chat: "what's the profit margin on this product?" → AI should answer from injected context, not from a tool call
+- Chat: "what campaigns have run for this?" → AI should cite campaign history
+- Chat: "what worked best in past campaigns?" → AI should cite product_learnings
+
+Do NOT build edit_product_field tool — that's Phase 4I.4 scope.
+
+## 3. Context history — panel switches within a conversation
+
+When the user switches panels mid-conversation, inject a "switched from X to Y" note into the system prompt so the AI can reference both.
+
+Implementation:
+- In the chat stream route, read the last assistant message's metadata to see what pageContext was in play last time
+- Compare with the current turn's pageContext
+- If different AND both non-null, append to systemPromptOverride:
+  ```
+  [PAGE CONTEXT SWITCH]
+  Previously: <prev panel/entity name>
+  Now: <current panel/entity name>
+  If the user references "that" or "the other one," they may mean the previous context.
+  ```
+
+Keep this additive — don't lose either context. The AI should be able to say: "You were just looking at Campaign X which had a $37 CPA. This product's margin means you'd need CPA below $25 to be profitable."
+
+Storage: the last pageContext per conversation lives on the last assistant message's metadata (no new schema).
+
+Testing:
+- Open campaign A, ask about CPA → AI answers
+- Switch to products panel, ask "is this product compatible with that campaign's budget?" → AI should reference BOTH campaign A AND the current product
+
+## Gotchas from recent 4E work
+
+- Dev server needs a hard restart after any server-side lib change: `rm -rf .next && npm run dev` + hard-refresh browser. Next.js HMR doesn't reliably reload server-side lib code.
+- Don't touch `useChatOrchestration.js:272-290` — that's the just-fixed prev-conv-id auto-close for the plan panel. The chip "click body to reopen" flow needs to survive without tripping that logic.
+- The chat stream route recently got two new injection blocks (notification context + multi-action detection). Slot product context near the existing panel-branch logic; don't invent a new injection pattern.
+- `hasCampaignContext` gates campaign action tools. Products panel should NOT set it true — products don't have scale/pause/etc.
+
+## Commit pattern
+
+Each of the 3 parts as its own commit:
+- "Phase 4H.1: context indicator chip in TopBar"
+- "Phase 4H.2: product chat context injection"
+- "Phase 4H.3: panel switch context history"
+
+After all three ship, update BLOT-PLAN.md 4H section with a "Completed (YYYY-MM-DD)" block mirroring the 4E pattern: file list + what each does + gotchas.
 ```
 
 ### Testing
 
-**Claude Code — run these checks:**
-1. `npm run build` — no build errors
-2. Verify context indicator component exists and reads from WorkspaceContext
-3. Verify assembleProductContext exists and follows the assembleCampaignContext pattern
-4. Read chat stream route — verify product panel context triggers assembleProductContext
-5. Verify context switch detection logic exists
+Each sub-part has its own manual test walk-through in the prompt above. After each commit:
 
-**Frontend (manual):**
-1. Start dev server, open campaigns panel with a specific campaign → TopBar should show "Chatting with Campaign: {name}"
-2. Send a chat message about the campaign → Blot should reference campaign data
-3. Switch to products panel → TopBar should update to "Chatting with Products"
-4. Send a chat message → Blot should reference product data
-5. Click the context chip text → should open/focus the panel
-6. Click X on the chip → panel should close, chip should disappear
-7. With no panel open, send a chat message → should be general chat, no context chip
+1. `npm run build` — no errors, no warnings introduced
+2. Full vitest suite passes (~640+ tests pre-existing)
+3. Dev server hard-restart (`rm -rf .next && npm run dev`) + browser hard-refresh before manual tests
+4. Work through the "Testing" block under that sub-part's section
+
+After all three ship, sanity checks:
+- Chip shows for campaigns + products, hides for no-panel
+- assembleProductContext returns a formatted block (check server logs)
+- Panel switch mid-conversation: AI references both contexts cleanly
 
 ---
 
