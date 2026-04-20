@@ -73,26 +73,27 @@ export async function evaluateCheckpoints(adminClient, userId, campaignIds) {
 
   for (const plan of plans) {
     const gamePlan = plan.plan_data?.game_plan;
-    if (!gamePlan?.launch_date) continue;
 
-    const launchDate = new Date(gamePlan.launch_date);
-    const hoursSinceLaunch = (now - launchDate) / (1000 * 60 * 60);
-    if (hoursSinceLaunch < 0) continue; // future launch date (shouldn't happen)
+    // Scheduled checkpoints + contingencies require a launch_date (they compare
+    // against planned day-N markers). Revert + proactive scale watchers do NOT
+    // — they trigger off scaling_history entries and live metrics, which are
+    // independent of how long the plan has been live. Gate them separately so
+    // a plan without launch_date metadata still gets revert/scale evaluation.
+    if (gamePlan?.launch_date) {
+      const launchDate = new Date(gamePlan.launch_date);
+      const hoursSinceLaunch = (now - launchDate) / (1000 * 60 * 60);
+      if (hoursSinceLaunch >= 0) {
+        await evaluateScheduledCheckpoints(
+          adminClient, userId, plan, gamePlan, hoursSinceLaunch, now,
+        );
+        await evaluateContingencies(
+          adminClient, userId, plan, gamePlan, hoursSinceLaunch, now,
+        );
+      }
+    }
 
-    // 1. Evaluate scheduled checkpoints
-    await evaluateScheduledCheckpoints(
-      adminClient, userId, plan, gamePlan, hoursSinceLaunch, now,
-    );
-
-    // 2. Evaluate daily contingencies (runs every cycle, independent of schedule)
-    await evaluateContingencies(
-      adminClient, userId, plan, gamePlan, hoursSinceLaunch, now,
-    );
-
-    // 3. Phase 4E: revert watcher — CPA rose 15%+ within 48h post-scale?
+    // Phase 4E: these run for every pushed plan, launch_date or not.
     await evaluateRevertConditions(adminClient, userId, plan);
-
-    // 4. Phase 4E: proactive scale surface — did the campaign hit every scale gate?
     await evaluateProactiveScale(adminClient, userId, plan);
   }
 }
