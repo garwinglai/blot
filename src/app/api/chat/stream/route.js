@@ -13,6 +13,7 @@ import {
   buildCampaignContext,
   assembleCampaignContext,
 } from "@/services/analysis/buildCampaignContext";
+import { assembleProductContext } from "@/services/analysis/assembleProductContext";
 import { buildBrandKit } from "@/lib/brand";
 import {
   buildBusinessProfile,
@@ -720,7 +721,7 @@ When the user asks to change anything about this plan, call propose_plan_edit wi
           // Inject page context from the client. Plan context is independent
           // of panel state — when the conversation has an active plan, we
           // inject it whether or not the side panel is open.
-          const VALID_PANELS = ["campaigns", "assets", "canvas", "brandkit", "plan"];
+          const VALID_PANELS = ["campaigns", "products", "assets", "canvas", "brandkit", "plan"];
           const hasPlanContext = pageContext?.plan_data && pageContext?.planId;
           const hasValidPanel = pageContext?.panel && VALID_PANELS.includes(pageContext.panel);
           const safeContext = hasPlanContext || hasValidPanel ? pageContext : null;
@@ -742,6 +743,10 @@ When the user asks to change anything about this plan, call propose_plan_edit wi
                 const campaignCtx = await assembleCampaignContext(supabase, user.id, safeCid, metaIntegration?.access_token || null);
                 finalSystemPrompt += campaignCtx || `\n\n[PAGE CONTEXT]\nThe user currently has the campaigns panel open. They are viewing campaign ID: ${safeCid}`;
                 if (campaignCtx) hasCampaignContext = true;
+              } else if (safeContext.panel === "products") {
+                const productCtx = await assembleProductContext(supabase, user.id);
+                finalSystemPrompt += productCtx || `\n\n[PAGE CONTEXT]\nThe user currently has the products panel open.`;
+                // Intentionally does NOT set hasCampaignContext — products do not have scale/pause/etc actions.
               } else {
                 finalSystemPrompt += `\n\n[PAGE CONTEXT]\nThe user currently has the ${safeContext.panel} panel open.${safeCid ? ` They are viewing campaign ID: ${safeCid}` : ""}`;
               }
