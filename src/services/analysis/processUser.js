@@ -235,13 +235,15 @@ export async function processUserPipeline(adminClient, integration) {
     await createNotifications(adminClient, userId, campaignId, diagnoses, insertedActions);
   }
 
-  // Checkpoint evaluation for active plans (scheduled + contingency)
-  if (campaignIds.length > 0) {
-    try {
-      await evaluateCheckpoints(adminClient, userId, campaignIds);
-    } catch (err) {
-      console.error(`[cron] Checkpoint evaluation failed for user ${userId}:`, err.message);
-    }
+  // Checkpoint evaluation runs on EVERY cycle, regardless of whether Meta
+  // returned delivery data this pass. The function self-filters to pushed
+  // plans and each watcher inside gates on its own data availability. The
+  // prior campaignIds.length > 0 gate blocked Phase 4E revert + proactive
+  // scale watchers on paused campaigns — exactly when they matter most.
+  try {
+    await evaluateCheckpoints(adminClient, userId, campaignIds);
+  } catch (err) {
+    console.error(`[cron] Checkpoint evaluation failed for user ${userId}:`, err.message);
   }
 
   // Record outcomes for actions executed 72+ hours ago
