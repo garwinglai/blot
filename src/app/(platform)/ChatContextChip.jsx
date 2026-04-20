@@ -9,27 +9,31 @@ const MAX_NAME_LEN = 22;
 const truncate = (s) => (s && s.length > MAX_NAME_LEN ? s.slice(0, MAX_NAME_LEN - 1) + "…" : s);
 
 export default function ChatContextChip() {
-  const { activePanel, panelData, openPanel, closePanel } = useWorkspace();
+  const { chatScope, openPanel, clearChatScope } = useWorkspace();
   const { campaigns } = useCampaigns();
 
   const chip = useMemo(() => {
-    if (activePanel === "campaigns" && panelData?.campaignId) {
+    if (chatScope?.panel === "campaigns" && chatScope.campaignId) {
       const match = campaigns.find(
-        (c) => c.id === panelData.campaignId || c.meta_campaign_id === panelData.campaignId
+        (c) => c.id === chatScope.campaignId || c.meta_campaign_id === chatScope.campaignId
       );
       const name = match?.name || "Campaign";
-      return { label: `Chatting with: ${truncate(name)}`, panel: "campaigns", data: panelData };
+      return {
+        label: `Chatting with: ${truncate(name)}`,
+        panel: "campaigns",
+        data: { campaignId: chatScope.campaignId },
+      };
     }
-    if (activePanel === "products") {
+    if (chatScope?.panel === "products") {
       return { label: "Chatting with: Products", panel: "products", data: {} };
     }
     return null;
-  }, [activePanel, panelData, campaigns]);
+  }, [chatScope, campaigns]);
 
   if (!chip) return null;
 
   return (
-    <div className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-plum/5 border border-plum/15 text-[11px] text-ink/75 hover:bg-plum/10 transition-colors">
+    <div className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-paper/70 backdrop-blur-md border border-slate/20 shadow-sm text-[11px] text-ink/75 hover:bg-paper/85 transition-colors">
       <button
         type="button"
         onClick={() => openPanel(chip.panel, chip.data)}
@@ -40,7 +44,7 @@ export default function ChatContextChip() {
       </button>
       <button
         type="button"
-        onClick={closePanel}
+        onClick={clearChatScope}
         className="p-0.5 rounded-full text-ink/40 hover:text-ink/80 transition-colors"
         aria-label="Clear chat context"
       >

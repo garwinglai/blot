@@ -10,6 +10,11 @@ const VALID_PANELS = ["campaigns", "products", "assets", "brandkit", "settings",
 export function WorkspaceProvider({ children }) {
   const [activePanel, setActivePanel] = useState(null);
   const [panelData, setPanelData] = useState({});
+  // chatScope is the sticky chat context — what Blot is "looking at" in chat.
+  // Decoupled from activePanel so the user can dismiss the panel to reclaim
+  // screen space while keeping the chat focused on the same campaign/product.
+  // Shape: { panel: "campaigns", campaignId } | { panel: "products" } | null
+  const [chatScope, setChatScope] = useState(null);
   const [isMenuExpanded, setIsMenuExpanded] = useState(false);
   const searchParams = useSearchParams();
 
@@ -20,8 +25,11 @@ export function WorkspaceProvider({ children }) {
       setActivePanel(panel);
       const cid = searchParams.get("cid");
       const pid = searchParams.get("pid");
-      if (cid) setPanelData({ campaignId: cid });
-      else if (pid) setPanelData({ planId: pid });
+      if (cid) {
+        setPanelData({ campaignId: cid });
+        if (panel === "campaigns") setChatScope({ panel: "campaigns", campaignId: cid });
+      } else if (pid) setPanelData({ planId: pid });
+      else if (panel === "products") setChatScope({ panel: "products" });
     }
   }, [searchParams]);
 
@@ -45,12 +53,37 @@ export function WorkspaceProvider({ children }) {
     setActivePanel(panel);
     setPanelData(data);
     syncUrl(panel, data);
+    // Sync chatScope only for context-bearing panels. Opening brandkit/assets/
+    // settings does NOT change scope — user stays focused on whatever they
+    // were chatting about.
+    if (panel === "campaigns" && data.campaignId) {
+      setChatScope({ panel: "campaigns", campaignId: data.campaignId });
+    } else if (panel === "products") {
+      setChatScope({ panel: "products" });
+    }
   }, [syncUrl]);
 
   const closePanel = useCallback(() => {
     setActivePanel(null);
     setPanelData({});
     syncUrl(null, {});
+    // Intentionally does NOT touch chatScope. Closing the panel reclaims
+    // screen space; chat context persists until the user explicitly clears
+    // it via the chip X (clearChatScope).
+  }, [syncUrl]);
+
+  const clearChatScope = useCallback(() => {
+    setChatScope(null);
+    // Also close the panel if it's the same context the user is dismissing,
+    // so the workspace state matches the chip state.
+    setActivePanel((prev) => {
+      if (prev === "campaigns" || prev === "products") {
+        setPanelData({});
+        syncUrl(null, {});
+        return null;
+      }
+      return prev;
+    });
   }, [syncUrl]);
 
   // Checklist prefill bridge — set from GettingStartedChecklist, consumed by PersistentChatPanel
@@ -68,9 +101,9 @@ export function WorkspaceProvider({ children }) {
 
   return (
     <WorkspaceContext.Provider value={{
-      activePanel, panelData, isMenuExpanded, newChatSignal,
+      activePanel, panelData, chatScope, isMenuExpanded, newChatSignal,
       checklistPrefill, setChecklistPrefill, clearChecklistPrefill,
-      openPanel, closePanel, toggleMenu, navigateToCampaign, triggerNewChat,
+      openPanel, closePanel, clearChatScope, toggleMenu, navigateToCampaign, triggerNewChat,
     }}>
       {children}
     </WorkspaceContext.Provider>
@@ -78,5 +111,5 @@ export function WorkspaceProvider({ children }) {
 }
 
 export function useWorkspace() {
-  return useContext(WorkspaceContext) || { openPanel: () => {}, closePanel: () => {}, activePanel: null };
+  return useContext(WorkspaceContext) || { openPanel: () => {}, closePanel: () => {}, clearChatScope: () => {}, activePanel: null, chatScope: null };
 }

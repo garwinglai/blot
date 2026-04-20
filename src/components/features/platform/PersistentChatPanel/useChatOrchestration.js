@@ -25,7 +25,7 @@ export function useChatOrchestration() {
   const { assets, uploadFile } = useAssets();
   const { integrations } = useIntegrations();
   const { products } = useProducts();
-  const { activePanel, panelData, newChatSignal, openPanel, closePanel } = useWorkspace();
+  const { activePanel, panelData, chatScope, newChatSignal, openPanel, closePanel } = useWorkspace();
   const newChatSignalRef = useRef(newChatSignal);
 
   const {
@@ -214,10 +214,18 @@ export function useChatOrchestration() {
               },
             }
           : null;
+        // chatScope is the sticky chat context — wins over the live panel state so
+        // the chat stays focused on a campaign/product even if the user dismissed
+        // the panel. Falls back to physical panel state for panels that don't
+        // own a chat context (assets/brandkit/settings — passing hint to the AI).
         let pageContext;
-        if (activePanel || planContextFields) {
+        if (chatScope || activePanel || planContextFields) {
           pageContext = {
-            ...(activePanel ? { panel: activePanel, ...panelData } : {}),
+            ...(chatScope
+              ? chatScope
+              : activePanel
+                ? { panel: activePanel, ...panelData }
+                : {}),
             ...(planContextFields || {}),
           };
         }
@@ -237,7 +245,7 @@ export function useChatOrchestration() {
         setPendingMessage(null);
       }
     },
-    [currentId, createConversation, navigateToConversation, sendMessage, activePanel, panelData, refresh, plan, resolvedPlanId, brandKit]
+    [currentId, createConversation, navigateToConversation, sendMessage, activePanel, panelData, chatScope, refresh, plan, resolvedPlanId, brandKit]
   );
 
   const handleRejectWithFollowUp = useCallback((message = "No thanks, I'll pass on this.") => {
