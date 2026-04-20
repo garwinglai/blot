@@ -39,6 +39,26 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
+/**
+ * When a notification is proactive-tool-backed (type = "recommend_<action>:<entity_type>:<entity_id>"),
+ * inject a directive so the AI calls the matching tool immediately rather than
+ * just paraphrasing the notification and waiting for user input.
+ */
+function buildNotificationToolDirective(notifType) {
+  if (!notifType || typeof notifType !== "string") return "";
+  const match = notifType.match(/^recommend_(\w+):(\w+):(.+)$/);
+  if (!match) return "";
+  const [, action, entity_type, entity_id] = match;
+  const toolMap = {
+    revert: "recommend_revert_scale",
+    scale: "scale_budget",
+    pause: "pause_entity",
+  };
+  const toolName = toolMap[action];
+  if (!toolName) return "";
+  return `\n\nACTION REQUIRED: Call ${toolName} IMMEDIATELY with entity_type="${entity_type}" and entity_id="${entity_id}". The user clicked the notification to review this exact recommendation — surface the approval card first, then let them decide. Do NOT ask "what would you like to do" or paraphrase — call the tool first.`;
+}
+
 const SSE_HEADERS = {
   "Content-Type": "text/event-stream",
   "Cache-Control": "no-cache, no-transform",
@@ -155,7 +175,7 @@ export async function POST(request) {
       systemPromptOverride = buildCampaignAnalystPrompt(summary || "") + (healthContext || "");
       if (notificationCtx) {
         const nc = typeof notificationCtx === "string" ? { title: notificationCtx } : notificationCtx;
-        systemPromptOverride = `\n[NOTIFICATION CONTEXT]\nThe user opened this chat from a notification.\nType: ${nc.type || "unknown"}\nTitle: ${nc.title}\nDetails: ${nc.body || "None"}\nRespond with specific, actionable advice for this situation. Do not ask what they need help with.\n\n` + systemPromptOverride;
+        systemPromptOverride = `\n[NOTIFICATION CONTEXT]\nThe user opened this chat from a notification.\nType: ${nc.type || "unknown"}\nTitle: ${nc.title}\nDetails: ${nc.body || "None"}\nRespond with specific, actionable advice for this situation. Do not ask what they need help with.${buildNotificationToolDirective(nc.type)}\n\n` + systemPromptOverride;
       }
       classifiedMode = MODES.ANALYZE;
     } else if (intakeBulkAnswers) {
@@ -272,7 +292,7 @@ export async function POST(request) {
 
       if (notificationCtx) {
         const nc = typeof notificationCtx === "string" ? { title: notificationCtx } : notificationCtx;
-        systemPromptOverride = `\n[NOTIFICATION CONTEXT]\nThe user opened this chat from a notification.\nType: ${nc.type || "unknown"}\nTitle: ${nc.title}\nDetails: ${nc.body || "None"}\nRespond with specific, actionable advice for this situation. Do not ask what they need help with.\n\n` + systemPromptOverride;
+        systemPromptOverride = `\n[NOTIFICATION CONTEXT]\nThe user opened this chat from a notification.\nType: ${nc.type || "unknown"}\nTitle: ${nc.title}\nDetails: ${nc.body || "None"}\nRespond with specific, actionable advice for this situation. Do not ask what they need help with.${buildNotificationToolDirective(nc.type)}\n\n` + systemPromptOverride;
       }
 
       // Knowledge block injection from classifier topics

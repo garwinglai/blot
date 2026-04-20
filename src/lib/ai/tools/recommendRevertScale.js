@@ -22,15 +22,16 @@ export function createRecommendRevertScaleTool(context) {
   return tool({
     description:
       "Propose reverting a recent budget scale when post-scale CPA has risen materially from the " +
-      "pre-scale baseline. Call this when you're surfacing an existing revert opportunity flagged by " +
-      "the cron watcher (the user was routed from a notification), OR when direct analysis shows a " +
-      "recent scale degraded performance. The card is proactive so it includes the snooze selector.",
+      "pre-scale baseline. Call this when the user arrives from a revert-recommended notification, " +
+      "or when direct analysis shows a recent scale degraded performance. The tool auto-finds the " +
+      "most recent unreverted scaling_history entry for the entity — you only need entity_type + " +
+      "entity_id + reason. The card is proactive so it includes the snooze selector.",
     inputSchema: z.object({
       entity_type: z.enum(ENTITY_TYPES),
       entity_id: z.string().describe("Meta ID of the scaled entity"),
       entity_name: z.string(),
-      scaling_history_index: z.number().int().min(0).describe("Index of the scaling_history entry being reverted"),
       reason: z.string().min(10).describe("Plain-language reasoning the user will read on the card"),
+      scaling_history_index: z.number().int().min(0).optional().describe("Optional explicit index. If omitted, the tool picks the most recent unreverted entry for entity_id."),
     }),
     execute: async ({ entity_type, entity_id, entity_name, scaling_history_index, reason }) => {
       if (!hasCampaignContext) {
@@ -40,11 +41,27 @@ export function createRecommendRevertScaleTool(context) {
       }
 
       const scalingHistory = Array.isArray(plan?.scaling_history) ? plan.scaling_history : [];
-      const entry = scalingHistory[scaling_history_index];
+      let entry = null;
+      let resolvedIndex = null;
+
+      if (typeof scaling_history_index === "number") {
+        entry = scalingHistory[scaling_history_index];
+        resolvedIndex = scaling_history_index;
+      } else {
+        // Auto-find: most recent unreverted entry matching this entity_id
+        for (let i = scalingHistory.length - 1; i >= 0; i--) {
+          const e = scalingHistory[i];
+          if (e && e.entity_id === entity_id && !e.reverted_at) {
+            entry = e;
+            resolvedIndex = i;
+            break;
+          }
+        }
+      }
 
       if (!entry || entry.entity_id !== entity_id || entry.reverted_at) {
         return JSON.stringify({
-          error: "Scaling history entry not found or already reverted. Open the campaign history log to see available entries.",
+          error: "No unreverted scaling_history entry found for this entity. The scale may have already been reverted or the history is empty.",
         });
       }
 
@@ -92,7 +109,7 @@ export function createRecommendRevertScaleTool(context) {
           entity_type,
           entity_id,
           entity_name,
-          scaling_history_index,
+          scaling_history_index: resolvedIndex,
           baseline_cpa_cents,
           current_cpa_cents,
           rise_pct,
