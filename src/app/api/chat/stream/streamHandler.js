@@ -69,6 +69,7 @@ export async function runStreamController({
   activePlan = null,
   activePlanId = null,
   hasCampaignContext = false,
+  pageContextSnapshot = null,
 }) {
   // safeEnqueue: enqueue without throwing when client has disconnected (e.g. navigate away)
   const safeEnqueue = (data) => {
@@ -264,6 +265,7 @@ export async function runStreamController({
     ...(planDocument && { plan_id: planDocument.plan_id, plan_data: planDocument.plan_data, campaign_entity_id: planDocument.campaign_entity_id, campaign_name: planDocument.campaign_name }),
     ...(analystCampaignId && { see_campaign: { campaign_id: analystCampaignId } }),
     ...(suggestNewChat && { suggest_new_chat: true, detected_product: suggestNewChat.detected_product }),
+    ...(pageContextSnapshot && { page_context: pageContextSnapshot }),
   };
   const hasMetadata = Object.keys(messageMetadata).length > 0;
 

@@ -728,6 +728,7 @@ When the user asks to change anything about this plan, call propose_plan_edit wi
           let activePlan = null;
           let activePlanId = null;
           let hasCampaignContext = false;
+          let pageContextSnapshot = null;
           if (safeContext && finalSystemPrompt) {
             if (hasPlanContext) {
               finalSystemPrompt += buildPlanContextBlock(safeContext);
@@ -743,13 +744,54 @@ When the user asks to change anything about this plan, call propose_plan_edit wi
                 const campaignCtx = await assembleCampaignContext(supabase, user.id, safeCid, metaIntegration?.access_token || null);
                 finalSystemPrompt += campaignCtx || `\n\n[PAGE CONTEXT]\nThe user currently has the campaigns panel open. They are viewing campaign ID: ${safeCid}`;
                 if (campaignCtx) hasCampaignContext = true;
+                // Snapshot for panel-switch detection — fetch a human-readable campaign name for the "Previously:" label.
+                const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(safeCid);
+                const { data: camp } = isUuid
+                  ? await supabase.from("campaigns").select("name").eq("id", safeCid).maybeSingle()
+                  : await supabase.from("campaigns").select("name").eq("meta_campaign_id", safeCid).maybeSingle();
+                pageContextSnapshot = {
+                  panel: "campaigns",
+                  campaignId: safeCid,
+                  label: camp?.name ? `Campaign "${camp.name}"` : "Campaign view",
+                };
               } else if (safeContext.panel === "products") {
                 const productCtx = await assembleProductContext(supabase, user.id);
                 finalSystemPrompt += productCtx || `\n\n[PAGE CONTEXT]\nThe user currently has the products panel open.`;
                 // Intentionally does NOT set hasCampaignContext — products do not have scale/pause/etc actions.
+                pageContextSnapshot = { panel: "products", label: "Products catalog" };
               } else {
                 finalSystemPrompt += `\n\n[PAGE CONTEXT]\nThe user currently has the ${safeContext.panel} panel open.${safeCid ? ` They are viewing campaign ID: ${safeCid}` : ""}`;
               }
+            }
+          }
+
+          // ── Panel-switch detection ──
+          // When the user moves between a campaign and a product (or between two campaigns)
+          // mid-conversation, inject a short note so the AI can cross-reference both contexts.
+          // Compare the current snapshot with the one stored on the last assistant message.
+          if (pageContextSnapshot && conversationId) {
+            const { data: prevMsg } = await supabase
+              .from("chat_messages")
+              .select("metadata")
+              .eq("conversation_id", conversationId)
+              .eq("role", "assistant")
+              .order("created_at", { ascending: false })
+              .limit(1)
+              .maybeSingle();
+            const prevCtx = prevMsg?.metadata?.page_context || null;
+            const switched =
+              prevCtx &&
+              (prevCtx.panel !== pageContextSnapshot.panel ||
+                prevCtx.campaignId !== pageContextSnapshot.campaignId);
+            if (switched) {
+              finalSystemPrompt += [
+                "",
+                "",
+                "[PAGE CONTEXT SWITCH]",
+                `Previously: ${prevCtx.label || "a different view"}`,
+                `Now: ${pageContextSnapshot.label}`,
+                'If the user references "that," "the other one," or something from before, they may mean the previous context. You have the full current context above — when relevant, cross-reference both.',
+              ].join("\n");
             }
           }
 
@@ -799,6 +841,7 @@ When the user asks to change anything about this plan, call propose_plan_edit wi
             activePlan,
             activePlanId,
             hasCampaignContext,
+            pageContextSnapshot,
           });
 
           // Save title generated concurrently with the stream
