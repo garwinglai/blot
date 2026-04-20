@@ -1352,7 +1352,9 @@ If the revert recommendation doesn't fire, the most likely causes in order: (a) 
 
 ---
 
-## 4H: Chat Context Awareness & Panel Chat
+## 4H: Chat Context Awareness & Panel Chat — COMPLETED
+
+> **Done 2026-04-20.** Shipped as 4 commits: 4H.1 chip, 4H.2 product context, 4H.3 panel-switch history, plus 4H.4 polish (sticky chat scope decoupled from panel state — the spec always implied this; first pass bound chip 1:1 to panel, corrected during testing). See BLOT-PLAN.md 4H "Completed (2026-04-20)" block for full details (file list, design decisions, gotchas).
 
 ### What & Why
 

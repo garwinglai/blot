@@ -292,7 +292,8 @@ Working full-time with Claude Code. 3-4 sub-phases per day. Aggressive pace.
 **Progress notes:**
 - Days 1-2 ran ahead of schedule: completed through 4A (originally planned for Day 5)
 - Day 3: 4B was originally Day 5 scope. Also fixed plan cascade regeneration gaps (optimization_event_detail, target_roas, target_cpa_cents, budget_display, refresh_cadence) and intake drafting error recovery
-- Remaining for Day 4+: 4C-4H, then Phases 5-10
+- Day 6 (Apr 20): 4E post-ship follow-ups (4E.1 adaptive cooldown, 4E.2 multi-action card, 4E.3 deterministic detection) + 4H (chip + product context + panel-switch history + sticky scope polish)
+- Remaining: 4C, 4D, 4F (needs discussion), 4G (needs discussion), 4I (follow-ups), then Phases 5-10
 - 2B (token refresh, campaign sync) completed in prior session
 - 3A (chat context injection) and 3B (on-demand fresh data) completed in prior sessions
 
@@ -1180,7 +1181,7 @@ What to build:
 **Completed (2026-04-20):**
 
 *Context indicator chip (Phase 4H.1):*
-- `src/app/(platform)/ChatContextChip.jsx` — NEW. Reads `activePanel` + `panelData` from `useWorkspace()` and `useCampaigns()` for name resolution. Renders a muted pill in the TopBar center slot: "Chatting with: [campaign name]" when campaigns panel is open with a valid `campaignId`, or "Chatting with: Products" when products panel is open. Hidden for plan/assets/brandkit/settings/no-panel. Click body → `openPanel(activePanel, panelData)`. Click X → `closePanel()`. Truncates names at 22 chars.
+- `src/app/(platform)/ChatContextChip.jsx` — NEW. Reads `chatScope` from `useWorkspace()` and `useCampaigns()` for name resolution. Renders a glass-frosted pill (matching the AppSidebar recipe: `bg-paper/70 backdrop-blur-md border border-slate/20 shadow-sm`) in the TopBar center slot: "Chatting with: [campaign name]" when chat scope is a campaign, or "Chatting with: Products" when scope is the product catalog. Hidden for plan/assets/brandkit/settings/no-scope. Click body → `openPanel(scope.panel, scope.data)` to re-open the panel if dismissed. Click X → `clearChatScope()` to fully release chat context. Truncates names at 22 chars.
 - `src/app/(platform)/TopBar.jsx` — restructured from 2-column to 3-column flex layout (logo-left / chip-center / controls-right). Each third uses `flex-1` so the chip stays centered without shifting the logo or NotificationBell when it appears/disappears.
 
 *Product chat catalog context (Phase 4H.2):*
@@ -1188,20 +1189,28 @@ What to build:
 - `src/app/api/chat/stream/route.js` — added `"products"` to `VALID_PANELS` (was missing — products branch would have been a no-op without it). New products branch in the panel-context switch between `campaigns` and the fallback `else`. Intentionally does NOT set `hasCampaignContext` — products panel has no scale/pause/resume/duplicate actions gated on it.
 
 *Panel-switch context history (Phase 4H.3):*
-- `src/app/api/chat/stream/route.js` — builds a compact `pageContextSnapshot = { panel, campaignId?, label }` when the current turn has a campaigns or products panel context. For campaigns, resolves a human-readable campaign name via a single `SELECT name` (handles both UUID and Meta-id inputs). Looks up the last assistant message's `metadata.page_context` via a single SELECT on `chat_messages`. When prev exists AND differs (different panel OR different `campaignId`), appends a `[PAGE CONTEXT SWITCH]` note to `finalSystemPrompt` with `Previously: <prev.label>` / `Now: <current.label>` so the AI can cross-reference prior and current context ("is this product compatible with that campaign's budget?").
+- `src/app/api/chat/stream/route.js` — builds a compact `pageContextSnapshot = { panel, campaignId?, label }` when the current turn has a campaigns or products chat scope. For campaigns, resolves a human-readable campaign name via a single `SELECT name` (handles both UUID and Meta-id inputs). Looks up the last assistant message's `metadata.page_context` via a single SELECT on `chat_messages`. When prev exists AND differs (different panel OR different `campaignId`), appends a `[PAGE CONTEXT SWITCH]` note to `finalSystemPrompt` with `Previously: <prev.label>` / `Now: <current.label>` so the AI can cross-reference prior and current context ("is this product compatible with that campaign's budget?").
 - `src/app/api/chat/stream/streamHandler.js` — accepts `pageContextSnapshot` param. Added `...(pageContextSnapshot && { page_context: pageContextSnapshot })` to `messageMetadata` so the snapshot persists on the assistant message row. No schema change — reuses existing `chat_messages.metadata` JSONB column, mirroring the `pending_action` pattern.
 - Scope matches the chip: campaigns + products only. Plan-panel context uses `buildPlanContextBlock` and is independent of panel switch detection (plan context fires whenever the conversation has an active plan, regardless of panel).
 
+*Sticky chat scope (Phase 4H.4 polish):*
+- `src/contexts/WorkspaceContext.jsx` — new `chatScope` state, decoupled from `activePanel`. Shape: `{ panel: "campaigns", campaignId } | { panel: "products" } | null`. `openPanel` syncs `chatScope` only for context-bearing panels (campaigns with cid, products). `closePanel` no longer clears scope — the chip and chat context survive the user dismissing the panel. New `clearChatScope()` action: clears scope AND closes the panel if it matches. Opening non-context panels (brandkit/assets/settings) leaves scope alone — the account-manager mental model: opening a different file doesn't make them forget your campaign.
+- `src/components/features/platform/PersistentChatPanel/useChatOrchestration.js` — `pageContext` sent to the server now prefers `chatScope` over `activePanel`. Fallback to physical panel state for non-context panels (brandkit/assets) as a passing hint.
+- URL sync: scope is NOT persisted to URL in this phase. On reload, if the user had a scope but no panel open, the scope is lost. Acceptable trade-off for now — can be added later if user behavior demands it.
+- Reason this shipped as polish: the original 4H spec described sticky behavior (prompt line 1400: "Close the campaign panel → chip stays"), but the first implementation bound chip 1:1 to panel state. Caught during manual testing; sticky-scope corrected the deviation.
+
 *Design decisions (captured here since they're durable and affect later phases):*
 - **Product context is catalog-level, not per-product.** No new UI gesture on ProductRow. Blot loads the whole catalog and infers product focus from the user's mention by name. When ambiguous, the AI is instructed to ask. Rationale: simplifies UX, avoids adding a "select a product" affordance that conflicts with the existing name-click rename. Phase 4I.4 (product-specific actions like `edit_product_field`) can layer on top without re-architecting.
+- **Chat scope is sticky, decoupled from panel state.** Chip + chat context persist across panel dismissals. Only cleared when the user explicitly clicks the chip X or scope is replaced by opening a different context panel. Matches the account-manager model.
 - **No schema change.** Panel-switch memory reuses `chat_messages.metadata` JSONB.
 - **Chip hidden for plan panel.** Plan panel already has a clear visual frame (the plan thumbnail + pushed state in chat). Adding a chip on top would be redundant.
 
 *Gotchas / follow-ups:*
 - `VALID_PANELS` lives in two places: `src/contexts/WorkspaceContext.jsx:8` (already had "products") and `src/app/api/chat/stream/route.js:724` (was missing — fixed in 4H.2). Anyone adding a new panel in the future must update both.
 - `hasCampaignContext` only gates campaign action tools (scale/pause/resume/duplicate). Products panel MUST keep this false — future product-action tools should be gated on a separate `hasProductContext` flag if/when built in 4I.4.
-- The chip's click-to-reopen flow is intentionally idempotent: calling `openPanel(activePanel, panelData)` when the panel is already open is a no-op. This avoids conflicting with the plan-panel auto-close at `useChatOrchestration.js:282-291` (just-fixed prev-conv-id ref logic).
-- Campaign name lookup adds one small `SELECT name` per turn when panel = campaigns. Negligible cost. Could be optimized later by having `assembleCampaignContext` return both block and name in a tuple, but not worth the API churn today.
+- Sticky scope means the chat stream may fetch campaign context across conversation boundaries if the user started a new conversation without clearing scope. Intentional — chat scope is a workspace-level setting, not per-conversation. Revisit if user behavior differs from expectations.
+- Campaign name lookup adds one small `SELECT name` per turn when scope = campaigns. Negligible cost. Could be optimized later by having `assembleCampaignContext` return both block and name in a tuple, but not worth the API churn today.
+- URL sync for `chatScope` is deferred. If a user's reload expectation demands it, add `scope=...&scope_cid=...` to the URL sync path in `WorkspaceContext.syncUrl`.
 
 #### 4G: Retargeting Funnel Automation
 **Needs discussion before building.** Agencies build full-funnel structures, not just one campaign.
