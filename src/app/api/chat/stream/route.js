@@ -590,6 +590,27 @@ When the user asks to change anything about this plan, call propose_plan_edit wi
       }
     }
 
+    // ── Phase 4I.4: campaign picker → action handoff ──
+    // When the user tapped a campaign in the picker (ask_campaign_for_action),
+    // the client echoes back selectedCampaignId + selectedIntent. Point the AI
+    // at the right action tool for this turn. hasCampaignContext gets set
+    // below inside the stream, driven by the same selectedCampaignId.
+    const ACTION_TOOL_FOR_INTENT = {
+      pause: "pause_entity",
+      resume: "resume_entity",
+      scale: "scale_budget",
+      duplicate: "duplicate_campaign",
+      archive: "archive_entity",
+    };
+    if (
+      extraMetadata?.selectedCampaignId
+      && extraMetadata?.selectedIntent
+      && ACTION_TOOL_FOR_INTENT[extraMetadata.selectedIntent]
+    ) {
+      const tool = ACTION_TOOL_FOR_INTENT[extraMetadata.selectedIntent];
+      systemPromptOverride += `\n\n[ACTION HANDOFF]\nThe user picked a campaign to ${extraMetadata.selectedIntent}. Call ${tool} against that campaign immediately with the entity context loaded above. Do NOT call ask_campaign_for_action — the picker already ran.`;
+    }
+
     // Kick off web search early so it overlaps with DB writes below
     const searchResultsPromise = shouldWebSearch
       ? fetchWebSearchResults(content, {
@@ -761,6 +782,34 @@ When the user asks to change anything about this plan, call propose_plan_edit wi
                 pageContextSnapshot = { panel: "products", label: "Products catalog" };
               } else {
                 finalSystemPrompt += `\n\n[PAGE CONTEXT]\nThe user currently has the ${safeContext.panel} panel open.${safeCid ? ` They are viewing campaign ID: ${safeCid}` : ""}`;
+              }
+            }
+          }
+
+          // ── Phase 4I.4: picker-driven campaign context ──
+          // When the user tapped a campaign in the picker (ask_campaign_for_action)
+          // on the previous turn, the client echoes selectedCampaignId back. Treat
+          // that as an ephemeral "campaign is now in context" signal so the real
+          // action tools become available for this turn — equivalent to opening
+          // the campaigns panel, but for a single message.
+          if (
+            !hasCampaignContext
+            && extraMetadata?.selectedCampaignId
+            && extraMetadata?.selectedIntent
+          ) {
+            const pickedCid = /^[\w-]+$/.test(extraMetadata.selectedCampaignId)
+              ? extraMetadata.selectedCampaignId
+              : null;
+            if (pickedCid) {
+              const campaignCtx = await assembleCampaignContext(
+                supabase,
+                user.id,
+                pickedCid,
+                metaIntegration?.access_token || null,
+              );
+              if (campaignCtx) {
+                finalSystemPrompt += campaignCtx;
+                hasCampaignContext = true;
               }
             }
           }

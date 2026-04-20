@@ -20,6 +20,9 @@ import { createScaleBudgetTool } from "./scaleBudget";
 import { createDuplicateCampaignTool } from "./duplicateCampaign";
 import { createRecommendRevertScaleTool } from "./recommendRevertScale";
 import { createArchiveEntityTool } from "./archiveEntity";
+// Phase 4I.4: campaign picker for when the user asks for an action without
+// a campaign in context.
+import { createAskCampaignForActionTool } from "./askCampaignForAction";
 /**
  * @param {string} mode - "plan" | "analyze" | "execute" | "converse"
  * @param {Object} [context] - Tool context (brandKit, supabase, userId, etc.)
@@ -51,6 +54,14 @@ export function buildToolsForMode(mode, context = {}) {
     }
     : {};
 
+  // Phase 4I.4: mutually exclusive with campaignActionTools. When no campaign
+  // is in context, register the picker instead so "pause my campaign" doesn't
+  // dead-end — it surfaces a CampaignSelectionChoice card, and the next turn
+  // (with the selected campaign now in context) runs the real action tool.
+  const campaignPickerTool = !context.hasCampaignContext
+    ? { ask_campaign_for_action: createAskCampaignForActionTool(context) }
+    : {};
+
   switch (mode) {
     case "plan": {
       // propose_plan_document and propose_plan_edit are mutually exclusive:
@@ -70,6 +81,7 @@ export function buildToolsForMode(mode, context = {}) {
         confirm_campaign_intent: createConfirmCampaignIntentTool(),
         ...planEditTool,
         ...campaignActionTools,
+        ...campaignPickerTool,
       };
     }
 
@@ -84,6 +96,7 @@ export function buildToolsForMode(mode, context = {}) {
         list_campaigns: createListCampaignsTool(),
         analyze_ad_performance: createAnalyzeAdPerformanceTool(),
         ...planEditTool,
+        ...campaignPickerTool,
       };
 
     // Execute mode — campaign creation/push tools are disabled (will be rebuilt
@@ -114,6 +127,7 @@ export function buildToolsForMode(mode, context = {}) {
         }),
         ...planEditTool,
         ...campaignActionTools,
+        ...campaignPickerTool,
       };
     }
     default:

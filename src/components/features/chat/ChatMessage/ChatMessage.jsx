@@ -31,6 +31,16 @@ const USER_MENTION_COLORS = {
   integration: "nav-glow-text",
 };
 
+// Phase 4I.4: plain-English verb for the user-facing message when the
+// campaign picker was opened for a specific action.
+const INTENT_MESSAGE_VERB = {
+  pause: "Pause",
+  resume: "Resume",
+  scale: "Change the budget on",
+  duplicate: "Duplicate",
+  archive: "Archive",
+};
+
 const AI_MENTION_COLORS = {
   asset: "text-plum",
   integration: "nav-glow-text",
@@ -262,7 +272,21 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
           <CampaignSelectionChoice
             campaigns={message.metadata?.prompt_for_choice?.campaigns || []}
             onSelect={({ id, name }) => {
-              onSendMessage?.(`Review campaign ${name}`, { selectedCampaignId: id });
+              // Phase 4I.4: when the picker was opened for a specific action
+              // (intent set on the prompt_for_choice), ship the selected
+              // campaign + intent through extraMetadata so the stream route
+              // assembles its context and calls the real action tool. Without
+              // an intent, fall back to the analyze-mode "Review campaign" flow.
+              const intent = message.metadata?.prompt_for_choice?.intent;
+              if (intent) {
+                const verb = INTENT_MESSAGE_VERB[intent] || intent;
+                onSendMessage?.(`${verb} ${name}`, {
+                  selectedCampaignId: id,
+                  selectedIntent: intent,
+                });
+              } else {
+                onSendMessage?.(`Review campaign ${name}`, { selectedCampaignId: id });
+              }
               onChoiceSelected?.(message.id);
             }}
             onCancel={() => {

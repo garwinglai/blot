@@ -221,11 +221,20 @@ export async function* chatStreamWithTools({ message, history = [], systemPrompt
 
         if (parsed.error) {
           yield { tool_error: { toolName: part.toolName, error: parsed.error, suggestion: parsed.suggestion } };
-        } else if ((part.toolName === "list_campaigns" || part.toolName === "consult_campaign_summary") && parsed.prompt_for_choice) {
+        } else if (
+          (part.toolName === "list_campaigns"
+            || part.toolName === "consult_campaign_summary"
+            || part.toolName === "ask_campaign_for_action")
+          && parsed.prompt_for_choice
+        ) {
           promptForChoice = {
             type: parsed.prompt_for_choice,
             campaigns: parsed.campaigns || [],
             display_text: parsed.display_text || "Which campaign do you want to review?",
+            // Phase 4I.4: intent is set only by ask_campaign_for_action. The
+            // picker UI reads it to decide how to phrase the follow-up message
+            // ("Pause ..." vs the analyze-mode "Review campaign ...").
+            ...(parsed.intent && { intent: parsed.intent }),
           };
           yield { promptForChoice };
         } else if (part.toolName === "ask_audience_type" && parsed.prompt_for_choice) {
