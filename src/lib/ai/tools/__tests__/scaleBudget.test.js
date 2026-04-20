@@ -62,7 +62,7 @@ describe("scaleBudget tool", () => {
     expect(payload.baseline_cpa_cents).toBeNull();
   });
 
-  it("surfaces warning (not error) when increase exceeds 20% (Meta learning reset)", async () => {
+  it("surfaces ONE magnitude warning (not error) when increase is past Meta's 20% safe zone", async () => {
     const tool = createScaleBudgetTool({
       hasCampaignContext: true,
       supabase: makeSupabase({ dailyRows: [] }),
@@ -72,13 +72,16 @@ describe("scaleBudget tool", () => {
     const out = await tool.execute({ ...base, current_budget_cents: 2000, new_budget_cents: 3000 });
     const payload = extractPayload(out);
     expect(payload.increase_pct).toBe(50);
-    expect(payload.warnings.length).toBeGreaterThan(0);
-    const learningReset = payload.warnings.find((w) => /learning-phase/i.test(w.text));
-    expect(learningReset).toBeDefined();
-    expect(learningReset.source).toBe("meta_documented");
+    // Phase 4I.1: magnitude warnings deduped into one severity-adaptive warning.
+    // 20–50% gets the Meta-learning-reset framing.
+    const magnitude = payload.warnings.filter((w) => /safe zone|big jump/i.test(w.headline || ""));
+    expect(magnitude.length).toBe(1);
+    expect(magnitude[0].headline).toMatch(/safe zone/i);
+    expect(magnitude[0].source).toBe("meta_documented");
+    expect(magnitude[0].text).toMatch(/learning phase/i);
   });
 
-  it("surfaces extra warning (not error) when increase exceeds 50%", async () => {
+  it("surfaces ONE stronger magnitude warning when increase exceeds 50%", async () => {
     const tool = createScaleBudgetTool({
       hasCampaignContext: true,
       supabase: makeSupabase({ dailyRows: [] }),
@@ -88,9 +91,12 @@ describe("scaleBudget tool", () => {
     const out = await tool.execute({ ...base, current_budget_cents: 2000, new_budget_cents: 5000 });
     const payload = extractPayload(out);
     expect(payload.increase_pct).toBe(150);
-    const aboveGuidance = payload.warnings.find((w) => /beyond practitioner guidance/i.test(w.text));
-    expect(aboveGuidance).toBeDefined();
-    expect(aboveGuidance.source).toBe("practitioner_consensus");
+    // Above 50% the single warning steps up to "big jump" framing + practitioner sources.
+    const magnitude = payload.warnings.filter((w) => /safe zone|big jump/i.test(w.headline || ""));
+    expect(magnitude.length).toBe(1);
+    expect(magnitude[0].headline).toMatch(/big jump/i);
+    expect(magnitude[0].source).toBe("practitioner_consensus");
+    expect(magnitude[0].text).toMatch(/splitting into two steps/i);
   });
 
   it("surfaces cooldown warning when recent scaling_history entry exists", async () => {

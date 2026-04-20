@@ -54,21 +54,25 @@ export function createScaleBudgetTool(context) {
       const increase_pct = Math.round(((new_budget_cents - current_budget_cents) / current_budget_cents) * 100);
       const warnings = [];
 
-      // ── Warning: large % change (Meta learning reset) ──
-      if (Math.abs(increase_pct) > LARGE_INCREASE_PCT) {
+      // ── Warning: magnitude (single warning, severity adapts to size) ──
+      // One truth — "this step is too big" — gets one warning. Headline scales
+      // with magnitude; body explains what will happen and how to mitigate.
+      const magnitude = Math.abs(increase_pct);
+      const sign = increase_pct > 0 ? "+" : "";
+      if (magnitude > MAX_SINGLE_INCREASE_PCT) {
+        const half = Math.round(increase_pct / 2);
         warnings.push({
-          text: `${increase_pct > 0 ? "+" : ""}${increase_pct}% change. Meta's documented threshold for learning-phase reset is ±20%. Expect 3-5 days of higher, volatile CPA while Meta re-learns on the new budget.`,
+          headline: `${sign}${increase_pct}% is a big jump for one step.`,
+          text: `Meta resets the learning phase above ±20% budget change, and jumps over 50% tend to compound CPA volatility. Consider splitting into two steps of about ${half > 0 ? "+" : ""}${half}% each with a 3-day pause between — lets Meta re-stabilize between moves.`,
+          source: "practitioner_consensus",
+          sources_cited: ["Meta Help Center", "Marpipe", "Admetrics"],
+        });
+      } else if (magnitude > LARGE_INCREASE_PCT) {
+        warnings.push({
+          headline: `${sign}${increase_pct}% is past Meta's ±20% safe zone.`,
+          text: `Meta resets the learning phase when daily budget changes by more than 20%. Expect 3–5 days of higher, more volatile CPA while it re-learns on the new budget.`,
           source: "meta_documented",
           sources_cited: ["Meta Help Center"],
-        });
-      }
-
-      // Practitioner extra caution: single jumps above 50% compound CPA volatility
-      if (Math.abs(increase_pct) > MAX_SINGLE_INCREASE_PCT) {
-        warnings.push({
-          text: `Single change of ${increase_pct > 0 ? "+" : ""}${increase_pct}% is beyond practitioner guidance. Consider splitting into smaller steps with 3-day cooldowns between each.`,
-          source: "practitioner_consensus",
-          sources_cited: ["Marpipe", "Admetrics"],
         });
       }
 
@@ -144,6 +148,7 @@ export function createScaleBudgetTool(context) {
             );
             if (inLearning) {
               warnings.push({
+                headline: "Meta is still learning this campaign.",
                 text: `This ${entity_type} is still in Meta's learning phase. Changing budget now resets learning and extends the higher-CPA period.`,
                 source: "meta_documented",
                 sources_cited: ["Meta Help Center"],
@@ -169,7 +174,8 @@ export function createScaleBudgetTool(context) {
           const daysLabel = cooldown.hours >= 48 ? `${Math.round(cooldown.hours / 24)}-day` : `${cooldown.hours}h`;
           const fitContext = buildCooldownFitContext(cooldown, dailyConversions, cpaVariancePct, inLearning);
           warnings.push({
-            text: `Blot recommends a ${daysLabel} cooldown for this ${entity_type}${fitContext}. You last scaled ${Math.round(hoursSinceLastScale)}h ago — ~${hoursRemaining}h remaining. Back-to-back scaling compounds CPA volatility.`,
+            headline: "It's too soon to scale again.",
+            text: `Blot recommends a ${daysLabel} cooldown for this ${entity_type}${fitContext}. You last scaled ${Math.round(hoursSinceLastScale)}h ago — about ${hoursRemaining}h remaining. Back-to-back scaling compounds CPA volatility.`,
             source: "adaptive_math",
             sources_cited: ["Cohen (1988)", "Marpipe", "Admetrics", "Meta Help Center"],
           });

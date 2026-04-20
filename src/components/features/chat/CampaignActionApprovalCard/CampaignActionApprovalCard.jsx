@@ -258,7 +258,7 @@ export default function CampaignActionApprovalCard({
               ? <ChevronUpIcon className="w-3.5 h-3.5" />
               : <ChevronDownIcon className="w-3.5 h-3.5" />}
             <span className="underline underline-offset-2 decoration-slate/30">
-              {showDetail ? "Hide detail" : "Why Blot suggests this"}
+              {showDetail ? "Hide reasoning" : "Reasoning"}
             </span>
           </button>
           {showDetail && (
