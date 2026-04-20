@@ -10,12 +10,13 @@
 
 import { tool } from "ai";
 import { z } from "zod";
+import { createMetaClient } from "@/services/integrations/meta";
 
 const ENTITY_TYPES = ["campaign", "adset", "ad"];
 const DORMANCY_THRESHOLD_DAYS = 7;
 
 export function createResumeEntityTool(context) {
-  const { hasCampaignContext, supabase, userId } = context || {};
+  const { hasCampaignContext, supabase, userId, metaAccessToken } = context || {};
 
   return tool({
     description:
@@ -36,10 +37,15 @@ export function createResumeEntityTool(context) {
       }
 
       const warnings = [];
+      let daysDormant = null;
 
-      // Dormancy check: look at the most recent spend row for this entity in
-      // campaign_metrics_daily. If last spend is >= 7 days ago, warn about
-      // learning reset. Cheap read — no Meta API call.
+      // Dormancy check — two layers:
+      //   1. Fast path: look at the most recent spending row in
+      //      campaign_metrics_daily (populated by cron).
+      //   2. Fallback: if we have no metrics rows (fresh account, imported
+      //      campaign the cron hasn't touched yet), fetch lifetime insights
+      //      from Meta for date_stop (last delivery date). One API call.
+      //   3. Generic safety net: if both fail, surface a soft advisory.
       if (supabase && userId) {
         try {
           const { data: rows } = await supabase
@@ -55,19 +61,44 @@ export function createResumeEntityTool(context) {
           const lastSpendRow = rows && rows[0];
           if (lastSpendRow?.date) {
             const lastSpendMs = Date.parse(lastSpendRow.date);
-            const daysDormant = Math.floor((Date.now() - lastSpendMs) / (1000 * 60 * 60 * 24));
-            if (daysDormant >= DORMANCY_THRESHOLD_DAYS) {
-              warnings.push({
-                text: `This entity has been paused ${daysDormant} days. Meta's learning phase likely reset — expect a 3-5 day period of higher CPA while it re-learns.`,
-                source: "practitioner_consensus",
-                sources_cited: ["Jon Loomer", "Andrew Hubbard"],
-              });
+            daysDormant = Math.floor((Date.now() - lastSpendMs) / (1000 * 60 * 60 * 24));
+          }
+        } catch (err) {
+          console.warn("[resumeEntity] DB dormancy check failed:", err.message);
+        }
+      }
+
+      if (daysDormant === null && metaAccessToken) {
+        try {
+          const client = createMetaClient(metaAccessToken);
+          const res = await client.request(`/${entity_id}/insights`, {
+            params: { date_preset: "maximum", fields: "date_stop,spend", limit: "1" },
+          });
+          const dateStop = res?.data?.[0]?.date_stop;
+          if (dateStop) {
+            const lastDeliveredMs = Date.parse(dateStop);
+            if (Number.isFinite(lastDeliveredMs)) {
+              daysDormant = Math.floor((Date.now() - lastDeliveredMs) / (1000 * 60 * 60 * 24));
             }
           }
         } catch (err) {
-          // Non-fatal: dormancy check is advisory; card still surfaces
-          console.warn("[resumeEntity] dormancy check failed:", err.message);
+          console.warn("[resumeEntity] Meta dormancy check failed:", err.message);
         }
+      }
+
+      if (daysDormant !== null && daysDormant >= DORMANCY_THRESHOLD_DAYS) {
+        warnings.push({
+          text: `This ${entity_type} has been dormant ${daysDormant} days. Meta's learning phase likely reset — expect a 3-5 day period of higher CPA while it re-learns on the restart.`,
+          source: "practitioner_consensus",
+          sources_cited: ["Jon Loomer", "Andrew Hubbard"],
+        });
+      } else if (daysDormant === null) {
+        // Neither DB nor Meta signal available — advisory note instead of silence
+        warnings.push({
+          text: `If this ${entity_type} has been paused more than 7 days, Meta's learning phase has likely reset. The restart will behave like a fresh campaign for the first 3-5 days.`,
+          source: "practitioner_consensus",
+          sources_cited: ["Jon Loomer", "Andrew Hubbard"],
+        });
       }
 
       const pendingAction = {
