@@ -58,13 +58,16 @@ function minHoursForDay(day) {
 export async function evaluateCheckpoints(adminClient, userId, campaignIds) {
   const now = new Date();
 
-  // Fetch all pushed plans for this user's active campaigns
+  // Fetch all pushed plans for this user. We deliberately do NOT filter by
+  // campaignIds (the list of campaigns Meta returned data for in this cron
+  // cycle): a paused or low-delivery campaign still deserves revert / proactive
+  // scale checks against its stored scaling_history and metrics. Downstream
+  // functions self-gate on data availability, so this is safe.
   const { data: plans } = await adminClient
     .from("campaign_plans")
     .select("id, campaign_id, plan_data, version, status")
     .eq("user_id", userId)
-    .eq("status", "pushed")
-    .in("campaign_id", campaignIds);
+    .eq("status", "pushed");
 
   if (!plans || plans.length === 0) return;
 
