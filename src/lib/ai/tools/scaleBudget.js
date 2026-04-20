@@ -73,8 +73,32 @@ export function createScaleBudgetTool(context) {
       }
 
       // ── Warning: recent scale (cooldown) ──
+      // Load scaling_history from whichever plan owns this entity. `plan` in
+      // tool context only flows for plan-panel chats, so for campaign-panel
+      // chats we fall back to a DB lookup so the cooldown warning still fires.
       const revertRules = getRevertRules();
-      const scalingHistory = Array.isArray(plan?.scaling_history) ? plan.scaling_history : [];
+      let scalingHistory = Array.isArray(plan?.scaling_history) ? plan.scaling_history : [];
+      if (scalingHistory.length === 0 && supabase && userId) {
+        try {
+          // Find ANY pushed plan for this user whose scaling_history contains
+          // an entry for this entity. campaign-level entities match campaign_id;
+          // ad-set entities can be found via plan_data.campaigns[].ad_sets[].
+          const { data: linkedPlans } = await supabase
+            .from("campaign_plans")
+            .select("plan_data")
+            .eq("user_id", userId)
+            .eq("status", "pushed");
+          for (const p of linkedPlans || []) {
+            const sh = Array.isArray(p?.plan_data?.scaling_history) ? p.plan_data.scaling_history : [];
+            if (sh.some((e) => e?.entity_id === entity_id)) {
+              scalingHistory = sh;
+              break;
+            }
+          }
+        } catch (err) {
+          console.warn("[scaleBudget] scaling_history DB lookup failed:", err.message);
+        }
+      }
       const mostRecentForEntity = scalingHistory
         .filter((s) => s && s.entity_id === entity_id && !s.reverted_at)
         .sort((a, b) => Date.parse(b.scaled_at || 0) - Date.parse(a.scaled_at || 0))[0];
