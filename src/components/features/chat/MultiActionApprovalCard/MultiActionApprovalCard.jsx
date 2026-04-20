@@ -237,39 +237,72 @@ export default function MultiActionApprovalCard({
 function RowPending({ action, decision, onToggle, disabled }) {
   const summary = buildActionSummary(action);
   const isDenied = decision === "deny";
+  const warnings = Array.isArray(action.warnings) ? action.warnings : [];
   return (
-    <div className={`flex items-center justify-between gap-3 px-3 py-2 rounded-md border ${isDenied ? "border-slate/10 bg-slate/3 opacity-60" : "border-slate/15"}`}>
-      <div className="flex-1 min-w-0">
-        <p className="text-[12px] font-medium text-ink">
-          {ACTION_VERBS[action.action_type] || action.action_type}
-          {action.entity_name ? <span className="text-slate/70 font-normal"> — {action.entity_name}</span> : null}
-        </p>
-        {summary && (
-          <p className={`text-[11px] mt-0.5 ${isDenied ? "line-through text-slate/50" : "text-slate/70"}`}>
-            {summary}
+    <div className={`px-3 py-2 rounded-md border ${isDenied ? "border-slate/10 bg-slate/3 opacity-60" : "border-slate/15"}`}>
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex-1 min-w-0">
+          <p className="text-[12px] font-medium text-ink">
+            {ACTION_VERBS[action.action_type] || action.action_type}
+            {action.entity_name ? <span className="text-slate/70 font-normal"> — {action.entity_name}</span> : null}
           </p>
-        )}
+          {summary && (
+            <p className={`text-[11px] mt-0.5 ${isDenied ? "line-through text-slate/50" : "text-slate/70"}`}>
+              {summary}
+            </p>
+          )}
+          {action.reason && !isDenied && (
+            <p className="text-[11px] mt-0.5 text-slate/60 italic">{action.reason}</p>
+          )}
+        </div>
+        <div className="flex gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={() => { if (!disabled && decision !== "approve") onToggle(); }}
+            disabled={disabled}
+            className={`px-2 py-1 text-[10px] rounded-md transition-colors ${decision === "approve" ? "bg-sky text-paper" : "bg-slate/10 text-slate hover:bg-slate/15"}`}
+          >
+            Approve
+          </button>
+          <button
+            type="button"
+            onClick={() => { if (!disabled && decision !== "deny") onToggle(); }}
+            disabled={disabled}
+            className={`px-2 py-1 text-[10px] rounded-md transition-colors ${decision === "deny" ? "bg-apricot text-paper" : "bg-slate/10 text-slate hover:bg-slate/15"}`}
+          >
+            Deny
+          </button>
+        </div>
       </div>
-      <div className="flex gap-1 shrink-0">
-        <button
-          type="button"
-          onClick={() => { if (!disabled && decision !== "approve") onToggle(); }}
-          disabled={disabled}
-          className={`px-2 py-1 text-[10px] rounded-md transition-colors ${decision === "approve" ? "bg-sky text-paper" : "bg-slate/10 text-slate hover:bg-slate/15"}`}
-        >
-          Approve
-        </button>
-        <button
-          type="button"
-          onClick={() => { if (!disabled && decision !== "deny") onToggle(); }}
-          disabled={disabled}
-          className={`px-2 py-1 text-[10px] rounded-md transition-colors ${decision === "deny" ? "bg-apricot text-paper" : "bg-slate/10 text-slate hover:bg-slate/15"}`}
-        >
-          Deny
-        </button>
-      </div>
+      {warnings.length > 0 && !isDenied && (
+        <div className="mt-2 space-y-1 rounded-md border border-amber-500/20 bg-amber-50/40 px-2 py-1.5">
+          {warnings.map((w, i) => (
+            <div key={i}>
+              <p className="text-[11px] text-ink/80 leading-relaxed">{w.text}</p>
+              {w.sources_cited && w.sources_cited.length > 0 && (
+                <p className="text-[9px] text-slate/60 mt-0.5">
+                  {sourceLabel(w.source)} ({w.sources_cited.join(", ")})
+                </p>
+              )}
+              {(!w.sources_cited || w.sources_cited.length === 0) && w.source && (
+                <p className="text-[9px] text-slate/60 mt-0.5">{sourceLabel(w.source)}</p>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
+}
+
+function sourceLabel(source) {
+  switch (source) {
+    case "meta_documented": return "Meta documented";
+    case "practitioner_consensus": return "Practitioner consensus";
+    case "adaptive_math": return "Adaptive math";
+    case "blot_design": return "Blot design";
+    default: return source || "";
+  }
 }
 
 function RowDone({ action, result, openPanel }) {
@@ -296,20 +329,24 @@ function RowDone({ action, result, openPanel }) {
   }
   // success
   const newPlanId = result.new_plan_id;
-  const showCta = action.action_type === "duplicate" && newPlanId;
+  const newMetaCampaignId = result.new_meta_campaign_id;
+  const showDuplicateCta = action.action_type === "duplicate" && (newPlanId || newMetaCampaignId);
   return (
     <div className="px-3 py-2 rounded-md border border-slate/15">
       <p className="text-[11px] text-ink">
         {verb} — {action.entity_name || action.entity_type}
       </p>
       {result.summary && <p className="text-[11px] text-slate/60 italic mt-0.5">{result.summary}</p>}
-      {showCta && (
+      {showDuplicateCta && (
         <button
           type="button"
-          onClick={() => openPanel("plan", { planId: newPlanId })}
+          onClick={() => {
+            if (newPlanId) openPanel("plan", { planId: newPlanId });
+            else openPanel("campaigns", { campaignId: newMetaCampaignId });
+          }}
           className="mt-1.5 text-[11px] text-sky hover:text-sky/80 underline underline-offset-2"
         >
-          Review new plan →
+          {newPlanId ? "Review new plan →" : "Open new campaign →"}
         </button>
       )}
     </div>
