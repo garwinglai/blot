@@ -1420,6 +1420,86 @@ After completing, update BLOT-PLAN.md: mark progress tracker status and add a "C
 
 ---
 
+## 4I: Action UX Polish
+
+### What & Why
+
+Phase 4E shipped the execution engine (pause/resume/scale/duplicate/archive/revert + adaptive cooldown + multi-action card). Testing end-to-end surfaced four rough edges that are UX polish, not blockers:
+
+1. ApprovalCard design isn't the most user-friendly. Rows feel dense. Warning block contrast could be better. Mobile stacking untested.
+2. When a user says *"pause for 10 days,"* Blot pauses but doesn't track the 10 days or re-notify. Users expect Blot to remember time-bounded actions.
+3. Notification-opened chats render the greeting as a hardcoded `**title**\n\nbody` string — inconsistent with Blot's normal chat markdown formatting.
+4. Without a campaign panel open, saying *"pause my campaign"* dead-ends. Blot should surface a campaign picker inline.
+
+Each is small-to-medium scope. Best done in a fresh Claude Code session (Phase 4E overran context at the end — better to start 4I clean so the model can design the ApprovalCard redesign with a full context window).
+
+```
+Read BLOT-PLAN.md Phase 4I for full scope.
+
+Ship these as separate commits in one session (they're orthogonal):
+
+### 4I.1 — ApprovalCard redesign
+
+Run /design-shotgun or /plan-design-review on CampaignActionApprovalCard and MultiActionApprovalCard. Focus:
+- Row visual hierarchy (action verb should lead, not compete with entity name)
+- Warning block: amber-on-amber is hard to read; consider neutral border + amber accent
+- Confirm-button color on archive: currently apricot, check accessibility contrast
+- Loading/error/empty states
+- Small-screen stacking (buttons should wrap cleanly)
+- Source-citation line typography (currently 9-10px, may be below readable size)
+
+Critical files:
+- src/components/features/chat/CampaignActionApprovalCard/CampaignActionApprovalCard.jsx
+- src/components/features/chat/MultiActionApprovalCard/MultiActionApprovalCard.jsx
+
+Do NOT change the data contracts (pending_action payload shape). Just the render.
+
+### 4I.2 — Timed-pause tracking
+
+Feature: "pause this for 10 days" → Blot tracks + notifies.
+
+Implementation:
+- Migration: add `resume_at TIMESTAMPTZ` + `resume_reason TEXT` to `campaigns` (additive, nullable). OR create a `scheduled_resumes` table if you prefer loose coupling.
+- `src/lib/ai/tools/pauseEntity.js` — add optional `resume_after_days` param (integer 1-365). When set, payload carries `resume_at` ISO timestamp.
+- `src/app/api/campaign-actions/execute/route.js` — on pause with resume_at, write to campaigns.resume_at.
+- `src/services/analysis/evaluateCheckpoints.js` — new `evaluateScheduledResumes(adminClient, userId)` function. Queries campaigns where `status='paused' AND resume_at <= now`. For each, fires a notification via `renewOrCreateNotification` with type `recommend_resume:<entity_type>:<entity_id>`.
+- `src/app/api/conversations/route.js` — extend `tryBuildProactivePendingAction` to also handle `recommend_resume` types: build a pre-rendered resume ApprovalCard with the original reason.
+- Once resumed OR resume_at cleared, null out campaigns.resume_at.
+
+Test:
+- SQL-insert a campaign row with resume_at set to 1 hour ago
+- Trigger cron
+- Verify notification + chat pre-renders the resume ApprovalCard
+
+### 4I.3 — Notification chat message formatting
+
+Today the greeting message for notification-opened chats is a hardcoded `**${title}**\n\n${body}` string. The rendering is inconsistent with how AI-generated chat messages look.
+
+Implementation:
+- src/app/api/conversations/route.js — rewrite the greeting builder so it uses Blot's house markdown (same headings, bullet style, source citations, etc. that ReactMarkdown renders in ChatMessage.jsx).
+- Or: move greeting composition to a small helper that outputs the same structure an AI response would, including any source citations from the notification metadata.
+- Verify rendering matches a typical AI response — compare visually.
+
+### 4I.4 — Inline campaign selector for action without panel
+
+Today: chat in home mode (no panel) → "pause my campaign" → AI asks which one in text.
+
+Better: AI calls a new tool `ask_campaign_for_action({ intent: "pause" | "scale" | ..., question })` that returns a CampaignSelectionChoice payload. The existing CampaignSelectionChoice component (src/components/features/chat/CampaignSelectionChoice/) already exists — reuse it.
+
+Implementation:
+- New tool `src/lib/ai/tools/askCampaignForAction.js` — accepts intent + question, queries user's live + paused campaigns, returns `prompt_for_choice: "campaign_selection"` with `intent` field threaded through.
+- Client-side: on selection, attach the chosen campaign to the NEXT user message's pageContext (campaign_id, panel="campaigns" equivalent) so hasCampaignContext becomes true for that turn.
+- Add to buildToolsForMode for analyze/converse/plan modes when hasCampaignContext is FALSE (mutually exclusive with campaign action tools — AI picks selector when no context, picks action tools when context exists).
+
+After all four ship, update BLOT-PLAN.md Phase 4I to move items into a Completed subsection. Commit each as 4I.1, 4I.2, 4I.3, 4I.4.
+```
+
+### Testing
+
+Each sub-phase has its own manual test in the prompt. Run `npm run build` + full `npx vitest run` after each commit.
+
+---
+
 ## Phases 5-7
 
 Phases 5-7 prompts are in BLOT-PLAN.md. When you reach them, write a focused prompt following the pattern above. Each sub-phase = one Claude Code session = one commit. Key references:

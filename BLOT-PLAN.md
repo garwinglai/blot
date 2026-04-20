@@ -1089,6 +1089,57 @@ Deferred from Phase 4D because revert requires a recorded scale baseline, which 
 - **Q5 — plan mirrors Meta live state**: scale/revert updates `plan_data.campaigns[].ad_sets[].budget_cents` (and legacy flat `plan_data.ad_sets[]`) in place. Launch intent preserved in `decision_log` history + `plan_audit` entries. History log UI renders the full trail.
 - **Q7 — duplicate is deep-copy + new draft plan**. Meta `/copies` with `deepCopy: true`. New `campaigns` row `status='planning'`. New `campaign_plans` row `status='draft'` with cloned plan_data (scaling_history + audit_log + launch timestamps + meta IDs cleared). Second HITL approval required to flip PAUSED → ACTIVE on Meta.
 
+**Post-ship follow-ups (Apr 19-20) — additional commits beyond the initial 4E PR:**
+
+*Adaptive cooldown (Phase 4E.1):*
+- `playbooks/scalingDecisionPlaybook.js` — new `computeAdaptiveCooldownHours({ dailyConversions, cpaVariancePct, increasePct, inLearning })`. Replaces the fixed 3-day cooldown with statistically-derived time-to-significance based on Cohen (1988) n ≈ 16/d² where d = revert_threshold/CV. Hard guardrails stay (24h floor, 168h ceiling). Overlays: +20% change +12h, +50% change +24h, in-learning ≥96h. Returns `{ hours, reason, inputs }` for audit + UI.
+- `src/lib/ai/tools/scaleBudget.js` — computes CV from trailing-7d `campaign_metrics_daily` and passes into the adaptive function. Warning copy now explains the specific cooldown: *"Blot recommends a 2-day cooldown for this campaign (high daily volume, stable CPA). You last scaled 12h ago — ~36h remaining."* Source citation updated to adaptive_math with Cohen (1988) + Marpipe + Admetrics + Meta.
+- 18 new vitest tests covering guardrails, volume/variance/change-size effects, learning override, insufficient-signal fallback, realistic campaign profiles.
+
+*Multi-action approval card (Phase 4E.2):*
+- `src/components/features/chat/MultiActionApprovalCard/` — NEW. Single card, row-per-action, per-row Approve/Deny toggle, one Submit button at the bottom. User can partially approve — deny one action, approve another, Submit runs only the approved rows.
+- `src/lib/ai/chat/chat.js` — accumulates multiple `campaign_action` pending_actions across tool calls in a turn. When >1, wraps into a single `pending_action` with `action: "multi_action"` + `payload.actions[]`. ChatMessage routes multi_action to the new card.
+- Warnings, reason text, and duplicate-completion CTAs ("Review new plan →" / "Open new campaign →") all render per row. Denied rows render struck-through in the done state.
+
+*Deterministic multi-action enforcement (Phase 4E.3):*
+- `src/app/api/chat/stream/route.js` — regex-scans the user message for action verbs + common synonyms ("stop"→"pause", "clone"→"duplicate", "bump"→"scale"). When 2+ distinct actions detected, injects a `[MULTI_ACTION_DETECTED: ...]` structured tag into the system prompt. Treats multi-action as a deterministic FACT the model must comply with, not a soft instruction.
+- `src/lib/ai/chat/chat.js` — sets `providerOptions.anthropic.disable_parallel_tool_use: false` on every turn with tools. Removes the structural block against parallel tool calls.
+- Principle: prompts describe intent; code constrains the model's choices. Structural signals belong in code.
+
+*Bug fixes uncovered during manual E2E testing:*
+- Stream handler silently dropped `pending_action` from campaign action tools (only propose_plan_edit was recognized). Added `CAMPAIGN_ACTION_TOOLS` set to `chat.js`.
+- AI refused with *"I don't have the ability"* because tools were only registered in analyze/execute modes. Registered in converse + plan modes too (all gated on `hasCampaignContext`).
+- `campaigns.status` didn't sync on pause/resume — the API route now updates local status after Meta confirms.
+- Duplicate on imported campaigns (no Blot plan) orphaned the new campaign. Route now returns `plan_clone_note: "source_had_no_plan"` and the card surfaces an honest explanation.
+- Duplicate deep-copy failed on dev-mode creatives (1885183) and on >3-ads sources (1885194). Route now catches both subcodes, retries with `deep_copy: false`, returns `deep_copy_fallback_reason` so the card explains what happened.
+- Meta's budget-update API returns success but silently no-ops on Advantage+ campaigns. `updateCampaign` now does a verify-after-write (GET the campaign, compare applied value, throw on mismatch).
+- Campaign panel + history log didn't auto-refresh after a mutation. `CampaignActionApprovalCard` calls SWR `mutate()` with a predicate matching campaign/health/history cache keys on success.
+- Approval card buttons reappeared on page reload (local-state-only). Card now PATCHes `pending_action_status` to the message on approve/dismiss; renders terminal state on mount when metadata says applied/dismissed.
+- Plan panel closed on page refresh and on "Review new plan" CTA click. The auto-close hook fired whenever `hasPlan=false` (transient during hydration + always for manually-opened plans from another conversation). Fixed to close only on actual conversation change, using a prev-conversation-id ref.
+- Notification → chat greeting was a hardcoded text blob ending in *"What would you like to do?"* — not AI-generated, so my prompt directives had no effect. Conversation-creation route now pre-renders the ApprovalCard payload directly on the greeting's metadata for `recommend_revert:*` notifications.
+- Revert watcher was dead code: `evaluateCheckpoints` was gated on `campaignIds.length > 0` in `processUser.js`, where campaignIds came from Meta's current-cycle delivery data. Paused campaigns returned nothing → gate blocked evaluator → watcher never ran. Dropped the gate (downstream functions self-gate). Also dropped the `.in("campaign_id", campaignIds)` filter inside `evaluateCheckpoints` for the same reason. Moved revert + proactive scale checks outside the `launch_date`-required gate that was also blocking them.
+- `recommend_revert_scale` tool now auto-finds the scaling_history entry from entity_id when `scaling_history_index` isn't provided.
+- Notification-opened chat stream now injects a tool directive (`ACTION REQUIRED: Call recommend_revert_scale IMMEDIATELY...`) parsed from the notification type.
+
+*Dormancy fallback hardening for resume:*
+- `resumeEntity.js` — three-layer detection: DB metrics first (fast), Meta lifetime insights fallback when DB is empty (accurate), generic advisory when both fail. Honest "if this has been paused 7+ days..." framing instead of silence.
+
+#### 4I: Action UX Polish (planned)
+
+Scope collected from testing Phase 4E end-to-end. These are follow-ups, not blockers. Worth a dedicated session.
+
+1. **ApprovalCard UI redesign.** Current cards work functionally but aren't the most user-friendly. Items to revisit: row-level visual hierarchy, contrast + spacing on warnings block, confirm-button color for destructive actions, empty/loading/error states, mobile stacking. May involve a design pass via `/design-shotgun` for variants.
+
+2. **Timed-pause tracking ("pause for 10 days").** When the user says *"pause this campaign for 10 days"* Blot needs to:
+   - Record the intended resume date alongside the pause
+   - Cron checks daily for entities at or past their intended resume date
+   - Fires a notification: *"TOF - Automation Forms is ready to resume per your 10-day pause. Should we restart it?"* → clicking opens a chat with a pre-rendered resume ApprovalCard (same pattern as revert recommendations)
+   - Implementation: add `resume_at TIMESTAMPTZ` + `resume_reason TEXT` columns to `campaigns` OR a new `scheduled_actions` table. Augment `pause_entity` tool to accept `resume_after_days` param. Wire into `evaluateCheckpoints` cron pass.
+
+3. **Notification-opened chat layout.** Today the greeting message for notification-originated chats uses a hardcoded `**${title}**\n\n${body}` string that renders inconsistently with how Blot normally formats chat messages. Should use the same markdown rendering + typography as regular Blot responses — headings, bullet points where appropriate, sources cited in the house style. Rebuild the greeting as structured content that ChatMessage's `<ReactMarkdown>` renderer renders identically to AI-generated messages.
+
+4. **Campaign selection when no panel is open.** Today, if the user says *"pause my campaign"* without a campaign panel open, the AI has no campaign context and either asks *"which campaign?"* in text or fails. Better UX: render a `CampaignSelectionChoice` card (pattern already exists in `src/components/features/chat/CampaignSelectionChoice/`) listing the user's active campaigns. On select, inject that campaign's context into the next turn's system prompt so subsequent action tools fire against it — without requiring the user to physically open the campaign panel. The `hasCampaignContext` flag becomes true for that message turn.
+
 #### 4F: Audience Building & Lookalike Management
 **Needs discussion before building.** A real agency doesn't just pick interests — they build audiences from data.
 
