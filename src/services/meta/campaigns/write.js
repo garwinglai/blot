@@ -58,6 +58,40 @@ export async function updateCampaign(accessToken, campaignId, updates) {
   if (updates.lifetimeBudget != null) body.lifetime_budget = String(updates.lifetimeBudget);
   if (Object.keys(body).length === 0) return { success: true };
   await client.request(`/${campaignId}`, { method: "POST", body });
+
+  // Verify budget writes actually applied. Meta sometimes returns success on
+  // Advantage+ / special-category campaigns but silently no-ops the change.
+  // Fetch back and compare — surface a clear error instead of a phantom success.
+  if (updates.dailyBudget != null || updates.lifetimeBudget != null) {
+    try {
+      const read = await client.request(`/${campaignId}`, {
+        params: { fields: "daily_budget,lifetime_budget,effective_status,configured_status,special_ad_categories" },
+      });
+      if (updates.dailyBudget != null) {
+        const applied = Number(read?.daily_budget || 0);
+        if (applied !== Number(updates.dailyBudget)) {
+          throw new Error(
+            `Meta accepted the request but did not apply daily_budget. Requested ${updates.dailyBudget} cents, campaign still shows ${applied} cents. ` +
+            `This often happens on Advantage+ Shopping campaigns where budget is managed by Meta, or when the campaign is in a locked state. ` +
+            `Try changing budget directly in Meta Ads Manager.`
+          );
+        }
+      }
+      if (updates.lifetimeBudget != null) {
+        const applied = Number(read?.lifetime_budget || 0);
+        if (applied !== Number(updates.lifetimeBudget)) {
+          throw new Error(
+            `Meta accepted the request but did not apply lifetime_budget. Requested ${updates.lifetimeBudget} cents, campaign still shows ${applied} cents.`
+          );
+        }
+      }
+    } catch (verifyErr) {
+      // Re-throw so the caller writes the error into decision_log and the
+      // UI surfaces a real failure instead of a fake "done".
+      throw verifyErr;
+    }
+  }
+
   return { success: true };
 }
 
