@@ -268,10 +268,27 @@ export function useChatOrchestration() {
 
   const hasPlan = Boolean(resolvedPlanId);
 
-  // Auto-close plan panel when switching to a conversation without a plan
+  // Auto-close plan panel when SWITCHING CONVERSATIONS to one without a plan.
+  // We explicitly do NOT close on first mount or on hasPlan/activePanel-only
+  // changes, because:
+  //   - Initial mount: the URL has ?panel=plan&pid=X but the conversation's
+  //     plan link hasn't resolved yet, so hasPlan is false transiently →
+  //     the panel would close on refresh (bug #2).
+  //   - Manual open (e.g., "Review new plan" CTA from a duplicate result):
+  //     the plan doesn't belong to the current conversation, so hasPlan is
+  //     false even though the user just asked to see it (bug #4).
+  // Solution: only close when the conversation id actually CHANGES.
+  const prevConvIdForPanelCloseRef = useRef(null);
   useEffect(() => {
-    if (!hasPlan && activePanel === "plan") closePanel();
-  }, [hasPlan, activePanel, closePanel]);
+    if (prevConvIdForPanelCloseRef.current === null) {
+      prevConvIdForPanelCloseRef.current = currentId;
+      return;
+    }
+    if (prevConvIdForPanelCloseRef.current !== currentId) {
+      if (!hasPlan && activePanel === "plan") closePanel();
+      prevConvIdForPanelCloseRef.current = currentId;
+    }
+  }, [currentId, hasPlan, activePanel, closePanel]);
 
   // Auto-open plan panel when a fresh update_plan pending action arrives.
   // The user shouldn't have to remember to open the panel before asking Blot

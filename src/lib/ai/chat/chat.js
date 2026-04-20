@@ -181,6 +181,12 @@ export async function* chatStreamWithTools({ message, history = [], systemPrompt
 
   let fullContent = "";
   let pendingAction = null; // Set from tool results (plan edits, creative approvals)
+  // Phase 4E.2: collect multiple campaign_action pending_actions across tool
+  // calls within one turn. If the user asks for "pause AND duplicate", the
+  // AI fires both tools. We accumulate their payloads and, when >1, wrap
+  // into a multi_action payload the MultiActionApprovalCard renders as a
+  // row-per-action card with per-row approve/deny + one submit button.
+  const campaignActionPayloads = [];
   let promptForChoice = null;
   let budgetClarification = null;
   let planDocument = null;
@@ -256,7 +262,24 @@ export async function* chatStreamWithTools({ message, history = [], systemPrompt
           // Phase 4E: pause/resume/scale/duplicate/revert tools return the same
           // pending_action shape. Without this branch the tool result is dropped
           // and the approval card never surfaces — AI just narrates the action.
-          pendingAction = parsed.pending_action;
+          campaignActionPayloads.push(parsed.pending_action);
+          if (campaignActionPayloads.length === 1) {
+            pendingAction = campaignActionPayloads[0];
+          } else {
+            // Multi-action: combine into a single pending_action that the
+            // MultiActionApprovalCard renders as a row-per-proposal.
+            pendingAction = {
+              action: "multi_action",
+              reason: "Multiple actions proposed. Approve or deny each individually, then Submit.",
+              payload: {
+                actions: campaignActionPayloads.map((pa, i) => ({
+                  // Stable index key for per-row state on the client
+                  row_id: String(i),
+                  ...pa.payload,
+                })),
+              },
+            };
+          }
           yield { pendingAction };
         } else if (part.toolName === "suggest_new_campaign" && parsed.suggest_new_chat) {
           yield { suggestNewChat: { detected_product: parsed.detected_product, reason: parsed.reason } };

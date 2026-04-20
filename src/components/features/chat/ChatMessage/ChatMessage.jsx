@@ -8,6 +8,7 @@ import { parseContent } from "./parseContent";
 import { ApprovalCard } from "../ApprovalCard";
 import PlanEditApprovalCard from "../PlanEditApprovalCard";
 import CampaignActionApprovalCard from "../CampaignActionApprovalCard";
+import MultiActionApprovalCard from "../MultiActionApprovalCard";
 import { buildPlanEditPayload } from "@/lib/ads/business/applyPlanEdit";
 import AudienceTypeChoice from "../AudienceTypeChoice";
 import BudgetConfirmChoice from "../BudgetConfirmChoice";
@@ -407,7 +408,18 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
           onRefetchMessages={onRefetchMessages}
         />
       )}
-      {!rejected && pendingAction && pendingAction.action !== "update_plan" && pendingAction.action !== "campaign_action" && isLatestPendingMessage && (
+      {pendingAction && pendingAction.action === "multi_action" && (
+        <MultiActionApprovalCard
+          pendingAction={pendingAction}
+          messageId={message.id}
+          appliedStatus={message.metadata?.pending_action_status || null}
+          appliedResult={message.metadata?.applied_changes || null}
+          onApplied={handleApprovalSuccess}
+          onDismissed={handleReject}
+          onRefetchMessages={onRefetchMessages}
+        />
+      )}
+      {!rejected && pendingAction && pendingAction.action !== "update_plan" && pendingAction.action !== "campaign_action" && pendingAction.action !== "multi_action" && isLatestPendingMessage && (
         <ApprovalCard
           pendingAction={pendingAction}
           conversationId={conversationId}
