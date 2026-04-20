@@ -34,7 +34,12 @@ const ACTION_VERBS = {
   scale: "Scale budget",
   duplicate: "Duplicate",
   revert: "Revert budget",
+  archive: "Archive (permanent)",
 };
+
+function capitalize(s) {
+  return s ? s.charAt(0).toUpperCase() + s.slice(1) : "";
+}
 
 export default function CampaignActionApprovalCard({
   pendingAction,
@@ -53,6 +58,7 @@ export default function CampaignActionApprovalCard({
     entity_name,
     warnings = [],
     is_proactive = false,
+    confirmation_required = false,
   } = payload;
 
   // If the message metadata already records an applied or dismissed status,
@@ -77,6 +83,10 @@ export default function CampaignActionApprovalCard({
         : null
   );
   const [showSnooze, setShowSnooze] = useState(false);
+  // Irreversible actions (archive) require an explicit second-click confirm
+  // to guard against misclicks. Toggled when the user hits the initial
+  // "Archive…" button; reveals "Yes, archive permanently" + "Cancel".
+  const [confirmingIrreversible, setConfirmingIrreversible] = useState(false);
   const { openPanel } = useWorkspace();
 
   const messageReady = Boolean(messageId) && !String(messageId).startsWith("temp-");
@@ -261,25 +271,57 @@ export default function CampaignActionApprovalCard({
       {!showSnooze && (
         <div className="mt-3 flex items-center justify-end gap-2">
           {!messageReady && <span className="mr-auto text-[10px] text-slate/50 italic">saving</span>}
-          <Button
-            variant="ghost"
-            size="sm"
-            className="!px-3 !py-1 !text-[11px] !rounded-md"
-            onClick={() => handleDismiss({ id: "once", hours: 0, scope: "entity", label: "Not now" })}
-            disabled={phase === "applying"}
-          >
-            Not now
-          </Button>
-          <Button
-            variant="primary"
-            size="sm"
-            className="!px-3 !py-1 !text-[11px] !rounded-md"
-            onClick={handleApprove}
-            loading={phase === "applying"}
-            disabled={phase === "applying" || !messageReady}
-          >
-            Approve
-          </Button>
+          {confirmation_required && confirmingIrreversible ? (
+            <>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="!px-3 !py-1 !text-[11px] !rounded-md"
+                onClick={() => setConfirmingIrreversible(false)}
+                disabled={phase === "applying"}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                className="!px-3 !py-1 !text-[11px] !rounded-md !bg-apricot hover:!bg-apricot/90"
+                onClick={handleApprove}
+                loading={phase === "applying"}
+                disabled={phase === "applying" || !messageReady}
+              >
+                Yes, {action_type} permanently
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="!px-3 !py-1 !text-[11px] !rounded-md"
+                onClick={() => handleDismiss({ id: "once", hours: 0, scope: "entity", label: "Not now" })}
+                disabled={phase === "applying"}
+              >
+                Not now
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                className="!px-3 !py-1 !text-[11px] !rounded-md"
+                onClick={() => {
+                  if (confirmation_required) {
+                    setConfirmingIrreversible(true);
+                  } else {
+                    handleApprove();
+                  }
+                }}
+                loading={phase === "applying"}
+                disabled={phase === "applying" || !messageReady}
+              >
+                {confirmation_required ? `${capitalize(action_type)}…` : "Approve"}
+              </Button>
+            </>
+          )}
         </div>
       )}
     </Shell>
@@ -418,6 +460,7 @@ function sourceLabel(source) {
 function buildResultSummary(action_type, payload, data) {
   if (action_type === "pause") return `Paused ${payload.entity_type} on Meta.`;
   if (action_type === "resume") return `Resumed ${payload.entity_type} on Meta.`;
+  if (action_type === "archive") return `Archived ${payload.entity_type} on Meta. This is permanent.`;
   if (action_type === "scale") {
     return `Scaled to $${Math.round((payload.new_budget_cents || 0) / 100)}. Blot will watch CPA for 48h.`;
   }

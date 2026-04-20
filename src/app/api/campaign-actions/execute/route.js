@@ -19,12 +19,12 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { getMetaIntegration } from "@/lib/utils/getMetaIntegration";
-import { updateCampaign, copyCampaign } from "@/services/meta/campaigns/write";
-import { updateAdSet } from "@/services/meta/adsets/write";
-import { bulkUpdateAds } from "@/services/meta/ads/write";
+import { updateCampaign, copyCampaign, archiveCampaign } from "@/services/meta/campaigns/write";
+import { updateAdSet, archiveAdSet } from "@/services/meta/adsets/write";
+import { bulkUpdateAds, archiveAd } from "@/services/meta/ads/write";
 import { appendAuditEntry } from "@/lib/ads/business/planAudit";
 
-const VALID_ACTIONS = new Set(["pause", "resume", "scale", "duplicate", "revert", "dismissed"]);
+const VALID_ACTIONS = new Set(["pause", "resume", "scale", "duplicate", "revert", "archive", "dismissed"]);
 const VALID_ENTITY_TYPES = new Set(["campaign", "adset", "ad"]);
 
 export async function POST(request) {
@@ -146,6 +146,13 @@ export async function POST(request) {
         newPlanId = dup.newPlanId;
         break;
       }
+
+      case "archive":
+        result = await executeArchive({
+          supabase, userId: user.id, accessToken,
+          entity_type, entity_id, campaignRow,
+        });
+        break;
 
       default:
         return NextResponse.json({ error: "Unhandled action_type" }, { status: 400 });
@@ -303,6 +310,30 @@ async function executeStatusChange({ supabase, userId, accessToken, entity_type,
     await bulkUpdateAds(accessToken, [entity_id], { status });
   }
   return { status };
+}
+
+// ── Archive (irreversible on Meta) ─────────────────────────────────────────
+
+async function executeArchive({ supabase, userId, accessToken, entity_type, entity_id, campaignRow }) {
+  if (entity_type === "campaign") {
+    await archiveCampaign(accessToken, entity_id);
+    // Local status sync — 'archived' distinguishes user-killed campaigns
+    // from 'completed' (planned end date reached).
+    if (campaignRow?.id) {
+      await supabase
+        .from("campaigns")
+        .update({ status: "archived", updated_at: new Date().toISOString() })
+        .eq("id", campaignRow.id)
+        .eq("user_id", userId);
+    }
+  } else if (entity_type === "adset") {
+    await archiveAdSet(accessToken, entity_id);
+  } else if (entity_type === "ad") {
+    await archiveAd(accessToken, entity_id);
+  } else {
+    throw new Error(`Cannot archive entity_type=${entity_type}`);
+  }
+  return { status: "ARCHIVED" };
 }
 
 // ── Scale ──────────────────────────────────────────────────────────────────

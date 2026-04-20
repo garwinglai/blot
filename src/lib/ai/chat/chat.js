@@ -17,6 +17,7 @@ const CAMPAIGN_ACTION_TOOLS = new Set([
   "scale_budget",
   "duplicate_campaign",
   "recommend_revert_scale",
+  "archive_entity",
 ]);
 
 // ── Helpers ──────────────────────────────────────────────────────────

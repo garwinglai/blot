@@ -775,7 +775,7 @@ Response: "Switched to lead generation. Updated creative direction to lead captu
 - ASC deferred — requires product catalog integration that doesn't exist yet. `recommendCampaignStructure` gates on `hasProductCatalog` (always false).
 
 **Multi-campaign DB storage:**
-- Two rows in `campaigns` table for ABO+CBO, both linked to same `plan_id`
+- Two rows in `campaigns` table for ABO+CBO, both linked to same `plan_id` 
 - Add `campaign_role` column: "test" | "scale" | "combined"
 - Existing sync code works (one row = one Meta campaign)
 

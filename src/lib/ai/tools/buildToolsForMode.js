@@ -13,12 +13,13 @@ import { createConsultBudgetAssessmentTool } from "./consultBudgetAssessment";
 import { createConsultCampaignSummaryTool } from "./consultCampaignSummary";
 import { createConsultBrandContextTool } from "./consultBrandContext";
 import { createConfirmCampaignIntentTool } from "./confirmCampaignIntent";
-// Phase 4E: campaign action tools (pause/resume/scale/duplicate/revert)
+// Phase 4E: campaign action tools (pause/resume/scale/duplicate/revert/archive)
 import { createPauseEntityTool } from "./pauseEntity";
 import { createResumeEntityTool } from "./resumeEntity";
 import { createScaleBudgetTool } from "./scaleBudget";
 import { createDuplicateCampaignTool } from "./duplicateCampaign";
 import { createRecommendRevertScaleTool } from "./recommendRevertScale";
+import { createArchiveEntityTool } from "./archiveEntity";
 /**
  * @param {string} mode - "plan" | "analyze" | "execute" | "converse"
  * @param {Object} [context] - Tool context (brandKit, supabase, userId, etc.)
@@ -46,6 +47,7 @@ export function buildToolsForMode(mode, context = {}) {
       scale_budget: createScaleBudgetTool(context),
       duplicate_campaign: createDuplicateCampaignTool(context),
       recommend_revert_scale: createRecommendRevertScaleTool(context),
+      archive_entity: createArchiveEntityTool(context),
     }
     : {};
 
