@@ -14,7 +14,11 @@ import { NextResponse } from "next/server";
 import crypto from "crypto";
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { fetchAllCustomers, ShopifyScopeMissingError, ShopifyProtectedDataError } from "@/services/shopify/customers";
-import { createAudienceFromList } from "@/services/meta/customAudiences";
+import {
+  createAudienceFromList,
+  createValueBasedAudience,
+  createLookalike,
+} from "@/services/meta/customAudiences";
 import { logEvent } from "@/lib/utils/eventLog";
 
 function hashValue(value) {
@@ -90,6 +94,157 @@ function hashedRowsToPositionalEmailPhone(rows) {
 }
 
 /**
+ * Normalize a user's intake geo into the ISO country codes Meta's LAL API
+ * expects. Handles the four intake geo.type variants:
+ *   - nationwide (single country)          → [country]
+ *   - nationwide (multi)                   → countries[]
+ *   - states (state codes inside a country) → [primary_country || "US"]
+ *   - custom_locations (radius targeting)   → [primary_country || "US"]
+ *
+ * LAL targeting is about WHERE the campaign runs (not where the source list
+ * comes from). Our source of truth is the user's intake geo.
+ *
+ * @param {Object|null} geo — intake answers.geo
+ * @returns {string[]} non-empty array of 2-letter ISO country codes
+ */
+function resolveLookalikeCountries(geo) {
+  if (!geo || typeof geo !== "object") return ["US"];
+  if (Array.isArray(geo.countries) && geo.countries.length > 0) {
+    return geo.countries.map((c) => String(c).toUpperCase());
+  }
+  if (geo.country) return [String(geo.country).toUpperCase()];
+  return ["US"];
+}
+
+/**
+ * Orchestrate creation of up to 3 Meta audience objects from one saved list:
+ *   1. Past Customers CA — standard, email+phone schema (always)
+ *   2. Value-Based Seed CA — with LTV schema (only when hasValueColumn)
+ *   3. 1% Lookalike — from value-based seed when available, else from standard
+ *
+ * Each step is individually fault-tolerant: a failure in (2) or (3) doesn't
+ * prevent (1)'s ID from being persisted. Failures are logged to event_logs.
+ *
+ * @param {Object} params
+ * @param {string} params.accessToken
+ * @param {string} params.adAccountId
+ * @param {string} params.listName — display name, used in audience labels
+ * @param {Array<{email: string, phone?: string, ltv_cents?: number}>} params.hashedRows
+ * @param {boolean} params.hasValueColumn
+ * @param {string|null} params.currency — ISO 4217, required for value-based
+ * @param {string[]} params.lookalikeCountries — already resolved
+ * @param {string} params.userId — for log scoping
+ * @returns {Promise<{
+ *   pastCustomersAudienceId: string,
+ *   valueBasedAudienceId: string|null,
+ *   lookalikeAudienceId: string|null,
+ *   lookalikeSource: "value_based" | "standard" | null,
+ *   numReceived: number,
+ *   numInvalid: number,
+ * }>}
+ * @throws the underlying error from step 1 (so the caller can surface TOS etc.)
+ */
+async function buildMetaAudienceSet({
+  accessToken, adAccountId, listName, hashedRows, hasValueColumn, currency,
+  lookalikeCountries, userId,
+}) {
+  // Step 1 — Past Customers (standard CA). The caller handles errors (TOS, etc.).
+  const positionalRows = hashedRowsToPositionalEmailPhone(hashedRows);
+  const past = await createAudienceFromList({
+    accessToken,
+    adAccountId,
+    name: listName,
+    hashedRows: positionalRows,
+  });
+
+  // Step 2 — Value-Based Seed (only when we have LTV data + currency).
+  let valueBasedAudienceId = null;
+  if (hasValueColumn && currency) {
+    try {
+      const vb = await createValueBasedAudience({
+        accessToken,
+        adAccountId,
+        name: listName,
+        rows: objectsWithLtv(hashedRows),
+        currency,
+      });
+      valueBasedAudienceId = vb.audienceId;
+    } catch (err) {
+      await logEvent({
+        level: "warn",
+        source: "customer-lists",
+        eventType: "meta.value_based_ca_failed",
+        message: "Value-based Custom Audience creation failed; proceeding with standard CA only",
+        context: { err: err?.message, subcode: err?.subcode, listName },
+        userId,
+      });
+    }
+  }
+
+  // Step 3 — Lookalike. Pick the best seed, fall through if unavailable.
+  let lookalikeAudienceId = null;
+  let lookalikeSource = null;
+  const seedId = valueBasedAudienceId || past.audienceId;
+  const seedLabel = valueBasedAudienceId ? "value_based" : "standard";
+  try {
+    const lal = await createLookalike({
+      accessToken,
+      adAccountId,
+      name: listName,
+      sourceAudienceId: seedId,
+      countries: lookalikeCountries,
+      ratio: 0.01,
+    });
+    lookalikeAudienceId = lal.audienceId;
+    lookalikeSource = seedLabel;
+  } catch (err) {
+    // Common: source has <100 matches yet, Meta refuses. Normal — LAL will
+    // be retried at plan-push time (Phase 8) when matching has finished.
+    await logEvent({
+      level: "info",
+      source: "customer-lists",
+      eventType: "meta.lookalike_deferred",
+      message: "Lookalike creation failed or deferred; will retry at plan push time",
+      context: {
+        err: err?.message,
+        subcode: err?.subcode,
+        seedLabel,
+        countries: lookalikeCountries,
+      },
+      userId,
+    });
+  }
+
+  return {
+    pastCustomersAudienceId: past.audienceId,
+    valueBasedAudienceId,
+    lookalikeAudienceId,
+    lookalikeSource,
+    numReceived: past.numReceived,
+    numInvalid: past.numInvalid,
+  };
+}
+
+/**
+ * Pull the object-shape rows out of the stored hashed_rows array. Used for
+ * value-based upload, which needs ltv_cents alongside email/phone.
+ */
+function objectsWithLtv(rows) {
+  const out = [];
+  for (const row of rows || []) {
+    if (Array.isArray(row)) {
+      // Legacy positional rows have no LTV — include them with zero value
+      // so membership is preserved even though they don't contribute to the
+      // value signal.
+      if (row[0]) out.push({ email: row[0], phone: row[1] || undefined, ltv_cents: 0 });
+      continue;
+    }
+    if (row?.email) out.push({ email: row.email, phone: row.phone, ltv_cents: Number(row.ltv_cents) || 0 });
+  }
+  return out;
+}
+
+/**
  * Classify viability tier from Meta's approximate_count. Same thresholds as
  * buildAudienceConfig uses downstream so the UI label matches plan behavior.
  */
@@ -110,7 +265,7 @@ export async function GET() {
 
     const { data, error } = await supabase
       .from("customer_lists")
-      .select("id, source, name, row_count, meta_audience_id, meta_match_count, meta_viability, shopify_last_synced_at, status, created_at, updated_at")
+      .select("id, source, name, row_count, meta_audience_id, meta_match_count, meta_viability, shopify_last_synced_at, status, has_value_column, currency, past_customers_audience_id, value_based_audience_id, lookalike_audience_id, lookalike_source, lookalike_countries, created_at, updated_at")
       .eq("user_id", user.id)
       .order("updated_at", { ascending: false });
 
@@ -134,7 +289,7 @@ export async function POST(request) {
     }
 
     const body = await request.json();
-    const { source, name, customers } = body;
+    const { source, name, customers, geo } = body;
 
     if (!source || !["csv", "shopify"].includes(source)) {
       return NextResponse.json({ error: "source must be 'csv' or 'shopify'" }, { status: 400 });
@@ -296,22 +451,34 @@ export async function POST(request) {
       });
     }
 
-    // Meta connected — upload and poll. Phase 1 uploads a standard (non-value)
-    // audience even when we have LTV data — value-based audience creation is
-    // Phase 3. Convert our object rows back to the positional shape the
-    // existing Meta helper expects: [email, phone?].
-    const positionalRows = hashedRowsToPositionalEmailPhone(hashedRows);
+    // Meta connected — build the full audience set (past customers, value-
+    // based seed, 1% LAL) in one orchestrated call. Step 1 failures surface
+    // as thrown errors (TOS, etc.); steps 2+3 are individually fault-tolerant.
+    const lookalikeCountries = resolveLookalikeCountries(geo);
     try {
-      const result = await createAudienceFromList({
+      const result = await buildMetaAudienceSet({
         accessToken: metaIntegration.access_token,
         adAccountId: metaIntegration.ad_account_id,
-        name: listName,
-        hashedRows: positionalRows,
+        listName,
+        hashedRows,
+        hasValueColumn,
+        currency: storedCurrency,
+        lookalikeCountries,
+        userId: user.id,
       });
+
       await supabase
         .from("customer_lists")
         .update({
-          meta_audience_id: result.audienceId,
+          // Keep legacy meta_audience_id populated for backward compat with
+          // any code path that still reads it. New readers use the three
+          // phase-3 columns.
+          meta_audience_id: result.pastCustomersAudienceId,
+          past_customers_audience_id: result.pastCustomersAudienceId,
+          value_based_audience_id: result.valueBasedAudienceId,
+          lookalike_audience_id: result.lookalikeAudienceId,
+          lookalike_source: result.lookalikeSource,
+          lookalike_countries: lookalikeCountries,
           status: "uploaded",
           updated_at: new Date().toISOString(),
         })
@@ -323,7 +490,11 @@ export async function POST(request) {
         source,
         rowCount: hashedRows.length,
         name: listName,
-        audienceId: result.audienceId,
+        audienceId: result.pastCustomersAudienceId,  // legacy field name
+        pastCustomersAudienceId: result.pastCustomersAudienceId,
+        valueBasedAudienceId: result.valueBasedAudienceId,
+        lookalikeAudienceId: result.lookalikeAudienceId,
+        lookalikeSource: result.lookalikeSource,
         numReceived: result.numReceived,
         numInvalid: result.numInvalid,
       });

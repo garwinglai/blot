@@ -36,7 +36,7 @@ const VIABILITY_LABELS = {
  *   5. done — list is ready to continue with.
  */
 export default function IntakeCustomerListCard({
-  previousData, onSelect, onSkip, onPrev, onChatAbout, disabled,
+  previousData, geo, onSelect, onSkip, onPrev, onChatAbout, disabled,
 }) {
   const { integrations, refetch: refetchIntegrations } = useIntegrations();
   const { openPanel } = useWorkspace();
@@ -51,8 +51,9 @@ export default function IntakeCustomerListCard({
   //   idle — show source options or existing lists
   //   uploading — hashing + POSTing to /api/customer-lists
   //   meta_prompt — list saved, user decides: connect Meta or use estimation
-  //   processing — polling Meta for match count (post-auto-confirm)
-  //   done — list finalized (uploaded with real match, or estimated)
+  //   done — list finalized. Meta match count resolves async in the
+  //          background and is reconciled at plan-push time; we don't block
+  //          the intake step on it.
   const [phase, setPhase] = useState(previousData?.listId ? "done" : "idle");
   const [file, setFile] = useState(null);
   const [result, setResult] = useState(previousData || null);
@@ -65,6 +66,8 @@ export default function IntakeCustomerListCard({
   const [loadingLists, setLoadingLists] = useState(true);
   const [listToDelete, setListToDelete] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  // Which list is currently being resynced from Shopify, keyed by list id.
+  const [resyncingListId, setResyncingListId] = useState(null);
   // The list the user just saved (or picked) whose Meta status is unresolved.
   // Drives the meta_prompt screen.
   const [pendingList, setPendingList] = useState(null);
@@ -127,12 +130,14 @@ export default function IntakeCustomerListCard({
       };
       if (ltvIdx >= 0) {
         // Accept "245", "245.00", "$245", "245.5" — strip currency sigils,
-        // convert to cents. Zero/invalid values drop to null; the backend
-        // stores the row without an ltv_cents field.
+        // convert to cents. Always forward numeric values (including 0 and
+        // negatives) so the backend can count them for logging. The backend
+        // drops non-positive values from the value signal. Non-numeric text
+        // omits ltv_cents entirely (= "no value provided for this row").
         const raw = cols[ltvIdx] || "";
         const cleaned = raw.replace(/[^0-9.\-]/g, "");
         const num = Number(cleaned);
-        if (Number.isFinite(num) && num > 0) {
+        if (Number.isFinite(num)) {
           row.ltv_cents = Math.round(num * 100);
         }
       }
@@ -203,6 +208,7 @@ export default function IntakeCustomerListCard({
           source: "csv",
           name: selectedFile.name.replace(/\.csv$/i, ""),
           customers,
+          geo,
         }),
       });
       const data = await res.json();
@@ -234,26 +240,23 @@ export default function IntakeCustomerListCard({
         return;
       }
 
-      // Meta connected + TOS accepted — upload immediate, poll for match count.
-      setPhase("processing");
-      const polled = await pollMatchCount(data.listId);
-      if (polled) {
-        finalizeList(polled);
-      } else {
-        finalizeList({
-          id: data.listId, source: "csv", name: data.name,
-          row_count: data.rowCount, status: "uploaded",
-          meta_audience_id: data.audienceId,
-          meta_viability: "processing",
-        });
-      }
+      // Meta connected + TOS accepted — audience created, users received.
+      // Finalize immediately: Meta's match is async (1-15 min typical) and
+      // doesn't gate any intake decision. The real match count is fetched
+      // at plan-push time, where it actually matters for audience structure.
+      finalizeList({
+        id: data.listId, source: "csv", name: data.name,
+        row_count: data.rowCount, status: "uploaded",
+        meta_audience_id: data.audienceId,
+        meta_viability: "processing",
+      });
       await loadLists();
     } catch (err) {
       console.error("[CustomerList] CSV upload failed:", err);
       setError(err.message || "Upload failed");
       setPhase("idle");
     }
-  }, [parseCSV, finalizeList, loadLists, pollMatchCount]);
+  }, [parseCSV, finalizeList, loadLists, geo]);
 
   const handleFileChange = (e) => {
     const f = e.target.files?.[0];
@@ -271,7 +274,7 @@ export default function IntakeCustomerListCard({
       const res = await fetch("/api/customer-lists", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ source: "shopify" }),
+        body: JSON.stringify({ source: "shopify", geo }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -313,25 +316,21 @@ export default function IntakeCustomerListCard({
         return;
       }
 
-      setPhase("processing");
-      const polled = await pollMatchCount(data.listId);
-      if (polled) {
-        finalizeList(polled);
-      } else {
-        finalizeList({
-          id: data.listId, source: "shopify", name: data.name,
-          row_count: data.rowCount, status: "uploaded",
-          meta_audience_id: data.audienceId,
-          meta_viability: "processing",
-        });
-      }
+      // Meta connected + TOS accepted — finalize immediately. Match count
+      // resolves async on Meta's side and is fetched at plan-push time.
+      finalizeList({
+        id: data.listId, source: "shopify", name: data.name,
+        row_count: data.rowCount, status: "uploaded",
+        meta_audience_id: data.audienceId,
+        meta_viability: "processing",
+      });
       await loadLists();
     } catch (err) {
       console.error("[CustomerList] Shopify sync failed:", err);
       setError(err.message || "Shopify sync failed");
       setPhase("idle");
     }
-  }, [finalizeList, loadLists, pollMatchCount]);
+  }, [finalizeList, loadLists, geo]);
 
   /**
    * Push a saved (pending_meta) list to Meta. Called from meta_prompt when
@@ -344,7 +343,11 @@ export default function IntakeCustomerListCard({
     setError(null);
     setMetaTosUrl(null);
     try {
-      const res = await fetch(`/api/customer-lists/${pendingList.id}/push-to-meta`, { method: "POST" });
+      const res = await fetch(`/api/customer-lists/${pendingList.id}/push-to-meta`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ geo }),
+      });
       const data = await res.json();
       if (!res.ok) {
         if (data.code === "meta_tos_not_accepted") {
@@ -355,27 +358,25 @@ export default function IntakeCustomerListCard({
         }
         throw new Error(data.error || "Failed to push list to Meta");
       }
-      setPhase("processing");
-      const polled = await pollMatchCount(data.listId);
-      if (polled) finalizeList(polled);
-      else {
-        finalizeList({
-          id: data.listId,
-          source: pendingList.source,
-          name: pendingList.name,
-          row_count: data.rowCount ?? pendingList.row_count,
-          status: "uploaded",
-          meta_audience_id: data.audienceId,
-          meta_viability: "processing",
-        });
-      }
+      // Upload accepted by Meta. Finalize immediately — match count is async
+      // and resolves on Meta's side over the next few minutes. Fetched at
+      // plan-push time, not during intake.
+      finalizeList({
+        id: data.listId,
+        source: pendingList.source,
+        name: pendingList.name,
+        row_count: data.rowCount ?? pendingList.row_count,
+        status: "uploaded",
+        meta_audience_id: data.audienceId,
+        meta_viability: "processing",
+      });
       await loadLists();
     } catch (err) {
       console.error("[CustomerList] retry to Meta failed:", err);
       setError(err.message || "Failed to upload to Meta");
       setPhase("meta_prompt");
     }
-  }, [pendingList, finalizeList, loadLists, pollMatchCount]);
+  }, [pendingList, finalizeList, loadLists, geo]);
 
   // tos variant has no explicit "I accepted" button (Meta gives us no API
   // signal for TOS acceptance). Instead, when the user returns to the tab
@@ -420,6 +421,26 @@ export default function IntakeCustomerListCard({
     setPendingList(null);
     setMetaPromptKind(null);
   }, [pendingList, finalizeList]);
+
+  /**
+   * Refresh a saved Shopify list — re-pulls customers from Shopify and
+   * re-uploads to the existing Meta audience (no new audience creation).
+   */
+  const resyncListFromShopify = useCallback(async (listId) => {
+    setResyncingListId(listId);
+    setError(null);
+    try {
+      const res = await fetch(`/api/customer-lists/${listId}/resync`, { method: "POST" });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Resync failed");
+      await loadLists();
+    } catch (err) {
+      console.error("[CustomerList] resync failed:", err);
+      setError(err.message || "Resync failed");
+    } finally {
+      setResyncingListId(null);
+    }
+  }, [loadLists]);
 
   const pickExistingList = (listRow) => {
     // Pending lists route through meta_prompt so the user can confirm with
@@ -532,6 +553,8 @@ export default function IntakeCustomerListCard({
                     list={list}
                     onPick={() => pickExistingList(list)}
                     onDelete={() => setListToDelete(list)}
+                    onResync={() => resyncListFromShopify(list.id)}
+                    resyncing={resyncingListId === list.id}
                     disabled={disabled}
                   />
                 ))}
@@ -550,11 +573,11 @@ export default function IntakeCustomerListCard({
           </div>
         )}
 
-        {(phase === "uploading" || phase === "processing") && (
+        {phase === "uploading" && (
           <div className="rounded-lg border border-slate/15 bg-paper p-4 flex items-center gap-2.5">
             <div className="w-4 h-4 border-2 border-plum/30 border-t-plum rounded-full animate-spin shrink-0" />
             <span className="text-[13px] text-ink/70">
-              {phase === "uploading" ? "Saving your customer list..." : "Meta is matching your list..."}
+              Saving your customer list...
             </span>
           </div>
         )}
@@ -588,7 +611,7 @@ export default function IntakeCustomerListCard({
           onChatAbout={onChatAbout}
           onContinue={phase === "done" ? handleContinue : onSkip}
           continueLabel={phase === "done" ? "Continue" : "Skip"}
-          continueDisabled={phase === "uploading" || phase === "processing" || phase === "meta_prompt"}
+          continueDisabled={phase === "uploading" || phase === "meta_prompt"}
           disabled={disabled}
         />
       </div>
@@ -626,8 +649,22 @@ function SourceCard({ Icon, label, sub, onClick, disabled }) {
   );
 }
 
-function ExistingListRow({ list, onPick, onDelete, disabled }) {
-  const Icon = list.source === "shopify" ? ShoppingBagIcon : ArrowUpTrayIcon;
+function formatLastSynced(iso) {
+  if (!iso) return null;
+  const then = new Date(iso).getTime();
+  if (!Number.isFinite(then)) return null;
+  const diffDays = Math.floor((Date.now() - then) / (1000 * 60 * 60 * 24));
+  if (diffDays < 1) return "synced today";
+  if (diffDays === 1) return "synced yesterday";
+  if (diffDays < 7) return `synced ${diffDays}d ago`;
+  if (diffDays < 30) return `synced ${Math.floor(diffDays / 7)}w ago`;
+  return `synced ${Math.floor(diffDays / 30)}mo ago`;
+}
+
+function ExistingListRow({ list, onPick, onDelete, onResync, resyncing, disabled }) {
+  const isShopify = list.source === "shopify";
+  const Icon = isShopify ? ShoppingBagIcon : ArrowUpTrayIcon;
+
   const statusLabel =
     list.status === "uploaded"
       ? (list.meta_match_count != null
@@ -638,6 +675,9 @@ function ExistingListRow({ list, onPick, onDelete, disabled }) {
         : list.status === "failed"
           ? "Upload failed"
           : "Processing";
+
+  const lastSynced = isShopify ? formatLastSynced(list.shopify_last_synced_at) : null;
+
   return (
     <div
       className={`group relative flex items-center gap-3 px-4 py-2.5 rounded-lg border border-slate/15 bg-paper transition-colors
@@ -646,21 +686,37 @@ function ExistingListRow({ list, onPick, onDelete, disabled }) {
       <button
         type="button"
         onClick={onPick}
-        disabled={disabled}
+        disabled={disabled || resyncing}
         className="flex-1 flex items-center gap-3 text-left min-w-0 disabled:cursor-not-allowed"
       >
         <Icon className="w-4 h-4 text-slate/60 shrink-0" />
         <div className="flex-1 min-w-0">
           <p className="text-[13px] font-medium text-ink truncate">{list.name}</p>
-          <p className="text-[11px] text-ink/55 mt-0.5">
-            {list.row_count ? `${list.row_count.toLocaleString()} customers · ` : ""}{statusLabel}
+          <p className="text-[11px] text-ink/55 mt-0.5 truncate">
+            {list.row_count ? `${list.row_count.toLocaleString()} customers · ` : ""}
+            {statusLabel}
+            {lastSynced ? ` · ${lastSynced}` : ""}
           </p>
         </div>
       </button>
+
+      {isShopify && list.status === "uploaded" && (
+        <button
+          type="button"
+          onClick={(e) => { e.stopPropagation(); onResync?.(); }}
+          disabled={disabled || resyncing}
+          aria-label={`Refresh ${list.name} from Shopify`}
+          title="Refresh from Shopify"
+          className="shrink-0 p-1 rounded-md text-slate/50 hover:text-plum hover:bg-plum/5 transition-colors disabled:cursor-not-allowed"
+        >
+          <ArrowPathIcon className={`w-4 h-4 ${resyncing ? "animate-spin" : ""}`} />
+        </button>
+      )}
+
       <button
         type="button"
         onClick={(e) => { e.stopPropagation(); onDelete?.(); }}
-        disabled={disabled}
+        disabled={disabled || resyncing}
         aria-label={`Delete ${list.name}`}
         className="shrink-0 p-1 rounded-md text-slate/50 hover:text-rose-600 hover:bg-rose-50 transition-colors disabled:cursor-not-allowed"
       >
@@ -862,7 +918,11 @@ function ResultPanel({ result, onReset, disabled }) {
       );
     }
     if (isProcessing) {
-      return "Meta is still matching your list. You can continue — Blot will use it once matching completes.";
+      return (
+        <>
+          <span className="font-medium text-ink">{(result.rowCount || 0).toLocaleString()} customers</span> uploaded to Meta. Matching runs in the background — Blot will confirm the count when you launch.
+        </>
+      );
     }
     if (result.matchCount != null) {
       return (
@@ -962,23 +1022,14 @@ function ExampleModal({ isOpen, onClose }) {
           <table className="w-full text-[12px] border-collapse">
             <thead>
               <tr className="bg-slate/[0.04] border-b border-slate/20">
-                <th className="text-left font-medium text-ink px-3 py-2 border-r border-slate/15">
-                  <div className="flex items-center gap-1.5">
-                    email
-                    <span className="text-[10px] font-normal text-plum/80">Required</span>
-                  </div>
+                <th className="text-left font-medium text-ink px-3 py-2 border-r border-slate/15 w-[40%]">
+                  email <span className="text-[10px] font-normal text-plum/80 ml-0.5">Required</span>
                 </th>
-                <th className="text-left font-medium text-ink px-3 py-2 border-r border-slate/15">
-                  <div className="flex items-center gap-1.5">
-                    phone
-                    <span className="text-[10px] font-normal text-slate/60">Optional</span>
-                  </div>
+                <th className="text-left font-medium text-ink px-3 py-2 border-r border-slate/15 w-[35%]">
+                  phone <span className="text-[10px] font-normal text-slate/60 ml-0.5">Optional</span>
                 </th>
-                <th className="text-left font-medium text-ink px-3 py-2">
-                  <div className="flex items-center gap-1.5">
-                    ltv
-                    <span className="text-[10px] font-normal text-slate/60">Optional</span>
-                  </div>
+                <th className="text-left font-medium text-ink px-3 py-2 w-[25%]">
+                  ltv <span className="text-[10px] font-normal text-slate/60 ml-0.5">Optional</span>
                 </th>
               </tr>
             </thead>
@@ -998,32 +1049,13 @@ function ExampleModal({ isOpen, onClose }) {
           </table>
         </div>
 
-        <div className="space-y-2.5 text-[12px] text-ink/70 leading-snug">
-          <div>
-            <p className="font-medium text-ink">Why each column matters</p>
-            <ul className="mt-1 space-y-1 pl-1">
-              <li>
-                <span className="font-medium text-ink">email</span> — Meta matches against Facebook accounts to build your lookalike audience.
-              </li>
-              <li>
-                <span className="font-medium text-ink">phone</span> — boosts match rate roughly 5–10% over email alone.
-              </li>
-              <li>
-                <span className="font-medium text-ink">ltv</span> — when included, Blot creates a <span className="font-medium text-ink">Value-Based Lookalike</span> that finds more people like your <span className="italic">highest-value</span> customers, not just your average ones. Typically outperforms standard lookalikes.
-              </li>
-            </ul>
-          </div>
+        <p className="text-[12px] text-ink/70 leading-snug px-0.5">
+          Add <span className="font-medium text-ink">ltv</span> to unlock a value-based lookalike — Blot finds people like your top spenders instead of your average customer.
+        </p>
 
-          <div>
-            <p className="font-medium text-ink">Rules</p>
-            <ul className="mt-1 space-y-1 pl-1">
-              <li>One row per customer. Aggregate their total spend yourself — don&apos;t include a row per order.</li>
-              <li>LTV as a plain number — no <span className="font-mono">$</span>, no commas. Example: <span className="font-mono">1245.50</span>, not <span className="font-mono">$1,245.50</span>.</li>
-              <li>Skip customers with zero spend.</li>
-              <li>All values in the same currency (assumed USD).</li>
-            </ul>
-          </div>
-        </div>
+        <p className="text-[11px] text-ink/55 leading-snug px-0.5">
+          One row per customer · USD · plain numbers (<span className="font-mono">1245.50</span>, not <span className="font-mono">$1,245</span>)
+        </p>
       </div>
     </Modal>
   );

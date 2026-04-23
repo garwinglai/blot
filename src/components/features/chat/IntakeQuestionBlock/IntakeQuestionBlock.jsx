@@ -463,6 +463,7 @@ export default function IntakeQuestionBlock({
             ) : stepKey === "customer_list" ? (
               <IntakeCustomerListCard
                 previousData={answers.customer_list}
+                geo={answers.geo}
                 onSelect={(val) => handleSelect("customer_list", val)}
                 onSkip={() => handleSkip("customer_list")}
                 onPrev={() => goBack(currentStep - 1)}

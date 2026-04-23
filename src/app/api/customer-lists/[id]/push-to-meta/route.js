@@ -14,7 +14,12 @@ import { NextResponse } from "next/server";
 import crypto from "crypto";
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { fetchAllCustomers, ShopifyScopeMissingError, ShopifyProtectedDataError } from "@/services/shopify/customers";
-import { createAudienceFromList } from "@/services/meta/customAudiences";
+import {
+  createAudienceFromList,
+  createValueBasedAudience,
+  createLookalike,
+} from "@/services/meta/customAudiences";
+import { logEvent } from "@/lib/utils/eventLog";
 
 function hashValue(value) {
   if (!value) return null;
@@ -53,6 +58,42 @@ function toPositionalEmailPhone(rows) {
   return out;
 }
 
+/**
+ * Normalize stored hashed_rows into the object shape needed by the value-
+ * based upload path. Includes ltv_cents when present.
+ */
+function toValueBasedRows(rows) {
+  const out = [];
+  for (const row of rows || []) {
+    if (Array.isArray(row)) {
+      if (row[0]) out.push({ email: row[0], phone: row[1] || undefined, ltv_cents: 0 });
+      continue;
+    }
+    if (row?.email) {
+      out.push({
+        email: row.email,
+        phone: row.phone,
+        ltv_cents: Number(row.ltv_cents) || 0,
+      });
+    }
+  }
+  return out;
+}
+
+/**
+ * Resolve LAL target countries from stored / provided values.
+ * Priority:
+ *   1. body.geo passed from the UI
+ *   2. list.lookalike_countries (set on a prior attempt)
+ *   3. fallback: ["US"]
+ */
+function resolveLookalikeCountriesForRetry(bodyGeo, listCountries) {
+  if (bodyGeo?.countries?.length) return bodyGeo.countries.map((c) => String(c).toUpperCase());
+  if (bodyGeo?.country) return [String(bodyGeo.country).toUpperCase()];
+  if (Array.isArray(listCountries) && listCountries.length > 0) return listCountries;
+  return ["US"];
+}
+
 export async function POST(request, { params }) {
   try {
     const { id: listId } = await params;
@@ -61,9 +102,14 @@ export async function POST(request, { params }) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    // Optional body: geo for LAL targeting. Usually passed on the first
+    // upload; on retry the stored lookalike_countries is the fallback.
+    let body = {};
+    try { body = await request.json(); } catch { /* no body is fine */ }
+
     const { data: list, error: listError } = await supabase
       .from("customer_lists")
-      .select("id, source, name, hashed_rows, row_count, meta_audience_id, status")
+      .select("id, source, name, hashed_rows, row_count, meta_audience_id, has_value_column, currency, lookalike_countries, status")
       .eq("id", listId)
       .eq("user_id", user.id)
       .maybeSingle();
@@ -167,21 +213,81 @@ export async function POST(request, { params }) {
       .update({ status: "uploading", updated_at: new Date().toISOString() })
       .eq("id", list.id);
 
-    // Phase 1 uploads a standard (non-value) audience. Phase 3 will add a
-    // value-based upload path that consumes the object shape with LTV.
+    // Build the full 3-audience set (past customers, value-based seed, 1% LAL).
+    // Step 1 throws on TOS/permission issues; steps 2+3 are individually
+    // fault-tolerant.
     const positionalRows = toPositionalEmailPhone(hashedRows);
+    const lookalikeCountries = resolveLookalikeCountriesForRetry(body?.geo, list.lookalike_countries);
 
     try {
-      const result = await createAudienceFromList({
+      // Step 1 — Past Customers CA (standard).
+      const past = await createAudienceFromList({
         accessToken: metaIntegration.access_token,
         adAccountId: metaIntegration.ad_account_id,
         name: list.name,
         hashedRows: positionalRows,
       });
+
+      // Step 2 — Value-Based Seed CA (only when we have LTV + currency).
+      let valueBasedAudienceId = null;
+      if (list.has_value_column && list.currency) {
+        try {
+          const vb = await createValueBasedAudience({
+            accessToken: metaIntegration.access_token,
+            adAccountId: metaIntegration.ad_account_id,
+            name: list.name,
+            rows: toValueBasedRows(hashedRows),
+            currency: list.currency,
+          });
+          valueBasedAudienceId = vb.audienceId;
+        } catch (err) {
+          await logEvent({
+            level: "warn",
+            source: "customer-lists",
+            eventType: "meta.value_based_ca_failed",
+            message: "Value-based Custom Audience creation failed on retry",
+            context: { listId: list.id, err: err?.message, subcode: err?.subcode },
+            userId: user.id,
+          });
+        }
+      }
+
+      // Step 3 — 1% Lookalike. Prefer value-based seed when present.
+      let lookalikeAudienceId = null;
+      let lookalikeSource = null;
+      const seedId = valueBasedAudienceId || past.audienceId;
+      const seedLabel = valueBasedAudienceId ? "value_based" : "standard";
+      try {
+        const lal = await createLookalike({
+          accessToken: metaIntegration.access_token,
+          adAccountId: metaIntegration.ad_account_id,
+          name: list.name,
+          sourceAudienceId: seedId,
+          countries: lookalikeCountries,
+          ratio: 0.01,
+        });
+        lookalikeAudienceId = lal.audienceId;
+        lookalikeSource = seedLabel;
+      } catch (err) {
+        await logEvent({
+          level: "info",
+          source: "customer-lists",
+          eventType: "meta.lookalike_deferred",
+          message: "Lookalike creation failed on retry; will retry at plan push time",
+          context: { listId: list.id, err: err?.message, seedLabel, countries: lookalikeCountries },
+          userId: user.id,
+        });
+      }
+
       await supabase
         .from("customer_lists")
         .update({
-          meta_audience_id: result.audienceId,
+          meta_audience_id: past.audienceId,
+          past_customers_audience_id: past.audienceId,
+          value_based_audience_id: valueBasedAudienceId,
+          lookalike_audience_id: lookalikeAudienceId,
+          lookalike_source: lookalikeSource,
+          lookalike_countries: lookalikeCountries,
           row_count: hashedRows.length,
           shopify_last_synced_at: list.source === "shopify" ? new Date().toISOString() : undefined,
           status: "uploaded",
@@ -192,10 +298,14 @@ export async function POST(request, { params }) {
       return NextResponse.json({
         listId: list.id,
         status: "uploaded",
-        audienceId: result.audienceId,
+        audienceId: past.audienceId,  // legacy field name
+        pastCustomersAudienceId: past.audienceId,
+        valueBasedAudienceId,
+        lookalikeAudienceId,
+        lookalikeSource,
         rowCount: hashedRows.length,
-        numReceived: result.numReceived,
-        numInvalid: result.numInvalid,
+        numReceived: past.numReceived,
+        numInvalid: past.numInvalid,
       });
     } catch (err) {
       console.error("[customer-lists push-to-meta] Meta upload error:", err);
