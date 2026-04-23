@@ -184,6 +184,14 @@ export default function IntakeCustomerListCard({
       matchCount: listRow.meta_match_count != null ? listRow.meta_match_count : null,
       viability: listRow.meta_viability || null,
       label,
+      // Phase 3 derived audience IDs — consumed by Phase 4 plan drafting so
+      // the plan can reference the correct Meta audience objects. Fields
+      // match customer_lists DB columns (snake_case).
+      past_customers_audience_id: listRow.past_customers_audience_id || listRow.meta_audience_id || null,
+      value_based_audience_id: listRow.value_based_audience_id || null,
+      lookalike_audience_id: listRow.lookalike_audience_id || null,
+      lookalike_source: listRow.lookalike_source || null,
+      lookalike_countries: listRow.lookalike_countries || [],
     });
     setPhase("done");
   }, []);

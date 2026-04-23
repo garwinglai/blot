@@ -1,245 +1,178 @@
 /**
- * Deterministic campaign structure — Phase 2 + Phase 4.
- * Builds ad_sets from budget, objective, businessProfile, and audienceConfig.
- * Meta-aligned: consolidate ad sets for faster learning.
+ * buildCampaignStructure — Phase 4 thin adapter.
  *
- * Default: 1 broad (cold) ad set. A lookalike split only happens when:
- *   1. Customer list has 500+ matched users on Meta
- *   2. Budget is high enough that BOTH ad sets can exit learning phase
- * Retargeting splits are deferred to Phase 5 (needs verified pixel pool size).
+ * Before Phase 4, this module implemented tier-based audience splits (cold /
+ * lookalike / retargeting) with ABO/CBO budget branching. That logic has
+ * been replaced by the Phase 4 plan builders in src/lib/ads/plan/.
  *
- * Every ad_set includes audience_type ("cold" or "lookalike") and geo targeting.
+ * This file now exists only as a BACKWARD COMPATIBILITY ADAPTER. It:
+ *   1. Accepts the legacy call signature (budgetCents + objective + audienceConfig).
+ *   2. Delegates the real structural work to Phase 4's routeObjective().
+ *   3. Maps Phase 4's canonical plan_data shape back into the legacy shape
+ *      the remaining callers expect ({ ad_sets, campaignType, reasoning }).
  *
- * @see Meta: "Combine ad sets... When you run too many ad sets at the same time, each one gets fewer opportunities to learn."
- * @see Meta: ~50 optimization events in 7 days to exit learning phase
- * @see Meta: Min budget = Target CPA × 50 ÷ 7 (third-party interpretation)
+ * Phase 7 rewires prefillPlanFields to call Phase 4 builders directly; once
+ * that lands and the legacy callers (plans/[id]/route.js regenerate path,
+ * detectCascadedChanges) are updated to read plan_data.ad_sets directly,
+ * this file can be deleted entirely.
  */
 
-import { BUDGET_TIERS, getBudgetTier } from "@/lib/ads/business/tiers";
-import {
-  calculateBreakEvenCPA,
-  calculateMinBudgetForLearning,
-} from "@/lib/ads/business/mathHelpers";
+import { routeObjective } from "@/lib/ads/plan/routeObjective";
 
-const BROAD_AD_SET_NAME = "Broad audience — Let Meta find your best customers";
-const LOOKALIKE_AD_SET_NAME = "Lookalike — People similar to your customers";
-const RETARGETING_AD_SET_NAME = "Retargeting — People who visited your site";
+const LEGACY_CAMPAIGN_TYPE = "ADVANTAGE_PLUS";
 
 /**
- * Build deterministic campaign structure.
  * @param {Object} params
- * @param {number} params.budgetCents - Daily budget in cents
- * @param {string} params.objective - Meta objective (OUTCOME_LEADS, OUTCOME_SALES, etc.)
- * @param {Object} [params.businessProfile] - From buildBusinessProfile
- * @param {Object} [params.audienceConfig] - From buildAudienceConfig (Phase 4)
+ * @param {number} params.budgetCents — Daily budget in cents.
+ * @param {string} params.objective — Meta objective (OUTCOME_SALES, OUTCOME_LEADS, ...).
+ * @param {Object} [params.businessProfile]
+ * @param {Object} [params.audienceConfig] — Legacy audience config (buildAudienceConfig shape).
+ *   Phase 4 builders don't use this shape — we extract the pieces we need.
  * @returns {{ ad_sets: Array, campaignType: string, reasoning: string }}
  */
-export function buildCampaignStructure({ budgetCents, objective, businessProfile = {}, audienceConfig = null }) {
-  const tier = getBudgetTier(budgetCents);
-  const tierDef = BUDGET_TIERS[tier] || BUDGET_TIERS.tier_0;
-  const isColdStart = businessProfile.isColdStart === true;
-  const aovCents = businessProfile.AOV != null ? Number(businessProfile.AOV) : null;
-  const margin = businessProfile.grossMarginPercent != null ? Number(businessProfile.grossMarginPercent) : null;
-  const campaignType = tierDef.campaignType;
-  const optimizationEvent = objective === "OUTCOME_SALES" ? "OUTCOME_SALES" : objective || "OUTCOME_LEADS";
-  const targetCPA = getTargetCPA(aovCents, margin);
+export function buildCampaignStructure({
+  budgetCents,
+  objective,
+  businessProfile = {},
+  audienceConfig = null,
+}) {
+  const normalizedObjective = normalizeObjective(objective);
 
-  const geo = audienceConfig?.geo || { country: "US", states: [] };
-  const geoTargeting = buildGeoTargeting(geo);
+  // Map the legacy audienceConfig → new customer_list_audiences shape.
+  // Legacy config has customerListAudienceId (Past Customers CA) and
+  // potentially retargeting. It doesn't have separate value_based / lookalike
+  // IDs — those are Phase 3 additions the old callers never populated.
+  const customer_list_audiences = audienceConfig?.customerListAudienceId
+    ? {
+        past_customers_audience_id: audienceConfig.customerListAudienceId,
+        value_based_audience_id: null,
+        lookalike_audience_id: null,
+        lookalike_source: null,
+        lookalike_countries: [],
+        list_name: "Customers",
+      }
+    : null;
 
-  // Cold start: always 1 broad ad set, no splits
-  if (isColdStart) {
-    const adSets = [buildColdAdSet(budgetCents, optimizationEvent, geoTargeting, audienceConfig)];
-    return { ad_sets: adSets, campaignType, reasoning: "New to ads -- one broad audience lets Meta build signal first. Scale after you have results." };
+  // Build minimal input for Phase 4 builders. Missing pieces (brand_name,
+  // product_focus, schedule) get sensible defaults for this legacy path —
+  // callers on this path don't need a fully-populated plan, just the
+  // structural ad_sets output.
+  const phase4Input = {
+    brand_name: businessProfile.brand_name || "Campaign",
+    product_focus: {
+      product_id: businessProfile.product_id || "unknown",
+      name: businessProfile.product_name || "Product",
+      price_cents: businessProfile.AOV || 5000,
+      margin_percent: businessProfile.grossMarginPercent ?? 50,
+    },
+    geo: legacyGeoToNew(audienceConfig?.geo),
+    budget: { period: "daily", daily_budget_cents: budgetCents },
+    schedule: {
+      start_date: new Date().toISOString().slice(0, 10),
+      end_date: null,
+      duration_days: 14,
+    },
+    customer_list_audiences,
+    cohort: null, // Legacy path has no cohort metrics — retention won't trigger.
+
+    // Objective-specific extras. We pass enough for each builder to not throw,
+    // even if the values aren't perfect for the legacy path.
+    pixel_id: businessProfile.pixel_id || null,
+    page_id: businessProfile.page_id || null,
+    app: businessProfile.app || null,
+    target_cpi_cents: businessProfile.target_cpi_cents || 500,
+    optimization_stage: "INSTALL",
+    conversion_location: "WEBSITE",
+  };
+
+  let fragment;
+  try {
+    fragment = routeObjective(normalizedObjective, phase4Input);
+  } catch (err) {
+    // Unsupported objective (Traffic / Awareness / Engagement) or input validation
+    // failure. Return a minimal single-ad-set fallback so legacy callers don't crash.
+    return legacyFallback(budgetCents, err?.message);
   }
 
-  // Determine which audience splits are viable (signal exists)
-  const hasLookalike = audienceConfig?.lookalike?.viable === true;
-  const hasRetargeting = audienceConfig?.retargeting?.eligible === true;
+  return {
+    ad_sets: fragment.ad_sets.map(adaptAdSetToLegacyShape),
+    campaignType: LEGACY_CAMPAIGN_TYPE,
+    reasoning: extractReasoning(fragment),
+  };
+}
 
-  // No audience signals: 1 broad ad set
-  if (!hasLookalike && !hasRetargeting) {
-    const adSets = [buildColdAdSet(budgetCents, optimizationEvent, geoTargeting, audienceConfig)];
-    return {
-      ad_sets: adSets,
-      campaignType,
-      reasoning: `At $${(budgetCents / 100).toFixed(0)}/day, one broad audience lets Meta find your best customers. Simple setup, faster learning.`,
-    };
-  }
+function normalizeObjective(objective) {
+  if (!objective) return "OUTCOME_SALES";
+  if (objective.startsWith("OUTCOME_")) return objective;
+  return `OUTCOME_${objective}`;
+}
 
-  // Calculate budget splits. Retargeting gets its % first, then lookalike, then cold gets the rest.
-  // Lookalike allocation varies by confidence tier: marginal (15%), useful (25%), strong (30%)
-  const retPct = hasRetargeting ? audienceConfig.retargeting.budgetPct : 0;
-  const lookTier = audienceConfig?.lookalike?.tier;
-  const lookPct = hasLookalike
-    ? (lookTier === "marginal" ? 15 : lookTier === "strong" ? 30 : 25)
-    : 0;
-  const coldPct = 100 - retPct - lookPct;
+/**
+ * Legacy geo shape: { country: "US", states: [] } or { type, country, countries, regions, custom_locations }
+ * New shape: { type, countries, regions, custom_locations } matching intake.
+ */
+function legacyGeoToNew(legacyGeo) {
+  if (!legacyGeo) return { type: "nationwide", countries: ["US"] };
+  if (legacyGeo.type) return legacyGeo; // already new-shape
+  return {
+    type: "nationwide",
+    countries: [legacyGeo.country || "US"],
+    regions: legacyGeo.states || [],
+  };
+}
 
-  const coldCents = Math.round(budgetCents * coldPct / 100);
-  const lookCents = hasLookalike ? Math.round(budgetCents * lookPct / 100) : 0;
-  const retCents = hasRetargeting ? (budgetCents - coldCents - lookCents) : 0;
+/**
+ * Map a Phase 4 ad set → the legacy output shape the current plan_data
+ * consumers expect.
+ *
+ * Legacy consumers look at: name, audience_type, budget_cents,
+ * budget_split_pct, targeting, optimization_event, exclude_existing_customers.
+ */
+function adaptAdSetToLegacyShape(newAdSet) {
+  return {
+    name: newAdSet.name,
+    audience_type: newAdSet.role === "retention" ? "retention" : "cold",
+    role: newAdSet.role,
+    budget_cents: null, // CBO — budget is at campaign level
+    budget_split_pct: newAdSet.budget_split_pct,
+    targeting: newAdSet.targeting,
+    optimization_event: newAdSet.optimization_event,
+    optimization_goal: newAdSet.optimization_goal,
+    ads_per_ad_set: newAdSet.ads_per_ad_set,
+    exclude_existing_customers:
+      (newAdSet.targeting?.excluded_custom_audiences || []).length > 0,
+  };
+}
 
-  // Budget gate: every ad set needs enough for Meta to exit learning
-  if (targetCPA > 0) {
-    const minPerSet = calculateMinBudgetForLearning(targetCPA, 50);
-    const allCents = [coldCents, lookCents, retCents].filter((c) => c > 0);
-    if (allCents.some((c) => c < minPerSet)) {
-      const adSets = [buildColdAdSet(budgetCents, optimizationEvent, geoTargeting, audienceConfig)];
-      return {
-        ad_sets: adSets,
-        campaignType,
-        reasoning: `At $${(budgetCents / 100).toFixed(0)}/day, one broad audience ensures enough budget for Meta to exit learning (~50 events/week). Audience splits available at higher budgets.`,
-      };
-    }
-  }
+function extractReasoning(fragment) {
+  const adSetAudit = fragment.audit?.entries?.find((e) => e.key === "ad_set_count");
+  return adSetAudit?.explanation ||
+    "Advantage+ configuration: single prospecting ad set with Advantage+ Audience.";
+}
 
-  // Build ad sets
-  const adSets = [buildColdAdSet(coldCents, optimizationEvent, geoTargeting, audienceConfig)];
-  adSets[0].budget_split_pct = coldPct;
-
-  if (hasLookalike) {
-    adSets.push({
-      name: LOOKALIKE_AD_SET_NAME,
-      audience_type: "lookalike",
-      budget_cents: lookCents,
-      budget_split_pct: lookPct,
-      targeting: { ...geoTargeting, source_audience_id: audienceConfig.customerListAudienceId },
-      optimization_event: optimizationEvent,
-      exclude_existing_customers: audienceConfig?.excludeExistingCustomers || false,
-    });
-  }
-
-  if (hasRetargeting) {
-    adSets.push({
-      name: RETARGETING_AD_SET_NAME,
-      audience_type: "retargeting",
-      budget_cents: retCents,
-      budget_split_pct: retPct,
-      targeting: { ...geoTargeting, retargeting_audience_id: audienceConfig.retargeting.audienceId, retargeting_window_days: 30 },
-      optimization_event: optimizationEvent,
+function legacyFallback(budgetCents, errorMessage) {
+  return {
+    ad_sets: [{
+      name: "Prospecting — broad audience",
+      audience_type: "cold",
+      role: "prospecting",
+      budget_cents: budgetCents,
+      budget_split_pct: 100,
+      targeting: {
+        geo_locations: { countries: ["US"], regions: [], custom_locations: [] },
+        custom_audiences: [],
+        excluded_custom_audiences: [],
+        targeting_automation: { advantage_audience: 1 },
+        age_range: { min: 18, max: 65 },
+      },
+      optimization_event: "PURCHASE",
+      optimization_goal: "OFFSITE_CONVERSIONS",
+      ads_per_ad_set: 3,
       exclude_existing_customers: false,
-    });
-  }
-
-  // Phase 4C: if prior learnings flagged a preferred audience type, tilt the
-  // split toward it (+10pp, capped at 60%), rebalancing the others
-  // proportionally. Modest tilt — we stay diversified, but weight toward what
-  // worked. Only applies when the preferred type is actually present here.
-  const preferred = audienceConfig?.preferredAudienceType;
-  if (preferred && adSets.length > 1 && adSets.some((a) => a.audience_type === preferred)) {
-    tiltAdSetBudgets(adSets, preferred, budgetCents);
-  }
-
-  const parts = ["broad audience"];
-  if (hasLookalike) parts.push("lookalike");
-  if (hasRetargeting) parts.push("retargeting");
-  const budget = `$${(budgetCents / 100).toFixed(0)}/day`;
-  const tiltNote = preferred && adSets.some((a) => a.audience_type === preferred && adSets.length > 1)
-    ? ` ${audienceTypeLabel(preferred)} budget weighted up — this audience type won for this product previously.`
-    : "";
-
-  return {
-    ad_sets: adSets,
-    campaignType,
-    reasoning: `At ${budget}, ${adSets.length} ad sets: ${parts.join(", ")}. Each audience type serves a different stage of the funnel.${tiltNote}`,
+    }],
+    campaignType: LEGACY_CAMPAIGN_TYPE,
+    reasoning: errorMessage
+      ? `Legacy fallback: ${errorMessage}`
+      : "Legacy fallback: single prospecting ad set.",
   };
-}
-
-function audienceTypeLabel(type) {
-  return type === "cold" ? "Broad"
-    : type === "lookalike" ? "Lookalike"
-    : type === "retargeting" ? "Retargeting"
-    : type;
-}
-
-/**
- * Tilt the adSets budget splits toward `preferred` by +10pp (capped at 60),
- * rebalancing the others proportionally. Mutates adSets in place.
- */
-function tiltAdSetBudgets(adSets, preferred, totalBudgetCents) {
-  const TILT_POINTS = 10;
-  const MAX_PCT = 60;
-
-  const targetIdx = adSets.findIndex((a) => a.audience_type === preferred);
-  if (targetIdx < 0) return;
-
-  const current = adSets[targetIdx].budget_split_pct || 0;
-  const newPct = Math.min(current + TILT_POINTS, MAX_PCT);
-  const delta = newPct - current;
-  if (delta <= 0) return;
-
-  // Pull `delta` proportionally from the others
-  const others = adSets.filter((_, i) => i !== targetIdx);
-  const othersTotal = others.reduce((sum, a) => sum + (a.budget_split_pct || 0), 0);
-  if (othersTotal <= 0) return;
-
-  adSets[targetIdx].budget_split_pct = newPct;
-  for (const a of others) {
-    const share = (a.budget_split_pct || 0) / othersTotal;
-    a.budget_split_pct = Math.max(0, Math.round((a.budget_split_pct || 0) - delta * share));
-  }
-
-  // Re-normalize cents so they sum to totalBudgetCents and match new pcts
-  for (const a of adSets) {
-    a.budget_cents = Math.round(totalBudgetCents * (a.budget_split_pct || 0) / 100);
-  }
-}
-
-function getTargetCPA(aovCents, marginPercent) {
-  if (aovCents == null || aovCents <= 0 || marginPercent == null || marginPercent <= 0) return 0;
-  return calculateBreakEvenCPA(aovCents, marginPercent);
-}
-
-function buildColdAdSet(budgetCents, optimizationEvent, geoTargeting, audienceConfig) {
-  return {
-    name: BROAD_AD_SET_NAME,
-    audience_type: "cold",
-    budget_cents: budgetCents,
-    budget_split_pct: 100, // will be recalculated if other ad sets exist
-    targeting: { ...geoTargeting },
-    optimization_event: optimizationEvent,
-    exclude_existing_customers: audienceConfig?.excludeExistingCustomers || false,
-  };
-}
-
-/**
- * Build geo targeting for Meta adsets.
- *
- * Accepts both the new type-tagged shape from the rebuilt IntakeGeoCard
- *   { type: "local" | "nationwide" | "states" | "countries", ... }
- * and the legacy shape { country, states } for any in-flight plans.
- *
- * Output shape mirrors Meta's targeting.geo_locations fields so push.js can
- * spread it directly into the Meta API payload.
- */
-function buildGeoTargeting(geo) {
-  if (!geo) return { countries: ["US"] };
-
-  // Local: radius-based targeting via Meta custom_locations.
-  if (geo.type === "local" && geo.address?.lat != null && geo.address?.lng != null) {
-    return {
-      custom_locations: [{
-        latitude: Number(geo.address.lat),
-        longitude: Number(geo.address.lng),
-        radius: Number(geo.radius) || 25,
-        distance_unit: geo.unit || "mile",
-        name: geo.address.line1 || geo.address.city || "Business location",
-      }],
-    };
-  }
-
-  // Multiple countries.
-  if (geo.type === "countries" && geo.countries?.length) {
-    return { countries: geo.countries };
-  }
-
-  // Specific states (new + legacy shapes both fall here when states[] has items).
-  const country = geo.country || "US";
-  if (geo.states?.length) {
-    return { countries: [country], regions: geo.states.map((s) => ({ key: `${country}:${s}` })) };
-  }
-
-  // Nationwide (default).
-  return { countries: [country] };
 }

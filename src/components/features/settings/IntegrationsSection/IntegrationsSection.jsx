@@ -17,8 +17,13 @@ import { CanvaSyncModal } from "./CanvaSyncModal";
 export default function IntegrationsSection() {
   const router = useRouter();
   const { openPanel } = useWorkspace();
-  const goToAssets = () => { openPanel("assets"); router.push("/home"); };
-  const goToCampaigns = () => { openPanel("campaigns"); router.push("/home"); };
+  // Navigate with the panel param in the URL directly. openPanel() only mutates
+  // the CURRENT URL via replaceState, so calling it before router.push leaves
+  // you on /settings?tab=integrations&panel=campaigns (the current page) if
+  // the push race-loses. WorkspaceContext reads `panel` from searchParams on
+  // mount, so a clean push to /home?panel=<x> just works.
+  const goToAssets = () => { router.push("/home?panel=assets"); };
+  const goToCampaigns = () => { router.push("/home?panel=campaigns"); };
   const { brandKit } = useBrandKit();
   const {
     connected,
@@ -60,13 +65,15 @@ export default function IntegrationsSection() {
   };
   const states = { syncing, connecting, disconnecting };
 
-  // Get ad accounts for the account selector modal
+  // Get ad accounts for the account selector modal. The callback writes them
+  // as `ad_accounts`; `/select-accounts` writes them as `all_available_accounts`.
+  // Accept either so reconnected users don't see an empty list.
   const getAdAccountsForSelector = () => {
     if (!accountSelector) return [];
-    // Find the user integration for this platform
     const allIntegrations = [...connected, ...available];
     const integration = allIntegrations.find((i) => i.id === accountSelector.id);
-    return integration?.userIntegration?.metadata?.ad_accounts || [];
+    const md = integration?.userIntegration?.metadata;
+    return md?.ad_accounts || md?.all_available_accounts || [];
   };
 
   return (
@@ -99,7 +106,6 @@ export default function IntegrationsSection() {
         adAccounts={getAdAccountsForSelector()}
         onSelect={handleAccountSelected}
         onConnectPixel={() => handleSelectPixel(INTEGRATIONS.meta)}
-        onGoToCampaigns={() => { handleAccountSelected(); goToCampaigns(); }}
         onClose={() => setAccountSelector(null)}
       />
 

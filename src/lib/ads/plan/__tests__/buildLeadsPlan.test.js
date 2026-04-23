@@ -1,0 +1,99 @@
+import { describe, it, expect } from "vitest";
+import { buildLeadsPlan } from "../buildLeadsPlan";
+
+const BASE_INPUT = {
+  brand_name: "Acme Legal",
+  product_focus: {
+    product_id: "service-consultation",
+    name: "Free Consultation",
+    price_cents: 15000,   // Lead value: $150 expected
+    margin_percent: 70,
+  },
+  geo: { type: "nationwide", countries: ["US"] },
+  budget: { period: "daily", daily_budget_cents: 20000 },  // $200/day
+  schedule: { start_date: "2026-04-25", end_date: "2026-05-09", duration_days: 14 },
+  customer_list_audiences: null,
+  cohort: null,
+};
+
+describe("buildLeadsPlan", () => {
+  describe("INSTANT_FORM variant", () => {
+    it("builds an instant-form leads plan", () => {
+      const out = buildLeadsPlan({
+        ...BASE_INPUT,
+        conversion_location: "INSTANT_FORM",
+        page_id: "1234567890",
+      });
+      expect(out.campaign.objective).toBe("OUTCOME_LEADS");
+      expect(out.campaign.expected_advantage_state).toBe("ADVANTAGE_PLUS_LEADS");
+      expect(out.campaign.promoted_object.page_id).toBe("1234567890");
+      expect(out.campaign.promoted_object.pixel_id).toBeNull();
+
+      expect(out.ad_sets).toHaveLength(1);
+      expect(out.ad_sets[0].optimization_goal).toBe("LEAD_GENERATION");
+      expect(out.ad_sets[0].optimization_event).toBe("LEAD");
+    });
+
+    it("throws when page_id missing", () => {
+      expect(() => buildLeadsPlan({
+        ...BASE_INPUT,
+        conversion_location: "INSTANT_FORM",
+        page_id: null,
+      })).toThrow(/INSTANT_FORM lead variant requires page_id/);
+    });
+  });
+
+  describe("WEBSITE variant", () => {
+    it("builds a website-lead plan with pixel Lead event", () => {
+      const out = buildLeadsPlan({
+        ...BASE_INPUT,
+        conversion_location: "WEBSITE",
+        pixel_id: "123456789",
+      });
+      expect(out.campaign.promoted_object.pixel_id).toBe("123456789");
+      expect(out.campaign.promoted_object.custom_event_type).toBe("LEAD");
+      expect(out.campaign.promoted_object.page_id).toBeNull();
+      expect(out.ad_sets[0].optimization_goal).toBe("OFFSITE_CONVERSIONS");
+    });
+
+    it("throws when pixel_id missing", () => {
+      expect(() => buildLeadsPlan({
+        ...BASE_INPUT,
+        conversion_location: "WEBSITE",
+        pixel_id: null,
+      })).toThrow(/WEBSITE lead variant requires pixel_id/);
+    });
+  });
+
+  describe("Quality Lead optimization", () => {
+    it("uses QUALITY_LEAD optimization when has_crm_quality_signal = true", () => {
+      const out = buildLeadsPlan({
+        ...BASE_INPUT,
+        conversion_location: "WEBSITE",
+        pixel_id: "123456789",
+        has_crm_quality_signal: true,
+      });
+      expect(out.ad_sets[0].optimization_goal).toBe("QUALITY_LEAD");
+    });
+  });
+
+  describe("unsupported conversion locations", () => {
+    it("throws for MESSAGING (deferred scope)", () => {
+      expect(() => buildLeadsPlan({
+        ...BASE_INPUT,
+        conversion_location: "MESSAGING",
+      })).toThrow(/Unsupported conversion_location/);
+    });
+  });
+
+  describe("advantage_audience defaults", () => {
+    it("prospecting ad set has advantage_audience = 1", () => {
+      const out = buildLeadsPlan({
+        ...BASE_INPUT,
+        conversion_location: "INSTANT_FORM",
+        page_id: "1",
+      });
+      expect(out.ad_sets[0].targeting.targeting_automation.advantage_audience).toBe(1);
+    });
+  });
+});

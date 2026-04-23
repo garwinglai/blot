@@ -165,6 +165,7 @@ export async function fetchAllCustomers(shop, accessToken, userId = null, maxCus
         }
 
         customers.push({
+          id: node.id,
           email: node.email,
           phone: node.phone || "",
           ltv_cents: safeLtvCents,

@@ -9,6 +9,7 @@ import IntakeMarginCard from "./IntakeMarginCard";
 import IntakeConfirmCard from "./IntakeConfirmCard";
 import IntakeHistoricalDataCard from "./IntakeHistoricalDataCard";
 import IntakeObjectiveCard from "./IntakeObjectiveCard";
+import IntakeMetaPixelCard from "./IntakeMetaPixelCard";
 import IntakeGeoCard from "./IntakeGeoCard";
 import IntakeCustomerListCard from "./IntakeCustomerListCard";
 import IntakeSubNicheCard from "./IntakeSubNicheCard";
@@ -24,10 +25,15 @@ const CANCEL_THRESHOLD = 0;
 // compliance characterization ("is this specific product a regulated thing?"),
 // not a gotcha saved for review. Conditionally included — only rendered when
 // the user's industry has a subNiche definition (Finance, Legal, Mobile Apps).
-const ALL_STEPS = ["objective", "product_pick", "product_details", "sub_niche", "historical_data", "budget", "geo", "customer_list", "confirm"];
+// `pixel` sits right after `objective` — picking a pixel (or explicitly
+// skipping to link-click) BEFORE product/budget math means the plan that
+// generates reflects the user's actual optimization path. Only renders for
+// Sales today (Leads + App are `coming_soon`; see IntakeObjectiveCard).
+const ALL_STEPS = ["objective", "pixel", "product_pick", "product_details", "sub_niche", "historical_data", "budget", "geo", "customer_list", "confirm"];
 
 const STEP_TIPS = {
   objective: "Blot already has a recommendation based on your business — change it if something else fits better.",
+  pixel: "Pixels track events such as purchases, add to carts, and link clicks.",
   product_pick: "One product per campaign.",
   product_details: "Blot uses this to figure out how much you can spend per sale and stay profitable.",
   sub_niche: "Meta requires specific category declarations for regulated products — this keeps your ads delivering.",
@@ -301,6 +307,7 @@ export default function IntakeQuestionBlock({
 
   const STEP_QUESTIONS = {
     objective: "What's the goal of this campaign?",
+    pixel: "Select a pixel",
     product_pick: "Which product do you want to advertise?",
     product_details: "Product price & margin",
     sub_niche: "Compliance check",
@@ -408,6 +415,15 @@ export default function IntakeQuestionBlock({
                 onSelect={(val) => handleSelect("objective", val)}
                 onChatAbout={() => handleChatAbout("objective")}
                 onPrev={currentStep > 0 ? () => goBack(currentStep - 1) : undefined}
+                disabled={disabled}
+              />
+            ) : stepKey === "pixel" ? (
+              <IntakeMetaPixelCard
+                previousData={answers.pixel}
+                onSelect={(val) => handleSelect("pixel", val)}
+                onSkip={() => handleSkip("pixel")}
+                onPrev={() => goBack(currentStep - 1)}
+                onChatAbout={() => handleChatAbout("pixel")}
                 disabled={disabled}
               />
             ) : stepKey === "product_pick" ? (

@@ -17,6 +17,7 @@ import { resolveBenchmarks, deriveGeoRegion, deriveProductType, toAovBracket, to
 import { getPixelsForAdAccount } from "@/services/meta/pixel";
 import { resolvePixel } from "@/lib/ads/business/pixelResolution";
 import { getOrCreateWebsiteAudience } from "@/services/meta/customAudiences";
+import { resolveCohortMetrics } from "@/lib/ads/business/resolveCohortMetrics";
 
 export async function runBulkIntakeController({
   controller,
@@ -91,16 +92,25 @@ export async function runBulkIntakeController({
     }
   }
 
-  // 4a. Pixel resolution + retargeting pool check (Phase 5).
-  //     Resolve which pixel matches the landing page, then check Website Custom
-  //     Audience size for retargeting eligibility. Graceful no-op if Meta not connected.
-  const hasPixel = businessProfile?.hasPixel === true;
+  // 4a. Pixel resolution + retargeting pool check.
+  //     Source priority: intake pixel step (authoritative) → landing-page match
+  //     fallback. Phase 4: the intake pixel step asks the user explicitly and
+  //     persists the default to user_integrations.metadata.pixel_id, so we
+  //     trust answers.pixel over any URL-matching heuristic.
   let resolvedPixel = null;
   let retargetingPool = null;
 
-  if (hasPixel) {
-    try {
-      const { data: integration } = await supabase
+  const intakePixel = coreAnswers.pixel && !coreAnswers.pixel.skipped
+    ? coreAnswers.pixel
+    : null;
+
+  if (intakePixel?.id) {
+    resolvedPixel = { id: intakePixel.id, name: intakePixel.name || null };
+  }
+
+  // Still resolve the Meta integration row (for WCA + landing-page fallback).
+  const { data: integration } = resolvedPixel !== null || businessProfile?.hasPixel === true
+    ? await supabase
         .from("user_integrations")
         .select("access_token, ad_account_id")
         .eq("user_id", userId)
@@ -108,31 +118,37 @@ export async function runBulkIntakeController({
         .eq("is_active", true)
         .not("ad_account_id", "is", null)
         .limit(1)
-        .single();
+        .single()
+    : { data: null };
 
-      if (integration?.access_token) {
-        const pixels = await getPixelsForAdAccount(integration.access_token, integration.ad_account_id);
-        const landingPage = coreAnswers.product_details?.products?.[0]?.url || brandKit?.website_url || null;
-        const resolution = resolvePixel(pixels, landingPage);
-
-        if (resolution.pixel) {
-          resolvedPixel = { id: resolution.pixel.id, name: resolution.pixel.name };
-
-          // Check retargeting pool via Website Custom Audience
-          try {
-            const wca = await getOrCreateWebsiteAudience(
-              integration.access_token, integration.ad_account_id,
-              { pixelId: resolution.pixel.id, retentionDays: 30 }
-            );
-            retargetingPool = { audienceId: wca.audienceId, approximateCount: wca.approximateCount };
-            console.info(`[BulkIntake] WCA pool: ${wca.approximateCount} visitors (${wca.isNew ? "new" : "existing"})`);
-          } catch (err) {
-            console.warn("[BulkIntake] WCA check failed:", err.message);
-          }
-        }
+  // Landing-page fallback: only when the user didn't explicitly pick a pixel
+  // at intake AND we still have a live Meta integration.
+  if (!resolvedPixel && integration?.access_token) {
+    try {
+      const pixels = await getPixelsForAdAccount(integration.access_token, integration.ad_account_id);
+      const landingPage = coreAnswers.product_details?.products?.[0]?.url || brandKit?.website_url || null;
+      const resolution = resolvePixel(pixels, landingPage);
+      if (resolution.pixel) {
+        resolvedPixel = { id: resolution.pixel.id, name: resolution.pixel.name };
       }
     } catch (err) {
       console.warn("[BulkIntake] pixel resolution failed:", err.message);
+    }
+  }
+
+  const hasPixel = !!resolvedPixel;
+
+  // Retargeting pool via Website Custom Audience — needs a resolved pixel.
+  if (resolvedPixel && integration?.access_token) {
+    try {
+      const wca = await getOrCreateWebsiteAudience(
+        integration.access_token, integration.ad_account_id,
+        { pixelId: resolvedPixel.id, retentionDays: 30 }
+      );
+      retargetingPool = { audienceId: wca.audienceId, approximateCount: wca.approximateCount };
+      console.info(`[BulkIntake] WCA pool: ${wca.approximateCount} visitors (${wca.isNew ? "new" : "existing"})`);
+    } catch (err) {
+      console.warn("[BulkIntake] WCA check failed:", err.message);
     }
   }
 
@@ -230,10 +246,48 @@ export async function runBulkIntakeController({
     console.warn("[BulkIntake] product learnings query failed:", err.message);
   }
 
-  // 4f. Pre-fill deterministic fields from intake answers + brand kit + calibrated metrics
+  // 4f. Resolve Phase 3 customer list audience IDs + Phase 2 cohort metrics
+  //     before prefilling, so the Phase 4 plan builder has the full picture.
+  //     Degrades to null when data isn't available (no customer list, no
+  //     Shopify, etc.) — Phase 4 builders handle null gracefully.
+  const customerListAudiences = await resolveCustomerListAudiences(
+    coreAnswers.customer_list,
+    supabase,
+    userId,
+  );
+  const cohortMetrics = await resolveCohortMetricsForPlan(
+    coreAnswers,
+    supabase,
+    userId,
+  );
+
+  // 4g. Pre-fill deterministic fields from intake answers + brand kit + calibrated metrics
   const prefilled = prefillPlanFields(coreAnswers, brandKit, {
     calibratedMetrics, hasPixel, resolvedPixel, retargetingPool, resolvedBenchmarks, pastLearnings,
+    customerListAudiences,
+    cohortMetrics,
   });
+
+  // Observability — flag when the intake guardrail failed to block an
+  // unsupported objective (Traffic / Awareness / Engagement) before it
+  // reached Phase 4. `plan_version: null` on the prefilled output means the
+  // Phase 4 builder didn't run; for supported objectives it should always
+  // be "4.0". Log so we can monitor guardrail coverage.
+  if (!prefilled.plan_version && prefilled.objective) {
+    try {
+      const { logEvent } = await import("@/lib/utils/eventLog");
+      await logEvent({
+        level: "warn",
+        source: "bulk-intake-controller",
+        eventType: "intent.blocked_unsupported_objective",
+        message: `Phase 4 skipped unsupported objective ${prefilled.objective} — guardrail bypass`,
+        context: { objective: prefilled.objective },
+        userId,
+      });
+    } catch {
+      // Non-fatal; event log is best-effort.
+    }
+  }
 
   // 5. Build plan-only tools — calibratedMetrics and audienceConfig flow through context
   // (not LLM args) so the persisted predictions reflect the same source as the prefill.
@@ -252,6 +306,9 @@ export async function runBulkIntakeController({
     resolvedBenchmarks,
     pastLearnings,
     learningSummary: prefilled.learning_summary || null,
+    // Phase 4: v4.0 fragment from prefillPlanFields. The tool merges these
+    // into plan_data so Phase 5 UI + Phase 8 push can read the v4 shape.
+    prefilled,
   });
   const planOnlyTools = { propose_plan_document: tools.propose_plan_document };
 
@@ -452,4 +509,73 @@ do NOT include them in this call.`;
     };
   }
   supabase.from("conversations").update(convUpdates).eq("id", conversationId).then(() => {});
+}
+
+/**
+ * Resolve the Phase 3 audience IDs for the customer list the user uploaded
+ * during intake. Reads from the customer_lists DB row — the intake payload
+ * already carries these after the Phase 7 update to finalizeList, but we
+ * re-fetch defensively in case the payload is stale (list was resynced
+ * between intake and plan generation).
+ *
+ * Returns null when there's no list or it hasn't been uploaded to Meta yet.
+ * Phase 4 builders accept null and skip lookalike signals / exclusions.
+ */
+async function resolveCustomerListAudiences(customerListAnswer, supabase, userId) {
+  if (!customerListAnswer?.listId || customerListAnswer.skipped) return null;
+
+  try {
+    const { data } = await supabase
+      .from("customer_lists")
+      .select("id, name, past_customers_audience_id, value_based_audience_id, lookalike_audience_id, lookalike_source, lookalike_countries")
+      .eq("id", customerListAnswer.listId)
+      .eq("user_id", userId)
+      .maybeSingle();
+
+    if (!data?.past_customers_audience_id) return null;
+    return {
+      past_customers_audience_id: data.past_customers_audience_id,
+      value_based_audience_id: data.value_based_audience_id,
+      lookalike_audience_id: data.lookalike_audience_id,
+      lookalike_source: data.lookalike_source,
+      lookalike_countries: data.lookalike_countries || [],
+      list_name: data.name,
+    };
+  } catch (err) {
+    console.warn("[BulkIntake] resolveCustomerListAudiences failed:", err.message);
+    return null;
+  }
+}
+
+/**
+ * Resolve product-cohort metrics for the advertised product. Requires an
+ * active Shopify integration and a product selection in intake. Returns
+ * null when either is missing — Phase 4 builders fall through to prospecting-
+ * only plans when cohort is null.
+ */
+async function resolveCohortMetricsForPlan(coreAnswers, supabase, userId) {
+  const productId = coreAnswers.product_details?.products?.[0]?.id
+    || coreAnswers.product_pick?.productId
+    || null;
+  if (!productId) return null;
+
+  try {
+    const { data } = await supabase
+      .from("user_integrations")
+      .select("access_token, metadata")
+      .eq("user_id", userId)
+      .eq("platform", "shopify")
+      .eq("is_active", true)
+      .maybeSingle();
+    if (!data?.access_token || !data?.metadata?.shop_domain) return null;
+    return await resolveCohortMetrics({
+      productId,
+      shopDomain: data.metadata.shop_domain,
+      shopifyAccessToken: data.access_token,
+      userId,
+    });
+  } catch (err) {
+    console.warn("[BulkIntake] resolveCohortMetricsForPlan failed:", err.message);
+    return null;
+  }
 }

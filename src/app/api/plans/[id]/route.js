@@ -14,7 +14,7 @@ import { computeCreativeCapacity } from "@/lib/ads/business/creativeCapacity";
 import { buildLearningPhase } from "@/lib/ads/business/buildLearningPhase";
 import { buildDecisionWhys } from "@/lib/ads/business/buildDecisionWhys";
 import { buildGamePlan, deriveAudienceStrategy } from "@/lib/ads/business/buildGamePlan";
-import { buildMultiCampaignStructure } from "@/lib/ads/draft/buildMultiCampaignStructure";
+import { buildCampaignStructure } from "@/lib/ads/draft/buildCampaignStructure";
 import { computeBudgetImpact } from "@/lib/ads/business/computeBudgetImpact";
 import { calculateBreakEvenROAS, calculateBreakEvenCPA } from "@/lib/ads/business/mathHelpers";
 
@@ -239,24 +239,29 @@ export async function PATCH(request, { params }) {
         });
       }
 
-      // Recompute campaign structure (Phase 4B)
+      // Recompute campaign structure — Phase 4 single-campaign model.
+      // The old multi-campaign builder (ABO test + CBO scale) is gone; plans
+      // now use a single Advantage+ campaign with 1-2 ad sets, built via
+      // routeObjective. This branch does a best-effort regeneration of the
+      // ad_sets array only — full plan regeneration lives in prefillPlanFields
+      // (Phase 7 wiring). Structure_decision + budget_type are set to
+      // Advantage+ defaults to keep downstream consumers happy.
       if (regenerate.includes("structure")) {
         const durationDays = pd.schedule?.duration_days || 14;
         const dailyCents = toDailyCents(pd.budget_cents || 5000, pd.budget_period || "daily", durationDays);
         const metaObj = pd.objective?.startsWith("OUTCOME_") ? pd.objective : `OUTCOME_${pd.objective || "LEADS"}`;
-        const multiStructure = buildMultiCampaignStructure({
+        const structure = buildCampaignStructure({
           budgetCents: dailyCents,
           objective: metaObj,
           businessProfile: { isColdStart: false },
           audienceConfig: null,
-          brandKit: { industry: pd.industry },
-          isFirstCampaign: false,
-          hasEndDate: !!pd.schedule?.end_date,
         });
-        pd.campaigns = multiStructure.campaigns;
-        pd.ad_sets = multiStructure.ad_sets_flat;
-        pd.structure_decision = multiStructure.structure_decision;
-        pd.budget_type = multiStructure.budget_type;
+        pd.ad_sets = structure.ad_sets;
+        pd.structure_decision = {
+          structure: structure.campaignType,
+          reasoning: structure.reasoning,
+        };
+        pd.budget_type = { type: "daily", reasoning: "CBO with Advantage+ campaign budget" };
       }
     }
 

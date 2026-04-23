@@ -93,6 +93,18 @@ export default function IntakeConfirmCard({
         </div>
       </ReviewRow>
 
+      {/* Meta pixel — visible for Sales path. Shows pixel name + ID or "Skipped
+          (link-click)" when the user opted out. */}
+      <ReviewRow label="Meta Pixel" onEdit={() => onEditStep?.("pixel")} disabled={disabled}>
+        <ValueOrEmpty value={
+          answers.pixel?.skipped
+            ? "Skipped — link-click optimization"
+            : answers.pixel?.name
+              ? `${answers.pixel.name}${answers.pixel.id ? ` (${answers.pixel.id})` : ""}`
+              : null
+        } />
+      </ReviewRow>
+
       {/* Sub-niche — only shown when the industry required the intake follow-up.
           Absence here means the industry was non-regulated OR user hasn't
           answered (shouldn't happen since step is gated on industry). */}

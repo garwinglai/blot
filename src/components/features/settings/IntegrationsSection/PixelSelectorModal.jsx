@@ -1,9 +1,8 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { CheckIcon } from "@heroicons/react/24/solid";
 import PixelStatusBadge from "./PixelStatusBadge";
-
-const PIXEL_EXPLANATION = "Your Meta Pixel tracks purchases and conversions on your website. Connecting it lets Blot optimize your ads for actual sales, not just clicks.";
 
 export default function PixelSelectorModal({ integration, onSelect, onGoToCampaigns, onClose }) {
   const [pixels, setPixels] = useState([]);
@@ -16,9 +15,15 @@ export default function PixelSelectorModal({ integration, onSelect, onGoToCampai
   const metadata = integration?.userIntegration?.metadata;
   const alreadySelected = metadata?.pixel_id;
 
+  // Reset internal state on re-open — the modal stays mounted (parent always
+  // renders it, guarded via `if (!integration) return null`), so stale state
+  // would show a previous session's success screen on the next open.
   useEffect(() => {
     if (!integration) return;
-    if (alreadySelected) { setSelectedId(alreadySelected); }
+    setSaved(false);
+    setSaving(false);
+    setError(null);
+    setSelectedId(alreadySelected || null);
     refreshPixels();
   }, [integration]);
 
@@ -29,11 +34,12 @@ export default function PixelSelectorModal({ integration, onSelect, onGoToCampai
       const data = await res.json();
       if (data.pixels?.length) {
         setPixels(data.pixels);
-        // Pre-select if only one pixel or if one was already chosen
         if (data.pixels.length === 1) setSelectedId(data.pixels[0].id);
         else if (alreadySelected) setSelectedId(alreadySelected);
+      } else {
+        setPixels([]);
       }
-    } catch { setError("Failed to load pixels"); }
+    } catch { setError("Couldn't load pixels"); }
     setLoading(false);
   };
 
@@ -47,10 +53,10 @@ export default function PixelSelectorModal({ integration, onSelect, onGoToCampai
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ pixelId: selectedId }),
       });
-      if (!res.ok) { setError((await res.json()).error || "Failed to save"); return; }
+      if (!res.ok) { setError((await res.json()).error || "Couldn't save"); return; }
       setSaved(true);
       window.dispatchEvent(new CustomEvent("meta-pixels-updated"));
-    } catch { setError("Something went wrong. Please try again."); }
+    } catch { setError("Something went wrong. Try again."); }
     finally { setSaving(false); }
   };
 
@@ -59,20 +65,41 @@ export default function PixelSelectorModal({ integration, onSelect, onGoToCampai
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
       <div className="absolute inset-0 bg-ink/50 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative bg-paper rounded-xl shadow-xl max-w-lg w-full mx-4 p-6 max-h-[90vh] overflow-y-auto">
-        <ModalHeader onClose={onClose} />
-        <p className="text-sm text-slate mb-5">{PIXEL_EXPLANATION}</p>
+      {/* Frame: header + content + actions are siblings. List scrolls inside,
+          header and footer stay pinned. max-h-[85vh] leaves breathing room. */}
+      <div className="relative bg-paper rounded-xl shadow-xl max-w-lg w-full mx-4 flex flex-col max-h-[85vh]">
+        {/* Header only renders in the picking/loading/empty states — on the
+            saved screen, "Select a pixel" + its description are stale copy. */}
+        {!saved && (
+          <div className="p-6 pb-0">
+            <ModalHeader onClose={onClose} />
+          </div>
+        )}
+
         {saved ? (
-          <SuccessState onDone={onSelect} onGoToCampaigns={onGoToCampaigns} />
+          <div className="p-6">
+            <SavedScreen
+              onDone={onSelect}
+              onGoToCampaigns={onGoToCampaigns}
+              adAccountName={metadata?.ad_account_name}
+              pixelName={pixels.find((p) => p.id === selectedId)?.name || metadata?.pixel_name}
+            />
+          </div>
         ) : loading && pixels.length === 0 ? (
-          <p className="text-sm text-slate py-4 text-center">Loading pixels...</p>
+          <p className="px-6 py-8 text-[12px] text-slate/60 text-center">Loading pixels…</p>
         ) : pixels.length === 0 ? (
-          <NoPixelsState onClose={onClose} />
+          <div className="p-6 pt-4">
+            <NoPixelsState onClose={onClose} />
+          </div>
         ) : (
-          <PixelList
-            pixels={pixels} selectedId={selectedId}
-            onSelect={setSelectedId} onSave={handleSave} onSkip={onClose}
-            saving={saving} error={error}
+          <PixelPicker
+            pixels={pixels}
+            selectedId={selectedId}
+            onSelect={setSelectedId}
+            onSave={handleSave}
+            onSkip={() => { setSelectedId(null); setSaved(true); }}
+            saving={saving}
+            error={error}
           />
         )}
       </div>
@@ -82,10 +109,15 @@ export default function PixelSelectorModal({ integration, onSelect, onGoToCampai
 
 function ModalHeader({ onClose }) {
   return (
-    <div className="flex items-start justify-between mb-2">
-      <h2 className="text-lg font-semibold text-ink">Connect your Pixel</h2>
-      <button onClick={onClose} className="p-1 text-slate hover:text-ink transition-colors">
-        <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+    <div className="flex items-start justify-between mb-5">
+      <div className="space-y-1">
+        <h2 className="text-[15px] font-medium text-ink">Select a pixel</h2>
+        <p className="text-[13px] text-slate leading-snug">
+          Pixels track events like purchases, add to carts, and link clicks.
+        </p>
+      </div>
+      <button onClick={onClose} className="p-1 -mr-1 -mt-1 text-slate/60 hover:text-ink transition-colors shrink-0">
+        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
         </svg>
       </button>
@@ -93,74 +125,144 @@ function ModalHeader({ onClose }) {
   );
 }
 
-function SuccessState({ onDone, onGoToCampaigns }) {
+function SavedScreen({ onDone, onGoToCampaigns, adAccountName, pixelName }) {
   return (
-    <div className="space-y-3">
-      <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 p-3 flex items-center gap-2">
-        <svg className="w-4 h-4 shrink-0 text-emerald-500" fill="currentColor" viewBox="0 0 20 20">
-          <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
-        </svg>
-        <span className="text-sm text-emerald-700">Pixel connected — Blot can now optimize for conversions</span>
+    <div className="space-y-5">
+      <div className="space-y-2">
+        <h3 className="text-[15px] font-medium text-ink">You&apos;re all set</h3>
+        <ul className="space-y-1">
+          {adAccountName && (
+            <li className="flex items-baseline gap-2 text-[13px] text-slate leading-snug">
+              <span className="text-slate/40">•</span>
+              <span>
+                <span className="text-ink/70">Ad account</span> · {adAccountName}
+              </span>
+            </li>
+          )}
+          {pixelName && (
+            <li className="flex items-baseline gap-2 text-[13px] text-slate leading-snug">
+              <span className="text-slate/40">•</span>
+              <span>
+                <span className="text-ink/70">Pixel</span> · {pixelName}
+              </span>
+            </li>
+          )}
+        </ul>
       </div>
-      {onGoToCampaigns && (
-        <button onClick={onGoToCampaigns} className="w-full px-4 py-3 bg-plum text-white rounded-lg hover:bg-plum/90 font-medium transition-colors">
-          Go to Campaigns
+      {onGoToCampaigns ? (
+        <div className="flex items-center w-full">
+          {/* Strict 3/4 : 1/4 split of the modal's inner width. Using explicit
+              width fractions (not flex) so button content can't expand the
+              ratio — "Done" stays a 25% column even as a text link. */}
+          <button
+            onClick={onGoToCampaigns}
+            className="w-3/4 px-3 py-2 bg-plum text-white rounded-md text-[13px] font-medium hover:bg-plum/90 transition-colors"
+          >
+            Go to campaigns
+          </button>
+          <button
+            onClick={onDone}
+            className="w-1/4 text-[12px] text-slate/60 hover:text-ink transition-colors"
+          >
+            Done
+          </button>
+        </div>
+      ) : (
+        <button
+          onClick={onDone}
+          className="w-full px-3 py-2 bg-plum text-white rounded-md text-[13px] font-medium hover:bg-plum/90 transition-colors"
+        >
+          Done
         </button>
       )}
-      <button onClick={onDone} className="w-full text-center text-sm text-slate hover:text-ink transition-colors">
-        Done
-      </button>
     </div>
   );
 }
 
 function NoPixelsState({ onClose }) {
   return (
-    <div className="space-y-4">
-      <div className="rounded-lg border border-amber-200 bg-amber-50/50 p-3 text-sm text-amber-700">
-        No Meta Pixel found on this ad account. Blot will optimize for link clicks until you set one up.
+    <div className="space-y-5">
+      <div className="space-y-1.5">
+        <p className="text-[11px] uppercase tracking-wide text-slate/60">No pixels found</p>
+        <p className="text-[13px] text-slate leading-snug">
+          Create one in Events Manager, then come back. Blot runs on link-click optimization until you do.
+        </p>
       </div>
-      <a href="https://www.facebook.com/business/help/952192354843755" target="_blank" rel="noopener noreferrer"
-        className="block text-sm text-plum hover:underline">Learn how to create a Meta Pixel</a>
-      <button onClick={onClose} className="w-full px-4 py-3 bg-plum text-white rounded-lg hover:bg-plum/90 font-medium transition-colors">
-        Continue without Pixel
+      <a
+        href="https://business.facebook.com/events_manager"
+        target="_blank"
+        rel="noopener noreferrer"
+        className="inline-flex items-center text-[12px] font-medium text-plum hover:text-plum/80 transition-colors"
+      >
+        Open Events Manager →
+      </a>
+      <button onClick={onClose} className="w-full text-center text-[12px] text-slate/60 hover:text-ink transition-colors">
+        Done
       </button>
     </div>
   );
 }
 
-function PixelList({ pixels, selectedId, onSelect, onSave, onSkip, saving, error }) {
+function PixelPicker({ pixels, selectedId, onSelect, onSave, onSkip, saving, error }) {
   return (
     <>
-      <div className="space-y-2 mb-5">
-        {pixels.map((pixel) => (
-          <button
-            key={pixel.id} onClick={() => onSelect(pixel.id)}
-            className={`w-full flex items-center gap-3 p-4 rounded-lg border-2 transition-all text-left ${
-              selectedId === pixel.id ? "border-plum bg-plum/5" : "border-slate/20 hover:border-slate/40"
-            }`}
-          >
-            <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
-              selectedId === pixel.id ? "border-plum" : "border-slate/40"
-            }`}>
-              {selectedId === pixel.id && <div className="w-2.5 h-2.5 rounded-full bg-plum" />}
-            </div>
-            <div className="flex-1 min-w-0">
-              <span className="text-sm font-medium text-ink block truncate">{pixel.name}</span>
-              <span className="text-xs text-slate">{pixel.id}</span>
-            </div>
-            {pixel.status && <PixelStatusBadge status={pixel.status} />}
-          </button>
-        ))}
+      <div className="px-6 flex-1 overflow-y-auto min-h-0">
+        <div className="space-y-0.5 -mx-1">
+          {pixels.map((pixel) => (
+            <PixelRow
+              key={pixel.id}
+              pixel={pixel}
+              isSelected={selectedId === pixel.id}
+              onSelect={() => onSelect(pixel.id)}
+            />
+          ))}
+        </div>
       </div>
-      {error && <div className="mb-4 px-4 py-3 rounded-md text-sm bg-red-50 text-red-600 border border-red-200">{error}</div>}
-      <div className="flex gap-3">
-        <button onClick={onSave} disabled={!selectedId || saving}
-          className="flex-1 px-4 py-2 bg-plum text-white rounded-lg hover:bg-plum/90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors">
-          {saving ? "Connecting..." : "Connect Pixel"}
-        </button>
-        <button onClick={onSkip} className="px-4 py-2 text-slate hover:text-ink transition-colors">Skip</button>
+
+      <div className="p-6 pt-4 space-y-3">
+        {error && (
+          <div className="px-3 py-2 rounded-md text-[12px] text-red-600 bg-red-50/50 border border-red-200/60">
+            {error}
+          </div>
+        )}
+        <div className="flex items-center gap-3">
+          <button
+            onClick={onSave}
+            disabled={!selectedId || saving}
+            className="flex-1 px-3 py-2 bg-plum text-white rounded-md text-[13px] font-medium hover:bg-plum/90 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+          >
+            {saving ? "Saving…" : "Connect"}
+          </button>
+          <button onClick={onSkip} className="text-[12px] text-slate/60 hover:text-ink transition-colors">
+            Skip
+          </button>
+        </div>
       </div>
     </>
+  );
+}
+
+function PixelRow({ pixel, isSelected, onSelect }) {
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      className={`w-full flex items-center gap-3 px-2.5 py-2 rounded-md transition-colors text-left ${
+        isSelected ? "bg-ink/5" : "hover:bg-slate/5"
+      }`}
+    >
+      <span
+        className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 transition-colors ${
+          isSelected ? "border-ink" : "border-slate/30"
+        }`}
+      >
+        {isSelected && <span className="w-2 h-2 rounded-full bg-ink" />}
+      </span>
+      <div className="flex-1 min-w-0">
+        <span className="text-[13px] font-medium text-ink block truncate">{pixel.name}</span>
+        <span className="text-[11px] text-ink/45">{pixel.id}</span>
+      </div>
+      {pixel.status && <PixelStatusBadge status={pixel.status} />}
+    </button>
   );
 }

@@ -19,7 +19,7 @@ import { markIntakeComplete } from "@/lib/ads/business/intakeState";
 import { BUDGET_TIERS, getBudgetTier } from "@/lib/ads/business/tiers";
 import { calculateBreakEvenROAS, calculateBreakEvenCPA } from "@/lib/ads/business/mathHelpers";
 import { getBudgetAdequacySuggestion } from "@/playbooks/budgetAdequacyPlaybook";
-import { buildMultiCampaignStructure } from "@/lib/ads/draft/buildMultiCampaignStructure";
+import { buildCampaignStructure } from "@/lib/ads/draft/buildCampaignStructure";
 import { learningPhaseViabilityCheck } from "@/lib/ads/business/learningPhaseViability";
 import { computeProfitabilityCheck, extractBenchmarkMetrics } from "@/lib/ads/business/profitabilityCheck";
 import { resolveCalibratedMetrics } from "@/lib/ads/business/rollupMetricsFromCampaigns";
@@ -34,7 +34,7 @@ import { buildGamePlan, deriveAudienceStrategy } from "@/lib/ads/business/buildG
 import { buildLearningPhase } from "@/lib/ads/business/buildLearningPhase";
 
 export function createProposePlanDocumentTool(context) {
-  const { supabase, userId, conversationId, businessProfile, brandKit, calibratedMetrics, audienceConfig, userSignals, resolvedBenchmarks, pastLearnings, learningSummary } = context;
+  const { supabase, userId, conversationId, businessProfile, brandKit, calibratedMetrics, audienceConfig, userSignals, resolvedBenchmarks, pastLearnings, learningSummary, prefilled } = context;
 
   return tool({
     description:
@@ -123,31 +123,39 @@ export function createProposePlanDocumentTool(context) {
         businessModel: inferBusinessModel(brandKit),
       });
 
-      // ── DETERMINISTIC: Campaign structure (Phase 4B: multi-campaign) ──
-      const multiStructure = buildMultiCampaignStructure({
+      // ── DETERMINISTIC: Campaign structure (Phase 4: Advantage+ single campaign) ──
+      // Phase 4 produces ONE campaign with 1-2 ad sets (prospecting ± retention).
+      // Legacy plan_data shape expects a `campaigns` array + `ad_sets` flat view,
+      // so we wrap the single Phase 4 campaign into the legacy outer shape here.
+      const structure = buildCampaignStructure({
         budgetCents: dailyBudgetCents,
         objective: metaObjective,
         businessProfile: businessProfile || {},
         audienceConfig: audienceConfig || null,
-        brandKit: brandKit || {},
-        isFirstCampaign: businessProfile?.isColdStart || false,
-        hasEndDate: !!args.schedule?.end_date,
       });
-      const campaigns = multiStructure.campaigns;
-      const adSets = multiStructure.ad_sets_flat.map((as) => ({
+      const campaigns = [{
+        name: args.campaign_name,
+        campaign_type: structure.campaignType,
+        budget_cents: dailyBudgetCents,
+        ad_sets: structure.ad_sets,
+      }];
+      const adSets = structure.ad_sets.map((as) => ({
         name: as.name,
         audience_type: as.audience_type || "cold",
-        budget_split_pct: as.budget_split_pct ?? (multiStructure.ad_sets_flat.length === 1 ? 100 : Math.round(100 / multiStructure.ad_sets_flat.length)),
+        budget_split_pct: as.budget_split_pct ?? (structure.ad_sets.length === 1 ? 100 : Math.round(100 / structure.ad_sets.length)),
         budget_cents: as.budget_cents,
         targeting: as.targeting || {},
-        targeting_notes: as.audience_type === "retargeting"
-          ? "Website visitors (last 30 days)"
-          : as.audience_type === "lookalike"
-            ? "People similar to your customers"
-            : "Let Meta optimize (Advantage+)",
+        targeting_notes: as.audience_type === "retention"
+          ? "Past customers (direct target)"
+          : "Let Meta optimize (Advantage+ Audience)",
         exclude_existing_customers: as.exclude_existing_customers || false,
         optimization_event: as.optimization_event,
       }));
+      const structureDecision = {
+        type: "advantage_plus_single",
+        reasoning: structure.reasoning,
+        ad_set_count: structure.ad_sets.length,
+      };
 
       // ── DETERMINISTIC: Success metrics ──
       // AOV comes from the user's selected product price (passed via args.aov_cents from
@@ -316,8 +324,8 @@ export function createProposePlanDocumentTool(context) {
         },
         // Architecture (COMPUTED — Phase 4B multi-campaign)
         campaigns: campaigns,
-        structure_decision: multiStructure.structure_decision,
-        budget_type: multiStructure.budget_type,
+        structure_decision: structureDecision,
+        budget_type: "CBO", // Phase 4: always campaign-level budget
         ad_sets: adSets, // flattened backward compat view
         budget_tier: budgetTier,
         // Optimization event (COMPUTED)
@@ -383,6 +391,21 @@ export function createProposePlanDocumentTool(context) {
         suggested_angle_rationale: args.suggested_angle_rationale || null,
         audience_priorities: audienceConfig?.audiencePriorities || [],
         learning_summary: learningSummary || null,
+
+        // ── Phase 4 v4.0 fragment (from prefillPlanFields) ──
+        // These fields are the source of truth for Phase 5 UI + Phase 8 push.
+        // Populated for supported objectives (Sales / Leads / App Promotion).
+        // Null for Traffic / Awareness / Engagement — see PHASE-4-DEFERRED-SCOPE.md.
+        plan_version: prefilled?.plan_version || null,
+        built_at: prefilled?.built_at || null,
+        constraint_regime: prefilled?.constraint_regime || null,
+        special_ad_categories: prefilled?.special_ad_categories || [],
+        campaign: prefilled?.campaign || null,
+        ad_sets_v4: prefilled?.ad_sets_v4 || null,
+        economics: prefilled?.economics || null,
+        cohort: prefilled?.cohort || null,
+        product: prefilled?.product || null,
+        audit: prefilled?.audit || null,
       };
 
       // ── Persist (creation only — error if a draft already exists) ──

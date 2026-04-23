@@ -1,0 +1,272 @@
+/**
+ * buildLeadsPlan — produces plan_data sections for OUTCOME_LEADS campaigns.
+ *
+ * Target state on Meta: ADVANTAGE_PLUS_LEADS.
+ *
+ * Two conversion-location variants supported in V1:
+ *   - INSTANT_FORM (Meta native lead form) → optimization_goal LEAD_GENERATION,
+ *     promoted_object { page_id }, no pixel needed.
+ *   - WEBSITE (lead event fires on landing page) → optimization_goal
+ *     OFFSITE_CONVERSIONS, promoted_object { pixel_id, custom_event_type: "LEAD" }.
+ *
+ * Deferred: MESSAGING (Messenger/WhatsApp), CALL (phone ads). See deferred doc.
+ *
+ * Key differences from Sales:
+ *   - No event cascade. Optimization event is always LEAD (or INSTANT_FORM).
+ *   - No "Purchase" concept — target_cpl replaces target_cpa semantically,
+ *     but the math is identical (aov × margin × (1 - buffer)).
+ *   - Retention ad set rarely justified for Leads — one-time lead submission,
+ *     not a repeat-purchase business. Our existing gates handle this: cohort
+ *     repeat_rate is almost always low for Leads-optimized products, so
+ *     computeAdSetCount naturally picks 1 ad set. No extra logic needed.
+ *   - Quality Lead optimization (CRM-fed) supported as an optional variant
+ *     when user has `has_crm_quality_signal: true`. Default is standard LEAD.
+ */
+
+import { computeTargetCpa } from "@/lib/ads/business/computeTargetCpa";
+import { calculateMinBudgetForLearning } from "@/lib/ads/business/mathHelpers";
+import { computeAdSetCount, splitDailyBudgetByCount } from "@/lib/ads/business/computeAdSetCount";
+import { PLAN_VERSION, ADVANTAGE_STATE_BY_OBJECTIVE, AD_SET_ROLE } from "./planDataSchema";
+import { buildAdSet } from "./helpers/buildAdSet";
+import { buildProspectingTargeting, buildRetentionTargeting } from "./helpers/buildTargeting";
+
+/**
+ * @typedef {"INSTANT_FORM" | "WEBSITE"} LeadsConversionLocation
+ */
+
+/**
+ * @typedef {Object} BuildLeadsPlanInput
+ * @property {string} brand_name
+ * @property {Object} product_focus — { product_id, name, price_cents, margin_percent, image_url?, landing_page_url? }
+ *   For Leads, price_cents represents the lead's expected revenue contribution
+ *   (deal size × close rate) and margin_percent is the gross margin on that.
+ * @property {Object} geo
+ * @property {Object} budget
+ * @property {Object} schedule
+ * @property {LeadsConversionLocation} conversion_location
+ * @property {string|null} pixel_id — Required for WEBSITE variant.
+ * @property {string|null} page_id — Required for INSTANT_FORM variant.
+ * @property {boolean} [has_crm_quality_signal] — When true, use QUALITY_LEAD
+ *   optimization (requires CRM-fed offline conversions).
+ * @property {Object|null} customer_list_audiences
+ * @property {Object|null} cohort
+ * @property {number} [contribution_buffer_pct]
+ */
+
+/**
+ * @param {BuildLeadsPlanInput} input
+ * @returns {{ campaign, ad_sets, economics, audit }}
+ */
+export function buildLeadsPlan(input) {
+  const {
+    brand_name,
+    product_focus,
+    geo,
+    budget,
+    schedule,
+    conversion_location,
+    pixel_id,
+    page_id,
+    has_crm_quality_signal = false,
+    customer_list_audiences,
+    cohort,
+    contribution_buffer_pct = 0.30,
+  } = input;
+
+  if (!["INSTANT_FORM", "WEBSITE"].includes(conversion_location)) {
+    throw new Error(`Unsupported conversion_location "${conversion_location}". Phase 4 V1 supports INSTANT_FORM and WEBSITE.`);
+  }
+  if (conversion_location === "WEBSITE" && !pixel_id) {
+    throw new Error("WEBSITE lead variant requires pixel_id");
+  }
+  if (conversion_location === "INSTANT_FORM" && !page_id) {
+    throw new Error("INSTANT_FORM lead variant requires page_id");
+  }
+
+  const auditEntries = [];
+
+  // ─ Economics (same math as Sales; target_cpa = target_cpl semantically) ─
+  const target_cpa_cents = computeTargetCpa(
+    product_focus.price_cents,
+    product_focus.margin_percent,
+    contribution_buffer_pct,
+  );
+  auditEntries.push({
+    key: "target_cpa_cents",
+    inputs: {
+      aov_cents: product_focus.price_cents,
+      margin_percent: product_focus.margin_percent,
+      buffer_pct: contribution_buffer_pct,
+    },
+    output: target_cpa_cents,
+    reason_code: "cpl_from_lead_value",
+    explanation: `Target cost per lead is $${(target_cpa_cents / 100).toFixed(2)} — ${Math.round((1 - contribution_buffer_pct) * 100)}% of the expected lead value.`,
+  });
+
+  const min_daily_budget_cents = calculateMinBudgetForLearning(target_cpa_cents, 50);
+  const daily_budget_cents = budget.period === "daily"
+    ? budget.daily_budget_cents
+    : Math.round((budget.lifetime_budget_cents || 0) / (schedule.duration_days || 1));
+  const projected_weekly_conversions = target_cpa_cents > 0
+    ? Math.floor((daily_budget_cents * 7) / target_cpa_cents)
+    : 0;
+
+  // ─ Ad set count ─────────────────────────────────────────────────────────
+  const ad_set_decision = computeAdSetCount({
+    cohortRepeatRate: cohort?.repeat_rate,
+    cohortSize: cohort?.size,
+    cohortMatchCount: cohort?.match_count,
+    dailyBudgetCents: daily_budget_cents,
+    targetCpaCents: target_cpa_cents,
+  });
+  auditEntries.push({
+    key: "ad_set_count",
+    inputs: {
+      cohort_size: cohort?.size || 0,
+      repeat_rate: cohort?.repeat_rate || 0,
+      daily_budget_cents,
+      target_cpa_cents,
+    },
+    output: { count: ad_set_decision.count, retention_eligible: ad_set_decision.retentionEligible },
+    reason_code: ad_set_decision.reason,
+    explanation: ad_set_decision.count === 2
+      ? `Your cohort supports re-engaging ${cohort?.size?.toLocaleString() || "?"} past leads. Dedicated retention ad set targets them directly.`
+      : adSetCountExplanationSingle(ad_set_decision, cohort, daily_budget_cents),
+  });
+
+  // ─ Optimization goal + event ────────────────────────────────────────────
+  const optimization_goal = computeLeadsOptimizationGoal(conversion_location, has_crm_quality_signal);
+  const optimization_event = "LEAD";
+  auditEntries.push({
+    key: "optimization_goal",
+    inputs: { conversion_location, has_crm_quality_signal },
+    output: optimization_goal,
+    reason_code: optimization_goal === "QUALITY_LEAD" ? "crm_quality_signal_available" : "standard_lead",
+    explanation: optimization_goal === "QUALITY_LEAD"
+      ? "Optimizing on CRM-qualified leads via offline conversions. Higher signal quality at slight volume trade-off."
+      : (conversion_location === "INSTANT_FORM"
+          ? "Optimizing on instant form submissions — native Meta flow, lowest friction for mobile users."
+          : "Optimizing on the LEAD event firing on your site. Higher-intent signal than form fills."),
+  });
+
+  // ─ Budget split ─────────────────────────────────────────────────────────
+  const split = splitDailyBudgetByCount(daily_budget_cents, ad_set_decision.count);
+
+  // ─ Build ad sets ────────────────────────────────────────────────────────
+  const ad_sets = [];
+  ad_sets.push(buildAdSet({
+    role: AD_SET_ROLE.PROSPECTING,
+    name: `Prospecting — ${primaryGeoLabel(geo)}`,
+    budget_split_pct: ad_set_decision.count === 2 ? 75 : 100,
+    campaign_daily_budget_cents: daily_budget_cents,
+    optimization_goal,
+    optimization_event,
+    targeting_core: buildProspectingTargeting({ geo, audiences: customer_list_audiences }),
+    advantage_audience: 1,
+    target_cpa_cents,
+  }));
+
+  if (ad_set_decision.count === 2) {
+    ad_sets.push(buildAdSet({
+      role: AD_SET_ROLE.RETENTION,
+      name: "Retention — Past Leads",
+      budget_split_pct: 25,
+      campaign_daily_budget_cents: daily_budget_cents,
+      optimization_goal,
+      optimization_event,
+      targeting_core: buildRetentionTargeting({ geo, audiences: customer_list_audiences }),
+      advantage_audience: 0,
+      target_cpa_cents,
+    }));
+  }
+
+  auditEntries.push({
+    key: "ads_per_ad_set",
+    inputs: { prospecting_spend: split.prospecting, retention_spend: split.retention, target_cpa_cents },
+    output: {
+      prospecting: ad_sets[0].ads_per_ad_set,
+      retention: ad_sets[1]?.ads_per_ad_set || null,
+    },
+    reason_code: "budget_signal_tier",
+    explanation: `Prospecting gets ${ad_sets[0].ads_per_ad_set} ads at $${(split.prospecting / 100).toFixed(0)}/day.${ad_sets[1] ? ` Retention gets ${ad_sets[1].ads_per_ad_set} at $${(split.retention / 100).toFixed(0)}/day.` : ""}`,
+  });
+
+  // ─ Campaign ─────────────────────────────────────────────────────────────
+  const campaign = {
+    name: `${brand_name} — ${product_focus.name}`,
+    objective: "OUTCOME_LEADS",
+    buying_type: "AUCTION",
+    bid_strategy: "LOWEST_COST_WITHOUT_CAP",
+    budget_period: budget.period,
+    daily_budget_cents: budget.period === "daily" ? daily_budget_cents : null,
+    lifetime_budget_cents: budget.period === "lifetime" ? budget.lifetime_budget_cents : null,
+    schedule: {
+      start_date: schedule.start_date,
+      end_date: schedule.end_date,
+      duration_days: schedule.duration_days,
+    },
+    expected_advantage_state: ADVANTAGE_STATE_BY_OBJECTIVE.OUTCOME_LEADS,
+    promoted_object: buildLeadsPromotedObject(conversion_location, pixel_id, page_id),
+  };
+
+  const economics = {
+    aov_cents: product_focus.price_cents,
+    margin_percent: product_focus.margin_percent,
+    target_cpa_cents,
+    min_daily_budget_cents,
+    projected_weekly_conversions,
+    expected_cpa_cents: null,
+    contribution_buffer_pct,
+  };
+
+  return { campaign, ad_sets, economics, audit: { entries: auditEntries } };
+}
+
+function computeLeadsOptimizationGoal(conversionLocation, hasCrmQualitySignal) {
+  if (hasCrmQualitySignal) return "QUALITY_LEAD";
+  if (conversionLocation === "INSTANT_FORM") return "LEAD_GENERATION";
+  return "OFFSITE_CONVERSIONS";
+}
+
+function buildLeadsPromotedObject(conversionLocation, pixel_id, page_id) {
+  if (conversionLocation === "INSTANT_FORM") {
+    return {
+      pixel_id: null,
+      custom_event_type: null,
+      page_id: page_id || null,
+      application_id: null,
+      object_store_url: null,
+    };
+  }
+  return {
+    pixel_id: pixel_id || null,
+    custom_event_type: "LEAD",
+    page_id: null,
+    application_id: null,
+    object_store_url: null,
+  };
+}
+
+function primaryGeoLabel(geo) {
+  if (!geo) return "US";
+  if (Array.isArray(geo.countries) && geo.countries.length) return geo.countries.join(", ");
+  if (geo.country) return geo.country;
+  return "US";
+}
+
+function adSetCountExplanationSingle(decision, cohort, dailyBudget) {
+  switch (decision.reason) {
+    case "no_cohort":
+      return "No past-lead list connected. Running prospecting only.";
+    case "small_cohort":
+      return `Past-lead cohort is small (${cohort?.size?.toLocaleString() || 0}). Running prospecting only.`;
+    case "low_repeat_rate":
+      return `Past leads rarely re-engage (${Math.round((cohort?.repeat_rate || 0) * 100)}%). Retention ad set wouldn't pay back.`;
+    case "low_match_quality":
+      return "Match rate below 40% — list quality too low for a dedicated retention ad set.";
+    case "budget_insufficient":
+      return `Budget of $${(dailyBudget / 100).toFixed(0)}/day can't sustain both ad sets through learning. Running prospecting only.`;
+    default:
+      return "Running a single prospecting ad set.";
+  }
+}

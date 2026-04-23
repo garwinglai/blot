@@ -60,14 +60,10 @@ export default function useIntegrationActions() {
     // Handle different statuses
     if (status === "setup_required" && integration) {
       setActiveSetup(INTEGRATIONS[integration]);
-    } else if (status === "select_account" && integration) {
-      refetch().then(() => {
-        setAccountSelector(INTEGRATIONS[integration]);
-      });
-      return;
     }
 
-    // Meta single-account: auto-connected, chain to pixel selection
+    // Meta: granted accounts are auto-connected by the callback (one row per
+    // granted account) — no in-Blot selector. Chain straight to pixel selection.
     if (integration === "meta" && status === "connected" && !error) {
       pendingPixelCheck.current = true;
     }
@@ -120,14 +116,12 @@ export default function useIntegrationActions() {
     return () => clearInterval(interval);
   }, [handleOAuthMessage]);
 
-  // Handle URL callback (fallback)
+  // Handle URL callback (fallback for non-popup OAuth flows)
   useEffect(() => {
     const integration = searchParams.get("integration");
     const status = searchParams.get("status");
     if (integration && status === "setup_required") {
       setActiveSetup(INTEGRATIONS[integration]);
-    } else if (integration && status === "select_account") {
-      setAccountSelector(INTEGRATIONS[integration]);
     }
     if (integration) refetch();
   }, [searchParams, refetch]);

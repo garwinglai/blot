@@ -635,8 +635,8 @@ function AudienceRow({ list, metaAdAccountId, onResync, onDelete, resyncing, del
 }
 
 /**
- * Plain-language status summary. Headlines kept ≤4 words; nuance (seed
- * quality, missing pieces) moves into the expanded dropdown's Suggestions.
+ * Plain-language status summary. Headlines kept short — just the state.
+ * Lookalike type and other detail live in the expanded dropdown.
  *   tone: 'ready' | 'building' | 'pending' | 'warn'
  *   headline: one short summary shown next to a state dot
  */
@@ -644,9 +644,7 @@ function computeStatusSummary(list) {
   if (list.status === "failed") return { tone: "warn", headline: "Upload failed" };
   if (list.status === "pending_meta") return { tone: "pending", headline: "Not uploaded yet" };
   if (list.status === "uploading") return { tone: "building", headline: "Uploading…" };
-  if (!list.lookalike_audience_id) return { tone: "ready", headline: "Ready · No lookalike" };
-  const source = list.lookalike_source === "value_based" ? "Value-based" : "Standard";
-  return { tone: "ready", headline: `Ready · ${source} lookalike` };
+  return { tone: "ready", headline: "Ready" };
 }
 
 /**

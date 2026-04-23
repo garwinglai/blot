@@ -1,0 +1,276 @@
+/**
+ * buildSalesPlan — produces the campaign + ad_sets + economics + audit
+ * sections of plan_data for OUTCOME_SALES campaigns.
+ *
+ * Target state on Meta: ADVANTAGE_PLUS_SALES.
+ *
+ * Key rules:
+ *   - 1 campaign. CBO (budget at campaign level). bid_strategy LOWEST_COST.
+ *   - 1 or 2 ad sets via computeAdSetCount. Default prospecting; add retention
+ *     only when cohort economics + budget justify it.
+ *   - Prospecting: Advantage+ Audience ON, lookalike as signal, exclude past.
+ *   - Retention: Advantage+ Audience OFF, direct-target past customers.
+ *   - Optimization event cascade (PURCHASE → ATC → VC → LinkClick) based on
+ *     projected weekly conversions.
+ */
+
+import { computeTargetCpa } from "@/lib/ads/business/computeTargetCpa";
+import { computeOptimizationEvent, OptimizationEvent } from "@/lib/ads/business/computeOptimizationEventCascade";
+import { calculateMinBudgetForLearning } from "@/lib/ads/business/mathHelpers";
+import { computeAdSetCount, splitDailyBudgetByCount } from "@/lib/ads/business/computeAdSetCount";
+import { PLAN_VERSION, ADVANTAGE_STATE_BY_OBJECTIVE, AD_SET_ROLE } from "./planDataSchema";
+import { buildAdSet } from "./helpers/buildAdSet";
+import { buildProspectingTargeting, buildRetentionTargeting } from "./helpers/buildTargeting";
+
+const OPTIMIZATION_EVENT_TO_META = {
+  PURCHASE: "PURCHASE",
+  ADD_TO_CART: "ADD_TO_CART",
+  VIEW_CONTENT: "VIEW_CONTENT",
+  LINK_CLICK: "LINK_CLICK",
+};
+
+/**
+ * @typedef {Object} BuildSalesPlanInput
+ * @property {string} brand_name
+ * @property {Object} product_focus — { product_id, name, price_cents, margin_percent, image_url?, landing_page_url? }
+ * @property {Object} geo
+ * @property {Object} budget — { period: "daily"|"lifetime", daily_budget_cents?, lifetime_budget_cents? }
+ * @property {Object} schedule — { start_date, end_date, duration_days }
+ * @property {string|null} pixel_id
+ * @property {Object|null} customer_list_audiences — Phase 3 audience IDs
+ * @property {Object|null} cohort — Phase 2 cohort metrics
+ * @property {number|null} [contribution_buffer_pct] — default 0.30
+ */
+
+/**
+ * @param {BuildSalesPlanInput} input
+ * @returns {{ campaign, ad_sets, economics, audit }} partial plan_data (no top-level objective/constraint wrapping)
+ */
+export function buildSalesPlan(input) {
+  const {
+    brand_name,
+    product_focus,
+    geo,
+    budget,
+    schedule,
+    pixel_id,
+    customer_list_audiences,
+    cohort,
+    contribution_buffer_pct = 0.30,
+  } = input;
+
+  const auditEntries = [];
+
+  // ─ Derive economics ─────────────────────────────────────────────────────
+  const target_cpa_cents = computeTargetCpa(
+    product_focus.price_cents,
+    product_focus.margin_percent,
+    contribution_buffer_pct,
+  );
+  auditEntries.push({
+    key: "target_cpa_cents",
+    inputs: {
+      aov_cents: product_focus.price_cents,
+      margin_percent: product_focus.margin_percent,
+      buffer_pct: contribution_buffer_pct,
+    },
+    output: target_cpa_cents,
+    reason_code: "aov_margin_buffer",
+    explanation: `We aim for $${(target_cpa_cents / 100).toFixed(2)} CPA — ${Math.round((1 - contribution_buffer_pct) * 100)}% of your gross margin per sale. Reserves ${Math.round(contribution_buffer_pct * 100)}% contribution.`,
+  });
+
+  const min_daily_budget_cents = calculateMinBudgetForLearning(target_cpa_cents, 50);
+  const daily_budget_cents = budget.period === "daily"
+    ? budget.daily_budget_cents
+    : Math.round((budget.lifetime_budget_cents || 0) / (schedule.duration_days || 1));
+  const projected_weekly_conversions = target_cpa_cents > 0
+    ? Math.floor((daily_budget_cents * 7) / target_cpa_cents)
+    : 0;
+
+  // ─ Optimization event cascade ───────────────────────────────────────────
+  // Without a pixel, Meta has no conversion signal to optimize against — every
+  // OFFSITE_CONVERSIONS event (PURCHASE / ADD_TO_CART / VIEW_CONTENT) requires
+  // a pixel to track. Force LINK_CLICK in that case, and log the pixel gap
+  // separately so the user sees "connect a pixel" rather than a budget scold.
+  const hasPixel = !!pixel_id;
+  let optimization_event;
+  let optEventReasonCode;
+  let optEventExplanation;
+  if (!hasPixel) {
+    optimization_event = OptimizationEvent.LINK_CLICK;
+    optEventReasonCode = "no_pixel_fallback";
+    optEventExplanation = "No Meta pixel connected — Meta can't optimize for purchases without conversion tracking. Falling back to Link Click: you'll pay for traffic to your landing page, not purchases. Connect a pixel to enable Purchase optimization.";
+  } else {
+    optimization_event = computeOptimizationEvent(daily_budget_cents, target_cpa_cents);
+    optEventReasonCode = eventReasonCode(optimization_event, projected_weekly_conversions);
+    optEventExplanation = eventExplanation(optimization_event, projected_weekly_conversions);
+  }
+  auditEntries.push({
+    key: "optimization_event",
+    inputs: { daily_budget_cents, target_cpa_cents, has_pixel: hasPixel },
+    output: optimization_event,
+    reason_code: optEventReasonCode,
+    explanation: optEventExplanation,
+  });
+
+  // ─ Ad set count decision ────────────────────────────────────────────────
+  const ad_set_decision = computeAdSetCount({
+    cohortRepeatRate: cohort?.repeat_rate,
+    cohortSize: cohort?.size,
+    cohortMatchCount: cohort?.match_count,
+    dailyBudgetCents: daily_budget_cents,
+    targetCpaCents: target_cpa_cents,
+  });
+  auditEntries.push({
+    key: "ad_set_count",
+    inputs: {
+      cohort_size: cohort?.size || 0,
+      repeat_rate: cohort?.repeat_rate || 0,
+      daily_budget_cents,
+      target_cpa_cents,
+    },
+    output: { count: ad_set_decision.count, retention_eligible: ad_set_decision.retentionEligible },
+    reason_code: ad_set_decision.reason,
+    explanation: adSetCountExplanation(ad_set_decision, cohort, daily_budget_cents),
+  });
+
+  // ─ Budget split ─────────────────────────────────────────────────────────
+  const split = splitDailyBudgetByCount(daily_budget_cents, ad_set_decision.count);
+
+  // ─ Build ad sets ────────────────────────────────────────────────────────
+  const ad_sets = [];
+  const metaEvent = OPTIMIZATION_EVENT_TO_META[optimization_event] || "PURCHASE";
+
+  // Prospecting ad set (always)
+  ad_sets.push(buildAdSet({
+    role: AD_SET_ROLE.PROSPECTING,
+    name: `Prospecting — ${primaryGeoLabel(geo)}`,
+    budget_split_pct: ad_set_decision.count === 2 ? 75 : 100,
+    campaign_daily_budget_cents: daily_budget_cents,
+    optimization_goal: optimization_event === "LINK_CLICK" ? "LINK_CLICKS" : "OFFSITE_CONVERSIONS",
+    optimization_event: metaEvent,
+    targeting_core: buildProspectingTargeting({ geo, audiences: customer_list_audiences }),
+    advantage_audience: 1,
+    target_cpa_cents,
+  }));
+
+  // Retention ad set (conditional)
+  if (ad_set_decision.count === 2) {
+    ad_sets.push(buildAdSet({
+      role: AD_SET_ROLE.RETENTION,
+      name: "Retention — Past Customers",
+      budget_split_pct: 25,
+      campaign_daily_budget_cents: daily_budget_cents,
+      optimization_goal: "OFFSITE_CONVERSIONS",
+      optimization_event: metaEvent,
+      targeting_core: buildRetentionTargeting({ geo, audiences: customer_list_audiences }),
+      advantage_audience: 0, // Don't expand past the retention cohort
+      target_cpa_cents,
+    }));
+  }
+
+  auditEntries.push({
+    key: "ads_per_ad_set",
+    inputs: { prospecting_spend: split.prospecting, retention_spend: split.retention, target_cpa_cents },
+    output: {
+      prospecting: ad_sets[0].ads_per_ad_set,
+      retention: ad_sets[1]?.ads_per_ad_set || null,
+    },
+    reason_code: "budget_signal_tier",
+    explanation: `Prospecting gets ${ad_sets[0].ads_per_ad_set} ads at $${(split.prospecting / 100).toFixed(0)}/day.${ad_sets[1] ? ` Retention gets ${ad_sets[1].ads_per_ad_set} at $${(split.retention / 100).toFixed(0)}/day.` : ""}`,
+  });
+
+  // ─ Campaign ─────────────────────────────────────────────────────────────
+  const campaign = {
+    name: `${brand_name} — ${product_focus.name}`,
+    objective: "OUTCOME_SALES",
+    buying_type: "AUCTION",
+    bid_strategy: "LOWEST_COST_WITHOUT_CAP",
+    budget_period: budget.period,
+    daily_budget_cents: budget.period === "daily" ? daily_budget_cents : null,
+    lifetime_budget_cents: budget.period === "lifetime" ? budget.lifetime_budget_cents : null,
+    schedule: {
+      start_date: schedule.start_date,
+      end_date: schedule.end_date,
+      duration_days: schedule.duration_days,
+    },
+    expected_advantage_state: ADVANTAGE_STATE_BY_OBJECTIVE.OUTCOME_SALES,
+    promoted_object: buildSalesPromotedObject(pixel_id, metaEvent),
+  };
+
+  // ─ Economics block ──────────────────────────────────────────────────────
+  const economics = {
+    aov_cents: product_focus.price_cents,
+    margin_percent: product_focus.margin_percent,
+    target_cpa_cents,
+    min_daily_budget_cents,
+    projected_weekly_conversions,
+    expected_cpa_cents: null, // Filled by prefillPlanFields (Bayesian blend)
+    contribution_buffer_pct,
+  };
+
+  return { campaign, ad_sets, economics, audit: { entries: auditEntries } };
+}
+
+function buildSalesPromotedObject(pixel_id, event) {
+  return {
+    pixel_id: pixel_id || null,
+    custom_event_type: pixel_id ? event : null,
+    page_id: null,
+    application_id: null,
+    object_store_url: null,
+  };
+}
+
+function primaryGeoLabel(geo) {
+  if (!geo) return "US";
+  if (Array.isArray(geo.countries) && geo.countries.length) return geo.countries.join(", ");
+  if (geo.country) return geo.country;
+  if (Array.isArray(geo.regions) && geo.regions.length) return `${geo.regions.length} region(s)`;
+  if (Array.isArray(geo.custom_locations) && geo.custom_locations.length) return "Local";
+  return "US";
+}
+
+function eventReasonCode(event, projectedWeekly) {
+  if (event === OptimizationEvent.PURCHASE) return "weekly_purchases_above_50";
+  if (event === OptimizationEvent.ADD_TO_CART) return "cascade_to_atc";
+  if (event === OptimizationEvent.VIEW_CONTENT) return "cascade_to_vc";
+  return "cascade_to_link_click";
+}
+
+function eventExplanation(event, projectedWeekly) {
+  if (event === OptimizationEvent.PURCHASE) {
+    return `You'll generate ~${projectedWeekly} purchases per week — well above Meta's 50-event learning threshold.`;
+  }
+  if (event === OptimizationEvent.ADD_TO_CART) {
+    return `Purchases are below 50/week (projected ~${projectedWeekly}). Optimizing on Add-to-Cart instead — cheaper upstream signal Meta can learn from.`;
+  }
+  if (event === OptimizationEvent.VIEW_CONTENT) {
+    return `Purchases + carts are below 50/week combined. Optimizing on Landing Page View to give Meta enough signal to learn.`;
+  }
+  return `Budget can't support conversion optimization. Falling back to Link Click — you'll get traffic, but not optimized for sales.`;
+}
+
+function adSetCountExplanation(decision, cohort, dailyBudget) {
+  if (decision.count === 2) {
+    return `Your product has ${cohort?.size?.toLocaleString() || "?"} customers with a ${Math.round((cohort?.repeat_rate || 0) * 100)}% repeat rate. Retention is economically justified, and your budget supports both ad sets through Meta's learning phase.`;
+  }
+  switch (decision.reason) {
+    case "no_cohort":
+      // "no_cohort" means we have no repeat-purchase data for this product —
+      // either Shopify isn't connected, or Shopify is connected but has no
+      // matching orders. A customer list (CSV upload) by itself isn't cohort
+      // data; cohort comes from Shopify orders tied to the selected product.
+      return "Not enough order history for this product yet. Retention ads need ~1,000+ repeat customers — connect Shopify (or let order history build up) to enable a retention ad set.";
+    case "small_cohort":
+      return `Customer cohort (${cohort?.size?.toLocaleString() || 0}) is under 1,000. Running prospecting only; grow the list to justify retention.`;
+    case "low_repeat_rate":
+      return `Only ${Math.round((cohort?.repeat_rate || 0) * 100)}% of customers repeat — below the 25% threshold. Retention budget would be better spent on acquisition.`;
+    case "low_match_quality":
+      return "Match rate on Meta is below 40% — list quality is too low for a viable retention ad set. Running prospecting only.";
+    case "budget_insufficient":
+      return `Budget of $${(dailyBudget / 100).toFixed(0)}/day can't sustain both ad sets through Meta's learning phase. Running prospecting only — increase budget to split.`;
+    default:
+      return "Running a single prospecting ad set.";
+  }
+}

@@ -8,7 +8,7 @@
 
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
-import { createMetaClient } from "@/services/integrations";
+import { createMetaClient, filterAccessibleAdAccounts } from "@/services/integrations";
 
 export async function POST() {
   try {
@@ -49,10 +49,12 @@ export async function POST() {
       );
     }
 
-    // Fetch ad accounts
+    // Fetch ad accounts + filter to ones our app has permission on. See
+    // filterAccessibleAdAccounts — Meta's /me/adaccounts ignores per-account
+    // OAuth grants, so we filter client-side on the `tasks` field.
     const metaClient = createMetaClient(integration.access_token);
     const adAccountsData = await metaClient.getAdAccounts();
-    const adAccounts = adAccountsData.data || [];
+    const adAccounts = filterAccessibleAdAccounts(adAccountsData.data || []);
 
     if (adAccounts.length === 0) {
       return NextResponse.json({

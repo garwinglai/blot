@@ -27,12 +27,16 @@ export default function ConnectMetaStep({ onConnect, onSkip, onContinue, onBack 
     }
   }, [lastResult]);
 
-  // Populate accounts from integration metadata (avoids extra API call)
+  // Populate accounts from integration metadata (avoids extra API call).
+  // Fresh OAuth callback stores them as `all_available_accounts` (matches the
+  // legacy select-accounts key). Older rows used `ad_accounts`. Read either.
   useEffect(() => {
-    if (needsAccountSelection && metaInt?.metadata?.ad_accounts?.length && !adAccounts) {
-      setAdAccounts(metaInt.metadata.ad_accounts);
+    const md = metaInt?.metadata;
+    const list = md?.ad_accounts?.length ? md.ad_accounts : md?.all_available_accounts;
+    if (needsAccountSelection && list?.length && !adAccounts) {
+      setAdAccounts(list);
     }
-  }, [needsAccountSelection, metaInt?.metadata?.ad_accounts]);
+  }, [needsAccountSelection, metaInt?.metadata?.ad_accounts, metaInt?.metadata?.all_available_accounts]);
 
   // Track whether OAuth completed in this session (prevents auto-advance on back-nav)
   const didOAuthThisSession = useRef(false);
