@@ -2,25 +2,61 @@
 
 import { useState, useRef } from "react";
 import { useClickOutside } from "@/hooks";
-import { INDUSTRIES } from "@/data/brandOptions";
+import { getIndustryByLabel, getIndustryOptions } from "@/playbooks/industriesMeta";
 
-export default function IndustryDropdown({ value, onChange }) {
+/**
+ * Industry picker — searchable 28-item list from industriesMeta.js.
+ * Shows a compliance disclaimer inline below the picker when the chosen
+ * industry carries Meta's special_ad_categories or restricted-category flags.
+ *
+ * Props:
+ *  - value (string): current industry label
+ *  - onChange (string → void): called when user picks
+ *  - needsConfirmation (bool): when true, requires user to tick a "this is
+ *    correct" checkbox before save/continue. Used in onboarding where the
+ *    industry is AI-prefilled from Firecrawl and high-stakes enough to
+ *    demand explicit human verification.
+ *  - confirmed (bool): controlled confirmation state (required if needsConfirmation)
+ *  - onConfirmedChange (bool → void): controlled handler (required if needsConfirmation)
+ */
+export default function IndustryDropdown({
+  value,
+  onChange,
+  needsConfirmation = false,
+  confirmed = false,
+  onConfirmedChange,
+  invalid = false,
+}) {
   const [isOpen, setIsOpen] = useState(false);
   const [search, setSearch] = useState("");
   const ref = useRef(null);
 
   useClickOutside(ref, () => setIsOpen(false));
 
-  const filtered = INDUSTRIES.filter((industry) =>
-    industry.toLowerCase().includes(search.toLowerCase())
-  );
+  const options = getIndustryOptions();
+  const filtered = options.filter((o) => o.label.toLowerCase().includes(search.toLowerCase()));
+  const current = getIndustryByLabel(value);
+  const disclaimer = current?.disclaimer || null;
+
+  const handlePick = (label) => {
+    onChange(label);
+    setIsOpen(false);
+    setSearch("");
+    // Picking manually auto-confirms when the caller tracks confirmation —
+    // the user's explicit click IS the confirmation. AI-prefilled values
+    // arrive without a click, which is why confirmation stays false for
+    // those until the user ticks the box.
+    if (needsConfirmation) onConfirmedChange?.(true);
+  };
 
   return (
     <div ref={ref} className="relative">
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className="w-full px-3 py-2 rounded-md border border-silver bg-paper text-ink text-sm text-left focus:outline-none focus:ring-2 focus:ring-plum"
+        className={`w-full px-3 py-2 rounded-md border bg-paper text-ink text-sm text-left focus:outline-none focus:ring-2 ${
+          invalid ? "border-apricot focus:ring-apricot" : "border-silver focus:ring-plum"
+        }`}
       >
         <span className={value ? "text-ink" : "text-slate"}>
           {value || "Select industry..."}
@@ -37,22 +73,55 @@ export default function IndustryDropdown({ value, onChange }) {
             className="w-full px-3 py-2 border-b border-silver text-sm focus:outline-none"
             autoFocus
           />
-          {filtered.map((industry) => (
+          {filtered.map((o) => (
             <button
-              key={industry}
+              key={o.id}
               type="button"
-              onClick={() => {
-                onChange(industry);
-                setIsOpen(false);
-                setSearch("");
-              }}
+              onClick={() => handlePick(o.label)}
               className={`w-full px-3 py-2 text-left text-sm hover:bg-silver/30 ${
-                value === industry ? "bg-plum/10 text-plum" : "text-ink"
+                value === o.label ? "bg-plum/10 text-plum" : "text-ink"
               }`}
             >
-              {industry}
+              {o.label}
             </button>
           ))}
+          {filtered.length === 0 && (
+            <div className="px-3 py-2 text-sm text-slate/60">No match — try another term.</div>
+          )}
+        </div>
+      )}
+
+      {/* Disclaimer + AI-prefilled confirmation. In onboarding (needsConfirmation)
+          both are floated to the right of the dropdown at lg+ so they don't
+          push the Audience field down. On narrower screens they fall back
+          inline. In settings (no needsConfirmation), the disclaimer alone
+          stays inline as before. */}
+      {(disclaimer || (needsConfirmation && value)) && (
+        <div
+          className={
+            needsConfirmation
+              ? "mt-2 space-y-2 lg:mt-0 lg:absolute lg:left-full lg:top-0 lg:ml-4 lg:w-64 lg:z-[5]"
+              : "mt-2 space-y-2"
+          }
+        >
+          {needsConfirmation && value && (
+            <label className="flex items-start gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={confirmed}
+                onChange={(e) => onConfirmedChange?.(e.target.checked)}
+                className="mt-0.5 w-4 h-4 shrink-0 rounded border-slate/40 accent-plum cursor-pointer"
+              />
+              <span className="text-[12px] leading-snug text-ink/75">
+                This is my industry. I&apos;ve verified it&apos;s correct — Meta compliance depends on this being accurate.
+              </span>
+            </label>
+          )}
+          {disclaimer && (
+            <div className="rounded-md border border-apricot/25 bg-apricot/[0.04] px-3 py-2 text-[12px] leading-snug text-ink/80">
+              {disclaimer}
+            </div>
+          )}
         </div>
       )}
     </div>

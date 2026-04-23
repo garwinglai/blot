@@ -432,9 +432,11 @@ export async function* chatStreamWithTools({ message, history = [], systemPrompt
     }
   }
 
-  // If confirm_campaign_intent was called but no text was written, use the discovery summary
+  // If confirm_campaign_intent was called but no text was written, emit a safe 2nd-person
+  // default. Never use discovery.summary here — that field is internal context fed to
+  // downstream AI prompts and is commonly written in 3rd person ("User wants to...").
   if (promptForChoice?.type === "confirm_start_intake" && !fullContent.trim()) {
-    const fallbackText = promptForChoice.discovery?.summary || "Let's get your campaign planned out.";
+    const fallbackText = "Let's get your campaign planned out.";
     fullContent += fallbackText;
     yield { content: fallbackText, done: false };
   }

@@ -66,10 +66,8 @@ export function WorkspaceProvider({ children }) {
   const closePanel = useCallback(() => {
     setActivePanel(null);
     setPanelData({});
+    setChatScope(null);
     syncUrl(null, {});
-    // Intentionally does NOT touch chatScope. Closing the panel reclaims
-    // screen space; chat context persists until the user explicitly clears
-    // it via the chip X (clearChatScope).
   }, [syncUrl]);
 
   const clearChatScope = useCallback(() => {

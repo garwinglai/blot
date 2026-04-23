@@ -99,7 +99,6 @@ export function useImportBrand(brandKit) {
         - Logo: ${resultData?.logo ? "yes" : "no"}
         - Product images: ${resultData?.productImages?.length || 0}
         - Photography style: ${resultData?.photography_style || "none"}
-        - Business type: ${resultData?.business_type || "unknown"}
       `);
 
       return resultData;

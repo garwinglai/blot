@@ -114,29 +114,16 @@ async function hydrateProducts(shop, token, userId, supabase, send, mode = "onbo
 
   const { products } = await fetchProducts(shop, token);
 
-  if (products.length > 0) {
-    const rows = products.map((p) => ({
-      user_id: userId,
-      shopify_product_id: p.id,
-      title: p.title,
-      status: p.status,
-      product_type: p.productType,
-      product_url: p.handle ? `https://${shop}/products/${p.handle}` : null,
-      price_cents: parseCents(p.variants?.[0]?.price),
-      cost_cents: parseCents(p.variants?.[0]?.costPerItem),
-      currency: p.variants?.[0]?.currency || "USD",
-      variants: p.variants || [],
-      synced_at: new Date().toISOString(),
-    }));
+  // Products are NOT persisted here — only the ones the user picks in
+  // SelectProductsStep are inserted via /api/onboarding/select-products.
+  const enriched = products.map((p) => ({
+    ...p,
+    product_url: p.handle ? `https://${shop}/products/${p.handle}` : null,
+  }));
 
-    await supabase
-      .from("products")
-      .upsert(rows, { onConflict: "user_id,shopify_product_id" });
-  }
+  send({ type: "progress", step: "products", status: `Found ${products.length} products`, done: true });
 
-  send({ type: "progress", step: "products", status: `Imported ${products.length} products`, done: true });
-
-  return { count: products.length, topProducts: products.slice(0, 3) };
+  return { count: products.length, products: enriched, topProducts: enriched.slice(0, 3) };
 }
 
 async function hydrateRevenue(shop, token, currency, bpId, supabase, send) {

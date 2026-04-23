@@ -104,7 +104,10 @@ export async function pushPlanToMeta({
     const metaObjective = toPlatformObjective(planData.objective, "meta");
     const { optimizationGoal, billingEvent, promotedObject } = resolveOptimization(planData, pixelId);
     const ctaType = defaultCta(planData.objective);
-    const specialAdCategories = resolveSpecialAdCategories(brandKit || {});
+    // brandKit carries { industry, sub_niche }. sub_niche is the per-campaign
+    // answer (from plan_data) for the 5 ambiguous industries. Together they
+    // determine the final special_ad_categories array Meta requires.
+    const specialAdCategories = resolveSpecialAdCategories(brandKit || {}, brandKit?.sub_niche || null);
     const isLifetime = planData.budget_period === "lifetime" || planData.budget_period === "total";
     const campaigns = getCampaignsFromPlan(planData);
 
@@ -170,9 +173,19 @@ async function pushSingleCampaign({
   const metaAdSetIds = [];
 
   for (const adSet of adSets) {
-    const geoCountries = adSet.targeting?.countries?.length ? adSet.targeting.countries : ["US"];
-    const targeting = { geo_locations: { countries: geoCountries } };
-    if (adSet.targeting?.regions?.length) targeting.geo_locations.regions = adSet.targeting.regions;
+    // Geo targeting supports three Meta location types:
+    //   - countries: nationwide or multi-country
+    //   - regions: specific US states (or other country subdivisions)
+    //   - custom_locations: radius targeting around a specific lat/lng (for
+    //     local businesses; takes precedence over countries when present).
+    const targeting = { geo_locations: {} };
+    if (adSet.targeting?.custom_locations?.length) {
+      targeting.geo_locations.custom_locations = adSet.targeting.custom_locations;
+    } else {
+      const geoCountries = adSet.targeting?.countries?.length ? adSet.targeting.countries : ["US"];
+      targeting.geo_locations.countries = geoCountries;
+      if (adSet.targeting?.regions?.length) targeting.geo_locations.regions = adSet.targeting.regions;
+    }
 
     const params = {
       name: adSet.name, campaignId: metaCampaignId, targeting, status: "PAUSED",
@@ -183,18 +196,15 @@ async function pushSingleCampaign({
     if (!isCBO) {
       if (isLifetime) {
         params.lifetimeBudget = Math.round(planData.budget_cents * (campaignEntry.budget_pct || 100) / 100 * (adSet.budget_split_pct || 100) / 100);
-        if (planData.schedule?.start_date) params.startTime = new Date(planData.schedule.start_date).toISOString();
-        if (planData.schedule?.end_date) params.endTime = new Date(planData.schedule.end_date).toISOString();
       } else {
         params.dailyBudget = adSet.budget_cents;
       }
-    } else {
-      // CBO ad sets still need start/end for lifetime campaigns
-      if (isLifetime) {
-        if (planData.schedule?.start_date) params.startTime = new Date(planData.schedule.start_date).toISOString();
-        if (planData.schedule?.end_date) params.endTime = new Date(planData.schedule.end_date).toISOString();
-      }
     }
+
+    // Schedule applies regardless of budget type — user's picked start/end dates
+    // flow to Meta for both daily and lifetime budgets, ABO and CBO adsets.
+    if (planData.schedule?.start_date) params.startTime = new Date(planData.schedule.start_date).toISOString();
+    if (planData.schedule?.end_date) params.endTime = new Date(planData.schedule.end_date).toISOString();
 
     if (promotedObject) params.promotedObject = promotedObject;
     const metaAdSet = await createAdSet(accessToken, adAccountId, params);

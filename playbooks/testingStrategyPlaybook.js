@@ -42,21 +42,22 @@ const CREATIVE_SPECS = {
 };
 
 /**
- * Recommend campaign structure based on budget, business type, and objective.
+ * Recommend campaign structure based on budget, business model, and objective.
  * Evaluated in priority order — first match wins.
  *
- * @param {{ budgetTier: string, dailyBudgetCents?: number, businessType?: string, objective?: string, hasProductCatalog?: boolean }} params
+ * @param {{ budgetTier: string, dailyBudgetCents?: number, businessModel?: string, objective?: string, hasProductCatalog?: boolean }} params
  * @returns {{ structure: string, reasoning: string, creativeSpec: object, budgetSplit?: { testing: number, scaling: number } }}
  */
 export function recommendCampaignStructure({
   budgetTier,
   dailyBudgetCents = 0,
-  businessType = "ecommerce",
+  businessModel = "product",
   objective = "OUTCOME_SALES",
   hasProductCatalog = false,
 }) {
-  // 1. ASC for ecommerce with product catalog and adequate budget
-  if (businessType === "ecommerce" && hasProductCatalog && dailyBudgetCents >= DAILY_BUDGET_ASC_THRESHOLD_CENTS) {
+  // 1. ASC for physical-product businesses with product catalog and adequate budget
+  const isProductBusiness = businessModel === "product" || businessModel === "mixed";
+  if (isProductBusiness && hasProductCatalog && dailyBudgetCents >= DAILY_BUDGET_ASC_THRESHOLD_CENTS) {
     return {
       structure: "ASC",
       reasoning: "Advantage+ Shopping Campaign — Meta's ML handles targeting, bidding, and creative for catalog ads. Research shows ASC drives ~12% lower CPA vs manual campaigns for ecommerce.",

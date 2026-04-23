@@ -19,7 +19,6 @@ export function formatBrandContext(kit) {
   // ── Business info ────────────────────────────────────────────────
   if (kit.business_name) lines.push(`Business: ${kit.business_name}`);
   if (kit.industry) lines.push(`Industry: ${kit.industry}`);
-  if (kit.business_type) lines.push(`Business type: ${kit.business_type}`);
   if (kit.business_description) lines.push(`Description: ${kit.business_description}`);
   if (kit.target_audience) lines.push(`Target audience: ${kit.target_audience}`);
   if (kit.website_url) lines.push(`Website: ${kit.website_url}`);

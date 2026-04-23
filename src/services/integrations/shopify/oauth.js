@@ -50,7 +50,10 @@ export function validateShopDomain(shop) {
 export function buildShopifyAuthUrl(shop, state) {
   const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
   const apiKey = process.env.SHOPIFY_API_KEY;
-  const scopes = "read_orders,read_products,read_analytics";
+  // read_customers enables the customer-list pull for Meta lookalike seeding
+  // from the intake wizard. Existing integrations without this scope will hit
+  // a 403 on the customers endpoint — UI prompts them to re-authorize.
+  const scopes = "read_orders,read_products,read_analytics,read_customers";
   const redirectUri = `${baseUrl}/api/integrations/shopify/callback`;
 
   const url = new URL(`https://${shop}/admin/oauth/authorize`);

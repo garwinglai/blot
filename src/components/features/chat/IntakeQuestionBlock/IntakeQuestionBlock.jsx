@@ -8,27 +8,41 @@ import IntakeProductPickerCard from "./IntakeProductPickerCard";
 import IntakeMarginCard from "./IntakeMarginCard";
 import IntakeConfirmCard from "./IntakeConfirmCard";
 import IntakeHistoricalDataCard from "./IntakeHistoricalDataCard";
+import IntakeObjectiveCard from "./IntakeObjectiveCard";
 import IntakeGeoCard from "./IntakeGeoCard";
 import IntakeCustomerListCard from "./IntakeCustomerListCard";
+import IntakeSubNicheCard from "./IntakeSubNicheCard";
 import BudgetImpactSimulator from "./BudgetImpactSimulator";
 import IntakeDraftingState from "./IntakeDraftingState";
+import { getIndustryByLabel } from "@/playbooks/industriesMeta";
+import { recommendGoalOptions } from "@/playbooks/goalRecommendationPlaybook";
+import { useBrandKit } from "@/hooks";
 
 const CANCEL_THRESHOLD = 0;
 
-const ALL_STEPS = ["product_pick", "product_details", "historical_data", "geo", "customer_list", "budget", "confirm"];
+// sub_niche sits right after product_details because it's a product-level
+// compliance characterization ("is this specific product a regulated thing?"),
+// not a gotcha saved for review. Conditionally included — only rendered when
+// the user's industry has a subNiche definition (Finance, Legal, Mobile Apps).
+const ALL_STEPS = ["objective", "product_pick", "product_details", "sub_niche", "historical_data", "budget", "geo", "customer_list", "confirm"];
 
 const STEP_TIPS = {
-  product_pick: "Pick the product you want to advertise. One product per campaign for cleaner data.",
+  objective: "Blot already has a recommendation based on your business — change it if something else fits better.",
+  product_pick: "One product per campaign.",
   product_details: "Blot uses this to figure out how much you can spend per sale and stay profitable.",
+  sub_niche: "Meta requires specific category declarations for regulated products — this keeps your ads delivering.",
   historical_data: "Past ad performance helps Blot set smarter budgets and goals.",
   geo: "Blot targets the US by default. You can narrow to specific states if your product is regional.",
-  customer_list: "Upload a customer list so Blot can find people like your best buyers on Meta.",
-  budget: "More budget = more data for Meta. The faster Meta learns who buys, the cheaper your ads get.",
+  customer_list: "Help Meta find more customers like your best ones.",
+  budget: "Blot picks your budget, or set your own.",
 };
 
-/** Derive active steps — all steps are always active in the new flow. */
-function getSteps() {
-  return ALL_STEPS;
+/** Derive active steps for this user. sub_niche is dropped unless the
+ *  user's industry has a subNiche definition (Finance, Legal, Mobile Apps). */
+function getSteps(industryLabel) {
+  const industry = getIndustryByLabel(industryLabel);
+  if (industry?.subNiche) return ALL_STEPS;
+  return ALL_STEPS.filter((s) => s !== "sub_niche");
 }
 
 /**
@@ -49,7 +63,33 @@ export default function IntakeQuestionBlock({
   chatImages,
   drafting,
 }) {
-  const steps = useMemo(() => getSteps(), []);
+  // Prefer the LIVE brand kit industry over the snapshotted intakeData value.
+  // Reason: if the user opens BrandKitPanel mid-intake and saves a new industry,
+  // the steps list needs to recompute — the sub-niche step should appear
+  // (Legal / Finance / Mobile Apps / Automotive / Real Estate / Nonprofit) or
+  // disappear depending on the new pick. intakeData is snapshotted at the
+  // time the intake message was created, so reading it alone means the user
+  // would have to restart intake to see the right questions — bad UX.
+  const { business: liveBusiness } = useBrandKit();
+  const industryLabel = liveBusiness?.industry || intakeData?.industryCategory || null;
+  const steps = useMemo(() => getSteps(industryLabel), [industryLabel]);
+
+  // Live-derive the recommended objective from the current brand kit so the
+  // "Blot recommends" accent tracks industry changes made in BrandKitPanel
+  // mid-intake. Falls back to the server-computed value from intakeData when
+  // the brand kit hasn't loaded yet (avoids a flash of the wrong pick on
+  // first render). Server and client call the same pure playbook, so the
+  // two can't drift.
+  const recommendedObjective = useMemo(() => {
+    if (!liveBusiness?.industry) {
+      return intakeData?.recommendations?.suggestedObjective || "OUTCOME_SALES";
+    }
+    const kitShape = {
+      industry: liveBusiness.industry,
+      website_url: liveBusiness.source_url,
+    };
+    return recommendGoalOptions(kitShape).topPicks[0]?.objectiveKey || "OUTCOME_SALES";
+  }, [liveBusiness?.industry, liveBusiness?.source_url, intakeData?.recommendations?.suggestedObjective]);
 
   const cleanInitial = initialAnswers
     ? (() => { const { additional_notes, ...rest } = initialAnswers; return rest; })()
@@ -67,6 +107,14 @@ export default function IntakeQuestionBlock({
   // Prefetch campaign data on mount so step 3 doesn't need to load
   const [campaignFetch, setCampaignFetch] = useState({ phase: "loading", campaigns: null });
   const hasFetched = useRef(false);
+
+  // Scroll-on-step-change: each step's content has a different natural height,
+  // so when the user advances, the block grows or shrinks inside the chat
+  // stream. Without this, short→tall transitions push the Continue button
+  // below the fold. On every step change we scroll the block's top into the
+  // scroll container so the full question is visible from the top.
+  const blockRef = useRef(null);
+  const hasScrolledOnceRef = useRef(false);
 
   const fetchCampaigns = useCallback(async () => {
     setCampaignFetch({ phase: "loading", campaigns: null });
@@ -94,6 +142,72 @@ export default function IntakeQuestionBlock({
   useEffect(() => {
     onProgressChange?.(currentStep, answers);
   }, [currentStep, answers]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Keep currentStep aligned to the same stepKey when `steps` changes shape.
+  // When industry changes mid-intake via BrandKitPanel, sub_niche appears or
+  // disappears, which shifts every later step's index. Without this, a user
+  // on "historical_data" (index 3 without sub_niche) would suddenly land on
+  // "sub_niche" (index 3 with sub_niche) — confusing. We track the stepKey
+  // they're viewing and re-find its index in the new array.
+  const prevStepsRef = useRef(steps);
+  useEffect(() => {
+    const prev = prevStepsRef.current;
+    if (prev === steps) return;
+    const prevKey = prev[currentStep];
+    prevStepsRef.current = steps;
+    if (!prevKey) return;
+    const newIdx = steps.indexOf(prevKey);
+    if (newIdx >= 0 && newIdx !== currentStep) {
+      setCurrentStep(newIdx);
+    } else if (newIdx < 0) {
+      // Current step was removed (e.g. user was on sub_niche, industry changed
+      // to a non-regulated one). Clamp to a valid index — the step at the same
+      // position in the new array, which is the logical next step.
+      setCurrentStep(Math.min(currentStep, steps.length - 1));
+    }
+  }, [steps, currentStep]);
+
+  // Clear stale sub_niche in two cases:
+  //   1. New industry has no sub-niche at all (step removed) — stored answer
+  //      would silently leak into plan_data at submit and show a ghost row
+  //      on the confirm card.
+  //   2. New industry DOES have sub-niche, but the stored id isn't one of the
+  //      new industry's options (e.g. user switched Finance → Legal: the
+  //      "credit_products" id isn't in Legal's options). Without clearing,
+  //      the user's original compliance intent gets silently dropped by
+  //      resolveMetaSpecialCategories at push time — better to force a
+  //      fresh answer against the new industry's actual options.
+  useEffect(() => {
+    if (!answers.sub_niche) return;
+    const needsClear = (() => {
+      if (!steps.includes("sub_niche")) return true;
+      const industry = getIndustryByLabel(industryLabel);
+      const validIds = industry?.subNiche?.options?.map((o) => o.id) || [];
+      return !validIds.includes(answers.sub_niche.id);
+    })();
+    if (needsClear) {
+      setAnswers((a) => {
+        const n = { ...a };
+        delete n.sub_niche;
+        return n;
+      });
+    }
+  }, [steps, industryLabel, answers.sub_niche]);
+
+  // Keep the full intake block in view after a step change. Delay so the
+  // slide transition (200ms) settles and the final step height is known
+  // before we scroll. Skip the very first render so we don't yank the chat
+  // view on mount — the chat history's own auto-scroll handles that.
+  useEffect(() => {
+    if (!hasScrolledOnceRef.current) {
+      hasScrolledOnceRef.current = true;
+      return;
+    }
+    const timer = setTimeout(() => {
+      blockRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 260);
+    return () => clearTimeout(timer);
+  }, [currentStep]);
 
   const stepKey = steps[currentStep];
   const isConfirmStep = stepKey === "confirm";
@@ -180,9 +294,17 @@ export default function IntakeQuestionBlock({
 
   if (!intakeData) return null;
 
+  // Effective objective: user's explicit pick (step 1) overrides Blot's brand-kit-based
+  // recommendation. Downstream steps (historical filter, budget CPA math, confirm)
+  // all read this same value so everything stays consistent with the user's choice.
+  const effectiveObjective = answers.objective?.id || recommendedObjective;
+
   const STEP_QUESTIONS = {
+    objective: "What's the goal of this campaign?",
     product_pick: "Which product do you want to advertise?",
     product_details: "Product price & margin",
+    sub_niche: "Compliance check",
+    budget: "Schedule & budget",
     historical_data: "Do you have past ad data for this product?",
     geo: "Where do you want to run ads?",
     customer_list: "Do you have an existing customer list?",
@@ -209,7 +331,7 @@ export default function IntakeQuestionBlock({
   }
 
   return (
-    <div className="mt-3 rounded-xl border border-slate/20 overflow-hidden bg-paper">
+    <div ref={blockRef} className="mt-3 rounded-xl border border-slate/20 overflow-hidden bg-paper">
       {/* Header */}
       <div className="flex items-start justify-between px-4 py-3 border-b border-slate/10">
         <div className="flex flex-col gap-1">
@@ -275,9 +397,18 @@ export default function IntakeQuestionBlock({
                 onChatAbout={() => handleChatAbout("confirm")}
                 disabled={disabled}
                 onPrev={() => goBack(currentStep - 1)}
-                suggestedObjective={intakeData?.recommendations?.suggestedObjective || "OUTCOME_SALES"}
-                industryCategory={intakeData?.industryCategory}
+                suggestedObjective={effectiveObjective}
+                industryCategory={industryLabel}
                 discoverySummary={suggestedAnswers?._discoverySummary}
+              />
+            ) : stepKey === "objective" ? (
+              <IntakeObjectiveCard
+                recommendedObjective={recommendedObjective}
+                previousData={answers.objective}
+                onSelect={(val) => handleSelect("objective", val)}
+                onChatAbout={() => handleChatAbout("objective")}
+                onPrev={currentStep > 0 ? () => goBack(currentStep - 1) : undefined}
+                disabled={disabled}
               />
             ) : stepKey === "product_pick" ? (
               <IntakeProductPickerCard
@@ -300,6 +431,15 @@ export default function IntakeQuestionBlock({
                 disabled={disabled}
                 onPrev={() => goBack(currentStep - 1)}
               />
+            ) : stepKey === "sub_niche" ? (
+              <IntakeSubNicheCard
+                industryLabel={industryLabel}
+                previousData={answers.sub_niche}
+                onSelect={(val) => handleSelect("sub_niche", val)}
+                onChatAbout={() => handleChatAbout("sub_niche")}
+                onPrev={() => goBack(currentStep - 1)}
+                disabled={disabled}
+              />
             ) : stepKey === "historical_data" ? (
               <IntakeHistoricalDataCard
                 previousData={answers.historical_data}
@@ -307,7 +447,7 @@ export default function IntakeQuestionBlock({
                 onSkip={() => handleSkip("historical_data")}
                 onPrev={() => goBack(currentStep - 1)}
                 disabled={disabled}
-                suggestedObjective={intakeData?.recommendations?.suggestedObjective || "OUTCOME_SALES"}
+                suggestedObjective={effectiveObjective}
                 prefetchedPhase={campaignFetch.phase}
                 prefetchedCampaigns={campaignFetch.campaigns}
                 onRefresh={fetchCampaigns}
@@ -336,8 +476,8 @@ export default function IntakeQuestionBlock({
                   marginPercent: answers.product_details?.averageMargin,
                   priceCents: answers.product_details?.products?.[0]?.price_cents,
                 }}
-                objectiveKey={intakeData?.recommendations?.suggestedObjective || "OUTCOME_SALES"}
-                industryCategory={intakeData?.industryCategory}
+                objectiveKey={effectiveObjective}
+                industryCategory={industryLabel}
                 extractedBudget={answers.budget || suggestedAnswers?.budget || null}
                 historicalData={answers.historical_data || null}
                 onSelect={(val) => handleSelect("budget", val)}

@@ -1,8 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useBrandKit } from "@/hooks/brand";
 import { usePlanDashboardData } from "@/hooks/plan";
+import { useWorkspace } from "@/contexts/WorkspaceContext";
+import { getIndustryByLabel, resolveMetaSpecialCategories } from "@/playbooks/industriesMeta";
 import VerdictHero from "./VerdictHero";
 import StrategySection from "./StrategySection";
 import GamePlanSection from "./GamePlanSection";
@@ -11,6 +13,7 @@ import CreativeCapacityCard from "./CreativeCapacityCard";
 import AdvancedDetails from "./AdvancedDetails";
 import CampaignStructureSection from "./CampaignStructureSection";
 import BudgetEditModal from "./BudgetEditModal";
+import MetaComplianceSection from "./MetaComplianceSection";
 import PlanFooter from "./PlanFooter";
 
 export default function PlanBriefView({ plan, assets, onApprove, onPush, onUpdate }) {
@@ -18,16 +21,33 @@ export default function PlanBriefView({ plan, assets, onApprove, onPush, onUpdat
   const [approveResult, setApproveResult] = useState(null);
   const [pushResult, setPushResult] = useState(null);
   const [editingBudget, setEditingBudget] = useState(false);
+  // Session-scoped compliance acknowledgement. Re-asked on every plan open
+  // intentionally — a compliance gate should default to "unconfirmed" so
+  // the user re-reads the categories any time they re-enter the flow.
+  const [complianceAck, setComplianceAck] = useState(false);
 
   const { brandKit } = useBrandKit();
+  const { openPanel } = useWorkspace();
   const pd = plan?.plan_data || {};
   const dashboard = usePlanDashboardData(pd, brandKit);
+
+  // Compliance gate — push stays disabled when the industry requires a
+  // special category or has restricted flags AND the user hasn't ticked
+  // the checkbox. Clean industries skip the gate entirely.
+  const complianceBlocksPush = useMemo(() => {
+    const industryLabel = brandKit?.business?.industry || null;
+    const industry = getIndustryByLabel(industryLabel);
+    const categories = resolveMetaSpecialCategories(industryLabel, pd.sub_niche || null);
+    const hasRestricted = (industry?.restrictedFlags?.length || 0) > 0;
+    const requiresAck = !industry || categories.length > 0 || hasRestricted;
+    return requiresAck && !complianceAck;
+  }, [brandKit?.business?.industry, pd.sub_niche, complianceAck]);
 
   if (!plan) return null;
 
   const status = plan.status || "draft";
   const canApprove = status === "draft" && !approving;
-  const canPush = status === "approved" && !approving;
+  const canPush = status === "approved" && !approving && !complianceBlocksPush;
 
   async function handleApprove() {
     setApproving(true);
@@ -81,6 +101,22 @@ export default function PlanBriefView({ plan, assets, onApprove, onPush, onUpdat
           {/* Section 5: Show the math (collapsed) */}
           <hr className="border-slate/8" />
           <ShowTheMath data={pd} dashboard={dashboard} />
+
+          {/* Section 6: Meta compliance — special_ad_categories, restricted flags,
+              acknowledgement gate. Only visible once the plan is approved-ready
+              (status approved or pushed) since that's the moment before launch. */}
+          {(status === "approved" || status === "draft") && (
+            <>
+              <hr className="border-slate/8" />
+              <MetaComplianceSection
+                industryLabel={brandKit?.business?.industry}
+                subNicheId={pd.sub_niche || null}
+                acknowledged={complianceAck}
+                onAckChange={setComplianceAck}
+                onAddIndustry={() => openPanel("brandkit")}
+              />
+            </>
+          )}
 
           {/* Advanced details (ad sets, geo, schedule) */}
           <hr className="border-slate/8" />

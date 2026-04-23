@@ -203,19 +203,29 @@ export function computeTestPlan({
 /**
  * Compute Blot's recommended total test budget from product economics.
  * Target: Phase 1 cost (50 events at seasonally adjusted CPA).
+ * Blends with past CPA when the user has historical data for this objective.
  */
 export function computeRecommendedTotalBudget({
   objectiveKey = "OUTCOME_SALES",
   marginPercent = null,
   priceCents = null,
   industryCategory = null,
+  pastCampaignData = null,
 }) {
   const benchmarks = lookupIndustryBenchmarks(industryCategory);
   let costPerEventCents;
+  let cpaSource = "industry_benchmark";
+  let priceCentsUsed = null;
+  let avgRoasUsed = null;
   if (objectiveKey === "OUTCOME_SALES") {
-    costPerEventCents = (priceCents && benchmarks?.avg_roas)
-      ? Math.max(500, Math.round(priceCents / benchmarks.avg_roas))
-      : (benchmarks?.cpa_cents || 3800);
+    if (priceCents && benchmarks?.avg_roas) {
+      costPerEventCents = Math.max(500, Math.round(priceCents / benchmarks.avg_roas));
+      cpaSource = "product_roas";
+      priceCentsUsed = priceCents;
+      avgRoasUsed = benchmarks.avg_roas;
+    } else {
+      costPerEventCents = benchmarks?.cpa_cents || 3800;
+    }
   } else if (objectiveKey === "OUTCOME_TRAFFIC") {
     costPerEventCents = benchmarks?.cpc_cents || 80;
   } else if (objectiveKey === "OUTCOME_LEADS") {
@@ -233,10 +243,50 @@ export function computeRecommendedTotalBudget({
   const seasonalMultiplier = getSeasonalMultiplier(industryCategory);
   costPerEventCents = Math.round(costPerEventCents * seasonalMultiplier);
 
+  // Capture the pre-blend industry-only number so the UI can show users where
+  // the final CPA actually came from. Without this the reasoning card claims
+  // "Your past CPA: $X" when X is really a blended number.
+  const industryCpaCents = costPerEventCents;
+  let rawPastCpaCents = null;
+  let pastWeight = 0;
+
+  // Blend with past CPA when available and objectives match. Same logic as
+  // computeBudgetImpact so the recommendation is calibrated from the user's
+  // own data when they have it.
+  if (pastCampaignData && (pastCampaignData.eventCpaCents || pastCampaignData.purchaseCpaCents)) {
+    const matchesObjective = !pastCampaignData.objectiveKey || pastCampaignData.objectiveKey === objectiveKey;
+    if (matchesObjective) {
+      rawPastCpaCents = pastCampaignData.eventCpaCents ?? pastCampaignData.purchaseCpaCents;
+      const blended = blendPastCPA({
+        pastCpaCents: rawPastCpaCents,
+        eventCount: pastCampaignData.eventCount ?? pastCampaignData.purchaseCount,
+        dataAgeDays: pastCampaignData.dataAgeDays,
+        industryBenchmarkCpaCents: costPerEventCents,
+        objectiveKey,
+      });
+      costPerEventCents = blended.blendedCpaCents;
+      pastWeight = blended.pastWeight;
+      cpaSource = "past_campaign_blend";
+    }
+  }
+
   const TARGET_EVENTS = 50;
   const totalBudgetCents = TARGET_EVENTS * costPerEventCents;
   const eventName = EVENT_NAMES[objectiveKey] || "events";
   const reason = `50 ${eventName} at $${Math.round(costPerEventCents / 100)} each, enough for Meta to exit learning phase.`;
 
-  return { totalBudgetCents, seasonalMultiplier, reason };
+  return {
+    totalBudgetCents,
+    costPerEventCents,
+    cpaSource,
+    seasonalMultiplier,
+    targetEvents: TARGET_EVENTS,
+    reason,
+    industryCpaCents,
+    rawPastCpaCents,
+    pastWeight,
+    priceCentsUsed,
+    avgRoasUsed,
+    industryCategory,
+  };
 }

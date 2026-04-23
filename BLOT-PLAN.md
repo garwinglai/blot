@@ -1390,9 +1390,35 @@ Agencies don't generate creative once — they run a structured test-learn-itera
 - **Cross-campaign frequency monitoring:** For multi-campaign plans, monitor combined frequency across both campaigns for overlapping audiences. Alert when combined frequency >3.0 (cold) or >5.0 (warm). Surface recommendation: "People are seeing your ads X times across both campaigns. Consider pausing the lower-performing campaign or refreshing creatives."
 
 #### 7D: Plan as Living Document
-- After push, PlanBriefView transitions to live mode: actuals vs projections
-- CPA/ROAS trend display with target overlay
-- "Blot Activity" timeline: chronological audit_log entries with icons and descriptions
+
+**Part A — Pre-push content audit (rework what PlanBriefView shows today):**
+
+The current PlanBriefView was built in an earlier redesign (VerdictHero → StrategySection → CampaignStructureSection → GamePlanSection → CreativeCapacityCard → ShowTheMath → AdvancedDetails). Before bolting on live-mode, audit what's actually earning its place. Jobs/Rams bar: every section, every sentence, every label must justify itself.
+
+- Read every section component in `src/components/features/home/PlanBriefView/`: `VerdictHero`, `StrategySection`, `CampaignStructureSection`, `GamePlanSection`, `CreativeCapacityCard`, `ShowTheMath`, `AdvancedDetails`, `BudgetEditModal`, `PlanFooter`
+- For each section, decide: **keep as-is / tighten / merge / cut**. Write the reasoning in the commit
+- Specifically scrutinize:
+  - **Agency prose.** Any paragraph that reads like a deck — cut or replace with the actual number + one-line context
+  - **Duplicate information.** VerdictHero predictions + ShowTheMath math + StrategySection reasoning often restate the same thing
+  - **Unexplained metrics.** Every dollar/percentage needs plain-language context (per existing plain-language feedback memory)
+  - **Structural vs optional sections.** `CampaignStructureSection` only renders when `pd.campaigns` exists — verify that branch is still meaningful with Phase 4B multi-campaign data
+  - **AdvancedDetails.** What's inside, when does it matter to the user, should it stay collapsed by default
+- Cutting is the default. When in doubt, remove.
+- Do NOT change the data contract (`plan_data` shape) — this is a content + hierarchy pass, not a schema change
+
+**Part B — Live-mode transition (post-push):**
+
+Once a plan is pushed to Meta and the campaign is live, PlanBriefView transforms from "here's what we're going to do" to "here's how it's going."
+
+- State-driven render: `plan.status === "pushed"` (or corresponding `campaigns.status === "live"`) triggers live mode
+- Projection sections flip to actuals-vs-projections: each predicted metric renders alongside the actual measured value with a trend indicator (above/at/below projection)
+- CPA/ROAS trend display with target overlay — line chart or sparkline with the projected target as a horizontal line, actual values over time
+- "Blot Activity" timeline: chronological `audit_log` entries with icons (pause, scale, duplicate, archive, creative swap) and plain-language descriptions of what Blot did and why
+- Pre-launch sections that no longer apply (e.g. "here's the game plan timeline" when the campaign is already mid-flight) collapse into a "Plan as launched" reference block
+- Decide: does ShowTheMath stay identical (original projections) or update to show actuals-vs-projected deltas?
+- Decide: does StrategySection stay (original reasoning) or evolve (reasoning + what changed)?
+
+Part A + Part B ship together so the component gets one clean pass instead of two overlapping rewrites. Slip Part B to a follow-up session only if Part A alone consumes the session budget.
 
 #### 7E: Post-Test Review & Decision Transparency
 - Trigger: campaign reaches ~90% lifetime budget or pauses

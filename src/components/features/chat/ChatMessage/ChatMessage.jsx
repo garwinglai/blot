@@ -306,7 +306,7 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
               onChoiceSelected?.(message.id);
             }}
             onDecline={() => {
-              onSendMessage?.("Not yet, I have more questions");
+              onSendMessage?.("Never mind");
               onChoiceSelected?.(message.id);
             }}
             disabled={!onSendMessage}

@@ -203,10 +203,43 @@ function buildColdAdSet(budgetCents, optimizationEvent, geoTargeting, audienceCo
   };
 }
 
+/**
+ * Build geo targeting for Meta adsets.
+ *
+ * Accepts both the new type-tagged shape from the rebuilt IntakeGeoCard
+ *   { type: "local" | "nationwide" | "states" | "countries", ... }
+ * and the legacy shape { country, states } for any in-flight plans.
+ *
+ * Output shape mirrors Meta's targeting.geo_locations fields so push.js can
+ * spread it directly into the Meta API payload.
+ */
 function buildGeoTargeting(geo) {
-  if (!geo || !geo.country) return { countries: ["US"] };
-  if (geo.states?.length) {
-    return { countries: [geo.country], regions: geo.states.map((s) => ({ key: `US:${s}` })) };
+  if (!geo) return { countries: ["US"] };
+
+  // Local: radius-based targeting via Meta custom_locations.
+  if (geo.type === "local" && geo.address?.lat != null && geo.address?.lng != null) {
+    return {
+      custom_locations: [{
+        latitude: Number(geo.address.lat),
+        longitude: Number(geo.address.lng),
+        radius: Number(geo.radius) || 25,
+        distance_unit: geo.unit || "mile",
+        name: geo.address.line1 || geo.address.city || "Business location",
+      }],
+    };
   }
-  return { countries: [geo.country] };
+
+  // Multiple countries.
+  if (geo.type === "countries" && geo.countries?.length) {
+    return { countries: geo.countries };
+  }
+
+  // Specific states (new + legacy shapes both fall here when states[] has items).
+  const country = geo.country || "US";
+  if (geo.states?.length) {
+    return { countries: [country], regions: geo.states.map((s) => ({ key: `${country}:${s}` })) };
+  }
+
+  // Nationwide (default).
+  return { countries: [country] };
 }

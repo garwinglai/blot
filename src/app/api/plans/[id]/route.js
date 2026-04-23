@@ -170,7 +170,7 @@ export async function PATCH(request, { params }) {
           adSetCount,
           metaObjective: metaObj,
           industryCategory: pd.industry || null,
-          brandKit: { industry: pd.industry, business_type: pd.business_type },
+          brandKit: { industry: pd.industry },
         });
         updatePayload.viability = pd.viability;
 
@@ -249,7 +249,7 @@ export async function PATCH(request, { params }) {
           objective: metaObj,
           businessProfile: { isColdStart: false },
           audienceConfig: null,
-          brandKit: { business_type: pd.business_type, industry: pd.industry },
+          brandKit: { industry: pd.industry },
           isFirstCampaign: false,
           hasEndDate: !!pd.schedule?.end_date,
         });

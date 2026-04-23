@@ -454,48 +454,40 @@ CRITICAL RULES:
 - Just acknowledge their intent naturally, like: "Let's build that campaign for [product]."
 - The UI does the heavy lifting — your job is just a warm 1-2 sentence handoff.`;
           } else {
-            // Discovery mode — inject pre-extracted context from classifier
+            // Confirm-intent mode — skip discovery Q&A, call confirm_campaign_intent immediately.
+            // Pass any context the classifier already pulled so the tool args are populated.
             const disc = classification.discovery || {};
             const knownParts = [];
-            const missingParts = [];
-            if (disc.occasion) knownParts.push(`Occasion: ${disc.occasion}`);
-            else missingParts.push("occasion (why they want to run ads)");
-            if (disc.offer) knownParts.push(`Offer: ${disc.offer}`);
-            else if (disc.offer === null)
-              missingParts.push("offer (any discount/promotion, or none)");
+            if (disc.occasion) knownParts.push(`campaignContext: ${disc.occasion}`);
+            if (disc.offer) knownParts.push(`offer: ${disc.offer}`);
             if (disc.has_deadline != null) {
               knownParts.push(
-                `Deadline: ${disc.has_deadline ? disc.deadline || "yes, time-sensitive" : "none"}`
+                `hasDeadline: ${disc.has_deadline}${disc.deadline ? `, deadline: ${disc.deadline}` : ""}`
               );
-            } else {
-              missingParts.push("deadline (time-sensitive or not)");
             }
-
             const knownBlock =
               knownParts.length > 0
-                ? `\nALREADY KNOWN (do NOT re-ask these):\n${knownParts.map((p) => `- ${p}`).join("\n")}`
-                : "";
-            const missingBlock =
-              missingParts.length > 0
-                ? `\nSTILL MISSING (ask about these):\n${missingParts.map((p) => `- ${p}`).join("\n")}`
+                ? `\n\nContext pulled from their message (use for tool args — do not ask them again):\n${knownParts.map((p) => `- ${p}`).join("\n")}`
                 : "";
 
-            // If everything is known, tell the AI to just confirm
-            const allKnown = missingParts.length === 0;
+            systemPromptOverride += `\n\n[CONFIRM INTENT] The user wants to create a campaign. Call confirm_campaign_intent IMMEDIATELY. Do NOT ask discovery questions — the tool surfaces a card with a 2-step plan overview and Yes/Never mind buttons.${knownBlock}
 
-            systemPromptOverride += `\n\n[DISCOVERY MODE] Before starting the intake questionnaire, you need three things: occasion, offer, and deadline.
-${knownBlock}${missingBlock}
+YOUR TEXT RESPONSE (alongside the tool call):
+- Exactly ONE short sentence, written DIRECTLY TO THE USER in second person ("you", "your"). This sentence is the dynamic acknowledgment — the card below only shows the 2-step plan, so the acknowledgment lives here.
+- Start with a phrase like "I see you want to…", "Got it, let's…", or "Sounds good — let's…". Reference their product, promo, or deadline if they mentioned one.
+- NEVER write in third person. NEVER narrate the request as a log entry. NEVER start with "User wants…", "The user…", "They want…", or any variant that describes the user instead of speaking to them.
 
-${
-  allKnown
-    ? "All context is known. Write a short summary of their campaign goals and call confirm_campaign_intent immediately."
-    : "Ask ONE short natural question about the missing items. Do NOT re-ask what's already known."
-}
+Examples (for a user who said "I want to run a Father's Day promotion for @Leo Bed"):
+✅ "I see you want to run a Father's Day promotion for your Leo Bed."
+✅ "Got it, let's run a Father's Day promotion for your Leo Bed."
+❌ "User wants to run a Father's Day promotion for Leo Bed." (third person — forbidden)
+❌ "The user wants to advertise Leo Bed for Father's Day." (third person — forbidden)
 
-RULES:
-- Either ask a question OR call confirm_campaign_intent. NEVER both in the same response.
-- 1-2 sentences max. No em dashes. No semicolons. No filler like "Nice!" or "Great choice!".
-- "No offer" and "no deadline" are valid. If the user says "just want to test" that counts as occasion + no offer + no deadline.
+- No questions. No filler ("Nice!", "Great choice!"). No em dashes. No semicolons. No second sentence.
+
+TOOL ARGS:
+- productMention: fill from @mentions or product names they used, else null.
+- summary: one concise factual sentence using only what they said — don't invent a promotion, deadline, or goal.
 - Do NOT call propose_plan_document or update_plan_document.`;
           }
         }

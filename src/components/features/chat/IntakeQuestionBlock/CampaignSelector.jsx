@@ -75,9 +75,18 @@ export default function CampaignSelector({ campaigns, previousIds, suggestedObje
   });
 
   const selectedCampaigns = campaigns.filter((c) => selected.has(c.id));
+
+  // Aggregate CPA ONLY from campaigns whose objective matches the new campaign.
+  // Mixing CPL into a CPA recommendation (or vice versa) produces a nonsense
+  // blended number — CPL and CPA aren't comparable units. If zero match,
+  // aggregate is null and the budget step falls back to industry benchmarks.
+  const matchedCampaigns = useMemo(
+    () => selectedCampaigns.filter((c) => c.objectiveRaw === suggestedObjective),
+    [selectedCampaigns, suggestedObjective] // eslint-disable-line react-hooks/exhaustive-deps
+  );
   const aggregate = useMemo(
-    () => selectedCampaigns.length > 0 ? aggregateCampaignCPA(selectedCampaigns) : null,
-    [selectedCampaigns, selectedCampaigns.length] // eslint-disable-line react-hooks/exhaustive-deps
+    () => matchedCampaigns.length > 0 ? aggregateCampaignCPA(matchedCampaigns) : null,
+    [matchedCampaigns] // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   // Rollup with weighted blending + per-campaign breakdown for the UI.
@@ -101,9 +110,11 @@ export default function CampaignSelector({ campaigns, previousIds, suggestedObje
       // can compute calibrated metrics without re-fetching from Meta.
       selectedCampaigns,
       campaignCount: selectedCampaigns.length,
+      matchedCampaignCount: matchedCampaigns.length,
+      // aggregateCPA is null when no selections match the new campaign's objective —
+      // downstream budget recommendation falls back to industry benchmarks instead
+      // of blending unrelated CPL/CPA data.
       aggregateCPA: aggregate,
-      // The objective we tagged these against (Blot's chosen new-campaign objective).
-      // Used by downstream calibration and matched against this same value server-side.
       objectiveKey: suggestedObjective,
       label: `${selectedCampaigns.length} campaign(s) selected`,
       dataSource: "campaign_history",
@@ -171,15 +182,20 @@ function RollupBreakdown({ rollup }) {
   // This shouldn't normally happen now that filter tabs auto-clear, but it can
   // occur on edit/back navigation. Surface it explicitly.
   if (!hasMatched) {
+    const noun = rollup.campaignCount === 1 ? "campaign" : "campaigns";
     return (
-      <div className="rounded-lg border border-amber-200/60 bg-amber-50/40 p-2.5">
-        <div className="flex items-start gap-1.5 text-[12px] text-amber-800 leading-snug">
-          <ExclamationTriangleIcon className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-500" />
-          <span>
-            None of your selected campaigns match this campaign&apos;s objective.
-            Blot can&apos;t use them for calibration — CTR, CVR, and CPM are
-            different across objectives. We&apos;ll use industry benchmarks instead.
-          </span>
+      <div className="rounded-lg border border-slate/15 bg-slate/[0.03] p-3">
+        <div className="flex items-start gap-2">
+          <ExclamationTriangleIcon className="w-3.5 h-3.5 shrink-0 mt-0.5 text-plum/70" />
+          <div className="space-y-1.5">
+            <p className="text-[12px] font-medium text-ink leading-snug">
+              Blot can&apos;t calibrate from your selected {noun}.
+            </p>
+            <ul className="text-[11px] text-ink/65 leading-snug space-y-1 list-disc pl-3.5 marker:text-ink/30">
+              <li>Different objective — CTR, CVR, and CPM behave differently</li>
+              <li>Blot will use industry benchmarks instead</li>
+            </ul>
+          </div>
         </div>
       </div>
     );
@@ -217,9 +233,17 @@ function RollupBreakdown({ rollup }) {
 
       {/* Soft warnings */}
       {rollup.wideSpread && (
-        <div className="flex items-start gap-1.5 text-[11px] text-amber-700 leading-snug">
-          <ExclamationTriangleIcon className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-500" />
-          <span>These campaigns vary widely. Consider deselecting outliers if some aren&apos;t representative.</span>
+        <div className="flex items-start gap-2 rounded-md border border-slate/15 bg-paper px-2.5 py-2">
+          <ExclamationTriangleIcon className="w-3.5 h-3.5 shrink-0 mt-0.5 text-plum/70" />
+          <div className="space-y-1">
+            <p className="text-[11px] font-medium text-ink leading-snug">
+              These campaigns vary widely.
+            </p>
+            <ul className="text-[11px] text-ink/65 leading-snug space-y-0.5 list-disc pl-3.5 marker:text-ink/30">
+              <li>Wide spread can skew calibration</li>
+              <li>Deselect outliers that aren&apos;t representative</li>
+            </ul>
+          </div>
         </div>
       )}
 

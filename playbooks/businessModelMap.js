@@ -1,7 +1,15 @@
 /**
- * Business model map — maps 21 industries to 6 business models.
- * Single source of truth for goal recommendations, intake UX, and plan prefill.
+ * Business model map — industry → 6 business models (product|service|mixed|saas|creator|nonprofit).
+ *
+ * Source of truth is industriesMeta.js. This file exposes the model inference
+ * function that the rest of the codebase already uses (inferBusinessModel).
+ *
+ * Model feeds downstream decisions: ASC eligibility (product|mixed), creative
+ * format defaults, default optimization event, benchmark partition (via
+ * deriveProductType in resolveBenchmarks.js).
  */
+
+import { getBusinessModelForIndustry } from "./industriesMeta";
 
 export const BUSINESS_MODELS = {
   product: "product",
@@ -12,46 +20,17 @@ export const BUSINESS_MODELS = {
   nonprofit: "nonprofit",
 };
 
-const INDUSTRY_TO_MODEL = {
-  "Food & Beverage": "product",
-  "Retail & E-commerce": "product",
-  "Beauty & Personal Care": "product",
-  "Home & Living": "product",
-  "Fashion & Apparel": "product",
-  "Kids & Baby": "product",
-  "Pets & Animals": "product",
-  "Professional Services": "service",
-  "Real Estate": "service",
-  "Education": "service",
-  "Finance & Insurance": "service",
-  "Legal Services": "service",
-  "Home Services": "service",
-  "Travel & Hospitality": "service",
-  "Restaurants & Food Service": "service",
-  "Automotive": "service",
-  "Health & Wellness": "mixed",
-  "Fitness & Sports": "mixed",
-  "Technology & SaaS": "saas",
-  "Entertainment & Media": "creator",
-  "Nonprofit": "nonprofit",
-};
-
 /**
  * Infer business model from brand kit data.
- * Priority: industry match → business_type keyword → product images → "service" fallback.
+ * Priority: industry match → product images present → "service" fallback.
  * @param {Object} [brandKit]
  * @returns {string} One of BUSINESS_MODELS values
  */
 export function inferBusinessModel(brandKit) {
   if (!brandKit) return "service";
 
-  const industry = brandKit.industry || "";
-  if (INDUSTRY_TO_MODEL[industry]) return INDUSTRY_TO_MODEL[industry];
-
-  const type = (brandKit.business_type || "").toLowerCase();
-  if (type.includes("ecommerce") || type.includes("e-commerce") || type.includes("retail")) return "product";
-  if (type.includes("saas") || type.includes("software")) return "saas";
-  if (type.includes("nonprofit") || type.includes("non-profit") || type.includes("charity")) return "nonprofit";
+  const fromIndustry = getBusinessModelForIndustry(brandKit.industry);
+  if (fromIndustry) return fromIndustry;
 
   const hasProducts = brandKit.has_product_images || (brandKit.assets || []).some((a) => a.asset_category === "product");
   if (hasProducts) return "product";

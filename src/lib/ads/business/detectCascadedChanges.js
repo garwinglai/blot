@@ -7,7 +7,7 @@
  *
  * @param {Object} originalPlan - Current plan_data
  * @param {Object} hypotheticalPlan - Plan with proposed changes applied
- * @param {Object} brandKit - { industry, business_type, ... }
+ * @param {Object} brandKit - { industry, ... }
  * @returns {Array<{ field: string, from: any, to: any, reason: string, severity: string }>}
  */
 
@@ -15,6 +15,7 @@ import { recommendCampaignStructure } from "@/playbooks/testingStrategyPlaybook"
 import { recommendBudgetType } from "@/playbooks/campaignLifecyclePlaybook";
 import { getBudgetTier } from "@/lib/ads/business/tiers";
 import { computeBudgetImpact } from "@/lib/ads/business/computeBudgetImpact";
+import { inferBusinessModel } from "@/playbooks/businessModelMap";
 
 export function detectCascadedChanges(originalPlan, hypotheticalPlan, brandKit) {
   const changes = [];
@@ -30,7 +31,7 @@ export function detectCascadedChanges(originalPlan, hypotheticalPlan, brandKit) 
   const hypDecision = recommendCampaignStructure({
     budgetTier: hypBudgetTier,
     dailyBudgetCents: hypDailyCents,
-    businessType: safeBrandKit.business_type || "ecommerce",
+    businessModel: inferBusinessModel(safeBrandKit),
     objective: hypObjective,
     hasProductCatalog: false,
   });

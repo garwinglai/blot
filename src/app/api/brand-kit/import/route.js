@@ -3,6 +3,7 @@ import { getAuthUser } from "@/lib/utils/withAuth";
 import { isBlockedUrl } from "@/lib/utils/ssrf";
 import { smartCrawlBrand } from "@/services/scraping/smartCrawl";
 import { analyzeBrandFromContent, analyzeVisualProfile, classifyImages, filterImagesBySize } from "@/lib/ai";
+import { classifyIndustry } from "@/lib/ai/brand/classifyIndustry";
 // Price matching deferred — runs after user selects images to import
 import { lookupIndustryBenchmarks } from "@/playbooks/industryBenchmarks";
 import { getImageExtension } from "@/services/assets";
@@ -561,8 +562,28 @@ export async function POST(request) {
           }
         }
 
+        // Normalize the AI's free-text industry to one of Blot's 28 canonical
+        // labels (industriesMeta.js). This is what drives Meta's special_ad_categories
+        // declaration, benchmark lookup, and business-model inference — so a
+        // mis-classification downstream can get an ad account banned. If the
+        // classifier isn't confident, we store null and force the user to
+        // pick manually (with the verify-checkbox UX gating Continue).
+        const industryClassification = await classifyIndustry({
+          businessName: textAnalysis.business_name,
+          businessDescription: textAnalysis.business_description,
+          industryHint: textAnalysis.industry,
+          targetAudience: textAnalysis.target_audience,
+          contentSample: allMarkdown,
+        });
+
         const analysis = {
           ...textAnalysis,
+          industry: industryClassification.label, // canonical label OR null
+          industry_classification: {
+            source: "ai_firecrawl",
+            confidence: industryClassification.confidence,
+            reasoning: industryClassification.reasoning,
+          },
           colors: mergeExtractedColors(branding.colors, textAnalysis.colors),
           detected_fonts: branding.typography?.fontFamilies
             ? Object.values(branding.typography.fontFamilies)
@@ -652,7 +673,6 @@ export async function POST(request) {
               industry: analysis.industry || null,
               business_description: analysis.business_description || null,
               target_audience: analysis.target_audience || null,
-              business_type: crawlResult.pageAnalysis?.business_type || null,
               has_product_images: classifiedImages.length > 0,
               source_url: url,
               last_scraped_at: new Date().toISOString(),
@@ -714,7 +734,6 @@ export async function POST(request) {
           logoError: logoResult.error,
           classifiedImages,
           photography_style,
-          business_type: crawlResult.pageAnalysis?.business_type,
           visualProfile,
           timing: crawlResult.timing,
         });

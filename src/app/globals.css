@@ -444,3 +444,43 @@ input[type="range"], input[type="color"], input[type="file"] {
 .animate-typewriter-caret {
   animation: typewriter-caret 0.6s steps(1) infinite;
 }
+
+/* ==========================================================================
+   Google Places Autocomplete — brand theming
+   Targets the shadow-DOM parts exposed by <gmp-place-autocomplete>. Part
+   names may change between Maps JS versions; unknown parts are silently
+   ignored, so adding more fallback selectors here is safe.
+   ========================================================================== */
+
+/* Clear / cancel X inside the input */
+gmp-place-autocomplete::part(clear-button),
+gmp-place-autocomplete::part(input-clear-button),
+gmp-place-autocomplete::part(cancel-button) {
+  color: var(--color-slate);
+  background: transparent;
+  opacity: 0.55;
+  transition: opacity 150ms ease, color 150ms ease;
+}
+
+gmp-place-autocomplete::part(clear-button):hover,
+gmp-place-autocomplete::part(input-clear-button):hover,
+gmp-place-autocomplete::part(cancel-button):hover {
+  color: var(--color-ink);
+  opacity: 1;
+}
+
+/* Fallback for browsers that render the native search-input X */
+gmp-place-autocomplete input::-webkit-search-cancel-button {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  background-color: var(--color-slate);
+  -webkit-mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2'><path d='M18 6L6 18M6 6l12 12'/></svg>") center / contain no-repeat;
+          mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2'><path d='M18 6L6 18M6 6l12 12'/></svg>") center / contain no-repeat;
+  opacity: 0.55;
+  cursor: pointer;
+}
+gmp-place-autocomplete input::-webkit-search-cancel-button:hover {
+  opacity: 1;
+  background-color: var(--color-ink);
+}

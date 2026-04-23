@@ -1,8 +1,7 @@
 "use client";
 
-import { useState, useEffect, useRef, useMemo } from "react";
+import { useState, useRef } from "react";
 import { mutate } from "swr";
-import useShopifyData from "@/hooks/onboarding/useShopifyData";
 import ProductCard from "./ProductCard";
 
 const MAX_SELECTED = 20;
@@ -13,60 +12,22 @@ export default function SelectProductsStep({ shopifyHydrate, onContinue, onBack,
   const [selected, setSelected] = useState(() => initialSelectedIds ? new Set(initialSelectedIds) : new Set());
   const [submitting, setSubmitting] = useState(false);
   const [saveProgress, setSaveProgress] = useState(null);
-  const [shopifyImages, setShopifyImages] = useState({});
-  const initializedRef = useRef(!!initialSelectedIds);
   const initialSelectedRef = useRef(initialSelectedIds ? new Set(initialSelectedIds) : new Set());
-  const { data: shopifyData, isLoading: dataLoading } = useShopifyData(true);
-
-  // Re-fetch SWR when hydration completes
-  useEffect(() => {
-    if (shopifyHydrate?.status === "done") mutate("shopify-data");
-  }, [shopifyHydrate?.status]);
 
   const hydrating = shopifyHydrate?.status === "hydrating" || shopifyHydrate?.status === "streaming";
-  const loading = hydrating || dataLoading;
-  const dbProducts = shopifyData?.products || [];
-  const isEmpty = !loading && dbProducts.length === 0;
+  const loading = hydrating;
+  const hydrateProducts = shopifyHydrate?.result?.products?.products || [];
+  const isEmpty = !loading && hydrateProducts.length === 0;
 
-  // Fetch Shopify API thumbnails for products that have no linked asset image
-  useEffect(() => {
-    if (dbProducts.length === 0) return;
-    const needsImages = dbProducts.some((p) => !p.default_image_url);
-    if (!needsImages) return;
-
-    fetch("/api/shopify/products?refresh=true&check=products")
-      .then((r) => r.ok ? r.json() : null)
-      .then((data) => {
-        if (!data?.products) return;
-        const map = {};
-        for (const p of data.products) {
-          if (p.image_url) map[p.id] = p.image_url;
-        }
-        setShopifyImages(map);
-      })
-      .catch(() => {});
-  }, [dbProducts]);
-
-  // Merge DB products with Shopify API thumbnails
-  const products = useMemo(() =>
-    dbProducts.map((p) => ({
-      ...p,
-      image_url: p.default_image_url || shopifyImages[p.shopify_product_id] || null,
-    })),
-    [dbProducts, shopifyImages]
-  );
-
-  // Pre-populate from DB on first load
-  useEffect(() => {
-    if (!initializedRef.current && products.length > 0) {
-      const preSelected = new Set(
-        products.filter((p) => p.selected_for_import).map((p) => p.shopify_product_id)
-      );
-      if (preSelected.size > 0) setSelected(preSelected);
-      initialSelectedRef.current = preSelected;
-      initializedRef.current = true;
-    }
-  }, [products]);
+  // Map hydrate results into the shape ProductCard expects.
+  const products = hydrateProducts.map((p) => ({
+    ...p,
+    shopify_product_id: p.id,
+    image_url: p.image || null,
+    price_cents: p.variants?.[0]?.price != null
+      ? Math.round(parseFloat(p.variants[0].price) * 100)
+      : null,
+  }));
 
   const toggle = (id) => {
     setSelected((prev) => {
@@ -94,31 +55,42 @@ export default function SelectProductsStep({ shopifyHydrate, onContinue, onBack,
       const changed = !setsEqual(selected, initialSelectedRef.current);
 
       if (changed) {
-        // Mark selected products in DB
-        await fetch("/api/onboarding/select-products", {
+        const selectedProducts = products.filter((p) => selected.has(p.shopify_product_id));
+        const payload = selectedProducts.map((p) => ({
+          id: p.shopify_product_id,
+          title: p.title,
+          handle: p.handle,
+          status: p.status,
+          productType: p.productType,
+          product_url: p.product_url,
+          variants: p.variants,
+        }));
+
+        setSaveProgress(selectedProducts.length > 0 ? `Importing ${selectedProducts.length} products...` : "Saving...");
+        const selectRes = await fetch("/api/onboarding/select-products", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ productIds }),
+          body: JSON.stringify({ products: payload }),
         });
+        const selectData = await selectRes.json().catch(() => ({}));
+        const idMap = selectData?.idMap || {};
 
-        // Compute deselected product image URLs for removal
+        // Save selected product images as assets, link to freshly-inserted product rows.
         const deselectedIds = [...initialSelectedRef.current].filter((id) => !selected.has(id));
-        const deselectedUrls = products
-          .filter((p) => deselectedIds.includes(p.shopify_product_id) && p.image_url)
-          .map((p) => p.image_url);
+        const deselectedUrls = hydrateProducts
+          .filter((p) => deselectedIds.includes(p.id) && p.image)
+          .map((p) => p.image);
+        const imagesToSave = selectedProducts.filter((p) => p.image_url);
 
-        // Save selected product images to assets, linked to products
-        const selectedProducts = products.filter((p) => selected.has(p.shopify_product_id) && p.image_url);
-        if (selectedProducts.length > 0 || deselectedUrls.length > 0) {
-          setSaveProgress(`Importing ${selectedProducts.length} images...`);
-          const images = selectedProducts.map((p) => ({
+        if (imagesToSave.length > 0 || deselectedUrls.length > 0) {
+          const images = imagesToSave.map((p) => ({
             imageUrl: p.image_url,
             fileName: `Product_${(p.title || "Product").replace(/[^a-zA-Z0-9\s-]/g, "").replace(/\s+/g, "_").slice(0, 40)}`,
             category: "product",
             description: p.title,
             sourceUrl: p.image_url,
             priceCents: p.price_cents,
-            productDbId: p.id,
+            productDbId: idMap[p.shopify_product_id] || null,
           }));
 
           await fetch("/api/assets/save-selected", {
@@ -132,7 +104,11 @@ export default function SelectProductsStep({ shopifyHydrate, onContinue, onBack,
 
           initialSelectedRef.current = new Set(selected);
           mutate("assets");
+        } else {
+          initialSelectedRef.current = new Set(selected);
         }
+
+        mutate("shopify-data");
       }
 
       await onContinue(productIds);
@@ -153,7 +129,7 @@ export default function SelectProductsStep({ shopifyHydrate, onContinue, onBack,
         <h1 className="text-2xl font-semibold text-ink mb-2">Select your products</h1>
         <p className="text-slate text-sm">
           {loading
-            ? "Importing your Shopify products..."
+            ? "Fetching your Shopify products..."
             : isEmpty
               ? "No products found in your Shopify store."
               : `Select up to ${MAX_SELECTED} products to import. You can add more anytime in Assets.`}

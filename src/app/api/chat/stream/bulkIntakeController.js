@@ -163,7 +163,6 @@ export async function runBulkIntakeController({
       supabase,
       adPlatform: "meta",
       industry: brandKit?.industry || businessProfile?.industry || null,
-      businessType: brandKit?.business_type || businessProfile?.business_type || null,
       aovCents: quickAovCents,
       dailyBudgetCents: quickDailyCents,
       objective: blotObjective,

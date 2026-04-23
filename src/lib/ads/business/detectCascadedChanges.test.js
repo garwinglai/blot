@@ -14,7 +14,7 @@ describe("detectCascadedChanges", () => {
     aov_cents: 5000,
     margin_percent: 40,
   };
-  const brandKit = { business_type: "ecommerce" };
+  const brandKit = { industry: "Retail & E-commerce" };
 
   // ── Structure changes ──
 

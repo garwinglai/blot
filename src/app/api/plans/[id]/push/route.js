@@ -87,30 +87,41 @@ export async function POST(request, { params }) {
       );
     }
 
-    // ── Landing page URL (plan_data > brand kit fallback) ──
+    // ── Business profile for landing page + special_ad_categories ──
+    // Single fetch — used for landing page fallback AND Meta special category
+    // routing. `brand_kits` was a non-existent table in earlier code; the real
+    // source is business_profiles.
+    const { data: businessProfile } = await supabase
+      .from("business_profiles")
+      .select("industry, source_url")
+      .eq("user_id", user.id)
+      .order("last_scraped_at", { ascending: false, nullsFirst: false })
+      .limit(1)
+      .maybeSingle();
+
+    // Landing page URL (plan_data > business profile fallback)
     let landingPageUrl = plan.plan_data.landing_page || plan.plan_data.audience?.landing_page || "";
-    if (!landingPageUrl) {
-      const { data: brandKit } = await supabase
-        .from("brand_kits").select("website_url")
-        .eq("user_id", user.id).limit(1).single();
-      landingPageUrl = brandKit?.website_url || "";
-    }
+    if (!landingPageUrl) landingPageUrl = businessProfile?.source_url || "";
 
     // ── Push to Meta (Phase 4B: multi-campaign) ──
     const pixelId = checks.pixelResolution?.pixel?.id || null;
     const campaignName = plan.plan_data.campaign_name || "Campaign";
 
-    // Fetch brand kit for special_ad_categories
-    const { data: brandKitData } = await supabase
-      .from("brand_kits").select("industry")
-      .eq("user_id", user.id).limit(1).maybeSingle();
+    // brandKit shape for push: { industry, sub_niche }. sub_niche comes from
+    // the plan itself (set at intake for the 5 ambiguous industries) so a
+    // single business can run a HOUSING listing campaign AND a CREDIT
+    // mortgage-partner campaign from the same brand kit.
+    const brandKitForPush = {
+      industry: businessProfile?.industry || null,
+      sub_niche: plan.plan_data.sub_niche || null,
+    };
 
     const result = await pushPlanToMeta({
       accessToken, adAccountId,
       planData: plan.plan_data, campaignName,
       experiments: experiments || [], generatedAds: generatedAds || [],
       pixelId, landingPageUrl,
-      brandKit: brandKitData || {},
+      brandKit: brandKitForPush,
     });
 
     // ── Store Meta IDs in DB (multi-campaign) ──

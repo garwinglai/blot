@@ -7,7 +7,7 @@
  * Pipeline:
  * 1. Query campaign-level metrics (7+ days data, 10+ conversions)
  * 2. JOIN with business_profiles, products, campaign_plans for dimensions
- * 3. Group by benchmark dimensions (industry, business_type, product_type,
+ * 3. Group by benchmark dimensions (industry, product_type,
  *    aov_bracket, budget_bracket, objective, optimization_event, geo_region)
  * 4. Compute p25, median, p75 for CPM, CTR, CVR, CPA, ROAS
  * 5. Only publish buckets with 5+ campaigns
@@ -107,7 +107,7 @@ async function aggregateDirectly(admin, period) {
   const userIds = [...new Set(qualifying.map((c) => c.user_id))];
   const { data: profiles } = await admin
     .from("business_profiles")
-    .select("user_id, industry, business_type")
+    .select("user_id, industry")
     .in("user_id", userIds);
 
   const profileMap = new Map((profiles || []).map((p) => [p.user_id, p]));
@@ -132,7 +132,7 @@ async function aggregateDirectly(admin, period) {
   const buckets = new Map();
   for (const campaign of qualifying) {
     const profile = profileMap.get(campaign.user_id);
-    if (!profile?.industry || !profile?.business_type) continue;
+    if (!profile?.industry) continue;
 
     const planData = planMap.get(campaign.user_id);
     const objective = planData?.objective || "SALES";
@@ -142,8 +142,7 @@ async function aggregateDirectly(admin, period) {
     const dimKey = [
       "meta",
       profile.industry,
-      profile.business_type.toLowerCase(),
-      deriveProductType(profile.business_type),
+      deriveProductType(profile.industry),
       toAovBracket(aovCents),
       toBudgetBracket(dailyBudgetCents),
       objective,
@@ -153,8 +152,7 @@ async function aggregateDirectly(admin, period) {
       buckets.set(dimKey, {
         ad_platform: "meta",
         industry: profile.industry,
-        business_type: profile.business_type.toLowerCase(),
-        product_type: deriveProductType(profile.business_type),
+        product_type: deriveProductType(profile.industry),
         aov_bracket: toAovBracket(aovCents),
         daily_budget_bracket: toBudgetBracket(dailyBudgetCents),
         objective,
@@ -172,7 +170,6 @@ async function aggregateDirectly(admin, period) {
     const row = {
       ad_platform: bucket.ad_platform,
       industry: bucket.industry,
-      business_type: bucket.business_type,
       product_type: bucket.product_type,
       aov_bracket: bucket.aov_bracket,
       daily_budget_bracket: bucket.daily_budget_bracket,
@@ -196,7 +193,7 @@ async function aggregateDirectly(admin, period) {
     const { error: upsertError } = await admin
       .from("platform_benchmarks")
       .upsert(row, {
-        onConflict: "ad_platform,industry,business_type,product_type,aov_bracket,daily_budget_bracket,objective,optimization_event,geo_region,period",
+        onConflict: "ad_platform,industry,product_type,aov_bracket,daily_budget_bracket,objective,optimization_event,geo_region,period",
       });
 
     if (upsertError) {

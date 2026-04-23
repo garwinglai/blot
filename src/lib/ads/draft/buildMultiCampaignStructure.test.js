@@ -7,7 +7,7 @@ describe("buildMultiCampaignStructure", () => {
     objective: "OUTCOME_SALES",
     businessProfile: {},
     audienceConfig: null,
-    brandKit: { business_type: "ecommerce" },
+    brandKit: { industry: "Retail & E-commerce" },
     isFirstCampaign: false,
     hasEndDate: false,
   };

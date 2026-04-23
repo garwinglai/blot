@@ -1627,6 +1627,127 @@ Phases 5-7 prompts are in BLOT-PLAN.md. When you reach them, write a focused pro
 
 ---
 
+## 7D: Plan as Living Document (pre-push audit + post-push live mode)
+
+### What & Why
+
+PlanBriefView is the single surface a user sees between "Blot generated a plan" and "the campaign is live." It's currently stacked with sections built up across multiple earlier passes — VerdictHero, StrategySection, CampaignStructureSection, GamePlanSection, CreativeCapacityCard, ShowTheMath, AdvancedDetails. Some of these still earn their place. Some restate each other. Some read like agency prose instead of the data the user actually needs.
+
+Before we bolt on "living document" transformation (post-push actuals-vs-projections + Blot Activity timeline), we need to audit what the pre-push view is doing and cut what doesn't justify itself. One clean pass, not two overlapping rewrites.
+
+Jobs/Rams bar: every section, every sentence, every label must justify its place. Default to removing.
+
+```
+Read BLOT-PLAN.md — focus on Phase 7D (both parts).
+
+Rework PlanBriefView in two connected parts. Part A before Part B — a clean pre-push baseline makes the live-mode transition simpler.
+
+====================
+PART A — Pre-push content audit
+====================
+
+1. Read every section component in src/components/features/home/PlanBriefView/:
+   - PlanBriefView.jsx (the composer)
+   - VerdictHero.jsx
+   - StrategySection.jsx
+   - CampaignStructureSection/ (whole folder)
+   - GamePlanSection.jsx
+   - CreativeCapacityCard.jsx
+   - ShowTheMath.jsx
+   - AdvancedDetails.jsx
+   - BudgetEditModal.jsx
+   - PlanFooter.jsx
+
+2. For EACH section, write a one-line verdict: KEEP / TIGHTEN / MERGE / CUT, with the reason. Bring this list back to me as numbered decisions BEFORE editing code. I want to approve the cut list first.
+
+3. Criteria for the audit:
+   - Cut agency prose. Any paragraph that reads like a deck — replace with the actual number + one plain-language sentence.
+   - Flag duplicate information. VerdictHero predictions + ShowTheMath math + StrategySection reasoning often restate the same thing. One source of truth per fact.
+   - Every dollar/percentage must have plain-language context (see feedback memory: plain-language metrics, no tildes, dollar-context for every metric, no em dashes/semicolons in UI copy).
+   - CampaignStructureSection only renders when pd.campaigns exists. Verify the branch still makes sense with Phase 4B multi-campaign data. If it's duplicating StrategySection + GamePlanSection, merge.
+   - AdvancedDetails: what's actually inside it, when would a user open it, should it stay collapsed by default, is any of it now obsolete.
+   - Default to removing when in doubt. A shorter plan brief reads more confidently than a thorough one.
+
+4. After I approve the cut list, implement the changes:
+   - Do NOT change the data contract (plan_data shape stays the same). This is content + hierarchy only, not schema.
+   - Respect the 50-80 lines per file rule. Break up long sections.
+   - Follow plain-language feedback memory: no em dashes, no semicolons, no jargon.
+   - If a section gets deleted, delete the file — no "removed" comments, no dead re-exports.
+
+====================
+PART B — Post-push live mode
+====================
+
+Once the plan is pushed to Meta and the campaign is live, PlanBriefView transforms from "here's what we're going to do" to "here's how it's going."
+
+5. State-driven render. Read plan.status (draft / approved / pushed) and campaigns.status (live / paused / archived). When pushed+live, switch into "live mode."
+
+6. In live mode, projection sections flip to actuals-vs-projections:
+   - Each predicted metric (CPA, ROAS, conversions, spend pace) renders alongside its actual measured value
+   - Trend indicator: plum dot (above projection), slate dot (on target), apricot dot (below projection) — matches the existing dot pattern in CampaignDetailContent Section 1 per Phase 7B
+   - Source of actuals: campaign_metrics_daily (same hook pattern already used in CampaignDetailContent)
+
+7. CPA/ROAS trend display with target overlay:
+   - Sparkline or small line chart, projected target as a horizontal reference line
+   - Read from campaign_metrics_daily, 14 days of data max
+   - If less than 3 days of data, show "Trend available after 3 days" placeholder instead of a jittery micro-chart
+
+8. Blot Activity timeline:
+   - Chronological list of audit_log entries scoped to this plan/campaign
+   - Icon per action type: pause, resume, scale, duplicate, archive, creative-swap
+   - Plain-language one-liner: "Paused for 10 days on your request" / "Scaled daily budget $40 → $80 (+100%)" / "Duplicated as 'Winter Sale — New Angle'"
+   - Relative timestamp ("2 days ago"), absolute on hover
+   - Most recent first, cap at 20 entries with "Show all" expand
+
+9. Pre-launch sections that stop making sense after launch:
+   - GamePlanSection timeline (the week-by-week projection of learning/optimize/scale phases) — collapse into a "Plan as launched" reference block, one-click to re-expand. The user wanted to see the plan before approval. After launch, they want to see what's happening now.
+   - CreativeCapacityCard — keep but add actual impressions-served counter next to projected capacity
+   - StrategySection — KEEP visible (the reasoning is still useful as campaign context), but note if any decision has been overridden by a post-launch Blot action (e.g. "Originally ABO, scaled winning creative to CBO on day 6")
+
+10. Design decisions to surface BEFORE writing code (bring them back as questions):
+    - Does ShowTheMath stay identical (original projections for reference) or update to actuals-vs-projected deltas?
+    - Does StrategySection stay (original reasoning) or evolve (reasoning + what changed)?
+    - Live-mode vs pre-push: same component with conditional rendering, or two separate composers in PlanBriefView.jsx? (I lean: same component, conditional. Avoid divergence.)
+
+====================
+Scope guardrails
+====================
+
+- No schema changes. plan_data shape is locked. audit_log and campaign_metrics_daily already exist from earlier phases.
+- No new libraries. If a sparkline is needed, use inline SVG or whatever chart approach is already in the codebase (check if one exists first).
+- Follow the Jobs/Rams design principles in CLAUDE.md. Less, but better. Every pixel is a decision.
+- If Part B would push the session past a reasonable scope, STOP after Part A, commit, and open Part B as a follow-up. A clean pre-push baseline shipped is worth more than a half-done live mode.
+
+After completing, update BLOT-PLAN.md: mark progress tracker status and add a "Completed" section under 7D with:
+- The cut list with final decisions (what was kept / tightened / merged / cut and why)
+- Any design decisions made during Part B
+- Any follow-ups deferred (flag for 7E, 7F, etc.)
+
+Commit per part:
+- "Phase 7D Part A: PlanBriefView pre-push audit + cut" (after Part A)
+- "Phase 7D Part B: PlanBriefView live-mode transition" (after Part B)
+```
+
+### Testing
+
+**Claude Code — run these checks:**
+1. `npm run build` — no build errors
+2. `npm run lint` — no lint errors
+3. Read every file in `src/components/features/home/PlanBriefView/` after the cut — no unused imports, no dead component files, no commented-out sections
+4. Grep for any references to cut components — if a component is deleted, every caller must be updated
+5. Verify `plan_data` shape is unchanged (diff the prop contract in PlanBriefView against before)
+
+**Frontend (manual):**
+1. Open a draft plan in the Plan panel — verify the pre-push content reads cleanly and no section feels redundant
+2. Approve the plan — verify "approved" state still renders correctly (no live mode yet)
+3. Push a plan to Meta (sandbox / test ad account) — verify live mode activates
+4. In live mode: check that each projection has its actual value next to it with a trend dot
+5. Check the Blot Activity timeline renders at least one entry (the push itself should log to audit_log)
+6. Verify GamePlanSection collapses into "Plan as launched" after push, and can be re-expanded
+7. Test at 375px width (mobile) — live mode should stack cleanly, sparklines should fit or fall back
+
+---
+
 ## 10A: Landing Page Review & Polish
 
 ### What & Why

@@ -39,7 +39,7 @@ const VERDICT_RANK = { good: 0, neutral: 1, risky: 2, bad: 3 };
 /**
  * @param {Object} args
  * @param {Object} args.plan - plan_data object
- * @param {Object} args.brandKit - { industry, margin_percent, aov_cents, business_name, business_type }
+ * @param {Object} args.brandKit - { industry, margin_percent, aov_cents, business_name }
  * @param {Array<{field: string, newValue: any}>} args.proposedChanges
  * @returns {{
  *   verdict: "good"|"neutral"|"risky"|"bad",
@@ -199,7 +199,7 @@ function handleBudgetOrDuration(field, newValue, hypothetical, brandKit) {
     adSetCount: hypothetical.ad_sets?.length || 1,
     metaObjective,
     industryCategory: industry,
-    brandKit: { industry, business_type: brandKit.business_type },
+    brandKit: { industry },
   });
 
   const sources = [
@@ -329,7 +329,7 @@ function handleTargetMetric(field, newValue, hypothetical, brandKit) {
     adSetCount: hypothetical.ad_sets?.length || 1,
     metaObjective,
     industryCategory: industry,
-    brandKit: { industry, business_type: brandKit.business_type },
+    brandKit: { industry },
   });
 
   if (viability.learningPhaseRisk === "high") {

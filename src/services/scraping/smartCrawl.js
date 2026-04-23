@@ -45,7 +45,6 @@ IMPORTANT RULES:
 
 Output ONLY valid JSON:
 {
-  "business_type": "product" | "saas" | "service" | "ecommerce" | "restaurant" | "fitness" | "other",
   "is_product_centric": true | false,
   "confidence": "high" | "medium" | "low",
   "additional_pages": [
@@ -93,7 +92,6 @@ Analyze this homepage and suggest additional pages to crawl for comprehensive br
   } catch (error) {
     console.error("[SmartCrawl] Page analysis failed:", error.message);
     return {
-      business_type: "other",
       is_product_centric: false,
       confidence: "low",
       additional_pages: [],

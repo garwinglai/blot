@@ -14,6 +14,7 @@ import { recommendCampaignStructure, applyFixedCreativeOverride } from "@/playbo
 import { recommendBudgetType } from "@/playbooks/campaignLifecyclePlaybook";
 import { buildCampaignStructure } from "./buildCampaignStructure";
 import { getBudgetTier } from "@/lib/ads/business/tiers";
+import { inferBusinessModel } from "@/playbooks/businessModelMap";
 
 /**
  * @param {Object} params
@@ -21,7 +22,7 @@ import { getBudgetTier } from "@/lib/ads/business/tiers";
  * @param {string} params.objective - Meta objective (e.g. OUTCOME_SALES)
  * @param {Object} params.businessProfile - { isColdStart, AOV, grossMarginPercent, ... }
  * @param {Object|null} params.audienceConfig - Audience splits config
- * @param {Object} params.brandKit - { industry, business_type, ... }
+ * @param {Object} params.brandKit - { industry, ... }
  * @param {boolean} params.isFirstCampaign
  * @param {boolean} params.hasEndDate
  * @param {number} [params.fixedCreativeCount] - If user provides fixed ads (not components)
@@ -48,7 +49,7 @@ export function buildMultiCampaignStructure({
   let structureDecision = recommendCampaignStructure({
     budgetTier,
     dailyBudgetCents: budgetCents,
-    businessType: brandKit.business_type || "ecommerce",
+    businessModel: inferBusinessModel(brandKit),
     objective,
     hasProductCatalog: false, // ASC deferred — no product catalog integration
   });

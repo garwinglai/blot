@@ -231,6 +231,18 @@ export function prefillPlanFields(answers, brandKit, options = {}) {
 
   const isLifetime = budgetPeriod === "lifetime";
 
+  // Schedule: user-picked dates from the merged schedule+budget step take precedence.
+  // Fall back to today + durationDays for lifetime budgets (Meta requires end_time).
+  // Daily campaigns with no user dates stay open-ended (runs until paused).
+  const userStartDate = answers.budget?.startDate || answers.dates?.startDate || null;
+  const userEndDate = answers.budget?.endDate || answers.dates?.endDate || null;
+  const derivedStart = isLifetime ? new Date().toISOString().split("T")[0] : null;
+  const derivedEnd = isLifetime
+    ? new Date(Date.now() + durationDays * 86400000).toISOString().split("T")[0]
+    : null;
+  const scheduleStart = userStartDate || derivedStart;
+  const scheduleEnd = userEndDate || derivedEnd;
+
   // Phase 4C: Turn product_learnings into decisional inputs — expected CPA,
   // suggested angle, audience priorities. Gracefully no-ops when learnings are
   // absent (first-time campaigns).
@@ -272,10 +284,8 @@ export function prefillPlanFields(answers, brandKit, options = {}) {
     budget_period: budgetPeriod,
     schedule: {
       duration_days: durationDays,
-      ...(isLifetime && {
-        start_date: new Date().toISOString().split("T")[0],
-        end_date: new Date(Date.now() + durationDays * 86400000).toISOString().split("T")[0],
-      }),
+      ...(scheduleStart && { start_date: scheduleStart }),
+      ...(scheduleEnd && { end_date: scheduleEnd }),
     },
     audience_type: audienceType,
     audience_description: brandKit?.target_audience || "Broad audience — let Meta find your best customers",
@@ -295,6 +305,11 @@ export function prefillPlanFields(answers, brandKit, options = {}) {
     user_goal_label: goalRaw,
     user_inferred_goal: inferredGoal,
     optimization_event: answers.optimizationEvent || null,
+    // sub_niche — set only when the user's industry requires the follow-up
+    // (Finance, Legal, Mobile Apps). Read by resolveSpecialAdCategories at
+    // campaign push to pick the correct Meta special_ad_categories array.
+    // null for all other industries (no compliance impact).
+    sub_niche: answers.sub_niche?.id || null,
     budget_pacing: {
       userRequestedBudget: totalBudgetCents,
       phase1DailyCents: phasedPlan?.phase1?.dailyCents || dailyCents,
@@ -303,6 +318,18 @@ export function prefillPlanFields(answers, brandKit, options = {}) {
       seasonalMultiplier: getSeasonalMultiplier(brandKit?.industry),
       cpaSource: "industry_benchmark",
     },
+    // Budget pool — tracks the user's originally-stated total budget across
+    // this and future scale campaigns. Null when the user didn't commit to a
+    // specific total upfront (daily/weekly/monthly rates or no chat context).
+    // Downstream scale flows should read reserve_cents here and decrement as
+    // they allocate budget from the pool.
+    budget_pool: budgetAnswer.budgetPool
+      ? {
+          stated_total_cents: budgetAnswer.budgetPool.statedTotalCents || null,
+          committed_cents: budgetAnswer.budgetPool.committedCents || null,
+          reserve_cents: budgetAnswer.budgetPool.reserveCents || null,
+        }
+      : null,
     predictions,
     metrics_source: metrics.source,
     metrics_past_weight: metrics.pastWeight,

@@ -72,7 +72,7 @@ export default function IntakeProductPickerCard({
 
   return (
     <div className="space-y-3">
-      <p className="text-[13px] font-medium text-ink">Select your product</p>
+      <p className="text-[13px] font-medium text-ink">Choose one</p>
 
       {mentionedMultiple && (
         <div className="flex items-start gap-2 px-3 py-2 rounded-lg bg-amber-50 border border-amber-200/60">
