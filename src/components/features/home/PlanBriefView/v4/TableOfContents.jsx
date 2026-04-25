@@ -59,7 +59,7 @@ export default function TableOfContents({ scrollContainerRef }) {
   return (
     <nav
       aria-label="Table of contents"
-      className="sticky top-6 self-start hidden xl:block shrink-0 whitespace-nowrap"
+      className="sticky top-10 self-start hidden xl:block shrink-0 whitespace-nowrap"
     >
       <p className="text-[10px] uppercase tracking-wide text-slate mb-2">On this page</p>
       <ul className="space-y-0.5">

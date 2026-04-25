@@ -11,7 +11,7 @@ export default function MonitoringSection({ statusByDay }) {
   return (
     <div>
       <h2 className="text-[15px] font-semibold text-ink mb-2">How Blot monitors</h2>
-      <p className="text-[13px] text-ink/65 leading-relaxed mb-4">
+      <p className="text-[13px] text-ink/65 leading-relaxed mb-3">
         Blot watches your campaign every day and notifies you when action is needed.{" "}
         <button
           type="button"
@@ -24,7 +24,7 @@ export default function MonitoringSection({ statusByDay }) {
 
       <Timeline statusByDay={statusByDay} />
 
-      <div className="mt-4">
+      <div className="mt-3">
         <JournalHint />
       </div>
 

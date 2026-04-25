@@ -79,23 +79,23 @@ export default function PlanBriefV4({ plan, onApprove, onPush }) {
   return (
     <div className="flex-1 flex flex-col overflow-hidden min-h-0">
       <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto">
-        <div className="max-w-6xl mx-auto px-6 py-6 flex gap-8">
+        <div className="max-w-6xl mx-auto pl-6 pr-10 pt-10 pb-6 flex gap-8">
           <TableOfContents scrollContainerRef={scrollRef} />
 
-          <div className="flex-1 min-w-0 max-w-2xl mx-auto">
+          <div className="flex-1 min-w-0 max-w-xl mx-auto">
             <Hero vm={vm} />
 
             <div className="mt-12 space-y-12">
               <section id="strategy" className="scroll-mt-6">
-                <h2 className="text-[15px] font-semibold text-ink mb-4">Strategy</h2>
+                <h2 className="text-[15px] font-semibold text-ink mb-2">Strategy</h2>
                 <StrategyParagraph vm={vm} />
-                <div className="mt-6">
+                <div className="mt-3">
                   <AudienceGroups vm={vm} />
                 </div>
               </section>
 
               <section id="projections" className="scroll-mt-6">
-                <h2 className="text-[15px] font-semibold text-ink mb-4">Projections</h2>
+                <h2 className="text-[15px] font-semibold text-ink mb-2">Projections</h2>
                 <FunnelChart vm={vm} brandKit={brandKit} />
               </section>
 
@@ -134,7 +134,7 @@ function Hero({ vm }) {
   return (
     <section
       id="overview"
-      className="-mx-6 px-6 -mt-6 pt-6 pb-6 border-b border-slate/10 bg-gradient-to-b from-paper to-grape/5 scroll-mt-6 space-y-5"
+      className="-ml-6 -mr-10 pl-6 pr-10 -mt-10 pt-10 pb-6 border-b border-slate/10 bg-gradient-to-b from-paper to-grape/5 scroll-mt-6 space-y-3.5"
     >
       <ConstraintBanner vm={vm} />
 
