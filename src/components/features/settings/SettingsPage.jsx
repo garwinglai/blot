@@ -131,7 +131,7 @@ export default function SettingsPage() {
 
       {activeSection === "integrations" && <IntegrationsSection />}
 
-      {activeSection === "audiences" && <AudiencesSection />}
+      {activeSection === "audiences" && <AudiencesSection onSwitchTab={switchTab} />}
 
       {activeSection === "notifications" && <NotificationsSection />}
 

@@ -96,52 +96,52 @@ export async function getMetaIntegration(adAccountId = null) {
     };
   }
 
-  // Proactively refresh token if expiring within 7 days
-  const REFRESH_THRESHOLD_DAYS = 7;
-  const expiresAt = new Date(integration.token_expires_at);
-  const now = new Date();
-  const daysUntilExpiry = (expiresAt - now) / (1000 * 60 * 60 * 24);
+  // Never-expire system user tokens (Embedded Signup) skip refresh + expiry checks.
+  if (integration.token_expires_at) {
+    const REFRESH_THRESHOLD_DAYS = 7;
+    const expiresAt = new Date(integration.token_expires_at);
+    const now = new Date();
+    const daysUntilExpiry = (expiresAt - now) / (1000 * 60 * 60 * 24);
 
-  if (daysUntilExpiry > 0 && daysUntilExpiry <= REFRESH_THRESHOLD_DAYS) {
-    try {
-      const { accessToken, expiresIn } = await getLongLivedToken(
-        integration.access_token
-      );
-      const newExpiresAt = new Date();
-      newExpiresAt.setSeconds(newExpiresAt.getSeconds() + expiresIn);
+    if (daysUntilExpiry > 0 && daysUntilExpiry <= REFRESH_THRESHOLD_DAYS) {
+      try {
+        const { accessToken, expiresIn } = await getLongLivedToken(
+          integration.access_token
+        );
+        const newExpiresAt = new Date();
+        newExpiresAt.setSeconds(newExpiresAt.getSeconds() + expiresIn);
 
-      await supabase
-        .from("user_integrations")
-        .update({
-          access_token: accessToken,
-          token_expires_at: newExpiresAt.toISOString(),
-        })
-        .eq("id", integration.id);
+        await supabase
+          .from("user_integrations")
+          .update({
+            access_token: accessToken,
+            token_expires_at: newExpiresAt.toISOString(),
+          })
+          .eq("id", integration.id);
 
-      integration.access_token = accessToken;
-      integration.token_expires_at = newExpiresAt.toISOString();
-    } catch (refreshErr) {
-      console.warn(
-        "[getMetaIntegration] Token refresh failed:",
-        refreshErr.message
-      );
+        integration.access_token = accessToken;
+        integration.token_expires_at = newExpiresAt.toISOString();
+      } catch (refreshErr) {
+        console.warn(
+          "[getMetaIntegration] Token refresh failed:",
+          refreshErr.message
+        );
+      }
     }
-  }
 
-  // Check if token is expired
-  if (new Date(integration.token_expires_at) < new Date()) {
-    // Mark integration as needing reconnection
-    await supabase.from("user_integrations").update({
-      metadata: { ...integration.metadata, needs_reconnection: true },
-    }).eq("id", integration.id);
+    if (new Date(integration.token_expires_at) < new Date()) {
+      await supabase.from("user_integrations").update({
+        metadata: { ...integration.metadata, needs_reconnection: true },
+      }).eq("id", integration.id);
 
-    return {
-      user,
-      integration: null,
-      supabase,
-      error: "Token expired. Please reconnect Meta in Settings → Integrations.",
-      status: 401,
-    };
+      return {
+        user,
+        integration: null,
+        supabase,
+        error: "Token expired. Please reconnect Meta in Settings → Integrations.",
+        status: 401,
+      };
+    }
   }
 
   touchLastSynced(supabase, integration);

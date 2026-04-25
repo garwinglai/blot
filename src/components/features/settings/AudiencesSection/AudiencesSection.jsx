@@ -25,7 +25,7 @@ import { useIntegrations } from "@/hooks/integrations/useIntegrations";
  *   - Resync (Shopify only) + Upload new + Delete
  *   - Last-synced display
  */
-export default function AudiencesSection() {
+export default function AudiencesSection({ onSwitchTab }) {
   const [lists, setLists] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -223,13 +223,14 @@ export default function AudiencesSection() {
               </button>
             )}
             {!shopifyConnected && (
-              <a
-                href="/settings?tab=integrations"
+              <button
+                type="button"
+                onClick={() => onSwitchTab?.("integrations")}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-plum text-white text-[13px] font-medium hover:bg-plum/90 transition-colors"
               >
                 <LinkIcon className="w-3.5 h-3.5" />
                 Connect Shopify
-              </a>
+              </button>
             )}
             <button
               type="button"
@@ -258,7 +259,7 @@ export default function AudiencesSection() {
           icon={LinkIcon}
           title="Connect Meta before managing audiences"
           body="Meta is where Blot stores and matches your customer lists. Connect your ad account to continue."
-          cta={{ label: "Connect Meta", href: "/settings?tab=integrations" }}
+          cta={{ label: "Connect Meta", onClick: () => onSwitchTab?.("integrations") }}
         />
       )}
 
@@ -704,6 +705,10 @@ function ActionBanner({ icon: Icon, title, body, cta }) {
             {cta.label}
             <ArrowTopRightOnSquareIcon className="w-3.5 h-3.5" />
           </a>
+        ) : cta.onClick ? (
+          <button type="button" onClick={cta.onClick} className={buttonClass}>
+            {cta.label}
+          </button>
         ) : (
           <a href={cta.href} className={buttonClass}>
             {cta.label}

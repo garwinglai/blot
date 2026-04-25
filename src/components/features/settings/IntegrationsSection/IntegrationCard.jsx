@@ -25,13 +25,14 @@ export default function IntegrationCard({ integration, handlers, connecting, dis
                 : `Connected ${formatLastSynced(userIntegration?.connected_at)}`}
             </p>
           )}
-          {isConnected && integration.id === "meta" && userIntegration?.ad_account_id && (
-            <MetaPixelInfo metadata={userIntegration.metadata} onSelectPixel={() => handlers.onSelectPixel?.(integration)} />
-          )}
         </div>
       </div>
 
       {!isConnected && <p className="relative text-xs text-slate mt-2 flex-1">{description}</p>}
+
+      {isConnected && integration.id === "meta" && userIntegration?.ad_account_id && (
+        <MetaPixelInfo metadata={userIntegration.metadata} onSelectPixel={() => handlers.onSelectPixel?.(integration)} />
+      )}
 
       <ActionButtons integration={integration} handlers={handlers} status={status} connecting={connecting} disconnecting={disconnecting} />
     </div>

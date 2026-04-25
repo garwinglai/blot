@@ -13,6 +13,7 @@ import AdAccountSelectorModal from "./AdAccountSelectorModal";
 import PixelSelectorModal from "./PixelSelectorModal";
 import { ShopifyHydrationModal } from "./ShopifyHydrationModal";
 import { CanvaSyncModal } from "./CanvaSyncModal";
+import { MetaConnectedModal } from "./MetaConnectedModal";
 
 export default function IntegrationsSection() {
   const router = useRouter();
@@ -54,6 +55,9 @@ export default function IntegrationsSection() {
     canvaSync,
     canvaSyncOpen,
     setCanvaSyncOpen,
+    metaConnectedOpen,
+    setMetaConnectedOpen,
+    metaConnectedAccount,
   } = useIntegrationActions();
 
   const handlers = {
@@ -128,6 +132,13 @@ export default function IntegrationsSection() {
         onClose={() => setCanvaSyncOpen(false)}
         canvaSync={canvaSync}
         onGoToAssets={() => { setCanvaSyncOpen(false); goToAssets(); }}
+      />
+
+      <MetaConnectedModal
+        isOpen={metaConnectedOpen}
+        onClose={() => setMetaConnectedOpen(false)}
+        onGoToCampaigns={() => { setMetaConnectedOpen(false); goToCampaigns(); }}
+        account={metaConnectedAccount}
       />
     </div>
   );

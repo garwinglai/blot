@@ -21,7 +21,29 @@ const FUNNEL_STAGES = [
   { key: "results", label: "Results", className: "border-l-apricot/40 bg-apricot/5" },
 ];
 
-export default function CampaignCardMetrics({ insights }) {
+const META_INSIGHTS_RETENTION_MS = 37 * 30 * 24 * 60 * 60 * 1000;
+
+export default function CampaignCardMetrics({ insights, endTime, createdTime }) {
+  const ageReference = endTime || createdTime;
+  const isDataAgedOut =
+    ageReference && Date.now() - new Date(ageReference).getTime() > META_INSIGHTS_RETENTION_MS;
+  const hasNoMetrics =
+    !insights ||
+    (!insights.spend &&
+      !insights.impressions &&
+      !insights.reach &&
+      !insights.clicks);
+
+  if (isDataAgedOut && hasNoMetrics) {
+    return (
+      <div className="mt-4 pt-4 border-t border-slate/10">
+        <p className="text-xs text-slate/70">
+          Older than 3 years. Meta has cleared the performance data.
+        </p>
+      </div>
+    );
+  }
+
   const values = {
     impressions: insights?.impressions,
     reach: insights?.reach,

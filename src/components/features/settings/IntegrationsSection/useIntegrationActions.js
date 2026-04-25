@@ -22,6 +22,8 @@ export default function useIntegrationActions() {
   const [notification, setNotification] = useState(null);
   const [shopifyHydrationOpen, setShopifyHydrationOpen] = useState(false);
   const [canvaSyncOpen, setCanvaSyncOpen] = useState(false);
+  const [metaConnectedOpen, setMetaConnectedOpen] = useState(false);
+  const [metaConnectedAccount, setMetaConnectedAccount] = useState(null);
   const popupRef = useRef(null);
   const pendingPixelCheck = useRef(false); // Flag: check for pixel selection after next refetch
   const shopifyHydration = useSettingsShopifyHydration();
@@ -42,9 +44,14 @@ export default function useIntegrationActions() {
     if (!metaInt) return;
     const meta = metaInt.metadata;
     // Embedded Signup picks the pixel inside Meta's popup, so the in-Blot
-    // selector should never auto-fire for those connections.
+    // selector should never auto-fire for those connections. Surface a
+    // confirmation modal that points the user at the Campaigns panel.
     if (meta?.connection_method === "embedded_signup") {
-      showNotification("Meta Ads connected successfully", "info");
+      setMetaConnectedAccount({
+        businessName: meta.business_name || null,
+        adAccountName: meta.ad_account_name || null,
+      });
+      setMetaConnectedOpen(true);
       window.dispatchEvent(new CustomEvent("meta-pixels-updated"));
       return;
     }
@@ -73,6 +80,17 @@ export default function useIntegrationActions() {
     // granted account) — no in-Blot selector. Chain straight to pixel selection.
     if (integration === "meta" && status === "connected" && !error) {
       pendingPixelCheck.current = true;
+      // Invalidate every Meta-related SWR cache so the Campaigns panel
+      // (and any other Meta-data view) shows the newly-connected account
+      // immediately on navigation, instead of stale cached data from the
+      // prior connection.
+      mutate(
+        (key) =>
+          typeof key === "string" &&
+          (key.startsWith("/api/ads/meta") || key.startsWith("/api/integrations/meta")),
+        undefined,
+        { revalidate: true },
+      );
     }
 
     refetch();
@@ -290,5 +308,8 @@ export default function useIntegrationActions() {
     canvaSync,
     canvaSyncOpen,
     setCanvaSyncOpen,
+    metaConnectedOpen,
+    setMetaConnectedOpen,
+    metaConnectedAccount,
   };
 }
