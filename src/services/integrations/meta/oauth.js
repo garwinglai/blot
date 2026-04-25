@@ -128,6 +128,15 @@ export function createMetaClient(accessToken) {
     getAdAccounts: () => request("/me/adaccounts", { params: { fields: "id,name,account_status,currency,timezone_name,tasks,business{id,name}" } }),
     getMe: () => request("/me", { params: { fields: "id,name,email" } }),
     debugToken: () => request("/debug_token", { params: { input_token: accessToken } }),
+    getPages: () => request("/me/accounts", {
+      params: {
+        fields: "id,name,access_token,category,instagram_business_account{id,username,name}",
+        limit: 100,
+      },
+    }),
+    getAdAccountPixels: (adAccountId) => request(`/${adAccountId}/adspixels`, {
+      params: { fields: "id,name,last_fired_time,is_unavailable" },
+    }),
   };
 }
 
@@ -148,6 +157,28 @@ export async function exchangeCodeForToken(code, baseUrl) {
   const response = await fetch(url.toString());
   const data = await response.json();
   if (data.error) throw new Error(data.error.message || "Failed to exchange code for token");
+
+  return { accessToken: data.access_token, tokenType: data.token_type, expiresIn: data.expires_in };
+}
+
+/**
+ * Exchange Embedded Signup code for a (System User, Never Expire) access token.
+ * Embedded Signup with override_default_response_type=true does not perform a
+ * real redirect, so redirect_uri must be omitted from the exchange.
+ */
+export async function exchangeEmbeddedSignupCode(code) {
+  const appId = process.env.META_APP_ID;
+  const appSecret = process.env.META_APP_SECRET;
+  if (!appId || !appSecret) throw new Error("META_APP_ID and META_APP_SECRET must be configured");
+
+  const url = new URL(`${META_API_BASE}/oauth/access_token`);
+  url.searchParams.set("client_id", appId);
+  url.searchParams.set("client_secret", appSecret);
+  url.searchParams.set("code", code);
+
+  const response = await fetch(url.toString());
+  const data = await response.json();
+  if (data.error) throw new Error(data.error.message || "Failed to exchange embedded-signup code");
 
   return { accessToken: data.access_token, tokenType: data.token_type, expiresIn: data.expires_in };
 }

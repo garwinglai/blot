@@ -7,6 +7,7 @@ import { useIntegrations } from "@/hooks";
 import { INTEGRATIONS, groupIntegrations } from "@/data/integrations";
 import useSettingsShopifyHydration from "@/hooks/settings/useSettingsShopifyHydration";
 import useSettingsCanvaSync from "@/hooks/settings/useSettingsCanvaSync";
+import { startMetaEmbeddedSignup } from "@/lib/integrations/meta/embeddedSignup";
 
 export default function useIntegrationActions() {
   const searchParams = useSearchParams();
@@ -40,7 +41,13 @@ export default function useIntegrationActions() {
     const metaInt = integrations.find((i) => i.platform === "meta" && i.ad_account_id);
     if (!metaInt) return;
     const meta = metaInt.metadata;
-    // Show pixel selector if no pixel was auto-selected (single pixel case)
+    // Embedded Signup picks the pixel inside Meta's popup, so the in-Blot
+    // selector should never auto-fire for those connections.
+    if (meta?.connection_method === "embedded_signup") {
+      showNotification("Meta Ads connected successfully", "info");
+      window.dispatchEvent(new CustomEvent("meta-pixels-updated"));
+      return;
+    }
     if (!meta?.pixel_id) {
       setPixelSelector({ ...INTEGRATIONS.meta, userIntegration: metaInt });
     } else {
@@ -131,23 +138,45 @@ export default function useIntegrationActions() {
     setConnecting((prev) => ({ ...prev, [integration.id]: true }));
     setPreConnectModal(null);
 
+    if (integration.id === "meta") {
+      startMetaEmbeddedSignup({
+        onSuccess: () => handleOAuthMessage({
+          origin: window.location.origin,
+          data: {
+            type: "oauth_callback",
+            integration: "meta",
+            status: "connected",
+          },
+        }),
+        onError: (message) => handleOAuthMessage({
+          origin: window.location.origin,
+          data: {
+            type: "oauth_callback",
+            integration: "meta",
+            error: "meta_failed",
+            message,
+          },
+        }),
+        onCancel: () => handleOAuthMessage({
+          origin: window.location.origin,
+          data: {
+            type: "oauth_callback",
+            integration: "meta",
+            error: "meta_denied",
+            message: "user_denied",
+          },
+        }),
+      });
+      return;
+    }
+
     let connectUrl = integration.connectUrl;
     if (options.shopUrl) {
       const sep = connectUrl.includes("?") ? "&" : "?";
       connectUrl = `${connectUrl}${sep}shop=${encodeURIComponent(options.shopUrl)}`;
     }
 
-    // For Meta: fetch auth URL first so popup opens directly to Meta (avoids server redirect → tab)
     let popupUrl = connectUrl;
-    if (integration.id === "meta") {
-      try {
-        const res = await fetch(connectUrl, { method: "POST" });
-        const data = await res.json();
-        if (data.authUrl) popupUrl = data.authUrl;
-      } catch {
-        // Fall back to GET redirect
-      }
-    }
 
     const width = 600, height = 700;
     const left = window.screenX + (window.outerWidth - width) / 2;
@@ -181,7 +210,7 @@ export default function useIntegrationActions() {
         setConnecting((prev) => ({ ...prev, [integration.id]: false }));
       }
     }, 500);
-  }, [showNotification]);
+  }, [showNotification, handleOAuthMessage]);
 
   // Handle connect button click - show pre-connect modal if needed, otherwise start OAuth
   const handleConnect = useCallback((integration, options = {}) => {

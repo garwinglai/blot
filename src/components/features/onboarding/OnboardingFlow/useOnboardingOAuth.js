@@ -2,6 +2,7 @@
 
 import { useState, useCallback, useRef, useEffect } from "react";
 import { useIntegrations } from "@/hooks";
+import { startMetaEmbeddedSignup } from "@/lib/integrations/meta/embeddedSignup";
 
 /**
  * Lightweight OAuth popup hook for onboarding.
@@ -67,21 +68,36 @@ export default function useOnboardingOAuth() {
     setError(null);
     setLastResult(null);
 
+    if (integration.id === "meta") {
+      startMetaEmbeddedSignup({
+        onSuccess: () => handleOAuthResult({
+          type: "oauth_callback",
+          integration: "meta",
+          status: "connected",
+        }),
+        onError: (message) => handleOAuthResult({
+          type: "oauth_callback",
+          integration: "meta",
+          error: "meta_failed",
+          message,
+        }),
+        onCancel: () => handleOAuthResult({
+          type: "oauth_callback",
+          integration: "meta",
+          error: "meta_denied",
+          message: "user_denied",
+        }),
+      });
+      return;
+    }
+
     let connectUrl = integration.connectUrl;
     if (options.shopUrl) {
       const sep = connectUrl.includes("?") ? "&" : "?";
       connectUrl = `${connectUrl}${sep}shop=${encodeURIComponent(options.shopUrl)}`;
     }
 
-    // For Meta: fetch auth URL first so popup opens directly (avoids server redirect → tab)
     let popupUrl = connectUrl;
-    if (integration.id === "meta") {
-      try {
-        const res = await fetch(connectUrl, { method: "POST" });
-        const data = await res.json();
-        if (data.authUrl) popupUrl = data.authUrl;
-      } catch { /* fall back to GET redirect */ }
-    }
 
     const width = 600, height = 700;
     const left = window.screenX + (window.outerWidth - width) / 2;

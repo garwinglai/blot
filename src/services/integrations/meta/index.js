@@ -1,6 +1,7 @@
 export {
   createMetaClient,
   exchangeCodeForToken,
+  exchangeEmbeddedSignupCode,
   getLongLivedToken,
   buildAuthUrl,
   filterAccessibleAdAccounts,

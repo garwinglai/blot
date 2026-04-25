@@ -90,6 +90,28 @@ export default function RootLayout({ children }) {
           />
         </noscript>
         {/* <!-- End Meta Pixel Code --> */}
+        <Script
+          id="facebook-jssdk-init"
+          strategy="afterInteractive"
+          dangerouslySetInnerHTML={{
+            __html: `
+              window.fbAsyncInit = function() {
+                FB.init({
+                  appId: '${process.env.NEXT_PUBLIC_META_APP_ID || ""}',
+                  cookie: true,
+                  xfbml: false,
+                  version: 'v22.0'
+                });
+              };
+            `,
+          }}
+        />
+        <Script
+          id="facebook-jssdk"
+          src="https://connect.facebook.net/en_US/sdk.js"
+          strategy="afterInteractive"
+          crossOrigin="anonymous"
+        />
         <main className="h-screen">{children}</main>
         <Analytics />
       </body>
