@@ -84,6 +84,10 @@ export default function PlatformLayout({ children }) {
   const pathname = usePathname();
   const isSettings = pathname.startsWith("/settings");
   const isOnboarding = pathname.startsWith("/onboarding");
+  // Temporary preview route for the Phase 5 plan-brief redesign. Renders
+  // children directly, bypassing WorkspaceShell. Delete this branch (and the
+  // /design-preview folder) once the redesign lands.
+  const isDesignPreview = pathname.startsWith("/design-preview");
 
   // Onboarding: minimal layout — no sidebar, no TopBar, no providers
   if (isOnboarding) {
@@ -105,8 +109,8 @@ export default function PlatformLayout({ children }) {
           <div className="bg-paper h-screen relative flex flex-col">
             <PaperTexture />
             <TopBar />
-            {isSettings ? (
-              <div className="relative z-10 flex-1">{children}</div>
+            {isSettings || isDesignPreview ? (
+              <div className="relative z-10 flex-1 overflow-y-auto">{children}</div>
             ) : (
               <div className="flex flex-1 min-h-0 relative z-10 overflow-hidden">
                 <div className="flex items-center pl-4 py-4 shrink-0">

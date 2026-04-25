@@ -22,32 +22,49 @@ export async function POST(request) {
       return NextResponse.json({ error: "pixelId is required" }, { status: 400 });
     }
 
-    // Find the user's active Meta integration
-    const { data: integration, error: fetchError } = await supabase
+    // Fetch ALL of the user's Meta integration rows (one per granted ad
+    // account). Previously this endpoint grabbed .limit(1) and only looked
+    // for the pixel inside THAT row's ad account — failing validation for
+    // any pixel belonging to a different ad account.
+    const { data: integrations, error: fetchError } = await supabase
       .from("user_integrations")
-      .select("*")
+      .select("id, access_token, ad_account_id, metadata")
       .eq("user_id", user.id)
       .eq("platform", "meta")
-      .not("ad_account_id", "is", null)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .single();
+      .eq("is_active", true)
+      .not("ad_account_id", "is", null);
 
-    if (fetchError || !integration) {
+    if (fetchError || !integrations?.length) {
       return NextResponse.json({ error: "Meta integration not found" }, { status: 404 });
     }
 
-    // Fetch fresh pixels from Meta to validate the selection
-    const available = await getPixelsForAdAccount(integration.access_token, integration.ad_account_id);
-    const pixel = available.find((p) => p.id === pixelId);
-    if (!pixel) {
+    // Probe each ad account for the pixel. First match wins — that's the
+    // row we'll write the pixel metadata to, so the saved pixel lives on
+    // the integration row whose ad account actually owns it.
+    let owningIntegration = null;
+    let pixel = null;
+    for (const int of integrations) {
+      try {
+        const available = await getPixelsForAdAccount(int.access_token, int.ad_account_id);
+        const match = available.find((p) => p.id === pixelId);
+        if (match) {
+          owningIntegration = int;
+          pixel = match;
+          break;
+        }
+      } catch (err) {
+        console.warn("[Select Pixel] per-account probe failed:", int.ad_account_id, err?.message);
+      }
+    }
+
+    if (!pixel || !owningIntegration) {
       return NextResponse.json({ error: "Invalid pixel selection" }, { status: 400 });
     }
 
-    const result = await selectAndShare(integration.access_token, pixel);
+    const result = await selectAndShare(owningIntegration.access_token, pixel);
 
-    // Update integration metadata (only store the selected pixel, not the full list)
-    const { available_pixels, needs_pixel_selection, ...restMetadata } = integration.metadata || {};
+    // Write pixel metadata to the row whose ad account owns this pixel.
+    const { available_pixels, needs_pixel_selection, ...restMetadata } = owningIntegration.metadata || {};
     const { error: updateError } = await supabase
       .from("user_integrations")
       .update({
@@ -59,7 +76,7 @@ export async function POST(request) {
           pixel_shared: result.pixelShared,
         },
       })
-      .eq("id", integration.id);
+      .eq("id", owningIntegration.id);
 
     if (updateError) {
       return NextResponse.json({ error: "Failed to save pixel selection" }, { status: 500 });

@@ -95,40 +95,18 @@ export async function GET(request) {
     const rawAdAccounts = adAccountsData.data || [];
     const grantedBusinessIds = extractGrantedBusinessIds(debugData);
     let adAccounts = [];
-    let filterStage = "empty";
 
     if (grantedBusinessIds) {
-      const businessFiltered = rawAdAccounts.filter(
+      adAccounts = rawAdAccounts.filter(
         (a) => a?.business?.id && grantedBusinessIds.has(String(a.business.id)),
       );
-      if (businessFiltered.length > 0) {
-        adAccounts = businessFiltered;
-        filterStage = "business_grant";
-      }
     }
     if (adAccounts.length === 0) {
-      const tasksFiltered = filterAccessibleAdAccounts(rawAdAccounts);
-      if (tasksFiltered.length > 0) {
-        adAccounts = tasksFiltered;
-        filterStage = "tasks";
-      }
+      adAccounts = filterAccessibleAdAccounts(rawAdAccounts);
     }
     if (adAccounts.length === 0 && rawAdAccounts.length > 0) {
       adAccounts = rawAdAccounts;
-      filterStage = "raw_fallback";
     }
-
-    // Diagnostic — surfaces in server logs so we can see why filters behaved
-    // unexpectedly. Safe to keep: no PII, just counts + IDs that appear in
-    // the UI anyway.
-    console.log("[Meta Callback] filter result:", {
-      stage: filterStage,
-      raw_count: rawAdAccounts.length,
-      final_count: adAccounts.length,
-      granted_business_ids: grantedBusinessIds ? Array.from(grantedBusinessIds) : null,
-      raw_accounts: rawAdAccounts.map((a) => ({ id: a.id, business_id: a.business?.id || null })),
-      debug_token_granular: debugData?.data?.granular_scopes || null,
-    });
 
     const hasAdAccounts = adAccounts.length > 0;
 

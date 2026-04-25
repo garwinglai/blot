@@ -183,10 +183,14 @@ After a campaign launches, Blot monitors performance, detects winners/losers/fat
   - `detectFatigue.js` — CTR decay + frequency rise pattern recognition
   - `scoreDecisions.js` — writes `audit_outcomes` rows comparing `expected_cpa_cents` to actual
   - `proposeActions.js` — generates recommendation cards (scale, kill, refresh) with cited audit references
+  - `appendJournalEntry.js` — writes an entry to `plan_observation_log` per cron pass (see "Living journal" below)
 - New table `audit_outcomes` (needs approval):
   - `audit_entry_id`, `expected_value`, `actual_value`, `delta`, `scored_at`, `confidence`
-- Cron job or webhook extension hooking into existing Meta sync to score after each sync pass
+- New table `plan_observation_log` (needs approval) — Blot's living monitoring journal (see Phase 5 sign-off — Phase 5 ships a "Coming once your campaign launches" hint under the timeline section that promises this surface):
+  - `id` (UUID), `plan_id` (FK → campaign_plans), `campaign_id` (FK → campaigns, nullable for pre-launch), `timestamp`, `observation_type` ("cron_metrics" | "phase_change" | "user_action" | "system_detection" | "recommendation_surfaced"), `summary` (text — one-line plain-language entry), `reasoning` (JSONB), `metrics_snapshot` (JSONB), `linked_audit_entry_key` (text, nullable — points back to `plan_data.audit.entries[].key` so the UI can show "Blot decided X on day 0; here's what happened on day 7"), `user_visible` (bool — internal observations stay collapsed by default), `created_at`. Indexed on `(plan_id, timestamp DESC)`.
+- Cron job or webhook extension hooking into existing Meta sync to score after each sync pass AND append a `plan_observation_log` entry (one entry per sync pass, even if no new recommendation fires — gives the user proof Blot is still watching).
 - UI: recommendation cards in chat (extend existing `ChatRecommendationCard`) with "Blot decided X because Y — here's what happened"
+- UI: `CampaignJournalPanel.jsx` on the campaign detail page — reverse-chronological timeline of `plan_observation_log` entries grouped by day. User-visible entries expanded, internal entries collapsed. Each entry that has `linked_audit_entry_key` deep-links to that audit entry in the plan brief's Advanced Details.
 
 ### Decisions that need sign-off
 1. **Recommendation cadence**: one recommendation per sync pass, or batch daily? Notification fatigue is real — lean daily digest.

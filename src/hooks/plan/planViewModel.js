@@ -1,0 +1,159 @@
+import { PLAN_VERSION } from "@/lib/ads/plan/planDataSchema";
+
+/**
+ * View-model layer for Phase 4 v4.0 plan_data. Pure functions — safe to call
+ * from hooks, server components, or tests. Camel-cased output for React
+ * ergonomics; the underlying plan_data stays snake_case (DB convention).
+ *
+ * The redesigned PlanBriefView (Phase 5) consumes the output of
+ * buildV4ViewModel + the small selectors below. Everything is null-safe so
+ * partial v4 plans (e.g. before cohort resolves) still render cleanly.
+ */
+
+export function isV4Plan(pd) {
+  return pd?.plan_version === PLAN_VERSION;
+}
+
+/** Look up an audit entry by its key (e.g. "ad_set_count", "objective"). */
+export function getAuditEntry(pd, key) {
+  const entries = pd?.audit?.entries;
+  if (!Array.isArray(entries)) return null;
+  return entries.find((e) => e?.key === key) || null;
+}
+
+/** Find an ad set by role ("prospecting" | "retention"). */
+export function getAdSetByRole(pd, role) {
+  const adSets = pd?.ad_sets_v4;
+  if (!Array.isArray(adSets)) return null;
+  return adSets.find((a) => a?.role === role) || null;
+}
+
+/**
+ * Returns the v4 view-model, or null when plan_data isn't v4. The shape is
+ * the contract Phase 5 UI components will read against.
+ */
+export function buildV4ViewModel(pd) {
+  if (!isV4Plan(pd)) return null;
+
+  const campaign = pd.campaign || {};
+  const economics = pd.economics || {};
+  const cohort = pd.cohort || {};
+  const product = pd.product || {};
+  const adSets = Array.isArray(pd.ad_sets_v4) ? pd.ad_sets_v4 : [];
+
+  const prospecting = adSets.find((a) => a?.role === "prospecting") || null;
+  const retention = adSets.find((a) => a?.role === "retention") || null;
+
+  const durationDays = campaign.schedule?.duration_days ?? null;
+  const dailyCents = deriveDailyCents(campaign, durationDays);
+  const totalSpendCents = dailyCents != null && durationDays != null
+    ? dailyCents * durationDays
+    : null;
+  // Single-source format for the header line. Three flavors:
+  //   - duration set + daily budget → "14-day plan · $500/day"
+  //   - no end date (ongoing) + daily budget → "$500/day, runs until paused"
+  //   - lifetime budget without daily breakdown → "$7,000 lifetime over 14 days"
+  const scheduleLabel = formatScheduleLabel({
+    durationDays,
+    dailyCents,
+    lifetimeBudgetCents: campaign.lifetime_budget_cents ?? null,
+  });
+
+  return {
+    planVersion: pd.plan_version,
+    builtAt: pd.built_at || null,
+    objective: pd.objective || null,
+    constraintRegime: pd.constraint_regime || "STANDARD",
+    specialAdCategories: pd.special_ad_categories || [],
+    isSpecialAdCategory: pd.constraint_regime === "SPECIAL_AD_CATEGORY",
+
+    campaign: {
+      name: campaign.name || null,
+      objective: campaign.objective || null,
+      buyingType: campaign.buying_type || null,
+      bidStrategy: campaign.bid_strategy || null,
+      budgetPeriod: campaign.budget_period || null,
+      dailyBudgetCents: campaign.daily_budget_cents ?? null,
+      lifetimeBudgetCents: campaign.lifetime_budget_cents ?? null,
+      schedule: campaign.schedule || null,
+      advantageState: campaign.expected_advantage_state || null,
+      promotedObject: campaign.promoted_object || null,
+    },
+
+    adSets,
+    prospecting,
+    retention,
+    retentionEnabled: !!retention,
+    adSetCount: adSets.length,
+
+    economics: {
+      aovCents: economics.aov_cents ?? null,
+      marginPercent: economics.margin_percent ?? null,
+      targetCpaCents: economics.target_cpa_cents ?? null,
+      minDailyBudgetCents: economics.min_daily_budget_cents ?? null,
+      projectedWeeklyConversions: economics.projected_weekly_conversions ?? null,
+      expectedCpaCents: economics.expected_cpa_cents ?? null,
+      contributionBufferPct: economics.contribution_buffer_pct ?? null,
+    },
+
+    cohort: {
+      size: cohort.size ?? null,
+      repeatRate: cohort.repeat_rate ?? null,
+      avgLtvCents: cohort.avg_ltv_cents ?? null,
+      productRepeatRate: cohort.product_repeat_rate ?? null,
+      productAovCents: cohort.product_aov_cents ?? null,
+      productRepeatIntervalDays: cohort.product_repeat_interval_days ?? null,
+      matchCount: cohort.match_count ?? null,
+      adSetCountDecision: cohort.ad_set_count_decision || null,
+    },
+
+    product: {
+      productId: product.product_id || null,
+      name: product.name || null,
+      priceCents: product.price_cents ?? null,
+      marginPercent: product.margin_percent ?? null,
+      imageUrl: product.image_url || null,
+      landingPageUrl: product.landing_page_url || null,
+    },
+
+    audit: pd.audit?.entries || [],
+
+    durationDays,
+    dailyCents,
+    totalSpendCents,
+    scheduleLabel,
+  };
+}
+
+/**
+ * Plain-language schedule line for the brief header. Returns the right phrase
+ * for daily-with-end, ongoing-daily, and lifetime-budget cases. All three are
+ * valid v4 plans.
+ */
+function formatScheduleLabel({ durationDays, dailyCents, lifetimeBudgetCents }) {
+  const dailyDollars = dailyCents != null ? Math.round(dailyCents / 100) : null;
+  if (dailyDollars != null && durationDays != null && durationDays > 0) {
+    return `${durationDays}-day plan · $${dailyDollars.toLocaleString()}/day`;
+  }
+  if (dailyDollars != null) {
+    return `$${dailyDollars.toLocaleString()}/day, runs until you pause`;
+  }
+  if (lifetimeBudgetCents != null && durationDays != null && durationDays > 0) {
+    const totalDollars = Math.round(lifetimeBudgetCents / 100);
+    return `$${totalDollars.toLocaleString()} total over ${durationDays} days`;
+  }
+  return null;
+}
+
+/**
+ * Derive a per-day cents number from a v4 campaign block. Handles both
+ * daily and lifetime budget periods. Returns null when the data isn't
+ * sufficient (e.g. lifetime budget without a duration).
+ */
+function deriveDailyCents(campaign, durationDays) {
+  if (campaign.daily_budget_cents != null) return campaign.daily_budget_cents;
+  if (campaign.lifetime_budget_cents != null && durationDays && durationDays > 0) {
+    return Math.round(campaign.lifetime_budget_cents / durationDays);
+  }
+  return null;
+}

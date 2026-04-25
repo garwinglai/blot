@@ -454,8 +454,21 @@ function PixelList({ pixels, selectedId, savedPixelId, onSelect, onRefresh, load
   );
 }
 
+// Status dot mapping — mirrors src/services/meta/pixel.js computePixelStatus:
+//   active (fired recently)    → emerald
+//   stale (fired days ago)     → amber
+//   cold_start (never fired)   → slate
+// The refresh-pixels endpoint attaches `status` per pixel; the previous
+// implementation OR'd on `last_fired_time` which made every once-fired pixel
+// read as "active" regardless of recency.
+const PIXEL_STATUS_STYLE = {
+  active:     { dot: "bg-emerald-500", label: "Active" },
+  stale:      { dot: "bg-amber-400",   label: "Stale" },
+  cold_start: { dot: "bg-slate/40",    label: "Cold start" },
+};
+
 function PixelRow({ pixel, isSelected, isSaved, onSelect }) {
-  const isActive = pixel.status === "active" || pixel.last_fired_time;
+  const statusStyle = PIXEL_STATUS_STYLE[pixel.status] || PIXEL_STATUS_STYLE.cold_start;
   return (
     <button
       type="button"
@@ -483,8 +496,8 @@ function PixelRow({ pixel, isSelected, isSaved, onSelect }) {
           </span>
         )}
         <span
-          className={`w-1.5 h-1.5 rounded-full ${isActive ? "bg-emerald-500" : "bg-slate/30"}`}
-          title={isActive ? "Active" : "Dormant"}
+          className={`w-1.5 h-1.5 rounded-full ${statusStyle.dot}`}
+          title={statusStyle.label}
         />
       </div>
     </button>

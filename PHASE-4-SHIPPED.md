@@ -1,8 +1,33 @@
 # Phase 4 — Shipped
 
-**Status**: Complete. All 8 chunks merged. 723 tests passing.
+**Status**: ✅ DONE. All 8 chunks merged + OAuth/pixel refinements. 781 tests passing.
 **Branch**: `gar/full-agency-platform`
-**Date**: 2026-04-23
+**Date**: 2026-04-23 (initial build) → 2026-04-23 (OAuth/pixel/intake refinements)
+
+## 2026-04-23 refinements (post-initial)
+
+After the initial 8-chunk build, a full manual testing pass surfaced and fixed:
+
+- **Pixel gap in Sales plans**: `buildSalesPlan` now forces `optimization_event = "LINK_CLICK"` when `pixel_id` is null, with audit entry `reason_code: "no_pixel_fallback"` (instead of emitting PURCHASE with a null pixel that would have 403'd at Meta push).
+- **Misleading `no_cohort` copy**: rewrote from "no customer list" to "not enough order history for this product — connect Shopify".
+- **Intake objective step**: Traffic, Leads, Engagement, Awareness, App Promotion all moved to `coming_soon`. Only Sales is user-selectable today.
+- **Intake pixel step**: new `IntakeMetaPixelCard` wires OAuth popup, ad-account handling, pixel selection, default persistence, and de-select-to-skip. Status dots mirror settings (`active` / `stale` / `cold_start`).
+- **Cohort math**: added `cohort_product_repeat_rate`, `cohort_product_aov_cents`, `cohort_product_repeat_interval_days` alongside account-wide fields. Orders query expanded with `createdAt`, `quantity`, `originalUnitPriceSet`.
+- **`proposePlanDocument`** now threads the v4 fields into persisted `plan_data` (previously dropped everything the AI didn't explicitly pass).
+- **Meta OAuth integration rewrite** (/settings + intake):
+  - Callback filters `/me/adaccounts` by granted Business Manager IDs from `/debug_token.granular_scopes` (business-level grant is Meta's actual OAuth granularity — account-level grant doesn't exist).
+  - Three-stage fallback chain (business → tasks → raw) so users are never locked out when Meta returns accounts.
+  - One integration row per granted account (replaces the "base + select-accounts" two-step).
+  - `refresh-pixels` + `select-pixel` iterate all N Meta rows — previously `.limit(1)` non-determinism showed/saved pixels from the wrong ad account.
+  - Pixel gets saved to the integration row whose `ad_account_id` actually owns it.
+- **UI polish** on both modals + intake card — Rams/Jobs pass, flat rows, pinned header/footer, scrollable list, unified 13px typography.
+
+## Known open items (deferred, not blocking)
+
+1. **Multi-account pixel selector UX**: when a user has N granted ad accounts with different pixels, the default pill in the intake card reads the first integration row's pixel. API already tags each pixel with `ad_account_id` + `ad_account_name` — rendering that grouping in the modal is a Phase 5 polish item.
+2. **App Promotion**: builder exists + tested, intake doesn't plumb `application_id` / store URL. Blocked as `coming_soon`; re-enable when intake wires app config.
+3. **Push to Meta still on legacy path** (Phase 8 scope). Plans persist correctly as v4; launching them still uses pre-v4 push which drops lookalikes. Do not click Launch against live ad accounts until Phase 8.
+4. **Plan brief UI reads legacy fields** (Phase 5 scope). The new v4 `plan_data.audit` + `plan_data.cohort.ad_set_count_decision` aren't rendered yet.
 
 ## What Phase 4 is
 
