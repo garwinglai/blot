@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { CheckIcon } from "@heroicons/react/24/solid";
 
 const ACCOUNT_STATUS = {
@@ -19,13 +19,22 @@ export default function AdAccountSelectorModal({
   adAccounts,
   onSelect,
   onConnectPixel,
-  onGoToCampaigns,
   onClose,
 }) {
   const [selectedIds, setSelectedIds] = useState([]);
   const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
   const [error, setError] = useState(null);
+
+  // Reset internal state whenever the modal re-opens. The parent keeps this
+  // component mounted (guarded via `if (!integration) return null`), so stale
+  // state would leak across disconnect/reconnect cycles without this.
+  useEffect(() => {
+    if (integration) {
+      setSelectedIds([]);
+      setSaving(false);
+      setError(null);
+    }
+  }, [integration]);
 
   if (!integration || !adAccounts?.length) return null;
 
@@ -68,7 +77,12 @@ export default function AdAccountSelectorModal({
         return;
       }
 
-      setSaved(true);
+      // Ad account is now saved — close this modal and hand off directly to
+      // the pixel selector. No interstitial success screen: the user already
+      // knows they picked an account by being here, and the next decision is
+      // about pixels, not a summary of the previous step.
+      onSelect?.();
+      onConnectPixel?.();
     } catch (err) {
       setError("Something went wrong. Please try again.");
     } finally {
@@ -86,124 +100,81 @@ export default function AdAccountSelectorModal({
         onClick={onClose}
       />
 
-      <div className="relative bg-paper rounded-xl shadow-xl max-w-lg w-full mx-4 p-6 max-h-[90vh] overflow-y-auto">
+      {/* Frame: column layout with pinned header + actions, scrollable list.
+          max-h-[85vh] leaves breathing room on shorter viewports. */}
+      <div className="relative bg-paper rounded-xl shadow-xl max-w-lg w-full mx-4 flex flex-col max-h-[85vh]">
+        <div className="p-6 pb-0">
         {/* Header */}
-        <div className="flex items-start justify-between mb-4">
-          <div>
-            <h2 className="text-lg font-semibold text-ink">
-              Select Ad Accounts
-            </h2>
-            <p className="text-sm text-slate mt-1">
-              Choose which Meta ad accounts to connect with Blot
-            </p>
+        <div className="flex items-start justify-between mb-5">
+          <div className="space-y-1">
+            <h2 className="text-[15px] font-medium text-ink">Select ad accounts</h2>
+            <p className="text-[13px] text-slate leading-snug">Pick one or more accounts for Blot to run campaigns on.</p>
           </div>
           <button
             onClick={onClose}
-            className="p-1 text-slate hover:text-ink transition-colors"
+            className="p-1 -mr-1 -mt-1 text-slate/60 hover:text-ink transition-colors shrink-0"
           >
-            <svg
-              className="w-5 h-5"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M6 18L18 6M6 6l12 12"
-              />
+            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
             </svg>
           </button>
         </div>
+        </div>
 
-        {saved ? (
-          <div className="space-y-3">
-            <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 p-3 flex items-center gap-2">
-              <svg className="w-4 h-4 shrink-0 text-emerald-500" fill="currentColor" viewBox="0 0 20 20">
-                <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
-              </svg>
-              <span className="text-sm text-emerald-700">Ad account connected</span>
-            </div>
-            <p className="text-sm text-slate">Connect your Meta Pixel to optimize ads for conversions instead of just clicks.</p>
-            <button
-              onClick={() => { onSelect?.(); onConnectPixel?.(); }}
-              className="w-full px-4 py-3 bg-plum text-white rounded-lg hover:bg-plum/90 font-medium transition-colors"
-            >
-              Connect Pixel
-            </button>
-            <button
-              onClick={() => onGoToCampaigns?.()}
-              className="w-full px-4 py-2 text-sm text-plum hover:text-plum/80 font-medium transition-colors"
-            >
-              Go to Campaigns
-            </button>
-            <button
-              onClick={() => onSelect?.()}
-              className="w-full text-center text-sm text-slate hover:text-ink transition-colors"
-            >
-              Done
-            </button>
-          </div>
-        ) : (
-          <>
-            {/* Select All / Deselect All */}
-            <div className="flex items-center justify-between mb-3">
-              <span className="text-sm text-slate">
-                {selectedIds.length} of {selectableCount} selected
+        {/* The picker is the only view now. On successful save, handleSave
+            closes this modal and opens PixelSelectorModal directly. */}
+        <>
+            <div className="px-6">
+            {/* Selection toolbar — quiet, right-aligned, low contrast */}
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-[11px] text-slate/55">
+                {selectedIds.length > 0 ? `${selectedIds.length} selected` : " "}
               </span>
               <button
                 onClick={allSelected ? deselectAll : selectAll}
-                className="text-sm text-plum hover:underline"
+                className="text-[11px] text-slate/60 hover:text-ink transition-colors"
               >
                 {allSelected ? "Deselect all" : "Select all"}
               </button>
             </div>
+            </div>
 
-            {/* Account List */}
-            <div className="space-y-2 mb-6">
+            {/* Scrollable account list — only this panel scrolls; header and
+                actions stay pinned. min-h-0 lets flex + overflow cooperate. */}
+            <div className="px-6 flex-1 overflow-y-auto min-h-0">
+            <div className="space-y-0.5 -mx-1">
               {adAccounts.map((account) => {
-                const status = ACCOUNT_STATUS[account.status] || {
-                  label: "Unknown",
-                  color: "text-slate",
-                };
+                const status = ACCOUNT_STATUS[account.status] || { label: "Unknown", color: "text-slate" };
                 const isSelected = selectedIds.includes(account.id);
-                const isDisabled = account.status === 2; // Disabled accounts
+                const isDisabled = account.status === 2;
 
                 return (
                   <button
                     key={account.id}
                     onClick={() => !isDisabled && toggleAccount(account.id)}
                     disabled={isDisabled}
-                    className={`w-full flex items-center gap-3 p-4 rounded-lg border-2 transition-all text-left ${
+                    className={`w-full flex items-center gap-3 px-2.5 py-2 rounded-md transition-colors text-left ${
                       isSelected
-                        ? "border-plum bg-plum/5"
+                        ? "bg-ink/5"
                         : isDisabled
-                          ? "border-slate/10 bg-slate/5 opacity-50 cursor-not-allowed"
-                          : "border-slate/20 hover:border-slate/40"
+                          ? "opacity-40 cursor-not-allowed"
+                          : "hover:bg-slate/5"
                     }`}
                   >
-                    {/* Checkbox */}
-                    <div
-                      className={`w-5 h-5 rounded border-2 flex items-center justify-center shrink-0 transition-colors ${
-                        isSelected
-                          ? "bg-plum border-plum"
-                          : "border-slate/40 bg-white"
+                    <span
+                      className={`w-4 h-4 rounded-sm border flex items-center justify-center shrink-0 transition-colors ${
+                        isSelected ? "bg-ink border-ink" : "border-slate/30"
                       }`}
                     >
-                      {isSelected && <CheckIcon className="w-3 h-3 text-white" />}
-                    </div>
+                      {isSelected && <CheckIcon className="w-2.5 h-2.5 text-paper" />}
+                    </span>
 
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2">
-                        <span className="font-medium text-ink truncate">
-                          {account.name}
-                        </span>
-                        <span className={`text-xs ${status.color}`}>
-                          {status.label}
-                        </span>
+                        <span className="text-[13px] font-medium text-ink truncate">{account.name}</span>
+                        <span className={`text-[10px] ${status.color}`}>{status.label}</span>
                       </div>
-                      <div className="text-xs text-slate mt-0.5">
+                      <div className="text-[11px] text-ink/45 mt-0.5">
                         {account.id} · {account.currency}
                       </div>
                     </div>
@@ -211,34 +182,32 @@ export default function AdAccountSelectorModal({
                 );
               })}
             </div>
+            </div>
 
-            {/* Error */}
-            {error && (
-              <div className="mb-4 px-4 py-3 rounded-md text-sm bg-red-50 text-red-600 border border-red-200">
-                {error}
+            {/* Pinned footer — error + actions */}
+            <div className="p-6 pt-4 space-y-3">
+              {error && (
+                <div className="px-3 py-2 rounded-md text-[12px] text-red-600 bg-red-50/50 border border-red-200/60">
+                  {error}
+                </div>
+              )}
+              <div className="flex items-center gap-3">
+                <button
+                  onClick={handleSave}
+                  disabled={selectedIds.length === 0 || saving}
+                  className="flex-1 px-3 py-2 bg-plum text-white rounded-md text-[13px] font-medium hover:bg-plum/90 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                >
+                  {saving ? "Saving…" : "Connect"}
+                </button>
+                <button
+                  onClick={onClose}
+                  className="text-[12px] text-slate/60 hover:text-ink transition-colors"
+                >
+                  Cancel
+                </button>
               </div>
-            )}
-
-            {/* Actions */}
-            <div className="flex gap-3">
-              <button
-                onClick={handleSave}
-                disabled={selectedIds.length === 0 || saving}
-                className="flex-1 px-4 py-2 bg-plum text-white rounded-lg hover:bg-plum/90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-              >
-                {saving
-                  ? "Saving..."
-                  : `Connect ${selectedIds.length} Account${selectedIds.length !== 1 ? "s" : ""}`}
-              </button>
-              <button
-                onClick={onClose}
-                className="px-4 py-2 text-slate hover:text-ink transition-colors"
-              >
-                Cancel
-              </button>
             </div>
           </>
-        )}
       </div>
     </div>
   );

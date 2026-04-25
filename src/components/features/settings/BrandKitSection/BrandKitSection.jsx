@@ -103,8 +103,13 @@ export function BrandKitSection() {
       )}
 
       <div className="sticky bottom-0 left-0 right-0 py-2 text-center text-sm bg-paper/90 backdrop-blur-sm border-t border-silver/10">
-        <span className={brandKit.saveStatus === "error" ? "text-apricot" : "text-slate/60"}>
-          {brandKit.saveStatus === "saving" && "Saving..."}
+        <span className={`inline-flex items-center gap-2 ${brandKit.saveStatus === "error" ? "text-apricot" : "text-slate/60"}`}>
+          {brandKit.saveStatus === "saving" && (
+            <>
+              <span className="w-3 h-3 border border-slate/40 border-t-transparent rounded-full animate-spin shrink-0" />
+              <span className="animate-pulse">Saving...</span>
+            </>
+          )}
           {brandKit.saveStatus === "saved" && "Saved"}
           {brandKit.saveStatus === "error" && "Error saving"}
         </span>

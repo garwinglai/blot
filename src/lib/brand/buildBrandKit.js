@@ -20,7 +20,7 @@ export async function buildBrandKit(supabase, userId) {
   // 1. Fetch business profile
   const { data: bp, error: bpError } = await supabase
     .from("business_profiles")
-    .select("id, user_id, business_name, business_description, industry, target_audience, source_url, business_type, has_product_images, industry_benchmarks, benchmarks_fetched_at, profit_margin_percent, aov_cents_override")
+    .select("id, user_id, business_name, business_description, industry, target_audience, source_url, has_product_images, industry_benchmarks, benchmarks_fetched_at, profit_margin_percent, aov_cents_override")
     .eq("user_id", userId)
     .order("last_scraped_at", { ascending: false, nullsFirst: false })
     .limit(1)
@@ -69,7 +69,6 @@ export async function buildBrandKit(supabase, userId) {
       id: bp.id, // Use business profile id as fallback
       business_id: bp.id,
       business_name: bp.business_name,
-      business_type: bp.business_type,
       industry: bp.industry,
 
       business_description: bp.business_description,
@@ -93,7 +92,6 @@ export async function buildBrandKit(supabase, userId) {
     id: branding.id,
     business_id: bp.id,
     business_name: bp.business_name,
-    business_type: bp.business_type,
     industry: bp.industry,
     business_description: bp.business_description,
     target_audience: bp.target_audience,
@@ -157,7 +155,7 @@ export async function buildBrandKitFromBrandingId(supabase, brandingId, userId) 
   const [bpResult, assetsResult] = await Promise.all([
     supabase
       .from("business_profiles")
-      .select("id, user_id, business_name, business_description, industry, target_audience, source_url, business_type, has_product_images, industry_benchmarks, benchmarks_fetched_at, profit_margin_percent, aov_cents_override")
+      .select("id, user_id, business_name, business_description, industry, target_audience, source_url, has_product_images, industry_benchmarks, benchmarks_fetched_at, profit_margin_percent, aov_cents_override")
       .eq("id", branding.business_id)
       .single(),
     supabase
@@ -192,7 +190,6 @@ export async function buildBrandKitFromBrandingId(supabase, brandingId, userId) 
     id: branding.id,
     business_id: bp.id,
     business_name: bp.business_name,
-    business_type: bp.business_type,
     industry: bp.industry,
     business_description: bp.business_description,
     target_audience: bp.target_audience,

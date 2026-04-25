@@ -9,6 +9,7 @@ import EnrichedFunnel from "./EnrichedFunnel";
 import TopSegments from "./TopSegments";
 import DemographicsBreakdown from "./DemographicsBreakdown/index";
 import LocationsBreakdown from "./LocationsBreakdown";
+import CampaignHistoryLog from "../CampaignHistoryLog";
 
 export default function OverviewTab({ campaign, datePreset, health, diagnoses, actions, onActionStatusChange }) {
   const { campaign: filteredCampaign, isLoading } = useMetaCampaign(campaign.id, { datePreset });
@@ -47,6 +48,7 @@ export default function OverviewTab({ campaign, datePreset, health, diagnoses, a
           <LocationsBreakdown campaignId={campaign.id} datePreset={datePreset} />
         </div>
       </details>
+      <CampaignHistoryLog campaignId={campaign.id} />
     </div>
   );
 }

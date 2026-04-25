@@ -25,6 +25,11 @@ import { computeProfitabilityCheck, extractBenchmarkMetrics } from "./profitabil
 import { resolveCalibratedMetrics } from "./rollupMetricsFromCampaigns";
 import { buildAudienceConfig } from "./audienceStrategy";
 import { BLOT_TO_META, META_TO_BLOT } from "./objectiveMapping";
+import { applyProductLearnings } from "./applyProductLearnings";
+import { resolveMetaSpecialCategories } from "@/playbooks/industriesMeta";
+import { routeObjective, UnsupportedObjectiveError } from "@/lib/ads/plan/routeObjective";
+import { applyConstraintRegime } from "@/lib/ads/plan/applyConstraintRegime";
+import { PLAN_VERSION, CONSTRAINT_REGIMES } from "@/lib/ads/plan/planDataSchema";
 
 // Intake goal labels → Meta objective keys
 const GOAL_TO_META = {
@@ -230,8 +235,37 @@ export function prefillPlanFields(answers, brandKit, options = {}) {
 
   const isLifetime = budgetPeriod === "lifetime";
 
+  // Schedule: user-picked dates from the merged schedule+budget step take precedence.
+  // Fall back to today + durationDays for lifetime budgets (Meta requires end_time).
+  // Daily campaigns with no user dates stay open-ended (runs until paused).
+  const userStartDate = answers.budget?.startDate || answers.dates?.startDate || null;
+  const userEndDate = answers.budget?.endDate || answers.dates?.endDate || null;
+  const derivedStart = isLifetime ? new Date().toISOString().split("T")[0] : null;
+  const derivedEnd = isLifetime
+    ? new Date(Date.now() + durationDays * 86400000).toISOString().split("T")[0]
+    : null;
+  const scheduleStart = userStartDate || derivedStart;
+  const scheduleEnd = userEndDate || derivedEnd;
+
+  // Phase 4C: Turn product_learnings into decisional inputs — expected CPA,
+  // suggested angle, audience priorities. Gracefully no-ops when learnings are
+  // absent (first-time campaigns).
+  // Prior for the CPA blend is the current campaign's projected CPA — a real
+  // probabilistic forecast (not a business constraint). Derived from predictions
+  // which use Bayesian-blended CPM/CTR/CVR.
+  const projectedCpaCents = predictions?.projectedConversions > 0
+    ? Math.round(predictions.totalSpendCents / predictions.projectedConversions)
+    : null;
+  const learningsApplied = applyProductLearnings(options.pastLearnings || [], {
+    projectedCpaCents,
+    breakEvenCpaCents: predictions?.breakEvenCpaCents || null, // fallback only
+    objective: metaObjective,
+  });
+
   // Phase 4: Build audience config from geo, customer list, and pixel data.
   // This determines ad set structure (cold, lookalike, retargeting).
+  // Phase 4C: audiencePriorities reorders the structure when prior winning
+  // audience types exist for this product.
   const geo = answers.geo || { country: "US", states: [] };
   const customerList = answers.customer_list?.skipped ? null : (answers.customer_list || null);
   const audienceConfig = buildAudienceConfig({
@@ -240,11 +274,64 @@ export function prefillPlanFields(answers, brandKit, options = {}) {
     hasPixel: options.hasPixel || false,
     retargetingPool: options.retargetingPool || null,
     resolvedPixel: options.resolvedPixel || null,
+    audiencePriorities: learningsApplied.audiencePriorities,
   });
 
   // Derive audience_type from audienceConfig
   const hasMultipleAudienceTypes = audienceConfig.lookalike.viable || audienceConfig.retargeting.eligible;
   const audienceType = hasMultipleAudienceTypes ? "mixed" : "cold";
+
+  // ─ Phase 4 v4.0 plan assembly ─────────────────────────────────────────
+  // Build the new-shape plan fragment via routeObjective + constraint regime.
+  // Falls through gracefully for unsupported objectives (Traffic / Awareness
+  // / Engagement) — those just get legacy fields, no v4 fragment.
+  const v4Fragment = buildV4PlanFragment({
+    objective: metaObjective,
+    brandName: brandKit?.business_name || "Campaign",
+    productFocus: {
+      product_id: productDetails?.products?.[0]?.id || "unknown",
+      name: productDetails?.products?.[0]?.name || answers.products?.productName || "Product",
+      price_cents: aovCents || 5000,
+      margin_percent: marginPercent || 50,
+      image_url: productImages[0] || null,
+      landing_page_url: landingPage || null,
+    },
+    geo,
+    budget: {
+      period: budgetPeriod,
+      daily_budget_cents: budgetPeriod === "daily" ? dailyCents : null,
+      lifetime_budget_cents: budgetPeriod === "lifetime" ? totalBudgetCents : null,
+    },
+    schedule: {
+      start_date: scheduleStart,
+      end_date: scheduleEnd,
+      duration_days: durationDays,
+    },
+    pixel_id: options.resolvedPixel?.id || null,
+    page_id: options.pageId || null,
+    customerListAudiences: options.customerListAudiences || null,
+    cohort: options.cohortMetrics || null,
+    contribution_buffer_pct: 0.30,
+  });
+
+  // Determine constraint regime from the user's industry + sub-niche.
+  // resolveSpecialAdCategories returns an array (empty when standard regime).
+  const specialAdCategories = resolveMetaSpecialCategories(
+    brandKit?.industry || null,
+    answers.sub_niche?.id || null,
+  ) || [];
+  const constraintRegime = specialAdCategories.length > 0
+    ? CONSTRAINT_REGIMES.SPECIAL_AD_CATEGORY
+    : CONSTRAINT_REGIMES.STANDARD;
+
+  // Apply constraint regime to the v4 fragment (no-op for STANDARD).
+  const constrainedV4 = v4Fragment
+    ? applyConstraintRegime({
+        plan_fragment: v4Fragment,
+        regime: constraintRegime,
+        special_ad_categories: specialAdCategories,
+      })
+    : null;
 
   return {
     campaign_name: `${brandKit?.business_name || "Campaign"} — ${goalRaw || "Growth"}`,
@@ -253,10 +340,8 @@ export function prefillPlanFields(answers, brandKit, options = {}) {
     budget_period: budgetPeriod,
     schedule: {
       duration_days: durationDays,
-      ...(isLifetime && {
-        start_date: new Date().toISOString().split("T")[0],
-        end_date: new Date(Date.now() + durationDays * 86400000).toISOString().split("T")[0],
-      }),
+      ...(scheduleStart && { start_date: scheduleStart }),
+      ...(scheduleEnd && { end_date: scheduleEnd }),
     },
     audience_type: audienceType,
     audience_description: brandKit?.target_audience || "Broad audience — let Meta find your best customers",
@@ -276,6 +361,11 @@ export function prefillPlanFields(answers, brandKit, options = {}) {
     user_goal_label: goalRaw,
     user_inferred_goal: inferredGoal,
     optimization_event: answers.optimizationEvent || null,
+    // sub_niche — set only when the user's industry requires the follow-up
+    // (Finance, Legal, Mobile Apps). Read by resolveSpecialAdCategories at
+    // campaign push to pick the correct Meta special_ad_categories array.
+    // null for all other industries (no compliance impact).
+    sub_niche: answers.sub_niche?.id || null,
     budget_pacing: {
       userRequestedBudget: totalBudgetCents,
       phase1DailyCents: phasedPlan?.phase1?.dailyCents || dailyCents,
@@ -284,8 +374,134 @@ export function prefillPlanFields(answers, brandKit, options = {}) {
       seasonalMultiplier: getSeasonalMultiplier(brandKit?.industry),
       cpaSource: "industry_benchmark",
     },
+    // Budget pool — tracks the user's originally-stated total budget across
+    // this and future scale campaigns. Null when the user didn't commit to a
+    // specific total upfront (daily/weekly/monthly rates or no chat context).
+    // Downstream scale flows should read reserve_cents here and decrement as
+    // they allocate budget from the pool.
+    budget_pool: budgetAnswer.budgetPool
+      ? {
+          stated_total_cents: budgetAnswer.budgetPool.statedTotalCents || null,
+          committed_cents: budgetAnswer.budgetPool.committedCents || null,
+          reserve_cents: budgetAnswer.budgetPool.reserveCents || null,
+        }
+      : null,
     predictions,
     metrics_source: metrics.source,
     metrics_past_weight: metrics.pastWeight,
+    // Phase 4C: learning-derived fields. All nullable when no past data exists.
+    expected_cpa_cents: learningsApplied.expectedCpaCents,
+    expected_cpa_confidence: learningsApplied.expectedCpaConfidence,
+    suggested_angle: learningsApplied.suggestedAngle,
+    suggested_angle_rationale: learningsApplied.suggestedAngleRationale,
+    audience_priorities: learningsApplied.audiencePriorities,
+    learning_summary: learningsApplied.learningSummary,
+
+    // ─ Phase 4 v4.0 shape (coexists with legacy fields above) ─────────────
+    // Populated for supported objectives (Sales / Leads / App). Null for
+    // Traffic / Awareness / Engagement until those paths ship — see
+    // PHASE-4-DEFERRED-SCOPE.md. Consumers that understand plan_version 4.0
+    // should prefer these over the legacy fields.
+    plan_version: constrainedV4 ? PLAN_VERSION : null,
+    built_at: constrainedV4 ? new Date().toISOString() : null,
+    constraint_regime: constrainedV4 ? constraintRegime : null,
+    special_ad_categories: specialAdCategories,
+    campaign: constrainedV4?.campaign || null,
+    // v4 ad_sets overlay the legacy ad_sets key — they carry the new role-based
+    // shape plus compat fields for any legacy reader. We include both via the
+    // separate key `ad_sets_v4` to keep the legacy `ad_sets` slot unclaimed
+    // for any downstream code that expects the old shape. Phase 5 UI should
+    // read ad_sets_v4 when plan_version === "4.0".
+    ad_sets_v4: constrainedV4?.ad_sets || null,
+    economics: constrainedV4?.economics || null,
+    cohort: constrainedV4 && options.cohortMetrics
+      ? {
+          ...options.cohortMetrics,
+          ad_set_count_decision: extractAdSetCountDecision(constrainedV4.audit),
+        }
+      : null,
+    product: constrainedV4
+      ? {
+          product_id: productDetails?.products?.[0]?.id || "unknown",
+          name: productDetails?.products?.[0]?.name || answers.products?.productName || "Product",
+          price_cents: aovCents || null,
+          margin_percent: marginPercent,
+          image_url: productImages[0] || null,
+          landing_page_url: landingPage || null,
+        }
+      : null,
+    audit: constrainedV4?.audit || null,
+  };
+}
+
+/**
+ * Call the right Phase 4 builder for the given objective. Returns null for
+ * objectives outside V1 scope (those still get the legacy plan shape and
+ * the intake-side guardrail in Chunk 8 will prevent us from reaching here
+ * for them in production).
+ */
+function buildV4PlanFragment({
+  objective,
+  brandName,
+  productFocus,
+  geo,
+  budget,
+  schedule,
+  pixel_id,
+  page_id,
+  customerListAudiences,
+  cohort,
+  contribution_buffer_pct,
+}) {
+  const input = {
+    brand_name: brandName,
+    product_focus: productFocus,
+    geo,
+    budget,
+    schedule,
+    pixel_id,
+    customer_list_audiences: customerListAudiences,
+    cohort,
+    contribution_buffer_pct,
+    // Objective-specific extras — builders ignore what doesn't apply.
+    page_id,
+    conversion_location: page_id ? "INSTANT_FORM" : "WEBSITE",
+    has_crm_quality_signal: false,
+    optimization_stage: "INSTALL",
+    target_cpi_cents: 500, // placeholder for App; callers should override
+    app: null,
+    platform: "UNIVERSAL",
+  };
+
+  try {
+    return routeObjective(objective, input);
+  } catch (err) {
+    if (err instanceof UnsupportedObjectiveError) {
+      // Expected for Traffic / Awareness / Engagement — the intake-side
+      // guardrail should have blocked these before we got here in production.
+      // For dev / tests where the guardrail isn't in the stack, we log &
+      // fall through to legacy-only output. Event log fires so we can
+      // monitor how often the guardrail fails to catch these upstream.
+      console.warn(`[prefillPlanFields] Phase 4 skipped: ${err.message}`);
+      // Avoid tight coupling to eventLog here (prefillPlanFields is synchronous
+      // and pure-ish); the caller (bulkIntakeController) already sees the
+      // plan_version: null signal and can log its own event.
+      return null;
+    }
+    throw err;
+  }
+}
+
+/**
+ * Pull the ad_set_count audit entry out of the constrained v4 fragment's
+ * audit trail. Surfaces the "why 1 vs 2 ad sets" decision to plan_data.cohort.
+ */
+function extractAdSetCountDecision(audit) {
+  const entry = audit?.entries?.find((e) => e.key === "ad_set_count");
+  if (!entry) return null;
+  return {
+    count: entry.output?.count ?? null,
+    retention_eligible: entry.output?.retention_eligible ?? false,
+    reason: entry.reason_code || null,
   };
 }

@@ -17,28 +17,54 @@ export async function POST(request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    // Find the user's active Meta integration with an ad account
-    const { data: integration, error: fetchError } = await supabase
+    // Fetch ALL of the user's Meta integration rows (one per granted ad
+    // account). The old code grabbed .limit(1) which was non-deterministic
+    // with multiple rows — hence pixel list flipping between ad accounts on
+    // each retry. Iterate every row, pull pixels per ad_account_id, merge.
+    const { data: integrations, error: fetchError } = await supabase
       .from("user_integrations")
-      .select("*")
+      .select("access_token, ad_account_id, metadata")
       .eq("user_id", user.id)
       .eq("platform", "meta")
-      .not("ad_account_id", "is", null)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .single();
+      .eq("is_active", true)
+      .not("ad_account_id", "is", null);
 
-    if (fetchError || !integration) {
+    if (fetchError || !integrations?.length) {
       return NextResponse.json({ error: "Meta integration not found" }, { status: 404 });
     }
 
-    const pixels = await getPixelsForAdAccount(integration.access_token, integration.ad_account_id);
+    // Fetch pixels per ad account in parallel. Per-account failures are
+    // logged but don't kill the whole response — better to show partial
+    // pixels than an error.
+    const results = await Promise.allSettled(
+      integrations.map(async (int) => {
+        const pixels = await getPixelsForAdAccount(int.access_token, int.ad_account_id);
+        return pixels.map((p) => ({
+          ...p,
+          status: computePixelStatus(p.last_fired_time),
+          // Tag each pixel with which ad account it belongs to. UI can show
+          // this so users know why they're seeing a given pixel.
+          ad_account_id: int.ad_account_id,
+          ad_account_name: int.metadata?.ad_account_name || null,
+        }));
+      }),
+    );
 
-    // Enrich each pixel with computed status
-    const enriched = pixels.map((p) => ({
-      ...p,
-      status: computePixelStatus(p.last_fired_time),
-    }));
+    // Merge + dedupe by pixel id. Same pixel can be shared across multiple
+    // ad accounts in a Business Manager — take the first occurrence.
+    const seen = new Set();
+    const enriched = [];
+    for (const r of results) {
+      if (r.status !== "fulfilled") {
+        console.warn("[Refresh Pixels] per-account fetch failed:", r.reason?.message);
+        continue;
+      }
+      for (const p of r.value) {
+        if (seen.has(p.id)) continue;
+        seen.add(p.id);
+        enriched.push(p);
+      }
+    }
 
     return NextResponse.json({ pixels: enriched });
   } catch (err) {

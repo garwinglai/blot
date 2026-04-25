@@ -87,37 +87,60 @@ export async function POST(request, { params }) {
       );
     }
 
-    // ── Landing page URL (plan_data > brand kit fallback) ──
-    let landingPageUrl = plan.plan_data.landing_page || plan.plan_data.audience?.landing_page || "";
-    if (!landingPageUrl) {
-      const { data: brandKit } = await supabase
-        .from("brand_kits").select("website_url")
-        .eq("user_id", user.id).limit(1).single();
-      landingPageUrl = brandKit?.website_url || "";
-    }
+    // ── Business profile for landing page + special_ad_categories ──
+    // Single fetch — used for landing page fallback AND Meta special category
+    // routing. `brand_kits` was a non-existent table in earlier code; the real
+    // source is business_profiles.
+    const { data: businessProfile } = await supabase
+      .from("business_profiles")
+      .select("industry, source_url")
+      .eq("user_id", user.id)
+      .order("last_scraped_at", { ascending: false, nullsFirst: false })
+      .limit(1)
+      .maybeSingle();
 
-    // ── Push to Meta ──
+    // Landing page URL (plan_data > business profile fallback)
+    let landingPageUrl = plan.plan_data.landing_page || plan.plan_data.audience?.landing_page || "";
+    if (!landingPageUrl) landingPageUrl = businessProfile?.source_url || "";
+
+    // ── Push to Meta (Phase 4B: multi-campaign) ──
     const pixelId = checks.pixelResolution?.pixel?.id || null;
     const campaignName = plan.plan_data.campaign_name || "Campaign";
+
+    // brandKit shape for push: { industry, sub_niche }. sub_niche comes from
+    // the plan itself (set at intake for the 5 ambiguous industries) so a
+    // single business can run a HOUSING listing campaign AND a CREDIT
+    // mortgage-partner campaign from the same brand kit.
+    const brandKitForPush = {
+      industry: businessProfile?.industry || null,
+      sub_niche: plan.plan_data.sub_niche || null,
+    };
 
     const result = await pushPlanToMeta({
       accessToken, adAccountId,
       planData: plan.plan_data, campaignName,
       experiments: experiments || [], generatedAds: generatedAds || [],
       pixelId, landingPageUrl,
+      brandKit: brandKitForPush,
     });
 
-    // ── Store Meta IDs in DB ──
-    if (plan.campaign_entity_id) {
-      await supabase.from("campaigns")
-        .update({ meta_campaign_id: result.metaCampaignId, status: "paused" })
-        .eq("id", plan.campaign_entity_id);
+    // ── Store Meta IDs in DB (multi-campaign) ──
+    const campaignEntityIds = [];
+    for (const campaignResult of result.campaignResults) {
+      if (campaignResult.campaignEntityId) {
+        await supabase.from("campaigns")
+          .update({ meta_campaign_id: campaignResult.metaCampaignId, status: "paused" })
+          .eq("id", campaignResult.campaignEntityId);
+        campaignEntityIds.push({ id: campaignResult.campaignEntityId, role: campaignResult.campaignRole });
+      }
     }
 
     // Store first meta_ad_id per generated_ad
     const adIdMap = {};
-    for (const { generatedAdId, metaAdId } of result.createdAds) {
-      if (!adIdMap[generatedAdId]) adIdMap[generatedAdId] = metaAdId;
+    for (const campaignResult of result.campaignResults) {
+      for (const { generatedAdId, metaAdId } of campaignResult.createdAds) {
+        if (!adIdMap[generatedAdId]) adIdMap[generatedAdId] = metaAdId;
+      }
     }
     await Promise.all(
       Object.entries(adIdMap).map(([genId, metaAdId]) =>
@@ -132,8 +155,34 @@ export async function POST(request, { params }) {
       ? Math.min(...checkpoints.map((cp) => cp.day))
       : null;
 
+    const primaryCampaignId = result.campaignResults[0]?.metaCampaignId || null;
+
+    // Persist Meta ad set IDs back into plan_data so audience-level learnings
+    // (Phase 4C) can map winner_entity_id → audience_type after the campaign runs.
+    const resultsByRole = new Map(result.campaignResults.map((r) => [r.campaignRole, r]));
+    const planCampaigns = (plan.plan_data?.campaigns || []).map((c) => {
+      const res = resultsByRole.get(c.campaign_role) || resultsByRole.get("combined");
+      if (!res?.adSetMappings) return c;
+      return {
+        ...c,
+        meta_campaign_id: res.metaCampaignId,
+        ad_sets: (c.ad_sets || []).map((as, i) => ({
+          ...as,
+          meta_adset_id: res.adSetMappings[i]?.meta_adset_id || as.meta_adset_id || null,
+        })),
+      };
+    });
+    // Also update the legacy flat ad_sets field for consistency.
+    const flatMappings = result.campaignResults.flatMap((r) => r.adSetMappings || []);
+    const planAdSetsFlat = (plan.plan_data?.ad_sets || []).map((as, i) => ({
+      ...as,
+      meta_adset_id: flatMappings[i]?.meta_adset_id || as.meta_adset_id || null,
+    }));
+
     const updatedPlanData = {
       ...plan.plan_data,
+      campaigns: planCampaigns.length > 0 ? planCampaigns : plan.plan_data?.campaigns,
+      ad_sets: planAdSetsFlat.length > 0 ? planAdSetsFlat : plan.plan_data?.ad_sets,
       game_plan: {
         ...gamePlan,
         launch_date: new Date().toISOString(),
@@ -141,8 +190,17 @@ export async function POST(request, { params }) {
       },
     };
 
+    const planUpdate = {
+      status: "pushed",
+      plan_data: updatedPlanData,
+      updated_at: new Date().toISOString(),
+    };
+    if (campaignEntityIds.length > 0) {
+      planUpdate.campaign_entity_ids = campaignEntityIds;
+    }
+
     await supabase.from("campaign_plans")
-      .update({ status: "pushed", plan_data: updatedPlanData, updated_at: new Date().toISOString() })
+      .update(planUpdate)
       .eq("id", id).eq("user_id", user.id);
 
     await appendAuditEntry(supabase, id, {
@@ -153,14 +211,18 @@ export async function POST(request, { params }) {
       by: "user",
       snapshot: buildStrategicSnapshot(updatedPlanData),
       pixel: pixelId,
-      meta_campaign_id: result.metaCampaignId,
+      meta_campaign_id: primaryCampaignId,
+      meta_campaign_ids: result.campaignResults.map((r) => r.metaCampaignId),
     });
 
+    const totalAds = result.campaignResults.reduce((sum, r) => sum + r.createdAds.length, 0);
     return NextResponse.json({
       success: true,
       plan_id: plan.id,
-      meta_campaign_id: result.metaCampaignId,
-      ads_created: result.createdAds.length,
+      meta_campaign_id: primaryCampaignId,
+      meta_campaign_ids: result.campaignResults.map((r) => r.metaCampaignId),
+      campaigns_created: result.campaignResults.length,
+      ads_created: totalAds,
       warnings: checks.warnings,
     });
   } catch (err) {

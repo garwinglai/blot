@@ -44,6 +44,13 @@ export default function StrategySection({ data, dashboard }) {
         </StrategyBlock>
       )}
 
+      {/* Campaign structure (Phase 4B) */}
+      {data?.structure_decision && (
+        <StrategyBlock title="Structure">
+          <StructureParagraph data={data} />
+        </StrategyBlock>
+      )}
+
       {/* Budget rationale */}
       {dashboard && (
         <StrategyBlock title="Budget">
@@ -113,6 +120,22 @@ function AudienceParagraph({ dw, data }) {
       {reason && <p className="mt-1 text-[13px] text-ink/60">{reason}.</p>}
     </>
   );
+}
+
+function StructureParagraph({ data }) {
+  const sd = data.structure_decision;
+  const campaigns = data.campaigns || [];
+  if (sd.structure === "ABO_CBO" && campaigns.length > 1) {
+    const test = campaigns.find((c) => c.campaign_role === "test");
+    const scale = campaigns.find((c) => c.campaign_role === "scale");
+    return (
+      <p>
+        {test?.budget_pct}% testing + {scale?.budget_pct}% scaling.{" "}
+        Testing campaign finds what works, scaling campaign spends on winners.
+      </p>
+    );
+  }
+  return <p>{sd.reasoning}</p>;
 }
 
 function BudgetParagraph({ dw, dashboard, data }) {

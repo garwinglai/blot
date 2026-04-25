@@ -97,7 +97,7 @@ Output ONLY valid JSON:
  * @param {string} screenshotUrl - URL to the screenshot image
  * @param {object} context - Additional context
  * @param {string} context.business_name - Business name
- * @param {string} context.business_type - Business type (product, saas, etc.)
+ * @param {string} context.industry - Industry label
  * @returns {Promise<object>} Visual profile data
  */
 export async function analyzeVisualProfile(screenshotUrl, context = {}) {
@@ -110,7 +110,7 @@ export async function analyzeVisualProfile(screenshotUrl, context = {}) {
 
   try {
     const contextText = context.business_name
-      ? `Business: ${context.business_name}\nType: ${context.business_type || "unknown"}\n\n`
+      ? `Business: ${context.business_name}\nIndustry: ${context.industry || "unknown"}\n\n`
       : "";
 
     const { text: responseText } = await generateTextWithFallback("vision", {

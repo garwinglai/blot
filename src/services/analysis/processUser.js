@@ -30,14 +30,39 @@ import { getAdSets } from "@/services/meta/adsets";
 import { evaluateCheckpoints } from "@/services/analysis/evaluateCheckpoints";
 import { writeProductLearnings } from "@/services/analysis/writeProductLearnings";
 import { syncMetaCampaignsToDb } from "@/services/meta/campaigns";
+import { maybeSendAlert } from "@/services/email/campaignAlerts";
 
 export async function processUserPipeline(adminClient, integration) {
   const userId = integration.user_id;
 
   // Refresh token if expiring soon
-  await refreshMetaTokenIfNeeded(adminClient, integration);
-  if (new Date(integration.token_expires_at) < new Date()) {
-    console.warn(`[cron] Token expired for user ${userId}, skipping`);
+  const { refreshStatus } = await refreshMetaTokenIfNeeded(adminClient, integration);
+
+  if (refreshStatus === "expired" || refreshStatus === "failed") {
+    console.warn(`[cron] Token ${refreshStatus} for user ${userId}, skipping`);
+
+    // Dedup: skip if unread token expiry notification already exists
+    const { data: existingExpiry } = await adminClient
+      .from("notifications")
+      .select("id")
+      .eq("user_id", userId)
+      .eq("title", "Meta connection expired")
+      .limit(1);
+    if (existingExpiry?.length) return;
+
+    const expiryBody = "Your Meta access has expired and campaigns are no longer syncing. Reconnect in Settings to resume, or chat with Blot for help.";
+    const { error: notifErr } = await adminClient.from("notifications").insert({
+      user_id: userId,
+      title: "Meta connection expired",
+      body: expiryBody,
+      type: "diagnosis",
+      is_critical: true,
+    });
+    if (notifErr) console.error(`[cron] Failed to create expiry notification:`, notifErr.message);
+    maybeSendAlert(adminClient, userId, "account_issues", {
+      title: "Meta connection expired",
+      body: expiryBody,
+    });
     return;
   }
 
@@ -83,9 +108,28 @@ export async function processUserPipeline(adminClient, integration) {
   // Score + diagnose + lifecycle per campaign
   const campaignIds = [...new Set(coreRows.filter((r) => r.campaign_id).map((r) => r.campaign_id))];
 
-  // Import unrecognized Meta campaigns with real names from the API
+  // Import unrecognized Meta campaigns and sync statuses
   try {
-    await syncMetaCampaignsToDb(adminClient, userId, integration.access_token, integration.ad_account_id);
+    const { statusChanges } = await syncMetaCampaignsToDb(
+      adminClient, userId, integration.access_token, integration.ad_account_id
+    );
+
+    // Notify on status changes detected from Meta
+    for (const change of statusChanges) {
+      const title = change.newStatus === "paused"
+        ? `${change.name} paused on Meta`
+        : change.newStatus === "live"
+          ? `${change.name} resumed on Meta`
+          : `${change.name} status changed to ${change.newStatus}`;
+
+      await adminClient.from("notifications").insert({
+        user_id: userId,
+        campaign_id: change.campaignId,
+        title,
+        body: `Campaign was ${change.oldStatus}, now ${change.newStatus} on Meta.`,
+        type: "diagnosis",
+      });
+    }
   } catch (err) {
     console.warn(`[cron] Campaign sync failed for user ${userId}:`, err.message);
   }
@@ -191,13 +235,15 @@ export async function processUserPipeline(adminClient, integration) {
     await createNotifications(adminClient, userId, campaignId, diagnoses, insertedActions);
   }
 
-  // Checkpoint evaluation for active plans (scheduled + contingency)
-  if (campaignIds.length > 0) {
-    try {
-      await evaluateCheckpoints(adminClient, userId, campaignIds);
-    } catch (err) {
-      console.error(`[cron] Checkpoint evaluation failed for user ${userId}:`, err.message);
-    }
+  // Checkpoint evaluation runs on EVERY cycle, regardless of whether Meta
+  // returned delivery data this pass. The function self-filters to pushed
+  // plans and each watcher inside gates on its own data availability. The
+  // prior campaignIds.length > 0 gate blocked Phase 4E revert + proactive
+  // scale watchers on paused campaigns — exactly when they matter most.
+  try {
+    await evaluateCheckpoints(adminClient, userId, campaignIds);
+  } catch (err) {
+    console.error(`[cron] Checkpoint evaluation failed for user ${userId}:`, err.message);
   }
 
   // Record outcomes for actions executed 72+ hours ago

@@ -1,0 +1,228 @@
+/**
+ * scale_budget tool — Phase 4E.
+ *
+ * Surfaces a HITL ApprovalCard for increasing (or decreasing) the daily/lifetime
+ * budget on a campaign or ad set. Computes the pre-scale baseline CPA from the
+ * trailing 7 days of campaign_metrics_daily — this baseline persists to
+ * plan_data.scaling_history on execution and is what the revert watcher
+ * compares current CPA against.
+ *
+ * Per feedback_no_hard_blocks: every "guardrail" (learning phase, >20% budget
+ * change, cooldown) surfaces as a warning, NEVER a tool error. The approve
+ * button stays live. User has final say.
+ */
+
+import { tool } from "ai";
+import { z } from "zod";
+import { getRevertRules, computeAdaptiveCooldownHours } from "@/playbooks/scalingDecisionPlaybook";
+
+const ENTITY_TYPES = ["campaign", "adset"];
+const LARGE_INCREASE_PCT = 20;  // Meta documented: >20% triggers learning reset
+const MAX_SINGLE_INCREASE_PCT = 50;  // Practitioner guidance: single jumps >50% compound CPA volatility
+const TRAILING_DAYS_FOR_BASELINE = 7;
+
+export function createScaleBudgetTool(context) {
+  const { hasCampaignContext, supabase, userId, plan } = context || {};
+
+  return tool({
+    description:
+      "Change the daily or lifetime budget on a campaign or ad set. Call this whenever the user says " +
+      "scale, increase, decrease, change, or bump the budget. Include current_budget_cents from the " +
+      "campaign context. Guardrails (learning, large change, cooldown) surface as warnings on the card, " +
+      "never errors — the user has final say. Nothing hits Meta until they approve.",
+    inputSchema: z.object({
+      entity_type: z.enum(ENTITY_TYPES),
+      entity_id: z.string().describe("Meta ID"),
+      entity_name: z.string(),
+      current_budget_cents: z.number().int().positive().describe("Current daily or lifetime budget in cents"),
+      new_budget_cents: z.number().int().positive().describe("Proposed new budget in cents"),
+      reason: z.string().min(10).describe("Strategic reason grounded in specific metrics"),
+    }),
+    execute: async ({ entity_type, entity_id, entity_name, current_budget_cents, new_budget_cents, reason }) => {
+      if (!hasCampaignContext) {
+        return JSON.stringify({
+          error: "Open a campaign panel first — scale requires an active campaign in context.",
+        });
+      }
+
+      if (new_budget_cents === current_budget_cents) {
+        return JSON.stringify({
+          error: "Proposed budget matches current budget — nothing to change.",
+        });
+      }
+
+      const increase_pct = Math.round(((new_budget_cents - current_budget_cents) / current_budget_cents) * 100);
+      const warnings = [];
+
+      // ── Warning: magnitude (single warning, severity adapts to size) ──
+      // One truth — "this step is too big" — gets one warning. Headline scales
+      // with magnitude; body explains what will happen and how to mitigate.
+      const magnitude = Math.abs(increase_pct);
+      const sign = increase_pct > 0 ? "+" : "";
+      if (magnitude > MAX_SINGLE_INCREASE_PCT) {
+        const half = Math.round(increase_pct / 2);
+        warnings.push({
+          headline: `${sign}${increase_pct}% is a big jump for one step.`,
+          text: `Meta resets the learning phase above ±20% budget change, and jumps over 50% tend to compound CPA volatility. Consider splitting into two steps of about ${half > 0 ? "+" : ""}${half}% each with a 3-day pause between — lets Meta re-stabilize between moves.`,
+          source: "practitioner_consensus",
+          sources_cited: ["Meta Help Center", "Marpipe", "Admetrics"],
+        });
+      } else if (magnitude > LARGE_INCREASE_PCT) {
+        warnings.push({
+          headline: `${sign}${increase_pct}% is past Meta's ±20% safe zone.`,
+          text: `Meta resets the learning phase when daily budget changes by more than 20%. Expect 3–5 days of higher, more volatile CPA while it re-learns on the new budget.`,
+          source: "meta_documented",
+          sources_cited: ["Meta Help Center"],
+        });
+      }
+
+      // ── Warning: recent scale (cooldown) ──
+      // Load scaling_history from whichever plan owns this entity. `plan` in
+      // tool context only flows for plan-panel chats, so for campaign-panel
+      // chats we fall back to a DB lookup so the cooldown warning still fires.
+      let scalingHistory = Array.isArray(plan?.scaling_history) ? plan.scaling_history : [];
+      if (scalingHistory.length === 0 && supabase && userId) {
+        try {
+          const { data: linkedPlans } = await supabase
+            .from("campaign_plans")
+            .select("plan_data")
+            .eq("user_id", userId)
+            .eq("status", "pushed");
+          for (const p of linkedPlans || []) {
+            const sh = Array.isArray(p?.plan_data?.scaling_history) ? p.plan_data.scaling_history : [];
+            if (sh.some((e) => e?.entity_id === entity_id)) {
+              scalingHistory = sh;
+              break;
+            }
+          }
+        } catch (err) {
+          console.warn("[scaleBudget] scaling_history DB lookup failed:", err.message);
+        }
+      }
+      const mostRecentForEntity = scalingHistory
+        .filter((s) => s && s.entity_id === entity_id && !s.reverted_at)
+        .sort((a, b) => Date.parse(b.scaled_at || 0) - Date.parse(a.scaled_at || 0))[0];
+
+      // ── Compute pre-scale baseline CPA + signal for adaptive cooldown ──
+      let baseline_cpa_cents = null;
+      let baseline_source = "unavailable";
+      let dailyConversions = null;
+      let cpaVariancePct = null;
+      let inLearning = false;
+      if (supabase && userId) {
+        try {
+          const since = new Date(Date.now() - TRAILING_DAYS_FOR_BASELINE * 86400000).toISOString().split("T")[0];
+          const { data: rows } = await supabase
+            .from("campaign_metrics_daily")
+            .select("date, spend_cents, conversions, effective_status")
+            .eq("user_id", userId)
+            .eq("entity_type", entity_type)
+            .eq("entity_id", entity_id)
+            .gte("date", since);
+
+          if (rows && rows.length > 0) {
+            const totals = rows.reduce((acc, r) => ({
+              spend: acc.spend + (r.spend_cents || 0),
+              conv: acc.conv + (r.conversions || 0),
+            }), { spend: 0, conv: 0 });
+
+            if (totals.conv > 0) {
+              baseline_cpa_cents = Math.round(totals.spend / totals.conv);
+              baseline_source = rows.length >= 3 ? "trailing_7d" : "insufficient_data_fallback";
+            }
+
+            // Inputs for adaptive cooldown math
+            dailyConversions = totals.conv / rows.length;
+            const dailyCpas = rows
+              .filter((r) => (r.conversions || 0) > 0)
+              .map((r) => r.spend_cents / r.conversions);
+            if (dailyCpas.length >= 3) {
+              const mean = dailyCpas.reduce((a, b) => a + b, 0) / dailyCpas.length;
+              const variance = dailyCpas.reduce((a, b) => a + (b - mean) ** 2, 0) / dailyCpas.length;
+              const stddev = Math.sqrt(variance);
+              cpaVariancePct = mean > 0 ? (stddev / mean) * 100 : null;
+            }
+
+            inLearning = rows.some((r) =>
+              r.effective_status && ["LEARNING", "LEARNING_LIMITED"].includes(String(r.effective_status).toUpperCase())
+            );
+            if (inLearning) {
+              warnings.push({
+                headline: "Meta is still learning this campaign.",
+                text: `This ${entity_type} is still in Meta's learning phase. Changing budget now resets learning and extends the higher-CPA period.`,
+                source: "meta_documented",
+                sources_cited: ["Meta Help Center"],
+              });
+            }
+          }
+        } catch (err) {
+          console.warn("[scaleBudget] baseline/learning check failed:", err.message);
+        }
+      }
+
+      // ── Adaptive cooldown check (statistically tuned to this campaign) ──
+      if (mostRecentForEntity?.scaled_at) {
+        const cooldown = computeAdaptiveCooldownHours({
+          dailyConversions,
+          cpaVariancePct,
+          increasePct: increase_pct,
+          inLearning,
+        });
+        const hoursSinceLastScale = (Date.now() - Date.parse(mostRecentForEntity.scaled_at)) / 3600000;
+        if (hoursSinceLastScale < cooldown.hours) {
+          const hoursRemaining = Math.ceil(cooldown.hours - hoursSinceLastScale);
+          const daysLabel = cooldown.hours >= 48 ? `${Math.round(cooldown.hours / 24)}-day` : `${cooldown.hours}h`;
+          const fitContext = buildCooldownFitContext(cooldown, dailyConversions, cpaVariancePct, inLearning);
+          warnings.push({
+            headline: "It's too soon to scale again.",
+            text: `Blot recommends a ${daysLabel} cooldown for this ${entity_type}${fitContext}. You last scaled ${Math.round(hoursSinceLastScale)}h ago — about ${hoursRemaining}h remaining. Back-to-back scaling compounds CPA volatility.`,
+            source: "adaptive_math",
+            sources_cited: ["Cohen (1988)", "Marpipe", "Admetrics", "Meta Help Center"],
+          });
+        }
+      }
+
+      const pendingAction = {
+        action: "campaign_action",
+        payload: {
+          action_type: "scale",
+          entity_type,
+          entity_id,
+          entity_name,
+          current_budget_cents,
+          new_budget_cents,
+          increase_pct,
+          baseline_cpa_cents,
+          baseline_source,
+          reason,
+          warnings,
+          is_proactive: false,
+        },
+        reason,
+      };
+
+      return JSON.stringify({ pending_action: pendingAction });
+    },
+  });
+}
+
+/**
+ * Humanize why Blot picked this specific cooldown length, given the inputs.
+ * Example output: " (high daily volume, stable CPA)" or " (low volume, noisy CPA)".
+ */
+function buildCooldownFitContext(cooldownResult, dailyConversions, cpaVariancePct, inLearning) {
+  if (cooldownResult.reason === "insufficient_signal_default") return "";
+  if (cooldownResult.reason === "learning_phase_minimum" || inLearning) {
+    return " (learning phase — extra time for Meta to stabilize)";
+  }
+  const parts = [];
+  if (typeof dailyConversions === "number") {
+    if (dailyConversions >= 50) parts.push("high daily volume");
+    else if (dailyConversions < 5) parts.push("low daily volume");
+  }
+  if (typeof cpaVariancePct === "number") {
+    if (cpaVariancePct >= 40) parts.push("noisy daily CPA");
+    else if (cpaVariancePct <= 15) parts.push("stable daily CPA");
+  }
+  return parts.length > 0 ? ` (${parts.join(", ")})` : "";
+}

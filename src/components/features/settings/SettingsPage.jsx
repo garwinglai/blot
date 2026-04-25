@@ -20,6 +20,14 @@ const BillingSection = dynamic(
   () => import("./BillingSection").then((m) => m.BillingSection),
   { loading: () => <div className="py-8 text-slate">Loading...</div> }
 );
+const NotificationsSection = dynamic(
+  () => import("./NotificationsSection").then((m) => m.NotificationsSection),
+  { loading: () => <div className="py-8 text-slate">Loading...</div> }
+);
+const AudiencesSection = dynamic(
+  () => import("./AudiencesSection").then((m) => m.AudiencesSection),
+  { loading: () => <div className="py-8 text-slate">Loading...</div> }
+);
 
 export default function SettingsPage() {
   const router = useRouter();
@@ -36,7 +44,7 @@ export default function SettingsPage() {
     const tab = searchParams.get("tab");
     const integration = searchParams.get("integration");
     
-    if (tab && ["account", "integrations", "billing"].includes(tab)) {
+    if (tab && ["account", "integrations", "audiences", "notifications", "billing"].includes(tab)) {
       setActiveSection(tab);
     } else if (integration) {
       // Legacy: switch to integrations when returning from OAuth callback
@@ -99,6 +107,8 @@ export default function SettingsPage() {
   const navItems = [
     { label: "Account", section: "account", onClick: () => switchTab("account") },
     { label: "Integrations", section: "integrations", onClick: () => switchTab("integrations") },
+    { label: "Audiences", section: "audiences", onClick: () => switchTab("audiences") },
+    { label: "Notifications", section: "notifications", onClick: () => switchTab("notifications") },
     { label: "Billing", section: "billing", onClick: () => switchTab("billing") },
     { label: "Team", section: "team", comingSoon: true },
   ];
@@ -120,6 +130,10 @@ export default function SettingsPage() {
       )}
 
       {activeSection === "integrations" && <IntegrationsSection />}
+
+      {activeSection === "audiences" && <AudiencesSection />}
+
+      {activeSection === "notifications" && <NotificationsSection />}
 
       {activeSection === "billing" && <BillingSection />}
     </SideNavLayout>

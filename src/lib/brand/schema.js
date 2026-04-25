@@ -70,7 +70,6 @@ export const brandKitSchema = z.object({
   id: z.string(),                               // branding.id
   business_id: z.string(),                       // business_profiles.id
   business_name: z.string().nullable().optional(),
-  business_type: z.string().nullable().optional(), // "product" | "saas" | "service" | etc.
   industry: z.string().nullable().optional(),
   business_description: z.string().nullable().optional(),
   target_audience: z.string().nullable().optional(),

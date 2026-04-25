@@ -32,6 +32,7 @@ export function useChat(conversationId) {
   const [latestPlanMessageId, setLatestPlanMessageId] = useState(null);
   const [planRevising, setPlanRevising] = useState(false);
   const [intakeDrafting, setIntakeDrafting] = useState(false);
+  const intakeDraftingRef = useRef(false);
   const intakeCancelledRef = useRef(false);
   const lastIntakeQuestionsRef = useRef(null);
   const lastIntakeAnswersRef = useRef(null);
@@ -42,6 +43,9 @@ export function useChat(conversationId) {
   useEffect(() => {
     conversationIdRef.current = conversationId;
   }, [conversationId]);
+  useEffect(() => {
+    intakeDraftingRef.current = intakeDrafting;
+  }, [intakeDrafting]);
   useEffect(() => {
     intakeCancelledRef.current = intakeCancelled;
   }, [intakeCancelled]);
@@ -482,6 +486,13 @@ export function useChat(conversationId) {
                 && message.metadata?.prompt_for_choice?.type !== "intake_questions") {
               setLatestPlanMessageId(message.id);
               setPlanRevising(false);
+              setIntakeDrafting(false);
+              setIntakeActive(false);
+            }
+            // If we were drafting a plan but the response has no plan (tool error),
+            // clear drafting state so the user can chat again
+            if (intakeDraftingRef.current && !message.metadata?.plan_id
+                && message.metadata?.prompt_for_choice?.type !== "intake_questions") {
               setIntakeDrafting(false);
               setIntakeActive(false);
             }

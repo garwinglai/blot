@@ -57,6 +57,7 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
         product_type: productType || null,
       }),
     });
+    mutate("shopify-products");
   }, [productId, priceCents, marginPct, name, url, productType]);
 
   // Debounced autosave on user-edited fields only

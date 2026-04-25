@@ -1,26 +1,75 @@
 "use client";
 
 import { useState, useMemo, useCallback, useEffect, useRef } from "react";
-import { PencilSquareIcon } from "@heroicons/react/24/outline";
-import { computeBudgetImpact, computeRecommendedTotalBudget } from "@/lib/ads/business/computeBudgetImpact";
-import { computeProfitabilityCheck, extractBenchmarkMetrics } from "@/lib/ads/business/profitabilityCheck";
-import {
-  rollupMetricsFromCampaigns,
-  buildCalibratedMetricsPayload,
-  resolveCalibratedMetrics,
-} from "@/lib/ads/business/rollupMetricsFromCampaigns";
+import { XMarkIcon, CalendarIcon, SparklesIcon, ChevronDownIcon, InformationCircleIcon } from "@heroicons/react/24/outline";
+import { computeRecommendedTotalBudget } from "@/lib/ads/business/computeBudgetImpact";
 import { lookupIndustryBenchmarks } from "@/playbooks/industryBenchmarks";
-import BudgetStrengthIndicator from "./BudgetStrengthIndicator";
+import { getIndustryByLabel } from "@/playbooks/industriesMeta";
+import { EVENT_NAMES } from "@/playbooks/objectivePlacementPlaybook";
+import { useWorkspace } from "@/contexts/WorkspaceContext";
+import { useBrandKit } from "@/hooks";
 import IntakeFooter from "./IntakeFooter";
 
-const MIN_TOTAL = 5000;   // $50
-const MAX_TOTAL = 1000000; // $10,000
-const STEP = 5000;         // $50
+// Daily-first: slider controls daily rate. Total derives from daily × window.
+const MIN_DAILY = 500;     // $5/day
+const MAX_DAILY = 100000;  // $1,000/day
+const DAILY_STEP = 500;    // $5/day
+
 const fmt = (cents) => `$${Math.round(cents / 100).toLocaleString()}`;
+const fmtPrecise = (cents) => {
+  const dollars = cents / 100;
+  const rounded = Math.round(dollars * 100) / 100;
+  return `$${rounded.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+};
+
+const todayIso = () => {
+  const d = new Date();
+  const tz = d.getTimezoneOffset() * 60000;
+  return new Date(d.getTime() - tz).toISOString().slice(0, 10);
+};
+
+function daysBetween(startIso, endIso) {
+  if (!startIso || !endIso) return null;
+  const start = new Date(`${startIso}T00:00:00`);
+  const end = new Date(`${endIso}T00:00:00`);
+  const diff = Math.floor((end - start) / 86400000) + 1;
+  return Math.max(1, diff);
+}
+
+function toIsoLocal(d) {
+  const tz = d.getTimezoneOffset() * 60000;
+  return new Date(d.getTime() - tz).toISOString().slice(0, 10);
+}
+
+function addDays(iso, days) {
+  const d = new Date(`${iso}T00:00:00`);
+  d.setDate(d.getDate() + days);
+  return toIsoLocal(d);
+}
+
+function addMonths(iso, months) {
+  const d = new Date(`${iso}T00:00:00`);
+  d.setMonth(d.getMonth() + months);
+  return toIsoLocal(d);
+}
+
+// Strategic long-window threshold. Past 30 days in a single campaign, Blot
+// recommends splitting into a shorter test + scale phase rather than running
+// one long flat-paced campaign. Matches the test-then-scale pattern most DTC
+// operators use.
+const LONG_WINDOW_DAYS = 30;
+
+// Blot's default test window for large budgets. 14 days = 7 days to evaluate
+// learning-phase exit + 7 days to verify post-learning CPA stability before
+// scaling. Matches Meta's A/B Test tool recommended range (7–14 days) and
+// gives Blot's monitoring layer two clean decision points (day 7 and day 14).
+const TEST_WINDOW_DAYS = 14;
 
 /**
- * Budget step — simplified total budget collection.
- * Collects total budget via slider, shows budget tip + Blot's minimum.
+ * Budget step, daily-first.
+ * User sets a daily rate. Total derives from the chosen window, or is absent
+ * for Ongoing. Blot's recommendation is a one-sentence suggestion under the
+ * slider with an optional math explainer.
  */
 export default function BudgetImpactSimulator({
   product,
@@ -33,6 +82,29 @@ export default function BudgetImpactSimulator({
   onPrev,
   disabled,
 }) {
+  // Prefer the live brand kit industry over the prop. intakeData was snapshotted
+  // when the intake message was created — if the user saves a new industry in
+  // BrandKit panel mid-intake, this re-reads it automatically via SWR.
+  const { business: liveBusiness } = useBrandKit();
+  const effectiveIndustry = liveBusiness?.industry || industryCategory || null;
+
+  const { openPanel } = useWorkspace();
+
+  // Benchmark availability gates the recommendation. Three cases:
+  //   1. Industry set + in Wave 1 → lookup returns data → normal flow.
+  //   2. Industry set + Wave 2 (political/gambling/etc.) → null → "no benchmarks yet".
+  //   3. Industry missing or unmapped → null → "add your industry".
+  // Past campaign data overrides all three — if the user has real CPA, use it
+  // even without industry benchmarks.
+  const benchmarkAvailable = !!lookupIndustryBenchmarks(effectiveIndustry);
+  const industryMeta = getIndustryByLabel(effectiveIndustry);
+  const isWave2Regulated = !!industryMeta && industryMeta.benchmarksKey == null;
+  const hasPastData = !!(historicalData?.aggregateCPA?.eventCpaCents || historicalData?.aggregateCPA?.purchaseCpaCents);
+  const canRecommend = benchmarkAvailable || hasPastData;
+  const unknownReason = !canRecommend
+    ? (effectiveIndustry && isWave2Regulated ? "wave2_no_benchmarks" : "industry_unknown")
+    : null;
+
   const productArgs = useMemo(() => ({
     marginPercent: product?.marginPercent || product?.margin_percent || null,
     priceCents: product?.priceCents || product?.price_cents || null,
@@ -49,183 +121,620 @@ export default function BudgetImpactSimulator({
     };
   }, [historicalData]);
 
-  // User stated a rate ($/day, $/week, $/month) vs a total (explicit or ambiguous)
   const userRate = extractedBudget?._userRate;
   const period = extractedBudget?._rawPeriod;
   const isTotalBudget = (period === "lifetime" || period === "total" || period === "ambiguous") && extractedBudget?._rawAmount;
 
-  const [totalBudgetCents, setTotalBudgetCents] = useState(() => {
-    if (isTotalBudget) {
-      const amt = extractedBudget.totalBudgetCents || extractedBudget._rawAmount;
-      return Math.min(Math.max(amt, MIN_TOTAL), MAX_TOTAL);
+  // Seed daily + dates from a single derivation so a chat-extracted rate/total
+  // auto-configures both the slider and the schedule. Priority:
+  //   1. Previously-confirmed answer (user navigated back) → restore exactly
+  //   2. User stated a daily rate → that daily, ongoing
+  //   3. User stated a weekly rate → daily = weekly/7, 7-day window
+  //   4. User stated a monthly rate → daily = monthly/30, calendar-aware 1-month
+  //   5. User stated a total → daily = Blot's recommended, window = total/daily
+  //   6. No context → Blot's recommended daily, ongoing
+  const initialBudgetState = (() => {
+    const clamp = (c) => Math.min(Math.max(c, MIN_DAILY), MAX_DAILY);
+    const today = todayIso();
+    const rec = computeRecommendedTotalBudget({
+      objectiveKey, ...productArgs, industryCategory: effectiveIndustry, pastCampaignData,
+    });
+    // When recommendation isn't available, seed the slider at a safe $10/day
+    // floor so the user has somewhere to start without Blot claiming an opinion.
+    const blotDaily = canRecommend ? clamp(Math.ceil(rec.totalBudgetCents / 7)) : 1000;
+
+    if (extractedBudget?.dailyCents) {
+      return {
+        daily: clamp(extractedBudget.dailyCents),
+        start: extractedBudget?.startDate || today,
+        end: extractedBudget?.endDate || "",
+      };
     }
-    return 0;
-  });
+    if (userRate?.period === "daily") {
+      return { daily: clamp(userRate.amountCents), start: today, end: "" };
+    }
+    if (userRate?.period === "weekly") {
+      return {
+        daily: clamp(Math.round(userRate.amountCents / 7)),
+        start: today,
+        end: addDays(today, 6),
+      };
+    }
+    if (userRate?.period === "monthly") {
+      return {
+        daily: clamp(Math.round(userRate.amountCents / 30)),
+        start: today,
+        end: addMonths(today, 1),
+      };
+    }
+    if (isTotalBudget) {
+      const total = extractedBudget.totalBudgetCents || extractedBudget._rawAmount;
+      const rawWindow = Math.max(1, Math.ceil(total / blotDaily));
+      // Large-total default: cap at TEST_WINDOW_DAYS (14) instead of
+      // stretching across the full runway. One flat-paced 200+ day campaign
+      // is the wrong shape — test for 14 days at Blot's daily, keep the rest
+      // in reserve for scale campaigns after the test exits learning.
+      const plannedWindow = rawWindow > LONG_WINDOW_DAYS ? TEST_WINDOW_DAYS : rawWindow;
+      return {
+        daily: blotDaily,
+        start: today,
+        end: addDays(today, plannedWindow - 1),
+      };
+    }
+    return { daily: blotDaily, start: today, end: "" };
+  })();
 
-  const contextMessage = useMemo(() => {
-    if (isTotalBudget) return null;
-    if (userRate?.period === "daily") return `You mentioned ${fmt(userRate.amountCents)}/day. What's your total budget for this campaign?`;
-    if (userRate?.period === "weekly") return `You mentioned ${fmt(userRate.amountCents)}/week. What's your total budget for this campaign?`;
-    if (userRate?.period === "monthly") return `You mentioned ${fmt(userRate.amountCents)}/month. What's your total budget for this campaign?`;
-    return "What's your total budget for this campaign?";
-  }, [userRate, isTotalBudget]);
+  const [dailyCents, setDailyCents] = useState(initialBudgetState.daily);
+  const [startDate, setStartDate] = useState(initialBudgetState.start);
+  const [endDate, setEndDate] = useState(initialBudgetState.end);
+  const endHiddenRef = useRef(null);
 
-  // Click-to-edit
+  const openEndPicker = () => {
+    const el = endHiddenRef.current;
+    if (!el) return;
+    try { el.showPicker(); } catch { el.focus(); el.click(); }
+  };
+
+  const windowDays = useMemo(() => daysBetween(startDate, endDate), [startDate, endDate]);
+  const isOngoing = !endDate;
+  const derivedTotalCents = windowDays ? dailyCents * windowDays : null;
+
   const [editing, setEditing] = useState(false);
   const [editValue, setEditValue] = useState("");
   const inputRef = useRef(null);
 
   const startEditing = useCallback(() => {
     if (disabled) return;
-    setEditValue(String(Math.round(totalBudgetCents / 100)));
+    setEditValue(String(Math.round(dailyCents / 100)));
     setEditing(true);
-  }, [totalBudgetCents, disabled]);
+  }, [dailyCents, disabled]);
 
   const commitEdit = useCallback(() => {
     const parsed = parseInt(editValue, 10);
-    if (parsed && parsed >= 50) {
-      setTotalBudgetCents(Math.min(Math.max(parsed * 100, MIN_TOTAL), MAX_TOTAL));
+    if (parsed && parsed >= 5) {
+      setDailyCents(Math.min(Math.max(parsed * 100, MIN_DAILY), MAX_DAILY));
     }
     setEditing(false);
   }, [editValue]);
 
   useEffect(() => { if (editing) inputRef.current?.select(); }, [editing]);
 
-  // Blot's minimum — independent of slider, based on product economics + 50 events/week
-  const blotMinimum = useMemo(() => computeRecommendedTotalBudget({
-    objectiveKey, ...productArgs, industryCategory,
-  }), [objectiveKey, productArgs, industryCategory]);
+  const blotRecommendation = useMemo(() => computeRecommendedTotalBudget({
+    objectiveKey, ...productArgs, industryCategory: effectiveIndustry, pastCampaignData,
+  }), [objectiveKey, productArgs, effectiveIndustry, pastCampaignData]);
 
-  // Slider-driven impact for the strength indicator
-  const dailyCents = Math.round(totalBudgetCents / 7);
-  const durationDays = 7; // Phase 1 budget — 7 days for the initial test window
-  const impact = useMemo(() => {
-    if (dailyCents <= 0) return { estimatedWeeklyEvents: 0 };
-    return computeBudgetImpact({
-      dailyCents, objectiveKey, ...productArgs, industryCategory, pastCampaignData,
-    });
-  }, [dailyCents, objectiveKey, productArgs, industryCategory, pastCampaignData]);
+  const recommendedDailyCents = useMemo(
+    () => Math.ceil(blotRecommendation.totalBudgetCents / 7),
+    [blotRecommendation.totalBudgetCents]
+  );
 
-  // Profitability verdict — the central viability gate (Phase 2 + Phase 3).
-  // Resolves CPM/CTR/CVR via the same Bayesian blend the server uses at plan
-  // generation, so the verdict the user sees here matches what gets persisted
-  // in plan_data.predictions. ROAS is independent of budget so the verdict
-  // is stable across slider movements, but per-sale projections scale with the funnel.
-  const resolvedMetrics = useMemo(() => {
-    const industryMetrics = extractBenchmarkMetrics(lookupIndustryBenchmarks(industryCategory));
-    // If the user picked past campaigns in step 3, run the rollup and let the
-    // shared resolver Bayesian-blend it with industry. Same logic as the server.
-    let planCalibrated = null;
-    const pastCampaigns = historicalData?.selectedCampaigns || [];
-    if (pastCampaigns.length > 0 && pastCampaigns[0]?.insights) {
-      const rollup = rollupMetricsFromCampaigns({
-        campaigns: pastCampaigns,
-        currentObjective: objectiveKey,
-      });
-      planCalibrated = buildCalibratedMetricsPayload(rollup, "past_campaigns");
-    }
-    return resolveCalibratedMetrics({
-      planCalibrated,
-      industryMetrics,
-      currentObjective: objectiveKey,
-    });
-  }, [historicalData, objectiveKey, industryCategory]);
+  const cpaCents = blotRecommendation.costPerEventCents;
+  const projectedWeeklyEvents = cpaCents > 0 ? Math.floor((dailyCents * 7) / cpaCents) : 0;
+  const hitsLearning = projectedWeeklyEvents >= 50;
+  const shortWindow = windowDays != null && windowDays < 7;
+  const longWindow = windowDays != null && windowDays > LONG_WINDOW_DAYS;
 
-  const predictions = useMemo(() => {
-    if (dailyCents <= 0) return null;
-    return computeProfitabilityCheck({
-      aovCents: productArgs.priceCents,
-      marginPercent: productArgs.marginPercent,
-      cpmCents: resolvedMetrics.cpmCents,
-      ctrPct: resolvedMetrics.ctrPct,
-      cvrPct: resolvedMetrics.cvrPct,
-      dailyBudgetCents: dailyCents,
-      durationDays,
-    });
-  }, [dailyCents, durationDays, productArgs, resolvedMetrics]);
+  // Reserve tracking: whenever the user stated a total budget, Blot tracks
+  // how much of it is committed to the current campaign vs held in reserve
+  // for follow-up scale campaigns. Live — recomputes on every slider/date
+  // change so the user can always see remaining headroom. Persisted to
+  // plan_data.budget_pool so downstream scale flows can draw from the pool.
+  const statedTotalCents = isTotalBudget
+    ? (extractedBudget.totalBudgetCents || extractedBudget._rawAmount || 0)
+    : 0;
+  const currentCampaignCents = windowDays != null ? dailyCents * windowDays : 0;
+  const reserveCents = Math.max(0, statedTotalCents - currentCampaignCents);
+  // Show reserve line whenever the user stated a total AND any reserve exists
+  // — this is accounting, not strategic advice, so it surfaces any time it's
+  // a live fact. Separate from the adaptive headline which handles strategy.
+  const hasReserve = statedTotalCents > 0 && reserveCents > 0;
+  const eventName = EVENT_NAMES[objectiveKey] || "events";
+  const singular = eventName.replace(/s$/, "");
+  const isAtRecommendation = dailyCents === Math.min(Math.max(recommendedDailyCents, MIN_DAILY), MAX_DAILY);
+
+  const [showMath, setShowMath] = useState(false);
+
+  const applyRecommendation = useCallback(() => {
+    setDailyCents(Math.min(Math.max(recommendedDailyCents, MIN_DAILY), MAX_DAILY));
+  }, [recommendedDailyCents]);
 
   const handleConfirm = useCallback(() => {
+    const finiteWindow = !!endDate && windowDays != null;
+    const totalForFiniteWindow = finiteWindow ? dailyCents * windowDays : null;
     onSelect?.({
-      totalBudgetCents,
-      dailyCents: Math.round(totalBudgetCents / 7),
-      durationDays: 7,
-      budgetType: "lifetime",
-      label: `${fmt(totalBudgetCents)} total`,
+      dailyCents,
+      totalBudgetCents: totalForFiniteWindow,
+      durationDays: finiteWindow ? windowDays : null,
+      budgetType: finiteWindow ? "lifetime" : "daily",
+      startDate,
+      endDate: endDate || null,
+      label: finiteWindow
+        ? `${fmt(dailyCents)}/day for ${windowDays} days`
+        : `${fmt(dailyCents)}/day ongoing`,
+      // Budget pool — persists the user's originally stated total and the
+      // current reserve so downstream plan / scale flows can draw from it.
+      // Null when the user didn't state a total in chat (no pool to track).
+      budgetPool: statedTotalCents > 0 ? {
+        statedTotalCents,
+        committedCents: currentCampaignCents,
+        reserveCents,
+      } : null,
     });
-  }, [totalBudgetCents, onSelect]);
+  }, [dailyCents, windowDays, startDate, endDate, onSelect, statedTotalCents, currentCampaignCents, reserveCents]);
+
+  const derivedSubline = derivedSublineText({ dailyCents, derivedTotalCents, windowDays, isOngoing });
 
   return (
-    <div className="space-y-4">
-      {contextMessage && (
-        <p className="text-[13px] text-ink/60">{contextMessage}</p>
+    <div className="space-y-5">
+      {/* Schedule */}
+      <div className="space-y-2">
+        <div className="grid grid-cols-2 gap-2">
+          <div>
+            <label className="text-[11px] text-ink/50 mb-1 block">Start</label>
+            <input
+              type="date"
+              value={startDate}
+              min={todayIso()}
+              onChange={(e) => setStartDate(e.target.value)}
+              disabled={disabled}
+              className="w-full px-3 py-2 rounded-lg border border-slate/20 bg-paper text-[13px] text-ink hover:border-slate/40 focus:border-plum/40 outline-none transition-colors cursor-pointer"
+            />
+          </div>
+          <div>
+            <label className="text-[11px] text-ink/50 mb-1 block">End</label>
+            {endDate ? (
+              <div className="relative">
+                <input
+                  type="date"
+                  value={endDate}
+                  min={startDate || todayIso()}
+                  onChange={(e) => setEndDate(e.target.value)}
+                  disabled={disabled}
+                  className="w-full px-3 py-2 pr-7 rounded-lg border border-slate/20 bg-paper text-[13px] text-ink hover:border-slate/40 focus:border-plum/40 outline-none transition-colors cursor-pointer"
+                />
+                <button
+                  type="button"
+                  onClick={() => setEndDate("")}
+                  aria-label="Reset to ongoing"
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 p-0.5 rounded hover:bg-slate/10 transition-colors"
+                >
+                  <XMarkIcon className="w-3.5 h-3.5 text-slate/50" />
+                </button>
+              </div>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={openEndPicker}
+                  disabled={disabled}
+                  className="w-full flex items-center justify-between px-3 py-2 rounded-lg border border-slate/20 bg-paper text-left text-[13px] text-ink/50 hover:border-slate/40 hover:text-ink/70 transition-colors cursor-pointer"
+                >
+                  <span>Ongoing</span>
+                  <CalendarIcon className="w-4 h-4 text-slate/40" />
+                </button>
+                <input
+                  ref={endHiddenRef}
+                  type="date"
+                  value=""
+                  min={startDate || todayIso()}
+                  onChange={(e) => setEndDate(e.target.value)}
+                  tabIndex={-1}
+                  aria-hidden="true"
+                  className="sr-only"
+                />
+              </>
+            )}
+          </div>
+        </div>
+        <p className="text-[11px] text-ink/45 leading-snug">
+          Meta reviews ads within 24 hours.
+        </p>
+      </div>
+
+      {/* Daily slider with recommendation marker. The derived subline renders
+          inline to the right of the amount so appearing/disappearing it
+          doesn't shift the whole intake block vertically. */}
+      <div className="space-y-2">
+        <div className="flex items-baseline gap-x-3 gap-y-0.5 flex-wrap">
+          {editing ? (
+            <div className="flex items-baseline gap-0.5">
+              <span className="text-[22px] font-semibold text-ink">$</span>
+              <input ref={inputRef} type="number" min={5} max={1000} value={editValue}
+                onChange={(e) => setEditValue(e.target.value)}
+                onBlur={commitEdit}
+                onKeyDown={(e) => { if (e.key === "Enter") commitEdit(); if (e.key === "Escape") setEditing(false); }}
+                className="w-24 text-[22px] font-semibold text-ink bg-transparent border-b-2 border-plum/60 outline-none
+                  [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" />
+              <span className="text-[13px] font-normal text-slate ml-1">/day</span>
+            </div>
+          ) : (
+            <button type="button" onClick={startEditing} disabled={disabled}
+              className="group flex items-baseline gap-1 text-[22px] font-semibold text-ink cursor-text">
+              <span className="underline decoration-slate/20 group-hover:decoration-slate/50 decoration-1 underline-offset-4 transition-colors">
+                {fmt(dailyCents)}
+              </span>
+              <span className="text-[13px] font-normal text-slate ml-1">/day</span>
+            </button>
+          )}
+          {derivedSubline && (
+            <span className="text-[12px] text-ink/55 tabular-nums">{derivedSubline}</span>
+          )}
+        </div>
+        <div className="relative">
+          <input
+            type="range" min={MIN_DAILY} max={MAX_DAILY} step={DAILY_STEP} value={dailyCents}
+            onChange={(e) => setDailyCents(Number(e.target.value))} disabled={disabled}
+            className="w-full h-1.5 bg-slate/15 rounded-full appearance-none cursor-pointer
+              [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-5 [&::-webkit-slider-thumb]:h-5
+              [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-plum [&::-webkit-slider-thumb]:cursor-pointer
+              [&::-webkit-slider-thumb]:shadow-sm" />
+          {/* Blot's recommended position — small tick aligned to where the
+              slider thumb's center lands at that value. The browser positions
+              the thumb so its center moves from thumbWidth/2 to
+              (trackWidth - thumbWidth/2), so we calc against the 20px thumb
+              width (w-5) instead of a naive percent-from-left. Hidden when
+              Blot can't recommend (no benchmarks + no past data) — no point
+              marking a position we didn't compute. */}
+          {canRecommend && recommendedDailyCents >= MIN_DAILY && recommendedDailyCents <= MAX_DAILY && (() => {
+            const pct = (recommendedDailyCents - MIN_DAILY) / (MAX_DAILY - MIN_DAILY);
+            return (
+              <div
+                className="absolute w-1 h-3 bg-plum/50 rounded-full pointer-events-none"
+                style={{
+                  top: "50%",
+                  left: `calc(10px + ${pct} * (100% - 20px))`,
+                  transform: "translate(-50%, -50%)",
+                }}
+                aria-hidden="true"
+              />
+            );
+          })()}
+        </div>
+        <div className="flex items-center justify-between text-[11px] text-slate/50">
+          <span>{fmt(MIN_DAILY)}/day</span>
+          <span>{fmt(MAX_DAILY)}/day</span>
+        </div>
+      </div>
+
+      {/* When Blot can't recommend (missing industry or Wave 2 regulated),
+          render a honest empty state with a CTA to fix the missing context.
+          Slider stays usable above — user can pick any budget. Blot just
+          doesn't claim an opinion it can't back up. */}
+      {unknownReason ? (
+        <NoRecommendationBlock
+          reason={unknownReason}
+          industryLabel={effectiveIndustry}
+          industryMeta={industryMeta}
+          onAddIndustry={() => openPanel("brandkit")}
+        />
+      ) : (
+        <BlotContextBlock
+          recommendation={blotRecommendation}
+          recommendedDailyCents={recommendedDailyCents}
+          dailyCents={dailyCents}
+          isAtRecommendation={isAtRecommendation}
+          projectedWeeklyEvents={projectedWeeklyEvents}
+          hitsLearning={hitsLearning}
+          shortWindow={shortWindow}
+          longWindow={longWindow}
+          hasReserve={hasReserve}
+          reserveCents={reserveCents}
+          statedTotalCents={statedTotalCents}
+          currentCampaignCents={currentCampaignCents}
+          windowDays={windowDays}
+          eventName={eventName}
+          singular={singular}
+          showMath={showMath}
+          onToggleMath={() => setShowMath((v) => !v)}
+          onApply={applyRecommendation}
+          disabled={disabled}
+        />
       )}
 
-      <BudgetSlider
-        totalBudgetCents={totalBudgetCents}
-        editing={editing}
-        editValue={editValue}
-        inputRef={inputRef}
+      <IntakeFooter
+        onBack={onPrev}
+        onChatAbout={onChatAbout ? () => onChatAbout("budget") : undefined}
+        onContinue={handleConfirm}
+        continueDisabled={dailyCents <= 0}
         disabled={disabled}
-        onSlider={(e) => setTotalBudgetCents(Number(e.target.value))}
-        onStartEdit={startEditing}
-        onEditChange={setEditValue}
-        onCommitEdit={commitEdit}
-        onCancelEdit={() => setEditing(false)}
       />
-
-      <BudgetStrengthIndicator
-        predictions={predictions}
-        metricsSource={resolvedMetrics.source}
-        pastWeight={resolvedMetrics.pastWeight}
-        weeklyEvents={impact.estimatedWeeklyEvents}
-        objectiveKey={objectiveKey}
-        blotMinimum={blotMinimum}
-        priceCents={productArgs.priceCents}
-        industryCategory={industryCategory}
-      />
-
-      <IntakeFooter onBack={onPrev} onChatAbout={onChatAbout ? () => onChatAbout("budget") : undefined}
-        onContinue={handleConfirm} continueDisabled={totalBudgetCents <= 0} disabled={disabled} />
     </div>
   );
 }
 
-function BudgetSlider({
-  totalBudgetCents, editing, editValue, inputRef, disabled,
-  onSlider, onStartEdit, onEditChange, onCommitEdit, onCancelEdit,
+function derivedSublineText({ dailyCents, derivedTotalCents, windowDays, isOngoing }) {
+  if (!dailyCents) return null;
+  if (isOngoing) return "runs until you pause it";
+  if (windowDays != null && derivedTotalCents != null) {
+    // Bold the total so the user can glance at it without parsing the sentence.
+    return (
+      <>
+        about <span className="font-semibold text-ink">{fmt(derivedTotalCents)}</span> over {windowDays} {windowDays === 1 ? "day" : "days"}
+      </>
+    );
+  }
+  return null;
+}
+
+/**
+ * Unified context block. One adaptive sentence that absorbs both "what's
+ * happening at your rate" and "what Blot thinks." Apply + Show logic live
+ * inline underneath, not in a separate action row.
+ *
+ * Show logic collapses into a single prose paragraph instead of three
+ * sub-sections (math, source, glossary) so the panel reads top-to-bottom
+ * as a block of natural language rather than a document with sections.
+ */
+function BlotContextBlock({
+  recommendation, recommendedDailyCents, dailyCents, isAtRecommendation,
+  projectedWeeklyEvents, hitsLearning, shortWindow, longWindow,
+  hasReserve, reserveCents, statedTotalCents, currentCampaignCents,
+  windowDays, eventName, singular, showMath, onToggleMath, onApply, disabled,
 }) {
+  const { totalBudgetCents, costPerEventCents, targetEvents, cpaSource, industryCpaCents, rawPastCpaCents, pastWeight, priceCentsUsed, avgRoasUsed, industryCategory } = recommendation;
+  const industryLabel = industryCategory ? industryCategory.replace(/_/g, " ").toLowerCase() : null;
+
+  // Standalone source sentence that sits under the Cost row in the receipt.
+  let sourceLine;
+  if (cpaSource === "past_campaign_blend" && pastWeight >= 0.7) {
+    sourceLine = `Mostly from your past campaigns (${Math.round(pastWeight * 100)}% weight), lightly blended with industry data.`;
+  } else if (cpaSource === "past_campaign_blend" && pastWeight >= 0.1) {
+    sourceLine = `Blended from your past campaigns at ${fmt(rawPastCpaCents)} (${Math.round(pastWeight * 100)}%) and industry at ${fmt(industryCpaCents)} (${Math.round((1 - pastWeight) * 100)}%).`;
+  } else if (cpaSource === "past_campaign_blend") {
+    sourceLine = `${industryLabel ? industryLabel.charAt(0).toUpperCase() + industryLabel.slice(1) : "Industry"} averages. Your past data is too thin or too old to carry weight.`;
+  } else if (cpaSource === "product_roas" && priceCentsUsed && avgRoasUsed) {
+    sourceLine = `Your ${fmt(priceCentsUsed)} product price divided by the ${avgRoasUsed}x ${industryLabel || "industry"} return benchmark.`;
+  } else {
+    sourceLine = industryLabel
+      ? `${industryLabel.charAt(0).toUpperCase() + industryLabel.slice(1)} industry averages. No product price or return data to calibrate.`
+      : "Industry averages. No category data to calibrate.";
+  }
+
+  const headline = buildHeadline({
+    dailyCents, recommendedDailyCents, isAtRecommendation,
+    projectedWeeklyEvents, hitsLearning, shortWindow, longWindow,
+    windowDays, eventName,
+  });
+
   return (
-    <div className="space-y-2">
-      <div className="flex items-baseline">
-        {editing ? (
-          <div className="flex items-baseline gap-0.5">
-            <span className="text-[20px] font-semibold text-ink">$</span>
-            <input ref={inputRef} type="number" min={50} max={10000} value={editValue}
-              onChange={(e) => onEditChange(e.target.value)}
-              onBlur={onCommitEdit}
-              onKeyDown={(e) => { if (e.key === "Enter") onCommitEdit(); if (e.key === "Escape") onCancelEdit(); }}
-              className="w-24 text-[20px] font-semibold text-ink bg-transparent border-b-2 border-plum/60 outline-none
-                [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" />
-            <span className="text-[13px] font-normal text-slate ml-1">total</span>
-          </div>
-        ) : (
-          <button type="button" onClick={onStartEdit} disabled={disabled}
-            className="group/edit flex items-baseline gap-1.5 text-[20px] font-semibold text-ink border-b border-dashed border-slate/30 hover:border-plum/50 transition-colors cursor-text">
-            {fmt(totalBudgetCents)}<span className="text-[13px] font-normal text-slate ml-1">total</span>
-            <PencilSquareIcon className="w-4 h-4 text-plum/50 group-hover/edit:text-plum transition-colors mb-0.5" />
-          </button>
+    <div className="rounded-lg border border-slate/15 bg-slate/[0.02] p-3 space-y-2">
+      <div className="flex items-start gap-2">
+        <SparklesIcon className="w-3.5 h-3.5 text-plum/70 mt-0.5 shrink-0" />
+        <p className="text-[12px] text-ink/80 leading-snug flex-1 min-w-0">{headline}</p>
+      </div>
+
+      {/* Reserve accounting line — live, updates as the user adjusts daily or
+          dates. Shown whenever the user stated a total and any reserve remains.
+          Separate from the adaptive headline so strategy messaging and budget
+          accounting don't compete. */}
+      {hasReserve && (
+        <p className="pl-5 text-[11px] text-ink/55 leading-snug">
+          Tracking <span className="font-medium text-ink">{fmt(currentCampaignCents)}</span> committed,{" "}
+          <span className="font-medium text-ink">{fmt(reserveCents)}</span> remaining from your{" "}
+          <span className="font-medium text-ink">{fmt(statedTotalCents)}</span> budget. Blot tracks the rest for scaling what works.
+        </p>
+      )}
+
+      <div className="flex items-center gap-3 pl-5">
+        {!isAtRecommendation && (
+          <>
+            <button
+              type="button"
+              onClick={onApply}
+              disabled={disabled}
+              className="text-[12px] font-medium text-plum hover:text-plum/80 transition-colors"
+            >
+              Apply
+            </button>
+            <span className="text-ink/20">·</span>
+          </>
         )}
+        <button
+          type="button"
+          onClick={onToggleMath}
+          className="inline-flex items-center gap-0.5 text-[12px] text-slate/60 hover:text-ink/70 transition-colors"
+        >
+          {showMath ? "Hide logic" : "Show logic"}
+          <ChevronDownIcon className={`w-3 h-3 transition-transform ${showMath ? "rotate-180" : ""}`} />
+        </button>
       </div>
-      <input type="range" min={MIN_TOTAL} max={MAX_TOTAL} step={STEP} value={totalBudgetCents}
-        onChange={onSlider} disabled={disabled}
-        className="w-full h-1.5 bg-slate/15 rounded-full appearance-none cursor-pointer
-          [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-5 [&::-webkit-slider-thumb]:h-5
-          [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-plum [&::-webkit-slider-thumb]:cursor-pointer
-          [&::-webkit-slider-thumb]:shadow-sm" />
-      <div className="flex items-center justify-between text-[11px] text-slate/50">
-        <span>{fmt(MIN_TOTAL)}</span>
-        <span>{fmt(MAX_TOTAL)}</span>
-      </div>
+
+      {showMath && (
+        <div className="pl-5 pt-5 border-t border-slate/10 space-y-5">
+          {/* Glossary first — tell the user WHY before showing the math. */}
+          <div className="space-y-1">
+            <p className="text-[11px] font-medium text-ink/70 leading-snug">Why this matters</p>
+            <p className="text-[11px] text-ink/60 leading-snug">
+              Meta needs <span className="font-medium text-ink">50 {eventName} in 7 days</span> to find your best audience.
+            </p>
+            <p className="text-[11px] text-ink/60 leading-snug">
+              If it doesn&apos;t get there, Meta stops improving your ads. Costs go up and results drop off.
+            </p>
+            <p className="text-[11px] text-ink/60 leading-snug">
+              Blot sized this so Meta clears that bar, then we can scale what&apos;s winning {eventName}.
+            </p>
+          </div>
+
+          {/* Receipt math below the rationale — now the user reads the "why"
+              first, then sees the derivation that produces the number. */}
+          <div className="w-full space-y-3 pt-4 border-t border-slate/10">
+            <MathRow
+              label={`Target ${eventName} per week`}
+              value={String(targetEvents)}
+              hint="Meta's learning phase threshold."
+            />
+            <MathRow
+              label={`Cost per ${singular}`}
+              value={`× ${fmtPrecise(costPerEventCents)}`}
+              hint={sourceLine}
+            />
+            <div className="border-t border-slate/15 my-2" />
+            <MathRow label="Weekly spend" value={fmt(totalBudgetCents)} />
+            <MathRow label="÷ 7 days" value={`${fmt(recommendedDailyCents)} a day`} emphasis />
+          </div>
+        </div>
+      )}
     </div>
+  );
+}
+
+/**
+ * Empty-state variant of BlotContextBlock. Rendered when the simulator can't
+ * make a budget recommendation — either because industry is missing/unmapped
+ * or because the industry is Wave 2 regulated (political, gambling, etc.)
+ * without sourced benchmarks yet. Either way, we refuse to bluff a number.
+ *
+ * The slider stays fully usable above — the user can still pick a budget.
+ * Blot just doesn't claim an opinion it can't back up with real data.
+ */
+function NoRecommendationBlock({ reason, industryLabel, industryMeta, onAddIndustry }) {
+  const isWave2 = reason === "wave2_no_benchmarks";
+  const industryShort = industryLabel
+    ? industryLabel.split(" ")[0].toLowerCase() + (industryLabel.split(" ").length > 1 ? "..." : "")
+    : null;
+
+  return (
+    <div className="rounded-lg border border-slate/15 bg-slate/[0.02] p-3 space-y-2">
+      <div className="flex items-start gap-2">
+        <InformationCircleIcon className="w-3.5 h-3.5 text-slate/60 mt-0.5 shrink-0" />
+        <div className="text-[12px] text-ink/80 leading-snug flex-1 min-w-0">
+          {isWave2 ? (
+            <>
+              Blot doesn&apos;t have reliable benchmarks for{" "}
+              <span className="font-medium text-ink">{industryLabel}</span> yet — pick your own daily,{" "}
+              and Blot will learn from your campaign data.
+              {industryMeta?.disclaimer && (
+                <span className="block mt-1 text-[11px] text-ink/55">{industryMeta.disclaimer}</span>
+              )}
+            </>
+          ) : (
+            <>
+              Blot needs your industry to recommend a budget — a snowboard and a supplement
+              have very different unit economics, and guessing does more harm than good.
+            </>
+          )}
+        </div>
+      </div>
+      {!isWave2 && (
+        <div className="pl-5">
+          <button
+            type="button"
+            onClick={onAddIndustry}
+            className="text-[12px] font-medium text-plum hover:text-plum/80 transition-colors"
+          >
+            Add your industry →
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function MathRow({ label, value, hint, emphasis }) {
+  const labelClass = emphasis
+    ? "text-[12px] font-medium text-ink"
+    : "text-[12px] text-ink/65";
+  const valueClass = emphasis
+    ? "text-[13px] font-semibold text-ink tabular-nums"
+    : "text-[12px] text-ink/80 tabular-nums";
+  return (
+    <div>
+      <div className="flex items-baseline justify-between gap-3">
+        <span className={labelClass}>{label}</span>
+        <span className={valueClass}>{value}</span>
+      </div>
+      {hint && <p className="text-[11px] text-ink/40 leading-snug mt-0.5">{hint}</p>}
+    </div>
+  );
+}
+
+/**
+ * Build the single adaptive headline sentence. Order of priority:
+ *   1. Short window (below 7 days — urgent, blocks learning)
+ *   2. Long window (over 30 days — user manually extended; surface scale advice)
+ *   3. Empty budget
+ *   4. At Blot's pick (confirm + explain)
+ *   5. Above Blot's pick (describe + confirm is fine)
+ *   6. Below Blot's pick (describe + recommend)
+ *
+ * Reserve tracking is rendered as a separate line inside BlotContextBlock,
+ * not a headline variant — it's live accounting, not strategy advice.
+ *
+ * Every non-at-rec variant names Blot's recommended daily so the "Apply"
+ * button always has clear context.
+ */
+function buildHeadline({
+  dailyCents, recommendedDailyCents, isAtRecommendation,
+  projectedWeeklyEvents, hitsLearning, shortWindow, longWindow,
+  windowDays, eventName,
+}) {
+  if (shortWindow) {
+    return (
+      <>
+        Your {windowDays}-day window is shorter than the 7 days Meta usually needs to find who your best customers are. Blot recommends{" "}
+        <span className="font-medium text-ink">{fmt(recommendedDailyCents)} a day</span> over at least 7 days to give learning a chance to complete.
+      </>
+    );
+  }
+  if (longWindow) {
+    return (
+      <>
+        This budget runs {windowDays} days at the current rate. For a campaign this large, Blot recommends starting with a 7 to 14 day test at{" "}
+        <span className="font-medium text-ink">{fmt(recommendedDailyCents)} a day</span>, then scaling based on what works. Consider shortening the end date and keeping the rest in reserve.
+      </>
+    );
+  }
+  if (!dailyCents) {
+    return (
+      <>
+        Pick a daily budget, or apply Blot&apos;s recommendation of{" "}
+        <span className="font-medium text-ink">{fmt(recommendedDailyCents)} a day</span>.
+      </>
+    );
+  }
+  if (isAtRecommendation) {
+    return (
+      <>
+        This matches Blot&apos;s pick. Meta sees about{" "}
+        <span className="font-medium text-ink">{projectedWeeklyEvents} {eventName} a week</span>{" "}
+        at this rate, enough to find who your best customers are.
+      </>
+    );
+  }
+  if (hitsLearning) {
+    return (
+      <>
+        At this rate, Meta sees about{" "}
+        <span className="font-medium text-ink">{projectedWeeklyEvents} {eventName} a week</span>, plenty to find who your best customers are. Blot&apos;s minimum for this test is{" "}
+        <span className="font-medium text-ink">{fmt(recommendedDailyCents)} a day</span>.
+      </>
+    );
+  }
+  return (
+    <>
+      At this rate, Meta sees about{" "}
+      <span className="font-medium text-ink">{projectedWeeklyEvents} {eventName} a week</span>. It needs 50 to reliably find who your best customers are. Blot recommends{" "}
+      <span className="font-medium text-ink">{fmt(recommendedDailyCents)} a day</span>.
+    </>
   );
 }

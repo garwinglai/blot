@@ -3,20 +3,20 @@
 function VerdictBanner({ breakEvenCpa, industryCpa }) {
   if (!breakEvenCpa || !industryCpa) return null;
 
-  let barColor, bgColor, text;
+  let barColor, textClass, text;
   if (breakEvenCpa > industryCpa * 1.5) {
-    barColor = "bg-emerald-300";
-
+    barColor = "bg-plum";
+    textClass = "text-ink/80";
     text =
       "Your margin supports ads comfortably. Start with a small daily budget and scale as you see results.";
   } else if (breakEvenCpa > industryCpa) {
-    barColor = "bg-amber-300";
-
+    barColor = "bg-apricot";
+    textClass = "text-ink/80";
     text =
       "Your margin is tight for ads. Focus on strong creative and precise targeting to stay profitable.";
   } else {
-    barColor = "bg-rose-300";
-
+    barColor = "bg-apricot";
+    textClass = "text-ink font-medium";
     text =
       "Your margin doesn't support typical ad costs. Consider raising prices or optimizing for leads instead of direct sales.";
   }
@@ -24,7 +24,7 @@ function VerdictBanner({ breakEvenCpa, industryCpa }) {
   return (
     <div className={`mt-3 flex gap-3 rounded-lg py-1`}>
       <div className={`w-1 shrink-0 rounded-full ${barColor}`} />
-      <p className="text-xs text-ink/80 leading-relaxed py-1">{text}</p>
+      <p className={`text-xs leading-relaxed py-1 ${textClass}`}>{text}</p>
     </div>
   );
 }

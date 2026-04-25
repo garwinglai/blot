@@ -15,9 +15,13 @@ npm run dev          # Start dev server (Next.js)
 npm run build        # Production build
 npm run lint         # ESLint (next/core-web-vitals)
 npm start            # Start production server
+npm test             # Run vitest tests (one-shot)
+npm run test:watch   # Run vitest in watch mode
 ```
 
-No test framework is configured.
+Tests use **vitest**. Test files live alongside source in `__tests__/` directories
+(e.g. `src/lib/ads/business/__tests__/*.test.js`). Run a single file with
+`npx vitest run path/to/file.test.js`.
 
 ## Architecture
 

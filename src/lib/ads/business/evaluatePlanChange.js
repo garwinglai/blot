@@ -20,6 +20,7 @@ import { runGuardrails } from "@/lib/ads/guardrails";
 import { getBudgetTier } from "@/lib/ads/business/tiers";
 import { inferBusinessModel } from "@/playbooks/businessModelMap";
 import { toMetaObjective } from "@/lib/ads/business/objectiveMapping";
+import { detectCascadedChanges } from "@/lib/ads/business/detectCascadedChanges";
 
 const FIELD_LABELS = {
   budget_cents: "budget",
@@ -38,7 +39,7 @@ const VERDICT_RANK = { good: 0, neutral: 1, risky: 2, bad: 3 };
 /**
  * @param {Object} args
  * @param {Object} args.plan - plan_data object
- * @param {Object} args.brandKit - { industry, margin_percent, aov_cents, business_name, business_type }
+ * @param {Object} args.brandKit - { industry, margin_percent, aov_cents, business_name }
  * @param {Array<{field: string, newValue: any}>} args.proposedChanges
  * @returns {{
  *   verdict: "good"|"neutral"|"risky"|"bad",
@@ -83,6 +84,11 @@ export function evaluatePlanChange({ plan, brandKit, proposedChanges }) {
     }
   }
 
+  // ── Cascade: detect downstream changes (Phase 4B) ──
+  const cascadedChanges = detectCascadedChanges(plan, hypothetical, safeBrandKit);
+  const requiresMetaRecreation = !!(plan.meta_campaign_id || plan.campaigns?.some(c => c.campaign_entity_id)) &&
+    cascadedChanges.some((c) => c.severity === "structure_change");
+
   // Aggregate worst per-field verdict
   let aggregateVerdict = "good";
   for (const v of perFieldVerdicts) {
@@ -122,6 +128,8 @@ export function evaluatePlanChange({ plan, brandKit, proposedChanges }) {
     needsWebSearch,
     webSearchQuery,
     guardrailViolation,
+    cascadedChanges,
+    requiresMetaRecreation,
     perFieldReasons: perFieldVerdicts.map((v) => ({
       field: v.field,
       label: FIELD_LABELS[v.field] || v.field,
@@ -191,7 +199,7 @@ function handleBudgetOrDuration(field, newValue, hypothetical, brandKit) {
     adSetCount: hypothetical.ad_sets?.length || 1,
     metaObjective,
     industryCategory: industry,
-    brandKit: { industry, business_type: brandKit.business_type },
+    brandKit: { industry },
   });
 
   const sources = [
@@ -321,7 +329,7 @@ function handleTargetMetric(field, newValue, hypothetical, brandKit) {
     adSetCount: hypothetical.ad_sets?.length || 1,
     metaObjective,
     industryCategory: industry,
-    brandKit: { industry, business_type: brandKit.business_type },
+    brandKit: { industry },
   });
 
   if (viability.learningPhaseRisk === "high") {

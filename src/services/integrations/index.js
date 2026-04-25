@@ -4,6 +4,8 @@ export {
   exchangeCodeForToken,
   getLongLivedToken,
   buildAuthUrl,
+  filterAccessibleAdAccounts,
+  extractGrantedBusinessIds,
 } from "./meta";
 
 // Shopify

@@ -7,7 +7,7 @@ import {
 } from "@heroicons/react/24/outline";
 
 const MODE_CONFIG = {
-  plan: { text: "Planning", icon: DocumentTextIcon, color: "text-paper/60" },
+  plan: { text: "Planning", icon: DocumentTextIcon, color: "text-slate/70" },
   analyze: { text: "Analyzing", icon: ChartBarIcon, color: "text-apricot/80" },
   execute: { text: "Setting up", icon: SparklesIcon, color: "text-plum/60" },
   // Backward compat: map old agent_type values

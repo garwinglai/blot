@@ -9,6 +9,17 @@ import { buildSystemPrompt } from "./prompts";
 import { buildToolsForMode } from "../tools/buildToolsForMode";
 import { stripXmlFromContent } from "@/lib/utils/sanitizeContent";
 
+// Phase 4E: tool names whose results return { pending_action } for the
+// unified CampaignActionApprovalCard. Keep this in sync with buildToolsForMode.
+const CAMPAIGN_ACTION_TOOLS = new Set([
+  "pause_entity",
+  "resume_entity",
+  "scale_budget",
+  "duplicate_campaign",
+  "recommend_revert_scale",
+  "archive_entity",
+]);
+
 // ── Helpers ──────────────────────────────────────────────────────────
 
 const TOOL_THINKING_STEPS = {
@@ -125,7 +136,7 @@ const THINKING_INTENTS = new Set([
   "education",
 ]);
 
-export async function* chatStreamWithTools({ message, history = [], systemPrompt: systemPromptOverride, model: preferredModel, aspectRatio = null, layoutId = null, imageUrls = [], brandKit = null, businessProfile = null, supabase = null, userId = null, emitSSE = null, conversationId = null, mode = "converse", needsExtendedThinking = false, metaAccessToken = null, pixelId = null, adAccountId = null, needsDataConsult = false, activePlan = null, activePlanId = null }) {
+export async function* chatStreamWithTools({ message, history = [], systemPrompt: systemPromptOverride, model: preferredModel, aspectRatio = null, layoutId = null, imageUrls = [], brandKit = null, businessProfile = null, supabase = null, userId = null, emitSSE = null, conversationId = null, mode = "converse", needsExtendedThinking = false, metaAccessToken = null, pixelId = null, adAccountId = null, needsDataConsult = false, activePlan = null, activePlanId = null, hasCampaignContext = false }) {
   const tools = buildToolsForMode(mode, {
     userAspectRatio: aspectRatio,
     userLayoutId: layoutId,
@@ -142,6 +153,7 @@ export async function* chatStreamWithTools({ message, history = [], systemPrompt
     needsDataConsult,
     plan: activePlan,
     planId: activePlanId,
+    hasCampaignContext,
   });
   // openrouter/auto doesn't reliably support tool calling — fall back to chat chain primary
   const toolSafeModel = preferredModel === "auto" ? null : preferredModel;
@@ -154,11 +166,17 @@ export async function* chatStreamWithTools({ message, history = [], systemPrompt
     ? true
     : !THINKING_INTENTS.has(mode);
   const reducedThinking = !disableThinking && mode === "converse" && !needsExtendedThinking;
+  // Phase 4E.3: always allow parallel tool calls on turns with tools.
+  // Without this, Claude defaults to single-tool-per-step and leans toward
+  // "I'll do X first, then Y" — which breaks the multi-action UX.
+  const baseAnthropic = hasTools ? { disable_parallel_tool_use: false } : {};
   const providerOptions = disableThinking
-    ? { anthropic: { thinking: { type: "disabled" } } }
+    ? { anthropic: { ...baseAnthropic, thinking: { type: "disabled" } } }
     : reducedThinking
-      ? { anthropic: { thinking: { type: "enabled", budgetTokens: 1024 } } }
-      : undefined;
+      ? { anthropic: { ...baseAnthropic, thinking: { type: "enabled", budgetTokens: 1024 } } }
+      : hasTools
+        ? { anthropic: baseAnthropic }
+        : undefined;
   const { result } = streamTextWithFallback("chat", {
     system: systemPromptOverride,
     messages: toMessages(history, message),
@@ -169,6 +187,12 @@ export async function* chatStreamWithTools({ message, history = [], systemPrompt
 
   let fullContent = "";
   let pendingAction = null; // Set from tool results (plan edits, creative approvals)
+  // Phase 4E.2: collect multiple campaign_action pending_actions across tool
+  // calls within one turn. If the user asks for "pause AND duplicate", the
+  // AI fires both tools. We accumulate their payloads and, when >1, wrap
+  // into a multi_action payload the MultiActionApprovalCard renders as a
+  // row-per-action card with per-row approve/deny + one submit button.
+  const campaignActionPayloads = [];
   let promptForChoice = null;
   let budgetClarification = null;
   let planDocument = null;
@@ -197,11 +221,20 @@ export async function* chatStreamWithTools({ message, history = [], systemPrompt
 
         if (parsed.error) {
           yield { tool_error: { toolName: part.toolName, error: parsed.error, suggestion: parsed.suggestion } };
-        } else if ((part.toolName === "list_campaigns" || part.toolName === "consult_campaign_summary") && parsed.prompt_for_choice) {
+        } else if (
+          (part.toolName === "list_campaigns"
+            || part.toolName === "consult_campaign_summary"
+            || part.toolName === "ask_campaign_for_action")
+          && parsed.prompt_for_choice
+        ) {
           promptForChoice = {
             type: parsed.prompt_for_choice,
             campaigns: parsed.campaigns || [],
             display_text: parsed.display_text || "Which campaign do you want to review?",
+            // Phase 4I.4: intent is set only by ask_campaign_for_action. The
+            // picker UI reads it to decide how to phrase the follow-up message
+            // ("Pause ..." vs the analyze-mode "Review campaign ...").
+            ...(parsed.intent && { intent: parsed.intent }),
           };
           yield { promptForChoice };
         } else if (part.toolName === "ask_audience_type" && parsed.prompt_for_choice) {
@@ -239,6 +272,29 @@ export async function* chatStreamWithTools({ message, history = [], systemPrompt
           yield { planDocument };
         } else if (part.toolName === "propose_plan_edit" && parsed.pending_action) {
           pendingAction = parsed.pending_action;
+          yield { pendingAction };
+        } else if (CAMPAIGN_ACTION_TOOLS.has(part.toolName) && parsed.pending_action) {
+          // Phase 4E: pause/resume/scale/duplicate/revert tools return the same
+          // pending_action shape. Without this branch the tool result is dropped
+          // and the approval card never surfaces — AI just narrates the action.
+          campaignActionPayloads.push(parsed.pending_action);
+          if (campaignActionPayloads.length === 1) {
+            pendingAction = campaignActionPayloads[0];
+          } else {
+            // Multi-action: combine into a single pending_action that the
+            // MultiActionApprovalCard renders as a row-per-proposal.
+            pendingAction = {
+              action: "multi_action",
+              reason: "Multiple actions proposed. Approve or deny each individually, then Submit.",
+              payload: {
+                actions: campaignActionPayloads.map((pa, i) => ({
+                  // Stable index key for per-row state on the client
+                  row_id: String(i),
+                  ...pa.payload,
+                })),
+              },
+            };
+          }
           yield { pendingAction };
         } else if (part.toolName === "suggest_new_campaign" && parsed.suggest_new_chat) {
           yield { suggestNewChat: { detected_product: parsed.detected_product, reason: parsed.reason } };
@@ -376,9 +432,11 @@ export async function* chatStreamWithTools({ message, history = [], systemPrompt
     }
   }
 
-  // If confirm_campaign_intent was called but no text was written, use the discovery summary
+  // If confirm_campaign_intent was called but no text was written, emit a safe 2nd-person
+  // default. Never use discovery.summary here — that field is internal context fed to
+  // downstream AI prompts and is commonly written in 3rd person ("User wants to...").
   if (promptForChoice?.type === "confirm_start_intake" && !fullContent.trim()) {
-    const fallbackText = promptForChoice.discovery?.summary || "Let's get your campaign planned out.";
+    const fallbackText = "Let's get your campaign planned out.";
     fullContent += fallbackText;
     yield { content: fallbackText, done: false };
   }

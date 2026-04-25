@@ -1,5 +1,7 @@
 "use client";
 
+import { buildScalePauseRules } from "@/lib/ads/business/buildScalePauseRules";
+
 const CHECKPOINT_ICONS = {
   launch_health: "rocket",
   early_signal: "signal",
@@ -24,8 +26,22 @@ export default function GamePlanSection({ data }) {
   const userType = gamePlan.user_type || "new_advertiser";
   const intro = USER_TYPE_INTRO[userType] || USER_TYPE_INTRO.new_advertiser;
   const checkpoints = gamePlan.checkpoints;
-  const contingencies = gamePlan.contingencies || [];
   const priorLearnings = data?.prior_learnings;
+
+  // Phase 4D: scaling_rules + pausing_rules live on game_plan for new plans.
+  // Old plans lack them — runtime-fallback from target_cpa_cents + objective.
+  const hasStoredRules = gamePlan.scaling_rules != null && gamePlan.pausing_rules != null;
+  const fallback = hasStoredRules ? null : buildScalePauseRules({
+    targetCpaCents: data?.success_metrics?.target_cpa_cents || null,
+    expectedCpaCents: data?.expected_cpa_cents || null,
+    objective: data?.objective,
+  });
+  const scalingRules = hasStoredRules ? gamePlan.scaling_rules : fallback.scaling_rules;
+  const pausingRules = hasStoredRules ? gamePlan.pausing_rules : fallback.pausing_rules;
+  const revertRule = hasStoredRules ? gamePlan.revert_rule : fallback?.revert_rule;
+  const rulesUnavailableReason = hasStoredRules
+    ? gamePlan.rules_unavailable_reason
+    : fallback.rules_unavailable_reason;
 
   return (
     <div>
@@ -35,7 +51,7 @@ export default function GamePlanSection({ data }) {
 
       {/* Prior learnings reference */}
       {priorLearnings?.campaign_count > 0 && (
-        <PriorLearningsNote learnings={priorLearnings} />
+        <PriorLearningsNote learnings={priorLearnings} data={data} />
       )}
 
       {/* Learning phase status */}
@@ -49,42 +65,60 @@ export default function GamePlanSection({ data }) {
         ))}
       </div>
 
-      {/* Contingencies */}
-      {contingencies.length > 0 && (
-        <div className="mt-5">
-          <p className="text-[12px] font-medium text-slate uppercase tracking-wide mb-2">Safety net</p>
-          <div className="space-y-1.5">
-            {contingencies.map((c, i) => (
-              <ContingencyRow key={i} contingency={c} />
-            ))}
-          </div>
-        </div>
-      )}
+      {/* Scale & Pause Rules (Phase 4D) + Revert watch (Phase 4E) */}
+      <ScalePauseRules
+        scalingRules={scalingRules}
+        pausingRules={pausingRules}
+        revertRule={revertRule}
+        unavailableReason={rulesUnavailableReason}
+      />
     </div>
   );
 }
 
-function PriorLearningsNote({ learnings }) {
-  const { campaign_count, latest_roas, cpa_trend_pct, winning_angles } = learnings;
-  let note = `Based on ${campaign_count} previous campaign${campaign_count > 1 ? "s" : ""} for this product`;
-  if (latest_roas) note += ` (last ROAS: ${latest_roas.toFixed(1)}x)`;
-  note += ".";
+function PriorLearningsNote({ learnings, data }) {
+  const { campaign_count, latest_roas, cpa_trend_pct } = learnings;
+
+  // Phase 4C: prefer decisional fields (suggested_angle, audience_priorities)
+  // over the aggregated winning_angles display list. Objective-aware labels.
+  const costLabel = data?.learning_summary?.cost_label || "CPA";
+  const campaignNoun = campaign_count === 1 ? "campaign" : "campaigns";
 
   const trend = cpa_trend_pct != null
     ? cpa_trend_pct < 0
-      ? ` CPA improved ${Math.abs(Math.round(cpa_trend_pct))}% from the previous campaign.`
-      : ` CPA increased ${Math.round(cpa_trend_pct)}% from the previous campaign.`
+      ? ` ${costLabel} improved ${Math.abs(Math.round(cpa_trend_pct))}% from the previous campaign.`
+      : ` ${costLabel} increased ${Math.round(cpa_trend_pct)}% from the previous campaign.`
     : "";
 
-  const angles = winning_angles?.length > 0
-    ? ` Winning angles: ${winning_angles.join(", ")}.`
+  const roasNote = latest_roas && data?.objective === "SALES"
+    ? ` Last ROAS: ${latest_roas.toFixed(1)}x.`
+    : "";
+
+  const suggestedAngle = data?.suggested_angle;
+  const suggestedRationale = data?.suggested_angle_rationale;
+  const angleLine = suggestedAngle
+    ? ` Starting with ${suggestedAngle} angle${suggestedRationale ? ` — ${suggestedRationale.toLowerCase()}` : ""}.`
+    : "";
+
+  const topAudience = data?.audience_priorities?.[0];
+  const audienceLine = topAudience
+    ? ` ${audienceTypeLabel(topAudience.audience_type)} audience wins for this product — weighted as primary ad set.`
     : "";
 
   return (
     <div className="rounded-lg bg-sky/5 border border-sky/15 px-3 py-2 mb-4">
-      <p className="text-[13px] text-ink/70 leading-relaxed">{note}{trend}{angles}</p>
+      <p className="text-[13px] text-ink/70 leading-relaxed">
+        Based on {campaign_count} previous {campaignNoun} for this product.{trend}{roasNote}{angleLine}{audienceLine}
+      </p>
     </div>
   );
+}
+
+function audienceTypeLabel(type) {
+  if (type === "cold") return "Broad";
+  if (type === "lookalike") return "Lookalike";
+  if (type === "retargeting") return "Retargeting";
+  return type || "Primary";
 }
 
 function LearningPhaseBar({ learningPhase }) {
@@ -113,22 +147,6 @@ function LearningPhaseBar({ learningPhase }) {
   );
 }
 
-const CONTINGENCY_LABELS = {
-  cpa_above_150pct: "CPA spikes 50%+ above target",
-  zero_conversions_day5: "Zero conversions by day 5",
-  learning_exit: "Meta exits learning phase",
-  creative_fatigue: "Ad frequency exceeds 3",
-  atc_no_purchase_day10: "Add-to-carts but no purchases by day 10",
-};
-
-const CONTINGENCY_ACTIONS = {
-  pause_investigate: "Pause and investigate",
-  check_pixel_and_landing: "Check pixel setup and landing page",
-  assess_scale_opportunity: "Assess scaling opportunity",
-  refresh_creative: "Refresh creative",
-  check_checkout_flow: "Check checkout flow",
-};
-
 function CheckpointRow({ checkpoint, isLast }) {
   return (
     <div className={`relative pl-5 ${isLast ? "pb-0" : "pb-4"}`}>
@@ -144,19 +162,100 @@ function CheckpointRow({ checkpoint, isLast }) {
   );
 }
 
-function ContingencyRow({ contingency }) {
-  const trigger = CONTINGENCY_LABELS[contingency.trigger] || contingency.trigger;
-  const action = CONTINGENCY_ACTIONS[contingency.action] || contingency.action;
+function ScalePauseRules({ scalingRules, pausingRules, revertRule, unavailableReason }) {
+  if (unavailableReason === "awareness_objective") {
+    return (
+      <div className="mt-5">
+        <p className="text-[12px] font-medium text-slate uppercase tracking-wide mb-2">Scale &amp; pause rules</p>
+        <p className="text-[13px] text-ink/60 leading-relaxed">
+          This campaign optimizes for reach and frequency. Cost-based scale and pause thresholds don&apos;t apply here.
+        </p>
+      </div>
+    );
+  }
+
+  const hasAny = (scalingRules?.length || 0) + (pausingRules?.length || 0) > 0;
+  if (!hasAny) return null;
 
   return (
-    <div className="flex items-start gap-2 text-[12px]">
-      <span className="text-ink/50 shrink-0">If</span>
-      <span className="text-ink/70">{trigger}</span>
-      <span className="text-ink/50 shrink-0">then</span>
-      <span className="font-medium text-ink/70">{action}</span>
+    <div className="mt-5">
+      <p className="text-[12px] font-medium text-slate uppercase tracking-wide mb-2">Scale &amp; pause rules</p>
+      <div className="space-y-1.5">
+        {scalingRules.map((rule) => (
+          <RuleLine key={rule.id} rule={rule} />
+        ))}
+        {pausingRules.map((rule) => (
+          <RuleLine key={rule.id} rule={rule} />
+        ))}
+        {revertRule && <RevertWatchLine rule={revertRule} />}
+      </div>
     </div>
   );
 }
+
+function RevertWatchLine({ rule }) {
+  const costNoun = COST_NOUNS[rule.cost_label] || COST_NOUNS.CPA;
+  const sources = (rule.sources_cited || []).join(", ");
+  return (
+    <div className="pt-1">
+      <p className="text-[12px] text-ink/70 leading-relaxed">
+        After any scale, Blot watches your {costNoun} for {rule.monitor_hours}h.
+        If it rises <strong>{rule.cpa_rise_threshold_pct}%+</strong> from the pre-scale baseline,
+        Blot will recommend reverting.
+      </p>
+      {sources && (
+        <p className="text-[11px] text-slate/60 leading-relaxed mt-0.5">
+          Practitioner consensus ({sources}). Not Meta-documented.
+        </p>
+      )}
+    </div>
+  );
+}
+
+function RuleLine({ rule }) {
+  const dollars = `$${Math.round(rule.cpa_threshold_cents / 100)}`;
+  const costNoun = COST_NOUNS[rule.cost_label] || COST_NOUNS.CPA;
+  const afterLearning = rule.after_learning_exit ? " after Blot exits learning phase" : "";
+
+  let sentence;
+  if (rule.action === "recommend_scale") {
+    sentence = (
+      <>
+        If your {costNoun} stays below <strong>{dollars}</strong> for {rule.days_required}+ days{afterLearning},
+        Blot recommends increasing your budget by {rule.scale_pct}%.
+      </>
+    );
+  } else if (rule.action === "recommend_pause") {
+    sentence = (
+      <>
+        If your {costNoun} exceeds <strong>{dollars}</strong> for {rule.days_required}+ days{afterLearning},
+        Blot recommends pausing.
+      </>
+    );
+  } else if (rule.action === "flag_for_review") {
+    const baseline = `$${Math.round(rule.baseline_cpa_cents / 100)}`;
+    sentence = (
+      <>
+        If your {costNoun} runs {rule.threshold_pct_above}%+ above your historical {baseline} norm
+        (<strong>{dollars}</strong>) for {rule.days_required}+ days, Blot will flag it for review.
+      </>
+    );
+  } else {
+    return null;
+  }
+
+  return (
+    <p className="text-[12px] text-ink/70 leading-relaxed">
+      {sentence}
+    </p>
+  );
+}
+
+const COST_NOUNS = {
+  CPA: "cost per sale",
+  CPL: "cost per lead",
+  CPC: "cost per click",
+};
 
 function formatType(type) {
   return (type || "").replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());

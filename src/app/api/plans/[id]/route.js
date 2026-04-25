@@ -5,15 +5,18 @@
 
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
-import { getBudgetTier } from "@/lib/ads/business/tiers";
+import { getBudgetTier, BUDGET_TIERS } from "@/lib/ads/business/tiers";
 import { learningPhaseViabilityCheck } from "@/lib/ads/business/learningPhaseViability";
 import { appendAuditEntry, checkVersionBump, buildStrategicSnapshot } from "@/lib/ads/business/planAudit";
-import { toDailyCents } from "@/lib/utils/budget";
+import { toDailyCents, formatBudgetDisplay } from "@/lib/utils/budget";
 import { computeProfitabilityCheck } from "@/lib/ads/business/profitabilityCheck";
 import { computeCreativeCapacity } from "@/lib/ads/business/creativeCapacity";
 import { buildLearningPhase } from "@/lib/ads/business/buildLearningPhase";
 import { buildDecisionWhys } from "@/lib/ads/business/buildDecisionWhys";
 import { buildGamePlan, deriveAudienceStrategy } from "@/lib/ads/business/buildGamePlan";
+import { buildCampaignStructure } from "@/lib/ads/draft/buildCampaignStructure";
+import { computeBudgetImpact } from "@/lib/ads/business/computeBudgetImpact";
+import { calculateBreakEvenROAS, calculateBreakEvenCPA } from "@/lib/ads/business/mathHelpers";
 
 export async function GET(request, { params }) {
   try {
@@ -94,8 +97,72 @@ export async function PATCH(request, { params }) {
         pd.budget_tier = getBudgetTier(dailyCents);
         const metaObj = pd.objective?.startsWith("OUTCOME_") ? pd.objective : `OUTCOME_${pd.objective || "LEADS"}`;
         const adSetCount = pd.ad_sets?.length || 1;
+
+        // ── Fix #4: Recompute budget_display ──
+        pd.budget_display = formatBudgetDisplay(pd.budget_cents, pd.budget_period, durationDays);
+
+        // ── Fix #5: Recompute refresh_cadence from new tier ──
+        const tierDef = BUDGET_TIERS[pd.budget_tier] || BUDGET_TIERS.tier_0;
+        pd.refresh_cadence = tierDef.refreshCadence;
+
+        // ── Fix #2 & #3: Recompute success metrics from margin/AOV ──
+        const marginPercent = pd.margin_percent || null;
+        const aovCents = pd.aov_cents || null;
+        if (marginPercent && marginPercent > 0) {
+          pd.success_metrics = pd.success_metrics || {};
+          pd.success_metrics.target_roas = Math.round(calculateBreakEvenROAS(marginPercent) * 10) / 10;
+        }
+        if (aovCents && aovCents > 0 && marginPercent && marginPercent > 0) {
+          pd.success_metrics = pd.success_metrics || {};
+          pd.success_metrics.target_cpa_cents = calculateBreakEvenCPA(aovCents, marginPercent);
+        }
         const targetCpaCents = pd.success_metrics?.target_cpa_cents || null;
-        const optimizationEvent = pd.optimization_event || "PURCHASE";
+
+        // Recompute optimization event when objective or budget changes
+        let optimizationEvent = pd.optimization_event || "PURCHASE";
+        const blotObj = (pd.objective || "SALES").replace("OUTCOME_", "");
+        if (regenerate.includes("goal")) {
+          if (blotObj === "LEADS") { optimizationEvent = "LEAD"; }
+          else if (blotObj === "TRAFFIC") { optimizationEvent = "LINK_CLICK"; }
+          else if (blotObj === "AWARENESS") { optimizationEvent = "REACH"; }
+          else if (blotObj === "ENGAGEMENT") { optimizationEvent = "POST_ENGAGEMENT"; }
+          else { optimizationEvent = "PURCHASE"; }
+        }
+        // For SALES: step PURCHASE ↔ ADD_TO_CART based on budget adequacy
+        let weeklyPurchases = null;
+        let weeklyAtc = null;
+        if (blotObj === "SALES") {
+          try {
+            const impact = computeBudgetImpact({
+              dailyCents: dailyCents, objectiveKey: metaObj,
+              priceCents: aovCents, marginPercent,
+              industryCategory: pd.industry || null,
+            });
+            weeklyPurchases = Math.round(impact.estimatedWeeklyEvents || 0);
+            weeklyAtc = Math.round(weeklyPurchases * 4);
+            optimizationEvent = weeklyPurchases >= 5 ? "PURCHASE" : "ADD_TO_CART";
+          } catch { /* keep current event if computation fails */ }
+        }
+        pd.optimization_event = optimizationEvent;
+
+        // ── Fix #1: Recompute optimization_event_detail ──
+        if (blotObj === "SALES" && weeklyPurchases != null) {
+          pd.optimization_event_detail = {
+            chosen: optimizationEvent,
+            reason: optimizationEvent === "PURCHASE" ? "sufficient_volume" : "insufficient_purchase_volume",
+            weekly_purchases: weeklyPurchases,
+            weekly_atc: weeklyAtc,
+            switched_from_purchase: optimizationEvent === "ADD_TO_CART",
+          };
+        } else if (blotObj !== "SALES") {
+          pd.optimization_event_detail = {
+            chosen: optimizationEvent,
+            reason: `${blotObj} objective`,
+            weekly_purchases: null,
+            weekly_atc: null,
+            switched_from_purchase: false,
+          };
+        }
 
         pd.viability = learningPhaseViabilityCheck({
           dailyBudgetCents: dailyCents,
@@ -103,15 +170,15 @@ export async function PATCH(request, { params }) {
           adSetCount,
           metaObjective: metaObj,
           industryCategory: pd.industry || null,
-          brandKit: { industry: pd.industry, business_type: pd.business_type },
+          brandKit: { industry: pd.industry },
         });
         updatePayload.viability = pd.viability;
 
         // Recompute predictions if resolved_metrics are stored
         if (pd.resolved_metrics) {
           pd.predictions = computeProfitabilityCheck({
-            aovCents: pd.aov_cents,
-            marginPercent: pd.margin_percent,
+            aovCents,
+            marginPercent,
             cpmCents: pd.resolved_metrics.cpmCents,
             ctrPct: pd.resolved_metrics.ctrPct,
             cvrPct: pd.resolved_metrics.cvrPct,
@@ -142,7 +209,7 @@ export async function PATCH(request, { params }) {
           predictions: pd.predictions,
         });
 
-        // Recompute decision_whys with available data
+        // Recompute decision_whys with fresh data
         pd.decision_whys = buildDecisionWhys({
           objective: pd.objective,
           optimizationEventDetail: pd.optimization_event_detail,
@@ -156,7 +223,9 @@ export async function PATCH(request, { params }) {
           predictions: pd.predictions,
         });
 
-        // Recompute game plan
+        // Recompute game plan — Phase 4D: pass target_cpa_cents, expected_cpa_cents,
+        // objective so scaling_rules and pausing_rules recompute when break-even
+        // shifts (margin/AOV edits) or objective changes.
         const audienceStrategy = deriveAudienceStrategy(pd.ad_sets || []);
         pd.game_plan = buildGamePlan({
           durationDays,
@@ -164,7 +233,35 @@ export async function PATCH(request, { params }) {
           audienceStrategy,
           optimizationEvent,
           hasPixel: false,
+          targetCpaCents,
+          expectedCpaCents: pd.expected_cpa_cents || null,
+          objective: metaObj,
         });
+      }
+
+      // Recompute campaign structure — Phase 4 single-campaign model.
+      // The old multi-campaign builder (ABO test + CBO scale) is gone; plans
+      // now use a single Advantage+ campaign with 1-2 ad sets, built via
+      // routeObjective. This branch does a best-effort regeneration of the
+      // ad_sets array only — full plan regeneration lives in prefillPlanFields
+      // (Phase 7 wiring). Structure_decision + budget_type are set to
+      // Advantage+ defaults to keep downstream consumers happy.
+      if (regenerate.includes("structure")) {
+        const durationDays = pd.schedule?.duration_days || 14;
+        const dailyCents = toDailyCents(pd.budget_cents || 5000, pd.budget_period || "daily", durationDays);
+        const metaObj = pd.objective?.startsWith("OUTCOME_") ? pd.objective : `OUTCOME_${pd.objective || "LEADS"}`;
+        const structure = buildCampaignStructure({
+          budgetCents: dailyCents,
+          objective: metaObj,
+          businessProfile: { isColdStart: false },
+          audienceConfig: null,
+        });
+        pd.ad_sets = structure.ad_sets;
+        pd.structure_decision = {
+          structure: structure.campaignType,
+          reasoning: structure.reasoning,
+        };
+        pd.budget_type = { type: "daily", reasoning: "CBO with Advantage+ campaign budget" };
       }
     }
 

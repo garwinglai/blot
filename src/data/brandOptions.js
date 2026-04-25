@@ -12,31 +12,14 @@ export const VISUAL_STYLE_TAGS = [
   { id: "cool", label: "Cool" },
 ];
 
-// Industry options for business context
-export const INDUSTRIES = [
-  "Automotive",
-  "Beauty & Personal Care",
-  "Education",
-  "Entertainment & Media",
-  "Fashion & Apparel",
-  "Finance & Insurance",
-  "Fitness & Sports",
-  "Food & Beverage",
-  "Health & Wellness",
-  "Home & Living",
-  "Home Services",
-  "Kids & Baby",
-  "Legal Services",
-  "Nonprofit",
-  "Pets & Animals",
-  "Professional Services",
-  "Real Estate",
-  "Restaurants & Food Service",
-  "Retail & E-commerce",
-  "Technology & SaaS",
-  "Travel & Hospitality",
-  "Other",
-];
+// Industry options for business context — single source of truth is
+// playbooks/industriesMeta.js. This re-export keeps existing consumers
+// working while they migrate to importing from industriesMeta directly.
+// "Other" is intentionally absent — Meta compliance routing requires a
+// specific industry; the picker forces a real choice + lets the user
+// add a note in business_description for edge cases.
+import { INDUSTRIES as INDUSTRIES_META } from "@/playbooks/industriesMeta";
+export const INDUSTRIES = INDUSTRIES_META.map((i) => i.label);
 
 // Voice spectrums for brand tone (moved from BrandVoiceSection)
 export const VOICE_SPECTRUMS = [

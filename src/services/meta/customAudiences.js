@@ -43,13 +43,20 @@ export async function createCustomAudience(accessToken, adAccountId, { name, des
  */
 export async function addUsersToAudience(accessToken, audienceId, hashedRows) {
   const client = createMetaClient(accessToken);
-  const schema = hashedRows[0]?.length > 1 ? ["EMAIL", "PHONE"] : ["EMAIL"];
+
+  // Meta requires every row in a single upload to match the declared schema
+  // length exactly. Mixing rows with and without a phone in the same batch
+  // triggers "(#100) Data is missing or does not match schema". To stay
+  // compliant, widen the schema to EMAIL + PHONE if ANY row has a phone, and
+  // pad missing phones with "" (Meta's documented way to skip a field).
+  const anyPhone = hashedRows.some((r) => Array.isArray(r) && r.length >= 2 && r[1]);
+  const schema = anyPhone ? ["EMAIL", "PHONE"] : ["EMAIL"];
+  const data = anyPhone
+    ? hashedRows.map((r) => [r[0], r[1] || ""])
+    : hashedRows.map((r) => [r[0]]);
 
   const payload = {
-    payload: JSON.stringify({
-      schema,
-      data: hashedRows,
-    }),
+    payload: JSON.stringify({ schema, data }),
   };
 
   const res = await client.request(`/${audienceId}/users`, {
@@ -106,6 +113,146 @@ export async function createAudienceFromList({ accessToken, adAccountId, name, h
     audienceId,
     ...uploadResult,
   };
+}
+
+// ── Value-Based Custom Audiences (for Value-Based Lookalikes) ──
+
+/**
+ * Add rows with a value (LTV) column to a value-based Custom Audience.
+ * Meta schema includes "LTV" in addition to EMAIL / PHONE. Every row must
+ * match the schema length exactly (same mixed-shape rule as standard CAs).
+ *
+ * @param {string} accessToken
+ * @param {string} audienceId
+ * @param {Array<{email: string, phone?: string, ltv_cents?: number}>} rows - Pre-hashed email/phone, integer-cents LTV
+ * @returns {{ numReceived: number, numInvalid: number }}
+ */
+export async function addValueBasedUsersToAudience(accessToken, audienceId, rows) {
+  const client = createMetaClient(accessToken);
+
+  // Only rows with a positive LTV contribute to the value signal. Rows
+  // without LTV still get uploaded to the audience membership (they count
+  // for exclusion + LAL seeding even without a weight).
+  const anyPhone = rows.some((r) => r?.phone);
+  const schema = anyPhone
+    ? ["EMAIL", "PHONE", "LTV"]
+    : ["EMAIL", "LTV"];
+
+  const data = rows.map((r) => {
+    // Meta expects LTV as a decimal string (dollars). Convert cents → dollars.
+    const ltv = r.ltv_cents > 0 ? (r.ltv_cents / 100).toFixed(2) : "0";
+    if (anyPhone) return [r.email, r.phone || "", ltv];
+    return [r.email, ltv];
+  });
+
+  const payload = {
+    payload: JSON.stringify({ schema, data }),
+  };
+
+  const res = await client.request(`/${audienceId}/users`, {
+    method: "POST",
+    body: payload,
+  });
+
+  return {
+    numReceived: res.num_received || rows.length,
+    numInvalid: res.num_invalid_entries || 0,
+  };
+}
+
+/**
+ * Create a value-based Custom Audience + upload rows with LTV values.
+ *
+ * @param {Object} params
+ * @param {string} params.accessToken
+ * @param {string} params.adAccountId
+ * @param {string} params.name
+ * @param {Array<{email, phone?, ltv_cents?}>} params.rows — pre-hashed email/phone + plaintext LTV
+ * @param {string} params.currency — ISO 4217 code, required by Meta for value-based audiences
+ * @returns {{ audienceId, numReceived, numInvalid }}
+ */
+export async function createValueBasedAudience({
+  accessToken,
+  adAccountId,
+  name,
+  rows,
+  currency,
+}) {
+  const client = createMetaClient(accessToken);
+
+  // Meta value-based CAs require customer_value_type/currency on the
+  // audience itself, not just per-row. Currency is set once at creation.
+  const res = await client.request(`/${adAccountId}/customaudiences`, {
+    method: "POST",
+    body: {
+      name: `Blot — ${name} (Value)`,
+      description: "Value-based customer list uploaded via Blot",
+      subtype: SUBTYPE,
+      customer_file_source: "USER_PROVIDED_ONLY",
+      is_value_based: true,
+      value_currency_iso_code: currency,
+    },
+  });
+  const audienceId = res.id;
+
+  const uploadResult = await addValueBasedUsersToAudience(accessToken, audienceId, rows);
+
+  return { audienceId, ...uploadResult };
+}
+
+// ── Lookalike Audiences ──
+
+/**
+ * Create a 1% Lookalike Audience from an existing Custom Audience seed.
+ *
+ * FACT: source audience needs ≥100 users from one country for Meta to build
+ * a LAL; the LAL itself builds asynchronously and may take 5–15 minutes
+ * before its approximate_count resolves.
+ *
+ * @param {Object} params
+ * @param {string} params.accessToken
+ * @param {string} params.adAccountId
+ * @param {string} params.name — human name shown in Ads Manager
+ * @param {string} params.sourceAudienceId — Custom Audience to model on
+ * @param {string[]} params.countries — ISO country codes. Supports multi-country LALs.
+ * @param {number} [params.ratio=0.01] — 0.01..0.20 (1%..20%). Default 1%.
+ * @returns {{ audienceId: string }}
+ */
+export async function createLookalike({
+  accessToken,
+  adAccountId,
+  name,
+  sourceAudienceId,
+  countries,
+  ratio = 0.01,
+}) {
+  const client = createMetaClient(accessToken);
+
+  // Meta wants lookalike_spec as JSON-encoded string. "country" is an
+  // ISO code; for multi-country use "country_list: [codes]" inside
+  // location_spec. Keep it simple: when one country, use "country";
+  // when multiple, use "country_list".
+  const locationSpec = countries.length === 1
+    ? { country: countries[0] }
+    : { country_list: countries };
+
+  const lookalikeSpec = {
+    ...locationSpec,
+    ratio,
+    type: "similarity", // similarity = tighter match (vs reach = broader)
+  };
+
+  const res = await client.request(`/${adAccountId}/customaudiences`, {
+    method: "POST",
+    body: {
+      name: `Blot — ${name} (${Math.round(ratio * 100)}% LAL)`,
+      subtype: "LOOKALIKE",
+      origin_audience_id: sourceAudienceId,
+      lookalike_spec: JSON.stringify(lookalikeSpec),
+    },
+  });
+
+  return { audienceId: res.id };
 }
 
 // ── Website Custom Audiences (Retargeting) ──

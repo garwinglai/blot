@@ -45,7 +45,7 @@ export default function PersistentChatPanel() {
   };
 
   return (
-    <div className="h-full flex flex-col bg-paper rounded-2xl overflow-hidden relative">
+    <div className="h-full flex flex-col overflow-hidden relative">
       <AnimatePresence mode="wait" initial={false}>
         {!o.hasActiveConversation ? (
           <IdleView

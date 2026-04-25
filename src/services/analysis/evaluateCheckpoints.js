@@ -13,7 +13,10 @@
  */
 
 import { appendAuditEntry } from "@/lib/ads/business/planAudit";
+import { maybeSendAlert } from "@/services/email/campaignAlerts";
 import { writeProductLearnings } from "@/services/analysis/writeProductLearnings";
+import { getRevertRules, evaluateScaleReadiness, getScaleThresholds } from "@/playbooks/scalingDecisionPlaybook";
+import { renewOrCreateNotification } from "@/lib/ads/business/shouldSurfaceRecommendation";
 
 // ── Thresholds ──
 
@@ -55,33 +58,51 @@ function minHoursForDay(day) {
 export async function evaluateCheckpoints(adminClient, userId, campaignIds) {
   const now = new Date();
 
-  // Fetch all pushed plans for this user's active campaigns
+  // Phase 4I.2: timed-pause watcher. Independent of plans/launch_date —
+  // fires whenever now() >= any campaign's scheduled resume_at.
+  try {
+    await evaluateScheduledResumes(adminClient, userId);
+  } catch (err) {
+    console.error(`[cron] Scheduled-resume evaluation failed for user ${userId}:`, err.message);
+  }
+
+  // Fetch all pushed plans for this user. We deliberately do NOT filter by
+  // campaignIds (the list of campaigns Meta returned data for in this cron
+  // cycle): a paused or low-delivery campaign still deserves revert / proactive
+  // scale checks against its stored scaling_history and metrics. Downstream
+  // functions self-gate on data availability, so this is safe.
   const { data: plans } = await adminClient
     .from("campaign_plans")
     .select("id, campaign_id, plan_data, version, status")
     .eq("user_id", userId)
-    .eq("status", "pushed")
-    .in("campaign_id", campaignIds);
+    .eq("status", "pushed");
 
   if (!plans || plans.length === 0) return;
 
   for (const plan of plans) {
     const gamePlan = plan.plan_data?.game_plan;
-    if (!gamePlan?.launch_date) continue;
 
-    const launchDate = new Date(gamePlan.launch_date);
-    const hoursSinceLaunch = (now - launchDate) / (1000 * 60 * 60);
-    if (hoursSinceLaunch < 0) continue; // future launch date (shouldn't happen)
+    // Scheduled checkpoints + contingencies require a launch_date (they compare
+    // against planned day-N markers). Revert + proactive scale watchers do NOT
+    // — they trigger off scaling_history entries and live metrics, which are
+    // independent of how long the plan has been live. Gate them separately so
+    // a plan without launch_date metadata still gets revert/scale evaluation.
+    if (gamePlan?.launch_date) {
+      const launchDate = new Date(gamePlan.launch_date);
+      const hoursSinceLaunch = (now - launchDate) / (1000 * 60 * 60);
+      if (hoursSinceLaunch >= 0) {
+        await evaluateScheduledCheckpoints(
+          adminClient, userId, plan, gamePlan, hoursSinceLaunch, now,
+        );
+        await evaluateContingencies(
+          adminClient, userId, plan, gamePlan, hoursSinceLaunch, now,
+        );
+      }
+    }
 
-    // 1. Evaluate scheduled checkpoints
-    await evaluateScheduledCheckpoints(
-      adminClient, userId, plan, gamePlan, hoursSinceLaunch, now,
-    );
-
-    // 2. Evaluate daily contingencies (runs every cycle, independent of schedule)
-    await evaluateContingencies(
-      adminClient, userId, plan, gamePlan, hoursSinceLaunch, now,
-    );
+    // Phase 4E: these run for every pushed plan, launch_date or not.
+    await evaluateRevertConditions(adminClient, userId, plan);
+    await evaluateProactiveScale(adminClient, userId, plan);
   }
 }
 
@@ -118,7 +139,7 @@ async function evaluateScheduledCheckpoints(
   const projected = plan.plan_data?.predictions || {};
 
   for (const cp of dueCheckpoints) {
-    const variance = computeVariance(projected, actual);
+    const variance = computeVariance(projected, actual, plan.plan_data);
     const multiplier = getAgeMultiplier(cp.day);
     const assessment = assessPerformance(variance, cp.type, multiplier, actual);
     const recommendation = buildRecommendation(cp.type, assessment, variance, actual, projected);
@@ -416,13 +437,22 @@ export async function aggregateActualMetrics(adminClient, userId, campaignId, si
 
 // ── Variance computation ──
 
-function computeVariance(projected, actual) {
+function computeVariance(projected, actual, planData) {
   const v = {};
 
   // CPA: lower is better, so positive variance = worse
   if (projected.breakEvenCpaCents && actual.cpa_cents) {
     const target = projected.breakEvenCpaCents;
     v.cpa_pct = Math.round(((actual.cpa_cents - target) / target) * 100);
+  }
+
+  // Phase 4C: variance vs the historical-blend expected CPA.
+  // This is "regression vs your norm" — separate from "exceeds break-even."
+  // Surfaced even when break-even variance is green so honest regressions
+  // don't hide behind a loose ceiling.
+  if (planData?.expected_cpa_cents && actual.cpa_cents) {
+    const expected = planData.expected_cpa_cents;
+    v.expected_cpa_pct = Math.round(((actual.cpa_cents - expected) / expected) * 100);
   }
 
   // ROAS: higher is better, so negative variance = worse
@@ -463,34 +493,46 @@ function assessPerformance(variance, checkpointType, ageMultiplier, actual) {
   const cpaPct = variance.cpa_pct;
   const roasPct = variance.roas_pct;
 
+  // Phase 4C: "regression vs your norm" — surfaced when the campaign is running
+  // materially worse than the user's historical performance on this product.
+  // 20% threshold is distinct from the break-even thresholds (40% on_track,
+  // 80% watch) because the user's own norm is a tighter goalpost than break-even.
+  const expectedCpaPct = variance.expected_cpa_pct;
+  let regressionNote = null;
+  if (typeof expectedCpaPct === "number" && expectedCpaPct > 20) {
+    regressionNote = `CPA is ${expectedCpaPct}% above your historical norm for this product`;
+  }
+
   // Use CPA as primary signal (most campaigns optimize for cost)
   const primary = cpaPct !== undefined ? cpaPct : (roasPct !== undefined ? -roasPct : null);
+
+  const attachNote = (result) => regressionNote ? { ...result, regression_note: regressionNote } : result;
 
   if (primary === null) {
     // No conversion data yet — assess on delivery signals
     if (actual.impressions === 0) {
-      return { verdict: "underperforming", reason: "no_delivery", detail: "Campaign has zero impressions" };
+      return attachNote({ verdict: "underperforming", reason: "no_delivery", detail: "Campaign has zero impressions" });
     }
     if (actual.clicks === 0 && actual.impressions > 100) {
-      return { verdict: "watch", reason: "no_clicks", detail: `${actual.impressions} impressions but zero clicks` };
+      return attachNote({ verdict: "watch", reason: "no_clicks", detail: `${actual.impressions} impressions but zero clicks` });
     }
-    return { verdict: "on_track", reason: "early_delivery", detail: "Delivering impressions, awaiting conversions" };
+    return attachNote({ verdict: "on_track", reason: "early_delivery", detail: "Delivering impressions, awaiting conversions" });
   }
 
   // Outperforming: CPA significantly below target (negative primary)
   if (primary < THRESHOLDS.outperforming) {
-    return { verdict: "outperforming", reason: "below_target", detail: `Primary metric ${primary}% vs target (better than projected)` };
+    return attachNote({ verdict: "outperforming", reason: "below_target", detail: `Primary metric ${primary}% vs target (better than projected)` });
   }
 
   if (Math.abs(primary) <= scaledOnTrack) {
-    return { verdict: "on_track", reason: "within_tolerance", detail: `Primary metric ${primary}% vs target (within ${Math.round(scaledOnTrack)}% tolerance)` };
+    return attachNote({ verdict: "on_track", reason: "within_tolerance", detail: `Primary metric ${primary}% vs target (within ${Math.round(scaledOnTrack)}% tolerance)` });
   }
 
   if (primary <= scaledWatch) {
-    return { verdict: "watch", reason: "above_tolerance", detail: `Primary metric ${primary}% above target (watch zone: ${Math.round(scaledOnTrack)}-${Math.round(scaledWatch)}%)` };
+    return attachNote({ verdict: "watch", reason: "above_tolerance", detail: `Primary metric ${primary}% above target (watch zone: ${Math.round(scaledOnTrack)}-${Math.round(scaledWatch)}%)` });
   }
 
-  return { verdict: "underperforming", reason: "significantly_above_target", detail: `Primary metric ${primary}% above target (threshold: ${Math.round(scaledWatch)}%)` };
+  return attachNote({ verdict: "underperforming", reason: "significantly_above_target", detail: `Primary metric ${primary}% above target (threshold: ${Math.round(scaledWatch)}%)` });
 }
 
 function assessLaunchHealth(actual) {
@@ -651,6 +693,254 @@ async function createCheckpointNotification(adminClient, userId, campaignId, che
     body: recommendation.text,
     type: "checkpoint",
   });
+
+  maybeSendAlert(adminClient, userId, "performance_alerts", {
+    title,
+    body: recommendation.text,
+  });
+}
+
+// ── Phase 4I.2: scheduled-resume watcher ──────────────────────────
+//
+// When the user paused a campaign with a duration ("pause for 10 days"), we
+// stored resume_at on the campaigns row. Once the schedule elapses, fire a
+// notification so the user remembers and can resume with one tap.
+//
+// Resume happens only after the user approves the pre-rendered ApprovalCard
+// in the notification-opened chat. This watcher just surfaces the reminder;
+// it never mutates Meta directly.
+export async function evaluateScheduledResumes(adminClient, userId) {
+  const nowIso = new Date().toISOString();
+
+  const { data: rows, error } = await adminClient
+    .from("campaigns")
+    .select("id, name, meta_campaign_id, resume_at, resume_reason")
+    .eq("user_id", userId)
+    .eq("status", "paused")
+    .not("resume_at", "is", null)
+    .lte("resume_at", nowIso);
+
+  if (error) {
+    console.error("[evaluateScheduledResumes]", error.message);
+    return;
+  }
+  if (!rows || rows.length === 0) return;
+
+  for (const row of rows) {
+    if (!row.meta_campaign_id) continue; // can't act on a campaign that never made it to Meta
+
+    const title = `${row.name || "Campaign"} is ready to resume`;
+    const body = row.resume_reason
+      ? `You scheduled a resume for today when you paused this campaign. Original note: "${row.resume_reason}"`
+      : "You scheduled a resume for today when you paused this campaign.";
+
+    const notifResult = await renewOrCreateNotification(adminClient, {
+      userId,
+      campaignId: row.meta_campaign_id,
+      conversationId: null,
+      actionType: "resume",
+      entityType: "campaign",
+      entityId: row.meta_campaign_id,
+      title,
+      body,
+    });
+
+    if (notifResult.shouldEmail) {
+      maybeSendAlert(adminClient, userId, "performance_alerts", { title, body });
+    }
+  }
+}
+
+// ── Phase 4E: revert watcher ───────────────────────────────────────
+
+/**
+ * Check each unreverted scaling_history entry in the [24h, 72h] post-scale window.
+ * If CPA has risen ≥ 15% from the baseline, fire a revert recommendation
+ * (notification + email gated by user snooze + unread-dedup rules).
+ *
+ * Entries outside the window are left alone:
+ *   - < 24h: Meta's budget acceleration burn-in inflates CPA — skip
+ *   - > 72h: monitor window closed; revert is no longer meaningful
+ */
+async function evaluateRevertConditions(adminClient, userId, plan) {
+  const scalingHistory = Array.isArray(plan.plan_data?.scaling_history) ? plan.plan_data.scaling_history : [];
+  if (scalingHistory.length === 0) return;
+
+  const revertRules = getRevertRules();
+  const now = Date.now();
+  const graceMs = revertRules.budgetAccelerationGracePeriod * 3600 * 1000;
+  const outerMs = (revertRules.monitorHours + revertRules.budgetAccelerationGracePeriod) * 3600 * 1000;
+
+  for (let idx = 0; idx < scalingHistory.length; idx++) {
+    const entry = scalingHistory[idx];
+    if (!entry || entry.reverted_at) continue;
+    const scaledAtMs = Date.parse(entry.scaled_at);
+    if (!Number.isFinite(scaledAtMs)) continue;
+    const sinceScaleMs = now - scaledAtMs;
+    if (sinceScaleMs < graceMs || sinceScaleMs > outerMs) continue;
+
+    // Pull post-grace metrics for this entity
+    const graceEndDate = new Date(scaledAtMs + graceMs).toISOString().split("T")[0];
+    const today = new Date().toISOString().split("T")[0];
+    const { data: rows } = await adminClient
+      .from("campaign_metrics_daily")
+      .select("spend_cents, conversions, effective_status")
+      .eq("user_id", userId)
+      .eq("entity_type", entry.entity_type)
+      .eq("entity_id", entry.entity_id)
+      .gte("date", graceEndDate)
+      .lte("date", today);
+
+    if (!rows || rows.length === 0) continue;
+
+    // Skip when entity re-entered learning — comparison is meaningless
+    const inLearning = rows.some((r) =>
+      r.effective_status && ["LEARNING", "LEARNING_LIMITED"].includes(String(r.effective_status).toUpperCase())
+    );
+    if (inLearning) continue;
+
+    const totals = rows.reduce((a, r) => ({
+      spend: a.spend + (r.spend_cents || 0),
+      conv: a.conv + (r.conversions || 0),
+    }), { spend: 0, conv: 0 });
+    if (totals.conv === 0) continue;
+
+    const currentCpa = Math.round(totals.spend / totals.conv);
+    const baseline = entry.baseline_cpa_cents;
+    if (!baseline || baseline <= 0) continue;
+
+    const risePct = ((currentCpa - baseline) / baseline) * 100;
+    if (risePct < revertRules.cpaRiseThresholdPct) continue;
+
+    // Resolve parent campaign id for notifications.campaign_id (text)
+    const parentCampaignId = entry.entity_type === "campaign"
+      ? entry.entity_id
+      : await resolveParentCampaignId(adminClient, userId, entry.entity_type, entry.entity_id);
+
+    const notifResult = await renewOrCreateNotification(adminClient, {
+      userId,
+      campaignId: parentCampaignId,
+      conversationId: null,
+      actionType: "revert",
+      entityType: entry.entity_type,
+      entityId: entry.entity_id,
+      title: `${plan.plan_data?.campaign_name || "Campaign"}: CPA rose ${Math.round(risePct)}% after scale`,
+      body: `Baseline $${(baseline / 100).toFixed(2)}, current $${(currentCpa / 100).toFixed(2)}. Blot recommends reverting to the pre-scale budget.`,
+    });
+
+    if (notifResult.shouldEmail) {
+      maybeSendAlert(adminClient, userId, "performance_alerts", {
+        title: `Revert recommended: CPA rose ${Math.round(risePct)}%`,
+        body: `Baseline $${(baseline / 100).toFixed(2)}, current $${(currentCpa / 100).toFixed(2)}. Blot recommends reverting to the pre-scale budget.`,
+      });
+    }
+  }
+}
+
+// ── Phase 4E: proactive scale surface ──────────────────────────────
+
+/**
+ * When every scale-gate condition is met (learning exited, ROAS >= 1.5x break-even
+ * for 3+ consecutive days, frequency below fatigue, no recent scale), surface a
+ * scale-opportunity notification. Replaces the old simple `scale_opportunity`
+ * diagnosis rule with the full `evaluateScaleReadiness()` gate.
+ *
+ * Scoped to CBO campaigns (budget at campaign level) for now. ABO ad-set-level
+ * scaling is deferred to a follow-up — logic shape is identical, just loops
+ * over ad_sets instead of the single campaign entry.
+ */
+async function evaluateProactiveScale(adminClient, userId, plan) {
+  const campaigns = plan.plan_data?.campaigns || [];
+  if (campaigns.length === 0) return;
+
+  const targetRoas = plan.plan_data?.success_metrics?.target_roas;
+  const breakEvenRoas = targetRoas && targetRoas > 0 ? targetRoas : null;
+  if (!breakEvenRoas) return; // can't evaluate scale readiness without a target
+
+  const scaleGate = getScaleThresholds();
+  const scalingHistory = Array.isArray(plan.plan_data?.scaling_history) ? plan.plan_data.scaling_history : [];
+
+  for (const cEntry of campaigns) {
+    const metaCampaignId = cEntry?.meta_campaign_id;
+    if (!metaCampaignId) continue;
+    if (cEntry.budget_level !== "campaign") continue; // ABO scale-at-ad-set deferred
+
+    const sevenDaysAgo = new Date(Date.now() - 7 * 86400 * 1000).toISOString().split("T")[0];
+    const { data: rows } = await adminClient
+      .from("campaign_metrics_daily")
+      .select("date, roas, spend_cents, conversions, frequency, effective_status")
+      .eq("user_id", userId)
+      .eq("entity_type", "campaign")
+      .eq("entity_id", metaCampaignId)
+      .gte("date", sevenDaysAgo)
+      .order("date", { ascending: false });
+
+    if (!rows || rows.length === 0) continue;
+
+    const inLearning = rows.some((r) =>
+      r.effective_status && ["LEARNING", "LEARNING_LIMITED"].includes(String(r.effective_status).toUpperCase())
+    );
+    if (inLearning) continue;
+
+    const requiredRoas = breakEvenRoas * scaleGate.minRoasMultiplier;
+    let consecutiveDaysAbove = 0;
+    for (const r of rows) {
+      if ((r.roas || 0) >= requiredRoas) consecutiveDaysAbove++;
+      else break;
+    }
+    if (consecutiveDaysAbove < scaleGate.minConsecutiveDays) continue;
+
+    const recentRoas = rows[0]?.roas || 0;
+    const avgFrequency = rows.reduce((s, r) => s + (r.frequency || 0), 0) / rows.length;
+
+    const lastEntry = scalingHistory
+      .filter((s) => s && s.entity_id === metaCampaignId && !s.reverted_at)
+      .sort((a, b) => Date.parse(b.scaled_at || 0) - Date.parse(a.scaled_at || 0))[0];
+
+    const verdict = evaluateScaleReadiness({
+      roas: recentRoas,
+      breakEvenRoas,
+      consecutiveDaysAbove,
+      learningExited: true,
+      frequency: avgFrequency,
+      frequencyThreshold: 3.0,
+      hasDeliveryIssues: false,
+      lastScaledAt: lastEntry?.scaled_at || null,
+    });
+
+    if (!verdict.canScale) continue;
+
+    const notifResult = await renewOrCreateNotification(adminClient, {
+      userId,
+      campaignId: metaCampaignId,
+      conversationId: null,
+      actionType: "scale",
+      entityType: "campaign",
+      entityId: metaCampaignId,
+      title: `${plan.plan_data?.campaign_name || "Campaign"}: Ready to scale`,
+      body: `ROAS ${recentRoas.toFixed(2)}x held for ${consecutiveDaysAbove} days. Blot recommends increasing budget.`,
+    });
+
+    if (notifResult.shouldEmail) {
+      maybeSendAlert(adminClient, userId, "performance_alerts", {
+        title: `Scale opportunity: ROAS ${recentRoas.toFixed(2)}x`,
+        body: `ROAS held for ${consecutiveDaysAbove} days at ${recentRoas.toFixed(2)}x. Blot recommends increasing budget.`,
+      });
+    }
+  }
+}
+
+async function resolveParentCampaignId(adminClient, userId, entityType, entityId) {
+  const { data: metricRow } = await adminClient
+    .from("campaign_metrics_daily")
+    .select("campaign_id")
+    .eq("user_id", userId)
+    .eq("entity_type", entityType)
+    .eq("entity_id", entityId)
+    .order("date", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  return metricRow?.campaign_id || null;
 }
 
 // ── Exports for testing ──
@@ -663,6 +953,8 @@ export const _testExports = {
   assessLaunchHealth,
   checkContingencyTrigger,
   buildRecommendation,
+  evaluateRevertConditions,
+  evaluateProactiveScale,
   THRESHOLDS,
   AGE_MULTIPLIERS,
 };

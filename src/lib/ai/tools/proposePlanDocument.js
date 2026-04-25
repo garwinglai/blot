@@ -34,7 +34,7 @@ import { buildGamePlan, deriveAudienceStrategy } from "@/lib/ads/business/buildG
 import { buildLearningPhase } from "@/lib/ads/business/buildLearningPhase";
 
 export function createProposePlanDocumentTool(context) {
-  const { supabase, userId, conversationId, businessProfile, brandKit, calibratedMetrics, audienceConfig, userSignals, resolvedBenchmarks, pastLearnings } = context;
+  const { supabase, userId, conversationId, businessProfile, brandKit, calibratedMetrics, audienceConfig, userSignals, resolvedBenchmarks, pastLearnings, learningSummary, prefilled } = context;
 
   return tool({
     description:
@@ -87,6 +87,12 @@ export function createProposePlanDocumentTool(context) {
       // AOV in cents — pass through from prefilled.aov_cents (selected product price).
       // Nullish because the user may not have picked a product yet (no Shopify fallback).
       aov_cents: z.number().int().min(0).nullish().describe("Average order value in cents — from prefilled.aov_cents"),
+      // Phase 4C: learning-derived fields. AI must pass these through verbatim
+      // from the prefilled values. They are nullish — absent for first-time campaigns.
+      expected_cpa_cents: z.number().int().min(0).nullish().describe("Historical-blend expected CPA from prefilled.expected_cpa_cents"),
+      expected_cpa_confidence: z.enum(["high", "med", "low"]).nullish().describe("Confidence label from prefilled.expected_cpa_confidence"),
+      suggested_angle: z.string().nullish().describe("Prior winning angle for this product from prefilled.suggested_angle"),
+      suggested_angle_rationale: z.string().nullish().describe("Plain-language justification from prefilled.suggested_angle_rationale"),
     }),
     execute: async (args) => {
       if (!supabase || !userId) {
@@ -117,27 +123,39 @@ export function createProposePlanDocumentTool(context) {
         businessModel: inferBusinessModel(brandKit),
       });
 
-      // ── DETERMINISTIC: Campaign structure (Phase 4: audience-aware) ──
+      // ── DETERMINISTIC: Campaign structure (Phase 4: Advantage+ single campaign) ──
+      // Phase 4 produces ONE campaign with 1-2 ad sets (prospecting ± retention).
+      // Legacy plan_data shape expects a `campaigns` array + `ad_sets` flat view,
+      // so we wrap the single Phase 4 campaign into the legacy outer shape here.
       const structure = buildCampaignStructure({
         budgetCents: dailyBudgetCents,
         objective: metaObjective,
         businessProfile: businessProfile || {},
         audienceConfig: audienceConfig || null,
       });
+      const campaigns = [{
+        name: args.campaign_name,
+        campaign_type: structure.campaignType,
+        budget_cents: dailyBudgetCents,
+        ad_sets: structure.ad_sets,
+      }];
       const adSets = structure.ad_sets.map((as) => ({
         name: as.name,
         audience_type: as.audience_type || "cold",
         budget_split_pct: as.budget_split_pct ?? (structure.ad_sets.length === 1 ? 100 : Math.round(100 / structure.ad_sets.length)),
         budget_cents: as.budget_cents,
         targeting: as.targeting || {},
-        targeting_notes: as.audience_type === "retargeting"
-          ? "Website visitors (last 30 days)"
-          : as.audience_type === "lookalike"
-            ? "People similar to your customers"
-            : "Let Meta optimize (Advantage+)",
+        targeting_notes: as.audience_type === "retention"
+          ? "Past customers (direct target)"
+          : "Let Meta optimize (Advantage+ Audience)",
         exclude_existing_customers: as.exclude_existing_customers || false,
         optimization_event: as.optimization_event,
       }));
+      const structureDecision = {
+        type: "advantage_plus_single",
+        reasoning: structure.reasoning,
+        ad_set_count: structure.ad_sets.length,
+      };
 
       // ── DETERMINISTIC: Success metrics ──
       // AOV comes from the user's selected product price (passed via args.aov_cents from
@@ -239,7 +257,7 @@ export function createProposePlanDocumentTool(context) {
         objective: args.objective,
         optimizationEventDetail,
         viability,
-        structure,
+        structure: { ad_sets: adSets },
         audienceConfig,
         dailyBudgetCents,
         targetCpaCents,
@@ -266,6 +284,9 @@ export function createProposePlanDocumentTool(context) {
         audienceStrategy,
         optimizationEvent,
         hasPixel: businessProfile?.hasPixel || false,
+        targetCpaCents,
+        expectedCpaCents: args.expected_cpa_cents || null,
+        objective: metaObjective,
       });
 
       // ── Warnings ──
@@ -301,8 +322,11 @@ export function createProposePlanDocumentTool(context) {
           retargeting: audienceConfig?.retargeting || null,
           customer_list_audience_id: audienceConfig?.customerListAudienceId || null,
         },
-        // Architecture (COMPUTED)
-        ad_sets: adSets,
+        // Architecture (COMPUTED — Phase 4B multi-campaign)
+        campaigns: campaigns,
+        structure_decision: structureDecision,
+        budget_type: "CBO", // Phase 4: always campaign-level budget
+        ad_sets: adSets, // flattened backward compat view
         budget_tier: budgetTier,
         // Optimization event (COMPUTED)
         optimization_event: optimizationEvent,
@@ -358,6 +382,30 @@ export function createProposePlanDocumentTool(context) {
           winning_angles: [...new Set(pastLearnings.flatMap((l) => l.winning_angles || []))],
           losing_angles: [...new Set(pastLearnings.flatMap((l) => l.losing_angles || []))],
         } : null,
+        // Phase 4C decisional fields — separate from prior_learnings summary.
+        // target_cpa_cents above stays as break-even (the viability ceiling);
+        // expected_cpa_cents is the historical-blend projection.
+        expected_cpa_cents: args.expected_cpa_cents || null,
+        expected_cpa_confidence: args.expected_cpa_confidence || null,
+        suggested_angle: args.suggested_angle || null,
+        suggested_angle_rationale: args.suggested_angle_rationale || null,
+        audience_priorities: audienceConfig?.audiencePriorities || [],
+        learning_summary: learningSummary || null,
+
+        // ── Phase 4 v4.0 fragment (from prefillPlanFields) ──
+        // These fields are the source of truth for Phase 5 UI + Phase 8 push.
+        // Populated for supported objectives (Sales / Leads / App Promotion).
+        // Null for Traffic / Awareness / Engagement — see PHASE-4-DEFERRED-SCOPE.md.
+        plan_version: prefilled?.plan_version || null,
+        built_at: prefilled?.built_at || null,
+        constraint_regime: prefilled?.constraint_regime || null,
+        special_ad_categories: prefilled?.special_ad_categories || [],
+        campaign: prefilled?.campaign || null,
+        ad_sets_v4: prefilled?.ad_sets_v4 || null,
+        economics: prefilled?.economics || null,
+        cohort: prefilled?.cohort || null,
+        product: prefilled?.product || null,
+        audit: prefilled?.audit || null,
       };
 
       // ── Persist (creation only — error if a draft already exists) ──
@@ -386,19 +434,28 @@ export function createProposePlanDocumentTool(context) {
       }
 
       if (!planId) {
-        // Create campaign entity first — plan links to it via campaign_entity_id
-        const { data: campaign, error: campaignErr } = await supabase
-          .from("campaigns")
-          .insert({
-            user_id: userId,
-            name: args.campaign_name,
-            status: "planning",
-            source: "blot",
-          })
-          .select("id")
-          .single();
-        if (campaignErr) return JSON.stringify({ error: `Failed to create campaign: ${campaignErr.message}` });
-        campaignEntityId = campaign.id;
+        // Create campaign entities — one per campaign in multi-campaign plans
+        const campaignEntityIds = [];
+        for (const campaignEntry of campaigns) {
+          const campaignLabel = campaigns.length > 1
+            ? `${args.campaign_name} — ${campaignEntry.purpose}`
+            : args.campaign_name;
+          const { data: campaign, error: campaignErr } = await supabase
+            .from("campaigns")
+            .insert({
+              user_id: userId,
+              name: campaignLabel,
+              status: "planning",
+              source: "blot",
+              campaign_role: campaignEntry.campaign_role,
+            })
+            .select("id")
+            .single();
+          if (campaignErr) return JSON.stringify({ error: `Failed to create campaign: ${campaignErr.message}` });
+          campaignEntry.campaign_entity_id = campaign.id;
+          campaignEntityIds.push({ id: campaign.id, role: campaignEntry.campaign_role });
+        }
+        campaignEntityId = campaignEntityIds[0].id; // primary for backward compat
 
         const { data: row, error } = await supabase
           .from("campaign_plans")
@@ -410,7 +467,8 @@ export function createProposePlanDocumentTool(context) {
             version: 1,
             current_phase: "learning",
             viability,
-            campaign_entity_id: campaign.id,
+            campaign_entity_id: campaignEntityId,
+            campaign_entity_ids: campaignEntityIds,
           })
           .select("id")
           .single();

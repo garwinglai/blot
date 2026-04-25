@@ -9,7 +9,8 @@ export {
 } from "./upsertRows";
 export { computeHealthScore } from "./scoring";
 export { runDiagnosis } from "./diagnosis";
-export { buildCampaignContext } from "./buildCampaignContext";
+export { buildCampaignContext, assembleCampaignContext } from "./buildCampaignContext";
+export { fetchFreshCampaignData } from "./fetchFreshData";
 export { fetchCampaignHealthData } from "./fetchCampaignHealthData";
 export { createNotifications } from "./createNotifications";
 export { recordOutcome } from "./recordOutcome";

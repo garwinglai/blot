@@ -13,6 +13,8 @@ import {
   exchangeCodeForToken,
   getLongLivedToken,
   createMetaClient,
+  filterAccessibleAdAccounts,
+  extractGrantedBusinessIds,
 } from "@/services/integrations";
 
 export async function GET(request) {
@@ -66,47 +68,87 @@ export async function GET(request) {
     // Exchange for long-lived token (60 days)
     const longLived = await getLongLivedToken(shortLived.accessToken);
 
-    // Get user info and ad accounts
+    // Get user info, ad accounts, and the per-account OAuth grant set. The
+    // grant set (from /debug_token.granular_scopes) is the only reliable
+    // signal for which accounts the user actually selected in the consent
+    // screen; /me/adaccounts returns everything their Business Manager role
+    // can see, ignoring the partial OAuth grant.
     const metaClient = createMetaClient(longLived.accessToken);
-    const [meData, adAccountsData] = await Promise.all([
+    const [meData, adAccountsData, debugData] = await Promise.all([
       metaClient.getMe(),
       metaClient.getAdAccounts(),
+      metaClient.debugToken().catch(() => null), // non-fatal — we fall back to tasks filter
     ]);
 
-    console.log("meData: ", meData)
-    console.log("adAccountsData: ", adAccountsData);
+    // Three-stage filter chain. Each stage is more lenient than the previous.
+    // Never end up with an empty list when Meta returned accounts — that leaves
+    // the user trapped in the "setup required" state despite having granted
+    // access. It's better to show more accounts than the user expected than
+    // to show none and lock them out.
+    //
+    //   Stage 1: cross-ref each ad account's business.id against the granted
+    //            Business Manager IDs from /debug_token's granular_scopes.
+    //            Only applies when Meta returned business_management.target_ids
+    //            AND at least one ad account matches one of those businesses.
+    //   Stage 2: /me/adaccounts tasks field — ADVERTISE/MANAGE permission.
+    //   Stage 3: raw accounts — last resort, no filter.
+    const rawAdAccounts = adAccountsData.data || [];
+    const grantedBusinessIds = extractGrantedBusinessIds(debugData);
+    let adAccounts = [];
 
+    if (grantedBusinessIds) {
+      adAccounts = rawAdAccounts.filter(
+        (a) => a?.business?.id && grantedBusinessIds.has(String(a.business.id)),
+      );
+    }
+    if (adAccounts.length === 0) {
+      adAccounts = filterAccessibleAdAccounts(rawAdAccounts);
+    }
+    if (adAccounts.length === 0 && rawAdAccounts.length > 0) {
+      adAccounts = rawAdAccounts;
+    }
 
-    const adAccounts = adAccountsData.data || [];
     const hasAdAccounts = adAccounts.length > 0;
-    const hasSingleAccount = adAccounts.length === 1;
 
     // Calculate token expiration
     const expiresAt = new Date();
     expiresAt.setSeconds(expiresAt.getSeconds() + longLived.expiresIn);
 
-    // Determine if setup is required:
-    // - No ad accounts: need to create one
-    // - Multiple ad accounts: need to select one
-    // - Single ad account: auto-select it
-    const needsAccountSelection = hasAdAccounts && !hasSingleAccount;
-    const setupRequired = !hasAdAccounts || needsAccountSelection;
-
-    // First, delete any existing Meta integrations for this user
-    // This handles reconnection cleanly - user will re-select their accounts
-    const { error: deleteError } = await supabase
+    // Look up prior pixel selections (keyed by ad_account_id) so we can
+    // preserve per-account pixels across reconnects.
+    const { data: priorRows } = await supabase
       .from("user_integrations")
-      .delete()
+      .select("id, ad_account_id, metadata")
       .eq("user_id", user.id)
       .eq("platform", "meta");
-
-    if (deleteError) {
-      console.error("[Meta Callback] Failed to clear old integrations:", deleteError);
-      // Continue anyway - insert might still work
+    const priorPixelByAccount = new Map();
+    for (const row of priorRows || []) {
+      if (row.ad_account_id && row.metadata?.pixel_id) {
+        priorPixelByAccount.set(row.ad_account_id, {
+          pixel_id: row.metadata.pixel_id,
+          pixel_name: row.metadata.pixel_name,
+          pixel_status: row.metadata.pixel_status,
+        });
+      }
     }
 
-    // Build the integration record
-    const integrationData = {
+    // Hard-delete any existing Meta rows for this user — a fresh OAuth grant
+    // fully replaces prior ones. This matches /select-accounts' old behavior
+    // and keeps the integration list consistent with what Meta just granted.
+    if ((priorRows || []).length > 0) {
+      await supabase
+        .from("user_integrations")
+        .delete()
+        .eq("user_id", user.id)
+        .eq("platform", "meta");
+    }
+
+    // Build one integration row per granted ad account. No selector needed —
+    // if the user granted it in the Meta OAuth consent screen, they meant to
+    // connect it. When the user has zero ad accounts on Facebook, we still
+    // insert one row so the UI shows "connected — no ad accounts" and can
+    // walk them through Events Manager setup.
+    const sharedFields = {
       user_id: user.id,
       platform: "meta",
       platform_user_id: meData.id,
@@ -114,33 +156,41 @@ export async function GET(request) {
       access_token: longLived.accessToken,
       token_expires_at: expiresAt.toISOString(),
       scopes: ["ads_management", "ads_read", "business_management"],
-      // Only auto-select if there's exactly one account
-      ad_account_id: hasSingleAccount ? adAccounts[0].id : null,
       is_active: true,
       connected_at: new Date().toISOString(),
       last_synced_at: new Date().toISOString(),
-      metadata: {
-        setup_required: setupRequired,
-        needs_account_selection: needsAccountSelection,
-        ad_accounts: adAccounts.map((a) => ({
-          id: a.id,
-          name: a.name,
-          status: a.account_status,
-          currency: a.currency,
-        })),
-        // Store account name if single account (pixel selection happens in the UI)
-        ...(hasSingleAccount && {
-          ad_account_name: adAccounts[0].name,
-          ad_account_currency: adAccounts[0].currency,
-          ad_account_status: adAccounts[0].account_status,
-        }),
-      },
     };
 
-    // Insert new integration record
+    const rowsToInsert = hasAdAccounts
+      ? adAccounts.map((a) => ({
+          ...sharedFields,
+          ad_account_id: a.id,
+          metadata: {
+            setup_required: false,
+            needs_account_selection: false,
+            ad_account_name: a.name,
+            ad_account_currency: a.currency,
+            ad_account_status: a.account_status,
+            all_available_accounts: adAccounts.map((x) => ({
+              id: x.id, name: x.name, status: x.account_status, currency: x.currency,
+            })),
+            // Preserve per-account pixel if the user had one before this reconnect.
+            ...(priorPixelByAccount.get(a.id) || {}),
+          },
+        }))
+      : [{
+          ...sharedFields,
+          ad_account_id: null,
+          metadata: {
+            setup_required: true,
+            needs_account_selection: false,
+            ad_accounts: [],
+          },
+        }];
+
     const { error: insertError } = await supabase
       .from("user_integrations")
-      .insert(integrationData);
+      .insert(rowsToInsert);
 
     if (insertError) {
       console.error("[Meta Callback] Failed to save integration:", insertError);
@@ -149,18 +199,12 @@ export async function GET(request) {
       );
     }
 
-    // Redirect to oauth-callback page (works for both popup and redirect flows)
-    let redirectUrl;
-    if (!hasAdAccounts) {
-      // No ad accounts - need to create one
-      redirectUrl = "/settings/oauth-callback?integration=meta&status=setup_required";
-    } else if (needsAccountSelection) {
-      // Multiple accounts - need to select one
-      redirectUrl = "/settings/oauth-callback?integration=meta&status=select_account";
-    } else {
-      // Single account - auto-selected, fully connected
-      redirectUrl = "/settings/oauth-callback?integration=meta&status=connected";
-    }
+    // One status signal now: connected (any granted accounts) or
+    // setup_required (no granted accounts). No more select_account — Meta's
+    // OAuth consent screen already asked the user which accounts to share.
+    const redirectUrl = hasAdAccounts
+      ? "/settings/oauth-callback?integration=meta&status=connected"
+      : "/settings/oauth-callback?integration=meta&status=setup_required";
 
     return NextResponse.redirect(new URL(redirectUrl, baseUrl));
   } catch (err) {

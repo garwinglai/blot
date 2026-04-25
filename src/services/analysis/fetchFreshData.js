@@ -1,0 +1,240 @@
+/**
+ * Fetch current campaign metrics from Meta API on demand.
+ * Returns lifetime + last 7 days + campaign details + ad set summaries + daily trend.
+ * Never throws — returns null on any error so chat isn't blocked.
+ */
+
+import { getInsightsWithBreakdowns, getDailyInsights, extractActionValue, ACTION_TYPES } from "@/services/meta/insights";
+import { getCampaign } from "@/services/meta/campaigns";
+import { getAdSets } from "@/services/meta/adsets";
+import { getAdsByCampaign } from "@/services/meta/ads";
+
+export async function fetchFreshCampaignData(accessToken, metaCampaignId) {
+  try {
+    const [lifetimeResult, weekResult, campaignDetail, adSetsResult, adsResult, dailyResult] = await Promise.all([
+      getInsightsWithBreakdowns(accessToken, metaCampaignId, { datePreset: "maximum" }),
+      getInsightsWithBreakdowns(accessToken, metaCampaignId, { datePreset: "last_7d" }),
+      getCampaign(accessToken, metaCampaignId, { datePreset: "maximum" }).catch(() => null),
+      getAdSets(accessToken, metaCampaignId, { datePreset: "maximum", includeInsights: true }).catch(() => null),
+      getAdsByCampaign(accessToken, metaCampaignId, { datePreset: "maximum", includeInsights: true }).catch(() => null),
+      getDailyInsights(accessToken, metaCampaignId, { datePreset: "last_14d" }).catch(() => ({ data: [] })),
+    ]);
+
+    const lifetime = summarizeInsights(lifetimeResult?.data?.[0]);
+    const lastActivityDate = lifetime?.dateStop || null;
+
+    return {
+      lifetime,
+      last7Days: summarizeInsights(weekResult?.data?.[0]),
+      campaignDetail: campaignDetail ? summarizeCampaignDetail(campaignDetail, lifetime?.spend || 0) : null,
+      adSetSummaries: adSetsResult?.length ? summarizeAdSets(adSetsResult) : null,
+      adSummaries: adsResult?.length ? summarizeAds(adsResult) : null,
+      dailyTrend: summarizeDailyTrend(dailyResult?.data || [], lastActivityDate),
+    };
+  } catch (err) {
+    console.error("[fetchFreshCampaignData] Failed:", err.message);
+    return null;
+  }
+}
+
+function summarizeInsights(row) {
+  if (!row) return null;
+  const actions = row.actions || row.raw?.actions || [];
+  const conversions =
+    extractActionValue(actions, ACTION_TYPES.PURCHASE) ||
+    extractActionValue(actions, ACTION_TYPES.OMNI_PURCHASE) ||
+    extractActionValue(actions, ACTION_TYPES.LEAD) ||
+    extractActionValue(actions, ACTION_TYPES.COMPLETE_REGISTRATION) ||
+    0;
+  const roasArr = row.purchaseRoas || row.raw?.purchase_roas || [];
+  const roas = roasArr[0]?.value ? parseFloat(roasArr[0].value) : null;
+
+  return {
+    dateStart: row.dateStart || null,
+    dateStop: row.dateStop || null,
+    spend: row.spend || 0,
+    impressions: row.impressions || 0,
+    reach: row.reach || 0,
+    clicks: row.clicks || 0,
+    conversions,
+    roas,
+    ctr: row.ctr || 0,
+    cpc: row.cpc || 0,
+    cpm: row.cpm || 0,
+    frequency: row.frequency || 0,
+  };
+}
+
+function summarizeCampaignDetail(campaign, lifetimeSpend) {
+  const startTime = campaign.startTime;
+  const dailyBudget = campaign.dailyBudget;
+
+  // Activity ratio: how many days did the campaign actually spend vs how long it existed
+  let activityRatio = null;
+  if (startTime && dailyBudget > 0 && lifetimeSpend > 0) {
+    const campaignAgeDays = Math.max(1, Math.floor((Date.now() - new Date(startTime).getTime()) / 86400000));
+    const estimatedDaysActive = Math.round(lifetimeSpend / dailyBudget);
+    activityRatio = { campaignAgeDays, estimatedDaysActive, pct: Math.round((estimatedDaysActive / campaignAgeDays) * 100) };
+  }
+
+  return {
+    effectiveStatus: campaign.effectiveStatus,
+    objective: campaign.objective,
+    dailyBudget,
+    lifetimeBudget: campaign.lifetimeBudget,
+    budgetRemaining: campaign.budgetRemaining,
+    bidStrategy: campaign.bidStrategy,
+    startTime,
+    endTime: campaign.endTime || campaign.stopTime,
+    hasIssues: campaign.hasIssues,
+    issuesInfo: campaign.issuesInfo?.map(i => i.error_summary || i.error_message).filter(Boolean) || [],
+    activityRatio,
+  };
+}
+
+function summarizeAdSets(adSets) {
+  return adSets.slice(0, 10).map(as => ({
+    name: as.name,
+    effectiveStatus: as.effectiveStatus,
+    isLearning: as.isLearning,
+    learningStatus: as.learningStatus,
+    dailyBudget: as.dailyBudget,
+    lifetimeBudget: as.lifetimeBudget,
+    targeting: summarizeTargeting(as.targeting),
+    spend: as.insights?.spend || 0,
+    conversions: as.insights?.conversions || 0,
+    costPerResult: as.insights?.costPerResult || 0,
+    ctr: as.insights?.ctr || 0,
+    roas: as.insights?.purchaseRoas || 0,
+  }));
+}
+
+function summarizeAds(ads) {
+  return ads.slice(0, 15).map(ad => {
+    const c = ad.creative || {};
+    // Determine creative format
+    const format = c.videoId ? "Video" : c.assetFeedSpec ? "Carousel" : c.imageUrl ? "Image" : "Link";
+    return {
+      name: ad.name,
+      adsetName: ad.adsetName || null,
+      effectiveStatus: ad.effectiveStatus,
+      format,
+      headline: c.headline || c.title || null,
+      body: c.body ? (c.body.length > 80 ? c.body.slice(0, 80) + "..." : c.body) : null,
+      cta: c.callToActionDisplay || c.callToAction || null,
+      imageUrl: c.imageUrl || c.thumbnailUrl || null,
+      spend: ad.insights?.spend || 0,
+      impressions: ad.insights?.impressions || 0,
+      clicks: ad.insights?.clicks || 0,
+      ctr: ad.insights?.ctr || 0,
+      conversions: ad.insights?.conversions || 0,
+      costPerResult: ad.insights?.costPerResult || 0,
+      qualityRanking: ad.qualityRankings?.interpretation?.quality || null,
+      engagementRanking: ad.qualityRankings?.interpretation?.engagementRate || null,
+    };
+  });
+}
+
+function summarizeTargeting(t) {
+  if (!t) return null;
+  const parts = [];
+  if (t.ageMin || t.ageMax) parts.push(`${t.ageMin || 18}-${t.ageMax || 65}`);
+  const genderMap = { 1: "M", 2: "F" };
+  if (t.genders?.length) parts.push(t.genders.map(g => genderMap[g] || "All").join("/"));
+  const locs = t.locations?.slice(0, 3).map(l => l.value || l.name || l.key).filter(Boolean);
+  if (locs?.length) parts.push(locs.join(", "));
+  return parts.join(" | ") || null;
+}
+
+function summarizeDailyTrend(dailyRows, lastActivityDate = null) {
+  const sorted = [...dailyRows].sort((a, b) => (a.dateStart || "").localeCompare(b.dateStart || ""));
+
+  const lastDayWithSpend = sorted.length
+    ? [...sorted].reverse().find(d => d.spend > 0)
+    : null;
+
+  // Days since last spend — use daily data if available, fall back to lifetime dateStop
+  const today = new Date();
+  const lastSpendDate = lastDayWithSpend?.dateStop
+    ? new Date(lastDayWithSpend.dateStop)
+    : lastActivityDate
+      ? new Date(lastActivityDate)
+      : null;
+  const daysDormant = lastSpendDate ? Math.floor((today - lastSpendDate) / 86400000) : null;
+
+  // If no daily rows at all, still return the dormancy signal from lifetime data
+  if (!sorted.length) {
+    return daysDormant != null ? { periodDays: 0, daysWithSpend: 0, daysDormant, lastSpendDate: lastActivityDate } : null;
+  }
+
+  // Trend: compare last 3 days avg vs prior 4 days avg
+  const recent3 = sorted.slice(-3);
+  const prior4 = sorted.slice(-7, -3);
+  const avgSpend = (rows) => rows.length ? rows.reduce((s, r) => s + (r.spend || 0), 0) / rows.length : 0;
+  const recentAvgSpend = avgSpend(recent3);
+  const priorAvgSpend = avgSpend(prior4);
+  const spendTrend = priorAvgSpend > 0
+    ? Math.round(((recentAvgSpend - priorAvgSpend) / priorAvgSpend) * 100)
+    : null;
+
+  // Frequency trend (creative fatigue signal)
+  const avgFreq = (rows) => {
+    const valid = rows.filter(r => r.frequency > 0);
+    return valid.length ? valid.reduce((s, r) => s + r.frequency, 0) / valid.length : 0;
+  };
+
+  const daysWithSpend = sorted.filter(r => r.spend > 0).length;
+
+  // Per-day conversions and ROAS — enables declining detection with real data
+  const dailyConversions = sorted.map(row => {
+    const actions = row.actions || row.raw?.actions || [];
+    return extractActionValue(actions, ACTION_TYPES.PURCHASE)
+      || extractActionValue(actions, ACTION_TYPES.OMNI_PURCHASE)
+      || extractActionValue(actions, ACTION_TYPES.LEAD)
+      || 0;
+  });
+
+  const dailyConversionValue = sorted.map(row => {
+    const actionValues = row.actionValues || row.raw?.action_values || [];
+    if (!Array.isArray(actionValues)) return 0;
+    const pv = actionValues.find(a => a.action_type === "purchase" || a.action_type === "omni_purchase");
+    return pv ? parseFloat(pv.value) || 0 : 0;
+  });
+
+  const dailyRoas = sorted.map((row, i) => {
+    const spend = row.spend || 0;
+    if (spend <= 0) return null;
+    const roasArr = row.purchaseRoas || row.raw?.purchase_roas || [];
+    if (roasArr[0]?.value) return parseFloat(roasArr[0].value);
+    // Fall back to computing from conversion value / spend
+    return dailyConversionValue[i] > 0 ? dailyConversionValue[i] / spend : null;
+  });
+
+  // ROAS trend: recent 3-day avg vs prior 4-day avg (same pattern as spend trend)
+  const avgRoas = (indices) => {
+    const valid = indices.map(i => dailyRoas[i]).filter(r => r != null && r > 0);
+    return valid.length ? valid.reduce((s, r) => s + r, 0) / valid.length : null;
+  };
+  const recentRoasIndices = sorted.slice(-3).map((_, i) => sorted.length - 3 + i);
+  const priorRoasIndices = sorted.slice(-7, -3).map((_, i) => Math.max(0, sorted.length - 7) + i);
+  const recentAvgRoas = avgRoas(recentRoasIndices);
+  const priorAvgRoas = avgRoas(priorRoasIndices);
+  const roasTrend = (priorAvgRoas != null && priorAvgRoas > 0 && recentAvgRoas != null)
+    ? Math.round(((recentAvgRoas - priorAvgRoas) / priorAvgRoas) * 100)
+    : null;
+
+  return {
+    periodDays: sorted.length,
+    daysWithSpend,
+    daysDormant,
+    spendTrendPct: spendTrend,
+    recentAvgDailySpend: Math.round(recentAvgSpend),
+    frequencyRecent: parseFloat(avgFreq(recent3).toFixed(2)),
+    frequencyPrior: parseFloat(avgFreq(prior4).toFixed(2)),
+    lastSpendDate: lastDayWithSpend?.dateStop || lastActivityDate || null,
+    // Per-day metrics for lifecycle detection
+    dailyConversions,
+    dailyRoas: dailyRoas.filter(r => r != null),
+    roasTrend,
+  };
+}

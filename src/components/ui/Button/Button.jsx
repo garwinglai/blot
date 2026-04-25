@@ -19,6 +19,7 @@ export default function Button({
       "border-2 border-ink text-ink hover:bg-ink hover:text-paper disabled:border-ink/50 disabled:text-ink/50",
     ghost: "text-ink hover:bg-ink/10 disabled:text-ink/50",
     danger: "border-2 border-apricot text-apricot hover:bg-apricot hover:text-paper disabled:bg-apricot/50",
+    "danger-solid": "bg-apricot text-paper hover:bg-apricot/90 disabled:bg-apricot/50",
   };
 
   const sizes = {

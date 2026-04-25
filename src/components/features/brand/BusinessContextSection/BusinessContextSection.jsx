@@ -1,16 +1,19 @@
 "use client";
 
 import { Input, TextArea, SectionHeader } from "@/components/ui";
+import { AddressAutocomplete } from "@/components/ui/AddressAutocomplete";
 import IndustryDropdown from "./IndustryDropdown";
-import BusinessTypeDropdown from "./BusinessTypeDropdown";
 
 function ScrapeGapBanner() {
   return (
-    <div className="mb-6 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-      <p className="font-medium">Some fields couldn&apos;t be filled automatically</p>
-      <p className="mt-0.5 text-amber-700">
-        We weren&apos;t able to find enough information from your website. Please fill out the empty fields below manually.
-      </p>
+    <div className="mb-6 flex gap-3 py-1">
+      <div className="w-[2px] shrink-0 rounded-full bg-apricot" />
+      <div className="text-xs leading-relaxed">
+        <p className="font-medium text-ink">Some fields couldn&apos;t be filled automatically</p>
+        <p className="mt-0.5 text-slate">
+          We couldn&apos;t find enough on your site. Fill the empty fields below to complete your kit.
+        </p>
+      </div>
     </div>
   );
 }
@@ -19,10 +22,24 @@ function FieldSkeleton({ tall = false }) {
   return <div className={`w-full rounded-lg bg-silver/30 animate-pulse ${tall ? "h-24" : "h-10"}`} />;
 }
 
-export default function BusinessContextSection({ business, onUpdate, isGapFilling = false }) {
+export default function BusinessContextSection({
+  business,
+  onUpdate,
+  isGapFilling = false,
+  needsIndustryConfirm = false,
+  industryConfirmed = false,
+  onIndustryConfirmedChange,
+  missingFields,
+}) {
   const handleChange = (field, value) => {
     onUpdate({ ...business, [field]: value });
   };
+
+  // Required-field highlight. Apricot border appears only when the caller
+  // passes a missingFields Set containing the field name — used by onboarding's
+  // ConfirmBusinessStep to signal what's blocking the "Looks good" button.
+  // In the standalone brand page (no missingFields passed), nothing highlights.
+  const isMissing = (field) => !!missingFields?.has(field);
 
   const hasScraped = !!business?.source_url;
   const hasMissingFields =
@@ -46,16 +63,7 @@ export default function BusinessContextSection({ business, onUpdate, isGapFillin
               value={business?.business_name || ""}
               onChange={(e) => handleChange("business_name", e.target.value)}
               placeholder="Acme Inc."
-            />
-          )}
-        </div>
-
-        <div>
-          <SectionHeader label="Business Type" subtitle="How your business operates" />
-          {showSkeleton("business_type") ? <FieldSkeleton /> : (
-            <BusinessTypeDropdown
-              value={business?.business_type || ""}
-              onChange={(value) => handleChange("business_type", value)}
+              invalid={isMissing("business_name")}
             />
           )}
         </div>
@@ -68,6 +76,7 @@ export default function BusinessContextSection({ business, onUpdate, isGapFillin
               onChange={(e) => handleChange("business_description", e.target.value)}
               placeholder="We help businesses do amazing things..."
               rows={3}
+              invalid={isMissing("business_description")}
             />
           )}
         </div>
@@ -81,6 +90,10 @@ export default function BusinessContextSection({ business, onUpdate, isGapFillin
             <IndustryDropdown
               value={business?.industry || ""}
               onChange={(value) => handleChange("industry", value)}
+              needsConfirmation={needsIndustryConfirm}
+              confirmed={industryConfirmed}
+              onConfirmedChange={onIndustryConfirmedChange}
+              invalid={isMissing("industry")}
             />
           )}
         </div>
@@ -97,6 +110,28 @@ export default function BusinessContextSection({ business, onUpdate, isGapFillin
           )}
         </div>
       </div>
+      </div>
+
+      {/* Business Address — full-width row. Optional; only collected for local
+          ad targeting. Save only fires when the user picks a complete place
+          from autocomplete (onSelect), not on every keystroke — typing midway
+          through an address would otherwise wipe lat/lng and save a broken
+          state. */}
+      <div className="mt-8 pt-6 border-t border-silver/30">
+        <SectionHeader label="Business Address (optional)" subtitle="Only enter if you have a local business for ad targeting" />
+        <AddressAutocomplete
+          value={business?.address?.line1 || ""}
+          onSelect={(addr) => onUpdate({ ...business, address: addr })}
+          placeholder="123 Main St, Austin, TX 78701"
+        />
+        {business?.address?.city && (
+          <div className="flex flex-wrap items-center gap-1.5 mt-2 text-[11px] text-slate/60">
+            <span>{[business.address.city, business.address.region, business.address.postal_code, business.address.country].filter(Boolean).join(", ")}</span>
+            {business.address.lat && business.address.lng && (
+              <span className="text-slate/40">· geocoded</span>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

@@ -100,30 +100,23 @@ describe("deriveProductType", () => {
     expect(deriveProductType(null)).toBe("physical_product");
     expect(deriveProductType(undefined)).toBe("physical_product");
   });
-  it("product → physical_product", () => {
-    expect(deriveProductType("product")).toBe("physical_product");
+  it("product industry → physical_product", () => {
+    expect(deriveProductType("Retail & E-commerce")).toBe("physical_product");
+    expect(deriveProductType("Fashion & Apparel")).toBe("physical_product");
   });
-  it("ecommerce → physical_product", () => {
-    expect(deriveProductType("ecommerce")).toBe("physical_product");
+  it("mixed industry → physical_product", () => {
+    expect(deriveProductType("Fitness & Sports")).toBe("physical_product");
   });
-  it("saas → digital_product", () => {
-    expect(deriveProductType("saas")).toBe("digital_product");
+  it("saas industry → digital_product", () => {
+    expect(deriveProductType("Technology & SaaS")).toBe("digital_product");
   });
-  it("service → service", () => {
-    expect(deriveProductType("service")).toBe("service");
+  it("service industry → service", () => {
+    expect(deriveProductType("Professional Services")).toBe("service");
+    expect(deriveProductType("Restaurants & Food Service")).toBe("service");
   });
-  it("restaurant → service", () => {
-    expect(deriveProductType("restaurant")).toBe("service");
-  });
-  it("other → physical_product", () => {
-    expect(deriveProductType("other")).toBe("physical_product");
-  });
-  it("handles uppercase", () => {
-    expect(deriveProductType("SAAS")).toBe("digital_product");
-    expect(deriveProductType("Ecommerce")).toBe("physical_product");
-  });
-  it("unknown string → physical_product", () => {
-    expect(deriveProductType("unknown_type")).toBe("physical_product");
+  it("unknown industry → service (model fallback)", () => {
+    // inferBusinessModel falls back to "service" for unmapped industries
+    expect(deriveProductType("Underwater Basket Weaving")).toBe("service");
   });
 });
 
@@ -134,7 +127,6 @@ describe("resolveBenchmarks", () => {
     const result = await resolveBenchmarks({
       supabase: null,
       industry: "Retail & E-commerce",
-      businessType: "ecommerce",
       objective: "SALES",
     });
     expect(result.source).toBe("industry_external");
@@ -144,13 +136,12 @@ describe("resolveBenchmarks", () => {
     expect(result.cvrPct).toBeTypeOf("number");
   });
 
-  it("falls back to industry_external when missing required dims", async () => {
+  it("falls back to industry_external when missing objective", async () => {
     const mockSupabase = {};
     const result = await resolveBenchmarks({
       supabase: mockSupabase,
       industry: "Retail & E-commerce",
-      businessType: null, // missing
-      objective: "SALES",
+      objective: null, // missing
     });
     expect(result.source).toBe("industry_external");
   });
@@ -159,7 +150,6 @@ describe("resolveBenchmarks", () => {
     const result = await resolveBenchmarks({
       supabase: null,
       industry: "Underwater Basket Weaving",
-      businessType: "other",
       objective: "SALES",
     });
     expect(result.source).toBe("industry_cross_industry");
@@ -172,7 +162,6 @@ describe("resolveBenchmarks", () => {
     const result = await resolveBenchmarks({
       supabase: null,
       industry: null,
-      businessType: "product",
       objective: "SALES",
     });
     expect(result.source).toBe("industry_cross_industry");
@@ -183,7 +172,6 @@ describe("resolveBenchmarks", () => {
     const result = await resolveBenchmarks({
       supabase: null,
       industry: "Beauty & Personal Care",
-      businessType: "ecommerce",
       objective: "SALES",
     });
     expect(result.source).toBe("industry_external");
@@ -206,7 +194,6 @@ describe("resolveBenchmarks", () => {
     const result = await resolveBenchmarks({
       supabase: mockSupabase,
       industry: "Retail & E-commerce",
-      businessType: "ecommerce",
       aovCents: 5000,
       dailyBudgetCents: 3000,
       objective: "SALES",
@@ -251,7 +238,6 @@ describe("resolveBenchmarks", () => {
     const result = await resolveBenchmarks({
       supabase: mockSupabase,
       industry: "Retail & E-commerce",
-      businessType: "ecommerce",
       aovCents: 5000,
       dailyBudgetCents: 3000,
       objective: "SALES",
@@ -273,7 +259,6 @@ describe("resolveBenchmarks", () => {
     const result = await resolveBenchmarks({
       supabase: mockSupabase,
       industry: "Retail & E-commerce",
-      businessType: "ecommerce",
       objective: "SALES",
     });
     expect(result.source).toBe("industry_external");

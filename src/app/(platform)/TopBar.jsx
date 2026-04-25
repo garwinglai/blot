@@ -7,6 +7,7 @@ import { useTransition } from "react";
 
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { NotificationBell } from "@/components/features/platform/NotificationBell";
+import ChatContextChip from "./ChatContextChip";
 
 export default function TopBar() {
   const { activePanel, closePanel, triggerNewChat } = useWorkspace();
@@ -33,19 +34,24 @@ export default function TopBar() {
   };
 
   return (
-    <div className={`relative z-30 flex items-center justify-between px-5 pt-4 pb-1 transition-opacity ${isPending ? "opacity-60" : ""}`}>
-      <Link href="/home" onClick={handleLogoClick} className="hover:opacity-80 transition-opacity">
-        <Image
-          src="/logo/wordmark-primary.png"
-          alt="Blot"
-          width={80}
-          height={24}
-          className="h-5 w-auto"
-          unoptimized
-          priority
-        />
-      </Link>
-      <div className="flex items-center gap-2">
+    <div className={`relative z-30 flex items-center px-5 pt-4 pb-1 transition-opacity ${isPending ? "opacity-60" : ""}`}>
+      <div className="flex-1 flex items-center">
+        <Link href="/home" onClick={handleLogoClick} className="hover:opacity-80 transition-opacity">
+          <Image
+            src="/logo/wordmark-primary.png"
+            alt="Blot"
+            width={80}
+            height={24}
+            className="h-5 w-auto"
+            unoptimized
+            priority
+          />
+        </Link>
+      </div>
+      <div className="flex-1 flex justify-center">
+        <ChatContextChip />
+      </div>
+      <div className="flex-1 flex items-center justify-end gap-2">
         <NotificationBell />
         <Link
           href="/settings"

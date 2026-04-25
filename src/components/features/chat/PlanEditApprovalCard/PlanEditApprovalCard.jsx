@@ -3,6 +3,7 @@
 import { useState, useRef, useMemo, useEffect } from "react";
 import { Button } from "@/components/ui/Button";
 import DiffRow from "./DiffRow";
+import CascadeWarning from "./CascadeWarning";
 
 /**
  * PlanEditApprovalCard — HITL approval surface for plan changes proposed in chat.
@@ -237,6 +238,11 @@ export default function PlanEditApprovalCard({
       {guardrailViolation && (
         <p className="mt-2 text-[11px] text-apricot">{guardrailViolation.message}</p>
       )}
+
+      <CascadeWarning
+        cascadedChanges={evaluation.cascadedChanges}
+        requiresMetaRecreation={evaluation.requiresMetaRecreation}
+      />
 
       {errorMessage && <p className="mt-2 text-[11px] text-apricot">{errorMessage}</p>}
 

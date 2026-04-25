@@ -92,10 +92,10 @@ describe("runDiagnosis", () => {
     expect(result.find((d) => d.ruleKey === "creative_fatigue")).toBeTruthy();
   });
 
-  it("fires scale_opportunity when healthy and above break-even", () => {
+  it("does not fire scale_opportunity anymore (Phase 4E moved scaling to cron surface)", () => {
     const score = { ...healthyScore, breakEven: { status: "above", ratio: 2.0 } };
     const result = runDiagnosis(score, baseMetrics, {});
-    expect(result.find((d) => d.ruleKey === "scale_opportunity")).toBeTruthy();
+    expect(result.find((d) => d.ruleKey === "scale_opportunity")).toBeUndefined();
   });
 
   it("returns empty array for healthy campaign with no issues", () => {

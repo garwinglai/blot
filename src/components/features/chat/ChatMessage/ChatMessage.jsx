@@ -7,6 +7,8 @@ import ThinkingIndicator from "./ThinkingIndicator";
 import { parseContent } from "./parseContent";
 import { ApprovalCard } from "../ApprovalCard";
 import PlanEditApprovalCard from "../PlanEditApprovalCard";
+import CampaignActionApprovalCard from "../CampaignActionApprovalCard";
+import MultiActionApprovalCard from "../MultiActionApprovalCard";
 import { buildPlanEditPayload } from "@/lib/ads/business/applyPlanEdit";
 import AudienceTypeChoice from "../AudienceTypeChoice";
 import BudgetConfirmChoice from "../BudgetConfirmChoice";
@@ -27,6 +29,16 @@ import PanelLinkButton from "./PanelLinkButton";
 const USER_MENTION_COLORS = {
   asset: "text-grape",
   integration: "nav-glow-text",
+};
+
+// Phase 4I.4: plain-English verb for the user-facing message when the
+// campaign picker was opened for a specific action.
+const INTENT_MESSAGE_VERB = {
+  pause: "Pause",
+  resume: "Resume",
+  scale: "Change the budget on",
+  duplicate: "Duplicate",
+  archive: "Archive",
 };
 
 const AI_MENTION_COLORS = {
@@ -260,7 +272,21 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
           <CampaignSelectionChoice
             campaigns={message.metadata?.prompt_for_choice?.campaigns || []}
             onSelect={({ id, name }) => {
-              onSendMessage?.(`Review campaign ${name}`, { selectedCampaignId: id });
+              // Phase 4I.4: when the picker was opened for a specific action
+              // (intent set on the prompt_for_choice), ship the selected
+              // campaign + intent through extraMetadata so the stream route
+              // assembles its context and calls the real action tool. Without
+              // an intent, fall back to the analyze-mode "Review campaign" flow.
+              const intent = message.metadata?.prompt_for_choice?.intent;
+              if (intent) {
+                const verb = INTENT_MESSAGE_VERB[intent] || intent;
+                onSendMessage?.(`${verb} ${name}`, {
+                  selectedCampaignId: id,
+                  selectedIntent: intent,
+                });
+              } else {
+                onSendMessage?.(`Review campaign ${name}`, { selectedCampaignId: id });
+              }
               onChoiceSelected?.(message.id);
             }}
             onCancel={() => {
@@ -280,7 +306,7 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
               onChoiceSelected?.(message.id);
             }}
             onDecline={() => {
-              onSendMessage?.("Not yet, I have more questions");
+              onSendMessage?.("Never mind");
               onChoiceSelected?.(message.id);
             }}
             disabled={!onSendMessage}
@@ -395,7 +421,29 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
           }}
         />
       )}
-      {!rejected && pendingAction && pendingAction.action !== "update_plan" && isLatestPendingMessage && (
+      {pendingAction && pendingAction.action === "campaign_action" && (
+        <CampaignActionApprovalCard
+          pendingAction={pendingAction}
+          messageId={message.id}
+          appliedStatus={message.metadata?.pending_action_status || null}
+          appliedResult={message.metadata?.applied_changes?.execute_result || null}
+          onApplied={handleApprovalSuccess}
+          onDismissed={handleReject}
+          onRefetchMessages={onRefetchMessages}
+        />
+      )}
+      {pendingAction && pendingAction.action === "multi_action" && (
+        <MultiActionApprovalCard
+          pendingAction={pendingAction}
+          messageId={message.id}
+          appliedStatus={message.metadata?.pending_action_status || null}
+          appliedResult={message.metadata?.applied_changes || null}
+          onApplied={handleApprovalSuccess}
+          onDismissed={handleReject}
+          onRefetchMessages={onRefetchMessages}
+        />
+      )}
+      {!rejected && pendingAction && pendingAction.action !== "update_plan" && pendingAction.action !== "campaign_action" && pendingAction.action !== "multi_action" && isLatestPendingMessage && (
         <ApprovalCard
           pendingAction={pendingAction}
           conversationId={conversationId}

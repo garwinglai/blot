@@ -2,8 +2,8 @@
  * Three-layer benchmark resolution: user's own data > Blot platform > external industry.
  *
  * Layer 1: platform_benchmarks — aggregated from Blot users' actual campaign data,
- *   keyed by industry + business_type + product_type + AOV bracket + budget bracket
- *   + objective. Exact match first, then relax dimensions.
+ *   keyed by industry + product_type + AOV bracket + budget bracket + objective.
+ *   Exact match first, then relax dimensions.
  *
  * Layer 2: External industry benchmarks — curated per-industry data from WordStream,
  *   Triple Whale, etc. (playbooks/industryBenchmarks.js).
@@ -17,6 +17,7 @@
 
 import { lookupIndustryBenchmarks } from "@/playbooks/industryBenchmarks";
 import { BENCHMARKS } from "@/playbooks/benchmarks";
+import { inferBusinessModel } from "@/playbooks/businessModelMap";
 
 // ── Bracket helpers ─────────────────────────────────────────────────────────
 
@@ -79,22 +80,24 @@ export function deriveGeoRegion(geo) {
 
 // ── Product type derivation ─────────────────────────────────────────────────
 
-const BUSINESS_TYPE_TO_PRODUCT_TYPE = {
+const BUSINESS_MODEL_TO_PRODUCT_TYPE = {
   product: "physical_product",
-  ecommerce: "physical_product",
-  restaurant: "service",
+  mixed: "physical_product",
   service: "service",
   saas: "digital_product",
-  other: "physical_product",
+  creator: "digital_product",
+  nonprofit: "service",
 };
 
 /**
- * Derive product_type for benchmark keying from business_type.
- * business_type comes from business_profiles (set during brand kit import).
+ * Derive product_type for benchmark keying from industry.
+ * Maps industry → businessModel → product_type so the partition stays stable
+ * when industry labels change.
  */
-export function deriveProductType(businessType) {
-  if (!businessType) return "physical_product";
-  return BUSINESS_TYPE_TO_PRODUCT_TYPE[businessType.toLowerCase()] || "physical_product";
+export function deriveProductType(industry) {
+  if (!industry) return "physical_product";
+  const model = inferBusinessModel({ industry });
+  return BUSINESS_MODEL_TO_PRODUCT_TYPE[model] || "physical_product";
 }
 
 // ── Platform benchmark queries ──────────────────────────────────────────────
@@ -109,7 +112,6 @@ async function queryPlatformBenchmarks(supabase, dims) {
     .select("campaign_count, median_cpm_cents, median_ctr_pct, median_cvr_pct, median_cpa_cents, median_roas")
     .eq("ad_platform", dims.adPlatform)
     .eq("industry", dims.industry)
-    .eq("business_type", dims.businessType)
     .eq("product_type", dims.productType)
     .eq("aov_bracket", dims.aovBracket)
     .eq("daily_budget_bracket", dims.budgetBracket)
@@ -151,7 +153,6 @@ async function queryRelaxed(supabase, dims) {
       .select("campaign_count, median_cpm_cents, median_ctr_pct, median_cvr_pct, median_cpa_cents, median_roas")
       .eq("ad_platform", relaxed.adPlatform)
       .eq("industry", relaxed.industry)
-      .eq("business_type", relaxed.businessType)
       .eq("product_type", relaxed.productType)
       .eq("objective", relaxed.objective)
       .order("computed_at", { ascending: false })
@@ -236,9 +237,8 @@ function getExternalBenchmarks(industry) {
  * @param {Object} args
  * @param {Object} args.supabase - Supabase client (service role for cross-user reads)
  * @param {string} [args.adPlatform="meta"]
- * @param {string} [args.industry] - From brandKit.industry (21 categories)
- * @param {string} [args.businessType] - From business_profiles.business_type
- * @param {string} [args.productType] - Derived via deriveProductType() or explicit
+ * @param {string} [args.industry] - From brandKit.industry
+ * @param {string} [args.productType] - Derived via deriveProductType(industry) or explicit
  * @param {number} [args.aovCents] - Average order value in cents
  * @param {number} [args.dailyBudgetCents] - Daily budget in cents
  * @param {string} [args.objective] - Blot-normalized objective (SALES, LEADS, etc.)
@@ -250,7 +250,6 @@ export async function resolveBenchmarks({
   supabase,
   adPlatform = "meta",
   industry,
-  businessType,
   productType,
   aovCents,
   dailyBudgetCents,
@@ -258,19 +257,18 @@ export async function resolveBenchmarks({
   optimizationEvent,
   geoRegion,
 }) {
-  // Derive product type if not explicitly provided
-  const resolvedProductType = productType || deriveProductType(businessType);
+  // Derive product type from industry if not explicitly provided
+  const resolvedProductType = productType || deriveProductType(industry);
 
   // If missing required dimensions or no supabase, skip platform layer
-  if (!supabase || !industry || !businessType || !objective) {
-    console.warn("[resolveBenchmarks] skipping platform layer — missing:", { supabase: !!supabase, industry, businessType, objective });
+  if (!supabase || !industry || !objective) {
+    console.warn("[resolveBenchmarks] skipping platform layer — missing:", { supabase: !!supabase, industry, objective });
     return getExternalBenchmarks(industry);
   }
 
   const dims = {
     adPlatform,
     industry,
-    businessType: businessType.toLowerCase(),
     productType: resolvedProductType,
     aovBracket: toAovBracket(aovCents),
     budgetBracket: toBudgetBracket(dailyBudgetCents),

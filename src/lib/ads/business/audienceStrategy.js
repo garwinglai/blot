@@ -1,116 +1,137 @@
 /**
- * Audience strategy — determines ad set structure from available audience signals.
+ * audienceStrategy — 2026 Advantage+ audience architecture.
  *
- * Default: 1 broad (cold) ad set. Splits only when BOTH the audience signal
- * AND the budget clearly support it. Most small-budget advertisers are better
- * off consolidating into one ad set so Meta can exit learning faster.
+ * This file replaces the pre-2024 tier-based logic (cold / lookalike /
+ * retargeting ad sets with match-count tiers). Phase 4's plan layer owns
+ * structural decisions now; this module produces the raw targeting shape
+ * for a given ad set role (prospecting or retention) against Phase 3's
+ * derived audience objects.
  *
- * Three audience types:
- *   - cold: Broad targeting, let Meta find customers (always present)
- *   - lookalike: Based on customer list match (500+ matches = useful)
- *   - retargeting: Website visitors via pixel (1000+ in Website Custom Audience)
+ * What's GONE:
+ *   - assessLookalikeViability / assessRetargetingViability — tier logic
+ *     replaced by Phase 2's computeAdSetCount quality veto.
+ *   - "audience signal tier" concept entirely.
+ *   - Separate cold / lookalike / retargeting ad sets — replaced by single
+ *     prospecting ad set with Advantage+ Audience + signals + exclusions.
  *
- * @see Meta: Lookalike audiences need 1,000-50,000 source users for best results
- * @see Meta: Custom Audience minimum for lookalike is 100 matched users
- * @see Meta: Retargeting works best with 1,000+ website visitors in the audience pool
+ * What's HERE:
+ *   - buildAudienceArchitecture() — single entry point producing per-ad-set
+ *     targeting shape for Phase 4 builders. Internally delegates to the
+ *     shared helpers in src/lib/ads/plan/helpers/buildTargeting.js.
+ *   - shouldExcludeExistingCustomers() — still a useful independent primitive;
+ *     preserved.
+ *   - buildAudienceConfig() — DEPRECATED LEGACY EXPORT. Adapter shim that
+ *     produces the old config shape from the new architecture. Kept so
+ *     legacy callers (plans/[id]/route.js, detectCascadedChanges) keep
+ *     running during the transition. Delete after Phase 7 wiring lands.
  */
 
-/** Lookalike viability thresholds based on Meta match count */
-const LOOKALIKE_SKIP = 100;
-const LOOKALIKE_MARGINAL = 500;
-const LOOKALIKE_STRONG = 10000;
-
-/** Minimum Website Custom Audience size for retargeting */
-const RETARGETING_MIN_POOL = 1000;
-
-/** Retargeting budget allocation range */
-const RETARGETING_BUDGET_MIN_PCT = 15;
-const RETARGETING_BUDGET_MAX_PCT = 25;
+import {
+  buildProspectingTargeting,
+  buildRetentionTargeting,
+} from "@/lib/ads/plan/helpers/buildTargeting";
 
 /**
- * Assess lookalike viability from Meta custom audience match count.
- * @param {number|null} matchCount - Approximate matched users from Meta
- * @returns {{ viable: boolean, tier: "skip"|"marginal"|"useful", matchCount: number|null }}
- */
-export function assessLookalikeViability(matchCount) {
-  if (matchCount == null || matchCount < LOOKALIKE_SKIP) {
-    return { viable: false, tier: "skip", matchCount };
-  }
-  if (matchCount < LOOKALIKE_MARGINAL) {
-    return { viable: true, tier: "marginal", matchCount };
-  }
-  if (matchCount >= LOOKALIKE_STRONG) {
-    return { viable: true, tier: "strong", matchCount };
-  }
-  return { viable: true, tier: "useful", matchCount };
-}
-
-/**
- * Assess retargeting viability from Website Custom Audience approximate_count.
- * This is the real pool size (actual website visitors tracked by pixel),
- * not ad-attributed events.
- * @param {number|null} poolSize - approximate_count from WCA
- * @returns {{ eligible: boolean, poolSize: number, budgetPct: number }}
- */
-export function assessRetargetingViability(poolSize) {
-  if (poolSize == null || poolSize < 0 || poolSize < RETARGETING_MIN_POOL) {
-    return { eligible: false, poolSize: poolSize || 0, budgetPct: 0 };
-  }
-  // Linear interpolation: 1000 visitors = 15%, 5000+ = 25%
-  const t = Math.min((poolSize - 1000) / 4000, 1);
-  const budgetPct = Math.round(RETARGETING_BUDGET_MIN_PCT + t * (RETARGETING_BUDGET_MAX_PCT - RETARGETING_BUDGET_MIN_PCT));
-  return { eligible: true, poolSize, budgetPct };
-}
-
-/**
- * Determine if existing-customer exclusion should be applied.
- * Automatic when customer list or verified pixel exists.
+ * Build audience targeting for a single ad set based on its role.
+ * Pure function — does not decide ad set COUNT (that's Phase 2.7's
+ * computeAdSetCount); it only produces targeting GIVEN the role.
+ *
  * @param {Object} params
- * @param {boolean} params.hasCustomerList - Customer list uploaded
- * @param {boolean} params.hasVerifiedPixel - Pixel resolved and active
+ * @param {"prospecting"|"retention"} params.adSetRole
+ * @param {Object|null} params.customerListAudiences — Phase 3 audience IDs + metadata
+ * @param {Object} params.geo — Intake geo
+ * @returns {Object} targeting fragment (geo + custom_audiences + excluded)
+ */
+export function buildAudienceArchitecture({ adSetRole, customerListAudiences, geo }) {
+  if (adSetRole === "retention") {
+    return buildRetentionTargeting({ geo, audiences: customerListAudiences });
+  }
+  return buildProspectingTargeting({ geo, audiences: customerListAudiences });
+}
+
+/**
+ * Automatic exclusion rule — exclude existing customers from prospecting
+ * whenever we have their list or a verified pixel that identifies them.
+ * Phase 4 builders use this indirectly via buildProspectingTargeting, which
+ * always excludes past customers when the audience ID is present.
+ *
+ * @param {Object} params
+ * @param {boolean} params.hasCustomerList
+ * @param {boolean} params.hasVerifiedPixel
  * @returns {boolean}
  */
 export function shouldExcludeExistingCustomers({ hasCustomerList, hasVerifiedPixel }) {
-  return hasCustomerList || hasVerifiedPixel;
+  return !!(hasCustomerList || hasVerifiedPixel);
 }
 
+
+// ─────────────────────────────────────────────────────────────────────────
+// LEGACY SHIMS — slated for removal after Phase 7 wiring replaces callers.
+// ─────────────────────────────────────────────────────────────────────────
+
 /**
- * Build audience config for campaign structure.
- * Called from prefillPlanFields with available audience signals.
+ * @deprecated Replaced by buildAudienceArchitecture. This shim maps the new
+ * architecture into the legacy config shape so pre-Phase-4 callers (the
+ * plans API route, detectCascadedChanges) continue to work until Phase 7
+ * updates them.
  *
- * @param {Object} params
- * @param {Object|null} params.customerList - { audienceId, matchCount } from intake
- * @param {Object} params.geo - { country: "US", states: [] }
- * @param {boolean} params.hasPixel - Active pixel exists
- * @param {Object|null} params.retargetingPool - { audienceId, approximateCount } from WCA check
- * @param {Object|null} params.resolvedPixel - { id, name } from pixel resolution
- * @returns {Object} audienceConfig for buildCampaignStructure
+ * The old shape was { lookalike, retargeting, excludeExistingCustomers, ... }.
+ * The new architecture doesn't have "tiers" — it just has audience IDs used
+ * as Advantage+ signals. The shim returns sane defaults that match the old
+ * shape but don't drive real tier logic anywhere.
+ *
+ * @param {Object} params — legacy signature
+ * @returns {Object} legacy-shaped audience config
  */
-export function buildAudienceConfig({ customerList, geo, hasPixel, retargetingPool, resolvedPixel }) {
-  const lookalike = customerList?.matchCount
-    ? assessLookalikeViability(customerList.matchCount)
-    : { viable: false, tier: "skip", matchCount: null };
-
-  const retargeting = retargetingPool?.approximateCount != null
-    ? assessRetargetingViability(retargetingPool.approximateCount)
-    : { eligible: false, poolSize: 0, budgetPct: 0 };
-
+export function buildAudienceConfig({
+  customerList,
+  geo,
+  hasPixel,
+  retargetingPool,
+  resolvedPixel,
+  audiencePriorities,
+} = {}) {
   const hasVerifiedPixel = !!resolvedPixel?.id;
   const excludeExisting = shouldExcludeExistingCustomers({
     hasCustomerList: !!customerList?.audienceId,
     hasVerifiedPixel,
   });
-
   return {
     geo: geo || { country: "US", states: [] },
-    lookalike,
+    // Legacy shape — no tier logic. Fixed defaults so callers that read
+    // these fields get something structurally valid but not tier-driven.
+    lookalike: { viable: false, tier: "skip", matchCount: customerList?.matchCount ?? null },
     retargeting: {
-      ...retargeting,
+      eligible: false,
+      poolSize: retargetingPool?.approximateCount ?? 0,
+      budgetPct: 0,
       audienceId: retargetingPool?.audienceId || null,
     },
     hasPixel: hasPixel || false,
     resolvedPixel: resolvedPixel || null,
     excludeExistingCustomers: excludeExisting,
     customerListAudienceId: customerList?.audienceId || null,
+    preferredAudienceType: Array.isArray(audiencePriorities) && audiencePriorities.length > 0
+      ? audiencePriorities[0].audience_type
+      : null,
+    audiencePriorities: audiencePriorities || [],
   };
+}
+
+/**
+ * @deprecated Phase 2.7's match-rate veto replaces tier-based viability.
+ * Preserved as a no-op shim until callers are updated. Always returns
+ * "skip" — callers treating this as an indicator should migrate to
+ * reading plan_data.cohort.ad_set_count_decision instead.
+ */
+export function assessLookalikeViability(_matchCount) {
+  return { viable: false, tier: "skip", matchCount: null };
+}
+
+/**
+ * @deprecated Retargeting as a separate ad set is gone in the 2026 model —
+ * Advantage+ Audience expansion replaces it. Preserved as a no-op shim.
+ */
+export function assessRetargetingViability(_poolSize) {
+  return { eligible: false, poolSize: 0, budgetPct: 0 };
 }

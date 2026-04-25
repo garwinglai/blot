@@ -7,6 +7,72 @@ const META_API_VERSION = "v25.0";
 const META_API_BASE = `https://graph.facebook.com/${META_API_VERSION}`;
 
 /**
+ * Filter /me/adaccounts to accounts our app can actually act on.
+ *
+ * Meta's `/me/adaccounts` returns every account the user can see on Facebook,
+ * regardless of what they granted our app in the OAuth consent screen. The
+ * `tasks` field on each account edge is Meta's source of truth for what OUR
+ * app is permitted to do (ADVERTISE / MANAGE / ANALYZE / etc.).
+ *
+ * Lenient policy:
+ *   - If `tasks` is missing (personal ad accounts, non-Business-Manager
+ *     accounts, older API versions), KEEP the account. Better to show an
+ *     unfilterable account than to hide every account and strand the user.
+ *   - If `tasks` is an array (Meta spoke up), require at least one usable
+ *     task. Empty array = Meta confirmed no permission → drop.
+ *
+ * @param {Array<{ id: string, tasks?: string[] }>} accounts raw /me/adaccounts edges
+ * @returns {Array} accounts we can use
+ */
+/**
+ * Extract the set of Business Manager IDs the user granted our app in the
+ * most recent OAuth consent screen, from a /debug_token response.
+ *
+ * Meta's granular consent model for ad-account access is BUSINESS-level, not
+ * per-account. When a user picks "share business X" in the consent screen,
+ * Meta returns:
+ *   granular_scopes: [
+ *     { scope: "ads_management" },                                // blanket, no target_ids
+ *     { scope: "ads_read" },                                      // blanket
+ *     { scope: "business_management", target_ids: ["<BIZ_ID>"] }, // the granted business(es)
+ *   ]
+ *
+ * So to know which ad accounts the user ACTUALLY granted, we cross-reference
+ * each ad account's `business.id` against this set. Accounts owned by a
+ * non-granted business are hidden from the callback.
+ *
+ * Returns null when:
+ *   - granular_scopes is absent (older API, full-access app)
+ *   - business_management scope isn't in granular_scopes
+ *   - business_management is present without target_ids (blanket grant)
+ * In all of these cases the caller should fall through to the lenient
+ * tasks-based filter.
+ *
+ * @param {Object} debugTokenResponse raw /debug_token data
+ * @returns {Set<string> | null} set of granted Business Manager IDs, or null
+ */
+export function extractGrantedBusinessIds(debugTokenResponse) {
+  const granular = debugTokenResponse?.data?.granular_scopes;
+  if (!Array.isArray(granular) || granular.length === 0) return null;
+  const biz = granular.find((g) => g?.scope === "business_management");
+  if (!biz) return null;
+  if (!Array.isArray(biz.target_ids) || biz.target_ids.length === 0) return null;
+  return new Set(biz.target_ids.map(String));
+}
+
+export function filterAccessibleAdAccounts(accounts) {
+  if (!Array.isArray(accounts)) return [];
+  const USABLE_TASKS = new Set(["ADVERTISE", "MANAGE"]);
+  return accounts.filter((a) => {
+    if (!a) return false;
+    // No tasks signal at all → lenient: keep it.
+    if (!Array.isArray(a.tasks)) return true;
+    // Tasks present but empty, or missing ADVERTISE/MANAGE → drop.
+    return a.tasks.some((t) => USABLE_TASKS.has(t));
+  });
+}
+
+/**
  * Create an authenticated Meta API client
  */
 export function createMetaClient(accessToken) {
@@ -52,7 +118,14 @@ export function createMetaClient(accessToken) {
 
   return {
     request,
-    getAdAccounts: () => request("/me/adaccounts", { params: { fields: "id,name,account_status,currency,timezone_name" } }),
+    // `tasks` = role-based permission Meta returns for what our APP can do on
+    //           each account (ADVERTISE / MANAGE / ANALYZE / etc.).
+    // `business{id,name}` = which Business Manager owns the account. Cross-
+    //                       referencing this against granular_scopes'
+    //                       business_management.target_ids is how we filter
+    //                       to accounts the user actually granted in OAuth.
+    //                       Personal ad accounts return null business.
+    getAdAccounts: () => request("/me/adaccounts", { params: { fields: "id,name,account_status,currency,timezone_name,tasks,business{id,name}" } }),
     getMe: () => request("/me", { params: { fields: "id,name,email" } }),
     debugToken: () => request("/debug_token", { params: { input_token: accessToken } }),
   };

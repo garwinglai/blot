@@ -96,18 +96,27 @@ export function createProposePlanEditTool(context) {
         });
       }
 
+      // Filter out no-op changes (AI sometimes includes fields that already match)
+      const effectiveChanges = changes.filter((c) => {
+        const current = getNested(plan, c.field);
+        return current !== c.new_value;
+      });
+      if (effectiveChanges.length === 0) {
+        return JSON.stringify({ error: "No changes needed — the plan already has those values." });
+      }
+
       // Run the deterministic evaluator
       const evaluation = evaluatePlanChange({
         plan,
         brandKit,
-        proposedChanges: changes.map((c) => ({ field: c.field, newValue: c.new_value })),
+        proposedChanges: effectiveChanges.map((c) => ({ field: c.field, newValue: c.new_value })),
       });
 
       const pendingAction = {
         action: "update_plan",
         payload: {
           plan_id: planId,
-          changes,
+          changes: effectiveChanges,
           summary,
           evaluation,
           // Snapshot of the plan AT THE TIME the edit was proposed, used by the
@@ -132,4 +141,9 @@ export function createProposePlanEditTool(context) {
       return JSON.stringify({ pending_action: pendingAction });
     },
   });
+}
+
+function getNested(obj, path) {
+  if (!obj || !path) return undefined;
+  return path.split(".").reduce((cur, key) => cur?.[key], obj);
 }

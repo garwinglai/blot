@@ -38,8 +38,8 @@ export async function POST() {
         tokenLength: int.access_token?.length || 0,
       });
       try {
-        const synced = await syncMetaCampaignsToDb(supabase, user.id, int.access_token, int.ad_account_id);
-        allSynced.push(...synced);
+        const { imported } = await syncMetaCampaignsToDb(supabase, user.id, int.access_token, int.ad_account_id);
+        allSynced.push(...imported);
       } catch (err) {
         console.error(`[sync-meta] Failed for ${int.ad_account_id}:`, err.message);
         errors.push({ adAccountId: int.ad_account_id, error: err.message });

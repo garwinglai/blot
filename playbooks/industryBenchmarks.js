@@ -342,10 +342,18 @@ export function validateBenchmarks(benchmarks) {
   return clamped;
 }
 
-/** Returns curated benchmarks for the industry, or null for "Other"/unknown. */
+import { getBenchmarksKey } from "./industriesMeta";
+
+/** Returns curated benchmarks for the industry, or null if no Wave 1 data.
+ *  Resolves via industriesMeta.benchmarksKey so strategically-split labels
+ *  (e.g. "Fitness Studios & Gyms" → "Fitness & Sports") still hit benchmarks,
+ *  and Wave 2 regulated industries (political, gambling) correctly return null.
+ *  Falls back to a direct label match so unmapped legacy labels still work. */
 export function lookupIndustryBenchmarks(industryLabel) {
   if (!industryLabel) return null;
-  const entry = INDUSTRY_BENCHMARKS[industryLabel];
+  const benchmarksKey = getBenchmarksKey(industryLabel) ?? industryLabel;
+  if (!benchmarksKey) return null;
+  const entry = INDUSTRY_BENCHMARKS[benchmarksKey];
   if (!entry) return null;
   return { ...entry, source: "curated" };
 }

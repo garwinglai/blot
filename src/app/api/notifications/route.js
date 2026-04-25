@@ -1,62 +1,34 @@
 /**
  * Notifications API Route
- * GET  /api/notifications — list user's notifications (smart filtering by type)
- * PATCH /api/notifications — mark as read, link conversation
+ * GET    /api/notifications — list all user notifications
+ * PATCH  /api/notifications — link conversation to notification
+ * DELETE /api/notifications — dismiss notifications (critical ones require resolve: true)
  */
 
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
-
-const RESURFACE_MS = 24 * 60 * 60 * 1000; // 24 hours
 
 export async function GET() {
   try {
     const { user, error: authError, supabase } = await getAuthUser();
     if (authError || !user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-    // Diagnosis notifications: only unread (read ones vanish)
-    const diagPromise = supabase
+    const { data: notifications, error } = await supabase
       .from("notifications")
       .select("*")
       .eq("user_id", user.id)
-      .eq("type", "diagnosis")
-      .eq("is_read", false)
       .order("created_at", { ascending: false })
-      .limit(20);
+      .limit(30);
 
-    // Action notifications: join with lifecycle_actions to check resolution
-    const actionPromise = supabase
-      .from("notifications")
-      .select("*, lifecycle_actions!action_id!left(status)")
-      .eq("user_id", user.id)
-      .eq("type", "action")
-      .order("created_at", { ascending: false })
-      .limit(20);
-
-    const [{ data: diagNotifs, error: e1 }, { data: rawActions, error: e2 }] = await Promise.all([diagPromise, actionPromise]);
-
-    if (e1 || e2) {
-      console.error("[notifications] Fetch error:", e1 || e2);
+    if (error) {
+      console.error("[notifications] Fetch error:", error);
       return NextResponse.json({ error: "Failed to fetch notifications" }, { status: 500 });
     }
 
-    // Keep action notifications that are unlinked (legacy) or whose action is still pending
-    const actionNotifs = (rawActions || [])
-      .filter((n) => !n.action_id || n.lifecycle_actions?.status === "pending")
-      .map(({ lifecycle_actions, ...n }) => n);
-
-    // Merge, sort by created_at desc, cap at 20
-    const notifications = [...(diagNotifs || []), ...actionNotifs]
-      .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
-      .slice(0, 20);
-
-    // Badge count: unread diagnoses + action notifications that are unread OR re-surfaced (read > 24h ago)
-    const resurfaceCutoff = new Date(Date.now() - RESURFACE_MS).toISOString();
-    const unreadCount =
-      (diagNotifs || []).length +
-      actionNotifs.filter((n) => !n.is_read || !n.read_at || n.read_at < resurfaceCutoff).length;
-
-    return NextResponse.json({ notifications, unreadCount });
+    return NextResponse.json({
+      notifications: notifications || [],
+      unreadCount: (notifications || []).length,
+    });
   } catch (err) {
     console.error("[notifications] GET error:", err);
     return NextResponse.json({ error: "Failed to fetch notifications" }, { status: 500 });
@@ -68,25 +40,8 @@ export async function PATCH(request) {
     const { user, error: authError, supabase } = await getAuthUser();
     if (authError || !user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-    const { notificationIds, markAllRead, conversationId } = await request.json();
+    const { notificationIds, conversationId } = await request.json();
 
-    // Mark as read with timestamp
-    let query = supabase
-      .from("notifications")
-      .update({ is_read: true, read_at: new Date().toISOString() })
-      .eq("user_id", user.id);
-
-    if (!markAllRead && Array.isArray(notificationIds)) {
-      query = query.in("id", notificationIds);
-    }
-
-    const { error } = await query;
-    if (error) {
-      console.error("[notifications] Update error:", error);
-      return NextResponse.json({ error: "Failed to update notifications" }, { status: 500 });
-    }
-
-    // Link conversation to specific notifications
     if (conversationId && Array.isArray(notificationIds)) {
       await supabase
         .from("notifications")
@@ -99,5 +54,51 @@ export async function PATCH(request) {
   } catch (err) {
     console.error("[notifications] PATCH error:", err);
     return NextResponse.json({ error: "Failed to update notifications" }, { status: 500 });
+  }
+}
+
+export async function DELETE(request) {
+  try {
+    const { user, error: authError, supabase } = await getAuthUser();
+    if (authError || !user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+    let notificationIds, resolve;
+    try {
+      const body = await request.json();
+      notificationIds = body.notificationIds;
+      resolve = body.resolve;
+    } catch { /* no body = delete all */ }
+
+    // Specific IDs
+    if (Array.isArray(notificationIds) && notificationIds.length > 0) {
+      // If not resolving, block critical notifications
+      if (!resolve) {
+        const { data: criticals } = await supabase
+          .from("notifications")
+          .select("id")
+          .in("id", notificationIds)
+          .eq("is_critical", true);
+        if (criticals?.length) {
+          return NextResponse.json(
+            { error: "critical_notification", ids: criticals.map((c) => c.id) },
+            { status: 400 }
+          );
+        }
+      }
+
+      await supabase.from("notifications").delete()
+        .eq("user_id", user.id)
+        .in("id", notificationIds);
+    } else {
+      // Bulk delete: skip critical notifications
+      await supabase.from("notifications").delete()
+        .eq("user_id", user.id)
+        .eq("is_critical", false);
+    }
+
+    return NextResponse.json({ success: true });
+  } catch (err) {
+    console.error("[notifications] DELETE error:", err);
+    return NextResponse.json({ error: "Failed to clear notifications" }, { status: 500 });
   }
 }

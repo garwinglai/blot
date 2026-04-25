@@ -4,6 +4,8 @@
  * Deduplicates: only creates if no existing unread notification for same campaign + rule.
  */
 
+import { maybeSendAlert } from "@/services/email/campaignAlerts";
+
 export async function createNotifications(adminClient, userId, campaignId, diagnoses, actions) {
   const rows = [];
 
@@ -24,7 +26,7 @@ export async function createNotifications(adminClient, userId, campaignId, diagn
       campaign_id: campaignId,
       action_id: a.id || null,
       title: formatActionTitle(a.action_type),
-      body: a.reasoning || "",
+      body: a.reasoning ? `Blot recommends this based on your campaign data. ${a.reasoning}` : "",
       type: "action",
     });
   }
@@ -42,6 +44,25 @@ export async function createNotifications(adminClient, userId, campaignId, diagn
 
   if (newRows.length > 0) {
     await adminClient.from("notifications").insert(newRows);
+
+    // Fetch campaign name for email context
+    const { data: campaign } = await adminClient
+      .from("campaigns")
+      .select("name")
+      .eq("id", campaignId)
+      .maybeSingle();
+    const campaignName = campaign?.name || null;
+
+    // Send email alerts (fire-and-forget, parallel)
+    const emailPromises = newRows.map((row) => {
+      const category = row.type === "action" ? "action_recommendations" : "performance_alerts";
+      return maybeSendAlert(adminClient, userId, category, {
+        title: row.title,
+        body: row.body,
+        campaignName,
+      });
+    });
+    Promise.allSettled(emailPromises);
   }
 }
 
