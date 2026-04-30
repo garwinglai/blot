@@ -18,15 +18,23 @@ function sumActionArray(arr) {
 // v5 (Phase D): pick the 8 v5 funnel columns off a transformInsightsData() row.
 // Returns ZERO (not null) for missing fields so static creatives + missing video
 // signals match Phase A's `INTEGER DEFAULT 0` migration contract.
-// Source: BLOT-V5-ARCHITECTURE.md §18, §19 | confidence: HIGH (locked schema).
+//
+// Two columns sourced defensively (master §24 Risk #8):
+//   - video_3_sec_watched: from `actions` array (action_type=video_view), since
+//     Meta does NOT expose `video_3_sec_watched_actions` as a top-level field.
+//   - video_p95_watched: stays at 0; Meta only exposes p25/p50/p75/p100, no p95.
+//     Phase F treats this as `unmeasured` until v1.1+.
+//
+// Source: BLOT-V5-ARCHITECTURE.md §18, §19, §24 | confidence: HIGH (Meta API verified).
 function v5FunnelColumns(insight) {
   return {
-    video_3_sec_watched: sumActionArray(insight.video3SecWatchedActions),
+    video_3_sec_watched: extractActionValue(insight.actions, ACTION_TYPES.VIDEO_VIEW),
     video_thruplay_watched: sumActionArray(insight.videoThruplayWatchedActions),
     video_p25_watched: sumActionArray(insight.videoP25WatchedActions),
     video_p50_watched: sumActionArray(insight.videoP50WatchedActions),
     video_p75_watched: sumActionArray(insight.videoP75WatchedActions),
-    video_p95_watched: sumActionArray(insight.videoP95WatchedActions),
+    // v5: p95 not exposed by Meta API. Locked at 0 until v1.1+ deferral lands.
+    video_p95_watched: 0,
     outbound_clicks: sumActionArray(insight.outboundClicks),
     unique_outbound_clicks: sumActionArray(insight.uniqueOutboundClicks),
   };

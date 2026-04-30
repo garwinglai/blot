@@ -44,11 +44,14 @@ const VIDEO_METRICS = [
   "video_p100_watched_actions",
   "video_avg_time_watched_actions",
   "cost_per_thruplay",
-  // v5 (Phase D): per master §18 — hook + thruplay + p95 used by v5 funnel taxonomy.
-  // Source: BLOT-V5-ARCHITECTURE.md §18 | confidence: HIGH (locked schema).
-  "video_3_sec_watched_actions",
+  // v5 (Phase D): per master §18 — thruplay used by v5 funnel taxonomy.
+  // 3-sec views are sourced from the `actions` array (action_type=video_view),
+  // NOT a top-level field — Meta rejects `video_3_sec_watched_actions` as
+  // invalid (Meta API v22+). p95 is not exposed by Meta at all (only
+  // p25/p50/p75/p100); the v5 column stays at 0 until v1.1+. Defensive
+  // handling per master §24 Risk #8.
+  // Source: BLOT-V5-ARCHITECTURE.md §18, §24 | confidence: HIGH (Meta API verified).
   "video_thruplay_watched_actions",
-  "video_p95_watched_actions",
 ];
 
 // Link/landing page metrics
@@ -407,12 +410,13 @@ function transformInsightsData(data) {
     videoP50WatchedActions: row.video_p50_watched_actions || [],
     videoP75WatchedActions: row.video_p75_watched_actions || [],
     videoP100WatchedActions: row.video_p100_watched_actions || [],
-    // v5 (Phase D): per master §18 — hook + thruplay + p95 + unique outbound,
+    // v5 (Phase D): per master §18 — thruplay + unique outbound + outbound,
     // kept as raw arrays so transformMetrics can sum them into per-row columns.
-    // Source: BLOT-V5-ARCHITECTURE.md §18 | confidence: HIGH (locked schema).
-    video3SecWatchedActions: row.video_3_sec_watched_actions || [],
+    // 3-sec views come from `actions` array (action_type=video_view), not a
+    // top-level field. p95 is not exposed by Meta (only p25/p50/p75/p100).
+    // Defensive handling per master §24 Risk #8.
+    // Source: BLOT-V5-ARCHITECTURE.md §18, §24 | confidence: HIGH (Meta API verified).
     videoThruplayWatchedActions: row.video_thruplay_watched_actions || [],
-    videoP95WatchedActions: row.video_p95_watched_actions || [],
     outboundClicks: row.outbound_clicks || [],
     uniqueOutboundClicks: row.unique_outbound_clicks || [],
 
