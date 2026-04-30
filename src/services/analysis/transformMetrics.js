@@ -5,6 +5,33 @@
 
 import { extractActionValue, ACTION_TYPES } from "@/services/meta/insights";
 
+// v5 (Phase D): sum a Meta `[{value: "N"}]` array into a single integer.
+// Mirrors the existing extractVideoViews() pattern from campaigns/transform.js.
+// Used for video_3_sec / thruplay / p95 / outbound / unique_outbound — all of which
+// Meta returns as `[{action_type, value}]` arrays even at the top level.
+// Source: BLOT-V5-ARCHITECTURE.md §18 | confidence: HIGH (locked schema).
+function sumActionArray(arr) {
+  if (!arr || !Array.isArray(arr)) return 0;
+  return arr.reduce((sum, v) => sum + parseInt(v.value || 0, 10), 0);
+}
+
+// v5 (Phase D): pick the 8 v5 funnel columns off a transformInsightsData() row.
+// Returns ZERO (not null) for missing fields so static creatives + missing video
+// signals match Phase A's `INTEGER DEFAULT 0` migration contract.
+// Source: BLOT-V5-ARCHITECTURE.md §18, §19 | confidence: HIGH (locked schema).
+function v5FunnelColumns(insight) {
+  return {
+    video_3_sec_watched: sumActionArray(insight.video3SecWatchedActions),
+    video_thruplay_watched: sumActionArray(insight.videoThruplayWatchedActions),
+    video_p25_watched: sumActionArray(insight.videoP25WatchedActions),
+    video_p50_watched: sumActionArray(insight.videoP50WatchedActions),
+    video_p75_watched: sumActionArray(insight.videoP75WatchedActions),
+    video_p95_watched: sumActionArray(insight.videoP95WatchedActions),
+    outbound_clicks: sumActionArray(insight.outboundClicks),
+    unique_outbound_clicks: sumActionArray(insight.uniqueOutboundClicks),
+  };
+}
+
 /**
  * Transform a single insight row into a campaign_metrics_daily row.
  */
@@ -50,6 +77,7 @@ export function transformCoreRow(insight, userId, entityType) {
     initiate_checkouts: ic,
     purchases,
     leads,
+    ...v5FunnelColumns(insight),
   };
 }
 
@@ -105,6 +133,7 @@ export function transformFunnelRow(insight, userId) {
       checkout_rate: atc > 0 ? ic / atc : 0,
       purchase_rate: ic > 0 ? purchases / ic : 0,
     },
+    ...v5FunnelColumns(insight),
   };
 }
 

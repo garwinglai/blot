@@ -407,6 +407,14 @@ function transformInsightsData(data) {
     videoP50WatchedActions: row.video_p50_watched_actions || [],
     videoP75WatchedActions: row.video_p75_watched_actions || [],
     videoP100WatchedActions: row.video_p100_watched_actions || [],
+    // v5 (Phase D): per master §18 — hook + thruplay + p95 + unique outbound,
+    // kept as raw arrays so transformMetrics can sum them into per-row columns.
+    // Source: BLOT-V5-ARCHITECTURE.md §18 | confidence: HIGH (locked schema).
+    video3SecWatchedActions: row.video_3_sec_watched_actions || [],
+    videoThruplayWatchedActions: row.video_thruplay_watched_actions || [],
+    videoP95WatchedActions: row.video_p95_watched_actions || [],
+    outboundClicks: row.outbound_clicks || [],
+    uniqueOutboundClicks: row.unique_outbound_clicks || [],
 
     // Quality rankings
     qualityRanking: row.quality_ranking || null,

@@ -122,3 +122,65 @@ describe("transformFunnelRow", () => {
     expect(row.conversion_rates.click_rate).toBe(0);
   });
 });
+
+// v5 Phase D — video + outbound funnel columns
+const mockInsightV5Video = {
+  ...mockInsight,
+  video3SecWatchedActions: [{ action_type: "video_view", value: "8000" }],
+  videoThruplayWatchedActions: [{ action_type: "video_view", value: "1200" }],
+  videoP25WatchedActions: [{ action_type: "video_view", value: "5000" }],
+  videoP50WatchedActions: [{ action_type: "video_view", value: "3000" }],
+  videoP75WatchedActions: [{ action_type: "video_view", value: "1800" }],
+  videoP95WatchedActions: [{ action_type: "video_view", value: "900" }],
+  outboundClicks: [{ action_type: "outbound_click", value: "175" }],
+  uniqueOutboundClicks: [{ action_type: "outbound_click", value: "150" }],
+};
+
+describe("v5 funnel columns — transformCoreRow", () => {
+  it("populates 8 v5 columns from a video insight", () => {
+    const row = transformCoreRow(mockInsightV5Video, "user_1", "ad");
+    expect(row.video_3_sec_watched).toBe(8000);
+    expect(row.video_thruplay_watched).toBe(1200);
+    expect(row.video_p25_watched).toBe(5000);
+    expect(row.video_p50_watched).toBe(3000);
+    expect(row.video_p75_watched).toBe(1800);
+    expect(row.video_p95_watched).toBe(900);
+    expect(row.outbound_clicks).toBe(175);
+    expect(row.unique_outbound_clicks).toBe(150);
+  });
+
+  it("static creative — all 6 video columns are 0, not null", () => {
+    const row = transformCoreRow(mockInsight, "user_1", "ad");
+    expect(row.video_3_sec_watched).toBe(0);
+    expect(row.video_thruplay_watched).toBe(0);
+    expect(row.video_p25_watched).toBe(0);
+    expect(row.video_p50_watched).toBe(0);
+    expect(row.video_p75_watched).toBe(0);
+    expect(row.video_p95_watched).toBe(0);
+    expect(row.outbound_clicks).toBe(0);
+    expect(row.unique_outbound_clicks).toBe(0);
+  });
+
+  it("missing video arrays — fallback to 0", () => {
+    const row = transformCoreRow({ dateStart: "2026-03-26" }, "user_1", "campaign");
+    expect(row.video_3_sec_watched).toBe(0);
+    expect(row.outbound_clicks).toBe(0);
+  });
+});
+
+describe("v5 funnel columns — transformFunnelRow", () => {
+  it("populates 8 v5 columns from a video insight", () => {
+    const row = transformFunnelRow(mockInsightV5Video, "user_1");
+    expect(row.video_3_sec_watched).toBe(8000);
+    expect(row.video_thruplay_watched).toBe(1200);
+    expect(row.video_p95_watched).toBe(900);
+    expect(row.outbound_clicks).toBe(175);
+    expect(row.unique_outbound_clicks).toBe(150);
+  });
+
+  it("static creative — all 6 video columns are 0, not null", () => {
+    const row = transformFunnelRow(mockInsight, "user_1");
+    expect(row.video_3_sec_watched).toBe(0);
+    expect(row.outbound_clicks).toBe(0);
+  });
+});
