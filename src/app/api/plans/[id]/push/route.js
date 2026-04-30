@@ -87,6 +87,26 @@ export async function POST(request, { params }) {
       );
     }
 
+    // ── v5 pre-push angle backfill (master Section 8 step 3) ──
+    // For v5 plans, freeze the committed angles + hooks into
+    // plan_data.test_structure so the analyzer (Phase F) can attribute
+    // performance per angle. Increment plan_data.version. v4 plans skipped.
+    if (plan.plan_data?.plan_version === "5.0" && plan.plan_data?.test_structure) {
+      const backfilled = backfillV5AnglesPrePush({ planData: plan.plan_data, experiments, generatedAds });
+      const { error: backfillErr } = await supabase
+        .from("campaign_plans")
+        .update({ plan_data: backfilled })
+        .eq("id", id)
+        .eq("user_id", user.id);
+      if (backfillErr) {
+        return NextResponse.json(
+          { error: `v5 angle backfill failed: ${backfillErr.message}` },
+          { status: 500 }
+        );
+      }
+      plan.plan_data = backfilled;
+    }
+
     // ── Business profile for landing page + special_ad_categories ──
     // Single fetch — used for landing page fallback AND Meta special category
     // routing. `brand_kits` was a non-existent table in earlier code; the real
@@ -229,4 +249,52 @@ export async function POST(request, { params }) {
     console.error("[plans/push]", err);
     return NextResponse.json({ error: err.message }, { status: 500 });
   }
+}
+
+/**
+ * Master Section 8 step 3: before Meta push, freeze the committed angles +
+ * hooks from creative_experiments into plan_data.test_structure. Increment
+ * plan_data.version. Append an audit_log entry of type angle_backfill_pre_push.
+ *
+ * Pure function — caller persists. Tested implicitly via push integration.
+ */
+function backfillV5AnglesPrePush({ planData, experiments, generatedAds }) {
+  const angles = (experiments || []).map((e) => ({
+    angle_id: e.angle_id || null,
+    experiment_id: e.id,
+    ads_assigned: (generatedAds || []).filter((a) => a.experiment_id === e.id).length,
+    hypothesis: "",
+    source: "creative_experiments",
+    confidence: "moderate",
+  }));
+  const hooks = (experiments || []).flatMap((e) =>
+    (e.hooks || []).map((h, idx) => ({
+      hook_id: `${e.id}_hook_${idx}`,
+      attached_to_angle: e.angle_id || null,
+      creative_id: e.id,
+      text: typeof h === "string" ? h : (h?.text || ""),
+    }))
+  );
+  const auditLog = Array.isArray(planData.audit_log) ? planData.audit_log : [];
+  const nextVersion = (planData.version || 1) + 1;
+  return {
+    ...planData,
+    version: nextVersion,
+    test_structure: {
+      ...planData.test_structure,
+      angles_under_test: angles,
+      hooks_under_test: hooks,
+    },
+    audit_log: [
+      ...auditLog,
+      {
+        type: "angle_backfill_pre_push",
+        at: new Date().toISOString(),
+        version_after: nextVersion,
+        angle_count: angles.length,
+        hook_count: hooks.length,
+        ad_count: (generatedAds || []).length,
+      },
+    ],
+  };
 }
