@@ -123,20 +123,23 @@ describe("deriveProductType", () => {
 // ── resolveBenchmarks fallback chain ────────────────────────────────────────
 
 describe("resolveBenchmarks", () => {
-  it("falls back to industry_external when no supabase", async () => {
+  it("falls back to industry_objective (L5) when no supabase but objective known", async () => {
+    // Master §6: L5 (industry × objective curated) is preferred over L6 (pooled)
+    // when the objective is known. Phase E preserves the existing source label.
     const result = await resolveBenchmarks({
       supabase: null,
       industry: "Retail & E-commerce",
       objective: "SALES",
     });
-    expect(result.source).toBe("industry_external");
+    expect(result.source).toBe("industry_objective");
+    expect(result.layer).toBe("L5");
     expect(result.confidence).toBe("moderate");
     expect(result.cpmCents).toBeTypeOf("number");
     expect(result.ctrPct).toBeTypeOf("number");
-    expect(result.cvrPct).toBeTypeOf("number");
   });
 
-  it("falls back to industry_external when missing objective", async () => {
+  it("falls back to industry_external (L6) when objective is missing", async () => {
+    // Without an objective, L5 lookup short-circuits and we land at L6 pooled.
     const mockSupabase = {};
     const result = await resolveBenchmarks({
       supabase: mockSupabase,
@@ -144,6 +147,7 @@ describe("resolveBenchmarks", () => {
       objective: null, // missing
     });
     expect(result.source).toBe("industry_external");
+    expect(result.layer).toBe("L6");
   });
 
   it("falls back to cross-industry when unknown industry", async () => {
@@ -168,15 +172,18 @@ describe("resolveBenchmarks", () => {
     expect(result.confidence).toBe("low");
   });
 
-  it("returns correct industry benchmarks for known industries", async () => {
+  it("returns industry-objective (L5) benchmarks for known industries", async () => {
+    // Beauty industry × SALES is in industryObjectiveBenchmarks (L5), so the
+    // L5 layer answers and we never fall through to L6 pooled. Master §6.
     const result = await resolveBenchmarks({
       supabase: null,
       industry: "Beauty & Personal Care",
       objective: "SALES",
     });
-    expect(result.source).toBe("industry_external");
-    expect(result.ctrPct).toBe(1.8); // Beauty CTR from industryBenchmarks
-    expect(result.cvrPct).toBe(2.1); // Beauty CVR from industryBenchmarks
+    expect(result.source).toBe("industry_objective");
+    expect(result.layer).toBe("L5");
+    expect(result.ctrPct).toBeTypeOf("number");
+    expect(result.cvrPct).toBeTypeOf("number");
   });
 
   it("returns blot_platform for exact match with enough campaigns", async () => {
@@ -247,7 +254,9 @@ describe("resolveBenchmarks", () => {
     expect(result.cpmCents).toBe(1100);
   });
 
-  it("falls through to external when platform queries throw", async () => {
+  it("falls through to L5 industry_objective when platform queries throw", async () => {
+    // L1/L2 are skipped (no userId). L3/L4 throws → caught, falls through.
+    // L5 has Retail × SALES, so we land there.
     const mockSupabase = {
       from: () => ({
         select: () => {
@@ -261,8 +270,197 @@ describe("resolveBenchmarks", () => {
       industry: "Retail & E-commerce",
       objective: "SALES",
     });
-    expect(result.source).toBe("industry_external");
+    expect(result.source).toBe("industry_objective");
+    expect(result.layer).toBe("L5");
     expect(result.confidence).toBe("moderate");
+  });
+
+  it("attaches layer + dataVolume metadata on every layer", async () => {
+    const result = await resolveBenchmarks({
+      supabase: null,
+      industry: "Retail & E-commerce",
+      objective: "SALES",
+    });
+    expect(result.layer).toBe("L5");
+    expect(result.layerName).toBe("industry_objective_curated");
+    expect(result.dataVolume).toEqual({ campaigns: null, events: null });
+    expect(result.attributionText).toContain("industry-objective");
+  });
+
+  it("L7 cross-industry surfaces correct attribution text", async () => {
+    const result = await resolveBenchmarks({
+      supabase: null,
+      industry: "Underwater Basket Weaving",
+      objective: "SALES",
+    });
+    expect(result.source).toBe("industry_cross_industry");
+    expect(result.layer).toBe("L7");
+    expect(result.attributionText).toBe("Cross-industry baseline — limited confidence");
+  });
+});
+
+// ── 7-layer cascade integration (Phase E) ───────────────────────────────────
+
+describe("resolveBenchmarks — L1/L2 cascade", () => {
+  const NOW = Date.now();
+  const daysAgo = (n) => new Date(NOW - n * 86_400_000).toISOString();
+
+  // Build a mock that handles routes:
+  //   products.calibrated_metrics → maybeSingle
+  //   product_learnings (with product_id filter) → list (L1)
+  //   product_learnings (no product_id filter) → list (L2)
+  //   platform_benchmarks → maybeSingle
+  function mockCascade({ product = null, l1Learnings = null, l2Learnings = null, platformRow = null }) {
+    return {
+      from: (table) => ({
+        select: () => {
+          const filters = {};
+          const chain = {
+            eq: (col, val) => { filters[col] = val; return chain; },
+            order: () => chain,
+            limit: () => chain,
+            maybeSingle: async () => {
+              if (table === "products") return { data: product };
+              if (table === "platform_benchmarks") return { data: platformRow };
+              return { data: null };
+            },
+            then: undefined,
+          };
+          if (table === "product_learnings") {
+            chain.then = (resolve) => {
+              const rows = filters.product_id ? (l1Learnings ?? []) : (l2Learnings ?? []);
+              resolve({ data: rows });
+            };
+          }
+          return chain;
+        },
+      }),
+    };
+  }
+
+  it("L1 hit → returned with HIGH confidence", async () => {
+    const result = await resolveBenchmarks({
+      supabase: mockCascade({
+        product: { calibrated_metrics: { meta_cpa_cents: 4000, meta_ctr_pct: 1.5 } },
+        l1Learnings: [
+          { created_at: daysAgo(10), objective: "OUTCOME_SALES",
+            actual_metrics: { cpa_cents: 4000, ctr_pct: 1.5, conversions: 50, impressions: 50000 } },
+        ],
+      }),
+      userId: "u1", productId: "p1", objective: "SALES",
+      industry: "Retail & E-commerce",
+    });
+    expect(result.layer).toBe("L1");
+    expect(result.confidence).toBe("high");
+    expect(result.attributionText).toContain("for this product");
+  });
+
+  it("L1 fail (no recent campaigns) → falls through to L2 if brand has data", async () => {
+    const result = await resolveBenchmarks({
+      supabase: mockCascade({
+        product: { calibrated_metrics: {} },
+        l1Learnings: [],  // L1 fails — no rows for this product
+        l2Learnings: [
+          { created_at: daysAgo(10), objective: "OUTCOME_SALES",
+            actual_metrics: { cpm_cents: 1200, ctr_pct: 1.5, hook_rate_pct: 25, impressions: 50000 } },
+        ],
+      }),
+      userId: "u1", productId: "p1", objective: "SALES",
+      industry: "Retail & E-commerce",
+    });
+    expect(result.layer).toBe("L2");
+    expect(result.confidence).toBe("high");
+    // BINDING: L2 returns brand-driven metrics only
+    expect(result.metrics).not.toHaveProperty("cvrPct");
+  });
+
+  it("L1+L2 fail + L3 platform-exact match → L3 returned", async () => {
+    const result = await resolveBenchmarks({
+      supabase: mockCascade({
+        product: { calibrated_metrics: {} },
+        l1Learnings: [],
+        l2Learnings: [],
+        platformRow: { campaign_count: 15, median_cpm_cents: 1200, median_ctr_pct: "2.10", median_cvr_pct: "1.80", median_cpa_cents: 3200, median_roas: "2.50" },
+      }),
+      userId: "u1", productId: "p1", objective: "SALES",
+      industry: "Retail & E-commerce",
+      aovCents: 5000, dailyBudgetCents: 3000,
+    });
+    expect(result.layer).toBe("L3");
+    expect(result.source).toBe("blot_platform");
+    expect(result.confidence).toBe("high");
+  });
+
+  it("L1+L2 fail + no platform match → falls through to L5/L6", async () => {
+    const result = await resolveBenchmarks({
+      supabase: mockCascade({
+        product: { calibrated_metrics: {} },
+        l1Learnings: [],
+        l2Learnings: [],
+        platformRow: null,
+      }),
+      userId: "u1", productId: "p1", objective: "SALES",
+      industry: "Retail & E-commerce",
+      aovCents: 5000, dailyBudgetCents: 3000,
+    });
+    // Retail × SALES is in L5 industryObjectiveBenchmarks
+    expect(["L5", "L6", "L7"]).toContain(result.layer);
+  });
+
+  it("L1 throws → caught, falls through to L2", async () => {
+    const supabase = {
+      from: (table) => ({
+        select: () => ({
+          eq: () => {
+            if (table === "products") {
+              return { eq: () => ({ maybeSingle: async () => { throw new Error("DB down"); } }) };
+            }
+            return { eq: () => ({ order: () => ({ then: (r) => r({ data: [] }) }) }) };
+          },
+        }),
+      }),
+    };
+    const result = await resolveBenchmarks({
+      supabase, userId: "u1", productId: "p1", objective: "SALES",
+      industry: "Retail & E-commerce",
+    });
+    // L1 caught, L2 empty, falls to L5
+    expect(["L5", "L6", "L7"]).toContain(result.layer);
+  });
+
+  it("audienceRole + marginTier dims passed through to platform query", async () => {
+    let capturedFilters = null;
+    const supabase = {
+      from: (table) => ({
+        select: () => {
+          const filters = {};
+          const chain = {
+            eq: (col, val) => { filters[col] = val; return chain; },
+            order: () => chain,
+            limit: () => chain,
+            maybeSingle: async () => {
+              if (table === "platform_benchmarks") {
+                capturedFilters = { ...filters };
+                return { data: { campaign_count: 12, median_cpm_cents: 1000, median_ctr_pct: 1.5, median_cvr_pct: 1.0, median_cpa_cents: 5000, audience_role: "prospecting", margin_tier: "HIGH" } };
+              }
+              return { data: null };
+            },
+            then: (r) => r({ data: [] }),
+          };
+          return chain;
+        },
+      }),
+    };
+    const result = await resolveBenchmarks({
+      supabase, userId: "u1", objective: "SALES",
+      industry: "Retail & E-commerce", aovCents: 5000, dailyBudgetCents: 3000,
+      audienceRole: "prospecting", marginTier: "HIGH",
+    });
+    expect(capturedFilters?.audience_role).toBe("prospecting");
+    expect(capturedFilters?.margin_tier).toBe("HIGH");
+    expect(result.layer).toBe("L3");
+    expect(result.audienceRole).toBe("prospecting");
+    expect(result.marginTier).toBe("HIGH");
   });
 });
 

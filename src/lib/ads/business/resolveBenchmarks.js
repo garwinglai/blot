@@ -1,23 +1,26 @@
 /**
- * Three-layer benchmark resolution: user's own data > Blot platform > external industry.
+ * 7-layer benchmark resolution per master §6.
  *
- * Layer 1: platform_benchmarks — aggregated from Blot users' actual campaign data,
- *   keyed by industry + product_type + AOV bracket + budget bracket + objective.
- *   Exact match first, then relax dimensions.
+ * L1: this product, this account (resolveL1Benchmarks)
+ * L2: this brand, all products — brand-driven metrics only (resolveL2Benchmarks)
+ * L3: platform_benchmarks exact bucket (10+ campaigns)
+ * L4: platform_benchmarks relaxed bucket (5+ campaigns, progressive relaxation)
+ * L5: industry × objective curated 2025/26 (industryObjectiveBenchmarks)
+ * L6: industry pooled (industryBenchmarks)
+ * L7: cross-industry medians (benchmarks)
  *
- * Layer 2: External industry benchmarks — curated per-industry data from WordStream,
- *   Triple Whale, etc. (playbooks/industryBenchmarks.js).
- *
- * Layer 3: Cross-industry fallback — hardcoded medians from benchmarks.js.
- *
- * Returns { source, confidence, cpmCents, ctrPct, cvrPct, cpaCents, roas } —
- * a superset of what extractBenchmarkMetrics returns, so it's a drop-in replacement
- * for the industryMetrics parameter of resolveCalibratedMetrics.
+ * Phase E §25 wire-map note: this dispatcher prepends L1/L2 ahead of the
+ * existing L3-L7 cascade. The legacy `source` strings ("blot_platform",
+ * "blot_platform_relaxed", "industry_objective", "industry_external",
+ * "industry_cross_industry") stay for backward compat; new layer fields
+ * (`layer`, `layerName`, `dataVolume`) are additive.
  */
 
 import { lookupIndustryBenchmarks, lookupBenchmark } from "@/playbooks/industryBenchmarks";
 import { BENCHMARKS } from "@/playbooks/benchmarks";
 import { inferBusinessModel } from "@/playbooks/businessModelMap";
+import { resolveL1Benchmarks } from "./resolveL1Benchmarks";
+import { resolveL2Benchmarks } from "./resolveL2Benchmarks";
 
 // ── Bracket helpers ─────────────────────────────────────────────────────────
 
@@ -106,10 +109,13 @@ export function deriveProductType(industry) {
  * Query platform_benchmarks for an exact dimension match.
  * Returns null if no match or insufficient data.
  */
+// Source: master §7 platform_benchmarks v5 columns | confidence: HIGH
+const PLATFORM_SELECT = "campaign_count, median_cpm_cents, p25_cpm_cents, p75_cpm_cents, median_ctr_pct, p25_ctr_pct, p75_ctr_pct, median_cvr_pct, p25_cvr_pct, p75_cvr_pct, median_cpa_cents, p25_cpa_cents, p75_cpa_cents, median_cpc_cents, median_cpl_cents, median_cpp_cents, median_roas, median_frequency, median_lpv_rate_pct, p25_lpv_rate_pct, p75_lpv_rate_pct, median_atc_per_lpv_pct, p25_atc_per_lpv_pct, p75_atc_per_lpv_pct, median_purchase_per_atc_pct, p25_purchase_per_atc_pct, p75_purchase_per_atc_pct, audience_role, margin_tier";
+
 async function queryPlatformBenchmarks(supabase, dims) {
   const query = supabase
     .from("platform_benchmarks")
-    .select("campaign_count, median_cpm_cents, median_ctr_pct, median_cvr_pct, median_cpa_cents, median_cpc_cents, median_cpl_cents, median_cpp_cents, median_roas, median_frequency")
+    .select(PLATFORM_SELECT)
     .eq("ad_platform", dims.adPlatform)
     .eq("industry", dims.industry)
     .eq("product_type", dims.productType)
@@ -125,6 +131,13 @@ async function queryPlatformBenchmarks(supabase, dims) {
   }
   if (dims.geoRegion && dims.geoRegion !== "national") {
     query.eq("geo_region", dims.geoRegion);
+  }
+  // Master §7 — v5 dimensions. Default 'all' / null preserves legacy-row matching.
+  if (dims.audienceRole) {
+    query.eq("audience_role", dims.audienceRole);
+  }
+  if (dims.marginTier) {
+    query.eq("margin_tier", dims.marginTier);
   }
 
   const { data } = await query.maybeSingle();
@@ -150,7 +163,7 @@ async function queryRelaxed(supabase, dims) {
   for (const relaxed of relaxSteps) {
     const query = supabase
       .from("platform_benchmarks")
-      .select("campaign_count, median_cpm_cents, median_ctr_pct, median_cvr_pct, median_cpa_cents, median_cpc_cents, median_cpl_cents, median_cpp_cents, median_roas, median_frequency")
+      .select(PLATFORM_SELECT)
       .eq("ad_platform", relaxed.adPlatform)
       .eq("industry", relaxed.industry)
       .eq("product_type", relaxed.productType)
@@ -164,6 +177,8 @@ async function queryRelaxed(supabase, dims) {
     if (relaxed.geoRegion && relaxed.geoRegion !== "national") {
       query.eq("geo_region", relaxed.geoRegion);
     }
+    if (relaxed.audienceRole) query.eq("audience_role", relaxed.audienceRole);
+    if (relaxed.marginTier) query.eq("margin_tier", relaxed.marginTier);
 
     const { data } = await query.maybeSingle();
     if (data?.campaign_count >= 5) return data;
@@ -176,8 +191,11 @@ async function queryRelaxed(supabase, dims) {
  * Format a platform_benchmarks row into the standard metrics shape.
  */
 function formatPlatformResult(row, source, confidence) {
+  const layer = source === "blot_platform" ? "L3" : "L4";
   return {
     source,
+    layer,
+    layerName: source,
     confidence,
     cpmCents: row.median_cpm_cents,
     ctrPct: row.median_ctr_pct != null ? Number(row.median_ctr_pct) : null,
@@ -189,8 +207,30 @@ function formatPlatformResult(row, source, confidence) {
     roas: row.median_roas != null ? Number(row.median_roas) : null,
     frequency: row.median_frequency != null ? Number(row.median_frequency) : null,
     campaignCount: row.campaign_count,
+    // v5 funnel-stage rates (master §7) — null when row predates Phase E aggregator
+    lpvRatePct: numOrNull(row.median_lpv_rate_pct),
+    atcPerLpvPct: numOrNull(row.median_atc_per_lpv_pct),
+    purchasePerAtcPct: numOrNull(row.median_purchase_per_atc_pct),
+    perMetric: {
+      cpm_cents:    { point: row.median_cpm_cents, p25: row.p25_cpm_cents, p75: row.p75_cpm_cents },
+      ctr_pct:      { point: numOrNull(row.median_ctr_pct), p25: numOrNull(row.p25_ctr_pct), p75: numOrNull(row.p75_ctr_pct) },
+      cvr_pct:      { point: numOrNull(row.median_cvr_pct), p25: numOrNull(row.p25_cvr_pct), p75: numOrNull(row.p75_cvr_pct) },
+      cpa_cents:    { point: row.median_cpa_cents, p25: row.p25_cpa_cents, p75: row.p75_cpa_cents },
+      lpv_rate_pct: { point: numOrNull(row.median_lpv_rate_pct), p25: numOrNull(row.p25_lpv_rate_pct), p75: numOrNull(row.p75_lpv_rate_pct) },
+      atc_per_lpv_pct: { point: numOrNull(row.median_atc_per_lpv_pct), p25: numOrNull(row.p25_atc_per_lpv_pct), p75: numOrNull(row.p75_atc_per_lpv_pct) },
+      purchase_per_atc_pct: { point: numOrNull(row.median_purchase_per_atc_pct), p25: numOrNull(row.p25_purchase_per_atc_pct), p75: numOrNull(row.p75_purchase_per_atc_pct) },
+    },
+    dataVolume: { campaigns: row.campaign_count, events: null },
+    audienceRole: row.audience_role || "all",
+    marginTier: row.margin_tier || null,
+    attributionText: source === "blot_platform"
+      ? `Based on ${row.campaign_count} similar Blot campaigns`
+      : `Based on ${row.campaign_count} similar Blot campaigns (relaxed match)`,
+    evidenceLink: null,
   };
 }
+
+function numOrNull(v) { return v != null ? Number(v) : null; }
 
 // ── External benchmark fallback ─────────────────────────────────────────────
 
@@ -199,13 +239,15 @@ function formatPlatformResult(row, source, confidence) {
  * Returns the same shape as platform benchmark results.
  */
 function getExternalBenchmarks(industry, objective) {
-  // Layer 2a: Industry × objective lookup (sourced 2025/2026 third-party data).
-  // Prefer this over the legacy pooled-industry lookup whenever objective is known.
+  // L5: Industry × objective curated 2025/26 (master §6).
+  // Prefer this over the L6 pooled-industry lookup whenever objective is known.
   if (objective) {
     const objBench = lookupBenchmark(industry, objective);
     if (objBench && (objBench.ctr_pct != null || objBench.cpa_cents != null || objBench.cpl_cents != null)) {
       return {
         source: "industry_objective",
+        layer: "L5",
+        layerName: "industry_objective_curated",
         confidence: "moderate",
         cpmCents: objBench.cpm_cents ?? null,
         ctrPct: objBench.ctr_pct ?? null,
@@ -217,18 +259,24 @@ function getExternalBenchmarks(industry, objective) {
         roas: objBench.roas ?? null,
         frequency: null,
         campaignCount: null,
+        perMetric: pointsOnly({ cpm_cents: objBench.cpm_cents, ctr_pct: objBench.ctr_pct, cvr_pct: objBench.cvr_pct, cpa_cents: objBench.cpa_cents ?? objBench.cpl_cents }),
+        dataVolume: { campaigns: null, events: null },
+        attributionText: `Based on industry-objective data (${industry || "default"} · ${objective})`,
+        evidenceLink: null,
       };
     }
   }
 
-  // Layer 2b: Legacy pooled-industry lookup (kept for backwards compat).
+  // L6: pooled-industry lookup.
   const curated = lookupIndustryBenchmarks(industry);
   if (!curated) {
-    // Cross-industry fallback from benchmarks.js
+    // L7: Cross-industry fallback from benchmarks.js
     const cpmCents = Math.round((BENCHMARKS.CPM_LOW_CENTS + BENCHMARKS.CPM_HIGH_CENTS) / 2);
     const ctrPct = Math.round(((BENCHMARKS.CTR_LOW_PCT + BENCHMARKS.CTR_HIGH_PCT) / 2) * 100) / 100;
     return {
       source: "industry_cross_industry",
+      layer: "L7",
+      layerName: "cross_industry_medians",
       confidence: "low",
       cpmCents,
       ctrPct,
@@ -240,6 +288,10 @@ function getExternalBenchmarks(industry, objective) {
       roas: null,
       frequency: null,
       campaignCount: null,
+      perMetric: pointsOnly({ cpm_cents: cpmCents, ctr_pct: ctrPct, cpa_cents: BENCHMARKS.DEFAULT_PURCHASE_CPA_CENTS }),
+      dataVolume: { campaigns: null, events: null },
+      attributionText: "Cross-industry baseline — limited confidence",
+      evidenceLink: null,
     };
   }
 
@@ -249,6 +301,8 @@ function getExternalBenchmarks(industry, objective) {
 
   return {
     source: "industry_external",
+    layer: "L6",
+    layerName: "industry_pooled",
     confidence: "moderate",
     cpmCents,
     ctrPct: curated.ctr_pct ?? null,
@@ -260,41 +314,83 @@ function getExternalBenchmarks(industry, objective) {
     roas: curated.avg_roas ?? null,
     frequency: null,
     campaignCount: null,
+    perMetric: pointsOnly({ cpm_cents: cpmCents, ctr_pct: curated.ctr_pct, cvr_pct: curated.conversion_rate_pct, cpa_cents: curated.cpa_cents }),
+    dataVolume: { campaigns: null, events: null },
+    attributionText: `Based on ${industry || "industry"} pooled benchmarks`,
+    evidenceLink: null,
   };
+}
+
+function pointsOnly(map) {
+  const out = {};
+  for (const [k, v] of Object.entries(map)) {
+    out[k] = { point: v ?? null, p25: null, p75: null };
+  }
+  return out;
 }
 
 // ── Main resolution function ────────────────────────────────────────────────
 
 /**
- * Resolve benchmarks via the three-layer hierarchy.
+ * Resolve benchmarks via the 7-layer waterfall (master §6).
  *
  * @param {Object} args
  * @param {Object} args.supabase - Supabase client (service role for cross-user reads)
  * @param {string} [args.adPlatform="meta"]
- * @param {string} [args.industry] - From brandKit.industry
- * @param {string} [args.productType] - Derived via deriveProductType(industry) or explicit
- * @param {number} [args.aovCents] - Average order value in cents
- * @param {number} [args.dailyBudgetCents] - Daily budget in cents
+ * @param {string} [args.userId] - For L1/L2 lookups (this product / this brand)
+ * @param {string} [args.productId] - For L1 lookup (this product, this account)
+ * @param {string} [args.industry]
+ * @param {string} [args.productType]
+ * @param {number} [args.aovCents]
+ * @param {number} [args.dailyBudgetCents]
  * @param {string} [args.objective] - Blot-normalized objective (SALES, LEADS, etc.)
- * @param {string} [args.optimizationEvent] - PURCHASE, ADD_TO_CART, etc.
- * @param {string} [args.geoRegion] - Derived via deriveGeoRegion() or explicit
- * @returns {Promise<{ source, confidence, cpmCents, ctrPct, cvrPct, cpaCents, roas, campaignCount }>}
+ * @param {string} [args.metaObjective] - Meta-keyed objective (OUTCOME_SALES, etc.) for L1/L2
+ * @param {string} [args.optimizationEvent]
+ * @param {string} [args.geoRegion]
+ * @param {string} [args.audienceRole] - "prospecting" | "retention" | "all" (master §7)
+ * @param {string} [args.marginTier] - "HIGH" | "MID" | "LOW" (master §7)
+ * @returns {Promise<{ source, layer, layerName, confidence, cpmCents, ctrPct, cvrPct, cpaCents, roas, campaignCount, perMetric, dataVolume, attributionText }>}
  */
 export async function resolveBenchmarks({
   supabase,
   adPlatform = "meta",
+  userId,
+  productId,
   industry,
   productType,
   aovCents,
   dailyBudgetCents,
   objective,
+  metaObjective,
   optimizationEvent,
   geoRegion,
+  audienceRole,
+  marginTier,
 }) {
-  // Derive product type from industry if not explicitly provided
   const resolvedProductType = productType || deriveProductType(industry);
+  const l1l2Objective = metaObjective || (objective ? `OUTCOME_${objective}` : null);
 
-  // If missing required dimensions or no supabase, skip platform layer
+  // L1: this product, this account
+  if (supabase && userId && productId) {
+    try {
+      const l1 = await resolveL1Benchmarks({ supabase, userId, productId, objective: l1l2Objective });
+      if (l1) return l1;
+    } catch (err) {
+      console.warn("[resolveBenchmarks] L1 failed:", err.message);
+    }
+  }
+
+  // L2: this brand, all products (brand-driven metrics only)
+  if (supabase && userId) {
+    try {
+      const l2 = await resolveL2Benchmarks({ supabase, userId, objective: l1l2Objective });
+      if (l2) return l2;
+    } catch (err) {
+      console.warn("[resolveBenchmarks] L2 failed:", err.message);
+    }
+  }
+
+  // If missing required dimensions or no supabase, skip platform layer (L3/L4)
   if (!supabase || !industry || !objective) {
     console.warn("[resolveBenchmarks] skipping platform layer — missing:", { supabase: !!supabase, industry, objective });
     return getExternalBenchmarks(industry, objective);
@@ -309,28 +405,30 @@ export async function resolveBenchmarks({
     objective,
     optimizationEvent: optimizationEvent || null,
     geoRegion: geoRegion || "national",
+    audienceRole: audienceRole || null,
+    marginTier: marginTier || null,
   };
 
   console.info("[resolveBenchmarks] dims:", JSON.stringify(dims));
 
   try {
-    // Layer 1: Exact match from platform benchmarks
+    // L3: Platform exact match (10+ campaigns)
     const exact = await queryPlatformBenchmarks(supabase, dims);
     console.info("[resolveBenchmarks] exact match:", exact ? `${exact.campaign_count} campaigns` : "null");
     if (exact?.campaign_count >= 10) {
       return formatPlatformResult(exact, "blot_platform", "high");
     }
 
-    // Layer 1b: Relaxed match (drop geo, budget, AOV progressively)
+    // L4: Platform relaxed (drop geo, budget, AOV, optimization_event progressively; 5+ campaigns)
     const relaxed = await queryRelaxed(supabase, dims);
     if (relaxed) {
       return formatPlatformResult(relaxed, "blot_platform_relaxed", "moderate");
     }
   } catch (err) {
-    // Platform query failed — fall through to external benchmarks gracefully
+    // Platform query failed — fall through to L5-L7 gracefully
     console.warn("[resolveBenchmarks] platform query failed:", err.message);
   }
 
-  // Layer 2: External industry benchmarks
+  // L5/L6/L7: External industry benchmarks
   return getExternalBenchmarks(industry, objective);
 }
