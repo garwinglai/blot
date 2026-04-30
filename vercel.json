@@ -11,6 +11,10 @@
     {
       "path": "/api/cron/check-campaign-deadlines",
       "schedule": "0 7 * * *"
+    },
+    {
+      "path": "/api/cron/sync-pixel-health",
+      "schedule": "0 5 * * 1"
     }
   ]
 }
