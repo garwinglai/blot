@@ -83,6 +83,10 @@ describe("isV4Plan", () => {
     expect(isV4Plan({ plan_version: "4.0" })).toBe(true);
   });
 
+  it("returns true for plan_version 5.0 (v5 carries v4 fragment additively)", () => {
+    expect(isV4Plan({ plan_version: "5.0" })).toBe(true);
+  });
+
   it("returns false when plan_version missing", () => {
     expect(isV4Plan({})).toBe(false);
     expect(isV4Plan(null)).toBe(false);

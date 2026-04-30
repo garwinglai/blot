@@ -1,17 +1,19 @@
-import { PLAN_VERSION } from "@/lib/ads/plan/planDataSchema";
+import { PLAN_VERSION, PLAN_VERSION_V5 } from "@/lib/ads/plan/planDataSchema";
 
 /**
- * View-model layer for Phase 4 v4.0 plan_data. Pure functions — safe to call
- * from hooks, server components, or tests. Camel-cased output for React
+ * View-model layer for Phase 4 v4.0 + v5 plan_data. Pure functions — safe to
+ * call from hooks, server components, or tests. Camel-cased output for React
  * ergonomics; the underlying plan_data stays snake_case (DB convention).
  *
- * The redesigned PlanBriefView (Phase 5) consumes the output of
- * buildV4ViewModel + the small selectors below. Everything is null-safe so
- * partial v4 plans (e.g. before cohort resolves) still render cleanly.
+ * v5 plans carry all v4 fields (campaign, ad_sets_v4, economics, cohort,
+ * product, audit) for backward compat per master doc Section 3, so the v4
+ * view model renders them unchanged. Native v5 surfaces (hypothesis,
+ * test_structure, audience.ad_sets, branch_points, etc.) land in Phase C UI.
  */
 
 export function isV4Plan(pd) {
-  return pd?.plan_version === PLAN_VERSION;
+  // Accept v5 too — v5 plans carry the v4 fragment additively for backward compat.
+  return pd?.plan_version === PLAN_VERSION || pd?.plan_version === PLAN_VERSION_V5;
 }
 
 /** Look up an audit entry by its key (e.g. "ad_set_count", "objective"). */
