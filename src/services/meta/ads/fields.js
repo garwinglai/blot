@@ -55,6 +55,9 @@ export const AD_INSIGHTS_FIELDS = [
   "unique_ctr",
   "inline_link_clicks",
   "outbound_clicks",
+  // v5 (Phase D): per master §18 — outbound + video funnel fields for v5 funnel taxonomy.
+  // Source: BLOT-V5-ARCHITECTURE.md §18 | confidence: HIGH (locked schema).
+  "unique_outbound_clicks",
   "cpc",
   "cpm",
   "cpp",
@@ -69,6 +72,11 @@ export const AD_INSIGHTS_FIELDS = [
   "video_p75_watched_actions",
   "video_p100_watched_actions",
   "video_avg_time_watched_actions",
+  // v5 (Phase D): per master §18 — hook + thruplay + p95 used by v5 funnel taxonomy.
+  // Source: BLOT-V5-ARCHITECTURE.md §18 | confidence: HIGH (locked schema).
+  "video_3_sec_watched_actions",
+  "video_thruplay_watched_actions",
+  "video_p95_watched_actions",
   "quality_ranking",
   "engagement_rate_ranking",
   "conversion_rate_ranking",

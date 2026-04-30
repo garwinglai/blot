@@ -44,6 +44,11 @@ const VIDEO_METRICS = [
   "video_p100_watched_actions",
   "video_avg_time_watched_actions",
   "cost_per_thruplay",
+  // v5 (Phase D): per master §18 — hook + thruplay + p95 used by v5 funnel taxonomy.
+  // Source: BLOT-V5-ARCHITECTURE.md §18 | confidence: HIGH (locked schema).
+  "video_3_sec_watched_actions",
+  "video_thruplay_watched_actions",
+  "video_p95_watched_actions",
 ];
 
 // Link/landing page metrics
@@ -54,6 +59,9 @@ const LINK_METRICS = [
   "outbound_clicks_ctr",
   "cost_per_inline_link_click",
   "cost_per_outbound_click",
+  // v5 (Phase D): per master §18 — unique outbound clicks for v5 funnel.
+  // Source: BLOT-V5-ARCHITECTURE.md §18 | confidence: HIGH (locked schema).
+  "unique_outbound_clicks",
 ];
 
 // Quality/ranking metrics
@@ -472,3 +480,8 @@ export const ACTION_TYPES = {
   LANDING_PAGE_VIEW: "landing_page_view",
   OUTBOUND_CLICK: "outbound_click",
 };
+// v5 note (Phase D): video_3_sec/thruplay/p95 are top-level Meta insight fields
+// (e.g. `video_3_sec_watched_actions`), not entries inside the `actions` array,
+// so they don't add ACTION_TYPES constants — they're summed via the existing
+// extractVideoViews() pattern on the top-level array.
+// Source: BLOT-V5-ARCHITECTURE.md §18 | confidence: HIGH (locked schema).
