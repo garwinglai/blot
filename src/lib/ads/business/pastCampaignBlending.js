@@ -92,3 +92,66 @@ export function blendPastCPA({
   );
   return { blendedCpaCents, pastWeight: weight, source: "past_campaign_blend" };
 }
+
+// ── Multi-metric Bayesian blending (master §25 Phase E generalization) ──────
+
+// Source: master §6 — direction inverts between cost and rate metrics |
+// confidence: HIGH. Cost metrics (CPA, CPM, CPC): past being WORSE means
+// past > industry → dampen. Rate metrics (CTR, CVR, hook_rate, LPV/click,
+// ATC/LPV, Purchase/ATC): past being WORSE means past < industry → dampen.
+const COST_METRICS = new Set(["cpa_cents", "cpm_cents", "cpc_cents"]);
+const RATE_METRICS = new Set([
+  "ctr_pct", "cvr_pct", "hook_rate_pct",
+  "lpv_rate_pct", "atc_per_lpv_pct", "purchase_per_atc_pct",
+]);
+
+function dampenCost(weight, pastValue, industryValue) {
+  if (!industryValue || industryValue <= 0) return weight;
+  const ratio = pastValue / industryValue;
+  if (ratio <= 1.0) return weight;          // past at-or-better than industry
+  if (ratio <= 1.5) return weight * 0.75;
+  return weight * 0.50;
+}
+
+function dampenRate(weight, pastValue, industryValue) {
+  if (!industryValue || industryValue <= 0) return weight;
+  const ratio = pastValue / industryValue;
+  if (ratio >= 1.0) return weight;          // past at-or-better than industry
+  if (ratio >= 0.67) return weight * 0.75;  // 2/3 of industry
+  return weight * 0.50;
+}
+
+/**
+ * Per-metric Bayesian blend of past performance with the answering layer's
+ * benchmark value. Reuses the same WEIGHT_MATRIX and OBJECTIVE_WEIGHT_CAP
+ * as blendPastCPA so behavior stays consistent across the codebase.
+ *
+ * @param {Object} params
+ * @param {number} params.pastValue - Past observed value (cents for cost metrics, pct for rate)
+ * @param {number} params.eventCount - Denominator count (interpretation depends on metric)
+ * @param {number} params.dataAgeDays - How recent the past data is
+ * @param {number} params.industryBenchmarkValue - Benchmark value from waterfall layer
+ * @param {string} params.metric - One of COST_METRICS or RATE_METRICS keys
+ * @param {string} [params.objectiveKey] - Meta objective key (default OUTCOME_SALES)
+ * @returns {{ blendedValue: number, pastWeight: number, source: string }}
+ */
+export function blendPastMetric({
+  pastValue, eventCount, dataAgeDays, industryBenchmarkValue,
+  metric, objectiveKey = "OUTCOME_SALES",
+}) {
+  const isCost = COST_METRICS.has(metric);
+  const isRate = RATE_METRICS.has(metric);
+  if (!isCost && !isRate) {
+    return { blendedValue: industryBenchmarkValue, pastWeight: 0, source: "past_campaign_blend_unknown_metric" };
+  }
+
+  let weight = WEIGHT_MATRIX[recencyIndex(dataAgeDays)][volumeIndex(eventCount)];
+  weight = isCost
+    ? dampenCost(weight, pastValue, industryBenchmarkValue)
+    : dampenRate(weight, pastValue, industryBenchmarkValue);
+  const cap = OBJECTIVE_WEIGHT_CAP[objectiveKey] ?? 1.0;
+  weight = Math.min(weight, cap);
+
+  const blendedValue = pastValue * weight + industryBenchmarkValue * (1 - weight);
+  return { blendedValue, pastWeight: weight, source: "past_campaign_blend" };
+}
