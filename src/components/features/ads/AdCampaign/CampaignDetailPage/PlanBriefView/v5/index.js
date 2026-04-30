@@ -5,6 +5,7 @@ export { default as ConfidenceLabel } from "./ConfidenceLabel";
 export { default as BetLine } from "./BetLine";
 export { default as FunnelBandRow } from "./FunnelBandRow";
 export { default as BandSourceDrillIn } from "./BandSourceDrillIn";
+export { default as V5FunnelTable } from "./V5FunnelTable";
 export { default as TestStructureSummary } from "./TestStructureSummary";
 export { default as AudienceAdSetCard } from "./AudienceAdSetCard";
 export { default as BranchPointsList } from "./BranchPointsList";

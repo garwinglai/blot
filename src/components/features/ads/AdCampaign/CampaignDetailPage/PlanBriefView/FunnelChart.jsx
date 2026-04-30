@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment } from "react";
+import V5FunnelTable from "./v5/V5FunnelTable";
 
 function fmt(n) {
   if (n == null) return "—";
@@ -72,7 +73,13 @@ const SOURCE_NOTES = {
 // fill in). Profit per sale accented in plum as the headline metric.
 // `benchmarks` comes from usePlanDashboardData (cascade-resolved when
 // available, legacy industry fallback otherwise).
-export default function FunnelChart({ vm, benchmarks }) {
+//
+// v5 path (`v5Bands` prop): per-stage rows from expected_funnel_bands[]
+// rendered via FunnelBandRow. Dynamic length (5 stages for static, 6 for
+// video). Severity util wired but not yet fired in Phase C — Phase D-F
+// passes real observed metrics. Per-ad-set bands surface in the drill-in.
+export default function FunnelChart({ vm, benchmarks, v5Bands, perAdSetBands }) {
+  if (Array.isArray(v5Bands)) return <V5FunnelTable bands={v5Bands} perAdSetBands={perAdSetBands} />;
   if (!vm) return null;
   const p = deriveProjections(vm, benchmarks);
   if (!p) {
