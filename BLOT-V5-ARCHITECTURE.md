@@ -42,6 +42,7 @@ Skip this and the build drifts. Non-negotiable.
 |---|---|---|---|
 | 2026-04-29 | Initial doc captured from full design conversation. v5 design locked, build not started. | First version. | All sections |
 | 2026-04-29 | Added Section 25 (existing-file wire map) and Section 26 (anti-patterns to avoid). Added CLAUDE.md reference at top. Updated build session prompt with pre-flight verification step + stop signals. | Prevent build sessions from creating parallel pipelines instead of extending existing wiring. | Sections 25, 26, How-to-use, build-prompt template |
+| 2026-04-29 | Clarified "no new tables" anti-pattern wording — explicitly names the 2 allowed new tables (`pixel_health_snapshots`, `folklore_validation_log`) and clarifies that beyond those, new tables are anti-pattern. | Original wording was ambiguous and contradicted Section 19's two locked new tables. | Section 26 |
 
 ---
 
@@ -1093,7 +1094,7 @@ Concrete failure modes flagged so build sessions don't drift into them.
 ### Architectural anti-patterns
 
 - **Don't create a new analyzer service.** Extend `evaluateCheckpoints.js`. The unified analyzer = `evaluateCheckpoints.js` + diagnostic tree.
-- **Don't create new tables when columns suffice.** v5 adds 2 new tables (`pixel_health_snapshots`, `folklore_validation_log`); everything else extends existing tables.
+- **Don't create new tables when columns suffice.** v5 adds exactly 2 new tables, both explicitly listed in Section 19: `pixel_health_snapshots` (genuinely new concern — weekly EMQ + CAPI snapshots) and `folklore_validation_log` (append-only validation tracking, must not mix with operational queues). Beyond those two, new tables are anti-pattern; everything else extends existing tables. If a build session feels the need for a third new table, stop and confirm with user.
 - **Don't create new context providers.** v5 reads from existing `WorkspaceContext`. New panel-level state is a v1.1 concern at most.
 - **Don't create new SWR hooks for plan data.** Extend `usePlanDashboardData.js`. New hooks fragment the read pattern.
 - **Don't create parallel "v5 plan generator" alongside `prefillPlanFields.js`.** Extend `prefillPlanFields.js`. v4 fields stay; v5 fields are additive.
