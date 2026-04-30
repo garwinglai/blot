@@ -511,6 +511,136 @@ const EXAMPLE_PLAN_DATA = {
 /** Current plan schema version produced by Phase 4. */
 export const PLAN_VERSION = "4.0";
 
+/** v5 plan schema version (SALES + ecom_dtc only — see master doc Section 1). */
+export const PLAN_VERSION_V5 = "5.0";
+
+/** v5 funnel taxonomy id (master doc Section 5). */
+export const FUNNEL_TAXONOMY_V5 = "ecom_dtc_v1";
+
+/**
+ * v5 top-level required keys (added to plan_data alongside the v4 fields,
+ * which stay for backward compat per master doc Section 3).
+ *
+ * @typedef {Object} V5PlanDataAdditive
+ * @property {"5.0"} plan_version
+ * @property {number} version — increments on regeneration / pre-push backfill
+ * @property {"OUTCOME_SALES"} objective — v1 SALES only
+ * @property {"ecom_dtc"} business_model — v1 ecom_dtc only
+ * @property {"ecom_dtc_v1"} funnel_taxonomy_id
+ * @property {ConstraintRegime} constraint_regime
+ * @property {PlaybookVersions} playbook_versions
+ * @property {SourceInputsSnapshot} source_inputs_snapshot
+ * @property {Hypothesis} hypothesis
+ * @property {TestStructure} test_structure
+ * @property {{ ad_sets: AudienceAdSet[] }} audience
+ * @property {BranchPoint[]} branch_points
+ * @property {Ownership} ownership
+ * @property {Restraint[]} restraint
+ *
+ * @typedef {Object} PlaybookVersions
+ * @property {string} funnelTaxonomy
+ * @property {string} diagnosticTree
+ * @property {string} killScale
+ * @property {string} fatigue
+ * @property {string} profitability
+ * @property {string} benchmarks_data
+ *
+ * @typedef {Object} SourceInputsSnapshot
+ * @property {string|null} industry
+ * @property {string|null} sub_niche
+ * @property {string|null} business_model
+ * @property {number|null} aov_cents
+ * @property {number|null} margin_percent
+ * @property {string|null} pixel_id
+ * @property {{ countries: string[], states: string[] }} geo
+ * @property {string} snapshot_at — ISO timestamp
+ *
+ * @typedef {Object} Hypothesis
+ * @property {string} bet — LLM cosmetic one-liner
+ * @property {TargetCpaBand} target_cpa_band
+ * @property {ExpectedFunnelBand[]} expected_funnel_bands
+ * @property {ProfitabilityVerdict} profitability_verdict
+ * @property {ExpectedUnitEconomics} expected_unit_economics
+ *
+ * @typedef {Object} TargetCpaBand
+ * @property {number} low_cents
+ * @property {number} high_cents
+ * @property {number} point_estimate_cents
+ * @property {SourceAttribution} source
+ * @property {"high"|"moderate"|"low"} confidence
+ * @property {{ campaigns: number, events: number }} data_volume
+ *
+ * @typedef {Object} ExpectedFunnelBand
+ * @property {"impression"|"hook"|"click"|"lpv"|"atc"|"purchase"} stage
+ * @property {number|null} low_pct
+ * @property {number|null} high_pct
+ * @property {SourceAttribution} source
+ * @property {"high"|"moderate"|"low"} confidence
+ * @property {Object} data_volume
+ * @property {string[]} requires
+ *
+ * @typedef {Object} SourceAttribution
+ * @property {"L1"|"L2"|"L3"|"L4"|"L5"|"L6"|"L7"} layer
+ * @property {string} layer_name
+ * @property {string} attribution_text
+ * @property {string|null} evidence_link
+ *
+ * @typedef {Object} ProfitabilityVerdict
+ * @property {"strong"|"tight"|"weak"} state
+ * @property {number|null} expected_roas
+ * @property {number|null} break_even_roas
+ * @property {number|null} gap_pct
+ * @property {string} reasoning
+ * @property {Array<Object>} alternatives
+ *
+ * @typedef {Object} ExpectedUnitEconomics
+ * @property {number} aov_cents
+ * @property {number} margin_percent
+ * @property {number} gross_per_sale_cents
+ * @property {number} target_cpa_cents
+ * @property {number} expected_profit_per_sale_cents
+ * @property {number|null} ltv_cents
+ * @property {number|null} ltv_to_cac_ratio
+ * @property {boolean} cohort_data_available
+ *
+ * @typedef {Object} TestStructure
+ * @property {"A_multi_ad_single_adset"|"B_multi_adset_within_asc"} structure_option
+ * @property {number} campaign_count
+ * @property {number} ad_set_count
+ * @property {number} ad_count
+ * @property {number} angles_planned
+ * @property {Array<Object>} angles_under_test — populated pre-push from creative_experiments
+ * @property {Array<Object>} hooks_under_test  — populated pre-push from creative_experiments
+ * @property {Object} significance_thresholds
+ * @property {Object} minimum_data_window
+ *
+ * @typedef {Object} AudienceAdSet
+ * @property {string} ad_set_id_local
+ * @property {"prospecting"|"retention"} role
+ * @property {number} budget_split_pct
+ * @property {ExpectedFunnelBand[]} expected_funnel_bands
+ * @property {Object} targeting
+ * @property {string} optimization_event
+ * @property {string} optimization_event_source
+ *
+ * @typedef {Object} BranchPoint
+ * @property {string} branch_id
+ * @property {string} trigger_rule — empty until Phase F evaluation
+ * @property {string} playbook_ref
+ * @property {Array} alternatives
+ * @property {Array} deterministic_diagnostics
+ * @property {string} user_action
+ *
+ * @typedef {Object} Ownership
+ * @property {string[]} blot_recommends_proactively
+ * @property {string[]} user_initiates_only
+ *
+ * @typedef {Object} Restraint
+ * @property {string} not_doing
+ * @property {string} reason — LLM cosmetic
+ * @property {Object} revisit_at
+ */
+
 /** Valid objectives in Phase 4 V1 scope. */
 export const SUPPORTED_OBJECTIVES = Object.freeze([
   "OUTCOME_SALES",
@@ -566,8 +696,34 @@ export function validatePlanDataShape(planData) {
   if (Array.isArray(planData.ad_sets) && planData.ad_sets.length === 0) {
     missing.push("ad_sets (empty — must contain 1 or 2)");
   }
-  if (planData.plan_version && planData.plan_version !== PLAN_VERSION) {
-    missing.push(`plan_version (expected ${PLAN_VERSION}, got ${planData.plan_version})`);
+  if (planData.plan_version && planData.plan_version !== PLAN_VERSION && planData.plan_version !== PLAN_VERSION_V5) {
+    missing.push(`plan_version (expected ${PLAN_VERSION} or ${PLAN_VERSION_V5}, got ${planData.plan_version})`);
+  }
+  return missing;
+}
+
+/**
+ * Minimal runtime shape check for v5 plan_data. Returns missing-field paths.
+ * v5 adds the additive top-level keys defined in V5PlanDataAdditive; v4
+ * fields stay required for backward compat per master doc Section 3.
+ *
+ * @param {any} planData
+ * @returns {string[]} missing-field paths
+ */
+export function validateV5PlanDataShape(planData) {
+  const missing = validatePlanDataShape(planData);
+  if (!planData || typeof planData !== "object") return missing;
+  if (planData.plan_version !== PLAN_VERSION_V5) return missing;
+  const v5Required = [
+    "version", "business_model", "funnel_taxonomy_id",
+    "playbook_versions", "source_inputs_snapshot",
+    "hypothesis", "test_structure", "audience",
+    "branch_points", "ownership", "restraint",
+  ];
+  for (const key of v5Required) if (!(key in planData)) missing.push(key);
+  if (planData.audience && !Array.isArray(planData.audience.ad_sets)) missing.push("audience.ad_sets");
+  if (Array.isArray(planData.branch_points) && planData.branch_points.length !== 11) {
+    missing.push(`branch_points (expected 11, got ${planData.branch_points.length})`);
   }
   return missing;
 }
