@@ -515,8 +515,8 @@ export function createProposePlanDocumentTool(context) {
 
         // v5 promotes 5 fields out of plan_data JSONB into top-level columns
         // for queryability. Master doc Section 19 (landed in Phase A).
+        // plan_version stays inside plan_data JSONB — it's not a top-level column.
         const v5Cols = isV5 ? {
-          plan_version: prefilled?.plan_version,
           playbook_versions: prefilled?.playbook_versions,
           funnel_taxonomy_id: prefilled?.funnel_taxonomy_id,
           source_industry: prefilled?.source_inputs_snapshot?.industry || null,
