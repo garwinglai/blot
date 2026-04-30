@@ -1,6 +1,20 @@
 /**
  * Fetch all metric data for a single campaign (last 30 days).
  * Single fetch point used by both scoring and diagnosis.
+ *
+ * v5 (Phase D): the select("*") below now also returns the 8 v5 funnel
+ * columns (video_3_sec_watched, video_thruplay_watched, video_p25/50/75/95,
+ * outbound_clicks, unique_outbound_clicks) on both campaign_metrics_daily
+ * and campaign_funnel_daily — landed by Phase A migrations and populated
+ * by Phase D's transformMetrics extensions. Existing readers destructure
+ * specific keys so the additions ride along silently. No read-shape change.
+ *
+ * Note: master Section 25 wire-map names this "fetchCampaignHealthData.js";
+ * that file separately exists and reads aggregated tables (health scores,
+ * diagnoses, lifecycle actions, evaluations) — none got the new v5 columns.
+ * The wire-map intent ("EXTEND with new column reads") matches THIS file.
+ *
+ * Source: BLOT-V5-ARCHITECTURE.md §18, §25 wire-map | confidence: HIGH.
  */
 
 export async function fetchCampaignData(adminClient, userId, campaignId) {
