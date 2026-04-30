@@ -15,6 +15,7 @@ import FunnelChart from "./FunnelChart";
 import MonitoringSection from "./MonitoringSection";
 import AdvancedDetails from "./AdvancedDetails";
 import WizardFooter from "./WizardFooter";
+import PlanBriefV5 from "./v5/PlanBriefV5";
 
 // Phase 5 plan brief. Tight layout · Panels hero · Glance verdict · Narrative
 // strategy · Table funnel · Banded timeline. Reads the v4.0 plan_data shape
@@ -32,6 +33,7 @@ export default function PlanBrief({ plan, onApprove, onPush }) {
   const pd = plan?.plan_data || {};
   const dashboard = usePlanDashboardData(pd, brandKit);
   const vm = dashboard?.v4;
+  const v5 = dashboard?.isV5 ? dashboard.v5 : null;
 
   // Compliance gate. Push stays blocked when the industry requires SAC or
   // has restricted flags AND the user hasn't acknowledged. Clean industries
@@ -81,34 +83,33 @@ export default function PlanBrief({ plan, onApprove, onPush }) {
   return (
     <div className="flex flex-col min-h-full">
       <div className="flex-1 min-w-0 max-w-2xl mx-auto w-full pb-8">
-        <Hero vm={vm} />
-
-        <div className="mt-10 space-y-10">
-          <section id="strategy" className="scroll-mt-6">
-            <h2 className="text-[15px] font-semibold text-ink mb-2">Strategy</h2>
-            <StrategyParagraph vm={vm} />
-            <div className="mt-3">
-              <AudienceGroups vm={vm} />
+        {v5 ? <PlanBriefV5 vm={vm} v5={v5} /> : (
+          <>
+            <Hero vm={vm} />
+            <div className="mt-10 space-y-10">
+              <section id="strategy" className="scroll-mt-6">
+                <h2 className="text-[15px] font-semibold text-ink mb-2">Strategy</h2>
+                <StrategyParagraph vm={vm} />
+                <div className="mt-3">
+                  <AudienceGroups vm={vm} />
+                </div>
+              </section>
+              <section id="projections" className="scroll-mt-6">
+                <h2 className="text-[15px] font-semibold text-ink mb-2">Projections</h2>
+                <FunnelChart vm={vm} benchmarks={dashboard?.benchmarks} />
+              </section>
+              <section id="monitoring" className="scroll-mt-6">
+                <MonitoringSection />
+              </section>
+              <section id="advanced" className="scroll-mt-6">
+                <AdvancedDetails vm={vm} />
+              </section>
             </div>
-          </section>
-
-          <section id="projections" className="scroll-mt-6">
-            <h2 className="text-[15px] font-semibold text-ink mb-2">Projections</h2>
-            <FunnelChart vm={vm} benchmarks={dashboard?.benchmarks} />
-          </section>
-
-          <section id="monitoring" className="scroll-mt-6">
-            <MonitoringSection />
-          </section>
-
-          {complianceBlocksPush && plan.status === "approved" && (
-            <ComplianceAck onAck={() => setComplianceAck(true)} />
-          )}
-
-          <section id="advanced" className="scroll-mt-6">
-            <AdvancedDetails vm={vm} />
-          </section>
-        </div>
+          </>
+        )}
+        {complianceBlocksPush && plan.status === "approved" && (
+          <div className="mt-6"><ComplianceAck onAck={() => setComplianceAck(true)} /></div>
+        )}
       </div>
 
       <WizardFooter
