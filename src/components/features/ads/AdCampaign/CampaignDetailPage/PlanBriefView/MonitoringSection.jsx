@@ -5,6 +5,13 @@ import Timeline from "./Timeline";
 import JournalHint from "./JournalHint";
 import NotificationSettingsModal from "./NotificationSettingsModal";
 
+/**
+ * @deprecated since 5.0 — Phase F unifies the Timeline with past
+ * immutable checkpoints + user_action events + future scheduled
+ * checkpoints sourced from `plan_checkpoints` (master doc Section 14 +
+ * Section 20). Static rendering retained for v5 plans until Phase F
+ * lands.
+ */
 export default function MonitoringSection({ statusByDay }) {
   const [settingsOpen, setSettingsOpen] = useState(false);
 
