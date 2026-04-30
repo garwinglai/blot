@@ -130,6 +130,11 @@ export function transformCampaign(campaign, insights = null, extras = {}) {
       outboundClicks: insights?.outbound_clicks?.[0]?.value
         ? parseInt(insights.outbound_clicks[0].value, 10)
         : 0,
+      // v5 (Phase D): per master §18 — unique outbound clicks for v5 click stage.
+      // Source: BLOT-V5-ARCHITECTURE.md §18 | confidence: HIGH (locked schema).
+      uniqueOutboundClicks: insights?.unique_outbound_clicks?.[0]?.value
+        ? parseInt(insights.unique_outbound_clicks[0].value, 10)
+        : 0,
       cpc: insights ? Math.round(parseFloat(insights.cpc || 0) * 100) : 0,
       cpm: insights ? Math.round(parseFloat(insights.cpm || 0) * 100) : 0,
       cpp: insights ? Math.round(parseFloat(insights.cpp || 0) * 100) : 0,
@@ -151,6 +156,13 @@ export function transformCampaign(campaign, insights = null, extras = {}) {
       video50Watched: insights ? extractVideoViews(insights.video_p50_watched_actions) : 0,
       video75Watched: insights ? extractVideoViews(insights.video_p75_watched_actions) : 0,
       video100Watched: insights ? extractVideoViews(insights.video_p100_watched_actions) : 0,
+      // v5 (Phase D): per master §18 — hook (3sec) + thruplay + p95 for v5 funnel taxonomy.
+      // Source: BLOT-V5-ARCHITECTURE.md §18 | confidence: HIGH (locked schema).
+      video3SecWatched: insights ? extractVideoViews(insights.video_3_sec_watched_actions) : 0,
+      videoThruplayWatched: insights
+        ? extractVideoViews(insights.video_thruplay_watched_actions)
+        : 0,
+      videoP95Watched: insights ? extractVideoViews(insights.video_p95_watched_actions) : 0,
       qualityRanking: insights?.quality_ranking || null,
       engagementRateRanking: insights?.engagement_rate_ranking || null,
       conversionRateRanking: insights?.conversion_rate_ranking || null,
