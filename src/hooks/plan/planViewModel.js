@@ -7,13 +7,19 @@ import { PLAN_VERSION, PLAN_VERSION_V5 } from "@/lib/ads/plan/planDataSchema";
  *
  * v5 plans carry all v4 fields (campaign, ad_sets_v4, economics, cohort,
  * product, audit) for backward compat per master doc Section 3, so the v4
- * view model renders them unchanged. Native v5 surfaces (hypothesis,
- * test_structure, audience.ad_sets, branch_points, etc.) land in Phase C UI.
+ * view model renders them unchanged. The native v5 surfaces (hypothesis,
+ * test_structure, audience.ad_sets, branch_points, ownership, restraint,
+ * source_inputs_snapshot, playbook_versions) are returned by buildV5ViewModel
+ * and rendered by the Phase C UI.
  */
 
 export function isV4Plan(pd) {
   // Accept v5 too — v5 plans carry the v4 fragment additively for backward compat.
   return pd?.plan_version === PLAN_VERSION || pd?.plan_version === PLAN_VERSION_V5;
+}
+
+export function isV5Plan(pd) {
+  return pd?.plan_version === PLAN_VERSION_V5;
 }
 
 /** Look up an audit entry by its key (e.g. "ad_set_count", "objective"). */
@@ -158,4 +164,37 @@ function deriveDailyCents(campaign, durationDays) {
     return Math.round(campaign.lifetime_budget_cents / durationDays);
   }
   return null;
+}
+
+/**
+ * v5 view-model. Returns null when plan_data isn't v5. Pure — no DB calls.
+ * Camel-cases the snake_case plan_data shape; preserves nested arrays as-is
+ * so consumers can map over them. Missing fields surface as null (not
+ * undefined) so JSON shape stays predictable.
+ */
+export function buildV5ViewModel(pd) {
+  if (!isV5Plan(pd)) return null;
+
+  const audienceAdSets = Array.isArray(pd?.audience?.ad_sets) ? pd.audience.ad_sets : [];
+  const branchPoints = Array.isArray(pd?.branch_points) ? pd.branch_points : [];
+  const restraint = Array.isArray(pd?.restraint) ? pd.restraint : [];
+
+  return {
+    planVersion: pd.plan_version,
+    version: pd.version ?? null,
+    objective: pd.objective || null,
+    businessModel: pd.business_model || null,
+    funnelTaxonomyId: pd.funnel_taxonomy_id || null,
+    constraintRegime: pd.constraint_regime || "STANDARD",
+    isSpecialAdCategory: pd.constraint_regime === "SPECIAL_AD_CATEGORY",
+
+    playbookVersions: pd.playbook_versions || null,
+    sourceInputsSnapshot: pd.source_inputs_snapshot || null,
+    hypothesis: pd.hypothesis || null,
+    testStructure: pd.test_structure || null,
+    audienceAdSets,
+    branchPoints,
+    ownership: pd.ownership || null,
+    restraint,
+  };
 }
