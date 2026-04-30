@@ -1,6 +1,10 @@
 /**
  * Diagnosis orchestrator — pure function, no DB calls.
  * Runs safety gates then evaluates all 10 rules.
+ *
+ * @deprecated since 5.0 — Legacy v4 diagnosis orchestrator. v5 plans skip
+ * this path; see src/services/analysis/v5/analyzer.js (the diagnostic tree).
+ * Gated upstream in processUser.js behind !isV5Plan(plan.plan_data).
  */
 
 import { checkLearningPhase, checkColdStart, checkMinimumData } from "./safetyGates";

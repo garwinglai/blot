@@ -18,6 +18,10 @@ import { maybeSendAlert } from "@/services/email/campaignAlerts";
 import { writeProductLearnings } from "@/services/analysis/writeProductLearnings";
 import { getRevertRules, evaluateScaleReadiness, getScaleThresholds } from "@/playbooks/scalingDecisionPlaybook";
 import { renewOrCreateNotification } from "@/lib/ads/business/shouldSurfaceRecommendation";
+// v5 Phase F — analyzer + persistence helpers (gated behind isV5Plan)
+import { isV5Plan } from "@/hooks/plan/planViewModel";
+import { runV5Analyzer } from "@/services/analysis/v5/analyzer";
+import { upsertV5Findings, upsertV5Recommendations } from "@/services/analysis/lifecycleUpsert";
 
 // ── Thresholds ──
 
@@ -82,6 +86,7 @@ export async function evaluateCheckpoints(adminClient, userId, campaignIds) {
 
   for (const plan of plans) {
     const gamePlan = plan.plan_data?.game_plan;
+    const v5 = isV5Plan(plan.plan_data);
 
     // Scheduled checkpoints + contingencies require a launch_date (they compare
     // against planned day-N markers). Revert + proactive scale watchers do NOT
@@ -95,9 +100,26 @@ export async function evaluateCheckpoints(adminClient, userId, campaignIds) {
         await evaluateScheduledCheckpoints(
           adminClient, userId, plan, gamePlan, hoursSinceLaunch, now,
         );
-        await evaluateContingencies(
-          adminClient, userId, plan, gamePlan, hoursSinceLaunch, now,
-        );
+        // v5 plans skip the legacy 5 hardcoded contingency triggers — the
+        // diagnostic tree replaces them per master §10/§11. v4 plans continue
+        // to flow through evaluateContingencies unchanged (master §23 deferral).
+        if (!v5) {
+          await evaluateContingencies(
+            adminClient, userId, plan, gamePlan, hoursSinceLaunch, now,
+          );
+        }
+      }
+    }
+
+    // v5 Phase F — diagnostic tree analyzer (master §11). Runs even without
+    // launch_date because branches like input_drift / observability_failure are
+    // independent of campaign age. Tracer-bullet: only hook_failure wired in
+    // analyzer skeleton; breadth follows.
+    if (v5) {
+      try {
+        await runV5AnalyzerForPlan(adminClient, userId, plan);
+      } catch (err) {
+        console.error(`[cron] v5 analyzer failed for plan ${plan.id}:`, err.message);
       }
     }
 
@@ -115,6 +137,88 @@ export async function evaluateCheckpoints(adminClient, userId, campaignIds) {
       .update({ last_analyzed_at: new Date().toISOString() })
       .eq("id", plan.id);
   }
+}
+
+// ── v5 analyzer orchestration (Phase F) ──
+
+/**
+ * Glue between cron loop and the pure runV5Analyzer. Reads observed metrics
+ * + pixel health + recent actions; calls analyzer; persists findings +
+ * recommendations. Side effects live here — analyzer stays pure per master §11.
+ *
+ * Tracer-bullet wiring: only hook_failure populates findings today; breadth
+ * pass adds checkpoint recompute, drift detection, conflict persistence,
+ * folklore log emit.
+ */
+async function runV5AnalyzerForPlan(adminClient, userId, plan) {
+  const campaignId = plan.campaign_id;
+
+  // Observed: latest day campaign-level rates from buildDiagnosisMetrics
+  // shape. For tracer-bullet we read the most recent campaign_metrics_daily
+  // row and synthesize a minimal observed payload; breadth pass extends to
+  // the full {window, aggregates, rates, delivery, perAd, breakdowns} shape.
+  const { data: recentMetrics } = await adminClient
+    .from("campaign_metrics_daily")
+    .select("date, impressions, clicks, conversions, hook_rate_pct, ctr, ctr_pct, lpv_per_click_pct, atc_per_lpv_pct, purchase_per_atc_pct")
+    .eq("user_id", userId).eq("campaign_id", campaignId).eq("entity_type", "campaign")
+    .order("date", { ascending: false }).limit(1).maybeSingle();
+
+  const observed = {
+    window: recentMetrics?.date ? { end_date: recentMetrics.date } : null,
+    aggregates: {
+      impressions: Number(recentMetrics?.impressions || 0),
+      clicks: Number(recentMetrics?.clicks || 0),
+      conversions: Number(recentMetrics?.conversions || 0),
+    },
+    rates: {
+      hook_rate_pct: recentMetrics?.hook_rate_pct ?? null,
+      ctr_pct: recentMetrics?.ctr_pct ?? recentMetrics?.ctr ?? null,
+      lpv_per_click_pct: recentMetrics?.lpv_per_click_pct ?? null,
+      atc_per_lpv_pct: recentMetrics?.atc_per_lpv_pct ?? null,
+      purchase_per_atc_pct: recentMetrics?.purchase_per_atc_pct ?? null,
+    },
+    perAd: [],
+  };
+
+  // Latest pixel_health_snapshots row (Phase D writes weekly)
+  const pixelId = plan.plan_data?.source_inputs_snapshot?.pixel_id;
+  let pixelHealth = null;
+  if (pixelId) {
+    const { data } = await adminClient
+      .from("pixel_health_snapshots")
+      .select("snapshot_date, emq_scores, capi_coverage, last_fired_per_event")
+      .eq("user_id", userId).eq("pixel_id", pixelId)
+      .order("snapshot_date", { ascending: false }).limit(1).maybeSingle();
+    pixelHealth = data || null;
+  }
+
+  // Recent actions for the suppression gate (lifecycle_actions with
+  // suppression_until > now()). Master §15: analyzer drops findings whose
+  // stage matches recentActions[*].signal_data.suppress_findings_on.
+  const { data: recentActions } = await adminClient
+    .from("lifecycle_actions")
+    .select("id, action_type, signal_data, suppression_until")
+    .eq("user_id", userId).eq("campaign_id", campaignId)
+    .gt("suppression_until", new Date().toISOString());
+
+  const result = runV5Analyzer({
+    plan,
+    observed,
+    pixelHealth,
+    recentActions: recentActions || [],
+  });
+
+  if (result.skipped) return;
+
+  // Persist findings + recommendations
+  await upsertV5Findings(adminClient, { userId, campaignId, findings: result.findings || [] });
+  await upsertV5Recommendations(adminClient, { userId, campaignId, findings: result.findings || [] });
+
+  // Stamp last_analyzed_at on the plan row
+  await adminClient
+    .from("campaign_plans")
+    .update({ last_analyzed_at: new Date().toISOString() })
+    .eq("id", plan.id);
 }
 
 // ── Scheduled checkpoint evaluation ──
@@ -237,6 +341,13 @@ async function evaluateScheduledCheckpoints(
 }
 
 // ── Daily contingency evaluation ──
+
+/**
+ * @deprecated since 5.0 — Legacy v4 contingency triggers (cpa_above_150pct,
+ * etc.). v5 plans skip this path and run the diagnostic tree under
+ * src/services/analysis/v5/branches/ instead. Removed in v5.1 once v4 plans
+ * are migrated or sunset per master §23.
+ */
 
 async function evaluateContingencies(
   adminClient, userId, plan, gamePlan, hoursSinceLaunch, now,

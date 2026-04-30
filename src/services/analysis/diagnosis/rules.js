@@ -1,6 +1,12 @@
 /**
  * 10 diagnosis rules — declarative array of { key, title, match, severity, prescription }.
  * match(healthScore, metrics) returns boolean.
+ *
+ * @deprecated since 5.0 — Legacy v4 diagnosis rules. v5 plans use the
+ * diagnostic tree under src/services/analysis/v5/branches/. This array
+ * continues to fire for v4 plans only via runDiagnosis (gated upstream in
+ * processUser.js behind !isV5Plan(plan.plan_data)). Removed in v5.1 once
+ * v4 plans are migrated or sunset per master §23.
  */
 
 import { FATIGUE_THRESHOLDS } from "@/playbooks/creativeFatiguePlaybook";

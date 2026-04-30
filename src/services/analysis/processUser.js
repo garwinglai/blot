@@ -33,6 +33,8 @@ import { syncMetaCampaignsToDb } from "@/services/meta/campaigns";
 import { maybeSendAlert } from "@/services/email/campaignAlerts";
 import { synthesizeOverview } from "@/services/overview/synthesize";
 import { recordRestraint } from "@/services/analysis/recordRestraint";
+// v5 Phase F — skip legacy DIAGNOSIS_RULES for v5 plans (master §23 deferral)
+import { isV5Plan } from "@/hooks/plan/planViewModel";
 
 export async function processUserPipeline(adminClient, integration) {
   const userId = integration.user_id;
@@ -141,9 +143,20 @@ export async function processUserPipeline(adminClient, integration) {
     const healthScore = computeHealthScore(data, profileData);
     await upsertHealthScore(adminClient, userId, campaignId, healthScore);
 
+    // v5 Phase F: skip legacy DIAGNOSIS_RULES for v5 plans (master §23 — v5
+    // plans flow through the diagnostic tree via evaluateCheckpoints.js
+    // analyzer instead). Health scoring + lifecycle persistence below stay
+    // intact because they're orthogonal to the diagnostic surface.
+    const { data: planForCampaign } = await adminClient
+      .from("campaign_plans")
+      .select("plan_data")
+      .eq("user_id", userId).eq("campaign_id", campaignId)
+      .maybeSingle();
+    const planIsV5 = isV5Plan(planForCampaign?.plan_data);
+
     const metrics = buildDiagnosisMetrics(data, profileData);
-    const diagnoses = runDiagnosis(healthScore, metrics, profileData);
-    await upsertDiagnoses(adminClient, userId, campaignId, diagnoses);
+    const diagnoses = planIsV5 ? [] : runDiagnosis(healthScore, metrics, profileData);
+    if (!planIsV5) await upsertDiagnoses(adminClient, userId, campaignId, diagnoses);
 
     // Lifecycle evaluation (Round 3)
     const adRows = data.coreMetrics.filter((r) => r.entity_type === "ad");
