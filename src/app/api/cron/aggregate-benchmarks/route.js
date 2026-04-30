@@ -17,6 +17,7 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/services/database/admin";
 import { toAovBracket, toBudgetBracket, deriveProductType } from "@/lib/ads/business/resolveBenchmarks";
+import { marginTierBracket } from "@/lib/ads/business/marginTierBracket";
 
 export async function GET(request) {
   const authHeader = request.headers.get("authorization");
@@ -58,7 +59,17 @@ export async function GET(request) {
  * business profiles + campaign plans to build dimension keys.
  */
 async function aggregateDirectly(admin, period) {
-  // Get campaign-level aggregates with at least 7 days and 10 conversions
+  // Get campaign-level aggregates with at least 7 days and 10 conversions.
+  // Phase E: NOTE — campaign_metrics_daily does not currently store LPV/ATC/IC
+  // counts as scalar columns. Phase D added outbound_clicks + video_3_sec_watched
+  // but the per-stage event counts that would let us compute lpv_rate_pct,
+  // atc_per_lpv_pct, purchase_per_atc_pct live in Meta's `actions` arrays, not
+  // here. The funnel-stage rate columns on platform_benchmarks therefore stay
+  // NULL after this aggregator run; they populate when Phase F's analyzer
+  // pipeline surfaces stage-level counts at campaign-day grain. Master §7
+  // schema columns exist (Phase A); aggregator-side population deferred. |
+  // confidence: HIGH (the deferral; the columns themselves are HIGH-confidence
+  // platform aggregates).
   const { data: rawMetrics, error } = await admin
     .from("campaign_metrics_daily")
     .select("user_id, campaign_id, spend_cents, impressions, reach, clicks, conversions, conversion_value_cents, frequency, link_clicks, purchases, leads")
@@ -123,7 +134,7 @@ async function aggregateDirectly(admin, period) {
   const userIds = [...new Set(qualifying.map((c) => c.user_id))];
   const { data: profiles } = await admin
     .from("business_profiles")
-    .select("user_id, industry")
+    .select("user_id, industry, profit_margin_percent")
     .in("user_id", userIds);
 
   const profileMap = new Map((profiles || []).map((p) => [p.user_id, p]));
@@ -144,7 +155,8 @@ async function aggregateDirectly(admin, period) {
     }
   }
 
-  // Build dimension buckets
+  // Build dimension buckets — Phase E adds audience_role + margin_tier dims
+  // (master §7). Source: BLOT-V5-ARCHITECTURE.md §7 | confidence: HIGH
   const buckets = new Map();
   for (const campaign of qualifying) {
     const profile = profileMap.get(campaign.user_id);
@@ -155,6 +167,16 @@ async function aggregateDirectly(admin, period) {
     const dailyBudgetCents = planData?.daily_budget_cents || Math.round(campaign.spend_cents / campaign.days);
     const aovCents = planData?.aov_cents || null;
 
+    // Phase E: derive audience_role per campaign. v1 default 'all' until
+    // per-ad-set role attribution lands; first ad set's role wins when
+    // plan_data carries an audience.ad_sets[] array.
+    const audienceRole = planData?.audience?.ad_sets?.[0]?.role || "all";
+
+    // Phase E: derive margin_tier from business_profiles.profit_margin_percent
+    // (master §7 thresholds: HIGH ≥50%, MID 25-50%, LOW <25%).
+    const marginPct = planData?.economics?.margin_percent ?? profile.profit_margin_percent ?? null;
+    const marginTier = marginTierBracket(marginPct);
+
     const dimKey = [
       "meta",
       profile.industry,
@@ -162,6 +184,8 @@ async function aggregateDirectly(admin, period) {
       toAovBracket(aovCents),
       toBudgetBracket(dailyBudgetCents),
       objective,
+      audienceRole,
+      marginTier ?? "_null",
     ].join("|");
 
     if (!buckets.has(dimKey)) {
@@ -172,6 +196,8 @@ async function aggregateDirectly(admin, period) {
         aov_bracket: toAovBracket(aovCents),
         daily_budget_bracket: toBudgetBracket(dailyBudgetCents),
         objective,
+        audience_role: audienceRole,
+        margin_tier: marginTier,
         campaigns: [],
       });
     }
@@ -194,6 +220,8 @@ async function aggregateDirectly(admin, period) {
     const cpps = bucket.campaigns.map((c) => c.cpp_cents);
     const roases = bucket.campaigns.map((c) => c.roas);
     const freqs = bucket.campaigns.map((c) => c.frequency);
+    // Phase E: per-stage funnel rates left as NULL for now per master §7
+    // schema deferral note above. Phase F populates these via the analyzer.
 
     const row = {
       ad_platform: bucket.ad_platform,
@@ -205,6 +233,8 @@ async function aggregateDirectly(admin, period) {
       optimization_event: null,
       geo_region: null,
       placement_category: null,
+      audience_role: bucket.audience_role,
+      margin_tier: bucket.margin_tier,
       campaign_count: bucket.campaigns.length,
       total_spend_cents: bucket.campaigns.reduce((s, c) => s + c.spend_cents, 0),
 
@@ -253,14 +283,23 @@ async function aggregateDirectly(admin, period) {
       p25_frequency: percentile(freqs, 25),
       p75_frequency: percentile(freqs, 75),
 
+      // Phase E v5 funnel-stage rates: schema columns exist (Phase A) but
+      // aggregator population deferred to Phase F (LPV/ATC/IC scalar counts
+      // not in campaign_metrics_daily today). Master §7.
+      median_lpv_rate_pct: null, p25_lpv_rate_pct: null, p75_lpv_rate_pct: null,
+      median_atc_per_lpv_pct: null, p25_atc_per_lpv_pct: null, p75_atc_per_lpv_pct: null,
+      median_purchase_per_atc_pct: null, p25_purchase_per_atc_pct: null, p75_purchase_per_atc_pct: null,
+
       period,
       computed_at: new Date().toISOString(),
     };
 
     const { error: upsertError } = await admin
       .from("platform_benchmarks")
+      // onConflict matches platform_benchmarks_v5_bucket_key (added in
+      // 20260430_v5_platform_benchmarks_unique_constraint.sql).
       .upsert(row, {
-        onConflict: "ad_platform,industry,product_type,aov_bracket,daily_budget_bracket,objective,optimization_event,geo_region,period",
+        onConflict: "ad_platform,industry,product_type,aov_bracket,daily_budget_bracket,objective,optimization_event,geo_region,audience_role,margin_tier,period",
       });
 
     if (upsertError) {
