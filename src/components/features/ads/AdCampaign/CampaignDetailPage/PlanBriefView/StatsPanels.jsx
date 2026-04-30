@@ -1,5 +1,9 @@
 "use client";
 
+// v5 path (`v5` prop carries dashboard.v5): reads
+// hypothesis.expected_unit_economics directly. LTV row only when
+// non-null. v4 path unchanged when v5 prop absent.
+
 function fmtDollars(cents) {
   if (cents == null) return "—";
   if (cents >= 100000) return `$${(cents / 100000).toFixed(1)}k`;
@@ -27,10 +31,25 @@ function deriveStats(vm) {
   };
 }
 
+function deriveV5Stats(v5) {
+  const econ = v5?.hypothesis?.expected_unit_economics;
+  if (!econ) return null;
+  return {
+    aov: econ.aov_cents ?? null,
+    margin: econ.margin_percent ?? null,
+    grossPerSaleCents: econ.gross_per_sale_cents ?? null,
+    targetCpaCents: econ.target_cpa_cents ?? null,
+    profitPerSaleCents: econ.expected_profit_per_sale_cents ?? null,
+    ltv: econ.ltv_cents ?? null,
+    ltvCacRatio: econ.ltv_to_cac_ratio ?? null,
+    repeat: null, // v5 economics doesn't carry repeat_rate; cohort lives elsewhere
+  };
+}
+
 // Per sale + Per customer panels. When no LTV data exists, the cohort panel
 // becomes a "connect Shopify" empty state — never shows misleading $0 / 0%.
-export default function StatsPanels({ vm }) {
-  const s = deriveStats(vm);
+export default function StatsPanels({ vm, v5 }) {
+  const s = v5 ? deriveV5Stats(v5) : deriveStats(vm);
   if (!s) return null;
   const hasCohort = s.ltv != null && s.ltv > 0;
 
@@ -40,11 +59,20 @@ export default function StatsPanels({ vm }) {
         <Row label="Order value" value={fmtDollars(s.aov)} />
         <Row label="Margin" value={fmtPercent(s.margin != null ? s.margin / 100 : null)} />
         <Row label="Gross per sale" value={fmtDollars(s.grossPerSaleCents)} />
+        {v5 && s.targetCpaCents != null && (
+          <Row label="Target CPA" value={fmtDollars(s.targetCpaCents)} />
+        )}
+        {v5 && s.profitPerSaleCents != null && (
+          <Row label="Profit per sale" value={fmtDollars(s.profitPerSaleCents)} accent />
+        )}
       </Panel>
       {hasCohort ? (
         <Panel label="Per customer">
           <Row label="Lifetime value" value={fmtDollars(s.ltv)} />
-          <Row label="Buy again" value={fmtPercent(s.repeat)} />
+          {s.ltvCacRatio != null && (
+            <Row label="LTV / CAC" value={`${s.ltvCacRatio.toFixed(1)}×`} />
+          )}
+          {s.repeat != null && <Row label="Buy again" value={fmtPercent(s.repeat)} />}
         </Panel>
       ) : (
         <EmptyCohortPanel />

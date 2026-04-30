@@ -3,6 +3,11 @@
 // Glance verdict — one-line scannable view: tier badge plus three numbers
 // (gross, CAC, profit per sale). Plus a quiet provenance line. The colored
 // left bar carries the tier signal.
+//
+// v5 path (`v5` prop carries dashboard.v5): reads
+// hypothesis.profitability_verdict + hypothesis.expected_unit_economics
+// directly. State maps to verdict tier: strong→green, tight→amber,
+// weak→red. v4 path unchanged when v5 prop absent.
 
 function fmtDollars(cents) {
   if (cents == null) return "—";
@@ -50,8 +55,24 @@ const TIER_LABEL = {
   red: "Weak",
 };
 
-export default function VerdictCard({ vm }) {
-  const v = deriveVerdict(vm);
+// State → verdict tier mapping (master Section 3 profitability_verdict.state).
+const STATE_TO_VERDICT = { strong: "green", tight: "amber", weak: "red" };
+
+function deriveV5Verdict(v5) {
+  const pv = v5?.hypothesis?.profitability_verdict;
+  const econ = v5?.hypothesis?.expected_unit_economics;
+  if (!pv || !econ) return null;
+  return {
+    verdict: STATE_TO_VERDICT[pv.state] || "amber",
+    grossPerSaleCents: econ.gross_per_sale_cents ?? null,
+    profitPerSaleCents: econ.expected_profit_per_sale_cents ?? null,
+    cac: econ.target_cpa_cents ?? null,
+    reasoning: pv.reasoning || null,
+  };
+}
+
+export default function VerdictCard({ vm, v5 }) {
+  const v = v5 ? deriveV5Verdict(v5) : deriveVerdict(vm);
   if (!v) return null;
 
   return (
@@ -72,6 +93,9 @@ export default function VerdictCard({ vm }) {
           <strong className={v.profitPerSaleCents >= 0 ? "text-plum" : "text-apricot"}>{fmtDollars(v.profitPerSaleCents)}</strong> profit
         </span>
       </div>
+      {v.reasoning && (
+        <p className="text-[12px] text-ink/65 mt-1.5 leading-relaxed">{v.reasoning}</p>
+      )}
       <p className="text-[11px] text-slate/65 mt-2 leading-relaxed">
         Estimated. Updates with real data after launch.
       </p>

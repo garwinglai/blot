@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import BetLine from "./v5/BetLine";
 
 const TERM_DEFINITIONS = {
   campaign: {
@@ -95,7 +96,12 @@ function fmtDollars(cents) {
 // Narrative variant — single paragraph. WHAT clause leads, WHY clause
 // follows. Numbers in font-medium for scan, popover terms in plum-link for
 // "click to learn." Never both on the same word.
-export default function StrategyParagraph({ vm }) {
+//
+// v5 path: render hypothesis.bet above the narrative paragraph (cosmetic
+// LLM-generated one-liner per master Section 16 call site #1). The
+// underlying v4-shape narrative still renders because v5 plans carry the
+// v4 fragment additively for backward compat.
+export default function StrategyParagraph({ vm, bet }) {
   const s = deriveStrategy(vm);
   if (!s) return null;
 
@@ -104,16 +110,19 @@ export default function StrategyParagraph({ vm }) {
   const volumePhrase = s.volumeClears ? "clearing" : "falling below";
 
   return (
-    <p className="text-[14px] text-ink/80 leading-relaxed">
-      One <HighlightedTerm term="campaign">campaign</HighlightedTerm>,{" "}
-      <strong className="text-ink font-medium">{audienceCount}</strong>{" "}
-      <HighlightedTerm term="audience group">{audienceWord}</HighlightedTerm>,{" "}
-      <strong className="text-ink font-medium">{s.adsRange}</strong>{" "}
-      <HighlightedTerm term="ads">ads</HighlightedTerm> across {s.angles} angles. At{" "}
-      <strong className="text-ink font-medium">{fmtDollars(s.dailyCents)}</strong>/day and{" "}
-      <strong className="text-ink font-medium">{fmtDollars(s.cac)}</strong> per sale, you project{" "}
-      <strong className="text-ink font-medium">{s.weekly} sales per week</strong>, {volumePhrase} Meta&apos;s{" "}
-      <HighlightedTerm term="learning phase">{s.learningFloor}-sale learning floor</HighlightedTerm>.
-    </p>
+    <div className="space-y-2.5">
+      {bet && <BetLine bet={bet} />}
+      <p className="text-[14px] text-ink/80 leading-relaxed">
+        One <HighlightedTerm term="campaign">campaign</HighlightedTerm>,{" "}
+        <strong className="text-ink font-medium">{audienceCount}</strong>{" "}
+        <HighlightedTerm term="audience group">{audienceWord}</HighlightedTerm>,{" "}
+        <strong className="text-ink font-medium">{s.adsRange}</strong>{" "}
+        <HighlightedTerm term="ads">ads</HighlightedTerm> across {s.angles} angles. At{" "}
+        <strong className="text-ink font-medium">{fmtDollars(s.dailyCents)}</strong>/day and{" "}
+        <strong className="text-ink font-medium">{fmtDollars(s.cac)}</strong> per sale, you project{" "}
+        <strong className="text-ink font-medium">{s.weekly} sales per week</strong>, {volumePhrase} Meta&apos;s{" "}
+        <HighlightedTerm term="learning phase">{s.learningFloor}-sale learning floor</HighlightedTerm>.
+      </p>
+    </div>
   );
 }
