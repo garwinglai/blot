@@ -1,9 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import V5DetailsTab from "./v5/V5DetailsTab";
 
-export default function AdvancedDetails({ vm }) {
-  const [tab, setTab] = useState("reasoning");
+export default function AdvancedDetails({ vm, v5 }) {
+  const [tab, setTab] = useState(v5 ? "v5" : "reasoning");
   if (!vm) return null;
 
   return (
@@ -14,12 +15,14 @@ export default function AdvancedDetails({ vm }) {
       </summary>
 
       <div className="border-t border-slate/15">
-        <div className="flex border-b border-slate/15 text-[12px]">
+        <div className="flex border-b border-slate/15 text-[12px] overflow-x-auto">
+          {v5 && <TabButton active={tab === "v5"} onClick={() => setTab("v5")}>v5 plan</TabButton>}
           <TabButton active={tab === "reasoning"} onClick={() => setTab("reasoning")}>Reasoning</TabButton>
           <TabButton active={tab === "history"} onClick={() => setTab("history")}>Change history</TabButton>
           <TabButton active={tab === "meta"} onClick={() => setTab("meta")}>Meta hierarchy</TabButton>
         </div>
         <div className="p-4">
+          {tab === "v5" && v5 && <V5DetailsTab v5={v5} />}
           {tab === "reasoning" && <ReasoningTab vm={vm} />}
           {tab === "history" && <HistoryTab />}
           {tab === "meta" && <MetaTab vm={vm} />}
@@ -250,6 +253,11 @@ function ReasoningTab({ vm }) {
 
 // ── Change history tab — chronological trail (stub data for now) ───────
 
+/**
+ * @deprecated since 5.0 — Phase F rewires this tab to read from
+ * `campaign_plans.audit_log` per master doc Section 25 wire map. Stub
+ * retained so v4 plans keep rendering until Phase F lands.
+ */
 // Stub history; production will read from plan_data.user_overrides[] +
 // plan_data.audit.entries timestamps. Each entry's tag reflects whether
 // the FINAL value matched Blot's recommendation (regardless of who initiated
