@@ -34,6 +34,10 @@ export async function buildBrandKit(supabase, userId) {
   }
 
   // 2. Fetch branding + assets in parallel
+  // @deprecated since 5.0 — `learning_signals` selected for v4 backward
+  // compat only. Computed L2 brand signals now come from product_learnings
+  // aggregate via resolveBenchmarks; column slated for removal in v5.1.
+  // See BLOT-V5-ARCHITECTURE.md §19.
   const [brandingResult, assetsResult] = await Promise.all([
     supabase
       .from("branding")
@@ -119,7 +123,10 @@ export async function buildBrandKit(supabase, userId) {
     // Strategy
     ad_guidance: branding.ad_guidance,
 
-    // Learning signals (populated by post-test review, read by plan generation)
+    // @deprecated since 5.0 — read for v4 backward compat only. v5 plan
+    // generation reads computed L2 from product_learnings via
+    // resolveBenchmarks. Column removal scheduled for v5.1. See
+    // BLOT-V5-ARCHITECTURE.md §19.
     learning_signals: branding.learning_signals || null,
 
     // Assets

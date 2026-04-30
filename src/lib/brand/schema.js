@@ -106,7 +106,10 @@ export const brandKitSchema = z.object({
   // generation from user-selected past campaigns — no caching, no cross-product
   // carry-over.
 
-  // Learning signals — populated by post-test review, read by plan generation.
+  // @deprecated since 5.0 — populated by post-test review, read for v4
+  // backward compat only. v5 plan generation reads computed L2 from
+  // product_learnings aggregate via resolveBenchmarks. Column removal
+  // scheduled for v5.1. See BLOT-V5-ARCHITECTURE.md §19.
   // Shape: { winning_angles: [], losing_angles: [], winning_audiences: [], notes: [] }
   learning_signals: z.any().nullable().optional(),
 
