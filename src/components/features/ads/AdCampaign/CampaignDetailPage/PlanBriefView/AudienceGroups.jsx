@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import AudienceAdSetCard from "./v5/AudienceAdSetCard";
 
 const TERM_DEFINITIONS = {
   "re-target": {
@@ -74,7 +75,24 @@ function describeAudience(adSet, vm) {
   return adSet.name;
 }
 
-export default function AudienceGroups({ vm }) {
+// v5 path (`v5AdSets` prop carries dashboard.v5.audienceAdSets): renders
+// each ad set via AudienceAdSetCard (role + budget split + targeting +
+// optimization event). Per-ad-set funnel band differences surface in the
+// FunnelChart drill-in, not here. v4 path unchanged when v5AdSets absent.
+export default function AudienceGroups({ vm, v5AdSets }) {
+  if (Array.isArray(v5AdSets) && v5AdSets.length > 0) {
+    return (
+      <div className="rounded-xl border border-slate/15 bg-paper px-4 py-3">
+        <p className="text-[10px] uppercase tracking-wide text-slate mb-2.5">Audiences</p>
+        <div className="space-y-2">
+          {v5AdSets.map((adSet, i) => (
+            <AudienceAdSetCard key={adSet.ad_set_id_local || i} adSet={adSet} index={i} />
+          ))}
+        </div>
+      </div>
+    );
+  }
+
   if (!vm) return null;
   const adSets = vm.adSets || [];
   if (adSets.length === 0) return null;
