@@ -11,6 +11,9 @@
  *                OR Blot internal constant ("LEADS", "SALES", ...)
  *   - dailyBudgetCents: optional, used to refine the budget bracket
  *   - aovCents: optional override (defaults to business_profiles.aov_cents_override)
+ *   - productId: optional, enables L1 (this-product) lookup
+ *   - audienceRole: optional ("prospecting" | "retention" | "all"), Phase E §7
+ *   - marginTier: optional ("HIGH" | "MID" | "LOW"), Phase E §7
  */
 
 import { NextResponse } from "next/server";
@@ -57,6 +60,10 @@ export async function GET(request) {
   const aovCentsOverride = url.searchParams.get("aovCents")
     ? parseInt(url.searchParams.get("aovCents"), 10)
     : null;
+  // Phase E §7 — optional v5 dims, all backward-compatible
+  const productId = url.searchParams.get("productId") || null;
+  const audienceRole = url.searchParams.get("audienceRole") || null;
+  const marginTier = url.searchParams.get("marginTier") || null;
 
   const { data: businessProfile } = await supabase
     .from("business_profiles")
@@ -89,10 +96,14 @@ export async function GET(request) {
     resolved = await resolveBenchmarks({
       supabase: admin,
       adPlatform: "meta",
+      userId: user.id,
+      productId,
       industry,
       aovCents,
       dailyBudgetCents,
       objective: blotObjective,
+      audienceRole,
+      marginTier,
     });
   } catch (err) {
     console.error("[benchmarks-resolve] resolveBenchmarks failed:", err.message);
@@ -110,6 +121,10 @@ export async function GET(request) {
       cppCents: resolved.cppCents ?? null,
       roas: resolved.roas ?? null,
       frequency: resolved.frequency ?? null,
+      // Phase E v5 funnel-stage rates (master §7)
+      lpvRatePct: resolved.lpvRatePct ?? null,
+      atcPerLpvPct: resolved.atcPerLpvPct ?? null,
+      purchasePerAtcPct: resolved.purchasePerAtcPct ?? null,
     },
     meta: {
       source: resolved.source,
@@ -117,6 +132,13 @@ export async function GET(request) {
       campaignCount: resolved.campaignCount ?? null,
       industry,
       objective: objectiveLabel,
+      // Phase E v5 surfacing — layer + dataVolume + attribution
+      layer: resolved.layer ?? null,
+      layerName: resolved.layerName ?? null,
+      dataVolume: resolved.dataVolume ?? null,
+      attributionText: resolved.attributionText ?? null,
+      audienceRole: resolved.audienceRole ?? audienceRole,
+      marginTier: resolved.marginTier ?? marginTier,
     },
   });
 }
