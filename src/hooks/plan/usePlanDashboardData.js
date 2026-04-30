@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { calculateBreakEvenROAS, calculateBreakEvenCPA } from "@/lib/ads/business/mathHelpers";
 import { lookupIndustryBenchmarks } from "@/playbooks/industryBenchmarks";
 import { toDailyCents } from "@/lib/utils/budget";
-import { buildV4ViewModel, isV4Plan } from "./planViewModel";
+import { buildV4ViewModel, buildV5ViewModel, isV4Plan, isV5Plan } from "./planViewModel";
 
 /** Parse "7 days" from threshold string, fallback 7. */
 function parseDays(threshold) {
@@ -19,6 +19,14 @@ function parseDays(threshold) {
  * Phase 5 redesigned components consume `dashboard.v4`; legacy components
  * continue to read the flat fields below.
  *
+ * For v5 plans (plan_version === "5.0"), additionally returns `isV5` + `v5`
+ * carrying the native v5 surfaces (hypothesis, test_structure,
+ * audienceAdSets, branchPoints, ownership, restraint, sourceInputsSnapshot,
+ * playbookVersions). v5 plans also carry the v4 fragment additively per
+ * master doc Section 3, so `dashboard.v4` stays populated for backward-
+ * compat readers (header, schedule line, audience names) until those
+ * surfaces are migrated to v5 fields too.
+ *
  * @param {object} pd - plan_data from campaign_plans
  * @param {object} brandKit - from useBrandKit()
  */
@@ -28,6 +36,8 @@ export function usePlanDashboardData(pd, brandKit) {
 
     const v4 = buildV4ViewModel(pd);
     const isV4 = isV4Plan(pd);
+    const v5 = buildV5ViewModel(pd);
+    const isV5 = isV5Plan(pd);
 
     // For v4 plans the campaign block is the source of truth; legacy
     // budget_cents / schedule still coexist but may be sourced from a
@@ -81,6 +91,8 @@ export function usePlanDashboardData(pd, brandKit) {
     return {
       isV4,
       v4,
+      isV5,
+      v5,
       dailyCents, totalSpendCents, durationDays,
       dailyBudgetDisplay: pd.budget_display || `$${dailyDollars}/day`,
       targetRoas, targetCpaCents, marginPercent, aovCents,

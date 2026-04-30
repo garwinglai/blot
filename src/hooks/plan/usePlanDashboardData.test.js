@@ -11,6 +11,7 @@ import { describe, it, expect } from "vitest";
 import { calculateBreakEvenROAS, calculateBreakEvenCPA } from "@/lib/ads/business/mathHelpers";
 import { lookupIndustryBenchmarks } from "@/playbooks/industryBenchmarks";
 import { toDailyCents } from "@/lib/utils/budget";
+import { buildV4ViewModel, buildV5ViewModel, isV4Plan, isV5Plan } from "./planViewModel";
 
 function parseDays(threshold) {
   const m = threshold?.match(/(\d+)\s*days?/i);
@@ -232,5 +233,49 @@ describe("computeDashboard", () => {
     const pd = { budget_cents: 5000 };
     const result = computeDashboard(pd, {});
     expect(result.durationDays).toBe(14);
+  });
+});
+
+// ── v4 + v5 view-model co-presence (smoke) ────────────────────────────
+//
+// usePlanDashboardData is a React hook, so we can't invoke it directly
+// without RTL. The v5 exposure (`dashboard.v5`, `dashboard.isV5`) is a
+// thin pass-through over buildV5ViewModel — exhaustive shape coverage
+// lives in planViewModel.test.js. These tests guard the integration
+// invariant: a v5 plan satisfies BOTH v4 and v5 detectors so the
+// dashboard can populate both `v4` (backward-compat fragment) and `v5`
+// (native surfaces) on the same row.
+
+describe("v4 + v5 view-model co-presence on a v5 plan", () => {
+  const v5Plan = {
+    plan_version: "5.0",
+    objective: "OUTCOME_SALES",
+    business_model: "ecom_dtc",
+    funnel_taxonomy_id: "ecom_dtc_v1",
+    constraint_regime: "STANDARD",
+    campaign: { name: "Test", schedule: { duration_days: 14 }, daily_budget_cents: 50000 },
+    ad_sets_v4: [{ role: "prospecting", name: "P", budget_split_pct: 100, ads_per_ad_set: 8 }],
+    economics: { aov_cents: 4500, margin_percent: 55, target_cpa_cents: 1733 },
+    cohort: {}, product: {}, audit: { entries: [] },
+    hypothesis: { bet: "x", expected_funnel_bands: [] },
+    test_structure: { structure_option: "A_multi_ad_single_adset", ad_count: 8, angles_planned: 4 },
+    audience: { ad_sets: [{ role: "prospecting", budget_split_pct: 100 }] },
+    branch_points: [], ownership: {}, restraint: [],
+  };
+
+  it("isV4Plan + isV5Plan both return true for a v5 plan", () => {
+    expect(isV4Plan(v5Plan)).toBe(true);
+    expect(isV5Plan(v5Plan)).toBe(true);
+  });
+
+  it("buildV4ViewModel + buildV5ViewModel both return non-null for a v5 plan", () => {
+    expect(buildV4ViewModel(v5Plan)).not.toBeNull();
+    expect(buildV5ViewModel(v5Plan)).not.toBeNull();
+  });
+
+  it("v4-only plan returns null from buildV5ViewModel", () => {
+    const v4Plan = { ...v5Plan, plan_version: "4.0" };
+    expect(buildV4ViewModel(v4Plan)).not.toBeNull();
+    expect(buildV5ViewModel(v4Plan)).toBeNull();
   });
 });
