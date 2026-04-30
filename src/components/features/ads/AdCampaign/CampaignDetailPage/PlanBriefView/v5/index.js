@@ -1,0 +1,16 @@
+// Barrel export for v5 plan-brief sub-components per CLAUDE.md
+// component-folder convention. Keeps import sites tidy without
+// fragmenting the read pattern.
+export { default as ConfidenceLabel } from "./ConfidenceLabel";
+export { default as BetLine } from "./BetLine";
+export { default as FunnelBandRow } from "./FunnelBandRow";
+export { default as BandSourceDrillIn } from "./BandSourceDrillIn";
+export { default as TestStructureSummary } from "./TestStructureSummary";
+export { default as AudienceAdSetCard } from "./AudienceAdSetCard";
+export { default as BranchPointsList } from "./BranchPointsList";
+export { default as OwnershipCard } from "./OwnershipCard";
+export { default as RestraintList } from "./RestraintList";
+export { default as PlaybookVersionsList } from "./PlaybookVersionsList";
+export { default as SourceInputsSnapshotCard } from "./SourceInputsSnapshotCard";
+export { default as FindingsQueueEmpty } from "./FindingsQueueEmpty";
+export { computeStageSeverity } from "./severity";
