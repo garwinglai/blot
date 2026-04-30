@@ -29,7 +29,15 @@ import { applyProductLearnings } from "./applyProductLearnings";
 import { resolveMetaSpecialCategories } from "@/playbooks/industriesMeta";
 import { routeObjective, UnsupportedObjectiveError } from "@/lib/ads/plan/routeObjective";
 import { applyConstraintRegime } from "@/lib/ads/plan/applyConstraintRegime";
-import { PLAN_VERSION, CONSTRAINT_REGIMES } from "@/lib/ads/plan/planDataSchema";
+import { PLAN_VERSION, PLAN_VERSION_V5, FUNNEL_TAXONOMY_V5, CONSTRAINT_REGIMES } from "@/lib/ads/plan/planDataSchema";
+import { computeAdSetCount } from "./computeAdSetCount";
+import { buildSourceInputsSnapshot } from "@/lib/ads/plan/v5/buildSourceInputsSnapshot";
+import { buildPlaybookVersions } from "@/lib/ads/plan/v5/buildPlaybookVersions";
+import { buildHypothesis } from "@/lib/ads/plan/v5/buildHypothesis";
+import { buildTestStructure, learningFloorCents } from "@/lib/ads/plan/v5/buildTestStructure";
+import { buildAudienceAdSets } from "@/lib/ads/plan/v5/buildAudienceAdSets";
+import { buildBranchPoints } from "@/lib/ads/plan/v5/buildBranchPoints";
+import { buildOwnership, buildRestraint } from "@/lib/ads/plan/v5/buildRestraintAndOwnership";
 
 // Intake goal labels → Meta objective keys
 const GOAL_TO_META = {
@@ -333,6 +341,14 @@ export function prefillPlanFields(answers, brandKit, options = {}) {
       })
     : null;
 
+  // ─ v5 plan_data assembly (SALES + ecom_dtc only per master Section 1) ──
+  // v5 fields are additive. v4 fields above stay populated for backward compat.
+  const isV5Eligible = metaObjective === "OUTCOME_SALES" && model === "product";
+  const v5 = isV5Eligible ? buildV5Fields({
+    brandKit, answers, model, dailyCents, durationDays, marginPercent, aovCents,
+    metrics, predictions, constraintRegime, options, geo,
+  }) : null;
+
   return {
     campaign_name: `${brandKit?.business_name || "Campaign"} — ${goalRaw || "Growth"}`,
     objective: blotObjective,
@@ -452,6 +468,81 @@ export function prefillPlanFields(answers, brandKit, options = {}) {
           campaignCount: options.resolvedBenchmarks.campaignCount ?? null,
         }
       : null,
+
+    // ─ v5 fields (additive; populated only when SALES + ecom_dtc per master Section 1) ─
+    // When v5 is active, plan_version is upgraded to "5.0" but v4 fields above
+    // stay populated for backward compat per master doc Section 3.
+    ...(v5 ? {
+      plan_version: PLAN_VERSION_V5,
+      version: 1,
+      business_model: "ecom_dtc",
+      funnel_taxonomy_id: FUNNEL_TAXONOMY_V5,
+      playbook_versions: v5.playbook_versions,
+      source_inputs_snapshot: v5.source_inputs_snapshot,
+      hypothesis: v5.hypothesis,
+      test_structure: v5.test_structure,
+      audience: v5.audience,
+      branch_points: v5.branch_points,
+      ownership: v5.ownership,
+      restraint: v5.restraint,
+    } : {}),
+  };
+}
+
+/**
+ * Assemble the v5 contract block. Master doc Section 3.
+ * Pure composition over the v5 builders. Only called when v5 is eligible
+ * (SALES + ecom_dtc per master Section 1).
+ */
+function buildV5Fields({ brandKit, answers, model, dailyCents, durationDays, marginPercent, aovCents, metrics, predictions, constraintRegime, options, geo }) {
+  // Compute target CPA + ad set count for downstream builders.
+  const targetCpaCents = aovCents && marginPercent ? Math.floor(aovCents * (marginPercent / 100) * 0.7) : 0;
+  const cohort = options.cohortMetrics || null;
+  const adSetDecision = computeAdSetCount({
+    cohort,
+    dailyBudgetCents: dailyCents,
+    targetCpaCents,
+    objective: "OUTCOME_SALES",
+  });
+  const optimizationEvent = answers.optimizationEvent || "PURCHASE";
+
+  const hypothesis = buildHypothesis({
+    aovCents, marginPercent,
+    cpmCents: metrics.cpmCents, ctrPct: metrics.ctrPct, cvrPct: metrics.cvrPct,
+    dailyBudgetCents: dailyCents, durationDays,
+    resolvedBenchmarks: options.resolvedBenchmarks,
+    industry: brandKit?.industry,
+  });
+  const test_structure = buildTestStructure({
+    dailyBudgetCents: dailyCents, durationDays,
+    targetCpaCents, adSetCount: adSetDecision.count, optimizationEvent,
+  });
+  const audience = {
+    ad_sets: buildAudienceAdSets({
+      adSetCount: adSetDecision.count,
+      dailyBudgetCents: dailyCents,
+      geo, customerListAudiences: options.customerListAudiences || null,
+      optimizationEvent,
+      expectedFunnelBands: hypothesis.expected_funnel_bands,
+      constraintRegime,
+    }),
+  };
+  return {
+    playbook_versions: buildPlaybookVersions(),
+    source_inputs_snapshot: buildSourceInputsSnapshot({
+      industry: brandKit?.industry,
+      subNiche: answers.sub_niche?.id || null,
+      businessModel: "ecom_dtc",
+      aovCents, marginPercent,
+      pixelId: options.resolvedPixel?.id || null,
+      geo,
+    }),
+    hypothesis,
+    test_structure,
+    audience,
+    branch_points: buildBranchPoints(),
+    ownership: buildOwnership(),
+    restraint: buildRestraint({ dailyBudgetCents: dailyCents, learningFloorCents: learningFloorCents(targetCpaCents) }),
   };
 }
 

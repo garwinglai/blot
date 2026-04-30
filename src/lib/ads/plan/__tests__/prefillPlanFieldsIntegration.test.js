@@ -17,7 +17,7 @@
 
 import { describe, it, expect } from "vitest";
 import { prefillPlanFields } from "@/lib/ads/business/prefillPlanFields";
-import { PLAN_VERSION } from "@/lib/ads/plan/planDataSchema";
+import { PLAN_VERSION, PLAN_VERSION_V5, FUNNEL_TAXONOMY_V5 } from "@/lib/ads/plan/planDataSchema";
 
 // ──────────────────────────────────────────────────────────────────────────
 // Shared fixtures — realistic intake payloads
@@ -97,8 +97,8 @@ describe("prefillPlanFields — v4.0 integration", () => {
       cohortMetrics: STRONG_COHORT,
     });
 
-    it("emits plan_version 4.0", () => {
-      expect(result.plan_version).toBe(PLAN_VERSION);
+    it("emits plan_version 5.0 (SALES + product → v5 eligible)", () => {
+      expect(result.plan_version).toBe(PLAN_VERSION_V5);
       expect(result.built_at).toMatch(/^\d{4}-\d{2}-\d{2}T/);
     });
 
@@ -186,8 +186,8 @@ describe("prefillPlanFields — v4.0 integration", () => {
       cohortMetrics: null,
     });
 
-    it("still emits plan_version 4.0", () => {
-      expect(result.plan_version).toBe(PLAN_VERSION);
+    it("still emits plan_version 5.0", () => {
+      expect(result.plan_version).toBe(PLAN_VERSION_V5);
     });
 
     it("produces a single prospecting ad set at 100% budget", () => {
@@ -446,6 +446,104 @@ describe("prefillPlanFields — v4.0 integration", () => {
       // legacy ad_sets may be undefined or a legacy-shape array, but it must
       // not collide with ad_sets_v4.
       expect(result.ad_sets_v4).not.toBe(result.ad_sets);
+    });
+  });
+
+  // ────────────────────────────────────────────────────────────────────────
+  // v5 shape — SALES + ecom_dtc (master doc Section 3)
+  // ────────────────────────────────────────────────────────────────────────
+
+  describe("v5 shape: SALES + ecom_dtc plan", () => {
+    const result = prefillPlanFields(BASE_SALES_ANSWERS, DTC_BRAND_KIT, {
+      hasPixel: true,
+      resolvedPixel: { id: "123456789", name: "Acme Pixel" },
+      customerListAudiences: PHASE_3_AUDIENCES,
+      cohortMetrics: STRONG_COHORT,
+    });
+
+    it("upgrades plan_version to 5.0 and tags v5 metadata", () => {
+      expect(result.plan_version).toBe(PLAN_VERSION_V5);
+      expect(result.version).toBe(1);
+      expect(result.business_model).toBe("ecom_dtc");
+      expect(result.funnel_taxonomy_id).toBe(FUNNEL_TAXONOMY_V5);
+    });
+
+    it("populates the 5 v5 top-level snapshot keys", () => {
+      expect(result.playbook_versions).toBeDefined();
+      expect(result.playbook_versions.funnelTaxonomy).toBe("v1");
+      expect(result.source_inputs_snapshot).toMatchObject({
+        business_model: "ecom_dtc",
+        pixel_id: "123456789",
+      });
+      expect(result.source_inputs_snapshot.snapshot_at).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    });
+
+    it("emits hypothesis with target_cpa_band, expected_funnel_bands, profitability_verdict", () => {
+      expect(result.hypothesis.bet).toBe(""); // LLM merges in proposePlanDocument
+      expect(result.hypothesis.target_cpa_band.point_estimate_cents).toBeGreaterThan(0);
+      expect(Array.isArray(result.hypothesis.expected_funnel_bands)).toBe(true);
+      expect(result.hypothesis.profitability_verdict.state).toMatch(/^(strong|tight|weak)$/);
+      expect(result.hypothesis.expected_unit_economics).toMatchObject({
+        aov_cents: expect.any(Number),
+        margin_percent: expect.any(Number),
+      });
+    });
+
+    it("test_structure locks Option A and matches master Section 3 thresholds", () => {
+      expect(result.test_structure.structure_option).toBe("A_multi_ad_single_adset");
+      expect(result.test_structure.angles_under_test).toEqual([]);
+      expect(result.test_structure.hooks_under_test).toEqual([]);
+      expect(result.test_structure.significance_thresholds.p_value_max).toBe(0.05);
+    });
+
+    it("audience.ad_sets reflects computeAdSetCount decision", () => {
+      expect(Array.isArray(result.audience.ad_sets)).toBe(true);
+      expect(result.audience.ad_sets.length).toBeGreaterThanOrEqual(1);
+      expect(result.audience.ad_sets[0].role).toBe("prospecting");
+    });
+
+    it("declares all 11 master-Section-10 branch_points", () => {
+      expect(result.branch_points).toHaveLength(11);
+      const ids = result.branch_points.map((b) => b.branch_id);
+      expect(ids).toContain("hook_failure");
+      expect(ids).toContain("scale_signal");
+      expect(ids).toContain("conflict");
+    });
+
+    it("ownership defaults match master Section 15 verbatim", () => {
+      expect(result.ownership.blot_recommends_proactively).toContain("budget_scale_within_20pct");
+      expect(result.ownership.user_initiates_only).toContain("change_offer");
+    });
+
+    it("restraint surfaces lookalike deferral", () => {
+      const ids = result.restraint.map((r) => r.not_doing);
+      expect(ids).toContain("lookalike_audience_experimentation");
+    });
+
+    it("v4 fields stay populated for backward compat", () => {
+      expect(result.campaign).not.toBeNull();
+      expect(result.ad_sets_v4).not.toBeNull();
+      expect(result.economics).not.toBeNull();
+      expect(result.audit).not.toBeNull();
+    });
+  });
+
+  // ────────────────────────────────────────────────────────────────────────
+  // v5 NOT eligible: LEADS + product, or SALES + saas/service stays v4
+  // ────────────────────────────────────────────────────────────────────────
+
+  describe("v5 NOT eligible: LEADS stays v4", () => {
+    const result = prefillPlanFields(
+      { ...BASE_SALES_ANSWERS, objective: "OUTCOME_LEADS" },
+      DTC_BRAND_KIT,
+      { hasPixel: true, resolvedPixel: { id: "123", name: "Pixel" }, customerListAudiences: null, cohortMetrics: null },
+    );
+
+    it("plan_version stays 4.0 and v5 fields are absent", () => {
+      expect(result.plan_version).toBe(PLAN_VERSION);
+      expect(result.hypothesis).toBeUndefined();
+      expect(result.audience).toBeUndefined();
+      expect(result.branch_points).toBeUndefined();
     });
   });
 });
