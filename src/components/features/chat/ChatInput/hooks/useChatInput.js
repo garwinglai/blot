@@ -223,6 +223,21 @@ export default function useChatInput({
     setSearchModalOpen(true);
   }, []);
 
+  const insertTrigger = useCallback((triggerChar) => {
+    const el = inputRef.current;
+    const cursorPos = el?.selectionStart ?? value.length;
+    const before = value.slice(0, cursorPos);
+    const after = value.slice(cursorPos);
+    const needsLeadingSpace = before.length > 0 && !/\s$/.test(before);
+    const insertion = `${needsLeadingSpace ? " " : ""}${triggerChar}`;
+    const newValue = `${before}${insertion}${after}`;
+    const newCursor = cursorPos + insertion.length;
+    setValue(newValue);
+    pendingCursorRef.current = newCursor;
+    handleInputChange(newValue, newCursor);
+    requestAnimationFrame(() => inputRef.current?.focus());
+  }, [value, handleInputChange]);
+
   const clearTriggerAndAddNew = useCallback((type) => {
     if (trigger) {
       const before = value.slice(0, trigger.triggerIndex);
@@ -357,6 +372,7 @@ export default function useChatInput({
     setDraftImages,
     pendingCursorRef,
     clearTriggerAndAddNew,
+    insertTrigger,
     canSubmit: (!!value.trim() || draftImages.length > 0) && !isSubmitting && !disabled,
   };
 }

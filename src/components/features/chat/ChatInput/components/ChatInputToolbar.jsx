@@ -12,14 +12,15 @@ export default function ChatInputToolbar({
   onSelectModel,
   onSubmit,
   canSubmit,
+  onInsertTrigger,
   compact = false,
 }) {
   return (
     <div className={compact ? "mt-3" : "mt-4"}>
       <div className={`flex items-center justify-between ${compact ? "gap-1.5" : "gap-2"}`}>
         <div className="flex items-center gap-2">
-          <ProductHintButton />
-          <AssetHintButton />
+          <ProductHintButton onClick={() => onInsertTrigger?.("@")} />
+          <AssetHintButton onClick={() => onInsertTrigger?.("#")} />
         </div>
         <div className={`flex items-center ${compact ? "gap-1.5" : "gap-2"}`}>
           <ModelSelector

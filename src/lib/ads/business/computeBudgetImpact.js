@@ -34,6 +34,7 @@ export function computeBudgetImpact({
   priceCents = null,
   industryCategory = null,
   pastCampaignData = null,
+  resolvedBenchmarks = null,
 }) {
   if (!dailyCents || dailyCents <= 0) {
     return {
@@ -50,17 +51,21 @@ export function computeBudgetImpact({
   }
 
   const knowledge = OBJECTIVE_BUDGET_KNOWLEDGE.byObjective?.[objectiveKey];
-  const benchmarks = lookupIndustryBenchmarks(industryCategory);
+  const legacy = lookupIndustryBenchmarks(industryCategory);
+  // Cascade-resolved benchmarks (Layer 1 platform > Layer 2 sourced) take
+  // precedence over the legacy pooled lookup when the caller passes them in.
+  // overlayBench reads resolved first, falls back to legacy field-by-field.
+  const benchmarks = overlayBench(resolvedBenchmarks, legacy);
 
   // Estimated cost per event — what Meta will likely charge.
   // For Sales: use product price / industry ROAS when available (product-specific).
   // Falls back to industry CPA benchmark. Leads/Traffic use CPC/CPL (price-independent).
   let costPerEventCents;
-  let cpaSource = "industry_benchmark";
+  let cpaSource = benchmarks._fromCascade ? "blot_platform_cascade" : "industry_benchmark";
   if (objectiveKey === "OUTCOME_SALES") {
     if (priceCents && benchmarks?.avg_roas) {
       costPerEventCents = Math.max(500, Math.round(priceCents / benchmarks.avg_roas));
-      cpaSource = "product_roas";
+      cpaSource = benchmarks._fromCascade ? "product_roas_cascade" : "product_roas";
     } else {
       costPerEventCents = benchmarks?.cpa_cents || 3800;
     }
@@ -211,8 +216,10 @@ export function computeRecommendedTotalBudget({
   priceCents = null,
   industryCategory = null,
   pastCampaignData = null,
+  resolvedBenchmarks = null,
 }) {
-  const benchmarks = lookupIndustryBenchmarks(industryCategory);
+  const legacy = lookupIndustryBenchmarks(industryCategory);
+  const benchmarks = overlayBench(resolvedBenchmarks, legacy);
   let costPerEventCents;
   let cpaSource = "industry_benchmark";
   let priceCentsUsed = null;
@@ -289,4 +296,41 @@ export function computeRecommendedTotalBudget({
     avgRoasUsed,
     industryCategory,
   };
+}
+
+/**
+ * Overlay cascade-resolved benchmarks (camelCase) on top of legacy pooled
+ * benchmarks (snake_case). Resolved fields take precedence; legacy fills the
+ * gaps. Translates resolved → legacy field names so the downstream callers
+ * keep using a single shape (cpa_cents, cpc_cents, cpl_cents, avg_roas, ...).
+ *
+ * Tags the result with `_fromCascade: true` when any resolved field was
+ * actually populated, so callers can attribute the source honestly.
+ */
+function overlayBench(resolved, legacy) {
+  const base = legacy || {};
+  if (!resolved) return base;
+
+  const overlay = { ...base };
+  if (resolved.cppCents != null) overlay.cpa_cents = resolved.cppCents;
+  else if (resolved.cpaCents != null) overlay.cpa_cents = resolved.cpaCents;
+  if (resolved.cplCents != null) overlay.cpl_cents = resolved.cplCents;
+  if (resolved.cpcCents != null) overlay.cpc_cents = resolved.cpcCents;
+  if (resolved.cpmCents != null) overlay.cpm_low_cents = resolved.cpmCents;
+  if (resolved.cpmCents != null) overlay.cpm_high_cents = resolved.cpmCents;
+  if (resolved.ctrPct != null) overlay.ctr_pct = resolved.ctrPct;
+  if (resolved.cvrPct != null) overlay.conversion_rate_pct = resolved.cvrPct;
+  if (resolved.roas != null) overlay.avg_roas = resolved.roas;
+
+  const used =
+    resolved.cpmCents != null ||
+    resolved.ctrPct != null ||
+    resolved.cvrPct != null ||
+    resolved.cpaCents != null ||
+    resolved.cpcCents != null ||
+    resolved.cplCents != null ||
+    resolved.cppCents != null ||
+    resolved.roas != null;
+  if (used) overlay._fromCascade = true;
+  return overlay;
 }

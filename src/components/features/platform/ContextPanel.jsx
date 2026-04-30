@@ -8,7 +8,6 @@ const ProductsPanel = dynamic(() => import("./panels/ProductsPanel"), { loading:
 const AssetsPanel = dynamic(() => import("./panels/AssetsPanel"), { loading: () => <div className="h-full" />, ssr: false });
 const BrandKitPanel = dynamic(() => import("./panels/BrandKitPanel"), { loading: () => <div className="h-full" />, ssr: false });
 const SettingsPanel = dynamic(() => import("./panels/SettingsPanel"), { loading: () => <div className="h-full" />, ssr: false });
-import PlanPanel from "./panels/PlanPanel";
 
 export default function ContextPanel({ panel, panelData, onClose }) {
   return (
@@ -25,7 +24,6 @@ export default function ContextPanel({ panel, panelData, onClose }) {
       {panel === "assets" && <AssetsPanel panelData={panelData} />}
       {panel === "brandkit" && <BrandKitPanel />}
       {panel === "settings" && <SettingsPanel />}
-      {panel === "plan" && <PlanPanel planId={panelData?.planId} />}
     </div>
   );
 }

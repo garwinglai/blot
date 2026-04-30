@@ -8,6 +8,7 @@ import { getIndustryByLabel } from "@/playbooks/industriesMeta";
 import { EVENT_NAMES } from "@/playbooks/objectivePlacementPlaybook";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { useBrandKit } from "@/hooks";
+import { useResolvedBenchmarks } from "@/hooks/plan";
 import IntakeFooter from "./IntakeFooter";
 
 // Daily-first: slider controls daily rate. Total derives from daily × window.
@@ -97,6 +98,10 @@ export default function BudgetImpactSimulator({
   // Past campaign data overrides all three — if the user has real CPA, use it
   // even without industry benchmarks.
   const benchmarkAvailable = !!lookupIndustryBenchmarks(effectiveIndustry);
+  // Cascade-resolved benchmarks (Layer 1 platform > Layer 2 sourced industry ×
+  // objective). Overlays the legacy lookup inside computeRecommendedTotalBudget
+  // so the budget recommendation reflects platform learning when available.
+  const { benchmarks: resolvedBench } = useResolvedBenchmarks({ objective: objectiveKey });
   const industryMeta = getIndustryByLabel(effectiveIndustry);
   const isWave2Regulated = !!industryMeta && industryMeta.benchmarksKey == null;
   const hasPastData = !!(historicalData?.aggregateCPA?.eventCpaCents || historicalData?.aggregateCPA?.purchaseCpaCents);
@@ -138,6 +143,7 @@ export default function BudgetImpactSimulator({
     const today = todayIso();
     const rec = computeRecommendedTotalBudget({
       objectiveKey, ...productArgs, industryCategory: effectiveIndustry, pastCampaignData,
+      resolvedBenchmarks: resolvedBench,
     });
     // When recommendation isn't available, seed the slider at a safe $10/day
     // floor so the user has somewhere to start without Blot claiming an opinion.
@@ -221,7 +227,8 @@ export default function BudgetImpactSimulator({
 
   const blotRecommendation = useMemo(() => computeRecommendedTotalBudget({
     objectiveKey, ...productArgs, industryCategory: effectiveIndustry, pastCampaignData,
-  }), [objectiveKey, productArgs, effectiveIndustry, pastCampaignData]);
+    resolvedBenchmarks: resolvedBench,
+  }), [objectiveKey, productArgs, effectiveIndustry, pastCampaignData, resolvedBench]);
 
   const recommendedDailyCents = useMemo(
     () => Math.ceil(blotRecommendation.totalBudgetCents / 7),

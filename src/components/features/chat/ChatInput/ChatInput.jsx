@@ -143,6 +143,7 @@ export default function ChatInput({
             onSelectModel={ui.setSelectedModel}
             onSubmit={ui.handleSubmit}
             canSubmit={ui.canSubmit}
+            onInsertTrigger={ui.insertTrigger}
             compact={compact}
           />
           <ChatInputField

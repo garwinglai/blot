@@ -7,7 +7,7 @@ import { motion, AnimatePresence } from "motion/react";
  * Visual # indicator with tooltip.
  * Shows "Type # to reference image" on hover.
  */
-export default function AssetHintButton() {
+export default function AssetHintButton({ onClick }) {
   const [showTooltip, setShowTooltip] = useState(false);
 
   return (
@@ -16,12 +16,15 @@ export default function AssetHintButton() {
       onMouseEnter={() => setShowTooltip(true)}
       onMouseLeave={() => setShowTooltip(false)}
     >
-      <span
-        className="flex items-center justify-center px-2 py-1 text-xs font-medium border border-slate/40 rounded-lg cursor-default"
-        aria-label="Type # to reference image"
+      <button
+        type="button"
+        onClick={onClick}
+        onMouseDown={(e) => e.preventDefault()}
+        className="flex items-center justify-center px-2 py-1 text-xs font-medium border border-slate/40 rounded-lg transition-colors hover:bg-paper/5 hover:border-slate/60"
+        aria-label="Reference an image"
       >
         <span className="nav-glow-text">#</span>
-      </span>
+      </button>
       <AnimatePresence>
         {showTooltip && (
           <motion.div
@@ -31,7 +34,7 @@ export default function AssetHintButton() {
             transition={{ duration: 0.1 }}
             className="absolute bottom-full left-0 mb-2 px-2 py-1.5 text-xs text-paper bg-ink border border-slate/30 rounded shadow-lg whitespace-nowrap z-[9999]"
           >
-            Type # to reference image
+            Reference an image
           </motion.div>
         )}
       </AnimatePresence>

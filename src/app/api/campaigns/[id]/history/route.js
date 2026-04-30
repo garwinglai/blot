@@ -25,18 +25,15 @@ export async function GET(request, { params }) {
     return NextResponse.json({ error: "Missing campaign id" }, { status: 400 });
   }
 
-  // 1. Locate the Blot campaigns row by Meta ID + user_id (ownership gate)
+  // 1. Locate the Blot campaigns row by Meta ID + user_id (ownership gate).
+  // Optional — Meta-imported campaigns analyzed before being synced to the
+  // campaigns table won't have a row here, but their audit_log still matters.
   const { data: campaignRow } = await supabase
     .from("campaigns")
     .select("id, name, status, meta_campaign_id")
     .eq("meta_campaign_id", metaCampaignId)
     .eq("user_id", user.id)
     .maybeSingle();
-
-  if (!campaignRow) {
-    // No Blot-managed campaign for this Meta ID. Return empty timeline.
-    return NextResponse.json({ entries: [], campaign: null });
-  }
 
   // 2. decision_log — actions taken on this campaign or its ad sets/ads
   const { data: decisions } = await supabase
@@ -47,12 +44,22 @@ export async function GET(request, { params }) {
     .order("created_at", { ascending: false })
     .limit(100);
 
-  // 3. plan audit_log — changes to the linked plan(s)
-  const { data: plans } = await supabase
+  // 3. plan audit_log — changes to the linked plan(s).
+  // Match on either campaign_entity_id (Blot-authored plans link this on push)
+  // OR campaign_id (meta_inferred plans only carry the Meta id). An inferred
+  // plan analyzed today is the second case — without the OR clause its
+  // audit entries are invisible.
+  let plansQuery = supabase
     .from("campaign_plans")
     .select("id, audit_log, status, plan_data, created_at")
-    .eq("user_id", user.id)
-    .eq("campaign_entity_id", campaignRow.id);
+    .eq("user_id", user.id);
+
+  if (campaignRow?.id) {
+    plansQuery = plansQuery.or(`campaign_entity_id.eq.${campaignRow.id},campaign_id.eq.${metaCampaignId}`);
+  } else {
+    plansQuery = plansQuery.eq("campaign_id", metaCampaignId);
+  }
+  const { data: plans } = await plansQuery;
 
   const auditEntries = [];
   for (const plan of plans || []) {
@@ -89,6 +96,8 @@ export async function GET(request, { params }) {
 
   return NextResponse.json({
     entries: all.slice(0, 100),
-    campaign: { id: campaignRow.id, name: campaignRow.name, status: campaignRow.status },
+    campaign: campaignRow
+      ? { id: campaignRow.id, name: campaignRow.name, status: campaignRow.status }
+      : null,
   });
 }

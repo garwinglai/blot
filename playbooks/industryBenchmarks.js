@@ -343,6 +343,11 @@ export function validateBenchmarks(benchmarks) {
 }
 
 import { getBenchmarksKey } from "./industriesMeta";
+import {
+  lookupBenchmarkValues as lookupObjectiveValues,
+  lookupBenchmarkRaw as lookupObjectiveRaw,
+  describeBenchmarkSource as describeObjectiveSource,
+} from "./industryObjectiveBenchmarks";
 
 /** Returns curated benchmarks for the industry, or null if no Wave 1 data.
  *  Resolves via industriesMeta.benchmarksKey so strategically-split labels
@@ -356,4 +361,36 @@ export function lookupIndustryBenchmarks(industryLabel) {
   const entry = INDUSTRY_BENCHMARKS[benchmarksKey];
   if (!entry) return null;
   return { ...entry, source: "curated" };
+}
+
+/**
+ * Objective-aware lookup. Pass both the industry label AND the campaign
+ * objective (Conversions / Lead Generation / Traffic / Awareness /
+ * Engagement / App Promotion — display labels OR raw OUTCOME_X work).
+ *
+ * Returns a flat object with the metrics that ARE published for that
+ * (industry, objective) pair from real 2025/2026 sources. Cells that
+ * weren't in any source return null — callers must hide those bars
+ * rather than guess.
+ *
+ * Backwards compat: existing `lookupIndustryBenchmarks(industry)` still
+ * works for the legacy pooled shape. New code should prefer this.
+ */
+export function lookupBenchmark(industryLabel, objective) {
+  if (!industryLabel || !objective) return null;
+  const benchmarksKey = getBenchmarksKey(industryLabel) ?? industryLabel;
+  return lookupObjectiveValues(benchmarksKey, objective);
+}
+
+/** Same as lookupBenchmark but returns raw cells with source metadata. */
+export function lookupBenchmarkWithSources(industryLabel, objective) {
+  if (!industryLabel || !objective) return null;
+  const benchmarksKey = getBenchmarksKey(industryLabel) ?? industryLabel;
+  return lookupObjectiveRaw(benchmarksKey, objective);
+}
+
+export function describeBenchmarkSource(industryLabel, objective, metricKey) {
+  if (!industryLabel || !objective || !metricKey) return null;
+  const benchmarksKey = getBenchmarksKey(industryLabel) ?? industryLabel;
+  return describeObjectiveSource(benchmarksKey, objective, metricKey);
 }

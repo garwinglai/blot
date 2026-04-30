@@ -33,69 +33,84 @@ export default function CampaignHistoryLog({ campaignId }) {
   );
 
   if (isLoading) {
-    return <SectionShell><p className="text-sm text-slate">Loading history...</p></SectionShell>;
+    return <SectionShell><p className="px-4 py-3 text-sm text-slate">Loading history...</p></SectionShell>;
   }
   if (error) {
-    return <SectionShell><p className="text-sm text-apricot">Failed to load history.</p></SectionShell>;
+    return <SectionShell><p className="px-4 py-3 text-sm text-apricot">Failed to load history.</p></SectionShell>;
   }
 
   const entries = data?.entries || [];
+
   if (entries.length === 0) {
     return (
       <SectionShell>
-        <p className="text-sm text-slate">No actions yet. When Blot pauses, scales, or edits this campaign, it will show up here.</p>
+        <p className="px-4 py-3 text-sm text-slate">
+          No history yet. Blot will log decisions, edits, and Meta status changes here.
+        </p>
       </SectionShell>
     );
   }
 
   return (
     <SectionShell>
-      <ol className="relative ml-3 space-y-4">
-        <div className="absolute left-0 top-0 bottom-0 w-px bg-slate/15" />
+      <div className="divide-y divide-slate/8">
         {entries.map((entry) => (
           <HistoryRow key={entry.id} entry={entry} />
         ))}
-      </ol>
+      </div>
     </SectionShell>
   );
 }
 
 function SectionShell({ children }) {
+  // The editorial Overview owns the section heading externally now —
+  // CampaignHistoryLog just renders the timeline body. Kept as a thin
+  // wrapper so the existing import shape remains stable.
   return (
-    <details className="group">
-      <summary className="text-lg font-medium text-ink cursor-pointer select-none hover:text-ink/80">
-        History <span className="text-sm font-normal text-slate/40 group-open:hidden">▸</span>
-      </summary>
-      <div className="mt-4">{children}</div>
-    </details>
+    <div className="rounded-xl border border-slate/10 bg-paper">{children}</div>
   );
 }
 
+const ACTOR_TONES = {
+  Blot: "text-plum",
+  You: "text-ink",
+  Meta: "text-slate",
+};
+
 function HistoryRow({ entry }) {
-  const title = describeEntry(entry);
-  const reason = entry.params?.reason || entry.reason || null;
-  const outcome = describeOutcome(entry);
+  const title = entry.title || describeEntry(entry);
+  const detail = entry.detail || entry.params?.reason || entry.reason || describeOutcome(entry);
   const when = entry.timestamp ? new Date(entry.timestamp) : null;
+  const actor = entry.actor || deriveActor(entry);
+  const failed = !!entry.error;
+  const actorClass = ACTOR_TONES[actor] || "text-slate";
 
   return (
-    <li className="relative pl-5">
-      <div className="absolute left-0 top-1.5 w-2 h-2 rounded-full bg-slate/25 -translate-x-[3.5px]" />
-      <div>
-        <div className="flex items-baseline gap-2 flex-wrap">
-          <span className="text-[13px] font-medium text-ink">{title}</span>
-          {when && (
-            <span className="text-[11px] text-slate/60">{formatWhen(when)}</span>
-          )}
-        </div>
-        {reason && <p className="text-[12px] text-ink/60 mt-0.5">{reason}</p>}
-        {outcome && (
-          <p className={`text-[11px] mt-0.5 ${entry.error ? "text-apricot" : "text-slate/60"}`}>
-            {outcome}
-          </p>
+    <div className="grid grid-cols-[64px_1fr_auto] gap-4 items-center px-4 py-2.5">
+      <span className={`text-[12px] font-medium ${actorClass}`}>{actor}</span>
+      <div className="min-w-0">
+        <span className="text-[13px] text-ink">{title}</span>
+        {detail && (
+          <span className={`text-[12px] ml-2 ${failed ? "text-apricot" : "text-slate/60"}`}>
+            {detail}
+          </span>
         )}
       </div>
-    </li>
+      <span className="text-[12px] tabular-nums text-slate/60 whitespace-nowrap text-right">
+        {when ? formatDate(when) : "—"}
+      </span>
+    </div>
   );
+}
+
+function deriveActor(entry) {
+  if (entry.kind === "external") return "Meta";
+  if (entry.kind === "plan_audit") return "Blot";
+  return entry.params?.is_proactive ? "Blot" : "You";
+}
+
+function formatDate(date) {
+  return date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
 
 function describeEntry(entry) {
@@ -103,6 +118,15 @@ function describeEntry(entry) {
     if (entry.action === "duplicated_from") return "Duplicated from another campaign";
     if (entry.action === "checkpoint_evaluated") return `Checkpoint evaluated — ${entry.assessment || ""}`;
     if (entry.action === "version_bump") return `Plan version bump (${entry.trigger || "change"})`;
+    if (entry.action === "plan_analyzed") {
+      return entry.lifecycle_stage
+        ? `Analyzed campaign — ${entry.lifecycle_stage}`
+        : "Analyzed campaign";
+    }
+    if (entry.action === "restraint") {
+      return entry.reason || `Holding — ${entry.gate || "gate"}`;
+    }
+    if (entry.action === "plan_updated") return "Plan updated";
     return `Plan event: ${entry.action || "updated"}`;
   }
 
@@ -144,15 +168,3 @@ function describeOutcome(entry) {
   return isProactive ? "approved by you (Blot recommended)" : "approved by you";
 }
 
-function formatWhen(date) {
-  const now = new Date();
-  const diffMs = now - date;
-  const diffMin = Math.round(diffMs / 60000);
-  if (diffMin < 1) return "just now";
-  if (diffMin < 60) return `${diffMin}m ago`;
-  const diffHr = Math.round(diffMin / 60);
-  if (diffHr < 24) return `${diffHr}h ago`;
-  const diffDay = Math.round(diffHr / 24);
-  if (diffDay < 7) return `${diffDay}d ago`;
-  return date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
-}

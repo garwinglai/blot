@@ -15,7 +15,7 @@
  * for the industryMetrics parameter of resolveCalibratedMetrics.
  */
 
-import { lookupIndustryBenchmarks } from "@/playbooks/industryBenchmarks";
+import { lookupIndustryBenchmarks, lookupBenchmark } from "@/playbooks/industryBenchmarks";
 import { BENCHMARKS } from "@/playbooks/benchmarks";
 import { inferBusinessModel } from "@/playbooks/businessModelMap";
 
@@ -109,7 +109,7 @@ export function deriveProductType(industry) {
 async function queryPlatformBenchmarks(supabase, dims) {
   const query = supabase
     .from("platform_benchmarks")
-    .select("campaign_count, median_cpm_cents, median_ctr_pct, median_cvr_pct, median_cpa_cents, median_roas")
+    .select("campaign_count, median_cpm_cents, median_ctr_pct, median_cvr_pct, median_cpa_cents, median_cpc_cents, median_cpl_cents, median_cpp_cents, median_roas, median_frequency")
     .eq("ad_platform", dims.adPlatform)
     .eq("industry", dims.industry)
     .eq("product_type", dims.productType)
@@ -150,7 +150,7 @@ async function queryRelaxed(supabase, dims) {
   for (const relaxed of relaxSteps) {
     const query = supabase
       .from("platform_benchmarks")
-      .select("campaign_count, median_cpm_cents, median_ctr_pct, median_cvr_pct, median_cpa_cents, median_roas")
+      .select("campaign_count, median_cpm_cents, median_ctr_pct, median_cvr_pct, median_cpa_cents, median_cpc_cents, median_cpl_cents, median_cpp_cents, median_roas, median_frequency")
       .eq("ad_platform", relaxed.adPlatform)
       .eq("industry", relaxed.industry)
       .eq("product_type", relaxed.productType)
@@ -183,7 +183,11 @@ function formatPlatformResult(row, source, confidence) {
     ctrPct: row.median_ctr_pct != null ? Number(row.median_ctr_pct) : null,
     cvrPct: row.median_cvr_pct != null ? Number(row.median_cvr_pct) : null,
     cpaCents: row.median_cpa_cents,
+    cpcCents: row.median_cpc_cents ?? null,
+    cplCents: row.median_cpl_cents ?? null,
+    cppCents: row.median_cpp_cents ?? null,
     roas: row.median_roas != null ? Number(row.median_roas) : null,
+    frequency: row.median_frequency != null ? Number(row.median_frequency) : null,
     campaignCount: row.campaign_count,
   };
 }
@@ -194,7 +198,30 @@ function formatPlatformResult(row, source, confidence) {
  * Extract metrics from curated industry benchmarks (existing playbook data).
  * Returns the same shape as platform benchmark results.
  */
-function getExternalBenchmarks(industry) {
+function getExternalBenchmarks(industry, objective) {
+  // Layer 2a: Industry × objective lookup (sourced 2025/2026 third-party data).
+  // Prefer this over the legacy pooled-industry lookup whenever objective is known.
+  if (objective) {
+    const objBench = lookupBenchmark(industry, objective);
+    if (objBench && (objBench.ctr_pct != null || objBench.cpa_cents != null || objBench.cpl_cents != null)) {
+      return {
+        source: "industry_objective",
+        confidence: "moderate",
+        cpmCents: objBench.cpm_cents ?? null,
+        ctrPct: objBench.ctr_pct ?? null,
+        cvrPct: objBench.cvr_pct ?? null,
+        cpaCents: objBench.cpa_cents ?? objBench.cpl_cents ?? null,
+        cpcCents: objBench.cpc_cents ?? null,
+        cplCents: objBench.cpl_cents ?? null,
+        cppCents: objBench.cpa_cents ?? null,
+        roas: objBench.roas ?? null,
+        frequency: null,
+        campaignCount: null,
+      };
+    }
+  }
+
+  // Layer 2b: Legacy pooled-industry lookup (kept for backwards compat).
   const curated = lookupIndustryBenchmarks(industry);
   if (!curated) {
     // Cross-industry fallback from benchmarks.js
@@ -207,12 +234,15 @@ function getExternalBenchmarks(industry) {
       ctrPct,
       cvrPct: null,
       cpaCents: BENCHMARKS.DEFAULT_PURCHASE_CPA_CENTS,
+      cpcCents: null,
+      cplCents: null,
+      cppCents: null,
       roas: null,
+      frequency: null,
       campaignCount: null,
     };
   }
 
-  // Curated per-industry data — midpoint CPM from low/high range
   const cpmCents = curated.cpm_low_cents != null && curated.cpm_high_cents != null
     ? Math.round((curated.cpm_low_cents + curated.cpm_high_cents) / 2)
     : null;
@@ -224,7 +254,11 @@ function getExternalBenchmarks(industry) {
     ctrPct: curated.ctr_pct ?? null,
     cvrPct: curated.conversion_rate_pct ?? null,
     cpaCents: curated.cpa_cents ?? null,
+    cpcCents: null,
+    cplCents: null,
+    cppCents: curated.cpa_cents ?? null,
     roas: curated.avg_roas ?? null,
+    frequency: null,
     campaignCount: null,
   };
 }
@@ -263,7 +297,7 @@ export async function resolveBenchmarks({
   // If missing required dimensions or no supabase, skip platform layer
   if (!supabase || !industry || !objective) {
     console.warn("[resolveBenchmarks] skipping platform layer — missing:", { supabase: !!supabase, industry, objective });
-    return getExternalBenchmarks(industry);
+    return getExternalBenchmarks(industry, objective);
   }
 
   const dims = {
@@ -298,5 +332,5 @@ export async function resolveBenchmarks({
   }
 
   // Layer 2: External industry benchmarks
-  return getExternalBenchmarks(industry);
+  return getExternalBenchmarks(industry, objective);
 }

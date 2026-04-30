@@ -431,6 +431,27 @@ export function prefillPlanFields(answers, brandKit, options = {}) {
         }
       : null,
     audit: constrainedV4?.audit || null,
+
+    // Persist the cascade-resolved benchmarks so plan-brief consumers
+    // (usePlanDashboardData, FunnelChart) can read sharper numbers than
+    // the synchronous client-side `lookupIndustryBenchmarks` would give.
+    // Layer 1 platform data flows through here when available.
+    resolved_benchmarks: options.resolvedBenchmarks
+      ? {
+          source: options.resolvedBenchmarks.source,
+          confidence: options.resolvedBenchmarks.confidence,
+          cpmCents: options.resolvedBenchmarks.cpmCents ?? null,
+          ctrPct: options.resolvedBenchmarks.ctrPct ?? null,
+          cvrPct: options.resolvedBenchmarks.cvrPct ?? null,
+          cpaCents: options.resolvedBenchmarks.cpaCents ?? null,
+          cpcCents: options.resolvedBenchmarks.cpcCents ?? null,
+          cplCents: options.resolvedBenchmarks.cplCents ?? null,
+          cppCents: options.resolvedBenchmarks.cppCents ?? null,
+          roas: options.resolvedBenchmarks.roas ?? null,
+          frequency: options.resolvedBenchmarks.frequency ?? null,
+          campaignCount: options.resolvedBenchmarks.campaignCount ?? null,
+        }
+      : null,
   };
 }
 

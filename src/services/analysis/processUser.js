@@ -31,6 +31,8 @@ import { evaluateCheckpoints } from "@/services/analysis/evaluateCheckpoints";
 import { writeProductLearnings } from "@/services/analysis/writeProductLearnings";
 import { syncMetaCampaignsToDb } from "@/services/meta/campaigns";
 import { maybeSendAlert } from "@/services/email/campaignAlerts";
+import { synthesizeOverview } from "@/services/overview/synthesize";
+import { recordRestraint } from "@/services/analysis/recordRestraint";
 
 export async function processUserPipeline(adminClient, integration) {
   const userId = integration.user_id;
@@ -174,6 +176,18 @@ export async function processUserPipeline(adminClient, integration) {
       .maybeSingle();
 
     if (linkedPlan) {
+      // Record restraint when diagnosis was learning-blocked. The diagnosis
+      // engine returns only a learning_hold rule in this case (rules.js:14),
+      // so we detect via metrics.effectiveStatus rather than rule output.
+      if (metrics.effectiveStatus && ["LEARNING", "LEARNING_LIMITED"].includes(metrics.effectiveStatus.toUpperCase())) {
+        await recordRestraint(adminClient, linkedPlan.id, {
+          trigger: "diagnosis_blocked",
+          gate: "learning_phase",
+          reason: "Holding diagnosis — campaign is in Meta's learning phase. Editing budget or creative now resets the 50-event threshold.",
+          snapshot: { effective_status: metrics.effectiveStatus, total_conversions: metrics.totalConversions },
+        });
+      }
+
       // Sync learning phase status from Meta adsets to plan
       try {
         const adsets = await getAdSets(integration.access_token, campaignId, { includeInsights: false });
@@ -195,7 +209,7 @@ export async function processUserPipeline(adminClient, integration) {
       }
 
       const newPhase = detectPhaseTransition(
-        { weeklyConversions, deliveryStatus: campaignRow?.delivery_status, hasScaleAction },
+        { weeklyConversions, deliveryStatus: campaignRow?.effective_status, hasScaleAction },
         linkedPlan.current_phase,
       );
 
@@ -211,7 +225,7 @@ export async function processUserPipeline(adminClient, integration) {
           version: newVersion,
           trigger: `phase_transition:${linkedPlan.current_phase}_to_${newPhase}`,
           action_type: "blot_auto",
-          meta_delivery_status: campaignRow?.delivery_status || null,
+          meta_delivery_status: campaignRow?.effective_status || null,
           by: "blot",
           snapshot: buildStrategicSnapshot({ ...linkedPlan.plan_data, current_phase: newPhase }),
         });
@@ -233,6 +247,50 @@ export async function processUserPipeline(adminClient, integration) {
 
     // Create notifications for new diagnoses and actions (pass inserted actions with DB IDs)
     await createNotifications(adminClient, userId, campaignId, diagnoses, insertedActions);
+
+    // Stamp last_analyzed_at on the linked plan so the editorial Overview
+    // surface shows "just now" after each cron run. Only touches analyzed
+    // plans — pending/analyzing/failed rows correctly stay as-is.
+    if (linkedPlan && linkedPlan.id) {
+      await adminClient
+        .from("campaign_plans")
+        .update({ last_analyzed_at: new Date().toISOString() })
+        .eq("id", linkedPlan.id)
+        .eq("analysis_state", "analyzed");
+
+      // Pre-warm the editorial Overview synthesis cache so the user's first
+      // morning load is instant. The synthesizer is content-hash gated —
+      // when nothing material changed, no LLM call happens, only ~50ms of
+      // detector reads. Wrapped in try/catch so a single bad plan can't
+      // break the cron loop for the user's other campaigns.
+      try {
+        const { data: freshPlan } = await adminClient
+          .from("campaign_plans")
+          .select("*")
+          .eq("id", linkedPlan.id)
+          .single();
+
+        const { data: pendingActions } = await adminClient
+          .from("lifecycle_actions")
+          .select("id, action_type, severity, reasoning, entity_type, entity_id, signal_data")
+          .eq("user_id", userId)
+          .eq("campaign_id", campaignId)
+          .eq("status", "pending");
+
+        if (freshPlan && freshPlan.analysis_state === "analyzed") {
+          await synthesizeOverview({
+            supabase: adminClient,
+            userId,
+            campaignId,
+            plan: freshPlan,
+            health: { compositeHealth: healthScore.compositeHealth, signals: healthScore },
+            pendingActions: pendingActions || [],
+          });
+        }
+      } catch (synthErr) {
+        console.error(`[cron] Overview synthesis failed for campaign ${campaignId}:`, synthErr.message);
+      }
+    }
   }
 
   // Checkpoint evaluation runs on EVERY cycle, regardless of whether Meta

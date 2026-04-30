@@ -41,9 +41,15 @@ export function WorkspaceProvider({ children }) {
       else url.searchParams.delete("cid");
       if (data?.planId) url.searchParams.set("pid", data.planId);
       else url.searchParams.delete("pid");
+      // Optional deep-link to a tab inside the campaign details page. When
+      // unset, leave any existing tab param alone so CampaignDetailContent's
+      // own URL sync can manage it.
+      if (data?.tab) url.searchParams.set("tab", data.tab);
     } else {
       url.searchParams.delete("panel");
       url.searchParams.delete("cid");
+      url.searchParams.delete("tab");
+      url.searchParams.delete("view");
     }
     window.history.replaceState(null, "", url.toString());
   }, []);

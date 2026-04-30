@@ -13,6 +13,7 @@
  */
 
 import { appendAuditEntry } from "@/lib/ads/business/planAudit";
+import { recordRestraint } from "@/services/analysis/recordRestraint";
 import { maybeSendAlert } from "@/services/email/campaignAlerts";
 import { writeProductLearnings } from "@/services/analysis/writeProductLearnings";
 import { getRevertRules, evaluateScaleReadiness, getScaleThresholds } from "@/playbooks/scalingDecisionPlaybook";
@@ -103,6 +104,16 @@ export async function evaluateCheckpoints(adminClient, userId, campaignIds) {
     // Phase 4E: these run for every pushed plan, launch_date or not.
     await evaluateRevertConditions(adminClient, userId, plan);
     await evaluateProactiveScale(adminClient, userId, plan);
+
+    // Stamp last_analyzed_at on every pushed plan we evaluated this cycle —
+    // even when no watcher fired, the editorial Overview should reflect that
+    // Blot looked. Scheduled-checkpoint path already stamps inside its own
+    // update; this catches plans whose only signal this cycle was contingency,
+    // revert, or proactive-scale (none of which otherwise touch the row).
+    await adminClient
+      .from("campaign_plans")
+      .update({ last_analyzed_at: new Date().toISOString() })
+      .eq("id", plan.id);
   }
 }
 
@@ -178,10 +189,15 @@ async function evaluateScheduledCheckpoints(
       assessment: assessment.verdict,
     });
 
-    // Notification
-    await createCheckpointNotification(
-      adminClient, userId, plan.campaign_id, cp, assessment, recommendation,
-    );
+    // Notification — suppressed for back-filled checkpoints. When a Meta-imported
+    // campaign is first analyzed, its past checkpoints (day < days_running) are
+    // back-dated so the Overview's History section has context, but firing
+    // notifications retroactively would dump 5–10 alerts in the user's tray.
+    if (!cp.back_filled) {
+      await createCheckpointNotification(
+        adminClient, userId, plan.campaign_id, cp, assessment, recommendation,
+      );
+    }
 
     // Product learnings: preliminary at strategy_decision, final at wrap_up
     if (cp.type === "strategy_decision" || cp.type === "wrap_up") {
@@ -215,6 +231,7 @@ async function evaluateScheduledCheckpoints(
     .from("campaign_plans")
     .update({
       plan_data: { ...plan.plan_data, game_plan: updatedGamePlan },
+      last_analyzed_at: new Date().toISOString(),
     })
     .eq("id", plan.id);
 }
@@ -880,7 +897,14 @@ async function evaluateProactiveScale(adminClient, userId, plan) {
     const inLearning = rows.some((r) =>
       r.effective_status && ["LEARNING", "LEARNING_LIMITED"].includes(String(r.effective_status).toUpperCase())
     );
-    if (inLearning) continue;
+    if (inLearning) {
+      await recordRestraint(adminClient, plan.id, {
+        trigger: "scale_blocked",
+        gate: "learning_phase",
+        reason: "Holding scale — campaign is back in learning. Editing now resets the optimization signal.",
+      });
+      continue;
+    }
 
     const requiredRoas = breakEvenRoas * scaleGate.minRoasMultiplier;
     let consecutiveDaysAbove = 0;
@@ -888,7 +912,15 @@ async function evaluateProactiveScale(adminClient, userId, plan) {
       if ((r.roas || 0) >= requiredRoas) consecutiveDaysAbove++;
       else break;
     }
-    if (consecutiveDaysAbove < scaleGate.minConsecutiveDays) continue;
+    if (consecutiveDaysAbove < scaleGate.minConsecutiveDays) {
+      await recordRestraint(adminClient, plan.id, {
+        trigger: "scale_blocked",
+        gate: "consecutive_roas_threshold",
+        reason: `Holding scale — ROAS hasn't held above ${requiredRoas.toFixed(2)}x for ${scaleGate.minConsecutiveDays} consecutive days yet.`,
+        snapshot: { recent_roas: rows[0]?.roas, consecutive_days_above: consecutiveDaysAbove, required_days: scaleGate.minConsecutiveDays },
+      });
+      continue;
+    }
 
     const recentRoas = rows[0]?.roas || 0;
     const avgFrequency = rows.reduce((s, r) => s + (r.frequency || 0), 0) / rows.length;

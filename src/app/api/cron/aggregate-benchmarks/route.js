@@ -61,7 +61,7 @@ async function aggregateDirectly(admin, period) {
   // Get campaign-level aggregates with at least 7 days and 10 conversions
   const { data: rawMetrics, error } = await admin
     .from("campaign_metrics_daily")
-    .select("user_id, campaign_id, spend_cents, impressions, clicks, conversions, conversion_value_cents, roas, ctr, cpm_cents")
+    .select("user_id, campaign_id, spend_cents, impressions, reach, clicks, conversions, conversion_value_cents, frequency, link_clicks, purchases, leads")
     .eq("entity_type", "campaign")
     .gt("spend_cents", 0);
 
@@ -69,7 +69,8 @@ async function aggregateDirectly(admin, period) {
     return { status: "no_data", period, buckets: 0 };
   }
 
-  // Group by user_id + campaign_id to get per-campaign aggregates
+  // Group by user_id + campaign_id to get per-campaign aggregates.
+  // Frequency averages across days (weighted by impressions later).
   const campaignMap = new Map();
   for (const row of rawMetrics) {
     const key = `${row.user_id}|${row.campaign_id}`;
@@ -80,23 +81,38 @@ async function aggregateDirectly(admin, period) {
         days: 0,
         spend_cents: 0,
         impressions: 0,
+        reach: 0,
         clicks: 0,
+        link_clicks: 0,
         conversions: 0,
+        purchases: 0,
+        leads: 0,
         conversion_value_cents: 0,
+        weighted_frequency: 0,
       });
     }
     const c = campaignMap.get(key);
     c.days += 1;
     c.spend_cents += row.spend_cents || 0;
     c.impressions += row.impressions || 0;
+    c.reach += row.reach || 0;
     c.clicks += row.clicks || 0;
+    c.link_clicks += row.link_clicks || 0;
     c.conversions += row.conversions || 0;
+    c.purchases += row.purchases || 0;
+    c.leads += row.leads || 0;
     c.conversion_value_cents += row.conversion_value_cents || 0;
+    // Impression-weighted frequency averages out daily fluctuation honestly.
+    c.weighted_frequency += (row.frequency || 0) * (row.impressions || 0);
   }
 
-  // Filter: 7+ days data, 10+ conversions
-  const qualifying = [...campaignMap.values()].filter(
-    (c) => c.days >= 7 && c.conversions >= 10
+  // Filter: 7+ days data and enough signal of *some* kind. Conversions threshold
+  // alone rejected every Traffic/Awareness campaign — relaxed to "≥10
+  // conversions OR ≥200 clicks OR ≥50k impressions" so non-conversion
+  // objectives can publish CPC/CTR/CPM benchmarks honestly.
+  const qualifying = [...campaignMap.values()].filter((c) =>
+    c.days >= 7 &&
+    (c.conversions >= 10 || c.clicks >= 200 || c.impressions >= 50000),
   );
 
   if (qualifying.length === 0) {
@@ -162,10 +178,22 @@ async function aggregateDirectly(admin, period) {
     buckets.get(dimKey).campaigns.push(computeCampaignMetrics(campaign));
   }
 
-  // Compute percentiles and upsert
+  // Compute percentiles and upsert. Per-objective cost metrics (CPL/CPP/CPC)
+  // are computed from granular action counts so SALES vs LEADS buckets get
+  // honest, non-overlapping numbers.
   let upserted = 0;
   for (const [, bucket] of buckets) {
     if (bucket.campaigns.length < 5) continue;
+
+    const cpms = bucket.campaigns.map((c) => c.cpm_cents);
+    const ctrs = bucket.campaigns.map((c) => c.ctr_pct);
+    const cvrs = bucket.campaigns.map((c) => c.cvr_pct);
+    const cpas = bucket.campaigns.map((c) => c.cpa_cents);
+    const cpcs = bucket.campaigns.map((c) => c.cpc_cents);
+    const cpls = bucket.campaigns.map((c) => c.cpl_cents);
+    const cpps = bucket.campaigns.map((c) => c.cpp_cents);
+    const roases = bucket.campaigns.map((c) => c.roas);
+    const freqs = bucket.campaigns.map((c) => c.frequency);
 
     const row = {
       ad_platform: bucket.ad_platform,
@@ -179,13 +207,52 @@ async function aggregateDirectly(admin, period) {
       placement_category: null,
       campaign_count: bucket.campaigns.length,
       total_spend_cents: bucket.campaigns.reduce((s, c) => s + c.spend_cents, 0),
-      median_cpm_cents: percentile(bucket.campaigns.map((c) => c.cpm_cents), 50),
-      p25_cpm_cents: percentile(bucket.campaigns.map((c) => c.cpm_cents), 25),
-      p75_cpm_cents: percentile(bucket.campaigns.map((c) => c.cpm_cents), 75),
-      median_ctr_pct: percentile(bucket.campaigns.map((c) => c.ctr_pct), 50),
-      median_cvr_pct: percentile(bucket.campaigns.map((c) => c.cvr_pct), 50),
-      median_cpa_cents: percentile(bucket.campaigns.map((c) => c.cpa_cents), 50),
-      median_roas: percentile(bucket.campaigns.map((c) => c.roas), 50),
+
+      // CPM
+      median_cpm_cents: percentile(cpms, 50),
+      p25_cpm_cents: percentile(cpms, 25),
+      p75_cpm_cents: percentile(cpms, 75),
+
+      // CTR
+      median_ctr_pct: percentile(ctrs, 50),
+      p25_ctr_pct: percentile(ctrs, 25),
+      p75_ctr_pct: percentile(ctrs, 75),
+
+      // CVR
+      median_cvr_pct: percentile(cvrs, 50),
+      p25_cvr_pct: percentile(cvrs, 25),
+      p75_cvr_pct: percentile(cvrs, 75),
+
+      // Generic CPA (purchases + leads, kept for backward compat)
+      median_cpa_cents: percentile(cpas, 50),
+      p25_cpa_cents: percentile(cpas, 25),
+      p75_cpa_cents: percentile(cpas, 75),
+
+      // CPC — populated for all buckets where clicks data exists
+      median_cpc_cents: percentile(cpcs, 50),
+      p25_cpc_cents: percentile(cpcs, 25),
+      p75_cpc_cents: percentile(cpcs, 75),
+
+      // CPL — populated for LEADS-objective buckets only
+      median_cpl_cents: percentile(cpls, 50),
+      p25_cpl_cents: percentile(cpls, 25),
+      p75_cpl_cents: percentile(cpls, 75),
+
+      // CPP — populated for SALES-objective buckets only
+      median_cpp_cents: percentile(cpps, 50),
+      p25_cpp_cents: percentile(cpps, 25),
+      p75_cpp_cents: percentile(cpps, 75),
+
+      // ROAS
+      median_roas: percentile(roases, 50),
+      p25_roas: percentile(roases, 25),
+      p75_roas: percentile(roases, 75),
+
+      // Frequency
+      median_frequency: percentile(freqs, 50),
+      p25_frequency: percentile(freqs, 25),
+      p75_frequency: percentile(freqs, 75),
+
       period,
       computed_at: new Date().toISOString(),
     };
@@ -213,14 +280,31 @@ async function aggregateDirectly(admin, period) {
 }
 
 function computeCampaignMetrics(campaign) {
-  const { spend_cents, impressions, clicks, conversions, conversion_value_cents } = campaign;
+  const {
+    spend_cents,
+    impressions,
+    clicks,
+    link_clicks,
+    conversions,
+    purchases,
+    leads,
+    conversion_value_cents,
+    weighted_frequency,
+  } = campaign;
+  // Click base: prefer link_clicks (more accurate for ad CTR/CPC), fall back
+  // to total clicks when link_clicks isn't populated (old data).
+  const clickBase = link_clicks > 0 ? link_clicks : clicks;
   return {
     spend_cents,
     cpm_cents: impressions > 0 ? Math.round((spend_cents / impressions) * 1000) : null,
     ctr_pct: impressions > 0 ? Math.round((clicks / impressions) * 10000) / 100 : null,
-    cvr_pct: clicks > 0 ? Math.round((conversions / clicks) * 10000) / 100 : null,
+    cvr_pct: clickBase > 0 ? Math.round((conversions / clickBase) * 10000) / 100 : null,
     cpa_cents: conversions > 0 ? Math.round(spend_cents / conversions) : null,
+    cpc_cents: clickBase > 0 ? Math.round(spend_cents / clickBase) : null,
+    cpl_cents: leads > 0 ? Math.round(spend_cents / leads) : null,
+    cpp_cents: purchases > 0 ? Math.round(spend_cents / purchases) : null,
     roas: spend_cents > 0 ? Math.round((conversion_value_cents / spend_cents) * 100) / 100 : null,
+    frequency: impressions > 0 ? Math.round((weighted_frequency / impressions) * 100) / 100 : null,
   };
 }
 

@@ -3,17 +3,16 @@
 import { DocumentTextIcon, ChevronRightIcon } from "@heroicons/react/24/outline";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 
-export default function CampaignLinkCard({ campaignId, planId, campaignName, status }) {
+export default function CampaignLinkCard({ campaignId, campaignName }) {
   const { openPanel } = useWorkspace();
 
-  if (!campaignId && !planId) return null;
+  if (!campaignId) return null;
 
   function handleClick() {
-    if (planId) {
-      openPanel("plan", { planId });
-    } else {
-      openPanel("campaigns", { campaignId });
-    }
+    // Plans now live in the Plan tab of the campaign details page. Deep-link
+    // to ?panel=campaigns&cid=<campaignId>&tab=plan so CampaignDetailContent
+    // boots up directly on the plan view.
+    openPanel("campaigns", { campaignId, tab: "plan" });
   }
 
   return (

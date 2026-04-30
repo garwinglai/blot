@@ -155,7 +155,7 @@ function DesignPreviewInner() {
   }, [params, router]);
 
   return (
-    <div className="bg-paper min-h-screen relative">
+    <div className="bg-paper min-h-full relative flex flex-col">
       <Toolbar
         layout={layout}
         funnel={funnel}
@@ -170,17 +170,19 @@ function DesignPreviewInner() {
         onChange={setParam}
       />
 
-      <Layout
-        vm={vm}
-        planData={planData}
-        brandKit={fixture.brandKit}
-        funnelVariant={funnel}
-        timelineVariant={timeline}
-        verdictVariant={verdict}
-        heroVariant={hero}
-        strategyVariant={strategy}
-        progress={progress}
-      />
+      <div className="flex-1">
+        <Layout
+          vm={vm}
+          planData={planData}
+          brandKit={fixture.brandKit}
+          funnelVariant={funnel}
+          timelineVariant={timeline}
+          verdictVariant={verdict}
+          heroVariant={hero}
+          strategyVariant={strategy}
+          progress={progress}
+        />
+      </div>
 
       <WizardFooter currentStep="plan" />
     </div>

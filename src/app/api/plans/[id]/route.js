@@ -137,6 +137,10 @@ export async function PATCH(request, { params }) {
               dailyCents: dailyCents, objectiveKey: metaObj,
               priceCents: aovCents, marginPercent,
               industryCategory: pd.industry || null,
+              // Plan already has cascade-resolved benchmarks persisted from
+              // intake. Reusing them here keeps PURCHASE↔ADC switching
+              // calibrated to the same numbers the user saw at intake time.
+              resolvedBenchmarks: pd.resolved_benchmarks || null,
             });
             weeklyPurchases = Math.round(impact.estimatedWeeklyEvents || 0);
             weeklyAtc = Math.round(weeklyPurchases * 4);

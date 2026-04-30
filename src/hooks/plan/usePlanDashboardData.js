@@ -42,15 +42,17 @@ export function usePlanDashboardData(pd, brandKit) {
     const targetRoas = pd.success_metrics?.target_roas || (marginPercent ? calculateBreakEvenROAS(marginPercent) : null);
     const targetCpaCents = v4?.economics.targetCpaCents || pd.success_metrics?.target_cpa_cents || (aovCents && marginPercent ? calculateBreakEvenCPA(aovCents, marginPercent) : null);
 
-    // Funnel projections from industry benchmarks
+    // Funnel projections from benchmarks. Prefer the cascade-resolved
+    // benchmarks persisted on the plan (Layer 1 platform > Layer 2 sourced >
+    // Layer 3 pooled). Fall back to the legacy synchronous industry lookup
+    // when the plan was created before the cascade was wired.
     const industry = brandKit?.industry || brandKit?.business?.industry || null;
-    const benchmarks = lookupIndustryBenchmarks(industry);
+    const benchmarks = unifyBenchmarks(pd.resolved_benchmarks, industry);
     let funnel = null;
-    if (benchmarks && totalSpendCents > 0) {
-      const avgCpm = (benchmarks.cpm_low_cents + benchmarks.cpm_high_cents) / 2;
-      const impressions = Math.round((totalSpendCents / avgCpm) * 1000);
-      const clicks = Math.round(impressions * (benchmarks.ctr_pct / 100));
-      const conversions = Math.round(clicks * (benchmarks.conversion_rate_pct / 100));
+    if (benchmarks?.cpmCents && benchmarks.ctrPct != null && benchmarks.cvrPct != null && totalSpendCents > 0) {
+      const impressions = Math.round((totalSpendCents / benchmarks.cpmCents) * 1000);
+      const clicks = Math.round(impressions * (benchmarks.ctrPct / 100));
+      const conversions = Math.round(clicks * (benchmarks.cvrPct / 100));
       const revenueDollars = aovCents ? Math.round(conversions * (aovCents / 100)) : null;
       funnel = {
         spendDollars: Math.round(totalSpendCents / 100),
@@ -95,4 +97,46 @@ function resolveEventName(legacyObjective, v4Objective) {
   if (v4Objective === "OUTCOME_LEADS" || legacyObjective === "LEADS") return "lead";
   if (v4Objective === "OUTCOME_APP_PROMOTION") return "install";
   return "click";
+}
+
+/**
+ * Unify the cascade-resolved shape (camelCase, single CPM) with the legacy
+ * pooled-industry shape (snake_case, low/high CPM range). Returns a single
+ * normalized view consumers can read without branching on source.
+ */
+function unifyBenchmarks(resolved, industry) {
+  if (resolved) {
+    return {
+      cpmCents: resolved.cpmCents ?? null,
+      ctrPct: resolved.ctrPct != null ? Number(resolved.ctrPct) : null,
+      cvrPct: resolved.cvrPct != null ? Number(resolved.cvrPct) : null,
+      cpaCents: resolved.cpaCents ?? null,
+      cpcCents: resolved.cpcCents ?? null,
+      cplCents: resolved.cplCents ?? null,
+      cppCents: resolved.cppCents ?? null,
+      roas: resolved.roas != null ? Number(resolved.roas) : null,
+      source: resolved.source || "industry_external",
+      confidence: resolved.confidence || "moderate",
+      campaignCount: resolved.campaignCount ?? null,
+    };
+  }
+  const legacy = lookupIndustryBenchmarks(industry);
+  if (!legacy) return null;
+  const cpmCents =
+    legacy.cpm_low_cents != null && legacy.cpm_high_cents != null
+      ? Math.round((legacy.cpm_low_cents + legacy.cpm_high_cents) / 2)
+      : null;
+  return {
+    cpmCents,
+    ctrPct: legacy.ctr_pct ?? null,
+    cvrPct: legacy.conversion_rate_pct ?? null,
+    cpaCents: legacy.cpa_cents ?? null,
+    cpcCents: null,
+    cplCents: null,
+    cppCents: null,
+    roas: legacy.avg_roas ?? null,
+    source: "industry_external",
+    confidence: "moderate",
+    campaignCount: null,
+  };
 }

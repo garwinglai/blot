@@ -86,7 +86,7 @@ function extractVideoViews(videoPlayActions) {
   return videoPlayActions.reduce((sum, v) => sum + parseInt(v.value || 0, 10), 0);
 }
 
-export function transformCampaign(campaign, insights = null) {
+export function transformCampaign(campaign, insights = null, extras = {}) {
   return {
     id: campaign.id,
     accountId: campaign.account_id,
@@ -108,6 +108,8 @@ export function transformCampaign(campaign, insights = null) {
     endTime: campaign.stop_time || null,
     createdTime: campaign.created_time || null,
     updatedTime: campaign.updated_time || null,
+    isSpending: extras.isSpending || false,
+    spendStatusUnknown: extras.spendStatusUnknown || false,
     promotedObject: campaign.promoted_object || null,
     issuesInfo: campaign.issues_info || [],
     hasIssues: campaign.issues_info && campaign.issues_info.length > 0,

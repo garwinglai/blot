@@ -129,6 +129,18 @@ export function useChatOrchestration() {
     if (productImagesSelectionStatus === "has_images") setOptimisticProductImagesResolved(false);
   }, [productImagesSelectionStatus]);
 
+  // Cross-component prefill: panels (campaign actions, history, etc.) dispatch
+  // `blot:chat-prefill` to drop context into the chat input. Single global
+  // entry point — keeps the panels decoupled from chat state.
+  useEffect(() => {
+    function onPrefill(e) {
+      const text = e.detail?.text;
+      if (typeof text === "string" && text.length > 0) setPrefillText(text);
+    }
+    window.addEventListener("blot:chat-prefill", onPrefill);
+    return () => window.removeEventListener("blot:chat-prefill", onPrefill);
+  }, []);
+
   const handleNewChat = useCallback(() => {
     setPendingMessage(null);
     setPrefillText(null);

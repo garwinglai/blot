@@ -1,0 +1,55 @@
+"use client";
+
+import { formatCurrency, formatDate } from "../shared";
+
+const OBJECTIVE_EXPLAINERS = {
+  "Lead Generation":
+    "Meta is showing your ads to people most likely to submit a lead form.",
+  Conversions:
+    "Meta is showing your ads to people most likely to take the conversion action you've set (e.g. purchase, sign-up).",
+  Traffic:
+    "Meta is showing your ads to people most likely to click through to your site.",
+  Awareness:
+    "Meta is maximizing reach with your budget — showing your ads to as many people as possible in your audience.",
+  Engagement:
+    "Meta is showing your ads to people most likely to engage (like, comment, share, save).",
+  "App Promotion":
+    "Meta is showing your ads to people most likely to install or take action in your app.",
+};
+
+export default function ObjectiveCard({ campaign }) {
+  const explainer =
+    OBJECTIVE_EXPLAINERS[campaign.objective] ||
+    "Meta is optimizing delivery based on your campaign settings.";
+
+  const dateLabel = campaign.startTime
+    ? `${formatDate(campaign.startTime)} – ${campaign.endTime ? formatDate(campaign.endTime) : "ongoing"}`
+    : "—";
+
+  return (
+    <section>
+      <h2 className="text-sm font-semibold text-ink mb-2">Objective</h2>
+      <div className="rounded-xl border border-slate/10 bg-paper px-5 py-4 space-y-4">
+        <div className="space-y-1">
+          <p className="text-sm font-medium text-ink">{campaign.objective}</p>
+          <p className="text-sm text-slate leading-relaxed">{explainer}</p>
+        </div>
+
+        <div className="grid grid-cols-3 gap-4 pt-3 border-t border-slate/10">
+          <Stat label="Daily" value={campaign.dailyBudget ? formatCurrency(campaign.dailyBudget) : "—"} />
+          <Stat label="Spent" value={campaign.insights?.spend ? formatCurrency(campaign.insights.spend) : "—"} />
+          <Stat label="Dates" value={dateLabel} />
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function Stat({ label, value }) {
+  return (
+    <div className="min-w-0">
+      <p className="text-[10px] uppercase tracking-wide text-slate/60 mb-0.5">{label}</p>
+      <p className="text-sm text-ink tabular-nums truncate" title={value}>{value}</p>
+    </div>
+  );
+}

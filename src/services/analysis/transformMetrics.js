@@ -9,6 +9,19 @@ import { extractActionValue, ACTION_TYPES } from "@/services/meta/insights";
  * Transform a single insight row into a campaign_metrics_daily row.
  */
 export function transformCoreRow(insight, userId, entityType) {
+  // Granular action counts — kept separate so the benchmark aggregator can
+  // compute CPL (LEADS objective) vs CPP (SALES objective) without re-parsing
+  // the actions array. `conversions` stays as the unified result count for
+  // backwards compat with existing CVR/CPA math.
+  const purchases =
+    extractActionValue(insight.actions, ACTION_TYPES.PURCHASE) +
+    extractActionValue(insight.actions, ACTION_TYPES.OMNI_PURCHASE);
+  const leads = extractActionValue(insight.actions, ACTION_TYPES.LEAD);
+  const linkClicks = extractActionValue(insight.actions, ACTION_TYPES.LINK_CLICK);
+  const lpv = extractActionValue(insight.actions, ACTION_TYPES.LANDING_PAGE_VIEW);
+  const atc = extractActionValue(insight.actions, ACTION_TYPES.ADD_TO_CART);
+  const ic = extractActionValue(insight.actions, ACTION_TYPES.INITIATE_CHECKOUT);
+
   return {
     user_id: userId,
     date: insight.dateStart,
@@ -20,8 +33,7 @@ export function transformCoreRow(insight, userId, entityType) {
     impressions: insight.impressions || 0,
     reach: insight.reach || 0,
     clicks: insight.clicks || 0,
-    conversions: extractActionValue(insight.actions, ACTION_TYPES.PURCHASE) +
-      extractActionValue(insight.actions, ACTION_TYPES.LEAD),
+    conversions: purchases + leads,
     conversion_value_cents: extractConversionValueCents(insight.actionValues),
     roas: extractRoas(insight.purchaseRoas),
     ctr: insight.ctr || 0,
@@ -32,6 +44,12 @@ export function transformCoreRow(insight, userId, entityType) {
     quality_ranking: insight.qualityRanking,
     engagement_ranking: insight.engagementRateRanking,
     conversion_ranking: insight.conversionRateRanking,
+    link_clicks: linkClicks,
+    landing_page_views: lpv,
+    add_to_carts: atc,
+    initiate_checkouts: ic,
+    purchases,
+    leads,
   };
 }
 

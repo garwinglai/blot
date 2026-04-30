@@ -71,7 +71,7 @@ export { useProducts } from "./products";
 export { useNotifications } from "./notifications";
 
 // Campaign health
-export { useCampaignHealth, useCampaignsHealth } from "./campaign";
+export { useCampaignHealth, useCampaignsHealth, useCampaignBenchmarks, useMarkViewed } from "./campaign";
 
 // Settings
 export { useEmailPreferences } from "./settings";

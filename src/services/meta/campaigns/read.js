@@ -12,8 +12,11 @@ export async function getCampaigns(accessToken, adAccountId, options = {}) {
   const params = { fields: CAMPAIGN_FIELDS };
   if (options.status) params.effective_status = JSON.stringify(options.status);
 
-  const response = await client.request(`/${adAccountId}/campaigns`, { params });
-  const campaigns = response.data || [];
+  const [campaignResponse, recentSpendInfo] = await Promise.all([
+    client.request(`/${adAccountId}/campaigns`, { params }),
+    getRecentlySpendingCampaigns(accessToken, adAccountId),
+  ]);
+  const campaigns = campaignResponse.data || [];
 
   const insightsOptions = {};
   if (options.timeRange) insightsOptions.timeRange = options.timeRange;
@@ -21,16 +24,55 @@ export async function getCampaigns(accessToken, adAccountId, options = {}) {
 
   const campaignsWithInsights = await Promise.all(
     campaigns.map(async (campaign) => {
+      const extras = {
+        isSpending: recentSpendInfo.spendingIds.has(campaign.id),
+        spendStatusUnknown: recentSpendInfo.unknown,
+      };
       try {
         const insights = await getCampaignInsights(accessToken, campaign.id, insightsOptions);
-        return transformCampaign(campaign, insights);
+        return transformCampaign(campaign, insights, extras);
       } catch (err) {
         console.warn(`[Meta] Failed to fetch insights for campaign:`, err.message);
-        return transformCampaign(campaign, null);
+        return transformCampaign(campaign, null, extras);
       }
     })
   );
   return campaignsWithInsights;
+}
+
+/**
+ * Single insights call to identify campaigns that have spent in the last 7 days.
+ * Returns { spendingIds: Set<campaign_id>, unknown: boolean }.
+ *
+ * `unknown: true` means the call failed and we couldn't determine spending
+ * status. Callers should NOT assume "not spending" in that case.
+ *
+ * Used to detect "Live but Idle" — campaigns Meta reports as ACTIVE but that
+ * haven't actually charged anything recently (budget removed, payment issue,
+ * inventory mismatch, all ads disapproved, etc.).
+ */
+export async function getRecentlySpendingCampaigns(accessToken, adAccountId) {
+  const client = createMetaClient(accessToken);
+  const spendingIds = new Set();
+
+  try {
+    const response = await client.request(`/${adAccountId}/insights`, {
+      params: {
+        level: "campaign",
+        date_preset: "last_7d",
+        fields: "campaign_id,spend",
+        limit: 1000,
+      },
+    });
+    for (const row of response.data || []) {
+      if (!row?.campaign_id) continue;
+      if (parseFloat(row.spend || 0) > 0) spendingIds.add(row.campaign_id);
+    }
+    return { spendingIds, unknown: false };
+  } catch (err) {
+    console.warn(`[Meta] Failed to fetch recent spend status:`, err.message);
+    return { spendingIds, unknown: true };
+  }
 }
 
 export async function getCampaignInsights(accessToken, campaignId, options = {}) {
