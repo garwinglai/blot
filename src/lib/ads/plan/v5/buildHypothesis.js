@@ -9,20 +9,26 @@
  * and buildExpectedFunnelBands. The LLM-supplied `bet` string is merged into
  * the result by the caller (proposePlanDocument tool).
  *
- * Phase B target_cpa_band uses ±20% wireframe spread; Phase E adds Bayesian
- * blending across L1/L2.
+ * Phase B target_cpa_band uses ±20% wireframe spread; Phase E pulls real
+ * attribution_text from the resolved waterfall layer. Bayesian blending of
+ * the target_cpa point estimate stays a future enhancement.
  */
 
 import { computeTargetCpa } from "@/lib/ads/business/computeTargetCpa";
 import { computeProfitabilityCheck } from "@/lib/ads/business/profitabilityCheck";
 import { buildExpectedFunnelBands } from "./buildExpectedFunnelBands";
 
-// Source: Phase B wireframe spread; Phase E uses Bayesian blending | confidence: LOW
+// Source: Phase B wireframe spread; multi-metric Bayesian blend lives in
+// pastCampaignBlending.blendPastMetric for callers that want it | confidence: LOW
 const TARGET_CPA_SPREAD = 0.2;
 
-// Source: master Section 3 source layer→confidence | confidence: HIGH
+// Source: master §6 source layer→confidence | confidence: HIGH
 const SOURCE_LAYER = {
+  this_product_history:    { layer: "L1", layer_name: "this_product_history" },
+  this_brand_history:      { layer: "L2", layer_name: "this_brand_history" },
+  blot_platform:           { layer: "L3", layer_name: "blot_platform_exact" },
   platform_exact:          { layer: "L3", layer_name: "blot_platform_exact" },
+  blot_platform_relaxed:   { layer: "L4", layer_name: "blot_platform_relaxed" },
   platform_relaxed:        { layer: "L4", layer_name: "blot_platform_relaxed" },
   industry_objective:      { layer: "L5", layer_name: "industry_objective_curated" },
   industry_external:       { layer: "L6", layer_name: "industry_pooled" },
@@ -44,14 +50,20 @@ export function buildHypothesis({
   const targetCpaCents = computeTargetCpa(aovCents, marginPercent);
   const sourceKey = resolvedBenchmarks?.source || "industry_cross_industry";
   const layer = SOURCE_LAYER[sourceKey] || SOURCE_LAYER.industry_cross_industry;
+  // Prefer the resolver-provided attribution_text (Phase E real waterfall
+  // wording per master §6); fall back to a deterministic layer label only
+  // when the resolver didn't surface one.
+  const attributionText = resolvedBenchmarks?.attributionText || `Based on ${layer.layer_name}`;
+  const evidenceLink = resolvedBenchmarks?.evidenceLink || null;
+  const dataVolume = resolvedBenchmarks?.dataVolume || { campaigns: resolvedBenchmarks?.campaignCount ?? 0, events: 0 };
 
   const target_cpa_band = {
     low_cents: targetCpaCents > 0 ? Math.floor(targetCpaCents * (1 - TARGET_CPA_SPREAD)) : 0,
     high_cents: targetCpaCents > 0 ? Math.ceil(targetCpaCents * (1 + TARGET_CPA_SPREAD)) : 0,
     point_estimate_cents: targetCpaCents,
-    source: { layer: layer.layer, layer_name: layer.layer_name, attribution_text: `Phase B skeleton — ${layer.layer_name}`, evidence_link: null },
+    source: { layer: layer.layer, layer_name: layer.layer_name, attribution_text: attributionText, evidence_link: evidenceLink },
     confidence: resolvedBenchmarks?.confidence || "low",
-    data_volume: { campaigns: resolvedBenchmarks?.campaignCount ?? 0, events: 0 },
+    data_volume: dataVolume,
   };
 
   const profitability = computeProfitabilityCheck({ aovCents, marginPercent, cpmCents, ctrPct, cvrPct, dailyBudgetCents, durationDays });

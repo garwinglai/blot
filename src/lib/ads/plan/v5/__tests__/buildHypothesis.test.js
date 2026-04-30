@@ -72,4 +72,34 @@ describe("buildHypothesis", () => {
     expect(h.target_cpa_band.point_estimate_cents).toBe(0);
     expect(h.profitability_verdict.state).toBe("weak");
   });
+
+  // Phase E follow-up — attribution_text must NOT contain the Phase B
+  // skeleton placeholder; it should pass through the resolver's real
+  // attribution text or fall back to a deterministic layer label.
+  it("target_cpa_band attribution_text uses resolver's real text when provided", () => {
+    const h = buildHypothesis({
+      ...BASE_INPUTS,
+      resolvedBenchmarks: {
+        source: "industry_objective", confidence: "moderate",
+        ctrPct: 1.5, cvrPct: 2.0,
+        attributionText: "Based on industry-objective data (Fashion · SALES)",
+        evidenceLink: "https://example/evidence",
+        dataVolume: { campaigns: null, events: null },
+      },
+    });
+    expect(h.target_cpa_band.source.attribution_text).toBe("Based on industry-objective data (Fashion · SALES)");
+    expect(h.target_cpa_band.source.attribution_text).not.toContain("skeleton");
+    expect(h.target_cpa_band.source.evidence_link).toBe("https://example/evidence");
+    expect(h.target_cpa_band.data_volume).toEqual({ campaigns: null, events: null });
+  });
+
+  it("target_cpa_band attribution_text falls back to layer label when resolver omits it", () => {
+    const h = buildHypothesis({
+      ...BASE_INPUTS,
+      resolvedBenchmarks: { source: "industry_objective", confidence: "moderate", ctrPct: 1.5, cvrPct: 2.0 },
+    });
+    // Falls back to deterministic "Based on <layer_name>" — never "Phase B skeleton"
+    expect(h.target_cpa_band.source.attribution_text).not.toContain("skeleton");
+    expect(h.target_cpa_band.source.attribution_text).toContain("industry_objective_curated");
+  });
 });
