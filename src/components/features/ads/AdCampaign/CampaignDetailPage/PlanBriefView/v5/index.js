@@ -15,4 +15,6 @@ export { default as RestraintList } from "./RestraintList";
 export { default as PlaybookVersionsList } from "./PlaybookVersionsList";
 export { default as SourceInputsSnapshotCard } from "./SourceInputsSnapshotCard";
 export { default as FindingsQueueEmpty } from "./FindingsQueueEmpty";
+export { default as FindingsQueue } from "./FindingsQueue";
+export { default as FindingCard } from "./FindingCard";
 export { computeStageSeverity } from "./severity";

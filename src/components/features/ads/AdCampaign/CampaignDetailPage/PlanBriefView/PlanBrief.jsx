@@ -83,7 +83,7 @@ export default function PlanBrief({ plan, onApprove, onPush }) {
   return (
     <div className="flex flex-col min-h-full">
       <div className="flex-1 min-w-0 max-w-2xl mx-auto w-full pb-8">
-        {v5 ? <PlanBriefV5 vm={vm} v5={v5} /> : (
+        {v5 ? <PlanBriefV5 vm={vm} v5={v5} metaCampaignId={plan.campaign_id} /> : (
           <>
             <Hero vm={vm} />
             <div className="mt-10 space-y-10">

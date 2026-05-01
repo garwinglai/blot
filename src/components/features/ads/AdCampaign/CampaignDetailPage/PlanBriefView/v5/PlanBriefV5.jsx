@@ -9,7 +9,7 @@ import MonitoringSection from "../MonitoringSection";
 import AdvancedDetails from "../AdvancedDetails";
 import ProductCard from "../ProductCard";
 import ConstraintBanner from "../ConstraintBanner";
-import FindingsQueueEmpty from "./FindingsQueueEmpty";
+import FindingsQueue from "./FindingsQueue";
 import TestStructureSummary from "./TestStructureSummary";
 
 // v5 plan brief composition. Extracted from PlanBrief.jsx so the parent
@@ -21,7 +21,7 @@ import TestStructureSummary from "./TestStructureSummary";
 // that haven't migrated to v5 props yet (Hero header, ScheduleLine).
 //
 // Findings queue empty state lives above FunnelChart per master Section 20.
-export default function PlanBriefV5({ vm, v5 }) {
+export default function PlanBriefV5({ vm, v5, metaCampaignId }) {
   if (!vm || !v5) return null;
   const bands = v5?.hypothesis?.expected_funnel_bands || null;
   return (
@@ -34,7 +34,7 @@ export default function PlanBriefV5({ vm, v5 }) {
         </div>
       </Section>
       <Section id="findings" title="Findings & recommendations">
-        <FindingsQueueEmpty />
+        <FindingsQueue metaCampaignId={metaCampaignId} />
       </Section>
       <Section id="projections" title="Projected funnel">
         <FunnelChart v5Bands={bands} perAdSetBands={v5.audienceAdSets} />
