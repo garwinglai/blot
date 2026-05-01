@@ -17,4 +17,5 @@ export { default as SourceInputsSnapshotCard } from "./SourceInputsSnapshotCard"
 export { default as FindingsQueueEmpty } from "./FindingsQueueEmpty";
 export { default as FindingsQueue } from "./FindingsQueue";
 export { default as FindingCard } from "./FindingCard";
+export { default as PerAdFindingsPanel } from "./PerAdFindingsPanel";
 export { computeStageSeverity } from "./severity";

@@ -65,8 +65,39 @@ function syntheticHookFailure() {
   };
 }
 
+// Forces all 3 per-ad signals to fire on different ads — verifies the
+// per-ad rendering panel without needing real Meta insights.
+function syntheticPerAdSignals() {
+  const adRows = [
+    // ad-fatigued takes 30%, ad-starved takes 1%, ad-quality takes 69%
+    { ad_id: "ad-fatigued", date: TODAY(), spend_cents: 3000 },
+    { ad_id: "ad-starved",  date: TODAY(), spend_cents: 100 },
+    { ad_id: "ad-quality",  date: TODAY(), spend_cents: 6900 },
+  ];
+  return {
+    observed: {
+      window: { end_date: TODAY() },
+      aggregates: { impressions: 5000, clicks: 100, conversions: 5 },
+      rates: { hook_rate_pct: 28, ctr_pct: 1.5, lpv_per_click_pct: 85, atc_per_lpv_pct: 10, purchase_per_atc_pct: 30 },
+      perAd: [
+        { ad_id: "ad-fatigued", frequency: 4.0, impressions: 2000 },
+        { ad_id: "ad-starved",  impressions: 800 },
+        { ad_id: "ad-quality",  impressions: 2200, quality_ranking: "below_average_20", engagement_rate_ranking: "below_average_10" },
+      ],
+      adRows,
+    },
+    pixelHealth: HEALTHY_PIXEL,
+    planOverrides: {
+      hypothesis: { expected_funnel_bands: FULL_BAND_SET },
+      test_structure: { creative_mix: "video_only", is_retargeting: false },
+      _shopifyConnected: true,
+    },
+  };
+}
+
 const REGISTRY = {
   hook_failure: syntheticHookFailure,
+  per_ad_signals: syntheticPerAdSignals,
 };
 
 export function isSyntheticBranch(branchId) {

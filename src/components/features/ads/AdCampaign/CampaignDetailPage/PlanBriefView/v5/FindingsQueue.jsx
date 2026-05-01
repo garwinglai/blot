@@ -3,6 +3,7 @@
 import { useV5Analyzer } from "@/hooks/plan";
 import FindingsQueueEmpty from "./FindingsQueueEmpty";
 import FindingCard from "./FindingCard";
+import PerAdFindingsPanel from "./PerAdFindingsPanel";
 
 // Phase F findings + recommendations queue (master §20). The "Run analyzer"
 // button hits /api/campaigns/[id]/analyzer (or ?plan_id=<uuid> pre-push).
@@ -11,6 +12,7 @@ import FindingCard from "./FindingCard";
 export default function FindingsQueue({ metaCampaignId, planId }) {
   const { result, isRunning, error, run } = useV5Analyzer({ metaCampaignId, planId });
   const findings = result?.findings || [];
+  const perAdFindings = result?.per_ad_findings || [];
   const conflicts = result?.conflicts || [];
   const isSynthetic = !!result?.synthetic;
   const canRunReal = !!metaCampaignId;
@@ -20,7 +22,7 @@ export default function FindingsQueue({ metaCampaignId, planId }) {
       <div className="flex items-center justify-between gap-3">
         <p className="text-[12px] text-ink/65">
           {result
-            ? `${findings.length} finding${findings.length === 1 ? "" : "s"}${conflicts.length ? ` · ${conflicts.length} conflict` : ""}${isSynthetic ? " · synthetic" : ""}`
+            ? `${findings.length} finding${findings.length === 1 ? "" : "s"}${perAdFindings.length ? ` · ${perAdFindings.length} per-ad` : ""}${conflicts.length ? ` · ${conflicts.length} conflict` : ""}${isSynthetic ? " · synthetic" : ""}`
             : canRunReal
               ? "Trigger an analyzer pass to surface live findings."
               : "Run a synthetic test to preview how findings will render."}
@@ -42,7 +44,15 @@ export default function FindingsQueue({ metaCampaignId, planId }) {
             disabled={isRunning || (!metaCampaignId && !planId)}
             className="text-[12px] font-medium text-ink/55 hover:text-ink/80 disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            {isRunning && isSynthetic ? "Running…" : "Run synthetic test"}
+            {isRunning && isSynthetic ? "Running…" : "Synthetic: hook"}
+          </button>
+          <button
+            type="button"
+            onClick={() => run({ inject: "per_ad_signals" })}
+            disabled={isRunning || (!metaCampaignId && !planId)}
+            className="text-[12px] font-medium text-ink/55 hover:text-ink/80 disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            Synthetic: per-ad
           </button>
         </div>
       </div>
@@ -64,6 +74,8 @@ export default function FindingsQueue({ metaCampaignId, planId }) {
       {findings.map((f) => (
         <FindingCard key={f.stable_id} finding={f} />
       ))}
+
+      <PerAdFindingsPanel perAdFindings={perAdFindings} />
     </div>
   );
 }
