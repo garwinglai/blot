@@ -15,6 +15,7 @@
 import { runV5Analyzer } from "@/services/analysis/v5/analyzer";
 import { upsertV5Findings, upsertV5Recommendations } from "@/services/analysis/lifecycleUpsert";
 import { prefetchDiagnostics } from "@/services/analysis/v5/prefetchDiagnostics";
+import { recomputePlanCheckpointsForExecutedActions } from "@/services/analysis/v5/recomputePlanCheckpoints";
 
 export async function runV5AnalyzerForPlan(adminClient, userId, plan) {
   const campaignId = plan.campaign_id;
@@ -103,6 +104,14 @@ export async function runV5AnalyzerForPlan(adminClient, userId, plan) {
     .from("campaign_plans")
     .update({ last_analyzed_at: new Date().toISOString() })
     .eq("id", plan.id);
+
+  // Master §14 Class A: any newly-executed v5 action reshapes the timeline.
+  // Idempotent per (plan_id, action_id) so re-runs within a tick are safe.
+  try {
+    await recomputePlanCheckpointsForExecutedActions(adminClient, { plan });
+  } catch (err) {
+    console.error(`[runForPlan] checkpoint recompute failed for plan ${plan.id}:`, err.message);
+  }
 
   return result;
 }
