@@ -78,8 +78,8 @@ const SOURCE_NOTES = {
 // rendered via FunnelBandRow. Dynamic length (5 stages for static, 6 for
 // video). Severity util wired but not yet fired in Phase C — Phase D-F
 // passes real observed metrics. Per-ad-set bands surface in the drill-in.
-export default function FunnelChart({ vm, benchmarks, v5Bands, perAdSetBands }) {
-  if (Array.isArray(v5Bands)) return <V5FunnelTable bands={v5Bands} perAdSetBands={perAdSetBands} />;
+export default function FunnelChart({ vm, benchmarks, v5Bands, perAdSetBands, funnelStates }) {
+  if (Array.isArray(v5Bands)) return <V5FunnelTable bands={v5Bands} perAdSetBands={perAdSetBands} funnelStates={funnelStates} />;
   if (!vm) return null;
   const p = deriveProjections(vm, benchmarks);
   if (!p) {

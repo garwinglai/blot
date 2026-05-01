@@ -11,6 +11,7 @@ import ProductCard from "../ProductCard";
 import ConstraintBanner from "../ConstraintBanner";
 import FindingsQueue from "./FindingsQueue";
 import TestStructureSummary from "./TestStructureSummary";
+import { useV5AnalyzerSnapshot } from "@/hooks/plan";
 
 // v5 plan brief composition. Extracted from PlanBrief.jsx so the parent
 // can stay inside the file-size budget (CLAUDE.md). Renders v5 contract
@@ -24,6 +25,10 @@ import TestStructureSummary from "./TestStructureSummary";
 export default function PlanBriefV5({ vm, v5, metaCampaignId, planId }) {
   if (!vm || !v5) return null;
   const bands = v5?.hypothesis?.expected_funnel_bands || null;
+  // Same SWR call FindingsQueue uses — SWR dedupes the request so we get
+  // shared data without an extra fetch. Falls through to undefined when
+  // metaCampaignId is null (pre-push plans).
+  const { campaignFunnelStates } = useV5AnalyzerSnapshot(metaCampaignId);
   return (
     <div className="space-y-10">
       <Hero vm={vm} v5={v5} />
@@ -37,7 +42,7 @@ export default function PlanBriefV5({ vm, v5, metaCampaignId, planId }) {
         <FindingsQueue metaCampaignId={metaCampaignId} planId={planId} />
       </Section>
       <Section id="projections" title="Projected funnel">
-        <FunnelChart v5Bands={bands} perAdSetBands={v5.audienceAdSets} />
+        <FunnelChart v5Bands={bands} perAdSetBands={v5.audienceAdSets} funnelStates={campaignFunnelStates} />
       </Section>
       <Section id="test-structure" title="Test structure">
         <TestStructureSummary testStructure={v5.testStructure} />

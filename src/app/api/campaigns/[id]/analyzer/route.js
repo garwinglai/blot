@@ -32,6 +32,9 @@ import {
   isSyntheticBranch,
   applyPlanOverrides,
 } from "@/services/analysis/v5/synthetic";
+import { computeFunnelStates } from "@/services/analysis/v5/computeFunnelStates";
+import { dispatchUnmeasured } from "@/services/analysis/v5/dispatchUnmeasured";
+import { stagesForCreativeMix } from "@/lib/ads/plan/v5/funnelTaxonomy.constants";
 
 /**
  * GET /api/campaigns/[id]/analyzer
@@ -55,7 +58,7 @@ export async function GET(_request, { params }) {
 
   const adminClient = createAdminClient();
 
-  const [{ data: findings }, { data: recommendations }] = await Promise.all([
+  const [{ data: findings }, { data: recommendations }, { data: plan }, { data: recentMetrics }] = await Promise.all([
     adminClient
       .from("diagnosis_results")
       .select("id, rule_key, severity, status, title, description, signal_data, created_at")
@@ -68,13 +71,56 @@ export async function GET(_request, { params }) {
       .eq("user_id", user.id).eq("campaign_id", metaCampaignId)
       .not("signal_data->>finding_stable_id", "is", null)
       .order("created_at", { ascending: false }),
+    adminClient
+      .from("campaign_plans")
+      .select("plan_data")
+      .eq("user_id", user.id).eq("campaign_id", metaCampaignId)
+      .maybeSingle(),
+    adminClient
+      .from("campaign_metrics_daily")
+      .select("date, hook_rate_pct, ctr_pct, ctr, lpv_per_click_pct, atc_per_lpv_pct, purchase_per_atc_pct")
+      .eq("user_id", user.id).eq("campaign_id", metaCampaignId).eq("entity_type", "campaign")
+      .order("date", { ascending: false }).limit(1).maybeSingle(),
   ]);
+
+  // Compute live campaign_funnel_states cheaply (pure helpers, no LLM, no
+  // service fetches) so V5FunnelTable can render observed_pct + severity
+  // without re-firing the full analyzer.
+  let campaignFunnelStates = [];
+  if (plan?.plan_data && isV5Plan(plan.plan_data)) {
+    campaignFunnelStates = computeLiveStates({ plan, recentMetrics });
+  }
 
   return NextResponse.json({
     findings: findings || [],
     recommendations: recommendations || [],
+    campaign_funnel_states: campaignFunnelStates,
     fetched_at: new Date().toISOString(),
   });
+}
+
+// Same pure helpers the runV5Analyzer pipeline uses, so output is
+// byte-identical to a freshly-run analyzer's campaign_funnel_states.
+function computeLiveStates({ plan, recentMetrics }) {
+  const bands = plan.plan_data?.hypothesis?.expected_funnel_bands || [];
+  const creativeMix = plan.plan_data?.test_structure?.creative_mix || "mixed";
+  const stages = stagesForCreativeMix(creativeMix);
+  const measuredMap = dispatchUnmeasured({
+    stages,
+    pixelHealth: null, // GET path skips pixel_health_snapshots fetch — analyzer-tick stamps the freshest copy
+    shopifyConnected: !!plan.plan_data?._shopifyConnected,
+  });
+  const observedRates = {
+    hook_rate_pct: recentMetrics?.hook_rate_pct ?? null,
+    ctr_pct: recentMetrics?.ctr_pct ?? recentMetrics?.ctr ?? null,
+    lpv_per_click_pct: recentMetrics?.lpv_per_click_pct ?? null,
+    atc_per_lpv_pct: recentMetrics?.atc_per_lpv_pct ?? null,
+    purchase_per_atc_pct: recentMetrics?.purchase_per_atc_pct ?? null,
+  };
+  const { campaign_funnel_states } = computeFunnelStates({
+    bands, observedCampaign: observedRates, measuredMap,
+  });
+  return campaign_funnel_states;
 }
 
 export async function POST(request, { params }) {

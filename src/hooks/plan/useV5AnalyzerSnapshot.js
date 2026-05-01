@@ -38,6 +38,7 @@ export function useV5AnalyzerSnapshot(metaCampaignId) {
     perAdFindings,
     conflicts,
     recommendations: data?.recommendations || [],
+    campaignFunnelStates: data?.campaign_funnel_states || [],
     fetchedAt: data?.fetched_at || null,
     isLoading,
     error,
