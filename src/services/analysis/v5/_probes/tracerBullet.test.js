@@ -41,6 +41,39 @@ const DRY_RUN = process.env.DRY_RUN === "1";
 const PLAN_ID = process.env.V5_PLAN_ID || null;
 const USER_ID = process.env.V5_USER_ID || null;
 
+// Synthetic injection — overrides DB-derived observed/pixelHealth so we can
+// exercise branch-firing paths without waiting for real underperformance.
+//   INJECT=hook_failure  → impressions=2000, hook_rate=10 (well below band)
+//                          + a pass-everything pixel snapshot
+// Composable with DRY_RUN=1 to avoid writes.
+const INJECT = process.env.INJECT || null;
+
+function buildSyntheticForHookFailure() {
+  return {
+    observed: {
+      window: { end_date: new Date().toISOString().slice(0, 10) },
+      aggregates: { impressions: 2000, clicks: 30, conversions: 1 },
+      rates: {
+        hook_rate_pct: 10,            // critical: < 0.7 × low(25) = critical
+        ctr_pct: 1.5,                 // within typical band
+        lpv_per_click_pct: 85,
+        atc_per_lpv_pct: 10,
+        purchase_per_atc_pct: 30,
+      },
+      perAd: [
+        { ad_id: "synthetic-ad-1", creative_type: "video", hook_rate_pct: 8 },
+        { ad_id: "synthetic-ad-2", creative_type: "video", hook_rate_pct: 12 },
+      ],
+    },
+    pixelHealth: {
+      snapshot_date: new Date().toISOString().slice(0, 10),
+      emq_scores: { PageView: 7, AddToCart: 7, Purchase: 7 },
+      capi_coverage: {},
+      last_fired_per_event: {},
+    },
+  };
+}
+
 (ENABLED ? describe : describe.skip)("v5 tracer-bullet probe", () => {
   it("runs runV5Analyzer against live Supabase rows", async () => {
     if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ADMIN_KEY) {
@@ -81,39 +114,72 @@ const USER_ID = process.env.V5_USER_ID || null;
       }
       v5Count++;
 
-      // Latest campaign-level metrics row
-      const { data: m } = await supa
-        .from("campaign_metrics_daily")
-        .select("date, impressions, clicks, conversions, hook_rate_pct, ctr_pct, ctr, lpv_per_click_pct, atc_per_lpv_pct, purchase_per_atc_pct")
-        .eq("user_id", plan.user_id).eq("campaign_id", plan.campaign_id).eq("entity_type", "campaign")
-        .order("date", { ascending: false }).limit(1).maybeSingle();
+      // ── Build observed + pixelHealth: synthetic injection wins over DB ──
+      let observed;
+      let pixelHealth;
 
-      const observed = {
-        window: m?.date ? { end_date: m.date } : null,
-        aggregates: {
-          impressions: Number(m?.impressions || 0),
-          clicks: Number(m?.clicks || 0),
-          conversions: Number(m?.conversions || 0),
-        },
-        rates: {
-          hook_rate_pct: m?.hook_rate_pct ?? null,
-          ctr_pct: m?.ctr_pct ?? m?.ctr ?? null,
-          lpv_per_click_pct: m?.lpv_per_click_pct ?? null,
-          atc_per_lpv_pct: m?.atc_per_lpv_pct ?? null,
-          purchase_per_atc_pct: m?.purchase_per_atc_pct ?? null,
-        },
-        perAd: [],
-      };
+      if (INJECT === "hook_failure") {
+        const syn = buildSyntheticForHookFailure();
+        observed = syn.observed;
+        pixelHealth = syn.pixelHealth;
+        console.log(`${tag} INJECTED hook_failure synthetic payload`);
+      } else {
+        const { data: m } = await supa
+          .from("campaign_metrics_daily")
+          .select("date, impressions, clicks, conversions, hook_rate_pct, ctr_pct, ctr, lpv_per_click_pct, atc_per_lpv_pct, purchase_per_atc_pct")
+          .eq("user_id", plan.user_id).eq("campaign_id", plan.campaign_id).eq("entity_type", "campaign")
+          .order("date", { ascending: false }).limit(1).maybeSingle();
+        observed = {
+          window: m?.date ? { end_date: m.date } : null,
+          aggregates: {
+            impressions: Number(m?.impressions || 0),
+            clicks: Number(m?.clicks || 0),
+            conversions: Number(m?.conversions || 0),
+          },
+          rates: {
+            hook_rate_pct: m?.hook_rate_pct ?? null,
+            ctr_pct: m?.ctr_pct ?? m?.ctr ?? null,
+            lpv_per_click_pct: m?.lpv_per_click_pct ?? null,
+            atc_per_lpv_pct: m?.atc_per_lpv_pct ?? null,
+            purchase_per_atc_pct: m?.purchase_per_atc_pct ?? null,
+          },
+          perAd: [],
+        };
+        const pixelId = plan.plan_data?.source_inputs_snapshot?.pixel_id;
+        pixelHealth = null;
+        if (pixelId) {
+          const { data: ph } = await supa
+            .from("pixel_health_snapshots")
+            .select("snapshot_date, emq_scores, capi_coverage, last_fired_per_event")
+            .eq("user_id", plan.user_id).eq("pixel_id", pixelId)
+            .order("snapshot_date", { ascending: false }).limit(1).maybeSingle();
+          pixelHealth = ph || null;
+        }
+      }
 
-      const pixelId = plan.plan_data?.source_inputs_snapshot?.pixel_id;
-      let pixelHealth = null;
-      if (pixelId) {
-        const { data: ph } = await supa
-          .from("pixel_health_snapshots")
-          .select("snapshot_date, emq_scores, capi_coverage, last_fired_per_event")
-          .eq("user_id", plan.user_id).eq("pixel_id", pixelId)
-          .order("snapshot_date", { ascending: false }).limit(1).maybeSingle();
-        pixelHealth = ph || null;
+      // INJECT always overrides bands so the synthetic test is meaningful even
+      // when the real plan's bands have null/missing values for the stage we
+      // want to exercise (e.g., hook stage with no past data → null band →
+      // analyzer correctly flags unmeasured but we can't see the firing path).
+      if (INJECT) {
+        const SOURCE = { layer: "L3", layer_name: "blot_platform_exact", attribution_text: "Synthetic test bands", evidence_link: null };
+        plan.plan_data = {
+          ...plan.plan_data,
+          hypothesis: {
+            ...(plan.plan_data?.hypothesis || {}),
+            expected_funnel_bands: [
+              { stage: "impression", low_pct: null, high_pct: null, source: SOURCE, confidence: "high", requires: [] },
+              { stage: "hook",       low_pct: 25,   high_pct: 35,   source: SOURCE, confidence: "high", requires: [] },
+              { stage: "click",      low_pct: 1.0,  high_pct: 2.0,  source: SOURCE, confidence: "high", requires: [] },
+              { stage: "lpv",        low_pct: 80,   high_pct: 92,   source: SOURCE, confidence: "high", requires: ["pixel_installed"] },
+              { stage: "atc",        low_pct: 8,    high_pct: 14,   source: SOURCE, confidence: "moderate", requires: ["pixel_installed"] },
+              { stage: "purchase",   low_pct: 25,   high_pct: 40,   source: SOURCE, confidence: "moderate", requires: ["pixel_installed"] },
+            ],
+          },
+          test_structure: { ...(plan.plan_data?.test_structure || {}), creative_mix: "video_only" },
+          _shopifyConnected: true,
+        };
+        console.log(`${tag} INJECTED synthetic bands (plan had none)`);
       }
 
       const { data: recentActions } = await supa
@@ -138,6 +204,13 @@ const USER_ID = process.env.V5_USER_ID || null;
       console.log(`   overall=${overall}  findings=${findingCount}  unmeasured_stages=[${stagesUnmeasured.join(",")}]`);
       console.log(`   observed: imp=${observed.aggregates.impressions} hook=${observed.rates.hook_rate_pct ?? "—"} ctr=${observed.rates.ctr_pct ?? "—"}`);
 
+      // Debug: per-stage state when synthetic injection is on
+      if (INJECT) {
+        console.log(`   stages_seen=${result.campaign_funnel_states.map((s) => `${s.stage}:${s.severity}(obs=${s.observed_pct},band=[${s.expected_band?.low_pct ?? "—"},${s.expected_band?.high_pct ?? "—"}])`).join(" | ")}`);
+        console.log(`   plan_bands=${(plan.plan_data?.hypothesis?.expected_funnel_bands || []).map((b) => `${b.stage}[${b.low_pct},${b.high_pct}]`).join(" | ") || "(none)"}`);
+        console.log(`   _shopifyConnected=${plan.plan_data?._shopifyConnected}`);
+      }
+
       for (const f of result.findings) {
         firedCount++;
         console.log(`   FIRED: branch=${f.branch_id} severity=${f.severity} stable_id=${f.stable_id}`);
@@ -146,6 +219,10 @@ const USER_ID = process.env.V5_USER_ID || null;
       }
 
       if (!DRY_RUN && result.findings.length) {
+        if (!plan.campaign_id) {
+          console.log(`   PERSISTENCE SKIPPED — plan has no campaign_id (likely pre-launch). Run with DRY_RUN=1 to suppress this notice.`);
+          continue;
+        }
         const findingRows = await upsertV5Findings(supa, { userId: plan.user_id, campaignId: plan.campaign_id, findings: result.findings });
         const recRows = await upsertV5Recommendations(supa, { userId: plan.user_id, campaignId: plan.campaign_id, findings: result.findings });
         console.log(`   PERSISTED: ${findingRows.length} diagnosis_results row(s), ${recRows.length} lifecycle_actions row(s)`);
