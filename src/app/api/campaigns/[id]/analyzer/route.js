@@ -33,6 +33,50 @@ import {
   applyPlanOverrides,
 } from "@/services/analysis/v5/synthetic";
 
+/**
+ * GET /api/campaigns/[id]/analyzer
+ *
+ * Returns the most recent persisted v5 analyzer snapshot for this
+ * campaign — findings + recommendations as currently stored in
+ * diagnosis_results + lifecycle_actions. Used by useV5AnalyzerSnapshot
+ * to render the dashboard on initial mount without re-running the
+ * analyzer.
+ */
+export async function GET(_request, { params }) {
+  const { user, error: authError } = await getAuthUser();
+  if (authError || !user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const { id: metaCampaignId } = await params;
+  if (!metaCampaignId) {
+    return NextResponse.json({ error: "Missing campaign id" }, { status: 400 });
+  }
+
+  const adminClient = createAdminClient();
+
+  const [{ data: findings }, { data: recommendations }] = await Promise.all([
+    adminClient
+      .from("diagnosis_results")
+      .select("id, rule_key, severity, status, title, description, signal_data, created_at")
+      .eq("user_id", user.id).eq("campaign_id", metaCampaignId)
+      .like("rule_key", "v5f_%")
+      .order("created_at", { ascending: false }),
+    adminClient
+      .from("lifecycle_actions")
+      .select("id, action_type, severity, reasoning, status, signal_data, re_evaluation_schedule, suppression_until")
+      .eq("user_id", user.id).eq("campaign_id", metaCampaignId)
+      .not("signal_data->>finding_stable_id", "is", null)
+      .order("created_at", { ascending: false }),
+  ]);
+
+  return NextResponse.json({
+    findings: findings || [],
+    recommendations: recommendations || [],
+    fetched_at: new Date().toISOString(),
+  });
+}
+
 export async function POST(request, { params }) {
   const { user, error: authError } = await getAuthUser();
   if (authError || !user) {

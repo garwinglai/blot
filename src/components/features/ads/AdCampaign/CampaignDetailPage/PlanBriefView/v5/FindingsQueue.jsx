@@ -1,6 +1,6 @@
 "use client";
 
-import { useV5Analyzer } from "@/hooks/plan";
+import { useV5Analyzer, useV5AnalyzerSnapshot } from "@/hooks/plan";
 import FindingsQueueEmpty from "./FindingsQueueEmpty";
 import FindingCard from "./FindingCard";
 import PerAdFindingsPanel from "./PerAdFindingsPanel";
@@ -13,11 +13,15 @@ import PlanInputDriftBanner from "./PlanInputDriftBanner";
 // without writing to the DB — for UI verification before live campaigns.
 export default function FindingsQueue({ metaCampaignId, planId }) {
   const { result, isRunning, error, run } = useV5Analyzer({ metaCampaignId, planId });
-  const allFindings = result?.findings || [];
+  const snapshot = useV5AnalyzerSnapshot(metaCampaignId);
+
+  // Manual run (result) takes precedence over persisted snapshot — fresh
+  // data is more useful when the user explicitly asked for it.
+  const allFindings = result?.findings || snapshot.findings || [];
   const driftFinding = allFindings.find((f) => f.branch_id === "input_drift");
   const findings = allFindings.filter((f) => f.branch_id !== "input_drift");
-  const perAdFindings = result?.per_ad_findings || [];
-  const conflicts = result?.conflict_findings || result?.conflicts || [];
+  const perAdFindings = result?.per_ad_findings || snapshot.perAdFindings || [];
+  const conflicts = result?.conflict_findings || result?.conflicts || snapshot.conflicts || [];
   const isSynthetic = !!result?.synthetic;
   const canRunReal = !!metaCampaignId;
 
