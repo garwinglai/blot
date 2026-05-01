@@ -22,7 +22,7 @@ import { useV5AnalyzerSnapshot } from "@/hooks/plan";
 // that haven't migrated to v5 props yet (Hero header, ScheduleLine).
 //
 // Findings queue empty state lives above FunnelChart per master Section 20.
-export default function PlanBriefV5({ vm, v5, metaCampaignId, planId }) {
+export default function PlanBriefV5({ vm, v5, metaCampaignId, planId, auditLog }) {
   if (!vm || !v5) return null;
   const bands = v5?.hypothesis?.expected_funnel_bands || null;
   // Same SWR call FindingsQueue uses — SWR dedupes the request so we get
@@ -51,7 +51,7 @@ export default function PlanBriefV5({ vm, v5, metaCampaignId, planId }) {
         <MonitoringSection metaCampaignId={metaCampaignId} isV5 />
       </Section>
       <Section id="advanced">
-        <AdvancedDetails vm={vm} v5={v5} />
+        <AdvancedDetails vm={vm} v5={v5} auditLog={auditLog} />
       </Section>
     </div>
   );

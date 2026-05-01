@@ -83,7 +83,7 @@ export default function PlanBrief({ plan, onApprove, onPush }) {
   return (
     <div className="flex flex-col min-h-full">
       <div className="flex-1 min-w-0 max-w-2xl mx-auto w-full pb-8">
-        {v5 ? <PlanBriefV5 vm={vm} v5={v5} metaCampaignId={plan.campaign_id} planId={plan.id} /> : (
+        {v5 ? <PlanBriefV5 vm={vm} v5={v5} metaCampaignId={plan.campaign_id} planId={plan.id} auditLog={plan.audit_log} /> : (
           <>
             <Hero vm={vm} />
             <div className="mt-10 space-y-10">
@@ -102,7 +102,7 @@ export default function PlanBrief({ plan, onApprove, onPush }) {
                 <MonitoringSection />
               </section>
               <section id="advanced" className="scroll-mt-6">
-                <AdvancedDetails vm={vm} />
+                <AdvancedDetails vm={vm} auditLog={plan.audit_log} />
               </section>
             </div>
           </>
