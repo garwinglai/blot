@@ -14,7 +14,7 @@
 
 import { runV5Analyzer } from "@/services/analysis/v5/analyzer";
 import { upsertV5Findings, upsertV5Recommendations } from "@/services/analysis/lifecycleUpsert";
-import { buildDiagnosticServices } from "@/services/diagnostics";
+import { prefetchDiagnostics } from "@/services/analysis/v5/prefetchDiagnostics";
 
 export async function runV5AnalyzerForPlan(adminClient, userId, plan) {
   const campaignId = plan.campaign_id;
@@ -59,7 +59,9 @@ export async function runV5AnalyzerForPlan(adminClient, userId, plan) {
     .eq("user_id", userId).eq("campaign_id", campaignId)
     .gt("suppression_until", new Date().toISOString());
 
-  const diagnosticServices = buildDiagnosticServices({ adminClient, userId, campaignId });
+  const diagnosticServices = await prefetchDiagnostics({
+    adminClient, userId, campaignId, plan, observed, pixelHealth,
+  });
 
   const result = runV5Analyzer({
     plan,
