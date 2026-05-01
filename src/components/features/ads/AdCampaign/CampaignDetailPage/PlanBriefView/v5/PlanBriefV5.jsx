@@ -21,7 +21,7 @@ import TestStructureSummary from "./TestStructureSummary";
 // that haven't migrated to v5 props yet (Hero header, ScheduleLine).
 //
 // Findings queue empty state lives above FunnelChart per master Section 20.
-export default function PlanBriefV5({ vm, v5, metaCampaignId }) {
+export default function PlanBriefV5({ vm, v5, metaCampaignId, planId }) {
   if (!vm || !v5) return null;
   const bands = v5?.hypothesis?.expected_funnel_bands || null;
   return (
@@ -34,7 +34,7 @@ export default function PlanBriefV5({ vm, v5, metaCampaignId }) {
         </div>
       </Section>
       <Section id="findings" title="Findings & recommendations">
-        <FindingsQueue metaCampaignId={metaCampaignId} />
+        <FindingsQueue metaCampaignId={metaCampaignId} planId={planId} />
       </Section>
       <Section id="projections" title="Projected funnel">
         <FunnelChart v5Bands={bands} perAdSetBands={v5.audienceAdSets} />

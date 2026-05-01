@@ -35,6 +35,7 @@ loadEnvLocal({ path: path.resolve(process.cwd(), ".env.local"), override: true }
 import { runV5Analyzer } from "@/services/analysis/v5/analyzer";
 import { upsertV5Findings, upsertV5Recommendations } from "@/services/analysis/lifecycleUpsert";
 import { isV5Plan } from "@/hooks/plan/planViewModel";
+import { buildSyntheticForBranch, applyPlanOverrides } from "@/services/analysis/v5/synthetic";
 
 const ENABLED = process.env.V5_TRACER === "1";
 const DRY_RUN = process.env.DRY_RUN === "1";
@@ -47,32 +48,6 @@ const USER_ID = process.env.V5_USER_ID || null;
 //                          + a pass-everything pixel snapshot
 // Composable with DRY_RUN=1 to avoid writes.
 const INJECT = process.env.INJECT || null;
-
-function buildSyntheticForHookFailure() {
-  return {
-    observed: {
-      window: { end_date: new Date().toISOString().slice(0, 10) },
-      aggregates: { impressions: 2000, clicks: 30, conversions: 1 },
-      rates: {
-        hook_rate_pct: 10,            // critical: < 0.7 × low(25) = critical
-        ctr_pct: 1.5,                 // within typical band
-        lpv_per_click_pct: 85,
-        atc_per_lpv_pct: 10,
-        purchase_per_atc_pct: 30,
-      },
-      perAd: [
-        { ad_id: "synthetic-ad-1", creative_type: "video", hook_rate_pct: 8 },
-        { ad_id: "synthetic-ad-2", creative_type: "video", hook_rate_pct: 12 },
-      ],
-    },
-    pixelHealth: {
-      snapshot_date: new Date().toISOString().slice(0, 10),
-      emq_scores: { PageView: 7, AddToCart: 7, Purchase: 7 },
-      capi_coverage: {},
-      last_fired_per_event: {},
-    },
-  };
-}
 
 (ENABLED ? describe : describe.skip)("v5 tracer-bullet probe", () => {
   it("runs runV5Analyzer against live Supabase rows", async () => {
@@ -118,11 +93,12 @@ function buildSyntheticForHookFailure() {
       let observed;
       let pixelHealth;
 
-      if (INJECT === "hook_failure") {
-        const syn = buildSyntheticForHookFailure();
+      if (INJECT) {
+        const syn = buildSyntheticForBranch(INJECT);
         observed = syn.observed;
         pixelHealth = syn.pixelHealth;
-        console.log(`${tag} INJECTED hook_failure synthetic payload`);
+        if (syn.planOverrides) Object.assign(plan, applyPlanOverrides(plan, syn.planOverrides));
+        console.log(`${tag} INJECTED ${INJECT} synthetic payload`);
       } else {
         const { data: m } = await supa
           .from("campaign_metrics_daily")
@@ -155,31 +131,6 @@ function buildSyntheticForHookFailure() {
             .order("snapshot_date", { ascending: false }).limit(1).maybeSingle();
           pixelHealth = ph || null;
         }
-      }
-
-      // INJECT always overrides bands so the synthetic test is meaningful even
-      // when the real plan's bands have null/missing values for the stage we
-      // want to exercise (e.g., hook stage with no past data → null band →
-      // analyzer correctly flags unmeasured but we can't see the firing path).
-      if (INJECT) {
-        const SOURCE = { layer: "L3", layer_name: "blot_platform_exact", attribution_text: "Synthetic test bands", evidence_link: null };
-        plan.plan_data = {
-          ...plan.plan_data,
-          hypothesis: {
-            ...(plan.plan_data?.hypothesis || {}),
-            expected_funnel_bands: [
-              { stage: "impression", low_pct: null, high_pct: null, source: SOURCE, confidence: "high", requires: [] },
-              { stage: "hook",       low_pct: 25,   high_pct: 35,   source: SOURCE, confidence: "high", requires: [] },
-              { stage: "click",      low_pct: 1.0,  high_pct: 2.0,  source: SOURCE, confidence: "high", requires: [] },
-              { stage: "lpv",        low_pct: 80,   high_pct: 92,   source: SOURCE, confidence: "high", requires: ["pixel_installed"] },
-              { stage: "atc",        low_pct: 8,    high_pct: 14,   source: SOURCE, confidence: "moderate", requires: ["pixel_installed"] },
-              { stage: "purchase",   low_pct: 25,   high_pct: 40,   source: SOURCE, confidence: "moderate", requires: ["pixel_installed"] },
-            ],
-          },
-          test_structure: { ...(plan.plan_data?.test_structure || {}), creative_mix: "video_only" },
-          _shopifyConnected: true,
-        };
-        console.log(`${tag} INJECTED synthetic bands (plan had none)`);
       }
 
       const { data: recentActions } = await supa

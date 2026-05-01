@@ -4,30 +4,47 @@ import { useV5Analyzer } from "@/hooks/plan";
 import FindingsQueueEmpty from "./FindingsQueueEmpty";
 import FindingCard from "./FindingCard";
 
-// Phase F findings + recommendations queue (master §10/§11/§20). Manual
-// "Run analyzer" button calls /api/campaigns/[id]/analyzer which mirrors
-// the cron path. Empty state stays — analyzer also runs daily.
-export default function FindingsQueue({ metaCampaignId }) {
-  const { result, isRunning, error, run } = useV5Analyzer(metaCampaignId);
+// Phase F findings + recommendations queue (master §20). The "Run analyzer"
+// button hits /api/campaigns/[id]/analyzer (or ?plan_id=<uuid> pre-push).
+// "Run synthetic test" forces a deterministic hook_failure firing path
+// without writing to the DB — for UI verification before live campaigns.
+export default function FindingsQueue({ metaCampaignId, planId }) {
+  const { result, isRunning, error, run } = useV5Analyzer({ metaCampaignId, planId });
   const findings = result?.findings || [];
   const conflicts = result?.conflicts || [];
+  const isSynthetic = !!result?.synthetic;
+  const canRunReal = !!metaCampaignId;
 
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-3">
         <p className="text-[12px] text-ink/65">
           {result
-            ? `${findings.length} finding${findings.length === 1 ? "" : "s"}${conflicts.length ? ` · ${conflicts.length} conflict` : ""}`
-            : "Trigger an analyzer pass to surface live findings."}
+            ? `${findings.length} finding${findings.length === 1 ? "" : "s"}${conflicts.length ? ` · ${conflicts.length} conflict` : ""}${isSynthetic ? " · synthetic" : ""}`
+            : canRunReal
+              ? "Trigger an analyzer pass to surface live findings."
+              : "Run a synthetic test to preview how findings will render."}
         </p>
-        <button
-          type="button"
-          onClick={run}
-          disabled={!metaCampaignId || isRunning}
-          className="text-[12px] font-medium text-plum hover:text-plum/80 disabled:opacity-50 disabled:cursor-not-allowed"
-        >
-          {isRunning ? "Running…" : result ? "Run again" : "Run analyzer"}
-        </button>
+        <div className="flex items-center gap-3">
+          {canRunReal && (
+            <button
+              type="button"
+              onClick={() => run()}
+              disabled={isRunning}
+              className="text-[12px] font-medium text-plum hover:text-plum/80 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {isRunning && !isSynthetic ? "Running…" : result && !isSynthetic ? "Run again" : "Run analyzer"}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => run({ inject: "hook_failure" })}
+            disabled={isRunning || (!metaCampaignId && !planId)}
+            className="text-[12px] font-medium text-ink/55 hover:text-ink/80 disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            {isRunning && isSynthetic ? "Running…" : "Run synthetic test"}
+          </button>
+        </div>
       </div>
 
       {error && (
