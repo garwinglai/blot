@@ -4,6 +4,8 @@ import { useV5Analyzer } from "@/hooks/plan";
 import FindingsQueueEmpty from "./FindingsQueueEmpty";
 import FindingCard from "./FindingCard";
 import PerAdFindingsPanel from "./PerAdFindingsPanel";
+import ConflictCard from "./ConflictCard";
+import PlanInputDriftBanner from "./PlanInputDriftBanner";
 
 // Phase F findings + recommendations queue (master §20). The "Run analyzer"
 // button hits /api/campaigns/[id]/analyzer (or ?plan_id=<uuid> pre-push).
@@ -11,9 +13,11 @@ import PerAdFindingsPanel from "./PerAdFindingsPanel";
 // without writing to the DB — for UI verification before live campaigns.
 export default function FindingsQueue({ metaCampaignId, planId }) {
   const { result, isRunning, error, run } = useV5Analyzer({ metaCampaignId, planId });
-  const findings = result?.findings || [];
+  const allFindings = result?.findings || [];
+  const driftFinding = allFindings.find((f) => f.branch_id === "input_drift");
+  const findings = allFindings.filter((f) => f.branch_id !== "input_drift");
   const perAdFindings = result?.per_ad_findings || [];
-  const conflicts = result?.conflicts || [];
+  const conflicts = result?.conflict_findings || result?.conflicts || [];
   const isSynthetic = !!result?.synthetic;
   const canRunReal = !!metaCampaignId;
 
@@ -54,6 +58,14 @@ export default function FindingsQueue({ metaCampaignId, planId }) {
           >
             Synthetic: per-ad
           </button>
+          <button
+            type="button"
+            onClick={() => run({ inject: "conflict_demo" })}
+            disabled={isRunning || (!metaCampaignId && !planId)}
+            className="text-[12px] font-medium text-ink/55 hover:text-ink/80 disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            Synthetic: conflict
+          </button>
         </div>
       </div>
 
@@ -71,8 +83,14 @@ export default function FindingsQueue({ metaCampaignId, planId }) {
         </div>
       )}
 
+      {driftFinding && <PlanInputDriftBanner driftFinding={driftFinding} />}
+
       {findings.map((f) => (
         <FindingCard key={f.stable_id} finding={f} />
+      ))}
+
+      {conflicts.map((c) => (
+        <ConflictCard key={c.stable_id || c.type} conflict={c} />
       ))}
 
       <PerAdFindingsPanel perAdFindings={perAdFindings} />

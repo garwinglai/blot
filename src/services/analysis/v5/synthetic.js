@@ -95,9 +95,32 @@ function syntheticPerAdSignals() {
   };
 }
 
+// Forces both scale_signal AND a funnel-failure to fire so findConflicts
+// produces a recommendation_conflict for the UI to render.
+function syntheticConflictDemo() {
+  return {
+    observed: {
+      window: { end_date: TODAY() },
+      // ROAS strong + scale-ready, but ATC stage failing simultaneously
+      aggregates: { impressions: 5000, clicks: 100, conversions: 5, roas: 3.0, atc: 50, consecutive_days_above: 5 },
+      rates: { hook_rate_pct: 28, ctr_pct: 1.5, lpv_per_click_pct: 85, atc_per_lpv_pct: 4, purchase_per_atc_pct: 30 },
+      delivery: { learning_exited: true, frequency: 2.0, hours_since_last_scale: 100, delivery_issues: false },
+      perAd: [],
+    },
+    pixelHealth: HEALTHY_PIXEL,
+    planOverrides: {
+      hypothesis: { expected_funnel_bands: FULL_BAND_SET },
+      test_structure: { creative_mix: "video_only" },
+      _shopifyConnected: true,
+      profileData: { breakEvenROAS: 1.5 },
+    },
+  };
+}
+
 const REGISTRY = {
   hook_failure: syntheticHookFailure,
   per_ad_signals: syntheticPerAdSignals,
+  conflict_demo: syntheticConflictDemo,
 };
 
 export function isSyntheticBranch(branchId) {

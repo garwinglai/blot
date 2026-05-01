@@ -18,4 +18,6 @@ export { default as FindingsQueueEmpty } from "./FindingsQueueEmpty";
 export { default as FindingsQueue } from "./FindingsQueue";
 export { default as FindingCard } from "./FindingCard";
 export { default as PerAdFindingsPanel } from "./PerAdFindingsPanel";
+export { default as ConflictCard } from "./ConflictCard";
+export { default as PlanInputDriftBanner } from "./PlanInputDriftBanner";
 export { computeStageSeverity } from "./severity";
