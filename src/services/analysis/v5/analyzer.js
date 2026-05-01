@@ -28,10 +28,9 @@ import { isV5Plan } from "@/hooks/plan/planViewModel";
 import { computeFunnelStates } from "./computeFunnelStates";
 import { dispatchUnmeasured } from "./dispatchUnmeasured";
 import { stagesForCreativeMix } from "@/lib/ads/plan/v5/funnelTaxonomy.constants";
-import * as hookFailure from "./branches/hookFailure";
-
-// Tracer-bullet: only hook_failure wired in this skeleton; breadth follows.
-const PARALLEL_BRANCHES = [hookFailure];
+import { SEQUENTIAL_BRANCHES, PARALLEL_BRANCHES, LATE_BRANCHES } from "./branches";
+import { findConflicts } from "./findConflicts";
+import { applyLikelyConsequence } from "./applyLikelyConsequence";
 
 function applySuppressionGate(findings, recentActions) {
   const suppressedStages = new Set();
@@ -90,23 +89,36 @@ export function runV5Analyzer({
     measuredMap,
   });
 
-  // ── Branches 1-3: sequential gating (skeleton — only stub returns null today) ──
-  // input_drift / observability_failure / delivery_failure ship in breadth pass.
-  const sequentialFindings = [];
+  const services = diagnosticServices || {};
+  const profileData = playbooksAtVersion?.profileData || null;
 
-  // ── Branches 4-8: parallel funnel-stage branches ──
-  const parallelFindings = PARALLEL_BRANCHES
-    .map((branch) => branch.evaluate({ plan, observed, funnelStates: funnelStateBundle.campaign_funnel_states }))
+  // ── Branches 1-3: sequential. branch 1 (input_drift) wins; branches 2-3
+  // still run (master §10: "evaluated sequentially first"). The orchestrator
+  // does NOT short-circuit on first fire — we surface all three so the UI
+  // can show full observability even when input has drifted.
+  const sequentialFindings = SEQUENTIAL_BRANCHES
+    .map((branch) => branch.evaluate({
+      plan, observed, pixelHealth,
+      currentInputs: observed.currentInputs || null,
+    }))
     .filter(Boolean);
 
-  // ── Branches 9-10: scale_signal / kill_signal (skeleton) ──
-  const lateFindings = [];
+  // ── Branches 4-8: parallel funnel-stage (master §10: "no upstream-suppresses-downstream") ──
+  const parallelFindings = PARALLEL_BRANCHES
+    .map((branch) => branch.evaluate({ plan, observed, funnelStates: funnelStateBundle.campaign_funnel_states, services }))
+    .filter(Boolean);
 
-  // ── Branch 11: conflict (skeleton — findConflicts ships in breadth pass) ──
-  const conflicts = [];
+  // ── Branches 9-10: scale_signal / kill_signal ──
+  const lateFindings = LATE_BRANCHES
+    .map((branch) => branch.evaluate({ plan, observed, profileData }))
+    .filter(Boolean);
 
   let findings = [...sequentialFindings, ...parallelFindings, ...lateFindings];
   findings = applySuppressionGate(findings, recentActions);
+  findings = applyLikelyConsequence({ findings, funnelStates: funnelStateBundle.campaign_funnel_states });
+
+  // ── Branch 11: conflict (after 4-10 evaluate) ──
+  const conflicts = findConflicts({ findings, recentActions });
 
   return {
     campaign_id: plan.campaign_id,
