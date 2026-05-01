@@ -31,6 +31,7 @@ import { stagesForCreativeMix } from "@/lib/ads/plan/v5/funnelTaxonomy.constants
 import { SEQUENTIAL_BRANCHES, PARALLEL_BRANCHES, LATE_BRANCHES } from "./branches";
 import { findConflicts } from "./findConflicts";
 import { applyLikelyConsequence } from "./applyLikelyConsequence";
+import { evaluatePerAdFindings } from "./perAdFindings";
 
 function applySuppressionGate(findings, recentActions) {
   const suppressedStages = new Set();
@@ -134,7 +135,7 @@ export function runV5Analyzer({
       funnel_states: funnelStateBundle.campaign_funnel_states,
     },
     findings,
-    per_ad_findings: [], // breadth pass
+    per_ad_findings: evaluatePerAdFindings({ plan, observed }),
     cluster_findings: [], // LLM site #8 ships in breadth pass
     conflict_findings: conflicts,
     observability: {

@@ -67,8 +67,12 @@ export async function runV5AnalyzerForPlan(adminClient, userId, plan) {
 
   if (result.skipped) return result;
 
-  await upsertV5Findings(adminClient, { userId, campaignId, findings: result.findings || [] });
-  await upsertV5Recommendations(adminClient, { userId, campaignId, findings: result.findings || [] });
+  // Per master §12: per-ad findings persist alongside campaign-level findings
+  // (same diagnosis_results table). Normalizer in perAdFindings/index.js
+  // already conformed them to the branchResult shape.
+  const allFindings = [...(result.findings || []), ...(result.per_ad_findings || [])];
+  await upsertV5Findings(adminClient, { userId, campaignId, findings: allFindings });
+  await upsertV5Recommendations(adminClient, { userId, campaignId, findings: allFindings });
 
   await adminClient
     .from("campaign_plans")
