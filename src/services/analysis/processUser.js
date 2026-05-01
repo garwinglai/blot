@@ -25,6 +25,7 @@ import { upsertLifecycleResults } from "@/services/analysis/lifecycleUpsert";
 import { createNotifications } from "@/services/analysis/createNotifications";
 import { recordOutcome } from "@/services/analysis/recordOutcome";
 import { recordV5Outcome } from "@/services/analysis/v5/recordV5Outcome";
+import { recordDetectedUserAction } from "@/services/analysis/v5/recordDetectedUserAction";
 import { detectPhaseTransition } from "@/lib/ads/business/detectPhaseTransition";
 import { appendAuditEntry, buildStrategicSnapshot } from "@/lib/ads/business/planAudit";
 import { getAdSets } from "@/services/meta/adsets";
@@ -134,6 +135,17 @@ export async function processUserPipeline(adminClient, integration) {
         body: `Campaign was ${change.oldStatus}, now ${change.newStatus} on Meta.`,
         type: "diagnosis",
       });
+
+      // Master §15: record the detected manual edit so the v5 analyzer's
+      // suppression gate treats it identically to a Blot-mediated action.
+      // Soft-fail — never break the cron loop if the row insert fails.
+      try {
+        await recordDetectedUserAction(adminClient, {
+          userId, campaignId: change.campaignId, change,
+        });
+      } catch (err) {
+        console.warn(`[cron] detected_user_action record failed for ${change.campaignId}:`, err.message);
+      }
     }
   } catch (err) {
     console.warn(`[cron] Campaign sync failed for user ${userId}:`, err.message);
