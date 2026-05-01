@@ -2,17 +2,14 @@
 
 import { useState } from "react";
 import Timeline from "./Timeline";
+import V5Timeline from "./v5/V5Timeline";
 import JournalHint from "./JournalHint";
 import NotificationSettingsModal from "./NotificationSettingsModal";
 
-/**
- * @deprecated since 5.0 — Phase F unifies the Timeline with past
- * immutable checkpoints + user_action events + future scheduled
- * checkpoints sourced from `plan_checkpoints` (master doc Section 14 +
- * Section 20). Static rendering retained for v5 plans until Phase F
- * lands.
- */
-export default function MonitoringSection({ statusByDay }) {
+// v4 path renders the legacy hardcoded Timeline. v5 plans render
+// V5Timeline backed by live plan_checkpoints rows (master §14, §20).
+// Branch is the metaCampaignId presence — v5 callers always pass it.
+export default function MonitoringSection({ statusByDay, metaCampaignId, isV5 }) {
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   return (
@@ -29,7 +26,9 @@ export default function MonitoringSection({ statusByDay }) {
         </button>
       </p>
 
-      <Timeline statusByDay={statusByDay} />
+      {isV5 && metaCampaignId
+        ? <V5Timeline metaCampaignId={metaCampaignId} />
+        : <Timeline statusByDay={statusByDay} />}
 
       <div className="mt-3">
         <JournalHint />

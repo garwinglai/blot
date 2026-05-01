@@ -21,4 +21,5 @@ export { default as PerAdFindingsPanel } from "./PerAdFindingsPanel";
 export { default as ConflictCard } from "./ConflictCard";
 export { default as PlanInputDriftBanner } from "./PlanInputDriftBanner";
 export { default as PlanRegenerationReview } from "./PlanRegenerationReview";
+export { default as V5Timeline } from "./V5Timeline";
 export { computeStageSeverity } from "./severity";

@@ -48,7 +48,7 @@ export default function PlanBriefV5({ vm, v5, metaCampaignId, planId }) {
         <TestStructureSummary testStructure={v5.testStructure} />
       </Section>
       <Section id="monitoring">
-        <MonitoringSection />
+        <MonitoringSection metaCampaignId={metaCampaignId} isV5 />
       </Section>
       <Section id="advanced">
         <AdvancedDetails vm={vm} v5={v5} />
