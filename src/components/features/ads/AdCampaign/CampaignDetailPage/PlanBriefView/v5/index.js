@@ -20,4 +20,5 @@ export { default as FindingCard } from "./FindingCard";
 export { default as PerAdFindingsPanel } from "./PerAdFindingsPanel";
 export { default as ConflictCard } from "./ConflictCard";
 export { default as PlanInputDriftBanner } from "./PlanInputDriftBanner";
+export { default as PlanRegenerationReview } from "./PlanRegenerationReview";
 export { computeStageSeverity } from "./severity";
