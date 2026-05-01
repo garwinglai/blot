@@ -24,6 +24,7 @@ import { buildLifecycleActions } from "@/services/campaign/buildLifecycleActions
 import { upsertLifecycleResults } from "@/services/analysis/lifecycleUpsert";
 import { createNotifications } from "@/services/analysis/createNotifications";
 import { recordOutcome } from "@/services/analysis/recordOutcome";
+import { recordV5Outcome } from "@/services/analysis/v5/recordV5Outcome";
 import { detectPhaseTransition } from "@/lib/ads/business/detectPhaseTransition";
 import { appendAuditEntry, buildStrategicSnapshot } from "@/lib/ads/business/planAudit";
 import { getAdSets } from "@/services/meta/adsets";
@@ -317,8 +318,17 @@ export async function processUserPipeline(adminClient, integration) {
     console.error(`[cron] Checkpoint evaluation failed for user ${userId}:`, err.message);
   }
 
-  // Record outcomes for actions executed 72+ hours ago
+  // Record outcomes for actions executed 72+ hours ago (v4 legacy path)
   await recordOutcome(adminClient, userId);
+
+  // v5 outcomes use action-type-table windows + funnel-stage-aware verdicts
+  // and write to lifecycle_actions.signal_data.outcome so the next analyzer
+  // tick reads them via runForPlan's previousOutcomes feed.
+  try {
+    await recordV5Outcome(adminClient, userId);
+  } catch (err) {
+    console.error(`[cron] v5 outcome recording failed for user ${userId}:`, err.message);
+  }
 }
 
 function enrichWithDays(rows) {

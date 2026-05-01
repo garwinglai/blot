@@ -59,6 +59,24 @@ export async function runV5AnalyzerForPlan(adminClient, userId, plan) {
     .eq("user_id", userId).eq("campaign_id", campaignId)
     .gt("suppression_until", new Date().toISOString());
 
+  // previousOutcomes: actions whose outcome was already recorded by
+  // recordV5Outcome on a prior cron tick. Master §11 contract — analyzer
+  // reads these to dampen branches that re-fire after a confirmed outcome.
+  const { data: settledActions } = await adminClient
+    .from("lifecycle_actions")
+    .select("id, action_type, signal_data, executed_at")
+    .eq("user_id", userId).eq("campaign_id", campaignId)
+    .eq("status", "executed")
+    .not("signal_data->>outcome", "is", null)
+    .order("executed_at", { ascending: false }).limit(20);
+  const previousOutcomes = (settledActions || []).map((a) => ({
+    action_id: a.id,
+    action_type: a.action_type,
+    branch_id: a.signal_data?.branch_id,
+    verdict: a.signal_data?.outcome?.verdict,
+    measured_at: a.signal_data?.outcome?.measured_at,
+  }));
+
   const diagnosticServices = await prefetchDiagnostics({
     adminClient, userId, campaignId, plan, observed, pixelHealth,
   });
@@ -68,6 +86,7 @@ export async function runV5AnalyzerForPlan(adminClient, userId, plan) {
     observed,
     pixelHealth,
     recentActions: recentActions || [],
+    previousOutcomes,
     diagnosticServices,
   });
 
