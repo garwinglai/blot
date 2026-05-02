@@ -236,6 +236,7 @@ describe("computeProfitabilityCheck", () => {
       expect(result.gapPct).toBeLessThan(0);
     });
   });
+
 });
 
 describe("extractBenchmarkMetrics", () => {

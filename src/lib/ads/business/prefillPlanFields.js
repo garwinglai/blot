@@ -36,6 +36,7 @@ import { buildPlaybookVersions } from "@/lib/ads/plan/v5/buildPlaybookVersions";
 import { buildHypothesis } from "@/lib/ads/plan/v5/buildHypothesis";
 import { buildTestStructure, learningFloorCents } from "@/lib/ads/plan/v5/buildTestStructure";
 import { buildAudienceAdSets } from "@/lib/ads/plan/v5/buildAudienceAdSets";
+import { buildExpectedFunnelBands } from "@/lib/ads/plan/v5/buildExpectedFunnelBands";
 import { buildBranchPoints } from "@/lib/ads/plan/v5/buildBranchPoints";
 import { buildOwnership, buildRestraint } from "@/lib/ads/plan/v5/buildRestraintAndOwnership";
 
@@ -214,6 +215,8 @@ export function prefillPlanFields(answers, brandKit, options = {}) {
   // Profitability check — central viability gate. Computed here so the LLM
   // can see the projected outcomes in the prefilled JSON when generating
   // creative rationale. proposePlanDocument re-computes this defensively.
+  // launchDate threads forward-projecting Q4 seasonality into the verdict.
+  const launchDate = options.launchDate || new Date().toISOString();
   const predictions = computeProfitabilityCheck({
     aovCents,
     marginPercent,
@@ -222,6 +225,7 @@ export function prefillPlanFields(answers, brandKit, options = {}) {
     cvrPct: metrics.cvrPct,
     dailyBudgetCents: dailyCents,
     durationDays,
+    launchDate,
   });
 
   // Use the user's chosen objective directly — don't silently downgrade.
@@ -498,11 +502,16 @@ function buildV5Fields({ brandKit, answers, model, dailyCents, durationDays, mar
   // Compute target CPA + ad set count for downstream builders.
   const targetCpaCents = aovCents && marginPercent ? Math.floor(aovCents * (marginPercent / 100) * 0.7) : 0;
   const cohort = options.cohortMetrics || null;
+  // launch_date defaults to plan-build time. Forward-projects seasonality
+  // across the full run window so Q4-launching plans see honest impressions,
+  // verdicts, and learning-floor budgets.
+  const launchDate = options.launchDate || new Date().toISOString();
   const adSetDecision = computeAdSetCount({
     cohort,
     dailyBudgetCents: dailyCents,
     targetCpaCents,
     objective: "OUTCOME_SALES",
+    launchDate, durationDays,
   });
   const optimizationEvent = answers.optimizationEvent || "PURCHASE";
 
@@ -512,11 +521,17 @@ function buildV5Fields({ brandKit, answers, model, dailyCents, durationDays, mar
     dailyBudgetCents: dailyCents, durationDays,
     resolvedBenchmarks: options.resolvedBenchmarks,
     industry: brandKit?.industry,
+    launchDate,
   });
   const test_structure = buildTestStructure({
     dailyBudgetCents: dailyCents, durationDays,
     targetCpaCents, adSetCount: adSetDecision.count, optimizationEvent,
   });
+  // Per master §7: prospecting and retention have different bands when
+  // ad_set_count > 1. We pass a role-conditioned band builder so each ad
+  // set generates its own expected_funnel_bands. Campaign-level bands stay
+  // sourced from buildHypothesis (prospecting-default) for the analyzer's
+  // campaign rollup.
   const audience = {
     ad_sets: buildAudienceAdSets({
       adSetCount: adSetDecision.count,
@@ -524,6 +539,16 @@ function buildV5Fields({ brandKit, answers, model, dailyCents, durationDays, mar
       geo, customerListAudiences: options.customerListAudiences || null,
       optimizationEvent,
       expectedFunnelBands: hypothesis.expected_funnel_bands,
+      buildBandsForRole: (role) => buildExpectedFunnelBands({
+        resolvedBenchmarks: options.resolvedBenchmarks,
+        industry: brandKit?.industry,
+        creativeMix: "mixed",
+        audienceRole: role,
+        aovCents,
+        dailyBudgetCents: dailyCents,
+        durationDays,
+        launchDate,
+      }),
       constraintRegime,
     }),
   };

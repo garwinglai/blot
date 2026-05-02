@@ -33,16 +33,19 @@ export function scoreFunnel(funnelData, industryLabel) {
   const details = [];
   let bottleneckStep = null;
 
-  // Check CTR vs industry
+  // Check CTR vs industry. v2 schema: ctr_outbound_pct.median /
+  // cvr_purchase_per_click_pct.median per playbooks/funnelBenchmarkPlaybook.js (2026-05-01).
   if (benchmarks) {
-    const ctrCheck = { step: "ctr", actual: actualCTR, benchmark: benchmarks.ctr_pct };
-    ctrCheck.belowThreshold = isBelowBenchmark(actualCTR, benchmarks.ctr_pct);
+    const ctrBenchmark = benchmarks.ctr_outbound_pct?.median ?? null;
+    const cvrBenchmark = benchmarks.cvr_purchase_per_click_pct?.median ?? null;
+
+    const ctrCheck = { step: "ctr", actual: actualCTR, benchmark: ctrBenchmark };
+    ctrCheck.belowThreshold = isBelowBenchmark(actualCTR, ctrBenchmark);
     details.push(ctrCheck);
     if (ctrCheck.belowThreshold && !bottleneckStep) bottleneckStep = "ctr";
 
-    // Check purchase rate vs industry
-    const cvrCheck = { step: "purchase_rate", actual: actualCVR, benchmark: benchmarks.purchase_rate_pct };
-    cvrCheck.belowThreshold = isBelowBenchmark(actualCVR, benchmarks.purchase_rate_pct);
+    const cvrCheck = { step: "purchase_rate", actual: actualCVR, benchmark: cvrBenchmark };
+    cvrCheck.belowThreshold = isBelowBenchmark(actualCVR, cvrBenchmark);
     details.push(cvrCheck);
     if (cvrCheck.belowThreshold && !bottleneckStep) bottleneckStep = "purchase_rate";
   }

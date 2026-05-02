@@ -22,4 +22,6 @@ export { default as ConflictCard } from "./ConflictCard";
 export { default as PlanInputDriftBanner } from "./PlanInputDriftBanner";
 export { default as PlanRegenerationReview } from "./PlanRegenerationReview";
 export { default as V5Timeline } from "./V5Timeline";
+export { default as IntakeSummaryCard } from "./IntakeSummaryCard";
+export { default as ActionsNeededCard } from "./ActionsNeededCard";
 export { computeStageSeverity } from "./severity";

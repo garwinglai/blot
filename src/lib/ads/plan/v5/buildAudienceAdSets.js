@@ -5,6 +5,13 @@
  * exclusion + age 18-65. Retention (when cohort gates pass) = direct past-cust
  * targeting + Advantage+ OFF. SAC rules applied inline on the v5 shape (the
  * existing applyConstraintRegime targets v4 only; we don't modify it).
+ *
+ * Per-ad-set bands: per master §7, prospecting and retention should have
+ * different expected_funnel_bands (retargeting CTR is ~1.6× prospecting,
+ * CVR is ~3.7×). We accept a `buildBandsForRole(role)` callback so each
+ * ad set generates its own bands without coupling this builder to the
+ * funnel-band logic. Callers pass `null` to fall back to the legacy shared
+ * `expectedFunnelBands` array.
  */
 
 import { buildAudienceArchitecture } from "@/lib/ads/business/audienceStrategy";
@@ -38,6 +45,14 @@ function applySacToV5AdSet(adSet) {
   };
 }
 
+function bandsFor(role, buildBandsForRole, fallback) {
+  if (typeof buildBandsForRole === "function") {
+    const bands = buildBandsForRole(role);
+    if (Array.isArray(bands)) return bands;
+  }
+  return fallback || [];
+}
+
 export function buildAudienceAdSets({
   adSetCount = 1,
   dailyBudgetCents = 0,
@@ -45,6 +60,7 @@ export function buildAudienceAdSets({
   customerListAudiences = null,
   optimizationEvent = "PURCHASE",
   expectedFunnelBands = [],
+  buildBandsForRole = null,
   constraintRegime = "STANDARD",
 } = {}) {
   const split = splitDailyBudgetByCount(dailyBudgetCents, adSetCount);
@@ -54,7 +70,7 @@ export function buildAudienceAdSets({
     dailyBudgetCents,
     targeting: buildAudienceArchitecture({ adSetRole: "prospecting", customerListAudiences, geo }),
     optimizationEvent,
-    expectedFunnelBands,
+    expectedFunnelBands: bandsFor("prospecting", buildBandsForRole, expectedFunnelBands),
     advantageAudience: true,
   })];
 
@@ -65,7 +81,7 @@ export function buildAudienceAdSets({
       dailyBudgetCents,
       targeting: buildAudienceArchitecture({ adSetRole: "retention", customerListAudiences, geo }),
       optimizationEvent,
-      expectedFunnelBands,
+      expectedFunnelBands: bandsFor("retargeting", buildBandsForRole, expectedFunnelBands),
       advantageAudience: false,
     }));
   }

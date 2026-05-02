@@ -28,13 +28,18 @@ export function calculateBreakEvenCPA(aovCents, marginPercent) {
 
 /**
  * Min daily budget for Meta learning phase (~50 events/week).
+ * Optional seasonMultiplier scales the effective CPA up/down so the floor
+ * stays honest in Q4 (CPMs +30-40%) and Q1 (CPMs -15-20%). When omitted,
+ * defaults to 1.0 (annual-average behavior).
  * @param {number} targetCPACents - Target CPA in cents
  * @param {number} [eventsPerWeek=50] - Events needed to exit learning
+ * @param {number} [seasonMultiplier=1.0] - CPM seasonality multiplier
  * @returns {number} Min daily budget in cents
  */
-export function calculateMinBudgetForLearning(targetCPACents, eventsPerWeek = 50) {
+export function calculateMinBudgetForLearning(targetCPACents, eventsPerWeek = 50, seasonMultiplier = 1.0) {
   if (!targetCPACents || targetCPACents <= 0) return 0;
-  return Math.ceil((targetCPACents * eventsPerWeek) / 7);
+  const effectiveCpa = targetCPACents * (seasonMultiplier || 1.0);
+  return Math.ceil((effectiveCpa * eventsPerWeek) / 7);
 }
 
 /**

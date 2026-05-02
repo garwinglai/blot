@@ -67,4 +67,48 @@ describe("buildAudienceAdSets", () => {
     expect(s.targeting.age_range.min).toBe(18);
     expect(s.targeting.age_range.max).toBe(65);
   });
+
+  // Per-ad-set band differentiation (master §7).
+  describe("buildBandsForRole callback (per-ad-set bands)", () => {
+    it("invokes the builder with each ad set's role", () => {
+      const seen = [];
+      buildAudienceAdSets({
+        adSetCount: 2, dailyBudgetCents: 10000, geo: GEO, customerListAudiences: AUDIENCES,
+        buildBandsForRole: (role) => {
+          seen.push(role);
+          return [{ stage: "click", low_pct: role === "retargeting" ? 1.92 : 1.2, high_pct: 2.4 }];
+        },
+      });
+      expect(seen).toContain("prospecting");
+      expect(seen).toContain("retargeting");
+    });
+
+    it("attaches role-specific bands to each ad set", () => {
+      const sets = buildAudienceAdSets({
+        adSetCount: 2, dailyBudgetCents: 10000, geo: GEO, customerListAudiences: AUDIENCES,
+        buildBandsForRole: (role) => [{ stage: "click", role_marker: role }],
+      });
+      const prospecting = sets.find((s) => s.role === "prospecting");
+      const retention = sets.find((s) => s.role === "retention");
+      expect(prospecting.expected_funnel_bands[0].role_marker).toBe("prospecting");
+      expect(retention.expected_funnel_bands[0].role_marker).toBe("retargeting");
+    });
+
+    it("falls back to legacy expectedFunnelBands when callback omitted", () => {
+      const sets = buildAudienceAdSets({
+        adSetCount: 2, dailyBudgetCents: 10000, geo: GEO, customerListAudiences: AUDIENCES,
+        expectedFunnelBands: BANDS,
+      });
+      for (const s of sets) expect(s.expected_funnel_bands).toEqual(BANDS);
+    });
+
+    it("falls back to legacy bands if callback returns non-array", () => {
+      const sets = buildAudienceAdSets({
+        adSetCount: 2, dailyBudgetCents: 10000, geo: GEO, customerListAudiences: AUDIENCES,
+        expectedFunnelBands: BANDS,
+        buildBandsForRole: () => null,
+      });
+      for (const s of sets) expect(s.expected_funnel_bands).toEqual(BANDS);
+    });
+  });
 });

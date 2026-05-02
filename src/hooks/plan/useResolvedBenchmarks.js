@@ -9,21 +9,20 @@ const fetcher = (url) => fetch(url).then((r) => r.json());
  * a campaign ID — typically the intake budget simulator. Industry/AOV come
  * from the user's brand kit server-side.
  *
- * Phase E adds optional v5 dims (productId for L1 lookup, audienceRole +
- * marginTier for §7 platform_benchmarks slicing). All optional — caller
- * passes none and gets v4-equivalent behavior.
+ * Phase E adds optional v5 dims (productId for L1 lookup, audienceRole for §7
+ * platform_benchmarks slicing). All optional — caller passes none and gets
+ * v4-equivalent behavior.
  *
  * Returns:
  *   - benchmarks: { cpmCents, ctrPct, cvrPct, cpaCents, cpcCents, cplCents,
  *                   cppCents, roas, frequency, lpvRatePct, atcPerLpvPct,
  *                   purchasePerAtcPct } | null
  *   - meta: { source, layer, layerName, confidence, campaignCount, dataVolume,
- *             attributionText, audienceRole, marginTier, industry, objective,
- *             reason? }
+ *             attributionText, audienceRole, industry, objective, reason? }
  */
 export function useResolvedBenchmarks({
   objective, dailyBudgetCents, aovCents,
-  productId, audienceRole, marginTier,
+  productId, audienceRole,
 } = {}) {
   const params = new URLSearchParams();
   if (objective) params.set("objective", objective);
@@ -31,7 +30,6 @@ export function useResolvedBenchmarks({
   if (aovCents != null) params.set("aovCents", String(aovCents));
   if (productId) params.set("productId", productId);
   if (audienceRole) params.set("audienceRole", audienceRole);
-  if (marginTier) params.set("marginTier", marginTier);
 
   const url = objective ? `/api/benchmarks/resolve?${params.toString()}` : null;
 

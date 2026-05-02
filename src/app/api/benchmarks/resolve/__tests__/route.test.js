@@ -54,7 +54,7 @@ beforeEach(() => {
     lpvRatePct: 60, atcPerLpvPct: 12, purchasePerAtcPct: 25,
     campaignCount: 47, dataVolume: { campaigns: 47, events: null },
     attributionText: "Based on 47 similar Blot campaigns",
-    audienceRole: "prospecting", marginTier: "HIGH",
+    audienceRole: "prospecting",
   };
 });
 
@@ -78,11 +78,10 @@ describe("/api/benchmarks/resolve — Phase E", () => {
     expect(body.meta.reason).toBe("industry_not_set");
   });
 
-  it("passes v5 dims (productId, audienceRole, marginTier) to resolveBenchmarks", async () => {
-    await GET(makeReq("objective=SALES&productId=p1&audienceRole=prospecting&marginTier=HIGH"));
+  it("passes v5 dims (productId, audienceRole) to resolveBenchmarks", async () => {
+    await GET(makeReq("objective=SALES&productId=p1&audienceRole=prospecting"));
     expect(mockState.resolverArgs.productId).toBe("p1");
     expect(mockState.resolverArgs.audienceRole).toBe("prospecting");
-    expect(mockState.resolverArgs.marginTier).toBe("HIGH");
     expect(mockState.resolverArgs.userId).toBe("u1");
   });
 
@@ -90,7 +89,6 @@ describe("/api/benchmarks/resolve — Phase E", () => {
     await GET(makeReq("objective=SALES&dailyBudgetCents=3000&aovCents=5000"));
     expect(mockState.resolverArgs.productId).toBe(null);
     expect(mockState.resolverArgs.audienceRole).toBe(null);
-    expect(mockState.resolverArgs.marginTier).toBe(null);
     expect(mockState.resolverArgs.aovCents).toBe(5000);
   });
 

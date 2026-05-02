@@ -30,7 +30,7 @@ export default function WizardFooter({ status, onApprove, onPush, busy, error, b
   const action = actionFor({ status, onApprove, onPush });
 
   return (
-    <div className="sticky bottom-0 left-0 right-0 z-30 -mr-3 bg-paper/95 backdrop-blur border-t border-slate/15">
+    <div className="bg-paper border-t border-slate/15 shadow-[0_-2px_8px_-2px_rgba(15,23,42,0.06)]">
       {(error || blocked) && (
         <div className="px-4 py-2 max-w-2xl mx-auto">
           <p className="text-[12px] text-apricot leading-relaxed">{blocked || error}</p>

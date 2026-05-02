@@ -4,12 +4,17 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useMetaCampaign, useCampaignHealth } from "@/hooks";
 import { useCampaigns, useCampaignPlan, useOverviewSynthesis } from "@/hooks/campaign";
+import { useBrandKit } from "@/hooks/brand";
+import { usePlanDashboardData } from "@/hooks/plan";
+import { usePlan } from "@/hooks/usePlan";
+import { getIndustryByLabel, resolveMetaSpecialCategories } from "@/playbooks/industriesMeta";
 import CampaignHeader from "./CampaignHeader";
 import CampaignTabs from "./CampaignTabs";
 import { CampaignTab } from "./CampaignTab";
 import CampaignTabView from "./CampaignTabView";
 import PlanTab from "./PlanTab";
 import DraftOverviewTab from "./DraftOverviewTab";
+import WizardFooter from "./PlanBriefView/WizardFooter";
 import { CampaignLoadingState, CampaignErrorState } from "./CampaignDetailPageStates";
 
 const VALID_TABS = ["overview", "campaign", "plan"];
@@ -55,6 +60,53 @@ export default function CampaignDetailContent({ campaignId }) {
   // skip synthesis entirely (it operates on Meta insights).
   const { plan, isLoading: isPlanLoading } = useCampaignPlan(campaign?.id);
   const synthesis = useOverviewSynthesis(!isDraft && plan ? campaign?.id : null);
+  const { brandKit } = useBrandKit();
+  const dashboard = usePlanDashboardData(plan?.plan_data || null, brandKit);
+  const headerVm = dashboard?.v4 || null;
+
+  // Wizard footer state. Lifted out of PlanBrief so the footer can render as a
+  // sibling of the scroll container — that lets it sit flush against the panel
+  // bottom with no scroll-container padding between it and the panel edge.
+  const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState(null);
+  const [pushBlocked, setPushBlocked] = useState(null);
+  const [complianceAck, setComplianceAck] = useState(false);
+  const { approvePlan, pushToMeta } = usePlan(isDraft && plan?.id ? plan.id : null);
+
+  const complianceBlocksPush = useMemo(() => {
+    const industryLabel = brandKit?.business?.industry || null;
+    const industry = getIndustryByLabel(industryLabel);
+    const categories = resolveMetaSpecialCategories(industryLabel, plan?.plan_data?.sub_niche || null);
+    const hasRestricted = (industry?.restrictedFlags?.length || 0) > 0;
+    const requiresAck = !industry || categories.length > 0 || hasRestricted;
+    return requiresAck && !complianceAck;
+  }, [brandKit?.business?.industry, plan?.plan_data?.sub_niche, complianceAck]);
+
+  async function handleApprove() {
+    setActionError(null);
+    setBusy(true);
+    try { await approvePlan(); }
+    catch (err) { setActionError(err?.message || "Failed to approve plan."); }
+    finally { setBusy(false); }
+  }
+
+  async function handlePush() {
+    setActionError(null);
+    setPushBlocked(null);
+    if (complianceBlocksPush) {
+      setPushBlocked("Acknowledge the special category notice before launching.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const result = await pushToMeta();
+      if (result?.blocked) setPushBlocked(result.blocked || "Push was blocked. Check the campaign panel for details.");
+    } catch (err) { setActionError(err?.message || "Failed to push to Meta."); }
+    finally { setBusy(false); }
+  }
+
+  const showWizardFooter = activeTab === "plan" && isDraft && !!plan;
+  const showComplianceAck = complianceBlocksPush && plan?.status === "approved";
 
   // Add a subtle shadow under the sticky header when the content has scrolled
   // away from the top — gives a soft visual cue that there's more above.
@@ -115,13 +167,13 @@ export default function CampaignDetailContent({ campaignId }) {
   }
 
   return (
-    <div className="flex flex-col h-full min-h-0">
+    <div className="flex flex-col h-full min-h-0 pt-4">
       <div
         className={`sticky top-0 bg-paper/70 z-10 transition-shadow duration-200 ${
           scrolled ? "shadow-[0_2px_8px_-2px_rgba(15,23,42,0.06)]" : ""
         }`}
       >
-        <CampaignHeader campaign={campaign} />
+        <CampaignHeader campaign={campaign} vm={headerVm} />
         <CampaignTabs
           activeTab={activeTab}
           onTabChange={setActiveTab}
@@ -134,7 +186,7 @@ export default function CampaignDetailContent({ campaignId }) {
           draftMode={isDraft}
         />
       </div>
-      <div ref={scrollRef} className="flex-1 overflow-y-auto pt-6 pr-3">
+      <div ref={scrollRef} className="flex-1 overflow-y-auto pt-6 pb-10 px-6 lg:px-10">
         {activeTab === "overview" && (
           isDraft ? (
             <DraftOverviewTab campaign={campaign} onSwitchToPlan={() => setActiveTab("plan")} />
@@ -158,8 +210,25 @@ export default function CampaignDetailContent({ campaignId }) {
             onViewChange={setActiveView}
           />
         )}
-        {activeTab === "plan" && <PlanTab campaign={campaign} />}
+        {activeTab === "plan" && (
+          <PlanTab
+            campaign={campaign}
+            isDraft={isDraft}
+            showComplianceAck={showComplianceAck}
+            onComplianceAck={() => setComplianceAck(true)}
+          />
+        )}
       </div>
+      {showWizardFooter && (
+        <WizardFooter
+          status={plan.status || "draft"}
+          onApprove={handleApprove}
+          onPush={handlePush}
+          busy={busy}
+          error={actionError}
+          blocked={pushBlocked}
+        />
+      )}
     </div>
   );
 }

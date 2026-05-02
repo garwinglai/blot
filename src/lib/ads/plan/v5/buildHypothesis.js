@@ -17,6 +17,7 @@
 import { computeTargetCpa } from "@/lib/ads/business/computeTargetCpa";
 import { computeProfitabilityCheck } from "@/lib/ads/business/profitabilityCheck";
 import { buildExpectedFunnelBands } from "./buildExpectedFunnelBands";
+import { describeSeasonality } from "@/lib/ads/business/seasonality";
 
 // Source: Phase B wireframe spread; multi-metric Bayesian blend lives in
 // pastCampaignBlending.blendPastMetric for callers that want it | confidence: LOW
@@ -46,6 +47,8 @@ export function buildHypothesis({
   cpmCents = null, ctrPct = null, cvrPct = null,
   dailyBudgetCents = null, durationDays = null,
   resolvedBenchmarks = null, industry = null, creativeMix = "mixed",
+  audienceRole = "prospecting",
+  launchDate = new Date().toISOString(),
 } = {}) {
   const targetCpaCents = computeTargetCpa(aovCents, marginPercent);
   const sourceKey = resolvedBenchmarks?.source || "industry_cross_industry";
@@ -66,8 +69,12 @@ export function buildHypothesis({
     data_volume: dataVolume,
   };
 
-  const profitability = computeProfitabilityCheck({ aovCents, marginPercent, cpmCents, ctrPct, cvrPct, dailyBudgetCents, durationDays });
-  const expected_funnel_bands = buildExpectedFunnelBands({ resolvedBenchmarks, industry, creativeMix });
+  const profitability = computeProfitabilityCheck({ aovCents, marginPercent, cpmCents, ctrPct, cvrPct, dailyBudgetCents, durationDays, launchDate });
+  const expected_funnel_bands = buildExpectedFunnelBands({
+    resolvedBenchmarks, industry, creativeMix,
+    audienceRole, aovCents, dailyBudgetCents, durationDays, launchDate,
+  });
+  const seasonality_note = describeSeasonality({ startDate: launchDate, durationDays });
 
   const grossPerSale = aovCents && marginPercent ? Math.round(aovCents * (marginPercent / 100)) : 0;
   const expected_unit_economics = {
@@ -87,5 +94,7 @@ export function buildHypothesis({
     expected_funnel_bands,
     profitability_verdict: profitabilityVerdict(profitability),
     expected_unit_economics,
+    launch_date: launchDate,
+    seasonality_note,
   };
 }

@@ -428,7 +428,7 @@ describe("resolveBenchmarks — L1/L2 cascade", () => {
     expect(["L5", "L6", "L7"]).toContain(result.layer);
   });
 
-  it("audienceRole + marginTier dims passed through to platform query", async () => {
+  it("audienceRole dim passed through to platform query (margin_tier removed 2026-05-01)", async () => {
     let capturedFilters = null;
     const supabase = {
       from: (table) => ({
@@ -441,7 +441,7 @@ describe("resolveBenchmarks — L1/L2 cascade", () => {
             maybeSingle: async () => {
               if (table === "platform_benchmarks") {
                 capturedFilters = { ...filters };
-                return { data: { campaign_count: 12, median_cpm_cents: 1000, median_ctr_pct: 1.5, median_cvr_pct: 1.0, median_cpa_cents: 5000, audience_role: "prospecting", margin_tier: "HIGH" } };
+                return { data: { campaign_count: 12, median_cpm_cents: 1000, median_ctr_pct: 1.5, median_cvr_pct: 1.0, median_cpa_cents: 5000, audience_role: "prospecting" } };
               }
               return { data: null };
             },
@@ -454,13 +454,13 @@ describe("resolveBenchmarks — L1/L2 cascade", () => {
     const result = await resolveBenchmarks({
       supabase, userId: "u1", objective: "SALES",
       industry: "Retail & E-commerce", aovCents: 5000, dailyBudgetCents: 3000,
-      audienceRole: "prospecting", marginTier: "HIGH",
+      audienceRole: "prospecting",
     });
     expect(capturedFilters?.audience_role).toBe("prospecting");
-    expect(capturedFilters?.margin_tier).toBe("HIGH");
+    expect(capturedFilters?.margin_tier).toBeUndefined();
     expect(result.layer).toBe("L3");
     expect(result.audienceRole).toBe("prospecting");
-    expect(result.marginTier).toBe("HIGH");
+    expect(result.marginTier).toBeUndefined();
   });
 });
 

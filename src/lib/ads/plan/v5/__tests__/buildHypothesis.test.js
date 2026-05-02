@@ -102,4 +102,32 @@ describe("buildHypothesis", () => {
     expect(h.target_cpa_band.source.attribution_text).not.toContain("skeleton");
     expect(h.target_cpa_band.source.attribution_text).toContain("industry_objective_curated");
   });
+
+  // Forward-projecting Q4 seasonality (Phase G).
+  it("November-launched plan produces lower projected ROAS than March-launched (same inputs)", () => {
+    const march = buildHypothesis({
+      ...BASE_INPUTS,
+      launchDate: "2026-03-01T00:00:00Z",
+    });
+    const november = buildHypothesis({
+      ...BASE_INPUTS,
+      launchDate: "2026-11-01T00:00:00Z",
+    });
+    // Q4 CPMs run ~41% above annual average; same daily budget buys fewer
+    // impressions and therefore less revenue, so projected ROAS drops.
+    expect(november.profitability_verdict.expected_roas)
+      .toBeLessThan(march.profitability_verdict.expected_roas);
+  });
+
+  it("seasonality_note surfaces for Q4 launches and is null for May", () => {
+    const may = buildHypothesis({ ...BASE_INPUTS, launchDate: "2026-05-15T00:00:00Z" });
+    const november = buildHypothesis({ ...BASE_INPUTS, launchDate: "2026-11-15T00:00:00Z" });
+    expect(may.seasonality_note).toBeNull();
+    expect(november.seasonality_note).toContain("above");
+  });
+
+  it("launch_date is persisted on hypothesis output", () => {
+    const h = buildHypothesis({ ...BASE_INPUTS, launchDate: "2026-11-01T00:00:00Z" });
+    expect(h.launch_date).toBe("2026-11-01T00:00:00Z");
+  });
 });

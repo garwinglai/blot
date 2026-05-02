@@ -2,6 +2,7 @@
 
 import { SparklesIcon } from "@heroicons/react/24/outline";
 import { useCampaignPlan } from "@/hooks/campaign";
+import { isV5Plan } from "@/hooks/plan/planViewModel";
 import PlanBrief from "../PlanBriefView/PlanBrief";
 import InferredPlanView from "./InferredPlanView";
 
@@ -13,10 +14,15 @@ import InferredPlanView from "./InferredPlanView";
  * Analyzing: spinner.
  * Failed: error + retry.
  * Analyzed:
- *   - meta_inferred → InferredPlanView (compact playbook-grounded view)
- *   - blot_authored → PlanBrief
+ *   - v5 plan (any source) → PlanBrief, which dispatches to PlanBriefV5.
+ *     v5's full diagnostic surface (findings queue, per-ad cards, conflicts,
+ *     V5Timeline, live funnel states) is the canonical view regardless of
+ *     whether the plan was authored by Blot or inferred from a Meta-imported
+ *     campaign — the v4 InferredPlanView's flat assessment is v4-only.
+ *   - meta_inferred (v4) → InferredPlanView (compact playbook-grounded view)
+ *   - blot_authored (v4) → PlanBrief
  */
-export default function PlanTab({ campaign }) {
+export default function PlanTab({ campaign, isDraft = false, showComplianceAck = false, onComplianceAck }) {
   const metaCampaignId = campaign?.id || null;
   const { plan, isLoading, analyze, isAnalyzing, analyzeError } = useCampaignPlan(metaCampaignId);
 
@@ -44,13 +50,25 @@ export default function PlanTab({ campaign }) {
     return <EmptyPanel onAnalyze={analyze} error={analyzeError} />;
   }
 
-  // Analyzed — branch by plan source.
+  // The wizard footer (Approve plan / Push to Meta) is rendered by
+  // CampaignDetailContent at the panel level so it sits flush against the
+  // panel bottom. PlanBrief just renders the plan content.
+  const briefProps = { showComplianceAck, onComplianceAck };
+
+  // v5 plans always render through PlanBrief → PlanBriefV5, regardless of
+  // source. Meta-imported v5 plans should see the same diagnostic surface
+  // as Blot-authored ones; the v4-only InferredPlanView is a fallback.
+  if (isV5Plan(plan.plan_data)) {
+    return <PlanBrief plan={plan} {...briefProps} />;
+  }
+
+  // Analyzed v4 — branch by plan source.
   if (plan.source === "meta_inferred") {
     return <InferredPlanView plan={plan} onReanalyze={analyze} isAnalyzing={isAnalyzing} />;
   }
 
-  // blot_authored → existing chat-pipeline plan view.
-  return <PlanBrief plan={plan} />;
+  // blot_authored v4 → existing chat-pipeline plan view.
+  return <PlanBrief plan={plan} {...briefProps} />;
 }
 
 function EmptyPanel({ onAnalyze, error }) {

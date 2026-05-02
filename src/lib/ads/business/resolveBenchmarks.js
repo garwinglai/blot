@@ -110,7 +110,9 @@ export function deriveProductType(industry) {
  * Returns null if no match or insufficient data.
  */
 // Source: master §7 platform_benchmarks v5 columns | confidence: HIGH
-const PLATFORM_SELECT = "campaign_count, median_cpm_cents, p25_cpm_cents, p75_cpm_cents, median_ctr_pct, p25_ctr_pct, p75_ctr_pct, median_cvr_pct, p25_cvr_pct, p75_cvr_pct, median_cpa_cents, p25_cpa_cents, p75_cpa_cents, median_cpc_cents, median_cpl_cents, median_cpp_cents, median_roas, median_frequency, median_lpv_rate_pct, p25_lpv_rate_pct, p75_lpv_rate_pct, median_atc_per_lpv_pct, p25_atc_per_lpv_pct, p75_atc_per_lpv_pct, median_purchase_per_atc_pct, p25_purchase_per_atc_pct, p75_purchase_per_atc_pct, audience_role, margin_tier";
+// margin_tier removed 2026-05-01 — buyer-behavior metrics don't depend on
+// seller margin (see migration 20260501_v5_remove_margin_tier_dim.sql).
+const PLATFORM_SELECT = "campaign_count, median_cpm_cents, p25_cpm_cents, p75_cpm_cents, median_ctr_pct, p25_ctr_pct, p75_ctr_pct, median_cvr_pct, p25_cvr_pct, p75_cvr_pct, median_cpa_cents, p25_cpa_cents, p75_cpa_cents, median_cpc_cents, median_cpl_cents, median_cpp_cents, median_roas, median_frequency, median_lpv_rate_pct, p25_lpv_rate_pct, p75_lpv_rate_pct, median_atc_per_lpv_pct, p25_atc_per_lpv_pct, p75_atc_per_lpv_pct, median_purchase_per_atc_pct, p25_purchase_per_atc_pct, p75_purchase_per_atc_pct, audience_role";
 
 async function queryPlatformBenchmarks(supabase, dims) {
   const query = supabase
@@ -135,9 +137,6 @@ async function queryPlatformBenchmarks(supabase, dims) {
   // Master §7 — v5 dimensions. Default 'all' / null preserves legacy-row matching.
   if (dims.audienceRole) {
     query.eq("audience_role", dims.audienceRole);
-  }
-  if (dims.marginTier) {
-    query.eq("margin_tier", dims.marginTier);
   }
 
   const { data } = await query.maybeSingle();
@@ -178,7 +177,6 @@ async function queryRelaxed(supabase, dims) {
       query.eq("geo_region", relaxed.geoRegion);
     }
     if (relaxed.audienceRole) query.eq("audience_role", relaxed.audienceRole);
-    if (relaxed.marginTier) query.eq("margin_tier", relaxed.marginTier);
 
     const { data } = await query.maybeSingle();
     if (data?.campaign_count >= 5) return data;
@@ -222,7 +220,6 @@ function formatPlatformResult(row, source, confidence) {
     },
     dataVolume: { campaigns: row.campaign_count, events: null },
     audienceRole: row.audience_role || "all",
-    marginTier: row.margin_tier || null,
     attributionText: source === "blot_platform"
       ? `Based on ${row.campaign_count} similar Blot campaigns`
       : `Based on ${row.campaign_count} similar Blot campaigns (relaxed match)`,
@@ -348,7 +345,6 @@ function pointsOnly(map) {
  * @param {string} [args.optimizationEvent]
  * @param {string} [args.geoRegion]
  * @param {string} [args.audienceRole] - "prospecting" | "retention" | "all" (master §7)
- * @param {string} [args.marginTier] - "HIGH" | "MID" | "LOW" (master §7)
  * @returns {Promise<{ source, layer, layerName, confidence, cpmCents, ctrPct, cvrPct, cpaCents, roas, campaignCount, perMetric, dataVolume, attributionText }>}
  */
 export async function resolveBenchmarks({
@@ -365,7 +361,6 @@ export async function resolveBenchmarks({
   optimizationEvent,
   geoRegion,
   audienceRole,
-  marginTier,
 }) {
   const resolvedProductType = productType || deriveProductType(industry);
   const l1l2Objective = metaObjective || (objective ? `OUTCOME_${objective}` : null);
@@ -406,7 +401,6 @@ export async function resolveBenchmarks({
     optimizationEvent: optimizationEvent || null,
     geoRegion: geoRegion || "national",
     audienceRole: audienceRole || null,
-    marginTier: marginTier || null,
   };
 
   console.info("[resolveBenchmarks] dims:", JSON.stringify(dims));

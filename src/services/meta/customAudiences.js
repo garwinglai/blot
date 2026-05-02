@@ -15,7 +15,16 @@
 
 import { createMetaClient } from "@/services/integrations";
 
-const SUBTYPE = "CUSTOM"; // Customer list type
+// NOTE (2026-05-01): Meta v25 deprecated `subtype` as a write parameter on
+// POST /customaudiences (error_subcode 1870053). Server now infers subtype
+// from body shape. WEBSITE path was confirmed broken + fixed. CUSTOM (lines
+// below) and LOOKALIKE (createLookalike) still pass subtype — unconfirmed
+// whether they fail the same way; deprecation is likely uniform across all
+// audience types per the error wording. Test customer-list upload and
+// lookalike creation in a real Meta account; if they error with 1870053,
+// remove `subtype: SUBTYPE` and `subtype: "LOOKALIKE"` from the bodies too.
+// Keep this constant for read-side filtering (findExistingWebsiteAudience).
+const SUBTYPE = "CUSTOM"; // Customer list type (read-side only after v25)
 
 /**
  * Create an empty Custom Audience container.
@@ -285,11 +294,16 @@ export async function createWebsiteCustomAudience(accessToken, adAccountId, { pi
     },
   });
 
+  // Meta Marketing API v25 (2026): `subtype` is no longer accepted as a write
+  // parameter on POST /customaudiences. Server returns
+  // error_subcode 1870053 ("The parameter 'subtype' is not supported in the
+  // current API version") if sent. Subtype is now inferred from body shape —
+  // passing `rule` makes this a WEBSITE audience implicitly. The field is
+  // still readable via GET (see findExistingWebsiteAudience below).
   const res = await client.request(`/${adAccountId}/customaudiences`, {
     method: "POST",
     body: {
       name: audienceName,
-      subtype: "WEBSITE",
       rule,
       prefill: "true",
     },

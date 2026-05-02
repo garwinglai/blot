@@ -13,7 +13,6 @@
  *   - aovCents: optional override (defaults to business_profiles.aov_cents_override)
  *   - productId: optional, enables L1 (this-product) lookup
  *   - audienceRole: optional ("prospecting" | "retention" | "all"), Phase E §7
- *   - marginTier: optional ("HIGH" | "MID" | "LOW"), Phase E §7
  */
 
 import { NextResponse } from "next/server";
@@ -63,7 +62,6 @@ export async function GET(request) {
   // Phase E §7 — optional v5 dims, all backward-compatible
   const productId = url.searchParams.get("productId") || null;
   const audienceRole = url.searchParams.get("audienceRole") || null;
-  const marginTier = url.searchParams.get("marginTier") || null;
 
   const { data: businessProfile } = await supabase
     .from("business_profiles")
@@ -103,7 +101,6 @@ export async function GET(request) {
       dailyBudgetCents,
       objective: blotObjective,
       audienceRole,
-      marginTier,
     });
   } catch (err) {
     console.error("[benchmarks-resolve] resolveBenchmarks failed:", err.message);
@@ -138,7 +135,6 @@ export async function GET(request) {
       dataVolume: resolved.dataVolume ?? null,
       attributionText: resolved.attributionText ?? null,
       audienceRole: resolved.audienceRole ?? audienceRole,
-      marginTier: resolved.marginTier ?? marginTier,
     },
   });
 }

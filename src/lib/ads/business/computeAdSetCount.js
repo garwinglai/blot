@@ -21,6 +21,7 @@
  */
 
 import { calculateMinBudgetForLearning } from "./mathHelpers";
+import { getAverageSeasonalityForRange } from "./seasonality";
 
 const REPEAT_RATE_THRESHOLD = 0.25;       // OPINION (DTC benchmark)
 const MIN_COHORT_SIZE = 1000;             // OPINION (meaningful retention audience)
@@ -58,6 +59,8 @@ export const AdSetCountReason = Object.freeze({
  * @param {number} params.cohortMatchCount  — Meta's approximate_count for the cohort CA
  * @param {number} params.dailyBudgetCents  — total daily budget for the campaign
  * @param {number} params.targetCpaCents    — target CPA for the campaign
+ * @param {string|Date} [params.launchDate] — campaign start (ISO/Date); used for seasonality
+ * @param {number} [params.durationDays]    — campaign run length; used for seasonality
  * @returns {{ count: 1 | 2, retentionEligible: boolean, reason: string }}
  */
 export function computeAdSetCount({
@@ -66,6 +69,8 @@ export function computeAdSetCount({
   cohortMatchCount,
   dailyBudgetCents,
   targetCpaCents,
+  launchDate,
+  durationDays,
 }) {
   const rate = Number(cohortRepeatRate);
   const size = Number(cohortSize);
@@ -106,7 +111,13 @@ export function computeAdSetCount({
   if (!Number.isFinite(daily) || !Number.isFinite(cpa) || cpa <= 0 || daily <= 0) {
     return { count: 1, retentionEligible: false, reason: AdSetCountReason.BUDGET_INSUFFICIENT };
   }
-  const minPerAdSet = calculateMinBudgetForLearning(cpa, LEARNING_EVENTS_PER_WEEK);
+  // Forward-projecting learning floor: in Q4, CPMs spike 30-40% which means
+  // the same dollar buys fewer events. The 50-events/week floor stays the
+  // same; the *budget* needed to clear it scales with the season multiplier.
+  const { multiplier: seasonMult } = launchDate
+    ? getAverageSeasonalityForRange({ startDate: launchDate, durationDays })
+    : { multiplier: 1.0 };
+  const minPerAdSet = calculateMinBudgetForLearning(cpa, LEARNING_EVENTS_PER_WEEK, seasonMult);
   const prospectingSpend = daily * (1 - RETENTION_BUDGET_SPLIT);
   const retentionSpend = daily * RETENTION_BUDGET_SPLIT;
   if (prospectingSpend < minPerAdSet || retentionSpend < minPerAdSet) {

@@ -30,7 +30,7 @@ Then read MEMORY.md in this project's memory folder to understand project contex
 
 Then read recent git log (last 10 commits) to understand what's been built since the doc was written.
 
-Once you have all that context, write a focused phase spec doc at BLOT-V5-PHASE-[PHASE LETTER]-SPEC.md for [PHASE NAME].
+Once you have all that context, write a focused phase spec doc at BLOT-V5-PHASE-F-SPEC.md for [Analyzer + diagnostic tree + cluster findings (single phase)].
 
 The spec must include:
 1. Locked decisions from the master doc that affect this phase (verbatim references, not paraphrases)
@@ -58,7 +58,7 @@ Use this verbatim at the start of every phase build. Replace `[PHASE LETTER]`.
 Read in this order before doing anything:
 1. CLAUDE.md at repo root (project-wide rules — file size limits, component folder structure, design philosophy)
 2. BLOT-V5-ARCHITECTURE.md in full (locked source of truth, especially Section 25 wire map and Section 26 anti-patterns)
-3. BLOT-V5-PHASE-[PHASE LETTER]-SPEC.md (locked spec for this phase)
+3. BLOT-V5-PHASE-F-SPEC.md (locked spec for this phase)
 4. MEMORY.md
 5. Recent git log (last 10 commits)
 
@@ -101,7 +101,7 @@ Once you've completed the phase per the spec deliverable checklist:
 
 Do not push to remote.
 
-Begin Phase [PHASE LETTER] with the pre-flight verification first.
+Begin Phase  with the pre-flight verification first.
 ```
 
 ---

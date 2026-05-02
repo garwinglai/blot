@@ -18,9 +18,29 @@ const STAGE_LABEL = {
 
 function fmtPctRange(low, high) {
   if (low == null || high == null) return "—";
-  const lo = low < 1 ? low.toFixed(2) : Math.round(low);
-  const hi = high < 1 ? high.toFixed(2) : Math.round(high);
-  return `${lo}–${hi}%`;
+  // Adapt precision to the magnitude of the range so a 1.4–1.8% band doesn't
+  // collapse into "1–2%" (uninformative). Sub-1% gets two decimals; 1–5%
+  // gets one decimal; ≥5% rounds to integer (the half-percent isn't material
+  // at that scale).
+  const max = Math.max(low, high);
+  const fmt = max < 1
+    ? (v) => v.toFixed(2)
+    : max < 5
+      ? (v) => v.toFixed(1)
+      : (v) => String(Math.round(v));
+  return `${fmt(low)}–${fmt(high)}%`;
+}
+
+function fmtCount(n) {
+  if (n == null) return "";
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
+  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}k`;
+  return n.toLocaleString();
+}
+
+function fmtCountRange(low, high) {
+  if (low == null || high == null) return "—";
+  return `${fmtCount(low)}–${fmtCount(high)}`;
 }
 
 // Per-stage row used by FunnelChart (v5 path) and BandSourceDrillIn.
@@ -61,7 +81,11 @@ export default function FunnelBandRow({ band, perAdSetBands, funnelState }) {
         className={`w-full grid grid-cols-[1fr_auto_auto] gap-x-4 items-baseline py-2 text-left ${hasDrill ? "hover:bg-slate/3" : "cursor-default"}`}
       >
         <span className="text-[12px] text-ink/75">{label}</span>
-        <span className="text-[13px] tabular-nums text-ink font-medium">{fmtPctRange(band.low_pct, band.high_pct)}</span>
+        <span className="text-[13px] tabular-nums text-ink font-medium">
+          {band.value_kind === "count"
+            ? fmtCountRange(band.low_count, band.high_count)
+            : fmtPctRange(band.low_pct, band.high_pct)}
+        </span>
         <span className={`text-[13px] tabular-nums w-16 text-right ${observed_pct == null ? "text-slate/40" : "text-ink"}`}>{actualLabel}</span>
       </button>
       <div className="flex items-baseline justify-between gap-3 pb-2 -mt-1">

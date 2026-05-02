@@ -110,6 +110,18 @@ export function createProposePlanDocumentTool(context) {
         return JSON.stringify({ error: "Authentication required" });
       }
 
+      // v5-only gate. IntakeQuestionBlock blocks non-SALES/ecom_dtc paths from
+      // ever reaching plan generation, but if intake gating slips, do not fall
+      // back to v4 — the table is v5-only going forward. Tell the user it's
+      // coming soon instead of silently producing a deprecated v4 plan.
+      if (!isV5) {
+        return JSON.stringify({
+          error: "v5_path_only",
+          say_to_user:
+            "Plans for this campaign type are coming soon — right now Blot only generates plans for ecommerce (DTC) sales campaigns. I'll let you know when other paths are ready.",
+        });
+      }
+
       // v5 cosmetic args validation — hard fail when LLM tries to smuggle numbers.
       // Source: master Section 16 hard never-allowed list #1 | confidence: HIGH
       const NUMERIC_LEAK = /\$\s?\d|\d\s?%|\d+\s?(cpa|roas|cpc|cpm|atc|cvr)/i;

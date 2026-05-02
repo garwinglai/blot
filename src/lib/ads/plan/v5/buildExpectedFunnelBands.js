@@ -1,19 +1,29 @@
 /**
  * Build expected_funnel_bands for v5 plan_data.hypothesis.
  *
- * Master §6 + §7: each stage's band (low_pct, high_pct) is the p25/p75
- * spread of whichever waterfall layer answered. Source attribution is a
- * structured object {layer, layer_name, attribution_text, evidence_link}.
+ * Master §6 + §7: each stage's band is the p25/p75 spread of whichever
+ * waterfall layer answered. v2 (2026-05-01) replaces the unsourced v1
+ * mid-funnel estimates with the cited 2026 playbook + multiplier system:
  *
- * Phase E rewrite: replaces Phase B's ±20% wireframe envelope with the
- * real per-metric payload from resolveBenchmarks. This file is a thin
- * formatter — band arithmetic lives in computeFunnelBandSpread; layer
- * resolution lives in resolveBenchmarks. Synthetic spread (when only a
- * point estimate is available) downgrades confidence one tier per §7.
+ *   - Impression row: count range from CPM band × spend (was: blank)
+ *   - Hook row: cross-industry hook rate (creative-driven, not industry) (was: blank)
+ *   - Click/LPV/ATC/Purchase rows: industry × audience-role × AOV-bracket × season
+ *
+ * Confidence is the floor of all stacked layers (lowest wins).
+ *
+ * Source attribution stays a structured object {layer, layer_name, attribution_text, evidence_link}.
  */
 
 import { computeFunnelBandSpread } from "@/lib/ads/business/computeFunnelBandSpread";
-import { lookupFunnelBenchmarks } from "@/playbooks/funnelBenchmarkPlaybook";
+import { getAverageSeasonalityForRange } from "@/lib/ads/business/seasonality";
+import {
+  CROSS_INDUSTRY_BASELINE,
+  FUNNEL_BENCHMARKS,
+  HOOK_RATE_BENCHMARKS,
+  AUDIENCE_ROLE_MULTIPLIERS,
+  AOV_BRACKET_MULTIPLIERS,
+  SEASON_MULTIPLIERS,
+} from "@/playbooks/funnelBenchmarkPlaybook";
 import { stagesForCreativeMix, STAGE_REQUIRES } from "./funnelTaxonomy.constants";
 
 // Source: master §6 layer → confidence | confidence: HIGH
@@ -22,9 +32,8 @@ const LAYER_TO_CONFIDENCE = Object.freeze({
   L4: "moderate", L5: "moderate", L6: "moderate",
   L7: "low",
 });
-
-// Source: master §6 layer naming | confidence: HIGH
-const LEGACY_SOURCE_TO_LAYER = Object.freeze({
+const CONFIDENCE_RANK = Object.freeze({ high: 3, moderate: 2, low: 1 });
+const SOURCE_TO_LAYER = Object.freeze({
   this_product_history:    { layer: "L1", layer_name: "this_product_history" },
   this_brand_history:      { layer: "L2", layer_name: "this_brand_history" },
   blot_platform:           { layer: "L3", layer_name: "blot_platform_exact" },
@@ -36,119 +45,256 @@ const LEGACY_SOURCE_TO_LAYER = Object.freeze({
   industry_cross_industry: { layer: "L7", layer_name: "cross_industry_medians" },
 });
 
-// Source: master §7 — synthetic spread downgrades confidence one tier | confidence: HIGH
-const CONFIDENCE_DOWNGRADE = Object.freeze({ high: "moderate", moderate: "low", low: "low" });
+const STATIC_PER_INDUSTRY_RATE_METRICS = ["ctr_outbound_pct"];
 
-// Source: master §7 — LPV/ATC stages have no platform_benchmarks coverage in
-// v1 outside the new funnel-stage rate columns; until aggregator runs after
-// Phase E ships, fall back to the funnelBenchmarkPlaybook estimate at L7.
-// confidence: HIGH (the deferral itself; the playbook values are LOW).
-const FUNNEL_PLAYBOOK_LAYER = { layer: "L7", layer_name: "funnel_playbook_industry_estimate" };
-
-const STAGE_TO_METRIC = Object.freeze({
-  click:    { metric: "ctr_pct",      legacyKey: "ctrPct" },
-  lpv:      { metric: "lpv_rate_pct", legacyKey: null },
-  atc:      { metric: "atc_per_lpv_pct", legacyKey: null },
-  purchase: { metric: "purchase_per_atc_pct", legacyKey: "cvrPct" },
-});
-
-function resolveLayerMeta(resolved) {
-  if (!resolved) return { layer: "L7", layer_name: "no_data", confidence: "low" };
-  const explicitLayer = resolved.layer;
-  if (explicitLayer && LAYER_TO_CONFIDENCE[explicitLayer]) {
-    return {
-      layer: explicitLayer,
-      layer_name: resolved.layerName || resolved.source || "unknown",
-      confidence: resolved.confidence || LAYER_TO_CONFIDENCE[explicitLayer],
-    };
-  }
-  const mapped = LEGACY_SOURCE_TO_LAYER[resolved.source];
-  if (mapped) return { ...mapped, confidence: resolved.confidence || LAYER_TO_CONFIDENCE[mapped.layer] };
-  return { layer: "L7", layer_name: "unknown", confidence: "low" };
+function aovBracketFromCents(aovCents) {
+  if (!Number.isFinite(aovCents) || aovCents <= 0) return "MID";
+  const aovDollars = aovCents / 100;
+  if (aovDollars < 30) return "LOW";
+  if (aovDollars > 100) return "HIGH";
+  return "MID";
 }
 
-function attributionFor(resolved, base) {
-  if (resolved?.attributionText) return resolved.attributionText;
-  return `Phase E waterfall — ${base.layer_name}`;
+function lowestConfidence(...labels) {
+  const valid = labels.filter((c) => CONFIDENCE_RANK[c] != null);
+  if (valid.length === 0) return "low";
+  return valid.reduce((acc, c) => (CONFIDENCE_RANK[c] < CONFIDENCE_RANK[acc] ? c : acc));
 }
 
-function unmeasuredBand(stage) {
+function multiplierFor({ aovBracket, audienceRole, multiplierKey }) {
+  const a = AUDIENCE_ROLE_MULTIPLIERS[audienceRole || "prospecting"] || AUDIENCE_ROLE_MULTIPLIERS.prospecting;
+  const o = AOV_BRACKET_MULTIPLIERS[aovBracket] || AOV_BRACKET_MULTIPLIERS.MID;
+  const aMult = a[multiplierKey] ?? 1;
+  const oMult = o[multiplierKey] ?? 1;
+  return {
+    factor: aMult * oMult,
+    confidence: lowestConfidence(a.confidence, o.confidence),
+  };
+}
+
+function unmeasuredBand(stage, reason = "Awaiting data") {
   return {
     stage, low_pct: null, high_pct: null,
-    source: { layer: "L7", layer_name: "no_data", attribution_text: "Awaiting data", evidence_link: null },
+    source: { layer: "L7", layer_name: "no_data", attribution_text: reason, evidence_link: null },
     confidence: "low",
     data_volume: {},
     requires: STAGE_REQUIRES[stage] || [],
   };
 }
 
-function bandFor(stage, resolved, audienceRole) {
-  const map = STAGE_TO_METRIC[stage];
-  if (!map) return unmeasuredBand(stage);
+function impressionBand({ industry, dailyBudgetCents, durationDays, launchDate }) {
+  const horizonDays = durationDays || 7;
+  const horizonSpendCents = (dailyBudgetCents || 0) * horizonDays;
+  if (horizonSpendCents <= 0) return unmeasuredBand("impression", "Set a budget to project impressions");
 
-  let payload = resolved?.perMetric?.[map.metric];
+  const industryEntry = industry ? FUNNEL_BENCHMARKS[industry] : null;
+  const cpmEntry = industryEntry?.cpm_usd || CROSS_INDUSTRY_BASELINE.cpm_usd;
 
-  // Fallback for LPV/ATC: until platform funnel-rate columns are populated,
-  // borrow industry-pooled values from the funnelBenchmarkPlaybook (L7).
-  let layerMeta = resolveLayerMeta(resolved);
-  if (!payload?.point && (stage === "lpv" || stage === "atc")) {
-    const pb = lookupFunnelBenchmarks(resolved?.industry || null);
-    const pbValue = stage === "lpv" ? pb?.lpv_rate_pct : pb?.atc_rate_pct;
-    if (pbValue != null) {
-      payload = { point: pbValue, p25: null, p75: null };
-      layerMeta = { ...FUNNEL_PLAYBOOK_LAYER, confidence: "low" };
-    }
+  // Forward-projecting: day-weighted average across the run window so a
+  // campaign that crosses Oct→Nov gets the right blended multiplier.
+  const { multiplier: seasonMult, perMonth } = getAverageSeasonalityForRange({
+    startDate: launchDate, durationDays: horizonDays,
+  });
+
+  const cpmLow = cpmEntry.p25 * seasonMult;
+  const cpmHigh = cpmEntry.p75 * seasonMult;
+
+  // CPM is per-thousand impressions; cents → dollars / CPM × 1000
+  const lowImp = Math.round((horizonSpendCents / 100 / cpmHigh) * 1000);
+  const highImp = Math.round((horizonSpendCents / 100 / cpmLow) * 1000);
+
+  const layer = industryEntry ? "L6" : "L7";
+  const layerName = industryEntry ? "industry_pooled" : "cross_industry_medians";
+  const months = Object.keys(perMonth).map((k) => k.toUpperCase()).join("/");
+  const seasonNote = seasonMult !== 1 && months
+    ? ` · ${months} CPM seasonality applied (×${seasonMult.toFixed(2)})`
+    : "";
+  return {
+    stage: "impression",
+    low_pct: null, high_pct: null,
+    low_count: lowImp,
+    high_count: highImp,
+    value_kind: "count",
+    source: {
+      layer, layer_name: layerName,
+      attribution_text: `2026 ${industry || "cross-industry"} CPM $${cpmEntry.p25.toFixed(2)}–$${cpmEntry.p75.toFixed(2)}${seasonNote}`,
+      evidence_link: null,
+    },
+    confidence: lowestConfidence(cpmEntry.confidence, SEASON_MULTIPLIERS.confidence),
+    data_volume: {},
+    requires: [],
+  };
+}
+
+function hookBand() {
+  const base = HOOK_RATE_BENCHMARKS.cross_industry;
+  return {
+    stage: "hook",
+    low_pct: base.p25,
+    high_pct: base.p75,
+    source: {
+      layer: "L7",
+      layer_name: "cross_industry_hook_rate",
+      attribution_text: "Cross-industry 3-sec view rate (creative-driven, not industry-conditioned)",
+      evidence_link: null,
+    },
+    confidence: base.confidence,
+    data_volume: {},
+    requires: STAGE_REQUIRES.hook || [],
+  };
+}
+
+// Resolve a single rate stage. Prefer L1-L6 from the resolved waterfall when
+// it answered for a brand-driven metric; otherwise fall back to L7 industry
+// playbook + multipliers.
+function rateBand({ stage, metricKey, resolvedBenchmarks, industry, audienceRole, aovBracket }) {
+  // Prefer waterfall L1-L6 when it surfaced this metric (ctr/cvr/cpm only —
+  // mid-funnel never hits the waterfall in v1).
+  const waterfallSourceKey = resolvedBenchmarks?.source;
+  const waterfallLayer = waterfallSourceKey ? SOURCE_TO_LAYER[waterfallSourceKey] : null;
+  const waterfallPayload = resolvedBenchmarks?.perMetric?.[playbookMetricToWaterfallMetric(metricKey)];
+  if (waterfallLayer && waterfallLayer.layer !== "L7" && waterfallPayload?.point != null) {
+    const spread = computeFunnelBandSpread(waterfallPayload);
+    const baseAttribution = resolvedBenchmarks?.attributionText || `Based on ${waterfallLayer.layer_name}`;
+    const roleSuffix = audienceRole ? ` · ${audienceRole} audience` : "";
+    return {
+      stage,
+      low_pct: spread.low_pct, high_pct: spread.high_pct,
+      source: {
+        layer: waterfallLayer.layer,
+        layer_name: waterfallLayer.layer_name,
+        attribution_text: `${baseAttribution}${roleSuffix}`,
+        evidence_link: resolvedBenchmarks?.evidenceLink || null,
+      },
+      confidence: spread.synthetic
+        ? downgradeConfidence(LAYER_TO_CONFIDENCE[waterfallLayer.layer])
+        : LAYER_TO_CONFIDENCE[waterfallLayer.layer],
+      data_volume: resolvedBenchmarks?.dataVolume || {},
+      requires: STAGE_REQUIRES[stage] || [],
+    };
   }
 
-  // Last-resort legacy compat: top-level ctrPct / cvrPct from old return shape.
-  if (!payload?.point && map.legacyKey) {
-    const v = resolved?.[map.legacyKey];
-    if (typeof v === "number" && Number.isFinite(v)) payload = { point: v, p25: null, p75: null };
-  }
+  // L7 fallback: 2026 playbook industry value (when available) + multipliers.
+  const industryEntry = industry ? FUNNEL_BENCHMARKS[industry] : null;
+  const isStaticPerIndustry = STATIC_PER_INDUSTRY_RATE_METRICS.includes(metricKey);
+  const baseEntry = isStaticPerIndustry
+    ? (industryEntry?.[metricKey] || CROSS_INDUSTRY_BASELINE[metricKey])
+    : CROSS_INDUSTRY_BASELINE[metricKey];
+  if (!baseEntry) return unmeasuredBand(stage);
 
-  if (!payload?.point && payload?.p25 == null) return unmeasuredBand(stage);
+  const multKey = METRIC_TO_MULTIPLIER_KEY[metricKey];
+  const { factor, confidence: multConfidence } = multKey
+    ? multiplierFor({ aovBracket, audienceRole, multiplierKey: multKey })
+    : { factor: 1, confidence: "high" };
 
-  const spread = computeFunnelBandSpread(payload);
-  const confidence = spread.synthetic
-    ? CONFIDENCE_DOWNGRADE[layerMeta.confidence] || "low"
-    : layerMeta.confidence;
-
+  const layer = industryEntry?.[metricKey] ? "L6" : "L7";
+  const layerName = industryEntry?.[metricKey] ? "industry_pooled" : "cross_industry_medians";
+  // Per master §6 + §7: L7 is "limited confidence" by definition, regardless
+  // of how well-sourced the blended cross-industry value is. Cap to layer ceiling.
+  const layerCeiling = LAYER_TO_CONFIDENCE[layer];
   return {
     stage,
-    low_pct: spread.low_pct,
-    high_pct: spread.high_pct,
+    low_pct: round2(baseEntry.p25 * factor),
+    high_pct: round2(baseEntry.p75 * factor),
     source: {
-      layer: layerMeta.layer,
-      layer_name: layerMeta.layer_name,
-      attribution_text: attributionFor(resolved, layerMeta) + (audienceRole ? ` (${audienceRole})` : ""),
-      evidence_link: resolved?.evidenceLink || null,
+      layer, layer_name: layerName,
+      attribution_text: attributionFor({ metricKey, industry, audienceRole, aovBracket, baseLayer: layerName }),
+      evidence_link: null,
     },
-    confidence,
-    data_volume: resolved?.dataVolume || payload?.dataVolume || {},
+    confidence: lowestConfidence(baseEntry.confidence, multConfidence, layerCeiling),
+    data_volume: {},
     requires: STAGE_REQUIRES[stage] || [],
   };
+}
+
+function attributionFor({ metricKey, industry, audienceRole, aovBracket, baseLayer }) {
+  const parts = [];
+  if (baseLayer === "industry_pooled") parts.push(`2026 ${industry} ${friendlyMetric(metricKey)}`);
+  else parts.push(`2026 cross-industry ${friendlyMetric(metricKey)}`);
+  if (audienceRole) parts.push(`${audienceRole} audience`);
+  if (aovBracket && aovBracket !== "MID") parts.push(`${aovBracket} AOV`);
+  return parts.join(" · ");
+}
+
+function friendlyMetric(metricKey) {
+  return ({
+    ctr_outbound_pct: "outbound CTR",
+    lpv_per_click_pct: "LPV rate",
+    atc_per_lpv_pct: "ATC rate",
+    purchase_per_atc_pct: "purchase/ATC rate",
+    cvr_purchase_per_click_pct: "CVR",
+  })[metricKey] || metricKey;
+}
+
+function playbookMetricToWaterfallMetric(metricKey) {
+  return ({
+    ctr_outbound_pct: "ctr_pct",
+    lpv_per_click_pct: "lpv_rate_pct",
+    atc_per_lpv_pct: "atc_per_lpv_pct",
+    purchase_per_atc_pct: "purchase_per_atc_pct",
+  })[metricKey] || metricKey;
+}
+
+const STAGE_TO_PLAYBOOK_METRIC = Object.freeze({
+  click:    "ctr_outbound_pct",
+  lpv:      "lpv_per_click_pct",
+  atc:      "atc_per_lpv_pct",
+  purchase: "purchase_per_atc_pct",
+});
+
+const METRIC_TO_MULTIPLIER_KEY = Object.freeze({
+  ctr_outbound_pct: "ctr",
+  cvr_purchase_per_click_pct: "cvr",
+  atc_per_lpv_pct: "atc_per_lpv",
+  purchase_per_atc_pct: "purchase_per_atc",
+});
+
+function downgradeConfidence(c) {
+  return ({ high: "moderate", moderate: "low", low: "low" })[c] || "low";
+}
+
+function round2(v) {
+  return Math.round(v * 100) / 100;
 }
 
 /**
  * @param {Object} args
  * @param {Object} [args.resolvedBenchmarks] - Output of resolveBenchmarks
- * @param {string} [args.industry] - Pass-through for L7 fallback lookup
+ * @param {string} [args.industry] - For L6/L7 playbook lookup
  * @param {"video"|"static_only"|"mixed"} [args.creativeMix="mixed"]
- * @param {"prospecting"|"retention"|"all"} [args.audienceRole] - Tags attribution
- * @returns {Array<{ stage, low_pct, high_pct, source, confidence, data_volume, requires }>}
+ * @param {"prospecting"|"lookalike"|"retargeting"} [args.audienceRole="prospecting"]
+ * @param {number} [args.aovCents] - Used for AOV bracket multiplier
+ * @param {number} [args.dailyBudgetCents] - For Impressions count math
+ * @param {number} [args.durationDays] - For Impressions count math
+ * @param {string|Date} [args.launchDate] - Campaign start (ISO string or Date); defaults to now
+ * @returns {Array<{ stage, low_pct, high_pct, low_count?, high_count?, value_kind?, source, confidence, data_volume, requires }>}
  */
 export function buildExpectedFunnelBands({
   resolvedBenchmarks = null,
   industry = null,
   creativeMix = "mixed",
   audienceRole = null,
+  aovCents = null,
+  dailyBudgetCents = null,
+  durationDays = null,
+  launchDate = new Date().toISOString(),
 } = {}) {
   const stages = stagesForCreativeMix(creativeMix);
-  // Inject industry into resolved so the LPV/ATC L7 fallback can read it.
-  const resolved = resolvedBenchmarks ? { ...resolvedBenchmarks, industry: resolvedBenchmarks.industry || industry } : null;
+  const aovBracket = aovBracketFromCents(aovCents);
+  const resolved = resolvedBenchmarks
+    ? { ...resolvedBenchmarks, industry: resolvedBenchmarks.industry || industry }
+    : null;
 
   return stages.map((stage) => {
-    if (stage === "impression" || stage === "hook") return unmeasuredBand(stage);
-    return bandFor(stage, resolved, audienceRole);
+    if (stage === "impression") {
+      return impressionBand({ industry, dailyBudgetCents, durationDays, launchDate });
+    }
+    if (stage === "hook") return hookBand();
+    const metricKey = STAGE_TO_PLAYBOOK_METRIC[stage];
+    if (!metricKey) return unmeasuredBand(stage);
+    return rateBand({
+      stage, metricKey,
+      resolvedBenchmarks: resolved, industry, audienceRole, aovBracket,
+    });
   });
 }

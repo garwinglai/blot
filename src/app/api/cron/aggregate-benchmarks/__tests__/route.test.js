@@ -78,7 +78,7 @@ describe("aggregate-benchmarks — Phase E v5 dimensions", () => {
     expect(upsertCalls.length).toBe(0);
   });
 
-  it("upserts row with audience_role + margin_tier dims (Phase E)", async () => {
+  it("upserts row with audience_role dim (Phase E)", async () => {
     // 5 campaigns × 7 days each = clears the 5-campaign threshold
     mockState.metrics = [];
     for (let i = 0; i < 5; i++) {
@@ -101,12 +101,12 @@ describe("aggregate-benchmarks — Phase E v5 dimensions", () => {
     expect(upsertCalls.length).toBeGreaterThan(0);
     const row = upsertCalls[0].row;
     expect(row.audience_role).toBe("prospecting");
-    expect(row.margin_tier).toBe("HIGH");  // 60% → HIGH
+    expect(row.margin_tier).toBeUndefined();
     expect(row.objective).toBe("SALES");
     expect(row.industry).toBe("Retail & E-commerce");
   });
 
-  it("uses onConflict matching the v5 unique key (incl audience_role, margin_tier)", async () => {
+  it("uses onConflict matching the v5 unique key (10-col, incl audience_role)", async () => {
     mockState.metrics = [];
     for (let i = 0; i < 5; i++) mockState.metrics.push(...dailyRows(`u${i}`, `c${i}`, 7));
     mockState.profiles = Array.from({ length: 5 }, (_, i) => ({
@@ -120,7 +120,7 @@ describe("aggregate-benchmarks — Phase E v5 dimensions", () => {
     await GET(buildRequest());
     const onConflict = upsertCalls[0].opts.onConflict;
     expect(onConflict).toContain("audience_role");
-    expect(onConflict).toContain("margin_tier");
+    expect(onConflict).not.toContain("margin_tier");
     expect(onConflict).toContain("period");
   });
 
@@ -141,13 +141,13 @@ describe("aggregate-benchmarks — Phase E v5 dimensions", () => {
     expect(upsertCalls.length).toBe(0);
   });
 
-  it("buckets separately by margin_tier (HIGH vs MID buckets don't collapse)", async () => {
-    // 5 high-margin + 5 mid-margin → 2 buckets, both clear the 5-threshold
+  it("merges HIGH/MID/LOW margin sellers into one bucket (margin_tier dim removed 2026-05-01)", async () => {
+    // 5 high-margin + 5 mid-margin → after dim removal these collapse into one bucket
     mockState.metrics = [];
     for (let i = 0; i < 10; i++) mockState.metrics.push(...dailyRows(`u${i}`, `c${i}`, 7));
     mockState.profiles = Array.from({ length: 10 }, (_, i) => ({
       user_id: `u${i}`, industry: "Retail & E-commerce",
-      profit_margin_percent: i < 5 ? 60 : 30, // 5 HIGH, 5 MID
+      profit_margin_percent: i < 5 ? 60 : 30, // 5 HIGH, 5 MID — merged
     }));
     mockState.plans = Array.from({ length: 10 }, (_, i) => ({
       user_id: `u${i}`,
@@ -155,8 +155,8 @@ describe("aggregate-benchmarks — Phase E v5 dimensions", () => {
     }));
 
     await GET(buildRequest());
-    const tiers = upsertCalls.map((c) => c.row.margin_tier).sort();
-    expect(tiers).toEqual(["HIGH", "MID"]);
+    expect(upsertCalls.length).toBe(1);
+    expect(upsertCalls[0].row.margin_tier).toBeUndefined();
   });
 
   it("v5 funnel-stage rate columns are NULL (Phase F populates)", async () => {

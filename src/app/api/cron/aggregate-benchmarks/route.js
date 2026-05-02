@@ -17,7 +17,6 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/services/database/admin";
 import { toAovBracket, toBudgetBracket, deriveProductType } from "@/lib/ads/business/resolveBenchmarks";
-import { marginTierBracket } from "@/lib/ads/business/marginTierBracket";
 
 export async function GET(request) {
   const authHeader = request.headers.get("authorization");
@@ -155,8 +154,10 @@ async function aggregateDirectly(admin, period) {
     }
   }
 
-  // Build dimension buckets — Phase E adds audience_role + margin_tier dims
-  // (master §7). Source: BLOT-V5-ARCHITECTURE.md §7 | confidence: HIGH
+  // Build dimension buckets. v5 includes audience_role (master §7); margin_tier
+  // was removed 2026-05-01 — every metric this table aggregates is buyer-behavior
+  // or Meta-delivery driven, not seller-economics driven. Margin influences
+  // decisions downstream of this table, not the data itself.
   const buckets = new Map();
   for (const campaign of qualifying) {
     const profile = profileMap.get(campaign.user_id);
@@ -172,11 +173,6 @@ async function aggregateDirectly(admin, period) {
     // plan_data carries an audience.ad_sets[] array.
     const audienceRole = planData?.audience?.ad_sets?.[0]?.role || "all";
 
-    // Phase E: derive margin_tier from business_profiles.profit_margin_percent
-    // (master §7 thresholds: HIGH ≥50%, MID 25-50%, LOW <25%).
-    const marginPct = planData?.economics?.margin_percent ?? profile.profit_margin_percent ?? null;
-    const marginTier = marginTierBracket(marginPct);
-
     const dimKey = [
       "meta",
       profile.industry,
@@ -185,7 +181,6 @@ async function aggregateDirectly(admin, period) {
       toBudgetBracket(dailyBudgetCents),
       objective,
       audienceRole,
-      marginTier ?? "_null",
     ].join("|");
 
     if (!buckets.has(dimKey)) {
@@ -197,7 +192,6 @@ async function aggregateDirectly(admin, period) {
         daily_budget_bracket: toBudgetBracket(dailyBudgetCents),
         objective,
         audience_role: audienceRole,
-        margin_tier: marginTier,
         campaigns: [],
       });
     }
@@ -234,7 +228,6 @@ async function aggregateDirectly(admin, period) {
       geo_region: null,
       placement_category: null,
       audience_role: bucket.audience_role,
-      margin_tier: bucket.margin_tier,
       campaign_count: bucket.campaigns.length,
       total_spend_cents: bucket.campaigns.reduce((s, c) => s + c.spend_cents, 0),
 
@@ -296,10 +289,10 @@ async function aggregateDirectly(admin, period) {
 
     const { error: upsertError } = await admin
       .from("platform_benchmarks")
-      // onConflict matches platform_benchmarks_v5_bucket_key (added in
-      // 20260430_v5_platform_benchmarks_unique_constraint.sql).
+      // onConflict matches platform_benchmarks_v5_bucket_key — 10 columns
+      // after margin_tier removal (20260501_v5_remove_margin_tier_dim.sql).
       .upsert(row, {
-        onConflict: "ad_platform,industry,product_type,aov_bracket,daily_budget_bracket,objective,optimization_event,geo_region,audience_role,margin_tier,period",
+        onConflict: "ad_platform,industry,product_type,aov_bracket,daily_budget_bracket,objective,optimization_event,geo_region,audience_role,period",
       });
 
     if (upsertError) {

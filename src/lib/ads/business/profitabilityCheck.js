@@ -25,6 +25,8 @@
  * Returns null if any required input is missing — caller decides what to render.
  */
 
+import { getAverageSeasonalityForRange } from "./seasonality";
+
 /** Buffer above break-even ROAS to count as "comfortably profitable" (green). */
 const VERDICT_BUFFER = 0.15;
 
@@ -68,7 +70,7 @@ const VERDICT_BUFFER = 0.15;
 export function computeProfitabilityCheck(inputs) {
   const {
     aovCents, marginPercent, cpmCents, ctrPct, cvrPct,
-    dailyBudgetCents, durationDays,
+    dailyBudgetCents, durationDays, launchDate,
   } = inputs || {};
 
   // All inputs are required and must be positive — return null otherwise
@@ -87,9 +89,17 @@ export function computeProfitabilityCheck(inputs) {
 
   const totalSpendCents = dailyBudgetCents * durationDays;
 
+  // Forward-projecting CPM — day-weighted seasonality across the run window.
+  // Same campaign in March vs November sees different effective CPM and so
+  // can produce different verdicts at identical budgets.
+  const { multiplier: seasonMult } = getAverageSeasonalityForRange({
+    startDate: launchDate, durationDays,
+  });
+  const adjustedCpmCents = Math.round(cpmCents * seasonMult);
+
   // Analytical funnel projections (no intermediate rounding) — these drive
   // the verdict math. Rounding only happens at display time below.
-  const impressionsExact = (totalSpendCents * 1000) / cpmCents;
+  const impressionsExact = (totalSpendCents * 1000) / adjustedCpmCents;
   const clicksExact = impressionsExact * (ctrPct / 100);
   const conversionsExact = clicksExact * (cvrPct / 100);
   const revenueCentsExact = conversionsExact * aovCents;
@@ -117,7 +127,7 @@ export function computeProfitabilityCheck(inputs) {
   const alternatives = verdict === "green"
     ? []
     : computeAlternatives({
-        aovCents, marginPercent, cpmCents, ctrPct, cvrPct,
+        aovCents, marginPercent, cpmCents: adjustedCpmCents, ctrPct, cvrPct,
         projectedRoas, greenThreshold,
       });
 
