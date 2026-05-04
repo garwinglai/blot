@@ -1,0 +1,77 @@
+import { describe, it, expect } from "vitest";
+import { projectCpaFromFunnel } from "../mathHelpers";
+
+describe("projectCpaFromFunnel", () => {
+  describe("input validation", () => {
+    it("returns null when called with no args", () => {
+      expect(projectCpaFromFunnel()).toBeNull();
+    });
+
+    it("returns null when cpmCents is missing", () => {
+      expect(projectCpaFromFunnel({ ctrPct: 1.8, cvrPct: 1.6 })).toBeNull();
+    });
+
+    it("returns null when cpmCents is zero or negative", () => {
+      expect(projectCpaFromFunnel({ cpmCents: 0, ctrPct: 1.8, cvrPct: 1.6 })).toBeNull();
+      expect(projectCpaFromFunnel({ cpmCents: -100, ctrPct: 1.8, cvrPct: 1.6 })).toBeNull();
+    });
+
+    it("returns null when ctrPct is missing or invalid", () => {
+      expect(projectCpaFromFunnel({ cpmCents: 1500, cvrPct: 1.6 })).toBeNull();
+      expect(projectCpaFromFunnel({ cpmCents: 1500, ctrPct: 0, cvrPct: 1.6 })).toBeNull();
+    });
+
+    it("returns null when cvrPct is missing or invalid", () => {
+      expect(projectCpaFromFunnel({ cpmCents: 1500, ctrPct: 1.8 })).toBeNull();
+      expect(projectCpaFromFunnel({ cpmCents: 1500, ctrPct: 1.8, cvrPct: 0 })).toBeNull();
+    });
+  });
+
+  describe("real-world scenarios", () => {
+    // Mirrors the Ellie Pad screenshot scenario from supabase:
+    //   cpm $9.56, ctr 2.13%, cvr 1.80%
+    //   matches predictions.projectedConversions = 61 over $1,519 spend
+    //   → CPA = $1,519 / 61 ≈ $24.90
+    it("Ellie Pad scenario: matches the plan's projected $24.90 CPA", () => {
+      const cpa = projectCpaFromFunnel({ cpmCents: 956, ctrPct: 2.13, cvrPct: 1.80 });
+      // 956 / (0.0213 × 0.018 × 1000) = 956 / 0.3834 = 2493 cents → $24.93
+      expect(cpa).toBeGreaterThanOrEqual(2480);
+      expect(cpa).toBeLessThanOrEqual(2510);
+    });
+
+    // Reference: Retail & E-commerce industry midpoint
+    it("Retail & E-commerce midpoint: cpm $15, ctr 1.8%, cvr 1.6%", () => {
+      const cpa = projectCpaFromFunnel({ cpmCents: 1500, ctrPct: 1.8, cvrPct: 1.6 });
+      // 1500 / (0.018 × 0.016 × 1000) = 1500 / 0.288 = 5208 cents → $52.08
+      expect(cpa).toBeGreaterThanOrEqual(5180);
+      expect(cpa).toBeLessThanOrEqual(5230);
+    });
+
+    // High-converting industry: lower CPA
+    it("Strong funnel (high CTR + high CVR) produces low CPA", () => {
+      const cpa = projectCpaFromFunnel({ cpmCents: 1000, ctrPct: 3.0, cvrPct: 4.0 });
+      // 1000 / (0.03 × 0.04 × 1000) = 1000 / 1.2 = 833 cents → $8.33
+      expect(cpa).toBe(833);
+    });
+  });
+
+  describe("monotonicity", () => {
+    it("higher CPM → higher CPA (everything else equal)", () => {
+      const low = projectCpaFromFunnel({ cpmCents: 500, ctrPct: 2, cvrPct: 2 });
+      const high = projectCpaFromFunnel({ cpmCents: 2000, ctrPct: 2, cvrPct: 2 });
+      expect(high).toBeGreaterThan(low);
+    });
+
+    it("higher CTR → lower CPA (everything else equal)", () => {
+      const low = projectCpaFromFunnel({ cpmCents: 1000, ctrPct: 1, cvrPct: 2 });
+      const high = projectCpaFromFunnel({ cpmCents: 1000, ctrPct: 4, cvrPct: 2 });
+      expect(high).toBeLessThan(low);
+    });
+
+    it("higher CVR → lower CPA (everything else equal)", () => {
+      const low = projectCpaFromFunnel({ cpmCents: 1000, ctrPct: 2, cvrPct: 1 });
+      const high = projectCpaFromFunnel({ cpmCents: 1000, ctrPct: 2, cvrPct: 4 });
+      expect(high).toBeLessThan(low);
+    });
+  });
+});

@@ -20,12 +20,8 @@ function HighlightedTerm({ term, children }) {
 
   useEffect(() => {
     if (!open) return;
-    function onClick(e) {
-      if (wrapRef.current && !wrapRef.current.contains(e.target)) setOpen(false);
-    }
-    function onKey(e) {
-      if (e.key === "Escape") setOpen(false);
-    }
+    function onClick(e) { if (wrapRef.current && !wrapRef.current.contains(e.target)) setOpen(false); }
+    function onKey(e) { if (e.key === "Escape") setOpen(false); }
     window.addEventListener("mousedown", onClick);
     window.addEventListener("keydown", onKey);
     return () => {
@@ -36,11 +32,7 @@ function HighlightedTerm({ term, children }) {
 
   return (
     <span ref={wrapRef} className="relative inline-block">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        className="text-plum/85 underline decoration-plum/30 underline-offset-2 hover:decoration-plum/70 transition-colors"
-      >
+      <button type="button" onClick={() => setOpen((v) => !v)} className="text-plum/85 underline decoration-plum/30 underline-offset-2 hover:decoration-plum/70 transition-colors">
         {children}
       </button>
       {open && def && (
@@ -53,23 +45,19 @@ function HighlightedTerm({ term, children }) {
   );
 }
 
-function describeAudience(adSet, vm) {
-  const isProspecting = adSet.role === "prospecting";
-  const isRetention = adSet.role === "retention";
-  if (isProspecting) {
-    return (
-      <>
-        Let Meta find your best buyers using <HighlightedTerm term="broad targeting">broad targeting</HighlightedTerm>.
-      </>
-    );
+function ordinal(n) {
+  const s = ["th", "st", "nd", "rd"];
+  const v = n % 100;
+  return n + (s[(v - 20) % 10] || s[v] || s[0]);
+}
+
+function describeAdSet(adSet, vm) {
+  if (adSet.role === "prospecting") {
+    return <>testing 1 audience, letting Meta find your best buyers via <HighlightedTerm term="broad targeting">broad targeting</HighlightedTerm></>;
   }
-  if (isRetention) {
+  if (adSet.role === "retention") {
     const cohortSize = vm.cohort?.size;
-    return (
-      <>
-        <HighlightedTerm term="re-target">Re-target</HighlightedTerm> your{cohortSize ? ` ${cohortSize.toLocaleString()}` : ""} past customers.
-      </>
-    );
+    return <><HighlightedTerm term="re-target">re-targeting</HighlightedTerm>{cohortSize ? ` your ${cohortSize.toLocaleString()} past customers` : " your past customers"}</>;
   }
   return adSet.name;
 }
@@ -79,20 +67,30 @@ export default function AudienceGroups({ vm }) {
   const adSets = vm.adSets || [];
   if (adSets.length === 0) return null;
 
+  const totalAds = adSets.reduce((sum, a) => sum + (a.ads_per_ad_set || 0), 0);
+  const angles = Math.max(3, Math.min(8, Math.round(totalAds / 4) || totalAds || 5));
+
+  const items = [
+    { lead: "1 campaign", body: "one campaign is best per product" },
+    ...adSets.map((adSet, i) => ({ lead: `${ordinal(i + 1)} ad set`, body: describeAdSet(adSet, vm) })),
+    { lead: `${totalAds} ads`, body: `based on your budget, we can support testing ${angles} angles with ${totalAds} ads` },
+  ];
+
   return (
-    <div className="rounded-xl border border-slate/15 bg-paper px-4 py-3">
-      <p className="text-[10px] uppercase tracking-wide text-slate mb-2.5">Audiences</p>
-      <div className="space-y-2.5">
-        {adSets.map((adSet, i) => (
-          <div key={i}>
-            <div className="flex items-baseline justify-between gap-3">
-              <p className="text-[13px] font-medium text-ink">Set {i + 1}</p>
-              <p className="text-[11px] text-slate tabular-nums">{adSet.budget_split_pct}% budget</p>
-            </div>
-            <p className="text-[12px] text-ink/65 mt-0.5 leading-relaxed">{describeAudience(adSet, vm)}</p>
-          </div>
+    <div>
+      <h3 className="text-[15px] font-semibold text-ink mb-2">Campaign structure</h3>
+      <ul className="space-y-1.5">
+        {items.map((it, i) => (
+          <li key={i} className="text-[13px] leading-relaxed text-ink/85 flex items-start gap-2.5">
+            <span className="w-1 h-1 rounded-full bg-slate/40 mt-2 shrink-0" aria-hidden="true" />
+            <span>
+              <span className="font-medium text-ink">{it.lead}</span>
+              <span className="text-slate/50"> - </span>
+              <span>{it.body}</span>
+            </span>
+          </li>
         ))}
-      </div>
+      </ul>
     </div>
   );
 }

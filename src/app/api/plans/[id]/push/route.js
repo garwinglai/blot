@@ -18,6 +18,9 @@ export async function POST(request, { params }) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const body = await request.json().catch(() => ({}));
+    const confirmed = !!body?.confirmed;
+
     const { id } = await params;
     const { data: plan, error: fetchErr } = await supabase
       .from("campaign_plans")
@@ -63,6 +66,15 @@ export async function POST(request, { params }) {
         success: false, blocked: true,
         blockers: checks.blockers, warnings: checks.warnings,
       }, { status: 422 });
+    }
+    // Soft-warn path: warnings exist (e.g. pixel never fired) but no hard
+    // blockers. Require explicit user confirm so the warning is visible
+    // before money is spent. Second click sends `confirmed: true`.
+    if (checks.warnings.length > 0 && !confirmed) {
+      return NextResponse.json({
+        success: false, requires_confirm: true,
+        warnings: checks.warnings,
+      });
     }
 
     // ── Fetch creative experiments + generated ads ──
@@ -236,14 +248,23 @@ export async function POST(request, { params }) {
     });
 
     const totalAds = result.campaignResults.reduce((sum, r) => sum + r.createdAds.length, 0);
+    const totalAdSets = result.campaignResults.reduce((sum, r) => sum + (r.adSetIds?.length || 0), 0);
+    // Bubble up any per-campaign creative warnings (e.g. App in Dev mode →
+    // creatives can't be created, but campaign + ad sets did land). The
+    // frontend Launched panel surfaces these so the demo recording can show
+    // the user what's missing and why.
+    const creativeWarnings = result.campaignResults
+      .map((r) => r.creativeWarning).filter(Boolean);
     return NextResponse.json({
       success: true,
       plan_id: plan.id,
       meta_campaign_id: primaryCampaignId,
       meta_campaign_ids: result.campaignResults.map((r) => r.metaCampaignId),
       campaigns_created: result.campaignResults.length,
+      ad_sets_created: totalAdSets,
       ads_created: totalAds,
       warnings: checks.warnings,
+      creative_warnings: creativeWarnings,
     });
   } catch (err) {
     console.error("[plans/push]", err);

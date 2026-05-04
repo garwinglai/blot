@@ -60,12 +60,23 @@ export async function runPreLaunchChecks(planData, { accessToken, adAccountId })
       pixelResolution = { ...resolution, health };
 
       if (!health.healthy) {
-        blockers.push({
+        // Cold-start (never fired) and stale (no recent fires) are common when
+        // the user hasn't run ads yet — surface as a warning, not a blocker,
+        // so the user can launch and let traffic prove the pixel out.
+        // "missing" (no pixel exists at all) stays a hard blocker because the
+        // ad set won't even create without one.
+        const downgradeable = health.status === "cold_start" || health.status === "stale";
+        const entry = {
           type: "pixel",
           title: health.status === "missing" ? "No pixel found" : "Pixel not active",
           reason: health.reason,
           steps: REMEDIATION_STEPS[health.status] || [],
-        });
+        };
+        if (downgradeable) {
+          warnings.push(entry);
+        } else {
+          blockers.push(entry);
+        }
       }
     } catch (err) {
       console.error("[PreLaunch] Pixel check failed:", err.message);

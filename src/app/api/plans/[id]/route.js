@@ -175,6 +175,11 @@ export async function PATCH(request, { params }) {
           metaObjective: metaObj,
           industryCategory: pd.industry || null,
           brandKit: { industry: pd.industry },
+          // Same resolved benchmarks the predictions recompute uses below —
+          // keeps viability and predictions consistent on plan edits.
+          resolvedBenchmarks: pd.resolved_metrics
+            ? { cpmCents: pd.resolved_metrics.cpmCents, ctrPct: pd.resolved_metrics.ctrPct, cvrPct: pd.resolved_metrics.cvrPct }
+            : null,
         });
         updatePayload.viability = pd.viability;
 

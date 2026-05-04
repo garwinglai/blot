@@ -21,7 +21,7 @@ import { BLOT_TO_META } from "@/lib/ads/business/objectiveMapping";
 
 const VALID_ANGLE_IDS = Object.keys(ANGLE_TYPES);
 
-export async function runCreativeBatchForPlan({ supabase, userId, planId, brandKit, awarenessOverride }) {
+export async function runCreativeBatchForPlan({ supabase, userId, planId, brandKit, awarenessOverride, forcedAngle = null }) {
 
   const { data: plan, error: planErr } = await supabase
     .from("campaign_plans")
@@ -46,8 +46,8 @@ export async function runCreativeBatchForPlan({ supabase, userId, planId, brandK
 
   const creativePlan = creativePlanFromPlaybook(draft, kit, {
     awarenessOverride: awarenessOverride || undefined,
-    // Phase 4C: historical winner angle for this product (null for first-time campaigns)
-    suggestedAngle: pd.suggested_angle || undefined,
+    // forcedAngle wins; otherwise fall back to historical winner from product_learnings
+    suggestedAngle: forcedAngle || pd.suggested_angle || undefined,
   });
   const batch = await generateCreativeBatch({ draft, brandKit: kit, creativePlan });
   const angleId = VALID_ANGLE_IDS.includes(batch.angle_id) ? batch.angle_id : "benefit";
@@ -83,6 +83,8 @@ export async function runCreativeBatchForPlan({ supabase, userId, planId, brandK
   return {
     experiment_id: inserted.id,
     plan_id: plan.id,
+    angle_id: angleId,
+    angle_name: angleName,
     creative_batch_summary: { ...summary, angle_name: angleName },
   };
 }

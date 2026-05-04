@@ -43,6 +43,43 @@ export function calculateMinBudgetForLearning(targetCPACents, eventsPerWeek = 50
 }
 
 /**
+ * Project cost-per-acquisition from funnel mechanics.
+ *
+ *   CPA = CPM ÷ (CTR × CVR × 1000)
+ *
+ * This is the mechanical truth of how Meta's auction works: you pay per 1,000
+ * impressions, a fraction click, a fraction of those buy. CPA is the
+ * cost-per-impression amortized over the conversion funnel.
+ *
+ * IMPORTANT: this is the only honest CPA projection. Formulas like
+ * `price ÷ industry_avg_roas` are circular — they assume you'll match
+ * industry-average ROAS at any budget, which is unfounded. Real CPA depends
+ * on how Meta charges (CPM) and how your ad converts (CTR, CVR), not on what
+ * your product costs.
+ *
+ * Inputs come from `resolveCalibratedMetrics`: cascade-resolved benchmarks
+ * (platform → industry × objective → industry-pooled → cross-industry),
+ * Bayesian-blended with the user's past campaign data when available, and
+ * AOV-bracket segmented for CVR. Single source of truth used by both intake
+ * (BudgetImpactSimulator) and plan generation (computeProfitabilityCheck).
+ *
+ * @param {Object} params
+ * @param {number} params.cpmCents - Cost per 1,000 impressions, in cents
+ * @param {number} params.ctrPct - Click-through rate, as a percent (e.g. 2.13)
+ * @param {number} params.cvrPct - Conversion rate from click to event, as a percent (e.g. 1.80)
+ * @returns {number|null} Projected CPA in cents, or null when inputs are missing/invalid.
+ */
+export function projectCpaFromFunnel({ cpmCents, ctrPct, cvrPct } = {}) {
+  if (!cpmCents || cpmCents <= 0) return null;
+  if (!ctrPct || ctrPct <= 0) return null;
+  if (!cvrPct || cvrPct <= 0) return null;
+  // CTR and CVR are percents; ×0.01 each → ×0.0001 combined.
+  const fractionConverting = (ctrPct / 100) * (cvrPct / 100);
+  if (fractionConverting <= 0) return null;
+  return Math.round(cpmCents / (fractionConverting * 1000));
+}
+
+/**
  * Min budget options by duration — highlights 50 events, not daily $.
  * @param {number} targetCPACents - Target CPA in cents
  * @param {number} [totalEvents=50] - Events needed to exit learning

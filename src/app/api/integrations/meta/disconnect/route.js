@@ -29,17 +29,33 @@ export async function POST() {
       .eq("user_id", user.id)
       .eq("platform", "meta");
 
-    // Revoke token with Meta (best effort, only need to do once)
+    // Revoke the user's permission grant on Meta's side. Without this, the
+    // next OAuth attempt shows pages as "Previously shared" with un-toggleable
+    // checkboxes because Meta still considers the grant live.
+    //
+    // Verify the response and surface success/failure to the client so the UI
+    // can prompt the user to manually remove the app from Facebook Settings →
+    // Apps and Websites if our server-side revoke didn't take.
     const tokenToRevoke = integrations?.find((i) => i.access_token)?.access_token;
+    let metaRevoked = false;
+    let metaRevokeError = null;
     if (tokenToRevoke) {
       try {
-        await fetch(
-          `https://graph.facebook.com/v25.0/me/permissions?access_token=${tokenToRevoke}`,
+        const res = await fetch(
+          `https://graph.facebook.com/v25.0/me/permissions?access_token=${encodeURIComponent(tokenToRevoke)}`,
           { method: "DELETE" }
         );
+        const body = await res.json().catch(() => ({}));
+        // Meta returns { success: true } on real revoke. Some token states
+        // (already-revoked, expired) return success=false or an error object.
+        metaRevoked = res.ok && body?.success === true;
+        if (!metaRevoked) {
+          metaRevokeError = body?.error?.message || `Meta returned status ${res.status}`;
+          console.error("[Meta Disconnect] Revoke not confirmed:", body);
+        }
       } catch (revokeErr) {
+        metaRevokeError = revokeErr.message || "Network error";
         console.error("[Meta Disconnect] Failed to revoke token:", revokeErr);
-        // Continue anyway - we'll still remove the integration
       }
     }
 
@@ -62,9 +78,14 @@ export async function POST() {
       );
     }
 
-    return NextResponse.json({ 
+    return NextResponse.json({
       success: true,
       deletedCount: integrations?.length || 0,
+      metaRevoked,
+      metaRevokeError,
+      // If metaRevoked is false, the UI should prompt: "Removed from Blot.
+      // To fully reset on Facebook, go to facebook.com/settings → Apps and
+      // Websites → Active → remove Blot AI."
     });
   } catch (err) {
     console.error("[Meta Disconnect] Error:", err);

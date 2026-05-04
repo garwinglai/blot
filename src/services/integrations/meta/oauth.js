@@ -108,9 +108,16 @@ export function createMetaClient(accessToken) {
     const data = await response.json();
     if (data.error) {
       console.error("[Meta API Error Detail]:", JSON.stringify(data.error));
-      const error = new Error(data.error.message || "Meta API error");
+      // Prefer the user-facing message over the generic "Invalid parameter".
+      // Meta's `error_user_msg` is the actual cause (e.g. "Your daily budget
+      // must be greater than $0"); fall back to the generic message.
+      const userTitle = data.error.error_user_title;
+      const userMsg = data.error.error_user_msg;
+      const friendly = userTitle && userMsg ? `${userTitle}: ${userMsg}` : userMsg || data.error.message || "Meta API error";
+      const error = new Error(friendly);
       error.code = data.error.code;
       error.subcode = data.error.error_subcode;
+      error.metaError = data.error;
       throw error;
     }
     return data;

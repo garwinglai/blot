@@ -34,14 +34,10 @@ export default function V5FunnelTable({ bands, perAdSetBands, funnelStates }) {
           <FunnelBandRow
             key={band.stage}
             band={band}
-            perAdSetBands={pluckPerAdSetBands(perAdSetBands, band.stage)}
             funnelState={stateByStage.get(band.stage)}
           />
         ))}
       </div>
-      <p className="text-[11px] text-slate/60 mt-3">
-        Tap a stage to see its source. {funnelStates?.length ? "Actuals reflect the latest analyzer pass." : "Actuals fill in after launch."}
-      </p>
     </div>
   );
 }
@@ -72,13 +68,3 @@ function ViewToggle({ view, onChange }) {
   );
 }
 
-function pluckPerAdSetBands(perAdSetBands, stage) {
-  if (!Array.isArray(perAdSetBands)) return [];
-  return perAdSetBands
-    .map((ps) => {
-      const match = (ps.expected_funnel_bands || []).find((b) => b.stage === stage);
-      if (!match) return null;
-      return { role: ps.role, ...match };
-    })
-    .filter(Boolean);
-}

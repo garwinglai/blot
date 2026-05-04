@@ -10,6 +10,8 @@ import { toDailyBudgetCents } from "@/lib/ads/business/extractBusinessMetrics";
 import { getBudgetAdequacySuggestion } from "@/playbooks/budgetAdequacyPlaybook";
 import { pickThinkingPhrase } from "@/lib/ai/thinkingPhrases";
 import { stripXmlFromContent } from "@/lib/utils/sanitizeContent";
+import { buildPlanAlertsText } from "@/lib/ads/business/buildPlanAlerts";
+import { buildPlanStructureText } from "@/lib/ads/business/buildPlanStructure";
 
 /**
  * @param {Object} params
@@ -257,12 +259,21 @@ export async function runStreamController({
       : `Your budget is below our recommended range. We recommend **${promptForChoice.recommended_display || "$100/day"}** for reliable results.\n\nWould you like to continue with this budget, or see other options?`;
   }
 
+  const planAlertsText = planDocument ? buildPlanAlertsText(planDocument.plan_data) : "";
+  const planStructureText = planDocument ? buildPlanStructureText(planDocument.plan_data) : "";
   const messageMetadata = {
     ...(mode && mode !== "converse" && { mode }),
     ...(pendingAction && { pending_action: { id: randomUUID(), ...pendingAction } }),
     ...(promptForChoice && { prompt_for_choice: promptForChoice }),
     ...(toolError && { tool_error: toolError }),
-    ...(planDocument && { plan_id: planDocument.plan_id, plan_data: planDocument.plan_data, campaign_entity_id: planDocument.campaign_entity_id, campaign_name: planDocument.campaign_name }),
+    ...(planDocument && {
+      plan_id: planDocument.plan_id,
+      plan_data: planDocument.plan_data,
+      campaign_entity_id: planDocument.campaign_entity_id,
+      campaign_name: planDocument.campaign_name,
+      plan_alerts_text: planAlertsText,
+      plan_structure_text: planStructureText,
+    }),
     ...(analystCampaignId && { see_campaign: { campaign_id: analystCampaignId } }),
     ...(suggestNewChat && { suggest_new_chat: true, detected_product: suggestNewChat.detected_product }),
     ...(pageContextSnapshot && { page_context: pageContextSnapshot }),

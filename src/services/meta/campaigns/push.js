@@ -168,6 +168,30 @@ async function pushSingleCampaign({
   const campaign = await createCampaign(accessToken, adAccountId, campaignParams);
   const metaCampaignId = campaign.id;
 
+  // From this point on we own a real Meta campaign. If anything below
+  // throws, archive it locally before re-throwing — otherwise the outer
+  // cleanup loop never sees this id (it only tracks completed campaigns)
+  // and the user gets stranded with a paused-but-broken draft on Meta.
+  try {
+    return await pushAdSetsAndAds({
+      accessToken, adAccountId, pageId, campaignEntry, planData,
+      ctaType, isLifetime, isCBO, isDCO, metaCampaignId, label,
+      optimizationGoal, billingEvent, promotedObject,
+      experiments, generatedAds, landingPageUrl,
+    });
+  } catch (innerErr) {
+    try { await archiveCampaign(accessToken, metaCampaignId); }
+    catch (cleanupErr) { console.error("[pushSingleCampaign] orphan archive failed:", cleanupErr.message); }
+    throw innerErr;
+  }
+}
+
+async function pushAdSetsAndAds({
+  accessToken, adAccountId, pageId, campaignEntry, planData,
+  ctaType, isLifetime, isCBO, isDCO, metaCampaignId, label,
+  optimizationGoal, billingEvent, promotedObject,
+  experiments, generatedAds, landingPageUrl,
+}) {
   // ── Create ad sets ──
   const adSets = campaignEntry.ad_sets || [];
   const metaAdSetIds = [];
@@ -197,7 +221,23 @@ async function pushSingleCampaign({
       if (isLifetime) {
         params.lifetimeBudget = Math.round(planData.budget_cents * (campaignEntry.budget_pct || 100) / 100 * (adSet.budget_split_pct || 100) / 100);
       } else {
-        params.dailyBudget = adSet.budget_cents;
+        // v5 ad sets carry budget_split_pct only — derive daily budget from
+        // the plan-level daily total when the ad set doesn't ship its own
+        // budget_cents. Without this fallback, Meta rejects with subcode
+        // 1487061 "Missing Daily Budget".
+        if (typeof adSet.budget_cents === "number" && adSet.budget_cents > 0) {
+          params.dailyBudget = adSet.budget_cents;
+        } else {
+          const planDailyCents = planData.daily_budget_cents || planData.budget_cents || 0;
+          const campPct = campaignEntry.budget_pct || 100;
+          const setPct = adSet.budget_split_pct || 100;
+          params.dailyBudget = Math.round((planDailyCents * campPct * setPct) / 10000);
+        }
+        if (!params.dailyBudget || params.dailyBudget <= 0) {
+          throw new Error(
+            `Daily budget is $0 for ad set "${adSet.name || adSet.role}". Set a daily budget in the plan before launching.`,
+          );
+        }
       }
     }
 
@@ -214,20 +254,44 @@ async function pushSingleCampaign({
   // ── Create creatives + ads ──
   const createdAds = [];
 
-  if (isDCO) {
-    // DCO: single creative with asset_feed_spec, one ad per ad set
-    await pushDcoCreatives({
-      accessToken, adAccountId, pageId, metaAdSetIds,
-      generatedAds, experiments, landingPageUrl, ctaType, label,
-      createdAds,
-    });
-  } else {
-    // Fixed creatives: one creative per generated ad, one ad per ad set
-    await pushFixedCreatives({
-      accessToken, adAccountId, pageId, metaAdSetIds,
-      generatedAds, experiments, landingPageUrl, ctaType, label,
-      createdAds,
-    });
+  // Map local ad-set id → live Meta ad-set id, in the order they were created.
+  // Generated ads carry metadata.ad_set_id_local from the Creatives step so
+  // each ad lands only in its assigned ad set (no fan-out to all sets).
+  const adSetIdLocalToMeta = {};
+  adSets.forEach((adSet, i) => {
+    const local = adSet.ad_set_id_local || `local_${adSet.role || `idx${i}`}`;
+    if (metaAdSetIds[i]) adSetIdLocalToMeta[local] = metaAdSetIds[i];
+  });
+
+  // Creative + ad creation is best-effort: while the Meta App is in
+  // Development mode, createCreative fails with subcode 1885183 ("Ads
+  // creative post was created by an app that is in development mode").
+  // Campaigns and ad sets succeed in Dev mode, so we let those land and
+  // surface the creative failure as a warning instead of throwing — that
+  // keeps the campaign visible in Ads Manager (proof for App Review video)
+  // and avoids the orphan-archive cleanup that hides the campaign.
+  let creativeWarning = null;
+  try {
+    if (isDCO) {
+      await pushDcoCreatives({
+        accessToken, adAccountId, pageId, metaAdSetIds,
+        generatedAds, experiments, landingPageUrl, ctaType, label,
+        createdAds,
+      });
+    } else {
+      await pushFixedCreatives({
+        accessToken, adAccountId, pageId, metaAdSetIds, adSetIdLocalToMeta,
+        generatedAds, experiments, landingPageUrl, ctaType, label,
+        createdAds,
+      });
+    }
+  } catch (creativeErr) {
+    console.error("[pushAdSetsAndAds] Creative/ad creation failed (campaign + ad sets kept):", creativeErr.message);
+    creativeWarning = {
+      type: creativeErr.subcode === 1885183 ? "app_in_dev_mode" : "creative_create_failed",
+      message: creativeErr.message,
+      subcode: creativeErr.subcode || null,
+    };
   }
 
   return {
@@ -235,6 +299,7 @@ async function pushSingleCampaign({
     campaignRole: campaignEntry.campaign_role || "combined",
     campaignEntityId: campaignEntry.campaign_entity_id || null,
     adSetIds: metaAdSetIds,
+    creativeWarning,
     // Audit-friendly positional mapping so the plan can remember which Meta
     // ad set was which audience bucket once the campaign is running.
     adSetMappings: adSets.map((adSet, i) => ({
@@ -280,7 +345,7 @@ async function pushDcoCreatives({
 
 /** Create fixed creatives (one per generated ad) and attach to ad sets. */
 async function pushFixedCreatives({
-  accessToken, adAccountId, pageId, metaAdSetIds,
+  accessToken, adAccountId, pageId, metaAdSetIds, adSetIdLocalToMeta,
   generatedAds, experiments, landingPageUrl, ctaType, label,
   createdAds,
 }) {
@@ -290,9 +355,28 @@ async function pushFixedCreatives({
   for (const ad of readyAds) {
     const exp = expMap[ad.experiment_id] || {};
     const angleId = exp.angle_id || "";
-    const message = (Array.isArray(exp.primary_text) ? exp.primary_text[0] : "") || (Array.isArray(exp.hooks) ? exp.hooks[0] : "") || "";
-    const headline = (Array.isArray(exp.headlines) ? exp.headlines[0] : "") || ad.title || label;
+    // creative_experiments arrays hold { text, rationale } option objects
+    // (see creativeBatchSchema.js). Meta only accepts plain strings, so
+    // unwrap .text — falling back to the value itself for legacy rows that
+    // already stored plain strings.
+    const pickText = (arr, idx = 0) => {
+      const v = Array.isArray(arr) ? arr[idx] : null;
+      if (!v) return "";
+      return typeof v === "string" ? v : (v.text || "");
+    };
+    const message = pickText(exp.primary_text) || pickText(exp.hooks) || "";
+    const headline = pickText(exp.headlines) || ad.title || label;
     const adLinkUrl = appendUtms(landingPageUrl, label, angleId);
+
+    // Resolve which Meta ad set this ad belongs to. Manual-assigned ads carry
+    // metadata.ad_set_id_local; ads without that scope (legacy AI-rendered)
+    // fall back to attaching to every ad set (preserves prior behavior).
+    const localId = ad.metadata?.ad_set_id_local || null;
+    const targetMetaAdSetIds = localId && adSetIdLocalToMeta?.[localId]
+      ? [adSetIdLocalToMeta[localId]]
+      : metaAdSetIds;
+
+    if (targetMetaAdSetIds.length === 0) continue;
 
     const creative = await createCreative(accessToken, adAccountId, {
       name: `${label} — ${angleId || "Creative"} — ${ad.id.slice(0, 8)}`,
@@ -308,7 +392,7 @@ async function pushFixedCreatives({
       },
     });
 
-    for (const adSetId of metaAdSetIds) {
+    for (const adSetId of targetMetaAdSetIds) {
       const metaAd = await createAd(accessToken, adAccountId, {
         name: `${headline} — ${angleId || "Ad"}`,
         adsetId: adSetId, creativeId: creative.id, status: "PAUSED",

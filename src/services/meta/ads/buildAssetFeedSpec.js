@@ -36,19 +36,25 @@ export function buildAssetFeedSpec({ generatedAds, experiments, landingPageUrl, 
     const heads = Array.isArray(exp.headlines) ? exp.headlines : [];
     const descs = Array.isArray(exp.descriptions) ? exp.descriptions : [];
 
-    for (const text of [...texts, ...hooks]) {
+    // creative_experiments arrays hold { text, rationale } option objects
+    // — unwrap to plain strings before sending to Meta.
+    const asString = (v) => (typeof v === "string" ? v : v?.text || "");
+    for (const opt of [...texts, ...hooks]) {
+      const text = asString(opt);
       if (text && !seen.bodies.has(text)) {
         seen.bodies.add(text);
         bodies.push({ text });
       }
     }
-    for (const h of heads) {
+    for (const opt of heads) {
+      const h = asString(opt);
       if (h && !seen.titles.has(h)) {
         seen.titles.add(h);
         titles.push({ text: h });
       }
     }
-    for (const d of descs) {
+    for (const opt of descs) {
+      const d = asString(opt);
       if (d && !seen.descriptions.has(d)) {
         seen.descriptions.add(d);
         descriptions.push({ text: d });

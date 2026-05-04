@@ -18,6 +18,8 @@ import { getPixelsForAdAccount } from "@/services/meta/pixel";
 import { resolvePixel } from "@/lib/ads/business/pixelResolution";
 import { getOrCreateWebsiteAudience } from "@/services/meta/customAudiences";
 import { resolveCohortMetrics } from "@/lib/ads/business/resolveCohortMetrics";
+import { buildPlanAlertsText } from "@/lib/ads/business/buildPlanAlerts";
+import { buildPlanStructureText } from "@/lib/ads/business/buildPlanStructure";
 
 export async function runBulkIntakeController({
   controller,
@@ -439,11 +441,13 @@ do NOT include them in this call.`;
     console.error("[BulkIntake] Plan generation failed:", err.message);
   }
 
-  // Fallback text if plan was created but no AI text
-  if (planDocument && !fullContent.trim()) {
-    fullContent = "Here's your campaign plan. Let me know if you'd like to change anything.";
+  // When a plan was created, always use the deterministic header line. The
+  // structured cards below (CampaignLinkCard, PlanAlertsCard, PlanStructureCard)
+  // carry the full context, so any AI-generated prose would be redundant.
+  if (planDocument) {
+    fullContent = "Generated your campaign plan. Review, ask questions, or make changes in chat.";
     emitSSE({ type: "chunk", content: fullContent });
-  } else if (!planDocument && !fullContent.trim()) {
+  } else if (!fullContent.trim()) {
     fullContent = "I ran into an issue generating your plan. Let me know if you'd like to try again.";
     emitSSE({ type: "chunk", content: fullContent });
   }
@@ -451,10 +455,21 @@ do NOT include them in this call.`;
   fullContent = stripXmlFromContent(fullContent);
   if (tokens.total > 0) incrementUsage("chat_tokens", tokens.total, userEmail);
 
-  // Build message metadata
+  // Build message metadata. plan_alerts_text + plan_structure_text are
+  // deterministic markdown sections built from the plan_data we just
+  // generated — they render as normal AI text below CampaignLinkCard.
+  const planAlertsText = planDocument ? buildPlanAlertsText(planDocument.plan_data) : "";
+  const planStructureText = planDocument ? buildPlanStructureText(planDocument.plan_data) : "";
   const messageMetadata = {
     mode: "plan",
-    ...(planDocument && { plan_id: planDocument.plan_id, plan_data: planDocument.plan_data, campaign_entity_id: planDocument.campaign_entity_id, campaign_name: planDocument.campaign_name }),
+    ...(planDocument && {
+      plan_id: planDocument.plan_id,
+      plan_data: planDocument.plan_data,
+      campaign_entity_id: planDocument.campaign_entity_id,
+      campaign_name: planDocument.campaign_name,
+      plan_alerts_text: planAlertsText,
+      plan_structure_text: planStructureText,
+    }),
   };
 
   const optimisticMessage = {

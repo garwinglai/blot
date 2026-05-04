@@ -65,30 +65,32 @@ export default function CampaignsContent({ onSelectCampaign, selectedAccountId: 
 
   return (
     <div>
-      <div className="flex items-center justify-between border-b border-slate/10">
+      <div className="flex items-center justify-between">
         <CampaignsTabs activeTab={activeTab} onChange={setActiveTab} counts={counts} />
-        <div className="pb-1 flex items-center gap-2">
-          {isConnected && activeTab === "meta" && (
-            <button
-              type="button"
-              onClick={handleRefresh}
-              disabled={syncing}
-              title={lastSynced ? `Last synced ${lastSynced.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : undefined}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs text-slate hover:text-ink border border-slate/20 rounded-md hover:bg-slate/5 transition-colors disabled:opacity-50"
-            >
-              <ArrowPathIcon className={`w-3.5 h-3.5 ${syncing ? "animate-spin" : ""}`} />
-              {syncing ? "Syncing..." : "Refresh"}
-            </button>
-          )}
-          {isConnected && metaAccounts.length > 0 && (
-            <AdAccountSwitcher
-              accounts={metaAccounts}
-              selectedAccountId={selectedAccountId}
-              onSelect={setSelectedAccountId}
-              isLoading={accountsLoading}
-            />
-          )}
-        </div>
+        {activeTab === "meta" && (
+          <div className="pb-1 flex items-center gap-2">
+            {isConnected && (
+              <button
+                type="button"
+                onClick={handleRefresh}
+                disabled={syncing}
+                title={lastSynced ? `Last synced ${lastSynced.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : undefined}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs text-slate hover:text-ink border border-slate/20 rounded-md hover:bg-slate/5 transition-colors disabled:opacity-50"
+              >
+                <ArrowPathIcon className={`w-3.5 h-3.5 ${syncing ? "animate-spin" : ""}`} />
+                {syncing ? "Syncing..." : "Refresh"}
+              </button>
+            )}
+            {isConnected && metaAccounts.length > 0 && (
+              <AdAccountSwitcher
+                accounts={metaAccounts}
+                selectedAccountId={selectedAccountId}
+                onSelect={setSelectedAccountId}
+                isLoading={accountsLoading}
+              />
+            )}
+          </div>
+        )}
       </div>
 
       <div className="mt-6">

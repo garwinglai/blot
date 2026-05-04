@@ -289,6 +289,10 @@ export function createProposePlanDocumentTool(context) {
       });
 
       // ── DETERMINISTIC: Learning phase viability ──
+      // resolvedBenchmarks unlocks funnel-derived CPA (the honest cost
+      // projection) instead of the previous break-even CPA fallback. Same
+      // numbers that drive `predictions` and the alerts section, so all three
+      // surfaces now agree on what Meta will likely charge per sale.
       const viability = learningPhaseViabilityCheck({
         dailyBudgetCents,
         targetCpaCents,
@@ -296,6 +300,11 @@ export function createProposePlanDocumentTool(context) {
         metaObjective,
         industryCategory: brandKit?.industry || businessProfile?.industry || null,
         brandKit,
+        resolvedBenchmarks: {
+          cpmCents: resolvedMetrics.cpmCents,
+          ctrPct: resolvedMetrics.ctrPct,
+          cvrPct: resolvedMetrics.cvrPct,
+        },
       });
 
       // ── DETERMINISTIC: Creative capacity ──
@@ -466,7 +475,37 @@ export function createProposePlanDocumentTool(context) {
         special_ad_categories: prefilled?.special_ad_categories || [],
         campaign: prefilled?.campaign || null,
         ad_sets_v4: prefilled?.ad_sets_v4 || null,
-        economics: prefilled?.economics || null,
+        // economics fields originally came from buildSalesPlan / buildLeadsPlan
+        // using target_cpa_cents (break-even, the most optimistic projection).
+        // Overwrite with funnel-derived values from `predictions` so every
+        // consumer (planViewModel, design fixtures, downstream UI) reads the
+        // same numbers as the alerts/structure sections.
+        //
+        //   projected_weekly_conversions: real funnel projection per week
+        //   min_daily_budget_cents: 50 × funnel CPA / 7 (the honest
+        //     learning-phase floor — was 5x too low when based on break-even)
+        economics: prefilled?.economics
+          ? (() => {
+              const next = { ...prefilled.economics };
+              if (predictions?.projectedConversions != null && predictions?.totalSpendCents && dailyBudgetCents > 0) {
+                const durationFromPredictions = predictions.totalSpendCents / dailyBudgetCents;
+                if (durationFromPredictions > 0) {
+                  next.projected_weekly_conversions = Math.round(
+                    (predictions.projectedConversions / durationFromPredictions) * 7
+                  );
+                  // Funnel CPA = total spend / projected conversions.
+                  // min_daily = ceil(50 × funnel_CPA / 7).
+                  const funnelCpaCents = Math.round(
+                    predictions.totalSpendCents / predictions.projectedConversions
+                  );
+                  if (funnelCpaCents > 0) {
+                    next.min_daily_budget_cents = Math.ceil((50 * funnelCpaCents) / 7);
+                  }
+                }
+              }
+              return next;
+            })()
+          : null,
         cohort: prefilled?.cohort || null,
         product: prefilled?.product || null,
         audit: prefilled?.audit || null,

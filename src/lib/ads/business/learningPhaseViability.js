@@ -8,6 +8,7 @@
 
 import { lookupIndustryBenchmarks } from "@/playbooks/industryBenchmarks";
 import { inferBusinessModel } from "@/playbooks/businessModelMap";
+import { projectCpaFromFunnel } from "./mathHelpers";
 
 const LEARNING_PHASE_EVENTS = 50;
 
@@ -104,8 +105,15 @@ function recommendObjectiveAlternative({ metaObjective, businessModel, industryC
 }
 
 /**
- * @param {{ dailyBudgetCents: number, targetCpaCents: number|null, adSetCount: number, metaObjective: string, industryCategory: string|null, brandKit?: object|null }} params
- * @returns {{ learningPhaseRisk: "high"|"healthy", projectedWeeklyConversions: number, budgetPerAdSetCents: number, effectiveCpaCents: number, cpaSource: "margin"|"industry_benchmark", warning: string|null, remedies: string[]|null, advancedDetail: string|null, recommendedBudgetCents: number|null, recommendedObjective: object|null }}
+ * @param {Object} params
+ * @param {number} params.dailyBudgetCents
+ * @param {number|null} params.targetCpaCents - Break-even CPA (price × margin), used as a soft fallback only
+ * @param {number} params.adSetCount
+ * @param {string} params.metaObjective
+ * @param {string|null} params.industryCategory
+ * @param {Object|null} [params.brandKit]
+ * @param {Object|null} [params.resolvedBenchmarks] - Cascade-resolved + past-blended { cpmCents, ctrPct, cvrPct }. When provided AND objective is Sales, funnel-derived CPA wins over break-even/industry fallbacks. This is the honest projection — Meta charges by CPM and conversion rates, not by the user's product price or margin.
+ * @returns {{ learningPhaseRisk: "high"|"healthy", projectedWeeklyConversions: number, budgetPerAdSetCents: number, effectiveCpaCents: number, cpaSource: "funnel_projection"|"margin"|"industry_benchmark", warning: string|null, remedies: string[]|null, advancedDetail: string|null, recommendedBudgetCents: number|null, recommendedObjective: object|null }}
  */
 export function learningPhaseViabilityCheck({
   dailyBudgetCents,
@@ -114,6 +122,7 @@ export function learningPhaseViabilityCheck({
   metaObjective,
   industryCategory,
   brandKit,
+  resolvedBenchmarks = null,
 }) {
   // CPM-based objectives have no conversion event — viability doesn't apply
   if (metaObjective === "OUTCOME_AWARENESS" || metaObjective === "OUTCOME_ENGAGEMENT") {
@@ -144,11 +153,40 @@ export function learningPhaseViabilityCheck({
     effectiveCpaCents = benchmarks?.cpl_cents || 1200; // fallback: cross-industry ~$12
     cpaSource = "industry_benchmark";
   } else {
-    // Sales — margin-based CPA preferred, industry benchmark fallback
-    effectiveCpaCents = targetCpaCents;
-    cpaSource = "margin";
-    if (!effectiveCpaCents || effectiveCpaCents <= 0) {
-      effectiveCpaCents = benchmarks?.cpa_cents || 3800; // fallback: cross-industry ~$38
+    // Sales — funnel projection is the honest cost. Break-even (margin) only
+    // tells you what you can AFFORD per sale; it doesn't predict what Meta
+    // will CHARGE per sale. The previous implementation used break-even as if
+    // it were projected, producing optimistic learning-phase verdicts that
+    // contradicted the plan's profitability check.
+    //
+    // Two-tier funnel input lookup so the intake (which calls without
+    // resolvedBenchmarks) and the plan (which passes them explicitly) both
+    // get funnel-derived CPA:
+    //   1. resolvedBenchmarks passed in → cascade-resolved + past-blended (best)
+    //   2. industryCategory only → derive from industry-pooled benchmarks
+    let funnelInputs = resolvedBenchmarks;
+    if (!funnelInputs && benchmarks) {
+      const cpmCents = benchmarks.cpm_low_cents != null && benchmarks.cpm_high_cents != null
+        ? Math.round((benchmarks.cpm_low_cents + benchmarks.cpm_high_cents) / 2)
+        : null;
+      funnelInputs = {
+        cpmCents,
+        ctrPct: benchmarks.ctr_pct ?? null,
+        cvrPct: benchmarks.conversion_rate_pct ?? null,
+      };
+    }
+    const funnelCpa = projectCpaFromFunnel(funnelInputs || {});
+    if (funnelCpa && funnelCpa > 0) {
+      effectiveCpaCents = funnelCpa;
+      cpaSource = "funnel_projection";
+    } else if (targetCpaCents && targetCpaCents > 0) {
+      // Fallback only when funnel inputs are missing (e.g. caller didn't pass
+      // resolvedBenchmarks). Soft estimate; flag the source so downstream UI
+      // can attribute honestly.
+      effectiveCpaCents = targetCpaCents;
+      cpaSource = "margin";
+    } else {
+      effectiveCpaCents = benchmarks?.cpa_cents || 3800; // last-resort: cross-industry ~$38
       cpaSource = "industry_benchmark";
     }
   }

@@ -2,17 +2,18 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { useMetaCampaign, useCampaignHealth } from "@/hooks";
+import { useMetaCampaign, useCampaignHealth, useProducts } from "@/hooks";
 import { useCampaigns, useCampaignPlan, useOverviewSynthesis } from "@/hooks/campaign";
 import { useBrandKit } from "@/hooks/brand";
-import { usePlanDashboardData } from "@/hooks/plan";
-import { usePlan } from "@/hooks/usePlan";
+import { usePlanDashboardData, useCreatives } from "@/hooks/plan";
+import { getCampaignsFromPlan } from "@/lib/ads/draft/getCampaignsFromPlan";
 import { getIndustryByLabel, resolveMetaSpecialCategories } from "@/playbooks/industriesMeta";
 import CampaignHeader from "./CampaignHeader";
 import CampaignTabs from "./CampaignTabs";
 import { CampaignTab } from "./CampaignTab";
 import CampaignTabView from "./CampaignTabView";
 import PlanTab from "./PlanTab";
+import CreativesTab, { useCreativesReadiness } from "./CreativesTab";
 import DraftOverviewTab from "./DraftOverviewTab";
 import WizardFooter from "./PlanBriefView/WizardFooter";
 import { CampaignLoadingState, CampaignErrorState } from "./CampaignDetailPageStates";
@@ -20,6 +21,21 @@ import { CampaignLoadingState, CampaignErrorState } from "./CampaignDetailPageSt
 const VALID_TABS = ["overview", "campaign", "plan"];
 const VALID_VIEWS = ["campaign", "adsets", "ads", "assets"];
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function normalizeBlocker(blocker, fallbackBlocked) {
+  if (blocker && typeof blocker === "object") {
+    return {
+      title: blocker.title || "Push was blocked",
+      reason: blocker.reason || null,
+      steps: Array.isArray(blocker.steps) ? blocker.steps : [],
+    };
+  }
+  const text =
+    typeof blocker === "string" ? blocker
+    : typeof fallbackBlocked === "string" ? fallbackBlocked
+    : "Push was blocked. Check the campaign panel for details.";
+  return { title: text, reason: null, steps: [] };
+}
 
 export default function CampaignDetailContent({ campaignId }) {
   const searchParams = useSearchParams();
@@ -58,11 +74,25 @@ export default function CampaignDetailContent({ campaignId }) {
   // key, so OverviewTab calling these hooks again is free (shared cache).
   // Synthesis only fetches when a plan exists — preserves cost gate. Drafts
   // skip synthesis entirely (it operates on Meta insights).
-  const { plan, isLoading: isPlanLoading } = useCampaignPlan(campaign?.id);
+  const { plan, isLoading: isPlanLoading, mutate: mutatePlan } = useCampaignPlan(campaign?.id);
   const synthesis = useOverviewSynthesis(!isDraft && plan ? campaign?.id : null);
   const { brandKit } = useBrandKit();
+  const { products } = useProducts();
   const dashboard = usePlanDashboardData(plan?.plan_data || null, brandKit);
-  const headerVm = dashboard?.v4 || null;
+  // Fall back to the imported product's default asset image when the plan's
+  // product.image_url is null (older plans were generated before product
+  // images were captured). Match by shopify_product_id; otherwise use the
+  // first imported product's first image so the header isn't a grey square.
+  const headerVm = useMemo(() => {
+    const v4 = dashboard?.v4;
+    if (!v4?.product) return v4 || null;
+    if (v4.product.imageUrl) return v4;
+    const matched = products.find((p) => p.id === v4.product.productId);
+    const fallbackUrl =
+      matched?.images?.[0]?.url || products[0]?.images?.[0]?.url || null;
+    if (!fallbackUrl) return v4;
+    return { ...v4, product: { ...v4.product, imageUrl: fallbackUrl } };
+  }, [dashboard, products]);
 
   // Wizard footer state. Lifted out of PlanBrief so the footer can render as a
   // sibling of the scroll container — that lets it sit flush against the panel
@@ -70,8 +100,22 @@ export default function CampaignDetailContent({ campaignId }) {
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState(null);
   const [pushBlocked, setPushBlocked] = useState(null);
+  const [pushWarning, setPushWarning] = useState(null);
+  const [pushSuccess, setPushSuccess] = useState(null);
   const [complianceAck, setComplianceAck] = useState(false);
-  const { approvePlan, pushToMeta } = usePlan(isDraft && plan?.id ? plan.id : null);
+
+  // Creatives readiness: every ad set must have ≥1 assigned image before
+  // the wizard advances from the "creative" step to the "launch" step.
+  const { generatedAds: assignedAds } = useCreatives(isDraft && plan?.id ? plan.id : null);
+  const adSetsForReadiness = useMemo(
+    () => getCampaignsFromPlan(plan?.plan_data || null).flatMap((c) => c.ad_sets || []),
+    [plan?.plan_data],
+  );
+  const { ready: creativesReady, missing: missingAdSets } = useCreativesReadiness({
+    adSets: adSetsForReadiness, generatedAds: assignedAds,
+  });
+  // The Plan tab swaps to CreativesTab once approved (and not yet pushed).
+  const showCreativesView = isDraft && plan?.status === "approved";
 
   const complianceBlocksPush = useMemo(() => {
     const industryLabel = brandKit?.business?.industry || null;
@@ -83,33 +127,72 @@ export default function CampaignDetailContent({ campaignId }) {
   }, [brandKit?.business?.industry, plan?.plan_data?.sub_niche, complianceAck]);
 
   async function handleApprove() {
+    if (!plan?.id) return;
     setActionError(null);
     setBusy(true);
-    try { await approvePlan(); }
-    catch (err) { setActionError(err?.message || "Failed to approve plan."); }
-    finally { setBusy(false); }
+    try {
+      const res = await fetch(`/api/plans/${plan.id}/approve`, { method: "POST" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.error || `Failed to approve plan (${res.status}).`);
+      await mutatePlan();
+    } catch (err) {
+      setActionError(err?.message || "Failed to approve plan.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function handlePush() {
+    if (!plan?.id) return;
     setActionError(null);
     setPushBlocked(null);
     if (complianceBlocksPush) {
-      setPushBlocked("Acknowledge the special category notice before launching.");
+      setPushBlocked(normalizeBlocker("Acknowledge the special category notice before launching."));
       return;
     }
+    // If a warning is already on screen, this click is the user's explicit
+    // confirmation — send `confirmed: true` so the server skips the soft-warn
+    // gate and pushes for real.
+    const confirmed = !!pushWarning;
     setBusy(true);
     try {
-      const result = await pushToMeta();
-      if (result?.blocked) setPushBlocked(result.blocked || "Push was blocked. Check the campaign panel for details.");
-    } catch (err) { setActionError(err?.message || "Failed to push to Meta."); }
-    finally { setBusy(false); }
+      const res = await fetch(`/api/plans/${plan.id}/push`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirmed }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (data?.blocked) {
+        setPushBlocked(normalizeBlocker(data.blockers?.[0], data.blocked));
+        setPushWarning(null);
+      } else if (data?.requires_confirm) {
+        setPushWarning(normalizeBlocker(data.warnings?.[0]));
+      } else if (!res.ok) {
+        throw new Error(data?.error || `Failed to push to Meta (${res.status}).`);
+      } else {
+        setPushWarning(null);
+        setPushSuccess({
+          campaignsCreated: data.campaigns_created || 0,
+          adSetsCreated: data.ad_sets_created || 0,
+          adsCreated: data.ads_created || 0,
+          metaCampaignId: data.meta_campaign_id || null,
+          creativeWarnings: data.creative_warnings || [],
+        });
+        await mutatePlan();
+      }
+    } catch (err) {
+      setActionError(err?.message || "Failed to push to Meta.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   const showWizardFooter = activeTab === "plan" && isDraft && !!plan;
   const showComplianceAck = complianceBlocksPush && plan?.status === "approved";
 
-  // Add a subtle shadow under the sticky header when the content has scrolled
-  // away from the top — gives a soft visual cue that there's more above.
+  // Header has a subtle resting shadow; scrolling deepens it so the user
+  // gets a clear "there's more above" cue without the resting state feeling
+  // borderless.
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
@@ -141,11 +224,11 @@ export default function CampaignDetailContent({ campaignId }) {
     window.history.replaceState(null, "", url.toString());
   }, [activeTab, activeView]);
 
-  // Drafts only have Overview + Plan — the Campaign tab depends on Meta
-  // insights that don't exist yet. Snap back if a stale ?tab=campaign URL
-  // restores it on a draft.
+  // Drafts hide the tab row entirely — the WizardFooter drives progression
+  // (Plan → Creatives → Launch), so force the plan tab so PlanTab renders
+  // and the wizard footer is visible.
   useEffect(() => {
-    if (isDraft && activeTab === "campaign") setActiveTab("overview");
+    if (isDraft && activeTab !== "plan") setActiveTab("plan");
   }, [isDraft, activeTab]);
 
   if (isLoading) {
@@ -169,22 +252,26 @@ export default function CampaignDetailContent({ campaignId }) {
   return (
     <div className="flex flex-col h-full min-h-0 pt-4">
       <div
-        className={`sticky top-0 bg-paper/70 z-10 transition-shadow duration-200 ${
-          scrolled ? "shadow-[0_2px_8px_-2px_rgba(15,23,42,0.06)]" : ""
+        className={`sticky top-0 bg-paper/70 z-10 px-6 lg:px-10 transition-shadow duration-200 ${
+          scrolled
+            ? "shadow-[0_2px_8px_-2px_rgba(15,23,42,0.06)]"
+            : "shadow-[0_1px_2px_-1px_rgba(15,23,42,0.03)]"
         }`}
       >
         <CampaignHeader campaign={campaign} vm={headerVm} />
-        <CampaignTabs
-          activeTab={activeTab}
-          onTabChange={setActiveTab}
-          datePreset={datePreset}
-          onDatePresetChange={setDatePreset}
-          showReanalyze={!isDraft && !!plan}
-          lastAnalyzedAt={synthesis.lastAnalyzedAt || plan?.last_analyzed_at}
-          onReanalyze={synthesis.refresh}
-          isRefreshing={synthesis.isRefreshing}
-          draftMode={isDraft}
-        />
+        {!isDraft && (
+          <CampaignTabs
+            activeTab={activeTab}
+            onTabChange={setActiveTab}
+            datePreset={datePreset}
+            onDatePresetChange={setDatePreset}
+            showReanalyze={!!plan}
+            lastAnalyzedAt={synthesis.lastAnalyzedAt || plan?.last_analyzed_at}
+            onReanalyze={synthesis.refresh}
+            isRefreshing={synthesis.isRefreshing}
+            draftMode={false}
+          />
+        )}
       </div>
       <div ref={scrollRef} className="flex-1 overflow-y-auto pt-6 pb-10 px-6 lg:px-10">
         {activeTab === "overview" && (
@@ -211,12 +298,16 @@ export default function CampaignDetailContent({ campaignId }) {
           />
         )}
         {activeTab === "plan" && (
-          <PlanTab
-            campaign={campaign}
-            isDraft={isDraft}
-            showComplianceAck={showComplianceAck}
-            onComplianceAck={() => setComplianceAck(true)}
-          />
+          showCreativesView ? (
+            <CreativesTab campaign={campaign} />
+          ) : (
+            <PlanTab
+              campaign={campaign}
+              isDraft={isDraft}
+              showComplianceAck={showComplianceAck}
+              onComplianceAck={() => setComplianceAck(true)}
+            />
+          )
         )}
       </div>
       {showWizardFooter && (
@@ -227,6 +318,10 @@ export default function CampaignDetailContent({ campaignId }) {
           busy={busy}
           error={actionError}
           blocked={pushBlocked}
+          warning={pushWarning}
+          success={pushSuccess}
+          creativesReady={creativesReady}
+          missingAdSets={missingAdSets}
         />
       )}
     </div>

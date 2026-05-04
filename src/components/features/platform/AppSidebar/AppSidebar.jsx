@@ -2,7 +2,7 @@
 
 import { motion } from "motion/react";
 import {
-  BuildingStorefrontIcon,
+  RectangleStackIcon,
   ShoppingBagIcon,
   PhotoIcon,
   PaintBrushIcon,
@@ -13,7 +13,7 @@ import { useWorkspace } from "@/contexts/WorkspaceContext";
 import SidebarButton from "./SidebarButton";
 
 const MENU_ITEMS = [
-  { id: "campaigns", icon: BuildingStorefrontIcon, label: "Campaigns" },
+  { id: "campaigns", icon: RectangleStackIcon, label: "Campaigns" },
   { id: "divider-1", divider: true },
   { id: "products", icon: ShoppingBagIcon, label: "Products" },
   { id: "assets", icon: PhotoIcon, label: "Assets" },

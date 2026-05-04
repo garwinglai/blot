@@ -242,7 +242,20 @@ export default function useIntegrationActions() {
   const handleDisconnect = useCallback(async (integration) => {
     setDisconnecting((prev) => ({ ...prev, [integration.id]: true }));
     try {
-      await fetch(integration.disconnectUrl, { method: "POST" });
+      const res = await fetch(integration.disconnectUrl, { method: "POST" });
+      const data = await res.json().catch(() => ({}));
+      // If Meta-side revoke didn't confirm, the user's previously-shared
+      // pages will still appear greyed-out as "Previously shared" on the
+      // next reconnect. Tell them how to fully reset.
+      if (integration.id === "meta" && data?.success && data?.metaRevoked === false) {
+        alert(
+          "Removed from Blot, but Meta didn't confirm the revoke.\n\n" +
+          "To fully reset (so pages show as fresh on reconnect):\n" +
+          "1. Open facebook.com → Settings & Privacy → Settings → Apps and Websites\n" +
+          "2. Find Blot AI under Active → Remove\n" +
+          "3. Then reconnect inside Blot.",
+        );
+      }
       refetch();
     } finally {
       setDisconnecting((prev) => ({ ...prev, [integration.id]: false }));

@@ -19,14 +19,16 @@ export default function CampaignLinkCard({ campaignId, campaignName }) {
     <button
       type="button"
       onClick={handleClick}
-      className="mt-3 flex items-center gap-3 px-4 py-3 rounded-xl border border-slate/15 hover:border-plum/30 hover:bg-plum/3 transition-colors w-full text-left"
+      className="mt-3 flex items-center gap-3 px-4 py-3.5 rounded-xl border border-plum/25 bg-plum/5 hover:border-plum/45 hover:bg-plum/8 transition-colors w-full text-left shadow-sm"
     >
-      <DocumentTextIcon className="w-5 h-5 text-plum/50 shrink-0" />
+      <span className="flex items-center justify-center w-9 h-9 rounded-lg bg-plum/15 shrink-0">
+        <DocumentTextIcon className="w-5 h-5 text-plum" />
+      </span>
       <div className="flex-1 min-w-0">
-        <p className="text-[13px] font-medium text-ink">View Campaign Plan</p>
-        <p className="text-[11px] text-slate/50 truncate">{campaignName || "Campaign"}</p>
+        <p className="text-sm font-semibold text-ink">View Campaign Plan</p>
+        <p className="text-[11px] text-slate/60 truncate">{campaignName || "Campaign"}</p>
       </div>
-      <ChevronRightIcon className="w-4 h-4 text-slate/30 shrink-0" />
+      <ChevronRightIcon className="w-4 h-4 text-plum/60 shrink-0" />
     </button>
   );
 }

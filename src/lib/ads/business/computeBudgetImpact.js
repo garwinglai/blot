@@ -7,6 +7,14 @@
  * (what Meta will likely charge), NOT break-even CPA (price × margin).
  * Break-even CPA is now a separate profitability signal.
  *
+ * KEY CHANGE (2026-05-03): For Sales objective, switched from
+ * `priceCents / industry_avg_roas` to funnel-derived CPA via
+ * `projectCpaFromFunnel` (CPM ÷ CTR × CVR). The price/avg_roas formula was
+ * circular — it assumed the user would automatically match industry-average
+ * ROAS at any budget, which is unfounded. Funnel math reflects how Meta
+ * actually charges (per impression) and converts (CTR/CVR), so the
+ * recommendation now matches what the plan generator shows.
+ *
  * Composes primitives from industryBenchmarks and objectivePlacementPlaybook.
  */
 
@@ -15,6 +23,31 @@ import { OBJECTIVE_BUDGET_KNOWLEDGE, EVENT_NAMES } from "@/playbooks/objectivePl
 import { getSeasonalMultiplier } from "@/playbooks/seasonalityMultipliers";
 import { computePhasedPlan } from "@/playbooks/budgetPacingPlaybook";
 import { blendPastCPA } from "@/lib/ads/business/pastCampaignBlending";
+import { projectCpaFromFunnel } from "@/lib/ads/business/mathHelpers";
+
+/**
+ * Pull funnel inputs (CPM, CTR, CVR) from a benchmarks object and project
+ * Sales CPA via the shared funnel helper. Used by both budget-impact and
+ * recommended-budget paths so they stay aligned.
+ *
+ * Returns { cpaCents, source } when funnel inputs are present, else null.
+ * source = "funnel_cascade" when any cascade-resolved field was used,
+ * "funnel_industry" when only legacy pooled benchmarks were available.
+ */
+function projectSalesCpaFromBenchmarks(benchmarks) {
+  if (!benchmarks) return null;
+  const cpmCents = benchmarks.cpm_low_cents != null && benchmarks.cpm_high_cents != null
+    ? Math.round((benchmarks.cpm_low_cents + benchmarks.cpm_high_cents) / 2)
+    : null;
+  const ctrPct = benchmarks.ctr_pct ?? null;
+  const cvrPct = benchmarks.conversion_rate_pct ?? null;
+  const cpa = projectCpaFromFunnel({ cpmCents, ctrPct, cvrPct });
+  if (cpa == null) return null;
+  return {
+    cpaCents: cpa,
+    source: benchmarks._fromCascade ? "funnel_cascade" : "funnel_industry",
+  };
+}
 
 const LEARNING_PHASE_EVENTS = 50;
 
@@ -58,16 +91,22 @@ export function computeBudgetImpact({
   const benchmarks = overlayBench(resolvedBenchmarks, legacy);
 
   // Estimated cost per event — what Meta will likely charge.
-  // For Sales: use product price / industry ROAS when available (product-specific).
-  // Falls back to industry CPA benchmark. Leads/Traffic use CPC/CPL (price-independent).
+  // For Sales: funnel math (CPM ÷ CTR × CVR) is the honest projection. The
+  // earlier `priceCents / avg_roas` formula was circular — it assumed the
+  // user would automatically hit industry-average ROAS at any budget.
+  // Leads/Traffic still use CPL/CPC direct benchmarks (those ARE the cost
+  // per event for those objectives, no funnel translation needed).
   let costPerEventCents;
   let cpaSource = benchmarks._fromCascade ? "blot_platform_cascade" : "industry_benchmark";
   if (objectiveKey === "OUTCOME_SALES") {
-    if (priceCents && benchmarks?.avg_roas) {
-      costPerEventCents = Math.max(500, Math.round(priceCents / benchmarks.avg_roas));
-      cpaSource = benchmarks._fromCascade ? "product_roas_cascade" : "product_roas";
+    const funnel = projectSalesCpaFromBenchmarks(benchmarks);
+    if (funnel) {
+      costPerEventCents = funnel.cpaCents;
+      cpaSource = funnel.source;
+    } else if (benchmarks?.cpa_cents) {
+      costPerEventCents = benchmarks.cpa_cents;
     } else {
-      costPerEventCents = benchmarks?.cpa_cents || 3800;
+      costPerEventCents = 3800;
     }
   } else if (objectiveKey === "OUTCOME_TRAFFIC") {
     costPerEventCents = benchmarks?.cpc_cents || 80;
@@ -225,13 +264,17 @@ export function computeRecommendedTotalBudget({
   let priceCentsUsed = null;
   let avgRoasUsed = null;
   if (objectiveKey === "OUTCOME_SALES") {
-    if (priceCents && benchmarks?.avg_roas) {
-      costPerEventCents = Math.max(500, Math.round(priceCents / benchmarks.avg_roas));
-      cpaSource = "product_roas";
-      priceCentsUsed = priceCents;
-      avgRoasUsed = benchmarks.avg_roas;
+    // Funnel-derived CPA is the honest projection. Replaces the prior
+    // `priceCents / avg_roas` formula. Same shared helper drives the plan's
+    // computeProfitabilityCheck — intake recommendation now matches plan.
+    const funnel = projectSalesCpaFromBenchmarks(benchmarks);
+    if (funnel) {
+      costPerEventCents = funnel.cpaCents;
+      cpaSource = funnel.source;
+    } else if (benchmarks?.cpa_cents) {
+      costPerEventCents = benchmarks.cpa_cents;
     } else {
-      costPerEventCents = benchmarks?.cpa_cents || 3800;
+      costPerEventCents = 3800;
     }
   } else if (objectiveKey === "OUTCOME_TRAFFIC") {
     costPerEventCents = benchmarks?.cpc_cents || 80;

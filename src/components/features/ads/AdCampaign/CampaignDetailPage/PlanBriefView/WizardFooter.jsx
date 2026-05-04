@@ -6,36 +6,69 @@ const STEPS = [
   { key: "launch", label: "Launch" },
 ];
 
-// Maps plan.status → which wizard step the user is on. Until Phase 6 ships
-// the creative pipeline, an approved plan jumps the wizard to the launch
-// step (skipping the empty creatives step).
-function statusToStep(status) {
-  if (status === "approved") return "launch";
-  if (status === "pushed") return null; // all done
+// Maps plan.status (+ creatives readiness) → wizard step.
+// approved + missing-creatives → "creative", approved + ready → "launch".
+function statusToStep(status, creativesReady) {
+  if (status === "approved") return creativesReady ? "launch" : "creative";
+  if (status === "pushed") return null;
   return "plan";
 }
 
-// Returns the primary action for the current state. Step 1 (plan) calls
-// onApprove. Final step (launch) calls onPush. Creatives step is a future
-// state — its button is disabled with a "coming soon" hint.
-function actionFor({ status, onApprove, onPush }) {
+// Action for the current state. The Creatives step shares the Push button
+// but disables it until every ad set has at least one image — the missing
+// ad set names get surfaced in the disabled-button hint above.
+function actionFor({ status, onApprove, onPush, hasWarning, creativesReady, isLaunched }) {
+  if (isLaunched) return { label: "Launched", handler: null, disabled: true };
   if (status === "draft") return { label: "Approve plan", handler: onApprove, disabled: false };
-  if (status === "approved") return { label: "Push to Meta", handler: onPush, disabled: false };
-  if (status === "pushed") return { label: "Pushed", handler: null, disabled: true };
+  if (status === "approved") {
+    if (!creativesReady) {
+      return { label: "Push to Meta", handler: onPush, disabled: true };
+    }
+    return {
+      label: hasWarning ? "Launch anyway" : "Push to Meta",
+      handler: onPush,
+      disabled: false,
+    };
+  }
+  if (status === "pushed") return { label: "Launched", handler: null, disabled: true };
   return { label: "Approve plan", handler: onApprove, disabled: false };
 }
 
-export default function WizardFooter({ status, onApprove, onPush, busy, error, blocked }) {
-  const currentStep = statusToStep(status);
-  const action = actionFor({ status, onApprove, onPush });
+export default function WizardFooter({
+  status, onApprove, onPush, busy, error, blocked, warning, success,
+  creativesReady = true, missingAdSets = [],
+}) {
+  const currentStep = statusToStep(status, creativesReady);
+  const action = actionFor({ status, onApprove, onPush, hasWarning: !!warning, creativesReady, isLaunched: status === "pushed" || !!success });
+
+  // Once a push succeeded, the plan flips to status="pushed" and SWR
+  // refetches — but until that lands, lean on the local `success` flag so
+  // the launched panel paints immediately on click.
+  const isLaunched = status === "pushed" || !!success;
+
+  // While we're on the creative step, replace the warning/error stack with a
+  // "what's missing" hint so the user knows why Push is disabled.
+  const creativeHint = !creativesReady && status === "approved" && !blocked && !warning && !isLaunched
+    ? `Add at least one image to: ${missingAdSets.join(", ")}.`
+    : null;
 
   return (
     <div className="bg-paper border-t border-slate/15 shadow-[0_-2px_8px_-2px_rgba(15,23,42,0.06)]">
-      {(error || blocked) && (
+      {isLaunched ? (
+        <LaunchedPanel success={success} />
+      ) : blocked ? (
+        <NoticePanel notice={blocked} tone="block" />
+      ) : warning ? (
+        <NoticePanel notice={warning} tone="warn" />
+      ) : error ? (
         <div className="px-4 py-2 max-w-2xl mx-auto">
-          <p className="text-[12px] text-apricot leading-relaxed">{blocked || error}</p>
+          <p className="text-[12px] text-apricot leading-relaxed">{error}</p>
         </div>
-      )}
+      ) : creativeHint ? (
+        <div className="px-4 py-2 max-w-2xl mx-auto">
+          <p className="text-[12px] text-slate/70 leading-relaxed">{creativeHint}</p>
+        </div>
+      ) : null}
       <div className="px-4 py-3 max-w-2xl mx-auto flex items-center justify-between gap-6">
         <div className="flex items-center gap-2 min-w-0">
           {STEPS.map((step, i) => {
@@ -61,6 +94,57 @@ export default function WizardFooter({ status, onApprove, onPush, busy, error, b
           {busy ? "Working…" : action.label}
         </button>
       </div>
+    </div>
+  );
+}
+
+function LaunchedPanel({ success }) {
+  const campaigns = success?.campaignsCreated || 0;
+  const adSets = success?.adSetsCreated || 0;
+  const ads = success?.adsCreated || 0;
+  const warnings = success?.creativeWarnings || [];
+  const devModeWarning = warnings.find((w) => w?.type === "app_in_dev_mode");
+
+  const parts = [];
+  if (campaigns > 0) parts.push(`${campaigns} campaign${campaigns === 1 ? "" : "s"}`);
+  if (adSets > 0) parts.push(`${adSets} ad set${adSets === 1 ? "" : "s"}`);
+  if (ads > 0) parts.push(`${ads} ad${ads === 1 ? "" : "s"}`);
+  const detail = parts.length
+    ? `${parts.join(" · ")} created on Meta. They're paused — review and turn them on in Meta Ads Manager.`
+    : "Campaign pushed to Meta. It's paused — review and turn it on in Meta Ads Manager.";
+
+  return (
+    <div className="px-4 py-3 max-w-2xl mx-auto">
+      <p className="text-[12px] font-medium text-emerald-700 leading-relaxed">Launched</p>
+      <p className="mt-0.5 text-[12px] text-ink/70 leading-relaxed">{detail}</p>
+      {devModeWarning && (
+        <p className="mt-1.5 text-[11px] text-amber-700 leading-relaxed">
+          Ads were not created — your Meta App is in Development mode. Once Meta approves the app for Live mode, ad creation will work without changes.
+        </p>
+      )}
+    </div>
+  );
+}
+
+function NoticePanel({ notice, tone }) {
+  const titleColor = tone === "block" ? "text-apricot" : "text-amber-700";
+  return (
+    <div className="px-4 py-3 max-w-2xl mx-auto">
+      <p className={`text-[12px] font-medium leading-relaxed ${titleColor}`}>
+        {notice.title}
+      </p>
+      {notice.reason && (
+        <p className="mt-0.5 text-[12px] text-ink/70 leading-relaxed">
+          {notice.reason}
+        </p>
+      )}
+      {notice.steps?.length > 0 && (
+        <ul className="mt-1.5 space-y-0.5 text-[12px] text-ink/65 leading-relaxed list-disc pl-4">
+          {notice.steps.map((step, i) => (
+            <li key={i}>{step}</li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

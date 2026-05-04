@@ -338,6 +338,16 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
             status="planning"
           />
         )}
+        {message.metadata?.plan_alerts_text && (
+          <div className="mt-4">
+            <MessageContent content={message.metadata.plan_alerts_text} isUser={false} variant={variant} />
+          </div>
+        )}
+        {message.metadata?.plan_structure_text && (
+          <div className="mt-4">
+            <MessageContent content={message.metadata.plan_structure_text} isUser={false} variant={variant} />
+          </div>
+        )}
         {message.metadata?.prompt_for_choice?.type === "intake_questions" && (
           intakeActive && !intakeInitialAnswers ? (
             <IntakeQuestionBlock

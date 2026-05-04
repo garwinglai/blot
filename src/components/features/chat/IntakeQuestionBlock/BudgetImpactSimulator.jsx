@@ -195,6 +195,15 @@ export default function BudgetImpactSimulator({
   const [endDate, setEndDate] = useState(initialBudgetState.end);
   const endHiddenRef = useRef(null);
 
+  // Did the user voice a budget in chat (or restore a confirmed answer)?
+  // If yes, the slider stays at their stated value. If no, the slider mirrors
+  // Blot's live recommendation until the user touches it. Without this, the
+  // slider locks to whatever recommendation existed on first render — but
+  // useResolvedBenchmarks resolves async via SWR, so the marker shifts to
+  // the cascade-resolved value while the slider stays on the seed value.
+  const userVoicedBudget = !!(extractedBudget?.dailyCents || userRate || isTotalBudget);
+  const userTouchedSliderRef = useRef(false);
+
   const openEndPicker = () => {
     const el = endHiddenRef.current;
     if (!el) return;
@@ -218,6 +227,7 @@ export default function BudgetImpactSimulator({
   const commitEdit = useCallback(() => {
     const parsed = parseInt(editValue, 10);
     if (parsed && parsed >= 5) {
+      userTouchedSliderRef.current = true;
       setDailyCents(Math.min(Math.max(parsed * 100, MIN_DAILY), MAX_DAILY));
     }
     setEditing(false);
@@ -230,10 +240,32 @@ export default function BudgetImpactSimulator({
     resolvedBenchmarks: resolvedBench,
   }), [objectiveKey, productArgs, effectiveIndustry, pastCampaignData, resolvedBench]);
 
-  const recommendedDailyCents = useMemo(
-    () => Math.ceil(blotRecommendation.totalBudgetCents / 7),
-    [blotRecommendation.totalBudgetCents]
-  );
+  // Round the recommended daily UP to the next slider step ($5).
+  //
+  // Why both ceils:
+  //   1. ceil(total / 7) — daily that hits 50 events at the funnel CPA
+  //   2. ceil(... / DAILY_STEP) × DAILY_STEP — round to a slider tick
+  //
+  // Without (2), the recommendation can land between ticks (e.g. $178.08).
+  // The user would see "$178/day", type 178 into the slider, and the
+  // projection (`Math.floor(daily × 7 / cpa)`) would return 49, not 50,
+  // because we lost the fractional cent. Rounding up to the next tick
+  // guarantees the recommendation always clears the 50-event bar.
+  const recommendedDailyCents = useMemo(() => {
+    const raw = Math.ceil(blotRecommendation.totalBudgetCents / 7);
+    return Math.ceil(raw / DAILY_STEP) * DAILY_STEP;
+  }, [blotRecommendation.totalBudgetCents]);
+
+  // Sync the slider to the live recommendation while the user hasn't voiced
+  // a budget and hasn't touched the slider yet. Resolves the async-benchmarks
+  // race: first render seeds from the fallback recommendation, then SWR
+  // returns and the cascade-resolved recommendation lands here.
+  useEffect(() => {
+    if (userVoicedBudget) return;
+    if (userTouchedSliderRef.current) return;
+    const clamped = Math.min(Math.max(recommendedDailyCents, MIN_DAILY), MAX_DAILY);
+    setDailyCents(clamped);
+  }, [recommendedDailyCents, userVoicedBudget]);
 
   const cpaCents = blotRecommendation.costPerEventCents;
   const projectedWeeklyEvents = cpaCents > 0 ? Math.floor((dailyCents * 7) / cpaCents) : 0;
@@ -262,6 +294,7 @@ export default function BudgetImpactSimulator({
   const [showMath, setShowMath] = useState(false);
 
   const applyRecommendation = useCallback(() => {
+    userTouchedSliderRef.current = true;
     setDailyCents(Math.min(Math.max(recommendedDailyCents, MIN_DAILY), MAX_DAILY));
   }, [recommendedDailyCents]);
 
@@ -390,7 +423,7 @@ export default function BudgetImpactSimulator({
         <div className="relative">
           <input
             type="range" min={MIN_DAILY} max={MAX_DAILY} step={DAILY_STEP} value={dailyCents}
-            onChange={(e) => setDailyCents(Number(e.target.value))} disabled={disabled}
+            onChange={(e) => { userTouchedSliderRef.current = true; setDailyCents(Number(e.target.value)); }} disabled={disabled}
             className="w-full h-1.5 bg-slate/15 rounded-full appearance-none cursor-pointer
               [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-5 [&::-webkit-slider-thumb]:h-5
               [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-plum [&::-webkit-slider-thumb]:cursor-pointer
@@ -502,6 +535,9 @@ function BlotContextBlock({
   const industryLabel = industryCategory ? industryCategory.replace(/_/g, " ").toLowerCase() : null;
 
   // Standalone source sentence that sits under the Cost row in the receipt.
+  // funnel_cascade / funnel_industry → CPA = CPM ÷ (CTR × CVR), the honest
+  // mechanical projection. product_roas was the legacy circular formula and
+  // is no longer emitted by computeRecommendedTotalBudget.
   let sourceLine;
   if (cpaSource === "past_campaign_blend" && pastWeight >= 0.7) {
     sourceLine = `Mostly from your past campaigns (${Math.round(pastWeight * 100)}% weight), lightly blended with industry data.`;
@@ -509,12 +545,14 @@ function BlotContextBlock({
     sourceLine = `Blended from your past campaigns at ${fmt(rawPastCpaCents)} (${Math.round(pastWeight * 100)}%) and industry at ${fmt(industryCpaCents)} (${Math.round((1 - pastWeight) * 100)}%).`;
   } else if (cpaSource === "past_campaign_blend") {
     sourceLine = `${industryLabel ? industryLabel.charAt(0).toUpperCase() + industryLabel.slice(1) : "Industry"} averages. Your past data is too thin or too old to carry weight.`;
-  } else if (cpaSource === "product_roas" && priceCentsUsed && avgRoasUsed) {
-    sourceLine = `Your ${fmt(priceCentsUsed)} product price divided by the ${avgRoasUsed}x ${industryLabel || "industry"} return benchmark.`;
+  } else if (cpaSource === "funnel_cascade") {
+    sourceLine = `${industryLabel ? industryLabel.charAt(0).toUpperCase() + industryLabel.slice(1) : "Industry"} impression costs and conversion rates from Blot's platform data and industry benchmarks.`;
+  } else if (cpaSource === "funnel_industry") {
+    sourceLine = `${industryLabel ? industryLabel.charAt(0).toUpperCase() + industryLabel.slice(1) : "Industry"}-average impression costs and conversion rates. Your real campaign data will calibrate this.`;
   } else {
     sourceLine = industryLabel
-      ? `${industryLabel.charAt(0).toUpperCase() + industryLabel.slice(1)} industry averages. No product price or return data to calibrate.`
-      : "Industry averages. No category data to calibrate.";
+      ? `${industryLabel.charAt(0).toUpperCase() + industryLabel.slice(1)} industry averages.`
+      : "Industry averages.";
   }
 
   const headline = buildHeadline({
@@ -596,7 +634,13 @@ function BlotContextBlock({
               hint={sourceLine}
             />
             <div className="border-t border-slate/15 my-2" />
-            <MathRow label="Weekly spend" value={fmt(totalBudgetCents)} />
+            {/* Weekly spend reflects the ROUNDED recommended daily (×7), not
+                the raw 50×CPA floor. Otherwise the receipt would read e.g.
+                "Weekly $1,247 ÷ 7 = $180" which doesn't add up. Showing
+                recommendedDailyCents × 7 keeps the math row internally
+                consistent — and slightly more than the 50-event floor, which
+                is the point: round up to land cleanly on a slider tick. */}
+            <MathRow label="Weekly spend" value={fmt(recommendedDailyCents * 7)} />
             <MathRow label="÷ 7 days" value={`${fmt(recommendedDailyCents)} a day`} emphasis />
           </div>
         </div>
@@ -741,7 +785,7 @@ function buildHeadline({
     <>
       At this rate, Meta sees about{" "}
       <span className="font-medium text-ink">{projectedWeeklyEvents} {eventName} a week</span>. It needs 50 to reliably find who your best customers are. Blot recommends{" "}
-      <span className="font-medium text-ink">{fmt(recommendedDailyCents)} a day</span>.
+      <span className="font-medium text-ink">{fmt(recommendedDailyCents)} a day</span>. These projections are based on industry priors. Your real numbers will take over once the campaign runs, but going below the recommended budget risks higher costs and weaker performance for the whole campaign, not just the first week.
     </>
   );
 }

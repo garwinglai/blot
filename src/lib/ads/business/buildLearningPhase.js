@@ -41,13 +41,27 @@ export function buildLearningPhase({
   let daysToExit = null;
   let minDailySpendCents = null;
 
-  if (predictions?.projected?.conversions && predictions?.projected?.durationDays) {
-    // Use profitability check projections
-    projectedEventsPerDay = Math.round(
-      (predictions.projected.conversions / predictions.projected.durationDays) * 10
-    ) / 10;
+  // Source of truth: predictions from computeProfitabilityCheck (real funnel
+  // math). The previous accessor `predictions.projected.conversions` was wrong
+  // — that path doesn't exist on the predictions shape — so this branch never
+  // fired and execution always fell through to the break-even fallback below,
+  // producing optimistic projections that contradicted the alert/structure
+  // sections. Fixed accessor reads `predictions.projectedConversions` (top
+  // level) and derives durationDays from totalSpendCents / dailyBudgetCents.
+  if (
+    predictions?.projectedConversions != null
+    && predictions?.totalSpendCents
+    && dailyBudgetCents > 0
+  ) {
+    const durationFromPredictions = predictions.totalSpendCents / dailyBudgetCents;
+    if (durationFromPredictions > 0) {
+      projectedEventsPerDay =
+        Math.round((predictions.projectedConversions / durationFromPredictions) * 10) / 10;
+    }
   } else if (targetCpaCents && targetCpaCents > 0) {
-    // Estimate from budget / CPA
+    // Fallback only when predictions aren't available (e.g. plan inputs too
+    // sparse for funnel math). Uses break-even CPA, so projection is
+    // optimistic; downstream callers should treat this as a soft estimate.
     const effectiveCpa = getEffectiveCpa(targetCpaCents, optimizationEvent);
     if (effectiveCpa > 0) {
       projectedEventsPerDay = Math.round((dailyPerSet / effectiveCpa) * 10) / 10;
