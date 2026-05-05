@@ -7,6 +7,7 @@ import { PageTransition } from "@/components/ui/PageTransition";
 import StepProgress from "./StepProgress";
 import WebsiteUrlStep from "./steps/WebsiteUrlStep";
 import SelectProductsStep from "./steps/SelectProductsStep";
+import ShopifyMarginStep from "./steps/ShopifyMarginStep";
 import ConnectMetaStep from "./steps/ConnectMetaStep";
 import ConnectCanvaStep from "./steps/ConnectCanvaStep";
 import SelectScrapedImagesStep from "./steps/SelectScrapedImagesStep";

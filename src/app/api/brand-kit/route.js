@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { parseTypographyFromStorage, formatTypographyForStorage } from "@/lib/utils/typography";
+import { getOrCreateBusinessEconomics, upsertBusinessEconomics, getBusinessEconomics } from "@/lib/db/businessEconomics";
 
 // GET /api/brand-kit - Fetch user's brand kit (business + branding data)
 export async function GET() {
@@ -14,7 +15,7 @@ export async function GET() {
     // Find or create business_profiles — prefer the row with data (last_scraped_at)
     let { data: businessProfile } = await supabase
       .from("business_profiles")
-      .select("id, business_name, industry, business_description, target_audience, source_url, last_scraped_at, industry_benchmarks, benchmarks_fetched_at, profit_margin_percent, aov_cents_override, address_line1, address_line2, city, region, postal_code, country, latitude, longitude, place_id")
+      .select("id, business_name, industry, business_description, target_audience, source_url, last_scraped_at, industry_benchmarks, benchmarks_fetched_at, address_line1, address_line2, city, region, postal_code, country, latitude, longitude, place_id")
       .eq("user_id", user.id)
       .order("last_scraped_at", { ascending: false, nullsFirst: false })
       .limit(1)
@@ -24,7 +25,7 @@ export async function GET() {
       const { data: newBp, error: createBpError } = await supabase
         .from("business_profiles")
         .insert({ user_id: user.id })
-        .select("id, business_name, industry, business_description, target_audience, source_url, last_scraped_at, industry_benchmarks, benchmarks_fetched_at, profit_margin_percent, aov_cents_override, address_line1, address_line2, city, region, postal_code, country, latitude, longitude, place_id")
+        .select("id, business_name, industry, business_description, target_audience, source_url, last_scraped_at, industry_benchmarks, benchmarks_fetched_at, address_line1, address_line2, city, region, postal_code, country, latitude, longitude, place_id")
         .single();
 
       if (createBpError) {
@@ -33,6 +34,9 @@ export async function GET() {
       }
       businessProfile = newBp;
     }
+
+    // Load economics from business_economics (separate table from business_profiles)
+    const economics = await getOrCreateBusinessEconomics(supabase, user.id, businessProfile.id);
 
     // Find or create branding record with ALL fields
     let { data: branding, error: brandingError } = await supabase
@@ -66,25 +70,20 @@ export async function GET() {
       return NextResponse.json({ error: "Failed to fetch branding" }, { status: 500 });
     }
 
-    // Compute AOV from product assets as fallback for the override
-    let computedAovCents = null;
-    if (!businessProfile.aov_cents_override) {
-      const { data: productAssets } = await supabase
-        .from("assets")
-        .select("price_cents")
-        .eq("user_id", user.id)
-        .eq("asset_category", "product")
-        .gt("price_cents", 0);
-      if (productAssets?.length > 0) {
-        computedAovCents = Math.round(productAssets.reduce((s, a) => s + a.price_cents, 0) / productAssets.length);
-      }
-    }
+    // AOV resolution: prefer override, then synced AOV from economics table.
+    // (Asset-derived AOV fallback was removed when assets.price_cents was dropped.)
+    const aovOverride = economics?.aov_cents_override || null;
+    const aovSynced = economics?.aov_cents || null;
+    const resolvedAovCents = aovOverride || aovSynced || null;
+    const profitMarginPercent = economics?.profit_margin_percent != null
+      ? Number(economics.profit_margin_percent)
+      : null;
 
     return NextResponse.json({
       id: branding.id,
       // Business context
-      aov_cents: businessProfile.aov_cents_override || computedAovCents || null,
-      profit_margin_percent: businessProfile.profit_margin_percent ? Number(businessProfile.profit_margin_percent) : null,
+      aov_cents: resolvedAovCents,
+      profit_margin_percent: profitMarginPercent,
       business: {
         id: businessProfile.id,
         business_name: businessProfile.business_name || "",
@@ -95,7 +94,7 @@ export async function GET() {
         last_scraped_at: businessProfile.last_scraped_at || null,
         industry_benchmarks: businessProfile.industry_benchmarks || null,
         benchmarks_fetched_at: businessProfile.benchmarks_fetched_at || null,
-        aov_cents_override: businessProfile.aov_cents_override || null,
+        aov_cents_override: aovOverride,
         address: {
           line1: businessProfile.address_line1 || "",
           line2: businessProfile.address_line2 || "",
@@ -107,8 +106,13 @@ export async function GET() {
           lng: businessProfile.longitude ? Number(businessProfile.longitude) : null,
           place_id: businessProfile.place_id || "",
         },
-        aov_cents_computed: computedAovCents,
-        profit_margin_percent: businessProfile.profit_margin_percent ? Number(businessProfile.profit_margin_percent) : null,
+        aov_cents_computed: aovSynced,
+        aov_source: economics?.aov_source || null,
+        aov_sample_size: economics?.aov_sample_size || null,
+        aov_window_days: economics?.aov_window_days || null,
+        aov_breakdown: economics?.aov_breakdown || {},
+        aov_last_synced_at: economics?.aov_last_synced_at || null,
+        profit_margin_percent: profitMarginPercent,
       },
       // Visual identity
       brand_colors: branding.brand_colors || [],
@@ -163,7 +167,9 @@ export async function POST(request) {
       return NextResponse.json({ error: "Business profile not found" }, { status: 404 });
     }
 
-    // Update business_profiles if business data provided
+    // Update business_profiles if business data provided.
+    // Economics fields (aov_cents_override, profit_margin_percent) are split
+    // into a separate write against business_economics.
     if (business) {
       const businessUpdate = { updated_at: new Date().toISOString() };
       if (business.business_name !== undefined) businessUpdate.business_name = business.business_name;
@@ -172,8 +178,6 @@ export async function POST(request) {
       if (business.target_audience !== undefined) businessUpdate.target_audience = business.target_audience;
       if (business.source_url !== undefined) businessUpdate.source_url = business.source_url;
       if (business.last_scraped_at !== undefined) businessUpdate.last_scraped_at = business.last_scraped_at;
-      if (business.aov_cents_override !== undefined) businessUpdate.aov_cents_override = business.aov_cents_override;
-      if (business.profit_margin_percent !== undefined) businessUpdate.profit_margin_percent = business.profit_margin_percent;
       // Address: accept either individual fields OR a nested `address` object.
       // The intake geo step sends a nested object after the user picks a place
       // from Google autocomplete; the brand kit settings form may send either.
@@ -194,6 +198,35 @@ export async function POST(request) {
 
       if (businessUpdateError) {
         console.error("Failed to update business profile:", businessUpdateError);
+      }
+
+      // Split economics fields into business_economics. Only flip aov_source
+      // to "manual" when the override value actually changes — otherwise an
+      // unrelated brand kit save (e.g. setting business_name post-scrape)
+      // that happens to spread the existing aov_cents_override forward would
+      // silently clobber the Shopify-sourced provenance.
+      const economicsUpdate = {};
+      if (business.aov_cents_override !== undefined) {
+        let prevOverride = null;
+        try {
+          const existing = await getBusinessEconomics(supabase, user.id);
+          prevOverride = existing?.aov_cents_override ?? null;
+        } catch {
+          // If the lookup fails we err on the side of NOT flipping the badge
+          // — provenance noise is worse than a missed manual flip.
+        }
+        economicsUpdate.aov_cents_override = business.aov_cents_override;
+        if (prevOverride !== business.aov_cents_override) {
+          economicsUpdate.aov_source = "manual";
+        }
+      }
+      if (business.profit_margin_percent !== undefined) economicsUpdate.profit_margin_percent = business.profit_margin_percent;
+      if (Object.keys(economicsUpdate).length > 0) {
+        try {
+          await upsertBusinessEconomics(supabase, user.id, businessProfile.id, economicsUpdate);
+        } catch (economicsError) {
+          console.error("Failed to update business economics:", economicsError);
+        }
       }
     }
 
@@ -222,12 +255,14 @@ export async function POST(request) {
       return NextResponse.json({ error: "Failed to update branding" }, { status: 500 });
     }
 
-    // Fetch updated business profile for response
+    // Fetch updated business profile for response (economics fields come from
+    // business_economics, not business_profiles)
     const { data: updatedBusiness } = await supabase
       .from("business_profiles")
-      .select("id, business_name, industry, business_description, target_audience, source_url, last_scraped_at, aov_cents_override, profit_margin_percent")
+      .select("id, business_name, industry, business_description, target_audience, source_url, last_scraped_at")
       .eq("id", businessProfile.id)
       .single();
+    const updatedEconomics = await getOrCreateBusinessEconomics(supabase, user.id, businessProfile.id);
 
     return NextResponse.json({
       id: branding.id,
@@ -239,8 +274,8 @@ export async function POST(request) {
         target_audience: updatedBusiness?.target_audience || "",
         source_url: updatedBusiness?.source_url || "",
         last_scraped_at: updatedBusiness?.last_scraped_at || null,
-        aov_cents_override: updatedBusiness?.aov_cents_override || null,
-        profit_margin_percent: updatedBusiness?.profit_margin_percent ? Number(updatedBusiness.profit_margin_percent) : null,
+        aov_cents_override: updatedEconomics?.aov_cents_override || null,
+        profit_margin_percent: updatedEconomics?.profit_margin_percent != null ? Number(updatedEconomics.profit_margin_percent) : null,
       },
       brand_colors: branding.brand_colors || [],
       typography_styles: parseTypographyFromStorage(branding.typography_styles),

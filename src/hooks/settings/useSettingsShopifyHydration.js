@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { mutate } from "swr";
 import useNDJSONStream from "@/hooks/useNDJSONStream";
 
@@ -11,10 +11,22 @@ import useNDJSONStream from "@/hooks/useNDJSONStream";
  */
 export default function useSettingsShopifyHydration() {
   const stream = useNDJSONStream("/api/onboarding/shopify-hydrate");
+  const lastStatusRef = useRef(null);
 
   const startHydration = useCallback(() => {
     stream.start({ mode: "settings" }, ["assets"]);
   }, [stream.start]);
+
+  // Refresh dependent SWR caches when hydration completes so the BrandKit
+  // panel reflects the freshly-pulled AOV / revenue without a manual reload.
+  useEffect(() => {
+    if (stream.status === "done" && lastStatusRef.current !== "done") {
+      mutate("brand-kit");
+      mutate("shopify-data");
+      mutate("shopify-products");
+    }
+    lastStatusRef.current = stream.status;
+  }, [stream.status]);
 
   const brandConflict = useMemo(() => {
     if (!stream.result?.brand?.conflict) return null;

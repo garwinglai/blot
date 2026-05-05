@@ -17,6 +17,7 @@ import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { createAdminClient } from "@/services/database/admin";
 import { resolveBenchmarks } from "@/lib/ads/business/resolveBenchmarks";
+import { getBusinessEconomics } from "@/lib/db/businessEconomics";
 
 // Map Meta display labels (what the campaign object carries) to internal Blot
 // objective constants used throughout the benchmark cascade.
@@ -47,16 +48,20 @@ export async function GET(request, { params }) {
   const dailyBudgetCents = dailyBudgetCentsRaw ? parseInt(dailyBudgetCentsRaw, 10) : null;
 
   // Brand kit / business profile drive industry + AOV bracket.
-  const { data: businessProfile } = await supabase
-    .from("business_profiles")
-    .select("industry, aov_cents_override")
-    .eq("user_id", user.id)
-    .order("last_scraped_at", { ascending: false, nullsFirst: false })
-    .limit(1)
-    .maybeSingle();
+  // AOV lives on business_economics now.
+  const [{ data: businessProfile }, economics] = await Promise.all([
+    supabase
+      .from("business_profiles")
+      .select("industry")
+      .eq("user_id", user.id)
+      .order("last_scraped_at", { ascending: false, nullsFirst: false })
+      .limit(1)
+      .maybeSingle(),
+    getBusinessEconomics(supabase, user.id),
+  ]);
 
   const industry = businessProfile?.industry || null;
-  const aovCents = businessProfile?.aov_cents_override || null;
+  const aovCents = economics?.aov_cents_override || economics?.aov_cents || null;
 
   if (!industry || !blotObjective) {
     return NextResponse.json({

@@ -9,7 +9,6 @@ export function useImportBrand(brandKit) {
   const [importError, setImportError] = useState(null);
   const [progress, setProgress] = useState([]);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
-  const [lastImportDuration, setLastImportDuration] = useState(null);
   const startTimeRef = useRef(null);
   const intervalRef = useRef(null);
 
@@ -107,12 +106,11 @@ export function useImportBrand(brandKit) {
       setImportError(error.message || "Failed to analyze website. Please check the URL and try again.");
     } finally {
       if (intervalRef.current) clearInterval(intervalRef.current);
-      setLastImportDuration(Math.floor((Date.now() - startTimeRef.current) / 1000));
       setIsImporting(false);
     }
   };
 
-  return { handleImport, isImporting, importError, progress, elapsedSeconds, lastImportDuration, clearError: () => setImportError(null) };
+  return { handleImport, isImporting, importError, progress, elapsedSeconds, clearError: () => setImportError(null) };
 }
 
 function applyImportedData(data, brandKit, scrapedUrl) {

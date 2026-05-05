@@ -75,7 +75,6 @@ export async function POST(request) {
           category: "product",
           description: p.title,
           sourceUrl: p.image_url,
-          priceCents: typeof p.price_cents === "number" ? p.price_cents : parseCents(p.price_cents),
           productId: dbIdMap[p.id] || null,
           sortOrder: 0,
         });

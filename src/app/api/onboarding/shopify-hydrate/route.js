@@ -10,8 +10,12 @@ import { getIntegration } from "@/lib/utils/getIntegration";
 import { createShopifyClient } from "@/services/integrations/shopify";
 import { fetchProducts } from "@/services/shopify/products";
 import { fetchRevenueOverview } from "@/services/shopify/revenue";
+import { aovFromOrders } from "@/services/shopify/aovFromOrders";
+import { isMetaAttributedOrder } from "@/lib/utils/isMetaAttributedOrder";
+import { resolveAovCascade } from "@/lib/db/aovCascade";
 import { getTrafficOverview, getTrafficSources } from "@/services/shopify/analytics";
 import { saveImageToAssets } from "@/services/assets";
+import { upsertBusinessEconomics } from "@/lib/db/businessEconomics";
 
 export async function POST(request) {
   const body = await request.json().catch(() => ({}));
@@ -73,7 +77,7 @@ export async function POST(request) {
         // Four parallel fetches — each independent via allSettled
         const [productsResult, revenueResult, trafficResult, brandResult] = await Promise.allSettled([
           hydrateProducts(shop, token, user.id, supabase, send, mode),
-          hydrateRevenue(shop, token, currency, bp?.id, supabase, send),
+          hydrateRevenue(shop, token, currency, user.id, bp?.id, supabase, send),
           hydrateTraffic(shop, token, bp?.id, supabase, send),
           hydrateShopBrand(shop, token, user.id, bp?.id, supabase, send, mode),
         ]);
@@ -126,19 +130,59 @@ async function hydrateProducts(shop, token, userId, supabase, send, mode = "onbo
   return { count: products.length, products: enriched, topProducts: enriched.slice(0, 3) };
 }
 
-async function hydrateRevenue(shop, token, currency, bpId, supabase, send) {
+async function hydrateRevenue(shop, token, currency, userId, bpId, supabase, send) {
   send({ type: "progress", step: "revenue", status: "Calculating revenue..." });
 
   const data = await fetchRevenueOverview(shop, token);
 
+  // 403 / Protected Customer Data not approved — short-circuit; no orders to
+  // compute AOV from. Leave economics untouched.
+  if (data?.unavailable) {
+    send({ type: "progress", step: "revenue", status: "Revenue unavailable (Protected Customer Data not approved)", done: true });
+    return { unavailable: true };
+  }
+
+  // Build the multi-source AOV breakdown from the orders fetch:
+  //   - shopify_meta : paid orders attributed to Meta traffic
+  //   - shopify_all  : every paid order in window
+  // The cascade picks the highest-confidence source that meets its sample
+  // threshold and mirrors that into the existing aov_* columns.
+  // Account-wide Past Meta AOV is deliberately not in this cascade — see
+  // src/lib/db/aovCascade.js for rationale.
+  const shopifyAll = aovFromOrders(data.paidOrders, null, data.windowDays);
+  const shopifyMeta = aovFromOrders(data.paidOrders, isMetaAttributedOrder, data.windowDays);
+
+  const breakdown = {
+    shopify_meta: shopifyMeta,
+    shopify_all: shopifyAll,
+  };
+  const { winner, source } = resolveAovCascade(breakdown);
+
   if (bpId) {
-    await supabase.from("business_profiles").update({
+    const economicsUpdate = {
       monthly_revenue_cents: Math.round(data.revenue * 100),
       monthly_order_count: data.orderCount,
-      aov_cents: Math.round(data.aov * 100),
       revenue_currency: currency,
       revenue_fetched_at: new Date().toISOString(),
-    }).eq("id", bpId);
+      aov_breakdown: breakdown,
+    };
+    if (source) {
+      // Mirror the cascade winner into the legacy columns. We also promote
+      // to aov_cents_override so the BrandKit cascade (override > computed)
+      // surfaces it to downstream readers (intake, viability, plan gen).
+      economicsUpdate.aov_cents = source.cents;
+      economicsUpdate.aov_cents_override = source.cents;
+      economicsUpdate.aov_source = winner;
+      economicsUpdate.aov_sample_size = source.sample;
+      economicsUpdate.aov_window_days = source.window_days;
+      economicsUpdate.aov_last_synced_at = new Date().toISOString();
+    } else {
+      // No cascade winner. Reset the synced AOV to 0 but leave the override
+      // and source alone — the user may have a correct manual value we
+      // shouldn't clobber, and the badge shouldn't claim provenance we lack.
+      economicsUpdate.aov_cents = 0;
+    }
+    await upsertBusinessEconomics(supabase, userId, bpId, economicsUpdate);
   }
 
   const formatted = data.revenue >= 1000
@@ -146,7 +190,14 @@ async function hydrateRevenue(shop, token, currency, bpId, supabase, send) {
     : `$${Math.round(data.revenue)}`;
 
   send({ type: "progress", step: "revenue", status: `${formatted} revenue (30d)`, done: true });
-  return { revenue: data.revenue, orderCount: data.orderCount, aov: data.aov, currency };
+  return {
+    revenue: data.revenue,
+    orderCount: data.orderCount,
+    aov: data.aov,
+    currency,
+    aovSource: winner,
+    aovBreakdown: breakdown,
+  };
 }
 
 async function hydrateTraffic(shop, token, bpId, supabase, send) {

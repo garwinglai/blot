@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
+import { getBusinessEconomics } from "@/lib/db/businessEconomics";
 
 /**
  * GET /api/onboarding/shopify-data
@@ -10,7 +11,7 @@ export async function GET() {
   const { user, error, supabase } = await getAuthUser();
   if (error) return NextResponse.json({ error }, { status: 401 });
 
-  const [productsRes, profileRes] = await Promise.all([
+  const [productsRes, profileRes, economics] = await Promise.all([
     supabase
       .from("products")
       .select("id, shopify_product_id, title, product_type, product_url, price_cents, currency, selected_for_import")
@@ -19,11 +20,12 @@ export async function GET() {
       .limit(50),
     supabase
       .from("business_profiles")
-      .select("monthly_revenue_cents, monthly_order_count, aov_cents, revenue_currency, traffic_overview, traffic_sources")
+      .select("traffic_overview, traffic_sources")
       .eq("user_id", user.id)
       .order("last_scraped_at", { ascending: false, nullsFirst: false })
       .limit(1)
       .maybeSingle(),
+    getBusinessEconomics(supabase, user.id),
   ]);
 
   const products = productsRes.data || [];
@@ -55,8 +57,8 @@ export async function GET() {
     default_image_url: defaultImageMap[p.id] || null,
   }));
 
-  const revenue = bp?.monthly_revenue_cents != null
-    ? { monthly_revenue_cents: bp.monthly_revenue_cents, monthly_order_count: bp.monthly_order_count, aov_cents: bp.aov_cents, revenue_currency: bp.revenue_currency }
+  const revenue = economics?.monthly_revenue_cents != null
+    ? { monthly_revenue_cents: economics.monthly_revenue_cents, monthly_order_count: economics.monthly_order_count, aov_cents: economics.aov_cents, revenue_currency: economics.revenue_currency }
     : null;
 
   const traffic = bp?.traffic_overview

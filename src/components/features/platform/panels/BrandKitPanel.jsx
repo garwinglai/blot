@@ -1,15 +1,16 @@
 "use client";
 
+import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { BrandKitSection } from "@/components/features/settings/BrandKitSection";
 
 export default function BrandKitPanel() {
+  const { panelData } = useWorkspace();
+  const initialTab = panelData?.tab === "industry" ? "industry" : "brand";
+
   return (
     <div className="flex flex-col h-full overflow-hidden p-3">
-      <div className="flex items-center gap-2 mb-3 px-1">
-        <h2 className="text-lg font-semibold text-ink">Brand Kit</h2>
-      </div>
       <div className="flex-1 min-h-0 overflow-y-auto">
-        <BrandKitSection />
+        <BrandKitSection initialTab={initialTab} />
       </div>
     </div>
   );

@@ -124,7 +124,8 @@ export default function IntegrationsSection() {
         isOpen={shopifyHydrationOpen}
         onClose={() => setShopifyHydrationOpen(false)}
         hydration={shopifyHydration}
-        onGoToAssets={() => { setShopifyHydrationOpen(false); openPanel("products"); router.push("/home"); }}
+        onGoToProducts={() => { setShopifyHydrationOpen(false); router.push("/home?panel=products"); }}
+        onGoToProjections={() => { setShopifyHydrationOpen(false); router.push("/home?panel=brandkit&tab=industry"); }}
       />
 
       <CanvaSyncModal

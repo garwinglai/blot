@@ -25,11 +25,18 @@ export function WorkspaceProvider({ children }) {
       setActivePanel(panel);
       const cid = searchParams.get("cid");
       const pid = searchParams.get("pid");
+      const tab = searchParams.get("tab");
+      const next = {};
       if (cid) {
-        setPanelData({ campaignId: cid });
+        next.campaignId = cid;
         if (panel === "campaigns") setChatScope({ panel: "campaigns", campaignId: cid });
-      } else if (pid) setPanelData({ planId: pid });
-      else if (panel === "products") setChatScope({ panel: "products" });
+      } else if (pid) {
+        next.planId = pid;
+      } else if (panel === "products") {
+        setChatScope({ panel: "products" });
+      }
+      if (tab) next.tab = tab;
+      setPanelData(next);
     }
   }, [searchParams]);
 

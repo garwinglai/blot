@@ -133,7 +133,7 @@ async function aggregateDirectly(admin, period) {
   const userIds = [...new Set(qualifying.map((c) => c.user_id))];
   const { data: profiles } = await admin
     .from("business_profiles")
-    .select("user_id, industry, profit_margin_percent")
+    .select("user_id, industry")
     .in("user_id", userIds);
 
   const profileMap = new Map((profiles || []).map((p) => [p.user_id, p]));

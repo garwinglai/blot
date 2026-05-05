@@ -28,6 +28,7 @@ import { recordV5Outcome } from "@/services/analysis/v5/recordV5Outcome";
 import { recordDetectedUserAction } from "@/services/analysis/v5/recordDetectedUserAction";
 import { detectPhaseTransition } from "@/lib/ads/business/detectPhaseTransition";
 import { appendAuditEntry, buildStrategicSnapshot } from "@/lib/ads/business/planAudit";
+import { getBusinessEconomics } from "@/lib/db/businessEconomics";
 import { getAdSets } from "@/services/meta/adsets";
 import { evaluateCheckpoints } from "@/services/analysis/evaluateCheckpoints";
 import { writeProductLearnings } from "@/services/analysis/writeProductLearnings";
@@ -97,14 +98,17 @@ export async function processUserPipeline(adminClient, integration) {
     await upsertShopifyOrders(adminClient, userId, shopifyRow);
   }
 
-  // Build profile data
-  const { data: bp } = await adminClient
-    .from("business_profiles")
-    .select("industry, profit_margin_percent, aov_cents_override")
-    .eq("user_id", userId).maybeSingle();
+  // Build profile data — economics fields live on business_economics now
+  const [{ data: bp }, economics] = await Promise.all([
+    adminClient
+      .from("business_profiles")
+      .select("industry")
+      .eq("user_id", userId).maybeSingle(),
+    getBusinessEconomics(adminClient, userId),
+  ]);
 
-  const margin = bp?.profit_margin_percent || 0;
-  const aov = bp?.aov_cents_override || 0;
+  const margin = economics?.profit_margin_percent || 0;
+  const aov = economics?.aov_cents_override || economics?.aov_cents || 0;
   const profileData = {
     breakEvenROAS: margin > 0 ? calculateBreakEvenROAS(margin) : 0,
     breakEvenCPA: margin > 0 && aov > 0 ? calculateBreakEvenCPA(aov, margin) : 0,

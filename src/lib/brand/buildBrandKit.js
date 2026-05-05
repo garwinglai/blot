@@ -9,6 +9,7 @@
  */
 
 import { brandKitSchema } from "./schema";
+import { getBusinessEconomics } from "@/lib/db/businessEconomics";
 
 /**
  * Build a full BrandKit from Supabase for a given user.
@@ -17,10 +18,12 @@ import { brandKitSchema } from "./schema";
  * @returns {Promise<import("./schema").BrandKit|null>} Validated BrandKit or null if no profile
  */
 export async function buildBrandKit(supabase, userId) {
-  // 1. Fetch business profile
+  // 1. Fetch business profile (identity + analytics-cache fields).
+  // Economics fields (aov_cents, aov_cents_override, profit_margin_percent)
+  // live on business_economics now and are joined below.
   const { data: bp, error: bpError } = await supabase
     .from("business_profiles")
-    .select("id, user_id, business_name, business_description, industry, target_audience, source_url, has_product_images, industry_benchmarks, benchmarks_fetched_at, profit_margin_percent, aov_cents_override")
+    .select("id, user_id, business_name, business_description, industry, target_audience, source_url, has_product_images, industry_benchmarks, benchmarks_fetched_at")
     .eq("user_id", userId)
     .order("last_scraped_at", { ascending: false, nullsFirst: false })
     .limit(1)
@@ -33,12 +36,12 @@ export async function buildBrandKit(supabase, userId) {
     return null;
   }
 
-  // 2. Fetch branding + assets in parallel
+  // 2. Fetch branding + assets + economics in parallel
   // @deprecated since 5.0 — `learning_signals` selected for v4 backward
   // compat only. Computed L2 brand signals now come from product_learnings
   // aggregate via resolveBenchmarks; column slated for removal in v5.1.
   // See BLOT-V5-ARCHITECTURE.md §19.
-  const [brandingResult, assetsResult] = await Promise.all([
+  const [brandingResult, assetsResult, economics] = await Promise.all([
     supabase
       .from("branding")
       .select("id, brand_colors, typography_styles, brand_voice, visual_style_tags, value_props, tagline, tone_descriptors, photography_style, visual_profile, ad_guidance, scraped_pages, homepage_screenshot_url, words_to_avoid, learning_signals")
@@ -46,9 +49,10 @@ export async function buildBrandKit(supabase, userId) {
       .single(),
     supabase
       .from("assets")
-      .select("id, file_name, file_type, mime_type, storage_path, source_url, is_logo, asset_category, description, price_cents")
+      .select("id, file_name, file_type, mime_type, storage_path, source_url, is_logo, asset_category, description")
       .eq("user_id", userId)
       .order("created_at", { ascending: false }),
+    getBusinessEconomics(supabase, userId),
   ]);
 
   const branding = brandingResult.data;
@@ -64,8 +68,9 @@ export async function buildBrandKit(supabase, userId) {
     console.error("[buildBrandKit] assets error:", assetsResult.error.message);
   }
 
-  const aovCents = bp.aov_cents_override || computeAovCents(assets);
-  const profitMarginPercent = bp.profit_margin_percent ? Number(bp.profit_margin_percent) : null;
+  // Economics: prefer override, then synced AOV from business_economics.
+  const aovCents = economics?.aov_cents_override || economics?.aov_cents || null;
+  const profitMarginPercent = economics?.profit_margin_percent != null ? Number(economics.profit_margin_percent) : null;
 
   if (!branding) {
     // No branding record yet — return minimal kit from business profile only
@@ -158,18 +163,19 @@ export async function buildBrandKitFromBrandingId(supabase, brandingId, userId) 
     return null;
   }
 
-  // 2. Fetch business profile and assets in parallel
-  const [bpResult, assetsResult] = await Promise.all([
+  // 2. Fetch business profile, assets, and economics in parallel
+  const [bpResult, assetsResult, economics] = await Promise.all([
     supabase
       .from("business_profiles")
-      .select("id, user_id, business_name, business_description, industry, target_audience, source_url, has_product_images, industry_benchmarks, benchmarks_fetched_at, profit_margin_percent, aov_cents_override")
+      .select("id, user_id, business_name, business_description, industry, target_audience, source_url, has_product_images, industry_benchmarks, benchmarks_fetched_at")
       .eq("id", branding.business_id)
       .single(),
     supabase
       .from("assets")
-      .select("id, file_name, file_type, mime_type, storage_path, source_url, is_logo, asset_category, description, price_cents")
+      .select("id, file_name, file_type, mime_type, storage_path, source_url, is_logo, asset_category, description")
       .eq("user_id", userId)
       .order("created_at", { ascending: false }),
+    getBusinessEconomics(supabase, userId),
   ]);
 
   const bp = bpResult.data;
@@ -188,8 +194,8 @@ export async function buildBrandKitFromBrandingId(supabase, brandingId, userId) 
 
   // Resolve accessible URLs for all assets
   const assets = await resolveAssetUrls(rawAssets, supabase);
-  const aovCentsFromBranding = bp.aov_cents_override || computeAovCents(assets);
-  const profitMarginFromBranding = bp.profit_margin_percent ? Number(bp.profit_margin_percent) : null;
+  const aovCentsFromBranding = economics?.aov_cents_override || economics?.aov_cents || null;
+  const profitMarginFromBranding = economics?.profit_margin_percent != null ? Number(economics.profit_margin_percent) : null;
 
   const colors = normalizeColors(branding.brand_colors);
 
@@ -320,15 +326,4 @@ function hasProductImages(assets) {
   return assets?.some(
     (a) => a.asset_category === "product"
   ) || false;
-}
-
-/**
- * Compute average order value from product assets with prices.
- */
-function computeAovCents(assets) {
-  const priced = (assets || []).filter(
-    (a) => a.asset_category === "product" && a.price_cents > 0
-  );
-  if (priced.length === 0) return null;
-  return Math.round(priced.reduce((s, a) => s + a.price_cents, 0) / priced.length);
 }

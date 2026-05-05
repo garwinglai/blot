@@ -3,11 +3,21 @@
 import dynamic from "next/dynamic";
 import { XMarkIcon } from "@heroicons/react/24/outline";
 
-const CampaignsPanel = dynamic(() => import("./panels/CampaignsPanel"), { loading: () => <div className="h-full" />, ssr: false });
-const ProductsPanel = dynamic(() => import("./panels/ProductsPanel"), { loading: () => <div className="h-full" />, ssr: false });
-const AssetsPanel = dynamic(() => import("./panels/AssetsPanel"), { loading: () => <div className="h-full" />, ssr: false });
-const BrandKitPanel = dynamic(() => import("./panels/BrandKitPanel"), { loading: () => <div className="h-full" />, ssr: false });
-const SettingsPanel = dynamic(() => import("./panels/SettingsPanel"), { loading: () => <div className="h-full" />, ssr: false });
+function PanelSkeleton() {
+  return (
+    <div className="h-full flex flex-col p-3 animate-pulse">
+      <div className="h-5 w-32 bg-slate/10 rounded mb-4" />
+      <div className="h-8 w-full bg-slate/10 rounded mb-3" />
+      <div className="flex-1 bg-slate/5 rounded" />
+    </div>
+  );
+}
+
+const CampaignsPanel = dynamic(() => import("./panels/CampaignsPanel"), { loading: () => <PanelSkeleton /> });
+const ProductsPanel = dynamic(() => import("./panels/ProductsPanel"), { loading: () => <PanelSkeleton /> });
+const AssetsPanel = dynamic(() => import("./panels/AssetsPanel"), { loading: () => <PanelSkeleton /> });
+const BrandKitPanel = dynamic(() => import("./panels/BrandKitPanel"), { loading: () => <PanelSkeleton /> });
+const SettingsPanel = dynamic(() => import("./panels/SettingsPanel"), { loading: () => <PanelSkeleton /> });
 
 export default function ContextPanel({ panel, panelData, onClose }) {
   return (

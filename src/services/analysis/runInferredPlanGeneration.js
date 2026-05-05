@@ -18,6 +18,7 @@ import { fetchFreshCampaignData } from "@/services/analysis/fetchFreshData";
 import { getCampaign } from "@/services/meta/campaigns";
 import { generateInferredPlan } from "@/services/analysis/generateInferredPlan";
 import { resolveBenchmarks, deriveGeoRegion } from "@/lib/ads/business/resolveBenchmarks";
+import { getBusinessEconomics } from "@/lib/db/businessEconomics";
 
 export const CURRENT_INFERRED_GENERATOR_VERSION = "meta_inferred_generator_v3_cents_fix";
 
@@ -59,15 +60,25 @@ export async function runInferredPlanGeneration({ supabase, userId, metaCampaign
     throw new Error("Could not load campaign from any connected Meta account");
   }
 
-  const [freshData, brandKit] = await Promise.all([
+  const [freshData, profile, economics] = await Promise.all([
     fetchFreshCampaignData(accessToken, metaCampaignId),
     supabase
       .from("business_profiles")
-      .select("industry, profit_margin_percent, aov_cents_override")
+      .select("industry")
       .eq("user_id", userId)
       .maybeSingle()
       .then((r) => r.data || null),
+    getBusinessEconomics(supabase, userId),
   ]);
+
+  // Merge identity (industry) + economics (aov, margin) into the brandKit shape
+  // generateInferredPlan expects, preserving the in-memory field names.
+  const brandKit = profile || economics ? {
+    industry: profile?.industry || null,
+    aov_cents: economics?.aov_cents || null,
+    aov_cents_override: economics?.aov_cents_override || null,
+    profit_margin_percent: economics?.profit_margin_percent || null,
+  } : null;
 
   let benchmarks = null;
   try {
@@ -75,7 +86,7 @@ export async function runInferredPlanGeneration({ supabase, userId, metaCampaign
       supabase,
       adPlatform: "meta",
       industry: brandKit?.industry || null,
-      aovCents: brandKit?.aov_cents_override || null,
+      aovCents: brandKit?.aov_cents_override || brandKit?.aov_cents || null,
       dailyBudgetCents: campaign.dailyBudget || null,
       objective: (campaign.objective || "OUTCOME_SALES").replace("OUTCOME_", ""),
       geoRegion: deriveGeoRegion(null),

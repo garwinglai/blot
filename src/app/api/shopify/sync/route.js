@@ -8,6 +8,7 @@
 
 import { getIntegration } from "@/lib/utils/getIntegration";
 import { syncShopifyData } from "@/services/shopify/syncShopifyData";
+import { getBusinessEconomics } from "@/lib/db/businessEconomics";
 
 const STALE_HOURS = 24;
 
@@ -18,17 +19,12 @@ export async function POST() {
     return Response.json({ skipped: true, reason: intError }, { status: status === 401 ? 401 : 200 });
   }
 
-  // Check staleness — skip if data is fresh
-  const { data: bp } = await supabase
-    .from("business_profiles")
-    .select("revenue_fetched_at")
-    .eq("user_id", user.id)
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+  // Check staleness — skip if data is fresh.
+  // revenue_fetched_at lives on business_economics now.
+  const economics = await getBusinessEconomics(supabase, user.id);
 
-  if (bp?.revenue_fetched_at) {
-    const lastFetched = new Date(bp.revenue_fetched_at);
+  if (economics?.revenue_fetched_at) {
+    const lastFetched = new Date(economics.revenue_fetched_at);
     const hoursAgo = (Date.now() - lastFetched.getTime()) / (1000 * 60 * 60);
     if (hoursAgo < STALE_HOURS) {
       return Response.json({ skipped: true, reason: "fresh", hoursAgo: Math.round(hoursAgo) });

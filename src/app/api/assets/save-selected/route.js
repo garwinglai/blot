@@ -81,7 +81,6 @@ export async function POST(request) {
           category: img.category || "general",
           description: img.description || null,
           sourceUrl: img.sourceUrl || img.imageUrl,
-          priceCents: img.priceCents || null,
           productId: img.productDbId || null,
           sortOrder: img.sortOrder ?? 0,
         })

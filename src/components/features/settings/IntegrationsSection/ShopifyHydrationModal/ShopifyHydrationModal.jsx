@@ -5,28 +5,39 @@ import { Modal } from "@/components/ui/Modal";
 import HydrationProgress from "./HydrationProgress";
 import HydrationComplete from "./HydrationComplete";
 import ProductSelection from "./ProductSelection";
-import IntegrationConnectedContent from "../IntegrationConnectedContent";
+import MarginInput from "./MarginInput";
+import ShopifyConnectedSuccess from "./ShopifyConnectedSuccess";
 
-export default function ShopifyHydrationModal({ isOpen, onClose, hydration, onGoToAssets }) {
+export default function ShopifyHydrationModal({
+  isOpen,
+  onClose,
+  hydration,
+  onGoToProducts,
+  onGoToProjections,
+}) {
   const { status, progress, error, result, brandConflict, startHydration, resolveBrandConflict } = hydration;
   const [productsSelected, setProductsSelected] = useState(false);
+  const [marginCaptured, setMarginCaptured] = useState(null);
   const [resolved, setResolved] = useState(false);
 
-  // Flow: hydrating → product selection → brand conflict (if any) → success
+  // Flow: hydrating → product selection → margin/AOV → brand conflict (if any) → success
   const hasConflict = !!brandConflict;
   const showProducts = status === "done" && !productsSelected;
-  const showConflict = status === "done" && productsSelected && hasConflict && !resolved;
-  const showSuccess = status === "done" && productsSelected && (!hasConflict || resolved);
+  const showMargin = status === "done" && productsSelected && !marginCaptured;
+  const showConflict = status === "done" && productsSelected && marginCaptured && hasConflict && !resolved;
+  const showSuccess = status === "done" && productsSelected && marginCaptured && (!hasConflict || resolved);
 
   const title = showSuccess
     ? "Shopify connected"
     : showConflict
       ? "Shopify import complete"
-      : showProducts
-        ? "Select products to import"
-        : status === "error"
-          ? "Import issue"
-          : "Importing from Shopify";
+      : showMargin
+        ? "One last thing"
+        : showProducts
+          ? "Select products to import"
+          : status === "error"
+            ? "Import issue"
+            : "Importing from Shopify";
 
   return (
     <Modal isOpen={isOpen} onClose={status === "hydrating" ? undefined : onClose} title={title} maxWidth="max-w-lg">
@@ -34,8 +45,15 @@ export default function ShopifyHydrationModal({ isOpen, onClose, hydration, onGo
 
       {showProducts && (
         <ProductSelection
-          hydrationDone={status === "done"}
+          hydration={hydration}
           onContinue={() => setProductsSelected(true)}
+        />
+      )}
+
+      {showMargin && (
+        <MarginInput
+          result={result}
+          onContinue={(data) => setMarginCaptured(data)}
         />
       )}
 
@@ -45,16 +63,16 @@ export default function ShopifyHydrationModal({ isOpen, onClose, hydration, onGo
           brandConflict={brandConflict}
           onResolve={resolveBrandConflict}
           onResolved={() => setResolved(true)}
-          onGoToAssets={!brandConflict ? () => setResolved(true) : undefined}
         />
       )}
 
       {showSuccess && (
-        <IntegrationConnectedContent
-          name="Shopify"
-          subtitle="Your products have been imported and are ready to manage."
-          buttonLabel="Go to Products"
-          onGoToAssets={onGoToAssets}
+        <ShopifyConnectedSuccess
+          result={result}
+          marginPercent={marginCaptured.marginPercent}
+          aovCents={marginCaptured.aovCents}
+          onGoToProducts={onGoToProducts}
+          onGoToProjections={onGoToProjections}
           onClose={onClose}
         />
       )}

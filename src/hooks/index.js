@@ -10,7 +10,7 @@ export { useUser, useGoogleAuth, useEmailAuth } from "./auth";
 export { useChat, useConversations } from "./chat";
 
 // Brand
-export { useBrandKit, useAssets } from "./brand";
+export { useBrandKit, useAssets, useShopifyConnectPrompt } from "./brand";
 
 // Meta Marketing API
 export {

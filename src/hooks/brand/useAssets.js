@@ -123,23 +123,6 @@ export function useAssets() {
     }
   }, [mutate]);
 
-  const handlePriceChange = useCallback(async (assetId, priceCents) => {
-    // Optimistic update
-    mutate((prev) => prev?.map((a) => (a.id === assetId ? { ...a, price_cents: priceCents } : a)), false);
-
-    const response = await fetch(`/api/assets/${assetId}/price`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ priceCents }),
-    });
-
-    if (!response.ok) {
-      mutate();
-      const data = await response.json();
-      throw new Error(data.error || "Failed to update price");
-    }
-  }, [mutate]);
-
   return {
     activeTab, setActiveTab,
     searchQuery, setSearchQuery,
@@ -148,7 +131,7 @@ export function useAssets() {
     assets: filteredAssets,
     rawAssets: assets,
     isLoading, isUploading, error,
-    handleFileChange, uploadFile, handleRename, handleDelete, handleOpen, handleCategoryChange, handlePriceChange,
+    handleFileChange, uploadFile, handleRename, handleDelete, handleOpen, handleCategoryChange,
     refetch: mutate,
     fileInputRef,
   };

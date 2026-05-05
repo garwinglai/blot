@@ -4,7 +4,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 const mockState = {
   user: { id: "u1" },
   authError: null,
-  businessProfile: { industry: "Retail & E-commerce", aov_cents_override: 5000 },
+  businessProfile: { industry: "Retail & E-commerce" },
+  economics: { aov_cents_override: 5000, aov_cents: null },
   resolverArgs: null,
   resolverReturn: null,
 };
@@ -13,17 +14,28 @@ vi.mock("@/lib/utils/withAuth", () => ({
   getAuthUser: async () => ({
     user: mockState.user,
     supabase: {
-      from: () => ({
-        select: () => ({
-          eq: () => ({
-            order: () => ({
-              limit: () => ({
-                maybeSingle: async () => ({ data: mockState.businessProfile }),
+      from: (table) => {
+        if (table === "business_economics") {
+          return {
+            select: () => ({
+              eq: () => ({
+                maybeSingle: async () => ({ data: mockState.economics }),
+              }),
+            }),
+          };
+        }
+        return {
+          select: () => ({
+            eq: () => ({
+              order: () => ({
+                limit: () => ({
+                  maybeSingle: async () => ({ data: mockState.businessProfile }),
+                }),
               }),
             }),
           }),
-        }),
-      }),
+        };
+      },
     },
     error: mockState.authError,
   }),
@@ -45,7 +57,8 @@ import { GET } from "../route";
 beforeEach(() => {
   mockState.user = { id: "u1" };
   mockState.authError = null;
-  mockState.businessProfile = { industry: "Retail & E-commerce", aov_cents_override: 5000 };
+  mockState.businessProfile = { industry: "Retail & E-commerce" };
+  mockState.economics = { aov_cents_override: 5000, aov_cents: null };
   mockState.resolverArgs = null;
   mockState.resolverReturn = {
     source: "blot_platform", layer: "L3", layerName: "blot_platform_exact",

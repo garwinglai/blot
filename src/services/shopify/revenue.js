@@ -7,9 +7,19 @@ import { createShopifyClient } from "@/services/integrations/shopify";
 
 /**
  * Fetch revenue overview for last N days.
- * @returns {{ revenue, orderCount, aov, currency, recentOrders }}
+ *
+ * Default 90d matches industry-standard AOV reporting (Klaviyo, Triple Whale,
+ * Northbeam). 30d is too noisy for low-volume stores and misses bundle /
+ * repurchase cycles common in DTC categories.
+ *
+ * Returns the raw `paidOrders` array alongside the aggregates so the AOV
+ * cascade resolver can compute Meta-attributed AOV from the same fetch
+ * without a second API call. landing_site / referring_site / note_attributes
+ * are pulled here to support Meta attribution detection downstream.
+ *
+ * @returns {{ revenue, orderCount, aov, recentOrders, paidOrders, windowDays }}
  */
-export async function fetchRevenueOverview(shop, accessToken, days = 30) {
+export async function fetchRevenueOverview(shop, accessToken, days = 90) {
   try {
   const client = createShopifyClient(shop, accessToken);
 
@@ -20,7 +30,7 @@ export async function fetchRevenueOverview(shop, accessToken, days = 30) {
     status: "any",
     limit: "250",
     created_at_min: since.toISOString(),
-    fields: "id,name,total_price,created_at,customer,financial_status",
+    fields: "id,name,total_price,created_at,customer,financial_status,landing_site,referring_site,note_attributes",
     order: "created_at DESC",
   });
 
@@ -54,6 +64,8 @@ export async function fetchRevenueOverview(shop, accessToken, days = 30) {
     orderCount,
     aov: Math.round(aov * 100) / 100,
     recentOrders,
+    paidOrders,
+    windowDays: days,
   };
   } catch (err) {
     // Protected Customer Data not approved (403) — common on dev/partner stores
@@ -67,9 +79,15 @@ export async function fetchRevenueOverview(shop, accessToken, days = 30) {
 /**
  * Fetch orders with line items for per-product sales aggregation.
  * Excludes `customer` field to avoid PCD 403 errors.
- * @returns {{ revenue, orderCount, aov, productSales: Array<{ productId, title, unitsSold, revenue }> }}
+ *
+ * Also returns `paidOrders` and `windowDays` so the AOV cascade can compute
+ * shopify_all + shopify_meta candidates without a second API call. The Meta
+ * attribution fields (landing_site / referring_site / note_attributes) are
+ * pulled here too — they are not protected customer data.
+ *
+ * @returns {{ revenue, orderCount, aov, productSales, paidOrders, windowDays }}
  */
-export async function fetchOrdersWithLineItems(shop, accessToken, days = 30) {
+export async function fetchOrdersWithLineItems(shop, accessToken, days = 90) {
   const client = createShopifyClient(shop, accessToken);
   const since = new Date();
   since.setDate(since.getDate() - days);
@@ -78,7 +96,7 @@ export async function fetchOrdersWithLineItems(shop, accessToken, days = 30) {
     status: "any",
     limit: "250",
     created_at_min: since.toISOString(),
-    fields: "id,total_price,created_at,financial_status,line_items",
+    fields: "id,total_price,created_at,financial_status,line_items,landing_site,referring_site,note_attributes",
     order: "created_at DESC",
   });
 
@@ -106,5 +124,7 @@ export async function fetchOrdersWithLineItems(shop, accessToken, days = 30) {
     orderCount,
     aov: orderCount > 0 ? Math.round((revenue / orderCount) * 100) / 100 : 0,
     productSales: [...productMap.values()].sort((a, b) => b.revenue - a.revenue),
+    paidOrders,
+    windowDays: days,
   };
 }

@@ -30,7 +30,9 @@ export function useMetaCampaigns(options = {}) {
   }
 
   const queryString = params.toString();
-  const url = `/api/ads/meta/campaigns${queryString ? `?${queryString}` : ""}`;
+  const url = options.adAccountId
+    ? `/api/ads/meta/campaigns${queryString ? `?${queryString}` : ""}`
+    : null;
 
   const { data, error, isLoading, mutate } = useSWR(url, fetcher, {
     revalidateOnFocus: false,

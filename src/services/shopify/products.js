@@ -45,7 +45,7 @@ const PRODUCTS_QUERY = `
  * Fetch products from Shopify with pricing and cost data
  * @returns {{ products: Array<{ id, title, status, productType, image, variants }> }}
  */
-export async function fetchProducts(shop, accessToken, limit = 20) {
+export async function fetchProducts(shop, accessToken, limit = 50) {
   const client = createShopifyClient(shop, accessToken);
   const result = await client.graphql(PRODUCTS_QUERY, { first: limit });
 
