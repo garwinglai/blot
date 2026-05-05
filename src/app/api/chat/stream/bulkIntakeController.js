@@ -17,6 +17,8 @@ import { resolveBenchmarks, deriveGeoRegion, deriveProductType, toAovBracket, to
 import { getPixelsForAdAccount } from "@/services/meta/pixel";
 import { resolvePixel } from "@/lib/ads/business/pixelResolution";
 import { getOrCreateWebsiteAudience } from "@/services/meta/customAudiences";
+import { computeCampaignAov } from "@/services/meta/aovFromActionValues";
+import { resolveAovOverrideForPlan } from "@/lib/ads/business/resolveAovOverrideForPlan";
 import { resolveCohortMetrics } from "@/lib/ads/business/resolveCohortMetrics";
 import { buildPlanAlertsText } from "@/lib/ads/business/buildPlanAlerts";
 import { buildPlanStructureText } from "@/lib/ads/business/buildPlanStructure";
@@ -110,8 +112,11 @@ export async function runBulkIntakeController({
     resolvedPixel = { id: intakePixel.id, name: intakePixel.name || null };
   }
 
-  // Still resolve the Meta integration row (for WCA + landing-page fallback).
-  const { data: integration } = resolvedPixel !== null || businessProfile?.hasPixel === true
+  // Still resolve the Meta integration row (for WCA + landing-page fallback +
+  // per-plan AOV override fetch). The AOV override path also needs the
+  // access_token, so include it in the fetch condition.
+  const wantsAovOverride = coreAnswers.historical_data?.aovOverride?.optIn === true;
+  const { data: integration } = resolvedPixel !== null || businessProfile?.hasPixel === true || wantsAovOverride
     ? await supabase
         .from("user_integrations")
         .select("access_token, ad_account_id")
@@ -263,11 +268,34 @@ export async function runBulkIntakeController({
     userId,
   );
 
+  // 4g(i). Per-plan AOV override fetch — when the user picked a qualifying past
+  //         Sales campaign at intake, fetch its actual AOV from Meta insights
+  //         (omni_purchase action_values / count) and use it as the plan's AOV
+  //         instead of the product's unit price. Sales-only path: purchase
+  //         action_values exist only on Sales campaigns. We re-fetch at plan-
+  //         generation time (not intake-pick time) so the value is fresh and
+  //         the access_token never crosses the client boundary.
+  //         Sample-size gate matches the global Shopify cascade in
+  //         src/lib/db/aovCascade.js — see resolveAovOverrideForPlan for the
+  //         full set of gates and their rationale.
+  const aovOverride = await resolveAovOverrideForPlan({
+    overrideRequest: coreAnswers.historical_data?.aovOverride || null,
+    integration,
+    objective: coreAnswers.objective,
+    computeCampaignAov,
+  });
+  if (aovOverride) {
+    console.info(
+      `[BulkIntake] aov-override: $${(aovOverride.cents / 100).toFixed(2)} from campaign ${aovOverride.campaign_id} (${aovOverride.sample} purchases / ${aovOverride.window_days}d)`
+    );
+  }
+
   // 4g. Pre-fill deterministic fields from intake answers + brand kit + calibrated metrics
   const prefilled = prefillPlanFields(coreAnswers, brandKit, {
     calibratedMetrics, hasPixel, resolvedPixel, retargetingPool, resolvedBenchmarks, pastLearnings,
     customerListAudiences,
     cohortMetrics,
+    aovOverride,
   });
 
   // Observability — flag when the intake guardrail failed to block an

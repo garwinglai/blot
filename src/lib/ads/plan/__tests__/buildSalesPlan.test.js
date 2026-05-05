@@ -156,4 +156,65 @@ describe("buildSalesPlan", () => {
       expect(out.campaign.lifetime_budget_cents).toBe(700000);
     });
   });
+
+  describe("aov_cents_override (per-plan past Meta AOV)", () => {
+    const OVERRIDE = {
+      cents: 7300, // $73 — basket revenue, higher than the $45 unit price
+      sample: 47,
+      window_days: 90,
+      synced_at: "2026-05-04T20:00:00.000Z",
+      campaign_id: "120210000000000000",
+      campaign_name: "Spring Sale 2026",
+    };
+
+    it("economics.aov_cents = override.cents when supplied", () => {
+      const out = buildSalesPlan({ ...BASE_INPUT, aov_cents_override: OVERRIDE });
+      expect(out.economics.aov_cents).toBe(7300);
+    });
+
+    it("target_cpa is computed off the override AOV, not product price", () => {
+      const out = buildSalesPlan({ ...BASE_INPUT, aov_cents_override: OVERRIDE });
+      // 7300 × 0.55 × 0.70 = 2810.5 → floor = 2810. Without override it'd be 1732.
+      expect(out.economics.target_cpa_cents).toBe(2810);
+    });
+
+    it("aov_provenance records the past_meta_campaign source with full metadata", () => {
+      const out = buildSalesPlan({ ...BASE_INPUT, aov_cents_override: OVERRIDE });
+      expect(out.economics.aov_provenance).toEqual({
+        source: "past_meta_campaign",
+        campaign_id: "120210000000000000",
+        campaign_name: "Spring Sale 2026",
+        sample: 47,
+        window_days: 90,
+        synced_at: "2026-05-04T20:00:00.000Z",
+      });
+    });
+
+    it("aov_provenance defaults to product_price when override is absent", () => {
+      const out = buildSalesPlan(BASE_INPUT);
+      expect(out.economics.aov_provenance).toEqual({ source: "product_price" });
+    });
+
+    it("audit log records aov_override decision separately from target_cpa", () => {
+      const out = buildSalesPlan({ ...BASE_INPUT, aov_cents_override: OVERRIDE });
+      const overrideEntry = out.audit.entries.find((e) => e.key === "aov_override");
+      expect(overrideEntry).toBeDefined();
+      expect(overrideEntry.reason_code).toBe("past_meta_campaign_aov");
+      expect(overrideEntry.output).toBe(7300);
+      expect(overrideEntry.inputs.product_unit_price_cents).toBe(4500);
+      expect(overrideEntry.inputs.sample).toBe(47);
+    });
+
+    it("target_cpa audit entry shows the override AOV (not product price)", () => {
+      const out = buildSalesPlan({ ...BASE_INPUT, aov_cents_override: OVERRIDE });
+      const entry = out.audit.entries.find((e) => e.key === "target_cpa_cents");
+      expect(entry.inputs.aov_cents).toBe(7300);
+    });
+
+    it("no aov_override audit entry when override is absent", () => {
+      const out = buildSalesPlan(BASE_INPUT);
+      const overrideEntry = out.audit.entries.find((e) => e.key === "aov_override");
+      expect(overrideEntry).toBeUndefined();
+    });
+  });
 });

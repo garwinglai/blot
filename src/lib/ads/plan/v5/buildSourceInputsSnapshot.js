@@ -15,6 +15,7 @@ export function buildSourceInputsSnapshot({
   subNiche = null,
   businessModel = null,
   aovCents = null,
+  aovProvenance = null,
   marginPercent = null,
   pixelId = null,
   geo = null,
@@ -25,6 +26,9 @@ export function buildSourceInputsSnapshot({
     sub_niche: subNiche || null,
     business_model: businessModel || null,
     aov_cents: typeof aovCents === "number" ? aovCents : null,
+    // Snapshot the AOV source so drift detection can flag when a plan built
+    // on a past-Meta-campaign AOV is being re-evaluated under a new mix.
+    aov_provenance: aovProvenance || { source: "product_price" },
     margin_percent: typeof marginPercent === "number" ? marginPercent : null,
     pixel_id: pixelId || null,
     geo: normalizeGeo(geo),

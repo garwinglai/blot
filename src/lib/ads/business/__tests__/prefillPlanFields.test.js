@@ -206,6 +206,72 @@ describe("prefillPlanFields", () => {
       const result = prefillPlanFields(answers, baseBrandKit); // no industry_benchmarks
       expect(result.predictions).toBeNull();
     });
+
+    describe("aovOverride (per-plan past Meta AOV)", () => {
+      const overrideAnswers = {
+        objective: "OUTCOME_SALES",
+        budget: { dailyCents: 5000, durationDays: 14 },
+        product_details: {
+          products: [{ id: "p1", name: "Candle", price_cents: 4500, margin_percent: 55 }],
+          averageMargin: 55,
+        },
+      };
+      const override = {
+        cents: 7300,
+        sample: 47,
+        window_days: 90,
+        synced_at: "2026-05-04T20:00:00.000Z",
+        campaign_id: "120210000000000000",
+        campaign_name: "Spring Sale 2026",
+      };
+
+      it("aov_cents resolves to override when supplied", () => {
+        const result = prefillPlanFields(overrideAnswers, brandKitWithBenchmarks, {
+          aovOverride: override,
+        });
+        expect(result.aov_cents).toBe(7300);
+      });
+
+      it("aov_cents falls back to product price when override absent", () => {
+        const result = prefillPlanFields(overrideAnswers, brandKitWithBenchmarks);
+        expect(result.aov_cents).toBe(4500);
+      });
+
+      it("predictions reflect override AOV (higher break-even, higher revenue)", () => {
+        const withOverride = prefillPlanFields(overrideAnswers, brandKitWithBenchmarks, {
+          aovOverride: override,
+        });
+        const withoutOverride = prefillPlanFields(overrideAnswers, brandKitWithBenchmarks);
+        // Higher AOV → higher break-even CPA AND higher projected revenue.
+        expect(withOverride.predictions.breakEvenCpaCents).toBeGreaterThan(
+          withoutOverride.predictions.breakEvenCpaCents
+        );
+        expect(withOverride.predictions.projectedRevenueCents).toBeGreaterThan(
+          withoutOverride.predictions.projectedRevenueCents
+        );
+      });
+
+      it("v5 source_inputs_snapshot.aov_provenance carries past_meta_campaign metadata", () => {
+        const result = prefillPlanFields(overrideAnswers, brandKitWithBenchmarks, {
+          aovOverride: override,
+        });
+        const snapshot = result.source_inputs_snapshot;
+        expect(snapshot.aov_cents).toBe(7300);
+        expect(snapshot.aov_provenance).toEqual({
+          source: "past_meta_campaign",
+          campaign_id: "120210000000000000",
+          campaign_name: "Spring Sale 2026",
+          sample: 47,
+          window_days: 90,
+          synced_at: "2026-05-04T20:00:00.000Z",
+        });
+      });
+
+      it("v5 source_inputs_snapshot.aov_provenance defaults to product_price when no override", () => {
+        const result = prefillPlanFields(overrideAnswers, brandKitWithBenchmarks);
+        expect(result.source_inputs_snapshot.aov_provenance).toEqual({ source: "product_price" });
+      });
+    });
   });
 
   describe("calibrated metrics fallback chain", () => {

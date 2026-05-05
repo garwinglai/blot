@@ -209,6 +209,9 @@ export function buildLeadsPlan(input) {
     promoted_object: buildLeadsPromotedObject(conversion_location, pixel_id, page_id),
   };
 
+  // No AOV override path for Leads — past Meta Sales campaigns produce purchase
+  // action_values, but Leads campaigns don't. economics.aov_cents stays sourced
+  // from the lead's expected revenue (product_focus.price_cents).
   const economics = {
     aov_cents: product_focus.price_cents,
     margin_percent: product_focus.margin_percent,
@@ -217,6 +220,7 @@ export function buildLeadsPlan(input) {
     projected_weekly_conversions,
     expected_cpa_cents: null,
     contribution_buffer_pct,
+    aov_provenance: { source: "product_price" },
   };
 
   return { campaign, ad_sets, economics, audit: { entries: auditEntries } };

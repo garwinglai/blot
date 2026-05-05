@@ -254,15 +254,30 @@
  * budget_floor vs actual budget at push time.
  *
  * @typedef {Object} Economics
- * @property {number} aov_cents — Product AOV in cents.
+ * @property {number} aov_cents — Per-order revenue projection in cents. Defaults
+ *   to product_focus.price_cents (the unit price), but diverges from it when a
+ *   per-plan AOV override is active (see AovProvenance). Break-even and target
+ *   CPA math read from this field, NOT product_focus.price_cents.
  * @property {number} margin_percent — Gross margin 0–100.
- * @property {number} target_cpa_cents — computeTargetCpa(aov, margin, 0.30).
+ * @property {number} target_cpa_cents — computeTargetCpa(aov_cents, margin, 0.30).
  * @property {number} min_daily_budget_cents — ceil((target_cpa × 50) / 7).
  * @property {number} projected_weekly_conversions — (daily × 7) / target_cpa.
  * @property {number | null} expected_cpa_cents — Bayesian-blended prediction
  *   using industry benchmarks. Null when predictions unavailable.
  * @property {number} contribution_buffer_pct — 0.30 default; carried so the UI
  *   can explain "we reserved 30% contribution margin."
+ * @property {AovProvenance} aov_provenance — Where aov_cents came from; drives
+ *   the "From Past Meta · campaign X" badge in the plan brief.
+ */
+
+/**
+ * @typedef {Object} AovProvenance
+ * @property {"product_price" | "past_meta_campaign"} source
+ * @property {string} [campaign_id] — Meta campaign ID, when source = past_meta_campaign.
+ * @property {string} [campaign_name] — Display name, when source = past_meta_campaign.
+ * @property {number} [sample] — Purchase count behind the AOV value.
+ * @property {number} [window_days] — Lookback window of the underlying insights fetch.
+ * @property {string} [synced_at] — ISO timestamp of the Meta insights fetch.
  */
 
 /**
@@ -316,7 +331,9 @@
  * @typedef {Object} ProductFocus
  * @property {string} product_id — Shopify product ID (GID or numeric).
  * @property {string} name
- * @property {number} price_cents
+ * @property {number} price_cents — Unit price of the product. Used for product
+ *   display only. Per-order revenue (which can differ from unit price under
+ *   bundles/discounts/multi-item carts) lives at economics.aov_cents.
  * @property {number} margin_percent
  * @property {string | null} image_url — For plan brief rendering.
  * @property {string | null} landing_page_url — For ad CTA link.

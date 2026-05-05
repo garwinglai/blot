@@ -30,6 +30,16 @@ const OPTIMIZATION_EVENT_TO_META = {
 };
 
 /**
+ * @typedef {Object} AovOverride
+ * @property {number} cents          — per-order revenue (omni_purchase value / count)
+ * @property {number} sample         — purchase count behind the cents value
+ * @property {number} window_days    — lookback window the cents value covers
+ * @property {string} synced_at      — ISO timestamp of the Meta insights fetch
+ * @property {string} campaign_id    — Meta campaign ID the AOV was computed from
+ * @property {string} campaign_name  — Display name for provenance
+ */
+
+/**
  * @typedef {Object} BuildSalesPlanInput
  * @property {string} brand_name
  * @property {Object} product_focus — { product_id, name, price_cents, margin_percent, image_url?, landing_page_url? }
@@ -40,6 +50,10 @@ const OPTIMIZATION_EVENT_TO_META = {
  * @property {Object|null} customer_list_audiences — Phase 3 audience IDs
  * @property {Object|null} cohort — Phase 2 cohort metrics
  * @property {number|null} [contribution_buffer_pct] — default 0.30
+ * @property {AovOverride|null} [aov_cents_override] — optional per-plan AOV from a past Meta campaign.
+ *   When supplied, economics.aov_cents resolves to override.cents instead of product_focus.price_cents,
+ *   so break-even math reflects actual per-order revenue (which is bundle/discount-aware) rather than
+ *   the product's unit price. product_focus.price_cents is left untouched for product-display purposes.
  */
 
 /**
@@ -57,20 +71,29 @@ export function buildSalesPlan(input) {
     customer_list_audiences,
     cohort,
     contribution_buffer_pct = 0.30,
+    aov_cents_override = null,
   } = input;
 
   const auditEntries = [];
 
+  // ─ Resolve AOV ──────────────────────────────────────────────────────────
+  // economics.aov_cents = "per-order revenue", which is what break-even math
+  // needs. product_focus.price_cents stays as the product's unit price (used
+  // for product display only). They're often equal but diverge when a past
+  // Meta campaign override is active — purchase action_values capture actual
+  // basket revenue (bundle uplift, discounts, multi-item orders).
+  const aov_cents = aov_cents_override?.cents ?? product_focus.price_cents;
+
   // ─ Derive economics ─────────────────────────────────────────────────────
   const target_cpa_cents = computeTargetCpa(
-    product_focus.price_cents,
+    aov_cents,
     product_focus.margin_percent,
     contribution_buffer_pct,
   );
   auditEntries.push({
     key: "target_cpa_cents",
     inputs: {
-      aov_cents: product_focus.price_cents,
+      aov_cents,
       margin_percent: product_focus.margin_percent,
       buffer_pct: contribution_buffer_pct,
     },
@@ -78,6 +101,22 @@ export function buildSalesPlan(input) {
     reason_code: "aov_margin_buffer",
     explanation: `We aim for $${(target_cpa_cents / 100).toFixed(2)} CPA — ${Math.round((1 - contribution_buffer_pct) * 100)}% of your gross margin per sale. Reserves ${Math.round(contribution_buffer_pct * 100)}% contribution.`,
   });
+
+  if (aov_cents_override) {
+    auditEntries.push({
+      key: "aov_override",
+      inputs: {
+        campaign_id: aov_cents_override.campaign_id,
+        campaign_name: aov_cents_override.campaign_name,
+        sample: aov_cents_override.sample,
+        window_days: aov_cents_override.window_days,
+        product_unit_price_cents: product_focus.price_cents,
+      },
+      output: aov_cents_override.cents,
+      reason_code: "past_meta_campaign_aov",
+      explanation: `AOV pulled from past campaign "${aov_cents_override.campaign_name}" — $${(aov_cents_override.cents / 100).toFixed(2)} averaged over ${aov_cents_override.sample} purchase${aov_cents_override.sample === 1 ? "" : "s"} in the last ${aov_cents_override.window_days} days. Reflects actual per-order revenue from a comparable campaign rather than the product's unit price ($${(product_focus.price_cents / 100).toFixed(2)}).`,
+    });
+  }
 
   const min_daily_budget_cents = calculateMinBudgetForLearning(target_cpa_cents, 50);
   const daily_budget_cents = budget.period === "daily"
@@ -199,14 +238,26 @@ export function buildSalesPlan(input) {
   };
 
   // ─ Economics block ──────────────────────────────────────────────────────
+  // aov_cents = per-order revenue (override-aware). aov_provenance carries the
+  // source so the plan brief can render a "From Past Meta · campaign X" badge.
   const economics = {
-    aov_cents: product_focus.price_cents,
+    aov_cents,
     margin_percent: product_focus.margin_percent,
     target_cpa_cents,
     min_daily_budget_cents,
     projected_weekly_conversions,
     expected_cpa_cents: null, // Filled by prefillPlanFields (Bayesian blend)
     contribution_buffer_pct,
+    aov_provenance: aov_cents_override
+      ? {
+          source: "past_meta_campaign",
+          campaign_id: aov_cents_override.campaign_id,
+          campaign_name: aov_cents_override.campaign_name,
+          sample: aov_cents_override.sample,
+          window_days: aov_cents_override.window_days,
+          synced_at: aov_cents_override.synced_at,
+        }
+      : { source: "product_price" },
   };
 
   return { campaign, ad_sets, economics, audit: { entries: auditEntries } };

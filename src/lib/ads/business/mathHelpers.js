@@ -80,6 +80,48 @@ export function projectCpaFromFunnel({ cpmCents, ctrPct, cvrPct } = {}) {
 }
 
 /**
+ * Project CPA as a range, not a single number, using the CPM low/high band
+ * from industry benchmarks. CPM is the largest source of cost variance — it
+ * swings ~2x between cheap and expensive auctions for the same industry —
+ * so the honest projection is a range, not a point estimate.
+ *
+ * Returns `{ low, mid, high }` in cents, or null when inputs are invalid.
+ * `mid` is the geometric midpoint of low/high (matches the single-CPM call).
+ *
+ * Confidence band rationale: showing "Projected CPA $5–$10" is more honest
+ * than "Projected CPA $7.50" because the underlying CPM benchmark IS a range
+ * (sourced from WordStream / Triple Whale / SuperAds). Compressing it to a
+ * single number hides real uncertainty the user should know about when
+ * judging whether an industry is viable for their margin.
+ *
+ * CTR/CVR variance is intentionally NOT compounded into this band — the
+ * industry benchmark sources publish point estimates, not ranges, for those
+ * metrics. Inventing CTR/CVR variance to widen the band would be fabricated
+ * uncertainty, the opposite of what a confidence interval is for.
+ *
+ * @param {Object} params
+ * @param {number} params.cpmLowCents
+ * @param {number} params.cpmHighCents
+ * @param {number} params.ctrPct
+ * @param {number} params.cvrPct
+ * @returns {{ low: number, mid: number, high: number } | null}
+ */
+export function projectCpaRangeFromFunnel({ cpmLowCents, cpmHighCents, ctrPct, cvrPct } = {}) {
+  if (!cpmLowCents || cpmLowCents <= 0) return null;
+  if (!cpmHighCents || cpmHighCents <= 0) return null;
+  if (cpmHighCents < cpmLowCents) return null;
+  const low = projectCpaFromFunnel({ cpmCents: cpmLowCents, ctrPct, cvrPct });
+  const high = projectCpaFromFunnel({ cpmCents: cpmHighCents, ctrPct, cvrPct });
+  if (low == null || high == null) return null;
+  const mid = projectCpaFromFunnel({
+    cpmCents: Math.round((cpmLowCents + cpmHighCents) / 2),
+    ctrPct,
+    cvrPct,
+  });
+  return { low, mid, high };
+}
+
+/**
  * Min budget options by duration — highlights 50 events, not daily $.
  * @param {number} targetCPACents - Target CPA in cents
  * @param {number} [totalEvents=50] - Events needed to exit learning

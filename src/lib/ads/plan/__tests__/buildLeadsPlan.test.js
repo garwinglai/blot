@@ -96,4 +96,18 @@ describe("buildLeadsPlan", () => {
       expect(out.ad_sets[0].targeting.targeting_automation.advantage_audience).toBe(1);
     });
   });
+
+  describe("aov_provenance", () => {
+    // Per-plan AOV override is Sales-only — past Meta Sales campaigns produce
+    // purchase action_values, but Leads campaigns don't. Leads plans should
+    // always carry product_price provenance regardless of any override.
+    it("provenance is always product_price (no override path for Leads)", () => {
+      const out = buildLeadsPlan({
+        ...BASE_INPUT,
+        conversion_location: "INSTANT_FORM",
+        page_id: "1",
+      });
+      expect(out.economics.aov_provenance).toEqual({ source: "product_price" });
+    });
+  });
 });

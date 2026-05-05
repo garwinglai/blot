@@ -43,6 +43,7 @@ export default function IntakeHistoricalDataCard({
     <CampaignSelector
       campaigns={prefetchedCampaigns}
       previousIds={previousData?.selectedCampaigns?.map((c) => c.id)}
+      previousAovOverride={previousData?.aovOverride || null}
       suggestedObjective={suggestedObjective}
       onSelect={onSelect}
       onSkip={onSkip}

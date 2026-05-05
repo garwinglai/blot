@@ -1,5 +1,7 @@
 "use client";
 
+import AovSourceBadge from "@/components/shared/AovSourceBadge";
+
 // Frozen-at-approval source inputs per master Section 4. Read-only here.
 // Drift detection (comparing to current brandKit / product / pixel) and
 // the regeneration banner are Phase F.
@@ -33,7 +35,15 @@ export default function SourceInputsSnapshotCard({ snapshot }) {
       <Row label="Industry" value={snapshot.industry || "—"} />
       <Row label="Sub-niche" value={snapshot.sub_niche || "—"} />
       <Row label="Business model" value={snapshot.business_model || "—"} />
-      <Row label="Average order value" value={fmtDollars(snapshot.aov_cents)} />
+      <Row
+        label="Average order value"
+        value={
+          <span className="inline-flex items-center">
+            {fmtDollars(snapshot.aov_cents)}
+            <AovSourceBadge provenance={snapshot.aov_provenance} />
+          </span>
+        }
+      />
       <Row label="Margin" value={snapshot.margin_percent != null ? `${snapshot.margin_percent}%` : "—"} />
       <Row label="Pixel" value={snapshot.pixel_id || "—"} />
       <Row label="Geo" value={fmtGeo(snapshot.geo)} />

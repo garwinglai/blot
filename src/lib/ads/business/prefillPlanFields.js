@@ -190,13 +190,20 @@ export function prefillPlanFields(answers, brandKit, options = {}) {
   }
 
   const marginProducts = productDetails?.products?.filter(p => p.price_cents > 0) || [];
-  // AOV comes from the user's selected product price, never from Shopify aggregates.
+  // Product unit price — used for product display and as the default AOV.
   // Shopify all-channel AOV is biased upward (email, repeat, direct buyers spend more
   // than Meta cold traffic), so it's never used in Blot's strategy math. Services use
   // the same path — they live in the products table as offerings with a transaction price.
-  const aovCents = marginProducts.length > 0
+  const productAvgPriceCents = marginProducts.length > 0
     ? Math.round(marginProducts.reduce((s, p) => s + p.price_cents, 0) / marginProducts.length)
     : null;
+
+  // Per-plan AOV override path: when the user picked a qualifying past Sales
+  // campaign at intake (and the controller successfully fetched its actual AOV
+  // from Meta insights), use that as the plan's AOV instead of the product's
+  // unit price. Bundle/discount/multi-item-aware. Falls back transparently
+  // when no override is supplied.
+  const aovCents = options.aovOverride?.cents ?? productAvgPriceCents;
 
   const industryBenchmarks = brandKit?.industry_benchmarks || null;
 
@@ -303,7 +310,10 @@ export function prefillPlanFields(answers, brandKit, options = {}) {
     productFocus: {
       product_id: productDetails?.products?.[0]?.id || "unknown",
       name: productDetails?.products?.[0]?.name || answers.products?.productName || "Product",
-      price_cents: aovCents || 5000,
+      // price_cents is the product UNIT PRICE, not AOV. They're equal by
+      // default (productAvgPriceCents fallback) but diverge when an override
+      // is active — economics.aov_cents in plan_data carries the override.
+      price_cents: productAvgPriceCents || 5000,
       margin_percent: marginPercent || 50,
       image_url: productImages[0] || null,
       landing_page_url: landingPage || null,
@@ -324,6 +334,7 @@ export function prefillPlanFields(answers, brandKit, options = {}) {
     customerListAudiences: options.customerListAudiences || null,
     cohort: options.cohortMetrics || null,
     contribution_buffer_pct: 0.30,
+    aov_cents_override: options.aovOverride || null,
   });
 
   // Determine constraint regime from the user's industry + sub-niche.
@@ -347,10 +358,22 @@ export function prefillPlanFields(answers, brandKit, options = {}) {
 
   // ─ v5 plan_data assembly (SALES + ecom_dtc only per master Section 1) ──
   // v5 fields are additive. v4 fields above stay populated for backward compat.
+  // aovProvenance mirrors the same shape that buildSalesPlan stores under
+  // economics.aov_provenance — single source of truth for the badge layer.
+  const aovProvenance = options.aovOverride
+    ? {
+        source: "past_meta_campaign",
+        campaign_id: options.aovOverride.campaign_id,
+        campaign_name: options.aovOverride.campaign_name,
+        sample: options.aovOverride.sample,
+        window_days: options.aovOverride.window_days,
+        synced_at: options.aovOverride.synced_at,
+      }
+    : { source: "product_price" };
   const isV5Eligible = metaObjective === "OUTCOME_SALES" && model === "product";
   const v5 = isV5Eligible ? buildV5Fields({
     brandKit, answers, model, dailyCents, durationDays, marginPercent, aovCents,
-    metrics, predictions, constraintRegime, options, geo,
+    aovProvenance, metrics, predictions, constraintRegime, options, geo,
   }) : null;
 
   return {
@@ -498,7 +521,7 @@ export function prefillPlanFields(answers, brandKit, options = {}) {
  * Pure composition over the v5 builders. Only called when v5 is eligible
  * (SALES + ecom_dtc per master Section 1).
  */
-function buildV5Fields({ brandKit, answers, model, dailyCents, durationDays, marginPercent, aovCents, metrics, predictions, constraintRegime, options, geo }) {
+function buildV5Fields({ brandKit, answers, model, dailyCents, durationDays, marginPercent, aovCents, aovProvenance = null, metrics, predictions, constraintRegime, options, geo }) {
   // Compute target CPA + ad set count for downstream builders.
   const targetCpaCents = aovCents && marginPercent ? Math.floor(aovCents * (marginPercent / 100) * 0.7) : 0;
   const cohort = options.cohortMetrics || null;
@@ -558,7 +581,7 @@ function buildV5Fields({ brandKit, answers, model, dailyCents, durationDays, mar
       industry: brandKit?.industry,
       subNiche: answers.sub_niche?.id || null,
       businessModel: "ecom_dtc",
-      aovCents, marginPercent,
+      aovCents, aovProvenance, marginPercent,
       pixelId: options.resolvedPixel?.id || null,
       geo,
     }),
@@ -589,6 +612,7 @@ function buildV4PlanFragment({
   customerListAudiences,
   cohort,
   contribution_buffer_pct,
+  aov_cents_override = null,
 }) {
   const input = {
     brand_name: brandName,
@@ -600,6 +624,10 @@ function buildV4PlanFragment({
     customer_list_audiences: customerListAudiences,
     cohort,
     contribution_buffer_pct,
+    // Per-plan AOV override — only consumed by buildSalesPlan; other builders
+    // ignore the field. Sales→Sales path only (purchase action_values exist
+    // only on Sales campaigns).
+    aov_cents_override: objective === "OUTCOME_SALES" ? aov_cents_override : null,
     // Objective-specific extras — builders ignore what doesn't apply.
     page_id,
     conversion_location: page_id ? "INSTANT_FORM" : "WEBSITE",

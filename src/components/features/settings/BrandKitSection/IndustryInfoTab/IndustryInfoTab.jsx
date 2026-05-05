@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { lookupIndustryBenchmarks } from "@/playbooks/industryBenchmarks";
 import IndustryHeader from "./IndustryHeader";
 import BusinessInputs from "./BusinessInputs";
@@ -14,17 +14,35 @@ export default function IndustryInfoTab({
   industryLabel,
   aovCents: initialAov,
   marginPercent: initialMargin,
+  aovSource,
+  aovSampleSize,
+  aovWindowDays,
   onBusinessUpdate,
 }) {
   const [aovCents, setAovCents] = useState(initialAov);
   const [marginPercent, setMarginPercent] = useState(initialMargin);
+  // Local source tag — flips to "manual" the moment a user edits AOV, so
+  // the badge updates instantly without waiting for the brand kit refetch.
+  const [localSource, setLocalSource] = useState(aovSource || null);
 
-  // Prefer stored benchmarks, fall back to curated lookup by label
+  // Re-sync from props when the parent reloads (e.g. after a Shopify
+  // hydration writes a new override). We treat the parent as the source
+  // of truth — if the prop changes, adopt it.
+  useEffect(() => {
+    setAovCents(initialAov);
+    setLocalSource(aovSource || null);
+  }, [initialAov, aovSource]);
+
+  useEffect(() => {
+    setMarginPercent(initialMargin);
+  }, [initialMargin]);
+
   const data = benchmarks || lookupIndustryBenchmarks(industryLabel);
 
   const handleAovChange = useCallback(
     (val) => {
       setAovCents(val);
+      setLocalSource("manual");
       onBusinessUpdate?.({ aov_cents_override: val });
     },
     [onBusinessUpdate]
@@ -59,11 +77,18 @@ export default function IndustryInfoTab({
       <BusinessInputs
         aovCents={aovCents}
         marginPercent={marginPercent}
-        industryCpaCents={data.cpa_cents}
+        aovSource={localSource}
+        aovSampleSize={aovSampleSize}
+        aovWindowDays={aovWindowDays}
         onAovChange={handleAovChange}
         onMarginChange={handleMarginChange}
       />
-      <CostBreakdown benchmarks={data} aovCents={aovCents} marginPercent={marginPercent} />
+      <CostBreakdown
+        benchmarks={data}
+        aovCents={aovCents}
+        marginPercent={marginPercent}
+        aovSampleSize={aovSampleSize}
+      />
 
       <BudgetProjection benchmarks={data} />
       <SourcesFooter sources={data.sources} fetchedAt={fetchedAt} />

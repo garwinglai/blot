@@ -8,6 +8,37 @@ import IntakeFooter from "./IntakeFooter";
 
 const fmt = (cents) => `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
+// Sample-size floor for trusting per-campaign AOV. Matches the global Shopify
+// cascade in src/lib/db/aovCascade.js — at N=20 the standard error around the
+// mean is ~16% (CV ~0.7 typical for DTC purchase data), giving a ~32% 95% CI.
+// Below this we hide the override toggle entirely; the noise outweighs the
+// signal vs the product unit price's systematic bias.
+const AOV_OVERRIDE_MIN_SAMPLE = 20;
+
+/**
+ * Estimate purchase count + AOV from a campaign's insights summary, without
+ * a Meta API round-trip. The server-side computeCampaignAov() recomputes the
+ * exact value from action_values at plan-generation time; this is just for
+ * the UI preview / sample-size gate.
+ *
+ * For Sales campaigns, costPerResult IS the cost-per-purchase (CPA), and
+ * purchaseRoas is revenue/spend, so:
+ *   purchases ≈ spend / CPA
+ *   AOV       ≈ revenue / purchases = (spend × ROAS) / (spend / CPA) = ROAS × CPA
+ */
+function estimateAovFromInsights(campaign) {
+  const ins = campaign?.insights || {};
+  const spend = Number(ins.spend) || 0;
+  const cpa = Number(ins.costPerResult) || 0;
+  const roas = Number(ins.purchaseRoas) || 0;
+  if (spend <= 0 || cpa <= 0 || roas <= 0) return null;
+  const purchases = Math.round(spend / cpa);
+  if (purchases <= 0) return null;
+  const aovDollars = roas * cpa;
+  if (aovDollars <= 0) return null;
+  return { aovCents: Math.round(aovDollars * 100), sample: purchases };
+}
+
 function timeAgo(dateStr) {
   if (!dateStr) return "";
   const days = Math.round((Date.now() - new Date(dateStr).getTime()) / 86400000);
@@ -43,7 +74,17 @@ const LABEL_TO_OBJECTIVE = Object.fromEntries(
  * Multi-select campaign list for the historical data step.
  * Filters by objective, shows correct metric labels, aggregates only matching campaigns.
  */
-export default function CampaignSelector({ campaigns, previousIds, suggestedObjective, onSelect, onSkip, onPrev, disabled, onRefresh }) {
+export default function CampaignSelector({
+  campaigns,
+  previousIds,
+  previousAovOverride,
+  suggestedObjective,
+  onSelect,
+  onSkip,
+  onPrev,
+  disabled,
+  onRefresh,
+}) {
   // Derive available objective filters from campaigns
   const objectiveFilters = useMemo(() => {
     const counts = {};
@@ -103,8 +144,42 @@ export default function CampaignSelector({ campaigns, previousIds, suggestedObje
 
   const metricLabel = METRIC_LABEL[activeFilter] || "CPA";
 
+  // ─ AOV override eligibility ─────────────────────────────────────────────
+  // Only a Sales→Sales campaign can lend its AOV to a new Sales plan: purchase
+  // action_values exist only on Sales campaigns. Multi-select is intentionally
+  // refused — blending AOV across multiple past campaigns is exactly the
+  // "describes nothing useful" failure mode we removed from the global
+  // cascade (see src/lib/db/aovCascade.js docstring). Single qualifying
+  // selection only.
+  const aovEligibleCampaign =
+    suggestedObjective === "OUTCOME_SALES" && matchedCampaigns.length === 1
+      ? matchedCampaigns[0]
+      : null;
+  const aovEstimate = aovEligibleCampaign ? estimateAovFromInsights(aovEligibleCampaign) : null;
+  const aovEligible =
+    !!aovEligibleCampaign && !!aovEstimate && aovEstimate.sample >= AOV_OVERRIDE_MIN_SAMPLE;
+
+  // Default ON for first-time eligibility; preserve user choice on edit/back.
+  const [aovOverrideOptIn, setAovOverrideOptIn] = useState(() => {
+    if (previousAovOverride && typeof previousAovOverride.optIn === "boolean") {
+      return previousAovOverride.optIn;
+    }
+    return true;
+  });
+
   const handleContinue = () => {
     if (selected.size === 0) { onSkip(); return; }
+    // Only emit override when ALL gates pass: eligible + user opted in.
+    // Storing the campaign id (not the estimated AOV) — the server fetches
+    // exact AOV via computeCampaignAov() at plan-generation time so the
+    // value is fresh, not a stale UI snapshot.
+    const aovOverride = aovEligible && aovOverrideOptIn
+      ? {
+          optIn: true,
+          campaignId: aovEligibleCampaign.id,
+          campaignName: aovEligibleCampaign.name,
+        }
+      : null;
     onSelect({
       // Store FULL campaign objects (with insights) so the server-side rollup
       // can compute calibrated metrics without re-fetching from Meta.
@@ -118,6 +193,7 @@ export default function CampaignSelector({ campaigns, previousIds, suggestedObje
       objectiveKey: suggestedObjective,
       label: `${selectedCampaigns.length} campaign(s) selected`,
       dataSource: "campaign_history",
+      aovOverride,
     });
   };
 
@@ -167,6 +243,18 @@ export default function CampaignSelector({ campaigns, previousIds, suggestedObje
 
       {/* Rollup breakdown — shows the user how their selections will be blended */}
       {rollup && rollup.campaignCount > 0 && <RollupBreakdown rollup={rollup} />}
+
+      {/* AOV override opt-in — only when a single qualifying Sales campaign with
+          enough purchase volume is selected. Hidden otherwise so multi-select
+          and low-sample cases don't surface a misleading offer. */}
+      {aovEligible && (
+        <AovOverrideToggle
+          campaign={aovEligibleCampaign}
+          estimate={aovEstimate}
+          optIn={aovOverrideOptIn}
+          onChange={setAovOverrideOptIn}
+        />
+      )}
 
       <IntakeFooter onBack={onPrev} onContinue={handleContinue} continueLabel={selected.size > 0 ? "Continue" : "Skip"} disabled={disabled} />
     </div>
@@ -267,6 +355,41 @@ function BlendLine({ label, value, muted }) {
     <div className="flex items-center justify-between text-[12px]">
       <span className={muted ? "text-ink/40" : "text-ink/60"}>{label}</span>
       <span className={`font-medium tabular-nums ${muted ? "text-ink/40" : "text-ink/80"}`}>{value}</span>
+    </div>
+  );
+}
+
+function AovOverrideToggle({ campaign, estimate, optIn, onChange }) {
+  return (
+    <div className="rounded-lg border border-plum/25 bg-plum/[0.04] p-3 space-y-2">
+      <div className="flex items-start gap-3">
+        <div className="flex-1 min-w-0 space-y-1">
+          <p className="text-[12px] font-medium text-ink leading-snug">
+            Use this campaign&apos;s actual AOV for projections?
+          </p>
+          <p className="text-[11px] text-ink/65 leading-snug">
+            <span className="font-medium tabular-nums text-ink">{fmt(estimate.aovCents)}</span>
+            {" "}from ~{estimate.sample} purchase{estimate.sample === 1 ? "" : "s"} on{" "}
+            <span className="text-ink/80">{campaign.name}</span>. Reflects actual basket revenue
+            (bundles, discounts, multi-item orders) better than your product&apos;s unit price.
+          </p>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={optIn}
+          onClick={() => onChange(!optIn)}
+          className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+            optIn ? "bg-plum" : "bg-slate/25"
+          }`}
+        >
+          <span
+            className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+              optIn ? "translate-x-4" : "translate-x-0.5"
+            }`}
+          />
+        </button>
+      </div>
     </div>
   );
 }

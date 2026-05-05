@@ -1,44 +1,17 @@
 "use client";
 
-function VerdictBanner({ breakEvenCpa, industryCpa }) {
-  if (!breakEvenCpa || !industryCpa) return null;
-
-  let barColor, textClass, text;
-  if (breakEvenCpa > industryCpa * 1.5) {
-    barColor = "bg-plum";
-    textClass = "text-ink/80";
-    text =
-      "Your margin supports ads comfortably. Start with a small daily budget and scale as you see results.";
-  } else if (breakEvenCpa > industryCpa) {
-    barColor = "bg-apricot";
-    textClass = "text-ink/80";
-    text =
-      "Your margin is tight for ads. Focus on strong creative and precise targeting to stay profitable.";
-  } else {
-    barColor = "bg-apricot";
-    textClass = "text-ink font-medium";
-    text =
-      "Your margin doesn't support typical ad costs. Consider raising prices or optimizing for leads instead of direct sales.";
-  }
-
-  return (
-    <div className={`mt-3 flex gap-3 rounded-lg py-1`}>
-      <div className={`w-1 shrink-0 rounded-full ${barColor}`} />
-      <p className={`text-xs leading-relaxed py-1 ${textClass}`}>{text}</p>
-    </div>
-  );
-}
+import AovSourceBadge from "@/components/shared/AovSourceBadge";
 
 export default function BusinessInputs({
   aovCents,
   marginPercent,
-  industryCpaCents,
+  aovSource,
+  aovSampleSize,
+  aovWindowDays,
   onAovChange,
   onMarginChange,
 }) {
   const aovDollars = aovCents ? (aovCents / 100).toFixed(2) : "";
-  const isPersonalized = aovCents > 0 && marginPercent > 0;
-  const breakEvenCpaCents = isPersonalized ? Math.round(aovCents * (marginPercent / 100)) : null;
 
   function handleAovBlur(e) {
     const dollars = parseFloat(e.target.value);
@@ -61,12 +34,15 @@ export default function BusinessInputs({
   return (
     <div className="mb-4">
       <p className="text-sm text-slate mb-6">
-        Add your product price and margin to see personalized break-even estimates.
+        AOV and margin drive every projection in your campaigns. Connect Shopify to fill AOV automatically, or enter it manually.
       </p>
 
       <div className="grid grid-cols-2 gap-3">
         <label className="block">
-          <span className="text-xs text-slate uppercase tracking-wide">Avg product price</span>
+          <span className="text-xs text-slate uppercase tracking-wide">
+            Average order value
+            <AovSourceBadge source={aovSource} sampleSize={aovSampleSize} windowDays={aovWindowDays} />
+          </span>
           <div className="relative mt-1">
             <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate text-sm">$</span>
             <input
@@ -74,6 +50,7 @@ export default function BusinessInputs({
               step="0.01"
               min="0"
               defaultValue={aovDollars}
+              key={aovDollars}
               onBlur={handleAovBlur}
               onKeyDown={(e) => e.key === "Enter" && e.target.blur()}
               placeholder="—"
@@ -90,6 +67,7 @@ export default function BusinessInputs({
               min="0"
               max="100"
               defaultValue={marginPercent ?? ""}
+              key={marginPercent ?? ""}
               onBlur={handleMarginBlur}
               onKeyDown={(e) => e.key === "Enter" && e.target.blur()}
               placeholder="—"
@@ -98,10 +76,6 @@ export default function BusinessInputs({
             <span className="absolute right-3 top-1/2 -translate-y-1/2 text-slate text-sm">%</span>
           </div>
         </label>
-      </div>
-      <div className="my-4">
-        <h2>Your numbers</h2>
-        <VerdictBanner breakEvenCpa={breakEvenCpaCents} industryCpa={industryCpaCents} />
       </div>
     </div>
   );

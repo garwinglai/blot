@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import dynamic from "next/dynamic";
 
-import { useBrandKit } from "@/hooks";
+import { useBrandKit, useShopifyConnectPrompt } from "@/hooks";
 import { ImportHero } from "../../brand/ImportHero";
+import { ShopifyConnectBanner } from "../../brand/ShopifyConnectBanner";
 import { useImportBrand } from "./useImportBrand";
 import BrandInfoTab from "./BrandInfoTab";
 import IndustryInfoTab from "./IndustryInfoTab";
@@ -22,10 +23,19 @@ const BrandVoiceSection = dynamic(
   { loading: () => <div className="py-4 text-slate">Loading...</div> }
 );
 
-export function BrandKitSection() {
+export function BrandKitSection({ initialTab = "brand" }) {
   const brandKit = useBrandKit();
-  const { handleImport, isImporting, importError, progress, elapsedSeconds, lastImportDuration, clearError } = useImportBrand(brandKit);
-  const [activeTab, setActiveTab] = useState("brand");
+  const { handleImport, isImporting, importError, progress, elapsedSeconds, clearError } = useImportBrand(brandKit);
+  const [activeTab, setActiveTab] = useState(initialTab);
+
+  // Sync activeTab when initialTab arrives via deep-link (panelData populates
+  // after mount, so the initial useState above sees the default).
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
+  const shopifyPrompt = useShopifyConnectPrompt(
+    isImporting ? null : brandKit.business?.source_url || null
+  );
 
   const hasExistingData = Boolean(
     brandKit.business?.business_name ||
@@ -42,28 +52,51 @@ export function BrandKitSection() {
   }
 
   return (
-    <div className="pb-16 relative">
-      <ImportHero onImport={handleImport} isLoading={isImporting} hasExistingData={hasExistingData} error={importError} onClearError={clearError} progress={progress} elapsedSeconds={elapsedSeconds} lastImportDuration={lastImportDuration} sourceUrl={brandKit.business?.source_url} lastScrapedAt={brandKit.business?.last_scraped_at} />
-
-      {/* Tab row */}
-      <div className="flex justify-end gap-4 mt-6 mb-6">
-        {["brand", "industry"].map((tab) => (
+    <div className="relative flex flex-col min-h-full px-1">
+      {/* Tabs as title */}
+      <div className="flex justify-start gap-4 mb-3">
+        {[
+          { key: "brand", label: "Brand Kit" },
+          { key: "industry", label: "Industry Info" },
+        ].map((tab) => (
           <button
-            key={tab}
-            onClick={() => setActiveTab(tab)}
-            className={`text-sm pb-1 transition-colors ${
-              activeTab === tab
-                ? "nav-glow-text nav-glow-underline"
+            key={tab.key}
+            onClick={() => setActiveTab(tab.key)}
+            className={`text-lg pb-1 transition-colors ${
+              activeTab === tab.key
+                ? "nav-glow-text font-semibold"
                 : "font-medium text-slate hover:text-ink"
             }`}
           >
-            {tab === "brand" ? "Brand Info" : "Industry Info"}
+            {tab.label}
           </button>
         ))}
       </div>
 
       {activeTab === "brand" ? (
         <div>
+          <div className="space-y-4 pb-6 mb-6 border-b border-silver/20">
+            <ImportHero
+              onImport={handleImport}
+              isLoading={isImporting}
+              hasExistingData={hasExistingData}
+              error={importError}
+              onClearError={clearError}
+              progress={progress}
+              elapsedSeconds={elapsedSeconds}
+              sourceUrl={brandKit.business?.source_url}
+              lastScrapedAt={brandKit.business?.last_scraped_at}
+            />
+
+            {shopifyPrompt.show && (
+              <ShopifyConnectBanner
+                mismatch={shopifyPrompt.mismatch}
+                connectedShop={shopifyPrompt.connectedShop}
+                detectedShop={shopifyPrompt.detectedShop}
+              />
+            )}
+          </div>
+
           <div>
             <BrandInfoTab brandKit={brandKit} />
           </div>
@@ -97,12 +130,15 @@ export function BrandKitSection() {
             industryLabel={brandKit.business?.industry}
             aovCents={brandKit.business?.aov_cents_override || brandKit.business?.aov_cents_computed || null}
             marginPercent={brandKit.business?.profit_margin_percent || null}
+            aovSource={brandKit.business?.aov_source || null}
+            aovSampleSize={brandKit.business?.aov_sample_size || null}
+            aovWindowDays={brandKit.business?.aov_window_days || null}
             onBusinessUpdate={(fields) => brandKit.updateBusiness({ ...brandKit.business, ...fields })}
           />
         </div>
       )}
 
-      <div className="sticky bottom-0 left-0 right-0 py-2 text-center text-sm bg-paper/90 backdrop-blur-sm border-t border-silver/10">
+      <div className="mt-auto sticky bottom-0 left-0 right-0 py-2 text-center text-sm bg-paper/90 backdrop-blur-sm border-t border-silver/10">
         <span className={`inline-flex items-center gap-2 ${brandKit.saveStatus === "error" ? "text-apricot" : "text-slate/60"}`}>
           {brandKit.saveStatus === "saving" && (
             <>
