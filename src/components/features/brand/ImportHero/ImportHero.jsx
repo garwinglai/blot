@@ -35,24 +35,36 @@ function ProgressChecklist({ progress }) {
   for (const p of progress) progressMap[p.step] = p;
 
   const activeStep = ALL_STEPS.find((s) => progressMap[s.key] && !progressMap[s.key].done);
-  const doneCount = ALL_STEPS.filter((s) => progressMap[s.key]?.done).length;
-  const current = activeStep || ALL_STEPS[Math.min(doneCount, ALL_STEPS.length - 1)];
 
   return (
-    <div className="flex items-center gap-2.5">
-      {doneCount === ALL_STEPS.length ? (
-        <div className="w-4 h-4 rounded-full bg-ink flex items-center justify-center">
-          <CheckIcon className="w-2.5 h-2.5 text-paper" />
-        </div>
-      ) : (
-        <div className="w-4 h-4 rounded-full border-2 border-slate/30 border-t-ink animate-spin" />
-      )}
-      <span className="text-xs text-slate">
-        {current.label}
-        <span className="text-slate/50 ml-1.5">
-          {doneCount}/{ALL_STEPS.length}
-        </span>
-      </span>
+    <div className="flex flex-col gap-2">
+      {ALL_STEPS.map((step) => {
+        const entry = progressMap[step.key];
+        const isDone = Boolean(entry?.done);
+        const isActive = activeStep?.key === step.key;
+        const isPending = !entry && !isDone;
+
+        return (
+          <div key={step.key} className="flex items-center gap-2.5">
+            {isDone ? (
+              <div className="w-4 h-4 rounded-full bg-ink flex items-center justify-center shrink-0">
+                <CheckIcon className="w-2.5 h-2.5 text-paper" />
+              </div>
+            ) : isActive ? (
+              <div className="w-4 h-4 rounded-full border-2 border-slate/30 border-t-ink animate-spin shrink-0" />
+            ) : (
+              <div className="w-4 h-4 rounded-full border border-silver shrink-0" />
+            )}
+            <span
+              className={`text-xs ${
+                isDone ? "text-ink" : isActive ? "text-slate" : "text-slate/50"
+              }`}
+            >
+              {step.label}
+            </span>
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -106,7 +118,7 @@ export default function ImportHero({
 
   if (isLoading) {
     return (
-      <div className="w-full flex items-center justify-between gap-3">
+      <div className="w-full flex items-start justify-between gap-3">
         <ProgressChecklist progress={progress} />
         <span className="text-xs text-slate/50 tabular-nums">{elapsedSeconds}s</span>
       </div>
@@ -117,26 +129,26 @@ export default function ImportHero({
     <div className="w-full flex items-start gap-6">
       {/* Left: title + description */}
       <div className="flex-1 min-w-0">
-        <span className="text-sm font-medium text-ink">Share your website URL</span>
-        <p className="text-xs text-slate mt-1">Blot will analyze your brand, voice, and more.</p>
+        <span className="text-base font-medium text-ink">Share your website URL</span>
+        <p className="text-[11px] text-slate mt-0.5">Blot will analyze your brand, voice, and more.</p>
       </div>
 
       {/* Right: input + Analyze, with timestamp underneath */}
       <div className="flex-1 min-w-0">
-        <form onSubmit={handleSubmit} className="flex items-center gap-3">
+        <form onSubmit={handleSubmit} className="flex items-center gap-2">
           <input
             type="text"
             value={url}
             onChange={handleChange}
             placeholder="yoursite.com"
-            className={`flex-1 bg-transparent text-slate text-sm px-3 py-2 rounded-lg border outline-none placeholder:text-slate/60 focus:border-slate ${
+            className={`flex-1 min-w-0 bg-transparent text-slate text-xs px-2.5 py-1.5 rounded-md border outline-none placeholder:text-slate/60 focus:border-slate ${
               displayError ? "border-apricot/60" : "border-silver"
             }`}
           />
           <button
             type="submit"
             disabled={!url.trim()}
-            className="text-sm font-medium bg-ink text-paper px-4 py-2 rounded-lg transition-colors hover:bg-ink/80 disabled:bg-ink/50 disabled:cursor-not-allowed"
+            className="text-xs font-medium bg-ink text-paper px-3 py-1.5 rounded-md transition-colors hover:bg-ink/80 disabled:bg-ink/50 disabled:cursor-not-allowed shrink-0"
           >
             Analyze
           </button>
@@ -144,7 +156,7 @@ export default function ImportHero({
 
         {/* Last updated timestamp */}
         {lastScrapedAt && (
-          <p className="text-xs text-slate/50 mt-2">
+          <p className="text-[11px] text-slate/50 mt-1.5">
             Last updated at:{" "}
             {new Date(lastScrapedAt).toLocaleString(undefined, {
               month: "short",
@@ -156,7 +168,7 @@ export default function ImportHero({
         )}
 
         {/* Error message */}
-        {displayError && <p className="text-xs text-apricot mt-2">{displayError}</p>}
+        {displayError && <p className="text-[11px] text-apricot mt-1.5">{displayError}</p>}
       </div>
     </div>
   );

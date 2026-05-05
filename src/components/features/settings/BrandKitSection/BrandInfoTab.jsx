@@ -2,21 +2,45 @@
 
 import dynamic from "next/dynamic";
 
+const Skel = ({ rows = 3 }) => (
+  <div className="space-y-2">
+    {Array.from({ length: rows }).map((_, i) => (
+      <div
+        key={i}
+        className="h-3 bg-silver/40 rounded animate-pulse"
+        style={{ width: `${90 - i * 12}%` }}
+      />
+    ))}
+  </div>
+);
+
 const BusinessContextSection = dynamic(
   () => import("../../brand/BusinessContextSection").then((m) => m.BusinessContextSection),
-  { loading: () => <div className="py-4 text-slate">Loading...</div> }
+  { loading: () => <Skel rows={4} /> }
 );
 const LogoSection = dynamic(
   () => import("../../brand/LogoSection").then((m) => m.LogoSection),
-  { loading: () => <div className="py-4 text-slate">Loading...</div> }
+  {
+    loading: () => (
+      <div className="bg-silver/30 rounded-md w-full h-24 animate-pulse" />
+    ),
+  }
 );
 const ProductImagesSection = dynamic(
   () => import("../../brand/ProductImagesSection").then((m) => m.ProductImagesSection),
-  { loading: () => <div className="py-4 text-slate">Loading...</div> }
+  {
+    loading: () => (
+      <div className="grid grid-cols-3 gap-2">
+        {Array.from({ length: 3 }).map((_, i) => (
+          <div key={i} className="bg-silver/30 rounded-md h-20 animate-pulse" />
+        ))}
+      </div>
+    ),
+  }
 );
 const MessagingSection = dynamic(
   () => import("../../brand/MessagingSection").then((m) => m.MessagingSection),
-  { loading: () => <div className="py-4 text-slate">Loading...</div> }
+  { loading: () => <Skel rows={3} /> }
 );
 
 export default function BrandInfoTab({ brandKit }) {
