@@ -1,18 +1,39 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { mutate } from "swr";
+import { useBrandKit } from "@/hooks";
 
 export default function MarginInput({ result, onContinue }) {
+  const { business, loading: brandKitLoading } = useBrandKit();
+
   const detectedAovCents =
     result?.revenue?.aov != null ? Math.round(result.revenue.aov * 100) : null;
-  const detectedAovDollars =
-    detectedAovCents != null ? (detectedAovCents / 100).toFixed(2) : "";
 
-  const [aovInput, setAovInput] = useState(detectedAovDollars);
+  const savedOverrideCents = business?.aov_cents_override ?? null;
+  const savedMargin = business?.profit_margin_percent ?? null;
+
+  const [aovInput, setAovInput] = useState("");
   const [margin, setMargin] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
+
+  // The AOV value we prefilled with, used to detect whether the user actually
+  // edited it. Without this we'd write aov_cents_override on every Continue
+  // even when the value is unchanged, which would silently flip aov_source
+  // from "shopify" → "manual".
+  const [originalAovDollars, setOriginalAovDollars] = useState("");
+  const initializedRef = useRef(false);
+
+  useEffect(() => {
+    if (initializedRef.current || brandKitLoading) return;
+    const aovCents = savedOverrideCents ?? detectedAovCents;
+    const aovDollars = aovCents != null ? (aovCents / 100).toFixed(2) : "";
+    setAovInput(aovDollars);
+    setOriginalAovDollars(aovDollars);
+    setMargin(savedMargin != null ? String(savedMargin) : "");
+    initializedRef.current = true;
+  }, [brandKitLoading, savedOverrideCents, savedMargin, detectedAovCents]);
 
   const aovNum = Number(aovInput);
   const aovValid = aovInput !== "" && !Number.isNaN(aovNum) && aovNum > 0;
@@ -22,12 +43,13 @@ export default function MarginInput({ result, onContinue }) {
     margin !== "" && !Number.isNaN(marginNum) && marginNum > 0 && marginNum <= 100;
 
   const canContinue = aovValid && marginValid && !submitting;
-  const userEditedAov =
-    detectedAovDollars === "" || aovInput !== detectedAovDollars;
+  const userEditedAov = aovInput !== originalAovDollars;
 
-  const aovHelper = detectedAovCents != null
-    ? "We pulled this from your Shopify orders. Edit if it's off."
-    : "We couldn't pull this from your store. Enter it manually.";
+  const aovHelper = savedOverrideCents != null
+    ? "Edit if needed."
+    : detectedAovCents != null
+      ? "We pulled this from your Shopify orders. Edit if it's off."
+      : "We couldn't pull this from your store. Enter your typical order total — what each customer spends per checkout.";
 
   const handleContinue = async () => {
     if (!canContinue) return;

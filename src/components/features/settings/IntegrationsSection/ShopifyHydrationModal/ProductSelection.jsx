@@ -12,9 +12,11 @@ export default function ProductSelection({ hydration, onContinue }) {
   const [saveProgress, setSaveProgress] = useState(null);
   const initializedRef = useRef(false);
 
-  const hydrating = hydration?.status === "hydrating" || hydration?.status === "streaming";
+  // Loading covers idle (haven't started yet) and hydrating (in flight) so we
+  // never flash an empty state before the fetch has had a chance to resolve.
+  const status = hydration?.status;
+  const loading = status === "idle" || status === "hydrating" || status === "streaming";
   const hydratedProducts = hydration?.result?.products?.products || [];
-  const loading = hydrating;
   const isEmpty = !loading && hydratedProducts.length === 0;
 
   // Reshape to the contract ProductCard expects, mirroring SelectProductsStep.

@@ -14,8 +14,10 @@ export default function SelectProductsStep({ shopifyHydrate, onContinue, onBack,
   const [saveProgress, setSaveProgress] = useState(null);
   const initialSelectedRef = useRef(initialSelectedIds ? new Set(initialSelectedIds) : new Set());
 
-  const hydrating = shopifyHydrate?.status === "hydrating" || shopifyHydrate?.status === "streaming";
-  const loading = hydrating;
+  // Loading covers idle (haven't started yet) and hydrating (in flight) so we
+  // never flash an empty state before the fetch has had a chance to resolve.
+  const status = shopifyHydrate?.status;
+  const loading = status === "idle" || status === "hydrating" || status === "streaming";
   const hydrateProducts = shopifyHydrate?.result?.products?.products || [];
   const isEmpty = !loading && hydrateProducts.length === 0;
 
