@@ -19,11 +19,15 @@ export default function useSettingsShopifyHydration() {
 
   // Refresh dependent SWR caches when hydration completes so the BrandKit
   // panel reflects the freshly-pulled AOV / revenue without a manual reload.
+  // Also notify in-app listeners (intake brand-economics step) once the
+  // Shopify-derived AOV has actually landed in business_economics — the
+  // initial connect event fires before hydration writes any AOV.
   useEffect(() => {
     if (stream.status === "done" && lastStatusRef.current !== "done") {
       mutate("brand-kit");
       mutate("shopify-data");
       mutate("shopify-products");
+      window.dispatchEvent(new CustomEvent("shopify-hydrated"));
     }
     lastStatusRef.current = stream.status;
   }, [stream.status]);

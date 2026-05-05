@@ -18,19 +18,28 @@
  */
 
 // Blending matrix: pastWeight by [recency][volume]
-//                    < 10 events  |  10-30  |  30+
-// 0-30 days:            0.70      |  0.90   | 1.00
-// 31-90 days:           0.50      |  0.80   | 0.95
-// 91-180 days:          0.20      |  0.40   | 0.60
-// 181-365 days:         0.10      |  0.20   | 0.30
+// Volume threshold shifted to 50+ (2026-05-05) to match Meta's per-ad-set
+// learning-phase exit floor — past data only fully replaces industry once
+// the user has cleared learning at least once on the relevant objective.
+//                    < 10 events  |  10-50  |  50+
+// 0-30 days:            0.60      |  0.80   | 0.85
+// 31-90 days:           0.40      |  0.65   | 0.80
+// 91-180 days:          0.15      |  0.30   | 0.50
+// 181-365 days:         0.05      |  0.15   | 0.25
 // 365+ days:            0.00      |  0.05   | 0.10
 const WEIGHT_MATRIX = [
-  [0.70, 0.90, 1.00],
-  [0.50, 0.80, 0.95],
-  [0.20, 0.40, 0.60],
-  [0.10, 0.20, 0.30],
+  [0.60, 0.80, 0.85],
+  [0.40, 0.65, 0.80],
+  [0.15, 0.30, 0.50],
+  [0.05, 0.15, 0.25],
   [0.00, 0.05, 0.10],
 ];
+
+// Hard cap applied after the matrix lookup and the objective cap (2026-05-05).
+// Retains a minimum 15% industry weight even at maximum past-data confidence
+// — protects against anchoring on a one-off lucky campaign by always carrying
+// a non-trivial industry hedge.
+const MAX_PAST_WEIGHT = 0.85;
 
 const OBJECTIVE_WEIGHT_CAP = {
   OUTCOME_SALES: 1.00,
@@ -43,7 +52,7 @@ const OBJECTIVE_WEIGHT_CAP = {
 
 function volumeIndex(count) {
   if (count < 10) return 0;
-  if (count <= 30) return 1;
+  if (count <= 50) return 1;
   return 2;
 }
 
@@ -85,7 +94,7 @@ export function blendPastCPA({
   let weight = WEIGHT_MATRIX[recencyIndex(dataAgeDays)][volumeIndex(count)];
   weight = directionalDampen(weight, cpaCents, industryBenchmarkCpaCents);
   const cap = OBJECTIVE_WEIGHT_CAP[objectiveKey] ?? 1.0;
-  weight = Math.min(weight, cap);
+  weight = Math.min(weight, cap, MAX_PAST_WEIGHT);
 
   const blendedCpaCents = Math.round(
     cpaCents * weight + industryBenchmarkCpaCents * (1 - weight)
@@ -150,7 +159,7 @@ export function blendPastMetric({
     ? dampenCost(weight, pastValue, industryBenchmarkValue)
     : dampenRate(weight, pastValue, industryBenchmarkValue);
   const cap = OBJECTIVE_WEIGHT_CAP[objectiveKey] ?? 1.0;
-  weight = Math.min(weight, cap);
+  weight = Math.min(weight, cap, MAX_PAST_WEIGHT);
 
   const blendedValue = pastValue * weight + industryBenchmarkValue * (1 - weight);
   return { blendedValue, pastWeight: weight, source: "past_campaign_blend" };

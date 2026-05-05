@@ -23,7 +23,7 @@ import { OBJECTIVE_BUDGET_KNOWLEDGE, EVENT_NAMES } from "@/playbooks/objectivePl
 import { getSeasonalMultiplier } from "@/playbooks/seasonalityMultipliers";
 import { computePhasedPlan } from "@/playbooks/budgetPacingPlaybook";
 import { blendPastCPA } from "@/lib/ads/business/pastCampaignBlending";
-import { projectCpaFromFunnel } from "@/lib/ads/business/mathHelpers";
+import { projectCpaFromFunnel, projectCpaRangeFromFunnel } from "@/lib/ads/business/mathHelpers";
 
 /**
  * Pull funnel inputs (CPM, CTR, CVR) from a benchmarks object and project
@@ -256,6 +256,7 @@ export function computeRecommendedTotalBudget({
   industryCategory = null,
   pastCampaignData = null,
   resolvedBenchmarks = null,
+  expectedAdSetCount = 1,
 }) {
   const legacy = lookupIndustryBenchmarks(industryCategory);
   const benchmarks = overlayBench(resolvedBenchmarks, legacy);
@@ -320,17 +321,64 @@ export function computeRecommendedTotalBudget({
     }
   }
 
-  const TARGET_EVENTS = 50;
-  const totalBudgetCents = TARGET_EVENTS * costPerEventCents;
+  // Meta's learning-phase floor is 50 conversions per AD SET per week, not
+  // per campaign. With CBO + multiple ad sets the campaign needs N × 50 to
+  // exit learning across the structure. Default 1 keeps single-ad-set plans
+  // at the original target — callers that know their structure pass the
+  // real ad set count from computeAdSetCount.
+  const TARGET_EVENTS_PER_AD_SET = 50;
+  const adSetCount = Math.max(1, Math.floor(Number(expectedAdSetCount) || 1));
+  const targetEvents = TARGET_EVENTS_PER_AD_SET * adSetCount;
+  const totalBudgetCents = targetEvents * costPerEventCents;
   const eventName = EVENT_NAMES[objectiveKey] || "events";
-  const reason = `50 ${eventName} at $${Math.round(costPerEventCents / 100)} each, enough for Meta to exit learning phase.`;
+  const reason = adSetCount > 1
+    ? `${targetEvents} ${eventName} (${TARGET_EVENTS_PER_AD_SET} per ad set × ${adSetCount} ad sets) at $${Math.round(costPerEventCents / 100)} each, enough for Meta to exit learning phase across the structure.`
+    : `${TARGET_EVENTS_PER_AD_SET} ${eventName} at $${Math.round(costPerEventCents / 100)} each, enough for Meta to exit learning phase.`;
+
+  // Variance band — projects the CPA range from CPM low/high so the simulator
+  // can surface "$240-320/day" instead of a single-point estimate that implies
+  // more confidence than the underlying data supports. Sales-only because it
+  // depends on funnel inputs (CTR/CVR); other objectives have direct cost
+  // benchmarks without natural CPM variance to project from.
+  let totalBudgetRangeCents = null;
+  if (objectiveKey === "OUTCOME_SALES" && benchmarks?.cpm_low_cents && benchmarks?.cpm_high_cents) {
+    const range = projectCpaRangeFromFunnel({
+      cpmLowCents: benchmarks.cpm_low_cents,
+      cpmHighCents: benchmarks.cpm_high_cents,
+      ctrPct: benchmarks.ctr_pct,
+      cvrPct: benchmarks.conversion_rate_pct,
+    });
+    if (range) {
+      // Apply the same seasonal multiplier and (when present) the past-data
+      // weighting on both endpoints so the band stays internally consistent
+      // with the midpoint cost. Past CPA blending shrinks the band toward the
+      // user's actual data when their sample is large enough — exactly what
+      // we want once they've cleared learning at least once.
+      const adjustEndpoint = (cpa) => {
+        const seasoned = Math.round(cpa * seasonalMultiplier);
+        if (rawPastCpaCents != null && pastWeight > 0) {
+          return Math.round(rawPastCpaCents * pastWeight + seasoned * (1 - pastWeight));
+        }
+        return seasoned;
+      };
+      const lowCpa = adjustEndpoint(range.low);
+      const highCpa = adjustEndpoint(range.high);
+      totalBudgetRangeCents = {
+        low: targetEvents * lowCpa,
+        high: targetEvents * highCpa,
+      };
+    }
+  }
 
   return {
     totalBudgetCents,
+    totalBudgetRangeCents,
     costPerEventCents,
     cpaSource,
     seasonalMultiplier,
-    targetEvents: TARGET_EVENTS,
+    targetEvents,
+    targetEventsPerAdSet: TARGET_EVENTS_PER_AD_SET,
+    expectedAdSetCount: adSetCount,
     reason,
     industryCpaCents,
     rawPastCpaCents,
@@ -359,8 +407,26 @@ function overlayBench(resolved, legacy) {
   else if (resolved.cpaCents != null) overlay.cpa_cents = resolved.cpaCents;
   if (resolved.cplCents != null) overlay.cpl_cents = resolved.cplCents;
   if (resolved.cpcCents != null) overlay.cpc_cents = resolved.cpcCents;
-  if (resolved.cpmCents != null) overlay.cpm_low_cents = resolved.cpmCents;
-  if (resolved.cpmCents != null) overlay.cpm_high_cents = resolved.cpmCents;
+  // CPM cascade: when the resolved layer provides a single cpmCents
+  // (cascade-resolved midpoint, no range), DON'T collapse the legacy low/high
+  // band by overwriting both endpoints to the same value — that kills the
+  // natural variance band the simulator surfaces. Instead, shift the legacy
+  // band proportionally so its midpoint equals the resolved cpmCents while
+  // preserving the spread shape. When resolved has no cpmCents, leave legacy
+  // untouched. When legacy has no low/high, fall back to single-point.
+  if (resolved.cpmCents != null) {
+    const legacyLow = base.cpm_low_cents;
+    const legacyHigh = base.cpm_high_cents;
+    if (legacyLow != null && legacyHigh != null && legacyLow > 0 && legacyHigh > 0) {
+      const legacyMid = (legacyLow + legacyHigh) / 2;
+      const scale = legacyMid > 0 ? resolved.cpmCents / legacyMid : 1;
+      overlay.cpm_low_cents = Math.round(legacyLow * scale);
+      overlay.cpm_high_cents = Math.round(legacyHigh * scale);
+    } else {
+      overlay.cpm_low_cents = resolved.cpmCents;
+      overlay.cpm_high_cents = resolved.cpmCents;
+    }
+  }
   if (resolved.ctrPct != null) overlay.ctr_pct = resolved.ctrPct;
   if (resolved.cvrPct != null) overlay.conversion_rate_pct = resolved.cvrPct;
   if (resolved.roas != null) overlay.avg_roas = resolved.roas;

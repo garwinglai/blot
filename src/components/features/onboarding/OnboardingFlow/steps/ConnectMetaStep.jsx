@@ -79,13 +79,6 @@ export default function ConnectMetaStep({ onConnect, onSkip, onContinue, onBack 
 
   return (
     <div>
-      <button
-        onClick={onBack}
-        disabled={busy}
-        className="mb-4 text-sm text-slate/60 hover:text-slate transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
-      >
-        &larr; Back
-      </button>
       <div className="text-center">
       <Image
         src={INTEGRATIONS.meta.logo}
@@ -146,7 +139,7 @@ export default function ConnectMetaStep({ onConnect, onSkip, onContinue, onBack 
           needsAccountSelection={needsAccountSelection}
           onStartOAuth={() => startOAuth(INTEGRATIONS.meta)}
           onFetchAccounts={fetchAdAccounts}
-          onSkip={() => { onSkip(); onContinue(); }}
+          onSkip={async () => { await onSkip(); await onContinue(); }}
           metaInt={metaInt}
         />
       )}

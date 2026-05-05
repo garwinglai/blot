@@ -16,7 +16,11 @@ const REGEN_RULES = {
   budget_period: ["budget", "decision_whys", "learning_phase"],
   "schedule.duration_days": ["budget", "decision_whys", "learning_phase"],
   objective: ["goal", "budget", "decision_whys", "learning_phase", "structure"],
-  "audience.type": ["decision_whys"],
+  // audience.type triggers structure regen so switching from "mixed" to "cold"
+  // actually removes the retention ad set (and re-fires viability/budget math
+  // against the new ad set count). Without "structure" the field changed but
+  // the retention ad set stayed, leaving viability stuck on the old shape.
+  "audience.type": ["decision_whys", "learning_phase", "structure"],
   "audience.description": ["decision_whys"],
   "creative_direction.angles": ["decision_whys"],
   "creative_direction.tone": [],

@@ -10,10 +10,6 @@ const LogoSection = dynamic(
   () => import("@/components/features/brand/LogoSection").then((m) => m.LogoSection),
   { loading: () => <div className="py-4 text-slate">Loading...</div> }
 );
-const ProductImagesSection = dynamic(
-  () => import("@/components/features/brand/ProductImagesSection").then((m) => m.ProductImagesSection),
-  { loading: () => <div className="py-4 text-slate">Loading...</div> }
-);
 const BrandColorsSection = dynamic(
   () => import("@/components/features/brand/BrandColorsSection").then((m) => m.BrandColorsSection),
   { loading: () => <div className="py-4 text-slate">Loading...</div> }
@@ -52,16 +48,8 @@ export default function BrandReviewContent({
       />
 
       <div className="border-t border-silver/30 pt-6">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-          <div>
-            <h3 className="text-sm font-medium text-ink mb-3">Your Logo</h3>
-            <LogoSection hideAssetLink />
-          </div>
-          <div>
-            <h3 className="text-sm font-medium text-ink mb-3">Your Images</h3>
-            <ProductImagesSection hideAssetLink />
-          </div>
-        </div>
+        <h3 className="text-sm font-medium text-ink mb-3">Your Logo</h3>
+        <LogoSection hideAssetLink />
       </div>
 
       <div className="border-t border-silver/30 pt-6">

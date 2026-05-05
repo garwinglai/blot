@@ -73,7 +73,7 @@ export function BrandKitSection({ initialTab = "brand" }) {
   return (
     <div className="relative flex flex-col min-h-full px-1">
       {/* Tabs as title */}
-      <div className="sticky top-0 z-10 -mx-1 px-1 pt-2 pb-3 mb-3 flex justify-start gap-4 bg-paper/90 backdrop-blur-sm shadow-[0_6px_10px_-8px_rgba(0,0,0,0.12)]">
+      <div className="sticky top-0 z-10 -mx-1 px-1 pt-2 pb-3 flex justify-start gap-4 bg-paper/90 backdrop-blur-sm shadow-[0_6px_10px_-8px_rgba(0,0,0,0.12)]">
         {[
           { key: "brand", label: "Brand Kit" },
           { key: "industry", label: "Industry Info" },
@@ -104,7 +104,6 @@ export function BrandKitSection({ initialTab = "brand" }) {
               progress={progress}
               elapsedSeconds={elapsedSeconds}
               sourceUrl={brandKit.business?.source_url}
-              lastScrapedAt={brandKit.business?.last_scraped_at}
             />
 
             {shopifyPrompt.show && (
@@ -119,7 +118,7 @@ export function BrandKitSection({ initialTab = "brand" }) {
           {showSkeleton ? (
             <BrandKitSkeleton />
           ) : (
-            <>
+            <div className="px-8">
               <div>
                 <BrandInfoTab brandKit={brandKit} />
               </div>
@@ -144,7 +143,7 @@ export function BrandKitSection({ initialTab = "brand" }) {
                 <h2 className="text-lg font-medium text-ink mb-4">Your Voice</h2>
                 <BrandVoiceSection selected={brandKit.voice} onUpdate={brandKit.updateVoice} />
               </div>
-            </>
+            </div>
           )}
         </div>
       ) : showSkeleton ? (
@@ -158,7 +157,7 @@ export function BrandKitSection({ initialTab = "brand" }) {
           ))}
         </div>
       ) : (
-        <div className="pb-12">
+        <div className="px-8 py-6 pb-12">
           <IndustryInfoTab
             industryLabel={brandKit.business?.industry}
             aovCents={brandKit.business?.aov_cents_override || brandKit.business?.aov_cents_computed || null}

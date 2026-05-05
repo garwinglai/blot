@@ -93,7 +93,7 @@ export default function IntakeDatesCard({ previousData, onSelect, onChatAbout, o
                 disabled={disabled}
                 className="w-full px-3 py-2 rounded-lg border border-slate/20 bg-paper text-left text-[13px] text-ink/50 hover:border-slate/40 hover:text-ink/70 transition-colors cursor-pointer"
               >
-                Ongoing
+                Ongoing until paused
               </button>
               <input
                 ref={endHiddenRef}

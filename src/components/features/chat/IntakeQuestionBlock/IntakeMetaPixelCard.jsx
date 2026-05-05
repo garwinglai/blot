@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, useEffect, useCallback, useRef } from "react";
-import { ExclamationTriangleIcon, CheckCircleIcon, ArrowPathIcon } from "@heroicons/react/24/outline";
+import { useState, useEffect, useCallback } from "react";
+import { ExclamationTriangleIcon, CheckCircleIcon, ArrowPathIcon, LinkIcon } from "@heroicons/react/24/outline";
 import IntakeFooter from "./IntakeFooter";
 import { useIntegrations } from "@/hooks/integrations/useIntegrations";
+import { useWorkspace } from "@/contexts/WorkspaceContext";
 import AdAccountSelectorModal from "@/components/features/settings/IntegrationsSection/AdAccountSelectorModal";
 import IntegrationSetupModal from "@/components/features/settings/IntegrationsSection/IntegrationSetupModal";
 import { INTEGRATIONS } from "@/data/integrations";
@@ -15,8 +16,8 @@ import { INTEGRATIONS } from "@/data/integrations";
  * inline (instead of post-generation) lets the user connect Meta + pick a
  * pixel BEFORE plan math runs, avoiding stale-plan regeneration.
  *
- * Five paths (mirrors /settings flow — single source of truth):
- *   1. No Meta integration            → OAuth popup (postMessage + localStorage + popup.closed triple-signal)
+ * Five paths (Meta connection itself happens in /settings via Embedded Signup):
+ *   1. No Meta integration            → "Connect Meta" button opens settings panel; intake live-refreshes via `meta-pixels-updated` event
  *   2. Meta connected, needs_account_selection → <AdAccountSelectorModal> (shared with settings)
  *   3. Meta connected, setup_required + no ad accounts → <IntegrationSetupModal> (shared with settings)
  *   4. Meta connected, no pixels on ad account → Events Manager link + refresh
@@ -36,6 +37,7 @@ export default function IntakeMetaPixelCard({
   disabled,
 }) {
   const { integrations, refetch } = useIntegrations();
+  const { openPanel } = useWorkspace();
   // Widen detection: any active Meta row counts as "connected" — the ad-account
   // sub-states are handled as inline sub-panels below. Filtering on ad_account_id
   // here would loop multi-account users back into Connect Meta forever.
@@ -67,13 +69,10 @@ export default function IntakeMetaPixelCard({
   // Once the user touches a row (select OR de-select), we stop auto-seeding
   // from the saved default — otherwise clicking to de-select would snap back.
   const [userInteracted, setUserInteracted] = useState(false);
-  const [connectingMeta, setConnectingMeta] = useState(false);
   // Sub-flow modals — same components /settings uses so the experience is
   // identical whether a user connects Meta from Settings or from intake.
   const [showAccountSelector, setShowAccountSelector] = useState(false);
   const [showSetupModal, setShowSetupModal] = useState(false);
-  const popupRef = useRef(null);
-  const pollRef = useRef(null);
 
   const loadPixels = useCallback(async () => {
     if (!hasAdAccount) return;
@@ -123,86 +122,23 @@ export default function IntakeMetaPixelCard({
     if (savedPixelId && !selectedId) setSelectedId(savedPixelId);
   }, [savedPixelId, previousData?.id, selectedId, userInteracted]);
 
-  // Start OAuth popup (Path 1). Mirrors src/components/features/settings/IntegrationsSection/useIntegrationActions.js:
-  // we need all three completion signals because cross-origin Facebook redirects
-  // can block window.opener postMessage. Any of: postMessage, localStorage poll,
-  // or popup.closed — whichever fires first wins.
-  const finalizeMetaConnect = useCallback(async () => {
-    if (pollRef.current) {
-      clearInterval(pollRef.current);
-      pollRef.current = null;
-    }
-    setConnectingMeta(false);
-    // Explicit revalidate bypasses SWR's 60s dedupe window so the freshly
-    // written integration row (with ad_account_id and/or metadata) shows up.
-    await refetch(undefined, { revalidate: true });
-    // Next effects handle the sub-state: account selector, setup, or pixel list.
-  }, [refetch]);
-
-  const startMetaOAuth = useCallback(async () => {
-    setConnectingMeta(true);
+  // Connection itself lives in /settings — Embedded Signup is the single
+  // source of truth. We just open the panel and listen for the
+  // `meta-pixels-updated` event that useIntegrationActions dispatches after
+  // a successful connection, then live-refresh the integration data so the
+  // pixel list shows up without the user navigating back.
+  const openSettingsToConnect = useCallback(() => {
     setError(null);
-    let popupUrl = "/api/integrations/meta/connect";
-    try {
-      const res = await fetch(popupUrl, { method: "POST" });
-      const data = await res.json();
-      if (data?.authUrl) popupUrl = data.authUrl;
-    } catch { /* fall through to GET */ }
+    openPanel("settings", { tab: "integrations" });
+  }, [openPanel]);
 
-    const width = 600, height = 700;
-    const left = window.screenX + (window.outerWidth - width) / 2;
-    const top = window.screenY + (window.outerHeight - height) / 2;
-    const features = [
-      `width=${width}`, `height=${height}`, `left=${left}`, `top=${top}`,
-      "popup=yes", "menubar=no", "toolbar=no", "location=yes",
-      "status=no", "resizable=yes", "scrollbars=yes",
-    ].join(",");
-
-    const popup = window.open(popupUrl, "meta_oauth", features);
-    popupRef.current = popup;
-    if (!popup) {
-      setError("Popup blocked. Allow popups for this site and try again.");
-      setConnectingMeta(false);
-      return;
-    }
-
-    // Popup-closed fallback.
-    pollRef.current = setInterval(() => {
-      if (popup.closed) finalizeMetaConnect();
-    }, 500);
-  }, [finalizeMetaConnect]);
-
-  // postMessage + localStorage listeners — same pattern as settings. One of these
-  // fires well before popup.closed (which can take extra seconds on cross-origin).
   useEffect(() => {
-    const onMessage = (event) => {
-      if (event.origin !== window.location.origin) return;
-      if (event.data?.type !== "oauth_callback") return;
-      if (event.data?.integration !== "meta") return;
-      finalizeMetaConnect();
+    const onConnected = async () => {
+      await refetch(undefined, { revalidate: true });
     };
-    window.addEventListener("message", onMessage);
-    const storagePoll = setInterval(() => {
-      try {
-        const stored = localStorage.getItem("oauth_callback_result");
-        if (!stored) return;
-        const result = JSON.parse(stored);
-        if (
-          result?.type === "oauth_callback" &&
-          result?.integration === "meta" &&
-          Date.now() - (result.timestamp || 0) < 60000
-        ) {
-          localStorage.removeItem("oauth_callback_result");
-          finalizeMetaConnect();
-        }
-      } catch { /* ignore parse errors */ }
-    }, 500);
-    return () => {
-      window.removeEventListener("message", onMessage);
-      clearInterval(storagePoll);
-      if (pollRef.current) clearInterval(pollRef.current);
-    };
-  }, [finalizeMetaConnect]);
+    window.addEventListener("meta-pixels-updated", onConnected);
+    return () => window.removeEventListener("meta-pixels-updated", onConnected);
+  }, [refetch]);
 
   // Confirm + save. Persists selection to user_integrations.metadata.pixel_id
   // via the same endpoint settings uses — one source of truth for the user's
@@ -273,7 +209,7 @@ export default function IntakeMetaPixelCard({
   return (
     <div className="space-y-3">
       {!metaIntegration ? (
-        <ConnectMetaPanel onConnect={startMetaOAuth} connecting={connectingMeta} />
+        <ConnectMetaPanel onConnect={openSettingsToConnect} />
       ) : needsAccountSelection ? (
         <AccountSelectionPanel
           accountsCount={adAccounts.length}
@@ -307,8 +243,8 @@ export default function IntakeMetaPixelCard({
         onBack={onPrev}
         onChatAbout={onChatAbout}
         onContinue={handlePrimary}
-        continueLabel={saving ? "Saving…" : selectedId ? "Continue" : "Skip"}
-        continueDisabled={saving || connectingMeta}
+        continueLabel={saving ? "Saving…" : loading ? "Loading…" : selectedId ? "Continue" : "Skip"}
+        continueDisabled={saving || loading}
         disabled={disabled}
       />
 
@@ -373,26 +309,20 @@ function SetupRequiredPanel({ onOpen }) {
   );
 }
 
-function ConnectMetaPanel({ onConnect, connecting }) {
+function ConnectMetaPanel({ onConnect }) {
   return (
-    <div className="space-y-2.5">
-      <p className="text-[12px] text-ink/70 leading-snug">
-        No Meta account connected. Connect one to pick a pixel.
+    <div className="px-1">
+      <p className="text-[13px] text-ink font-medium">Connect Meta to pick a pixel</p>
+      <p className="text-[12px] text-ink/60 mt-1">
+        Connect from Settings — your pixel list will appear here automatically once you're done.
       </p>
       <button
         type="button"
         onClick={onConnect}
-        disabled={connecting}
-        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-plum text-white text-[12px] font-medium hover:bg-plum/90 disabled:opacity-60 transition-colors"
+        className="mt-2.5 inline-flex items-center gap-1.5 text-[12px] text-plum/80 hover:text-plum transition-colors"
       >
-        {connecting ? (
-          <>
-            <ArrowPathIcon className="w-3.5 h-3.5 animate-spin" />
-            Waiting for Meta…
-          </>
-        ) : (
-          "Connect Meta"
-        )}
+        <LinkIcon className="w-3.5 h-3.5" />
+        Connect Meta
       </button>
     </div>
   );

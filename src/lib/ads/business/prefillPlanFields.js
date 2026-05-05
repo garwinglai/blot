@@ -160,50 +160,51 @@ export function prefillPlanFields(answers, brandKit, options = {}) {
     budgetPeriod = "daily";
   }
 
-  // Margin/price comes from the product_details intake step (IntakeMarginCard).
-  // The shape stored in answers.product_details is:
-  //   { label, products: [{ id, name, price_cents, margin_percent, ... }], averageMargin }
+  // product_details now carries only the ad destination URL — pricing has
+  // moved to the brand-economics intake step. answers.product_details shape:
+  //   { label, products: [{ id, name, url, ... }] }
   const productDetails = answers.product_details;
+
+  // Brand-level economics — answers.brand_economics is the source of truth at
+  // campaign time, with brandKit (business_economics) as fallback for the rare
+  // case where the intake step was bypassed (legacy answers, programmatic
+  // submission). Brand-level AOV reflects actual order revenue (Shopify
+  // Meta-attributed cascade) and is bundle/cross-sell-aware — replacing the
+  // old per-product unit-price guess.
+  const brandEconomics = answers.brand_economics;
+  const intakeAovCents = Number.isFinite(brandEconomics?.aov_cents) && brandEconomics.aov_cents > 0
+    ? brandEconomics.aov_cents
+    : null;
+  const intakeMarginPercent = Number.isFinite(brandEconomics?.margin_percent) && brandEconomics.margin_percent > 0
+    ? brandEconomics.margin_percent
+    : null;
+  const brandAovCents = brandKit?.aov_cents || null;
+  const brandMarginPercent = brandKit?.profit_margin_percent || null;
+
+  const defaultMargin = DEFAULT_MARGIN_BY_MODEL[model];
+  // Nonprofits: margin not applicable. Otherwise: intake → brand kit → model
+  // default. Only the model-default falls back to a hardcoded value; the
+  // intake step is the gate that ensures real numbers reach this code.
+  const marginPercent = defaultMargin === null
+    ? null
+    : (intakeMarginPercent ?? brandMarginPercent ?? defaultMargin);
+
+  // Per-plan AOV override path (past Meta campaign) takes precedence over
+  // intake/brand AOV — it's actual purchase action_value averaged across a
+  // comparable campaign and is the highest-confidence per-order revenue
+  // signal we have access to.
+  const aovCents = options.aovOverride?.cents
+    ?? intakeAovCents
+    ?? brandAovCents
+    ?? null;
 
   const phasedPlan = computePhasedPlan({
     totalBudgetCents,
     objectiveKey: metaObjective,
-    marginPercent: DEFAULT_MARGIN_BY_MODEL[model],
-    priceCents: productDetails?.products?.[0]?.price_cents || null,
+    marginPercent,
+    priceCents: aovCents,
     industryCategory: brandKit?.industry || null,
   });
-
-  const defaultMargin = DEFAULT_MARGIN_BY_MODEL[model];
-  let marginPercent;
-  if (defaultMargin === null) {
-    // Nonprofits: margin not applicable
-    marginPercent = null;
-  } else if (productDetails?.products?.length) {
-    marginPercent = productDetails.averageMargin || Math.round(
-      productDetails.products.reduce((s, p) => s + (p.margin_percent || defaultMargin), 0) / productDetails.products.length
-    );
-  } else if (productDetails?.isCustom) {
-    const match = productDetails.label?.match(/(\d+)/);
-    marginPercent = match ? parseInt(match[1]) : defaultMargin;
-  } else {
-    marginPercent = productDetails?.value || productDetails?.percent || defaultMargin;
-  }
-
-  const marginProducts = productDetails?.products?.filter(p => p.price_cents > 0) || [];
-  // Product unit price — used for product display and as the default AOV.
-  // Shopify all-channel AOV is biased upward (email, repeat, direct buyers spend more
-  // than Meta cold traffic), so it's never used in Blot's strategy math. Services use
-  // the same path — they live in the products table as offerings with a transaction price.
-  const productAvgPriceCents = marginProducts.length > 0
-    ? Math.round(marginProducts.reduce((s, p) => s + p.price_cents, 0) / marginProducts.length)
-    : null;
-
-  // Per-plan AOV override path: when the user picked a qualifying past Sales
-  // campaign at intake (and the controller successfully fetched its actual AOV
-  // from Meta insights), use that as the plan's AOV instead of the product's
-  // unit price. Bundle/discount/multi-item-aware. Falls back transparently
-  // when no override is supplied.
-  const aovCents = options.aovOverride?.cents ?? productAvgPriceCents;
 
   const industryBenchmarks = brandKit?.industry_benchmarks || null;
 
@@ -310,10 +311,12 @@ export function prefillPlanFields(answers, brandKit, options = {}) {
     productFocus: {
       product_id: productDetails?.products?.[0]?.id || "unknown",
       name: productDetails?.products?.[0]?.name || answers.products?.productName || "Product",
-      // price_cents is the product UNIT PRICE, not AOV. They're equal by
-      // default (productAvgPriceCents fallback) but diverge when an override
-      // is active — economics.aov_cents in plan_data carries the override.
-      price_cents: productAvgPriceCents || 5000,
+      // price_cents is the AOV used for break-even / target-CPA math. It's
+      // brand-level (Shopify Meta-attributed cascade or user override),
+      // sourced via the brand-economics intake step — bundle/cross-sell-aware.
+      // The 5000 cent fallback only fires when the gate is bypassed, which
+      // shouldn't happen in normal user flow.
+      price_cents: aovCents || 5000,
       margin_percent: marginPercent || 50,
       image_url: productImages[0] || null,
       landing_page_url: landingPage || null,
@@ -360,6 +363,11 @@ export function prefillPlanFields(answers, brandKit, options = {}) {
   // v5 fields are additive. v4 fields above stay populated for backward compat.
   // aovProvenance mirrors the same shape that buildSalesPlan stores under
   // economics.aov_provenance — single source of truth for the badge layer.
+  // Source label cascade: past_meta_campaign override (highest confidence) →
+  // shopify_meta / shopify_all / manual (intake step or brand_economics) →
+  // brand_economics (intake without source) → brand_economics_default (no
+  // input at all but plan still ran via fallback).
+  const intakeSource = brandEconomics?.aov_source || null;
   const aovProvenance = options.aovOverride
     ? {
         source: "past_meta_campaign",
@@ -369,7 +377,7 @@ export function prefillPlanFields(answers, brandKit, options = {}) {
         window_days: options.aovOverride.window_days,
         synced_at: options.aovOverride.synced_at,
       }
-    : { source: "product_price" };
+    : { source: intakeSource || (intakeAovCents ? "brand_economics" : "brand_economics_default") };
   const isV5Eligible = metaObjective === "OUTCOME_SALES" && model === "product";
   const v5 = isV5Eligible ? buildV5Fields({
     brandKit, answers, model, dailyCents, durationDays, marginPercent, aovCents,

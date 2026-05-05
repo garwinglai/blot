@@ -26,18 +26,6 @@ const LogoSection = dynamic(
     ),
   }
 );
-const ProductImagesSection = dynamic(
-  () => import("../../brand/ProductImagesSection").then((m) => m.ProductImagesSection),
-  {
-    loading: () => (
-      <div className="grid grid-cols-3 gap-2">
-        {Array.from({ length: 3 }).map((_, i) => (
-          <div key={i} className="bg-silver/30 rounded-md h-20 animate-pulse" />
-        ))}
-      </div>
-    ),
-  }
-);
 const MessagingSection = dynamic(
   () => import("../../brand/MessagingSection").then((m) => m.MessagingSection),
   { loading: () => <Skel rows={3} /> }
@@ -48,16 +36,8 @@ export default function BrandInfoTab({ brandKit }) {
     <>
       <BusinessContextSection business={brandKit.business} onUpdate={brandKit.updateBusiness} />
       <div className="mt-8 pt-6 border-t border-silver/30">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-          <div>
-            <h3 className="text-sm font-medium text-ink mb-3">Your Logo</h3>
-            <LogoSection />
-          </div>
-          <div>
-            <h3 className="text-sm font-medium text-ink mb-3">Your Images</h3>
-            <ProductImagesSection />
-          </div>
-        </div>
+        <h3 className="text-sm font-medium text-ink mb-3">Your Logo</h3>
+        <LogoSection />
       </div>
       <div className="mt-8 pt-6 border-t border-silver/30">
         <MessagingSection wordsToAvoid={brandKit.wordsToAvoid} onUpdateWordsToAvoid={brandKit.updateWordsToAvoid} />

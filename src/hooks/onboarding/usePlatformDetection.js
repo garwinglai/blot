@@ -20,6 +20,7 @@ export default function usePlatformDetection() {
     setShopDomain(null);
     setNeedsManualInput(false);
 
+    let result = { platform: null, shopDomain: null, needsManualInput: false, error: null };
     try {
       const res = await fetch("/api/onboarding/detect-platform", {
         method: "POST",
@@ -31,16 +32,25 @@ export default function usePlatformDetection() {
 
       if (data.error && !data.platform) {
         setError(data.error);
+        result.error = data.error;
       } else {
         setPlatform(data.platform);
         setShopDomain(data.shopDomain);
         setNeedsManualInput(data.needsManualInput || false);
+        result = {
+          platform: data.platform || null,
+          shopDomain: data.shopDomain || null,
+          needsManualInput: data.needsManualInput || false,
+          error: null,
+        };
       }
     } catch {
       setError("Could not check website");
+      result.error = "Could not check website";
     } finally {
       setDetecting(false);
     }
+    return result;
   }, []);
 
   const reset = useCallback(() => {

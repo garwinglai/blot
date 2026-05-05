@@ -5,7 +5,8 @@ import { AnimatePresence, motion } from "motion/react";
 import { XMarkIcon } from "@heroicons/react/24/outline";
 import IntakeQuestionCard from "./IntakeQuestionCard";
 import IntakeProductPickerCard from "./IntakeProductPickerCard";
-import IntakeMarginCard from "./IntakeMarginCard";
+import IntakeDestinationCard from "./IntakeDestinationCard";
+import IntakeBrandEconomicsCard from "./IntakeBrandEconomicsCard";
 import IntakeConfirmCard from "./IntakeConfirmCard";
 import IntakeHistoricalDataCard from "./IntakeHistoricalDataCard";
 import IntakeObjectiveCard from "./IntakeObjectiveCard";
@@ -29,18 +30,19 @@ const CANCEL_THRESHOLD = 0;
 // skipping to link-click) BEFORE product/budget math means the plan that
 // generates reflects the user's actual optimization path. Only renders for
 // Sales today (Leads + App are `coming_soon`; see IntakeObjectiveCard).
-const ALL_STEPS = ["objective", "pixel", "product_pick", "product_details", "sub_niche", "historical_data", "budget", "geo", "customer_list", "confirm"];
+const ALL_STEPS = ["objective", "pixel", "product_pick", "product_details", "sub_niche", "historical_data", "budget", "brand_economics", "geo", "customer_list", "confirm"];
 
 const STEP_TIPS = {
   objective: "Blot already has a recommendation based on your business — change it if something else fits better.",
   pixel: "Pixels track events such as purchases, add to carts, and link clicks.",
   product_pick: "One product per campaign.",
-  product_details: "Blot uses this to figure out how much you can spend per sale and stay profitable.",
+  product_details: "Where should clicks land?",
   sub_niche: "Meta requires specific category declarations for regulated products — this keeps your ads delivering.",
   historical_data: "Past ad performance helps Blot set smarter budgets and goals.",
   geo: "Blot targets the US by default. You can narrow to specific states if your product is regional.",
   customer_list: "Help Meta find more customers like your best ones.",
   budget: "Blot picks your budget, or set your own.",
+  brand_economics: "Blot uses these to check whether your ad spend can stay profitable. Real numbers beat guesses.",
 };
 
 /** Derive active steps for this user. sub_niche is dropped unless the
@@ -309,9 +311,10 @@ export default function IntakeQuestionBlock({
     objective: "What's the goal of this campaign?",
     pixel: "Select a pixel",
     product_pick: "Which product do you want to advertise?",
-    product_details: "Product price & margin",
+    product_details: "Where should ads send people?",
     sub_niche: "Compliance check",
     budget: "Schedule & budget",
+    brand_economics: "Confirm your unit economics",
     historical_data: "Do you have past ad data for this product?",
     geo: "Where do you want to run ads?",
     customer_list: "Do you have an existing customer list?",
@@ -436,8 +439,8 @@ export default function IntakeQuestionBlock({
                 selectedProductId={answers.product_pick?.id}
               />
             ) : stepKey === "product_details" ? (
-              <IntakeMarginCard
-                key={`margin-${answers.product_pick?.id || ""}-${answers.product_pick?.name || ""}`}
+              <IntakeDestinationCard
+                key={`destination-${answers.product_pick?.id || ""}-${answers.product_pick?.name || ""}`}
                 products={answers.product_pick ? [answers.product_pick] : []}
                 previousData={answers.product_details}
                 draft={drafts.product_details}
@@ -446,6 +449,14 @@ export default function IntakeQuestionBlock({
                 onChatAbout={() => handleChatAbout("product_details")}
                 disabled={disabled}
                 onPrev={() => goBack(currentStep - 1)}
+              />
+            ) : stepKey === "brand_economics" ? (
+              <IntakeBrandEconomicsCard
+                previousData={answers.brand_economics}
+                onSelect={(val) => handleSelect("brand_economics", val)}
+                onChatAbout={() => handleChatAbout("brand_economics")}
+                onPrev={() => goBack(currentStep - 1)}
+                disabled={disabled}
               />
             ) : stepKey === "sub_niche" ? (
               <IntakeSubNicheCard
@@ -490,8 +501,14 @@ export default function IntakeQuestionBlock({
               <BudgetImpactSimulator
                 product={{
                   ...answers.product_pick,
-                  marginPercent: answers.product_details?.averageMargin,
-                  priceCents: answers.product_details?.products?.[0]?.price_cents,
+                  // AOV / margin source-of-truth has moved to the brand_economics
+                  // step (which lives AFTER budget). For the budget slider's
+                  // profitability signal, fall back to brandKit defaults so the
+                  // slider has reasonable numbers to compute against. The
+                  // brand_economics step's values then override these in the
+                  // confirm step + plan generation.
+                  marginPercent: liveBusiness?.profit_margin_percent ?? null,
+                  priceCents: liveBusiness?.aov_cents ?? null,
                 }}
                 objectiveKey={effectiveObjective}
                 industryCategory={industryLabel}

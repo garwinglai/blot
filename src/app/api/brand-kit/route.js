@@ -113,6 +113,7 @@ export async function GET() {
         aov_breakdown: economics?.aov_breakdown || {},
         aov_last_synced_at: economics?.aov_last_synced_at || null,
         profit_margin_percent: profitMarginPercent,
+        margin_source: economics?.margin_source || null,
       },
       // Visual identity
       brand_colors: branding.brand_colors || [],
@@ -220,7 +221,10 @@ export async function POST(request) {
           economicsUpdate.aov_source = "manual";
         }
       }
-      if (business.profit_margin_percent !== undefined) economicsUpdate.profit_margin_percent = business.profit_margin_percent;
+      if (business.profit_margin_percent !== undefined) {
+        economicsUpdate.profit_margin_percent = business.profit_margin_percent;
+        economicsUpdate.margin_source = "manual";
+      }
       if (Object.keys(economicsUpdate).length > 0) {
         try {
           await upsertBusinessEconomics(supabase, user.id, businessProfile.id, economicsUpdate);

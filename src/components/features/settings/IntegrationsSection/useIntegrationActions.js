@@ -99,6 +99,10 @@ export default function useIntegrationActions() {
     if (integration === "shopify" && !error && status !== "setup_required") {
       shopifyHydration.startHydration();
       setShopifyHydrationOpen(true);
+      // Notify in-app listeners (intake brand-economics step) so they can
+      // refetch brand kit and surface the freshly-synced AOV without the
+      // user having to navigate away from intake.
+      window.dispatchEvent(new CustomEvent("shopify-connected"));
     }
 
     // Show connected modal — brand kit sync skipped because

@@ -82,6 +82,14 @@ export function blendMetric({ pastValue, industryValue, basePastWeight }) {
  * Single source of truth — used by prefillPlanFields and proposePlanDocument.
  * See full docs in prefillPlanFields.resolveMetrics caller.
  *
+ * Layer-aware blending (2026-05-05):
+ *   Upper-funnel (CPM, CTR): pulls from cross-objective pool when no
+ *     objective-matched data exists, since these metrics are largely creative
+ *     + audience driven and translate across objectives (CTR with 0.7× dampen
+ *     applied at rollup time when sources are mixed).
+ *   Lower-funnel (CVR, costPerResult): strict objective match only — these
+ *     literally measure different events per objective.
+ *
  * @param {Object} args
  * @param {Object|null} args.planCalibrated - Per-plan calibrated metrics payload
  * @param {Object|null} args.industryMetrics - Already-extracted { cpmCents, ctrPct, cvrPct }
@@ -93,14 +101,21 @@ export function resolveCalibratedMetrics({ planCalibrated, industryMetrics, curr
   const objectiveMatches = planCalibrated?.objective && currentObjective
     && toMetaObjective(planCalibrated.objective) === toMetaObjective(currentObjective);
 
-  const hasUsablePast = planCalibrated && objectiveMatches && (
+  const hasMatchedPast = planCalibrated && objectiveMatches && (
     planCalibrated.meta_cpm_cents != null ||
     planCalibrated.meta_ctr_pct != null ||
     planCalibrated.meta_cvr_pct != null
   );
 
+  // Cross-objective upper-funnel pool (CPM + CTR only). Populated by the
+  // rollup function from ALL past campaigns regardless of objective. Used
+  // when no matching-objective past data exists so we still get value from
+  // the user's history instead of falling all the way back to industry.
+  const crossObj = planCalibrated?.cross_objective || null;
+  const hasCrossObjUpperFunnel = !!(crossObj && (crossObj.cpm_cents != null || crossObj.ctr_pct != null));
+
   // Past-only path (no industry to blend against — rare)
-  if (hasUsablePast && industry.cpmCents == null) {
+  if (hasMatchedPast && industry.cpmCents == null) {
     return {
       cpmCents: planCalibrated.meta_cpm_cents,
       ctrPct: planCalibrated.meta_ctr_pct,
@@ -110,15 +125,45 @@ export function resolveCalibratedMetrics({ planCalibrated, industryMetrics, curr
     };
   }
 
-  // Industry-only path (no past data, or wrong objective)
-  if (!hasUsablePast) {
+  // No matching-objective past data — try cross-objective upper funnel before
+  // falling all the way back to industry. CVR / costPerResult stay industry
+  // because lower-funnel rates aren't portable across objectives.
+  if (!hasMatchedPast) {
+    if (hasCrossObjUpperFunnel && industry.cpmCents != null) {
+      const upperEvents = crossObj.total_events || 0;
+      const upperWeight = bayesianPastWeight(upperEvents);
+      const cpm = blendMetric({
+        pastValue: crossObj.cpm_cents,
+        industryValue: industry.cpmCents,
+        basePastWeight: upperWeight,
+      });
+      const ctr = blendMetric({
+        pastValue: crossObj.ctr_pct,
+        industryValue: industry.ctrPct,
+        basePastWeight: upperWeight,
+      });
+      const maxUpperWeight = Math.max(cpm.effectivePastWeight, ctr.effectivePastWeight);
+      let source;
+      if (maxUpperWeight >= 0.7) source = "past_campaigns_upper_funnel";
+      else if (maxUpperWeight >= 0.1) source = "blend_upper_funnel";
+      else source = "industry_benchmark";
+      return {
+        cpmCents: cpm.value != null ? Math.round(cpm.value) : null,
+        ctrPct: ctr.value != null ? Math.round(ctr.value * 100) / 100 : null,
+        cvrPct: industry.cvrPct,  // strict-match metric — fall back to industry
+        source,
+        pastWeight: Math.round(maxUpperWeight * 100) / 100,
+      };
+    }
     if (industry.cpmCents != null) {
       return { ...industry, source: "industry_benchmark", pastWeight: 0 };
     }
     return { cpmCents: null, ctrPct: null, cvrPct: null, source: "none", pastWeight: 0 };
   }
 
-  // Bayesian blend path
+  // Bayesian blend path — matching objective. CVR uses matched events as
+  // half-point. CPM / CTR get the matched data primarily but a small
+  // additional cross-objective contribution when matched volume is thin.
   const totalEvents = planCalibrated.total_events || 0;
   const basePastWeight = bayesianPastWeight(totalEvents);
 
@@ -166,10 +211,18 @@ export function resolveCalibratedMetrics({ planCalibrated, industryMetrics, curr
  * @returns {Object|null}
  */
 export function buildCalibratedMetricsPayload(rollup, source = "past_campaigns") {
-  if (!rollup || rollup.matchedObjectiveCount === 0) return null;
-  if (rollup.blendedCpmCents == null && rollup.blendedCtrPct == null && rollup.blendedCvrPct == null) {
-    return null;
-  }
+  if (!rollup) return null;
+  // Allow payload generation even with zero matched campaigns when the user
+  // has cross-objective upper-funnel signal — CPM/CTR can still be calibrated
+  // from non-matching past campaigns. resolveCalibratedMetrics decides how
+  // to apply it (upper funnel only; CVR + costPerResult stay industry).
+  const hasMatchedSignal =
+    rollup.matchedObjectiveCount > 0 &&
+    (rollup.blendedCpmCents != null || rollup.blendedCtrPct != null || rollup.blendedCvrPct != null);
+  const hasCrossObjSignal = rollup.crossObjective &&
+    (rollup.crossObjective.cpmCents != null || rollup.crossObjective.ctrPct != null);
+  if (!hasMatchedSignal && !hasCrossObjSignal) return null;
+
   return {
     meta_cpm_cents: rollup.blendedCpmCents,
     meta_ctr_pct: rollup.blendedCtrPct,
@@ -182,6 +235,16 @@ export function buildCalibratedMetricsPayload(rollup, source = "past_campaigns")
     total_spend_cents: rollup.perCampaign
       .filter((c) => c.matchesObjective)
       .reduce((sum, c) => sum + c.spendCents, 0),
+    // Cross-objective upper-funnel pool — used when no matching-objective
+    // past data exists, so users with mixed history still benefit from
+    // their CPM/CTR signal instead of falling back to industry medians.
+    cross_objective: rollup.crossObjective ? {
+      cpm_cents: rollup.crossObjective.cpmCents,
+      ctr_pct: rollup.crossObjective.ctrPct,
+      ctr_dampened: !!rollup.crossObjective.ctrDampened,
+      total_events: rollup.crossObjective.totalEvents,
+      contributing_campaigns: rollup.crossObjective.contributingCampaigns,
+    } : null,
     source,
   };
 }
@@ -367,10 +430,19 @@ function weightedAverage(rows, extract) {
 }
 
 /**
+ * Cross-objective upper-funnel dampening. CTR is the ONE upper-funnel metric
+ * that's mildly objective-sensitive: lead-gen ads tend to have higher CTR
+ * than sales ads (free thing vs paid thing), so pulling cross-objective CTR
+ * into a Sales projection requires a haircut. CPM, hook rate, and LPV rate
+ * are creative/audience driven and translate cleanly across objectives.
+ */
+const CROSS_OBJECTIVE_CTR_DAMPENING = 0.7;
+
+/**
  * @param {Object} args
  * @param {Array} args.campaigns - Campaign objects with insights (from /api/ads/meta/campaigns)
  * @param {string} [args.currentObjective] - Meta objective key for the new campaign (e.g. "OUTCOME_SALES")
- * @returns {RollupResult & { objective: string|null }}
+ * @returns {RollupResult & { objective: string|null, crossObjective: { cpmCents, ctrPct, totalEvents, contributingCampaigns } | null }}
  */
 export function rollupMetricsFromCampaigns({ campaigns, currentObjective } = {}) {
   const valid = (campaigns || []).filter((c) => (c?.insights?.spend || 0) > 0);
@@ -391,6 +463,7 @@ export function rollupMetricsFromCampaigns({ campaigns, currentObjective } = {})
       perCampaign: [],
       rangeCostPerResult: null,
       wideSpread: false,
+      crossObjective: null,
     };
   }
 
@@ -442,6 +515,43 @@ export function rollupMetricsFromCampaigns({ campaigns, currentObjective } = {})
   // the same kind of event (a Traffic "conversion" is a click, not a purchase).
   const totalMatchedEvents = matchedWithWeights.reduce((sum, r) => sum + r.conversions, 0);
 
+  // ─ Cross-objective upper-funnel pool ─────────────────────────────────────
+  // CPM and CTR are largely creative + audience driven and translate across
+  // objectives (a lead-gen ad and a sales ad show on the same impression
+  // auction with the same creative-quality signals). Pool them across ALL
+  // past campaigns, not just objective matches, so users with mixed history
+  // get the benefit of their upper-funnel data instead of falling all the
+  // way back to industry medians. CTR gets a 0.7× dampener when contributing
+  // campaigns include non-matching objectives (lead-gen CTR > sales CTR by
+  // typical pattern), CPM doesn't.
+  let crossObjective = null;
+  if (taggedRows.length > 0) {
+    // Re-weight across ALL rows for upper-funnel pool — every campaign
+    // contributes by recency × spend. Renormalized to sum to 1.
+    const allRawWeights = taggedRows.map((b) => recencyWeight(b.ageDays) * b.spendCents);
+    const allTotalRaw = allRawWeights.reduce((s, w) => s + w, 0);
+    if (allTotalRaw > 0) {
+      const allWeighted = taggedRows.map((r, i) => ({
+        ...r,
+        weight: allRawWeights[i] / allTotalRaw,
+      }));
+      const allCpm = weightedAverage(allWeighted, (r) => r.cpmCents);
+      const allCtrRaw = weightedAverage(allWeighted, (r) => r.ctrPct);
+      const hasMismatch = allWeighted.some((r) => !r.matchesObjective);
+      const allCtr = allCtrRaw != null && hasMismatch
+        ? allCtrRaw * CROSS_OBJECTIVE_CTR_DAMPENING
+        : allCtrRaw;
+      const totalEvents = allWeighted.reduce((s, r) => s + (r.conversions || 0), 0);
+      crossObjective = {
+        cpmCents: allCpm != null ? Math.round(allCpm) : null,
+        ctrPct: allCtr != null ? Math.round(allCtr * 100) / 100 : null,
+        ctrDampened: hasMismatch && allCtrRaw != null,
+        totalEvents,
+        contributingCampaigns: allWeighted.length,
+      };
+    }
+  }
+
   return {
     objective: currentObjective || null,
     costLabel: costLabelForObjective(currentObjective),
@@ -459,5 +569,6 @@ export function rollupMetricsFromCampaigns({ campaigns, currentObjective } = {})
     // rangeCostPerResult is the spread across matching campaigns' cost-per-result
     rangeCostPerResult: rangeCpa,
     wideSpread,
+    crossObjective,
   };
 }

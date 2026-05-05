@@ -129,43 +129,35 @@ describe("prefillPlanFields", () => {
       },
     };
 
-    it("returns aov_cents from selected product price", () => {
+    it("returns aov_cents from brand_economics intake step", () => {
       const answers = {
         objective: "OUTCOME_SALES",
         budget: { dailyCents: 5000, durationDays: 14 },
-        product_details: {
-          products: [{ price_cents: 5000, margin_percent: 50 }],
-          averageMargin: 50,
-        },
+        brand_economics: { aov_cents: 5000, margin_percent: 50 },
       };
       const result = prefillPlanFields(answers, brandKitWithBenchmarks);
       expect(result.aov_cents).toBe(5000);
     });
 
-    it("averages aov_cents across multiple selected products", () => {
-      const answers = {
-        objective: "OUTCOME_SALES",
-        budget: { dailyCents: 5000, durationDays: 14 },
-        product_details: {
-          products: [
-            { price_cents: 4000, margin_percent: 50 },
-            { price_cents: 6000, margin_percent: 50 },
-          ],
-          averageMargin: 50,
-        },
-      };
-      const result = prefillPlanFields(answers, brandKitWithBenchmarks);
-      expect(result.aov_cents).toBe(5000);
-    });
-
-    it("returns null aov_cents when no products selected (no Shopify fallback)", () => {
+    it("falls back to brandKit.aov_cents when intake step bypassed", () => {
       const answers = {
         objective: "OUTCOME_SALES",
         budget: { dailyCents: 5000, durationDays: 14 },
       };
-      // Brand kit has aov_cents but it should NOT be used
-      const brandKit = { ...brandKitWithBenchmarks, aov_cents: 9999 };
+      // No brand_economics in answers, but brandKit has a saved value (Shopify
+      // cascade or saved manual). Plan generator falls through to it so
+      // legacy/programmatic intakes still produce numbers.
+      const brandKit = { ...brandKitWithBenchmarks, aov_cents: 4200, profit_margin_percent: 45 };
       const result = prefillPlanFields(answers, brandKit);
+      expect(result.aov_cents).toBe(4200);
+    });
+
+    it("returns null aov_cents when neither intake nor brandKit has a value", () => {
+      const answers = {
+        objective: "OUTCOME_SALES",
+        budget: { dailyCents: 5000, durationDays: 14 },
+      };
+      const result = prefillPlanFields(answers, brandKitWithBenchmarks);
       expect(result.aov_cents).toBeNull();
     });
 
@@ -173,10 +165,7 @@ describe("prefillPlanFields", () => {
       const answers = {
         objective: "OUTCOME_SALES",
         budget: { dailyCents: 5000, durationDays: 14 },
-        product_details: {
-          products: [{ price_cents: 5000, margin_percent: 50 }],
-          averageMargin: 50,
-        },
+        brand_economics: { aov_cents: 5000, margin_percent: 50 },
       };
       const result = prefillPlanFields(answers, brandKitWithBenchmarks);
       expect(result.predictions).not.toBeNull();
@@ -198,10 +187,7 @@ describe("prefillPlanFields", () => {
       const answers = {
         objective: "OUTCOME_SALES",
         budget: { dailyCents: 5000, durationDays: 14 },
-        product_details: {
-          products: [{ price_cents: 5000, margin_percent: 50 }],
-          averageMargin: 50,
-        },
+        brand_economics: { aov_cents: 5000, margin_percent: 50 },
       };
       const result = prefillPlanFields(answers, baseBrandKit); // no industry_benchmarks
       expect(result.predictions).toBeNull();
@@ -211,10 +197,7 @@ describe("prefillPlanFields", () => {
       const overrideAnswers = {
         objective: "OUTCOME_SALES",
         budget: { dailyCents: 5000, durationDays: 14 },
-        product_details: {
-          products: [{ id: "p1", name: "Candle", price_cents: 4500, margin_percent: 55 }],
-          averageMargin: 55,
-        },
+        brand_economics: { aov_cents: 4500, margin_percent: 55 },
       };
       const override = {
         cents: 7300,
@@ -267,9 +250,9 @@ describe("prefillPlanFields", () => {
         });
       });
 
-      it("v5 source_inputs_snapshot.aov_provenance defaults to product_price when no override", () => {
+      it("v5 source_inputs_snapshot.aov_provenance defaults to brand_economics when no override", () => {
         const result = prefillPlanFields(overrideAnswers, brandKitWithBenchmarks);
-        expect(result.source_inputs_snapshot.aov_provenance).toEqual({ source: "product_price" });
+        expect(result.source_inputs_snapshot.aov_provenance).toEqual({ source: "brand_economics" });
       });
     });
   });
@@ -278,10 +261,7 @@ describe("prefillPlanFields", () => {
     const validAnswers = {
       objective: "OUTCOME_SALES",
       budget: { dailyCents: 5000, durationDays: 14 },
-      product_details: {
-        products: [{ price_cents: 5000, margin_percent: 50 }],
-        averageMargin: 50,
-      },
+      brand_economics: { aov_cents: 5000, margin_percent: 50 },
     };
     const industryBenchmarks = {
       cpm_low_cents: 1000,
@@ -430,9 +410,9 @@ describe("prefillPlanFields", () => {
       objective: "OUTCOME_SALES",
       budget: { dailyCents: 5000, durationDays: 14, totalBudgetCents: 70000, budgetType: "lifetime" },
       product_details: {
-        products: [{ id: "p1", name: "Test", price_cents: 5000, margin_percent: 50 }],
-        averageMargin: 50,
+        products: [{ id: "p1", name: "Test", url: "https://example.com/p" }],
       },
+      brand_economics: { aov_cents: 5000, margin_percent: 50 },
       products: { imageUrls: [], productGroups: [] },
     };
 

@@ -394,6 +394,7 @@ export async function POST(request) {
 
   const body = await request.json();
   let { url } = body;
+  const skipImages = body?.skip_images === true;
 
   if (!url) {
     return NextResponse.json({ error: "URL is required" }, { status: 400 });
@@ -486,7 +487,10 @@ export async function POST(request) {
         send({ type: "progress", step: "analysis", status: "Analyzing brand content..." });
         const phase2Start = Date.now();
 
-        const hasImages = crawlResult.allImages && crawlResult.allImages.length > 0;
+        // Skip image work entirely when skip_images was requested (Shopify users
+        // pick products instead of scraped images, and skipping classify/filter
+        // saves ~5-15s + Claude vision tokens).
+        const hasImages = !skipImages && crawlResult.allImages && crawlResult.allImages.length > 0;
 
         // Visual profile already started via onHomepageReady callback — runs in parallel with Phase 1 Steps 2-3
         const [textAnalysis, visualResult, businessProfileResult, prefilteredImages] = await Promise.all([

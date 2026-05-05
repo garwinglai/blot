@@ -96,6 +96,28 @@ export default function VerdictCard({ vm, v5 }) {
       {v.reasoning && (
         <p className="text-[12px] text-ink/65 mt-1.5 leading-relaxed">{v.reasoning}</p>
       )}
+
+      {/* Red verdict → surface the three levers a user can actually pull.
+          Generic by design — the plan brief shows projected math; this just
+          names the recoverable knobs. Users with red verdicts see this every
+          time so the framing is consistent across products. */}
+      {v.verdict === "red" && (
+        <div className="mt-2.5 space-y-1">
+          <p className="text-[11px] font-medium text-ink/70">To make this profitable, consider:</p>
+          <ul className="space-y-0.5">
+            <li className="text-[11px] text-ink/65 leading-snug">
+              <span className="text-ink/85 font-medium">Raise AOV</span> — bundle, upsell at checkout, or shift the campaign to a higher-priced product
+            </li>
+            <li className="text-[11px] text-ink/65 leading-snug">
+              <span className="text-ink/85 font-medium">Improve creative or landing</span> — better hooks lift CTR; faster, clearer landing pages lift CVR
+            </li>
+            <li className="text-[11px] text-ink/65 leading-snug">
+              <span className="text-ink/85 font-medium">Reconsider this campaign</span> — at projected industry CPA your unit economics don&apos;t support paid acquisition for this product
+            </li>
+          </ul>
+        </div>
+      )}
+
       <p className="text-[11px] text-slate/65 mt-2 leading-relaxed">
         Estimated. Updates with real data after launch.
       </p>

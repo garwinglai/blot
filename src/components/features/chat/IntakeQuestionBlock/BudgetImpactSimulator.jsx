@@ -145,9 +145,10 @@ export default function BudgetImpactSimulator({
       objectiveKey, ...productArgs, industryCategory: effectiveIndustry, pastCampaignData,
       resolvedBenchmarks: resolvedBench,
     });
-    // When recommendation isn't available, seed the slider at a safe $10/day
-    // floor so the user has somewhere to start without Blot claiming an opinion.
-    const blotDaily = canRecommend ? clamp(Math.ceil(rec.totalBudgetCents / 7)) : 1000;
+    // When recommendation isn't available, seed at MIN_DAILY (no opinion).
+    // The empty-state checklist below tells the user what's missing — we don't
+    // bluff a $10/day "starting point" that looks like a recommendation.
+    const blotDaily = canRecommend ? clamp(Math.ceil(rec.totalBudgetCents / 7)) : MIN_DAILY;
 
     if (extractedBudget?.dailyCents) {
       return {
@@ -369,7 +370,7 @@ export default function BudgetImpactSimulator({
                   disabled={disabled}
                   className="w-full flex items-center justify-between px-3 py-2 rounded-lg border border-slate/20 bg-paper text-left text-[13px] text-ink/50 hover:border-slate/40 hover:text-ink/70 transition-colors cursor-pointer"
                 >
-                  <span>Ongoing</span>
+                  <span>Ongoing until paused</span>
                   <CalendarIcon className="w-4 h-4 text-slate/40" />
                 </button>
                 <input
@@ -465,7 +466,13 @@ export default function BudgetImpactSimulator({
           reason={unknownReason}
           industryLabel={effectiveIndustry}
           industryMeta={industryMeta}
-          onAddIndustry={() => openPanel("brandkit")}
+          hasIndustry={!!effectiveIndustry && benchmarkAvailable}
+          hasAov={!!liveBusiness?.aov_cents}
+          hasMargin={!!liveBusiness?.profit_margin_percent}
+          hasPastMeta={hasPastData}
+          hasShopify={!!liveBusiness?.aov_source && (liveBusiness.aov_source === "shopify_meta" || liveBusiness.aov_source === "shopify_all")}
+          onOpenBrandKit={() => openPanel("brandkit")}
+          onOpenIntegrations={() => openPanel("settings", { tab: "integrations" })}
         />
       ) : (
         <BlotContextBlock
@@ -531,8 +538,20 @@ function BlotContextBlock({
   hasReserve, reserveCents, statedTotalCents, currentCampaignCents,
   windowDays, eventName, singular, showMath, onToggleMath, onApply, disabled,
 }) {
-  const { totalBudgetCents, costPerEventCents, targetEvents, cpaSource, industryCpaCents, rawPastCpaCents, pastWeight, priceCentsUsed, avgRoasUsed, industryCategory } = recommendation;
+  const { totalBudgetCents, totalBudgetRangeCents, costPerEventCents, targetEvents, cpaSource, industryCpaCents, rawPastCpaCents, pastWeight, priceCentsUsed, avgRoasUsed, industryCategory } = recommendation;
   const industryLabel = industryCategory ? industryCategory.replace(/_/g, " ").toLowerCase() : null;
+
+  // Daily range derived from the total budget range. Both endpoints divide by
+  // 7 (weekly target). Only render the range when it spans more than ~10% —
+  // tighter spreads are noise, not a meaningful band.
+  const dailyRange = (() => {
+    if (!totalBudgetRangeCents) return null;
+    const lowDaily = Math.ceil(totalBudgetRangeCents.low / 7);
+    const highDaily = Math.ceil(totalBudgetRangeCents.high / 7);
+    if (highDaily <= lowDaily) return null;
+    if ((highDaily - lowDaily) / Math.max(lowDaily, 1) < 0.1) return null;
+    return { lowDaily, highDaily };
+  })();
 
   // Standalone source sentence that sits under the Cost row in the receipt.
   // funnel_cascade / funnel_industry → CPA = CPM ÷ (CTR × CVR), the honest
@@ -558,7 +577,7 @@ function BlotContextBlock({
   const headline = buildHeadline({
     dailyCents, recommendedDailyCents, isAtRecommendation,
     projectedWeeklyEvents, hitsLearning, shortWindow, longWindow,
-    windowDays, eventName,
+    windowDays, eventName, dailyRange,
   });
 
   return (
@@ -610,13 +629,13 @@ function BlotContextBlock({
           <div className="space-y-1">
             <p className="text-[11px] font-medium text-ink/70 leading-snug">Why this matters</p>
             <p className="text-[11px] text-ink/60 leading-snug">
-              Meta needs <span className="font-medium text-ink">50 {eventName} in 7 days</span> to find your best audience.
+              Meta needs <span className="font-medium text-ink">50 {eventName} in 7 days per ad set</span> to exit learning phase.
             </p>
             <p className="text-[11px] text-ink/60 leading-snug">
               If it doesn&apos;t get there, Meta stops improving your ads. Costs go up and results drop off.
             </p>
             <p className="text-[11px] text-ink/60 leading-snug">
-              Blot sized this so Meta clears that bar, then we can scale what&apos;s winning {eventName}.
+              This is your learning phase budget — Blot reviews at day 7 and day 14 and recalibrates from your real numbers, then we can scale what&apos;s winning.
             </p>
           </div>
 
@@ -658,44 +677,125 @@ function BlotContextBlock({
  * The slider stays fully usable above — the user can still pick a budget.
  * Blot just doesn't claim an opinion it can't back up with real data.
  */
-function NoRecommendationBlock({ reason, industryLabel, industryMeta, onAddIndustry }) {
+function NoRecommendationBlock({
+  reason,
+  industryLabel,
+  industryMeta,
+  hasIndustry,
+  hasAov,
+  hasMargin,
+  hasPastMeta,
+  hasShopify,
+  onOpenBrandKit,
+  onOpenIntegrations,
+}) {
   const isWave2 = reason === "wave2_no_benchmarks";
-  const industryShort = industryLabel
-    ? industryLabel.split(" ")[0].toLowerCase() + (industryLabel.split(" ").length > 1 ? "..." : "")
-    : null;
 
   return (
-    <div className="rounded-lg border border-slate/15 bg-slate/[0.02] p-3 space-y-2">
+    <div className="rounded-lg border border-slate/15 bg-slate/[0.02] p-3 space-y-2.5">
       <div className="flex items-start gap-2">
         <InformationCircleIcon className="w-3.5 h-3.5 text-slate/60 mt-0.5 shrink-0" />
         <div className="text-[12px] text-ink/80 leading-snug flex-1 min-w-0">
           {isWave2 ? (
             <>
               Blot doesn&apos;t have reliable benchmarks for{" "}
-              <span className="font-medium text-ink">{industryLabel}</span> yet — pick your own daily,{" "}
-              and Blot will learn from your campaign data.
+              <span className="font-medium text-ink">{industryLabel}</span> yet. Pick your own daily — Blot will calibrate from your campaign data once it runs.
               {industryMeta?.disclaimer && (
                 <span className="block mt-1 text-[11px] text-ink/55">{industryMeta.disclaimer}</span>
               )}
             </>
           ) : (
             <>
-              Blot needs your industry to recommend a budget — a snowboard and a supplement
-              have very different unit economics, and guessing does more harm than good.
+              Blot can&apos;t recommend a budget yet. The slider above is fully usable — pick any daily, and Blot will calibrate from real numbers once the campaign runs. To get a stronger recommendation, add what&apos;s missing below.
             </>
           )}
         </div>
       </div>
+
       {!isWave2 && (
-        <div className="pl-5">
+        <div className="pl-5 space-y-1.5">
+          <ChecklistRow
+            done={hasIndustry}
+            label="Industry"
+            hint="Sets CPM, CTR, CVR baselines"
+            actionLabel="Add"
+            onAction={onOpenBrandKit}
+            required
+          />
+          <ChecklistRow
+            done={hasAov}
+            label="Average order value"
+            hint="Sets profitability check"
+            actionLabel="Set in step 7"
+            onAction={null}
+            required
+          />
+          <ChecklistRow
+            done={hasMargin}
+            label="Profit margin"
+            hint="Sets profitability check"
+            actionLabel="Set in step 7"
+            onAction={null}
+            required
+          />
+          <ChecklistRow
+            done={hasPastMeta}
+            label="Past Meta campaigns"
+            hint="Calibrates against your real performance"
+            actionLabel="Connect Meta"
+            onAction={onOpenIntegrations}
+            required={false}
+          />
+          <ChecklistRow
+            done={hasShopify}
+            label="Shopify"
+            hint="Pulls AOV from real orders"
+            actionLabel="Connect Shopify"
+            onAction={onOpenIntegrations}
+            required={false}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ChecklistRow({ done, label, hint, actionLabel, onAction, required }) {
+  return (
+    <div className="flex items-start gap-2">
+      <span
+        className={`mt-0.5 w-3 h-3 rounded-full border shrink-0 flex items-center justify-center ${
+          done ? "bg-emerald-500 border-emerald-500" : "border-slate/30"
+        }`}
+        aria-hidden="true"
+      >
+        {done && (
+          <svg className="w-2 h-2 text-white" fill="none" viewBox="0 0 24 24" strokeWidth={3.5} stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
+          </svg>
+        )}
+      </span>
+      <div className="flex-1 min-w-0">
+        <div className="flex items-baseline gap-1.5 flex-wrap">
+          <span className={`text-[12px] ${done ? "text-ink/50 line-through decoration-slate/40" : "text-ink/80 font-medium"}`}>
+            {label}
+          </span>
+          {!required && <span className="text-[10px] text-slate/45">optional</span>}
+        </div>
+        <p className="text-[11px] text-ink/45 leading-snug">{hint}</p>
+      </div>
+      {!done && actionLabel && (
+        onAction ? (
           <button
             type="button"
-            onClick={onAddIndustry}
-            className="text-[12px] font-medium text-plum hover:text-plum/80 transition-colors"
+            onClick={onAction}
+            className="text-[11px] font-medium text-plum hover:text-plum/80 transition-colors shrink-0"
           >
-            Add your industry →
+            {actionLabel}
           </button>
-        </div>
+        ) : (
+          <span className="text-[11px] text-slate/45 shrink-0">{actionLabel}</span>
+        )
       )}
     </div>
   );
@@ -737,13 +837,25 @@ function MathRow({ label, value, hint, emphasis }) {
 function buildHeadline({
   dailyCents, recommendedDailyCents, isAtRecommendation,
   projectedWeeklyEvents, hitsLearning, shortWindow, longWindow,
-  windowDays, eventName,
+  windowDays, eventName, dailyRange,
 }) {
+  // Render the recommended-daily phrase with the variance band when available.
+  // The midpoint stays the slider tick; the range frames the natural CPM/CTR/
+  // CVR variance so the user knows the precise dollar number is one point on
+  // a continuum, not a guarantee.
+  const recPhrase = dailyRange
+    ? (
+      <>
+        <span className="font-medium text-ink">{fmt(dailyRange.lowDaily)}-{fmt(dailyRange.highDaily)} a day</span>{" "}
+        <span className="text-ink/55">(midpoint {fmt(recommendedDailyCents)})</span>
+      </>
+    )
+    : <span className="font-medium text-ink">{fmt(recommendedDailyCents)} a day</span>;
   if (shortWindow) {
     return (
       <>
         Your {windowDays}-day window is shorter than the 7 days Meta usually needs to find who your best customers are. Blot recommends{" "}
-        <span className="font-medium text-ink">{fmt(recommendedDailyCents)} a day</span> over at least 7 days to give learning a chance to complete.
+        {recPhrase} over at least 7 days to give learning a chance to complete.
       </>
     );
   }
@@ -751,7 +863,7 @@ function buildHeadline({
     return (
       <>
         This budget runs {windowDays} days at the current rate. For a campaign this large, Blot recommends starting with a 7 to 14 day test at{" "}
-        <span className="font-medium text-ink">{fmt(recommendedDailyCents)} a day</span>, then scaling based on what works. Consider shortening the end date and keeping the rest in reserve.
+        {recPhrase}, then scaling based on what works. Consider shortening the end date and keeping the rest in reserve.
       </>
     );
   }
@@ -759,16 +871,23 @@ function buildHeadline({
     return (
       <>
         Pick a daily budget, or apply Blot&apos;s recommendation of{" "}
-        <span className="font-medium text-ink">{fmt(recommendedDailyCents)} a day</span>.
+        {recPhrase}.
       </>
     );
   }
   if (isAtRecommendation) {
     return (
       <>
-        This matches Blot&apos;s pick. Meta sees about{" "}
+        This is your <span className="font-medium text-ink">learning phase budget</span>. Meta sees about{" "}
         <span className="font-medium text-ink">{projectedWeeklyEvents} {eventName} a week</span>{" "}
         at this rate, enough to find who your best customers are.
+        {dailyRange && (
+          <>
+            {" "}Honest range given industry CPM variance:{" "}
+            <span className="font-medium text-ink">{fmt(dailyRange.lowDaily)}-{fmt(dailyRange.highDaily)} a day</span>.
+          </>
+        )}{" "}
+        Blot reviews at day 7 and day 14 and adjusts as your real numbers come in.
       </>
     );
   }
@@ -776,16 +895,16 @@ function buildHeadline({
     return (
       <>
         At this rate, Meta sees about{" "}
-        <span className="font-medium text-ink">{projectedWeeklyEvents} {eventName} a week</span>, plenty to find who your best customers are. Blot&apos;s minimum for this test is{" "}
-        <span className="font-medium text-ink">{fmt(recommendedDailyCents)} a day</span>.
+        <span className="font-medium text-ink">{projectedWeeklyEvents} {eventName} a week</span>, plenty to find who your best customers are. Blot&apos;s learning phase budget is{" "}
+        {recPhrase} — Blot reviews at day 7 and day 14 to adjust.
       </>
     );
   }
   return (
     <>
       At this rate, Meta sees about{" "}
-      <span className="font-medium text-ink">{projectedWeeklyEvents} {eventName} a week</span>. It needs 50 to reliably find who your best customers are. Blot recommends{" "}
-      <span className="font-medium text-ink">{fmt(recommendedDailyCents)} a day</span>. These projections are based on industry priors. Your real numbers will take over once the campaign runs, but going below the recommended budget risks higher costs and weaker performance for the whole campaign, not just the first week.
+      <span className="font-medium text-ink">{projectedWeeklyEvents} {eventName} a week</span>. It needs 50 to reliably find who your best customers are. Blot&apos;s learning phase budget is{" "}
+      {recPhrase}. Going lower stretches learning out and risks higher costs across the whole campaign. Blot reviews at day 7 and day 14 and recalibrates from your real numbers.
     </>
   );
 }

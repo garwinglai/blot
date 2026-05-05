@@ -124,9 +124,6 @@ export default function SelectProductsStep({ shopifyHydrate, onContinue, onBack,
 
   return (
     <div>
-      <button onClick={onBack} disabled={submitting} className="mb-4 text-sm text-slate/60 hover:text-slate transition-colors disabled:opacity-30 disabled:cursor-not-allowed">
-        &larr; Back
-      </button>
       <div className="text-center mb-6">
         <h1 className="text-2xl font-semibold text-ink mb-2">Select your products</h1>
         <p className="text-slate text-sm">

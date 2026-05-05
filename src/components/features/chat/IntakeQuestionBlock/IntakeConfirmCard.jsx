@@ -9,11 +9,17 @@ import { computeBudgetImpact } from "@/lib/ads/business/computeBudgetImpact";
 const fmt = (cents) =>
   `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-function recommendEvent(objectiveKey, dailyCents, priceCents, marginPercent, industryCategory) {
+function recommendEvent(objectiveKey, dailyCents, aovCents, marginPercent, industryCategory) {
   if (objectiveKey !== "OUTCOME_SALES") return getDefaultEvent(objectiveKey);
   if (!dailyCents) return "PURCHASE";
 
-  const impact = computeBudgetImpact({ dailyCents, objectiveKey, priceCents, marginPercent, industryCategory });
+  const impact = computeBudgetImpact({
+    dailyCents,
+    objectiveKey,
+    priceCents: aovCents,
+    marginPercent,
+    industryCategory,
+  });
   const weeklyEvents = impact.estimatedWeeklyEvents;
 
   return weeklyEvents >= 5 ? "PURCHASE" : "ADD_TO_CART";
@@ -32,11 +38,12 @@ export default function IntakeConfirmCard({
 }) {
   const details = answers.product_details?.products?.[0];
   const budget = answers.budget;
+  const economics = answers.brand_economics;
 
   const optimizationEvent = useMemo(() => recommendEvent(
     suggestedObjective, budget?.dailyCents,
-    details?.price_cents, details?.margin_percent, industryCategory,
-  ), [suggestedObjective, budget?.dailyCents, details?.price_cents, details?.margin_percent, industryCategory]);
+    economics?.aov_cents, economics?.margin_percent, industryCategory,
+  ), [suggestedObjective, budget?.dailyCents, economics?.aov_cents, economics?.margin_percent, industryCategory]);
 
   const handleKeyDown = useCallback(
     (e) => {
@@ -78,19 +85,21 @@ export default function IntakeConfirmCard({
         </div>
       </ReviewRow>
 
-      {/* Price, Margin & Link */}
-      <ReviewRow label="Price & Margin" onEdit={() => onEditStep?.("product_details")} disabled={disabled}>
-        <div className="flex flex-col gap-0.5">
-          <span className="text-[13px] text-ink">
-            {details?.price_cents ? fmt(details.price_cents) : "No price"}
-            {details?.margin_percent != null ? ` · ${details.margin_percent}% margin` : ""}
-            {details?.profit_cents ? ` · ${fmt(details.profit_cents)} profit` : ""}
-          </span>
-          {details?.url
-            ? <span className="text-[12px] text-slate/50 break-all">{details.url}</span>
-            : <ValueOrEmpty />
-          }
-        </div>
+      {/* Ad destination */}
+      <ReviewRow label="Destination" onEdit={() => onEditStep?.("product_details")} disabled={disabled}>
+        {details?.url
+          ? <span className="text-[13px] text-ink break-all">{details.url}</span>
+          : <ValueOrEmpty />
+        }
+      </ReviewRow>
+
+      {/* Unit economics — AOV + margin from brand level */}
+      <ReviewRow label="Economics" onEdit={() => onEditStep?.("brand_economics")} disabled={disabled}>
+        <ValueOrEmpty value={
+          economics?.aov_cents
+            ? `${fmt(economics.aov_cents)} AOV · ${economics.margin_percent}% margin`
+            : null
+        } />
       </ReviewRow>
 
       {/* Meta pixel — visible for Sales path. Shows pixel name + ID or "Skipped

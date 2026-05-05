@@ -117,9 +117,27 @@ function resolveEventName(legacyObjective, v4Objective) {
  * normalized view consumers can read without branching on source.
  */
 function unifyBenchmarks(resolved, industry) {
+  // Surface CPM low/high alongside the midpoint so the plan brief can render
+  // the same variance band the intake slider shows. When the cascade-resolved
+  // layer provides a single midpoint, scale the legacy band proportionally to
+  // keep the spread shape — same logic as overlayBench in computeBudgetImpact.
+  const legacy = lookupIndustryBenchmarks(industry);
+  const legacyLow = legacy?.cpm_low_cents ?? null;
+  const legacyHigh = legacy?.cpm_high_cents ?? null;
+
   if (resolved) {
+    let cpmLowCents = null;
+    let cpmHighCents = null;
+    if (resolved.cpmCents != null && legacyLow && legacyHigh && legacyLow > 0) {
+      const legacyMid = (legacyLow + legacyHigh) / 2;
+      const scale = legacyMid > 0 ? resolved.cpmCents / legacyMid : 1;
+      cpmLowCents = Math.round(legacyLow * scale);
+      cpmHighCents = Math.round(legacyHigh * scale);
+    }
     return {
       cpmCents: resolved.cpmCents ?? null,
+      cpmLowCents,
+      cpmHighCents,
       ctrPct: resolved.ctrPct != null ? Number(resolved.ctrPct) : null,
       cvrPct: resolved.cvrPct != null ? Number(resolved.cvrPct) : null,
       cpaCents: resolved.cpaCents ?? null,
@@ -132,14 +150,15 @@ function unifyBenchmarks(resolved, industry) {
       campaignCount: resolved.campaignCount ?? null,
     };
   }
-  const legacy = lookupIndustryBenchmarks(industry);
   if (!legacy) return null;
   const cpmCents =
-    legacy.cpm_low_cents != null && legacy.cpm_high_cents != null
-      ? Math.round((legacy.cpm_low_cents + legacy.cpm_high_cents) / 2)
+    legacyLow != null && legacyHigh != null
+      ? Math.round((legacyLow + legacyHigh) / 2)
       : null;
   return {
     cpmCents,
+    cpmLowCents: legacyLow,
+    cpmHighCents: legacyHigh,
     ctrPct: legacy.ctr_pct ?? null,
     cvrPct: legacy.conversion_rate_pct ?? null,
     cpaCents: legacy.cpa_cents ?? null,

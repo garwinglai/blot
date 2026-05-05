@@ -78,7 +78,6 @@ export default function ImportHero({
   progress = [],
   elapsedSeconds = 0,
   sourceUrl,
-  lastScrapedAt,
 }) {
   const [url, setUrl] = useState(sourceUrl || "");
   const [validationError, setValidationError] = useState(null);
@@ -126,50 +125,30 @@ export default function ImportHero({
   }
 
   return (
-    <div className="w-full flex items-start gap-6">
-      {/* Left: title + description */}
-      <div className="flex-1 min-w-0">
-        <span className="text-base font-medium text-ink">Share your website URL</span>
-        <p className="text-[11px] text-slate mt-0.5">Blot will analyze your brand, voice, and more.</p>
-      </div>
+    <div className="w-full">
+      <span className="text-base font-medium text-ink">Share your website URL</span>
+      <p className="text-[11px] text-slate mt-0.5">Blot will analyze your brand, voice, and more.</p>
 
-      {/* Right: input + Analyze, with timestamp underneath */}
-      <div className="flex-1 min-w-0">
-        <form onSubmit={handleSubmit} className="flex items-center gap-2">
-          <input
-            type="text"
-            value={url}
-            onChange={handleChange}
-            placeholder="yoursite.com"
-            className={`flex-1 min-w-0 bg-transparent text-slate text-xs px-2.5 py-1.5 rounded-md border outline-none placeholder:text-slate/60 focus:border-slate ${
-              displayError ? "border-apricot/60" : "border-silver"
-            }`}
-          />
-          <button
-            type="submit"
-            disabled={!url.trim()}
-            className="text-xs font-medium bg-ink text-paper px-3 py-1.5 rounded-md transition-colors hover:bg-ink/80 disabled:bg-ink/50 disabled:cursor-not-allowed shrink-0"
-          >
-            Analyze
-          </button>
-        </form>
+      <form onSubmit={handleSubmit} className="flex items-center gap-2 mt-3">
+        <input
+          type="text"
+          value={url}
+          onChange={handleChange}
+          placeholder="yoursite.com"
+          className={`flex-1 min-w-0 bg-transparent text-slate text-xs px-2.5 py-1.5 rounded-md border outline-none placeholder:text-slate/60 focus:border-slate ${
+            displayError ? "border-apricot/60" : "border-silver"
+          }`}
+        />
+        <button
+          type="submit"
+          disabled={!url.trim()}
+          className="text-xs font-medium bg-ink text-paper px-3 py-1.5 rounded-md transition-colors hover:bg-ink/80 disabled:bg-ink/50 disabled:cursor-not-allowed shrink-0"
+        >
+          Analyze
+        </button>
+      </form>
 
-        {/* Last updated timestamp */}
-        {lastScrapedAt && (
-          <p className="text-[11px] text-slate/50 mt-1.5">
-            Last updated at:{" "}
-            {new Date(lastScrapedAt).toLocaleString(undefined, {
-              month: "short",
-              day: "numeric",
-              hour: "numeric",
-              minute: "2-digit",
-            })}
-          </p>
-        )}
-
-        {/* Error message */}
-        {displayError && <p className="text-[11px] text-apricot mt-1.5">{displayError}</p>}
-      </div>
+      {displayError && <p className="text-[11px] text-apricot mt-1.5">{displayError}</p>}
     </div>
   );
 }

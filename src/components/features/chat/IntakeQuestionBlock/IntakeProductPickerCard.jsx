@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useMemo, useEffect } from "react";
-import { ShoppingBagIcon, ExclamationTriangleIcon, PlusIcon } from "@heroicons/react/24/outline";
+import { useState, useMemo, useEffect, useRef, forwardRef } from "react";
+import { ShoppingBagIcon, ExclamationTriangleIcon, PlusIcon, MagnifyingGlassIcon } from "@heroicons/react/24/outline";
 import useSWR from "swr";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import IntakeFooter from "./IntakeFooter";
@@ -22,6 +22,10 @@ export default function IntakeProductPickerCard({
   const { data: products } = useSWR("shopify-products", fetchShopifyProducts, { refreshInterval: 3000 });
   const { openPanel } = useWorkspace();
   const [selectedId, setSelectedId] = useState(selectedProductId || mentionedProductId || null);
+  const [search, setSearch] = useState("");
+  const listRef = useRef(null);
+  const selectedRowRef = useRef(null);
+  const didScrollToSelectedRef = useRef(false);
 
   // Sync selection when returning to this step with an existing answer
   useEffect(() => {
@@ -30,19 +34,42 @@ export default function IntakeProductPickerCard({
 
   const productList = useMemo(() => {
     if (!products?.length) return [];
-    return products.map((p) => ({
-      id: p.shopify_product_id || p.id,
-      dbId: p.dbId || p.id,
-      name: p.title || p.product_name || "Product",
-      priceCents: p.price_cents || null,
-      marginPercent: p.margin_percent || null,
-      imageUrl: p.images?.[0]?.url || null,
-      productUrl: p.product_url || null,
-    }));
+    return products
+      .map((p) => ({
+        id: p.shopify_product_id || p.id,
+        dbId: p.dbId || p.id,
+        name: p.title || p.product_name || "Product",
+        priceCents: p.price_cents || null,
+        marginPercent: p.margin_percent || null,
+        imageUrl: p.images?.[0]?.url || null,
+        productUrl: p.product_url || null,
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
   }, [products]);
+
+  const filteredList = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return productList;
+    return productList.filter((p) => p.name.toLowerCase().includes(q));
+  }, [productList, search]);
 
   // Match by id or dbId since @mentions store dbId while the list uses shopify_product_id
   const selected = productList.find((p) => p.id === selectedId || p.dbId === selectedId);
+
+  // On step land, scroll the pre-selected row into view inside the scroll
+  // container so users immediately see what's chosen — without scrolling the
+  // outer chat. Only fires once per mount, not on every selection change.
+  useEffect(() => {
+    if (didScrollToSelectedRef.current) return;
+    if (!selected) return;
+    const container = listRef.current;
+    const row = selectedRowRef.current;
+    if (!container || !row) return;
+    const rowTop = row.offsetTop - container.offsetTop;
+    const rowCenter = rowTop - container.clientHeight / 2 + row.clientHeight / 2;
+    container.scrollTo({ top: Math.max(0, rowCenter), behavior: "auto" });
+    didScrollToSelectedRef.current = true;
+  }, [selected]);
 
   const handleConfirm = () => {
     if (!selected) return;
@@ -72,7 +99,19 @@ export default function IntakeProductPickerCard({
 
   return (
     <div className="space-y-3">
-      <p className="text-[13px] font-medium text-ink">Choose one</p>
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-[13px] font-medium text-ink">Choose one</p>
+        <div className="relative">
+          <MagnifyingGlassIcon className="w-3.5 h-3.5 text-slate/40 absolute left-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search"
+            className="pl-7 pr-2 py-1 text-[12px] text-ink placeholder:text-slate/40 bg-slate/5 border border-slate/15 rounded-md focus:outline-none focus:border-ink/30 focus:bg-paper transition-colors w-40"
+          />
+        </div>
+      </div>
 
       {mentionedMultiple && (
         <div className="flex items-start gap-2 px-3 py-2 rounded-lg bg-amber-50 border border-amber-200/60">
@@ -83,15 +122,23 @@ export default function IntakeProductPickerCard({
         </div>
       )}
 
-      <div className="space-y-1.5 max-h-[280px] overflow-y-auto">
-        {productList.map((product) => (
-          <ProductRow
-            key={product.id}
-            product={product}
-            isSelected={product.id === selectedId || product.dbId === selectedId}
-            onSelect={() => setSelectedId(product.id)}
-          />
-        ))}
+      <div ref={listRef} className="space-y-1.5 max-h-[280px] overflow-y-auto">
+        {filteredList.length === 0 ? (
+          <p className="py-3 text-center text-[12px] text-slate/50">No products match "{search}"</p>
+        ) : (
+          filteredList.map((product) => {
+            const isSelected = product.id === selectedId || product.dbId === selectedId;
+            return (
+              <ProductRow
+                key={product.id}
+                ref={isSelected ? selectedRowRef : null}
+                product={product}
+                isSelected={isSelected}
+                onSelect={() => setSelectedId(product.id)}
+              />
+            );
+          })
+        )}
       </div>
 
       <IntakeFooter
@@ -106,11 +153,12 @@ export default function IntakeProductPickerCard({
   );
 }
 
-function ProductRow({ product, isSelected, onSelect }) {
+const ProductRow = forwardRef(function ProductRow({ product, isSelected, onSelect }, ref) {
   const { name, imageUrl } = product;
 
   return (
     <button
+      ref={ref}
       type="button"
       onClick={onSelect}
       className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg border text-left transition-colors
@@ -138,7 +186,7 @@ function ProductRow({ product, isSelected, onSelect }) {
       )}
     </button>
   );
-}
+});
 
 async function fetchShopifyProducts() {
   const res = await fetch("/api/shopify/products");

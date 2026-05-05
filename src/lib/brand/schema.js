@@ -95,7 +95,12 @@ export const brandKitSchema = z.object({
 
   // Pricing
   aov_cents: z.number().int().nullable().optional(),
+  aov_source: z.string().nullable().optional(),
+  aov_sample_size: z.number().int().nullable().optional(),
+  aov_window_days: z.number().int().nullable().optional(),
+  aov_last_synced_at: z.string().nullable().optional(),
   profit_margin_percent: z.number().nullable().optional(),
+  margin_source: z.string().nullable().optional(),
 
   // Industry benchmarks
   industry_benchmarks: z.any().nullable().optional(),

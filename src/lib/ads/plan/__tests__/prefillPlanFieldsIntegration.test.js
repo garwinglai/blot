@@ -54,10 +54,12 @@ const BASE_SALES_ANSWERS = {
   budget: { dailyCents: 50000, durationDays: 14 },  // $500/day for 14 days
   product_details: {
     products: [
-      { id: "gid://shopify/Product/789", name: "Blackthorn Candle", price_cents: 4500, margin_percent: 55 },
+      { id: "gid://shopify/Product/789", name: "Blackthorn Candle", url: "https://acme.example/products/blackthorn" },
     ],
-    averageMargin: 55,
   },
+  // Brand-level AOV/margin (moved off the per-product step). Reflects actual
+  // per-order revenue rather than unit price — bundle/cross-sell-aware.
+  brand_economics: { aov_cents: 4500, margin_percent: 55, aov_source: "shopify_meta", margin_source: "manual" },
   geo: { country: "US", states: [] },
   products: {
     productName: "Blackthorn Candle",

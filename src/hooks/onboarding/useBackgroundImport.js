@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback } from "react";
+import { useCallback, useRef } from "react";
 import useNDJSONStream from "@/hooks/useNDJSONStream";
 
 /**
@@ -9,14 +9,38 @@ import useNDJSONStream from "@/hooks/useNDJSONStream";
  *
  * classifiedImages: array of { url, category, description, fileName }
  *   — populated during import when Firecrawl finds product/lifestyle images.
- *   — used by SelectScrapedImagesStep for user selection before saving to assets.
  */
 export default function useBackgroundImport() {
   const stream = useNDJSONStream("/api/brand-kit/import");
+  // Track the URL of the in-flight (or most recently completed) import. We
+  // no-op same-URL re-entries (so navigating back-then-forward doesn't restart
+  // a finished crawl) but a different URL — including a Shopify→website swap
+  // or vice versa — must restart so the new site's brand kit + product images
+  // overwrite the stale ones.
+  const lastUrlRef = useRef(null);
+  const lastOptionsRef = useRef(null);
 
   const startImport = useCallback((url, options = {}) => {
-    // Don't restart if already running or completed
-    if (stream.status === "streaming" || stream.status === "done") return;
+    const sameUrl = lastUrlRef.current === url;
+    const sameOptions = JSON.stringify(lastOptionsRef.current || {}) === JSON.stringify(options);
+    const inFlightOrDone = stream.status === "streaming" || stream.status === "done";
+    // No-op if the user is re-entering with identical inputs. Otherwise abort
+    // any in-flight crawl and start fresh for the new URL/options.
+    if (sameUrl && sameOptions && inFlightOrDone) return;
+    lastUrlRef.current = url;
+    lastOptionsRef.current = options;
+    stream.start(
+      { url, ...options },
+      ["brand-kit", "assets"],
+    );
+  }, [stream.start, stream.status]);
+
+  // Explicit user-triggered retry. Always restarts (unless mid-flight) — used
+  // by the "Try again" button when the crawl finished with no images.
+  const restartImport = useCallback((url, options = {}) => {
+    if (stream.status === "streaming") return;
+    lastUrlRef.current = url;
+    lastOptionsRef.current = options;
     stream.start(
       { url, ...options },
       ["brand-kit", "assets"],
@@ -33,5 +57,6 @@ export default function useBackgroundImport() {
     result: stream.result,
     classifiedImages,
     startImport,
+    restartImport,
   };
 }

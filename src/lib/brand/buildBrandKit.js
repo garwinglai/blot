@@ -70,7 +70,12 @@ export async function buildBrandKit(supabase, userId) {
 
   // Economics: prefer override, then synced AOV from business_economics.
   const aovCents = economics?.aov_cents_override || economics?.aov_cents || null;
+  const aovSource = economics?.aov_source || null;
+  const aovSampleSize = economics?.aov_sample_size ?? null;
+  const aovWindowDays = economics?.aov_window_days ?? null;
+  const aovLastSyncedAt = economics?.aov_last_synced_at || null;
   const profitMarginPercent = economics?.profit_margin_percent != null ? Number(economics.profit_margin_percent) : null;
+  const marginSource = economics?.margin_source || null;
 
   if (!branding) {
     // No branding record yet — return minimal kit from business profile only
@@ -84,7 +89,12 @@ export async function buildBrandKit(supabase, userId) {
       target_audience: bp.target_audience,
       website_url: bp.source_url,
       aov_cents: aovCents,
+      aov_source: aovSource,
+      aov_sample_size: aovSampleSize,
+      aov_window_days: aovWindowDays,
+      aov_last_synced_at: aovLastSyncedAt,
       profit_margin_percent: profitMarginPercent,
+      margin_source: marginSource,
       industry_benchmarks: bp.industry_benchmarks || null,
       benchmarks_fetched_at: bp.benchmarks_fetched_at || null,
       assets,
@@ -107,7 +117,12 @@ export async function buildBrandKit(supabase, userId) {
     website_url: bp.source_url,
     tagline: branding.tagline,
     aov_cents: aovCents,
+    aov_source: aovSource,
+    aov_sample_size: aovSampleSize,
+    aov_window_days: aovWindowDays,
+    aov_last_synced_at: aovLastSyncedAt,
     profit_margin_percent: profitMarginPercent,
+    margin_source: marginSource,
     industry_benchmarks: bp.industry_benchmarks || null,
     benchmarks_fetched_at: bp.benchmarks_fetched_at || null,
 

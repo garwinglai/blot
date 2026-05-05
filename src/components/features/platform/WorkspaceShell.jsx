@@ -12,9 +12,7 @@ const MAX_PANEL_PCT = 80;
 function getDefaultPct(activePanel, panelData) {
   const isEditMode = activePanel === "assets" && panelData?.mode === "edit";
   if (isEditMode) return 50;
-  if (activePanel === "assets" || activePanel === "products") return 40;
-  if (activePanel === "campaigns") return 55;
-  return 60;
+  return 55;
 }
 
 export default function WorkspaceShell() {

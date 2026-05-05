@@ -7,8 +7,6 @@ import { useBrandKit } from "@/hooks";
 import { ErrorWithRetry } from "./ImportStatus";
 import { ReviewSkeleton } from "./ReviewSkeleton";
 import BrandReviewContent from "./BrandReviewContent";
-import HydrationSummaryBanner from "./HydrationSummaryBanner";
-import ImportSummaryBanner from "./ImportSummaryBanner";
 import RequiredChecklist from "./RequiredChecklist";
 import useShopifyData from "@/hooks/onboarding/useShopifyData";
 import useGapFill from "@/hooks/onboarding/useGapFill";
@@ -86,9 +84,6 @@ export default function ConfirmBusinessStep({ brandImport, shopifyHydrate, impor
           industryConfirmed={industryConfirmed}
         />
       )}
-      <button onClick={onBack} className="mb-4 text-sm text-slate/60 hover:text-slate transition-colors">
-        &larr; Back
-      </button>
       <div className="text-center mb-8">
         <h1 className="text-2xl font-semibold text-ink mb-2">Review your brand</h1>
         <p className="text-slate text-sm">
@@ -133,18 +128,6 @@ export default function ConfirmBusinessStep({ brandImport, shopifyHydrate, impor
                   onIndustryConfirmedChange={setIndustryConfirmed}
                   missingFields={missingFields}
                 />
-                {hasSource && !shopifyHydrate && (
-                  <>
-                    <div className="border-t border-silver/40" />
-                    <ImportSummaryBanner brandImport={brandImport} />
-                  </>
-                )}
-                {shopifyHydrate && (
-                  <>
-                    <div className="border-t border-silver/40" />
-                    <HydrationSummaryBanner shopifyHydrate={shopifyHydrate} shopifyData={shopifyData} />
-                  </>
-                )}
               </div>
             </motion.div>
           )}
@@ -157,9 +140,9 @@ export default function ConfirmBusinessStep({ brandImport, shopifyHydrate, impor
           appears and is only disabled if a specific gate (e.g. industry
           confirmation) is still missing. */}
       {!isError && !isLoading && (
-        <div className="sticky bottom-0 pt-4 pb-2 bg-gradient-to-t from-paper via-paper to-transparent">
+        <div className="sticky bottom-0 pt-4 pb-2 bg-paper">
           {backgroundWorkInProgress ? (
-            <div className="w-full px-4 py-3 rounded-lg border border-slate/15 bg-paper/80 flex items-center justify-center gap-2 text-sm text-slate">
+            <div className="w-full px-4 py-3 rounded-lg border border-slate/15 bg-paper flex items-center justify-center gap-2 text-sm text-slate">
               <div className="w-4 h-4 border-2 border-slate/30 border-t-ink rounded-full animate-spin" />
               {isGapFilling ? "Filling in missing details..." : isHydrating ? "Syncing your products..." : "Finishing up..."}
             </div>

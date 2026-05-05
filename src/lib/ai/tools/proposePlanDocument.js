@@ -17,7 +17,7 @@ import { z } from "zod";
 import { runGuardrails } from "@/lib/ads/guardrails";
 import { markIntakeComplete } from "@/lib/ads/business/intakeState";
 import { BUDGET_TIERS, getBudgetTier } from "@/lib/ads/business/tiers";
-import { calculateBreakEvenROAS, calculateBreakEvenCPA } from "@/lib/ads/business/mathHelpers";
+import { calculateBreakEvenROAS, calculateBreakEvenCPA, projectCpaFromFunnel } from "@/lib/ads/business/mathHelpers";
 import { getBudgetAdequacySuggestion } from "@/playbooks/budgetAdequacyPlaybook";
 import { buildCampaignStructure } from "@/lib/ads/draft/buildCampaignStructure";
 import { learningPhaseViabilityCheck } from "@/lib/ads/business/learningPhaseViability";
@@ -288,6 +288,55 @@ export function createProposePlanDocumentTool(context) {
         durationDays: args.schedule?.duration_days || 14,
       });
 
+      // ── DETERMINISTIC: Metric anomaly snapshot ──
+      // When past Meta calibration was used (pastWeight > 0), capture the
+      // user's raw past metrics alongside industry baselines + the two
+      // recommended-daily numbers (industry-only vs blended) so the alert
+      // builder can flag >2× divergence without re-running the math. Persisted
+      // on plan_data because the alerts surface reads from there directly.
+      let metricAnomaly = null;
+      const usedPastCalibration = !!(calibratedMetrics && resolvedMetrics.pastWeight > 0);
+      if (usedPastCalibration && benchmarkMetrics?.cpmCents != null) {
+        const userCpa = projectCpaFromFunnel({
+          cpmCents: calibratedMetrics.meta_cpm_cents,
+          ctrPct: calibratedMetrics.meta_ctr_pct,
+          cvrPct: calibratedMetrics.meta_cvr_pct,
+        });
+        const industryCpa = projectCpaFromFunnel({
+          cpmCents: benchmarkMetrics.cpmCents,
+          ctrPct: benchmarkMetrics.ctrPct,
+          cvrPct: benchmarkMetrics.cvrPct,
+        });
+        const adSetCount = Math.max(adSets.length, 1);
+        // Daily that funds 50 events/week per ad set at each CPA. Matches the
+        // formula in computeRecommendedTotalBudget so the user sees the same
+        // numbers they'd see if they ran the slider with vs without past data.
+        const dailyAt = (cpa) => cpa > 0 ? Math.ceil((50 * cpa * adSetCount) / 7) : null;
+        metricAnomaly = {
+          user: {
+            cpm_cents: calibratedMetrics.meta_cpm_cents,
+            ctr_pct: calibratedMetrics.meta_ctr_pct,
+            cvr_pct: calibratedMetrics.meta_cvr_pct,
+            cpa_cents: userCpa,
+          },
+          industry: {
+            cpm_cents: benchmarkMetrics.cpmCents,
+            ctr_pct: benchmarkMetrics.ctrPct,
+            cvr_pct: benchmarkMetrics.cvrPct,
+            cpa_cents: industryCpa,
+          },
+          industry_recommended_daily_cents: dailyAt(industryCpa),
+          user_blended_recommended_daily_cents: dailyAt(resolvedMetrics.cpmCents
+            ? projectCpaFromFunnel({
+                cpmCents: resolvedMetrics.cpmCents,
+                ctrPct: resolvedMetrics.ctrPct,
+                cvrPct: resolvedMetrics.cvrPct,
+              })
+            : null),
+          past_weight: resolvedMetrics.pastWeight,
+        };
+      }
+
       // ── DETERMINISTIC: Learning phase viability ──
       // resolvedBenchmarks unlocks funnel-derived CPA (the honest cost
       // projection) instead of the previous break-even CPA fallback. Same
@@ -445,6 +494,10 @@ export function createProposePlanDocumentTool(context) {
         benchmark_confidence: resolvedBenchmarks?.confidence || "moderate",
         // Learning phase viability
         viability,
+        // Metric anomaly snapshot — populated when past Meta calibration drove
+        // the recommendation. Drives the buildSanityAnomalyAlert in plan
+        // alerts. Null when no past calibration was used.
+        metric_anomaly: metricAnomaly,
         // Past product learnings summary (for context in future reads)
         prior_learnings: pastLearnings ? {
           campaign_count: pastLearnings.length,

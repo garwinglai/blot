@@ -23,8 +23,11 @@ export default function WebsiteUrlStep({ state, initialUrl, onConnect, onWebsite
   const { connecting, lastResult, error: oauthError, startOAuth } = useOnboardingOAuth();
   const { integrations } = useIntegrations();
   const hasAdvanced = useRef(false);
-  const hasAdvancedNonShopify = useRef(false);
-  const hasDetected = useRef(false); // Only true after user submits URL for detection
+  const didAutoDetect = useRef(false);
+  // Tracks whether the in-flight detection started silently on mount (so we
+  // don't disable the URL input or block the back-nav UX). User-triggered
+  // submits flip this to false so the input properly disables during fetch.
+  const [isAutoDetecting, setIsAutoDetecting] = useState(false);
   const [done, setDone] = useState(false);
 
   // After OAuth completes, advance with shop domain
@@ -41,16 +44,16 @@ export default function WebsiteUrlStep({ state, initialUrl, onConnect, onWebsite
     }
   }, [shopifyConnected, lastResult, integrations, onConnect, websiteUrl]);
 
-  // After detection completes, auto-advance if not Shopify
-  // Guard: only fires after user actually submits (hasDetected), not on mount with initialUrl
+  // Auto-detect on mount when a URL is already present (user is back-navving
+  // to step 1). Re-surfaces the Shopify prompt without forcing the user to
+  // re-submit. Runs silently — UrlInput stays editable.
   useEffect(() => {
-    if (!hasDetected.current) return;
-    if (detection.platform === null && !detection.detecting && !detection.error && websiteUrl && !hasAdvancedNonShopify.current) {
-      hasAdvancedNonShopify.current = true;
-      setDone(true);
-      onWebsiteUrl(websiteUrl);
-    }
-  }, [detection.platform, detection.detecting, detection.error, websiteUrl, onWebsiteUrl]);
+    if (didAutoDetect.current) return;
+    if (!initialUrl) return;
+    didAutoDetect.current = true;
+    setIsAutoDetecting(true);
+    detection.detect(initialUrl).finally(() => setIsAutoDetecting(false));
+  }, [initialUrl, detection]);
 
   const handleUrlSubmit = async (url) => {
     // Same URL already processed — skip re-detection and re-import
@@ -59,9 +62,14 @@ export default function WebsiteUrlStep({ state, initialUrl, onConnect, onWebsite
       onResumeForward();
       return;
     }
-    hasDetected.current = true;
     setWebsiteUrl(url);
-    await detection.detect(url);
+    // Decide directly off the awaited result. Reading detection.platform from
+    // closure-captured state would race because React hasn't re-rendered yet.
+    const result = await detection.detect(url);
+    if (result.error) return; // UrlInput surfaces the error
+    if (result.platform === "shopify") return; // ShopifyDetectedPrompt renders
+    setDone(true);
+    onWebsiteUrl(url);
   };
 
   const handleShopifyOAuth = (shopDomain) => {
@@ -84,10 +92,10 @@ export default function WebsiteUrlStep({ state, initialUrl, onConnect, onWebsite
       <UrlInput
         initialValue={initialUrl}
         onSubmit={handleUrlSubmit}
-        detecting={detection.detecting}
+        detecting={detection.detecting && !isAutoDetecting}
         error={detection.error}
         hideSubmit={!!detection.platform}
-        onEdit={() => { detection.reset(); setWebsiteUrl(null); }}
+        onEdit={() => { detection.reset(); setWebsiteUrl(null); didAutoDetect.current = true; }}
       />
 
       {detection.platform === "shopify" && !detection.needsManualInput && (
@@ -106,12 +114,14 @@ export default function WebsiteUrlStep({ state, initialUrl, onConnect, onWebsite
         />
       )}
 
-      <button
-        onClick={onSkip}
-        className="mt-4 w-full px-4 py-2 text-sm text-slate/60 hover:text-slate transition-colors"
-      >
-        Skip for now
-      </button>
+      {detection.platform !== "shopify" && (
+        <button
+          onClick={onSkip}
+          className="mt-4 w-full px-4 py-2 text-sm text-slate/60 hover:text-slate transition-colors"
+        >
+          Skip for now
+        </button>
+      )}
     </div>
   );
 }

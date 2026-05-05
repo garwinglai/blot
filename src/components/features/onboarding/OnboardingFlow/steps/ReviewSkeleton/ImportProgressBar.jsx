@@ -27,7 +27,7 @@ export default function ImportProgressBar({ progress = [] }) {
           />
         )}
       </div>
-      <p className="text-xs text-slate/40">This usually takes 15-30 seconds. Larger sites with more images may take longer.</p>
+      <p className="text-xs text-slate/40">This can take a few seconds to a few minutes depending on the size of your website.</p>
     </div>
   );
 }

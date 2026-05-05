@@ -167,11 +167,12 @@ export async function runBulkIntakeController({
   let resolvedBenchmarks = null;
   try {
     const geo = coreAnswers.geo || { country: "US", states: [] };
-    const productDetails = coreAnswers.product_details;
-    const marginProducts = productDetails?.products?.filter(p => p.price_cents > 0) || [];
-    const quickAovCents = marginProducts.length > 0
-      ? Math.round(marginProducts.reduce((s, p) => s + p.price_cents, 0) / marginProducts.length)
-      : null;
+    // AOV moved off the per-product intake step. Source it from the new
+    // brand-economics step (intake source of truth) with a brand-kit fallback
+    // for legacy / programmatic intakes that bypassed the step.
+    const quickAovCents = coreAnswers.brand_economics?.aov_cents
+      ?? brandKit?.aov_cents
+      ?? null;
     const budgetAnswer = coreAnswers.budget || {};
     // Intake always sends dailyCents (totalBudgetCents / 7). Fallback to
     // deriving from total is kept for safety but shouldn't fire in practice.

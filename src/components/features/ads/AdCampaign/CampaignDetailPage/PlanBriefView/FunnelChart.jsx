@@ -38,10 +38,38 @@ function deriveProjections(vm, benchmarks) {
   const cpaProjectedCents = conversions > 0 ? Math.round(horizonSpendCents / conversions) : null;
   const roas = cpaProjectedCents ? aov / cpaProjectedCents : 0;
 
+  // Variance band — derived from CPM low/high (largest source of cost variance,
+  // ~2× spread in industry benchmarks). When the spread between low and high
+  // CPA exceeds 10%, surface the range so the user knows the precise dollar
+  // number is one point on a continuum, not a guarantee. Uses the same band
+  // shape the intake slider shows so all surfaces agree.
+  let cpaRangeCents = null;
+  if (
+    benchmarks.cpmLowCents > 0 &&
+    benchmarks.cpmHighCents > 0 &&
+    benchmarks.cpmHighCents > benchmarks.cpmLowCents
+  ) {
+    const lowImpressions = Math.round((horizonSpendCents / benchmarks.cpmLowCents) * 1000);
+    const highImpressions = Math.round((horizonSpendCents / benchmarks.cpmHighCents) * 1000);
+    const lowConversions = Math.round(lowImpressions * (benchmarks.ctrPct / 100) * (benchmarks.cvrPct / 100));
+    const highConversions = Math.round(highImpressions * (benchmarks.ctrPct / 100) * (benchmarks.cvrPct / 100));
+    // Low CPM => high conversion volume => low CPA (best case)
+    // High CPM => low conversion volume => high CPA (worst case)
+    const bestCpa = lowConversions > 0 ? Math.round(horizonSpendCents / lowConversions) : null;
+    const worstCpa = highConversions > 0 ? Math.round(horizonSpendCents / highConversions) : null;
+    if (bestCpa != null && worstCpa != null && worstCpa > bestCpa) {
+      const spreadPct = (worstCpa - bestCpa) / Math.max(bestCpa, 1);
+      if (spreadPct >= 0.1) {
+        cpaRangeCents = { low: bestCpa, high: worstCpa };
+      }
+    }
+  }
+
   return {
     isOngoing, horizonDays, horizonSpendCents, dailyCents,
     impressions, clicks, conversions,
     cpaProjectedCents, profitPerSaleCents, roas,
+    cpaRangeCents,
   };
 }
 
@@ -113,6 +141,12 @@ export default function FunnelChart({ vm, benchmarks, v5Bands, perAdSetBands, fu
       <p className="text-[11px] text-slate/60 mt-3">
         {sourceNote}{platformDetail}. Actuals fill in after launch.
       </p>
+      {p.cpaRangeCents && (
+        <p className="text-[11px] text-slate/60 mt-1">
+          Honest range given industry CPM variance: cost per sale typically lands{" "}
+          <span className="font-medium text-ink/80">{dollars(p.cpaRangeCents.low)}-{dollars(p.cpaRangeCents.high)}</span>.
+        </p>
+      )}
     </div>
   );
 }
