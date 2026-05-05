@@ -125,7 +125,10 @@ export default function PlatformLayout({ children }) {
           {process.env.NODE_ENV === "development" && (
             <button
               type="button"
-              onClick={() => {
+              onClick={async () => {
+                try {
+                  await fetch("/api/getting-started/reset", { method: "POST" });
+                } catch {}
                 sessionStorage.setItem("blot:welcomeFlow", "true");
                 window.location.href = "/home";
               }}

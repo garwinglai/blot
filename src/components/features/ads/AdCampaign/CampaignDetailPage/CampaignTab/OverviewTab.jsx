@@ -1,5 +1,6 @@
 "use client";
 
+import { mutate as swrMutate } from "swr";
 import { useMarkViewed } from "@/hooks";
 import { useCampaignPlan } from "@/hooks/campaign";
 import { useOverviewSynthesis } from "@/hooks/campaign/useOverviewSynthesis";
@@ -38,7 +39,20 @@ export default function OverviewTab({ campaign, actions = [], onActionStatusChan
 
   // Path B before first analyze — render the CTA and bail.
   if (!plan) {
-    return <EmptyState onAnalyze={analyze} error={analyzeError} isAnalyzing={isAnalyzing} />;
+    const handleAnalyze = () => {
+      swrMutate("getting-started", async (current) => {
+        await fetch("/api/getting-started", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ campaign_analyzed: true }),
+        }).catch(() => {});
+        return current
+          ? { ...current, items: { ...current.items, campaign_analyzed: true } }
+          : current;
+      }, { revalidate: false });
+      analyze();
+    };
+    return <EmptyState onAnalyze={handleAnalyze} error={analyzeError} isAnalyzing={isAnalyzing} />;
   }
 
   return (

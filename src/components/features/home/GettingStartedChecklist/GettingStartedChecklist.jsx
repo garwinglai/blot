@@ -11,13 +11,18 @@ import ChecklistComplete from "./ChecklistComplete";
 function buildItems(checklist) {
   const items = checklist?.items || {};
   const integrations = checklist?.integrations || {};
-  return [
+  const list = [
     { id: "brand", label: "Review brand kit", completed: !!items.brand_kit_reviewed, action: "panel" },
-    { id: "meta", label: "Connect Meta", completed: !!integrations.meta, action: "settings" },
+    { id: "meta", label: "Connect Meta & others", completed: !!integrations.meta, action: "settings" },
     { id: "assets", label: items.has_onboarding_assets ? "Review assets" : "Upload assets", completed: !!items.assets_uploaded, action: "assets", reviewMode: !!items.has_onboarding_assets },
-    { id: "campaign", label: "Create your first ad campaign", completed: !!items.first_campaign_created, action: "prefill", prompt: "I have $500, create a campaign for me", key: "first_campaign_created" },
-    { id: "image_edit", label: "Try editing an image", completed: !!items.image_edit_tried, action: "prefill", prompt: "remove background for this image #", key: "image_edit_tried" },
+    { id: "products", label: "Review products", completed: !!items.products_reviewed, action: "products" },
+    { id: "website", label: "Analyze site performance", completed: !!items.website_analyzed, action: "prefill", prompt: "Analyze site performance", key: "website_analyzed" },
+    { id: "campaign", label: "Create your first campaign", completed: !!items.first_campaign_created, action: "prefill", prompt: "I'd like to create a campaign for my product @", key: "first_campaign_created" },
   ];
+  if (integrations.meta) {
+    list.push({ id: "campaign_analyze", label: "Analyze your campaign", completed: !!items.campaign_analyzed, action: "campaigns" });
+  }
+  return list;
 }
 
 export default function GettingStartedChecklist({ checklist, onDismiss, onMarkComplete, onCelebrationStart, onCelebrationEnd }) {
@@ -72,6 +77,13 @@ export default function GettingStartedChecklist({ checklist, onDismiss, onMarkCo
       openPanel("assets", { fromChecklist: true });
       if (item.reviewMode) onMarkComplete?.("assets_uploaded");
       if (!isOnHome) router.push("/home?panel=assets");
+    } else if (item.action === "products") {
+      openPanel("products");
+      onMarkComplete?.("products_reviewed");
+      if (!isOnHome) router.push("/home?panel=products");
+    } else if (item.action === "campaigns") {
+      openPanel("campaigns");
+      if (!isOnHome) router.push("/home?panel=campaigns");
     } else if (item.action === "prefill") {
       setChecklistPrefill({ prompt: item.prompt, key: item.key });
       if (!isOnHome) router.push("/home");

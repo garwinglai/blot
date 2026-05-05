@@ -25,10 +25,13 @@ export default function PersistentChatPanel() {
   useEffect(() => {
     if (checklistPrefill) {
       pendingChecklistRef.current = checklistPrefill.key;
+      // Dismiss the welcome view so the ChatInput is mounted and can receive
+      // the prefill text. Otherwise the prefill silently no-ops.
+      o.setWelcomeFlow(false);
       o.setPrefillText(checklistPrefill.prompt);
       clearChecklistPrefill();
     }
-  }, [checklistPrefill, clearChecklistPrefill, o.setPrefillText]);
+  }, [checklistPrefill, clearChecklistPrefill, o.setPrefillText, o.setWelcomeFlow]);
 
   useEffect(() => {
     const userMsgs = o.msgs.filter((m) => m.role === "user").length;

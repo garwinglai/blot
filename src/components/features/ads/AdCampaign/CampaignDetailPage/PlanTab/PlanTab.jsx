@@ -1,6 +1,7 @@
 "use client";
 
 import { SparklesIcon } from "@heroicons/react/24/outline";
+import { mutate as swrMutate } from "swr";
 import { useCampaignPlan } from "@/hooks/campaign";
 import { isV5Plan } from "@/hooks/plan/planViewModel";
 import PlanBrief from "../PlanBriefView/PlanBrief";
@@ -47,7 +48,20 @@ export default function PlanTab({ campaign, isDraft = false, showComplianceAck =
   const noPlanData = !plan || (plan.source === "meta_inferred" && !plan.plan_data?.assessment);
 
   if (noPlanData) {
-    return <EmptyPanel onAnalyze={analyze} error={analyzeError} />;
+    const handleAnalyze = () => {
+      swrMutate("getting-started", async (current) => {
+        await fetch("/api/getting-started", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ campaign_analyzed: true }),
+        }).catch(() => {});
+        return current
+          ? { ...current, items: { ...current.items, campaign_analyzed: true } }
+          : current;
+      }, { revalidate: false });
+      analyze();
+    };
+    return <EmptyPanel onAnalyze={handleAnalyze} error={analyzeError} />;
   }
 
   // The wizard footer (Approve plan / Push to Meta) is rendered by

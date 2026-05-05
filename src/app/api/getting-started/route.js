@@ -38,16 +38,27 @@ export async function GET() {
 
   const hasOnboardingAssets = userAssets?.length > 0;
 
+  // first_campaign_created: derive from plans by default, but honor an explicit
+  // false set by the dev reset button so it can be unchecked without deleting
+  // the user's campaign_plans data.
+  const firstCampaignCreated = gs.first_campaign_created === false
+    ? false
+    : (campaigns?.length > 0 || gs.first_campaign_created === true);
+
   const items = {
     brand_kit_reviewed: !!gs.brand_kit_reviewed,
     meta_connected: metaConnected,
     assets_uploaded: !!gs.assets_uploaded,
     has_onboarding_assets: hasOnboardingAssets,
-    first_campaign_created: campaigns?.length > 0,
-    image_edit_tried: !!gs.image_edit_tried,
+    products_reviewed: !!gs.products_reviewed,
+    website_analyzed: !!gs.website_analyzed,
+    first_campaign_created: firstCampaignCreated,
+    campaign_analyzed: !!gs.campaign_analyzed,
   };
 
-  const allComplete = items.brand_kit_reviewed && items.meta_connected && items.assets_uploaded && items.first_campaign_created && items.image_edit_tried;
+  // campaign_analyzed only counts toward all-complete once Meta is connected,
+  // since the item is only surfaced after the connection.
+  const allComplete = items.brand_kit_reviewed && items.meta_connected && items.assets_uploaded && items.products_reviewed && items.website_analyzed && items.first_campaign_created && items.campaign_analyzed;
   if (allComplete && !gs.completed_at) {
     await supabase.from("user_profiles").update({
       getting_started: { ...gs, completed_at: new Date().toISOString() },
@@ -82,8 +93,10 @@ export async function POST(request) {
   if (body.completed_at) update.completed_at = body.completed_at;
   if (body.brand_kit_reviewed === true) update.brand_kit_reviewed = true;
   if (body.assets_uploaded === true) update.assets_uploaded = true;
+  if (body.products_reviewed === true) update.products_reviewed = true;
+  if (body.website_analyzed === true) update.website_analyzed = true;
   if (body.first_campaign_created === true) update.first_campaign_created = true;
-  if (body.image_edit_tried === true) update.image_edit_tried = true;
+  if (body.campaign_analyzed === true) update.campaign_analyzed = true;
 
   const { data: profile } = await supabase
     .from("user_profiles")
