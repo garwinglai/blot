@@ -20,13 +20,13 @@ import ImportStatusBanner from "./steps/ImportStatusBanner";
 
 /*
  * Step sequence (dynamic):
- *   website-url → [shopify-products] → connect-meta → connect-canva → brand-source → [scraped-images] → review
- * "shopify-products" included only if Shopify connected.
+ *   website-url → [shopify-products → shopify-margin] → connect-meta → connect-canva → brand-source → [scraped-images] → review
+ * "shopify-products" and "shopify-margin" included only if Shopify connected.
  * "scraped-images" included only if brand import found product/lifestyle images.
  */
 function buildSteps(state) {
   const steps = ["website-url"];
-  if (state.shopify?.connected) steps.push("shopify-products");
+  if (state.shopify?.connected) steps.push("shopify-products", "shopify-margin");
   steps.push("connect-meta", "connect-canva", "brand-source");
   if (state.websiteUrl) steps.push("scraped-images");
   steps.push("review");
@@ -208,6 +208,13 @@ export default function OnboardingFlow() {
                 onContinue={handleProductsContinue}
                 onBack={goToPrev}
                 initialSelectedIds={localSelectedProducts}
+              />
+            )}
+            {currentStepId === "shopify-margin" && (
+              <ShopifyMarginStep
+                shopifyHydrate={shopifyHydrate}
+                onContinue={goToNext}
+                onBack={goToPrev}
               />
             )}
             {currentStepId === "connect-meta" && (
