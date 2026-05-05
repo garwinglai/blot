@@ -160,14 +160,10 @@ export function BrandKitSection({ initialTab = "brand" }) {
       ) : (
         <div className="pb-12">
           <IndustryInfoTab
-            benchmarks={brandKit.industryBenchmarks}
-            fetchedAt={brandKit.benchmarksFetchedAt}
             industryLabel={brandKit.business?.industry}
             aovCents={brandKit.business?.aov_cents_override || brandKit.business?.aov_cents_computed || null}
             marginPercent={brandKit.business?.profit_margin_percent || null}
-            aovSource={brandKit.business?.aov_source || null}
-            aovSampleSize={brandKit.business?.aov_sample_size || null}
-            aovWindowDays={brandKit.business?.aov_window_days || null}
+            sourceUrl={brandKit.business?.source_url || null}
             onBusinessUpdate={(fields) => brandKit.updateBusiness({ ...brandKit.business, ...fields })}
           />
         </div>

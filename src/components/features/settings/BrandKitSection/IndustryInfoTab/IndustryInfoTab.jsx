@@ -1,48 +1,60 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
-import { lookupIndustryBenchmarks } from "@/playbooks/industryBenchmarks";
+import { useState, useEffect, useCallback, useMemo } from "react";
+import { recommendGoalOptions } from "@/playbooks/goalRecommendationPlaybook";
 import IndustryHeader from "./IndustryHeader";
-import BusinessInputs from "./BusinessInputs";
-import CostBreakdown from "./CostBreakdown";
-import BudgetProjection from "./BudgetProjection";
-import SourcesFooter from "./SourcesFooter";
+import InputsRow from "./InputsRow";
+import ObjectivePicker from "./ObjectivePicker";
+import ProjectionTable from "./ProjectionTable";
+import { buildProjection, listAvailableObjectives } from "./buildProjection";
 
 export default function IndustryInfoTab({
-  benchmarks,
-  fetchedAt,
   industryLabel,
   aovCents: initialAov,
   marginPercent: initialMargin,
-  aovSource,
-  aovSampleSize,
-  aovWindowDays,
+  sourceUrl,
   onBusinessUpdate,
 }) {
   const [aovCents, setAovCents] = useState(initialAov);
   const [marginPercent, setMarginPercent] = useState(initialMargin);
-  // Local source tag — flips to "manual" the moment a user edits AOV, so
-  // the badge updates instantly without waiting for the brand kit refetch.
-  const [localSource, setLocalSource] = useState(aovSource || null);
+  const [dailyDollars, setDailyDollars] = useState(20);
 
-  // Re-sync from props when the parent reloads (e.g. after a Shopify
-  // hydration writes a new override). We treat the parent as the source
-  // of truth — if the prop changes, adopt it.
   useEffect(() => {
     setAovCents(initialAov);
-    setLocalSource(aovSource || null);
-  }, [initialAov, aovSource]);
+  }, [initialAov]);
 
   useEffect(() => {
     setMarginPercent(initialMargin);
   }, [initialMargin]);
 
-  const data = benchmarks || lookupIndustryBenchmarks(industryLabel);
+  const available = useMemo(() => listAvailableObjectives(industryLabel), [industryLabel]);
+
+  const recommended = useMemo(() => {
+    if (!industryLabel) return "OUTCOME_SALES";
+    const picks = recommendGoalOptions({ industry: industryLabel, website_url: sourceUrl }).topPicks;
+    const top = picks[0]?.objectiveKey;
+    if (top && available.includes(top)) return top;
+    return available[0] || "OUTCOME_SALES";
+  }, [industryLabel, sourceUrl, available]);
+
+  const [objective, setObjective] = useState(recommended);
+  useEffect(() => {
+    setObjective(recommended);
+  }, [recommended]);
+
+  const dailyCents = useMemo(() => {
+    const n = parseFloat(dailyDollars);
+    return isFinite(n) && n > 0 ? Math.round(n * 100) : 0;
+  }, [dailyDollars]);
+
+  const projection = useMemo(
+    () => buildProjection({ industryLabel, objective, dailyCents, aovCents, marginPercent }),
+    [industryLabel, objective, dailyCents, aovCents, marginPercent]
+  );
 
   const handleAovChange = useCallback(
     (val) => {
       setAovCents(val);
-      setLocalSource("manual");
       onBusinessUpdate?.({ aov_cents_override: val });
     },
     [onBusinessUpdate]
@@ -56,42 +68,53 @@ export default function IndustryInfoTab({
     [onBusinessUpdate]
   );
 
-  if (!data) {
+  if (!industryLabel) {
     return (
       <div className="py-12 text-center text-slate">
-        <p className="text-sm">Industry benchmarks will appear when you import your website.</p>
+        <p className="text-sm">Industry projections will appear when you import your website.</p>
       </div>
     );
   }
 
-  const isPersonalized = aovCents > 0 && marginPercent > 0;
+  const isLowConf = projection.ok && projection.conf === "low";
+  const projectionsDescription = isLowConf
+    ? `Based on broad-match estimates close to ${industryLabel}. Blot grows smarter as more campaigns run through the platform — your projections will sharpen with real performance data.`
+    : `Based on industry benchmarks for ${industryLabel}. Blot grows smarter as more campaigns run through the platform — your projections will sharpen with real performance data.`;
 
   return (
     <div>
       <IndustryHeader
-        industryLabel={industryLabel || data.industry_label || "Your Industry"}
-        competitiveness={data.competitiveness}
-        isPersonalized={isPersonalized}
+        industryLabel={industryLabel}
+        isPersonalized={aovCents > 0 && marginPercent > 0}
       />
 
-      <BusinessInputs
+      <InputsRow
+        dailyDollars={dailyDollars}
+        onDailyChange={(n) => setDailyDollars(n ?? 0)}
         aovCents={aovCents}
         marginPercent={marginPercent}
-        aovSource={localSource}
-        aovSampleSize={aovSampleSize}
-        aovWindowDays={aovWindowDays}
         onAovChange={handleAovChange}
         onMarginChange={handleMarginChange}
       />
-      <CostBreakdown
-        benchmarks={data}
-        aovCents={aovCents}
-        marginPercent={marginPercent}
-        aovSampleSize={aovSampleSize}
+
+      <h2 className="text-lg font-medium text-ink mt-6 mb-1">Projections</h2>
+      <p className="text-xs text-slate/70 leading-relaxed mb-4">{projectionsDescription}</p>
+
+      <ObjectivePicker
+        value={objective}
+        recommended={recommended}
+        available={available}
+        onChange={setObjective}
       />
 
-      <BudgetProjection benchmarks={data} />
-      <SourcesFooter sources={data.sources} fetchedAt={fetchedAt} />
+      <ProjectionTable
+        rows={projection.ok ? projection.rows : null}
+        emptyMessage={
+          projection.reason === "no_data"
+            ? "Industry benchmark not available for this objective yet."
+            : "Add a daily budget to see projections."
+        }
+      />
     </div>
   );
 }
