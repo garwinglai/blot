@@ -17,6 +17,7 @@ import CreativesTab, { useCreativesReadiness } from "./CreativesTab";
 import DraftOverviewTab from "./DraftOverviewTab";
 import WizardFooter from "./PlanBriefView/WizardFooter";
 import { CampaignLoadingState, CampaignErrorState } from "./CampaignDetailPageStates";
+import { resolveCampaignFetchTarget } from "@/lib/ads/business/resolveCampaignFetchTarget";
 
 const VALID_TABS = ["overview", "campaign", "plan"];
 const VALID_VIEWS = ["campaign", "adsets", "ads", "assets"];
@@ -40,11 +41,6 @@ function normalizeBlocker(blocker, fallbackBlocked) {
 export default function CampaignDetailContent({ campaignId }) {
   const searchParams = useSearchParams();
 
-  // A Blot UUID means this is a local draft (not yet on Meta). For drafts we
-  // must skip the Meta API fetch — that's what produces the "Object with ID
-  // … does not exist" error when a draft row is opened from CampaignsPanel.
-  const isDraft = typeof campaignId === "string" && UUID_RE.test(campaignId);
-
   const [activeTab, setActiveTab] = useState(() => {
     const t = searchParams?.get("tab");
     return VALID_TABS.includes(t) ? t : "overview";
@@ -57,17 +53,29 @@ export default function CampaignDetailContent({ campaignId }) {
   const [scrolled, setScrolled] = useState(false);
   const scrollRef = useRef(null);
 
-  const metaIdForFetch = isDraft ? null : campaignId;
+  // Resolve UUID → meta_campaign_id for live Meta fetches. See
+  // resolveCampaignFetchTarget for the gate logic + rationale.
+  const { campaigns: dbCampaigns, isLoading: dbLoading } = useCampaigns();
+  const isUuid = typeof campaignId === "string" && UUID_RE.test(campaignId);
+  const dbRecord = useMemo(
+    () => (isUuid ? dbCampaigns.find((c) => c.id === campaignId) || null : null),
+    [isUuid, dbCampaigns, campaignId],
+  );
+  const { metaIdForFetch, isDraft } = useMemo(
+    () => resolveCampaignFetchTarget(campaignId, dbRecord),
+    [campaignId, dbRecord],
+  );
+
   const { campaign: metaCampaign, isLoading: metaLoading, error: metaError } = useMetaCampaign(metaIdForFetch);
   const { health, diagnoses, actions, mutate: refreshHealth } = useCampaignHealth(metaIdForFetch);
-  const { campaigns: dbCampaigns, isLoading: dbLoading } = useCampaigns();
 
-  const draftRecord = useMemo(
-    () => (isDraft ? dbCampaigns.find((c) => c.id === campaignId) || null : null),
-    [isDraft, dbCampaigns, campaignId],
-  );
-  const campaign = isDraft ? draftRecord : metaCampaign;
-  const isLoading = isDraft ? dbLoading : metaLoading;
+  const campaign = isDraft ? dbRecord : metaCampaign;
+  // Loading: drafts wait on dbCampaigns; pushed-via-UUID waits on BOTH the
+  // db lookup (to resolve the Meta ID) and the Meta fetch itself; pushed-via-
+  // Meta-ID just waits on Meta.
+  const isLoading = isDraft
+    ? dbLoading
+    : (isUuid ? dbLoading || metaLoading : metaLoading);
   const error = isDraft ? null : metaError;
 
   // Hoisted so the Reanalyze control can live in the tab row. SWR dedupes by
