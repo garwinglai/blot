@@ -21,12 +21,16 @@ describe("buildPlanAlertsText — retention budget mismatch", () => {
   it("fires the retention-specific alert when budget can't fund both ad sets", () => {
     const text = buildPlanAlertsText(basePlanWithRetention);
     expect(text).toContain("Your budget covers one ad set, not both");
-    expect(text).toContain("Bump your daily budget to $360");
-    expect(text).toContain("Drop the retargeting ad set");
-    expect(text).toContain("$180 a day"); // current daily echoed in copy
+    expect(text).toContain("$360"); // bump target named
+    expect(text).toContain("Drop retargeting");
+    expect(text).toContain("$180"); // current daily echoed
     // Action phrasings the LLM intent layer recognizes via propose_plan_edit:
     expect(text).toContain('"bump my budget to $360"');
     expect(text).toContain('"switch to cold audience only"');
+    // Section header for the action bullets:
+    expect(text).toContain("*Recommended actions:*");
+    // Closing offer that invites changes:
+    expect(text).toContain("Tell me which changes you want");
   });
 
   it("suppresses the generic learning alert when the retention alert fires", () => {
@@ -64,8 +68,8 @@ describe("buildPlanAlertsText — retention budget mismatch", () => {
 
   it("includes both the bump-budget and drop-retargeting actions as bullets", () => {
     const text = buildPlanAlertsText(basePlanWithRetention);
-    expect(text).toMatch(/- Bump your daily budget/);
-    expect(text).toMatch(/- Drop the retargeting ad set/);
+    expect(text).toMatch(/- \*\*Raise daily to \$360\*\*/);
+    expect(text).toMatch(/- \*\*Drop retargeting\*\*/);
   });
 
   it("names the retention concept by role, not jargon", () => {

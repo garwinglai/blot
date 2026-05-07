@@ -79,21 +79,22 @@ describe("rollupMetricsFromCampaigns", () => {
       expect(result.blendedCpmCents).toBe(2000);
       // CTR = 1000 / 50000 = 2%
       expect(result.blendedCtrPct).toBe(2);
-      // CVR = 30 / 1000 = 3%
-      expect(result.blendedCvrPct).toBe(3);
+      // CVR is intentionally NOT blended from past Meta campaigns —
+      // product/landing-page-specific, not an account signal. Always null.
+      expect(result.blendedCvrPct).toBeNull();
       // CPA = 100000 / 30 = 3333 cents
       expect(result.matchedCostPerResultCents).toBe(3333);
       expect(result.campaignCount).toBe(1);
       expect(result.matchedObjectiveCount).toBe(1);
     });
 
-    it("computes derived CVR from clicks/conversions when not in insights", () => {
+    it("does not blend CVR from past data — CVR stays at industry downstream", () => {
       const result = rollupMetricsFromCampaigns({
         campaigns: [mockCampaign({ clicks: 500, conversions: 25 })],
         currentObjective: "OUTCOME_SALES",
       });
-      // CVR = 25 / 500 = 5%
-      expect(result.blendedCvrPct).toBe(5);
+      // Even with 5% derived CVR (25/500), the rollup does not propagate it.
+      expect(result.blendedCvrPct).toBeNull();
     });
   });
 
@@ -151,6 +152,39 @@ describe("rollupMetricsFromCampaigns", () => {
       });
       expect(result.totalSpendCents).toBe(400000);
     });
+
+    it("CPM aggregates as Σspend / Σimpressions × 1000 (NOT a spend-weighted mean of per-campaign CPMs)", () => {
+      // Two equal-spend campaigns with very different impression counts.
+      // Per-campaign CPM: A = $20, B = $100.
+      // Wrong (spend-weighted mean of CPMs): (20 + 100) / 2 = $60.
+      // Correct (aggregate): $200 / 11,000 × 1,000 = $18.18.
+      const result = rollupMetricsFromCampaigns({
+        campaigns: [
+          mockCampaign({ id: "a", spendCents: 10000, impressions: 5000, daysAgo: 10 }),  // $100, CPM $20
+          mockCampaign({ id: "b", spendCents: 10000, impressions: 1000, daysAgo: 10 }),  // $100, CPM $100
+        ],
+        currentObjective: "OUTCOME_SALES",
+      });
+      // 20000 cents / 6000 impressions × 1000 = 3333 cents = $33.33
+      // (Not the user-friendly $200/11k example — using equal recency for clarity.)
+      expect(result.blendedCpmCents).toBe(3333);
+    });
+
+    it("CTR aggregates as Σclicks / Σimpressions × 100 (NOT a spend-weighted mean of per-campaign CTRs)", () => {
+      // A: 1000 clicks / 100k impressions = 1.0%
+      // B: 100 clicks / 1k impressions = 10%
+      // Aggregate: 1100 / 101,000 × 100 = 1.089% — driven by the high-impression campaign.
+      // Spend-weighted mean (wrong): (1.0 + 10) / 2 = 5.5%.
+      const result = rollupMetricsFromCampaigns({
+        campaigns: [
+          mockCampaign({ id: "a", spendCents: 10000, impressions: 100000, clicks: 1000, daysAgo: 10 }),
+          mockCampaign({ id: "b", spendCents: 10000, impressions: 1000, clicks: 100, daysAgo: 10 }),
+        ],
+        currentObjective: "OUTCOME_SALES",
+      });
+      // 1100/101000 = 0.01089... → 1.09 after rounding to 2 decimals
+      expect(result.blendedCtrPct).toBeCloseTo(1.09, 2);
+    });
   });
 
   describe("strict objective matching", () => {
@@ -189,8 +223,9 @@ describe("rollupMetricsFromCampaigns", () => {
       expect(result.matchedObjectiveCount).toBe(1);
       // CTR should reflect the sales campaign only (2%), NOT a blend with the 10% traffic CTR
       expect(result.blendedCtrPct).toBe(2);
-      // CVR should reflect the sales campaign only (3% from 30/1000), NOT 50%
-      expect(result.blendedCvrPct).toBe(3);
+      // CVR is never propagated by the rollup — always null. Industry CVR
+      // is applied downstream in resolveCalibratedMetrics.
+      expect(result.blendedCvrPct).toBeNull();
     });
 
     it("returns null blended metrics when no campaigns match the current objective", () => {

@@ -17,6 +17,7 @@ const CampaignsPanel = dynamic(() => import("./panels/CampaignsPanel"), { loadin
 const ProductsPanel = dynamic(() => import("./panels/ProductsPanel"), { loading: () => <PanelSkeleton /> });
 const AssetsPanel = dynamic(() => import("./panels/AssetsPanel"), { loading: () => <PanelSkeleton /> });
 const BrandKitPanel = dynamic(() => import("./panels/BrandKitPanel"), { loading: () => <PanelSkeleton /> });
+const AudiencesPanel = dynamic(() => import("./panels/AudiencesPanel"), { loading: () => <PanelSkeleton /> });
 const SettingsPanel = dynamic(() => import("./panels/SettingsPanel"), { loading: () => <PanelSkeleton /> });
 
 export default function ContextPanel({ panel, panelData, onClose }) {
@@ -33,6 +34,7 @@ export default function ContextPanel({ panel, panelData, onClose }) {
       {panel === "products" && <ProductsPanel />}
       {panel === "assets" && <AssetsPanel panelData={panelData} />}
       {panel === "brandkit" && <BrandKitPanel />}
+      {panel === "audiences" && <AudiencesPanel />}
       {panel === "settings" && <SettingsPanel />}
     </div>
   );

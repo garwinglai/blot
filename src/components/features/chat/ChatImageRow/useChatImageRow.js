@@ -13,7 +13,6 @@ function mentionFor(img) {
 }
 
 export default function useChatImageRow({
-  chatImages,
   draftImages,
   value,
   setValue,
@@ -24,18 +23,10 @@ export default function useChatImageRow({
   const [activeImageIds, setActiveImageIds] = useState(new Set());
   const [multiSelectOrder, setMultiSelectOrder] = useState([]);
 
-  const persistedUrlSet = useMemo(
-    () => new Set(chatImages.map((i) => i.url)),
-    [chatImages]
+  const combinedImages = useMemo(
+    () => draftImages.map((i) => ({ ...i, isPersisted: false })),
+    [draftImages]
   );
-
-  const combinedImages = useMemo(() => {
-    const deduped = draftImages.filter((d) => !persistedUrlSet.has(d.url));
-    return [
-      ...chatImages.map((i) => ({ ...i, isPersisted: true })),
-      ...deduped.map((i) => ({ ...i, isPersisted: false })),
-    ];
-  }, [chatImages, draftImages, persistedUrlSet]);
 
   const handleThumbnailClick = useCallback(
     (image, event) => {

@@ -7,7 +7,6 @@
 
 import { lookupIndustryBenchmarks } from "@/playbooks/industryBenchmarks";
 import { getSeasonalMultiplier } from "@/playbooks/seasonalityMultipliers";
-import { blendPastCPA } from "@/lib/ads/business/pastCampaignBlending";
 import { EVENT_NAMES } from "@/playbooks/objectivePlacementPlaybook";
 
 const LEARNING_EVENTS = 50;
@@ -33,7 +32,6 @@ function resolveBaseCPA(objectiveKey, priceCents, benchmarks) {
  * @param {number|null} [p.marginPercent]
  * @param {number|null} [p.priceCents]
  * @param {string|null} [p.industryCategory]
- * @param {Object|null} [p.pastCampaignData] — past ad campaign data from Meta
  */
 export function computePhasedPlan({
   totalBudgetCents,
@@ -41,27 +39,11 @@ export function computePhasedPlan({
   marginPercent = null,
   priceCents = null,
   industryCategory = null,
-  pastCampaignData = null,
 }) {
   const benchmarks = lookupIndustryBenchmarks(industryCategory);
   let adjustedCPA = resolveBaseCPA(objectiveKey, priceCents, benchmarks);
   const seasonalMultiplier = getSeasonalMultiplier(industryCategory);
   adjustedCPA = Math.round(adjustedCPA * seasonalMultiplier);
-
-  // Past campaign data blending — use real data when objective matches.
-  if (pastCampaignData && (pastCampaignData.eventCpaCents || pastCampaignData.purchaseCpaCents)) {
-    const matchesObjective = !pastCampaignData.objectiveKey || pastCampaignData.objectiveKey === objectiveKey;
-    if (matchesObjective) {
-      const blended = blendPastCPA({
-        pastCpaCents: pastCampaignData.eventCpaCents ?? pastCampaignData.purchaseCpaCents,
-        eventCount: pastCampaignData.eventCount ?? pastCampaignData.purchaseCount,
-        dataAgeDays: pastCampaignData.dataAgeDays,
-        industryBenchmarkCpaCents: adjustedCPA,
-        objectiveKey,
-      });
-      adjustedCPA = blended.blendedCpaCents;
-    }
-  }
 
   const learningRateDaily = Math.ceil((LEARNING_EVENTS * adjustedCPA) / 7);
   const phase1Cost = learningRateDaily * 7;

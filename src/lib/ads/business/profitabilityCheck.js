@@ -171,7 +171,8 @@ function computeAlternatives({
   if (requiredAovCents > aovCents && requiredAovCents <= aovCents * 3) {
     alternatives.push({
       type: "raise_price",
-      description: `Raise your price from $${(aovCents / 100).toFixed(0)} to $${(requiredAovCents / 100).toFixed(0)} to be profitable at industry performance.`,
+      label: `Raise price to $${(requiredAovCents / 100).toFixed(0)}`,
+      description: `up from $${(aovCents / 100).toFixed(0)} — covers cost at industry CTR + CVR.`,
       newAovCents: requiredAovCents,
     });
   }
@@ -183,7 +184,8 @@ function computeAlternatives({
   if (requiredMarginPct > marginPercent && requiredMarginPct <= 95) {
     alternatives.push({
       type: "raise_margin",
-      description: `Improve your margin from ${marginPercent}% to ${requiredMarginPct}% (lower your costs or raise your price).`,
+      label: `Lift margin to ${requiredMarginPct}%`,
+      description: `up from ${marginPercent}% — lower product cost or bundle to add value.`,
       newMarginPercent: requiredMarginPct,
     });
   }
@@ -195,7 +197,8 @@ function computeAlternatives({
   if (boostedRoas >= greenThreshold) {
     alternatives.push({
       type: "better_creative",
-      description: `Stronger creative could lift CTR by ~50% (industry avg ${ctrPct}% → ${boostedCtr.toFixed(1)}%) — better hooks and visuals are usually the fastest lever.`,
+      label: `Test stronger creative`,
+      description: `a 50% CTR lift (${ctrPct}% → ${boostedCtr.toFixed(1)}%) flips the math — usually the fastest lever.`,
     });
   }
 

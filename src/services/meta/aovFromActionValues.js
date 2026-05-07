@@ -1,19 +1,12 @@
 /**
  * Compute AOV from Meta insights for a SINGLE campaign.
  *
- * Per-campaign AOV is the right granularity for plan generation: account-wide
- * Past Meta AOV blends purchases across every campaign the merchant has run
- * (different products, audiences, price points), so the average describes
- * nothing useful. A specific past campaign's AOV — when the user picks it as
- * a historical analog at intake — is a much better input for projecting the
- * NEW campaign's break-even and target CPA.
- *
- * Used by the per-plan AOV override flow at intake (when the user selects a
- * qualifying past campaign in IntakeHistoricalDataCard, the chosen campaign's
- * AOV becomes the override for that plan).
- *
- * Returns null on any failure / no purchase data — the caller falls back to
- * the global business_economics AOV (Shopify cascade).
+ * Helper retained for any future per-campaign AOV use case. The intake-time
+ * AOV override path (which previously consumed this) was removed alongside
+ * the historical_data intake step — AOV now flows from the brand_economics
+ * step (with brandKit fallback). Returns null on any failure / no purchase
+ * data so callers can fall back to the global business_economics AOV
+ * (Shopify cascade in src/lib/db/aovCascade.js).
  */
 
 import { getInsightsWithBreakdowns, ACTION_TYPES } from "./insights";

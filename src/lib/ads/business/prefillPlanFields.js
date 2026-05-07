@@ -39,6 +39,7 @@ import { buildAudienceAdSets } from "@/lib/ads/plan/v5/buildAudienceAdSets";
 import { buildExpectedFunnelBands } from "@/lib/ads/plan/v5/buildExpectedFunnelBands";
 import { buildBranchPoints } from "@/lib/ads/plan/v5/buildBranchPoints";
 import { buildOwnership, buildRestraint } from "@/lib/ads/plan/v5/buildRestraintAndOwnership";
+import { V5_ELIGIBLE_PRODUCT_TYPES, normalizeProductType } from "@/constants/productTypes";
 
 // Intake goal labels → Meta objective keys
 const GOAL_TO_META = {
@@ -96,12 +97,19 @@ function resolveMetrics({ planCalibrated, industryBenchmarks, currentObjective, 
 function deriveExperienceLevel(pastCampaigns, pastLearnings) {
   const count = pastLearnings?.length || pastCampaigns?.length || 0;
   if (count >= 5) return "experienced";
-  if (count >= 1) return "intermediate";
+  if (count >= 3) return "intermediate";
   return "new";
 }
 
 export function prefillPlanFields(answers, brandKit, options = {}) {
-  const model = inferBusinessModel(brandKit);
+  // business_model_override is set when the user acknowledged an industry vs
+  // product_type conflict at intake (IntakeIndustryProductConflictCard). When
+  // present, it's the user's explicit signal of how this campaign should be
+  // treated — trust it over industry-derived inference for downstream model
+  // decisions (objective recommendations, plan structure).
+  const inferredModel = inferBusinessModel(brandKit);
+  const businessModelOverride = answers.business_model_override || null;
+  const model = businessModelOverride || inferredModel;
 
   // Objective resolution. The active intake flow has NO user-facing goal step —
   // Blot picks the objective via intakeData.recommendations.suggestedObjective,
@@ -378,7 +386,19 @@ export function prefillPlanFields(answers, brandKit, options = {}) {
         synced_at: options.aovOverride.synced_at,
       }
     : { source: intakeSource || (intakeAovCents ? "brand_economics" : "brand_economics_default") };
-  const isV5Eligible = metaObjective === "OUTCOME_SALES" && model === "product";
+  // V5 path eligibility — gated on the user-declared product_type from intake.
+  // physical_product / digital_product run through the v5 funnel-cascade math.
+  // service / subscription have no v5 path yet — the intake step blocks these
+  // with a coming-soon card before submission, so this check is also a
+  // belt-and-suspenders gate for programmatic / non-UI submissions.
+  // normalizeProductType filters out legacy free-text values from Shopify
+  // imports. Falls back to the industry-derived business model when type is
+  // missing (legacy answers, products created before the field existed).
+  const pickedProductType = normalizeProductType(answers.product_pick?.product_type);
+  const productIsV5 = pickedProductType
+    ? V5_ELIGIBLE_PRODUCT_TYPES.has(pickedProductType)
+    : model === "product";
+  const isV5Eligible = metaObjective === "OUTCOME_SALES" && productIsV5;
   const v5 = isV5Eligible ? buildV5Fields({
     brandKit, answers, model, dailyCents, durationDays, marginPercent, aovCents,
     aovProvenance, metrics, predictions, constraintRegime, options, geo,
@@ -401,7 +421,7 @@ export function prefillPlanFields(answers, brandKit, options = {}) {
     product_groups: productGroups,
     product_name: answers.products?.productName || brandKit?.business_name || "Product",
     user_experience_level: deriveExperienceLevel(
-      answers.historical_data?.selectedCampaigns,
+      options.pastCampaigns,
       options.pastLearnings,
     ),
     image_urls: productImages,
@@ -503,6 +523,15 @@ export function prefillPlanFields(answers, brandKit, options = {}) {
           campaignCount: options.resolvedBenchmarks.campaignCount ?? null,
         }
       : null,
+
+    // Business model resolution audit trail. business_model_override carries
+    // the user's explicit acknowledgment from intake when industry vs
+    // product_type disagreed. business_model_used is the value Blot actually
+    // used downstream (override when set, inferred otherwise) — surfaced so
+    // viability and the plan-brief can avoid recomputing from brandKit.
+    business_model_override: businessModelOverride,
+    business_model_used: model,
+    business_model_inferred: inferredModel,
 
     // ─ v5 fields (additive; populated only when SALES + ecom_dtc per master Section 1) ─
     // When v5 is active, plan_version is upgraded to "5.0" but v4 fields above

@@ -19,8 +19,8 @@ import { computeProfitabilityCheck } from "@/lib/ads/business/profitabilityCheck
 import { buildExpectedFunnelBands } from "./buildExpectedFunnelBands";
 import { describeSeasonality } from "@/lib/ads/business/seasonality";
 
-// Source: Phase B wireframe spread; multi-metric Bayesian blend lives in
-// pastCampaignBlending.blendPastMetric for callers that want it | confidence: LOW
+// Source: Phase B wireframe spread; component-level Bayesian blending lives
+// in rollupMetricsFromCampaigns.blendMetric (CPM/CTR upper-funnel) | confidence: LOW
 const TARGET_CPA_SPREAD = 0.2;
 
 // Source: master §6 source layer→confidence | confidence: HIGH

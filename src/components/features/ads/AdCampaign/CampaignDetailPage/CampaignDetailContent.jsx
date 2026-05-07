@@ -55,12 +55,27 @@ export default function CampaignDetailContent({ campaignId }) {
 
   // Resolve UUID → meta_campaign_id for live Meta fetches. See
   // resolveCampaignFetchTarget for the gate logic + rationale.
-  const { campaigns: dbCampaigns, isLoading: dbLoading } = useCampaigns();
+  const { campaigns: dbCampaigns, isLoading: dbLoading, isValidating: dbValidating, mutate: refreshDbCampaigns } = useCampaigns();
   const isUuid = typeof campaignId === "string" && UUID_RE.test(campaignId);
   const dbRecord = useMemo(
     () => (isUuid ? dbCampaigns.find((c) => c.id === campaignId) || null : null),
     [isUuid, dbCampaigns, campaignId],
   );
+
+  // When the panel opens for a UUID that isn't in our cached campaigns list
+  // (the common case for a freshly-created campaign just clicked from chat),
+  // force a revalidation so we don't flash "Failed to load" while SWR is
+  // still working with stale data. Run once per campaignId.
+  const refreshedForRef = useRef(null);
+  useEffect(() => {
+    if (!isUuid) return;
+    if (refreshedForRef.current === campaignId) return;
+    if (dbLoading) return;
+    if (dbRecord) return;
+    refreshedForRef.current = campaignId;
+    refreshDbCampaigns();
+  }, [isUuid, campaignId, dbLoading, dbRecord, refreshDbCampaigns]);
+
   const { metaIdForFetch, isDraft } = useMemo(
     () => resolveCampaignFetchTarget(campaignId, dbRecord),
     [campaignId, dbRecord],
@@ -73,9 +88,14 @@ export default function CampaignDetailContent({ campaignId }) {
   // Loading: drafts wait on dbCampaigns; pushed-via-UUID waits on BOTH the
   // db lookup (to resolve the Meta ID) and the Meta fetch itself; pushed-via-
   // Meta-ID just waits on Meta.
+  // Treat "still revalidating" as loading even after isLoading flips false —
+  // SWR can have stale cached data while a fresh fetch is in flight, and
+  // showing the cache-driven "not found" state during that window flickers
+  // an error before the new data lands.
+  const dbBusy = dbLoading || dbValidating;
   const isLoading = isDraft
-    ? dbLoading
-    : (isUuid ? dbLoading || metaLoading : metaLoading);
+    ? dbBusy
+    : (isUuid ? dbBusy || metaLoading : metaLoading);
   const error = isDraft ? null : metaError;
 
   // Hoisted so the Reanalyze control can live in the tab row. SWR dedupes by

@@ -354,6 +354,10 @@ export function createProposePlanDocumentTool(context) {
           ctrPct: resolvedMetrics.ctrPct,
           cvrPct: resolvedMetrics.cvrPct,
         },
+        // User-acknowledged industry vs product_type conflict from intake. When
+        // set, suppresses inferred-from-industry recommendations (e.g. SaaS →
+        // Switch to Leads) for users whose campaign isn't actually a SaaS funnel.
+        businessModelOverride: prefilled?.business_model_override || prefilled?.business_model_used || null,
       });
 
       // ── DETERMINISTIC: Creative capacity ──

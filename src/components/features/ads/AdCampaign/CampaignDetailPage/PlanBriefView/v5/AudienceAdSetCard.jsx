@@ -10,14 +10,37 @@ const ROLE_LABEL = {
   retention: "Retention",
 };
 
+// Trim Blot's role suffix ("— 1% Lookalike", "— Past Customers") off
+// the audience name so we don't double-print the label in the parts list.
+function audienceSourceName(audience) {
+  if (!audience?.name) return null;
+  return audience.name.split("—")[0].trim() || null;
+}
+
 function describeTargeting(t) {
   if (!t) return "—";
   const parts = [];
   if (t.advantage_plus_audience) parts.push("Advantage+ Audience");
-  if (t.lookalike_signal?.enabled) parts.push(`${t.lookalike_signal.size_pct ?? 1}% LAL signal`);
-  if (Array.isArray(t.exclusions) && t.exclusions.length > 0) {
-    parts.push(`Excl: ${t.exclusions.join(", ")}`);
+
+  // Lookalike signal: any custom_audience with role "lookalike_1pct" is a 1%
+  // LAL handed to Meta as a quality signal. Surface the source list name so
+  // the user sees which audience drove it.
+  const lookalike = (t.custom_audiences || []).find((a) => a.role === "lookalike_1pct");
+  if (lookalike) {
+    const src = audienceSourceName(lookalike);
+    parts.push(src ? `1% Lookalike from ${src}` : "1% Lookalike signal");
   }
+
+  // Past-customer exclusion: standard prospecting hygiene. Anything in
+  // excluded_custom_audiences with role "past_customers" is the user's
+  // existing buyers being kept out of cold spend.
+  const excludedPastCustomers = (t.excluded_custom_audiences || []).find(
+    (a) => a.role === "past_customers",
+  );
+  if (excludedPastCustomers) {
+    parts.push("Excluding past customers");
+  }
+
   if (t.age_range?.min != null && t.age_range?.max != null) {
     parts.push(`Age ${t.age_range.min}–${t.age_range.max}`);
   }

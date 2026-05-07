@@ -66,7 +66,6 @@ export default function PersistentChatPanel() {
             onDismissWelcome={() => o.setWelcomeFlow(false)}
             showSuggestivePrompts={!o.plan}
             compact={!!o.plan}
-            chatImages={o.chatImages}
             welcomeFlow={o.welcomeFlow}
             checklistLoading={isChecklistLoading}
             {...footerProps}
@@ -173,7 +172,6 @@ function ChatView({ o, footerProps }) {
               intakeActive={o.intakeActive}
               intakePaused={o.intakePaused}
               onResumeIntake={o.resumeIntake}
-              chatImages={o.chatImages}
             />
             <HomeFooter
               hasActiveConversation

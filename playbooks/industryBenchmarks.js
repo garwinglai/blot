@@ -27,6 +27,27 @@
 
 const CROSS_INDUSTRY_CPC = 80; // cents — WS25 traffic avg $0.70, blended with leads ~$0.80
 
+/**
+ * The CTR + CVR values stored in this file come from Triple Whale / WordStream
+ * / Lebesgue / etc., which mostly publish "Meta default CTR" — i.e. CTR (all
+ * clicks) including post reactions, profile clicks, image enlargements, etc.
+ * Blot's past-data side uses LINK CTR (`inline_link_clicks / impressions`)
+ * because that's what advertisers actually plan around and what Meta Ads
+ * Manager surfaces in the "CTR (link click-through rate)" column.
+ *
+ * To keep apples-to-apples, we scale the industry CTR down and CVR up at
+ * lookup time so both sides of the comparison are in link-click basis:
+ *
+ *   linkCTR = allCTR × LINK_RATIO       (~50% of all-CTR is link)
+ *   linkCVR = allCVR / LINK_RATIO       (= conversions / linkClicks)
+ *
+ * Reciprocal scaling means the funnel CPA (CPM ÷ (CTR × CVR)) is unchanged;
+ * this is purely a unit re-expression for display and past-vs-industry
+ * comparison. Source data stays as-collected so the next quarterly review
+ * can re-source link-CTR-specific benchmarks and remove this scaling.
+ */
+const INDUSTRY_CTR_LINK_RATIO = 0.5;
+
 export const INDUSTRY_BENCHMARKS = {
   "Automotive": {
     cpc_cents: 80, cpl_cents: 1200, cpa_cents: 4100,
@@ -360,7 +381,18 @@ export function lookupIndustryBenchmarks(industryLabel) {
   if (!benchmarksKey) return null;
   const entry = INDUSTRY_BENCHMARKS[benchmarksKey];
   if (!entry) return null;
-  return { ...entry, source: "curated" };
+  // Scale CTR + CVR to link-click basis so they line up with our past-data
+  // side (which uses inline_link_clicks). See INDUSTRY_CTR_LINK_RATIO doc.
+  return {
+    ...entry,
+    ctr_pct: entry.ctr_pct != null
+      ? Math.round(entry.ctr_pct * INDUSTRY_CTR_LINK_RATIO * 100) / 100
+      : null,
+    conversion_rate_pct: entry.conversion_rate_pct != null
+      ? Math.round((entry.conversion_rate_pct / INDUSTRY_CTR_LINK_RATIO) * 100) / 100
+      : null,
+    source: "curated",
+  };
 }
 
 /**
@@ -379,7 +411,25 @@ export function lookupIndustryBenchmarks(industryLabel) {
 export function lookupBenchmark(industryLabel, objective) {
   if (!industryLabel || !objective) return null;
   const benchmarksKey = getBenchmarksKey(industryLabel) ?? industryLabel;
-  return lookupObjectiveValues(benchmarksKey, objective);
+  const raw = lookupObjectiveValues(benchmarksKey, objective);
+  if (!raw) return null;
+  // Scale CTR + CVR to link-click basis so they line up with the past-data
+  // side. Same scaling as lookupIndustryBenchmarks — applied here so the
+  // L5 cascade path (industry × objective) also returns link-basis values.
+  // Source data stays as-collected (mostly all-CTR per file header); next
+  // quarterly review can re-source link-CTR specific benchmarks and remove.
+  return {
+    ...raw,
+    ctr_pct: raw.ctr_pct != null
+      ? Math.round(raw.ctr_pct * INDUSTRY_CTR_LINK_RATIO * 100) / 100
+      : null,
+    cvr_pct: raw.cvr_pct != null
+      ? Math.round((raw.cvr_pct / INDUSTRY_CTR_LINK_RATIO) * 100) / 100
+      : null,
+    conversion_rate_pct: raw.conversion_rate_pct != null
+      ? Math.round((raw.conversion_rate_pct / INDUSTRY_CTR_LINK_RATIO) * 100) / 100
+      : null,
+  };
 }
 
 /** Same as lookupBenchmark but returns raw cells with source metadata. */

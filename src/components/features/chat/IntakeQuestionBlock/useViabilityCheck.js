@@ -25,11 +25,16 @@ export default function useViabilityCheck({ answers, businessModel, industryCate
       metaObjective: objective,
       industryCategory,
       brandKit: { industry: industryCategory, business_model: businessModel },
+      // Picked up the moment the user acknowledges the conflict at intake, so
+      // the budget step's projected-conversions math stops recommending a
+      // different objective once the user has confirmed intent.
+      businessModelOverride: answers?.business_model_override || null,
     });
   }, [
     answers?.budget?.dailyCents,
     answers?.goal?.objectiveKey,
     answers?.margin?.products,
+    answers?.business_model_override,
     businessModel,
     industryCategory,
   ]);

@@ -4,24 +4,22 @@ import { useState, useCallback, useEffect, useRef } from "react";
 import { PlusIcon, TrashIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import { Modal, Button } from "@/components/ui";
 import { mutate } from "swr";
+import { PRODUCT_TYPE_OPTIONS, normalizeProductType } from "@/constants/productTypes";
 
 const fmt = (cents) => (cents != null && cents > 0 ? (cents / 100).toFixed(2) : "0.00");
 const AUTOSAVE_DELAY = 800;
 const SKIP_CONFIRM_KEY = "blot-products-delete-skip-confirm";
-
-const PRODUCT_TYPES = [
-  { value: "physical_product", label: "Physical" },
-  { value: "digital_product", label: "Digital" },
-  { value: "service", label: "Service" },
-  { value: "subscription", label: "Subscription" },
-];
 
 export default function ProductRow({ product, images = [], onAddImages, onDelete, onSetDefaultImage, onRemoveImage }) {
   const [name, setName] = useState(product.title || product.product_name || "");
   const [url, setUrl] = useState(product.product_url || "");
   const [price, setPrice] = useState(fmt(product.price_cents));
   const [margin, setMargin] = useState(String(product.margin_percent ?? 0));
-  const [productType, setProductType] = useState(product.product_type || "");
+  // Normalize stored value — Shopify-imported products may carry the platform's
+  // free-text productType (e.g. "Snowboards") in this column. Treat anything
+  // outside our enum as empty so the dropdown shows the placeholder until the
+  // user picks a valid value.
+  const [productType, setProductType] = useState(normalizeProductType(product.product_type) || "");
   const [isEditingName, setIsEditingName] = useState(false);
   const [isEditingUrl, setIsEditingUrl] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -36,7 +34,7 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
     setUrl(product.product_url || "");
     setPrice(fmt(product.price_cents));
     setMargin(String(product.margin_percent ?? 0));
-    setProductType(product.product_type || "");
+    setProductType(normalizeProductType(product.product_type) || "");
   }, [product.price_cents, product.margin_percent, product.product_url, product.title, product.product_name, product.product_type]);
 
   const priceCents = Math.round(parseFloat(price || 0) * 100);
@@ -222,7 +220,7 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
           className="text-[11px] text-slate px-1.5 py-1 rounded border border-slate/15 bg-paper focus:border-plum focus:ring-1 focus:ring-plum/20 outline-none shrink-0"
         >
           <option value="">Type</option>
-          {PRODUCT_TYPES.map((t) => (
+          {PRODUCT_TYPE_OPTIONS.map((t) => (
             <option key={t.value} value={t.value}>{t.label}</option>
           ))}
         </select>

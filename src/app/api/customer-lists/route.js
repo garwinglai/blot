@@ -484,6 +484,23 @@ export async function POST(request) {
         })
         .eq("id", created.id);
 
+      // Backfill TOS-acceptance timestamp on first successful push. Catches
+      // users who accepted on Facebook before we started persisting the flag,
+      // so subsequent uploads skip the pre-prompt.
+      if (!metaIntegration?.metadata?.custom_audience_tos_accepted_at) {
+        await supabase
+          .from("user_integrations")
+          .update({
+            metadata: {
+              ...(metaIntegration?.metadata || {}),
+              custom_audience_tos_accepted_at: new Date().toISOString(),
+            },
+          })
+          .eq("user_id", user.id)
+          .eq("platform", "meta")
+          .eq("ad_account_id", metaIntegration.ad_account_id);
+      }
+
       return NextResponse.json({
         listId: created.id,
         status: "uploaded",
@@ -508,6 +525,19 @@ export async function POST(request) {
       // Meta requires one-time acceptance of Custom Audience TOS per ad
       // account. Surface a dedicated affordance so the user can click through.
       if (err?.subcode === 1870090) {
+        // Revert the persistent flag — the user may have accepted previously
+        // but Meta no longer recognizes it (re-acceptance required, ad account
+        // changed, etc.). Forces the modal to re-prompt on next attempt.
+        if (metaIntegration?.metadata?.custom_audience_tos_accepted_at) {
+          const { custom_audience_tos_accepted_at: _stale, ...rest } = metaIntegration.metadata;
+          void _stale;
+          await supabase
+            .from("user_integrations")
+            .update({ metadata: rest })
+            .eq("user_id", user.id)
+            .eq("platform", "meta")
+            .eq("ad_account_id", metaIntegration.ad_account_id);
+        }
         const tosUrl = `https://business.facebook.com/ads/manage/customaudiences/tos/?act=${metaIntegration.ad_account_id.replace(/^act_/, "")}`;
         return NextResponse.json(
           {

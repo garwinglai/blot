@@ -41,9 +41,8 @@ function recommendObjectiveAlternative({ metaObjective, businessModel, industryC
     if (metaObjective === "OUTCOME_LEADS") {
       return {
         objective: "OUTCOME_SALES",
-        label: "Sales",
-        reason: `For product businesses, Sales finds people who actually buy — not just people who fill out forms. `
-          + `Consider switching to Sales even if learning is slower.`,
+        label: "Switch to Sales",
+        reason: `Sales finds buyers, not form-fillers. Slower to learn, but finds the right audience.`,
       };
     }
     // OUTCOME_SALES: return null — stay with Sales, accept Learning Limited
@@ -55,10 +54,8 @@ function recommendObjectiveAlternative({ metaObjective, businessModel, industryC
     if (metaObjective === "OUTCOME_SALES") {
       return {
         objective: "OUTCOME_LEADS",
-        label: "Leads",
-        reason: `Service businesses convert through consultations, not checkout carts. `
-          + `Lead campaigns optimize for form fills or messages, which are much cheaper than a sale. `
-          + `This gets Meta to 50 data points faster so it can start finding your best customers.`,
+        label: "Switch to Leads",
+        reason: `Service businesses convert through consultations, not checkout. Form fills cost less, so Meta hits 50 data points faster.`,
       };
     }
     if (metaObjective === "OUTCOME_LEADS") {
@@ -66,12 +63,10 @@ function recommendObjectiveAlternative({ metaObjective, businessModel, industryC
       if (dailyBudgetCents && dailyBudgetCents < MICRO_BUDGET_DAILY_CENTS) {
         return {
           objective: "OUTCOME_TRAFFIC",
-          label: "Traffic",
-          reason: `At this budget, Traffic gets Meta enough data to start learning your audience. `
-            + `Switch to Leads once you can spend more — Leads finds people ready to inquire, not just click.`,
+          label: "Switch to Traffic",
+          reason: `At this budget, clicks give Meta enough data to start learning. Move back to Leads when you can spend more.`,
         };
       }
-      // Above micro: stay on Leads
       return null;
     }
   }
@@ -81,10 +76,8 @@ function recommendObjectiveAlternative({ metaObjective, businessModel, industryC
     if (metaObjective === "OUTCOME_SALES") {
       return {
         objective: "OUTCOME_LEADS",
-        label: "Leads",
-        reason: `Most people don't buy software on the first click — they sign up for a trial or demo first. `
-          + `A Lead campaign optimizes for signups, which cost much less than a purchase. `
-          + `This gives Meta the data it needs to learn your audience faster.`,
+        label: "Switch to Leads",
+        reason: `Software buyers sign up for a trial first. Optimizing for signups costs less and gives Meta data faster.`,
       };
     }
   }
@@ -94,10 +87,8 @@ function recommendObjectiveAlternative({ metaObjective, businessModel, industryC
     const eventName = metaObjective === "OUTCOME_SALES" ? "purchase" : "lead";
     return {
       objective: "OUTCOME_TRAFFIC",
-      label: "Traffic",
-      reason: `A click costs about $${(industryCpc / 100).toFixed(2)} vs $${(effectiveCpaCents / 100).toFixed(0)} per ${eventName}. `
-        + `A Traffic campaign gives Meta much more data to learn from at your budget. `
-        + `Once it knows your audience, you can switch to ${metaObjective === "OUTCOME_SALES" ? "Sales" : "Leads"}.`,
+      label: "Switch to Traffic",
+      reason: `A click costs around $${(industryCpc / 100).toFixed(2)} vs $${(effectiveCpaCents / 100).toFixed(0)} per ${eventName}. More data per dollar to learn from.`,
     };
   }
 
@@ -113,6 +104,7 @@ function recommendObjectiveAlternative({ metaObjective, businessModel, industryC
  * @param {string|null} params.industryCategory
  * @param {Object|null} [params.brandKit]
  * @param {Object|null} [params.resolvedBenchmarks] - Cascade-resolved + past-blended { cpmCents, ctrPct, cvrPct }. When provided AND objective is Sales, funnel-derived CPA wins over break-even/industry fallbacks. This is the honest projection — Meta charges by CPM and conversion rates, not by the user's product price or margin.
+ * @param {string|null} [params.businessModelOverride] - User-acknowledged business model (set when intake detected an industry vs product_type conflict and the user said it was intentional). When provided, it overrides inferBusinessModel(brandKit) inside objective-recommendation logic so a SaaS-industry brand selling a physical product doesn't get recommended Leads.
  * @returns {{ learningPhaseRisk: "high"|"healthy", projectedWeeklyConversions: number, budgetPerAdSetCents: number, effectiveCpaCents: number, cpaSource: "funnel_projection"|"margin"|"industry_benchmark", warning: string|null, remedies: string[]|null, advancedDetail: string|null, recommendedBudgetCents: number|null, recommendedObjective: object|null }}
  */
 export function learningPhaseViabilityCheck({
@@ -123,6 +115,7 @@ export function learningPhaseViabilityCheck({
   industryCategory,
   brandKit,
   resolvedBenchmarks = null,
+  businessModelOverride = null,
 }) {
   // CPM-based objectives have no conversion event — viability doesn't apply
   if (metaObjective === "OUTCOME_AWARENESS" || metaObjective === "OUTCOME_ENGAGEMENT") {
@@ -200,8 +193,13 @@ export function learningPhaseViabilityCheck({
   const recommendedDailyCents = Math.ceil((LEARNING_PHASE_EVENTS * effectiveCpaCents) / 7) * safeAdSetCount;
   const recommendedDaily = Math.ceil(recommendedDailyCents / 100);
 
-  // Intelligent objective recommendation — business-model-aware
-  const businessModel = inferBusinessModel(brandKit || { industry: industryCategory });
+  // Intelligent objective recommendation — business-model-aware. Trust the
+  // user-acknowledged override over industry inference: if the intake detected
+  // a SaaS brand selling a physical product and the user said "that's
+  // intentional," we should treat this campaign as a product campaign for the
+  // purposes of recommendations (don't auto-suggest Leads).
+  const businessModel = businessModelOverride
+    || inferBusinessModel(brandKit || { industry: industryCategory });
   const recommendedObjective = recommendObjectiveAlternative({
     metaObjective, businessModel, industryCategory, effectiveCpaCents, dailyBudgetCents,
   });
@@ -238,23 +236,23 @@ export function learningPhaseViabilityCheck({
     // For product/mixed with no alternative: recommend staying the course
     (!recommendedObjective && isProductBusiness) ? {
       type: "stay_course",
-      label: `Stay with ${metaObjective === "OUTCOME_SALES" ? "Sales" : "Leads"} (recommended)`,
-      detail: `Learning Limited is normal at your budget. Meta is still learning who buys — that's more valuable than finding clickers. A Traffic campaign might exit learning faster, but would find the wrong audience.`,
+      label: `Stay with ${metaObjective === "OUTCOME_SALES" ? "Sales" : "Leads"}`,
+      detail: `Learning Limited is normal at this budget. Meta still learns who buys — more valuable than finding clickers.`,
     } : null,
     recommendedObjective ? {
       type: "objective",
-      label: `Switch to ${recommendedObjective.label}`,
+      label: recommendedObjective.label,
       detail: recommendedObjective.reason,
     } : null,
     safeAdSetCount > 1 ? {
       type: "adsets",
-      label: "Combine your ad sets into one",
-      detail: `Right now your $${dailyDollars}/day is split across ${safeAdSetCount} ad sets. Combining them means all your budget goes toward one group, doubling the data Meta gets.`,
+      label: "Combine ad sets into one",
+      detail: `Your $${dailyDollars}/day is split across ${safeAdSetCount}. One ad set doubles the data Meta gets.`,
     } : null,
     {
       type: "increase_budget",
-      label: "Increase budget",
-      detail: `To hit 50 ${eventNamePlural}/week, you'd need about $${recommendedDaily}/day.`,
+      label: `Raise daily to $${recommendedDaily}`,
+      detail: `hits 50 ${eventNamePlural}/week so Meta exits learning.`,
     },
   ].filter(Boolean);
 

@@ -43,7 +43,11 @@ export async function POST(request) {
       shopify_product_id: p.id,
       title: p.title,
       status: p.status,
-      product_type: p.productType || p.product_type || null,
+      // Shopify's productType is free-text (e.g. "Snowboards", "Apparel") and
+      // doesn't map to our enum (physical_product / digital_product / service /
+      // subscription) — leave null on import so the user picks explicitly via
+      // the intake or Assets panel. See src/constants/productTypes.js.
+      product_type: null,
       product_url: p.product_url || null,
       price_cents: parseCents(p.variants?.[0]?.price),
       cost_cents: parseCents(p.variants?.[0]?.costPerItem),

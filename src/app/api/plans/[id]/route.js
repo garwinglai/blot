@@ -180,6 +180,10 @@ export async function PATCH(request, { params }) {
           resolvedBenchmarks: pd.resolved_metrics
             ? { cpmCents: pd.resolved_metrics.cpmCents, ctrPct: pd.resolved_metrics.ctrPct, cvrPct: pd.resolved_metrics.cvrPct }
             : null,
+          // Honor the user's intake-time conflict acknowledgment so plan
+          // edits don't suddenly start recommending Leads for a campaign
+          // they explicitly said is a product campaign.
+          businessModelOverride: pd.business_model_override || pd.business_model_used || null,
         });
         updatePayload.viability = pd.viability;
 

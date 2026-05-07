@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import { ExclamationTriangleIcon, CheckCircleIcon, ArrowPathIcon, LinkIcon } from "@heroicons/react/24/outline";
 import IntakeFooter from "./IntakeFooter";
 import { useIntegrations } from "@/hooks/integrations/useIntegrations";
+import { useMetaPixels } from "@/hooks/integrations/useMetaPixels";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import AdAccountSelectorModal from "@/components/features/settings/IntegrationsSection/AdAccountSelectorModal";
 import IntegrationSetupModal from "@/components/features/settings/IntegrationsSection/IntegrationSetupModal";
@@ -61,8 +62,12 @@ export default function IntakeMetaPixelCard({
   const hasAdAccount = !!metaIntegration?.ad_account_id && !needsAccountSelection && !setupRequired;
   const savedPixelId = hasAdAccount ? metaMetadata.pixel_id || null : null;
 
-  const [pixels, setPixels] = useState([]);
-  const [loading, setLoading] = useState(false);
+  // Pixel list is fetched + cached via SWR. The same hook is called eagerly
+  // in IntakeQuestionBlock so the list is warm by the time this step renders;
+  // navigating back/forward across steps reads from cache, not the network.
+  // Disabled until the user has a selected ad account.
+  const { pixels, loading, error: pixelsError, refresh: refreshPixels } = useMetaPixels(hasAdAccount);
+
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
   const [selectedId, setSelectedId] = useState(previousData?.id || savedPixelId || null);
@@ -74,29 +79,15 @@ export default function IntakeMetaPixelCard({
   const [showAccountSelector, setShowAccountSelector] = useState(false);
   const [showSetupModal, setShowSetupModal] = useState(false);
 
-  const loadPixels = useCallback(async () => {
-    if (!hasAdAccount) return;
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetch("/api/integrations/meta/refresh-pixels", { method: "POST" });
-      const data = await res.json();
-      if (res.ok && Array.isArray(data.pixels)) {
-        setPixels(data.pixels);
-      } else {
-        setError(data.error || "Couldn't load pixels");
-      }
-    } catch {
-      setError("Couldn't reach Meta. Try refresh.");
-    } finally {
-      setLoading(false);
-    }
-  }, [hasAdAccount]);
-
-  // Pull pixels when ad-account selection is done.
+  // Surface SWR-level fetch errors via the same banner as save errors.
   useEffect(() => {
-    if (hasAdAccount) loadPixels();
-  }, [hasAdAccount, loadPixels]);
+    if (pixelsError) setError(pixelsError);
+  }, [pixelsError]);
+
+  const loadPixels = useCallback(() => {
+    setError(null);
+    refreshPixels();
+  }, [refreshPixels]);
 
   // Auto-open the account selector when the integration comes back with
   // multiple ad accounts pending selection. Same trigger /settings uses.
@@ -135,10 +126,13 @@ export default function IntakeMetaPixelCard({
   useEffect(() => {
     const onConnected = async () => {
       await refetch(undefined, { revalidate: true });
+      // Reconnecting / switching ad accounts can change the available pixels,
+      // so invalidate the cached list and refetch.
+      await refreshPixels();
     };
     window.addEventListener("meta-pixels-updated", onConnected);
     return () => window.removeEventListener("meta-pixels-updated", onConnected);
-  }, [refetch]);
+  }, [refetch, refreshPixels]);
 
   // Confirm + save. Persists selection to user_integrations.metadata.pixel_id
   // via the same endpoint settings uses — one source of truth for the user's

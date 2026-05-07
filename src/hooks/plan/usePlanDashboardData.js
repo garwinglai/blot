@@ -52,12 +52,27 @@ export function usePlanDashboardData(pd, brandKit) {
     const targetRoas = pd.success_metrics?.target_roas || (marginPercent ? calculateBreakEvenROAS(marginPercent) : null);
     const targetCpaCents = v4?.economics.targetCpaCents || pd.success_metrics?.target_cpa_cents || (aovCents && marginPercent ? calculateBreakEvenCPA(aovCents, marginPercent) : null);
 
-    // Funnel projections from benchmarks. Prefer the cascade-resolved
-    // benchmarks persisted on the plan (Layer 1 platform > Layer 2 sourced >
-    // Layer 3 pooled). Fall back to the legacy synchronous industry lookup
-    // when the plan was created before the cascade was wired.
+    // Funnel projections from benchmarks. Priority:
+    //   1. pd.resolved_metrics — past-blended numbers Blot actually used for
+    //      predictions + viability + the intake budget simulator. This is the
+    //      "what we expect for THIS user" view.
+    //   2. pd.resolved_benchmarks — cascade-resolved industry baseline (no
+    //      past blend). Used as fallback when resolved_metrics is missing
+    //      (plan was created before metric persistence was wired, etc.).
+    //   3. Legacy synchronous industry lookup — last-ditch fallback for the
+    //      oldest plans.
+    // Without this priority, the brief funnel showed industry-only numbers
+    // while the same plan's predictions section used past-blended numbers —
+    // two surfaces of the same plan disagreeing on expected conversions.
     const industry = brandKit?.industry || brandKit?.business?.industry || null;
-    const benchmarks = unifyBenchmarks(pd.resolved_benchmarks, industry);
+    const blendedSource = pd.resolved_metrics
+      ? {
+          cpmCents: pd.resolved_metrics.cpmCents ?? null,
+          ctrPct: pd.resolved_metrics.ctrPct ?? null,
+          cvrPct: pd.resolved_metrics.cvrPct ?? null,
+        }
+      : null;
+    const benchmarks = unifyBenchmarks(blendedSource || pd.resolved_benchmarks, industry);
     let funnel = null;
     if (benchmarks?.cpmCents && benchmarks.ctrPct != null && benchmarks.cvrPct != null && totalSpendCents > 0) {
       const impressions = Math.round((totalSpendCents / benchmarks.cpmCents) * 1000);

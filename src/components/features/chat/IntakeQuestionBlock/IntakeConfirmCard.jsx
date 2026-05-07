@@ -1,13 +1,24 @@
 "use client";
 
 import { useState, useCallback, useMemo, useEffect } from "react";
-import { PencilSquareIcon } from "@heroicons/react/24/outline";
+import { PencilSquareIcon, ShoppingBagIcon } from "@heroicons/react/24/outline";
 import IntakeFooter from "./IntakeFooter";
 import { getDefaultEvent } from "./OptimizationEventSelector";
 import { computeBudgetImpact } from "@/lib/ads/business/computeBudgetImpact";
+import { useBrandKit } from "@/hooks";
 
-const fmt = (cents) =>
-  `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+// Plain-language labels for the objective row in the review step. Keep in
+// sync with OBJECTIVES in IntakeObjectiveCard. Used as a fallback when the
+// user's answers.objective doesn't carry a label (e.g., suggestedObjective
+// fell through from server-side intake metadata).
+const OBJECTIVE_LABELS = {
+  OUTCOME_SALES: "Sales",
+  OUTCOME_LEADS: "Leads",
+  OUTCOME_TRAFFIC: "Traffic",
+  OUTCOME_ENGAGEMENT: "Engagement",
+  OUTCOME_AWARENESS: "Awareness",
+  OUTCOME_APP_PROMOTION: "App Promotion",
+};
 
 function recommendEvent(objectiveKey, dailyCents, aovCents, marginPercent, industryCategory) {
   if (objectiveKey !== "OUTCOME_SALES") return getDefaultEvent(objectiveKey);
@@ -38,7 +49,22 @@ export default function IntakeConfirmCard({
 }) {
   const details = answers.product_details?.products?.[0];
   const budget = answers.budget;
-  const economics = answers.brand_economics;
+  // brand_economics may be undefined when the step was auto-skipped because
+  // business_economics already had AOV + margin. Fall back to those values so
+  // the downstream optimization-event recommendation stays correct.
+  const { business } = useBrandKit();
+  const intakeEconomics = answers.brand_economics;
+  const economics = useMemo(() => {
+    if (intakeEconomics?.aov_cents > 0 && intakeEconomics?.margin_percent > 0) {
+      return intakeEconomics;
+    }
+    const aovCents = business?.aov_cents_override ?? business?.aov_cents_computed ?? business?.aov_cents ?? null;
+    const margin = business?.profit_margin_percent ?? null;
+    if (aovCents > 0 && margin > 0) {
+      return { aov_cents: aovCents, margin_percent: margin };
+    }
+    return intakeEconomics;
+  }, [intakeEconomics, business]);
 
   const optimizationEvent = useMemo(() => recommendEvent(
     suggestedObjective, budget?.dailyCents,
@@ -64,41 +90,23 @@ export default function IntakeConfirmCard({
 
   return (
     <div className="flex flex-col gap-1.5">
-      {/* Campaign context from discovery */}
+      {/* Campaign context from discovery — the chosen product's thumbnail
+          lives in the Product ReviewRow below, so this row is text-only. */}
       {discoverySummary && (
-        <div className="px-3 py-2.5 text-[13px] text-ink/70 italic border-b border-slate/10">
-          {discoverySummary}
+        <div className="px-3 py-2.5 border-b border-slate/10">
+          <p className="text-[13px] text-ink/70 italic">{discoverySummary}</p>
         </div>
       )}
 
-      {/* Product */}
-      <ReviewRow label="Product" onEdit={() => onEditStep?.("product_pick")} disabled={disabled}>
-        <div className="flex items-center gap-2 min-w-0">
-          {product?.imageUrl && (
-            <img
-              src={product.imageUrl}
-              alt={product.name}
-              className="w-8 h-8 rounded object-cover shrink-0 border border-slate/10"
-            />
-          )}
-          <ValueOrEmpty value={product?.name} />
-        </div>
-      </ReviewRow>
-
-      {/* Ad destination */}
-      <ReviewRow label="Destination" onEdit={() => onEditStep?.("product_details")} disabled={disabled}>
-        {details?.url
-          ? <span className="text-[13px] text-ink break-all">{details.url}</span>
-          : <ValueOrEmpty />
-        }
-      </ReviewRow>
-
-      {/* Unit economics — AOV + margin from brand level */}
-      <ReviewRow label="Economics" onEdit={() => onEditStep?.("brand_economics")} disabled={disabled}>
+      {/* Objective — shows the user's chosen campaign goal (Sales / Leads /
+          etc.). First row because it's the foundational decision the rest
+          of the plan flows from. Edits route back to step 1 (objective). */}
+      <ReviewRow label="Objective" onEdit={() => onEditStep?.("objective")} disabled={disabled}>
         <ValueOrEmpty value={
-          economics?.aov_cents
-            ? `${fmt(economics.aov_cents)} AOV · ${economics.margin_percent}% margin`
-            : null
+          answers.objective?.label
+            || OBJECTIVE_LABELS[answers.objective?.id]
+            || OBJECTIVE_LABELS[suggestedObjective]
+            || null
         } />
       </ReviewRow>
 
@@ -114,6 +122,35 @@ export default function IntakeConfirmCard({
         } />
       </ReviewRow>
 
+      {/* Product — thumbnail always renders so the row keeps a consistent
+          visual anchor. Falls back to a slate placeholder when the picked
+          product has no linked image (e.g. manually-added product without
+          uploaded assets yet). */}
+      <ReviewRow label="Product" onEdit={() => onEditStep?.("product_pick")} disabled={disabled}>
+        <div className="flex items-center gap-2 min-w-0">
+          {product?.imageUrl ? (
+            <img
+              src={product.imageUrl}
+              alt={product.name || "Product"}
+              className="w-8 h-8 rounded object-cover shrink-0 border border-slate/10"
+            />
+          ) : (
+            <div className="w-8 h-8 rounded bg-slate/10 flex items-center justify-center shrink-0 border border-slate/10">
+              <ShoppingBagIcon className="w-4 h-4 text-slate/30" />
+            </div>
+          )}
+          <ValueOrEmpty value={product?.name} />
+        </div>
+      </ReviewRow>
+
+      {/* Ad destination — edits route back to the merged product_pick step. */}
+      <ReviewRow label="Destination" onEdit={() => onEditStep?.("product_pick")} disabled={disabled}>
+        {details?.url
+          ? <span className="text-[13px] text-ink break-all">{details.url}</span>
+          : <ValueOrEmpty />
+        }
+      </ReviewRow>
+
       {/* Sub-niche — only shown when the industry required the intake follow-up.
           Absence here means the industry was non-regulated OR user hasn't
           answered (shouldn't happen since step is gated on industry). */}
@@ -123,17 +160,9 @@ export default function IntakeConfirmCard({
         </ReviewRow>
       )}
 
-      {/* Ad History */}
-      <ReviewRow label="Ad History" onEdit={() => onEditStep?.("historical_data")} disabled={disabled}>
-        <div className="text-[13px] text-ink">
-          {answers.historical_data?.skipped
-            ? `Using ${industryCategory?.toLowerCase() || "industry"} benchmarks`
-            : answers.historical_data?.selectedCampaigns?.length > 0
-              ? answers.historical_data.selectedCampaigns.map((c, i) => (
-                  <div key={i}>{c.name}</div>
-                ))
-              : <ValueOrEmpty />}
-        </div>
+      {/* Budget */}
+      <ReviewRow label="Budget" onEdit={() => onEditStep?.("budget")} disabled={disabled}>
+        <ValueOrEmpty value={budget?.label} />
       </ReviewRow>
 
       {/* Geo */}
@@ -148,11 +177,6 @@ export default function IntakeConfirmCard({
             ? "Skipped"
             : answers.customer_list?.label || null
         } />
-      </ReviewRow>
-
-      {/* Budget */}
-      <ReviewRow label="Budget" onEdit={() => onEditStep?.("budget")} disabled={disabled}>
-        <ValueOrEmpty value={budget?.label} />
       </ReviewRow>
 
       {/* Additional notes */}
@@ -184,14 +208,16 @@ function ReviewRow({ label, children, onEdit, disabled }) {
     <div className="flex items-start gap-3 px-3 py-2.5 rounded-lg hover:bg-slate/5 transition-colors group">
       <span className="text-[12px] text-slate/60 w-24 shrink-0 pt-0.5">{label}</span>
       <div className="flex-1 min-w-0">{children}</div>
-      <button
-        type="button"
-        onClick={onEdit}
-        disabled={disabled}
-        className="text-slate/25 hover:text-slate/50 group-hover:text-slate/40 transition-colors shrink-0 pt-0.5"
-      >
-        <PencilSquareIcon className="w-3.5 h-3.5" />
-      </button>
+      {onEdit ? (
+        <button
+          type="button"
+          onClick={onEdit}
+          disabled={disabled}
+          className="text-slate/25 hover:text-slate/50 group-hover:text-slate/40 transition-colors shrink-0 pt-0.5"
+        >
+          <PencilSquareIcon className="w-3.5 h-3.5" />
+        </button>
+      ) : null}
     </div>
   );
 }

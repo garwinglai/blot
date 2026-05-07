@@ -67,7 +67,7 @@ export async function middleware(request) {
   }
 
   // Public pages (no auth required)
-  const publicRoutes = ["/privacy", "/terms", "/blog"];
+  const publicRoutes = ["/privacy", "/terms", "/blog", "/landing"];
   if (publicRoutes.some((route) => pathname.startsWith(route))) {
     return response;
   }

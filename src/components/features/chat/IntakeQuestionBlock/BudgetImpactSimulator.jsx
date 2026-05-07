@@ -1,20 +1,80 @@
 "use client";
 
 import { useState, useMemo, useCallback, useEffect, useRef } from "react";
-import { XMarkIcon, CalendarIcon, SparklesIcon, ChevronDownIcon, InformationCircleIcon } from "@heroicons/react/24/outline";
+import Image from "next/image";
+import { XMarkIcon, CalendarIcon, ChevronDownIcon, InformationCircleIcon } from "@heroicons/react/24/outline";
 import { computeRecommendedTotalBudget } from "@/lib/ads/business/computeBudgetImpact";
+import { resolveCalibratedMetrics } from "@/lib/ads/business/rollupMetricsFromCampaigns";
 import { lookupIndustryBenchmarks } from "@/playbooks/industryBenchmarks";
 import { getIndustryByLabel } from "@/playbooks/industriesMeta";
 import { EVENT_NAMES } from "@/playbooks/objectivePlacementPlaybook";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { useBrandKit } from "@/hooks";
-import { useResolvedBenchmarks } from "@/hooks/plan";
+import { useResolvedBenchmarks, useCalibratedMetrics } from "@/hooks/plan";
 import IntakeFooter from "./IntakeFooter";
 
 // Daily-first: slider controls daily rate. Total derives from daily × window.
 const MIN_DAILY = 500;     // $5/day
 const MAX_DAILY = 100000;  // $1,000/day
 const DAILY_STEP = 500;    // $5/day
+
+// Definitions for Meta-jargon terms that appear in the budget step copy.
+// Surfaced as click-to-reveal popovers via <HighlightedTerm /> — same
+// pattern as PlanBriefView's AudienceGroups. Keep bodies short and plain.
+const TERM_DEFINITIONS = {
+  "learning phase": {
+    title: "Learning phase",
+    body: "When Meta starts a campaign, it tests audiences and placements to find the best converters. Once it gets about 50 conversions in 7 days per ad set, it exits learning and stabilizes. Costs usually drop after this.",
+  },
+  "cpm": {
+    title: "Cost per 1,000 views (CPM)",
+    body: "What you pay per 1,000 ad views. Driven by Meta's auction — your audience demand, geography, account quality. Mostly portable across campaigns on the same account.",
+  },
+  "link ctr": {
+    title: "Link click-through rate",
+    body: "The percent of viewers who click your ad's link. Different from 'CTR (all)' which also counts post likes, reactions, and profile clicks. This is the metric that maps to landing-page traffic.",
+  },
+  "conversion rate": {
+    title: "Conversion rate (CVR)",
+    body: "Of the people who click through to your site, how many actually buy or sign up. Driven by your landing page and offer — hardest to predict before you launch.",
+  },
+};
+
+function HighlightedTerm({ term, children }) {
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef(null);
+  const def = TERM_DEFINITIONS[term];
+
+  useEffect(() => {
+    if (!open) return;
+    function onClick(e) { if (wrapRef.current && !wrapRef.current.contains(e.target)) setOpen(false); }
+    function onKey(e) { if (e.key === "Escape") setOpen(false); }
+    window.addEventListener("mousedown", onClick);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("mousedown", onClick);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  return (
+    <span ref={wrapRef} className="relative inline-block">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="text-plum/85 underline decoration-plum/30 underline-offset-2 hover:decoration-plum/70 transition-colors"
+      >
+        {children}
+      </button>
+      {open && def && (
+        <span className="absolute z-50 left-0 top-full mt-1.5 w-72 rounded-lg border border-slate/15 bg-paper shadow-lg shadow-ink/10 p-3 text-left">
+          <span className="block text-[12px] font-semibold text-ink mb-1">{def.title}</span>
+          <span className="block text-[12px] text-ink/70 leading-relaxed">{def.body}</span>
+        </span>
+      )}
+    </span>
+  );
+}
 
 const fmt = (cents) => `$${Math.round(cents / 100).toLocaleString()}`;
 const fmtPrecise = (cents) => {
@@ -73,11 +133,11 @@ const TEST_WINDOW_DAYS = 14;
  * slider with an optional math explainer.
  */
 export default function BudgetImpactSimulator({
+  conversationId,
   product,
   objectiveKey = "OUTCOME_SALES",
   industryCategory,
   extractedBudget,
-  historicalData = null,
   onSelect,
   onChatAbout,
   onPrev,
@@ -95,17 +155,181 @@ export default function BudgetImpactSimulator({
   //   1. Industry set + in Wave 1 → lookup returns data → normal flow.
   //   2. Industry set + Wave 2 (political/gambling/etc.) → null → "no benchmarks yet".
   //   3. Industry missing or unmapped → null → "add your industry".
-  // Past campaign data overrides all three — if the user has real CPA, use it
-  // even without industry benchmarks.
   const benchmarkAvailable = !!lookupIndustryBenchmarks(effectiveIndustry);
   // Cascade-resolved benchmarks (Layer 1 platform > Layer 2 sourced industry ×
   // objective). Overlays the legacy lookup inside computeRecommendedTotalBudget
   // so the budget recommendation reflects platform learning when available.
-  const { benchmarks: resolvedBench } = useResolvedBenchmarks({ objective: objectiveKey });
+  //
+  // Pass aovCents + dailyBudgetCents so the cascade can match the AOV bracket
+  // ($0-25 / $25-75 / $75-200 / $200+) and budget bracket the server uses on
+  // submission. Without these, intake fell back to industry-average metrics
+  // that smoothed across all price points — diverging from plan-gen output.
+  // Same dimension shape as resolveBenchmarks() in bulkIntakeController:256.
+  const { benchmarks: resolvedBench, isLoading: benchmarksLoading } = useResolvedBenchmarks({
+    objective: objectiveKey,
+    aovCents: product?.priceCents || product?.price_cents || null,
+    dailyBudgetCents: extractedBudget?.dailyCents || null,
+  });
+
+  // Account-level calibration from auto-pulled past Meta campaigns. Pre-warmed
+  // by IntakeQuestionBlock on mount; this hook hits the same SWR cache key.
+  // When present, we run resolveCalibratedMetrics client-side using
+  // resolvedBench as the industry baseline — so the simulator's CPA matches
+  // what plan-gen will compute server-side. Without this overlay, the
+  // simulator was always showing industry-only numbers while plan-gen used
+  // blended past+industry, producing a confusing "$180 here, $259 in plan"
+  // jump after intake submission.
+  const {
+    calibratedMetrics,
+    campaignCount: pastCampaignCount,
+    matchedCount: pastMatchedCount,
+    isLoading: calibrationLoading,
+  } = useCalibratedMetrics({
+    conversationId,
+    objective: objectiveKey,
+  });
+
+  // Toggle: when off, the simulator pretends past-campaign data isn't there
+  // and falls back to industry-only math. Same code path as a user with no
+  // Meta integration. Useful when the user wants a clean industry baseline
+  // (e.g. trying a different audience / creative direction than past).
+  //
+  // Persisted via extractedBudget.usePastData on the answer payload so the
+  // user's choice survives forward/back navigation through intake steps.
+  // Defaults to true on first visit (no persisted answer yet).
+  const [usePastData, setUsePastData] = useState(
+    extractedBudget?.usePastData ?? true,
+  );
+  const hasPastData = !!calibratedMetrics;
+  const effectiveCalibratedMetrics = usePastData ? calibratedMetrics : null;
+
+  // Blend past CPM + CTR into resolvedBench. CVR always stays industry —
+  // product/landing-page-specific, not a reliable account-wide signal.
+  // When effectiveCalibratedMetrics is null (no Meta, no past, fetch failed,
+  // OR user toggled the past-data switch off) we fall through to industry-only.
+  const blendedBench = useMemo(() => {
+    if (!resolvedBench) return null;
+    if (!effectiveCalibratedMetrics) return resolvedBench;
+    const blended = resolveCalibratedMetrics({
+      planCalibrated: effectiveCalibratedMetrics,
+      industryMetrics: {
+        cpmCents: resolvedBench.cpmCents,
+        ctrPct: resolvedBench.ctrPct,
+        cvrPct: resolvedBench.cvrPct,
+      },
+      currentObjective: objectiveKey,
+    });
+    return {
+      ...resolvedBench,
+      cpmCents: blended.cpmCents ?? resolvedBench.cpmCents,
+      ctrPct: blended.ctrPct ?? resolvedBench.ctrPct,
+      cvrPct: blended.cvrPct ?? resolvedBench.cvrPct,
+      _blendSource: blended.source,
+      _blendPastWeight: blended.pastWeight,
+      _blendCpmPastWeight: blended.cpmPastWeight,
+      _blendCtrPastWeight: blended.ctrPastWeight,
+    };
+  }, [resolvedBench, effectiveCalibratedMetrics, objectiveKey]);
+
+  // Calibration detail for the BlotContextBlock "Show logic" expansion. Lets
+  // the user see exactly how Blot arrived at the CPA — which campaigns
+  // contributed, the past vs industry split, and the final blended numbers.
+  const calibrationDetail = useMemo(() => {
+    // Render the breakdown whenever past data EXISTS — even if the user has
+    // toggled it off via the "Use past campaign data" switch. When off, we
+    // suppress the "Your past" column values (set to null → renders as "—")
+    // but keep Industry and Blot-used columns intact so the user can still
+    // see the industry numbers Blot is falling back to. This also reads from
+    // the raw `calibratedMetrics` (not `effectiveCalibratedMetrics`) so the
+    // toggle doesn't hide the breakdown entirely.
+    if (!calibratedMetrics) return null;
+    const fromMatched = pastMatchedCount > 0;
+    const cross = calibratedMetrics.cross_objective || null;
+    const rawPastCpm = fromMatched
+      ? calibratedMetrics.meta_cpm_cents
+      : cross?.cpm_cents_raw ?? cross?.cpm_cents ?? null;
+    const rawPastCtr = fromMatched
+      ? calibratedMetrics.meta_ctr_pct
+      : cross?.ctr_pct_raw ?? cross?.ctr_pct ?? null;
+    return {
+      pastCampaignCount,
+      pastMatchedCount,
+      fromMatched,
+      // Suppress past values in the UI when toggle is off — caller renders "—".
+      rawPastCpmCents: usePastData ? rawPastCpm : null,
+      rawPastCtrPct: usePastData ? rawPastCtr : null,
+      crossObjCpmCorrected: !!cross?.cpm_corrected,
+      crossObjCtrDampened: !!cross?.ctr_dampened,
+      industryCpmCents: resolvedBench?.cpmCents ?? null,
+      industryCtrPct: resolvedBench?.ctrPct ?? null,
+      industryCvrPct: resolvedBench?.cvrPct ?? null,
+      // blendedBench reflects the toggle: when off, blended values equal
+      // industry values (since calibration didn't apply). Keep them rendered
+      // in the "Blot used" column so the table is informative both ways.
+      blendedCpmCents: blendedBench?.cpmCents ?? resolvedBench?.cpmCents ?? null,
+      blendedCtrPct: blendedBench?.ctrPct ?? resolvedBench?.ctrPct ?? null,
+      pastWeight: blendedBench?._blendPastWeight ?? 0,
+      cpmPastWeight: blendedBench?._blendCpmPastWeight ?? 0,
+      ctrPastWeight: blendedBench?._blendCtrPastWeight ?? 0,
+      blendSource: blendedBench?._blendSource ?? "industry_benchmark",
+      usePastData,
+    };
+  }, [calibratedMetrics, blendedBench, resolvedBench, pastCampaignCount, pastMatchedCount, usePastData]);
+
+  // ─── Confidence + uncertainty range ──────────────────────────────────────
+  // Per-metric confidence labels driven by sourcing. Each metric has its own
+  // confidence based on how it was derived:
+  //   - CPM: high if past data dominates the blend, low if industry-only.
+  //   - CTR: same shape, but never "high" when cross-objective dampening
+  //          applied (we lose signal across objective transfer).
+  //   - CVR: always "low" today — never blended from past, always industry.
+  //          When Blot wires Shopify CVR (future), this can become "moderate".
+  // Overall confidence reflects how much of the projection is anchored to the
+  // user's account data — driven by CPM + CTR (the two metrics that actually
+  // get blended). CVR is excluded from this aggregate because it's a structural
+  // constant (always low until Shopify CVR lands), so including it would peg
+  // the overall to "low" regardless of how good the user's calibration is and
+  // make the "use past campaign data" toggle invisible. The CVR footnote
+  // stays in the description copy so users still see that caveat.
+  const confidence = useMemo(() => {
+    const cpmW = calibrationDetail?.cpmPastWeight ?? 0;
+    const ctrW = calibrationDetail?.ctrPastWeight ?? 0;
+    const fromCrossObj = calibrationDetail && !calibrationDetail.fromMatched;
+
+    const cpmLevel = cpmW >= 0.5 ? "high" : cpmW >= 0.2 ? "moderate" : "low";
+    // CTR caps at "moderate" when cross-obj dampening is in play (Lead-Gen →
+    // Sales transfer is a real domain shift, even with high sample size).
+    let ctrLevel;
+    if (ctrW >= 0.5 && !fromCrossObj) ctrLevel = "high";
+    else if (ctrW >= 0.2) ctrLevel = "moderate";
+    else ctrLevel = "low";
+    // CVR is industry-only until we have account-side conversion data.
+    const cvrLevel = "low";
+
+    // Overall:
+    //   - both CPM + CTR high  → high (account drives most of the projection)
+    //   - either at least moderate → moderate (partial calibration)
+    //   - both low → low (industry-only)
+    let overall;
+    if (cpmLevel === "high" && ctrLevel === "high") {
+      overall = "high";
+    } else if (cpmLevel !== "low" || ctrLevel !== "low") {
+      overall = "moderate";
+    } else {
+      overall = "low";
+    }
+
+    return {
+      cpm: cpmLevel,
+      ctr: ctrLevel,
+      cvr: cvrLevel,
+      overall,
+    };
+  }, [calibrationDetail]);
+
   const industryMeta = getIndustryByLabel(effectiveIndustry);
   const isWave2Regulated = !!industryMeta && industryMeta.benchmarksKey == null;
-  const hasPastData = !!(historicalData?.aggregateCPA?.eventCpaCents || historicalData?.aggregateCPA?.purchaseCpaCents);
-  const canRecommend = benchmarkAvailable || hasPastData;
+  const canRecommend = benchmarkAvailable;
   const unknownReason = !canRecommend
     ? (effectiveIndustry && isWave2Regulated ? "wave2_no_benchmarks" : "industry_unknown")
     : null;
@@ -114,17 +338,6 @@ export default function BudgetImpactSimulator({
     marginPercent: product?.marginPercent || product?.margin_percent || null,
     priceCents: product?.priceCents || product?.price_cents || null,
   }), [product]);
-
-  const pastCampaignData = useMemo(() => {
-    const agg = historicalData?.aggregateCPA;
-    if (!agg?.eventCpaCents && !agg?.purchaseCpaCents) return null;
-    return {
-      eventCpaCents: agg.eventCpaCents ?? agg.purchaseCpaCents,
-      eventCount: agg.eventCount ?? agg.purchaseCount,
-      dataAgeDays: agg.dataAgeDays,
-      objectiveKey: historicalData.objectiveKey || null,
-    };
-  }, [historicalData]);
 
   const userRate = extractedBudget?._userRate;
   const period = extractedBudget?._rawPeriod;
@@ -142,8 +355,8 @@ export default function BudgetImpactSimulator({
     const clamp = (c) => Math.min(Math.max(c, MIN_DAILY), MAX_DAILY);
     const today = todayIso();
     const rec = computeRecommendedTotalBudget({
-      objectiveKey, ...productArgs, industryCategory: effectiveIndustry, pastCampaignData,
-      resolvedBenchmarks: resolvedBench,
+      objectiveKey, ...productArgs, industryCategory: effectiveIndustry,
+      resolvedBenchmarks: blendedBench,
     });
     // When recommendation isn't available, seed at MIN_DAILY (no opinion).
     // The empty-state checklist below tells the user what's missing — we don't
@@ -191,9 +404,20 @@ export default function BudgetImpactSimulator({
     return { daily: blotDaily, start: today, end: "" };
   })();
 
-  const [dailyCents, setDailyCents] = useState(initialBudgetState.daily);
+  // Defer seeding the slider until SWR has resolved. Without this, first
+  // render computes the recommendation against null benchmarks → falls back
+  // to industry-only Tech & SaaS numbers (low CTR/CVR → high CPA) → daily
+  // exceeds MAX_DAILY → clamps to $1,000. Then SWR resolves, the calibrated
+  // overlay kicks in, and the slider blinks down to the real recommendation.
+  // Solution: hold off seeding until benchmarks + calibration have settled
+  // (or are confirmed unavailable). Render a quiet loading skeleton until
+  // then. User-voiced budgets bypass this — we have an answer immediately.
+  const seedReady = !benchmarksLoading && !calibrationLoading;
+  const userHasBudget = !!(extractedBudget?.dailyCents || userRate || isTotalBudget);
+
+  const [dailyCents, setDailyCents] = useState(null);
   const [startDate, setStartDate] = useState(initialBudgetState.start);
-  const [endDate, setEndDate] = useState(initialBudgetState.end);
+  const [endDate, setEndDate] = useState(userHasBudget ? initialBudgetState.end : "");
   const endHiddenRef = useRef(null);
 
   // Did the user voice a budget in chat (or restore a confirmed answer)?
@@ -237,9 +461,22 @@ export default function BudgetImpactSimulator({
   useEffect(() => { if (editing) inputRef.current?.select(); }, [editing]);
 
   const blotRecommendation = useMemo(() => computeRecommendedTotalBudget({
-    objectiveKey, ...productArgs, industryCategory: effectiveIndustry, pastCampaignData,
-    resolvedBenchmarks: resolvedBench,
-  }), [objectiveKey, productArgs, effectiveIndustry, pastCampaignData, resolvedBench]);
+    objectiveKey, ...productArgs, industryCategory: effectiveIndustry,
+    resolvedBenchmarks: blendedBench,
+  }), [objectiveKey, productArgs, effectiveIndustry, blendedBench]);
+
+  // Funnel-derivation hint for the "Cost per sale" row in the receipt math.
+  // Shows exactly how the CPA was derived from the values in the breakdown
+  // table — e.g. "$38.93 ÷ (1.51% × 2.40% × 1,000 views)". Sales-only since
+  // other objectives use direct cost benchmarks (CPL/CPC) without a funnel.
+  const cpaDerivationHint = useMemo(() => {
+    if (objectiveKey !== "OUTCOME_SALES") return null;
+    const cpm = blendedBench?.cpmCents;
+    const ctr = blendedBench?.ctrPct;
+    const cvr = blendedBench?.cvrPct;
+    if (cpm == null || ctr == null || cvr == null) return null;
+    return `${fmtPrecise(cpm)} ÷ (${ctr.toFixed(2)}% × ${cvr.toFixed(2)}% × 1,000 views)`;
+  }, [objectiveKey, blendedBench]);
 
   // Round the recommended daily UP to the next slider step ($5).
   //
@@ -257,16 +494,28 @@ export default function BudgetImpactSimulator({
     return Math.ceil(raw / DAILY_STEP) * DAILY_STEP;
   }, [blotRecommendation.totalBudgetCents]);
 
-  // Sync the slider to the live recommendation while the user hasn't voiced
-  // a budget and hasn't touched the slider yet. Resolves the async-benchmarks
-  // race: first render seeds from the fallback recommendation, then SWR
-  // returns and the cascade-resolved recommendation lands here.
+  // Sync the slider to the live recommendation. Two responsibilities:
+  //   1. First-time seed once SWR has settled (avoids the $1000-then-blink
+  //      bug when initial render computes against null benchmarks).
+  //   2. Ongoing sync while the user hasn't voiced a budget and hasn't
+  //      touched the slider — keeps the slider lined up with whatever
+  //      Blot's recommendation evolves to mid-session.
   useEffect(() => {
-    if (userVoicedBudget) return;
     if (userTouchedSliderRef.current) return;
+
+    // User-voiced budgets seed immediately from initialBudgetState (no need
+    // to wait for benchmarks — we already have an answer from chat extraction).
+    if (userHasBudget) {
+      if (dailyCents == null) setDailyCents(initialBudgetState.daily);
+      return;
+    }
+
+    // For Blot-recommended budgets, wait for SWR to resolve so we don't
+    // briefly show the high-CPA fallback before calibration lands.
+    if (!seedReady) return;
     const clamped = Math.min(Math.max(recommendedDailyCents, MIN_DAILY), MAX_DAILY);
     setDailyCents(clamped);
-  }, [recommendedDailyCents, userVoicedBudget]);
+  }, [recommendedDailyCents, userHasBudget, seedReady, initialBudgetState.daily, dailyCents]);
 
   const cpaCents = blotRecommendation.costPerEventCents;
   const projectedWeeklyEvents = cpaCents > 0 ? Math.floor((dailyCents * 7) / cpaCents) : 0;
@@ -320,81 +569,36 @@ export default function BudgetImpactSimulator({
         committedCents: currentCampaignCents,
         reserveCents,
       } : null,
+      // UI-only — preserves the "Use past campaign data" toggle state across
+      // forward/back navigation so the user's choice doesn't reset when they
+      // re-visit the budget step. Plan generation does NOT consume this yet
+      // (intentional — wiring to controller is a separate decision).
+      usePastData,
     });
-  }, [dailyCents, windowDays, startDate, endDate, onSelect, statedTotalCents, currentCampaignCents, reserveCents]);
+  }, [dailyCents, windowDays, startDate, endDate, onSelect, statedTotalCents, currentCampaignCents, reserveCents, usePastData]);
 
   const derivedSubline = derivedSublineText({ dailyCents, derivedTotalCents, windowDays, isOngoing });
 
   return (
     <div className="space-y-5">
-      {/* Schedule */}
-      <div className="space-y-2">
-        <div className="grid grid-cols-2 gap-2">
-          <div>
-            <label className="text-[11px] text-ink/50 mb-1 block">Start</label>
-            <input
-              type="date"
-              value={startDate}
-              min={todayIso()}
-              onChange={(e) => setStartDate(e.target.value)}
-              disabled={disabled}
-              className="w-full px-3 py-2 rounded-lg border border-slate/20 bg-paper text-[13px] text-ink hover:border-slate/40 focus:border-plum/40 outline-none transition-colors cursor-pointer"
-            />
-          </div>
-          <div>
-            <label className="text-[11px] text-ink/50 mb-1 block">End</label>
-            {endDate ? (
-              <div className="relative">
-                <input
-                  type="date"
-                  value={endDate}
-                  min={startDate || todayIso()}
-                  onChange={(e) => setEndDate(e.target.value)}
-                  disabled={disabled}
-                  className="w-full px-3 py-2 pr-7 rounded-lg border border-slate/20 bg-paper text-[13px] text-ink hover:border-slate/40 focus:border-plum/40 outline-none transition-colors cursor-pointer"
-                />
-                <button
-                  type="button"
-                  onClick={() => setEndDate("")}
-                  aria-label="Reset to ongoing"
-                  className="absolute right-1.5 top-1/2 -translate-y-1/2 p-0.5 rounded hover:bg-slate/10 transition-colors"
-                >
-                  <XMarkIcon className="w-3.5 h-3.5 text-slate/50" />
-                </button>
-              </div>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  onClick={openEndPicker}
-                  disabled={disabled}
-                  className="w-full flex items-center justify-between px-3 py-2 rounded-lg border border-slate/20 bg-paper text-left text-[13px] text-ink/50 hover:border-slate/40 hover:text-ink/70 transition-colors cursor-pointer"
-                >
-                  <span>Ongoing until paused</span>
-                  <CalendarIcon className="w-4 h-4 text-slate/40" />
-                </button>
-                <input
-                  ref={endHiddenRef}
-                  type="date"
-                  value=""
-                  min={startDate || todayIso()}
-                  onChange={(e) => setEndDate(e.target.value)}
-                  tabIndex={-1}
-                  aria-hidden="true"
-                  className="sr-only"
-                />
-              </>
-            )}
-          </div>
-        </div>
-        <p className="text-[11px] text-ink/45 leading-snug">
-          Meta reviews ads within 24 hours.
-        </p>
-      </div>
-
       {/* Daily slider with recommendation marker. The derived subline renders
           inline to the right of the amount so appearing/disappearing it
-          doesn't shift the whole intake block vertically. */}
+          doesn't shift the whole intake block vertically.
+
+          When SWR hasn't settled yet AND the user didn't voice a budget,
+          render a quiet skeleton instead — prevents the "$1,000 → $XXX
+          blink" caused by computing a recommendation against null
+          benchmarks on first render. */}
+      {dailyCents == null ? (
+        <div className="space-y-2" aria-hidden="true">
+          <div className="h-7 w-32 bg-slate/10 rounded animate-pulse" />
+          <div className="h-1.5 bg-slate/10 rounded-full animate-pulse" />
+          <div className="flex justify-between text-[11px] text-slate/30">
+            <span>{fmt(MIN_DAILY)}/day</span>
+            <span>{fmt(MAX_DAILY)}/day</span>
+          </div>
+        </div>
+      ) : (
       <div className="space-y-2">
         <div className="flex items-baseline gap-x-3 gap-y-0.5 flex-wrap">
           {editing ? (
@@ -456,12 +660,81 @@ export default function BudgetImpactSimulator({
           <span>{fmt(MAX_DAILY)}/day</span>
         </div>
       </div>
+      )}
 
-      {/* When Blot can't recommend (missing industry or Wave 2 regulated),
-          render a honest empty state with a CTA to fix the missing context.
-          Slider stays usable above — user can pick any budget. Blot just
-          doesn't claim an opinion it can't back up. */}
-      {unknownReason ? (
+      {/* Schedule — sits below the slider so the user picks an amount first,
+          then dials in the window. Most users have a daily-budget mental model
+          ("I'll spend $X/day"); the dates are the framing question after that. */}
+      <div className="space-y-2">
+        <div className="grid grid-cols-2 gap-2">
+          <div>
+            <label className="text-[12px] font-medium text-ink/80 mb-1 block">Start</label>
+            <input
+              type="date"
+              value={startDate}
+              min={todayIso()}
+              onChange={(e) => setStartDate(e.target.value)}
+              disabled={disabled}
+              className="w-full px-3 py-2 rounded-lg border border-slate/20 bg-paper text-[13px] text-ink hover:border-slate/40 focus:border-plum/40 outline-none transition-colors cursor-pointer"
+            />
+          </div>
+          <div>
+            <label className="text-[12px] font-medium text-ink/80 mb-1 block">End</label>
+            {endDate ? (
+              <div className="relative">
+                <input
+                  type="date"
+                  value={endDate}
+                  min={startDate || todayIso()}
+                  onChange={(e) => setEndDate(e.target.value)}
+                  disabled={disabled}
+                  className="w-full px-3 py-2 pr-7 rounded-lg border border-slate/20 bg-paper text-[13px] text-ink hover:border-slate/40 focus:border-plum/40 outline-none transition-colors cursor-pointer"
+                />
+                <button
+                  type="button"
+                  onClick={() => setEndDate("")}
+                  aria-label="Reset to ongoing"
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 p-0.5 rounded hover:bg-slate/10 transition-colors"
+                >
+                  <XMarkIcon className="w-3.5 h-3.5 text-slate/50" />
+                </button>
+              </div>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={openEndPicker}
+                  disabled={disabled}
+                  className="w-full flex items-center justify-between px-3 py-2 rounded-lg border border-slate/20 bg-paper text-left text-[13px] text-ink/50 hover:border-slate/40 hover:text-ink/70 transition-colors cursor-pointer"
+                >
+                  <span>Ongoing until paused</span>
+                  <CalendarIcon className="w-4 h-4 text-slate/40" />
+                </button>
+                <input
+                  ref={endHiddenRef}
+                  type="date"
+                  value=""
+                  min={startDate || todayIso()}
+                  onChange={(e) => setEndDate(e.target.value)}
+                  tabIndex={-1}
+                  aria-hidden="true"
+                  className="sr-only"
+                />
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* While the slider is in skeleton mode, also skeleton the recommendation
+          block — otherwise the user sees "0 events" headlines computed against
+          a null daily. Both render together once SWR has settled. */}
+      {dailyCents == null ? (
+        <div className="rounded-lg border border-slate/15 bg-slate/[0.02] p-3 space-y-2" aria-hidden="true">
+          <div className="h-3 w-3/4 bg-slate/10 rounded animate-pulse" />
+          <div className="h-3 w-1/2 bg-slate/10 rounded animate-pulse" />
+        </div>
+      ) : unknownReason ? (
         <NoRecommendationBlock
           reason={unknownReason}
           industryLabel={effectiveIndustry}
@@ -469,7 +742,7 @@ export default function BudgetImpactSimulator({
           hasIndustry={!!effectiveIndustry && benchmarkAvailable}
           hasAov={!!liveBusiness?.aov_cents}
           hasMargin={!!liveBusiness?.profit_margin_percent}
-          hasPastMeta={hasPastData}
+          hasPastMeta={pastCampaignCount > 0}
           hasShopify={!!liveBusiness?.aov_source && (liveBusiness.aov_source === "shopify_meta" || liveBusiness.aov_source === "shopify_all")}
           onOpenBrandKit={() => openPanel("brandkit")}
           onOpenIntegrations={() => openPanel("settings", { tab: "integrations" })}
@@ -495,6 +768,12 @@ export default function BudgetImpactSimulator({
           onToggleMath={() => setShowMath((v) => !v)}
           onApply={applyRecommendation}
           disabled={disabled}
+          calibrationDetail={calibrationDetail}
+          confidence={confidence}
+          cpaDerivationHint={cpaDerivationHint}
+          hasPastData={hasPastData}
+          usePastData={usePastData}
+          onTogglePastData={setUsePastData}
         />
       )}
 
@@ -537,8 +816,14 @@ function BlotContextBlock({
   projectedWeeklyEvents, hitsLearning, shortWindow, longWindow,
   hasReserve, reserveCents, statedTotalCents, currentCampaignCents,
   windowDays, eventName, singular, showMath, onToggleMath, onApply, disabled,
+  calibrationDetail,
+  confidence,
+  cpaDerivationHint,
+  hasPastData,
+  usePastData,
+  onTogglePastData,
 }) {
-  const { totalBudgetCents, totalBudgetRangeCents, costPerEventCents, targetEvents, cpaSource, industryCpaCents, rawPastCpaCents, pastWeight, priceCentsUsed, avgRoasUsed, industryCategory } = recommendation;
+  const { totalBudgetCents, totalBudgetRangeCents, costPerEventCents, targetEvents, cpaSource, industryCpaCents, priceCentsUsed, avgRoasUsed, industryCategory } = recommendation;
   const industryLabel = industryCategory ? industryCategory.replace(/_/g, " ").toLowerCase() : null;
 
   // Daily range derived from the total budget range. Both endpoints divide by
@@ -554,20 +839,15 @@ function BlotContextBlock({
   })();
 
   // Standalone source sentence that sits under the Cost row in the receipt.
-  // funnel_cascade / funnel_industry → CPA = CPM ÷ (CTR × CVR), the honest
-  // mechanical projection. product_roas was the legacy circular formula and
-  // is no longer emitted by computeRecommendedTotalBudget.
+  // calibrationDetail is the authoritative signal — it's only set when the
+  // user's past Meta campaigns actually contributed to the blend. cpaSource
+  // alone is ambiguous (funnel_cascade can fire from L1/L2 platform overlays
+  // even without past data).
   let sourceLine;
-  if (cpaSource === "past_campaign_blend" && pastWeight >= 0.7) {
-    sourceLine = `Mostly from your past campaigns (${Math.round(pastWeight * 100)}% weight), lightly blended with industry data.`;
-  } else if (cpaSource === "past_campaign_blend" && pastWeight >= 0.1) {
-    sourceLine = `Blended from your past campaigns at ${fmt(rawPastCpaCents)} (${Math.round(pastWeight * 100)}%) and industry at ${fmt(industryCpaCents)} (${Math.round((1 - pastWeight) * 100)}%).`;
-  } else if (cpaSource === "past_campaign_blend") {
-    sourceLine = `${industryLabel ? industryLabel.charAt(0).toUpperCase() + industryLabel.slice(1) : "Industry"} averages. Your past data is too thin or too old to carry weight.`;
-  } else if (cpaSource === "funnel_cascade") {
-    sourceLine = `${industryLabel ? industryLabel.charAt(0).toUpperCase() + industryLabel.slice(1) : "Industry"} impression costs and conversion rates from Blot's platform data and industry benchmarks.`;
-  } else if (cpaSource === "funnel_industry") {
-    sourceLine = `${industryLabel ? industryLabel.charAt(0).toUpperCase() + industryLabel.slice(1) : "Industry"}-average impression costs and conversion rates. Your real campaign data will calibrate this.`;
+  if (calibrationDetail) {
+    sourceLine = `Calibrated from your past Meta campaigns. See the breakdown above.`;
+  } else if (cpaSource === "funnel_industry" || cpaSource === "funnel_cascade") {
+    sourceLine = `${industryLabel ? industryLabel.charAt(0).toUpperCase() + industryLabel.slice(1) : "Industry"}-average impression costs and conversion rates. Your real campaign data will calibrate this once it runs.`;
   } else {
     sourceLine = industryLabel
       ? `${industryLabel.charAt(0).toUpperCase() + industryLabel.slice(1)} industry averages.`
@@ -581,25 +861,51 @@ function BlotContextBlock({
   });
 
   return (
-    <div className="rounded-lg border border-slate/15 bg-slate/[0.02] p-3 space-y-2">
-      <div className="flex items-start gap-2">
-        <SparklesIcon className="w-3.5 h-3.5 text-plum/70 mt-0.5 shrink-0" />
-        <p className="text-[12px] text-ink/80 leading-snug flex-1 min-w-0">{headline}</p>
+    <div className="rounded-lg border border-slate/15 bg-slate/[0.02] p-3 space-y-3">
+      {/* Blot mark + (optional) past-data toggle on the same row. The toggle
+          only renders when calibrated past-campaign data actually exists —
+          no point exposing a switch that toggles between "industry" and
+          "industry" for users who have no Meta history yet. Flipping it off
+          drops calibrated CPM/CTR from the blend in real time, so the
+          recommendation, range, confidence, and breakdown all recompute. */}
+      <div className="flex items-center justify-between">
+        <Image
+          src="/logo/primary.svg"
+          alt="Blot"
+          width={16}
+          height={16}
+          className="opacity-90"
+        />
+        {hasPastData && (
+          <label className="flex items-center gap-1.5 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={usePastData}
+              onChange={(e) => onTogglePastData?.(e.target.checked)}
+              className="w-3.5 h-3.5 rounded border-slate/30 accent-plum cursor-pointer focus:ring-1 focus:ring-plum/30"
+            />
+            <span className="text-[11px] text-ink/65">Use past campaign data</span>
+          </label>
+        )}
       </div>
 
+      {/* Confidence bar — user sees how much to trust the recommendation
+          before reading the strategy paragraph. */}
+      {confidence && (
+        <ConfidenceBar confidence={confidence} />
+      )}
+
       {/* Reserve accounting line — live, updates as the user adjusts daily or
-          dates. Shown whenever the user stated a total and any reserve remains.
-          Separate from the adaptive headline so strategy messaging and budget
-          accounting don't compete. */}
+          dates. Shown whenever the user stated a total and any reserve remains. */}
       {hasReserve && (
-        <p className="pl-5 text-[11px] text-ink/55 leading-snug">
+        <p className="text-[11px] text-ink/55 leading-snug">
           Tracking <span className="font-medium text-ink">{fmt(currentCampaignCents)}</span> committed,{" "}
           <span className="font-medium text-ink">{fmt(reserveCents)}</span> remaining from your{" "}
           <span className="font-medium text-ink">{fmt(statedTotalCents)}</span> budget. Blot tracks the rest for scaling what works.
         </p>
       )}
 
-      <div className="flex items-center gap-3 pl-5">
+      <div className="flex items-center gap-3">
         {!isAtRecommendation && (
           <>
             <button
@@ -625,19 +931,30 @@ function BlotContextBlock({
 
       {showMath && (
         <div className="pl-5 pt-5 border-t border-slate/10 space-y-5">
-          {/* Glossary first — tell the user WHY before showing the math. */}
-          <div className="space-y-1">
+          {/* Why this matters — combines the static learning-phase explainer
+              with the situational headline (now scoped to just the analysis
+              of the user's current selection — closing "Blot monitors..." line
+              ends the block once, not in every variant). */}
+          <div className="space-y-2">
             <p className="text-[11px] font-medium text-ink/70 leading-snug">Why this matters</p>
-            <p className="text-[11px] text-ink/60 leading-snug">
-              Meta needs <span className="font-medium text-ink">50 {eventName} in 7 days per ad set</span> to exit learning phase.
+            <p className="text-[12px] text-ink/70 leading-snug">
+              Meta needs <span className="font-medium text-ink">50 {eventName} in 7 days per ad set</span> to exit{" "}
+              <HighlightedTerm term="learning phase">learning phase</HighlightedTerm>. Below that, Meta stops improving your ads — costs go up and results drop off.
             </p>
-            <p className="text-[11px] text-ink/60 leading-snug">
-              If it doesn&apos;t get there, Meta stops improving your ads. Costs go up and results drop off.
-            </p>
-            <p className="text-[11px] text-ink/60 leading-snug">
-              This is your learning phase budget — Blot reviews at day 7 and day 14 and recalibrates from your real numbers, then we can scale what&apos;s winning.
+            <p className="text-[12px] text-ink/70 leading-snug">{headline}</p>
+            <p className="text-[12px] text-ink/70 leading-snug">
+              Blot monitors every day and recalibrates from your real numbers, so we can scale what&apos;s winning.
             </p>
           </div>
+
+          {/* Calibration breakdown — only renders when past Meta campaign
+              data was blended in. Lets the user see exactly which numbers
+              Blot used for the recommendation, what came from their account,
+              and what came from industry averages. The receipt math below
+              consumes the same blended values. */}
+          {calibrationDetail && (
+            <CalibrationBreakdown detail={calibrationDetail} eventName={eventName} />
+          )}
 
           {/* Receipt math below the rationale — now the user reads the "why"
               first, then sees the derivation that produces the number. */}
@@ -650,7 +967,7 @@ function BlotContextBlock({
             <MathRow
               label={`Cost per ${singular}`}
               value={`× ${fmtPrecise(costPerEventCents)}`}
-              hint={sourceLine}
+              hint={cpaDerivationHint || sourceLine}
             />
             <div className="border-t border-slate/15 my-2" />
             {/* Weekly spend reflects the ROUNDED recommended daily (×7), not
@@ -801,6 +1118,141 @@ function ChecklistRow({ done, label, hint, actionLabel, onAction, required }) {
   );
 }
 
+// Confidence labels are user-facing copy. We use Low / Medium / High as
+// what the user sees; the underlying enum still uses "moderate" internally
+// to match terminology in resolveCalibratedMetrics + benchmark cascade.
+const CONFIDENCE_LABEL = { high: "High", moderate: "Medium", low: "Low" };
+const CONFIDENCE_FILL_PCT = { high: 100, moderate: 66, low: 33 };
+
+/**
+ * Compact confidence bar surfaced at the top of the BlotContextBlock so the
+ * user immediately sees how trustworthy the recommendation is. Single
+ * progress-bar visual: track + plum fill scaled to the confidence level.
+ *
+ * Description copy explains the reason for the level in one sentence — what
+ * we have, what we're guessing. No dots, no per-metric breakdown (that lives
+ * in the show-logic dropdown's CalibrationBreakdown).
+ */
+function ConfidenceBar({ confidence }) {
+  if (!confidence?.overall) return null;
+  const level = confidence.overall;
+  const label = CONFIDENCE_LABEL[level];
+  const fillPct = CONFIDENCE_FILL_PCT[level];
+  const description = describeConfidenceReason(confidence, label);
+
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-baseline justify-between gap-3">
+        <p className="text-[11px] font-medium text-ink/70">Recommendation confidence</p>
+        <span className="text-[11px] font-medium text-ink">{label}</span>
+      </div>
+      <div className="h-1.5 rounded-full bg-slate/10 overflow-hidden">
+        <div
+          className="h-full bg-plum/60 rounded-full transition-[width] duration-300"
+          style={{ width: `${fillPct}%` }}
+          aria-label={`${label} confidence`}
+        />
+      </div>
+      <p className="text-[11px] text-ink/55 leading-snug">{description}</p>
+    </div>
+  );
+}
+
+/**
+ * One-sentence confidence reason. Adapts to which metrics are account-derived
+ * vs industry-estimated so the "why" is concrete. Closes with a forward-looking
+ * note about Blot recalibrating as real campaign data lands — softens the
+ * uncertainty by setting the expectation that confidence improves over time.
+ */
+function describeConfidenceReason(confidence, label) {
+  // CVR is the dominant uncertainty for Sales projections without past data.
+  if (confidence.cvr === "low") {
+    if (confidence.cpm === "high" || confidence.cpm === "moderate") {
+      return `${label} confidence based on the data we have — your account has cost data, but conversion rate is still an industry estimate. Blot gets smarter as you run more campaigns.`;
+    }
+    return `${label} confidence based on the data we have — relying on industry estimates without your account data. Blot gets smarter as you run more campaigns.`;
+  }
+  // Edge cases when CVR isn't the bottleneck (future Shopify-CVR integration).
+  if (label === "High") {
+    return `${label} confidence based on the data we have — past performance from your account drives most of the projection.`;
+  }
+  return `${label} confidence based on the data we have — partial account data, partial industry estimate. Blot gets smarter as you run more campaigns.`;
+}
+
+/**
+ * Three-column breakdown showing past vs industry vs blended for each funnel
+ * input. Renders only when calibrationDetail is set (past Meta campaigns
+ * actually contributed to the recommendation). The point is transparency:
+ * the user sees both raw inputs Blot saw, and the blended values it used.
+ *
+ * CVR is shown as industry-only with a "—" in the past column so the user
+ * sees explicitly that we don't blend product-specific lower-funnel rates.
+ */
+function CalibrationBreakdown({ detail, eventName }) {
+  // Header copy adapts to:
+  //   1. Whether matched-objective campaigns drove the blend, OR cross-obj
+  //      fallback was used.
+  //   2. Whether the user has the "Use past campaign data" toggle on or off.
+  //      When off, switch the header from "Calibrated from N past campaigns"
+  //      to a clear "past data turned off, using industry baseline" line so
+  //      the user immediately understands why the past column is dashed out.
+  let header;
+  if (!detail.usePastData) {
+    const n = detail.pastCampaignCount;
+    header = `Past data turned off — using industry baseline (${n} past campaign${n === 1 ? "" : "s"} ignored)`;
+  } else if (detail.fromMatched) {
+    const n = detail.pastMatchedCount;
+    header = `Calibrated from ${n} past ${eventName} campaign${n === 1 ? "" : "s"} on your account`;
+  } else {
+    const n = detail.pastCampaignCount;
+    header = `Calibrated from ${n} past campaign${n === 1 ? "" : "s"} on your account (other objectives)`;
+  }
+
+  return (
+    <div className="space-y-2.5">
+      <p className="text-[11px] font-medium text-ink/70 leading-snug">{header}</p>
+
+      <div className="rounded-md border border-slate/10 bg-paper/50 p-2.5 space-y-2">
+        <div className="grid grid-cols-[minmax(0,1fr)_4rem_4rem_4rem] items-baseline gap-x-2.5 text-[10px] text-ink/45 uppercase tracking-wide font-medium">
+          <span></span>
+          <span className="text-right">Your past</span>
+          <span className="text-right">Industry</span>
+          <span className="text-right">Blot used</span>
+        </div>
+        <CalibrationRow
+          label={<HighlightedTerm term="cpm">Cost per 1k views</HighlightedTerm>}
+          past={detail.rawPastCpmCents != null ? fmtPrecise(detail.rawPastCpmCents) : "—"}
+          industry={detail.industryCpmCents != null ? fmtPrecise(detail.industryCpmCents) : "—"}
+          blended={detail.blendedCpmCents != null ? fmtPrecise(detail.blendedCpmCents) : "—"}
+        />
+        <CalibrationRow
+          label={<HighlightedTerm term="link ctr">Link CTR</HighlightedTerm>}
+          past={detail.rawPastCtrPct != null ? `${detail.rawPastCtrPct.toFixed(2)}%` : "—"}
+          industry={detail.industryCtrPct != null ? `${detail.industryCtrPct.toFixed(2)}%` : "—"}
+          blended={detail.blendedCtrPct != null ? `${detail.blendedCtrPct.toFixed(2)}%` : "—"}
+        />
+        <CalibrationRow
+          label={<HighlightedTerm term="conversion rate">Conversion rate</HighlightedTerm>}
+          past="—"
+          industry={detail.industryCvrPct != null ? `${detail.industryCvrPct.toFixed(2)}%` : "—"}
+          blended={detail.industryCvrPct != null ? `${detail.industryCvrPct.toFixed(2)}%` : "—"}
+        />
+      </div>
+    </div>
+  );
+}
+
+function CalibrationRow({ label, past, industry, blended }) {
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)_4rem_4rem_4rem] items-baseline gap-x-2.5">
+      <span className="text-[11px] text-ink/65">{label}</span>
+      <span className="text-[11px] text-ink/55 tabular-nums text-right">{past}</span>
+      <span className="text-[11px] text-ink/55 tabular-nums text-right">{industry}</span>
+      <span className="text-[11px] text-ink font-medium tabular-nums text-right">{blended}</span>
+    </div>
+  );
+}
+
 function MathRow({ label, value, hint, emphasis }) {
   const labelClass = emphasis
     ? "text-[12px] font-medium text-ink"
@@ -878,16 +1330,15 @@ function buildHeadline({
   if (isAtRecommendation) {
     return (
       <>
-        This is your <span className="font-medium text-ink">learning phase budget</span>. Meta sees about{" "}
+        This is your <HighlightedTerm term="learning phase">learning phase</HighlightedTerm> budget. Meta sees about{" "}
         <span className="font-medium text-ink">{projectedWeeklyEvents} {eventName} a week</span>{" "}
         at this rate, enough to find who your best customers are.
         {dailyRange && (
           <>
-            {" "}Honest range given industry CPM variance:{" "}
+            {" "}Honest range given industry <HighlightedTerm term="cpm">CPM</HighlightedTerm> variance:{" "}
             <span className="font-medium text-ink">{fmt(dailyRange.lowDaily)}-{fmt(dailyRange.highDaily)} a day</span>.
           </>
-        )}{" "}
-        Blot reviews at day 7 and day 14 and adjusts as your real numbers come in.
+        )}
       </>
     );
   }
@@ -895,16 +1346,16 @@ function buildHeadline({
     return (
       <>
         At this rate, Meta sees about{" "}
-        <span className="font-medium text-ink">{projectedWeeklyEvents} {eventName} a week</span>, plenty to find who your best customers are. Blot&apos;s learning phase budget is{" "}
-        {recPhrase} — Blot reviews at day 7 and day 14 to adjust.
+        <span className="font-medium text-ink">{projectedWeeklyEvents} {eventName} a week</span>, plenty to find who your best customers are. Blot&apos;s <HighlightedTerm term="learning phase">learning phase</HighlightedTerm> budget is{" "}
+        {recPhrase}.
       </>
     );
   }
   return (
     <>
       At this rate, Meta sees about{" "}
-      <span className="font-medium text-ink">{projectedWeeklyEvents} {eventName} a week</span>. It needs 50 to reliably find who your best customers are. Blot&apos;s learning phase budget is{" "}
-      {recPhrase}. Going lower stretches learning out and risks higher costs across the whole campaign. Blot reviews at day 7 and day 14 and recalibrates from your real numbers.
+      <span className="font-medium text-ink">{projectedWeeklyEvents} {eventName} a week</span>. It needs 50 to reliably find who your best customers are. Blot&apos;s <HighlightedTerm term="learning phase">learning phase</HighlightedTerm> budget is{" "}
+      {recPhrase}. Going lower stretches learning out and risks higher costs across the whole campaign.
     </>
   );
 }

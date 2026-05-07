@@ -200,6 +200,7 @@ function handleBudgetOrDuration(field, newValue, hypothetical, brandKit) {
     metaObjective,
     industryCategory: industry,
     brandKit: { industry },
+    businessModelOverride: hypothetical.business_model_override || hypothetical.business_model_used || null,
   });
 
   const sources = [
@@ -330,6 +331,7 @@ function handleTargetMetric(field, newValue, hypothetical, brandKit) {
     metaObjective,
     industryCategory: industry,
     brandKit: { industry },
+    businessModelOverride: hypothetical.business_model_override || hypothetical.business_model_used || null,
   });
 
   if (viability.learningPhaseRisk === "high") {

@@ -2,7 +2,9 @@
  * Compute aggregate CPA from selected Meta campaigns.
  * Uses costPerResult (Meta's reported CPA) to derive implied conversions,
  * avoiding double-counting from extractConversions() matching multiple action types.
- * Output shape is compatible with blendPastCPA() inputs.
+ * Pure aggregation helper — no longer feeds the budget recommendation
+ * (the campaign-level CPA blend was retired). Kept for any direct consumers
+ * that want a quick aggregate view.
  */
 
 function qualityTier(conversions, spendCents) {

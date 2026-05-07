@@ -116,6 +116,63 @@ describe("blendMetric", () => {
     expect(result.effectivePastWeight).toBe(0.5);
     expect(result.value).toBe(1650); // Exact midpoint of 1500 and 1800
   });
+
+  describe("sample-size-aware dampening", () => {
+    it("preserves more past weight when sample size is large", () => {
+      // Same 6.67x deviation as above, but with 50,000 impressions of measurement.
+      // Without sampleSize: dampening 0.25 → effectiveWeight 0.125.
+      // With high sampleSize: dampening softens toward 1.0 → much higher weight.
+      const result = blendMetric({
+        pastValue: 10000,
+        industryValue: 1500,
+        basePastWeight: 0.5,
+        sampleSize: 50000,
+      });
+      // raw 0.25, scale at >1000 events = 0.1, effective = 1 - 0.75×0.1 = 0.925.
+      // effectiveWeight = 0.5 × 0.925 = 0.4625.
+      expect(result.effectivePastWeight).toBeCloseTo(0.4625, 3);
+    });
+
+    it("still dampens fully when sample size is small", () => {
+      // Same deviation, low impression count → original full dampening.
+      const result = blendMetric({
+        pastValue: 10000,
+        industryValue: 1500,
+        basePastWeight: 0.5,
+        sampleSize: 30,
+      });
+      // raw 0.25, scale at ≤50 events = 1.0, effective = 0.25.
+      expect(result.effectivePastWeight).toBeCloseTo(0.125, 3);
+    });
+  });
+
+  describe("asymmetric dampening (conservativeDirection)", () => {
+    it("softens dampening when past CPM is higher than industry (past_higher)", () => {
+      // 5x deviation in the conservative-for-CPM direction. Without asymmetry,
+      // raw dampening would be 0.25. With asymmetry, halfway to 1.0 → 0.625.
+      const result = blendMetric({
+        pastValue: 7500,        // past higher
+        industryValue: 1500,
+        basePastWeight: 0.5,
+        conservativeDirection: "past_higher",
+      });
+      // raw 0.25 → softened to 0.625, effectiveWeight = 0.5 × 0.625 = 0.3125.
+      expect(result.effectivePastWeight).toBeCloseTo(0.3125, 3);
+    });
+
+    it("does NOT soften when past CPM is lower than industry", () => {
+      // Past LOWER than industry — that's the optimistic direction for CPM,
+      // not the conservative one. Asymmetric softening should NOT trigger.
+      const result = blendMetric({
+        pastValue: 300,         // past lower
+        industryValue: 1500,
+        basePastWeight: 0.5,
+        conservativeDirection: "past_higher",
+      });
+      // 5x deviation, raw 0.25, no asymmetric softening, effective 0.125.
+      expect(result.effectivePastWeight).toBeCloseTo(0.125, 3);
+    });
+  });
 });
 
 describe("resolveCalibratedMetrics — integration", () => {
@@ -179,7 +236,13 @@ describe("resolveCalibratedMetrics — integration", () => {
       currentObjective: "OUTCOME_SALES",
     });
     expect(result.source).toBe("blend");
-    expect(result.pastWeight).toBeCloseTo(0.5, 1);
+    // pastWeight = max(cpm.effective, ctr.effective). At 50 events the raw
+    // Bayesian weight is 0.5; CPM is multiplied by 0.8 (creative coupling)
+    // and CTR by 0.5 (heavier creative dependency), giving effective weights
+    // of 0.4 and 0.25 respectively. Max = 0.4.
+    expect(result.pastWeight).toBeCloseTo(0.4, 1);
+    expect(result.cpmPastWeight).toBeCloseTo(0.4, 1);
+    expect(result.ctrPastWeight).toBeCloseTo(0.25, 1);
   });
 
   it("falls back to industry when past has very few events", () => {

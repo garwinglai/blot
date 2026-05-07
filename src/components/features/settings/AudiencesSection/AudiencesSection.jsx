@@ -13,6 +13,8 @@ import {
 } from "@heroicons/react/24/outline";
 import Modal from "@/components/ui/Modal/Modal";
 import { useIntegrations } from "@/hooks/integrations/useIntegrations";
+import { useCustomerLists } from "@/hooks/integrations/useCustomerLists";
+import MetaCustomAudienceTosModal from "./MetaCustomAudienceTosModal";
 
 /**
  * Settings → Audiences
@@ -26,8 +28,10 @@ import { useIntegrations } from "@/hooks/integrations/useIntegrations";
  *   - Last-synced display
  */
 export default function AudiencesSection({ onSwitchTab }) {
-  const [lists, setLists] = useState([]);
-  const [loading, setLoading] = useState(true);
+  // Lists come from the shared SWR cache so the intake audience picker stays
+  // in sync — adding / deleting / resyncing here mutates the cache and the
+  // intake picker re-renders without a manual reload.
+  const { lists, loading, refresh: refreshLists } = useCustomerLists(true);
   const [error, setError] = useState(null);
   const [resyncingId, setResyncingId] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
@@ -39,31 +43,52 @@ export default function AudiencesSection({ onSwitchTab }) {
   const [helpOpen, setHelpOpen] = useState(false);
   const fileInputRef = useRef(null);
 
-  const { integrations } = useIntegrations();
+  const { integrations, refetch: refetchIntegrations } = useIntegrations();
   const shopifyConnected = !!integrations?.find((i) => i.platform === "shopify");
   const metaIntegration = integrations?.find((i) =>
     i.platform === "meta" && i.is_active && i.ad_account_id
   );
   const metaConnected = !!metaIntegration;
   const metaAdAccountId = metaIntegration?.ad_account_id?.replace(/^act_/, "") || null;
+  const tosAccepted = !!metaIntegration?.metadata?.custom_audience_tos_accepted_at;
   const hasShopifyList = lists.some((l) => l.source === "shopify");
 
-  const loadLists = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await fetch("/api/customer-lists");
-      if (res.ok) {
-        const data = await res.json();
-        setLists(data.lists || []);
-      }
-    } catch (err) {
-      console.error("[Audiences] failed to load:", err);
-    } finally {
-      setLoading(false);
-    }
+  // TOS modal — gates Shopify pull / CSV upload when the user hasn't yet
+  // accepted Meta's Custom Audience Terms. The modal records acceptance via
+  // /api/integrations/meta/accept-tos; afterward the queued action runs.
+  // If the user clicks "I've accepted" without actually accepting, the queued
+  // action returns subcode 1870090 → server reverts the flag → we re-open
+  // the modal with `tosModalError` so the user knows what to fix.
+  const [tosModalOpen, setTosModalOpen] = useState(false);
+  const [tosModalError, setTosModalError] = useState(null);
+  const [pendingAfterTos, setPendingAfterTos] = useState(null);
+
+  const requireTos = useCallback((action) => {
+    if (tosAccepted) return action();
+    setTosModalError(null);
+    setPendingAfterTos(() => action);
+    setTosModalOpen(true);
+  }, [tosAccepted]);
+
+  // Surface a TOS-not-accepted response from any upload path by re-opening
+  // the modal with a clarifying message. Caller passes the original action
+  // so the user can re-trigger after completing acceptance on Facebook.
+  const reopenTosModal = useCallback((action) => {
+    setTosModalError("Meta still isn't recognizing your acceptance. Open the link, complete every step on Facebook, then click I've accepted again.");
+    setPendingAfterTos(action ? () => action : null);
+    setTosModalOpen(true);
   }, []);
 
-  useEffect(() => { loadLists(); }, [loadLists]);
+  const handleTosAccepted = useCallback(async () => {
+    // Refresh integrations so metadata.custom_audience_tos_accepted_at is
+    // available locally on the next render.
+    await refetchIntegrations?.();
+    if (pendingAfterTos) {
+      const next = pendingAfterTos;
+      setPendingAfterTos(null);
+      next();
+    }
+  }, [refetchIntegrations, pendingAfterTos]);
 
   const handleResync = async (id) => {
     setResyncingId(id);
@@ -72,7 +97,7 @@ export default function AudiencesSection({ onSwitchTab }) {
       const res = await fetch(`/api/customer-lists/${id}/resync`, { method: "POST" });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Resync failed");
-      await loadLists();
+      await refreshLists();
     } catch (err) {
       setError(err.message || "Resync failed");
     } finally {
@@ -89,7 +114,7 @@ export default function AudiencesSection({ onSwitchTab }) {
         const data = await res.json().catch(() => ({}));
         throw new Error(data.error || "Delete failed");
       }
-      setLists((prev) => prev.filter((l) => l.id !== listToDelete.id));
+      await refreshLists();
       setListToDelete(null);
     } catch (err) {
       setError(err.message || "Delete failed");
@@ -111,6 +136,15 @@ export default function AudiencesSection({ onSwitchTab }) {
       });
       const data = await res.json();
       if (!res.ok) {
+        if (data.code === "meta_tos_not_accepted") {
+          // User clicked "I've accepted" but Meta says no. Refresh integrations
+          // (the upload route already reverted the flag), refresh lists, and
+          // re-open the modal with a clarifying error.
+          await refetchIntegrations?.();
+          await refreshLists();
+          reopenTosModal(handleShopifyPull);
+          return;
+        }
         if (data.code === "shopify_scope_missing" || data.needsReauth) {
           throw new Error("Shopify is connected but missing permission to read customers. Reconnect in Integrations.");
         }
@@ -119,7 +153,7 @@ export default function AudiencesSection({ onSwitchTab }) {
         }
         throw new Error(data.error || "Shopify pull failed");
       }
-      await loadLists();
+      await refreshLists();
     } catch (err) {
       setError(err.message || "Shopify pull failed");
     } finally {
@@ -152,17 +186,19 @@ export default function AudiencesSection({ onSwitchTab }) {
       });
       const data = await res.json();
       if (!res.ok) {
-        // TOS not accepted — surface the acceptance link inline so the user
-        // can open it in a new tab and retry the upload.
         if (data.code === "meta_tos_not_accepted") {
-          setMetaTosUrl(data.tosUrl);
-          setError("Meta requires you to accept the Custom Audience Terms before uploading. Accept the terms in the new tab, then retry.");
-          await loadLists();
+          // User clicked "I've accepted" but Meta says no. Server already
+          // reverted the flag — re-open the modal with a clarifying error
+          // and let them retry once they actually accept on Facebook.
+          await refetchIntegrations?.();
+          await refreshLists();
+          setUploadOpen(false);
+          reopenTosModal(() => handleCsvUpload(file));
           return;
         }
         throw new Error(data.error || "Upload failed");
       }
-      await loadLists();
+      await refreshLists();
       setUploadOpen(false);
     } catch (err) {
       setError(err.message || "Upload failed");
@@ -173,75 +209,75 @@ export default function AudiencesSection({ onSwitchTab }) {
 
   return (
     <div>
-      <div className="flex items-start justify-between mb-8 gap-3 flex-wrap">
-        <div className="min-w-0 space-y-2.5">
-          <div className="flex items-baseline gap-2">
+      <div className="mb-8">
+        <div className="flex items-center justify-between gap-3 flex-wrap mb-2.5">
+          <div className="flex items-baseline gap-2 min-w-0">
             <h2 className="text-lg font-medium text-ink">Audiences</h2>
             <button
               type="button"
               onClick={() => setHelpOpen(true)}
-              className="text-[12px] font-medium text-plum hover:text-plum/80 transition-colors"
+              className="text-[12px] font-medium text-ink hover:text-ink/80 transition-colors"
             >
               Learn more
             </button>
           </div>
-          <div className="text-sm text-slate space-y-2">
-            <p>Upload customers. Blot builds a lookalike on Meta.</p>
-            <ul className="list-disc pl-5 space-y-1">
-              <li>100+ matches to enable</li>
-              <li>1,000+ matches for stronger precision</li>
-            </ul>
-          </div>
+          {/* Upload actions are hidden in three states:
+              - Meta not connected       → "Connect Meta" banner owns the CTA
+              - Meta connected, TOS required → "Accept Terms" banner owns the CTA
+              - Otherwise                → buttons are shown as normal */}
+          {metaConnected && !metaTosUrl && (
+            <div className="flex items-center gap-2 flex-wrap justify-end">
+              {/* Shopify is the primary path — it's the better data source
+                  (auto-synced, LTV-enriched, always fresh). CSV is the fallback
+                  alternative. Primary filled ink + leads the row. */}
+              {shopifyConnected && !hasShopifyList && (
+                <button
+                  type="button"
+                  onClick={() => requireTos(handleShopifyPull)}
+                  disabled={pullingFromShopify}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-ink text-white text-[13px] font-medium hover:bg-ink/90 transition-colors disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {pullingFromShopify ? (
+                    <>
+                      <ArrowPathIcon className="w-3.5 h-3.5 animate-spin" />
+                      Pulling from Shopify…
+                    </>
+                  ) : (
+                    <>
+                      <ShoppingBagIcon className="w-3.5 h-3.5" />
+                      Pull from Shopify
+                    </>
+                  )}
+                </button>
+              )}
+              {!shopifyConnected && (
+                <button
+                  type="button"
+                  onClick={() => onSwitchTab?.("integrations")}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-ink text-white text-[13px] font-medium hover:bg-ink/90 transition-colors"
+                >
+                  <LinkIcon className="w-3.5 h-3.5" />
+                  Connect Shopify
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => requireTos(() => setUploadOpen(true))}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-ink/25 bg-transparent text-ink text-[13px] font-medium hover:bg-ink/5 hover:border-ink/40 transition-colors"
+              >
+                <ArrowUpTrayIcon className="w-3.5 h-3.5" />
+                Upload CSV
+              </button>
+            </div>
+          )}
         </div>
-        {/* Upload actions are hidden in three states:
-            - Meta not connected       → "Connect Meta" banner owns the CTA
-            - Meta connected, TOS required → "Accept Terms" banner owns the CTA
-            - Otherwise                → buttons are shown as normal */}
-        {metaConnected && !metaTosUrl && (
-          <div className="flex items-center gap-2 flex-wrap justify-end ml-auto">
-            {/* Shopify is the primary path — it's the better data source
-                (auto-synced, LTV-enriched, always fresh). CSV is the fallback
-                alternative. Primary filled plum + leads the row. */}
-            {shopifyConnected && !hasShopifyList && (
-              <button
-                type="button"
-                onClick={handleShopifyPull}
-                disabled={pullingFromShopify}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-plum text-white text-[13px] font-medium hover:bg-plum/90 transition-colors disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {pullingFromShopify ? (
-                  <>
-                    <ArrowPathIcon className="w-3.5 h-3.5 animate-spin" />
-                    Pulling from Shopify…
-                  </>
-                ) : (
-                  <>
-                    <ShoppingBagIcon className="w-3.5 h-3.5" />
-                    Pull from Shopify
-                  </>
-                )}
-              </button>
-            )}
-            {!shopifyConnected && (
-              <button
-                type="button"
-                onClick={() => onSwitchTab?.("integrations")}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-plum text-white text-[13px] font-medium hover:bg-plum/90 transition-colors"
-              >
-                <LinkIcon className="w-3.5 h-3.5" />
-                Connect Shopify
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => setUploadOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-plum/25 bg-transparent text-plum text-[13px] font-medium hover:bg-plum/5 hover:border-plum/40 transition-colors"
-            >
-              <ArrowUpTrayIcon className="w-3.5 h-3.5" />
-              Upload CSV
-            </button>
-          </div>
-        )}
+        <div className="text-sm text-slate space-y-2">
+          <p>Add your customer data so Meta can find more buyers like them — and avoid wasting spend on people who already bought.</p>
+          <ul className="list-disc pl-5 space-y-1">
+            <li>100+ matches to enable</li>
+            <li>1,000+ matches for stronger precision</li>
+          </ul>
+        </div>
       </div>
 
       {/* Subtle guidance when Shopify list already exists — point user to the
@@ -424,7 +460,7 @@ export default function AudiencesSection({ onSwitchTab }) {
                 href={metaTosUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-plum text-white text-[12px] font-medium hover:bg-plum/90 transition-colors"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-ink text-white text-[12px] font-medium hover:bg-ink/90 transition-colors"
               >
                 Accept Terms on Meta
               </a>
@@ -442,7 +478,7 @@ export default function AudiencesSection({ onSwitchTab }) {
             type="button"
             onClick={() => fileInputRef.current?.click()}
             disabled={uploading}
-            className="w-full px-4 py-5 rounded-lg border border-dashed border-slate/30 hover:border-plum/50 hover:bg-plum/[0.03] transition-colors text-[13px] text-ink/70 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+            className="w-full px-4 py-5 rounded-lg border border-dashed border-slate/30 hover:border-ink/50 hover:bg-ink/[0.03] transition-colors text-[13px] text-ink/70 disabled:cursor-not-allowed flex items-center justify-center gap-2"
           >
             {uploading ? (
               <>
@@ -501,6 +537,14 @@ export default function AudiencesSection({ onSwitchTab }) {
           </p>
         </div>
       </Modal>
+
+      <MetaCustomAudienceTosModal
+        open={tosModalOpen}
+        onClose={() => { setTosModalOpen(false); setTosModalError(null); setPendingAfterTos(null); }}
+        adAccountId={metaAdAccountId}
+        onAccepted={handleTosAccepted}
+        errorMessage={tosModalError}
+      />
     </div>
   );
 }
@@ -565,7 +609,7 @@ function AudienceRow({ list, metaAdAccountId, onResync, onDelete, resyncing, del
               rel="noopener noreferrer"
               aria-label="View on Meta"
               title="View on Meta"
-              className="p-1.5 rounded-md text-slate/50 hover:text-plum hover:bg-plum/5 transition-colors"
+              className="p-1.5 rounded-md text-slate/50 hover:text-ink hover:bg-ink/5 transition-colors"
               onClick={(e) => e.stopPropagation()}
             >
               <ArrowTopRightOnSquareIcon className="w-4 h-4" />
@@ -578,7 +622,7 @@ function AudienceRow({ list, metaAdAccountId, onResync, onDelete, resyncing, del
               disabled={resyncing || deleting}
               aria-label="Resync from Shopify"
               title="Resync from Shopify"
-              className="p-1.5 rounded-md text-slate/50 hover:text-plum hover:bg-plum/5 transition-colors disabled:cursor-not-allowed"
+              className="p-1.5 rounded-md text-slate/50 hover:text-ink hover:bg-ink/5 transition-colors disabled:cursor-not-allowed"
             >
               <ArrowPathIcon className={`w-4 h-4 ${resyncing ? "animate-spin" : ""}`} />
             </button>
@@ -687,7 +731,7 @@ function StatusDot({ tone }) {
 function ActionBanner({ icon: Icon, title, body, cta }) {
   const isExternal = !!cta.external;
   const buttonClass =
-    "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-plum text-white text-[12px] font-medium hover:bg-plum/90 transition-colors mt-1";
+    "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-ink text-white text-[12px] font-medium hover:bg-ink/90 transition-colors mt-1";
 
   return (
     <div className="mb-4 flex items-start gap-3 px-3.5 py-3 rounded-lg border border-plum/25 bg-plum/[0.03]">

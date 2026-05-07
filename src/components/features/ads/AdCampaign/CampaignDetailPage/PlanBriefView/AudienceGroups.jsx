@@ -51,22 +51,48 @@ function ordinal(n) {
   return n + (s[(v - 20) % 10] || s[v] || s[0]);
 }
 
+// Trim Blot's role suffix ("— 1% Lookalike", "— Past Customers") off
+// the audience name so we surface just the user's list name.
+function audienceSourceName(audience) {
+  if (!audience?.name) return null;
+  return audience.name.split("—")[0].trim() || null;
+}
+
 function describeAdSet(adSet, vm) {
+  const t = adSet?.targeting || {};
+  const lookalike = (t.custom_audiences || []).find((a) => a.role === "lookalike_1pct");
+  const excludesPastCustomers = (t.excluded_custom_audiences || []).some((a) => a.role === "past_customers");
+
   if (adSet.role === "prospecting") {
+    if (lookalike) {
+      const src = audienceSourceName(lookalike);
+      const tail = excludesPastCustomers ? ", excluding existing customers" : "";
+      return src
+        ? <>finding new buyers similar to your <span className="font-medium text-ink">{src}</span> list{tail}</>
+        : <>finding new buyers similar to your past customers{tail}</>;
+    }
     return <>testing 1 audience, letting Meta find your best buyers via <HighlightedTerm term="broad targeting">broad targeting</HighlightedTerm></>;
   }
+
   if (adSet.role === "retention") {
+    const pastCustomers = (t.custom_audiences || []).find((a) => a.role === "past_customers");
+    const src = audienceSourceName(pastCustomers);
     const cohortSize = vm.cohort?.size;
+    if (src) {
+      const sizeLabel = cohortSize ? `your ${cohortSize.toLocaleString()} customers` : "customers";
+      return <><HighlightedTerm term="re-target">re-targeting</HighlightedTerm> {sizeLabel} from your <span className="font-medium text-ink">{src}</span> list</>;
+    }
     return <><HighlightedTerm term="re-target">re-targeting</HighlightedTerm>{cohortSize ? ` your ${cohortSize.toLocaleString()} past customers` : " your past customers"}</>;
   }
   return adSet.name;
 }
 
 // Card-less Campaign structure list. Reads vm.adSets (the v4 fragment is
-// carried additively on v5 plans too, so this works for both shapes). v5AdSets
-// is accepted for back-compat but no longer drives a separate detail view —
-// per-ad-set targeting / optimization event live on AudienceAdSetCard, which
-// is no longer wired into the Summary surface.
+// carried additively on v5 plans too, so this works for both shapes).
+// describeAdSet pulls custom_audiences / excluded_custom_audiences off the
+// per-ad-set targeting block so the user's picked list (lookalike source,
+// past-customer cohort) surfaces inline instead of being hidden behind a
+// generic role label.
 export default function AudienceGroups({ vm }) {
   if (!vm) return null;
   const adSets = vm.adSets || [];

@@ -29,7 +29,6 @@ export default function IdleView({
   onDismissWelcome,
   showSuggestivePrompts = true,
   compact = false,
-  chatImages = [],
   welcomeFlow = false,
   checklistLoading = false,
 }) {
@@ -74,7 +73,6 @@ export default function IdleView({
                 onPrefillConsumed={onPrefillConsumed}
                 onUploadFile={onUploadFile}
                 compact={compact}
-                chatImages={chatImages}
               />
               <HomeFooter
                 hasActiveConversation={false}

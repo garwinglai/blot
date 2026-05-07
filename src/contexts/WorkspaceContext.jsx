@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 
 const WorkspaceContext = createContext(null);
 
-const VALID_PANELS = ["campaigns", "products", "assets", "brandkit", "settings", "plan"];
+const VALID_PANELS = ["campaigns", "products", "assets", "brandkit", "audiences", "settings", "plan"];
 
 export function WorkspaceProvider({ children }) {
   const [activePanel, setActivePanel] = useState(null);

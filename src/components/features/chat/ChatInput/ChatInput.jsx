@@ -27,7 +27,6 @@ export default function ChatInput({
   intakeActive = false,
   intakePaused = null,
   onResumeIntake = null,
-  chatImages = [],
 }) {
   const { openPanel } = useWorkspace();
 
@@ -48,7 +47,6 @@ export default function ChatInput({
   });
 
   const imageRow = useChatImageRow({
-    chatImages,
     draftImages: ui.draftImages,
     value: ui.value,
     setValue: ui.setValue,

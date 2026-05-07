@@ -5,10 +5,10 @@ import { AnimatePresence, motion } from "motion/react";
 import { XMarkIcon } from "@heroicons/react/24/outline";
 import IntakeQuestionCard from "./IntakeQuestionCard";
 import IntakeProductPickerCard from "./IntakeProductPickerCard";
-import IntakeDestinationCard from "./IntakeDestinationCard";
+import IntakeProductBlockedCard from "./IntakeProductBlockedCard";
+import IntakeIndustryProductConflictCard from "./IntakeIndustryProductConflictCard";
 import IntakeBrandEconomicsCard from "./IntakeBrandEconomicsCard";
 import IntakeConfirmCard from "./IntakeConfirmCard";
-import IntakeHistoricalDataCard from "./IntakeHistoricalDataCard";
 import IntakeObjectiveCard from "./IntakeObjectiveCard";
 import IntakeMetaPixelCard from "./IntakeMetaPixelCard";
 import IntakeGeoCard from "./IntakeGeoCard";
@@ -19,38 +19,77 @@ import IntakeDraftingState from "./IntakeDraftingState";
 import { getIndustryByLabel } from "@/playbooks/industriesMeta";
 import { recommendGoalOptions } from "@/playbooks/goalRecommendationPlaybook";
 import { useBrandKit } from "@/hooks";
+import { useIntegrations } from "@/hooks/integrations/useIntegrations";
+import { useMetaPixels } from "@/hooks/integrations/useMetaPixels";
+import { useCustomerLists } from "@/hooks/integrations/useCustomerLists";
+import { useCalibratedMetrics } from "@/hooks/plan";
+import { V5_ELIGIBLE_PRODUCT_TYPES, normalizeProductType, detectIndustryProductConflict, deriveBusinessModelFromProductType } from "@/constants/productTypes";
+import { inferBusinessModel } from "@/playbooks/businessModelMap";
 
 const CANCEL_THRESHOLD = 0;
 
-// sub_niche sits right after product_details because it's a product-level
-// compliance characterization ("is this specific product a regulated thing?"),
-// not a gotcha saved for review. Conditionally included — only rendered when
-// the user's industry has a subNiche definition (Finance, Legal, Mobile Apps).
-// `pixel` sits right after `objective` — picking a pixel (or explicitly
-// skipping to link-click) BEFORE product/budget math means the plan that
-// generates reflects the user's actual optimization path. Only renders for
-// Sales today (Leads + App are `coming_soon`; see IntakeObjectiveCard).
-const ALL_STEPS = ["objective", "pixel", "product_pick", "product_details", "sub_niche", "historical_data", "budget", "brand_economics", "geo", "customer_list", "confirm"];
+// product_pick is a merged step: pick one product AND enter the ad
+// destination URL (inline below the selected row). sub_niche follows
+// because it's a product-level compliance characterization, conditionally
+// included only when the industry has a subNiche definition (Finance, Legal,
+// Mobile Apps). `pixel` sits right after `objective` — picking a pixel (or
+// explicitly skipping to link-click) BEFORE product/budget math means the
+// plan that generates reflects the user's actual optimization path. Only
+// renders for Sales today (Leads + App are `coming_soon`; see
+// IntakeObjectiveCard).
+const ALL_STEPS = ["objective", "pixel", "product_pick", "industry_product_conflict", "sub_niche", "brand_economics", "budget", "geo", "customer_list", "confirm"];
 
 const STEP_TIPS = {
   objective: "Blot already has a recommendation based on your business — change it if something else fits better.",
   pixel: "Pixels track events such as purchases, add to carts, and link clicks.",
-  product_pick: "One product per campaign.",
-  product_details: "Where should clicks land?",
+  product_pick: "Pick one product and paste the link your ad should send people to.",
   sub_niche: "Meta requires specific category declarations for regulated products — this keeps your ads delivering.",
-  historical_data: "Past ad performance helps Blot set smarter budgets and goals.",
   geo: "Blot targets the US by default. You can narrow to specific states if your product is regional.",
-  customer_list: "Help Meta find more customers like your best ones.",
+  customer_list: "Pick a customer audience so Meta can target buyers like them and skip past purchasers.",
   budget: "Blot picks your budget, or set your own.",
   brand_economics: "Blot uses these to check whether your ad spend can stay profitable. Real numbers beat guesses.",
 };
 
-/** Derive active steps for this user. sub_niche is dropped unless the
- *  user's industry has a subNiche definition (Finance, Legal, Mobile Apps). */
-function getSteps(industryLabel) {
+/** Derive active steps for this user.
+ *  - sub_niche is dropped unless the user's industry has a subNiche definition
+ *    (Finance, Legal, Mobile Apps).
+ *  - brand_economics is dropped only when business_economics ALREADY has BOTH
+ *    AOV (aov_cents_override → aov_cents_computed → aov_cents cascade) AND
+ *    profit_margin_percent at the start of this intake, AND the user hasn't
+ *    visited the step yet. If the user visited the step (entered values +
+ *    saved as default mid-intake, which writes to business_economics), keep
+ *    it visible so they can navigate back to edit. The plan generator falls
+ *    back to business_economics values automatically when the answer is
+ *    absent (bulkIntakeController + prefillPlanFields).
+ *
+ * @param {Object} business - merged business object from useBrandKit().business
+ *   (includes business_economics fields: aov_cents_*, profit_margin_percent)
+ */
+function getSteps(industryLabel, business, answers = {}) {
   const industry = getIndustryByLabel(industryLabel);
-  if (industry?.subNiche) return ALL_STEPS;
-  return ALL_STEPS.filter((s) => s !== "sub_niche");
+  let steps = industry?.subNiche ? ALL_STEPS : ALL_STEPS.filter((s) => s !== "sub_niche");
+
+  const knownAovCents = business?.aov_cents_override ?? business?.aov_cents_computed ?? business?.aov_cents ?? null;
+  const knownMargin = business?.profit_margin_percent ?? null;
+  const userAlreadyAnswered = !!answers.brand_economics;
+  if (knownAovCents > 0 && knownMargin > 0 && !userAlreadyAnswered) {
+    steps = steps.filter((s) => s !== "brand_economics");
+  }
+
+  // industry_product_conflict only renders when:
+  //   - a product is picked AND its product_type is set AND
+  //   - the type doesn't match what the industry would expect AND
+  //   - the user hasn't already acknowledged via business_model_override
+  // When any of those is false, drop the step so the user never sees it.
+  const pickedType = answers.product_pick?.product_type || null;
+  const businessModel = inferBusinessModel(business || (industryLabel ? { industry: industryLabel } : null));
+  const conflict = detectIndustryProductConflict({ businessModel, productType: pickedType });
+  const acknowledged = !!answers.business_model_override;
+  if (!conflict || acknowledged) {
+    steps = steps.filter((s) => s !== "industry_product_conflict");
+  }
+
+  return steps;
 }
 
 /**
@@ -58,6 +97,7 @@ function getSteps(industryLabel) {
  * Product Pick → Product Details → Budget → Review & Confirm.
  */
 export default function IntakeQuestionBlock({
+  conversationId,
   intakeData,
   onSubmit,
   onCancel,
@@ -80,7 +120,32 @@ export default function IntakeQuestionBlock({
   // would have to restart intake to see the right questions — bad UX.
   const { business: liveBusiness } = useBrandKit();
   const industryLabel = liveBusiness?.industry || intakeData?.industryCategory || null;
-  const steps = useMemo(() => getSteps(industryLabel), [industryLabel]);
+
+  // Eagerly warm the Meta pixel cache when intake mounts. Conditional on an
+  // active Meta integration with an ad account selected — otherwise the hook
+  // is a no-op. SWR's dedup means IntakeMetaPixelCard reads the same cache
+  // entry without re-fetching when the user reaches the pixel step. Cache
+  // persists across step navigation (forward + back) for the session.
+  const { integrations } = useIntegrations();
+  const metaIntegrationReady = !!integrations?.find(
+    (i) => i.platform === "meta" && i.is_active && i.ad_account_id,
+  );
+  useMetaPixels(metaIntegrationReady);
+  // Same pattern for customer lists — warm the cache so the audience step
+  // (and the AudiencesSection in settings) read instantly. The list is
+  // small and rarely changes, so this is a cheap eager fetch.
+  useCustomerLists(true);
+  // Warm the calibrated-metrics cache (auto-pulled past Meta campaigns) so
+  // the budget step's CPA recommendation reflects the user's account
+  // history, not just industry medians. Same cache slot the bulk intake
+  // controller writes — warming it here means submission is a cache hit.
+  // Conditional on Meta being ready; otherwise the endpoint returns
+  // source: "no_meta" instantly and the simulator falls back to industry.
+  const intakeObjective = intakeData?.objective || "OUTCOME_SALES";
+  useCalibratedMetrics({
+    conversationId: metaIntegrationReady ? conversationId : null,
+    objective: metaIntegrationReady ? intakeObjective : null,
+  });
 
   // Live-derive the recommended objective from the current brand kit so the
   // "Blot recommends" accent tracks industry changes made in BrandKitPanel
@@ -105,16 +170,28 @@ export default function IntakeQuestionBlock({
   const hasInitial = Object.keys(cleanInitial).length > 0;
   const startingAnswers = hasInitial ? cleanInitial : (suggestedAnswers || {});
 
+  const [answers, setAnswers] = useState(startingAnswers);
+
+  // brand_economics is conditionally skipped when business_economics ALREADY
+  // has both AOV (override → computed → cents cascade) and profit_margin_percent,
+  // AND the user hasn't visited the step in this session. Once they've answered
+  // (`answers.brand_economics` set), we keep the step around so they can edit
+  // even if their save-as-default hydrated business_economics mid-flow.
+  const knownAovCents = liveBusiness?.aov_cents_override ?? liveBusiness?.aov_cents_computed ?? liveBusiness?.aov_cents ?? null;
+  const knownMargin = liveBusiness?.profit_margin_percent ?? null;
+  const hasAnsweredBrandEconomics = !!answers.brand_economics;
+  const pickedProductType = answers.product_pick?.product_type || null;
+  const hasAcknowledgedConflict = !!answers.business_model_override;
+  const steps = useMemo(
+    () => getSteps(industryLabel, liveBusiness, answers),
+    [industryLabel, knownAovCents, knownMargin, hasAnsweredBrandEconomics, pickedProductType, hasAcknowledgedConflict], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+
   const [currentStep, setCurrentStep] = useState(
     initialStep != null ? initialStep : hasInitial ? steps.length - 1 : 0
   );
-  const [answers, setAnswers] = useState(startingAnswers);
   const [drafts, setDrafts] = useState({});
   const [direction, setDirection] = useState(1);
-
-  // Prefetch campaign data on mount so step 3 doesn't need to load
-  const [campaignFetch, setCampaignFetch] = useState({ phase: "loading", campaigns: null });
-  const hasFetched = useRef(false);
 
   // Scroll-on-step-change: each step's content has a different natural height,
   // so when the user advances, the block grows or shrinks inside the chat
@@ -124,26 +201,6 @@ export default function IntakeQuestionBlock({
   const blockRef = useRef(null);
   const hasScrolledOnceRef = useRef(false);
 
-  const fetchCampaigns = useCallback(async () => {
-    setCampaignFetch({ phase: "loading", campaigns: null });
-    try {
-      const res = await fetch("/api/ads/meta/campaigns?datePreset=maximum");
-      if (!res.ok) { setCampaignFetch({ phase: "no_integration", campaigns: null }); return; }
-      const data = await res.json();
-      const withSpend = (data.campaigns || []).filter((c) => c.insights?.spend > 0);
-      if (!withSpend.length) { setCampaignFetch({ phase: "no_campaigns", campaigns: [] }); return; }
-      setCampaignFetch({ phase: "select", campaigns: withSpend });
-    } catch {
-      setCampaignFetch({ phase: "no_integration", campaigns: null });
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!hasFetched.current) {
-      hasFetched.current = true;
-      fetchCampaigns();
-    }
-  }, [fetchCampaigns]);
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
   const [editingFromConfirm, setEditingFromConfirm] = useState(false);
 
@@ -154,24 +211,58 @@ export default function IntakeQuestionBlock({
   // Keep currentStep aligned to the same stepKey when `steps` changes shape.
   // When industry changes mid-intake via BrandKitPanel, sub_niche appears or
   // disappears, which shifts every later step's index. Without this, a user
-  // on "historical_data" (index 3 without sub_niche) would suddenly land on
-  // "sub_niche" (index 3 with sub_niche) — confusing. We track the stepKey
-  // they're viewing and re-find its index in the new array.
+  // on the next step would suddenly land on a different one — confusing.
+  // We track the stepKey they're viewing and re-find its index in the new array.
+  //
+  // Caveat: we MUST distinguish "shape changed while user sat still" from
+  // "user navigated AND shape changed in the same render." The latter happens
+  // when an answer triggers a new conditional step (e.g. picking a product
+  // type that triggers industry_product_conflict). In that case the user
+  // explicitly advanced to currentStep — realigning by the prev stepKey would
+  // skip them past the freshly-inserted step. Track prev currentStep so we
+  // can tell which case fired.
   const prevStepsRef = useRef(steps);
+  const prevStepIdxRef = useRef(currentStep);
   useEffect(() => {
     const prev = prevStepsRef.current;
-    if (prev === steps) return;
-    const prevKey = prev[currentStep];
+    const prevStepIdx = prevStepIdxRef.current;
+
+    // Shape unchanged — just track the new index.
+    if (prev === steps) {
+      prevStepIdxRef.current = currentStep;
+      return;
+    }
+
+    // Shape changed AND user navigated in the same render: honor the
+    // navigation, currentStep already points at where the user wants to be in
+    // the new array. Don't realign by stepKey or we'd jump past inserted steps.
+    if (prevStepIdx !== currentStep) {
+      prevStepsRef.current = steps;
+      prevStepIdxRef.current = currentStep;
+      return;
+    }
+
+    // Shape changed while user sat still (industry change mid-intake): realign
+    // by stepKey so they don't get yanked to a different step.
+    const prevKey = prev[prevStepIdx];
     prevStepsRef.current = steps;
-    if (!prevKey) return;
+    if (!prevKey) {
+      prevStepIdxRef.current = currentStep;
+      return;
+    }
     const newIdx = steps.indexOf(prevKey);
     if (newIdx >= 0 && newIdx !== currentStep) {
       setCurrentStep(newIdx);
+      prevStepIdxRef.current = newIdx;
     } else if (newIdx < 0) {
       // Current step was removed (e.g. user was on sub_niche, industry changed
       // to a non-regulated one). Clamp to a valid index — the step at the same
       // position in the new array, which is the logical next step.
-      setCurrentStep(Math.min(currentStep, steps.length - 1));
+      const clamped = Math.min(currentStep, steps.length - 1);
+      setCurrentStep(clamped);
+      prevStepIdxRef.current = clamped;
+    } else {
+      prevStepIdxRef.current = currentStep;
     }
   }, [steps, currentStep]);
 
@@ -250,23 +341,35 @@ export default function IntakeQuestionBlock({
     (key, value) => {
       setAnswers((prev) => {
         const next = { ...prev, [key]: value };
-        // When a different product is selected, clear dependent steps so they re-initialize
-        if (key === "product_pick") {
-          const prevId = prev.product_pick?.id;
-          const newId = value?.id;
-          const sameProduct = prevId && newId && prevId === newId;
-          if (!sameProduct) {
-            delete next.product_details;
-            delete next.historical_data;
-            setDrafts((d) => { const n = { ...d }; delete n.product_details; return n; });
-          }
+        // The merged product step emits both `product_pick` (selected product
+        // metadata) and `product_details` (URL destination shape consumed by
+        // the plan generator). Fan out from the bundled `productDetails`
+        // field on the product_pick answer so downstream code reading
+        // answers.product_details keeps working unchanged.
+        if (key === "product_pick" && value?.productDetails) {
+          next.product_details = value.productDetails;
         }
         return next;
       });
+      // Block forward navigation when the picked product's type isn't yet
+      // supported by plan generation. Stays on the product_pick step; the
+      // render path swaps the picker for the blocked / coming-soon card.
+      if (key === "product_pick" && value?.product_type && !V5_ELIGIBLE_PRODUCT_TYPES.has(value.product_type)) {
+        return;
+      }
       advance();
     },
     [advance]
   );
+
+  const handleResetProductPick = useCallback(() => {
+    setAnswers((prev) => {
+      const next = { ...prev };
+      delete next.product_pick;
+      delete next.product_details;
+      return next;
+    });
+  }, []);
 
   const handleSkip = useCallback(
     (key) => {
@@ -310,14 +413,13 @@ export default function IntakeQuestionBlock({
   const STEP_QUESTIONS = {
     objective: "What's the goal of this campaign?",
     pixel: "Select a pixel",
-    product_pick: "Which product do you want to advertise?",
-    product_details: "Where should ads send people?",
+    product_pick: "Pick a product and add the link",
+    industry_product_conflict: "Quick check",
     sub_niche: "Compliance check",
     budget: "Schedule & budget",
     brand_economics: "Confirm your unit economics",
-    historical_data: "Do you have past ad data for this product?",
     geo: "Where do you want to run ads?",
-    customer_list: "Do you have an existing customer list?",
+    customer_list: "Pick a customer audience",
   };
   const currentQuestion = STEP_QUESTIONS[stepKey] || questionData?.question || "";
   const stepNumber = currentStep + 1;
@@ -430,25 +532,41 @@ export default function IntakeQuestionBlock({
                 disabled={disabled}
               />
             ) : stepKey === "product_pick" ? (
-              <IntakeProductPickerCard
-                onSelect={(val) => handleSelect("product_pick", val)}
-                onChatAbout={() => handleChatAbout("product_pick")}
-                disabled={disabled}
-                onPrev={currentStep > 0 ? () => goBack(currentStep - 1) : undefined}
-                mentionedProductId={suggestedAnswers?._productHint}
-                selectedProductId={answers.product_pick?.id}
-              />
-            ) : stepKey === "product_details" ? (
-              <IntakeDestinationCard
-                key={`destination-${answers.product_pick?.id || ""}-${answers.product_pick?.name || ""}`}
-                products={answers.product_pick ? [answers.product_pick] : []}
-                previousData={answers.product_details}
-                draft={drafts.product_details}
-                onSelect={(val) => handleSelect("product_details", val)}
-                onDraftChange={(d) => setDrafts((prev) => ({ ...prev, product_details: d }))}
-                onChatAbout={() => handleChatAbout("product_details")}
-                disabled={disabled}
+              answers.product_pick?.product_type && !V5_ELIGIBLE_PRODUCT_TYPES.has(answers.product_pick.product_type) ? (
+                <IntakeProductBlockedCard
+                  productType={answers.product_pick.product_type}
+                  productName={answers.product_pick.name}
+                  onResetPick={handleResetProductPick}
+                  onPrev={currentStep > 0 ? () => goBack(currentStep - 1) : undefined}
+                  disabled={disabled}
+                />
+              ) : (
+                <IntakeProductPickerCard
+                  onSelect={(val) => handleSelect("product_pick", val)}
+                  onChatAbout={() => handleChatAbout("product_pick")}
+                  disabled={disabled}
+                  onPrev={currentStep > 0 ? () => goBack(currentStep - 1) : undefined}
+                  mentionedProductId={suggestedAnswers?._productHint}
+                  selectedProductId={answers.product_pick?.id}
+                  previousUrl={answers.product_details?.products?.[0]?.url || null}
+                />
+              )
+            ) : stepKey === "industry_product_conflict" ? (
+              <IntakeIndustryProductConflictCard
+                conflict={detectIndustryProductConflict({
+                  businessModel: inferBusinessModel(liveBusiness || (industryLabel ? { industry: industryLabel } : null)),
+                  productType: answers.product_pick?.product_type,
+                })}
+                industryLabel={industryLabel}
+                productName={answers.product_pick?.name}
+                onAcknowledge={() => {
+                  const override = deriveBusinessModelFromProductType(answers.product_pick?.product_type);
+                  setAnswers((prev) => ({ ...prev, business_model_override: override }));
+                  advance();
+                }}
+                onChangeProductType={() => goBack("product_pick")}
                 onPrev={() => goBack(currentStep - 1)}
+                disabled={disabled}
               />
             ) : stepKey === "brand_economics" ? (
               <IntakeBrandEconomicsCard
@@ -466,18 +584,6 @@ export default function IntakeQuestionBlock({
                 onChatAbout={() => handleChatAbout("sub_niche")}
                 onPrev={() => goBack(currentStep - 1)}
                 disabled={disabled}
-              />
-            ) : stepKey === "historical_data" ? (
-              <IntakeHistoricalDataCard
-                previousData={answers.historical_data}
-                onSelect={(val) => handleSelect("historical_data", val)}
-                onSkip={() => handleSkip("historical_data")}
-                onPrev={() => goBack(currentStep - 1)}
-                disabled={disabled}
-                suggestedObjective={effectiveObjective}
-                prefetchedPhase={campaignFetch.phase}
-                prefetchedCampaigns={campaignFetch.campaigns}
-                onRefresh={fetchCampaigns}
               />
             ) : stepKey === "geo" ? (
               <IntakeGeoCard
@@ -499,21 +605,22 @@ export default function IntakeQuestionBlock({
               />
             ) : stepKey === "budget" ? (
               <BudgetImpactSimulator
+                conversationId={conversationId}
                 product={{
                   ...answers.product_pick,
-                  // AOV / margin source-of-truth has moved to the brand_economics
-                  // step (which lives AFTER budget). For the budget slider's
-                  // profitability signal, fall back to brandKit defaults so the
-                  // slider has reasonable numbers to compute against. The
-                  // brand_economics step's values then override these in the
-                  // confirm step + plan generation.
-                  marginPercent: liveBusiness?.profit_margin_percent ?? null,
-                  priceCents: liveBusiness?.aov_cents ?? null,
+                  // brand_economics now precedes budget in the step order, so the
+                  // user's confirmed AOV/margin (when they answered the step) is
+                  // the source of truth for the slider's profitability signal.
+                  // Cascade matches prefillPlanFields.js: intake brand_economics
+                  // → brandKit → null. Without this, intake's projection used
+                  // brand-kit defaults while plan-gen used the user-confirmed
+                  // intake values, causing post-submission CPA drift.
+                  marginPercent: answers.brand_economics?.margin_percent ?? liveBusiness?.profit_margin_percent ?? null,
+                  priceCents: answers.brand_economics?.aov_cents ?? liveBusiness?.aov_cents ?? null,
                 }}
                 objectiveKey={effectiveObjective}
                 industryCategory={industryLabel}
                 extractedBudget={answers.budget || suggestedAnswers?.budget || null}
-                historicalData={answers.historical_data || null}
                 onSelect={(val) => handleSelect("budget", val)}
                 onChatAbout={handleChatAbout}
                 onPrev={() => goBack(currentStep - 1)}

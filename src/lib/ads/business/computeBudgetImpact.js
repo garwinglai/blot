@@ -22,7 +22,6 @@ import { lookupIndustryBenchmarks } from "@/playbooks/industryBenchmarks";
 import { OBJECTIVE_BUDGET_KNOWLEDGE, EVENT_NAMES } from "@/playbooks/objectivePlacementPlaybook";
 import { getSeasonalMultiplier } from "@/playbooks/seasonalityMultipliers";
 import { computePhasedPlan } from "@/playbooks/budgetPacingPlaybook";
-import { blendPastCPA } from "@/lib/ads/business/pastCampaignBlending";
 import { projectCpaFromFunnel, projectCpaRangeFromFunnel } from "@/lib/ads/business/mathHelpers";
 
 /**
@@ -49,6 +48,7 @@ function projectSalesCpaFromBenchmarks(benchmarks) {
   };
 }
 
+
 const LEARNING_PHASE_EVENTS = 50;
 
 /**
@@ -66,7 +66,6 @@ export function computeBudgetImpact({
   marginPercent = null,
   priceCents = null,
   industryCategory = null,
-  pastCampaignData = null,
   resolvedBenchmarks = null,
 }) {
   if (!dailyCents || dailyCents <= 0) {
@@ -127,24 +126,6 @@ export function computeBudgetImpact({
   // Seasonal adjustment — what Meta charges fluctuates by month.
   const seasonalMultiplier = getSeasonalMultiplier(industryCategory);
   costPerEventCents = Math.round(costPerEventCents * seasonalMultiplier);
-
-  // Past campaign data blending — use real data when available, skip on objective mismatch.
-  if (pastCampaignData && (pastCampaignData.eventCpaCents || pastCampaignData.purchaseCpaCents)) {
-    const matchesObjective = !pastCampaignData.objectiveKey || pastCampaignData.objectiveKey === objectiveKey;
-    if (matchesObjective) {
-      const blended = blendPastCPA({
-        pastCpaCents: pastCampaignData.eventCpaCents ?? pastCampaignData.purchaseCpaCents,
-        eventCount: pastCampaignData.eventCount ?? pastCampaignData.purchaseCount,
-        dataAgeDays: pastCampaignData.dataAgeDays,
-        industryBenchmarkCpaCents: costPerEventCents,
-        objectiveKey,
-      });
-      costPerEventCents = blended.blendedCpaCents;
-      cpaSource = "past_campaign_blend";
-    } else {
-      cpaSource = "industry_benchmark_mismatch";
-    }
-  }
 
   // Break-even CPA: max you can spend per sale and still profit (Sales only).
   // This is a profitability threshold, NOT a cost estimate.
@@ -226,17 +207,16 @@ export function computeTestPlan({
   marginPercent = null,
   priceCents = null,
   industryCategory = null,
-  pastCampaignData = null,
 }) {
   if (!totalBudgetCents || totalBudgetCents <= 0) {
-    const impact = computeBudgetImpact({ dailyCents: 0, objectiveKey, marginPercent, priceCents, industryCategory, pastCampaignData });
+    const impact = computeBudgetImpact({ dailyCents: 0, objectiveKey, marginPercent, priceCents, industryCategory });
     return { totalBudgetCents: 0, dailyCents: 0, durationDays: 7, budgetType: "lifetime", label: "$0 over 7 days", impact };
   }
 
-  const phasedPlan = computePhasedPlan({ totalBudgetCents, objectiveKey, marginPercent, priceCents, industryCategory, pastCampaignData });
+  const phasedPlan = computePhasedPlan({ totalBudgetCents, objectiveKey, marginPercent, priceCents, industryCategory });
   const dailyCents = phasedPlan.phase1.dailyCents;
   const durationDays = phasedPlan.phase1.durationDays + (phasedPlan.remaining?.durationDays || 0);
-  const impact = computeBudgetImpact({ dailyCents, objectiveKey, marginPercent, priceCents, industryCategory, pastCampaignData });
+  const impact = computeBudgetImpact({ dailyCents, objectiveKey, marginPercent, priceCents, industryCategory });
 
   const fmt = (c) => `$${Math.round(c / 100).toLocaleString()}`;
   const label = `${fmt(totalBudgetCents)} over ${durationDays} days (${fmt(dailyCents)}/day)`;
@@ -247,14 +227,15 @@ export function computeTestPlan({
 /**
  * Compute Blot's recommended total test budget from product economics.
  * Target: Phase 1 cost (50 events at seasonally adjusted CPA).
- * Blends with past CPA when the user has historical data for this objective.
+ * Calibrated metrics (per-account CPM/CTR pulled at intake) flow in via
+ * resolvedBenchmarks → projectSalesCpaFromBenchmarks; no separate past-CPA
+ * blend layer.
  */
 export function computeRecommendedTotalBudget({
   objectiveKey = "OUTCOME_SALES",
   marginPercent = null,
   priceCents = null,
   industryCategory = null,
-  pastCampaignData = null,
   resolvedBenchmarks = null,
   expectedAdSetCount = 1,
 }) {
@@ -265,9 +246,11 @@ export function computeRecommendedTotalBudget({
   let priceCentsUsed = null;
   let avgRoasUsed = null;
   if (objectiveKey === "OUTCOME_SALES") {
-    // Funnel-derived CPA is the honest projection. Replaces the prior
-    // `priceCents / avg_roas` formula. Same shared helper drives the plan's
-    // computeProfitabilityCheck — intake recommendation now matches plan.
+    // Funnel-derived CPA at the midpoint. The simulator now surfaces the
+    // full CPA range (low/mid/high) and confidence indicators alongside this
+    // anchor, so users see uncertainty explicitly instead of having it baked
+    // into a high-end default. If they want a conservative buffer they can
+    // bump the slider up — the band tells them the spread.
     const funnel = projectSalesCpaFromBenchmarks(benchmarks);
     if (funnel) {
       costPerEventCents = funnel.cpaCents;
@@ -294,32 +277,11 @@ export function computeRecommendedTotalBudget({
   const seasonalMultiplier = getSeasonalMultiplier(industryCategory);
   costPerEventCents = Math.round(costPerEventCents * seasonalMultiplier);
 
-  // Capture the pre-blend industry-only number so the UI can show users where
-  // the final CPA actually came from. Without this the reasoning card claims
-  // "Your past CPA: $X" when X is really a blended number.
+  // Industry-anchored CPA used for the variance band and the simulator's
+  // "from industry benchmarks" line. With the prior past-CPA blend layer
+  // removed, this equals costPerEventCents — calibrated CPM/CTR from the
+  // account already entered via projectSalesCpaFromBenchmarks above.
   const industryCpaCents = costPerEventCents;
-  let rawPastCpaCents = null;
-  let pastWeight = 0;
-
-  // Blend with past CPA when available and objectives match. Same logic as
-  // computeBudgetImpact so the recommendation is calibrated from the user's
-  // own data when they have it.
-  if (pastCampaignData && (pastCampaignData.eventCpaCents || pastCampaignData.purchaseCpaCents)) {
-    const matchesObjective = !pastCampaignData.objectiveKey || pastCampaignData.objectiveKey === objectiveKey;
-    if (matchesObjective) {
-      rawPastCpaCents = pastCampaignData.eventCpaCents ?? pastCampaignData.purchaseCpaCents;
-      const blended = blendPastCPA({
-        pastCpaCents: rawPastCpaCents,
-        eventCount: pastCampaignData.eventCount ?? pastCampaignData.purchaseCount,
-        dataAgeDays: pastCampaignData.dataAgeDays,
-        industryBenchmarkCpaCents: costPerEventCents,
-        objectiveKey,
-      });
-      costPerEventCents = blended.blendedCpaCents;
-      pastWeight = blended.pastWeight;
-      cpaSource = "past_campaign_blend";
-    }
-  }
 
   // Meta's learning-phase floor is 50 conversions per AD SET per week, not
   // per campaign. With CBO + multiple ad sets the campaign needs N × 50 to
@@ -349,18 +311,11 @@ export function computeRecommendedTotalBudget({
       cvrPct: benchmarks.conversion_rate_pct,
     });
     if (range) {
-      // Apply the same seasonal multiplier and (when present) the past-data
-      // weighting on both endpoints so the band stays internally consistent
-      // with the midpoint cost. Past CPA blending shrinks the band toward the
-      // user's actual data when their sample is large enough — exactly what
-      // we want once they've cleared learning at least once.
-      const adjustEndpoint = (cpa) => {
-        const seasoned = Math.round(cpa * seasonalMultiplier);
-        if (rawPastCpaCents != null && pastWeight > 0) {
-          return Math.round(rawPastCpaCents * pastWeight + seasoned * (1 - pastWeight));
-        }
-        return seasoned;
-      };
+      // Apply the seasonal multiplier on both endpoints so the band stays
+      // internally consistent with the midpoint cost. Calibrated CPM/CTR
+      // (when present in resolvedBenchmarks) already shaped range.low / high
+      // upstream — no separate past-CPA weighting at this layer.
+      const adjustEndpoint = (cpa) => Math.round(cpa * seasonalMultiplier);
       const lowCpa = adjustEndpoint(range.low);
       const highCpa = adjustEndpoint(range.high);
       totalBudgetRangeCents = {
@@ -381,8 +336,6 @@ export function computeRecommendedTotalBudget({
     expectedAdSetCount: adSetCount,
     reason,
     industryCpaCents,
-    rawPastCpaCents,
-    pastWeight,
     priceCentsUsed,
     avgRoasUsed,
     industryCategory,

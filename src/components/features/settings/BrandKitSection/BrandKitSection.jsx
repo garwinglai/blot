@@ -73,7 +73,7 @@ export function BrandKitSection({ initialTab = "brand" }) {
   return (
     <div className="relative flex flex-col min-h-full px-1">
       {/* Tabs as title */}
-      <div className="sticky top-0 z-10 -mx-1 px-1 pt-2 pb-3 flex justify-start gap-4 bg-paper/90 backdrop-blur-sm shadow-[0_6px_10px_-8px_rgba(0,0,0,0.12)]">
+      <div className="flex items-center gap-4 mb-3">
         {[
           { key: "brand", label: "Brand Kit" },
           { key: "industry", label: "Industry Info" },
@@ -81,7 +81,7 @@ export function BrandKitSection({ initialTab = "brand" }) {
           <button
             key={tab.key}
             onClick={() => setActiveTab(tab.key)}
-            className={`text-lg pb-1 transition-colors ${
+            className={`text-lg transition-colors ${
               activeTab === tab.key
                 ? "nav-glow-text font-semibold"
                 : "font-medium text-slate hover:text-ink"
@@ -160,7 +160,7 @@ export function BrandKitSection({ initialTab = "brand" }) {
         <div className="px-8 py-6 pb-12">
           <IndustryInfoTab
             industryLabel={brandKit.business?.industry}
-            aovCents={brandKit.business?.aov_cents_override || brandKit.business?.aov_cents_computed || null}
+            aovCents={brandKit.business?.aov_cents_override ?? null}
             marginPercent={brandKit.business?.profit_margin_percent || null}
             sourceUrl={brandKit.business?.source_url || null}
             onBusinessUpdate={(fields) => brandKit.updateBusiness({ ...brandKit.business, ...fields })}

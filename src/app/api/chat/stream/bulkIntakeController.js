@@ -14,14 +14,14 @@ import { stripXmlFromContent } from "@/lib/utils/sanitizeContent";
 import { refreshBenchmarksIfStale } from "@/lib/ads/business/benchmarkRefresh";
 import { extractUserSignals } from "@/lib/ads/business/extractUserSignals";
 import { resolveBenchmarks, deriveGeoRegion, deriveProductType, toAovBracket, toBudgetBracket } from "@/lib/ads/business/resolveBenchmarks";
+import { getCampaigns } from "@/services/meta";
 import { getPixelsForAdAccount } from "@/services/meta/pixel";
 import { resolvePixel } from "@/lib/ads/business/pixelResolution";
 import { getOrCreateWebsiteAudience } from "@/services/meta/customAudiences";
-import { computeCampaignAov } from "@/services/meta/aovFromActionValues";
-import { resolveAovOverrideForPlan } from "@/lib/ads/business/resolveAovOverrideForPlan";
 import { resolveCohortMetrics } from "@/lib/ads/business/resolveCohortMetrics";
 import { buildPlanAlertsText } from "@/lib/ads/business/buildPlanAlerts";
 import { buildPlanStructureText } from "@/lib/ads/business/buildPlanStructure";
+import { logEvent } from "@/lib/utils/eventLog";
 
 export async function runBulkIntakeController({
   controller,
@@ -75,28 +75,114 @@ export async function runBulkIntakeController({
   // 2. Separate additional notes from core intake answers
   const { additional_notes, ...coreAnswers } = intakeBulkAnswers;
 
-  // 3. Compute calibrated metrics from the user's selected past campaigns (Phase 3).
-  //    Pure pass-through: rollup is computed for THIS plan only, never stored.
-  //    Each plan generation reflects exactly the user's current selection — no
-  //    cached carry-over, no cross-product contamination, no stale data.
-  //    If no past campaigns are selected, prefillPlanFields falls back to industry.
+  // 3. Resolve the active Meta integration up-front. Used by the auto-pull
+  //    below, pixel landing-page fallback, and Website Custom Audience setup.
+  //    Returns null when the user hasn't connected Meta — downstream blocks
+  //    handle that gracefully and fall back to industry benchmarks.
+  const { data: integration } = await supabase
+    .from("user_integrations")
+    .select("access_token, ad_account_id")
+    .eq("user_id", userId)
+    .eq("platform", "meta")
+    .eq("is_active", true)
+    .not("ad_account_id", "is", null)
+    .limit(1)
+    .maybeSingle();
+
+  // 4. Auto-pull past Meta campaigns server-side and compute calibrated
+  //    metrics. Replaces the legacy user-facing historical_data intake step.
+  //    Fetch all campaigns with spend > 0, run rollupMetricsFromCampaigns to
+  //    derive upper-funnel CPM + CTR via Bayesian blending with industry. CVR
+  //    is stripped here (past Meta CVR is product-specific and unreliable as
+  //    an account-wide signal); industry CVR fills the cascade. AOV comes
+  //    from the brand_economics step.
+  //
+  //    Cached on conversation.metadata.calibrated_metrics_cache for 24h to
+  //    avoid redundant Meta API calls on intake re-submission.
+  const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+  // Bumped any time the rollup math changes shape so prior cache entries
+  // are treated as misses. Must match the value in the calibrated-metrics
+  // GET endpoint (src/app/api/conversations/[id]/calibrated-metrics/route.js).
+  const CACHE_SCHEMA_VERSION = 7;
+  const objectiveKey = coreAnswers.objective || "OUTCOME_LEADS";
   let calibratedMetrics = null;
-  const pastCampaigns = coreAnswers.historical_data?.selectedCampaigns || [];
-  if (pastCampaigns.length > 0 && Array.isArray(pastCampaigns) && pastCampaigns[0]?.insights) {
-    try {
-      const objectiveKey = coreAnswers.objective || "OUTCOME_LEADS";
-      const rollup = rollupMetricsFromCampaigns({ campaigns: pastCampaigns, currentObjective: objectiveKey });
-      calibratedMetrics = buildCalibratedMetricsPayload(rollup, "past_campaigns");
+  let autoPulledCampaignCount = 0;
+  let autoPulledMatchedCount = 0;
+  let cacheHit = false;
+  let pastCampaigns = [];
+
+  const cachedCalibration = existingMeta?.calibrated_metrics_cache;
+  if (
+    cachedCalibration?.fetched_at &&
+    cachedCalibration.objective === objectiveKey &&
+    cachedCalibration.schema_version === CACHE_SCHEMA_VERSION
+  ) {
+    const ageMs = Date.now() - new Date(cachedCalibration.fetched_at).getTime();
+    if (ageMs < CACHE_TTL_MS) {
+      calibratedMetrics = cachedCalibration.calibrated_metrics || null;
+      autoPulledCampaignCount = cachedCalibration.campaign_count || 0;
+      autoPulledMatchedCount = cachedCalibration.matched_count || 0;
+      pastCampaigns = cachedCalibration.campaigns || [];
+      cacheHit = true;
       console.info(
-        `[BulkIntake] calibration: ${rollup.matchedObjectiveCount}/${rollup.campaignCount} matching campaigns, ` +
-        `cpm=${rollup.blendedCpmCents} ctr=${rollup.blendedCtrPct} cvr=${rollup.blendedCvrPct}`
+        `[BulkIntake] auto-pull: cache hit (age ${Math.round(ageMs / 60000)}m, ${autoPulledCampaignCount} campaigns)`
       );
-    } catch (err) {
-      console.error("[BulkIntake] calibration failed:", err.message);
     }
   }
 
-  // 4a. Pixel resolution + retargeting pool check.
+  if (!cacheHit && integration?.access_token && integration?.ad_account_id) {
+    try {
+      const all = await getCampaigns(integration.access_token, integration.ad_account_id, {
+        datePreset: "maximum",
+      });
+      pastCampaigns = (all || []).filter((c) => (c?.insights?.spend || 0) > 0);
+      autoPulledCampaignCount = pastCampaigns.length;
+      console.info(
+        `[BulkIntake] auto-pull: fetched ${pastCampaigns.length} campaigns with spend (of ${all?.length || 0} total)`
+      );
+
+      if (pastCampaigns.length > 0) {
+        const rollup = rollupMetricsFromCampaigns({ campaigns: pastCampaigns, currentObjective: objectiveKey });
+        calibratedMetrics = buildCalibratedMetricsPayload(rollup, "past_campaigns");
+        autoPulledMatchedCount = rollup.matchedObjectiveCount || 0;
+        // Always strip past CVR — product-specific, not a reliable account
+        // signal. Phase 2 will remove CVR blending from resolveCalibratedMetrics
+        // entirely; until then this strip preserves the same outcome.
+        if (calibratedMetrics) {
+          calibratedMetrics = { ...calibratedMetrics, meta_cvr_pct: null };
+        }
+        console.info(
+          `[BulkIntake] calibration: ${rollup.matchedObjectiveCount}/${rollup.campaignCount} matching, ` +
+          `cpm=${rollup.blendedCpmCents} ctr=${rollup.blendedCtrPct} (cvr=industry)`
+        );
+      }
+
+      // Persist cache (best-effort; failure does not block plan generation).
+      const cachePayload = {
+        objective: objectiveKey,
+        calibrated_metrics: calibratedMetrics,
+        campaign_count: autoPulledCampaignCount,
+        matched_count: autoPulledMatchedCount,
+        campaigns: pastCampaigns,
+        fetched_at: new Date().toISOString(),
+        schema_version: CACHE_SCHEMA_VERSION,
+      };
+      supabase
+        .from("conversations")
+        .update({
+          metadata: { ...existingMeta, intake_state: intakeState, calibrated_metrics_cache: cachePayload },
+        })
+        .eq("id", conversationId)
+        .eq("user_id", userId)
+        .then(({ error }) => {
+          if (error) console.warn("[BulkIntake] cache persist failed:", error.message);
+        });
+    } catch (err) {
+      console.warn("[BulkIntake] auto-pull failed, falling back to industry:", err.message);
+    }
+  }
+
+  // 5a. Pixel resolution + retargeting pool check.
   //     Source priority: intake pixel step (authoritative) → landing-page match
   //     fallback. Phase 4: the intake pixel step asks the user explicitly and
   //     persists the default to user_integrations.metadata.pixel_id, so we
@@ -111,22 +197,6 @@ export async function runBulkIntakeController({
   if (intakePixel?.id) {
     resolvedPixel = { id: intakePixel.id, name: intakePixel.name || null };
   }
-
-  // Still resolve the Meta integration row (for WCA + landing-page fallback +
-  // per-plan AOV override fetch). The AOV override path also needs the
-  // access_token, so include it in the fetch condition.
-  const wantsAovOverride = coreAnswers.historical_data?.aovOverride?.optIn === true;
-  const { data: integration } = resolvedPixel !== null || businessProfile?.hasPixel === true || wantsAovOverride
-    ? await supabase
-        .from("user_integrations")
-        .select("access_token, ad_account_id")
-        .eq("user_id", userId)
-        .eq("platform", "meta")
-        .eq("is_active", true)
-        .not("ad_account_id", "is", null)
-        .limit(1)
-        .single()
-    : { data: null };
 
   // Landing-page fallback: only when the user didn't explicitly pick a pixel
   // at intake AND we still have a live Meta integration.
@@ -269,34 +339,28 @@ export async function runBulkIntakeController({
     userId,
   );
 
-  // 4g(i). Per-plan AOV override fetch — when the user picked a qualifying past
-  //         Sales campaign at intake, fetch its actual AOV from Meta insights
-  //         (omni_purchase action_values / count) and use it as the plan's AOV
-  //         instead of the product's unit price. Sales-only path: purchase
-  //         action_values exist only on Sales campaigns. We re-fetch at plan-
-  //         generation time (not intake-pick time) so the value is fresh and
-  //         the access_token never crosses the client boundary.
-  //         Sample-size gate matches the global Shopify cascade in
-  //         src/lib/db/aovCascade.js — see resolveAovOverrideForPlan for the
-  //         full set of gates and their rationale.
-  const aovOverride = await resolveAovOverrideForPlan({
-    overrideRequest: coreAnswers.historical_data?.aovOverride || null,
-    integration,
-    objective: coreAnswers.objective,
-    computeCampaignAov,
-  });
-  if (aovOverride) {
-    console.info(
-      `[BulkIntake] aov-override: $${(aovOverride.cents / 100).toFixed(2)} from campaign ${aovOverride.campaign_id} (${aovOverride.sample} purchases / ${aovOverride.window_days}d)`
-    );
+  // Honor the intake budget step's "Use past campaign data" toggle. When the
+  // user turned it off, the simulator's projected CPA was industry-only — so
+  // plan-gen, predictions, and viability must all use industry-only too or
+  // the plan output will diverge from the budget the user committed to.
+  // Cache stays populated either way (the toggle is a per-submission opt-out,
+  // not a delete). pastCampaigns is left intact because it drives the user's
+  // experience-level inference, which is separate from the metrics blend.
+  const usePastData = coreAnswers.budget?.usePastData ?? true;
+  const effectiveCalibratedMetrics = usePastData ? calibratedMetrics : null;
+  if (!usePastData && calibratedMetrics) {
+    console.info(`[BulkIntake] usePastData toggle off — skipping calibration blend (had ${autoPulledMatchedCount}/${autoPulledCampaignCount} campaigns)`);
   }
 
-  // 4g. Pre-fill deterministic fields from intake answers + brand kit + calibrated metrics
+  // 4g. Pre-fill deterministic fields from intake answers + brand kit + calibrated metrics.
+  //     AOV is sourced from the brand_economics step (with brandKit fallback);
+  //     the legacy historical-step AOV override path was removed alongside
+  //     the historical_data intake step.
   const prefilled = prefillPlanFields(coreAnswers, brandKit, {
-    calibratedMetrics, hasPixel, resolvedPixel, retargetingPool, resolvedBenchmarks, pastLearnings,
+    calibratedMetrics: effectiveCalibratedMetrics, hasPixel, resolvedPixel, retargetingPool, resolvedBenchmarks, pastLearnings,
     customerListAudiences,
     cohortMetrics,
-    aovOverride,
+    pastCampaigns,
   });
 
   // Observability — flag when the intake guardrail failed to block an
@@ -305,19 +369,14 @@ export async function runBulkIntakeController({
   // Phase 4 builder didn't run; for supported objectives it should always
   // be "4.0". Log so we can monitor guardrail coverage.
   if (!prefilled.plan_version && prefilled.objective) {
-    try {
-      const { logEvent } = await import("@/lib/utils/eventLog");
-      await logEvent({
-        level: "warn",
-        source: "bulk-intake-controller",
-        eventType: "intent.blocked_unsupported_objective",
-        message: `Phase 4 skipped unsupported objective ${prefilled.objective} — guardrail bypass`,
-        context: { objective: prefilled.objective },
-        userId,
-      });
-    } catch {
-      // Non-fatal; event log is best-effort.
-    }
+    await logEvent({
+      level: "warn",
+      source: "bulk-intake-controller",
+      eventType: "intent.blocked_unsupported_objective",
+      message: `Phase 4 skipped unsupported objective ${prefilled.objective} — guardrail bypass`,
+      context: { objective: prefilled.objective },
+      userId,
+    });
   }
 
   // 5. Build plan-only tools — calibratedMetrics and audienceConfig flow through context
@@ -331,7 +390,7 @@ export async function runBulkIntakeController({
     conversationId,
     requestImageUrls: [],
     userMessage: "Generate campaign plan from intake answers",
-    calibratedMetrics,
+    calibratedMetrics: effectiveCalibratedMetrics,
     audienceConfig: prefilled.audience_config || null,
     userSignals,
     resolvedBenchmarks,
@@ -440,20 +499,77 @@ do NOT include them in this call.`;
             emitSSE({ type: "thinking_done" });
             console.info(`[BulkIntake] Plan document created: ${parsed.plan_id}`);
           } else if (parsed.error) {
+            // The tool returned a structured scope/validation error rather than
+            // throwing. parsed.say_to_user is the polite user-facing explanation;
+            // pipe it through the same chunk SSE the success path uses so it
+            // appears as Blot's reply in chat instead of falling through to the
+            // generic "I ran into an issue" fallback.
             console.error(`[BulkIntake] propose_plan_document error: ${parsed.error}`);
+            if (parsed.say_to_user) {
+              fullContent += parsed.say_to_user;
+              emitSSE({ type: "chunk", content: parsed.say_to_user });
+            }
+            await logEvent({
+              level: "warn",
+              source: "bulk-intake-controller",
+              eventType: "plan_generation.tool_returned_error",
+              message: `propose_plan_document returned error: ${parsed.error}`,
+              context: {
+                error_code: parsed.error,
+                tool_name: part.toolName,
+                conversation_id: conversationId,
+                surfaced_to_user: !!parsed.say_to_user,
+              },
+              userId,
+            });
           }
         } catch (parseErr) {
           console.error(`[BulkIntake] Failed to parse tool-result output:`, parseErr.message, "Raw output:", output.slice(0, 500));
+          await logEvent({
+            level: "error",
+            source: "bulk-intake-controller",
+            eventType: "plan_generation.tool_result_parse_failed",
+            message: `Failed to parse tool-result output: ${parseErr.message}`,
+            context: {
+              tool_name: part.toolName,
+              conversation_id: conversationId,
+              raw_output_preview: output.slice(0, 500),
+            },
+            userId,
+          });
         }
       } else if (part.type === "tool-error") {
         // Tool execute() threw an exception — surface it instead of silently swallowing.
         const errMsg = part.error?.message || part.error?.toString() || JSON.stringify(part.error);
         console.error(`[BulkIntake] tool-error in ${part.toolName}:`, errMsg);
         if (part.error?.stack) console.error(part.error.stack);
+        await logEvent({
+          level: "error",
+          source: "bulk-intake-controller",
+          eventType: "plan_generation.tool_threw",
+          message: `Tool ${part.toolName} threw: ${errMsg}`,
+          context: {
+            tool_name: part.toolName,
+            conversation_id: conversationId,
+            stack: part.error?.stack || null,
+          },
+          userId,
+        });
       } else if (part.type === "error") {
         const errMsg = part.error?.message || part.error?.toString() || JSON.stringify(part.error);
         console.error(`[BulkIntake] stream error:`, errMsg);
         if (part.error?.stack) console.error(part.error.stack);
+        await logEvent({
+          level: "error",
+          source: "bulk-intake-controller",
+          eventType: "plan_generation.stream_error",
+          message: `Stream error during plan generation: ${errMsg}`,
+          context: {
+            conversation_id: conversationId,
+            stack: part.error?.stack || null,
+          },
+          userId,
+        });
       } else if (part.type === "text-delta") {
         fullContent += part.text;
         emitSSE({ type: "chunk", content: part.text });
@@ -468,6 +584,17 @@ do NOT include them in this call.`;
     };
   } catch (err) {
     console.error("[BulkIntake] Plan generation failed:", err.message);
+    await logEvent({
+      level: "error",
+      source: "bulk-intake-controller",
+      eventType: "plan_generation.failed",
+      message: `Plan generation failed: ${err.message}`,
+      context: {
+        conversation_id: conversationId,
+        stack: err.stack || null,
+      },
+      userId,
+    });
   }
 
   // When a plan was created, always use the deterministic header line. The

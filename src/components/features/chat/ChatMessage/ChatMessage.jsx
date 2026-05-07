@@ -61,8 +61,8 @@ const markdownComponents = {
     </ol>
   ),
   li: ({ children }) => <li className="pl-1">{children}</li>,
-  h2: ({ children }) => <h2 className="text-base font-semibold mt-5 mb-2 text-ink">{children}</h2>,
-  h3: ({ children }) => <h3 className="text-sm font-semibold mt-4 mb-1.5 text-ink">{children}</h3>,
+  h2: ({ children }) => <h2 className="text-[14px] font-semibold mt-5 mb-2 text-ink">{children}</h2>,
+  h3: ({ children }) => <h3 className="text-[13px] font-semibold mt-4 mb-1.5 text-ink">{children}</h3>,
   hr: () => <hr className="my-4 border-slate/20" />,
   img: ({ src, alt }) => {
     if (alt === "logo") {
@@ -96,7 +96,7 @@ function MessageContent({ content, isUser, variant }) {
 
   if (!isUser) {
     return (
-      <div className={`text-ink leading-relaxed ${isCampaign ? "text-sm" : ""}`}>
+      <div className={`text-ink leading-relaxed ${isCampaign ? "text-[13px]" : "text-[14px]"}`}>
         <ReactMarkdown components={markdownComponents}>{content || ""}</ReactMarkdown>
       </div>
     );
@@ -105,7 +105,7 @@ function MessageContent({ content, isUser, variant }) {
   // User messages in campaign chat: also markdown
   if (isCampaign) {
     return (
-      <div className="text-sm leading-relaxed text-paper [&_strong]:font-semibold">
+      <div className="text-[13px] leading-relaxed text-paper [&_strong]:font-semibold">
         <ReactMarkdown components={markdownComponents}>{content}</ReactMarkdown>
       </div>
     );
@@ -115,7 +115,7 @@ function MessageContent({ content, isUser, variant }) {
   const parts = parseContent(content);
   const colors = USER_MENTION_COLORS;
   return (
-    <p className="whitespace-pre-wrap leading-relaxed text-paper">
+    <p className="whitespace-pre-wrap leading-relaxed text-paper text-[14px]">
       {parts.map((part, index) => {
         if (part.type === "mention") {
           return (
@@ -352,6 +352,7 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
           intakeActive && !intakeInitialAnswers ? (
             <IntakeQuestionBlock
               key={conversationId}
+              conversationId={conversationId}
               intakeData={message.metadata.prompt_for_choice}
               suggestedAnswers={intakeSuggestedAnswers}
               onSubmit={onSubmitIntake}

@@ -1,8 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Button, Input, Modal, ErrorMessage, CountdownTimer } from "@/components/ui";
-import { CONFIG } from "@/content";
+import { Button, Input, Modal, ErrorMessage } from "@/components/ui";
 
 export default function WaitlistModal({ isOpen, onClose }) {
   const [email, setEmail] = useState("");
@@ -24,9 +23,12 @@ export default function WaitlistModal({ isOpen, onClose }) {
       const data = await response.json();
 
       if (response.ok) {
+        if (typeof window !== "undefined" && typeof window.fbq === "function") {
+          window.fbq("track", "Lead", { content_name: "waitlist" });
+        }
         setMessage({
           type: "success",
-          text: data.alreadyExists ? data.message : "Successfully joined! Check your email.",
+          text: data.alreadyExists ? data.message : "You're in. Check your email for the next steps.",
         });
         setEmail("");
       } else {
@@ -49,30 +51,15 @@ export default function WaitlistModal({ isOpen, onClose }) {
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title={
-        <div className="flex flex-col items-start gap-1">
-          <span>
-            Launching on{" "}
-            {CONFIG.launchDate.toLocaleDateString("en-US", {
-              weekday: "short",
-              month: "short",
-              day: "numeric",
-              year: "numeric",
-              timeZone: "America/Los_Angeles",
-            })}{" "}
-            (PST)
-          </span>
-          <div className="bg-slate/10 rounded-lg px-3 py-2">
-            <CountdownTimer targetDate={CONFIG.launchDate} size="small" />
-          </div>
-        </div>
-      }
+      title="Join the waitlist"
       showCloseButton
       darkBackdrop
       glow
     >
       <div className="space-y-4">
-        <p className="text-slate">Sign up now for free usage during our Early Access release.</p>
+        <p className="text-slate">
+          Joining 150+ DTC founders. We'll send a private invite as Early Access opens.
+        </p>
 
         {message.type === "success" ? (
           <p className="text-sm font-medium text-plum">{message.text}</p>

@@ -37,6 +37,20 @@ function normalizeVoice(text) {
     .trim();
 }
 
+/**
+ * Render a remedy as `**Label** — detail`. The label is the action the user
+ * takes; the detail is the why. We bold the action so the eye lands on it
+ * first, with the rationale right after — matches the "we recommend X
+ * because Y" voice rule.
+ */
+function formatRemedy(label, detail) {
+  const cleanLabel = label?.trim();
+  const cleanDetail = normalizeVoice(detail);
+  if (!cleanLabel) return cleanDetail || null;
+  if (!cleanDetail) return `**${cleanLabel}**`;
+  return `**${cleanLabel}** — ${cleanDetail}`;
+}
+
 function eventNoun(objective) {
   if (objective === "OUTCOME_LEADS") return "lead";
   if (objective === "OUTCOME_TRAFFIC") return "click";
@@ -55,7 +69,7 @@ function buildLearningAlert(viability, dailyBudgetCents, objective) {
 
   const recommendations = (viability.remedies || [])
     .slice(0, 3)
-    .map((r) => normalizeVoice(r.detail || r.label))
+    .map((r) => formatRemedy(r.label, r.detail))
     .filter(Boolean);
 
   // Fallback when upstream returns no remedies. These are the only factual
@@ -63,26 +77,12 @@ function buildLearningAlert(viability, dailyBudgetCents, objective) {
   // (so spend pools), or a cheaper optimization event.
   if (recommendations.length === 0) {
     if (recommendedDaily) {
-      recommendations.push(
-        `Raise daily budget to ${recommendedDaily} so Meta gets enough ${eventPlural} in the first week to learn from.`
-      );
+      recommendations.push(formatRemedy(`Raise daily to ${recommendedDaily}`, `gives Meta enough events to exit learning.`));
     } else {
-      recommendations.push(
-        `Raise daily budget so Meta gets enough ${eventPlural} in the first week to learn from.`
-      );
+      recommendations.push(formatRemedy(`Raise daily budget`, `gives Meta enough events to exit learning.`));
     }
-    recommendations.push(
-      `Pick a cheaper optimization event (like add-to-cart or form view) so the 50-${event} bar is easier to clear.`
-    );
-    recommendations.push(
-      `Combine ad sets into one if you have multiple, so all your spend pools toward the same audience.`
-    );
-  }
-
-  if (!isCritical && recommendations.length < 3) {
-    recommendations.push(
-      `If you can live with slightly higher costs while Meta figures things out, this is still worth running. Bumping to ${recommendedDaily} a day removes the risk.`
-    );
+    recommendations.push(formatRemedy(`Switch to a cheaper event`, `add-to-cart clears the 50-event bar faster than purchase.`));
+    recommendations.push(formatRemedy(`Combine ad sets`, `spend pools toward one audience instead of splitting.`));
   }
 
   const title = isCritical
@@ -90,10 +90,8 @@ function buildLearningAlert(viability, dailyBudgetCents, objective) {
     : "Budget is tight for the first week";
 
   const explanation =
-    `Meta needs around 50 ${eventPlural} in your first 7 days to figure out who your buyers are. `
-    + `This is called the learning phase. `
-    + `At ${fmtMoney(dailyBudgetCents)} a day, you'll likely get about ${projected} ${eventPlural} that week. `
-    + `Numbers come from industry averages, so yours can shift up or down.`;
+    `Meta needs around 50 ${eventPlural} in 7 days to learn. `
+    + `At ${fmtMoney(dailyBudgetCents)} a day, you'll get about ${projected}.`;
 
   return { title, explanation, recommendations };
 }
@@ -128,20 +126,20 @@ function buildAdSetBudgetMismatchAlert(viability, planData) {
   const title = "Your budget covers one ad set, not both";
 
   const explanation =
-    `Blot added a retargeting ad set so you can reach your past customers alongside new buyers. `
-    + `Meta runs learning separately on each ad set and needs about 50 ${eventPlural} per ad set per week. `
-    + `At ${currentDaily} a day split across both, you'd see about ${projected} ${eventPlural} per ad set per week. `
-    + `Your ${currentDaily} stays in place. Pick one of the moves below to fix it.`;
+    `Blot added a retargeting ad set. Meta needs around 50 ${eventPlural} per ad set per week to learn. `
+    + `At ${currentDaily} a day split across both, you'd get about ${projected} per ad set. Your ${currentDaily} stays in place.`;
 
   const recommendations = [];
   if (recommendedDaily) {
-    recommendations.push(
-      `Bump your daily budget to ${recommendedDaily}. Funds learning across both ad sets at projected costs. You committed to ${currentDaily} a day at intake, so this is a real change. Tell Blot "bump my budget to ${recommendedDaily}" to apply.`
-    );
+    recommendations.push(formatRemedy(
+      `Raise daily to ${recommendedDaily}`,
+      `funds both ad sets at projected CPA. Tell Blot "bump my budget to ${recommendedDaily}".`
+    ));
   }
-  recommendations.push(
-    `Drop the retargeting ad set and test prospecting only at ${currentDaily} a day. Stays inside your committed budget. You lose the retention angle for now, but you can add it back once prospecting clears learning. Tell Blot "switch to cold audience only" to apply.`
-  );
+  recommendations.push(formatRemedy(
+    `Drop retargeting`,
+    `runs prospecting only at ${currentDaily}. Tell Blot "switch to cold audience only".`
+  ));
 
   return { title, explanation, recommendations };
 }
@@ -188,45 +186,46 @@ function buildSanityAnomalyAlert(metricAnomaly) {
   const xMultiple = worst.direction === "high"
     ? `${worst.ratio.toFixed(1)}×`
     : `${(1 / worst.ratio).toFixed(1)}× lower than`;
-  // Cost metrics: low ratio = better for user. Rate metrics: high ratio = better for user.
   const isAdvantage =
     (worst.kind === "rate" && worst.direction === "high") ||
     (worst.kind === "cost" && worst.direction === "low");
 
   const title = `Your past ${worst.metric} is unusually ${worst.direction} vs industry`;
 
-  const headline = worst.direction === "high"
-    ? `Your past ${worst.metric} is ${xMultiple} the industry average.`
-    : `Your past ${worst.metric} is ${xMultiple} the industry average.`;
+  const headline = `Your past ${worst.metric} is ${xMultiple} the industry average.`;
 
   const interpretation = isAdvantage
-    ? `If your last campaign had a one-off boost (influencer push, viral moment, narrow-audience win), this won't repeat at scale. Testing closer to industry numbers is safer.`
-    : `If your last campaign had unusual conditions (broken pixel, audience mismatch, learning never finished), industry is the safer prior. If those conditions still apply, the blended number reflects reality.`;
+    ? `One-off wins (influencer, viral moment) won't repeat at scale. Hedge closer to industry to be safe.`
+    : `If past conditions still apply (broken pixel, narrow audience), the blended number is right. If they don't, industry is safer.`;
 
   const explanation = [
     headline,
     industry_recommended_daily_cents && user_blended_recommended_daily_cents && industry_recommended_daily_cents !== user_blended_recommended_daily_cents
-      ? `At industry standards Blot would recommend ${fmtMoney(industry_recommended_daily_cents)} a day. With your data weighted in, Blot recommends ${fmtMoney(user_blended_recommended_daily_cents)} a day.`
+      ? `Industry: ${fmtMoney(industry_recommended_daily_cents)}/day. Blended with your data: ${fmtMoney(user_blended_recommended_daily_cents)}/day.`
       : null,
     interpretation,
   ].filter(Boolean).join(" ");
 
   const recommendations = [];
   if (industry_recommended_daily_cents && user_blended_recommended_daily_cents && industry_recommended_daily_cents > user_blended_recommended_daily_cents) {
-    recommendations.push(
-      `Hedge toward industry: raise daily to ${fmtMoney(industry_recommended_daily_cents)} so the campaign survives if your past ${worst.metric} doesn't repeat.`
-    );
-    recommendations.push(
-      `Trust your past: keep the blended ${fmtMoney(user_blended_recommended_daily_cents)} daily. Cheaper if your numbers hold, weaker if they don't.`
-    );
+    recommendations.push(formatRemedy(
+      `Hedge to industry`,
+      `raise daily to ${fmtMoney(industry_recommended_daily_cents)}.`
+    ));
+    recommendations.push(formatRemedy(
+      `Trust your past`,
+      `stay at ${fmtMoney(user_blended_recommended_daily_cents)}.`
+    ));
   } else if (industry_recommended_daily_cents && user_blended_recommended_daily_cents) {
-    recommendations.push(
-      `Run the blended recommendation. Your past data anchors close to industry, so the gap is small.`
-    );
+    recommendations.push(formatRemedy(
+      `Run the blended recommendation`,
+      `your past data anchors close to industry.`
+    ));
   }
-  recommendations.push(
-    `Watch the day-7 review. Real numbers replace this estimate as soon as the campaign generates 10+ ${eventNoun(null)}s.`
-  );
+  recommendations.push(formatRemedy(
+    `Watch the day-7 review`,
+    `real numbers replace this fast.`
+  ));
 
   return { title, explanation, recommendations };
 }
@@ -243,7 +242,7 @@ function buildProfitabilityAlert(predictions, marginPercent, aovCents) {
 
   const recommendations = (predictions.alternatives || [])
     .slice(0, 3)
-    .map((a) => normalizeVoice(a.description))
+    .map((a) => formatRemedy(a.label, a.description))
     .filter(Boolean);
 
   // Fallback when upstream returns no alternatives. This happens when no
@@ -252,32 +251,32 @@ function buildProfitabilityAlert(predictions, marginPercent, aovCents) {
   // margin, and creative quality (per profitabilityCheck.js source comment),
   // so we surface them qualitatively with an honest "may need to combine" line.
   if (recommendations.length === 0) {
-    recommendations.push(
-      `Raise your price. Higher revenue per sale moves you closer to break even, even if a small bump isn't enough on its own.`
-    );
-    recommendations.push(
-      `Improve your profit margin by lowering product cost or bundling. Lower costs mean more profit per sale, so you need fewer sales to break even.`
-    );
-    recommendations.push(
-      `Test new creative (hooks, visuals, copy). Better creative lifts click-through and conversion rates, which is the fastest way to bring ad costs down per sale.`
-    );
-  }
-
-  if (!isCritical && recommendations.length < 3) {
-    recommendations.push(
-      "If you can absorb the gap during the first week, this is still worth running. Real cost per sale often beats projections once Meta finds your buyers."
-    );
+    recommendations.push(formatRemedy(`Raise your price`, `lifts revenue per sale.`));
+    recommendations.push(formatRemedy(`Improve margin`, `lower product cost or bundle.`));
+    recommendations.push(formatRemedy(`Test new creative`, `better hooks lift click-through and conversion.`));
   }
 
   const title = isCritical
     ? "Likely to lose money at current price and margin"
     : "Profit margin is thin at current numbers";
 
-  const explanation =
-    `For every $1 you spend on ads, you'd need to bring back $${breakEvenDollars} in sales just to break even. `
-    + `Right now we project closer to $${projectedDollars} back per $1 spent. `
-    + `Math is based on your ${fmtMoney(aovCents)} order size, ${marginPercent || 0}% profit margin, and industry-average ad costs. `
-    + `Your real numbers can shift.`;
+  // Show the math inline so users can audit how Blot got here.
+  // Break-even ROAS = 1 / margin (e.g. 70% margin → $1.43 back per $1 covers cost).
+  // Projected ROAS = projected_revenue / total_spend (sales × AOV ÷ spend).
+  const mathParts = [];
+  if (Number.isFinite(marginPercent) && marginPercent > 0) {
+    mathParts.push(`Break-even $${breakEvenDollars} = 1 ÷ ${marginPercent}% margin.`);
+  }
+  if (Number.isFinite(predictions.projectedRevenueCents) && Number.isFinite(predictions.totalSpendCents) && predictions.totalSpendCents > 0) {
+    const rev = fmtMoney(predictions.projectedRevenueCents);
+    const spend = fmtMoney(predictions.totalSpendCents);
+    mathParts.push(`Projected $${projectedDollars} = ${rev} revenue ÷ ${spend} spend.`);
+  }
+
+  const explanation = [
+    `Break-even: $${breakEvenDollars} back per $1. Projected: $${projectedDollars}.`,
+    mathParts.length > 0 ? `_${mathParts.join(" ")}_` : null,
+  ].filter(Boolean).join("\n\n");
 
   return { title, explanation, recommendations };
 }
@@ -285,7 +284,7 @@ function buildProfitabilityAlert(predictions, marginPercent, aovCents) {
 function renderAlertMarkdown(alert) {
   let md = `**${alert.title}**\n\n${alert.explanation}`;
   if (alert.recommendations?.length > 0) {
-    md += `\n\n` + alert.recommendations.map((r) => `- ${r}`).join("\n");
+    md += `\n\n*Recommended actions:*\n` + alert.recommendations.map((r) => `- ${r}`).join("\n");
   }
   return md;
 }
@@ -321,6 +320,7 @@ export function buildPlanAlertsText(planData) {
   const summary = alerts.length === 1
     ? `One thing to know before you launch.`
     : `${alerts.length} things to know before you launch.`;
+  const offer = `Tell me which changes you want and I'll handle them for you.`;
 
-  return `**Alerts & concerns**\n\n${summary}\n\n` + alerts.map(renderAlertMarkdown).join("\n\n");
+  return `**Alerts & concerns**\n\n${summary} ${offer}\n\n` + alerts.map(renderAlertMarkdown).join("\n\n");
 }

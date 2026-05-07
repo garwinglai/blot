@@ -20,6 +20,30 @@ import { toMetaObjective } from "./objectiveMapping";
  */
 const BAYESIAN_HALF_POINT_EVENTS = 50;
 
+/**
+ * Per-metric portability factors for past-data blending.
+ *
+ * CPM is mostly auction-driven (audience demand, geo, placement, account
+ * quality score) but ~30-40% of CPM variance is driven by ad relevance
+ * scoring — i.e., creative quality. Since the next campaign's creative is
+ * unknown at intake time, we discount past CPM slightly. 0.8 reflects that
+ * CPM is mostly portable but not fully.
+ *
+ * CTR is much more creative-dependent. Same account, same audience, but
+ * different hook/copy/imagery can swing CTR 3-5×. There's an account-level
+ * operator-skill component (some advertisers consistently write better hooks)
+ * so we don't drop CTR blending entirely — but we treat it as half as
+ * portable as CPM. 0.5 reflects that.
+ *
+ * CVR isn't blended at all (always industry) — see resolveCalibratedMetrics.
+ *
+ * Applied as multipliers on the Bayesian past-weight: a user with 100 events
+ * and ~67% raw past weight blends to 67%×0.8=53% past for CPM and
+ * 67%×0.5=33% past for CTR.
+ */
+const CPM_PAST_WEIGHT_FACTOR = 0.8;
+const CTR_PAST_WEIGHT_FACTOR = 0.5;
+
 export function bayesianPastWeight(totalEvents) {
   if (!totalEvents || totalEvents <= 0) return 0;
   return totalEvents / (totalEvents + BAYESIAN_HALF_POINT_EVENTS);
@@ -45,11 +69,70 @@ export function deviationRatio(pastValue, industryValue) {
   return Math.max(pastValue / industryValue, industryValue / pastValue);
 }
 
-export function dampeningFactor(deviation) {
+/**
+ * Raw dampening curve — symmetric, sample-size-blind. The exported
+ * dampeningFactor wraps this with sample-size scaling and (optional)
+ * asymmetric conservative-direction softening.
+ */
+function rawDampening(deviation) {
   if (deviation <= 1.5) return 1.0;     // within 50%: trust fully
   if (deviation <= 2.5) return 0.8;     // 1.5-2.5x: mild haircut
   if (deviation <= 4) return 0.5;       // 2.5-4x: half trust
   return 0.25;                           // > 4x: extreme — almost certainly anomalous
+}
+
+/**
+ * Scales how aggressively rawDampening should reduce past-data trust, based
+ * on how much data the user actually has. Returns a value in [0, 1] that
+ * gets multiplied against `(1 - rawDampening)` — high values mean dampening
+ * applies fully (small samples), low values mean dampening barely applies
+ * (large samples).
+ *
+ * Why: a 5× CPM deviation from a 20-impression sample is almost certainly
+ * noise. A 5× CPM deviation from 50,000 impressions is your actual auction
+ * reality — pulling toward industry would be overcorrecting.
+ *
+ * Default sample-size proxy: impressions for CPM/CTR (rate metrics). CVR
+ * isn't blended so this isn't called for it.
+ */
+function sampleSizeDampenScale(sampleSize) {
+  if (sampleSize == null) return 1.0;
+  if (sampleSize <= 50) return 1.0;       // full dampening — small sample
+  if (sampleSize <= 200) return 0.6;      // partial — moderate confidence
+  if (sampleSize <= 1000) return 0.3;     // minimal — well-measured
+  return 0.1;                              // nearly off — high-confidence sample
+}
+
+/**
+ * Apply dampening to past-data trust. Sample-size aware: large-sample
+ * deviations preserve more past weight. Optionally asymmetric: when the
+ * deviation is in the conservative direction for the budget recommendation
+ * (e.g., past CPM > industry CPM = more expensive auction), the dampening
+ * is softened halfway toward 1.0 — we trust real account-level cost
+ * signals more than industry medians.
+ *
+ * @param {number} deviation - From deviationRatio (≥ 1.0)
+ * @param {Object} [options]
+ * @param {number} [options.sampleSize] - Volume metric (impressions for rate
+ *   metrics). Without it, falls back to old sample-size-blind behavior.
+ * @param {boolean} [options.isConservativeDirection] - True when past data
+ *   deviates in the direction that would yield a larger budget recommendation
+ *   (under-budgeting is the worse failure mode).
+ */
+export function dampeningFactor(deviation, options = {}) {
+  const { sampleSize = null, isConservativeDirection = false } = options;
+  let raw = rawDampening(deviation);
+
+  // Asymmetric softening: deviation in the "more conservative budget" direction
+  // is a real account signal, not an anomaly. Pull halfway toward 1.0.
+  if (isConservativeDirection) {
+    raw = raw + (1 - raw) * 0.5;
+  }
+
+  // Sample-size scaling: scale the haircut by how confident we are in the
+  // measurement. effectiveDampening = 1 - (1 - raw) × scale.
+  const scale = sampleSizeDampenScale(sampleSize);
+  return 1 - (1 - raw) * scale;
 }
 
 /**
@@ -60,7 +143,25 @@ export function dampeningFactor(deviation) {
  * If past is null, returns industry. If industry is null, returns past.
  * If both are null, returns null.
  */
-export function blendMetric({ pastValue, industryValue, basePastWeight }) {
+/**
+ * @param {Object} args
+ * @param {number} args.pastValue
+ * @param {number} args.industryValue
+ * @param {number} args.basePastWeight - Bayesian weight from event count
+ * @param {number} [args.sampleSize] - Impression count for rate-metric
+ *   confidence. Drives sample-size-aware dampening.
+ * @param {"past_higher"|"past_lower"|null} [args.conservativeDirection] -
+ *   Which direction of deviation is the conservative one for the budget
+ *   recommendation. CPM uses "past_higher" (more expensive = bigger
+ *   budget = safer). CTR uses "past_lower". CVR isn't blended.
+ */
+export function blendMetric({
+  pastValue,
+  industryValue,
+  basePastWeight,
+  sampleSize = null,
+  conservativeDirection = null,
+}) {
   if (pastValue == null && industryValue == null) {
     return { value: null, effectivePastWeight: 0 };
   }
@@ -71,7 +172,10 @@ export function blendMetric({ pastValue, industryValue, basePastWeight }) {
     return { value: pastValue, effectivePastWeight: 1 };
   }
   const dev = deviationRatio(pastValue, industryValue);
-  const dampening = dampeningFactor(dev);
+  const isConservativeDirection =
+    (conservativeDirection === "past_higher" && pastValue > industryValue) ||
+    (conservativeDirection === "past_lower" && pastValue < industryValue);
+  const dampening = dampeningFactor(dev, { sampleSize, isConservativeDirection });
   const effectiveWeight = basePastWeight * dampening;
   const blended = pastValue * effectiveWeight + industryValue * (1 - effectiveWeight);
   return { value: blended, effectivePastWeight: effectiveWeight };
@@ -80,15 +184,13 @@ export function blendMetric({ pastValue, industryValue, basePastWeight }) {
 /**
  * Resolve CPM/CTR/CVR via Bayesian blending of past calibration with industry.
  * Single source of truth — used by prefillPlanFields and proposePlanDocument.
- * See full docs in prefillPlanFields.resolveMetrics caller.
  *
- * Layer-aware blending (2026-05-05):
- *   Upper-funnel (CPM, CTR): pulls from cross-objective pool when no
- *     objective-matched data exists, since these metrics are largely creative
- *     + audience driven and translate across objectives (CTR with 0.7× dampen
- *     applied at rollup time when sources are mixed).
- *   Lower-funnel (CVR, costPerResult): strict objective match only — these
- *     literally measure different events per objective.
+ * Upper-funnel-only blending: CPM and CTR are calibrated from past account
+ * history (matched-objective primary, cross-objective fallback with 0.7×
+ * dampen on CTR). CVR is NEVER blended from past Meta campaigns because
+ * it's product- and landing-page-specific — past account CVR is a misleading
+ * signal for a new product. CVR always returns industry. Future work: pull
+ * CVR from Shopify (store-wide conversion rate) when connected.
  *
  * @param {Object} args
  * @param {Object|null} args.planCalibrated - Per-plan calibrated metrics payload
@@ -114,14 +216,19 @@ export function resolveCalibratedMetrics({ planCalibrated, industryMetrics, curr
   const crossObj = planCalibrated?.cross_objective || null;
   const hasCrossObjUpperFunnel = !!(crossObj && (crossObj.cpm_cents != null || crossObj.ctr_pct != null));
 
-  // Past-only path (no industry to blend against — rare)
+  // Past-only path (no industry to blend against — rare). CVR is never
+  // sourced from past Meta campaigns: it's product- and landing-page-specific
+  // and not a reliable account-wide signal. Stays at industry (null here
+  // because we hit this branch only when industry CVR is missing).
   if (hasMatchedPast && industry.cpmCents == null) {
     return {
       cpmCents: planCalibrated.meta_cpm_cents,
       ctrPct: planCalibrated.meta_ctr_pct,
-      cvrPct: planCalibrated.meta_cvr_pct,
+      cvrPct: industry.cvrPct,
       source: "past_campaigns",
       pastWeight: 1.0,
+      cpmPastWeight: 1.0,
+      ctrPastWeight: 1.0,
     };
   }
 
@@ -131,16 +238,37 @@ export function resolveCalibratedMetrics({ planCalibrated, industryMetrics, curr
   if (!hasMatchedPast) {
     if (hasCrossObjUpperFunnel && industry.cpmCents != null) {
       const upperEvents = crossObj.total_events || 0;
-      const upperWeight = bayesianPastWeight(upperEvents);
+      const upperImpressions = crossObj.total_impressions || 0;
+      const upperLinkClicks = crossObj.total_link_clicks || 0;
+      // For cross-objective fallback, use impressions for past-data confidence —
+      // the user has no matched-objective conversions but their account has
+      // measured CPM/CTR via the impression volume of other-objective campaigns.
+      // bayesianPastWeight on events would be near-zero (no conversions), but
+      // we DO have rate-metric confidence from impression volume.
+      //
+      // Conversion: impressions / 200 ≈ "events-equivalent" for the Bayesian
+      // half-point. 10,000 impressions → 50 effective events → 0.5 weight,
+      // matching the half-trust point design of bayesianPastWeight. CPM/CTR
+      // standard error tightens around 5-10k impressions for typical rates,
+      // which is roughly where 50 conversions land in confidence terms.
+      const upperWeight = bayesianPastWeight(Math.max(upperEvents, Math.round(upperImpressions / 200)));
       const cpm = blendMetric({
         pastValue: crossObj.cpm_cents,
         industryValue: industry.cpmCents,
-        basePastWeight: upperWeight,
+        // CPM is mostly auction-driven but ~30% creative-coupled — discount
+        // past slightly. See CPM_PAST_WEIGHT_FACTOR docstring.
+        basePastWeight: upperWeight * CPM_PAST_WEIGHT_FACTOR,
+        sampleSize: upperImpressions,
+        conservativeDirection: "past_higher",
       });
       const ctr = blendMetric({
         pastValue: crossObj.ctr_pct,
         industryValue: industry.ctrPct,
-        basePastWeight: upperWeight,
+        // CTR is creative-dependent — past account CTR carries half the
+        // signal of past CPM. See CTR_PAST_WEIGHT_FACTOR docstring.
+        basePastWeight: upperWeight * CTR_PAST_WEIGHT_FACTOR,
+        sampleSize: upperLinkClicks,
+        conservativeDirection: "past_lower",
       });
       const maxUpperWeight = Math.max(cpm.effectivePastWeight, ctr.effectivePastWeight);
       let source;
@@ -153,38 +281,44 @@ export function resolveCalibratedMetrics({ planCalibrated, industryMetrics, curr
         cvrPct: industry.cvrPct,  // strict-match metric — fall back to industry
         source,
         pastWeight: Math.round(maxUpperWeight * 100) / 100,
+        cpmPastWeight: Math.round(cpm.effectivePastWeight * 100) / 100,
+        ctrPastWeight: Math.round(ctr.effectivePastWeight * 100) / 100,
       };
     }
     if (industry.cpmCents != null) {
-      return { ...industry, source: "industry_benchmark", pastWeight: 0 };
+      return { ...industry, source: "industry_benchmark", pastWeight: 0, cpmPastWeight: 0, ctrPastWeight: 0 };
     }
-    return { cpmCents: null, ctrPct: null, cvrPct: null, source: "none", pastWeight: 0 };
+    return { cpmCents: null, ctrPct: null, cvrPct: null, source: "none", pastWeight: 0, cpmPastWeight: 0, ctrPastWeight: 0 };
   }
 
-  // Bayesian blend path — matching objective. CVR uses matched events as
-  // half-point. CPM / CTR get the matched data primarily but a small
-  // additional cross-objective contribution when matched volume is thin.
+  // Bayesian blend path — matching objective. Upper funnel (CPM, CTR) gets
+  // calibrated from matched past data. CVR is NEVER blended from past Meta
+  // campaigns: it's product- and landing-page-specific, not an account-wide
+  // signal. Always uses industry CVR.
   const totalEvents = planCalibrated.total_events || 0;
+  const totalImpressions = planCalibrated.total_impressions || 0;
+  const totalLinkClicks = planCalibrated.total_link_clicks || 0;
   const basePastWeight = bayesianPastWeight(totalEvents);
 
   const cpm = blendMetric({
     pastValue: planCalibrated.meta_cpm_cents,
     industryValue: industry.cpmCents,
-    basePastWeight,
+    // CPM is mostly portable but ~30% creative-coupled — see docstring.
+    basePastWeight: basePastWeight * CPM_PAST_WEIGHT_FACTOR,
+    sampleSize: totalImpressions,
+    conservativeDirection: "past_higher",
   });
   const ctr = blendMetric({
     pastValue: planCalibrated.meta_ctr_pct,
     industryValue: industry.ctrPct,
-    basePastWeight,
-  });
-  const cvr = blendMetric({
-    pastValue: planCalibrated.meta_cvr_pct,
-    industryValue: industry.cvrPct,
-    basePastWeight,
+    // CTR carries half the cross-campaign signal of CPM (creative-driven).
+    basePastWeight: basePastWeight * CTR_PAST_WEIGHT_FACTOR,
+    sampleSize: totalLinkClicks,
+    conservativeDirection: "past_lower",
   });
 
   const maxEffectiveWeight = Math.max(
-    cpm.effectivePastWeight, ctr.effectivePastWeight, cvr.effectivePastWeight
+    cpm.effectivePastWeight, ctr.effectivePastWeight
   );
   let source;
   if (maxEffectiveWeight >= 0.7) source = "past_campaigns";
@@ -194,9 +328,11 @@ export function resolveCalibratedMetrics({ planCalibrated, industryMetrics, curr
   return {
     cpmCents: cpm.value != null ? Math.round(cpm.value) : null,
     ctrPct: ctr.value != null ? Math.round(ctr.value * 100) / 100 : null,
-    cvrPct: cvr.value != null ? Math.round(cvr.value * 100) / 100 : null,
+    cvrPct: industry.cvrPct,
     source,
     pastWeight: Math.round(maxEffectiveWeight * 100) / 100,
+    cpmPastWeight: Math.round(cpm.effectivePastWeight * 100) / 100,
+    ctrPastWeight: Math.round(ctr.effectivePastWeight * 100) / 100,
   };
 }
 
@@ -232,6 +368,12 @@ export function buildCalibratedMetricsPayload(rollup, source = "past_campaigns")
     // total_events drives the Bayesian half-point. Sum of primary events
     // (purchases / leads / clicks / etc.) across matching campaigns only.
     total_events: rollup.totalMatchedEvents,
+    // total_impressions / total_link_clicks drive sample-size-aware
+    // deviation dampening for rate metrics. Large impression/click samples
+    // mean the past CPM/CTR is well-measured even when conversions are
+    // sparse — the dampener should soften when these are large.
+    total_impressions: rollup.totalMatchedImpressions ?? 0,
+    total_link_clicks: rollup.totalMatchedLinkClicks ?? 0,
     total_spend_cents: rollup.perCampaign
       .filter((c) => c.matchesObjective)
       .reduce((sum, c) => sum + c.spendCents, 0),
@@ -241,8 +383,15 @@ export function buildCalibratedMetricsPayload(rollup, source = "past_campaigns")
     cross_objective: rollup.crossObjective ? {
       cpm_cents: rollup.crossObjective.cpmCents,
       ctr_pct: rollup.crossObjective.ctrPct,
+      // Raw aggregates — display these in "Your past" column. The corrected
+      // cpm_cents / ctr_pct above are what the blender consumes downstream.
+      cpm_cents_raw: rollup.crossObjective.cpmCentsRaw ?? null,
+      ctr_pct_raw: rollup.crossObjective.ctrPctRaw ?? null,
       ctr_dampened: !!rollup.crossObjective.ctrDampened,
+      cpm_corrected: !!rollup.crossObjective.cpmCorrected,
       total_events: rollup.crossObjective.totalEvents,
+      total_impressions: rollup.crossObjective.totalImpressions ?? 0,
+      total_link_clicks: rollup.crossObjective.totalLinkClicks ?? 0,
       contributing_campaigns: rollup.crossObjective.contributingCampaigns,
     } : null,
     source,
@@ -274,21 +423,22 @@ export function costLabelForObjective(metaObjective) {
  * Inputs: an array of full campaign objects (the same shape returned by
  *   /api/ads/meta/campaigns), and the current campaign's Meta objective.
  *
- * Output: weighted-average CPM/CTR/CVR, plus a per-campaign breakdown for UI
- *   display and a range of CPA values across selections.
+ * Output: weighted-average upper-funnel CPM + CTR (CVR is NOT blended —
+ *   see below), plus a per-campaign breakdown for UI display and a range
+ *   of CPA values across selections.
  *
- * STRICT OBJECTIVE MATCHING (changed from earlier "portable signals" approach):
- *   CPM, CTR, and CVR all encode objective-specific algorithm behavior:
- *     - CTR is inflated by Click-optimized delivery (Meta serves to click-prone
- *       people; same creative would get lower CTR under Sales optimization)
- *     - CVR's denominator literally means a different event per objective
- *       (purchase for Sales, lead for Leads, landing-page-view for Traffic)
- *     - CPM is partially portable but still affected by audience targeting
- *       differences across objectives
- *   So we ONLY blend from past campaigns whose objective matches the current
- *   campaign's objective. Non-matching campaigns are kept in the breakdown for
- *   UI display (full transparency) but excluded from the blend. Users with no
- *   matching past data fall back to industry benchmarks.
+ * UPPER-FUNNEL ONLY (CPM, CTR):
+ *   CPM and CTR are calibrated from past Meta campaigns whose objective
+ *   matches the current campaign's. They're partially portable across
+ *   objectives (audience + creative driven), so a cross-objective pool also
+ *   contributes when matched data is thin (CTR gets a 0.7× dampen).
+ *
+ * CVR IS NEVER BLENDED FROM PAST META CAMPAIGNS:
+ *   Past account CVR is product- and landing-page-specific. A CVR from one
+ *   product's campaigns does not predict another product's CVR even on the
+ *   same account. CVR is always sourced from industry benchmarks at
+ *   resolveCalibratedMetrics. blendedCvrPct is left at null in this
+ *   payload to preserve shape for callers that still read it.
  *
  * Weighting logic (within the matched subset):
  *   weight_i = recency_decay(daysAgo_i) × spend_i
@@ -359,26 +509,37 @@ function buildBreakdown(campaign) {
   const ins = campaign?.insights || {};
   const spendCents = ins.spend || 0;
   const impressions = ins.impressions || 0;
-  const clicks = ins.clicks || 0;
+  // Meta exposes BOTH "all clicks" (any click on the ad — link clicks, post
+  // reactions, page profile clicks, image enlargements, etc.) and link clicks
+  // (only clicks that hit a link to your landing page). We use link clicks
+  // throughout because that's what actually maps to landing-page traffic and
+  // matches what users see in Ads Manager's "CTR (link click-through rate)"
+  // column. Falls back to all-clicks when link-click count is missing (very
+  // old campaigns without the field).
+  const allClicks = ins.clicks || 0;
+  const linkClicks = ins.inlineLinkClicks || allClicks;
   const conversions = ins.conversions || 0;
 
-  // Prefer Meta's reported values; derive from raw counts when missing.
+  // Prefer Meta's reported CPM; derive from spend/impressions when missing.
   const cpmCents = ins.cpm > 0
     ? ins.cpm
     : impressions > 0
       ? Math.round((spendCents / impressions) * 1000)
       : null;
 
-  // ins.ctr is already a percent (e.g. 1.8 for 1.8%). Derive from clicks/impressions if missing.
-  const ctrPct = ins.ctr > 0
-    ? ins.ctr
-    : impressions > 0
-      ? Math.round((clicks / impressions) * 10000) / 100
-      : null;
+  // Link CTR — % of impressions that produced a link click. Lower than the
+  // "all clicks" CTR Meta returns by default; matches the metric advertisers
+  // actually plan around. If we have neither linkClicks nor a usable
+  // impression count, return null.
+  const ctrPct = impressions > 0 && linkClicks > 0
+    ? Math.round((linkClicks / impressions) * 10000) / 100
+    : null;
 
-  // CVR isn't reported directly — derive from conversions/clicks.
-  const cvrPct = clicks > 0 && conversions > 0
-    ? Math.round((conversions / clicks) * 10000) / 100
+  // CVR per link click — conversions ÷ link clicks. Internal funnel math
+  // stays consistent: impressions × linkCTR = linkClicks, then linkClicks
+  // × CVR(per linkClick) = conversions.
+  const cvrPct = linkClicks > 0 && conversions > 0
+    ? Math.round((conversions / linkClicks) * 10000) / 100
     : null;
 
   // Cost per RESULT — Meta reports the cost per primary action for this campaign's
@@ -399,7 +560,8 @@ function buildBreakdown(campaign) {
     ageDays: daysSince(campaign.updatedTime || campaign.endTime),
     spendCents,
     impressions,
-    clicks,
+    clicks: allClicks,
+    linkClicks,
     conversions,
     costPerResultCents,
     cpmCents,
@@ -409,34 +571,64 @@ function buildBreakdown(campaign) {
 }
 
 /**
- * Compute a weighted average across rows for a given metric, with normalization.
- * Skips rows where the metric is null or weight is 0.
+ * Compute an aggregate ratio across rows: Σ(numerator × recency) / Σ(denominator × recency).
+ * This is the only correct way to roll up rate-style metrics like CPM, CTR, CVR.
  *
- * @param {Array<{weight: number}>} rows - Rows with a normalized weight
- * @param {(row: any) => number|null} extract - How to get the metric from a row
- * @returns {number|null}
+ * Why not weighted-average-of-per-campaign-rates?
+ *   - CPM_i = spend_i / impressions_i × 1000 already contains spend.
+ *   - Weighting CPM_i by spend_i then computing Σ(CPM_i × spend_i) / Σ(spend_i)
+ *     squares spend in the numerator. High-CPM small-spend campaigns get
+ *     overweighted relative to their actual contribution to total cost.
+ *   - The honest CPM is total spend ÷ total impressions × 1,000. Period.
+ *
+ * Recency stays as a multiplier on both numerator and denominator so it
+ * properly discounts old data without distorting the ratio.
+ *
+ * Returns null when total weight is 0 (no usable rows).
  */
-function weightedAverage(rows, extract) {
-  let weightedSum = 0;
-  let totalWeight = 0;
+function aggregateRatio(rows, getNumerator, getDenominator) {
+  let numSum = 0;
+  let denSum = 0;
   for (const row of rows) {
-    const value = extract(row);
-    if (value == null || row.weight <= 0) continue;
-    weightedSum += value * row.weight;
-    totalWeight += row.weight;
+    const num = getNumerator(row);
+    const den = getDenominator(row);
+    if (num == null || den == null || den <= 0) continue;
+    const recency = recencyWeight(row.ageDays);
+    if (recency <= 0) continue;
+    numSum += num * recency;
+    denSum += den * recency;
   }
-  if (totalWeight === 0) return null;
-  return weightedSum / totalWeight;
+  if (denSum === 0) return null;
+  return numSum / denSum;
 }
 
+
 /**
- * Cross-objective upper-funnel dampening. CTR is the ONE upper-funnel metric
- * that's mildly objective-sensitive: lead-gen ads tend to have higher CTR
- * than sales ads (free thing vs paid thing), so pulling cross-objective CTR
- * into a Sales projection requires a haircut. CPM, hook rate, and LPV rate
- * are creative/audience driven and translate cleanly across objectives.
+ * Cross-objective upper-funnel dampening. Meta's auction outcomes differ
+ * across objectives — Lead-Gen and Sales optimize for different audience
+ * subsets, even with the same creative. So when projecting a Sales CPA from
+ * Lead-Gen account history, both CPM and CTR should be discounted relative
+ * to a same-objective comparison.
+ *
+ * - CTR: Lead-Gen ads pull "click-prone" audiences (free thing > paid thing),
+ *   typically 1.3-1.7× higher than Sales CTR on the same account. Haircut
+ *   to ~70% of past value.
+ * - CPM: Lead-Gen audiences are typically narrower and more "click-rich",
+ *   which can compress CPM via auction selection bias. Pulling that CPM into
+ *   a Sales projection underestimates real-auction cost. Haircut to ~70% of
+ *   past value (which raises projected CPM, since lower CPM means cheaper
+ *   delivery — wait no, multiplying past CPM by 0.7 lowers it. We want the
+ *   opposite: raise the projection. Use a 1/0.7 multiplier for CPM.)
+ *
+ * Both haircuts only apply when the contributing campaigns include
+ * non-matching objectives (the cross-objective fallback path).
  */
 const CROSS_OBJECTIVE_CTR_DAMPENING = 0.7;
+// CPM correction is INVERSE: Lead-Gen CPM tends to UNDERSTATE Sales CPM
+// because lead-optimized audiences have higher click rates, making
+// impressions cheaper per the auction. Multiply past CPM by 1/0.7 ≈ 1.43
+// when projecting Sales from non-Sales history. Conservative direction.
+const CROSS_OBJECTIVE_CPM_CORRECTION = 1 / 0.7;
 
 /**
  * @param {Object} args
@@ -491,12 +683,32 @@ export function rollupMetricsFromCampaigns({ campaigns, currentObjective } = {})
     .map((r) => ({ ...r, weight: 0 }));
   const allRowsForBreakdown = [...matchedWithWeights, ...nonMatchedWithZero];
 
-  // 4. Blend CPM/CTR/CVR/cost-per-result from matching-objective campaigns ONLY.
-  //    These metrics are objective-specific (see file header).
-  const blendedCpmCents = weightedAverage(matchedWithWeights, (r) => r.cpmCents);
-  const blendedCtrPct = weightedAverage(matchedWithWeights, (r) => r.ctrPct);
-  const blendedCvrPct = weightedAverage(matchedWithWeights, (r) => r.cvrPct);
-  const matchedCpaCents = weightedAverage(matchedWithWeights, (r) => r.costPerResultCents);
+  // 4. Blend upper-funnel CPM/CTR + cost-per-result from matching-objective
+  //    campaigns ONLY. CVR is intentionally NOT blended from past data —
+  //    it's product- and landing-page-specific and not a reliable account
+  //    signal. CVR always uses industry benchmarks downstream in
+  //    resolveCalibratedMetrics. The blendedCvrPct field stays at null to
+  //    preserve the payload shape consumed by buildCalibratedMetricsPayload.
+  //
+  // Each metric uses its own correct volumetric basis (recency-weighted):
+  //   CPM = Σ(spend × recency) / Σ(impressions × recency) × 1000
+  //   CTR = Σ(linkClicks × recency) / Σ(impressions × recency) × 100   ← link CTR
+  //   CPA = Σ(spend × recency) / Σ(conversions × recency)
+  // This matches what advertisers compute by hand from Ads Manager totals.
+  const cpmAggregate = aggregateRatio(matchedRows, (r) => r.spendCents, (r) => r.impressions);
+  const blendedCpmCents = cpmAggregate != null ? cpmAggregate * 1000 : null;
+  const ctrAggregate = aggregateRatio(matchedRows, (r) => r.linkClicks, (r) => r.impressions);
+  const blendedCtrPct = ctrAggregate != null ? ctrAggregate * 100 : null;
+  const blendedCvrPct = null;
+  const matchedCpaCents = aggregateRatio(matchedRows, (r) => r.spendCents, (r) => r.conversions);
+
+  // Sample-size proxies for downstream deviation-dampening confidence.
+  // CPM/CTR are rate metrics — impressions is the right denominator; large
+  // impression counts mean the rate is well-measured even if spend or
+  // conversion counts are small. linkClicks gates CTR more specifically
+  // (CTR = linkClicks / impressions; reliability needs both).
+  const totalMatchedImpressions = matchedRows.reduce((sum, r) => sum + (r.impressions || 0), 0);
+  const totalMatchedLinkClicks = matchedRows.reduce((sum, r) => sum + (r.linkClicks || 0), 0);
 
   // 5. Range across MATCHING campaigns (uncertainty surface — only meaningful within objective)
   const cprValues = matchedWithWeights.map((r) => r.costPerResultCents).filter((v) => v != null && v > 0);
@@ -526,28 +738,47 @@ export function rollupMetricsFromCampaigns({ campaigns, currentObjective } = {})
   // typical pattern), CPM doesn't.
   let crossObjective = null;
   if (taggedRows.length > 0) {
-    // Re-weight across ALL rows for upper-funnel pool — every campaign
-    // contributes by recency × spend. Renormalized to sum to 1.
-    const allRawWeights = taggedRows.map((b) => recencyWeight(b.ageDays) * b.spendCents);
-    const allTotalRaw = allRawWeights.reduce((s, w) => s + w, 0);
-    if (allTotalRaw > 0) {
-      const allWeighted = taggedRows.map((r, i) => ({
-        ...r,
-        weight: allRawWeights[i] / allTotalRaw,
-      }));
-      const allCpm = weightedAverage(allWeighted, (r) => r.cpmCents);
-      const allCtrRaw = weightedAverage(allWeighted, (r) => r.ctrPct);
-      const hasMismatch = allWeighted.some((r) => !r.matchesObjective);
-      const allCtr = allCtrRaw != null && hasMismatch
-        ? allCtrRaw * CROSS_OBJECTIVE_CTR_DAMPENING
-        : allCtrRaw;
-      const totalEvents = allWeighted.reduce((s, r) => s + (r.conversions || 0), 0);
+    // Aggregate across ALL rows for upper-funnel pool — recency-weighted
+    // total-spend / total-impressions × 1000 for CPM, and analog for CTR.
+    const allCpmAggRaw = aggregateRatio(taggedRows, (r) => r.spendCents, (r) => r.impressions);
+    const allCpmRaw = allCpmAggRaw != null ? allCpmAggRaw * 1000 : null;
+    const allCtrAgg = aggregateRatio(taggedRows, (r) => r.linkClicks, (r) => r.impressions);
+    const allCtrRaw = allCtrAgg != null ? allCtrAgg * 100 : null;
+    const hasMismatch = taggedRows.some((r) => !r.matchesObjective);
+    // Both metrics get cross-objective corrections when contributing campaigns
+    // include mismatched objectives. CTR is dampened (lead-gen CTR > sales CTR);
+    // CPM is INVERTED — multiplied by 1/0.7 — because lead-optimized audiences
+    // tend to have lower CPM than sales-optimized ones, so trusting raw past
+    // CPM understates Sales auction cost.
+    const allCpm = allCpmRaw != null && hasMismatch
+      ? allCpmRaw * CROSS_OBJECTIVE_CPM_CORRECTION
+      : allCpmRaw;
+    const allCtr = allCtrRaw != null && hasMismatch
+      ? allCtrRaw * CROSS_OBJECTIVE_CTR_DAMPENING
+      : allCtrRaw;
+    if (allCpm != null || allCtr != null) {
+      const totalEvents = taggedRows.reduce((s, r) => s + (r.conversions || 0), 0);
+      const totalImpressions = taggedRows.reduce((s, r) => s + (r.impressions || 0), 0);
+      const totalLinkClicks = taggedRows.reduce((s, r) => s + (r.linkClicks || 0), 0);
       crossObjective = {
+        // cpmCents / ctrPct are the CORRECTED values used downstream by
+        // resolveCalibratedMetrics for blending. The cross-obj corrections
+        // (CPM × 1.43, CTR × 0.7) are projection adjustments — they're not
+        // your account's literal numbers.
         cpmCents: allCpm != null ? Math.round(allCpm) : null,
         ctrPct: allCtr != null ? Math.round(allCtr * 100) / 100 : null,
+        // Raw aggregates — your account's actual numbers, before any
+        // cross-objective projection adjustments. Surfaced in the UI's
+        // "Your past" column so users see their real data, not a
+        // transformation of it.
+        cpmCentsRaw: allCpmRaw != null ? Math.round(allCpmRaw) : null,
+        ctrPctRaw: allCtrRaw != null ? Math.round(allCtrRaw * 100) / 100 : null,
         ctrDampened: hasMismatch && allCtrRaw != null,
+        cpmCorrected: hasMismatch && allCpmRaw != null,
         totalEvents,
-        contributingCampaigns: allWeighted.length,
+        totalImpressions,
+        totalLinkClicks,
+        contributingCampaigns: taggedRows.length,
       };
     }
   }
@@ -557,11 +788,13 @@ export function rollupMetricsFromCampaigns({ campaigns, currentObjective } = {})
     costLabel: costLabelForObjective(currentObjective),
     blendedCpmCents: blendedCpmCents != null ? Math.round(blendedCpmCents) : null,
     blendedCtrPct: blendedCtrPct != null ? Math.round(blendedCtrPct * 100) / 100 : null,
-    blendedCvrPct: blendedCvrPct != null ? Math.round(blendedCvrPct * 100) / 100 : null,
+    blendedCvrPct,
     // matchedCostPerResultCents is generic — for SALES it's CPA, for LEADS it's CPL, etc.
     matchedCostPerResultCents: matchedCpaCents != null ? Math.round(matchedCpaCents) : null,
     totalSpendCents: allRowsForBreakdown.reduce((sum, r) => sum + r.spendCents, 0),
     totalMatchedEvents,
+    totalMatchedImpressions,
+    totalMatchedLinkClicks,
     campaignCount: allRowsForBreakdown.length,
     matchedObjectiveCount: matchedWithWeights.length,
     totalConversions: allRowsForBreakdown.reduce((sum, r) => sum + r.conversions, 0),
