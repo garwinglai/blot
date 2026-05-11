@@ -198,9 +198,9 @@ export async function runStrategist({
       workingDraft.user_inputs.intent = context.discovery_intent;
     }
     // Pre-populate from per-account campaign_defaults when the user previously
-    // checked "Save as my default" on the geo / pixel intake cards. Each
-    // default carries `behavior: "use_default" | "ask_every_time"` —
-    // "ask_every_time" or absent key means surface the card as normal.
+    // checked "Save as my default" on an intake card. Each default carries
+    // `behavior: "use_default" | "ask_every_time"` — "ask_every_time" or absent
+    // key means surface the card as normal.
     const defaults = context.context_snapshot?.business?.campaign_defaults || {};
     if (defaults.geo?.behavior === "use_default" && defaults.geo?.intent) {
       workingDraft.user_inputs.geo_intent = defaults.geo.intent;
@@ -209,6 +209,12 @@ export async function runStrategist({
     if (defaults.pixel?.behavior === "use_default" && defaults.pixel?.id) {
       workingDraft.user_inputs.pixel_id_choice = defaults.pixel.id;
       console.log("[strategist:seed] auto-filled pixel_id_choice from campaign_defaults");
+    }
+    if (defaults.audience?.behavior === "use_default" && defaults.audience?.customer_list_id) {
+      // customer_list_id is either a real audience UUID or the
+      // "cold_prospecting" sentinel — both close the gap.
+      workingDraft.user_inputs.customer_list_choice = defaults.audience.customer_list_id;
+      console.log("[strategist:seed] auto-filled customer_list_choice from campaign_defaults");
     }
   }
   // NOTE: context_snapshot is intentionally NOT stored on the draft. It's

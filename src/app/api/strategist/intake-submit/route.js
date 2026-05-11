@@ -486,7 +486,7 @@ async function handleGeo(ctx, body) {
 }
 
 async function handleCustomerList(ctx, body) {
-  const { customer_list_id, skipped } = body;
+  const { customer_list_id, skipped, save_as_default } = body;
   if (skipped) {
     // Explicit "cold prospecting" sentinel — distinguishes "user picked cold"
     // from "user hasn't reached this step yet" (which stays as null). The
@@ -494,10 +494,22 @@ async function handleCustomerList(ctx, body) {
     // downstream consumers that just check "did they pick a custom audience"
     // should treat "cold_prospecting" the same as null.
     await patchWorkingDraft(ctx, { customer_list_choice: "cold_prospecting" });
+    if (save_as_default === true) {
+      await updateCampaignDefault(ctx, "audience", {
+        customer_list_id: "cold_prospecting",
+        behavior: "use_default",
+      });
+    }
     return NextResponse.json({ ok: true, trigger_message: "Cold prospecting confirmed — proceeding without past-buyer exclusion." });
   }
   if (!customer_list_id) return NextResponse.json({ error: "customer_list_id required" }, { status: 400 });
   await patchWorkingDraft(ctx, { customer_list_choice: customer_list_id });
+  if (save_as_default === true) {
+    await updateCampaignDefault(ctx, "audience", {
+      customer_list_id,
+      behavior: "use_default",
+    });
+  }
   return NextResponse.json({ ok: true, trigger_message: "Customer list locked in." });
 }
 

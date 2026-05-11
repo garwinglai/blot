@@ -45,6 +45,10 @@ export default function IntakeCustomerListCard({
   const [tosModalOpen, setTosModalOpen] = useState(false);
   const [tosModalError, setTosModalError] = useState(null);
   const [retrying, setRetrying] = useState(false);
+  // "Save as my default" — when checked, intake-submit mirrors the audience
+  // pick (or cold-prospecting skip) into business_profiles.campaign_defaults.audience
+  // with behavior="use_default" so future conversations skip this card.
+  const [saveAsDefault, setSaveAsDefault] = useState(false);
 
   // An audience is "usable" only when Meta currently recognizes it AND the
   // audience IDs are populated. Status is the LIVE signal — `pending_meta`
@@ -143,8 +147,9 @@ export default function IntakeCustomerListCard({
       lookalike_audience_id: picked.lookalike_audience_id || null,
       lookalike_source: picked.lookalike_source || null,
       lookalike_countries: picked.lookalike_countries || [],
+      save_as_default: saveAsDefault,
     });
-  }, [selectedId, lists, onSelect]);
+  }, [selectedId, lists, onSelect, saveAsDefault]);
 
   const hasLists = lists.length > 0;
 
@@ -217,6 +222,19 @@ export default function IntakeCustomerListCard({
         </>
       )}
 
+      <label className="flex items-start gap-2 cursor-pointer pt-1">
+        <input
+          type="checkbox"
+          checked={saveAsDefault}
+          onChange={(e) => setSaveAsDefault(e.target.checked)}
+          disabled={disabled}
+          className="mt-0.5 w-3.5 h-3.5 rounded border-slate/30 text-plum focus:ring-plum/30"
+        />
+        <span className="text-[12px] text-ink/65 leading-snug">
+          Save as my default for future campaigns. Blot will use this audience{selectedId ? "" : " choice (cold prospecting)"} automatically next time without asking.
+        </span>
+      </label>
+
       {/* Primary button morphs based on selection: it's "Skip for now" when
           nothing is picked (the natural action) and "Continue" once an
           audience is selected. Avoids the dual-button footer that used to
@@ -224,7 +242,7 @@ export default function IntakeCustomerListCard({
       <IntakeFooter
         onBack={onPrev}
         onChatAbout={onChatAbout}
-        onContinue={selectedId ? handleContinue : onSkip}
+        onContinue={selectedId ? handleContinue : () => onSkip?.({ save_as_default: saveAsDefault })}
         continueLabel={selectedId ? "Continue" : "Skip for now"}
         disabled={disabled}
       />
