@@ -49,6 +49,10 @@ export default function IntakeCustomerListCard({
   const [tosModalOpen, setTosModalOpen] = useState(false);
   const [tosModalError, setTosModalError] = useState(null);
   const [retrying, setRetrying] = useState(false);
+  // Once the user touches a row (select OR deselect), stop auto-pre-selecting.
+  // Without this, deselecting would snap back because the auto-pre-select
+  // useEffect would re-pick the most recent audience.
+  const [userInteracted, setUserInteracted] = useState(false);
   // "Save as my default" — when checked, intake-submit mirrors the audience
   // pick (or cold-prospecting skip) into business_profiles.campaign_defaults.audience
   // with behavior="use_default" so future conversations skip this card.
@@ -103,17 +107,24 @@ export default function IntakeCustomerListCard({
   }, [previousData?.listId, selectedId]);
 
   // Pre-select the most recently created selectable audience when the user
-  // hasn't picked anything yet AND no previousData was passed. This nudges
-  // toward "use what you just uploaded" without locking them in — they can
-  // still click any other selectable audience or skip. Both "ready" and
-  // "matching" states qualify so the user can pick mid-match.
+  // hasn't picked anything yet AND no previousData was passed AND they
+  // haven't touched the selection. This nudges toward "use what you just
+  // uploaded" without locking them in — once they click (select OR deselect)
+  // we stop auto-picking so the deselect actually sticks.
   useEffect(() => {
-    if (selectedId || previousData?.listId) return;
+    if (selectedId || previousData?.listId || userInteracted) return;
     const candidates = lists
       .filter((l) => isSelectable(l))
       .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
     if (candidates.length > 0) setSelectedId(candidates[0].id);
-  }, [lists, selectedId, previousData?.listId, isSelectable]);
+  }, [lists, selectedId, previousData?.listId, isSelectable, userInteracted]);
+
+  // Toggle selection — clicking the already-selected row deselects it,
+  // letting the user opt out of even an auto-pre-selected audience.
+  const toggleSelection = useCallback((listId) => {
+    setUserInteracted(true);
+    setSelectedId((curr) => (curr === listId ? null : listId));
+  }, []);
 
   // Clear the current selection if its row becomes non-selectable (e.g. the
   // user navigated back and the row's status flipped to pending_meta in the
@@ -200,7 +211,7 @@ export default function IntakeCustomerListCard({
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-[13px] font-medium text-ink">Audiences</p>
+        <p className="text-[13px] font-medium text-ink">Select an audience (optional)</p>
         {hasLists && (
           <button
             type="button"
@@ -259,7 +270,7 @@ export default function IntakeCustomerListCard({
                   state={state}
                   isSelected={isSelected}
                   selectable={selectable}
-                  onSelect={() => selectable && setSelectedId(list.id)}
+                  onSelect={() => selectable && toggleSelection(list.id)}
                   disabled={disabled}
                 />
               );
@@ -391,7 +402,7 @@ function renderStatusBadge(state, matchCount) {
   if (state === "matching") {
     return (
       <span className="inline-flex items-center gap-1 text-[10px] text-slate/60 bg-slate/10 rounded-full px-1.5 py-0.5">
-        <ClockIcon className="w-2.5 h-2.5" /> Matching
+        <ClockIcon className="w-2.5 h-2.5" /> Meta is matching…
       </span>
     );
   }
