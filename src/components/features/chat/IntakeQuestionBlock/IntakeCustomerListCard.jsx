@@ -14,6 +14,10 @@ import { useIntegrations } from "@/hooks/integrations/useIntegrations";
 import MetaCustomAudienceTosModal from "@/components/features/settings/AudiencesSection/MetaCustomAudienceTosModal";
 import IntakeFooter from "./IntakeFooter";
 
+// Meta's hard minimum: below this, Custom Audience won't deliver and lookalike
+// won't build. Sourced from Meta's Custom Audience documentation.
+const MIN_MATCH_THRESHOLD = 100;
+
 /**
  * Intake audience step — chooser, not a builder.
  *
@@ -50,19 +54,46 @@ export default function IntakeCustomerListCard({
   // with behavior="use_default" so future conversations skip this card.
   const [saveAsDefault, setSaveAsDefault] = useState(false);
 
-  // An audience is "usable" only when Meta currently recognizes it AND the
-  // audience IDs are populated. Status is the LIVE signal — `pending_meta`
-  // means a recent push failed (TOS revoked, Meta disconnected, etc.) even
-  // if audience IDs from a prior successful push are still on the row.
-  // The plan would push with stale IDs against an audience Meta no longer
-  // honors, so we gate on status too.
-  const isSelectable = useCallback(
-    (list) =>
-      !!list?.past_customers_audience_id &&
-      list?.status !== "pending_meta" &&
-      list?.status !== "failed",
-    [],
-  );
+  // Classify each audience into a render state. Drives both selectability
+  // and the badge / explanation shown on the row.
+  //
+  //   ready      — Meta finished matching, ≥100 matched customers (Meta's
+  //                hard minimum for CA delivery + lookalike build). Selectable.
+  //   matching   — Still being processed by Meta. We don't know the match
+  //                count yet. Selectable so the user's intent is captured;
+  //                plan-generation step re-polls Meta to confirm before
+  //                using the audience for real. UI labels as "Matching…".
+  //   too_small  — Match count under 100 — Meta won't deliver to it AND
+  //                won't build a lookalike from it. Functionally dead.
+  //                Shown disabled with the actual counts so the user
+  //                understands what happened.
+  //   tos_pending — Meta TOS not accepted; CA pending push.
+  //   failed     — Meta push failed.
+  //   unknown    — Defensive fallback.
+  const classifyState = useCallback((list) => {
+    if (!list) return "unknown";
+    if (list.status === "pending_meta") return "tos_pending";
+    if (list.status === "failed") return "failed";
+    // Meta still processing — matching not yet final.
+    if (list.status === "uploading") return "matching";
+    if (list.status === "uploaded" && list.meta_match_count == null) return "matching";
+    // Meta finished, but the matched count is below the hard minimum.
+    if (list.status === "uploaded"
+      && list.meta_match_count != null
+      && list.meta_match_count < MIN_MATCH_THRESHOLD) return "too_small";
+    // Meta finished, audience built, count is usable.
+    if (list.status === "uploaded"
+      && !!list.past_customers_audience_id
+      && (list.meta_match_count == null || list.meta_match_count >= MIN_MATCH_THRESHOLD)) {
+      return "ready";
+    }
+    return "unknown";
+  }, []);
+
+  const isSelectable = useCallback((list) => {
+    const s = classifyState(list);
+    return s === "ready" || s === "matching";
+  }, [classifyState]);
 
   // Re-seed the selection if the user navigates back into the step after
   // adding an audience in the panel — the new list lands in `lists` via
@@ -70,6 +101,19 @@ export default function IntakeCustomerListCard({
   useEffect(() => {
     if (previousData?.listId && !selectedId) setSelectedId(previousData.listId);
   }, [previousData?.listId, selectedId]);
+
+  // Pre-select the most recently created selectable audience when the user
+  // hasn't picked anything yet AND no previousData was passed. This nudges
+  // toward "use what you just uploaded" without locking them in — they can
+  // still click any other selectable audience or skip. Both "ready" and
+  // "matching" states qualify so the user can pick mid-match.
+  useEffect(() => {
+    if (selectedId || previousData?.listId) return;
+    const candidates = lists
+      .filter((l) => isSelectable(l))
+      .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
+    if (candidates.length > 0) setSelectedId(candidates[0].id);
+  }, [lists, selectedId, previousData?.listId, isSelectable]);
 
   // Clear the current selection if its row becomes non-selectable (e.g. the
   // user navigated back and the row's status flipped to pending_meta in the
@@ -206,11 +250,13 @@ export default function IntakeCustomerListCard({
           <div className="space-y-1.5 max-h-[280px] overflow-y-auto">
             {lists.map((list) => {
               const isSelected = list.id === selectedId;
-              const selectable = isSelectable(list);
+              const state = classifyState(list);
+              const selectable = state === "ready" || state === "matching";
               return (
                 <AudienceRow
                   key={list.id}
                   list={list}
+                  state={state}
                   isSelected={isSelected}
                   selectable={selectable}
                   onSelect={() => selectable && setSelectedId(list.id)}
@@ -280,15 +326,19 @@ function EmptyState({ onAdd, disabled }) {
   );
 }
 
-function AudienceRow({ list, isSelected, selectable = true, onSelect, disabled }) {
-  const { name, source, row_count: rowCount, status, meta_match_count: matchCount } = list;
+function AudienceRow({ list, state, isSelected, selectable = true, onSelect, disabled }) {
+  const { name, source, row_count: rowCount, meta_match_count: matchCount } = list;
 
   const sourceLabel = source === "shopify" ? "Shopify" : source === "csv" ? "CSV" : "Custom";
-  const statusBadge = renderStatusBadge(status, matchCount);
+  const statusBadge = renderStatusBadge(state, matchCount);
   const isDisabled = disabled || !selectable;
-  const tooltip = !selectable
-    ? "This audience is paused. Accept Meta's Custom Audience Terms to enable it."
-    : undefined;
+  const tooltip = state === "tos_pending"
+    ? "Paused — accept Meta's Custom Audience Terms to enable."
+    : state === "too_small"
+      ? `Too small — Meta needs at least ${MIN_MATCH_THRESHOLD} matched customers to use this audience.`
+      : state === "failed"
+        ? "Upload failed — try resyncing in the Audiences panel."
+        : undefined;
 
   return (
     <button
@@ -313,7 +363,9 @@ function AudienceRow({ list, isSelected, selectable = true, onSelect, disabled }
         </div>
         <p className="text-[11px] text-slate/55 mt-0.5">
           {sourceLabel} · {rowCount?.toLocaleString() || 0} customers
-          {matchCount > 0 ? ` · ${matchCount.toLocaleString()} matched` : ""}
+          {matchCount != null && matchCount > 0 ? ` · ${matchCount.toLocaleString()} matched` : ""}
+          {state === "matching" ? " · Matching with Meta…" : ""}
+          {state === "too_small" ? ` · Below Meta's ${MIN_MATCH_THRESHOLD}-match minimum` : ""}
         </p>
       </div>
       {isSelected && selectable && (
@@ -327,25 +379,40 @@ function AudienceRow({ list, isSelected, selectable = true, onSelect, disabled }
   );
 }
 
-function renderStatusBadge(status, matchCount) {
-  if (status === "uploaded" && matchCount > 0) {
+function renderStatusBadge(state, matchCount) {
+  if (state === "ready") {
     return (
       <span className="inline-flex items-center gap-1 text-[10px] text-emerald-700 bg-emerald-50 border border-emerald-200/60 rounded-full px-1.5 py-0.5">
         <CheckCircleIcon className="w-2.5 h-2.5" /> Ready
+        {matchCount != null && matchCount > 0 ? ` · ${matchCount.toLocaleString()}` : ""}
       </span>
     );
   }
-  if (status === "uploading" || status === "uploaded") {
+  if (state === "matching") {
     return (
       <span className="inline-flex items-center gap-1 text-[10px] text-slate/60 bg-slate/10 rounded-full px-1.5 py-0.5">
         <ClockIcon className="w-2.5 h-2.5" /> Matching
       </span>
     );
   }
-  if (status === "pending_meta") {
+  if (state === "too_small") {
+    return (
+      <span className="inline-flex items-center gap-1 text-[10px] text-amber-700 bg-amber-50 border border-amber-200/60 rounded-full px-1.5 py-0.5">
+        <ExclamationTriangleIcon className="w-2.5 h-2.5" /> Too small
+      </span>
+    );
+  }
+  if (state === "tos_pending") {
     return (
       <span className="inline-flex items-center gap-1 text-[10px] text-amber-700 bg-amber-50 border border-amber-200/60 rounded-full px-1.5 py-0.5">
         <ExclamationTriangleIcon className="w-2.5 h-2.5" /> Paused
+      </span>
+    );
+  }
+  if (state === "failed") {
+    return (
+      <span className="inline-flex items-center gap-1 text-[10px] text-red-700 bg-red-50 border border-red-200/60 rounded-full px-1.5 py-0.5">
+        <ExclamationTriangleIcon className="w-2.5 h-2.5" /> Failed
       </span>
     );
   }

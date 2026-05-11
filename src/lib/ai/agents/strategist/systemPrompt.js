@@ -44,6 +44,19 @@ export function buildStrategistPrompt({ context, mode = "converse", intent = "pl
   if (context.working_draft?.blot_decisions?.budget_strategy) {
     parts.push(buildBudgetStrategyBlock(context.working_draft.blot_decisions.budget_strategy));
   }
+  // Audience usage block — fires when customer_list_choice is set. Tells the
+  // strategist deterministically what Blot will do with the picked audience
+  // (exclusion, lookalike seed, retention ad set) so the strategist can
+  // surface it on the turn after the user picks. AI articulates the narrative;
+  // the THREE usage tiers + caveats are computed here from gates that are
+  // already deterministic elsewhere (computeAdSetCount).
+  if (context.working_draft?.user_inputs?.customer_list_choice != null) {
+    const audienceBlock = buildAudienceUsageBlock({
+      workingDraft: context.working_draft,
+      contextSnapshot: context.context_snapshot,
+    });
+    if (audienceBlock) parts.push(audienceBlock);
+  }
   if (context.working_draft?.blot_decisions?.sac_state?.regime === "SPECIAL_AD_CATEGORY") {
     parts.push(buildSacContextBlock(context.working_draft.blot_decisions.sac_state));
   }
@@ -715,6 +728,122 @@ function buildBudgetStrategyBlock(s) {
 //      (e.g. don't pitch lookalikes; don't suggest ZIP-level targeting).
 //   2. Instruct the LLM to EDUCATE the user about the restrictions before
 //      plan emit — so the user knows what they're signing up for.
+
+// Audience usage block — fires when customer_list_choice is set. Tells the
+// strategist deterministically what Blot will do with the picked audience so
+// the strategist can surface it positively to the user on the next turn.
+//
+// Three usage tiers (mirror computeAdSetCount + buildTargeting downstream):
+//   1. EXCLUSION — past buyers excluded from cold prospecting (always when audience ready)
+//   2. LOOKALIKE SEED — 1% lookalike built from past customers (when match_count >= 100)
+//   3. RETENTION AD SET — dedicated ad set targeting past buyers directly
+//      (when cohort_size >= 1000 + repeat_rate >= 25% + match_rate >= 40%)
+//
+// Caveats surfaced when relevant: low match rate, cohort too small for retention split,
+// repeat rate too low, audience still matching, audience too small to use at all.
+const MIN_MATCH_USABLE = 100;
+const MIN_COHORT_FOR_RETENTION = 1000;
+const MIN_REPEAT_RATE_FOR_RETENTION = 0.25;
+const MIN_MATCH_RATE_FOR_RETENTION = 0.40;
+
+function buildAudienceUsageBlock({ workingDraft, contextSnapshot }) {
+  const choice = workingDraft?.user_inputs?.customer_list_choice;
+  if (choice == null) return "";
+
+  const lines = ["## Audience usage (deterministic — what Blot will do with the picked audience)"];
+
+  // Cold prospecting sentinel — user explicitly opted out of using a customer audience.
+  if (choice === "cold_prospecting") {
+    lines.push("");
+    lines.push("User explicitly chose **cold prospecting** (no customer audience).");
+    lines.push("Blot will: target broad cold audiences only. NO past-customer exclusion, NO lookalike seed, NO retention ad set.");
+    lines.push("");
+    lines.push("INSTRUCTION: When customer_list_choice was just set this turn, briefly acknowledge cold prospecting and mention they can upload a list anytime in Settings → Audiences to enable past-customer exclusion + lookalike + retention. Do not over-explain on subsequent turns.");
+    return lines.join("\n");
+  }
+
+  // Real audience id — look up the audience in context.
+  const audiences = contextSnapshot?.meta?.audiences || [];
+  const picked = audiences.find((a) => a.id === choice);
+  if (!picked) {
+    lines.push("");
+    lines.push(`Picked audience id=${choice} but not found in context.meta.audiences. Treat as cold prospecting and ask the user to re-pick.`);
+    return lines.join("\n");
+  }
+
+  const matchCount = picked.meta_match_count;
+  const rowCount = picked.row_count;
+  const matchRate = (matchCount != null && rowCount > 0) ? (matchCount / rowCount) : null;
+
+  // State classification mirrors IntakeCustomerListCard's logic.
+  let state;
+  if (picked.status === "uploading" || matchCount == null) state = "matching";
+  else if (matchCount < MIN_MATCH_USABLE) state = "too_small";
+  else state = "ready";
+
+  if (state === "matching") {
+    lines.push("");
+    lines.push(`AUDIENCE PENDING: "${picked.name}" — Meta is still matching (no match count yet).`);
+    lines.push("");
+    lines.push("INSTRUCTION: When customer_list_choice was just set this turn, surface naturally: \"Locked in your customer list — Meta's still matching it. Matching can take minutes to hours; we'll check before generating your plan.\" Do NOT promise specific use cases yet — they depend on the final match count. Plan-generation step will re-poll Meta and either use the audience or fork to push-now-without-it.");
+    return lines.join("\n");
+  }
+
+  if (state === "too_small") {
+    lines.push("");
+    lines.push(`AUDIENCE TOO SMALL: "${picked.name}" — only ${matchCount} matched (Meta's minimum for delivery is ${MIN_MATCH_USABLE}). Functionally unusable.`);
+    lines.push("");
+    lines.push("INSTRUCTION: Surface honestly: this audience won't be applied to the campaign because Meta won't deliver to fewer than 100 matched users. Suggest re-uploading a larger list OR proceeding with cold prospecting.");
+    return lines.join("\n");
+  }
+
+  // state === "ready" — compute which usage tiers apply.
+  const cohort = contextSnapshot?.business?.cohort || {};
+  const cohortSize = cohort.size || picked.row_count || 0;
+  const repeatRate = cohort.repeat_rate; // already 0..1 from cohortLoader
+
+  const willExclude = true;
+  const willSeedLookalike = matchCount >= MIN_MATCH_USABLE;
+  const cohortBigEnough = cohortSize >= MIN_COHORT_FOR_RETENTION;
+  const repeatStrong = repeatRate != null && repeatRate >= MIN_REPEAT_RATE_FOR_RETENTION;
+  const matchRateOk = matchRate == null || matchRate >= MIN_MATCH_RATE_FOR_RETENTION;
+  const willRunRetentionAdSet = willExclude && cohortBigEnough && repeatStrong && matchRateOk;
+
+  const uses = [];
+  if (willExclude) uses.push("**Skip past buyers in cold prospecting** — won't waste budget showing ads to people who already bought");
+  if (willSeedLookalike) uses.push("**Seed a lookalike audience** of your customers for warm reach");
+  if (willRunRetentionAdSet) uses.push("**Run a dedicated retention ad set** targeting your past buyers directly");
+
+  const matchRatePct = matchRate != null ? `${Math.round(matchRate * 100)}%` : "?";
+  lines.push("");
+  lines.push(`AUDIENCE READY: "${picked.name}" — ${matchCount.toLocaleString()} matched of ${rowCount?.toLocaleString() || "?"} uploaded${matchRate != null ? ` (${matchRatePct} match rate)` : ""}`);
+  lines.push("");
+  lines.push(`Blot will use it ${uses.length} way${uses.length === 1 ? "" : "s"}:`);
+  for (const use of uses) lines.push(`- ${use}`);
+
+  // Caveats — surface only when materially relevant.
+  const caveats = [];
+  if (matchRate != null && matchRate < MIN_MATCH_RATE_FOR_RETENTION) {
+    caveats.push(`Match rate ${matchRatePct} is below the 40-60% range typical for US email lists — could be invalid emails, stale data, or B2B addresses. Lookalike will be weaker than ideal; retention ad set vetoed (see below).`);
+  }
+  if (!cohortBigEnough && willExclude) {
+    caveats.push(`Cohort size ${cohortSize.toLocaleString()} is below the ${MIN_COHORT_FOR_RETENTION.toLocaleString()}-customer floor for a dedicated retention ad set — the audience contributes via exclusion + lookalike only.`);
+  }
+  if (cohortBigEnough && repeatRate != null && !repeatStrong) {
+    caveats.push(`Repeat rate ${(repeatRate * 100).toFixed(0)}% is below the 25% floor for retention to be economically meaningful — the audience contributes via exclusion + lookalike only.`);
+  }
+
+  if (caveats.length > 0) {
+    lines.push("");
+    lines.push("Caveats to mention naturally if material:");
+    for (const c of caveats) lines.push(`- ${c}`);
+  }
+
+  lines.push("");
+  lines.push("INSTRUCTION: When customer_list_choice was just set this turn (check chat history for the trigger_message), surface the use cases positively in chat. Frame in terms of what Blot WILL do, not what it won't. Mention caveats only when they materially shape the plan. Don't re-explain on subsequent turns once acknowledged.");
+
+  return lines.join("\n");
+}
 
 function buildSacContextBlock(sac) {
   if (!sac || sac.regime !== "SPECIAL_AD_CATEGORY") return "";
