@@ -265,6 +265,11 @@ export async function loadStrategistContext({
       sources: location.traffic_sources || null,
       fetched_at: location.traffic_fetched_at || null,
     } : null,
+    // Per-account campaign defaults (geo, pixel, future: audience, optimization
+    // event). Read by runStrategist's first-turn seed to pre-populate
+    // working_draft.user_inputs and skip the corresponding intake card when
+    // behavior === "use_default".
+    campaign_defaults: location.campaign_defaults || {},
 
     // Catalog-wide signals that don't conflict with single-product break-even
     // math. AOV/margin/break-even fields are excluded — those live on the

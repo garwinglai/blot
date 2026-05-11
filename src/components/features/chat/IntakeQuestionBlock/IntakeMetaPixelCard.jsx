@@ -74,6 +74,10 @@ export default function IntakeMetaPixelCard({
   // Once the user touches a row (select OR de-select), we stop auto-seeding
   // from the saved default — otherwise clicking to de-select would snap back.
   const [userInteracted, setUserInteracted] = useState(false);
+  // "Save as my default" — when checked, intake-submit mirrors the pixel id
+  // into business_profiles.campaign_defaults.pixel with behavior="use_default"
+  // so future conversations skip this card. Default unchecked = apply once.
+  const [saveAsDefault, setSaveAsDefault] = useState(false);
   // Sub-flow modals — same components /settings uses so the experience is
   // identical whether a user connects Meta from Settings or from intake.
   const [showAccountSelector, setShowAccountSelector] = useState(false);
@@ -146,7 +150,7 @@ export default function IntakeMetaPixelCard({
       return;
     }
     if (selectedId === savedPixelId) {
-      onSelect?.({ id: picked.id, name: picked.name });
+      onSelect?.({ id: picked.id, name: picked.name, save_as_default: saveAsDefault });
       return;
     }
     setSaving(true);
@@ -163,13 +167,13 @@ export default function IntakeMetaPixelCard({
         return;
       }
       await refetch();
-      onSelect?.({ id: picked.id, name: picked.name });
+      onSelect?.({ id: picked.id, name: picked.name, save_as_default: saveAsDefault });
     } catch {
       setError("Something went wrong. Try again.");
     } finally {
       setSaving(false);
     }
-  }, [selectedId, pixels, savedPixelId, onSelect, refetch]);
+  }, [selectedId, pixels, savedPixelId, onSelect, refetch, saveAsDefault]);
 
   // Toggle pixel selection — clicking the already-selected row de-selects it,
   // which flips the footer from Continue to Skip (link-click fallback).
@@ -231,6 +235,21 @@ export default function IntakeMetaPixelCard({
           <ExclamationTriangleIcon className="w-4 h-4 text-red-600 mt-0.5 shrink-0" />
           <p className="text-[12px] text-ink/75 leading-snug">{error}</p>
         </div>
+      )}
+
+      {selectedId && pixels.length > 0 && (
+        <label className="flex items-start gap-2 cursor-pointer pt-1">
+          <input
+            type="checkbox"
+            checked={saveAsDefault}
+            onChange={(e) => setSaveAsDefault(e.target.checked)}
+            disabled={disabled || saving}
+            className="mt-0.5 w-3.5 h-3.5 rounded border-slate/30 text-plum focus:ring-plum/30"
+          />
+          <span className="text-[12px] text-ink/65 leading-snug">
+            Save as my default for future campaigns. Blot will use this pixel automatically next time without asking.
+          </span>
+        </label>
       )}
 
       <IntakeFooter

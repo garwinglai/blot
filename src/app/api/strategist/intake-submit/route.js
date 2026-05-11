@@ -74,6 +74,48 @@ async function patchWorkingDraft({ supabase, user, conversation_id }, patch) {
 }
 
 /**
+ * Mirror an account-level campaign default into business_profiles.campaign_defaults.
+ *
+ * Geo and pixel are genuinely per-ACCOUNT preferences (you'd want all your
+ * campaigns to default to the same geo/pixel). This is distinct from the
+ * per-product economics rule called out at the top of the file — here we
+ * never write product-specific values into account-level defaults, only
+ * dimensions that legitimately belong to the account.
+ *
+ * The defaults JSONB shape:
+ *   { geo: { intent, behavior }, pixel: { id, behavior }, ... }
+ * "behavior" is "use_default" when the user opted in via the checkbox.
+ */
+async function updateCampaignDefault(ctx, key, value) {
+  const { supabase, user } = ctx;
+  const { data: bp, error: readErr } = await supabase
+    .from("business_profiles")
+    .select("campaign_defaults")
+    .eq("user_id", user.id)
+    .maybeSingle();
+  if (readErr) {
+    console.warn("[intake-submit/updateCampaignDefault] read failed:", readErr.message);
+    return;
+  }
+  const existing = (bp?.campaign_defaults && typeof bp.campaign_defaults === "object")
+    ? bp.campaign_defaults : {};
+  const merged = { ...existing, [key]: value };
+  const { error: writeErr } = await supabase
+    .from("business_profiles")
+    .update({ campaign_defaults: merged })
+    .eq("user_id", user.id);
+  if (writeErr) {
+    console.warn("[intake-submit/updateCampaignDefault] write failed:", writeErr.message);
+    return;
+  }
+  // Bust the business_location cache so this same conversation's next turn
+  // doesn't serve the stale defaults blob (fresh-load → new conversation
+  // seed picks up the change for OTHER conversations too on next strategist
+  // run, since their cache is conversation-scoped).
+  await bustCache(ctx, ["business_location"]);
+}
+
+/**
  * Bust one or more sections of the strategist_cache. Use after writes that
  * change DB rows the strategist context loaders read — without this the
  * 1h TTL on products/etc means the next strategist turn serves stale data
@@ -403,24 +445,40 @@ async function readBudgetIntent({ supabase, user, conversation_id }) {
 }
 
 async function handleMetaPixel(ctx, body) {
-  const { pixel_id, skipped } = body;
+  const { pixel_id, skipped, save_as_default } = body;
   if (skipped) {
     await patchWorkingDraft(ctx, { pixel_id_choice: null });
     return NextResponse.json({ ok: true, trigger_message: "Skipped pixel — Blot will pick the default." });
   }
   if (!pixel_id) return NextResponse.json({ error: "pixel_id required" }, { status: 400 });
   await patchWorkingDraft(ctx, { pixel_id_choice: pixel_id });
+  // When the user checked "save as default", mirror the choice into the
+  // account-level campaign_defaults so future conversations skip the pixel
+  // card. The existing select-pixel endpoint already updates user_integrations
+  // metadata as the user's preferred pixel — campaign_defaults is the
+  // SEPARATE flag that says "skip the gap entirely."
+  if (save_as_default === true) {
+    await updateCampaignDefault(ctx, "pixel", { id: pixel_id, behavior: "use_default" });
+  }
   return NextResponse.json({ ok: true, trigger_message: `Locked in pixel ${pixel_id}.` });
 }
 
 async function handleGeo(ctx, body) {
-  const { countries, regions, geo_label } = body;
+  const { countries, regions, geo_label, save_as_default } = body;
   if (!Array.isArray(countries) || countries.length === 0) {
     return NextResponse.json({ error: "countries required" }, { status: 400 });
   }
-  await patchWorkingDraft(ctx, {
-    geo_intent: { countries, regions: regions || [] },
-  });
+  const geoIntent = { countries, regions: regions || [] };
+  await patchWorkingDraft(ctx, { geo_intent: geoIntent });
+  // When the user checked "save as default", mirror the geo intent into
+  // account-level campaign_defaults so future conversations auto-fill geo
+  // and skip the geo card.
+  if (save_as_default === true) {
+    await updateCampaignDefault(ctx, "geo", {
+      intent: { ...geoIntent, label: geo_label || null },
+      behavior: "use_default",
+    });
+  }
   return NextResponse.json({
     ok: true,
     trigger_message: `Targeting ${geo_label || countries.join(", ")}.`,

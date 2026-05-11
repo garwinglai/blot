@@ -128,6 +128,11 @@ export default function IntakeGeoCard({ previousData, onSelect, onPrev, onChatAb
   // Countries state
   const [selectedCountries, setSelectedCountries] = useState(previousData?.countries || ["US"]);
 
+  // "Save as my default for future campaigns" — when checked, the parent
+  // intake submitter mirrors the geo intent into business_profiles.campaign_defaults
+  // so future conversations skip this card. Default unchecked = apply once.
+  const [saveAsDefault, setSaveAsDefault] = useState(false);
+
   const toggleState = (code) => {
     setSelectedStates((prev) => prev.includes(code) ? prev.filter((s) => s !== code) : [...prev, code]);
   };
@@ -166,6 +171,7 @@ export default function IntakeGeoCard({ previousData, onSelect, onPrev, onChatAb
         country: localAddress.country || "US",
         states: [],
         label: `Within ${radius} mi of ${loc || localAddress.line1}`,
+        save_as_default: saveAsDefault,
       });
       return;
     }
@@ -177,6 +183,7 @@ export default function IntakeGeoCard({ previousData, onSelect, onPrev, onChatAb
         label: selectedStates.length <= 3
           ? selectedStates.join(", ")
           : `${selectedStates.length} states`,
+        save_as_default: saveAsDefault,
       });
       return;
     }
@@ -187,11 +194,12 @@ export default function IntakeGeoCard({ previousData, onSelect, onPrev, onChatAb
         countries: selectedCountries,
         states: [],
         label: names.length <= 3 ? names.join(", ") : `${names.length} countries`,
+        save_as_default: saveAsDefault,
       });
       return;
     }
     // Nationwide
-    onSelect({ type: "nationwide", country: "US", states: [], label: "United States" });
+    onSelect({ type: "nationwide", country: "US", states: [], label: "United States", save_as_default: saveAsDefault });
   };
 
   return (
@@ -264,6 +272,19 @@ export default function IntakeGeoCard({ previousData, onSelect, onPrev, onChatAb
           />
         </GeoOption>
       </div>
+
+      <label className="flex items-start gap-2 cursor-pointer pt-1">
+        <input
+          type="checkbox"
+          checked={saveAsDefault}
+          onChange={(e) => setSaveAsDefault(e.target.checked)}
+          disabled={disabled}
+          className="mt-0.5 w-3.5 h-3.5 rounded border-slate/30 text-plum focus:ring-plum/30"
+        />
+        <span className="text-[12px] text-ink/65 leading-snug">
+          Save as my default for future campaigns. Blot will use this geo automatically next time without asking.
+        </span>
+      </label>
 
       <IntakeFooter
         onBack={onPrev}
