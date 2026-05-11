@@ -5,6 +5,9 @@ const DEFAULT_PREFS = {
   ad_rejections: true,
   performance_alerts: true,
   action_recommendations: true,
+  // Fired by sync-audience-matching cron when a customer list flips from
+  // matching → ready. Defaults to true; user can disable in settings.
+  audience_ready: true,
 };
 
 /**
