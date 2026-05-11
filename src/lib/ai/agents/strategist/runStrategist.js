@@ -26,6 +26,7 @@ import { derivePhase as derivePhaseFn } from "./phaseDerivation";
 import { classifyGaps } from "./gapClassifier";
 import { emptyWorkingDraft } from "./schema";
 import { computeSoftWarnings } from "./computeSoftWarnings";
+import { refreshAudienceMatchStatus } from "@/services/meta/audiences/refreshMatchStatus";
 import { computeBudgetRecommendation } from "./computeBudgetRecommendation";
 import { computeBudgetStrategy } from "./computeBudgetStrategy";
 import { runDeltaPoll, shouldRunDeltaPoll } from "./metaDeltaPoll";
@@ -333,6 +334,57 @@ export async function runStrategist({
     classifyStrategistIntent({ content: userContent, recentMessages: history.slice(-3) }),
     Promise.resolve(classifyGaps(workingDraft, context.context_snapshot)),
   ]);
+
+  // ── Audience matching refresh (gather → plan transition only) ─────────
+  // When all hard gaps clear AND the user picked a real audience id (not the
+  // cold_prospecting sentinel), check whether the audience is still in
+  // matching state with Meta. If so, hit Meta once for fresh count, update
+  // the customer_lists row, and stamp working_draft so the strategist can
+  // surface the situation to the user.
+  //
+  // Only runs ONCE at this transition (when archetype hasn't been picked yet)
+  // to avoid hitting Meta on every chat turn after that.
+  if (gaps.hard.length === 0 && !workingDraft.blot_decisions?.archetype) {
+    const audienceChoice = workingDraft.user_inputs?.customer_list_choice;
+    const isRealAudienceId = audienceChoice && audienceChoice !== "cold_prospecting";
+    if (isRealAudienceId) {
+      try {
+        const refreshed = await refreshAudienceMatchStatus({
+          supabase, userId, listId: audienceChoice,
+        });
+        console.log("[strategist:audience-refresh]", JSON.stringify({
+          listId: audienceChoice,
+          state: refreshed.state,
+          match_count: refreshed.match_count,
+          refreshed: refreshed.refreshed,
+        }));
+        // Stamp the result on working_draft so the system prompt's audience
+        // usage block (and the review card later) can react. Live-bumps the
+        // matching audience's match_count in context_snapshot too so the same
+        // turn's prompt build sees fresh data.
+        workingDraft = {
+          ...workingDraft,
+          blot_decisions: {
+            ...(workingDraft.blot_decisions || {}),
+            audience_match_check: {
+              list_id: audienceChoice,
+              state: refreshed.state,
+              match_count: refreshed.match_count,
+              checked_at: new Date().toISOString(),
+            },
+          },
+        };
+        // Update the in-memory context too so audience usage block re-derives correctly.
+        const audiences = context.context_snapshot?.meta?.audiences || [];
+        const idx = audiences.findIndex((a) => a.id === audienceChoice);
+        if (idx >= 0 && refreshed.match_count != null) {
+          audiences[idx] = { ...audiences[idx], meta_match_count: refreshed.match_count };
+        }
+      } catch (err) {
+        console.warn("[strategist:audience-refresh] failed:", err.message);
+      }
+    }
+  }
 
   // ── Deterministic archetype + target_cpa pick ─────────────────────────
   // Runs the moment HARD gaps clear AND archetype isn't already picked.

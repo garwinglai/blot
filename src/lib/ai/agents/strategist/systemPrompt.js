@@ -782,10 +782,27 @@ function buildAudienceUsageBlock({ workingDraft, contextSnapshot }) {
   else state = "ready";
 
   if (state === "matching") {
+    // If runStrategist did a fresh check and the audience is STILL matching
+    // at gather→plan transition, surface the right message: plan will be
+    // cold-only this round; user can check before launch via the review card.
+    const check = workingDraft?.blot_decisions?.audience_match_check;
+    const recentlyChecked = check?.list_id === picked.id && check?.state === "matching";
     lines.push("");
     lines.push(`AUDIENCE PENDING: "${picked.name}" — Meta is still matching (no match count yet).`);
-    lines.push("");
-    lines.push("INSTRUCTION: When customer_list_choice was just set this turn, surface naturally: \"Locked in your customer list — Meta's still matching it. Matching can take minutes to hours; we'll check before generating your plan.\" Do NOT promise specific use cases yet — they depend on the final match count. Plan-generation step will re-poll Meta and either use the audience or fork to push-now-without-it.");
+    if (recentlyChecked) {
+      lines.push("");
+      lines.push("Just re-polled Meta — audience is STILL matching at plan-generation time.");
+      lines.push("");
+      lines.push("INSTRUCTION: Surface honestly to the user, in plain language:");
+      lines.push("  - The plan you're about to show is COLD-ONLY because the audience hasn't finished matching with Meta yet");
+      lines.push("  - Matching can take minutes to hours — we don't know exactly when it'll finish");
+      lines.push("  - There's a 'Check audience' button on the review card; the user can re-check before they launch the campaign");
+      lines.push("  - If matching finishes by then, we'll show what changes (different budget, archetype, ad set count) and the user can choose to update the plan or stay cold-only");
+      lines.push("Don't try to use the audience for projection on this turn — its CVR/match data isn't real yet.");
+    } else {
+      lines.push("");
+      lines.push("INSTRUCTION: When customer_list_choice was just set this turn, surface naturally: \"Locked in your customer list — Meta's still matching it. Matching can take minutes to hours; we'll check before generating your plan.\" Do NOT promise specific use cases yet — they depend on the final match count. Plan-generation step will re-poll Meta.");
+    }
     return lines.join("\n");
   }
 
