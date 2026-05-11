@@ -144,7 +144,14 @@ function projectFromRelevanceMatches(relevanceOutput, pastAdSets, forceUse = fal
     .filter(({ adset }) => adset
       && adset.performance?.cpm_cents != null
       && adset.performance?.ctr_pct != null
-      && adset.performance?.cvr_pct != null);
+      && adset.performance?.cvr_pct != null
+      // Gate on event_type matching purchase. cpm_ctr_cvr is supposed to mean
+      // "full funnel portable" — that's only true when the past ad set's
+      // measured event matches the projection's target event. A
+      // LEAD_GENERATION ad set's CVR is conversion-to-lead, not conversion-
+      // to-purchase, so it can't anchor a SALES projection's CVR.
+      && (adset.performance?.event_type == null  // legacy data without event_type — trust AI tagging
+          || adset.performance?.event_type === "purchase"));
 
   if (fullMatches.length === 0) return null;
 

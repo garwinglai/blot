@@ -364,7 +364,13 @@ async function buildPastAdSetSummary(adset, insights, topAd, { cache, cacheUpdat
   const spendCents = insights ? Math.round(parseFloat(insights.spend || 0) * 100) : 0;
   const impressions = insights ? parseInt(insights.impressions || 0, 10) : 0;
   const linkClicks = insights ? parseInt(insights.inline_link_clicks || insights.clicks || 0, 10) : 0;
-  const conversions = insights ? extractPurchaseConversions(insights.actions) : 0;
+  // Conversions + the EVENT TYPE that produced them. event_type is critical
+  // for downstream projection: cost-per-lead from a LEAD_GENERATION campaign
+  // is NOT cost-per-purchase. Consumers gate on event_type matching the
+  // intended objective before treating cost_per_event as CPA.
+  const { count: conversions, event_type: conversionEventType } = insights
+    ? extractConversionsWithType(insights.actions)
+    : { count: 0, event_type: "none" };
 
   const cpmCents = insights?.cpm > 0
     ? Math.round(parseFloat(insights.cpm) * 100)
@@ -375,7 +381,12 @@ async function buildPastAdSetSummary(adset, insights, topAd, { cache, cacheUpdat
   const cvrPct = linkClicks > 0 && conversions > 0
     ? Math.round((conversions / linkClicks) * 10000) / 100
     : null;
-  const cpaCents = conversions > 0
+  // cost_per_event_cents — formerly cpa_cents. Renamed because the value is
+  // cost-per-LEAD for LEAD_GENERATION campaigns, cost-per-PURCHASE for SALES,
+  // etc. Calling it "cpa" implied a specific event type (purchase) regardless
+  // of what was actually counted, which leaked lead-gen costs into purchase-
+  // funnel projections. Consumers MUST check event_type before using.
+  const costPerEventCents = conversions > 0
     ? Math.round(spendCents / conversions)
     : null;
 
@@ -453,28 +464,57 @@ async function buildPastAdSetSummary(adset, insights, topAd, { cache, cacheUpdat
       impressions,
       link_clicks: linkClicks,
       conversions,
+      // What KIND of conversion was counted. "purchase" | "lead" |
+      // "complete_registration" | "subscribe" | "none". Downstream consumers
+      // gate on this matching the intended objective.
+      event_type: conversionEventType,
       cpm_cents: cpmCents,
       ctr_pct: ctrPct,
       cvr_pct: cvrPct,
-      cpa_cents: cpaCents,
+      // Cost per the event_type above — NOT necessarily cost-per-purchase.
+      cost_per_event_cents: costPerEventCents,
+      // Deprecated alias for backwards compat — same value as cost_per_event_cents.
+      // New code should read cost_per_event_cents + event_type.
+      cpa_cents: costPerEventCents,
       learning_phase_exited: learningPhaseExited,
       killed_in_learning: killedInLearning,
     },
   };
 }
 
-function extractPurchaseConversions(actions) {
-  if (!Array.isArray(actions)) return 0;
-  // Order matters — purchase is the strongest signal for SALES projection.
-  // Lead-gen / subscribe / complete_registration only kick in if no purchase.
+/**
+ * Extract conversion count + the EVENT TYPE that produced it. The type matters
+ * because cost-per-event is meaningful only when the event matches the
+ * projection objective: cost-per-lead from a LEAD_GENERATION campaign cannot
+ * project cost-per-PURCHASE for a SALES campaign. Downstream consumers gate
+ * on event_type === "purchase" before using these numbers as CPA.
+ *
+ * Order matters — purchase is the strongest signal for SALES projection.
+ * Lead-gen / subscribe / complete_registration only kick in if no purchase.
+ */
+function extractConversionsWithType(actions) {
+  if (!Array.isArray(actions)) return { count: 0, event_type: "none" };
   const purchase = actions.find((a) => a.action_type === "purchase"
     || a.action_type === "offsite_conversion.fb_pixel_purchase"
     || a.action_type === "omni_purchase");
-  if (purchase) return parseInt(purchase.value, 10) || 0;
+  if (purchase) return { count: parseInt(purchase.value, 10) || 0, event_type: "purchase" };
   const lead = actions.find((a) => a.action_type === "lead"
     || a.action_type === "offsite_conversion.fb_pixel_lead");
-  if (lead) return parseInt(lead.value, 10) || 0;
-  return 0;
+  if (lead) return { count: parseInt(lead.value, 10) || 0, event_type: "lead" };
+  const reg = actions.find((a) => a.action_type === "complete_registration"
+    || a.action_type === "offsite_conversion.fb_pixel_complete_registration");
+  if (reg) return { count: parseInt(reg.value, 10) || 0, event_type: "complete_registration" };
+  const sub = actions.find((a) => a.action_type === "subscribe"
+    || a.action_type === "offsite_conversion.fb_pixel_subscribe");
+  if (sub) return { count: parseInt(sub.value, 10) || 0, event_type: "subscribe" };
+  return { count: 0, event_type: "none" };
+}
+
+// Backwards-compat shim — the existing call site uses just the count. New
+// callers (or refactored consumers) should use extractConversionsWithType
+// directly to also get event_type.
+function extractPurchaseConversions(actions) {
+  return extractConversionsWithType(actions).count;
 }
 
 function extractGeo(targeting) {

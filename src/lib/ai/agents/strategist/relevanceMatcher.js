@@ -254,7 +254,11 @@ Match quality (overall):
 
 Hard rules:
 - A retention/warm audience cannot project CVR for a cold campaign (and vice versa). Use cpm_only or exclude.
-- LINK_CLICK / LP_VIEW optimization data cannot project PURCHASE-funnel CPA. Exclude these for SALES projection.
+- Event-type strictness for SALES projection: the ONLY ad sets that can be cpm_ctr_cvr for a PURCHASE-funnel campaign are ones whose performance.event_type === "purchase". Each ad set's slim shape includes event_type (one of "purchase" | "lead" | "complete_registration" | "subscribe" | "none"). Apply this rule:
+    * event_type === "purchase" + product/audience match → cpm_ctr_cvr (full funnel portable)
+    * event_type === "lead" / "complete_registration" / "subscribe" → cpm_ctr_only at most (CPM and CTR are portable; the conversion rate is the WRONG conversion event for a SALES projection — don't trust it as CVR-to-purchase)
+    * optimization_event === LINK_CLICK / LP_VIEW → exclude_for_projection (these pull click-prone or curiosity audiences with inflated upper-funnel metrics; their CPA is cost-per-click, not cost-per-purchase)
+    * optimization_event === LEAD_GENERATION when projecting SALES → cpm_ctr_only at most (the user paid Meta to find lead-form fillers, not buyers — different audience signal)
 - Past landing URL ≠ new landing URL but same product line → still match for cpm_ctr_only.
 - Different product line entirely → cpm_only at most.
 - NEVER tag a learning-phase ad set as cpm_ctr_cvr. Learning-phase CVR is exploration cost, not a real conversion rate. Tag as cpm_ctr_only when product/audience match, cpm_only when only audience matches, exclude_for_projection when neither.
@@ -356,8 +360,20 @@ export function detectCleanSegmentRollup(filteredAdSets, newCampaignIntent) {
   // delivery cost) MUST be excluded here even though the pre-filter no longer
   // drops them globally. Mixing learning-phase CPA into the rollup would
   // systematically over-estimate the recommended budget.
+  //
+  // Also gate on event_type matching the intended objective. For SALES
+  // projections (PURCHASE optimization), only "purchase" event_type ad sets
+  // count — a LEAD_GENERATION ad set's cost-per-event is cost-per-LEAD, not
+  // cost-per-purchase. sameOpt already filters at the optimization-event level,
+  // but event_type is the actual measured signal so we double-check here.
+  const intentEventType = intentOpt === "PURCHASE" ? "purchase"
+    : intentOpt === "LEAD" || intentOpt === "LEAD_GENERATION" ? "lead"
+    : intentOpt === "COMPLETE_REGISTRATION" ? "complete_registration"
+    : intentOpt === "SUBSCRIBE" ? "subscribe"
+    : null;
   const matches = filteredAdSets.filter((a) =>
     a.performance?.learning_phase_exited === true
+    && (intentEventType == null || a.performance?.event_type === intentEventType)
     && sameRole(a)
     && sameOpt(a)
     && sameProduct(a)
