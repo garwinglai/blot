@@ -364,7 +364,9 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
           <StrategistReviewCard
             workingDraft={message.metadata.review_card_data.working_draft}
             contextSnapshot={message.metadata.review_card_data.context_snapshot}
+            conversationId={conversationId}
             onPropose={() => onSendMessage?.("Looks good, propose this plan.")}
+            onSendMessage={onSendMessage}
             disabled={!onSendMessage}
           />
         )}
