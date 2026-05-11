@@ -890,9 +890,15 @@ function BlotContextBlock({
       </div>
 
       {/* Confidence bar — user sees how much to trust the recommendation
-          before reading the strategy paragraph. */}
+          before reading the strategy paragraph. The whole bar is the click
+          target for the show-logic toggle (was just the "Show logic" button
+          tucked below; users missed it). */}
       {confidence && (
-        <ConfidenceBar confidence={confidence} />
+        <ConfidenceBar
+          confidence={confidence}
+          expanded={showMath}
+          onToggle={onToggleMath}
+        />
       )}
 
       {/* Reserve accounting line — live, updates as the user adjusts daily or
@@ -1133,18 +1139,26 @@ const CONFIDENCE_FILL_PCT = { high: 100, moderate: 66, low: 33 };
  * we have, what we're guessing. No dots, no per-metric breakdown (that lives
  * in the show-logic dropdown's CalibrationBreakdown).
  */
-function ConfidenceBar({ confidence }) {
+function ConfidenceBar({ confidence, expanded, onToggle }) {
   if (!confidence?.overall) return null;
   const level = confidence.overall;
   const label = CONFIDENCE_LABEL[level];
   const fillPct = CONFIDENCE_FILL_PCT[level];
   const description = describeConfidenceReason(confidence, label);
+  const interactive = typeof onToggle === "function";
 
-  return (
-    <div className="space-y-1.5">
+  const inner = (
+    <>
       <div className="flex items-baseline justify-between gap-3">
         <p className="text-[11px] font-medium text-ink/70">Recommendation confidence</p>
-        <span className="text-[11px] font-medium text-ink">{label}</span>
+        <span className="flex items-center gap-1 text-[11px] font-medium text-ink">
+          {label}
+          {interactive && (
+            <ChevronDownIcon
+              className={`w-3 h-3 text-ink/50 transition-transform ${expanded ? "rotate-180" : ""}`}
+            />
+          )}
+        </span>
       </div>
       <div className="h-1.5 rounded-full bg-slate/10 overflow-hidden">
         <div
@@ -1154,7 +1168,19 @@ function ConfidenceBar({ confidence }) {
         />
       </div>
       <p className="text-[11px] text-ink/55 leading-snug">{description}</p>
-    </div>
+    </>
+  );
+
+  if (!interactive) return <div className="space-y-1.5">{inner}</div>;
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-expanded={expanded}
+      className="w-full text-left space-y-1.5 -mx-2 px-2 py-1 rounded-md hover:bg-slate/[0.04] transition-colors cursor-pointer"
+    >
+      {inner}
+    </button>
   );
 }
 

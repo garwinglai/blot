@@ -10,9 +10,7 @@ const MIN_PANEL_PCT = 20;
 const MAX_PANEL_PCT = 80;
 
 function getDefaultPct(activePanel, panelData) {
-  const isEditMode = activePanel === "assets" && panelData?.mode === "edit";
-  if (isEditMode) return 50;
-  return 55;
+  return 50;
 }
 
 export default function WorkspaceShell() {
@@ -52,7 +50,7 @@ export default function WorkspaceShell() {
   }, [isDragging]);
 
   return (
-    <div ref={containerRef} className="flex flex-1 min-h-0 overflow-hidden p-4">
+    <div ref={containerRef} className="flex flex-1 min-h-0 overflow-hidden px-4 pb-1">
       <AnimatePresence mode="wait">
         {activePanel && (
           <motion.div

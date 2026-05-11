@@ -317,6 +317,17 @@ async function fetchAndSaveLogo(logoUrl, userId, businessName, supabase) {
       return { success: false, data: null, error: { code: LOGO_ERROR.URL_GENERATION_FAILED, message: urlError.message } };
     }
 
+    // Demote any existing logos for this user to regular assets so only the
+    // newly-imported one carries is_logo. Old logos stay in the assets library
+    // (LogoSection's assets.find(a => a.is_logo) can only match the new one).
+    // Done after the upload succeeds, so a failed fetch doesn't strip the
+    // user's current logo.
+    await supabase
+      .from("assets")
+      .update({ is_logo: false })
+      .eq("user_id", userId)
+      .eq("is_logo", true);
+
     // Save metadata to database with is_logo flag
     const { data: asset, error: dbError } = await supabase
       .from("assets")
@@ -328,6 +339,7 @@ async function fetchAndSaveLogo(logoUrl, userId, businessName, supabase) {
         storage_path: storagePath,
         mime_type: contentType || "image/png",
         is_logo: true,
+        source_url: logoUrl,
       })
       .select()
       .single();
@@ -600,20 +612,10 @@ export async function POST(request) {
           send({ type: "progress", step: "images", status: `Classifying ${imagesCount} images...` });
         }
 
-        // Check if logo already exists for this user (dedup on re-scrape)
-        let logoAlreadyExists = false;
-        if (logoUrl) {
-          const { data: existingLogo } = await supabase
-            .from("assets")
-            .select("id")
-            .eq("user_id", user.id)
-            .eq("is_logo", true)
-            .eq("source_url", logoUrl)
-            .limit(1)
-            .maybeSingle();
-          logoAlreadyExists = !!existingLogo;
-        }
-
+        // Always re-fetch the logo on import. fetchAndSaveLogo demotes prior
+        // logos to is_logo:false before inserting the new one, so re-scrapes
+        // refresh the displayed logo even when the URL is unchanged (the file
+        // behind a CDN URL can update without the URL changing).
         const [imageClassResult, logoResult] = await Promise.all([
           hasImages
             ? classifyImagesForSelection(crawlResult.allImages, analysis, prefilteredImages)
@@ -622,7 +624,7 @@ export async function POST(request) {
                   return { classifiedImages: [], photography_style: null };
                 })
             : Promise.resolve({ classifiedImages: [], photography_style: null }),
-          logoUrl && !logoAlreadyExists
+          logoUrl
             ? fetchAndSaveLogo(logoUrl, user.id, analysis?.business_name, supabase)
             : Promise.resolve({ success: false, data: null, error: null }),
         ]);

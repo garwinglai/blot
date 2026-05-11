@@ -34,7 +34,7 @@ export default function TopBar() {
   };
 
   return (
-    <div className={`relative z-30 flex items-center px-5 pt-4 pb-1 transition-opacity ${isPending ? "opacity-60" : ""}`}>
+    <div className={`relative z-30 flex items-center px-5 pt-2 pb-0.5 transition-opacity ${isPending ? "opacity-60" : ""}`}>
       <div className="flex-1 flex items-center">
         <Link href="/home" onClick={handleLogoClick} className="hover:opacity-80 transition-opacity">
           <Image

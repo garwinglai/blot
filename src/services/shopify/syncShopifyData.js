@@ -8,6 +8,7 @@ import { getTrafficOverview, getTrafficSources } from "@/services/shopify/analyt
 import { fetchOrdersWithLineItems } from "@/services/shopify/revenue";
 import { aovFromOrders } from "@/services/shopify/aovFromOrders";
 import { saveProductSales } from "@/services/shopify/productSales";
+import { syncProductBasketAovs } from "@/services/shopify/syncProductBasketAovs";
 import { upsertBusinessEconomics } from "@/lib/db/businessEconomics";
 import { isMetaAttributedOrder } from "@/lib/utils/isMetaAttributedOrder";
 import { resolveAovCascade } from "@/lib/db/aovCascade";
@@ -84,6 +85,17 @@ export async function syncShopifyData(supabase, userId, shop, token, currency) {
       await upsertBusinessEconomics(supabase, userId, businessId, update);
     }
     await saveProductSales(supabase, userId, productSales);
+
+    // Bundle-aware per-product basket AOV — writes products.aov_cents from
+    // real basket totals so the strategist's break-even math reflects
+    // cross-sell behavior. Runs after saveProductSales so any newly-imported
+    // products have a row to update. Best-effort: a failure here doesn't
+    // unwind the rest of the sync (revenue snapshot already persisted).
+    try {
+      await syncProductBasketAovs({ supabase, userId, paidOrders });
+    } catch (err) {
+      console.warn("[syncShopifyData] basket-AOV sync failed:", err.message);
+    }
   }
 
   return {

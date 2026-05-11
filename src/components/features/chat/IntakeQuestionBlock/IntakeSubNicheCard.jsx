@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ExclamationTriangleIcon } from "@heroicons/react/24/outline";
 import { getIndustryByLabel } from "@/playbooks/industriesMeta";
 import IntakeFooter from "./IntakeFooter";
@@ -62,14 +62,27 @@ export default function IntakeSubNicheCard({
     );
   }
 
-  const selectedId = previousData?.id || null;
-  const selectedOption = subNiche.options.find((o) => o.id === selectedId);
+  // Two-step UX: click an option to select (visual only, no submit), then
+  // click Continue to commit. Auto-submit on click was the wrong behavior in
+  // Path C — the user couldn't review their pick or change their mind, and
+  // the card transitioned to "saved" state before they intended.
+  //
+  // `previousData?.id` seeds the initial selection when the card re-opens
+  // with a prior answer (e.g. user navigated away and back in Path A's
+  // wizard). Local state then takes over.
+  const [localSelectedId, setLocalSelectedId] = useState(previousData?.id || null);
+  const selectedOption = subNiche.options.find((o) => o.id === localSelectedId);
 
   const handlePick = (option) => {
+    setLocalSelectedId(option.id);
+  };
+
+  const handleContinue = () => {
+    if (!selectedOption) return;
     onSelect({
-      id: option.id,
-      label: option.label,
-      triggers: option.triggers || [],
+      id: selectedOption.id,
+      label: selectedOption.label,
+      triggers: selectedOption.triggers || [],
     });
   };
 
@@ -79,7 +92,7 @@ export default function IntakeSubNicheCard({
 
       <div className="flex flex-col gap-2">
         {subNiche.options.map((option) => {
-          const isSelected = selectedId === option.id;
+          const isSelected = localSelectedId === option.id;
           const triggersCategory = (option.triggers || []).length > 0;
           return (
             <button
@@ -118,7 +131,7 @@ export default function IntakeSubNicheCard({
       <IntakeFooter
         onBack={onPrev}
         onChatAbout={onChatAbout}
-        onContinue={selectedOption ? () => handlePick(selectedOption) : undefined}
+        onContinue={handleContinue}
         continueDisabled={!selectedOption}
         disabled={disabled}
       />

@@ -65,6 +65,16 @@ export default function IntakeProductPickerCard({
   mentionedMultiple = false,
   selectedProductId,
   previousUrl,
+  // Path A asks the user for product_type INSIDE the picker (gates v5
+  // eligibility before they spend more time). Path C collects type on the
+  // dedicated product_pricing card, so the strategist wrapper passes
+  // showTypeField={false} to avoid asking twice + racing two save paths
+  // (PATCH /api/shopify/products vs intake-submit UPDATE products).
+  showTypeField = true,
+  // Same rationale for product_url: Path A collects it here, Path C asks
+  // for it on the product_pricing card. When false, hides the URL input,
+  // skips URL validation in continueDisabled, and skips the Path A save.
+  showUrlField = true,
 }) {
   const { data: products } = useSWR("shopify-products", fetchShopifyProducts, { refreshInterval: 3000 });
   const { openPanel } = useWorkspace();
@@ -170,13 +180,17 @@ export default function IntakeProductPickerCard({
   }, [selected]);
 
   const urlValid = isValidUrl(url);
-  const continueDisabled = !selected || !urlValid || !productType;
+  const continueDisabled = !selected
+    || (showUrlField && !urlValid)
+    || (showTypeField && !productType);
 
   const handleConfirm = () => {
     if (continueDisabled) return;
     const trimmed = normalizeUrl(url);
     // Save back to the products row so this URL is the default next time.
-    if (selected.id && trimmed && trimmed !== selected.productUrl) {
+    // Skipped when the field is hidden (Path C handles URL persistence on
+    // the product_pricing card to avoid two save paths racing).
+    if (showUrlField && selected.id && trimmed && trimmed !== selected.productUrl) {
       saveProductUrl(selected.id, trimmed);
     }
     onSelect?.({
@@ -257,9 +271,9 @@ export default function IntakeProductPickerCard({
                 isSelected={isSelected}
                 onSelect={() => setSelectedId(product.id)}
                 url={isSelected ? url : ""}
-                onUrlChange={isSelected ? setUrl : undefined}
-                productType={isSelected ? productType : ""}
-                onTypeChange={isSelected ? handleTypeChange : undefined}
+                onUrlChange={isSelected && showUrlField ? setUrl : undefined}
+                productType={isSelected && showTypeField ? productType : ""}
+                onTypeChange={isSelected && showTypeField ? handleTypeChange : undefined}
                 disabled={disabled}
               />
             );

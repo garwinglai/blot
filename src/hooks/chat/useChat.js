@@ -183,6 +183,18 @@ export function useChat(conversationId) {
         }
       }
       setLatestPlanMessageId(foundLatestPlan);
+      // Path C dead-letter: under ?s=1, ignore Path A intake artifacts.
+      // The plan locks "intake_state from earlier turns is dead-letter; we don't
+      // migrate." Without this guard, a Path A intake message from before the
+      // user flipped the URL flag would re-mount the wizard inside Path C.
+      const strategistRoute = typeof window !== "undefined"
+        && new URLSearchParams(window.location.search).get("s") === "1";
+      if (strategistRoute) {
+        setIntakeActive(false);
+        setIntakeQuestions(null);
+        setIntakePaused(null);
+        return;
+      }
       // Restore paused intake state from conversation metadata
       const persistedPause = conversationData.conversation?.metadata?.intake_paused;
       if (persistedPause) {
@@ -256,6 +268,11 @@ export function useChat(conversationId) {
       }
     }
     if (syncedLatestPlan) setLatestPlanMessageId(syncedLatestPlan);
+    // Path C dead-letter (mirrors the switch-load branch above): under
+    // ?s=1, never re-mount Path A intake from message history.
+    const strategistRoute = typeof window !== "undefined"
+      && new URLSearchParams(window.location.search).get("s") === "1";
+    if (strategistRoute) return;
     // Restore intake state when data arrives (handles reload where isConversationSwitch
     // was consumed before SWR data was ready)
     const persistedPause = conversationData.conversation?.metadata?.intake_paused;
@@ -346,7 +363,17 @@ export function useChat(conversationId) {
       abortControllerRef.current = controller;
 
       try {
-        const response = await fetch("/api/chat/stream", {
+        // Forward the ?s=1 URL param from the browser to the API so the server
+        // can branch onto Path C. The fetch URL is independent of
+        // window.location, so we reconstruct the relevant query manually.
+        const stratParam =
+          typeof window !== "undefined"
+            ? new URLSearchParams(window.location.search).get("s")
+            : null;
+        const streamUrl =
+          stratParam === "1" ? "/api/chat/stream?s=1" : "/api/chat/stream";
+
+        const response = await fetch(streamUrl, {
           signal: controller.signal,
           method: "POST",
           headers: { "Content-Type": "application/json" },

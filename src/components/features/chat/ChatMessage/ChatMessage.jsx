@@ -24,6 +24,17 @@ import { SeeCampaignCard } from "../SeeCampaignCard";
 import { CampaignLinkCard } from "../CampaignLinkCard";
 import NewCampaignSuggestion from "./NewCampaignSuggestion";
 import PanelLinkButton from "./PanelLinkButton";
+import {
+  PanelRequestCard,
+  StrategistReviewCard,
+  StrategistProductPricingCard,
+  StrategistIntakeProductPicker,
+  StrategistIntakeMetaPixel,
+  StrategistIntakeGeo,
+  StrategistIntakeCustomerList,
+  StrategistIntakeSubNiche,
+  StrategistBudgetScheduleCard,
+} from "../StrategistCards";
 
 
 const USER_MENTION_COLORS = {
@@ -130,7 +141,7 @@ function MessageContent({ content, isUser, variant }) {
   );
 }
 
-export default memo(function ChatMessage({ message, isThinking = false, isStreaming = false, variant, thinkingStep, thinkingContent, pipelineSteps, conversationId, isLatestPendingMessage = false, isLatestActivePlanEdit = false, onPlanEditApply, currentPlan = null, isLatestConfirmation = false, onRefetchMessages, onRejectWithFollowUp, onSendMessage, onChoiceSelected, onProductImagesChoiceSelected, onProductSelectionConfirm, onProductSelectionSelected, hasAudienceTypeSelected, hasProductImagesSelected, productImagesSelectionStatus = "pending", optimisticProductImagesResolved = false, hasBudgetAndObjective, hiddenChoiceMessageIds, hiddenProductImagesMessageIds, hiddenProductSelectionMessageIds, productSelectionCompletedCount, cascadedPendingAction, onCascadedPendingActionChange, onViewPlan, intakeActive, intakeDrafting, intakeInitialAnswers, intakeSuggestedAnswers, intakeCancelled, intakePaused, onSubmitIntake, onReviseIntake, onCancelIntake, onPauseIntakeForChat, onResumeIntake, onUploadFile, onNewChat, latestPlanMessageId, planRevising, planViewed, chatImages, onIntakeProgressChange }) {
+export default memo(function ChatMessage({ message, isThinking = false, isStreaming = false, variant, thinkingStep, thinkingContent, pipelineSteps, conversationId, isLatestPendingMessage = false, isLatestActivePlanEdit = false, intakeCardSuperseded = false, onPlanEditApply, currentPlan = null, isLatestConfirmation = false, onRefetchMessages, onRejectWithFollowUp, onSendMessage, onChoiceSelected, onProductImagesChoiceSelected, onProductSelectionConfirm, onProductSelectionSelected, hasAudienceTypeSelected, hasProductImagesSelected, productImagesSelectionStatus = "pending", optimisticProductImagesResolved = false, hasBudgetAndObjective, hiddenChoiceMessageIds, hiddenProductImagesMessageIds, hiddenProductSelectionMessageIds, productSelectionCompletedCount, cascadedPendingAction, onCascadedPendingActionChange, onViewPlan, intakeActive, intakeDrafting, intakeInitialAnswers, intakeSuggestedAnswers, intakeCancelled, intakePaused, onSubmitIntake, onReviseIntake, onCancelIntake, onPauseIntakeForChat, onResumeIntake, onUploadFile, onNewChat, latestPlanMessageId, planRevising, planViewed, chatImages, onIntakeProgressChange }) {
   const isUser = message?.role === "user";
 
   if (isThinking) {
@@ -220,7 +231,10 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
   };
 
   return (
-    <div className="py-3">
+    <div
+      id={message.id ? `message-${message.id}` : undefined}
+      className="py-3 data-[pulse=true]:ring-2 data-[pulse=true]:ring-plum data-[pulse=true]:ring-offset-2 data-[pulse=true]:rounded-lg transition-shadow duration-300"
+    >
       <AgentLabel mode={message.metadata?.mode} agentType={message.metadata?.agent_type} />
       <div className={`max-w-prose ${variant === "campaign" ? "text-ink text-sm" : "text-ink leading-relaxed"}`}>
         <MessageContent content={message.content} isUser={false} variant={variant} />
@@ -338,6 +352,47 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
             status="planning"
           />
         )}
+        {message.metadata?.panel_request && (
+          <PanelRequestCard
+            panels={message.metadata.panel_request.panels}
+            fields_needed={message.metadata.panel_request.fields_needed}
+            why={message.metadata.panel_request.why}
+            allow_chat_fallback={message.metadata.panel_request.allow_chat_fallback ?? true}
+          />
+        )}
+        {message.metadata?.review_card_data && (
+          <StrategistReviewCard
+            workingDraft={message.metadata.review_card_data.working_draft}
+            contextSnapshot={message.metadata.review_card_data.context_snapshot}
+            onPropose={() => onSendMessage?.("Looks good, propose this plan.")}
+            disabled={!onSendMessage}
+          />
+        )}
+        {message.metadata?.intake_card_request && (() => {
+          const req = message.metadata.intake_card_request;
+          // Superseded cards (an even later assistant message has its own
+          // intake_card_request) become read-only with a stale badge —
+          // disabled prop blocks the submit button on every card type.
+          const props = {
+            request: req,
+            conversationId,
+            onSendMessage,
+            disabled: !onSendMessage || intakeCardSuperseded,
+            superseded: intakeCardSuperseded,
+          };
+          switch (req.card_type) {
+            case "product_pick":     return <StrategistIntakeProductPicker {...props} />;
+            case "product_pricing":  return <StrategistProductPricingCard {...props} />;
+            case "budget_schedule":  return <StrategistBudgetScheduleCard {...props} />;
+            case "budget":           return <StrategistBudgetScheduleCard {...props} />; // legacy alias
+            case "schedule":         return <StrategistBudgetScheduleCard {...props} />; // legacy alias
+            case "meta_pixel":       return <StrategistIntakeMetaPixel {...props} />;
+            case "geo":              return <StrategistIntakeGeo {...props} />;
+            case "customer_list":    return <StrategistIntakeCustomerList {...props} />;
+            case "sub_niche":        return <StrategistIntakeSubNiche {...props} />;
+            default:                 return null;
+          }
+        })()}
         {message.metadata?.plan_alerts_text && (
           <div className="mt-4">
             <MessageContent content={message.metadata.plan_alerts_text} isUser={false} variant={variant} />

@@ -4,7 +4,7 @@ import { mutate } from "swr";
 /**
  * Hook for handling brand import from URL with streaming progress
  */
-export function useImportBrand(brandKit) {
+export function useImportBrand() {
   const [isImporting, setIsImporting] = useState(false);
   const [importError, setImportError] = useState(null);
   const [progress, setProgress] = useState([]);
@@ -85,11 +85,10 @@ export function useImportBrand(brandKit) {
         }
       }
 
-      // Apply the result
-      if (resultData?.analysis) {
-        applyImportedData(resultData.analysis, brandKit, url);
-      }
-
+      // Server already persisted analysis fields (business_profiles + branding)
+      // during the import stream — just revalidate to pull the canonical shape.
+      // Optimistic client-side writes here would race with the GET refetch and
+      // wipe fields the POST shape doesn't echo back.
       mutate("assets");
       mutate("brand-kit");
 
@@ -111,52 +110,4 @@ export function useImportBrand(brandKit) {
   };
 
   return { handleImport, isImporting, importError, progress, elapsedSeconds, clearError: () => setImportError(null) };
-}
-
-function applyImportedData(data, brandKit, scrapedUrl) {
-  // Business context
-  if (data.business_name || data.industry || data.business_description || scrapedUrl) {
-    brandKit.updateBusiness({
-      ...brandKit.business,
-      business_name: data.business_name || brandKit.business?.business_name,
-      industry: data.industry || brandKit.business?.industry,
-      business_description: data.business_description || brandKit.business?.business_description,
-      target_audience: data.target_audience || brandKit.business?.target_audience,
-      ...(scrapedUrl && { source_url: scrapedUrl, last_scraped_at: new Date().toISOString() }),
-    });
-  }
-
-  // Colors
-  if (Array.isArray(data.colors) && data.colors.length) {
-    brandKit.updateColors({
-      primary: data.colors[0] ? [{ hex: data.colors[0] }] : [null],
-      secondary: data.colors[1] ? [{ hex: data.colors[1] }] : [null],
-    });
-  }
-
-  // Typography hints
-  if (data.typography_hints?.length) {
-    brandKit.updateTypography({ mode: "styles", values: data.typography_hints });
-  }
-
-  // Tagline
-  if (data.tagline) {
-    brandKit.updateTagline(data.tagline);
-  }
-
-  // Value propositions
-  if (data.value_props?.length) {
-    brandKit.updateValueProps(data.value_props);
-  }
-
-  // Words to avoid
-  if (data.words_to_avoid?.length) {
-    brandKit.updateWordsToAvoid(data.words_to_avoid);
-  }
-
-  // Voice
-  if (data.voice && Object.keys(data.voice).length) {
-    const voiceValues = Object.values(data.voice);
-    brandKit.updateVoice(voiceValues);
-  }
 }

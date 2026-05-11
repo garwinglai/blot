@@ -443,9 +443,9 @@ export default function IntakeQuestionBlock({
   }
 
   return (
-    <div ref={blockRef} className="mt-3 rounded-xl border border-slate/20 overflow-hidden bg-paper">
+    <div ref={blockRef} className="mt-3 rounded-xl border border-plum/25 overflow-hidden bg-plum/5 shadow-sm">
       {/* Header */}
-      <div className="flex items-start justify-between px-4 py-3 border-b border-slate/10">
+      <div className="flex items-start justify-between px-4 py-3 border-b border-plum/15">
         <div className="flex flex-col gap-1">
           <div className="flex items-center gap-2">
             {!isConfirmStep && (

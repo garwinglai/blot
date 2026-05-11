@@ -34,9 +34,26 @@ function getLatestActivePlanEditId(messages) {
   return null;
 }
 
+/**
+ * Find the most recent assistant message that surfaced an intake_card_request.
+ * Earlier intake cards in the same conversation are considered SUPERSEDED —
+ * they render as stale (greyed + "Replaced" badge, submit disabled). The
+ * latest is the only actionable card. Recomputed every render; no DB state.
+ */
+function getLatestIntakeCardId(messages) {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    if (m?.role === "assistant" && m?.metadata?.intake_card_request) {
+      return m.id;
+    }
+  }
+  return null;
+}
+
 export default function ChatHistory({ messages = [], isLoading = false, streamingContent = "", streamingPromptForChoice = null, thinkingStep, thinkingContent, pipelineSteps, variant, conversationId, onRefetchMessages, onRejectWithFollowUp, onSendMessage, onProductSelectionConfirm, hasAudienceTypeSelected, hasProductImagesSelected, productImagesSelectionStatus = "pending", optimisticProductImagesResolved = false, hasBudgetAndObjective, onProductImagesChoiceSelected, onViewPlan, streamingPlanData, intakeActive, intakeDrafting, intakeInitialAnswers, intakeSuggestedAnswers, intakeQuestions, intakeCancelled, intakePaused, intakeResumeStep, onSubmitIntake, onReviseIntake, onCancelIntake, onPauseIntakeForChat, onResumeIntake, onUploadFile, onNewChat, latestPlanMessageId, planRevising, planViewed, chatImages, onIntakeProgressChange, onPlanEditApply, currentPlan }) {
   const latestPendingId = getLatestPendingMessageId(messages);
   const latestActivePlanEditId = getLatestActivePlanEditId(messages);
+  const latestIntakeCardId = getLatestIntakeCardId(messages);
   const [cascadedPendingAction, setCascadedPendingAction] = useState(null);
 
   useEffect(() => {
@@ -128,6 +145,12 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
             conversationId={conversationId}
             isLatestPendingMessage={message.role === "assistant" && message.id === latestPendingId}
             isLatestActivePlanEdit={message.role === "assistant" && message.id === latestActivePlanEditId}
+            intakeCardSuperseded={
+              message.role === "assistant"
+              && !!message.metadata?.intake_card_request
+              && latestIntakeCardId != null
+              && message.id !== latestIntakeCardId
+            }
             onPlanEditApply={onPlanEditApply}
             currentPlan={currentPlan}
             isLatestConfirmation={message.id === lastConfirmMsgId}

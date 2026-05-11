@@ -1,0 +1,296 @@
+/**
+ * update_* tools — typed writes to working_draft.user_inputs.
+ *
+ * Path C uses field-specific update tools instead of a generic
+ * update_working_draft so the LLM's intent is auditable per call. Each tool
+ * has a Zod schema that validates the payload before persisting; bad shape
+ * fails the tool call, which the LLM can recover from.
+ *
+ * Storage: `conversation.metadata.working_draft.user_inputs[field]`. We use
+ * the existing `metadata` JSONB column (no new column) — see the plan's
+ * Stage 8 lock. The legacy `working_draft` column (Path B's runStrategist
+ * still reads from it) is left alone here; Phase 7 retires it.
+ *
+ * Read-merge-write pattern is centralized in `patchUserInputs(ctx, patch)`
+ * so every tool stays small.
+ */
+
+import { tool } from "ai";
+import { z } from "zod";
+import { emptyWorkingDraft } from "../schema";
+
+const ok = (data) => JSON.stringify({ ok: true, ...data });
+const err = (message) => JSON.stringify({ ok: false, error: message });
+
+/**
+ * Read current metadata, merge `patch` into working_draft.user_inputs,
+ * persist. Initializes working_draft on first write via emptyWorkingDraft().
+ * Returns the new draft on success.
+ */
+async function patchUserInputs(ctx, patch) {
+  console.log("[strategist:update]");
+  console.dir(patch, { depth: null, colors: true });
+  const { data: conv, error: readErr } = await ctx.supabase
+    .from("conversations")
+    .select("metadata")
+    .eq("id", ctx.conversationId)
+    .eq("user_id", ctx.userId)
+    .maybeSingle();
+  if (readErr) return { ok: false, error: readErr.message };
+
+  const meta = conv?.metadata || {};
+  const draft = meta.working_draft || emptyWorkingDraft();
+  const nextDraft = {
+    ...draft,
+    user_inputs: { ...draft.user_inputs, ...patch },
+    updated_at: new Date().toISOString(),
+  };
+
+  const { error: writeErr } = await ctx.supabase
+    .from("conversations")
+    .update({ metadata: { ...meta, working_draft: nextDraft } })
+    .eq("id", ctx.conversationId)
+    .eq("user_id", ctx.userId);
+  if (writeErr) {
+    console.warn("[strategist:update] write failed:", writeErr.message);
+    return { ok: false, error: writeErr.message };
+  }
+
+  return { ok: true, draft: nextDraft };
+}
+
+/**
+ * Read just the current budget_extraction from working_draft. Used by
+ * extract_budget_intent so a partial extraction (e.g. user only mentioned
+ * volume target) doesn't blow away earlier signals already captured.
+ */
+async function readBudgetExtraction(ctx) {
+  const { data } = await ctx.supabase
+    .from("conversations")
+    .select("metadata")
+    .eq("id", ctx.conversationId)
+    .eq("user_id", ctx.userId)
+    .maybeSingle();
+  return data?.metadata?.working_draft?.user_inputs?.budget_extraction || {};
+}
+
+const IntentSchema = z.object({
+  primary_kpi: z.string().nullable().optional(),
+  target_outcome: z.string().nullable().optional(),
+  deadline: z.string().nullable().optional(),
+  occasion: z.string().nullable().optional(),
+  offer: z.string().nullable().optional(),
+});
+
+const BudgetIntentSchema = z.object({
+  amount_cents: z.number().int().positive(),
+  period: z.enum(["daily", "lifetime", "weekly", "monthly"]),
+  duration_days: z.number().int().positive().nullable().optional(),
+  start_date: z.string().nullable().optional(),
+});
+
+/**
+ * Extracted budget intent — every signal Blot saw the user express, structured
+ * for `computeBudgetStrategy`'s case classifier. The LLM's job is to populate
+ * whatever was actually stated, leaving everything else null. Real strategists
+ * respect what was said; this schema captures it so the case classifier can.
+ *
+ * Seven money shapes, six time shapes, five goal shapes — all optional. Mixed
+ * statements are fine: "I have $1k, want 50 customers, 3x ROAS, 14 days" hits
+ * stated_total + stated_volume + stated_roas + stated_duration simultaneously.
+ */
+const ExtractedBudgetIntentSchema = z.object({
+  stated_daily_cents: z.number().int().nonnegative().nullable().optional()
+    .describe("Daily spend the user named in CENTS. e.g. '$50 a day' → 5000."),
+  stated_total_cents: z.number().int().nonnegative().nullable().optional()
+    .describe("Total/lifetime budget in CENTS. e.g. 'I have $2000' → 200000."),
+  stated_period: z.enum(["daily", "total", "weekly", "monthly", "vague"]).nullable().optional()
+    .describe("Cadence the user used. 'daily', 'total' (lifetime), 'weekly', 'monthly', or 'vague' (e.g. 'small', 'aggressive')."),
+  stated_duration_days: z.number().int().positive().nullable().optional()
+    .describe("Runtime the user named in days. '14 days' → 14, '2 weeks' → 14."),
+  stated_deadline: z.string().nullable().optional()
+    .describe("ISO date if user named a deadline (e.g. 'by Father's Day' → 2026-06-15)."),
+  stated_volume_target: z.number().int().positive().nullable().optional()
+    .describe("Volume goal as count, e.g. '50 customers' → 50."),
+  stated_roas_target: z.number().positive().nullable().optional()
+    .describe("ROAS multiple, e.g. '3x return' → 3."),
+  stated_cpa_cap_cents: z.number().int().positive().nullable().optional()
+    .describe("Hard CPA cap in CENTS, e.g. 'max $20 CPA' → 2000."),
+  stated_vague_descriptor: z.enum(["small", "modest", "aggressive", "big"]).nullable().optional()
+    .describe("Vague sizing word the user used."),
+  stated_conditional: z.string().nullable().optional()
+    .describe("Conditional intent the user expressed in words: e.g. 'scale if it works', 'cut if losing money'. Captured verbatim for blot_decisions."),
+});
+
+const GeoIntentSchema = z.object({
+  countries: z.array(z.string().length(2)).min(1),
+  regions: z.array(z.string()).optional().default([]),
+});
+
+export function createUpdateInputTools(ctx) {
+  return {
+    update_user_intent: tool({
+      description: "Update the user's stated intent for THIS plan: primary KPI, " +
+        "target outcome (e.g. '50 customers in 14 days'), deadline, occasion " +
+        "('Father's Day promo'), offer ('20% off'). Pass only fields the user " +
+        "actually mentioned; omit the rest.",
+      inputSchema: z.object({ intent: IntentSchema }),
+      execute: async ({ intent }) => {
+        const result = await patchUserInputs(ctx, { intent: { primary_kpi: null, target_outcome: null, deadline: null, occasion: null, offer: null, ...intent } });
+        return result.ok ? ok({ updated: "intent" }) : err(result.error);
+      },
+    }),
+
+    update_product_choice: tool({
+      description: "Set which product the user wants to advertise for this plan. " +
+        "Pass the Shopify product id from get_top_products or context_snapshot.",
+      inputSchema: z.object({ product_id: z.string().min(1) }),
+      execute: async ({ product_id }) => {
+        const result = await patchUserInputs(ctx, { product_id_choice: product_id });
+        return result.ok ? ok({ updated: "product_id_choice", product_id }) : err(result.error);
+      },
+    }),
+
+    update_aov_override: tool({
+      description: "Override AOV for THIS plan only. Use when the user explicitly " +
+        "states a different AOV than what's on file (e.g. 'for THIS campaign use $80 " +
+        "AOV because we're targeting bundles'). Does NOT touch business_economics.",
+      inputSchema: z.object({ aov_cents: z.number().int().positive() }),
+      execute: async ({ aov_cents }) => {
+        const result = await patchUserInputs(ctx, { aov_override_cents: aov_cents });
+        return result.ok ? ok({ updated: "aov_override_cents", aov_cents }) : err(result.error);
+      },
+    }),
+
+    update_margin_override: tool({
+      description: "Override gross margin pct for THIS plan only. Same semantics as " +
+        "update_aov_override — per-plan override, does not change brand kit.",
+      inputSchema: z.object({ margin_pct: z.number().min(0).max(100) }),
+      execute: async ({ margin_pct }) => {
+        const result = await patchUserInputs(ctx, { margin_override_pct: margin_pct });
+        return result.ok ? ok({ updated: "margin_override_pct", margin_pct }) : err(result.error);
+      },
+    }),
+
+    extract_budget_intent: tool({
+      description: "Extract every budget/schedule/goal signal the user stated. " +
+        "Pass null for whatever the user didn't say — DO NOT invent. The case " +
+        "classifier (computeBudgetStrategy) reads these signals next turn to pick " +
+        "the right strategy: respect a daily-cap, suggest from total, lock to " +
+        "deadline, reverse-engineer from volume/ROAS, etc. Call BEFORE surfacing " +
+        "the budget_schedule card so the card pre-shapes to what the user said. " +
+        "Writes to user_inputs.budget_extraction (speculative) — does NOT touch " +
+        "budget_intent (which is reserved for confirmed values from card submit).",
+      inputSchema: z.object({ extracted: ExtractedBudgetIntentSchema }),
+      execute: async ({ extracted }) => {
+        // Merge with existing extraction so partial extracts don't blow away
+        // earlier signals. confirmed values on budget_intent are untouched.
+        const existing = await readBudgetExtraction(ctx);
+        const merged = {
+          ...existing,
+          ...(extracted.stated_daily_cents != null ? { stated_daily_cents: extracted.stated_daily_cents } : {}),
+          ...(extracted.stated_total_cents != null ? { stated_total_cents: extracted.stated_total_cents } : {}),
+          ...(extracted.stated_period ? { stated_period: extracted.stated_period } : {}),
+          ...(extracted.stated_duration_days != null ? { stated_duration_days: extracted.stated_duration_days } : {}),
+          ...(extracted.stated_deadline ? { stated_deadline: extracted.stated_deadline } : {}),
+          ...(extracted.stated_volume_target != null ? { stated_volume_target: extracted.stated_volume_target } : {}),
+          ...(extracted.stated_roas_target != null ? { stated_roas_target: extracted.stated_roas_target } : {}),
+          ...(extracted.stated_cpa_cap_cents != null ? { stated_cpa_cap_cents: extracted.stated_cpa_cap_cents } : {}),
+          ...(extracted.stated_vague_descriptor ? { stated_vague_descriptor: extracted.stated_vague_descriptor } : {}),
+          ...(extracted.stated_conditional ? { stated_conditional: extracted.stated_conditional } : {}),
+          persisted_at: new Date().toISOString(),
+        };
+        const result = await patchUserInputs(ctx, { budget_extraction: merged });
+        return result.ok ? ok({ updated: "budget_extraction", extracted }) : err(result.error);
+      },
+    }),
+
+    update_geo: tool({
+      description: "Set targeting geo. countries is required (ISO-2 codes); regions " +
+        "optional. Defaults to US national if user doesn't specify; only call this " +
+        "when the user expresses regional intent.",
+      inputSchema: z.object({ geo_intent: GeoIntentSchema }),
+      execute: async ({ geo_intent }) => {
+        const result = await patchUserInputs(ctx, { geo_intent });
+        return result.ok ? ok({ updated: "geo_intent" }) : err(result.error);
+      },
+    }),
+
+    update_pixel_choice: tool({
+      description: "Pick which Meta pixel to optimize against. Only needed when the " +
+        "ad account has multiple pixels and the user has chosen one — otherwise the " +
+        "default cascade picks automatically.",
+      inputSchema: z.object({ pixel_id: z.string().min(1) }),
+      execute: async ({ pixel_id }) => {
+        const result = await patchUserInputs(ctx, { pixel_id_choice: pixel_id });
+        return result.ok ? ok({ updated: "pixel_id_choice", pixel_id }) : err(result.error);
+      },
+    }),
+
+    update_customer_list_choice: tool({
+      description: "Pick which customer_lists row drives the audience signals " +
+        "(past_customers exclusion + LAL seed). Pass the row id from " +
+        "context_snapshot.meta.audiences.",
+      inputSchema: z.object({ customer_list_id: z.string().min(1) }),
+      execute: async ({ customer_list_id }) => {
+        const result = await patchUserInputs(ctx, { customer_list_choice: customer_list_id });
+        return result.ok ? ok({ updated: "customer_list_choice", customer_list_id }) : err(result.error);
+      },
+    }),
+
+    update_sub_niche: tool({
+      description: "Set the regulated-industry sub-niche. Required ONLY when industry " +
+        "has a `subNiche` definition (Finance, Legal, Mobile Apps, Automotive, Real " +
+        "Estate, Nonprofit). Sub-niche id determines which Meta SAC code Blot pushes.",
+      inputSchema: z.object({ sub_niche_id: z.string().min(1) }),
+      execute: async ({ sub_niche_id }) => {
+        const result = await patchUserInputs(ctx, { sub_niche_choice: sub_niche_id });
+        return result.ok ? ok({ updated: "sub_niche_choice", sub_niche_id }) : err(result.error);
+      },
+    }),
+
+    append_user_note: tool({
+      description: "Capture a freeform user statement that doesn't fit a structured " +
+        "field (risk tolerance, prior failures, brand-specific constraints). The " +
+        "note is appended to user_inputs.notes; Blot reads them when articulating " +
+        "the hypothesis + restraint reasons on the review card.",
+      inputSchema: z.object({ note: z.string().min(4).max(800) }),
+      execute: async ({ note }) => {
+        const { data: conv } = await ctx.supabase
+          .from("conversations")
+          .select("metadata")
+          .eq("id", ctx.conversationId)
+          .eq("user_id", ctx.userId)
+          .maybeSingle();
+        const meta = conv?.metadata || {};
+        const draft = meta.working_draft || emptyWorkingDraft();
+        const notes = Array.isArray(draft.user_inputs?.notes) ? draft.user_inputs.notes : [];
+        const result = await patchUserInputs(ctx, { notes: [...notes, note] });
+        return result.ok ? ok({ appended: note, total_notes: notes.length + 1 }) : err(result.error);
+      },
+    }),
+
+    acknowledge_warnings: tool({
+      description: "Mark soft warnings as acknowledged by the user. Call ONLY in " +
+        "warnings_review phase after the user has explicitly accepted the risks. " +
+        "Transitions the strategist into plan_review phase.",
+      inputSchema: z.object({}),
+      execute: async () => {
+        const result = await patchUserInputs(ctx, { warnings_acknowledged_at: new Date().toISOString() });
+        return result.ok ? ok({ updated: "warnings_acknowledged_at" }) : err(result.error);
+      },
+    }),
+
+    commit_propose: tool({
+      description: "Mark the plan as ready to emit (user clicked Propose on review " +
+        "card). Sets proposed_at; the next phase derivation will return 'emit' and " +
+        "the runner will fire propose_plan_document. Do NOT call before the user " +
+        "explicitly approves on the review card.",
+      inputSchema: z.object({}),
+      execute: async () => {
+        const result = await patchUserInputs(ctx, { proposed_at: new Date().toISOString() });
+        return result.ok ? ok({ updated: "proposed_at" }) : err(result.error);
+      },
+    }),
+  };
+}

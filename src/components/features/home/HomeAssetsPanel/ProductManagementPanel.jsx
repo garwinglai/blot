@@ -13,6 +13,7 @@ const ShopifyImportModal = lazy(() => import("./ShopifyImportModal/ShopifyImport
 const SORT_OPTIONS = [
   { key: "name", label: "Name" },
   { key: "price", label: "Price" },
+  { key: "aov", label: "AOV" },
   { key: "margin", label: "Margin" },
 ];
 
@@ -51,6 +52,9 @@ export default function ProductManagementPanel() {
       const dir = sortDir === "asc" ? 1 : -1;
       if (sortBy === "name") return dir * (a.title || a.product_name || "").localeCompare(b.title || b.product_name || "");
       if (sortBy === "price") return dir * ((a.price_cents || 0) - (b.price_cents || 0));
+      // AOV is bundle-aware; falls back to price when null so empty rows
+      // sort alongside the price they'd cascade to.
+      if (sortBy === "aov") return dir * ((a.aov_cents ?? a.price_cents ?? 0) - (b.aov_cents ?? b.price_cents ?? 0));
       if (sortBy === "margin") return dir * ((a.margin_percent || 0) - (b.margin_percent || 0));
       return 0;
     });

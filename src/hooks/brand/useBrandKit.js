@@ -23,28 +23,51 @@ export function useBrandKit() {
   });
 
   const autoSave = useCallback(async () => {
-    const changesToSave = localChangesRef.current;
-    if (!changesToSave) return;
+    const sentChanges = localChangesRef.current;
+    if (!sentChanges) return;
 
+    // Snapshot then clear the ref BEFORE the network call. Any update() that
+    // fires while the POST is in flight writes to a fresh bucket — so user
+    // keystrokes during the round-trip are preserved instead of clobbered.
+    localChangesRef.current = null;
     setSaveStatus("saving");
+
     try {
       const response = await fetch("/api/brand-kit", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(changesToSave),
+        body: JSON.stringify(sentChanges),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Failed to save brand kit");
 
-      mutate(data, false);
-      setLocalChanges(null);
-      localChangesRef.current = null;
+      // Don't touch the SWR cache here. The optimistic mutate inside update()
+      // already keeps cache in sync with what we sent, and revalidating would
+      // briefly revert any keystrokes the user made while the POST was in
+      // flight (the server hasn't seen them yet). The next autoSave cycle
+      // persists those, and `refetch` is exposed for callers that need to
+      // explicitly pick up server-side changes (e.g. after import).
+
+      // Drop only the keys that were just sent AND haven't been touched since.
+      // If the user typed during the await, those keys stay pending and the
+      // useEffect re-debounces them on the next change.
+      setLocalChanges((current) => {
+        if (!current) return null;
+        const remaining = { ...current };
+        for (const key of Object.keys(sentChanges)) {
+          if (remaining[key] === sentChanges[key]) delete remaining[key];
+        }
+        return Object.keys(remaining).length === 0 ? null : remaining;
+      });
       setSaveStatus("saved");
     } catch (err) {
       console.error("Failed to save brand kit:", err);
+      // Restore unsent changes so a retry picks them up. Newer edits made
+      // during the failed POST take precedence over the rolled-back snapshot.
+      localChangesRef.current = { ...sentChanges, ...(localChangesRef.current || {}) };
       setSaveStatus("error");
     }
-  }, [mutate]);
+  }, []);
 
   useEffect(() => {
     if (!localChanges) return;

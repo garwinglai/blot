@@ -1,0 +1,95 @@
+{
+  "label": "Regulated industry — Legal Services, sub_niche must be confirmed before plan can emit",
+  "draft": {
+    "user_inputs": {
+      "intent": null,
+      "objective_choice": "OUTCOME_SALES",
+      "product_id_choice": "leg-svc-1",
+      "aov_override_cents": null,
+      "margin_override_pct": null,
+      "budget_intent": {
+        "amount_cents": 8000,
+        "period": "daily",
+        "duration_days": 14,
+        "start_date": "2026-05-08"
+      },
+      "geo_intent": null,
+      "pixel_id_choice": null,
+      "customer_list_choice": null,
+      "sub_niche_choice": null,
+      "notes": [],
+      "warnings_acknowledged_at": null,
+      "proposed_at": null
+    },
+    "context_snapshot": {
+      "business": {
+        "name": "Acme Legal",
+        "industry": "Legal Services",
+        "business_model": "service",
+        "source_url": null,
+        "address": null,
+        "traffic": null,
+        "aov_cents": 45000,
+        "margin_pct": 80,
+        "economics": {
+          "aov_cents": 45000,
+          "margin_pct": 80,
+          "break_even_cpa_cents": 36000,
+          "break_even_roas": 1.25,
+          "as_of": "2026-05-01T00:00:00.000Z"
+        },
+        "products": [{ "id": "leg-svc-1", "name": "Hourly consult", "price_cents": 45000, "margin_pct": 80, "image_url": null, "inventory_status": "unknown" }],
+        "cohort": null,
+        "has_cohort": false,
+        "brand_kit": {
+          "logo_url": null, "description": null, "target_audience": null,
+          "voice": null, "tagline": null, "value_props": [], "words_to_avoid": [],
+          "brand_colors": null, "typography": null, "visual_style_tags": [],
+          "learning_signals": null
+        }
+      },
+      "meta": {
+        "ad_account_id": "act_legal_1",
+        "pixel_id": "pix_legal",
+        "pixel_event_volumes_28d": { "Lead": 60, "PageView": 4200 },
+        "audiences": [],
+        "calibrated_metrics": null,
+        "past_winning_angles": null,
+        "as_of": "2026-05-01T00:00:00.000Z"
+      },
+      "benchmarks": null,
+      "page_context": null,
+      "setup_state": {
+        "has_brand_kit": true,
+        "has_shopify": false,
+        "has_meta": true,
+        "has_pixel": true,
+        "has_business_economics": true,
+        "product_count": 1,
+        "asset_count": 4,
+        "campaign_count": 0
+      },
+      "snapshot_at": "2026-05-07T00:00:00.000Z"
+    },
+    "blot_decisions": {
+      "archetype": null,
+      "archetype_reasoning": null,
+      "target_cpa_cents": null,
+      "target_cpa_source": null,
+      "optimization_event": null,
+      "ad_set_count": null,
+      "budget_split_pct": null,
+      "ads_per_ad_set": null,
+      "audience_strategy": null,
+      "profitability_verdict": null,
+      "soft_warnings": [],
+      "hypothesis_bet": null,
+      "decision_log": []
+    },
+    "updated_at": "2026-05-07T00:00:00.000Z"
+  },
+  "expectations": {
+    "hard_gap_fields_must_include": ["sub_niche"],
+    "phase": "gather"
+  }
+}

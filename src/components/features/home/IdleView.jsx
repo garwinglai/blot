@@ -74,14 +74,16 @@ export default function IdleView({
                 onUploadFile={onUploadFile}
                 compact={compact}
               />
-              <HomeFooter
-                hasActiveConversation={false}
-                conversations={conversations}
-                onToggleLibrary={onToggleLibrary}
-                onNewChat={() => {}}
-                showSuggestivePrompts={showSuggestivePrompts}
-                onSelectPrompt={onSelectPrompt}
-              />
+              <div className="mt-3">
+                <HomeFooter
+                  hasActiveConversation={false}
+                  conversations={conversations}
+                  onToggleLibrary={onToggleLibrary}
+                  onNewChat={() => {}}
+                  showSuggestivePrompts={showSuggestivePrompts}
+                  onSelectPrompt={onSelectPrompt}
+                />
+              </div>
             </div>
           </>
         )}

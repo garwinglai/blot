@@ -46,7 +46,7 @@ const BrandVoiceSection = dynamic(
 
 export function BrandKitSection({ initialTab = "brand" }) {
   const brandKit = useBrandKit();
-  const { handleImport, isImporting, importError, progress, elapsedSeconds, clearError } = useImportBrand(brandKit);
+  const { handleImport, isImporting, importError, progress, elapsedSeconds, clearError } = useImportBrand();
   const [activeTab, setActiveTab] = useState(initialTab);
 
   // Sync activeTab when initialTab arrives via deep-link (panelData populates

@@ -3,6 +3,78 @@ import { getAuthUser } from "@/lib/utils/withAuth";
 import { parseTypographyFromStorage, formatTypographyForStorage } from "@/lib/utils/typography";
 import { getOrCreateBusinessEconomics, upsertBusinessEconomics, getBusinessEconomics } from "@/lib/db/businessEconomics";
 
+const BUSINESS_PROFILE_SELECT =
+  "id, business_name, industry, business_description, target_audience, source_url, last_scraped_at, industry_benchmarks, benchmarks_fetched_at, address_line1, address_line2, city, region, postal_code, country, latitude, longitude, place_id";
+
+// Builds the canonical brand kit response by re-fetching business_profile,
+// economics, and branding for the given businessProfileId. Both GET and POST
+// must return the exact same shape — see useBrandKit.autoSave which writes the
+// response back into the SWR cache; any drift wipes fields client-side.
+async function buildBrandKitResponse(supabase, userId, businessProfileId) {
+  const [bpResult, brandingResult, economics] = await Promise.all([
+    supabase.from("business_profiles").select(BUSINESS_PROFILE_SELECT).eq("id", businessProfileId).single(),
+    supabase.from("branding").select("*").eq("business_id", businessProfileId).single(),
+    getOrCreateBusinessEconomics(supabase, userId, businessProfileId),
+  ]);
+
+  const businessProfile = bpResult.data;
+  const branding = brandingResult.data;
+  if (!businessProfile || !branding) {
+    throw new Error("Failed to load brand kit records");
+  }
+
+  const aovOverride = economics?.aov_cents_override || null;
+  const aovSynced = economics?.aov_cents || null;
+  const resolvedAovCents = aovOverride || aovSynced || null;
+  const profitMarginPercent = economics?.profit_margin_percent != null
+    ? Number(economics.profit_margin_percent)
+    : null;
+
+  return {
+    id: branding.id,
+    aov_cents: resolvedAovCents,
+    profit_margin_percent: profitMarginPercent,
+    business: {
+      id: businessProfile.id,
+      business_name: businessProfile.business_name || "",
+      industry: businessProfile.industry || "",
+      business_description: businessProfile.business_description || "",
+      target_audience: businessProfile.target_audience || "",
+      source_url: businessProfile.source_url || "",
+      last_scraped_at: businessProfile.last_scraped_at || null,
+      industry_benchmarks: businessProfile.industry_benchmarks || null,
+      benchmarks_fetched_at: businessProfile.benchmarks_fetched_at || null,
+      aov_cents_override: aovOverride,
+      address: {
+        line1: businessProfile.address_line1 || "",
+        line2: businessProfile.address_line2 || "",
+        city: businessProfile.city || "",
+        region: businessProfile.region || "",
+        postal_code: businessProfile.postal_code || "",
+        country: businessProfile.country || "",
+        lat: businessProfile.latitude ? Number(businessProfile.latitude) : null,
+        lng: businessProfile.longitude ? Number(businessProfile.longitude) : null,
+        place_id: businessProfile.place_id || "",
+      },
+      aov_cents_computed: aovSynced,
+      aov_source: economics?.aov_source || null,
+      aov_sample_size: economics?.aov_sample_size || null,
+      aov_window_days: economics?.aov_window_days || null,
+      aov_breakdown: economics?.aov_breakdown || {},
+      aov_last_synced_at: economics?.aov_last_synced_at || null,
+      profit_margin_percent: profitMarginPercent,
+      margin_source: economics?.margin_source || null,
+    },
+    brand_colors: branding.brand_colors || [],
+    typography_styles: parseTypographyFromStorage(branding.typography_styles),
+    visual_style_tags: branding.visual_style_tags || [],
+    brand_voice: branding.brand_voice || [],
+    tagline: branding.tagline || "",
+    value_props: branding.value_props || [],
+    words_to_avoid: branding.words_to_avoid || [],
+  };
+}
+
 // GET /api/brand-kit - Fetch user's brand kit (business + branding data)
 export async function GET() {
   try {
@@ -15,7 +87,7 @@ export async function GET() {
     // Find or create business_profiles — prefer the row with data (last_scraped_at)
     let { data: businessProfile } = await supabase
       .from("business_profiles")
-      .select("id, business_name, industry, business_description, target_audience, source_url, last_scraped_at, industry_benchmarks, benchmarks_fetched_at, address_line1, address_line2, city, region, postal_code, country, latitude, longitude, place_id")
+      .select("id")
       .eq("user_id", user.id)
       .order("last_scraped_at", { ascending: false, nullsFirst: false })
       .limit(1)
@@ -25,7 +97,7 @@ export async function GET() {
       const { data: newBp, error: createBpError } = await supabase
         .from("business_profiles")
         .insert({ user_id: user.id })
-        .select("id, business_name, industry, business_description, target_audience, source_url, last_scraped_at, industry_benchmarks, benchmarks_fetched_at, address_line1, address_line2, city, region, postal_code, country, latitude, longitude, place_id")
+        .select("id")
         .single();
 
       if (createBpError) {
@@ -35,18 +107,15 @@ export async function GET() {
       businessProfile = newBp;
     }
 
-    // Load economics from business_economics (separate table from business_profiles)
-    const economics = await getOrCreateBusinessEconomics(supabase, user.id, businessProfile.id);
-
-    // Find or create branding record with ALL fields
-    let { data: branding, error: brandingError } = await supabase
+    // Ensure branding record exists; create if missing.
+    const { error: brandingError } = await supabase
       .from("branding")
-      .select("*")
+      .select("id")
       .eq("business_id", businessProfile.id)
       .single();
 
     if (brandingError?.code === "PGRST116") {
-      const { data: newBranding, error: createBrandingError } = await supabase
+      const { error: createBrandingError } = await supabase
         .from("branding")
         .insert({
           business_id: businessProfile.id,
@@ -56,76 +125,18 @@ export async function GET() {
           visual_style_tags: [],
           value_props: [],
           words_to_avoid: [],
-        })
-        .select("*")
-        .single();
+        });
 
       if (createBrandingError) {
         console.error("Failed to create branding:", createBrandingError);
         return NextResponse.json({ error: "Failed to create branding" }, { status: 500 });
       }
-      branding = newBranding;
     } else if (brandingError) {
       console.error("Failed to fetch branding:", brandingError);
       return NextResponse.json({ error: "Failed to fetch branding" }, { status: 500 });
     }
 
-    // AOV resolution: prefer override, then synced AOV from economics table.
-    // (Asset-derived AOV fallback was removed when assets.price_cents was dropped.)
-    const aovOverride = economics?.aov_cents_override || null;
-    const aovSynced = economics?.aov_cents || null;
-    const resolvedAovCents = aovOverride || aovSynced || null;
-    const profitMarginPercent = economics?.profit_margin_percent != null
-      ? Number(economics.profit_margin_percent)
-      : null;
-
-    return NextResponse.json({
-      id: branding.id,
-      // Business context
-      aov_cents: resolvedAovCents,
-      profit_margin_percent: profitMarginPercent,
-      business: {
-        id: businessProfile.id,
-        business_name: businessProfile.business_name || "",
-        industry: businessProfile.industry || "",
-        business_description: businessProfile.business_description || "",
-        target_audience: businessProfile.target_audience || "",
-        source_url: businessProfile.source_url || "",
-        last_scraped_at: businessProfile.last_scraped_at || null,
-        industry_benchmarks: businessProfile.industry_benchmarks || null,
-        benchmarks_fetched_at: businessProfile.benchmarks_fetched_at || null,
-        aov_cents_override: aovOverride,
-        address: {
-          line1: businessProfile.address_line1 || "",
-          line2: businessProfile.address_line2 || "",
-          city: businessProfile.city || "",
-          region: businessProfile.region || "",
-          postal_code: businessProfile.postal_code || "",
-          country: businessProfile.country || "",
-          lat: businessProfile.latitude ? Number(businessProfile.latitude) : null,
-          lng: businessProfile.longitude ? Number(businessProfile.longitude) : null,
-          place_id: businessProfile.place_id || "",
-        },
-        aov_cents_computed: aovSynced,
-        aov_source: economics?.aov_source || null,
-        aov_sample_size: economics?.aov_sample_size || null,
-        aov_window_days: economics?.aov_window_days || null,
-        aov_breakdown: economics?.aov_breakdown || {},
-        aov_last_synced_at: economics?.aov_last_synced_at || null,
-        profit_margin_percent: profitMarginPercent,
-        margin_source: economics?.margin_source || null,
-      },
-      // Visual identity
-      brand_colors: branding.brand_colors || [],
-      typography_styles: parseTypographyFromStorage(branding.typography_styles),
-      visual_style_tags: branding.visual_style_tags || [],
-      // Voice
-      brand_voice: branding.brand_voice || [],
-      // Messaging
-      tagline: branding.tagline || "",
-      value_props: branding.value_props || [],
-      words_to_avoid: branding.words_to_avoid || [],
-    });
+    return NextResponse.json(await buildBrandKitResponse(supabase, user.id, businessProfile.id));
   } catch (error) {
     console.error("Brand kit GET error:", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
@@ -247,48 +258,17 @@ export async function POST(request) {
     if (words_to_avoid !== undefined) brandingUpdate.words_to_avoid = words_to_avoid;
 
     // Update branding record
-    const { data: branding, error: updateError } = await supabase
+    const { error: updateError } = await supabase
       .from("branding")
       .update(brandingUpdate)
-      .eq("business_id", businessProfile.id)
-      .select("*")
-      .single();
+      .eq("business_id", businessProfile.id);
 
     if (updateError) {
       console.error("Failed to update branding:", updateError);
       return NextResponse.json({ error: "Failed to update branding" }, { status: 500 });
     }
 
-    // Fetch updated business profile for response (economics fields come from
-    // business_economics, not business_profiles)
-    const { data: updatedBusiness } = await supabase
-      .from("business_profiles")
-      .select("id, business_name, industry, business_description, target_audience, source_url, last_scraped_at")
-      .eq("id", businessProfile.id)
-      .single();
-    const updatedEconomics = await getOrCreateBusinessEconomics(supabase, user.id, businessProfile.id);
-
-    return NextResponse.json({
-      id: branding.id,
-      business: {
-        id: updatedBusiness?.id || businessProfile.id,
-        business_name: updatedBusiness?.business_name || "",
-        industry: updatedBusiness?.industry || "",
-        business_description: updatedBusiness?.business_description || "",
-        target_audience: updatedBusiness?.target_audience || "",
-        source_url: updatedBusiness?.source_url || "",
-        last_scraped_at: updatedBusiness?.last_scraped_at || null,
-        aov_cents_override: updatedEconomics?.aov_cents_override || null,
-        profit_margin_percent: updatedEconomics?.profit_margin_percent != null ? Number(updatedEconomics.profit_margin_percent) : null,
-      },
-      brand_colors: branding.brand_colors || [],
-      typography_styles: parseTypographyFromStorage(branding.typography_styles),
-      visual_style_tags: branding.visual_style_tags || [],
-      brand_voice: branding.brand_voice || [],
-      tagline: branding.tagline || "",
-      value_props: branding.value_props || [],
-      words_to_avoid: branding.words_to_avoid || [],
-    });
+    return NextResponse.json(await buildBrandKitResponse(supabase, user.id, businessProfile.id));
   } catch (error) {
     console.error("Brand kit POST error:", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });

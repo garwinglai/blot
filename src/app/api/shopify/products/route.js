@@ -16,6 +16,38 @@ function parseCents(value) {
   return isNaN(num) ? null : Math.round(num * 100);
 }
 
+/**
+ * Drop products + cohort sections from strategist_cache on every conversation
+ * the user owns. Mirrors the bust the strategist intake-submit handler does
+ * after product_pricing writes — needed here too because the regular product
+ * panel can edit price/AOV/margin without going through that flow.
+ *
+ * Cohort is invalidated alongside products because cohort math reads product
+ * economics. Fire-and-forget; failure here just leaves a stale cache that
+ * expires at the natural TTL.
+ */
+async function bustStrategistProductCache(supabase, userId) {
+  const { data: convs } = await supabase
+    .from("conversations")
+    .select("id, metadata")
+    .eq("user_id", userId)
+    .not("metadata->strategist_cache", "is", null);
+  if (!convs?.length) return;
+  for (const c of convs) {
+    const cache = { ...((c.metadata && c.metadata.strategist_cache) || {}) };
+    let dirty = false;
+    for (const key of ["products", "cohort"]) {
+      if (key in cache) { delete cache[key]; dirty = true; }
+    }
+    if (!dirty) continue;
+    await supabase
+      .from("conversations")
+      .update({ metadata: { ...c.metadata, strategist_cache: cache } })
+      .eq("id", c.id)
+      .eq("user_id", userId);
+  }
+}
+
 export async function GET(request) {
   const { searchParams } = new URL(request.url);
   const refresh = searchParams.get("refresh") === "true";
@@ -70,7 +102,7 @@ export async function GET(request) {
 
   let query = supabase
     .from("products")
-    .select("id, shopify_product_id, title, product_url, price_cents, margin_percent, product_type")
+    .select("id, shopify_product_id, title, product_url, price_cents, aov_cents, margin_percent, product_type")
     .eq("user_id", user.id)
     .order("created_at", { ascending: false })
     .limit(50);
@@ -117,6 +149,7 @@ export async function GET(request) {
     title: p.title,
     product_url: p.product_url,
     price_cents: p.price_cents,
+    aov_cents: p.aov_cents,
     margin_percent: p.margin_percent,
     product_type: p.product_type || null,
     images: assetsByProduct[p.id] || [],
@@ -162,7 +195,7 @@ export async function PATCH(request) {
   const { user, error, supabase } = await getAuthUser();
   if (error) return Response.json({ error }, { status: 401 });
 
-  const { productId, title, price_cents, margin_percent, product_url, product_type, set_default_asset_id, link_asset_ids, unlink_asset_ids } = await request.json();
+  const { productId, title, price_cents, aov_cents, margin_percent, product_url, product_type, set_default_asset_id, link_asset_ids, unlink_asset_ids } = await request.json();
   if (!productId) return Response.json({ error: "productId required" }, { status: 400 });
 
   const { data: prod } = await supabase
@@ -195,6 +228,7 @@ export async function PATCH(request) {
   const updates = {};
   if (title !== undefined) updates.title = title;
   if (price_cents !== undefined) updates.price_cents = price_cents;
+  if (aov_cents !== undefined) updates.aov_cents = aov_cents;
   if (margin_percent !== undefined) updates.margin_percent = margin_percent;
   if (product_url !== undefined) updates.product_url = product_url;
   if (product_type !== undefined) updates.product_type = product_type;
@@ -208,6 +242,17 @@ export async function PATCH(request) {
     if (updateError) {
       console.error("[Products] Update error:", updateError);
       return Response.json({ error: "Failed to update product" }, { status: 500 });
+    }
+
+    // Bust strategist context cache for any conversation owned by this user
+    // when product economics changed. Without this, the strategist's 1h TTL
+    // serves pre-edit values (the bug where Blot quoted business_econ even
+    // though product had values — those values had been freshly saved but
+    // the cached context still held the old null/0). Fire-and-forget.
+    if ("price_cents" in updates || "aov_cents" in updates || "margin_percent" in updates) {
+      bustStrategistProductCache(supabase, user.id).catch((e) =>
+        console.warn("[Products] cache bust failed:", e.message)
+      );
     }
   }
 

@@ -14,6 +14,9 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
   const [name, setName] = useState(product.title || product.product_name || "");
   const [url, setUrl] = useState(product.product_url || "");
   const [price, setPrice] = useState(fmt(product.price_cents));
+  // AOV is the bundle-aware basket total when this product converts. Blank
+  // means "use price as conservative fallback" — Blot reads it that way.
+  const [aov, setAov] = useState(product.aov_cents != null && product.aov_cents > 0 ? fmt(product.aov_cents) : "");
   const [margin, setMargin] = useState(String(product.margin_percent ?? 0));
   // Normalize stored value — Shopify-imported products may carry the platform's
   // free-text productType (e.g. "Snowboards") in this column. Treat anything
@@ -33,11 +36,14 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
     setName(product.title || product.product_name || "");
     setUrl(product.product_url || "");
     setPrice(fmt(product.price_cents));
+    setAov(product.aov_cents != null && product.aov_cents > 0 ? fmt(product.aov_cents) : "");
     setMargin(String(product.margin_percent ?? 0));
     setProductType(normalizeProductType(product.product_type) || "");
-  }, [product.price_cents, product.margin_percent, product.product_url, product.title, product.product_name, product.product_type]);
+  }, [product.price_cents, product.aov_cents, product.margin_percent, product.product_url, product.title, product.product_name, product.product_type]);
 
   const priceCents = Math.round(parseFloat(price || 0) * 100);
+  // Blank AOV → null in DB so resolvers can detect "not set" and cascade.
+  const aovCents = aov.trim() === "" ? null : Math.round(parseFloat(aov || 0) * 100);
   const marginPct = Math.round(parseFloat(margin || 0));
 
   const productId = product.shopify_product_id || product.id;
@@ -49,6 +55,7 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
       body: JSON.stringify({
         productId,
         price_cents: priceCents,
+        aov_cents: aovCents,
         margin_percent: marginPct,
         title: name,
         product_url: url || null,
@@ -56,7 +63,7 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
       }),
     });
     mutate("shopify-products");
-  }, [productId, priceCents, marginPct, name, url, productType]);
+  }, [productId, priceCents, aovCents, marginPct, name, url, productType]);
 
   // Debounced autosave on user-edited fields only
   useEffect(() => {
@@ -64,7 +71,7 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
     clearTimeout(timerRef.current);
     timerRef.current = setTimeout(save, AUTOSAVE_DELAY);
     return () => clearTimeout(timerRef.current);
-  }, [name, url, priceCents, marginPct, productType]);
+  }, [name, url, priceCents, aovCents, marginPct, productType]);
 
   const handleDragStart = (e) => {
     const pid = product.shopify_product_id || product.id;
@@ -135,7 +142,24 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
                 value={price}
                 onChange={(e) => setPrice(e.target.value)}
                 onBlur={() => setPrice(parseFloat(price || 0).toFixed(2))}
-                title="Enter the price of one typical transaction, not an hourly rate or lifetime estimate."
+                title="List price for one unit of this product."
+                className="w-20 text-[12px] pl-4 pr-1.5 py-0.5 border border-slate/15 rounded focus:border-plum focus:ring-1 focus:ring-plum/20 outline-none text-right"
+              />
+            </div>
+          </div>
+          <div>
+            <span className="text-[9px] text-slate/40 block mb-0.5">AOV</span>
+            <div className="relative">
+              <span className="absolute left-1.5 top-1/2 -translate-y-1/2 text-[11px] text-slate/40 pointer-events-none">$</span>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                value={aov}
+                onChange={(e) => setAov(e.target.value)}
+                onBlur={() => setAov(aov.trim() === "" ? "" : parseFloat(aov || 0).toFixed(2))}
+                placeholder={price || "0.00"}
+                title="Average order value when this product converts. Captures bundle / cross-sell behavior. Leave blank to use Price."
                 className="w-20 text-[12px] pl-4 pr-1.5 py-0.5 border border-slate/15 rounded focus:border-plum focus:ring-1 focus:ring-plum/20 outline-none text-right"
               />
             </div>

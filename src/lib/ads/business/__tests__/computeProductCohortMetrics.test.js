@@ -33,6 +33,8 @@ describe("computeProductCohortMetrics", () => {
         cohort_avg_ltv_cents: 0,
         cohort_product_repeat_rate: 0,
         cohort_product_aov_cents: null,
+        product_basket_aov_cents: null,
+        product_basket_aov_sample_size: 0,
         cohort_product_repeat_interval_days: null,
         cohort_customers: [],
       });
@@ -253,6 +255,83 @@ describe("computeProductCohortMetrics", () => {
       const customers = [makeCustomer("c1", 8000, 2)];
       const r = computeProductCohortMetrics(PRODUCT_ID, orders, customers);
       expect(r.cohort_product_repeat_interval_days).toBeNull();
+    });
+  });
+
+  describe("product_basket_aov_cents — bundle-aware basket math", () => {
+    it("captures cross-sell: $10 gift card in $50+$10 basket = $60 basket AOV", () => {
+      const orders = [
+        // gift card alongside snowboard
+        makeOrderWithPrice("o1", "c1", "2026-01-01T00:00:00Z", [
+          [PRODUCT_ID, 1000],         // gift card: $10
+          [OTHER_PRODUCT, 5000],      // snowboard: $50
+        ]),
+        // gift card standalone
+        makeOrderWithPrice("o2", "c2", "2026-01-02T00:00:00Z", [
+          [PRODUCT_ID, 1000],
+        ]),
+      ];
+      const customers = [makeCustomer("c1", 6000, 1), makeCustomer("c2", 1000, 1)];
+      const r = computeProductCohortMetrics(PRODUCT_ID, orders, customers);
+      // Basket AOV: ($60 + $10) / 2 = $35
+      expect(r.product_basket_aov_cents).toBe(3500);
+      expect(r.product_basket_aov_sample_size).toBe(2);
+      // Line-only AOV: ($10 + $10) / 2 = $10 (sanity — different metric)
+      expect(r.cohort_product_aov_cents).toBe(1000);
+    });
+
+    it("excludes orders that don't contain this product", () => {
+      const orders = [
+        makeOrderWithPrice("o1", "c1", "2026-01-01T00:00:00Z", [
+          [PRODUCT_ID, 1000],
+          [OTHER_PRODUCT, 5000],
+        ]),
+        // pure snowboard order — should NOT contribute to gift card's basket AOV
+        makeOrderWithPrice("o2", "c2", "2026-01-02T00:00:00Z", [
+          [OTHER_PRODUCT, 5000],
+        ]),
+      ];
+      const customers = [makeCustomer("c1", 6000, 1), makeCustomer("c2", 5000, 1)];
+      const r = computeProductCohortMetrics(PRODUCT_ID, orders, customers);
+      expect(r.product_basket_aov_cents).toBe(6000); // only the $60 basket
+      expect(r.product_basket_aov_sample_size).toBe(1);
+    });
+
+    it("respects line-item quantity in basket math", () => {
+      const orders = [
+        makeOrderWithPrice("o1", "c1", "2026-01-01T00:00:00Z", [
+          [PRODUCT_ID, 1000, 3],     // 3 gift cards × $10 = $30
+          [OTHER_PRODUCT, 2000, 2],  // 2 of other × $20 = $40
+        ]),
+      ];
+      const customers = [makeCustomer("c1", 7000, 1)];
+      const r = computeProductCohortMetrics(PRODUCT_ID, orders, customers);
+      expect(r.product_basket_aov_cents).toBe(7000); // $70 basket
+    });
+
+    it("returns null when no priced orders contain this product", () => {
+      const orders = [
+        makeOrder("o1", "c1", [OTHER_PRODUCT]),  // no PRODUCT_ID
+      ];
+      const customers = [makeCustomer("c1", 5000, 1)];
+      const r = computeProductCohortMetrics(PRODUCT_ID, orders, customers);
+      expect(r.product_basket_aov_cents).toBeNull();
+      expect(r.product_basket_aov_sample_size).toBe(0);
+    });
+
+    it("ignores line items with null prices but still counts the basket", () => {
+      const orders = [
+        // mixed: gift card priced, free gift unpriced
+        makeOrderWithPrice("o1", "c1", "2026-01-01T00:00:00Z", [
+          [PRODUCT_ID, 1000],
+          [OTHER_PRODUCT, null],  // unpriced add-on
+        ]),
+      ];
+      const customers = [makeCustomer("c1", 1000, 1)];
+      const r = computeProductCohortMetrics(PRODUCT_ID, orders, customers);
+      // Sums what we have ($10), drops the unpriced line.
+      expect(r.product_basket_aov_cents).toBe(1000);
+      expect(r.product_basket_aov_sample_size).toBe(1);
     });
   });
 });

@@ -22,7 +22,15 @@
  *   cohort_repeat_rate                — account-wide (orders_count > 1)
  *   cohort_avg_ltv_cents              — account-wide (total_spent_cents)
  *   cohort_product_repeat_rate        — product-specific (this product ≥2×)
- *   cohort_product_aov_cents          — product-specific (cohort-order avg)
+ *   cohort_product_aov_cents          — product-specific PRODUCT-LINE revenue
+ *                                       (sum of THIS product's line items only)
+ *   product_basket_aov_cents          — product-specific BASKET revenue (sum of
+ *                                       FULL ORDER total when this product is in
+ *                                       the cart) — bundle-aware, the right
+ *                                       conversion-value signal for ad break-even.
+ *                                       This is what gets written to products.aov_cents
+ *                                       by the Shopify sync.
+ *   product_basket_aov_sample_size    — count of orders contributing to basket AOV
  *   cohort_product_repeat_interval_days — product-specific (median days, repeaters only)
  *
  * Pure function. No I/O. No external calls.
@@ -66,7 +74,9 @@
  * @property {number} cohort_repeat_rate — ACCOUNT-WIDE: fraction of cohort with orders_count > 1
  * @property {number} cohort_avg_ltv_cents — ACCOUNT-WIDE: average total_spent_cents across cohort
  * @property {number} cohort_product_repeat_rate — PRODUCT-SCOPED: fraction of cohort who bought THIS product ≥2 times
- * @property {number|null} cohort_product_aov_cents — PRODUCT-SCOPED: avg revenue per cohort-order containing this product. Null when no priced line items.
+ * @property {number|null} cohort_product_aov_cents — PRODUCT-SCOPED: avg revenue per cohort-order containing this product, counting THIS product's line items only. Null when no priced line items.
+ * @property {number|null} product_basket_aov_cents — PRODUCT-SCOPED: avg FULL BASKET total across orders containing this product. Captures cross-sell. Null when no priced orders. This is the conversion-value signal for ad break-even math.
+ * @property {number} product_basket_aov_sample_size — count of priced orders containing this product (sample size for product_basket_aov_cents).
  * @property {number|null} cohort_product_repeat_interval_days — PRODUCT-SCOPED: median days between consecutive repeat purchases of this product. Null when no repeaters or timestamps unavailable.
  * @property {CohortCustomer[]} cohort_customers — the cohort rows themselves
  */
@@ -163,6 +173,43 @@ export function computeProductCohortMetrics(productId, orders, customers) {
     ? Math.round(pricedOrderTotalCents / pricedOrderCount)
     : null;
 
+  // 6b. Basket-level AOV when this product converts. For each order containing
+  //     this product, sum the FULL ORDER TOTAL (every line item, not just this
+  //     product's) and average across those orders. Captures bundle behavior:
+  //     a $10 gift card that ships in $35 baskets gets product_basket_aov_cents=$35,
+  //     while cohort_product_aov_cents above stays at $10 (line-item revenue only).
+  //
+  //     This is the conversion-value signal that should drive ad break-even
+  //     math — the strategist's resolver writes this to products.aov_cents at
+  //     Shopify sync time, replacing the (less informative) per-line metric
+  //     for that specific use case.
+  //
+  //     Iterates ALL orders again (not productOrdersByCustomer) because we need
+  //     line items the FILTER above dropped (anything that wasn't this product).
+  let basketTotalSum = 0;
+  let basketSampleSize = 0;
+  for (const order of orders) {
+    const items = Array.isArray(order.line_items) ? order.line_items : [];
+    if (items.length === 0) continue;
+    const containsProduct = items.some((li) => li?.product_id === productId);
+    if (!containsProduct) continue;
+    let orderTotal = 0;
+    let anyLinePriced = false;
+    for (const li of items) {
+      if (li.unit_price_cents == null || !Number.isFinite(li.unit_price_cents)) continue;
+      const qty = Number.isFinite(li.quantity) && li.quantity > 0 ? li.quantity : 1;
+      orderTotal += li.unit_price_cents * qty;
+      anyLinePriced = true;
+    }
+    if (anyLinePriced) {
+      basketTotalSum += orderTotal;
+      basketSampleSize += 1;
+    }
+  }
+  const product_basket_aov_cents = basketSampleSize > 0
+    ? Math.round(basketTotalSum / basketSampleSize)
+    : null;
+
   // 7. Product-scoped repeat-purchase interval — median gap (in days) between
   //    consecutive purchases of THIS product, across repeaters only.
   //    Each repeater contributes (orderCount - 1) gaps. Median over the flat
@@ -189,6 +236,8 @@ export function computeProductCohortMetrics(productId, orders, customers) {
     cohort_avg_ltv_cents,
     cohort_product_repeat_rate,
     cohort_product_aov_cents,
+    product_basket_aov_cents,
+    product_basket_aov_sample_size: basketSampleSize,
     cohort_product_repeat_interval_days,
     cohort_customers: cohort,
   };
@@ -209,6 +258,8 @@ function empty() {
     cohort_avg_ltv_cents: 0,
     cohort_product_repeat_rate: 0,
     cohort_product_aov_cents: null,
+    product_basket_aov_cents: null,
+    product_basket_aov_sample_size: 0,
     cohort_product_repeat_interval_days: null,
     cohort_customers: [],
   };

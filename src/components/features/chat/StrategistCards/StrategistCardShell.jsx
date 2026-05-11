@@ -1,0 +1,118 @@
+"use client";
+
+import { useState, useCallback } from "react";
+import { CheckCircleIcon, ExclamationTriangleIcon } from "@heroicons/react/24/outline";
+
+/**
+ * Shared shell for strategist intake card wrappers.
+ *
+ * Provides plum-styled header (icon/image + title + Blot's reason), submit
+ * state UI (saving / saved / error), and the POST → /api/strategist/intake-submit
+ * → onSendMessage(trigger_message) handshake. Each wrapper just renders the
+ * inner Path A intake card and supplies a `buildPayload(val)` that converts
+ * the card's onSelect output into the API body shape.
+ *
+ *   <StrategistCardShell
+ *     title={...} subtitle={...} headerImage={...}
+ *     conversationId={conversationId}
+ *     onSendMessage={onSendMessage}
+ *     buildPayload={(val) => ({ card_type, ...fields })}
+ *   >
+ *     {(handleSelect, isLocked) => (
+ *       <InnerIntakeCard onSelect={handleSelect} disabled={isLocked} ... />
+ *     )}
+ *   </StrategistCardShell>
+ */
+export default function StrategistCardShell({
+  title,
+  subtitle,
+  headerImage,
+  conversationId,
+  onSendMessage,
+  disabled,
+  buildPayload,
+  children,
+}) {
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState(null);
+  const [submitted, setSubmitted] = useState(false);
+
+  const handleSelect = useCallback(async (val) => {
+    if (submitting || submitted) return;
+    setSubmitting(true);
+    setSubmitError(null);
+    try {
+      const payload = buildPayload(val) || {};
+      const res = await fetch("/api/strategist/intake-submit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ conversation_id: conversationId, ...payload }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data?.error || "save_failed");
+      }
+      const data = await res.json();
+      setSubmitted(true);
+      if (data?.trigger_message) onSendMessage?.(data.trigger_message);
+    } catch (err) {
+      console.error("[StrategistCardShell] submit failed:", err);
+      setSubmitError(err.message || "save_failed");
+    } finally {
+      setSubmitting(false);
+    }
+  }, [submitting, submitted, conversationId, onSendMessage, buildPayload]);
+
+  const isLocked = disabled || submitting || submitted;
+
+  return (
+    <div className="mt-3 rounded-xl border border-plum/25 overflow-hidden bg-plum/5 shadow-sm">
+      <div className="px-4 py-3 border-b border-plum/15 flex items-center gap-3">
+        {headerImage ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={headerImage} alt="" className="w-10 h-10 rounded-md object-cover bg-paper" />
+        ) : (
+          <div className="w-10 h-10 rounded-md bg-plum/10 border border-plum/15" />
+        )}
+        <div className="flex flex-col gap-0.5 min-w-0">
+          <span className="text-[14px] font-semibold text-ink truncate">{title || "Question"}</span>
+          {subtitle && <span className="text-[12px] leading-snug text-ink/60">{subtitle}</span>}
+        </div>
+      </div>
+
+      <div className="px-4 py-3 flex flex-col gap-3">
+        {/*
+          Post-submit lock: when the user has clicked Continue and the card
+          is in the `submitted` state, freeze the inner intake card. We use
+          pointer-events-none + opacity reduction (visual feedback) so even
+          custom onClick handlers on <div role="button"> elements (the
+          product picker rows, geo radius selectors, etc.) stop responding.
+          aria-disabled signals the same to assistive tech. Inputs already
+          honor disabled={isLocked}, but row-style clickable divs don't
+          inherit that automatically — pointer-events-none catches them.
+          We do NOT lock during `submitting` because the spinner inside the
+          inner card needs to remain visible; only freeze on terminal state.
+        */}
+        <div
+          className={submitted ? "pointer-events-none opacity-60" : ""}
+          aria-disabled={submitted || undefined}
+        >
+          {children(handleSelect, isLocked)}
+        </div>
+
+        {submitError && (
+          <div className="flex items-start gap-2 px-3 py-2 rounded-md border border-red-200/60 bg-red-50/50">
+            <ExclamationTriangleIcon className="w-4 h-4 text-red-600 mt-0.5 shrink-0" />
+            <p className="text-[12px] text-ink/75 leading-snug">Couldn&apos;t save: {submitError}. Try again.</p>
+          </div>
+        )}
+        {submitted && (
+          <div className="flex items-center gap-1.5">
+            <CheckCircleIcon className="w-3.5 h-3.5 text-emerald-600" />
+            <p className="text-[12px] text-ink/60">Saved. Continuing the plan…</p>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

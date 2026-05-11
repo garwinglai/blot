@@ -1,0 +1,133 @@
+{
+  "label": "Full DTC — rich Shopify cohort, healthy Meta pixel, customer list with strong match",
+  "draft": {
+    "user_inputs": {
+      "intent": {
+        "primary_kpi": "purchases",
+        "target_outcome": "Push the Drift Hoodie before fall",
+        "deadline": null,
+        "occasion": "fall launch",
+        "offer": null
+      },
+      "objective_choice": "OUTCOME_SALES",
+      "product_id_choice": "shop-prod-9",
+      "aov_override_cents": null,
+      "margin_override_pct": null,
+      "budget_intent": {
+        "amount_cents": 60000,
+        "period": "daily",
+        "duration_days": 14,
+        "start_date": "2026-05-08"
+      },
+      "geo_intent": { "countries": ["US"], "regions": [], "scope": "national" },
+      "pixel_id_choice": null,
+      "customer_list_choice": "cust-list-1",
+      "sub_niche_choice": null,
+      "notes": [],
+      "warnings_acknowledged_at": null,
+      "proposed_at": null
+    },
+    "context_snapshot": {
+      "business": {
+        "name": "Drift Apparel",
+        "industry": "Fashion & Apparel",
+        "business_model": "product",
+        "source_url": null,
+        "address": null,
+        "traffic": null,
+        "aov_cents": 4500,
+        "margin_pct": 55,
+        "economics": {
+          "aov_cents": 4500,
+          "margin_pct": 55,
+          "gross_margin_pct": 55,
+          "break_even_cpa_cents": 2475,
+          "break_even_roas": 1.82,
+          "as_of": "2026-05-01T00:00:00.000Z"
+        },
+        "products": [
+          { "id": "shop-prod-9", "name": "Drift Hoodie", "price_cents": 4500, "aov_cents": 5800, "aov_source": "shopify_basket", "margin_pct": 55, "product_type": "physical_product", "landing_page_url": "https://example.com/products/drift-hoodie", "image_url": "https://example.com/hoodie.jpg", "inventory_status": "in_stock" }
+        ],
+        "cohort": {
+          "size": 1500,
+          "repeat_rate": 0.34,
+          "avg_ltv_cents": 8200,
+          "product_repeat_rate": null,
+          "product_aov_cents": null,
+          "confidence": "high",
+          "as_of": "2026-05-01T00:00:00.000Z"
+        },
+        "has_cohort": true,
+        "brand_kit": {
+          "logo_url": null, "description": null, "target_audience": null,
+          "voice": null, "tagline": null, "value_props": [], "words_to_avoid": [],
+          "brand_colors": null, "typography": null, "visual_style_tags": [],
+          "learning_signals": null
+        }
+      },
+      "meta": {
+        "ad_account_id": "act_123456",
+        "pixel_id": "pix_789",
+        "pixel_event_volumes_28d": { "Purchase": 240, "InitiateCheckout": 480, "AddToCart": 1200, "PageView": 18000 },
+        "audiences": [
+          { "id": "cust-list-1", "name": "Drift Customers", "source": "shopify", "row_count": 1500, "past_customers_audience_id": "aud_pc_1", "value_based_audience_id": "aud_vb_1", "lookalike_audience_id": "aud_la_1", "lookalike_countries": ["US"], "meta_match_count": 900, "meta_viability": "ready", "status": "ready" }
+        ],
+        "calibrated_metrics": { "cpa_blended_cents": 1800, "ctr_blended_pct": 1.4, "weight_past": 0.65, "sample_size": 4, "confidence": "med" },
+        "past_winning_angles": null,
+        "as_of": "2026-05-01T00:00:00.000Z"
+      },
+      "benchmarks": {
+        "layer": 5,
+        "layer_name": "industry_objective",
+        "per_metric": {},
+        "data_volume": {},
+        "attribution_text": "Industry × objective benchmarks (Fashion & Apparel × SALES)",
+        "confidence": "moderate"
+      },
+      "page_context": null,
+      "setup_state": {
+        "has_brand_kit": true,
+        "has_shopify": true,
+        "has_meta": true,
+        "has_pixel": true,
+        "has_business_economics": true,
+        "product_count": 5,
+        "asset_count": 12,
+        "campaign_count": 4
+      },
+      "snapshot_at": "2026-05-07T00:00:00.000Z"
+    },
+    "blot_decisions": {
+      "archetype": "BROAD_PLUS_RETENTION",
+      "archetype_reasoning": "Retention split justified: 1500-customer cohort, 34% repeat rate, budget supports learning floor on both ad sets.",
+      "target_cpa_cents": 1733,
+      "target_cpa_source": "aov_margin_buffer",
+      "optimization_event": "PURCHASE",
+      "ad_set_count": 2,
+      "budget_split_pct": { "prospecting": 75, "retention": 25 },
+      "ads_per_ad_set": { "prospecting": 25, "retention": 15 },
+      "audience_strategy": null,
+      "profitability_verdict": null,
+      "soft_warnings": [],
+      "hypothesis_bet": null,
+      "decision_log": []
+    },
+    "updated_at": "2026-05-07T00:00:00.000Z"
+  },
+  "selector_inputs": {
+    "cohort_size": 1500,
+    "cohort_repeat_rate": 0.34,
+    "cohort_match_count": 900,
+    "daily_budget_cents": 60000,
+    "target_cpa_cents": 1733,
+    "duration_days": 14,
+    "launch_date": "2026-05-08",
+    "has_meta_pixel": true,
+    "pixel_purchase_events_28d": 240
+  },
+  "expectations": {
+    "hard_gap_fields": [],
+    "phase_when_warnings_empty": "plan_review",
+    "archetype_expected": "BROAD_PLUS_RETENTION"
+  }
+}

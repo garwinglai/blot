@@ -64,7 +64,7 @@ export default function ActiveView({
     >
       <div className="absolute top-0 left-0 right-0 h-12 bg-gradient-to-b from-paper to-transparent z-10 pointer-events-none" />
       <div ref={scrollContainerRef} className="flex-1 min-h-0 h-0 overflow-y-auto overflow-x-hidden px-6">
-        <div className="w-full max-w-2xl mx-auto pt-8 pb-4">
+        <div className="w-full max-w-2xl mx-auto pb-48">
           <ChatHistory
             messages={messages}
             isLoading={isLoading}

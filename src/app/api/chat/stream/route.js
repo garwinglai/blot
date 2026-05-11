@@ -23,6 +23,7 @@ import { refreshBenchmarksIfStale } from "@/lib/ads/business/benchmarkRefresh";
 import { fetchWebSearchResults } from "@/lib/ai/tools/webSearch";
 import { runStreamController } from "./streamHandler";
 import { runBulkIntakeController } from "./bulkIntakeController";
+import { runStrategist } from "@/lib/ai/agents/strategist/runStrategist";
 import { computeIntakeOptions } from "@/lib/ads/business/computeIntakeOptions";
 import { classifyMode } from "@/lib/ai/classification/classifyMode";
 import { buildUnifiedPrompt } from "@/lib/ai/prompts/buildUnifiedPrompt";
@@ -135,6 +136,79 @@ export async function POST(request) {
         status: 404,
         headers: { "Content-Type": "application/json" },
       });
+    }
+
+    // ── Strategist Path C short-circuit (URL ?s=1) ──
+    // When the flag is on, bypass Path A entirely: classifier, knowledge-block
+    // assembly, intake state, and unified prompt are all skipped. The agent's
+    // system prompt + tiered context loader cover the same ground.
+    // Path A is fully untouched when the flag is absent — zero risk of
+    // regression for existing conversations.
+    const reqUrl = new URL(request.url);
+    const useStrategist = reqUrl.searchParams.get("s") === "1";
+    if (useStrategist && !intakeBulkAnswers) {
+      const [stratBrandKit, stratBusinessProfile] = await (async () => {
+        const kit = await buildBrandKit(supabase, user.id);
+        const profile = await buildBusinessProfile(supabase, user.id, {
+          brandKit: kit,
+          conversationMetadata: conversation?.metadata || {},
+        });
+        return [kit, profile];
+      })();
+
+      // Persist the user message before streaming so message order stays
+      // correct. Pull the full row back via .select().single() so the SSE
+      // user_message event carries a real id — frontend uses message.id as
+      // a React key when it replaces the optimistic message.
+      const { data: stratUserMessage } = await supabase
+        .from("chat_messages")
+        .insert({
+          conversation_id: conversationId,
+          role: "user",
+          content,
+          metadata: { path: "strategist" },
+        })
+        .select()
+        .single();
+
+      const stratEncoder = new TextEncoder();
+      const stratStream = new ReadableStream({
+        async start(controller) {
+          try {
+            await runStrategist({
+              controller,
+              encoder: stratEncoder,
+              userMessage: stratUserMessage || { id: `temp-${reqUrl}`, role: "user", content },
+              userMessageContent: content,
+              history: history || [],
+              brandKit: stratBrandKit,
+              businessProfile: stratBusinessProfile,
+              supabase,
+              userId: user.id,
+              conversationId,
+              conversation,
+              userEmail: user.email,
+              mode: pageContext?.plan_data ? "analyze" : "plan",
+              objective: "SALES",
+              plan: pageContext?.plan_data || null,
+              planId: pageContext?.planId || null,
+              pageContext: pageContext || null,
+              mentions: mentions || {},
+            });
+          } catch (err) {
+            console.error("[strategist route] error:", err);
+            try {
+              controller.enqueue(
+                stratEncoder.encode(
+                  `data: ${JSON.stringify({ type: "error", error: err.message })}\n\n`
+                )
+              );
+              controller.close();
+            } catch (_) {}
+          }
+        },
+      });
+      return new Response(stratStream, { headers: SSE_HEADERS });
     }
 
     // Normalize image URLs from request

@@ -9,13 +9,14 @@
 import { getIntegration } from "@/lib/utils/getIntegration";
 import { createShopifyClient } from "@/services/integrations/shopify";
 import { fetchProducts } from "@/services/shopify/products";
-import { fetchRevenueOverview } from "@/services/shopify/revenue";
+import { fetchRevenueOverview, fetchOrdersWithLineItems } from "@/services/shopify/revenue";
 import { aovFromOrders } from "@/services/shopify/aovFromOrders";
 import { isMetaAttributedOrder } from "@/lib/utils/isMetaAttributedOrder";
 import { resolveAovCascade } from "@/lib/db/aovCascade";
 import { getTrafficOverview, getTrafficSources } from "@/services/shopify/analytics";
 import { saveImageToAssets } from "@/services/assets";
 import { upsertBusinessEconomics } from "@/lib/db/businessEconomics";
+import { syncProductBasketAovs } from "@/services/shopify/syncProductBasketAovs";
 
 export async function POST(request) {
   const body = await request.json().catch(() => ({}));
@@ -71,21 +72,39 @@ export async function POST(request) {
         controller.enqueue(encoder.encode(JSON.stringify(event) + "\n"));
       };
 
-      const results = { products: null, revenue: null, traffic: null, brand: null };
+      const results = { products: null, revenue: null, traffic: null, brand: null, basketAov: null };
 
       try {
-        // Four parallel fetches — each independent via allSettled
-        const [productsResult, revenueResult, trafficResult, brandResult] = await Promise.allSettled([
+        // Five parallel fetches — each independent via allSettled.
+        //
+        // basketAov is meaningful for SETTINGS re-sync (existing products in
+        // DB get their products.aov_cents refreshed from real basket totals).
+        // For first-time ONBOARDING, products aren't in DB yet at this point
+        // (they're inserted later by /api/onboarding/select-products), so
+        // syncProductBasketAovs returns updated:0 — non-issue, the same
+        // helper runs again from select-products to catch onboarding's case.
+        //
+        // The line-item fetch here is INTENTIONALLY separate from the
+        // revenue fetch above. fetchRevenueOverview pulls customer fields
+        // for the recentOrders display but excludes line_items;
+        // fetchOrdersWithLineItems is the inverse (line_items but no
+        // customer to avoid PCD 403 errors). They're not 1:1 swappable
+        // without UI regressions, so we accept two parallel API calls in
+        // exchange for not regressing the existing recentOrders view.
+        // Latency is wall-clock max(both), not sum.
+        const [productsResult, revenueResult, trafficResult, brandResult, basketAovResult] = await Promise.allSettled([
           hydrateProducts(shop, token, user.id, supabase, send, mode),
           hydrateRevenue(shop, token, currency, user.id, bp?.id, supabase, send),
           hydrateTraffic(shop, token, bp?.id, supabase, send),
           hydrateShopBrand(shop, token, user.id, bp?.id, supabase, send, mode),
+          hydrateBasketAovs(shop, token, user.id, supabase, send),
         ]);
 
         if (productsResult.status === "fulfilled") results.products = productsResult.value;
         if (revenueResult.status === "fulfilled") results.revenue = revenueResult.value;
         if (trafficResult.status === "fulfilled") results.traffic = trafficResult.value;
         if (brandResult.status === "fulfilled") results.brand = brandResult.value;
+        if (basketAovResult.status === "fulfilled") results.basketAov = basketAovResult.value;
 
         const allFailed =
           productsResult.status === "rejected" &&
@@ -224,6 +243,46 @@ async function hydrateTraffic(shop, token, bpId, supabase, send) {
   const sourceCount = Array.isArray(sources) ? sources.length : 0;
   send({ type: "progress", step: "traffic", status: `${sourceCount} traffic sources found`, done: true });
   return { overview, sources };
+}
+
+/**
+ * Per-product basket AOV — fetches orders WITH line items, computes the
+ * average full-basket total whenever each product converts, writes back to
+ * products.aov_cents.
+ *
+ * Two scenarios this serves:
+ *   1. SETTINGS re-sync — products already in DB; their AOVs get refreshed.
+ *      This is the primary purpose of this step running here.
+ *   2. ONBOARDING first-time — products NOT yet in DB (they're inserted by
+ *      /api/onboarding/select-products after the user picks). syncProductBasketAovs
+ *      returns updated:0 (no rows to touch). select-products handles that
+ *      case with its own call to the same helper.
+ *
+ * Skips silently when there are no orders or no integration credentials —
+ * the helper returns updated:0 and we surface that as "no order data" in
+ * the progress stream.
+ */
+async function hydrateBasketAovs(shop, token, userId, supabase, send) {
+  send({ type: "progress", step: "basket_aov", status: "Computing per-product basket AOV..." });
+  try {
+    const { paidOrders, unavailable } = await fetchOrdersWithLineItems(shop, token);
+    if (unavailable || !Array.isArray(paidOrders) || paidOrders.length === 0) {
+      send({ type: "progress", step: "basket_aov", status: "No order data yet (skipped)", done: true });
+      return null;
+    }
+    const result = await syncProductBasketAovs({ supabase, userId, paidOrders });
+    const status = result.updated > 0
+      ? `Refreshed ${result.updated} product${result.updated === 1 ? "" : "s"}`
+      : "No products to update yet";
+    send({ type: "progress", step: "basket_aov", status, done: true });
+    return result;
+  } catch (err) {
+    // Swallow — Shopify can intermittently 403 on protected fields. Don't
+    // fail the whole hydrate on this side step.
+    console.warn("[Shopify Hydrate] basket-AOV step failed:", err.message);
+    send({ type: "progress", step: "basket_aov", status: "Skipped (API issue)", done: true });
+    return null;
+  }
 }
 
 const SHOP_BRAND_QUERY = `

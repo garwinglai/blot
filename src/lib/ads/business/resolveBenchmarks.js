@@ -115,29 +115,29 @@ export function deriveProductType(industry) {
 const PLATFORM_SELECT = "campaign_count, median_cpm_cents, p25_cpm_cents, p75_cpm_cents, median_ctr_pct, p25_ctr_pct, p75_ctr_pct, median_cvr_pct, p25_cvr_pct, p75_cvr_pct, median_cpa_cents, p25_cpa_cents, p75_cpa_cents, median_cpc_cents, median_cpl_cents, median_cpp_cents, median_roas, median_frequency, median_lpv_rate_pct, p25_lpv_rate_pct, p75_lpv_rate_pct, median_atc_per_lpv_pct, p25_atc_per_lpv_pct, p75_atc_per_lpv_pct, median_purchase_per_atc_pct, p25_purchase_per_atc_pct, p75_purchase_per_atc_pct, audience_role";
 
 async function queryPlatformBenchmarks(supabase, dims) {
+  // Required dimensions — always filter. Industry + product_type + objective
+  // identify the population; ad_platform partitions Meta vs others.
   const query = supabase
     .from("platform_benchmarks")
     .select(PLATFORM_SELECT)
     .eq("ad_platform", dims.adPlatform)
     .eq("industry", dims.industry)
     .eq("product_type", dims.productType)
-    .eq("aov_bracket", dims.aovBracket)
-    .eq("daily_budget_bracket", dims.budgetBracket)
     .eq("objective", dims.objective)
     .order("computed_at", { ascending: false })
     .limit(1);
 
-  // Optional dimensions — only filter if provided
-  if (dims.optimizationEvent) {
-    query.eq("optimization_event", dims.optimizationEvent);
-  }
+  // Optional dimensions — filter only when caller passed a value. Passing
+  // null means "ignore this dimension" (the user hasn't stated it, so any
+  // bucket is acceptable). Forcing the smallest-bracket default would bias
+  // results toward small-budget / low-AOV campaigns.
+  if (dims.aovBracket) query.eq("aov_bracket", dims.aovBracket);
+  if (dims.budgetBracket) query.eq("daily_budget_bracket", dims.budgetBracket);
+  if (dims.optimizationEvent) query.eq("optimization_event", dims.optimizationEvent);
   if (dims.geoRegion && dims.geoRegion !== "national") {
     query.eq("geo_region", dims.geoRegion);
   }
-  // Master §7 — v5 dimensions. Default 'all' / null preserves legacy-row matching.
-  if (dims.audienceRole) {
-    query.eq("audience_role", dims.audienceRole);
-  }
+  if (dims.audienceRole) query.eq("audience_role", dims.audienceRole);
 
   const { data } = await query.maybeSingle();
   return data;
@@ -391,12 +391,21 @@ export async function resolveBenchmarks({
     return getExternalBenchmarks(industry, objective);
   }
 
+  // Bracket null/zero values to "unknown" so the platform query SKIPS the
+  // dimension entirely (instead of silently bucketing everyone into the
+  // smallest bracket). Forcing "0_15" when budget is unstated biases
+  // projected CPA toward small-budget campaigns — which run hotter — and
+  // that bias cascades into recommended_daily, kill rules, and verdicts.
+  // Same rationale applies to AOV when not on file. resolveProductType ran
+  // earlier so productType always has a default.
+  const hasBudget = Number.isFinite(dailyBudgetCents) && dailyBudgetCents > 0;
+  const hasAov = Number.isFinite(aovCents) && aovCents > 0;
   const dims = {
     adPlatform,
     industry,
     productType: resolvedProductType,
-    aovBracket: toAovBracket(aovCents),
-    budgetBracket: toBudgetBracket(dailyBudgetCents),
+    aovBracket: hasAov ? toAovBracket(aovCents) : null,
+    budgetBracket: hasBudget ? toBudgetBracket(dailyBudgetCents) : null,
     objective,
     optimizationEvent: optimizationEvent || null,
     geoRegion: geoRegion || "national",

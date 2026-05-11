@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
+import { fetchOrdersWithLineItems } from "@/services/shopify/revenue";
+import { syncProductBasketAovs } from "@/services/shopify/syncProductBasketAovs";
 
 const MAX_PRODUCTS = 20;
 
@@ -90,6 +92,44 @@ export async function POST(request) {
       .delete()
       .eq("user_id", user.id)
       .in("shopify_product_id", toDelete);
+  }
+
+  // Per-product basket AOV — auto-populates products.aov_cents from real
+  // Shopify basket totals (full order total whenever this product converts).
+  // Runs after the product upsert because syncProductBasketAovs needs the
+  // product rows to exist before it can update them.
+  //
+  // Best-effort: a failure here doesn't unwind the product save. The
+  // platform stale-load (/api/shopify/sync, runs every 24h) will catch up
+  // on the next session. We surface a non-fatal warning and continue.
+  //
+  // Sync is fire-and-await intentionally — the user is about to land on
+  // the next onboarding step where AOV-driven UI may matter (intake,
+  // strategist's pricing card). Adding ~5s here is preferable to a
+  // post-load flicker. If users complain about onboarding latency we can
+  // move this to a background job later.
+  if (products.length > 0) {
+    try {
+      const { data: integration } = await supabase
+        .from("user_integrations")
+        .select("access_token, metadata")
+        .eq("user_id", user.id)
+        .eq("platform", "shopify")
+        .eq("is_active", true)
+        .maybeSingle();
+      const shop = integration?.metadata?.shop_domain;
+      const token = integration?.access_token;
+      if (shop && token) {
+        const { paidOrders } = await fetchOrdersWithLineItems(shop, token);
+        const result = await syncProductBasketAovs({
+          supabase, userId: user.id, paidOrders,
+        });
+        console.log("[select-products] basket-AOV synced", result);
+      }
+    } catch (err) {
+      // Don't bubble — products inserted, AOV will populate on next sync.
+      console.warn("[select-products] basket-AOV sync failed (non-fatal):", err.message);
+    }
   }
 
   return NextResponse.json({ success: true, count: products.length, idMap });
