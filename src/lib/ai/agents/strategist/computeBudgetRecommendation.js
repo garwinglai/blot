@@ -1,0 +1,792 @@
+/**
+ * Deterministic budget recommendation engine — runs every gather turn so
+ * Blot has a math-driven recommendation regardless of how the budget was
+ * stated (intake card, chat extraction, or not yet at all).
+ *
+ * NOW ASYNC: invokes AI Call A (relevanceMatcher) and AI Call B
+ * (funnelEstimator) when needed. Both are cached by hashed key so most turns
+ * hit cache (<10ms) instead of incurring the AI round-trip. Math itself
+ * stays deterministic — AI provides sourced inputs, code runs the formulas.
+ *
+ * Verdict cases:
+ *   1. "missing"        — projection ok, user hasn't stated yet
+ *   2. "no_projection"  — no calibrated, no relevance match, no AI estimate,
+ *                          no playbook fallback. Strategist asks user.
+ *   3. "too_low"        — stated < 70% of recommended
+ *   4. "right"          — stated 70-150% of recommended
+ *   5. "too_high"       — stated > 150% of recommended
+ *
+ * Projection cascade (ad-set level only — campaign rollup deprecated):
+ *   1. AI Call A (relevanceMatcher) at ad-set granularity. Two paths inside:
+ *      a) Clean-segment fast-path: when ≥5 past ad sets share product +
+ *         audience role + optimization event, deterministic spend-weighted
+ *         CPA rollup. No AI call, instant. Replaces the old Layer 1
+ *         calibrated-past-campaigns layer with same-or-better signal
+ *         because it matches segment instead of averaging everything.
+ *      b) AI per-ad-set matching when the clean segment doesn't trigger.
+ *         AI tags each past ad set's role (cpm_ctr_cvr / partial / exclude).
+ *         Stat-power gate: ≥50 qualifying events from cpm_ctr_cvr matches.
+ *   2. AI Call B pure recall (funnelEstimator) — fast, training-data ranges
+ *   3. AI Call B grounded (funnelEstimatorGrounded) — Tavily web fetch +
+ *      AI synthesis. Slower (~5-15s) but every range traces to a real URL.
+ *   4. null → verdict "no_projection" (Blot asks user what to test with)
+ *
+ * Why no campaign-level rollup layer anymore: real DTC users almost never
+ * have homogeneous campaign history (they're testing multiple products /
+ * audiences / objectives). Averaging across mixed campaigns produces
+ * meaningless rollups. The ad set IS the strategic unit on Meta — that's
+ * where targeting, optimization, and budget live. Relevance matching at
+ * that level surfaces the right past efforts; the clean-segment fast-path
+ * preserves the statistical-confidence case when it genuinely applies.
+ *
+ * Static playbook code (resolveBenchmarks.js, /playbooks/industryBenchmarks.js,
+ * /playbooks/industryObjectiveBenchmarks.js, /playbooks/benchmarks.js) is
+ * deprecated and no longer in this cascade. The get_industry_benchmarks tool
+ * still wraps it for ad-hoc LLM lookup, but the budget recommendation never
+ * routes through fabricated benchmark layers anymore.
+ *
+ * Each step's output preserves a `projected_source` label so the system
+ * prompt and UI can articulate where the number came from honestly.
+ *
+ * The conservative-end principle: when projection comes from a range (Call A
+ * matched ad sets, Call B funnel ranges, or playbook benchmarks), the
+ * recommended_daily sizes against the HIGH end (p75 CPM / worst-performing
+ * matched ad set) so the budget survives landing in the expensive auction.
+ * Calibrated past CPA is a single point estimate — no range surfacing.
+ *
+ * Force-use override (user opt-in): when `working_draft.user_inputs.budget_intent.force_use_past_data
+ * === true`, relevanceMatcher's pre-call learning-phase filter is skipped
+ * AND the projected range high-end is widened to the worst-performing
+ * matched ad set's CPA. Honors uncertainty without hiding it.
+ *
+ * Returns null when AOV or margin aren't yet known (the profit anchor is
+ * meaningless without economics).
+ */
+
+import { effectiveAov, effectiveMargin, effectiveBudget, forceUsePastData, chosenProduct } from "./resolvers";
+import { projectCpaFromFunnel, projectCpaRangeFromFunnel } from "@/lib/ads/business/mathHelpers";
+import { relevanceMatcher } from "./relevanceMatcher";
+import { funnelEstimator } from "./funnelEstimator";
+import { funnelEstimatorGrounded } from "./funnelEstimatorGrounded";
+
+const LEARNING_EVENTS = 50;
+const LEARNING_DAYS = 7;
+const PROFIT_BUFFER_PCT = 0.30;     // target_cpa = break_even × (1 - buffer)
+const TOO_LOW_THRESHOLD = 0.7;      // stated < 70% of recommended
+const TOO_HIGH_THRESHOLD = 1.5;     // stated > 150% of recommended
+
+// Conservative CPM spread when published benchmarks lack p25/p75 percentiles
+// (L5 industry_objective and similar). Empirically CPMs for the same industry
+// vary ~±40% between cheap and expensive auctions; this is the floor multiplier
+// for the high-CPM end so the funnel projection stays honest.
+const CPM_HIGH_FALLBACK_MULT = 1.4;
+const CPM_LOW_FALLBACK_MULT = 0.7;
+
+/**
+ * Project CPA from benchmark funnel mechanics, picking the conservative
+ * (high-CPM) end. Returns null when funnel pieces are insufficient.
+ *
+ * This is the honest projection — same auction mechanics Meta runs, just
+ * sized for the expensive-auction case so the recommended budget survives
+ * landing on the wrong side of CPM variance.
+ */
+function projectFromBenchmarksConservative(benchmarks) {
+  if (!benchmarks) return null;
+  if (!benchmarks.cpmCents || benchmarks.cpmCents <= 0) return null;
+  if (!benchmarks.ctrPct || benchmarks.ctrPct <= 0) return null;
+  if (!benchmarks.cvrPct || benchmarks.cvrPct <= 0) return null;
+
+  // Prefer p75 from real percentile data (L3/L4 platform layer); fall back
+  // to a multiplier on median CPM when p75 is absent (L5/L6/L7 published).
+  const cpmHigh = benchmarks.perMetric?.cpm_cents?.p75
+    ?? Math.round(benchmarks.cpmCents * CPM_HIGH_FALLBACK_MULT);
+
+  return projectCpaFromFunnel({
+    cpmCents: cpmHigh,
+    ctrPct: benchmarks.ctrPct,
+    cvrPct: benchmarks.cvrPct,
+  });
+}
+
+/**
+ * Project from AI Call A's matched ad sets. Uses ad sets where AI tagged the
+ * role as `cpm_ctr_cvr` only — those are the matches with full funnel
+ * portability. Other roles (cpm_only, cpm_ctr_only) supply partial signal
+ * but we don't try to mix them with industry CVR in v0; if no full-funnel
+ * matches exist, caller falls through to Call B.
+ *
+ * Weighted by AI's `weight` field × spend (recent-and-large dominates).
+ *
+ * Returns null when no qualifying matches.
+ *
+ * @param {Object} relevanceOutput - from relevanceMatcher
+ * @param {Array} pastAdSets - the input pool (we look up performance fields)
+ * @param {boolean} forceUse - widen range high to worst-performing match
+ */
+/**
+ * Tier-driven high-end widening. Strong-tier matches use observed range as-is
+ * (statistically powerful enough that p25/p75 already honors variance).
+ * Moderate-tier matches widen the high end +25% to honor lower stat power.
+ * Force-use is treated as moderate by definition (user opted past the gate).
+ */
+const TIER_HIGH_WIDENING = {
+  strong: 1.0,
+  moderate: 1.25,
+};
+
+function projectFromRelevanceMatches(relevanceOutput, pastAdSets, forceUse = false, tier = "moderate") {
+  if (!relevanceOutput?.matched_ad_sets?.length) return null;
+  const adsetsById = new Map(pastAdSets.map((a) => [a.ad_set_id, a]));
+
+  const fullMatches = relevanceOutput.matched_ad_sets
+    .filter((m) => m.role === "cpm_ctr_cvr" && m.weight > 0)
+    .map((m) => ({ match: m, adset: adsetsById.get(m.ad_set_id) }))
+    .filter(({ adset }) => adset
+      && adset.performance?.cpm_cents != null
+      && adset.performance?.ctr_pct != null
+      && adset.performance?.cvr_pct != null);
+
+  if (fullMatches.length === 0) return null;
+
+  // Weighted averages: AI weight × spend (recent-large dominates).
+  let weightSum = 0;
+  let cpmAcc = 0, ctrAcc = 0, cvrAcc = 0;
+  for (const { match, adset } of fullMatches) {
+    const w = match.weight * (adset.performance.spend_cents || 1);
+    weightSum += w;
+    cpmAcc += adset.performance.cpm_cents * w;
+    ctrAcc += adset.performance.ctr_pct * w;
+    cvrAcc += adset.performance.cvr_pct * w;
+  }
+  if (weightSum <= 0) return null;
+
+  const cpmCents = Math.round(cpmAcc / weightSum);
+  const ctrPct = ctrAcc / weightSum;
+  const cvrPct = cvrAcc / weightSum;
+
+  // Mid projection from weighted means.
+  const midCpa = projectCpaFromFunnel({ cpmCents, ctrPct, cvrPct });
+  if (midCpa == null) return null;
+
+  // Low/high range from observed CPAs across matched ad sets.
+  const cpas = fullMatches
+    .map(({ adset }) => adset.performance.cpa_cents)
+    .filter((c) => c != null && c > 0);
+  let low = midCpa, high = midCpa;
+  if (cpas.length > 0) {
+    low = Math.min(...cpas);
+    high = Math.max(...cpas);
+  }
+
+  // Tier-driven high-end widening. Force-use degrades to moderate widening
+  // because the user explicitly opted past the stat-power gate — projection
+  // should honor that lower confidence with a wider band.
+  const effectiveTier = forceUse ? "moderate" : tier;
+  const wideningFactor = TIER_HIGH_WIDENING[effectiveTier] ?? TIER_HIGH_WIDENING.moderate;
+  const widenedHigh = Math.round(high * wideningFactor);
+  const projectedCpa = Math.max(widenedHigh, midCpa);
+
+  // Confidence cascades from tier: strong → high (capped at AI's match_quality);
+  // moderate → moderate (cap).
+  const confidence = effectiveTier === "strong"
+    ? (relevanceOutput.match_quality === "strong" ? "high" : "moderate")
+    : "moderate";
+
+  return {
+    projected_cpa_cents: projectedCpa,
+    range: { low, mid: midCpa, high: widenedHigh },
+    confidence,
+    tier: effectiveTier,
+    contributing_ad_set_ids: fullMatches.map(({ match }) => match.ad_set_id),
+  };
+}
+
+/**
+ * Partial projection — used when AI Call A returned `cpm_ctr_only` matches
+ * (cross-product OR same-product-still-in-learning) but no full-funnel
+ * matches. Blends user's actual CPM + CTR with industry CVR via a cvr-only
+ * funnelEstimator call.
+ *
+ * Strictly better than industry-only estimate when applicable: real auction
+ * price + real creative response from the user's own data, only the
+ * product-specific CVR comes from industry sources.
+ *
+ * Confidence is always capped at "moderate" — even if both inputs are great,
+ * the BLEND introduces uncertainty (we're combining two probability
+ * distributions). Strategist surfaces this honestly.
+ *
+ * Returns null when:
+ *   - No cpm_ctr_only matches with weight ≥ 0.3
+ *   - User CPM/CTR values missing on matches
+ *   - funnelEstimator declined / returned no CVR
+ *   - tier is "excluded" and forceUse is false
+ */
+async function projectFromPartialMatches(
+  relevanceOutput,
+  pastAdSets,
+  forceUse,
+  tier,
+  { product, intent, brand, customer, pixel, cache, cacheUpdates }
+) {
+  if (!relevanceOutput?.matched_ad_sets?.length) return null;
+  if (tier === "excluded" && !forceUse) return null;
+
+  const adsetsById = new Map(pastAdSets.map((a) => [a.ad_set_id, a]));
+  const partialMatches = relevanceOutput.matched_ad_sets
+    .filter((m) => m.role === "cpm_ctr_only" && m.weight >= 0.3)
+    .map((m) => ({ match: m, adset: adsetsById.get(m.ad_set_id) }))
+    .filter(({ adset }) => adset
+      && adset.performance?.cpm_cents != null
+      && adset.performance?.ctr_pct != null);
+
+  if (partialMatches.length === 0) return null;
+
+  // Weighted CPM + CTR from user's actual data. Same weighting as full
+  // projection (AI weight × spend) so recent-large dominates.
+  let weightSum = 0, cpmAcc = 0, ctrAcc = 0;
+  for (const { match, adset } of partialMatches) {
+    const w = match.weight * (adset.performance.spend_cents || 1);
+    weightSum += w;
+    cpmAcc += adset.performance.cpm_cents * w;
+    ctrAcc += adset.performance.ctr_pct * w;
+  }
+  if (weightSum <= 0) return null;
+  const userCpm = Math.round(cpmAcc / weightSum);
+  const userCtr = ctrAcc / weightSum;
+
+  // Industry CVR via partial-mode funnelEstimator. Cache key isolates this
+  // single-metric request from the full-triple cache.
+  const cvrEstimate = await funnelEstimator({
+    product, intent, brand, customer, pixel, cache, cacheUpdates,
+    metrics: ["cvr"],
+  });
+  if (cvrEstimate.declined || !cvrEstimate.cvr_pct) return null;
+
+  // Project: low industry CVR → high CPA (conservative for sizing).
+  const high = projectCpaFromFunnel({ cpmCents: userCpm, ctrPct: userCtr, cvrPct: cvrEstimate.cvr_pct.low });
+  const mid = projectCpaFromFunnel({ cpmCents: userCpm, ctrPct: userCtr, cvrPct: cvrEstimate.cvr_pct.mid });
+  const low = projectCpaFromFunnel({ cpmCents: userCpm, ctrPct: userCtr, cvrPct: cvrEstimate.cvr_pct.high });
+  if (high == null || mid == null || low == null) return null;
+
+  // Apply tier widening on high end. Strong-tier partial matches are still
+  // partial — moderate confidence cap applies regardless.
+  const wideningFactor = TIER_HIGH_WIDENING[tier] ?? TIER_HIGH_WIDENING.moderate;
+  const widenedHigh = Math.round(high * wideningFactor);
+
+  return {
+    projected_cpa_cents: Math.max(widenedHigh, mid),
+    range: { low, mid, high: widenedHigh },
+    // Always moderate — blending user data + industry data introduces
+    // uncertainty even when both inputs are individually high-confidence.
+    confidence: "moderate",
+    tier,
+    contributing_ad_set_ids: partialMatches.map(({ match }) => match.ad_set_id),
+    user_cpm_cents: userCpm,
+    user_ctr_pct: userCtr,
+    industry_cvr: cvrEstimate.cvr_pct,
+  };
+}
+
+/**
+ * Project from AI Call B (funnelEstimator) output. Uses the high end of CPM
+ * range × industry CTR × CVR (mid points). Returns null when Call B declined
+ * or any required range is missing.
+ */
+function projectFromFunnelEstimate(estimate) {
+  if (!estimate || estimate.declined) return null;
+  if (!estimate.cpm_cents || !estimate.ctr_pct || !estimate.cvr_pct) return null;
+
+  const cpmHigh = estimate.cpm_cents.high;
+  const cpmMid = estimate.cpm_cents.mid;
+  const cpmLow = estimate.cpm_cents.low;
+  const ctrPct = estimate.ctr_pct.mid;
+  const cvrPct = estimate.cvr_pct.mid;
+
+  const high = projectCpaFromFunnel({ cpmCents: cpmHigh, ctrPct, cvrPct });
+  const mid = projectCpaFromFunnel({ cpmCents: cpmMid, ctrPct, cvrPct });
+  const low = projectCpaFromFunnel({ cpmCents: cpmLow, ctrPct, cvrPct });
+  if (high == null || mid == null || low == null) return null;
+
+  // Confidence resolves to the LOWEST per-metric confidence — the chain is
+  // only as strong as its weakest link.
+  const confLevels = [estimate.cpm_cents.confidence, estimate.ctr_pct.confidence, estimate.cvr_pct.confidence];
+  const order = { high: 3, moderate: 2, low: 1 };
+  const minConf = confLevels.reduce((acc, c) => (order[c] || 0) < (order[acc] || 0) ? c : acc, "high");
+
+  return {
+    projected_cpa_cents: high,    // size against conservative high
+    range: { low, mid, high },
+    confidence: minConf,
+    sources: {
+      cpm: estimate.cpm_cents.sources,
+      ctr: estimate.ctr_pct.sources,
+      cvr: estimate.cvr_pct.sources,
+    },
+    reasoning: estimate.reasoning,
+  };
+}
+
+/**
+ * Compute the {low, mid, high} CPA band so the strategist can surface the
+ * spread to the user instead of pretending a point estimate is precise.
+ * Returns null when funnel pieces are insufficient.
+ */
+function projectRangeFromBenchmarks(benchmarks) {
+  if (!benchmarks) return null;
+  if (!benchmarks.cpmCents || benchmarks.cpmCents <= 0) return null;
+  if (!benchmarks.ctrPct || benchmarks.ctrPct <= 0) return null;
+  if (!benchmarks.cvrPct || benchmarks.cvrPct <= 0) return null;
+
+  const cpmLow = benchmarks.perMetric?.cpm_cents?.p25
+    ?? Math.round(benchmarks.cpmCents * CPM_LOW_FALLBACK_MULT);
+  const cpmHigh = benchmarks.perMetric?.cpm_cents?.p75
+    ?? Math.round(benchmarks.cpmCents * CPM_HIGH_FALLBACK_MULT);
+
+  return projectCpaRangeFromFunnel({
+    cpmLowCents: cpmLow,
+    cpmHighCents: cpmHigh,
+    ctrPct: benchmarks.ctrPct,
+    cvrPct: benchmarks.cvrPct,
+  });
+}
+
+/**
+ * @typedef {"missing"|"no_projection"|"too_low"|"right"|"too_high"} BudgetVerdict
+ *
+ * @typedef {Object} CpaRange
+ * @property {number} low      — cheapest plausible delivery (CPM_low end)
+ * @property {number} mid      — median CPM funnel projection
+ * @property {number} high     — expensive delivery (CPM_high end), used as
+ *                                the projected_cpa anchor for budget sizing
+ *
+ * @typedef {Object} BudgetRecommendation
+ * @property {number} break_even_cpa_cents
+ * @property {number} target_cpa_cents
+ * @property {number|null} projected_cpa_cents — null when no source resolves
+ * @property {"calibrated_past_campaigns"|"relevance_matched_funnel"|"relevance_matched_partial"|"funnel_estimator_sourced"|"funnel_estimator_grounded"|"benchmarks_funnel"|"benchmarks_published_cpa"|null} projected_source
+ * @property {string|null} projected_confidence — "high"|"moderate"|"low"|null
+ * @property {number|null} projected_layer — benchmarks layer (L1..L7) when source is static benchmarks
+ * @property {CpaRange|null} projected_cpa_range_cents
+ * @property {Object|null} relevance_match — full relevanceMatcher output when source is relevance_matched_funnel; null otherwise. Surfaced by UI to render "Why this number" + "Use my past data anyway" affordance.
+ * @property {Object|null} funnel_estimate — full funnelEstimator output when source is funnel_estimator_sourced; null otherwise. Surfaced by UI to render sources + reasoning.
+ * @property {number|null} recommended_daily_cents — null when no projection
+ * @property {number|null} stated_daily_cents — null when user hasn't stated yet
+ * @property {number|null} variance_ratio — stated / recommended; null when missing
+ * @property {BudgetVerdict} verdict
+ * @property {boolean|null} profitable — projected_cpa ≤ break_even_cpa; null
+ *                                        when projection unavailable
+ * @property {number} aov_cents
+ * @property {number} margin_pct
+ */
+
+/**
+ * Build the new-campaign intent payload AI Call A and Call B both consume.
+ * Centralizes the shape so changes to "what AI sees" happen in one place.
+ *
+ * NOTE: this is read-only — it doesn't mutate working_draft. AI calls receive
+ * a slim copy with just the dimensions that matter for projection.
+ */
+function buildCampaignIntent({ workingDraft, contextSnapshot, aov, margin }) {
+  const product = chosenProduct(workingDraft, contextSnapshot);
+  const business = contextSnapshot?.business || null;
+  const geo = workingDraft?.user_inputs?.geo_intent || null;
+  const customerListChoice = workingDraft?.user_inputs?.customer_list_choice;
+  // Audience role: if user picked a custom audience for INCLUSION → retention/lookalike.
+  // Else → cold prospecting. AI Call A refines this; this is a coarse hint.
+  let plannedAudienceRole = "cold";
+  if (customerListChoice) plannedAudienceRole = "retention";   // includes past_purchasers / value_based / lookalike
+  // Optimization event for SALES is PURCHASE in v5.
+  const plannedOptEvent = "PURCHASE";
+  // Stated daily cents (for context, not a projection input).
+  const budgetIntent = workingDraft?.user_inputs?.budget_intent;
+  const plannedDailyCents = budgetIntent?.period === "daily" && Number.isFinite(budgetIntent?.amount_cents)
+    ? budgetIntent.amount_cents
+    : null;
+
+  return {
+    product: {
+      id: product?.id || null,
+      name: product?.name || product?.title || null,
+      type: product?.product_type || null,
+      price_cents: product?.price_cents ?? null,
+      aov_cents: aov.value,
+      margin_pct: margin.value,
+      landing_url: product?.landing_page_url || product?.product_url || null,
+      industry: business?.industry || null,
+    },
+    planned_audience_role: plannedAudienceRole,
+    planned_geo: {
+      countries: Array.isArray(geo?.countries) ? geo.countries : ["US"],
+      regions: Array.isArray(geo?.regions) ? geo.regions : [],
+      radius_miles: geo?.radius_miles ?? null,
+    },
+    planned_optimization_event: plannedOptEvent,
+    planned_daily_budget_cents: plannedDailyCents,
+    current_iso_date: new Date().toISOString().slice(0, 10),
+  };
+}
+
+/**
+ * Build inputs for funnelEstimator. Pulls brand recognition + customer LTV
+ * + pixel maturity from context_snapshot.
+ */
+function buildFunnelEstimatorContext({ contextSnapshot }) {
+  const business = contextSnapshot?.business || null;
+  const economics = business?.economics || null;
+  const meta = contextSnapshot?.meta || null;
+  return {
+    brand: {
+      recognition_signal: business?.has_brand_kit ? "established" : "new",
+      domain_age_days: business?.domain_age_days ?? null,
+      has_social_presence: !!business?.social_links?.length,
+    },
+    customer: {
+      ltv_cents: economics?.ltv_cents ?? null,
+      repeat_rate: economics?.repeat_purchase_rate_pct ?? null,
+      monthly_revenue_cents: economics?.monthly_revenue_cents ?? null,
+    },
+    pixel: {
+      event_count_lifetime: meta?.pixel_event_volumes_28d?.Purchase ?? null,
+      days_since_last_event: null, // not currently tracked; future enhancement
+    },
+  };
+}
+
+/**
+ * @param {{ workingDraft: Object, contextSnapshot: Object, cache?: Object, cacheUpdates?: Object }} args
+ * @returns {Promise<BudgetRecommendation | null>}
+ */
+export async function computeBudgetRecommendation({ workingDraft, contextSnapshot, cache, cacheUpdates }) {
+  const aov = effectiveAov(workingDraft, contextSnapshot);
+  const margin = effectiveMargin(workingDraft, contextSnapshot);
+  if (aov.value == null || margin.value == null) {
+    return null;
+  }
+
+  const breakEvenCpaCents = Math.round((aov.value * margin.value) / 100);
+  const targetCpaCents = Math.round(breakEvenCpaCents * (1 - PROFIT_BUFFER_PCT));
+
+  // Projected CPA cascade — best signal first. The point of "best" here is
+  // accuracy, not optimism: we'd rather report null than fabricate a number.
+  let projectedCpaCents = null;
+  let projectedRange = null;
+  let projectedSource = null;
+  let projectedConfidence = null;
+  let projectedLayer = null;
+  let relevanceMatch = null;
+  let funnelEstimate = null;
+
+  const calibrated = contextSnapshot?.meta?.calibrated_metrics;
+  const benchmarks = contextSnapshot?.benchmarks;
+  const pastAdSets = contextSnapshot?.meta?.past_ad_sets || [];
+  const newCampaignIntent = buildCampaignIntent({ workingDraft, contextSnapshot, aov, margin });
+  const forceUse = forceUsePastData(workingDraft);
+
+  // Live cache view — overlays cacheUpdates (this turn's writes) onto the
+  // DB-persisted cache (read at request time). Without this, when
+  // runStrategist calls computeBudgetRecommendation twice in one turn (once
+  // pre-tool, once post-tool re-pass), the second call doesn't see the
+  // first call's cache writes and re-fires the AI calls with the same
+  // inputs but slightly different stochastic outputs. That's a real cost
+  // bug AND a UX bug (user sees different numbers across the same turn).
+  const liveCache = { ...(cache || {}) };
+  if (cacheUpdates) {
+    for (const [k, v] of Object.entries(cacheUpdates)) {
+      if (v !== undefined) liveCache[k] = v;
+    }
+  }
+
+  // ── AI-call gate: skip Call A + Call B until product economics are
+  // user-confirmed. The real cache-key risk the gate exists to avoid is
+  // `product_type=null` — that flips the funnel-estimator cache key on the
+  // very next turn (when the pricing card fills it in) and forces a re-run.
+  // AOV is NOT load-bearing for the projection: AI Call B uses AOV only as
+  // context for CVR reasoning and as a cache-bucket bracket, and the daily-
+  // budget formula (projected_cpa × 50 ÷ 7) doesn't touch AOV at all.
+  //
+  // The product_pricing card lets users skip the AOV field by design (many
+  // early users genuinely don't know their basket AOV). Requiring raw
+  // `product.aov_cents` here would silently kill the projection for every
+  // such user — and `effectiveAov` already falls back to `product.price_cents`
+  // for the break-even math. Mirror that contract here: accept aov_cents OR
+  // price_cents > 0 as "AOV available enough to run the cascade."
+  //
+  // Still gated on: a chosen product, a margin, and a product_type (cache-
+  // key stability). Break-even + target_cpa are always computed regardless.
+  const product = chosenProduct(workingDraft, contextSnapshot);
+  const hasAovOrPriceFallback = (product?.aov_cents != null && product.aov_cents > 0)
+    || (product?.price_cents != null && product.price_cents > 0);
+  const productEconomicsComplete = product
+    && hasAovOrPriceFallback
+    && product.margin_pct != null && product.margin_pct > 0
+    && typeof product.product_type === "string" && product.product_type.length > 0;
+
+  // Intent dimensions complete = product economics + audience role + geo.
+  // Without these, AI Calls A and B fire with assumed defaults (audience=cold,
+  // geo=US), then re-fire with real intent later — wasteful tokens AND a
+  // visible budget number jump for the user. Block AI calls until the user
+  // confirms each dimension at intake. The customer_list_choice "cold_prospecting"
+  // sentinel counts as confirmed (not null).
+  const audienceConfirmed = workingDraft?.user_inputs?.customer_list_choice != null;
+  const geoConfirmed = workingDraft?.user_inputs?.geo_intent != null;
+  const intentDimensionsComplete = productEconomicsComplete
+    && audienceConfirmed
+    && geoConfirmed;
+
+  console.log("\n[cpa-debug:computeBudgetRecommendation] CASCADE START");
+  console.dir({
+    aov_cents: aov.value, aov_source: aov.source,
+    margin_pct: margin.value, margin_source: margin.source,
+    break_even_cpa_cents: breakEvenCpaCents,
+    target_cpa_cents: targetCpaCents,
+    product_economics_complete: productEconomicsComplete,
+    audience_confirmed: audienceConfirmed,
+    geo_confirmed: geoConfirmed,
+    intent_dimensions_complete: intentDimensionsComplete,
+    available_inputs: {
+      calibrated_present: !!calibrated?.cpa_blended_cents,
+      calibrated_confidence: calibrated?.confidence || null,
+      past_ad_sets_count: pastAdSets.length,
+      benchmarks_present: !!benchmarks?.cpmCents,
+      benchmark_layer: benchmarks?.layer || null,
+      force_use_past_data: forceUse,
+    },
+  }, { depth: null, colors: true });
+
+  if (!intentDimensionsComplete) {
+    const missing = [
+      !productEconomicsComplete && "product economics (margin + product_type + (aov_cents OR price_cents))",
+      !audienceConfirmed && "customer_list_choice (cold_prospecting OR audience id)",
+      !geoConfirmed && "geo_intent",
+    ].filter(Boolean).join(", ");
+    console.log(`[cpa-debug:cascade] AI CALLS GATED — intent dimensions incomplete: ${missing}. No projection until all confirmed.`);
+  }
+
+  // ── Layer 1: AI Call A — relevance matcher on past ad sets ──
+  // Includes the clean-segment fast-path internally (≥5 past ad sets sharing
+  // product + audience role + opt event → deterministic rollup, no AI call).
+  // Skip when there are no past ad sets to match against, OR when product
+  // economics aren't user-confirmed yet (saves tokens — see gate at top).
+  //
+  // Campaign-level calibrated rollup (formerly Layer 1) is no longer in the
+  // cascade — real DTC users have mixed campaign history, so the rollup
+  // averaged irrelevant data. The ad-set-level clean-segment fast-path
+  // preserves the high-volume same-segment case when it genuinely applies.
+  if (projectedCpaCents == null && pastAdSets.length > 0 && intentDimensionsComplete) {
+    try {
+      relevanceMatch = await relevanceMatcher({
+        pastAdSets,
+        newCampaignIntent,
+        cache: liveCache,
+        cacheUpdates,
+        forceUsePastData: forceUse,
+      });
+      // Clean-segment fast-path returned a deterministic rollup — use directly.
+      if (relevanceMatch.source_detail === "clean_segment_rollup" && relevanceMatch.rollup_cpa_cents) {
+        projectedCpaCents = relevanceMatch.rollup_cpa_cents;
+        projectedRange = relevanceMatch.rollup_range_cents;
+        projectedSource = "relevance_matched_funnel";
+        projectedConfidence = "high"; // homogeneous segment + statistical rollup
+        console.log(`[cpa-debug:cascade] LAYER 1 FIRED (CLEAN-SEGMENT FAST-PATH) — ${relevanceMatch.matched_ad_sets.length} ad sets, $${(projectedCpaCents/100).toFixed(2)} CPA, range $${(projectedRange.low/100).toFixed(2)}-$${(projectedRange.high/100).toFixed(2)}`);
+      } else {
+        // AI relevance match — use matches when tier qualifies OR force-use is on.
+        const shouldUseMatches = relevanceMatch.tier !== "excluded" || forceUse;
+        if (shouldUseMatches) {
+          const projectionTier = relevanceMatch.tier === "excluded" ? "moderate" : relevanceMatch.tier;
+          const projection = projectFromRelevanceMatches(relevanceMatch, pastAdSets, forceUse, projectionTier);
+          if (projection) {
+            projectedCpaCents = projection.projected_cpa_cents;
+            projectedRange = projection.range;
+            projectedSource = "relevance_matched_funnel";
+            projectedConfidence = projection.confidence;
+            console.log(`[cpa-debug:cascade] LAYER 1 FIRED (AI MATCH, tier=${projection.tier}) — relevance_matched_funnel ($${(projectedCpaCents/100).toFixed(2)} CPA from ${projection.contributing_ad_set_ids?.length || 0} matched ad sets, range $${(projection.range.low/100).toFixed(2)}-$${(projection.range.high/100).toFixed(2)})`);
+          } else {
+            // No full-funnel matches — try Partial path (cpm_ctr_only matches).
+            // Uses user's actual CPM + CTR with industry CVR. Strictly better
+            // than industry-only when partial matches exist.
+            const estimatorContext = buildFunnelEstimatorContext({ contextSnapshot });
+            const partial = await projectFromPartialMatches(
+              relevanceMatch, pastAdSets, forceUse, projectionTier,
+              {
+                product: newCampaignIntent.product,
+                intent: newCampaignIntent,
+                brand: estimatorContext.brand,
+                customer: estimatorContext.customer,
+                pixel: estimatorContext.pixel,
+                cache: liveCache,
+                cacheUpdates,
+              },
+            );
+            if (partial) {
+              projectedCpaCents = partial.projected_cpa_cents;
+              projectedRange = partial.range;
+              projectedSource = "relevance_matched_partial";
+              projectedConfidence = partial.confidence;
+              console.log(`[cpa-debug:cascade] LAYER 1 FIRED (PARTIAL) — relevance_matched_partial ($${(projectedCpaCents/100).toFixed(2)} CPA from user CPM=${partial.user_cpm_cents}¢ × user CTR=${partial.user_ctr_pct.toFixed(2)}% × industry CVR, range $${(partial.range.low/100).toFixed(2)}-$${(partial.range.high/100).toFixed(2)})`);
+            } else {
+              console.log("[cpa-debug:cascade] Layer 1 AI match skipped — no full-funnel OR partial matches usable; falling through to Call B");
+            }
+          }
+        } else {
+          console.log(`[cpa-debug:cascade] Layer 1 AI match skipped — tier=excluded (${relevanceMatch.qualifying_events} events, freshest ${relevanceMatch.freshest_recency_days}d) and force_use_past_data=false; falling through to Call B`);
+        }
+      }
+    } catch (err) {
+      console.warn("[cpa-debug:cascade] relevanceMatcher threw, falling through to Call B:", err.message);
+    }
+  } else if (projectedCpaCents == null && pastAdSets.length === 0) {
+    console.log("[cpa-debug:cascade] Layer 2 skipped — no past_ad_sets in context (clean slate or no Meta connection)");
+  }
+
+  // ── Layer 3: AI Call B — funnel estimator (sourced ranges) ──
+  // Same gate as Layer 2 — skip until all intent dimensions are user-confirmed.
+  if (projectedCpaCents == null && intentDimensionsComplete) {
+    try {
+      const estimatorContext = buildFunnelEstimatorContext({ contextSnapshot });
+      funnelEstimate = await funnelEstimator({
+        product: newCampaignIntent.product,
+        intent: newCampaignIntent,
+        brand: estimatorContext.brand,
+        customer: estimatorContext.customer,
+        pixel: estimatorContext.pixel,
+        cache: liveCache,
+        cacheUpdates,
+      });
+      const projection = projectFromFunnelEstimate(funnelEstimate);
+      if (projection) {
+        projectedCpaCents = projection.projected_cpa_cents;
+        projectedRange = projection.range;
+        projectedSource = "funnel_estimator_sourced";
+        projectedConfidence = projection.confidence;
+        console.log(`[cpa-debug:cascade] LAYER 3 FIRED — funnel_estimator_sourced ($${(projectedCpaCents/100).toFixed(2)} CPA at conservative high end, range $${(projection.range.low/100).toFixed(2)}-$${(projection.range.high/100).toFixed(2)}, ${projection.confidence} confidence)`);
+      } else {
+        console.log(`[cpa-debug:cascade] Layer 3 skipped — funnelEstimator returned no usable projection (declined: ${funnelEstimate.declined}, reason: ${funnelEstimate.decline_reason || "n/a"}); falling through to playbook fallback`);
+      }
+    } catch (err) {
+      console.warn("[cpa-debug:cascade] funnelEstimator threw, falling through to playbook:", err.message);
+    }
+  }
+
+  // ── Layer 4: AI Call B grounded (Tavily web search + AI synthesis) ──
+  // Last fallback before no_projection. Fires only when Call B pure-recall
+  // declined / failed. Adds ~5-15s latency for the Tavily fetch + synthesis,
+  // but produces verifiable URL-cited ranges. Cached 7d so repeat hits are
+  // instant.
+  //
+  // This REPLACES the static playbook fallback layer. Playbook code remains
+  // in /playbooks/* and resolveBenchmarks.js for the get_industry_benchmarks
+  // tool (which the LLM can still call as ad-hoc context), but the cascade
+  // no longer routes through fabricated benchmark layers — every projection
+  // now traces to real data (calibrated history / past ad sets / web sources).
+  if (projectedCpaCents == null && intentDimensionsComplete) {
+    try {
+      const estimatorContext = buildFunnelEstimatorContext({ contextSnapshot });
+      const grounded = await funnelEstimatorGrounded({
+        product: newCampaignIntent.product,
+        intent: newCampaignIntent,
+        brand: estimatorContext.brand,
+        customer: estimatorContext.customer,
+        pixel: estimatorContext.pixel,
+        cache: liveCache,
+        cacheUpdates,
+      });
+      const projection = projectFromFunnelEstimate(grounded);
+      if (projection) {
+        projectedCpaCents = projection.projected_cpa_cents;
+        projectedRange = projection.range;
+        projectedSource = "funnel_estimator_grounded";
+        projectedConfidence = projection.confidence;
+        funnelEstimate = grounded; // overwrite — same shape, downstream consumers don't differentiate
+        console.log(`[cpa-debug:cascade] LAYER 4 FIRED — funnel_estimator_grounded (Tavily + AI, $${(projectedCpaCents/100).toFixed(2)} CPA at conservative high end, range $${(projection.range.low/100).toFixed(2)}-$${(projection.range.high/100).toFixed(2)}, ${grounded.fetched_url_count || 0} fetched URLs)`);
+      } else {
+        console.log(`[cpa-debug:cascade] Layer 4 skipped — grounded estimator declined (${grounded.decline_reason}); falling through to no_projection`);
+      }
+    } catch (err) {
+      console.warn("[cpa-debug:cascade] funnelEstimatorGrounded threw, falling through to no_projection:", err.message);
+    }
+    if (projectedCpaCents == null) {
+      console.log("[cpa-debug:cascade] ALL LAYERS FAILED — verdict will be no_projection (Blot will ask user)");
+    }
+  } else if (projectedCpaCents == null && !intentDimensionsComplete) {
+    console.log("[cpa-debug:cascade] verdict no_projection — intent dimensions incomplete, no fallback (we don't fabricate before user provides inputs)");
+  }
+
+  const recommendedDailyCents = projectedCpaCents != null
+    ? Math.ceil((projectedCpaCents * LEARNING_EVENTS) / LEARNING_DAYS)
+    : null;
+  const profitable = projectedCpaCents != null
+    ? projectedCpaCents <= breakEvenCpaCents
+    : null;
+
+  // Stated → daily-equivalent normalization. Lifetime / weekly / monthly are
+  // converted so the variance comparison is apples-to-apples.
+  const budget = effectiveBudget(workingDraft);
+  const stated = budget.value;
+  let statedDailyCents = null;
+  if (stated && stated.amount_cents > 0) {
+    if (stated.period === "daily") {
+      statedDailyCents = stated.amount_cents;
+    } else if (stated.period === "weekly") {
+      statedDailyCents = Math.round(stated.amount_cents / 7);
+    } else if (stated.period === "monthly") {
+      statedDailyCents = Math.round(stated.amount_cents / 30);
+    } else if (stated.period === "lifetime") {
+      // Lifetime needs duration; pull from schedule_intent or legacy
+      // budget_intent.duration_days. If duration unknown, can't normalize —
+      // leave statedDailyCents null so verdict stays "missing" until schedule
+      // step fills.
+      const dur = workingDraft?.user_inputs?.schedule_intent?.duration_days
+        ?? workingDraft?.user_inputs?.budget_intent?.duration_days
+        ?? null;
+      if (dur && dur > 0) statedDailyCents = Math.round(stated.amount_cents / dur);
+    }
+  }
+
+  // Verdict precedence:
+  //   1. no_projection  — projection unavailable; nothing to compare against
+  //   2. missing        — projection ok but user hasn't stated a budget
+  //   3. too_low/right/too_high — both numbers exist; ratio drives verdict
+  let verdict;
+  let varianceRatio = null;
+  if (recommendedDailyCents == null) {
+    verdict = "no_projection";
+  } else if (statedDailyCents == null) {
+    verdict = "missing";
+  } else {
+    varianceRatio = statedDailyCents / recommendedDailyCents;
+    if (varianceRatio < TOO_LOW_THRESHOLD) verdict = "too_low";
+    else if (varianceRatio > TOO_HIGH_THRESHOLD) verdict = "too_high";
+    else verdict = "right";
+  }
+
+  console.log("[cpa-debug:computeBudgetRecommendation] CASCADE END — final");
+  console.dir({
+    projected_source: projectedSource,
+    projected_cpa: projectedCpaCents != null ? `$${(projectedCpaCents/100).toFixed(2)}` : null,
+    projected_range: projectedRange ? `$${(projectedRange.low/100).toFixed(2)}-$${(projectedRange.high/100).toFixed(2)}` : null,
+    confidence: projectedConfidence,
+    profitable,
+    recommended_daily: recommendedDailyCents != null ? `$${(recommendedDailyCents/100).toFixed(2)}/day` : null,
+    stated_daily: statedDailyCents != null ? `$${(statedDailyCents/100).toFixed(2)}/day` : null,
+    verdict,
+  }, { depth: null, colors: true });
+
+  return {
+    break_even_cpa_cents: breakEvenCpaCents,
+    target_cpa_cents: targetCpaCents,
+    projected_cpa_cents: projectedCpaCents,
+    projected_source: projectedSource,
+    projected_confidence: projectedConfidence,
+    projected_layer: projectedLayer,
+    projected_cpa_range_cents: projectedRange,
+    relevance_match: relevanceMatch,    // null unless Call A ran
+    funnel_estimate: funnelEstimate,    // null unless Call B ran
+    recommended_daily_cents: recommendedDailyCents,
+    stated_daily_cents: statedDailyCents,
+    variance_ratio: varianceRatio,
+    verdict,
+    profitable,
+    aov_cents: aov.value,
+    margin_pct: margin.value,
+  };
+}

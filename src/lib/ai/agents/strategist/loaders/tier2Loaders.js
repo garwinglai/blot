@@ -1,0 +1,529 @@
+/**
+ * Tier 2 loaders — loaded into strategist context when mode is `plan` or
+ * `analyze`. Richer per-domain signal the agent uses to draft a real
+ * recommendation: products, Meta state, calibrated past metrics, learnings,
+ * audiences, industry benchmarks.
+ *
+ * Each loader fails soft: returns null on missing data, logs the reason.
+ * The agent reads `data_quality.gaps` to decide whether to ask, request a
+ * panel, or proceed with industry priors.
+ */
+
+import { rollupMetricsFromCampaigns, buildCalibratedMetricsPayload } from "@/lib/ads/business/rollupMetricsFromCampaigns";
+import { resolveBenchmarks, deriveGeoRegion } from "@/lib/ads/business/resolveBenchmarks";
+import { resolveLandingUrl } from "@/lib/ads/business/normalizeUrl";
+import { getCampaigns } from "@/services/meta";
+import { getPixelsForAdAccount } from "@/services/meta/pixel";
+import { getAdSetsByAccount } from "@/services/meta/adsets/read";
+import { fetchAdsetInsightsBatched } from "@/services/meta/adsets/insightsBatched";
+import { fetchAdLandingsByAccount } from "@/services/meta/ads/landingUrls";
+
+/**
+ * Top products by recency. Returns up to N entries with name, price, margin,
+ * landing page URL. Mirrors Path A's product-picker query so column names
+ * stay aligned with the schema (margin_percent, created_at — not margin_pct
+ * / updated_at). Filters to selected_for_import=true so synced-but-not-
+ * imported Shopify products don't pollute the catalog.
+ *
+ * Image URLs live on assets joined via product_id; we don't fetch them here
+ * to keep the load cheap. The review card falls back to an icon when null.
+ *
+ * Reviews are NOT pre-extracted — the agent calls `get_review_themes(product_id)`
+ * on demand (lazy, weekly cache).
+ */
+export async function loadProducts({ supabase, userId, limit = 30 }) {
+  try {
+    const { data, error } = await supabase
+      .from("products")
+      .select("id, shopify_product_id, title, price_cents, aov_cents, aov_source, aov_last_computed_at, margin_percent, product_type, product_url, units_sold_30d, status, created_at")
+      .eq("user_id", userId)
+      .eq("selected_for_import", true)
+      .order("created_at", { ascending: false })
+      .limit(limit);
+    if (error) {
+      console.warn("[strategist/loadProducts] supabase error:", error.message);
+      return null;
+    }
+    if (!data?.length) return null;
+
+    // Fetch the lowest-sort_order asset per product (its default thumbnail).
+    // Mirrors /api/shopify/products' joining pattern. Single query for all
+    // products, then we group + pick first per product_id, then sign storage
+    // URLs. Cheap one-year signed URLs match what the products panel uses.
+    const productIds = data.map((p) => p.id);
+    const imageByProductId = {};
+    if (productIds.length > 0) {
+      const { data: assets } = await supabase
+        .from("assets")
+        .select("product_id, storage_path, sort_order")
+        .eq("user_id", userId)
+        .in("product_id", productIds)
+        .order("sort_order", { ascending: true });
+      const seen = new Set();
+      const firsts = (assets || []).filter((a) => {
+        if (seen.has(a.product_id) || !a.storage_path) return false;
+        seen.add(a.product_id);
+        return true;
+      });
+      await Promise.all(firsts.map(async (a) => {
+        try {
+          const { data: signed } = await supabase.storage.from("assets").createSignedUrl(a.storage_path, 31536000);
+          if (signed?.signedUrl) imageByProductId[a.product_id] = signed.signedUrl;
+        } catch (_) { /* fail closed */ }
+      }));
+    }
+
+    const mapped = data.map((p) => ({
+      id: p.id,
+      shopify_product_id: p.shopify_product_id,
+      name: p.title,
+      product_type: p.product_type,
+      price_cents: p.price_cents,
+      aov_cents: p.aov_cents ?? null,  // bundle-aware AOV; null falls back to price in resolvers
+      aov_source: p.aov_source ?? null,  // 'shopify_basket' | 'user_manual' | null
+      aov_last_computed_at: p.aov_last_computed_at ?? null,
+      margin_pct: p.margin_percent,
+      image_url: imageByProductId[p.id] || null,
+      landing_page_url: p.product_url,
+      inventory_status: p.units_sold_30d > 0 ? "in_stock" : "unknown",
+      status: p.status,
+    }));
+    console.log("[strategist:products]");
+    console.dir({
+      count: mapped.length,
+      with_image: mapped.filter((p) => p.image_url).length,
+      titles: mapped.map((p) => p.name),
+    }, { depth: null, colors: true });
+    return mapped;
+  } catch (err) {
+    console.warn("[strategist/loadProducts]", err.message);
+    return null;
+  }
+}
+
+/**
+ * Meta account snapshot — ad account, pixel(s), custom audiences metadata.
+ * Pulls from user_integrations + a Meta API call for the full pixel list so
+ * the gap classifier can detect "multiple pixels" and surface a confirm card,
+ * not just the "no pixel" case. Pixel list call fails soft → returns just
+ * the default pixel from metadata so existing behavior holds.
+ */
+export async function loadMetaAccount({ supabase, userId }) {
+  try {
+    const { data } = await supabase
+      .from("user_integrations")
+      .select("ad_account_id, metadata, access_token")
+      .eq("user_id", userId)
+      .eq("platform", "meta")
+      .eq("is_active", true)
+      .not("ad_account_id", "is", null)
+      .maybeSingle();
+    if (!data?.ad_account_id) return null;
+    const md = data.metadata || {};
+
+    // Fetch the full pixel list. The default pixel_id stored in metadata is
+    // whatever Meta selected at OAuth time; users with multiple pixels need
+    // an explicit confirm via the meta_pixel intake card. Failure is non-
+    // fatal — fallback to single-pixel-from-metadata behavior.
+    let pixels = [];
+    if (data.access_token) {
+      try {
+        pixels = await getPixelsForAdAccount(data.access_token, data.ad_account_id);
+      } catch (err) {
+        console.warn("[strategist/loadMetaAccount] pixel list fetch failed:", err.message);
+      }
+    }
+
+    return {
+      ad_account_id: data.ad_account_id,
+      pixel_id: md.pixel_id || null,
+      pixels,                         // [] when fetch failed; gap classifier checks length
+      pixel_event_volumes_28d: md.pixel_event_volumes_28d || null,
+      capi_status: md.capi_status || null,
+      catalog_id: md.catalog_id || null,
+      // access_token deliberately NOT returned to agent context — used only
+      // by drill-down tools that authenticate against Meta.
+      _has_access_token: !!data.access_token,
+    };
+  } catch (err) {
+    console.warn("[strategist/loadMetaAccount]", err.message);
+    return null;
+  }
+}
+
+/**
+ * Calibrated metrics — Bayesian blend of past Meta campaign performance with
+ * industry priors. Reuses the existing rollup pipeline. Returns null when no
+ * past campaigns or no Meta integration.
+ */
+export async function loadCalibrated({ supabase, userId, objective }) {
+  try {
+    const { data: integration } = await supabase
+      .from("user_integrations")
+      .select("access_token, ad_account_id")
+      .eq("user_id", userId)
+      .eq("platform", "meta")
+      .eq("is_active", true)
+      .not("ad_account_id", "is", null)
+      .maybeSingle();
+    if (!integration?.access_token) return null;
+
+    const all = await getCampaigns(integration.access_token, integration.ad_account_id, {
+      datePreset: "maximum",
+    });
+    const past = (all || []).filter((c) => (c?.insights?.spend || 0) > 0);
+    if (past.length === 0) return null;
+
+    const rollup = rollupMetricsFromCampaigns({ campaigns: past, currentObjective: objective });
+    let payload = buildCalibratedMetricsPayload(rollup, "past_campaigns");
+    if (payload) payload = { ...payload, meta_cvr_pct: null }; // CVR is product-specific
+    return {
+      ...(payload || {}),
+      sample_size: rollup.matchedObjectiveCount || 0,
+      campaigns_total: rollup.campaignCount || 0,
+      confidence: rollup.matchedObjectiveCount >= 3 ? "high" : (rollup.matchedObjectiveCount >= 1 ? "med" : "low"),
+    };
+  } catch (err) {
+    console.warn("[strategist/loadCalibrated]", err.message);
+    return null;
+  }
+}
+
+/**
+ * Past product learnings — winning angles, losing angles, audience priorities
+ * accumulated from completed campaigns for this user.
+ *
+ * Filtered to `complete` and `complete_early_stop` so half-baked rows don't
+ * poison confidence math. Limited to most-recent 10. Drill-down tool
+ * `get_past_winning_angles(product_id)` runs the full Bayesian blend.
+ */
+export async function loadPastLearnings({ supabase, userId, productId = null, limit = 10 }) {
+  try {
+    let q = supabase
+      .from("product_learnings")
+      .select("id, product_id, campaign_number, winning_angles, losing_angles, audience_insights, actual_metrics, projected_metrics, variance, blot_assessment, blot_next_recommendation, objective, daily_budget_cents, duration_days, created_at")
+      .eq("user_id", userId)
+      .in("blot_assessment", ["complete", "complete_early_stop"])
+      .order("created_at", { ascending: false })
+      .limit(limit);
+    if (productId) q = q.eq("product_id", productId);
+    const { data } = await q;
+    if (!data?.length) return null;
+    return data.map((row) => ({
+      campaign_number: row.campaign_number,
+      product_id: row.product_id,
+      objective: row.objective,
+      winning_angles: row.winning_angles || [],
+      losing_angles: row.losing_angles || [],
+      audience_insights: row.audience_insights || null,
+      actual_cpa_cents: row.actual_metrics?.cpa_cents ?? null,
+      actual_roas: row.actual_metrics?.roas ?? null,
+      assessment: row.blot_assessment,
+      next_recommendation: row.blot_next_recommendation,
+      created_at: row.created_at,
+    }));
+  } catch (err) {
+    console.warn("[strategist/loadPastLearnings]", err.message);
+    return null;
+  }
+}
+
+/**
+ * Past Meta ad sets — slim per-adset summary fed to the strategist's
+ * relevanceMatcher (AI Call A). Combines three Meta API calls (adsets,
+ * batched adset insights, ad landing URLs) into a single PastAdSet[] array.
+ *
+ * Cap: returns top 100 by lifetime spend. The relevanceMatcher pre-filter
+ * trims further (top 20 by recency × spend), so over-fetching here is fine
+ * but bounded.
+ *
+ * Returns null when:
+ *   - No active Meta integration (no token / no ad_account_id)
+ *   - All three Meta calls fail (network, auth)
+ *   - Account has zero ad sets
+ *
+ * Failures soft-degrade — partial success returns whatever resolved.
+ */
+export async function loadPastMetaAdSets({ supabase, userId, maxAgeDays = 365, cache, cacheUpdates } = {}) {
+  try {
+    const { data: integration } = await supabase
+      .from("user_integrations")
+      .select("access_token, ad_account_id")
+      .eq("user_id", userId)
+      .eq("platform", "meta")
+      .eq("is_active", true)
+      .not("ad_account_id", "is", null)
+      .maybeSingle();
+    if (!integration?.access_token || !integration?.ad_account_id) return null;
+
+    const accessToken = integration.access_token;
+    const adAccountId = integration.ad_account_id;
+
+    // Three parallel fetches. allSettled — partial success is acceptable for
+    // relevance matching (we can still match on adset metadata even when
+    // landing URLs failed).
+    const [adsetsResult, insightsResult, landingsResult] = await Promise.allSettled([
+      getAdSetsByAccount(accessToken, adAccountId),
+      fetchAdsetInsightsBatched(accessToken, adAccountId, { datePreset: "maximum" }),
+      fetchAdLandingsByAccount(accessToken, adAccountId),
+    ]);
+
+    if (adsetsResult.status === "rejected") {
+      console.warn("[strategist/loadPastMetaAdSets] adsets fetch failed:", adsetsResult.reason?.message);
+      return null;
+    }
+
+    const adsets = adsetsResult.value || [];
+    if (adsets.length === 0) return [];
+
+    const insightsByAdsetId = new Map();
+    if (insightsResult.status === "fulfilled" && Array.isArray(insightsResult.value)) {
+      for (const row of insightsResult.value) {
+        if (row.adset_id) insightsByAdsetId.set(row.adset_id, row);
+      }
+    } else if (insightsResult.status === "rejected") {
+      console.warn("[strategist/loadPastMetaAdSets] insights fetch failed:", insightsResult.reason?.message);
+    }
+
+    // Group ads by adset_id; pick the FIRST ad per adset for landing URL.
+    // Most ads in the same ad set point to the same landing URL — first is
+    // good enough for relevance matching. (Top-by-spend would be slightly
+    // more accurate but requires ad-level insights; the marginal improvement
+    // doesn't justify the extra API call.)
+    const adsByAdsetId = new Map();
+    if (landingsResult.status === "fulfilled" && Array.isArray(landingsResult.value)) {
+      for (const ad of landingsResult.value) {
+        if (!ad.adset_id) continue;
+        if (!adsByAdsetId.has(ad.adset_id)) adsByAdsetId.set(ad.adset_id, ad);
+      }
+    } else if (landingsResult.status === "rejected") {
+      console.warn("[strategist/loadPastMetaAdSets] landings fetch failed:", landingsResult.reason?.message);
+    }
+
+    // Assemble per-adset slim summaries. Filter to within maxAgeDays based
+    // on adset start_time (or end_time, whichever is more recent).
+    const cutoffMs = Date.now() - (maxAgeDays * 86400 * 1000);
+    const enriched = [];
+    for (const adset of adsets) {
+      const startTime = adset.startTime || adset.start_time || null;
+      const endTime = adset.endTime || adset.end_time || null;
+      const lastTouched = endTime || startTime;
+      if (lastTouched) {
+        const lastTouchedMs = new Date(lastTouched).getTime();
+        if (Number.isFinite(lastTouchedMs) && lastTouchedMs < cutoffMs) continue;
+      }
+
+      const insights = insightsByAdsetId.get(adset.id) || null;
+      const topAd = adsByAdsetId.get(adset.id) || null;
+      enriched.push(await buildPastAdSetSummary(adset, insights, topAd, { cache, cacheUpdates }));
+    }
+
+    // Cap at 100 by lifetime spend; relevance matcher pre-filter will trim
+    // further to top 20 by recency × spend.
+    enriched.sort((a, b) => (b.performance.spend_cents || 0) - (a.performance.spend_cents || 0));
+    const top = enriched.slice(0, 100);
+    console.log("[cpa-debug:loadPastMetaAdSets] loaded past ad sets");
+    console.dir({
+      total_adsets_from_meta: adsets.length,
+      after_age_filter: enriched.length,
+      returned_top_n: top.length,
+      sample_summary: top.slice(0, 5).map((a) => ({
+        ad_set_id: a.ad_set_id,
+        opt_event: a.optimization_event,
+        spend: `$${(a.performance.spend_cents/100).toFixed(0)}`,
+        conversions: a.performance.conversions,
+        cpa: a.performance.cpa_cents != null ? `$${(a.performance.cpa_cents/100).toFixed(2)}` : null,
+        learning_exited: a.performance.learning_phase_exited,
+        landing_url: a.top_ad?.landing_url,
+        custom_audiences: a.audience_definition?.custom_audience_names,
+      })),
+    }, { depth: null, colors: true });
+    return top;
+  } catch (err) {
+    console.warn("[strategist/loadPastMetaAdSets]", err.message);
+    return null;
+  }
+}
+
+/**
+ * Convert raw adset + batched insights + top-ad-landing into the slim
+ * PastAdSet shape consumed by relevanceMatcher.
+ *
+ * Async because we resolve the top ad's landing URL through normalizeUrl /
+ * resolveLandingUrl, which may follow a redirect for tracker URLs (one HEAD
+ * request, cached for 30 days). Without redirect resolution, ads pointing
+ * to trackers (linkly.io, internal /r/, etc.) would never match the user's
+ * actual product URLs.
+ */
+async function buildPastAdSetSummary(adset, insights, topAd, { cache, cacheUpdates } = {}) {
+  const startTime = adset.startTime || adset.start_time || null;
+  const endTime = adset.endTime || adset.end_time || null;
+  const daysActive = computeDaysActive(startTime, endTime);
+
+  // Funnel rates — derive when not present in insights actions.
+  const spendCents = insights ? Math.round(parseFloat(insights.spend || 0) * 100) : 0;
+  const impressions = insights ? parseInt(insights.impressions || 0, 10) : 0;
+  const linkClicks = insights ? parseInt(insights.inline_link_clicks || insights.clicks || 0, 10) : 0;
+  const conversions = insights ? extractPurchaseConversions(insights.actions) : 0;
+
+  const cpmCents = insights?.cpm > 0
+    ? Math.round(parseFloat(insights.cpm) * 100)
+    : (impressions > 0 ? Math.round((spendCents / impressions) * 1000) : null);
+  const ctrPct = impressions > 0 && linkClicks > 0
+    ? Math.round((linkClicks / impressions) * 10000) / 100
+    : null;
+  const cvrPct = linkClicks > 0 && conversions > 0
+    ? Math.round((conversions / linkClicks) * 10000) / 100
+    : null;
+  const cpaCents = conversions > 0
+    ? Math.round(spendCents / conversions)
+    : null;
+
+  // Learning-phase exit: Meta's status === "ACTIVE" means exited; OR ≥ 50
+  // conversions on this ad set is the documented threshold.
+  const learningStatus = adset.learningStatus || adset.learning_stage_info?.status || null;
+  const learningPhaseExited = learningStatus === "ACTIVE" || conversions >= 50;
+
+  // Effective status — carry through so the recency calculation can treat
+  // currently-running campaigns as fresh data (their data is current as of
+  // today regardless of when the ad set started).
+  const effectiveStatus = adset.effectiveStatus || adset.effective_status || null;
+  const updatedTime = adset.updatedTime || adset.updated_time || null;
+
+  // User-killed-early signal: ad set stopped (not ACTIVE) before exiting
+  // learning phase, with real spend behind it (> $10). Behavioral signal —
+  // not used in projection math, but exposed for the strategist to use when
+  // framing budget recommendations ("you've killed prior tests early; commit
+  // a budget that lets this one finish learning").
+  const killedInLearning = effectiveStatus !== "ACTIVE"
+    && !learningPhaseExited
+    && spendCents > 1000;
+
+  // Resolve the top ad's landing URL to a normalized comparable form. Tracker
+  // URLs (linkly.io, internal /r/, etc.) get one redirect-follow attempt then
+  // re-normalize. Result is cached 30d on metadata.strategist_cache.
+  const urlResolution = topAd?.landing_url
+    ? await resolveLandingUrl(topAd.landing_url, { cache, cacheUpdates })
+    : { normalized_url: null, method: "unresolved" };
+
+  // Audience definition — pull straight from the existing transform output.
+  // We don't classify type (cold / lookalike / retention) here; relevance
+  // matcher reasons about it from custom_audience_names + flexible_spec.
+  const targeting = adset.targeting || null;
+  const audienceDefinition = {
+    type: "unknown", // AI fills via reasoning
+    custom_audience_names: [],   // populated upstream when audience names are joined
+    custom_audience_ids: Array.isArray(targeting?.customAudiences)
+      ? targeting.customAudiences.map((c) => (typeof c === "string" ? c : c.id)).filter(Boolean)
+      : [],
+    excluded_custom_audience_ids: Array.isArray(targeting?.excludedCustomAudiences)
+      ? targeting.excludedCustomAudiences.map((c) => (typeof c === "string" ? c : c.id)).filter(Boolean)
+      : [],
+    flexible_spec: targeting?.flexibleSpec || [],
+    geo: extractGeo(targeting),
+    age_range: {
+      min: targeting?.ageMin || 18,
+      max: targeting?.ageMax || 65,
+    },
+  };
+
+  return {
+    ad_set_id: adset.id,
+    ad_set_name: adset.name || null,
+    campaign_id: adset.campaignId || adset.campaign_id || null,
+    effective_status: effectiveStatus,
+    updated_time: updatedTime,
+    dates_active: {
+      start: startTime,
+      end: endTime,
+      days_active: daysActive,
+    },
+    audience_definition: audienceDefinition,
+    optimization_event: adset.optimizationGoal || adset.optimization_goal || null,
+    daily_budget_cents: adset.dailyBudget || (adset.daily_budget ? parseInt(adset.daily_budget, 10) : null),
+    top_ad: topAd ? {
+      landing_url: topAd.landing_url,
+      normalized_landing_url: urlResolution.normalized_url,
+      url_resolution_method: urlResolution.method,
+      headline: topAd.headline,
+      body_snippet: topAd.body_snippet,
+    } : null,
+    performance: {
+      spend_cents: spendCents,
+      impressions,
+      link_clicks: linkClicks,
+      conversions,
+      cpm_cents: cpmCents,
+      ctr_pct: ctrPct,
+      cvr_pct: cvrPct,
+      cpa_cents: cpaCents,
+      learning_phase_exited: learningPhaseExited,
+      killed_in_learning: killedInLearning,
+    },
+  };
+}
+
+function extractPurchaseConversions(actions) {
+  if (!Array.isArray(actions)) return 0;
+  // Order matters — purchase is the strongest signal for SALES projection.
+  // Lead-gen / subscribe / complete_registration only kick in if no purchase.
+  const purchase = actions.find((a) => a.action_type === "purchase"
+    || a.action_type === "offsite_conversion.fb_pixel_purchase"
+    || a.action_type === "omni_purchase");
+  if (purchase) return parseInt(purchase.value, 10) || 0;
+  const lead = actions.find((a) => a.action_type === "lead"
+    || a.action_type === "offsite_conversion.fb_pixel_lead");
+  if (lead) return parseInt(lead.value, 10) || 0;
+  return 0;
+}
+
+function extractGeo(targeting) {
+  if (!targeting) {
+    return { countries: [], regions: [], cities: [], radius_miles: null };
+  }
+  const countries = (targeting.locations || [])
+    .filter((l) => l.type === "country").map((l) => l.value).filter(Boolean);
+  const regions = (targeting.locations || [])
+    .filter((l) => l.type === "region")
+    .map((l) => l.key || l.name || l.value).filter(Boolean);
+  const cities = (targeting.locations || [])
+    .filter((l) => l.type === "city")
+    .map((l) => ({ name: l.name || null, radius: l.radius || null })).filter((c) => c.name);
+  const radii = (targeting.locations || [])
+    .filter((l) => l.type === "city" && Number.isFinite(l.radius))
+    .map((l) => l.radius);
+  const radius_miles = radii.length > 0 ? Math.max(...radii) : null;
+  return { countries, regions, cities, radius_miles };
+}
+
+function computeDaysActive(startTime, endTime) {
+  if (!startTime) return 0;
+  const startMs = new Date(startTime).getTime();
+  if (!Number.isFinite(startMs)) return 0;
+  const endMs = endTime ? new Date(endTime).getTime() : Date.now();
+  if (!Number.isFinite(endMs) || endMs < startMs) return 0;
+  return Math.max(1, Math.round((endMs - startMs) / 86400000));
+}
+
+/**
+ * Industry benchmarks — 7-layer cascade (this product → cross-industry
+ * medians). Wraps the existing resolveBenchmarks pipeline. Always returns
+ * something — falls through to cross-industry medians if nothing matches.
+ */
+export async function loadBenchmarks({ supabase, brandKit, businessProfile, geo, aovCents, dailyBudgetCents, objective }) {
+  try {
+    const benchmarks = await resolveBenchmarks({
+      supabase,
+      adPlatform: "meta",
+      industry: brandKit?.industry || businessProfile?.industry || null,
+      aovCents: aovCents || null,
+      dailyBudgetCents: dailyBudgetCents || null,
+      objective: objective || "SALES",
+      geoRegion: geo ? deriveGeoRegion(geo) : null,
+    });
+    return benchmarks;
+  } catch (err) {
+    console.warn("[strategist/loadBenchmarks]", err.message);
+    return null;
+  }
+}
