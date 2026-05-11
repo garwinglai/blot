@@ -230,8 +230,9 @@ export default function IntakeCustomerListCard({
           disabled={disabled}
           className="mt-0.5 w-3.5 h-3.5 rounded border-slate/30 text-plum focus:ring-plum/30"
         />
-        <span className="text-[12px] text-ink/65 leading-snug">
-          Save as my default for future campaigns. Blot will use this audience{selectedId ? "" : " choice (cold prospecting)"} automatically next time without asking.
+        <span className="text-[12px] leading-snug">
+          <span className="text-ink/80">Save as default</span>
+          <span className="text-ink/45"> · Can edit in settings</span>
         </span>
       </label>
 
