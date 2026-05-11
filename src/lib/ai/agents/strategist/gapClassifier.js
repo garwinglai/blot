@@ -164,16 +164,38 @@ export function classifyGaps(draft, contextSnapshot) {
     }
   }
 
-  // Budget + schedule come AFTER product economics (intentionally — see top of
-  // function). Budget recommendation math depends on knowing AOV/margin first
-  // for the break-even comparison; surfacing budget before economics lets the
-  // user commit a number that doesn't reflect their real product reality.
-  if (effectiveBudget(draft).value == null) {
-    gaps.push({ field: "budget", tier: "HARD", reason: "No sane default; user must set amount + period" });
+  // ── Intent-dimension gaps come BEFORE budget/schedule ──
+  // Budget recommendation math depends on geo + audience role to project the
+  // right CPA. Asking budget first means the recommendation gets re-computed
+  // when geo/audience are confirmed, producing a visible number jump for the
+  // user. Order: economics → geo → customer_list → pixel → budget → schedule.
+
+  // Geo: HARD until the user explicitly confirms scope. effectiveGeo defaults
+  // to US-national so the resolver never returns null — but defaulting to
+  // national silently is wrong for local-service businesses (lawyer in
+  // Brooklyn, plumber in Phoenix). The geo card lets the user pick:
+  // local-radius (5/10/25 mi), regional, US national, or specific countries.
+  // We require an explicit confirmation rather than letting the default ride.
+  const userPickedGeo = draft?.user_inputs?.geo_intent != null;
+  if (!userPickedGeo) {
+    gaps.push({
+      field: "geo",
+      tier: "HARD",
+      reason: "Geo scope must be explicitly confirmed (national vs local-radius vs regional vs international)",
+    });
   }
 
-  if (effectiveSchedule(draft).value == null) {
-    gaps.push({ field: "schedule", tier: "HARD", reason: "Default 7d learning-phase test; user confirms" });
+  // Customer list / audience role: HARD until the user explicitly picks an
+  // audience OR confirms cold prospecting. Sentinel "cold_prospecting" is a
+  // non-null value that closes this gap. Budget recommendation gates on this
+  // being non-null to avoid firing AI calls with assumed audience role.
+  const userPickedAudience = draft?.user_inputs?.customer_list_choice != null;
+  if (!userPickedAudience) {
+    gaps.push({
+      field: "customer_list_choice",
+      tier: "HARD",
+      reason: "Audience role (cold prospecting vs custom audience) must be confirmed before budget recommendation can use the right intent dimensions",
+    });
   }
 
   // Pixel: HARD when (a) no Meta connected, or (b) Meta connected with 2+
@@ -203,35 +225,17 @@ export function classifyGaps(draft, contextSnapshot) {
     });
   }
 
-  // Geo: HARD until the user explicitly confirms scope. effectiveGeo defaults
-  // to US-national so the resolver never returns null — but defaulting to
-  // national silently is wrong for local-service businesses (lawyer in
-  // Brooklyn, plumber in Phoenix). The geo card lets the user pick:
-  // local-radius (5/10/25 mi), regional, US national, or specific countries.
-  // We require an explicit confirmation rather than letting the default ride.
-  const userPickedGeo = draft?.user_inputs?.geo_intent != null;
-  if (!userPickedGeo) {
-    gaps.push({
-      field: "geo",
-      tier: "HARD",
-      reason: "Geo scope must be explicitly confirmed (national vs local-radius vs regional vs international)",
-    });
+  // Budget + schedule come AFTER intent dimensions (geo + audience) so the
+  // budget recommendation surfaces with the right projected_cpa the FIRST
+  // time the user sees it (no number jumps when geo/audience get confirmed
+  // later). Budget math also depends on AOV/margin for the break-even
+  // comparison — those are gated above.
+  if (effectiveBudget(draft).value == null) {
+    gaps.push({ field: "budget", tier: "HARD", reason: "No sane default; user must set amount + period" });
   }
 
-  // Customer list / audience role: HARD until the user explicitly picks an
-  // audience OR confirms cold prospecting. The previous default ("cold" until
-  // user picks otherwise) caused budget recommendations to fire with the wrong
-  // audience-role intent during gather, then re-fire with the right intent
-  // later — costing tokens and producing visible budget number jumps. Sentinel
-  // "cold_prospecting" is a non-null value that closes this gap when the user
-  // confirms they have no custom audience.
-  const userPickedAudience = draft?.user_inputs?.customer_list_choice != null;
-  if (!userPickedAudience) {
-    gaps.push({
-      field: "customer_list_choice",
-      tier: "HARD",
-      reason: "Audience role (cold prospecting vs custom audience) must be confirmed before budget recommendation can use the right intent dimensions",
-    });
+  if (effectiveSchedule(draft).value == null) {
+    gaps.push({ field: "schedule", tier: "HARD", reason: "Default 7d learning-phase test; user confirms" });
   }
 
   // Sub-niche: HARD only when industry has a `subNiche` definition (regulated).
