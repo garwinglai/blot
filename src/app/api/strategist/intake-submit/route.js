@@ -39,6 +39,7 @@ export async function POST(request) {
       case "geo":              return handleGeo(ctx, body);
       case "customer_list":    return handleCustomerList(ctx, body);
       case "sub_niche":        return handleSubNiche(ctx, body);
+      case "catalog":          return handleCatalog(ctx, body);
       case "force_use_past_data": return handleForceUsePastData(ctx, body);
       default:
         return NextResponse.json({ error: `Unsupported card_type: ${card_type}` }, { status: 400 });
@@ -394,6 +395,12 @@ async function handleBudgetSchedule(ctx, body) {
 
   await patchWorkingDraft(ctx, { budget_intent: merged });
 
+  // Daily budget feeds the budgetBracket benchmark dimension. Bust so the
+  // next turn re-runs the L3/L4 query against the right bracket — otherwise
+  // a $5/day → $50/day jump would still see the cached benchmarks for the
+  // earlier (or null) bracket.
+  await bustCache(ctx, ["benchmarks"]);
+
   const dollar = (merged.amount_cents / 100).toFixed(2);
   const dur = Number.isFinite(merged.duration_days) ? `, ${merged.duration_days}-day max review` : "";
   const startStr = merged.start_date ? `, starting ${merged.start_date}` : "";
@@ -479,6 +486,12 @@ async function handleGeo(ctx, body) {
       behavior: "use_default",
     });
   }
+  // Geo is a benchmark dimension — picking it (or changing it) means the
+  // L3/L4 platform_benchmarks query needs to re-run with the new geo_region
+  // filter. Without busting, the next strategist turn would serve the
+  // 90-day-cached "any region" benchmarks even though we now have a real
+  // geo to match on.
+  await bustCache(ctx, ["benchmarks"]);
   return NextResponse.json({
     ok: true,
     trigger_message: `Targeting ${geo_label || countries.join(", ")}.`,
@@ -518,4 +531,52 @@ async function handleSubNiche(ctx, body) {
   if (!sub_niche_id) return NextResponse.json({ error: "sub_niche_id required" }, { status: 400 });
   await patchWorkingDraft(ctx, { sub_niche_choice: sub_niche_id });
   return NextResponse.json({ ok: true, trigger_message: `Sub-niche set: ${sub_niche_id}.` });
+}
+
+/**
+ * Catalog upgrade card — surfaced when decision_context.recommendation includes
+ * the catalog upgrade_path. Two actions:
+ *   - "connect": user clicked Connect. Frontend already opened the Meta
+ *     Commerce Manager OAuth deeplink in a new tab; here we just record
+ *     that the user took the action so the strategist can re-propose with
+ *     ASC delivery_type on the next turn (assuming the catalog is now
+ *     reachable in contextSnapshot.meta.product_catalog).
+ *   - "skip": user declined. Persist `catalog_skipped = true` so we don't
+ *     re-surface this card. The plan ships with primary_path (Manual +
+ *     Advantage+ Audience).
+ *
+ * `save_as_default` mirrors into business_profiles.campaign_defaults.catalog
+ * so future conversations honor the same preference.
+ */
+async function handleCatalog(ctx, body) {
+  const { action = "skip", save_as_default = false } = body;
+  const patch = action === "skip" ? { catalog_skipped: true } : { catalog_connect_initiated_at: new Date().toISOString() };
+  await patchWorkingDraft(ctx, patch);
+
+  if (save_as_default) {
+    try {
+      const { data: profile } = await ctx.supabase
+        .from("business_profiles")
+        .select("id, campaign_defaults")
+        .eq("user_id", ctx.user.id)
+        .maybeSingle();
+      if (profile) {
+        const nextDefaults = {
+          ...(profile.campaign_defaults || {}),
+          catalog: { preference: action, behavior: "use_default", saved_at: new Date().toISOString() },
+        };
+        await ctx.supabase
+          .from("business_profiles")
+          .update({ campaign_defaults: nextDefaults })
+          .eq("id", profile.id);
+      }
+    } catch (err) {
+      console.warn("[intake-submit/catalog] save_as_default failed:", err.message);
+    }
+  }
+
+  const trigger = action === "connect"
+    ? "I started connecting the catalog — once it shows up, re-propose with Advantage+ Shopping."
+    : "Skipping the catalog for now. Continue with the current plan.";
+  return NextResponse.json({ ok: true, trigger_message: trigger });
 }

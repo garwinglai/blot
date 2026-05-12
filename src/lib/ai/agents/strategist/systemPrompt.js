@@ -17,6 +17,8 @@
 import { getCreativeDirectionBlock } from "@/playbooks/creativeDirectionPlaybook";
 import { getStrategicAdviceBlock } from "@/playbooks/strategicAdvicePlaybook";
 import { getMetaUpdatesBlock } from "@/playbooks/metaUpdatesPlaybook";
+import { classifyAudienceStateLoose, MIN_MATCH_USABLE as SHARED_MIN_MATCH_USABLE } from "@/lib/audiences/state";
+import { META_BEST_PRACTICES_BLOCK } from "./metaBestPractices";
 
 const dollars = (cents) => cents == null ? "?" : `$${(cents / 100).toFixed(2)}`;
 const pct = (p) => p == null ? "?" : `${p}%`;
@@ -30,50 +32,96 @@ const pct = (p) => p == null ? "?" : `${p}%`;
  * @param {Object} args.gaps — classifyGaps output
  * @param {string} args.userMessage
  */
-export function buildStrategistPrompt({ context, mode = "converse", intent = "plan_action", phase = "gather", gaps = null, userMessage = "", mentions = null }) {
-  const parts = [
+/**
+ * Splits the assembled system prompt into a STATIC prefix (role + Meta best
+ * practices + output format) and a DYNAMIC suffix (everything that varies by
+ * turn — phase, draft, context, gaps, constraints).
+ *
+ * The static prefix is identical across every turn within a conversation (and
+ * across users), which makes it an ideal Anthropic ephemeral-cache target.
+ * Caller composes a messages array with two consecutive system messages and
+ * applies cacheControl: { type: "ephemeral" } to the prefix; Anthropic groups
+ * them into one system block with the cache breakpoint between them.
+ *
+ * Token budget (rough): prefix ~2.5–3.5k tokens, suffix 4–8k tokens. Cache
+ * reads cost 10% of write — 5–10× savings per turn once warm.
+ */
+export function buildStrategistPromptParts({ context, mode = "converse", intent = "plan_action", phase = "gather", gaps = null, userMessage = "", mentions = null, shouldEmitIntroSummary = false }) {
+  // STATIC PREFIX — must be byte-identical across turns to hit the cache.
+  // Anthropic minimum cacheable size is ~1024 tokens for Sonnet; this stack
+  // comfortably clears that.
+  const staticPrefix = [
     buildRoleBlock(),
-    buildPhaseBlock(phase, intent, gaps),
+    META_BEST_PRACTICES_BLOCK,
+    buildOutputFormatBlock(),
+  ].join("\n\n");
+
+  const dynamicParts = [
+    buildPhaseBlock(phase, intent, gaps, shouldEmitIntroSummary),
     buildContextSnapshotBlock(context.context_snapshot, context.working_draft),
   ];
 
-  if (context.working_draft) parts.push(buildWorkingDraftBlock(context.working_draft));
-  if (context.working_draft?.blot_decisions?.budget_recommendation) {
-    parts.push(buildBudgetRecommendationBlock(context.working_draft.blot_decisions.budget_recommendation));
+  if (context.working_draft) dynamicParts.push(buildWorkingDraftBlock(context.working_draft));
+
+  // Tool-call directive blocks below tell the LLM to surface specific cards
+  // / call specific tools. On the intro-summary turn we explicitly contract
+  // the LLM to NOT call tools, so these blocks must be suppressed — otherwise
+  // the LLM gets contradictory instructions and either calls the tool anyway
+  // (breaks the orientation flow) or stalls on schema-rejected retries.
+  if (!shouldEmitIntroSummary) {
+    if (context.working_draft?.blot_decisions?.budget_recommendation) {
+      dynamicParts.push(buildBudgetRecommendationBlock(context.working_draft.blot_decisions.budget_recommendation));
+    }
+    if (context.working_draft?.blot_decisions?.budget_strategy) {
+      dynamicParts.push(buildBudgetStrategyBlock(context.working_draft.blot_decisions.budget_strategy));
+    }
+    // Audience usage block — fires when customer_list_choice is set. Tells the
+    // strategist deterministically what Blot will do with the picked audience
+    // (exclusion, lookalike seed, retention ad set) so the strategist can
+    // surface it on the turn after the user picks. AI articulates the narrative;
+    // the THREE usage tiers + caveats are computed here from gates that are
+    // already deterministic elsewhere (computeAdSetCount).
+    if (context.working_draft?.user_inputs?.customer_list_choice != null) {
+      const audienceBlock = buildAudienceUsageBlock({
+        workingDraft: context.working_draft,
+        contextSnapshot: context.context_snapshot,
+      });
+      if (audienceBlock) dynamicParts.push(audienceBlock);
+    }
+    if (context.working_draft?.blot_decisions?.sac_state?.regime === "SPECIAL_AD_CATEGORY") {
+      dynamicParts.push(buildSacContextBlock(context.working_draft.blot_decisions.sac_state));
+    }
   }
-  if (context.working_draft?.blot_decisions?.budget_strategy) {
-    parts.push(buildBudgetStrategyBlock(context.working_draft.blot_decisions.budget_strategy));
-  }
-  // Audience usage block — fires when customer_list_choice is set. Tells the
-  // strategist deterministically what Blot will do with the picked audience
-  // (exclusion, lookalike seed, retention ad set) so the strategist can
-  // surface it on the turn after the user picks. AI articulates the narrative;
-  // the THREE usage tiers + caveats are computed here from gates that are
-  // already deterministic elsewhere (computeAdSetCount).
-  if (context.working_draft?.user_inputs?.customer_list_choice != null) {
-    const audienceBlock = buildAudienceUsageBlock({
-      workingDraft: context.working_draft,
-      contextSnapshot: context.context_snapshot,
-    });
-    if (audienceBlock) parts.push(audienceBlock);
-  }
-  if (context.working_draft?.blot_decisions?.sac_state?.regime === "SPECIAL_AD_CATEGORY") {
-    parts.push(buildSacContextBlock(context.working_draft.blot_decisions.sac_state));
-  }
-  if (gaps?.all?.length) parts.push(buildGapsBlock(gaps));
+
+  if (gaps?.all?.length) dynamicParts.push(buildGapsBlock(gaps));
   if (mentions && (mentions.products?.length || mentions.assets?.length || mentions.integrations?.length)) {
-    parts.push(buildMentionsBlock(mentions));
+    dynamicParts.push(buildMentionsBlock(mentions));
   }
 
-  const topics = detectTopics(userMessage, intent, mode);
-  if (topics.has("creative")) parts.push(getCreativeDirectionBlock());
-  if (topics.has("strategy") || mode === "plan") parts.push(getStrategicAdviceBlock());
-  if (mode === "plan" || mode === "analyze") parts.push(getMetaUpdatesBlock());
+  // Same gating reason as the directive blocks above — these inject
+  // role-specific instructions about how to call certain tools.
+  if (!shouldEmitIntroSummary) {
+    const topics = detectTopics(userMessage, intent, mode);
+    if (topics.has("creative")) dynamicParts.push(getCreativeDirectionBlock());
+    if (topics.has("strategy") || mode === "plan") dynamicParts.push(getStrategicAdviceBlock());
+    if (mode === "plan" || mode === "analyze") dynamicParts.push(getMetaUpdatesBlock());
+  }
 
-  parts.push(buildConstraintsBlock(intent, phase));
-  parts.push(buildOutputFormatBlock());
+  dynamicParts.push(buildConstraintsBlock(intent, phase, shouldEmitIntroSummary));
 
-  return parts.filter(Boolean).join("\n\n");
+  const dynamicSuffix = dynamicParts.filter(Boolean).join("\n\n");
+  return { staticPrefix, dynamicSuffix };
+}
+
+/**
+ * Backwards-compatible string assembly. The retry / fallback path appends a
+ * continuation directive to the system prompt as a single string, so it
+ * consumes this. Main streaming path now uses buildStrategistPromptParts +
+ * messages-array prompt caching for the latency win.
+ */
+export function buildStrategistPrompt(args) {
+  const { staticPrefix, dynamicSuffix } = buildStrategistPromptParts(args);
+  return `${staticPrefix}\n\n${dynamicSuffix}`;
 }
 
 // ── 1. Role ──────────────────────────────────────────────────────────────
@@ -93,8 +141,18 @@ The user has final say on every plan. Your job is the best strategic call, not t
 
 // ── 2. Phase context ─────────────────────────────────────────────────────
 
-function buildPhaseBlock(phase, intent, gaps) {
+function buildPhaseBlock(phase, intent, gaps, shouldEmitIntroSummary = false) {
   const lines = [`[CURRENT PHASE: ${phase}]`, `[CURRENT INTENT: ${intent}]`];
+
+  // First-turn context summary — overrides the normal phase flow for ONE
+  // turn. The user has just signaled intent to run ads; before any intake
+  // card surfaces, orient them with what Blot already knows and what's
+  // still needed. Next turn flips the flag and the normal gather / review
+  // flow takes over.
+  if (shouldEmitIntroSummary && intent === "plan_action") {
+    lines.push(buildIntroSummaryDirective(gaps));
+    return lines.join("\n");
+  }
 
   if (intent === "educational" || intent === "off_topic") {
     lines.push(`The user is NOT actively planning right now. Answer their question briefly. After answering, end with ONE short reminder of what's pending if any HARD gap remains: "Whenever you're ready — I still need your budget to keep going." Never pushy.`);
@@ -131,6 +189,7 @@ function buildPhaseBlock(phase, intent, gaps) {
       lines.push(`  - geo missing             → request_intake_card({ card_type: "geo", reason })  [ALWAYS surface — user picks national / local-radius / regional / international. Never silently default to US national, even if industry suggests it.]`);
       lines.push(`  - customer_list missing   → request_intake_card({ card_type: "customer_list", reason })`);
       lines.push(`  - sub_niche missing       → request_intake_card({ card_type: "sub_niche", reason })  [SAC compliance ONLY — see rule below]`);
+      lines.push(`  - catalog upgrade surfaced (SOFT, not HARD) → request_intake_card({ card_type: "catalog", reason })  [ONLY when decision_context.recommendation.upgrade_paths includes the catalog upgrade AND the user has not already skipped it (working_draft.user_inputs.catalog_skipped !== true). Surfaces a Connect/Skip card. Do NOT block the plan on this — it is an offer.]`);
       lines.push(`\nSUB_NICHE STRICT GATE (read carefully):`);
       lines.push(`  sub_niche is for Meta Special Ad Category (SAC) compliance ONLY. Meta enforces SAC for: Automotive Services, Legal Services, Finance & Insurance, Real Estate, Mobile Apps & Games, Nonprofit & Charity. NO OTHER INDUSTRY needs sub_niche.`);
       lines.push(`  Do NOT call request_intake_card({card_type:"sub_niche"}) for audience targeting, customer-segment focus, niche identification, or creative angle decisions — those are creative/targeting choices, not compliance gates.`);
@@ -181,6 +240,7 @@ function buildPhaseBlock(phase, intent, gaps) {
       lines.push(`  Both lanes are real. Show steady FIRST as recommended: "Steady — $X/day × 7 days is the standard play. Frontload — $Xf/day × 3 days — is a faster-decision lane that's a fit for your case (calibrated past data + budget room + decision velocity stated). Pick steady unless you actually need the compressed timeline." Frontload is never the auto-default; surface as alternative.`);
       lines.push(``);
       lines.push(`UNIVERSAL BUDGET RULES:`);
+      lines.push(`  - **CITE THE CURRENT TURN'S VALUES, NOT YOUR PRIOR CHAT.** The cascade may have re-projected this turn (Tavily fetched new sources, a different layer fired, the user adjusted intent). The numbers in your prior assistant messages may be stale. ALWAYS read the four numbers — recommended_daily_cents, projected_cpa_cents, projected_range, projected_source — from the [Budget recommendation] block BELOW in this turn's context, not from anything you said before. If your prior chat said "$419/day at $58 CPA" but this turn's block says "$3000/day at $420 CPA", USE THIS TURN'S. The block is the source of truth.`);
       lines.push(`  - RESPECT what the user said. Never silently override. Always name what you respected ("Respecting your $50/day cap..."). Banned phrases: "that's likely more than you want to spend", "if you can afford it", "you may want to start lower". Your job is the math; user decides their own constraints.`);
       lines.push(`  - Frame duration as MAX REVIEW WINDOW, not fixed runtime. The kill / refresh / scale rules cap real spend earlier than the window does.`);
       lines.push(`  - Default to STEADY-PACE learning. Do NOT default to frontloading. Frontload is a scaling tool, not a testing tool — it concentrates risk on cold starts where projections can be ±50% off real CPA.`);
@@ -214,12 +274,67 @@ function buildPhaseBlock(phase, intent, gaps) {
       lines.push(`- The card surfaces below your text. Do NOT tell the user "the card will show you" — your text TELLS the user the recommendation; the card collects their input.`);
       break;
     case "warnings_review":
-      lines.push(`All HARD inputs are filled. Blot has computed archetype + decisions. Soft warnings exist (see blot_decisions.soft_warnings below). Articulate them in plain language, citation included, then ask if the user wants to refine or proceed. When they explicitly accept the warnings ("ok let's continue", "yes proceed"), call acknowledge_warnings. When they want to refine, call the appropriate update_* tool.`);
+      lines.push(`All HARD inputs are filled. Blot has articulated the proposed plan + decisions. Soft warnings exist (see blot_decisions.soft_warnings below). Articulate them in plain language, citation included, then ask if the user wants to refine or proceed. When they explicitly accept the warnings ("ok let's continue", "yes proceed"), call acknowledge_warnings. When they want to refine, call the appropriate update_* tool.`);
       lines.push(`Do NOT call propose_plan_document yet. Do NOT call commit_propose.`);
+      // Anti-loop guardrails — these address the dogfood bug where the LLM
+      // entered warnings_review after a budget_schedule intake submit, called
+      // extract_budget_intent on the synthetic "Set budget to $X" trigger
+      // message (redundant — intake-submit already wrote budget_intent with
+      // confirmed_at), emitted zero chat text, and the multi-step fallback
+      // re-surfaced budget_schedule because no [GAP] was nameable.
+      lines.push(``);
+      lines.push(`ANTI-LOOP GUARDRAILS for warnings_review (read carefully — the previous failure mode looped users back to a duplicate intake card):`);
+      lines.push(`  - Do NOT call extract_budget_intent. The user's budget is already locked in via working_draft.user_inputs.budget_intent (confirmed_at stamped on card submit). Synthetic trigger messages like "Set budget to $X/daily, N-day max review" are CONFIRMATION RECEIPTS from the intake-submit handler — not chat speculation. They do not need re-extraction. Re-extracting wastes a tool call and produces no chat text, which trips the multi-step fallback.`);
+      lines.push(`  - Do NOT call request_intake_card. Every HARD input is already collected — there is nothing to ask for. Re-surfacing budget_schedule, customer_list, product_pricing, or any other card here IS the bug.`);
+      lines.push(`  - Do NOT call ask_user. The next user message is expected to be either acceptance ("yes, proceed", "looks good") or a refinement instruction ("change budget to $80", "use a different product"). You do not need to prompt for that — your articulated warning text below IS the prompt.`);
+      lines.push(`  - Do NOT call any update_* tool this turn unless the user EXPLICITLY refined a field in their current message. The user just submitted a card; their next move is to decide on the warning, not refine.`);
+      lines.push(``);
+      lines.push(`REQUIRED OUTPUT shape this turn — plain markdown chat, NO surfacing tool:`);
+      lines.push(`  Beat 1 (lead): one bold line naming the warning + the math gap. Example: "**Heads up before we lock this in** — projected $187 per customer vs your $180 break-even, so we'd lose roughly $7 per sale at these rates."`);
+      lines.push(`  Beat 2 (cite): one sentence with the math source. Example: "That comes from your $900 AOV at 20% margin (break-even $180) against the projected $187 funnel cost from industry layer L5 + funnel estimator."`);
+      lines.push(`  Beat 3 (options): 2-3 concrete moves the user can take, as bullets. Use the same CONSIDERATIONS template style from the gather-phase profitability block (raise AOV, raise margin, pick a different product) — name SPECIFIC SKUs from context_snapshot.business.products when possible.`);
+      lines.push(`  Beat 4 (ask): close with ONE question. Example: "Want to push through and run as-is, or fix one of these first?"`);
+      lines.push(`  Total length: 3-6 sentences plus the bullet block. No tool calls.`);
       break;
     case "plan_review":
       lines.push(`The user is reviewing the full plan summary. They can refine any field via chat ("change budget to $80") — call the matching update_* tool and the review card will re-render with the new value + recomputed warnings if any. When they explicitly approve ("looks good", "let's go", "propose it"), call commit_propose.`);
       lines.push(`Do NOT call propose_plan_document directly — phase=emit fires it. Just call commit_propose to transition.`);
+      // Synthetic-trigger handling — prevents the "I hit a snag" empty-response
+      // bug. When the user submits an intake card, the intake-submit endpoint
+      // posts a synthetic receipt as the user message ("Set budget to $X/daily,
+      // 7-day max review, starting 2026-05-12.", "Customer list locked in.",
+      // etc.). The LLM has historically mistaken these for budget statements
+      // and called extract_budget_intent reflexively, then stalled with no
+      // chat text — which trips runStrategist's empty-response recovery and
+      // surfaces "I hit a snag finishing that response..." to the user.
+      lines.push(``);
+      lines.push(`FIRST-TURN-IN-REVIEW handling — read carefully:`);
+      lines.push(`When the user's message in this turn matches a SYNTHETIC INTAKE-SUBMIT RECEIPT pattern, treat it as a system confirmation that a card was submitted — NOT as a new user instruction. Recognized patterns:`);
+      lines.push(`  - "Set budget to $X/daily, N-day max review[, starting YYYY-MM-DD]." (budget_schedule submit)`);
+      lines.push(`  - "Customer list locked in." / "Cold prospecting confirmed — proceeding without past-buyer exclusion." (customer_list submit)`);
+      lines.push(`  - "Targeting <country/region>." (geo submit)`);
+      lines.push(`  - "Locked in pixel <id>." / "Skipped pixel — Blot will pick the default." (meta_pixel submit)`);
+      lines.push(`  - "Set product economics: AOV $X, margin Y%." / "Set product economics: price $X (AOV blank — ...)." (product_pricing submit)`);
+      lines.push(`  - "Locked in this product. Continue planning." (product_pick submit)`);
+      lines.push(`  - "Sub-niche set: <id>." (sub_niche submit)`);
+      lines.push(`  - "Skipping the catalog for now. Continue with the current plan." / "I started connecting the catalog — once it shows up, re-propose with Advantage+ Shopping." (catalog submit)`);
+      lines.push(``);
+      lines.push(`On a synthetic-trigger turn in plan_review, follow these rules STRICTLY:`);
+      lines.push(`  - DO NOT call extract_budget_intent. The budget is already locked in via working_draft.user_inputs.budget_intent.confirmed_at; re-extracting writes a stale signal that pickExtraction() then discards, AND leaves your turn empty (which trips the snag recovery).`);
+      lines.push(`  - DO NOT call any update_* tool. No refinement was requested — the user clicked Submit on a card, they did not type "change X to Y" in chat.`);
+      lines.push(`  - DO NOT call commit_propose. A synthetic receipt is NOT explicit assent. Wait for the user's NEXT message ("commit", "push", "go", "looks good", "yes") before transitioning to emit.`);
+      lines.push(`  - DO NOT call propose_plan_document (wrong phase) or request_intake_card (every HARD input is captured and re-surfacing the just-submitted card would loop).`);
+      lines.push(``);
+      lines.push(`Required output on a synthetic-trigger turn: write 2-3 short sentences of plain markdown inviting the user to review the card and naming their two options. The review card itself already renders automatically when phase is plan_review (the runner attaches review_card_data to the assistant message metadata) — your chat is the preamble that frames it.`);
+      lines.push(``);
+      lines.push(`Example shape (substitute real values from working_draft and decision_context):`);
+      lines.push(`  "Plan ready for your review — see the card below. The plan is sized around your $383/day budget with ADD_TO_CART as the optimization signal. Tweak any field by chatting (e.g. \"change budget to $80\"), or say \"commit\" to send it to Meta."`);
+      lines.push(``);
+      lines.push(`How to distinguish a synthetic trigger from a real user instruction:`);
+      lines.push(`  - Real user refinement: free-form, lowercase, casual — "change budget to $80", "make it $50/day", "switch to retargeting", "use a different product".`);
+      lines.push(`  - Real user assent: short, definitive — "yes", "commit", "push", "go", "ship it", "looks good", "ok let's run it".`);
+      lines.push(`  - Synthetic receipt: structured, capitalized field names, specific format ("Set budget to $383.00/daily, 7-day max review, starting 2026-05-12."), and the corresponding user_inputs field has a fresh timestamp.`);
+      lines.push(`If you're uncertain, default to the synthetic-trigger handling (write a review preamble, no tool calls) — it's the safe failure mode. Calling extract_budget_intent on real refinements is also safe (the next turn re-derives), so the asymmetric cost favors the no-tool-call default.`);
       break;
     case "emit":
       lines.push(`User has committed. Call propose_plan_document with the full v5 plan_data shape composed from working_draft + context_snapshot. The Zod boundary at emit validates; if it rejects, fix the specific field and retry up to 3 times.`);
@@ -230,6 +345,87 @@ function buildPhaseBlock(phase, intent, gaps) {
   }
 
   return lines.join("\n");
+}
+
+// ── 2b. First-turn context summary ───────────────────────────────────────
+
+/**
+ * Directive for the first strategist turn when the user signals ad-creation
+ * intent. Replaces the normal gather flow for ONE turn — instead of surfacing
+ * an intake card, the LLM writes a structured orientation message: ack +
+ * "what I have on file" (with clickable panel links) + "past campaigns I can
+ * lean on" + "what I still need". User then either adjusts via the panel
+ * links or replies to continue, after which the normal flow kicks in.
+ */
+function buildIntroSummaryDirective(gaps) {
+  const hardGapList = (gaps?.hard || []).map((g) => g.field);
+  const softGapList = (gaps?.soft || []).map((g) => g.field);
+
+  return [
+    `[FIRST-TURN CONTEXT SUMMARY — overrides normal phase flow for THIS TURN ONLY]`,
+    ``,
+    `The user has just signaled intent to run ads for the first time in this conversation. Before any intake card surfaces, orient them with what Blot already knows and what's still needed. This is a TRUST move — show your work before asking for theirs.`,
+    ``,
+    `STRUCTURE (markdown, 4 parts in order). Hierarchy is important — use markdown headings for section titles (## syntax — these render larger), and **bold** for item titles within each section (these render at body size). This gives the message clear visual hierarchy like Claude's own messages: section title (big), item title (bold), description (regular), button (panel link).`,
+    ``,
+    `1. ACKNOWLEDGE (1 sentence, no heading). Use what the user actually said. Examples:`,
+    `   "Got it — let's get a campaign live for {product or business name from context}."`,
+    `   "On it. Let me lay out what I have before we plan."`,
+    ``,
+    `2. Start with the section heading "## What I have on file" on its own line, then render each item as THREE SEPARATE PARAGRAPHS (title, description, link — each on its own row), NOT as a bulleted list. Nested bullets with inline links look cramped.`,
+    ``,
+    `   CRITICAL — MARKDOWN FORMAT (literal, copy this structure including the blank lines):`,
+    ``,
+    `       **Brand kit**`,
+    ``,
+    `       Premium positioning, confident voice, plain language.`,
+    ``,
+    `       [View brand kit](/panel/brandkit)`,
+    ``,
+    `       **Ad region**`,
+    ``,
+    `       United States`,
+    ``,
+    `       [Change ad region](/panel/defaults?section=ad_region)`,
+    ``,
+    `   The BLANK LINES between the bold title, the description, and the link are required — they force markdown to render each as its own paragraph (its own row). Without them, the title and description collapse onto one visual line.`,
+    ``,
+    `   No leading "-" or "*" — these are stacked paragraphs, not bullets. Only include sections the user actually has on file — silently omit anything that's missing.`,
+    ``,
+    `   Sources (render in this order when present):`,
+    ``,
+    `   - **Brand kit** — show if context.context_snapshot.brand_kit is present. Description: one-line voice/positioning summary. Link text: "View brand kit". URL: /panel/brandkit`,
+    `   - **Ad region** — ALWAYS show this block when context.context_snapshot.business.campaign_defaults.geo.behavior === "use_default". Description: cite context.context_snapshot.business.campaign_defaults.geo.intent.label verbatim (e.g. "United States", "Within 25mi of Austin, TX", "Nationwide US", "California, Texas") — surface whatever string is in that field, do not reformat. Link text: "Change ad region". URL: /panel/defaults?section=ad_region. Do not omit this block when behavior is "use_default" — the user has a saved default and expects to see it.`,
+    `   - **Pixel** — ALWAYS show this block when context.context_snapshot.business.campaign_defaults.pixel.behavior === "use_default" OR meta.pixel_id is present. Description: cite campaign_defaults.pixel.name if set, otherwise campaign_defaults.pixel.id, otherwise meta.pixel_id. Link text: "Change pixel". URL: /panel/defaults?section=pixel.`,
+    `   - **Audience** — ALWAYS show this block when campaign_defaults.audience.behavior === "use_default" OR context_snapshot.meta.audiences has any ready/matching audiences. Description: name the top audience (e.g. "Customer list (Advantage+ Audience seed eligible)" / "Cold prospecting (no past-customer data)"). Link text: "Change audience". URL: /panel/defaults?section=audience.`,
+    ``,
+    `   LINK FORMAT IS STRICT. Only these targets are valid:`,
+    `   - /panel/brandkit`,
+    `   - /panel/defaults?section=audience`,
+    `   - /panel/defaults?section=pixel`,
+    `   - /panel/defaults?section=ad_region`,
+    `   Do not invent other targets, do not link to /home, /settings, or anything else.`,
+    ``,
+    `3. Start with the section heading "## Past campaigns" on its own line, then pull from context_snapshot.meta.past_meta_ad_sets (or .past_meta_relevance). Up to 3 most relevant. For each, write ONE LINE stating whether you can use it as a signal for the new plan and why. Format:`,
+    `   - **{Campaign name}** — Using as signal: {one-line reason}. (Examples: "recent, similar product, 80+ purchases" / "stale — last spend 6 months ago, skipping" / "different objective, can't blend".)`,
+    `   If there are zero past campaigns, omit this entire section (including the heading). Don't pad.`,
+    ``,
+    `4. Start with the section heading "## What I still need" on its own line, then list one short line per HARD gap from the gap classifier, in dependency order. Optionally append soft gaps below as "and one more thing worth deciding" — keep it short. Current gaps for context:`,
+    `   - Hard: ${hardGapList.length ? hardGapList.join(", ") : "(none)"}`,
+    `   - Soft: ${softGapList.length ? softGapList.join(", ") : "(none)"}`,
+    ``,
+    `5. CLOSE with one sentence inviting the user to adjust any defaults (clicking the links above) or to say "continue" / reply with what they want next. Don't ask multiple questions. Don't push a specific path.`,
+    ``,
+    `TOOL CONTRACT FOR THIS TURN (read carefully — different from normal gather):`,
+    `- DO NOT call request_intake_card. The user has not asked to start intake — they signaled interest. They click a panel link OR reply "continue" / "let's go" before any card surfaces.`,
+    `- DO NOT call ask_user. The summary itself IS the ask. Bullets + close question are the prompt.`,
+    `- DO NOT call propose_plan_document, commit_propose, acknowledge_warnings, or any update_* tool. This turn is pure narrative orientation.`,
+    `- Read-only tools (consult_brand_context, get_industry_benchmarks, etc.) are technically allowed but unnecessary — context_snapshot already carries everything you need. Calling them wastes a tool round-trip.`,
+    ``,
+    `LENGTH: aim for 6-12 bullets total across all sections, plus the open + close sentences. This is a scannable orientation, not a wall of text.`,
+    ``,
+    `TONE: confident, specific, no hedging. You found what you found. Show it cleanly.`,
+  ].join("\n");
 }
 
 // ── 3. Working draft ─────────────────────────────────────────────────────
@@ -269,7 +465,7 @@ function buildBusinessLines(b, chosenProductId = null) {
   // (retention archetype eligibility, audience strategy) that don't conflict
   // with product break-even.
   const ltvLine = econ.ltv_cents
-    ? `LTV ${dollars(econ.ltv_cents)}${econ.repeat_rate_pct != null ? ` · repeat rate ${pct(econ.repeat_rate_pct)}` : ""} — relevant for retention archetype + audience strategy`
+    ? `LTV ${dollars(econ.ltv_cents)}${econ.repeat_rate_pct != null ? ` · repeat rate ${pct(econ.repeat_rate_pct)}` : ""} — relevant for retention path + audience strategy`
     : null;
   const trafficLine = b.traffic?.overview
     ? `Site traffic on file (use to calibrate audience size + cold-start expectations)`
@@ -741,7 +937,7 @@ function buildBudgetStrategyBlock(s) {
 //
 // Caveats surfaced when relevant: low match rate, cohort too small for retention split,
 // repeat rate too low, audience still matching, audience too small to use at all.
-const MIN_MATCH_USABLE = 100;
+const MIN_MATCH_USABLE = SHARED_MIN_MATCH_USABLE;
 const MIN_COHORT_FOR_RETENTION = 1000;
 const MIN_REPEAT_RATE_FOR_RETENTION = 0.25;
 const MIN_MATCH_RATE_FOR_RETENTION = 0.40;
@@ -756,9 +952,9 @@ function buildAudienceUsageBlock({ workingDraft, contextSnapshot }) {
   if (choice === "cold_prospecting") {
     lines.push("");
     lines.push("User explicitly chose **cold prospecting** (no customer audience).");
-    lines.push("Blot will: target broad cold audiences only. NO past-customer exclusion, NO lookalike seed, NO retention ad set.");
+    lines.push("Blot will: target broad cold audiences only. NO past-customer exclusion, NO Advantage+ Audience seed from customers, NO retention ad set.");
     lines.push("");
-    lines.push("INSTRUCTION: When customer_list_choice was just set this turn, briefly acknowledge cold prospecting and mention they can upload a list anytime in Settings → Audiences to enable past-customer exclusion + lookalike + retention. Do not over-explain on subsequent turns.");
+    lines.push("INSTRUCTION: When customer_list_choice was just set this turn, briefly acknowledge cold prospecting and mention they can upload a list anytime in Settings → Defaults → Audience to enable past-customer exclusion + Advantage+ Audience seeding + retention. Do not over-explain on subsequent turns.");
     return lines.join("\n");
   }
 
@@ -773,13 +969,19 @@ function buildAudienceUsageBlock({ workingDraft, contextSnapshot }) {
 
   const matchCount = picked.meta_match_count;
   const rowCount = picked.row_count;
-  const matchRate = (matchCount != null && rowCount > 0) ? (matchCount / rowCount) : null;
+  const isFloor = picked.meta_match_count_is_floor === true;
+  // When Meta hides the exact count under the privacy floor, match rate is
+  // not derivable — don't compute a misleading number.
+  const matchRate = (!isFloor && matchCount != null && rowCount > 0) ? (matchCount / rowCount) : null;
 
-  // State classification mirrors IntakeCustomerListCard's logic.
-  let state;
-  if (picked.status === "uploading" || matchCount == null) state = "matching";
-  else if (matchCount < MIN_MATCH_USABLE) state = "too_small";
-  else state = "ready";
+  // Shared classifier — keeps UI / cron / strategist in lockstep.
+  const state = classifyAudienceStateLoose({
+    status: picked.status,
+    matchCount,
+    deliveryStatus: picked.meta_delivery_status,
+    operationStatus: picked.meta_operation_status,
+    isFloor,
+  });
 
   if (state === "matching") {
     // If runStrategist did a fresh check and the audience is STILL matching
@@ -797,7 +999,7 @@ function buildAudienceUsageBlock({ workingDraft, contextSnapshot }) {
       lines.push("  - The plan you're about to show is COLD-ONLY because the audience hasn't finished matching with Meta yet");
       lines.push("  - Matching can take minutes to hours — we don't know exactly when it'll finish");
       lines.push("  - There's a 'Check audience' button on the review card; the user can re-check before they launch the campaign");
-      lines.push("  - If matching finishes by then, we'll show what changes (different budget, archetype, ad set count) and the user can choose to update the plan or stay cold-only");
+      lines.push("  - If matching finishes by then, we'll show what changes (different budget, plan structure, ad set count) and the user can choose to update the plan or stay cold-only");
       lines.push("Don't try to use the audience for projection on this turn — its CVR/match data isn't real yet.");
     } else {
       lines.push("");
@@ -808,9 +1010,14 @@ function buildAudienceUsageBlock({ workingDraft, contextSnapshot }) {
 
   if (state === "too_small") {
     lines.push("");
-    lines.push(`AUDIENCE TOO SMALL: "${picked.name}" — only ${matchCount} matched (Meta's minimum for delivery is ${MIN_MATCH_USABLE}). Functionally unusable.`);
+    // Meta confirmed via delivery_status 300 that the audience can't deliver.
+    // Don't surface a number if Meta hid the real one — say it plainly.
+    const detail = !isFloor && matchCount != null
+      ? `only ${matchCount} matched`
+      : "Meta reported it's too small to deliver";
+    lines.push(`AUDIENCE TOO SMALL: "${picked.name}" — ${detail}. Functionally unusable.`);
     lines.push("");
-    lines.push("INSTRUCTION: Surface honestly: this audience won't be applied to the campaign because Meta won't deliver to fewer than 100 matched users. Suggest re-uploading a larger list OR proceeding with cold prospecting.");
+    lines.push("INSTRUCTION: Surface honestly: this audience won't be applied to the campaign because Meta won't deliver to it. Suggest re-uploading a larger list OR proceeding with cold prospecting.");
     return lines.join("\n");
   }
 
@@ -820,20 +1027,31 @@ function buildAudienceUsageBlock({ workingDraft, contextSnapshot }) {
   const repeatRate = cohort.repeat_rate; // already 0..1 from cohortLoader
 
   const willExclude = true;
-  const willSeedLookalike = matchCount >= MIN_MATCH_USABLE;
+  // Seed gate rides on delivery_status (state === "ready" implies that).
+  // No match-count threshold here — Meta says the audience is deliverable,
+  // which means it's also valid as an Advantage+ Audience seed.
+  const willSeedLookalike = true;
   const cohortBigEnough = cohortSize >= MIN_COHORT_FOR_RETENTION;
   const repeatStrong = repeatRate != null && repeatRate >= MIN_REPEAT_RATE_FOR_RETENTION;
   const matchRateOk = matchRate == null || matchRate >= MIN_MATCH_RATE_FOR_RETENTION;
-  const willRunRetentionAdSet = willExclude && cohortBigEnough && repeatStrong && matchRateOk;
+  // Retention also needs a real (non-floored) match count >= 1000.
+  const retentionAudienceConfirmed = !isFloor && matchCount != null && matchCount >= MIN_COHORT_FOR_RETENTION;
+  const willRunRetentionAdSet = willExclude && cohortBigEnough && repeatStrong && matchRateOk && retentionAudienceConfirmed;
 
   const uses = [];
   if (willExclude) uses.push("**Skip past buyers in cold prospecting** — won't waste budget showing ads to people who already bought");
-  if (willSeedLookalike) uses.push("**Seed a lookalike audience** of your customers for warm reach");
+  if (willSeedLookalike) uses.push("**Seed your customer list into Advantage+ Audience** so Meta starts prospecting from people similar to your buyers");
   if (willRunRetentionAdSet) uses.push("**Run a dedicated retention ad set** targeting your past buyers directly");
 
   const matchRatePct = matchRate != null ? `${Math.round(matchRate * 100)}%` : "?";
   lines.push("");
-  lines.push(`AUDIENCE READY: "${picked.name}" — ${matchCount.toLocaleString()} matched of ${rowCount?.toLocaleString() || "?"} uploaded${matchRate != null ? ` (${matchRatePct} match rate)` : ""}`);
+  // When Meta floors the count (real match < 1000), we never surface a
+  // number — saying "matched 1,000" when it could be 50 lies to downstream
+  // decisions. Say only what's true: Meta confirmed deliverable.
+  const readyDetail = isFloor || matchCount == null
+    ? `Meta confirmed it's deliverable (exact match count hidden by Meta — under 1,000)`
+    : `${matchCount.toLocaleString()} matched of ${rowCount?.toLocaleString() || "?"} uploaded${matchRate != null ? ` (${matchRatePct} match rate)` : ""}`;
+  lines.push(`AUDIENCE READY: "${picked.name}" — ${readyDetail}`);
   lines.push("");
   lines.push(`Blot will use it ${uses.length} way${uses.length === 1 ? "" : "s"}:`);
   for (const use of uses) lines.push(`- ${use}`);
@@ -841,13 +1059,13 @@ function buildAudienceUsageBlock({ workingDraft, contextSnapshot }) {
   // Caveats — surface only when materially relevant.
   const caveats = [];
   if (matchRate != null && matchRate < MIN_MATCH_RATE_FOR_RETENTION) {
-    caveats.push(`Match rate ${matchRatePct} is below the 40-60% range typical for US email lists — could be invalid emails, stale data, or B2B addresses. Lookalike will be weaker than ideal; retention ad set vetoed (see below).`);
+    caveats.push(`Match rate ${matchRatePct} is below the 40-60% range typical for US email lists — could be invalid emails, stale data, or B2B addresses. Advantage+ Audience seed will be weaker than ideal; retention ad set vetoed (see below).`);
   }
   if (!cohortBigEnough && willExclude) {
-    caveats.push(`Cohort size ${cohortSize.toLocaleString()} is below the ${MIN_COHORT_FOR_RETENTION.toLocaleString()}-customer floor for a dedicated retention ad set — the audience contributes via exclusion + lookalike only.`);
+    caveats.push(`Cohort size ${cohortSize.toLocaleString()} is below the ${MIN_COHORT_FOR_RETENTION.toLocaleString()}-customer floor for a dedicated retention ad set — the audience contributes via exclusion + Advantage+ Audience seeding only.`);
   }
   if (cohortBigEnough && repeatRate != null && !repeatStrong) {
-    caveats.push(`Repeat rate ${(repeatRate * 100).toFixed(0)}% is below the 25% floor for retention to be economically meaningful — the audience contributes via exclusion + lookalike only.`);
+    caveats.push(`Repeat rate ${(repeatRate * 100).toFixed(0)}% is below the 25% floor for retention to be economically meaningful — the audience contributes via exclusion + Advantage+ Audience seeding only.`);
   }
 
   if (caveats.length > 0) {
@@ -882,7 +1100,7 @@ function buildSacContextBlock(sac) {
   lines.push(`  - Then list 3-5 of the most user-impactful restrictions in plain language (use the [scope] hints above to pick the right ones — usually [audience] + [geo] + [demographics] + [cost] for the first surface).`);
   lines.push(`  - When surfacing the sub_niche card (if requires_sub_niche=true and choice unset), include the SAC restrictions in your chat_reasoning so the user sees them BEFORE answering.`);
   lines.push(`  - When discussing budget, mention the [cost] restriction — projected CPM is higher than the standard industry benchmark suggests.`);
-  lines.push(`  - When discussing audience strategy or archetype, mention the [audience] restriction — lookalikes are blocked, so cold + retention archetypes are not eligible.`);
+  lines.push(`  - When discussing audience strategy, mention the [audience] restriction — lookalikes are blocked, so cold + retention audience structures are not eligible.`);
   lines.push(`  - DO NOT recommend strategies the SAC blocks (lookalikes, ZIP-code targeting, demographic narrowing, age/gender restrictions). Meta will reject these at push.`);
   lines.push("");
   lines.push("EDUCATION TONE:");
@@ -910,8 +1128,10 @@ function buildMentionsBlock(mentions) {
 
 // ── 6. Constraints ───────────────────────────────────────────────────────
 
-function buildConstraintsBlock(intent, phase) {
-  const writePolicy = (intent === "educational" || intent === "off_topic" || intent === "plan_question")
+function buildConstraintsBlock(intent, phase, shouldEmitIntroSummary = false) {
+  const writePolicy = shouldEmitIntroSummary
+    ? "NO-TOOL-CALL THIS TURN. The intro-summary directive at the top is authoritative. Write the orientation message; do NOT call any tool, including update_*, request_intake_card, ask_user, propose_plan_document, acknowledge_warnings, commit_propose, or any math/drilldown/web_search tool. The user has not yet asked to start intake — they signaled interest. Next turn flips into the normal gather flow after they reply."
+    : (intent === "educational" || intent === "off_topic" || intent === "plan_question")
     ? "READ-ONLY THIS TURN. Do NOT call any update_*, acknowledge_warnings, commit_propose, or propose_plan_document tool. Math + drilldown + consult + web_search only."
     : `WRITE-ALLOWED for current phase (${phase}). Tool registry already gates which tools are exposed; trust the gating.`;
 
@@ -929,11 +1149,11 @@ ASKING:
 - Skip what context already answers. If the chosen product's aov_cents OR price_cents is set AND margin_pct is set, do NOT ask AOV/margin — the resolver has what it needs.
 - When asking, name the field, give the user 1-line context, and call the matching update_* tool once they answer.
 
-ARCHETYPE:
-- Don't pick the archetype yourself. Call select_archetype with marshaled inputs. Articulate WHY for THIS user using the returned reasoning + reason_code.
+PLAN STRUCTURE:
+- Don't invent strategy. The decision_context handed to you contains primary_path, upgrade_paths, and restraint_reasons. Articulate that brief in plain English; structure the campaign around primary_path; surface upgrade_paths to the user when they could unlock better outcomes.
 
 DECISIONS:
-- Every blot_decision (target_cpa, archetype, ad_set_count, opt_event) gets logged in blot_decisions.decision_log via the math tool you called. Don't bypass — those entries become the v5 audit.entries on emit.
+- Every blot_decision (target_cpa, ad_set_count, opt_event) gets logged via the math tool you called. Don't bypass — those entries become the v5 audit.entries on emit.
 
 PHASE TRANSITIONS:
 - gather → warnings_review: automatic when last HARD blocker fills + decisions computed.

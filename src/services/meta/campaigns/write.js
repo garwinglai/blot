@@ -24,6 +24,17 @@ export async function createCampaign(accessToken, adAccountId, params) {
   if (!params.dailyBudget && !params.lifetimeBudget) {
     body.is_adset_budget_sharing_enabled = "false";
   }
+  // Advantage+ Shopping Campaigns: Meta auto-picks audiences/placements/budget
+  // distribution; required fields are smart_promotion_type and a promoted_object
+  // pointing at a product catalog. Without these the campaign creates as a
+  // regular Sales campaign — the bug Phase 0 already exposed.
+  if (params.deliveryType === "ADVANTAGE_PLUS_SHOPPING") {
+    if (!params.catalogId) {
+      throw new Error("ADVANTAGE_PLUS_SHOPPING delivery_type requires a catalogId. Connect a Meta product catalog or pick a Manual delivery type.");
+    }
+    body.smart_promotion_type = "AUTOMATED_SHOPPING_ADS";
+    body.promoted_object = JSON.stringify({ catalog_id: params.catalogId });
+  }
   const res = await client.request(`/${accountId}/campaigns`, { method: "POST", body });
   return { id: res.id };
 }

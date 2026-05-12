@@ -148,12 +148,38 @@ export async function POST(request, { params }) {
       sub_niche: plan.plan_data.sub_niche || null,
     };
 
+    // Defensive past-customer exclusion. The strategist SHOULD wire the
+    // customer-list audience into ad_set targeting.excluded_custom_audiences
+    // when generating the plan; this is the safety net for plans that were
+    // generated before exclusion-wiring shipped or where the LLM forgot.
+    // We resolve the user's customer_list_choice (a customer_lists row id)
+    // to the past_customers_audience_id Meta needs.
+    let defensiveExclusionAudienceId = null;
+    if (plan.conversation_id) {
+      try {
+        const { data: conv } = await supabase
+          .from("conversations").select("metadata")
+          .eq("id", plan.conversation_id).eq("user_id", user.id).maybeSingle();
+        const choice = conv?.metadata?.working_draft?.user_inputs?.customer_list_choice;
+        if (choice && choice !== "cold_prospecting") {
+          const { data: list } = await supabase
+            .from("customer_lists")
+            .select("past_customers_audience_id")
+            .eq("id", choice).eq("user_id", user.id).maybeSingle();
+          defensiveExclusionAudienceId = list?.past_customers_audience_id || null;
+        }
+      } catch (resolveErr) {
+        console.warn("[plans/push] defensive exclusion resolution failed:", resolveErr.message);
+      }
+    }
+
     const result = await pushPlanToMeta({
       accessToken, adAccountId,
       planData: plan.plan_data, campaignName,
       experiments: experiments || [], generatedAds: generatedAds || [],
       pixelId, landingPageUrl,
       brandKit: brandKitForPush,
+      defensiveExclusionAudienceId,
     });
 
     // ── Store Meta IDs in DB (multi-campaign) ──

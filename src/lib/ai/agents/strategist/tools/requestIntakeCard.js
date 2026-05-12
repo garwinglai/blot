@@ -12,6 +12,8 @@
  *   geo              → user expressed regional intent OR you want to confirm scope
  *   customer_list    → cohort signals available + retention archetype eligible
  *   sub_niche        → industry has subNiche definition (Finance/Legal/etc) and choice missing
+ *   catalog          → decision_context.recommendation.upgrade_paths includes the
+ *                      catalog upgrade AND user is on Shopify; SOFT (not HARD)
  *
  * The tool returns metadata that runStrategist threads into the assistant
  * message's `metadata.intake_card_request`. ChatMessage renders the matching
@@ -35,6 +37,7 @@ const SUPPORTED_CARD_TYPES = [
   "geo",
   "customer_list",
   "sub_niche",
+  "catalog",    // SOFT upgrade card — only when decision_context surfaces ASC as upgrade path
 ];
 
 // Industries Meta classifies under Special Ad Category (SAC) — these are the

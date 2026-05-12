@@ -92,6 +92,12 @@ export async function pushPlanToMeta({
   accessToken, adAccountId, planData, campaignName,
   experiments, generatedAds, pixelId, landingPageUrl,
   pageId: pageIdOverride, brandKit,
+  // Defensive net for past-customer exclusion. The strategist SHOULD wire this
+  // into plan_data ad_set targeting; this catches the case where the plan was
+  // generated before exclusion-wiring shipped or the LLM forgot. Pass the user's
+  // resolved past_customers_audience_id (NOT the customer_lists row id, NOT
+  // the "cold_prospecting" sentinel). Null = no defensive injection.
+  defensiveExclusionAudienceId = null,
 }) {
   const createdCampaignIds = []; // track for cleanup on failure
 
@@ -119,6 +125,7 @@ export async function pushPlanToMeta({
         metaObjective, optimizationGoal, billingEvent, promotedObject,
         ctaType, specialAdCategories, isLifetime,
         experiments, generatedAds, landingPageUrl,
+        defensiveExclusionAudienceId,
       });
       createdCampaignIds.push(result.metaCampaignId);
       campaignResults.push(result);
@@ -143,6 +150,7 @@ async function pushSingleCampaign({
   metaObjective, optimizationGoal, billingEvent, promotedObject,
   ctaType, specialAdCategories, isLifetime,
   experiments, generatedAds, landingPageUrl,
+  defensiveExclusionAudienceId,
 }) {
   const isCBO = campaignEntry.budget_level === "campaign";
   const isDCO = campaignEntry.creative_format === "components";
@@ -154,6 +162,16 @@ async function pushSingleCampaign({
   const campaignParams = {
     name: label, objective: metaObjective, status: "PAUSED", specialAdCategories,
   };
+  // Translate the LLM-articulated delivery_type to Meta API params. ASC requires
+  // a catalog_id to attach as promoted_object — sanityCheck.checkCatalogForAsc
+  // already rejects ASC plans without a catalog upstream, but we re-validate
+  // here as a defense-in-depth in case a stale plan slips through.
+  if (campaignEntry.delivery_type) {
+    campaignParams.deliveryType = campaignEntry.delivery_type;
+    if (campaignEntry.delivery_type === "ADVANTAGE_PLUS_SHOPPING") {
+      campaignParams.catalogId = campaignEntry.catalog_id;
+    }
+  }
   // CBO: budget on campaign level
   if (isCBO) {
     if (isLifetime) {
@@ -178,6 +196,7 @@ async function pushSingleCampaign({
       ctaType, isLifetime, isCBO, isDCO, metaCampaignId, label,
       optimizationGoal, billingEvent, promotedObject,
       experiments, generatedAds, landingPageUrl,
+      defensiveExclusionAudienceId,
     });
   } catch (innerErr) {
     try { await archiveCampaign(accessToken, metaCampaignId); }
@@ -191,6 +210,7 @@ async function pushAdSetsAndAds({
   ctaType, isLifetime, isCBO, isDCO, metaCampaignId, label,
   optimizationGoal, billingEvent, promotedObject,
   experiments, generatedAds, landingPageUrl,
+  defensiveExclusionAudienceId,
 }) {
   // ── Create ad sets ──
   const adSets = campaignEntry.ad_sets || [];
@@ -211,9 +231,31 @@ async function pushAdSetsAndAds({
       if (adSet.targeting?.regions?.length) targeting.geo_locations.regions = adSet.targeting.regions;
     }
 
+    // Pull planned exclusions + Advantage+ Audience flag from plan_data. The
+    // strategist sets these on each ad_set's targeting object; createAdSet
+    // (adsets/write.js) merges them into the Meta API call.
+    const plannedExclusions = Array.isArray(adSet.targeting?.excluded_custom_audiences)
+      ? [...adSet.targeting.excluded_custom_audiences]
+      : [];
+
+    // Defensive auto-injection of past-customer exclusion. If the user picked
+    // a customer list AND no ad_set already excludes that audience, inject it.
+    // Belt-and-suspenders against the strategist forgetting to wire exclusion.
+    // Skip "cold_prospecting" sentinel — caller resolves it to null.
+    const exclusionIdSet = new Set(plannedExclusions.map((a) => a?.id || a));
+    if (defensiveExclusionAudienceId && !exclusionIdSet.has(defensiveExclusionAudienceId)) {
+      plannedExclusions.push({ id: defensiveExclusionAudienceId });
+    }
+
+    // Advantage+ Audience expansion at the ad set level. Default off; strategist
+    // opts in via targeting.advantage_audience === true on the plan ad_set.
+    const wantsAdvantageAudience = adSet.targeting?.advantage_audience === true;
+
     const params = {
       name: adSet.name, campaignId: metaCampaignId, targeting, status: "PAUSED",
       optimizationGoal, billingEvent,
+      advantageAudience: wantsAdvantageAudience,
+      excludedCustomAudiences: plannedExclusions,
     };
 
     // ABO: budget on ad sets. CBO: no budget on ad sets (campaign controls it).

@@ -79,15 +79,62 @@ function computeGroundedCacheKey({ product, intent, brand, recencyMonths }) {
 // One combined query is faster + cheaper than three separate (Tavily charges
 // per search). Tavily's advanced search returns mixed authority results we
 // filter post-hoc.
+//
+// Query specificity matters: a query of just "Sports industry CPM 2025"
+// returns broad category averages that inflate CVR estimates for high-AOV
+// products. Adding audience role, optimization event, AOV tier, and the
+// CURRENT YEAR pulls more targeted articles into the Tavily result set.
 function buildBenchmarkQuery({ product, intent }) {
   const parts = [];
   if (product?.industry) parts.push(product.industry);
+
   if (product?.type && product.type !== "physical_product") parts.push(product.type);
-  // Price tier — premium products have different benchmarks than impulse buys.
-  const priceBucket = estimatorBuckets.bucketPrice(product?.price_cents || 0);
-  if (priceBucket === "200_1000" || priceBucket === "1000_plus") parts.push("premium price");
-  parts.push("Meta Facebook ads CPM CTR conversion rate benchmarks 2025");
+
+  // Price/AOV tier — premium products have different benchmarks than impulse buys.
+  // Use the higher of price_cents or aov_cents so high-AOV bundles aren't missed.
+  //
+  // The magnet phrases below are the *exact terms* DTC benchmark publishers use
+  // in article titles and headers ("considered purchase", "high-ticket $500+",
+  // "luxury", etc.). Tavily's semantic search matches more accurately on these
+  // anchors than on exact dollar amounts ($749.95 would over-narrow and miss
+  // articles that say "products over $500" or "high-AOV DTC").
+  //
+  // Business-model-agnostic: a $500/mo SaaS hits the same tier as a $500
+  // snowboard. For SaaS-specific magnets later (MRR, ARR, enterprise sales
+  // cycle), branch on product.type AND tier.
+  const aovOrPrice = Math.max(product?.aov_cents || 0, product?.price_cents || 0);
+  const tier = estimatorBuckets.bucketPrice(aovOrPrice);
+  if (tier === "1000_plus") parts.push("luxury high-ticket $1000+ AOV high-consideration");
+  else if (tier === "200_1000") parts.push("high-ticket $500+ AOV considered purchase");
+  else if (tier === "75_200") parts.push("$100+ AOV DTC");
+  else if (tier === "25_75") parts.push("sub-$100 DTC");
+
+  // Audience role meaningfully shifts CTR + CVR. Retention/retargeting
+  // benchmarks differ ~2-5x from cold prospecting.
+  if (intent?.planned_audience_role === "retention") parts.push("retargeting retention");
+  else if (intent?.planned_audience_role === "prospecting") parts.push("cold prospecting");
+
+  // Optimization event — purchase-optimized campaigns have different CVR
+  // benchmarks than lead-gen or traffic.
+  if (intent?.planned_optimization_event === "PURCHASE") parts.push("purchase conversion");
+  else if (intent?.planned_optimization_event === "LEAD_GENERATION") parts.push("lead generation");
+
+  // Use the CURRENT YEAR (from intent.current_iso_date when available, else
+  // wall clock). Was hardcoded to "2025" — that fixed string biased Tavily
+  // toward older articles. Meta auction dynamics shift quarterly so freshness
+  // is critical.
+  const currentYear = resolveCurrentYear(intent?.current_iso_date);
+  parts.push(`Meta Facebook ads CPM CTR conversion rate benchmarks ${currentYear}`);
+
   return parts.join(" ");
+}
+
+function resolveCurrentYear(isoDate) {
+  if (isoDate) {
+    const d = new Date(isoDate);
+    if (!Number.isNaN(d.getTime())) return d.getFullYear();
+  }
+  return new Date().getFullYear();
 }
 
 // ── Format fetched results for AI prompt injection ──────────────────────
@@ -149,12 +196,19 @@ Your job:
 - If the fetched sources don't contain enough specific data for the user's segment, decline. Better honesty than fabrication.
 
 Hard rules:
-- Sources MUST be from 2025 or later. If the fetched sources are older, decline that metric (set null) or decline the whole call.
-- The "name" field in your sources output should be the publisher name. The "year" must be 2025+.
+- FRESHNESS: Meta auction dynamics shift quarterly (algorithm updates, iOS privacy, attribution-window changes, Advantage+ rollouts). Prefer sources from the CURRENT calendar year first. Accept sources from the prior calendar year only when no current-year data exists for that metric. Reject anything older than the prior year — those numbers predate major Meta shifts.
+- The "year" field in your sources output reflects the source publication year. Use it honestly — do not relabel a 2024 source as 2025.
 - Do NOT invent numbers. Every range value must trace to specific content in the fetched snippets.
 - If you can find CPM data but not CTR/CVR (or vice versa), return only the metrics you can ground. Set the others to null.
-- ranges must satisfy low ≤ mid ≤ high and have spread ≥ 30%.
-- Reason about THIS product specifically — premium price tiers ($200+) have different funnel mechanics than impulse buys.
+- Ranges must satisfy low ≤ mid ≤ high and have spread ≥ 30%.
+
+CATEGORY-AVERAGE BIAS (critical for premium products):
+- Broad category benchmarks (e.g. WordStream's "Sports & Recreation CVR 5.48%", Triple Whale's "overall Meta CVR 1.6%") blend high-volume impulse-priced items with high-AOV considered purchases. They are NOT representative of $500+ products.
+- When the fetched sources only contain category-level data AND the product is high-AOV ($500+ in price_cents OR aov_cents), set the high end of CVR significantly BELOW the cited category average. A reasonable adjustment: ~30-50% of the category mean. Cite this explicitly in reasoning ("Category CVR of 5.48% blends all price tiers; for a $750 product we model the ceiling at ~2%").
+- For CTR, premium considered purchases under-perform broad category averages by 20-40% — apply similar downward adjustment when category-level is the only available data.
+- This is honest discounting, not fabrication. Surface the adjustment in caveats so the user understands the source-to-estimate gap.
+
+Reason about THIS product specifically — price tier, audience role (retention vs cold), brand recognition, season, and pixel maturity all matter.
 
 Output: structured JSON matching the schema. Decline cleanly if sources don't support a confident range; do not invent.`;
 
@@ -189,7 +243,12 @@ function buildUserPrompt({ product, intent, brand, customer, fetchedSources }) {
 
 // ── Main entry point ────────────────────────────────────────────────────
 
-const RECENCY_MONTHS = 12;
+// Tavily recency window. 9 months is the sweet spot: captures annual benchmark
+// reports (published Jan–Mar) AND quarterly DTC updates (Triple Whale, Wordstream
+// refresh quarterly), without pulling in 1-year-stale articles that predate
+// recent Meta shifts. 12 months pulled too much stale content; 6 months
+// missed annual reports.
+const RECENCY_MONTHS = 9;
 
 /**
  * @typedef {import("./funnelEstimator").FunnelEstimateOutput & { fetched_url_count?: number }} GroundedFunnelEstimate
@@ -221,12 +280,42 @@ export async function funnelEstimatorGrounded({
     return { ...cached, cache_key: cacheKey, source: "cache" };
   }
 
-  // 2. Fetch sources from Tavily (the grounding step)
+  // 2. Fetch sources from Tavily (the grounding step).
+  //
+  // Two-pass fallback: if the current-year query returns <2 authority-filtered
+  // results, retry with the prior year. Reasoning: very-current benchmark
+  // articles can be sparse mid-year (annual reports drop Jan–Mar). Falling
+  // back to last year's data is still useful — better than 1 source or a
+  // decline. Caveats in the AI output will note the staleness.
+  const currentYear = resolveCurrentYear(intent?.current_iso_date);
   const query = buildBenchmarkQuery({ product, intent });
   console.log("\n[cpa-debug:funnelEstimatorGrounded] Tavily search starting");
-  console.dir({ query, recency_months: RECENCY_MONTHS }, { depth: null, colors: true });
-  const sources = await fetchBenchmarkSources({ query, recencyMonths: RECENCY_MONTHS });
+  console.dir({ query, recency_months: RECENCY_MONTHS, year: currentYear }, { depth: null, colors: true });
+  let sources = await fetchBenchmarkSources({ query, recencyMonths: RECENCY_MONTHS });
   console.log(`[cpa-debug:funnelEstimatorGrounded] Tavily returned ${sources.length} authority-filtered results`);
+
+  if (sources.length < 2) {
+    const fallbackQuery = query.replace(String(currentYear), String(currentYear - 1));
+    if (fallbackQuery !== query) {
+      console.log("[cpa-debug:funnelEstimatorGrounded] thin results — retrying with prior year");
+      console.dir({ fallback_query: fallbackQuery, recency_months: RECENCY_MONTHS + 12 }, { depth: null, colors: true });
+      // Widen recency to 21 months for the fallback so we actually capture
+      // last year's annual reports.
+      const fallbackSources = await fetchBenchmarkSources({
+        query: fallbackQuery,
+        recencyMonths: RECENCY_MONTHS + 12,
+      });
+      // Merge unique URLs; current-year results stay first (higher priority).
+      const seen = new Set(sources.map((s) => s.url));
+      for (const s of fallbackSources) {
+        if (!seen.has(s.url)) {
+          sources.push(s);
+          seen.add(s.url);
+        }
+      }
+      console.log(`[cpa-debug:funnelEstimatorGrounded] After fallback merge: ${sources.length} sources`);
+    }
+  }
 
   // If no sources passed the authority filter, decline immediately rather
   // than asking AI to synthesize from nothing.
@@ -259,12 +348,34 @@ export async function funnelEstimatorGrounded({
     aiOutput = object;
   } catch (err) {
     console.warn("[cpa-debug:funnelEstimatorGrounded] AI call failed:", err.message);
-    return {
+    // Same diagnostic dump as funnelEstimator — without this, the message
+    // "did not match schema" is unactionable. Surfaces err.text (raw model
+    // output), cause (Zod issues), finishReason, usage.
+    console.dir({
+      error_name: err?.name,
+      error_keys: Object.getOwnPropertyNames(err || {}),
+      text_excerpt: typeof err?.text === "string" ? err.text.slice(0, 800) : err?.text,
+      value_excerpt: typeof err?.value === "string" ? err.value.slice(0, 800) : err?.value,
+      finish_reason: err?.finishReason,
+      cause_name: err?.cause?.name,
+      cause_message: err?.cause?.message,
+      cause_issues: err?.cause?.issues || err?.cause?.errors,
+      usage: err?.usage,
+    }, { depth: 4, colors: true });
+
+    const declinedResult = {
       declined: true,
       decline_reason: `Grounded AI call failed: ${err.message}`,
       cpm_cents: null, ctr_pct: null, cvr_pct: null,
       reasoning: "", caveats: [], fetched_url_count: sources.length,
     };
+    // Cache the failure to avoid burning Tavily + AI synthesis credits
+    // re-running the same inputs every chat turn. Standard TTL applies;
+    // clear strategist_cache or bump SCHEMA_VERSION to force refresh.
+    if (cacheUpdates) {
+      cacheUpdates.funnel_estimate_grounded = buildHashedCacheEntry(cacheKey, declinedResult);
+    }
+    return declinedResult;
   }
 
   // 4. Post-AI validation (range widening, decline-on-empty)

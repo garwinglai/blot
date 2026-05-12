@@ -53,6 +53,16 @@ export function composePrefilledFromWorkingDraft({ workingDraft, contextSnapshot
     snapshotted_at: new Date().toISOString(),
   };
 
+  // LLM-articulated plan + decision context (when strategist refactor produced
+  // them). proposePlanDocument prefers proposed_plan over buildCampaignStructure
+  // so push.js sees the LLM's delivery_type, advantage_audience flag, and
+  // excluded_custom_audiences — without this rewire, the LLM-written plan would
+  // be silently overwritten by the deterministic structure builder.
+  const bd = workingDraft?.blot_decisions || {};
+  const proposedPlan = bd.proposed_plan || null;
+  const decisionContext = bd.decision_context || null;
+  const proposedPlanMeta = bd.proposed_plan_meta || null;
+
   return {
     // plan_version intentionally NOT set to "5.0" — see header rationale.
     // proposePlanDocument's isV5 check stays false, v4 path runs.
@@ -73,5 +83,13 @@ export function composePrefilledFromWorkingDraft({ workingDraft, contextSnapshot
     // its own defaults / LLM-supplied args.
     business_model: businessModel,
     business_name: businessName,
+
+    // LLM strategist outputs. proposePlanDocument reads these to override the
+    // deterministic structure builder when present, so the persisted plan_data
+    // carries delivery_type / advantage_audience / excluded_custom_audiences /
+    // optimization_event from the LLM articulator's structured output.
+    proposed_plan: proposedPlan,
+    decision_context: decisionContext,
+    proposed_plan_meta: proposedPlanMeta,
   };
 }

@@ -163,5 +163,17 @@ export function buildFallbackToolsForPhase(ctx, state) {
       propose_plan_document: createProposePlanDocumentTool(ctx),
     };
   }
+  // plan_review fallback needs commit_propose. Without it, the LLM in
+  // fallback can't transition the plan to emit phase and falls through to
+  // request_intake_card (re-surfacing budget_schedule) — the dogfood
+  // "budget loop after push" bug. The main loop already exposes
+  // commit_propose in plan_review; fallback was incorrectly omitting it.
+  if (state.phase === "plan_review") {
+    const updates = createUpdateInputTools(ctx);
+    const commitProposeOnly = updates.commit_propose
+      ? { commit_propose: updates.commit_propose }
+      : {};
+    return { ...conversation, ...intakeCards, ...planEdit, ...commitProposeOnly };
+  }
   return { ...conversation, ...intakeCards, ...planEdit };
 }

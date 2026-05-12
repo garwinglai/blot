@@ -7,6 +7,10 @@
   --color-plum: #795da5;
   --color-grape: #bba8cF;
   --color-apricot: #F4A798;
+  /* Deeper apricot — same hue family as --color-apricot but ~50% darker.
+     Used where apricot text needs strong contrast against paper / light
+     apricot backgrounds (e.g. chat panel link buttons). */
+  --color-apricot-deep: #B25A45;
   --color-slate: #7d8791;
   --color-silver: #b0b7bf;
 

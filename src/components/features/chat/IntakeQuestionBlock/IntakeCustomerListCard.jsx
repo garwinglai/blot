@@ -11,19 +11,16 @@ import {
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { useCustomerLists } from "@/hooks/integrations/useCustomerLists";
 import { useIntegrations } from "@/hooks/integrations/useIntegrations";
-import MetaCustomAudienceTosModal from "@/components/features/settings/AudiencesSection/MetaCustomAudienceTosModal";
+import MetaCustomAudienceTosModal from "@/components/features/settings/DefaultsSection/MetaCustomAudienceTosModal";
 import IntakeFooter from "./IntakeFooter";
-
-// Meta's hard minimum: below this, Custom Audience won't deliver and lookalike
-// won't build. Sourced from Meta's Custom Audience documentation.
-const MIN_MATCH_THRESHOLD = 100;
+import { classifyAudienceState } from "@/lib/audiences/state";
 
 /**
  * Intake audience step — chooser, not a builder.
  *
  * The user picks from audiences they've already built in
- * Settings → Audiences. Building / uploading / Shopify-syncing all happens
- * in that panel; this step never creates or modifies an audience. It only
+ * Settings → Defaults → Audience. Building / uploading / Shopify-syncing all
+ * happens in that panel; this step never creates or modifies an audience. It only
  * surfaces existing ones, opens the panel for new ones, and (Phase 4) flags
  * any audiences stuck on Meta TOS so the user can unblock them.
  *
@@ -74,25 +71,9 @@ export default function IntakeCustomerListCard({
   //   tos_pending — Meta TOS not accepted; CA pending push.
   //   failed     — Meta push failed.
   //   unknown    — Defensive fallback.
-  const classifyState = useCallback((list) => {
-    if (!list) return "unknown";
-    if (list.status === "pending_meta") return "tos_pending";
-    if (list.status === "failed") return "failed";
-    // Meta still processing — matching not yet final.
-    if (list.status === "uploading") return "matching";
-    if (list.status === "uploaded" && list.meta_match_count == null) return "matching";
-    // Meta finished, but the matched count is below the hard minimum.
-    if (list.status === "uploaded"
-      && list.meta_match_count != null
-      && list.meta_match_count < MIN_MATCH_THRESHOLD) return "too_small";
-    // Meta finished, audience built, count is usable.
-    if (list.status === "uploaded"
-      && !!list.past_customers_audience_id
-      && (list.meta_match_count == null || list.meta_match_count >= MIN_MATCH_THRESHOLD)) {
-      return "ready";
-    }
-    return "unknown";
-  }, []);
+  // Wraps the shared classifier; useCallback identity is what the downstream
+  // useEffects depend on, not the function body.
+  const classifyState = useCallback((list) => classifyAudienceState(list), []);
 
   const isSelectable = useCallback((list) => {
     const s = classifyState(list);
@@ -137,7 +118,7 @@ export default function IntakeCustomerListCard({
   }, [selectedId, lists, isSelectable]);
 
   const openAudiencesPanel = useCallback(() => {
-    openPanel("audiences");
+    openPanel("defaults", { section: "audience" });
   }, [openPanel]);
 
   // After TOS acceptance, retry the push for any pending_meta lists. Each
@@ -179,14 +160,24 @@ export default function IntakeCustomerListCard({
     if (!selectedId) return;
     const picked = lists.find((l) => l.id === selectedId);
     if (!picked) return;
-    // `label` is what IntakeConfirmCard renders in the review row, so it
-    // needs to be human-readable. Append match count when present so the
-    // user can see the audience's strength at a glance.
+    // `label` is what IntakeConfirmCard renders in the review row.
+    // When Meta hides the count under its privacy floor, we say "Matched"
+    // without a number — never invent one. When the count is real, surface it.
     const baseName = picked.name || "Untitled list";
-    const matchCount = picked.meta_match_count || 0;
-    const label = matchCount > 0
-      ? `${baseName} · ${matchCount.toLocaleString()} matched`
-      : baseName;
+    const isFloor = picked.meta_match_count_is_floor === true;
+    const matchCount = isFloor ? null : (picked.meta_match_count ?? null);
+    const label = isFloor
+      ? `${baseName} · Matched`
+      : (matchCount != null && matchCount > 0)
+        ? `${baseName} · ${matchCount.toLocaleString()} matched`
+        : baseName;
+    // Suppress save_as_default when the selected audience is still matching.
+    // The UI disables the checkbox in that case but the underlying state may
+    // still be true if the user ticked it before selecting a matching row.
+    // Letting it leak through would write a default that the seed-time
+    // validator (runStrategist) would then have to reject — cleaner to gate
+    // here at the source.
+    const effectiveSaveAsDefault = saveAsDefault && classifyState(picked) !== "matching";
     onSelect?.({
       listId: picked.id,
       label,
@@ -195,16 +186,17 @@ export default function IntakeCustomerListCard({
       name: picked.name,
       rowCount: picked.row_count,
       audienceId: picked.meta_audience_id || null,
-      matchCount: picked.meta_match_count || null,
+      matchCount,
+      matchCountIsFloor: isFloor,
       viability: picked.meta_viability || null,
       past_customers_audience_id: picked.past_customers_audience_id || null,
       value_based_audience_id: picked.value_based_audience_id || null,
       lookalike_audience_id: picked.lookalike_audience_id || null,
       lookalike_source: picked.lookalike_source || null,
       lookalike_countries: picked.lookalike_countries || [],
-      save_as_default: saveAsDefault,
+      save_as_default: effectiveSaveAsDefault,
     });
-  }, [selectedId, lists, onSelect, saveAsDefault]);
+  }, [selectedId, lists, onSelect, saveAsDefault, classifyState]);
 
   const hasLists = lists.length > 0;
 
@@ -279,19 +271,42 @@ export default function IntakeCustomerListCard({
         </>
       )}
 
-      <label className="flex items-start gap-2 cursor-pointer pt-1">
-        <input
-          type="checkbox"
-          checked={saveAsDefault}
-          onChange={(e) => setSaveAsDefault(e.target.checked)}
-          disabled={disabled}
-          className="mt-0.5 w-3.5 h-3.5 rounded border-slate/30 text-plum focus:ring-plum/30"
-        />
-        <span className="text-[12px] leading-snug">
-          <span className="text-ink/80">Save as default</span>
-          <span className="text-ink/45"> · Can edit in settings</span>
-        </span>
-      </label>
+      {/* Disable "Save as default" when the selected audience is still
+          matching. Saving a matching audience as default risks a permanently
+          broken default: if Meta later classifies it too_small or the match
+          fails, future conversations seed a dead audience id and skip the
+          card silently. User can save-as-default for ready audiences or
+          cold-prospecting skips — both are stable states. */}
+      {(() => {
+        const selected = selectedId ? lists.find((l) => l.id === selectedId) : null;
+        const selectedState = selected ? classifyState(selected) : null;
+        const saveDisabled = disabled || selectedState === "matching";
+        const saveTooltip = selectedState === "matching"
+          ? "You can save this as default once Meta finishes matching the audience."
+          : undefined;
+        return (
+          <label
+            className={`flex items-start gap-2 pt-1 ${saveDisabled ? "cursor-not-allowed opacity-60" : "cursor-pointer"}`}
+            title={saveTooltip}
+          >
+            <input
+              type="checkbox"
+              checked={saveAsDefault && !saveDisabled}
+              onChange={(e) => setSaveAsDefault(e.target.checked)}
+              disabled={saveDisabled}
+              className="mt-0.5 w-3.5 h-3.5 rounded border-slate/30 text-plum focus:ring-plum/30"
+            />
+            <span className="text-[12px] leading-snug">
+              <span className="text-ink/80">Save as default</span>
+              {selectedState === "matching" ? (
+                <span className="text-ink/45"> · Available once matching finishes</span>
+              ) : (
+                <span className="text-ink/45"> · Can edit in settings</span>
+              )}
+            </span>
+          </label>
+        );
+      })()}
 
       {/* Primary button morphs based on selection: it's "Skip for now" when
           nothing is picked (the natural action) and "Continue" once an
@@ -338,15 +353,26 @@ function EmptyState({ onAdd, disabled }) {
 }
 
 function AudienceRow({ list, state, isSelected, selectable = true, onSelect, disabled }) {
-  const { name, source, row_count: rowCount, meta_match_count: matchCount } = list;
+  const { name, source, row_count: rowCount, meta_match_count: rawMatchCount } = list;
+  // Privacy-floor flag is the authoritative signal from Meta: when true, the
+  // exact count is hidden (Meta returned 1000/1000). We never surface a
+  // number in that case — saying "1,000 matched" when it could be 50 lies
+  // to the user. Falls back to the legacy "match_count > row_count" proxy
+  // only for pre-migration rows where the flag isn't set yet.
+  const isFloor = list.meta_match_count_is_floor === true
+    || (list.meta_match_count_is_floor == null
+        && rawMatchCount != null
+        && rowCount != null
+        && rawMatchCount > rowCount);
+  const matchCount = isFloor ? null : rawMatchCount;
 
   const sourceLabel = source === "shopify" ? "Shopify" : source === "csv" ? "CSV" : "Custom";
-  const statusBadge = renderStatusBadge(state, matchCount);
+  const statusBadge = renderStatusBadge(state, matchCount, isFloor);
   const isDisabled = disabled || !selectable;
   const tooltip = state === "tos_pending"
     ? "Paused — accept Meta's Custom Audience Terms to enable."
     : state === "too_small"
-      ? `Too small — Meta needs at least ${MIN_MATCH_THRESHOLD} matched customers to use this audience.`
+      ? "Too small — Meta classified this audience as not deliverable. Upload a bigger list to use it."
       : state === "failed"
         ? "Upload failed — try resyncing in the Audiences panel."
         : undefined;
@@ -375,8 +401,9 @@ function AudienceRow({ list, state, isSelected, selectable = true, onSelect, dis
         <p className="text-[11px] text-slate/55 mt-0.5">
           {sourceLabel} · {rowCount?.toLocaleString() || 0} customers
           {matchCount != null && matchCount > 0 ? ` · ${matchCount.toLocaleString()} matched` : ""}
+          {isFloor && state === "ready" ? " · Matched (Meta hides exact count under 1,000)" : ""}
           {state === "matching" ? " · Matching with Meta…" : ""}
-          {state === "too_small" ? ` · Below Meta's ${MIN_MATCH_THRESHOLD}-match minimum` : ""}
+          {state === "too_small" ? " · Meta won't deliver to this audience" : ""}
         </p>
       </div>
       {isSelected && selectable && (
@@ -390,12 +417,12 @@ function AudienceRow({ list, state, isSelected, selectable = true, onSelect, dis
   );
 }
 
-function renderStatusBadge(state, matchCount) {
+function renderStatusBadge(state, matchCount, isFloor) {
   if (state === "ready") {
     return (
       <span className="inline-flex items-center gap-1 text-[10px] text-emerald-700 bg-emerald-50 border border-emerald-200/60 rounded-full px-1.5 py-0.5">
         <CheckCircleIcon className="w-2.5 h-2.5" /> Ready
-        {matchCount != null && matchCount > 0 ? ` · ${matchCount.toLocaleString()}` : ""}
+        {!isFloor && matchCount != null && matchCount > 0 ? ` · ${matchCount.toLocaleString()}` : ""}
       </span>
     );
   }

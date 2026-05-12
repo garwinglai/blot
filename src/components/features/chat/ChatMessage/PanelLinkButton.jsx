@@ -8,6 +8,9 @@ import {
   Cog6ToothIcon,
   ChartBarIcon,
   ChevronRightIcon,
+  UserGroupIcon,
+  MapPinIcon,
+  SignalIcon,
 } from "@heroicons/react/24/outline";
 
 const PANEL_MAP = {
@@ -16,22 +19,28 @@ const PANEL_MAP = {
   products:  { panel: "products",  Icon: ShoppingBagIcon },
   settings:  { panel: "settings",  Icon: Cog6ToothIcon },
   campaigns: { panel: "campaigns", Icon: ChartBarIcon },
+  defaults:  { panel: "defaults",  Icon: Cog6ToothIcon, sectionIcons: {
+    audience:  UserGroupIcon,
+    pixel:     SignalIcon,
+    ad_region: MapPinIcon,
+  }},
 };
 
-export default function PanelLinkButton({ panel, children }) {
+export default function PanelLinkButton({ panel, panelData, children }) {
   const { openPanel } = useWorkspace();
   const entry = PANEL_MAP[panel];
-  const Icon = entry?.Icon;
+  const section = panelData?.section;
+  const Icon = (section && entry?.sectionIcons?.[section]) || entry?.Icon;
 
   return (
     <button
       type="button"
-      onClick={() => openPanel(entry?.panel ?? panel, entry?.data)}
-      className="flex w-fit items-center gap-2 mt-3 mb-1 border-l-2 border-plum/40 pl-3 pr-1 py-1.5 text-sm font-medium text-ink hover:text-plum hover:border-plum transition-colors cursor-pointer"
+      onClick={() => openPanel(entry?.panel ?? panel, panelData ?? entry?.data)}
+      className="flex w-fit items-center gap-1.5 mt-2 mb-1 px-2.5 py-1 rounded-md border border-apricot/45 bg-apricot/[0.08] text-sm font-medium text-apricot-deep hover:bg-apricot/[0.16] hover:border-apricot-deep/55 transition-colors cursor-pointer"
     >
-      {Icon && <Icon className="w-4 h-4 text-plum/60" />}
+      {Icon && <Icon className="w-4 h-4 text-apricot-deep/85" />}
       <span>{children}</span>
-      <ChevronRightIcon className="w-3.5 h-3.5 text-plum/30" />
+      <ChevronRightIcon className="w-3.5 h-3.5 text-apricot-deep/65" />
     </button>
   );
 }

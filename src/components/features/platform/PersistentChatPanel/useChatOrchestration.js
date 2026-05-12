@@ -107,6 +107,11 @@ export function useChatOrchestration() {
   const hasProductImages = Array.isArray(bp?.productImages) && bp.productImages.length > 0;
   const hasAudienceTypeSelected = Boolean(bp?.audienceType);
   const hasProductImagesSelected = Boolean(bp?.hasNoImages || hasProductImages);
+  // Exposed for ActiveCardPill so it can hide once the user has submitted
+  // the card (working_draft.user_inputs has the corresponding field filled).
+  // Without this signal the pill loops back to a submitted card whenever the
+  // next assistant turn doesn't surface a new card of its own.
+  const workingDraftInputs = conversationData?.conversation?.metadata?.working_draft?.user_inputs || null;
   const productImagesSelectionStatus = bp?.hasNoImages ? "no_images" : hasProductImages ? "has_images" : "pending";
   const hasBudgetAndObjective = (bp?.budgetCents ?? bp?.budgetAmount) > 0;
 
@@ -180,7 +185,7 @@ export function useChatOrchestration() {
   }, [newChatSignal, handleNewChat]);
 
   const handleSend = useCallback(
-    async (content, mentions, model, _ar, _layoutId, imageUrls = [], _agentType = null, _suggestion = null, extraMetadata = null, contextImageUrl = null) => {
+    async (content, mentions, model, _ar, _layoutId, imageUrls = [], _agentType = null, _suggestion = null, extraMetadata = null, contextImageUrl = null, additionalExtraBody = null) => {
       const wasNew = !currentId;
       if (!currentId) setPendingMessage(content);
       if (imageUrls?.length > 0) setOptimisticProductImagesResolved(true);
@@ -241,7 +246,16 @@ export function useChatOrchestration() {
             ...(planContextFields || {}),
           };
         }
-        const extraBody = { ...(contextImageUrl ? { contextImageUrl } : {}), ...(pageContext ? { pageContext } : {}) };
+        // additionalExtraBody is how callers (e.g. handleSendQuickReply →
+        // StrategistCardShell) inject top-level request-body keys for the
+        // chat stream route. Used by the synthetic-trigger handshake to pass
+        // { source: "intake-submit", card_type } so the route can branch to
+        // runSyntheticTrigger.
+        const extraBody = {
+          ...(contextImageUrl ? { contextImageUrl } : {}),
+          ...(pageContext ? { pageContext } : {}),
+          ...(additionalExtraBody || {}),
+        };
         if (convId) await sendMessage(content, mentions, convId, model, _ar, _layoutId, imageUrls, null, extraMetadata, Object.keys(extraBody).length ? extraBody : undefined);
         if (wasNew) {
           // Title generation runs async on the server after the stream closes.
@@ -270,7 +284,9 @@ export function useChatOrchestration() {
   }, [selectConversation]);
 
   const handleSendQuickReply = useCallback(
-    (text, extraMeta) => handleSend(text, {}, null, null, null, [], null, null, extraMeta),
+    // Third arg (extraBody) lets callers like StrategistCardShell pass
+    // top-level keys to the chat stream route — see synthetic-trigger flow.
+    (text, extraMeta, extraBody) => handleSend(text, {}, null, null, null, [], null, null, extraMeta, null, extraBody),
     [handleSend]
   );
 
@@ -363,6 +379,8 @@ export function useChatOrchestration() {
     // Business profile derivations
     hasAudienceTypeSelected, hasProductImagesSelected, productImagesSelectionStatus,
     optimisticProductImagesResolved, hasBudgetAndObjective,
+    // Working-draft signal — consumed by ActiveCardPill to hide submitted cards.
+    workingDraftInputs,
     // Intake
     intakeActive, intakeDrafting, intakeQuestions, intakeInitialAnswers, intakeSuggestedAnswers, intakeCancelled,
     intakePaused, intakeResumeStep, submitIntakeAnswers, reviseIntake, cancelIntake, pauseIntakeForChat, resumeIntake, trackIntakeProgress,

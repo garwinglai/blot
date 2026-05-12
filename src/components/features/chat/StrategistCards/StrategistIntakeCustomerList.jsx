@@ -9,8 +9,8 @@ import IntakeCustomerListCard from "../IntakeQuestionBlock/IntakeCustomerListCar
  * Strategist wrapper around IntakeCustomerListCard.
  *
  * Customer-list pick drives two things downstream: past-customer exclusion
- * (so we don't waste budget on already-converted) AND the lookalike seed
- * (so prospecting starts warm). Skippable.
+ * (so we don't waste budget on already-converted) AND seeding the audience
+ * into Advantage+ Audience (so prospecting starts warm). Skippable.
  */
 export default function StrategistIntakeCustomerList({
   request,
@@ -39,7 +39,7 @@ export default function StrategistIntakeCustomerList({
   return (
     <StrategistCardShell
       title="Pick a customer audience"
-      subtitle={request?.reason || "Used to exclude past buyers and seed lookalikes."}
+      subtitle={request?.reason || "Used to exclude past buyers and seed targeting."}
       headerImage={logoUrl}
       conversationId={conversationId}
       onSendMessage={onSendMessage}

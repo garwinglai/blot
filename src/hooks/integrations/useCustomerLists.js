@@ -11,9 +11,9 @@ async function fetchCustomerLists() {
 
 /**
  * Fetch + cache the user's customer lists. Single source of truth used by
- * both the intake audience picker and the Settings → Audiences panel — they
- * share one cache entry, so adding a list in the panel flows back to the
- * intake picker in real time without prop drilling.
+ * both the intake audience picker and the Settings → Defaults → Audience
+ * panel — they share one cache entry, so adding a list in the panel flows
+ * back to the intake picker in real time without prop drilling.
  *
  * Mutate the cache externally with `mutate("customer-lists")` (or use the
  * returned `refresh()`) after build / upload / delete / resync to trigger
@@ -26,9 +26,13 @@ export function useCustomerLists(enabled = true) {
     enabled ? CACHE_KEY : null,
     fetchCustomerLists,
     {
+      // Background-cron updates meta_match_count silently (privacy-floor cap,
+      // matching → ready transitions, etc.). Without revalidate-if-stale the
+      // intake card can sit on hours-old SWR data and render numbers that
+      // disagree with the DB. Cheap GET; fine to refire on mount.
       revalidateOnFocus: false,
       revalidateOnReconnect: false,
-      revalidateIfStale: false,
+      revalidateIfStale: true,
     },
   );
   return {

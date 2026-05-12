@@ -35,8 +35,8 @@ export const MODELS = {
   // ── Anthropic ──
 
   "claude-sonnet": {
-    model: anthropic("claude-sonnet-4-20250514"),
-    label: "Claude Sonnet 4",
+    model: anthropic("claude-sonnet-4-6"),
+    label: "Claude Sonnet 4.6",
     provider: "Anthropic",
     providerOptions: {
       anthropic: { thinking: { type: "enabled", budgetTokens: 4000 } },

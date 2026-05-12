@@ -134,7 +134,10 @@ async function queryPlatformBenchmarks(supabase, dims) {
   if (dims.aovBracket) query.eq("aov_bracket", dims.aovBracket);
   if (dims.budgetBracket) query.eq("daily_budget_bracket", dims.budgetBracket);
   if (dims.optimizationEvent) query.eq("optimization_event", dims.optimizationEvent);
-  if (dims.geoRegion && dims.geoRegion !== "national") {
+  // "any" is the sentinel for "user hasn't picked geo yet — match across all
+  // regions." Real user picks (including intentional national targeting via
+  // deriveGeoRegion → "national") fall through and apply the filter.
+  if (dims.geoRegion && dims.geoRegion !== "any") {
     query.eq("geo_region", dims.geoRegion);
   }
   if (dims.audienceRole) query.eq("audience_role", dims.audienceRole);
@@ -173,7 +176,7 @@ async function queryRelaxed(supabase, dims) {
     if (relaxed.aovBracket) query.eq("aov_bracket", relaxed.aovBracket);
     if (relaxed.budgetBracket) query.eq("daily_budget_bracket", relaxed.budgetBracket);
     if (relaxed.optimizationEvent) query.eq("optimization_event", relaxed.optimizationEvent);
-    if (relaxed.geoRegion && relaxed.geoRegion !== "national") {
+    if (relaxed.geoRegion && relaxed.geoRegion !== "any") {
       query.eq("geo_region", relaxed.geoRegion);
     }
     if (relaxed.audienceRole) query.eq("audience_role", relaxed.audienceRole);
@@ -408,7 +411,10 @@ export async function resolveBenchmarks({
     budgetBracket: hasBudget ? toBudgetBracket(dailyBudgetCents) : null,
     objective,
     optimizationEvent: optimizationEvent || null,
-    geoRegion: geoRegion || "national",
+    // "any" sentinel = no geo filter (caller hasn't passed one). Distinct
+    // from deriveGeoRegion("national") which means the user actively picked
+    // national targeting and DOES want the filter applied.
+    geoRegion: geoRegion || "any",
     audienceRole: audienceRole || null,
   };
 

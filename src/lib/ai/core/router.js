@@ -90,13 +90,23 @@ export async function generateObjectWithFallback(tier, options) {
   const chain = CHAINS[tier];
   if (!chain?.length) throw new Error(`[Router] Unknown tier: ${tier}`);
 
+  // AI SDK v6 experimental_repairText: invoked when the model returns text
+  // that fails JSON parsing (trailing prose, missing brace, code-fence wrap,
+  // etc.). The repair function returns a corrected string for one more
+  // parse attempt before AI SDK throws NoObjectGeneratedError. Catches the
+  // "almost-valid JSON" class of failures without a full retry round-trip.
+  // Only used when the caller didn't already pass their own.
+  const enrichedOptions = {
+    experimental_repairText: defaultRepairText,
+    ...options,
+  };
+
   let lastError;
   for (const key of chain) {
     const config = MODELS[key];
     if (!config) continue;
     try {
-      // console.log(`[Router] generateObject → ${key} (${config.label})`);
-      const result = await generateObject({ ...options, model: config.model });
+      const result = await generateObject({ ...enrichedOptions, model: config.model });
       return result;
     } catch (err) {
       lastError = err;
@@ -104,6 +114,28 @@ export async function generateObjectWithFallback(tier, options) {
     }
   }
   throw lastError;
+}
+
+/**
+ * Strip common LLM wrappers around JSON so AI SDK's parser can succeed
+ * on a second pass: markdown code fences, leading/trailing prose, BOM.
+ * Returns the original text unchanged when no obvious repair applies —
+ * AI SDK will then throw NoObjectGeneratedError as usual.
+ */
+async function defaultRepairText({ text }) {
+  if (typeof text !== "string") return text;
+  let t = text.trim();
+  // Strip leading code fence (```json ... ``` or ``` ... ```)
+  const fence = t.match(/^```(?:json)?\s*([\s\S]*?)```$/);
+  if (fence) t = fence[1].trim();
+  // Find the outermost JSON object boundaries and discard anything outside.
+  // Handles "Here's the JSON: {...}" and "{...} Hope that helps!"
+  const firstBrace = t.indexOf("{");
+  const lastBrace = t.lastIndexOf("}");
+  if (firstBrace >= 0 && lastBrace > firstBrace) {
+    t = t.slice(firstBrace, lastBrace + 1);
+  }
+  return t;
 }
 
 // ── Streaming with fallback + reasoning ──────────────────────────────

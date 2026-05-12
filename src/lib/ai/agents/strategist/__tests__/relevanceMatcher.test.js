@@ -53,7 +53,7 @@ function buildAdset({
       cpm_cents: 1000,
       ctr_pct: 1.5,
       cvr_pct: 2.0,
-      cpa_cents: spendCents > 0 && conversions > 0 ? Math.round(spendCents / conversions) : null,
+      cost_per_event_cents: spendCents > 0 && conversions > 0 ? Math.round(spendCents / conversions) : null,
       learning_phase_exited,
     },
   };
@@ -650,7 +650,7 @@ describe("relevanceMatcher — event_type gating (Q2)", () => {
     // private builder; instead assert the shape of past_ad_sets a real
     // loadPastMetaAdSets call would produce, by checking the inline alias.
     const adset = buildAdset({ id: "as_1", conversions: 50 });
-    expect(adset.performance.cpa_cents).toBeGreaterThan(0);
+    expect(adset.performance.cost_per_event_cents).toBeGreaterThan(0);
     // After Q2 rename, event_type defaults to absent on test fixtures. Real
     // flow sets it from extractConversionsWithType. Test fixtures just need
     // to set it explicitly when behavior depends on it (see other tests).

@@ -81,7 +81,7 @@ function buildPastAdset({
   cpm_cents = 1300,
   ctr_pct = 1.5,
   cvr_pct = 2.0,
-  cpa_cents = 4500,
+  cost_per_event_cents = 4500,
   spend_cents = 100000,
   startDaysAgo = 30,
 } = {}) {
@@ -99,7 +99,7 @@ function buildPastAdset({
     top_ad: { landing_url: "https://shop.example.com/products/snowboard", headline: "x", body_snippet: "y" },
     performance: {
       spend_cents, impressions: 100000, link_clicks: 1500,
-      conversions, cpm_cents, ctr_pct, cvr_pct, cpa_cents,
+      conversions, cpm_cents, ctr_pct, cvr_pct, cost_per_event_cents,
       learning_phase_exited: true,
     },
   };
@@ -148,7 +148,7 @@ describe("computeBudgetRecommendation — cascade", () => {
   it("Layer 2: relevance match used when stat-power passed and full-funnel match exists", async () => {
     const draft = buildDraft();
     const adset = buildPastAdset({
-      id: "as_1", conversions: 80, cpm_cents: 1500, ctr_pct: 1.5, cvr_pct: 2.0, cpa_cents: 4500,
+      id: "as_1", conversions: 80, cpm_cents: 1500, ctr_pct: 1.5, cvr_pct: 2.0, cost_per_event_cents: 4500,
     });
     const snap = buildSnapshot({ pastAdSets: [adset] });
 
@@ -436,7 +436,7 @@ describe("computeBudgetRecommendation — Strong/Moderate tier widening (Commit 
 
   it("Strong tier: high end is observed worst CPA (no widening)", async () => {
     const draft = buildDraft();
-    const adset = buildPastAdset({ id: "as_1", conversions: 120, cpa_cents: 4000 });
+    const adset = buildPastAdset({ id: "as_1", conversions: 120, cost_per_event_cents: 4000 });
     const snap = buildSnapshot({ pastAdSets: [adset] });
     relevanceMatcherMock.mockResolvedValueOnce({
       match_quality: "strong",
@@ -452,7 +452,7 @@ describe("computeBudgetRecommendation — Strong/Moderate tier widening (Commit 
 
   it("Moderate tier: high end is widened +25%", async () => {
     const draft = buildDraft();
-    const adset = buildPastAdset({ id: "as_1", conversions: 60, cpa_cents: 4000 });
+    const adset = buildPastAdset({ id: "as_1", conversions: 60, cost_per_event_cents: 4000 });
     const snap = buildSnapshot({ pastAdSets: [adset] });
     relevanceMatcherMock.mockResolvedValueOnce({
       match_quality: "partial",
@@ -483,7 +483,7 @@ describe("computeBudgetRecommendation — Partial projection (Commit 8)", () => 
     // Past ad set with cpm/ctr but used as cpm_ctr_only (e.g., learning phase or different product)
     const adset = buildPastAdset({
       id: "as_1", conversions: 30, cpm_cents: 1500, ctr_pct: 1.8, cvr_pct: null,
-      cpa_cents: null, spend_cents: 50000,
+      cost_per_event_cents: null, spend_cents: 50000,
     });
     const snap = buildSnapshot({ pastAdSets: [adset] });
     relevanceMatcherMock.mockResolvedValueOnce({

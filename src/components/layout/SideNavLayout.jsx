@@ -20,9 +20,11 @@ export default function SideNavLayout({
         <div className="w-full max-w-5xl">
           <div className="flex items-stretch">
             {/* Side Navigation */}
-            <aside className="w-48 shrink-0 px-4 sticky top-40 self-start">
-              {title && (
+            <aside className="w-48 shrink-0 px-4 sticky top-12 self-start">
+              {title ? (
                 <h1 className="text-xl font-semibold text-ink mb-6 px-3">{title}</h1>
+              ) : (
+                <div className="text-xl mb-6 invisible" aria-hidden="true">&nbsp;</div>
               )}
               <nav className="space-y-1">
                 {navItems.map((item) => {
@@ -82,9 +84,9 @@ export default function SideNavLayout({
             <div className="w-px bg-slate/20 shrink-0" />
 
             {/* Main Content - mirrors aside structure for alignment */}
-            <main className="flex-1 px-8">
-              {/* Spacer matches title height + margin */}
-              {title && <div className="text-xl mb-6 invisible" aria-hidden="true">&nbsp;</div>}
+            <main className="flex-1 pl-8 pr-4">
+              {/* Spacer matches title height + margin so first content row lines up with first nav row */}
+              <div className="text-xl mb-6 invisible" aria-hidden="true">&nbsp;</div>
               {/* Content area - py-2 matches nav item padding */}
               <div className="py-2">{children}</div>
             </main>

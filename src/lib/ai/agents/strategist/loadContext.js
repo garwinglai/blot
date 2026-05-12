@@ -62,6 +62,55 @@ function pickStatedDailyCents(conversation) {
   return null;
 }
 
+/**
+ * Segment past ad sets by event_type ("purchase" | "lead" | "subscribe" | etc.)
+ * and aggregate per-segment performance. Surfaced on context_snapshot.meta so
+ * downstream consumers (decision_context, projection cascade) never accidentally
+ * project lead-event CPA as if it were purchase-event CPA.
+ *
+ * Returns null when no past ad sets exist. Empty segments are omitted.
+ */
+function buildPastPerformanceSummary(pastAdSets) {
+  if (!Array.isArray(pastAdSets) || pastAdSets.length === 0) return null;
+
+  const byEventType = new Map();
+  for (const adset of pastAdSets) {
+    const evt = adset?.performance?.event_type || "unknown";
+    if (!byEventType.has(evt)) byEventType.set(evt, []);
+    byEventType.get(evt).push(adset);
+  }
+
+  const summary = {};
+  for (const [eventType, adsets] of byEventType.entries()) {
+    let totalSpend = 0, totalConversions = 0, weightedCpaSum = 0, weightSum = 0;
+    const cpas = [];
+    for (const a of adsets) {
+      const spend = a?.performance?.spend_cents || 0;
+      const conversions = a?.performance?.conversions || 0;
+      const cpa = a?.performance?.cost_per_event_cents;
+      totalSpend += spend;
+      totalConversions += conversions;
+      if (cpa != null && cpa > 0) {
+        cpas.push(cpa);
+        weightedCpaSum += cpa * spend;
+        weightSum += spend;
+      }
+    }
+    cpas.sort((a, b) => a - b);
+    const p25 = cpas.length > 0 ? cpas[Math.floor(cpas.length * 0.25)] : null;
+    const p75 = cpas.length > 0 ? cpas[Math.floor(cpas.length * 0.75)] : null;
+    summary[`${eventType}_event_history`] = {
+      ad_set_count: adsets.length,
+      total_spend_cents: totalSpend,
+      total_conversions: totalConversions,
+      weighted_avg_cost_per_event_cents: weightSum > 0 ? Math.round(weightedCpaSum / weightSum) : null,
+      p25_cost_per_event_cents: p25,
+      p75_cost_per_event_cents: p75,
+    };
+  }
+  return summary;
+}
+
 export async function loadStrategistContext({
   supabase, userId, conversationId, conversation,
   brandKit = null, businessProfile = null,
@@ -220,10 +269,21 @@ export async function loadStrategistContext({
         pixel_id: metaAccount.data.pixel_id,
         pixels: metaAccount.data.pixels || [],
         pixel_event_volumes_28d: metaAccount.data.pixel_event_volumes_28d,
+        // Derived: which optimization event has enough volume to actually
+        // optimize on. Strategist references this when picking optimization_event
+        // so the LLM doesn't propose PURCHASE on a pixel with 0 events.
+        pixel_optimization_options: metaAccount.data.pixel_optimization_options || null,
+        // Catalog availability gates Advantage+ Shopping; strategist surfaces
+        // catalog sync as an upgrade path when ASC would otherwise be optimal.
+        product_catalog: metaAccount.data.product_catalog || { has_catalog: false, catalog_id: null, product_count: 0, source: null },
         audiences: audiences.data || [],
         calibrated_metrics: calibrated.data,
         past_winning_angles: pastLearnings.data,
         past_ad_sets: enrichedAdSets,   // [] when no past data; [{...}] when present
+        // Past performance segmented by event_type so projection consumers
+        // never conflate cost-per-lead with cost-per-purchase. Computed once
+        // here so downstream readers don't have to re-segment the array.
+        past_performance_summary: buildPastPerformanceSummary(enrichedAdSets),
         as_of: new Date().toISOString(),
       };
     }
@@ -312,8 +372,16 @@ export async function loadStrategistContext({
   const discovery_intent = loadDiscoveryIntent({ conversation });
   const workingDraft = conversation?.metadata?.working_draft || null;
 
+  // AWAITED on purpose. persistCacheUpdates does a read-modify-write on
+  // conversation.metadata; if we let it run fire-and-forget here, the
+  // write can land AFTER runStrategist's persistWorkingDraft seed write
+  // and clobber working_draft back to null. Symptom: campaign_defaults
+  // (geo / pixel) seed correctly on turn 1, look correct mid-turn, then
+  // disappear by turn 2 because this write overwrote them with stale
+  // metadata. ~10-30ms latency cost is worth the correctness — we already
+  // pay it on every cache miss anyway.
   if (Object.keys(updates).length > 0) {
-    persistCacheUpdates(supabase, conversationId, userId, updates);
+    await persistCacheUpdates(supabase, conversationId, userId, updates);
   }
 
   // ── Structured trace log ─────────────────────────────────────────────

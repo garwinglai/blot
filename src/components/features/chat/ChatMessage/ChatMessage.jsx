@@ -33,6 +33,7 @@ import {
   StrategistIntakeGeo,
   StrategistIntakeCustomerList,
   StrategistIntakeSubNiche,
+  StrategistIntakeCatalog,
   StrategistBudgetScheduleCard,
 } from "../StrategistCards";
 
@@ -59,7 +60,20 @@ const AI_MENTION_COLORS = {
 
 /** Markdown rendering for AI messages — clean, on-brand typography. */
 const markdownComponents = {
-  p: ({ children }) => <p className="mb-3 last:mb-0 text-ink leading-relaxed">{children}</p>,
+  p: ({ children, node }) => {
+    // Visual grouping: when a paragraph contains only a bold inline (i.e.
+    // a "title-only" line like `**Brand kit**` from the intro-summary 3-line
+    // blocks), use a tight bottom margin so the next paragraph (the
+    // description) sits visually attached to the title. Regular paragraphs
+    // keep the normal mb-3 breathing room.
+    const isTitleOnly = node?.children?.length === 1
+      && node.children[0].type === "strong";
+    return (
+      <p className={`${isTitleOnly ? "mb-0.5" : "mb-3"} last:mb-0 text-ink leading-relaxed`}>
+        {children}
+      </p>
+    );
+  },
   strong: ({ children }) => <strong className="font-semibold text-ink">{children}</strong>,
   ul: ({ children }) => (
     <ul className="list-disc list-outside pl-5 my-3 space-y-2 text-ink [&_li]:leading-relaxed [&_li>p]:inline [&_li>p]:mb-0">
@@ -72,8 +86,8 @@ const markdownComponents = {
     </ol>
   ),
   li: ({ children }) => <li className="pl-1">{children}</li>,
-  h2: ({ children }) => <h2 className="text-[14px] font-semibold mt-5 mb-2 text-ink">{children}</h2>,
-  h3: ({ children }) => <h3 className="text-[13px] font-semibold mt-4 mb-1.5 text-ink">{children}</h3>,
+  h2: ({ children }) => <h2 className="text-[17px] font-semibold mt-6 mb-2.5 text-ink leading-tight">{children}</h2>,
+  h3: ({ children }) => <h3 className="text-[15px] font-semibold mt-5 mb-2 text-ink leading-tight">{children}</h3>,
   hr: () => <hr className="my-4 border-slate/20" />,
   img: ({ src, alt }) => {
     if (alt === "logo") {
@@ -93,8 +107,20 @@ const markdownComponents = {
   ),
   a: ({ href, children }) => {
     if (href?.startsWith("/panel/")) {
-      const panel = href.replace("/panel/", "");
-      return <PanelLinkButton panel={panel}>{children}</PanelLinkButton>;
+      const path = href.replace("/panel/", "");
+      const [panel, queryString] = path.split("?");
+      const panelData = queryString
+        ? Object.fromEntries(new URLSearchParams(queryString))
+        : null;
+      // Wrap in a block-level span so the button always lands on its own
+      // line even when the LLM puts it inside a paragraph with other text
+      // or alongside another panel link. <span class="block"> is valid
+      // inside <p> (unlike <div>) and forces the line break.
+      return (
+        <span className="block">
+          <PanelLinkButton panel={panel} panelData={panelData}>{children}</PanelLinkButton>
+        </span>
+      );
     }
     // Strip internal app links the AI hallucinates (e.g. /home/...) — render as plain text
     if (!href || href.startsWith("/")) return <span>{children}</span>;
@@ -364,6 +390,7 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
           <StrategistReviewCard
             workingDraft={message.metadata.review_card_data.working_draft}
             contextSnapshot={message.metadata.review_card_data.context_snapshot}
+            attention={message.metadata.review_card_data.attention}
             conversationId={conversationId}
             onPropose={() => onSendMessage?.("Looks good, propose this plan.")}
             onSendMessage={onSendMessage}
@@ -392,6 +419,7 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
             case "geo":              return <StrategistIntakeGeo {...props} />;
             case "customer_list":    return <StrategistIntakeCustomerList {...props} />;
             case "sub_niche":        return <StrategistIntakeSubNiche {...props} />;
+            case "catalog":          return <StrategistIntakeCatalog {...props} />;
             default:                 return null;
           }
         })()}

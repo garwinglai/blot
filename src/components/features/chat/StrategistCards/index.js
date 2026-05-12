@@ -12,4 +12,5 @@ export { default as StrategistIntakeMetaPixel } from "./StrategistIntakeMetaPixe
 export { default as StrategistIntakeGeo } from "./StrategistIntakeGeo";
 export { default as StrategistIntakeCustomerList } from "./StrategistIntakeCustomerList";
 export { default as StrategistIntakeSubNiche } from "./StrategistIntakeSubNiche";
+export { default as StrategistIntakeCatalog } from "./StrategistIntakeCatalog";
 export { default as StrategistBudgetScheduleCard } from "./StrategistBudgetScheduleCard";

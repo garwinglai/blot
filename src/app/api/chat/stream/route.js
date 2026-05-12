@@ -93,6 +93,12 @@ export async function POST(request) {
       intakeCancel = false,
       extraMetadata,
       pageContext,
+      // Synthetic-trigger signal — set by StrategistCardShell after a
+      // successful intake-submit. Routes this turn to runSyntheticTrigger
+      // (deterministic, no conversational LLM) instead of runStrategist.
+      // See src/lib/ai/agents/strategist/syntheticTrigger/.
+      source,
+      card_type,
     } = await request.json();
     if (!conversationId || !content) {
       return new Response(JSON.stringify({ error: "conversationId and content are required" }), {
@@ -172,9 +178,39 @@ export async function POST(request) {
         .single();
 
       const stratEncoder = new TextEncoder();
+
+      // Synthetic-trigger short-circuit: when the user message is an
+      // intake-submit confirmation receipt (frontend signals via
+      // `source: "intake-submit"` + `card_type`), bypass the conversational
+      // LLM entirely. runSyntheticTrigger reuses the same state-computation
+      // modules but skips the tool-stream that produced the snag/loop bugs.
+      // Free-form chat (no source flag) still routes through runStrategist.
+      const isSyntheticTrigger = source === "intake-submit" && !!card_type;
+
       const stratStream = new ReadableStream({
         async start(controller) {
           try {
+            if (isSyntheticTrigger) {
+              const { runSyntheticTrigger } = await import("@/lib/ai/agents/strategist/syntheticTrigger");
+              await runSyntheticTrigger({
+                controller,
+                encoder: stratEncoder,
+                userMessage: stratUserMessage || { id: `temp-${reqUrl}`, role: "user", content },
+                userMessageContent: content,
+                cardType: card_type,
+                brandKit: stratBrandKit,
+                businessProfile: stratBusinessProfile,
+                supabase,
+                userId: user.id,
+                conversationId,
+                conversation,
+                userEmail: user.email,
+                objective: "SALES",
+                pageContext: pageContext || null,
+                mentions: mentions || {},
+              });
+              return;
+            }
             await runStrategist({
               controller,
               encoder: stratEncoder,

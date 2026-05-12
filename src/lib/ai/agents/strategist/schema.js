@@ -8,8 +8,8 @@
  *   2. context_snapshot  — what systems told us. Snapshot at draft start with
  *                          per-section TTL refresh. Read-only from the agent.
  *   3. blot_decisions    — what Blot decided + decision_log. Mutated by
- *                          internal compute steps (archetype select, target
- *                          CPA, opt event cascade, etc.).
+ *                          internal compute steps (decision_context, LLM plan
+ *                          articulator, target CPA, opt event cascade, etc.).
  *
  * Plus updated_at. Cleared (set to null) on successful propose_plan_document.
  *
@@ -268,8 +268,6 @@
 
 /**
  * @typedef {Object} BlotDecisions
- * @property {ArchetypeName | null} archetype
- * @property {string | null} archetype_reasoning — LLM-articulated
  * @property {number | null} target_cpa_cents
  * @property {string | null} target_cpa_source — what drove the value (aov_margin_buffer / past_meta / industry)
  * @property {string | null} optimization_event — PURCHASE / IC / ATC / LINK_CLICK
@@ -281,9 +279,17 @@
  * @property {SoftWarning[]} soft_warnings
  * @property {string | null} hypothesis_bet — LLM-composed one-liner
  * @property {DecisionLogEntry[]} decision_log
+ *
+ * --- LLM strategist refactor (Phase 4+) ---
+ * @property {Object | null} decision_context — three-layer strategist brief from computeDecisionContext.
+ *                                              Persisted so review card + frontend can read same source as LLM saw.
+ * @property {Object | null} proposed_plan — LLM-articulated structured plan (PlanOutputSchema-conforming)
+ *                                            after sanity check. Lifted into plan_data on user Propose.
+ * @property {Object | null} proposed_plan_meta — { source: "llm_articulated"|"minimal_safe_fallback",
+ *                                                  exclusion_auto_injected: { audience_id } | null,
+ *                                                  retry_count: number,
+ *                                                  generated_at: ISO }
  */
-
-/** @typedef {"BROAD_ACQUISITION" | "BROAD_PLUS_RETENTION" | "COLD_LAUNCH"} ArchetypeName */
 
 /**
  * @typedef {Object} SoftWarning
@@ -297,7 +303,7 @@
 
 /**
  * @typedef {Object} DecisionLogEntry
- * @property {string} key — e.g. "archetype", "target_cpa_cents", "ad_set_count"
+ * @property {string} key — e.g. "delivery_type_choice", "target_cpa_cents", "ad_set_count"
  * @property {Object} inputs
  * @property {*} output
  * @property {string} reason_code
@@ -350,14 +356,14 @@ export function emptyWorkingDraft() {
       pixel_id_choice: null,
       customer_list_choice: null,
       sub_niche_choice: null,
+      catalog_skipped: false,
+      catalog_connect_initiated_at: null,
       notes: [],
       warnings_acknowledged_at: null,
       proposed_at: null,
     },
     context_snapshot: null,
     blot_decisions: {
-      archetype: null,
-      archetype_reasoning: null,
       target_cpa_cents: null,
       target_cpa_source: null,
       optimization_event: null,

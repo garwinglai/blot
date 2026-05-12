@@ -81,20 +81,36 @@ export async function addUsersToAudience(accessToken, audienceId, hashedRows) {
 
 /**
  * Get audience details including approximate_count.
- * approximate_count may be -1 while still processing.
- * @returns {{ audienceId, name, approximateCount, deliveryStatus }}
+ *
+ * Meta's approximate_count_lower_bound semantics:
+ *   - `-1` → matching not done yet (treat as still processing).
+ *   - `>= 0` → matching done; lower-bound estimate of audience size.
+ *
+ * Privacy bucketing: for very small audiences, Meta refuses to disclose the
+ * real count and returns a floor value (typically 1000) for BOTH lower and
+ * upper bounds. Callers that know the upload size (e.g. row_count of a
+ * customer list) can detect this case via `approximateCountIsPrivacyFloor`
+ * and treat the value as "unknown — under N matched" rather than as truth.
+ *
+ * @returns {{ audienceId, name, approximateCount, approximateCountUpper, approximateCountIsPrivacyFloor, deliveryStatus, operationStatus }}
  */
 export async function getAudienceDetails(accessToken, audienceId) {
   const client = createMetaClient(accessToken);
   const res = await client.request(`/${audienceId}`, {
     params: { fields: "id,name,approximate_count_lower_bound,approximate_count_upper_bound,delivery_status,operation_status" },
   });
-  // Meta returns approximate_count_lower_bound; use that as our match count
-  const approxCount = res.approximate_count_lower_bound ?? -1;
+  const lower = res.approximate_count_lower_bound ?? -1;
+  const upper = res.approximate_count_upper_bound ?? -1;
+  // When lower == upper AND the value is the documented privacy floor (1000),
+  // Meta is hiding the real count. Caller decides what to do (cap at upload
+  // size, mark approximate, etc.) since only the caller knows the upload size.
+  const isPrivacyFloor = lower >= 0 && lower === upper && lower === 1000;
   return {
     audienceId: res.id,
     name: res.name,
-    approximateCount: approxCount,
+    approximateCount: lower,
+    approximateCountUpper: upper,
+    approximateCountIsPrivacyFloor: isPrivacyFloor,
     deliveryStatus: res.delivery_status?.code || null,
     operationStatus: res.operation_status?.code || null,
   };

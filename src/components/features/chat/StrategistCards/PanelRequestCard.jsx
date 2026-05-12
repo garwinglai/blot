@@ -23,7 +23,7 @@ const PANEL_META = {
   meta: { label: "Connect Meta", icon: MegaphoneIcon, panel: "settings", panelData: { hint: "integrations" } },
   brand_kit: { label: "Edit brand kit", icon: PaintBrushIcon, panel: "brandkit", panelData: { tab: "brand" } },
   products: { label: "Update products", icon: CubeIcon, panel: "products", panelData: {} },
-  customers: { label: "Customer lists", icon: UserGroupIcon, panel: "audiences", panelData: {} },
+  customers: { label: "Customer lists", icon: UserGroupIcon, panel: "defaults", panelData: { section: "audience" } },
   business_economics: { label: "Average order value & margin", icon: CalculatorIcon, panel: "brandkit", panelData: { tab: "industry" } },
 };
 

@@ -38,9 +38,13 @@ import {
 // metric. Post-AI validator demotes confidence by one notch when ANY 2024
 // source is cited so the user sees the honest staleness signal.
 const SourceSchema = z.object({
-  name: z.string().min(2).max(100).describe("publisher / report (e.g. 'WordStream', 'Triple Whale State of DTC')"),
+  name: z.string().min(2).max(150).describe("publisher / report (e.g. 'WordStream', 'Triple Whale State of DTC')"),
   year: z.number().int().min(2024).max(2027).describe("publication year — prefer 2025; 2024 accepted but downgrades confidence"),
-  note: z.string().max(150).optional().describe("specific bracket if cited"),
+  // Limit raised from 150 → 500. The original cap rejected valid, useful
+  // notes like "Sports & Recreation CVR: 5.48%; high-AOV products skew
+  // toward the low end" that explain WHY the source applies. Same class
+  // of over-tight cap that was killing reasoning previously.
+  note: z.string().max(500).optional().describe("specific bracket / why this source applies"),
 });
 
 // Sources: relaxed to min 1 (was 2). Schema rejection on a single-source
@@ -48,24 +52,37 @@ const SourceSchema = z.object({
 // playbook fallback. Better to accept 1-source answers and let the caveats
 // articulate the limitation. Post-AI validator could be extended to flag
 // single-source responses as low-confidence.
+// Removed the .refine(low <= mid <= high) constraint — .refine() does NOT
+// translate to JSON Schema, so the LLM has no structural awareness of the
+// ordering. When the model returns {low:100, mid:50, high:200} (semantically
+// a valid range, just unsorted), Zod rejected the entire response and
+// AI SDK threw "No object generated: response did not match schema",
+// cascading the whole projection to no_projection.
+//
+// Fix: accept any positive numbers here, then auto-sort in
+// applyValidationRules. Preserves the model's intent (a range) while
+// eliminating the entire class of refinement-failure cascade aborts.
 const MetricRangeSchema = z.object({
   low: z.number().positive(),
   mid: z.number().positive(),
   high: z.number().positive(),
   confidence: z.enum(["high", "moderate", "low"]),
   sources: z.array(SourceSchema).min(1).max(5),
-}).refine((m) => m.low <= m.mid && m.mid <= m.high, {
-  message: "low <= mid <= high required",
 });
 
 export const FunnelEstimateResultSchema = z.object({
   declined: z.boolean(),
-  decline_reason: z.string().max(300).optional(),
+  decline_reason: z.string().max(500).optional(),
   cpm_cents: MetricRangeSchema.nullable(),
   ctr_pct: MetricRangeSchema.nullable(),
   cvr_pct: MetricRangeSchema.nullable(),
-  reasoning: z.string().max(800).describe("why these numbers for THIS product"),
-  caveats: z.array(z.string().max(300)).max(5).default([]),
+  // Limit raised from 800 → 4000. The original cap was rejecting every
+  // valid response — Sonnet consistently produces ~1500-3500 chars of
+  // grounded per-metric reasoning (price tier, seasonality, brand maturity,
+  // audience role) which is exactly what we want for the strategist to
+  // articulate. 4000 leaves headroom while still preventing runaway output.
+  reasoning: z.string().max(4000).describe("why these numbers for THIS product"),
+  caveats: z.array(z.string().max(500)).max(8).default([]),
 });
 
 // ── Cache key ─────────────────────────────────────────────────────────────
@@ -240,6 +257,19 @@ export function applyValidationRules(output, { metrics = FULL_METRICS } = {}) {
     if (!result[metric]) continue;
     const m = { ...result[metric] };
 
+    // Rule 1: ensure low <= mid <= high. The schema no longer refines this
+    // (refinement doesn't translate to JSON Schema, so the model can't see
+    // the constraint — and rejecting the whole response when ordering is
+    // wrong is too costly). Sort the three values; the model's intent is
+    // a range, the ordering is just LLM noise.
+    if (!(m.low <= m.mid && m.mid <= m.high)) {
+      const sorted = [m.low, m.mid, m.high].sort((a, b) => a - b);
+      result.caveats.push(
+        `${metric}: AI returned out-of-order range (low=${m.low}, mid=${m.mid}, high=${m.high}); auto-sorted to low=${sorted[0]}, mid=${sorted[1]}, high=${sorted[2]}.`,
+      );
+      [m.low, m.mid, m.high] = sorted;
+    }
+
     // Rule 2: widen narrow bands
     if (m.low > 0 && m.high / m.low < NARROW_RANGE_THRESHOLD) {
       const widened = Math.round(m.low * RANGE_WIDEN_FACTOR * 1000) / 1000;
@@ -370,7 +400,39 @@ export async function funnelEstimator({
       }, { depth: null, colors: true });
     }
   } catch (err) {
+    // Diagnostic dump: log every property AI SDK might expose on the error.
+    // Past attempts gated on specific keys (err.text, err.cause, etc.) and
+    // silently skipped logging when those were undefined. This unconditionally
+    // dumps everything so we can finally see what the model is returning.
     console.warn("[cpa-debug:funnelEstimator] AI Call B FAILED:", err.message);
+    console.dir({
+      error_name: err?.name,
+      error_keys: Object.getOwnPropertyNames(err || {}),
+      text_excerpt: typeof err?.text === "string" ? err.text.slice(0, 800) : err?.text,
+      value_excerpt: typeof err?.value === "string" ? err.value.slice(0, 800) : err?.value,
+      finish_reason: err?.finishReason,
+      response_id: err?.response?.id,
+      cause_name: err?.cause?.name,
+      cause_message: err?.cause?.message,
+      cause_issues: err?.cause?.issues || err?.cause?.errors,
+      usage: err?.usage,
+    }, { depth: 4, colors: true });
+
+    // Cache the failure so the cascade doesn't re-run on every chat turn
+    // with identical inputs. Same product/intent/brand reliably fails the
+    // same way (it's a schema-mismatch class issue, not transient) — re-
+    // invoking after every gather turn is pure token waste. Cache uses the
+    // standard funnel_estimate TTL; clear conversation.metadata.strategist_cache
+    // (or bump SCHEMA_VERSION in contextCache.js) to force refresh.
+    if (cacheUpdates) {
+      cacheUpdates.funnel_estimate = buildHashedCacheEntry(cacheKey, {
+        declined: true,
+        decline_reason: `AI call failed: ${err.message}`,
+        cpm_cents: null, ctr_pct: null, cvr_pct: null,
+        reasoning: "",
+        caveats: [],
+      });
+    }
     return {
       declined: true,
       decline_reason: `AI call failed: ${err.message}`,

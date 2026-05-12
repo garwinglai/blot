@@ -9,10 +9,42 @@ import { normalizeAdAccountId } from "@/services/meta/utils";
 export async function createAdSet(accessToken, adAccountId, params) {
   const client = createMetaClient(accessToken);
   const accountId = normalizeAdAccountId(adAccountId);
+
+  // Normalize targeting object so we can layer Advantage+ Audience and
+  // excluded_custom_audiences without losing existing fields. Accept either
+  // an already-stringified targeting payload or a plain object.
+  let targeting = params.targeting || { geo_locations: { countries: [] } };
+  if (typeof targeting === "string") {
+    try { targeting = JSON.parse(targeting); } catch { targeting = { geo_locations: { countries: [] } }; }
+  }
+
+  // Advantage+ Audience expansion (Meta's modern algorithmic targeting).
+  // Required to actually request Adv+ Audience on the ad set — otherwise we
+  // get whatever Meta's account-level default is, which is silent + unstable.
+  if (params.advantageAudience === true) {
+    targeting.targeting_automation = { ...(targeting.targeting_automation || {}), advantage_audience: 1 };
+  }
+
+  // Custom audiences to EXCLUDE from delivery — most commonly past customers
+  // in cold prospecting. Without this, ads waste budget on people who already
+  // bought. Merge with anything already set on targeting; dedup by id.
+  if (Array.isArray(params.excludedCustomAudiences) && params.excludedCustomAudiences.length > 0) {
+    const existing = Array.isArray(targeting.excluded_custom_audiences) ? targeting.excluded_custom_audiences : [];
+    const seen = new Set(existing.map((a) => a?.id || a));
+    for (const a of params.excludedCustomAudiences) {
+      const id = typeof a === "string" ? a : a?.id;
+      if (id && !seen.has(id)) {
+        existing.push({ id });
+        seen.add(id);
+      }
+    }
+    targeting.excluded_custom_audiences = existing;
+  }
+
   const body = {
     name: params.name,
     campaign_id: params.campaignId,
-    targeting: JSON.stringify(params.targeting || { geo_locations: { countries: [] } }),
+    targeting: JSON.stringify(targeting),
     status: params.status || "PAUSED",
   };
   if (params.dailyBudget != null) body.daily_budget = String(params.dailyBudget);

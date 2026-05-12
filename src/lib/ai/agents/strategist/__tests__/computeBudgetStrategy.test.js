@@ -31,18 +31,28 @@ const baseDraft = {
   user_inputs: { budget_intent: null },
   blot_decisions: {},
 };
+
+function draftWithAdSetCount(count) {
+  const adSets = Array.from({ length: count }, (_, i) => ({ name: `as_${i}` }));
+  return {
+    user_inputs: { budget_intent: null },
+    blot_decisions: {
+      proposed_plan: { campaigns: [{ ad_sets: adSets }] },
+    },
+  };
+}
 const baseCtx = { meta: { calibrated_metrics: null } };
 
 describe("computeBudgetStrategy", () => {
   it("returns null when there's no budget recommendation", () => {
     expect(computeBudgetStrategy({
-      workingDraft: baseDraft, contextSnapshot: baseCtx, budgetRecommendation: null, archetype: "BROAD_ACQUISITION",
+      workingDraft: baseDraft, contextSnapshot: baseCtx, budgetRecommendation: null,
     })).toBeNull();
   });
 
   it("default case — no signals, single recommendation + steady option", () => {
     const s = computeBudgetStrategy({
-      workingDraft: baseDraft, contextSnapshot: baseCtx, budgetRecommendation: baseRec, archetype: "BROAD_ACQUISITION", extracted: null,
+      workingDraft: baseDraft, contextSnapshot: baseCtx, budgetRecommendation: baseRec, extracted: null,
     });
     expect(s.case).toBe("default");
     expect(s.recommended_daily_cents).toBe(baseRec.recommended_daily_cents);
@@ -55,7 +65,7 @@ describe("computeBudgetStrategy", () => {
   it("daily_below_floor — stated daily under 70% of floor surfaces both paths", () => {
     const extracted = { stated_daily_cents: 5000 }; // way under 28k floor
     const s = computeBudgetStrategy({
-      workingDraft: baseDraft, contextSnapshot: baseCtx, budgetRecommendation: { ...baseRec, stated_daily_cents: 5000 }, archetype: "BROAD_ACQUISITION", extracted,
+      workingDraft: baseDraft, contextSnapshot: baseCtx, budgetRecommendation: { ...baseRec, stated_daily_cents: 5000 }, extracted,
     });
     expect(s.case).toBe("daily_below_floor");
     expect(s.options.length).toBeGreaterThanOrEqual(2);
@@ -67,7 +77,7 @@ describe("computeBudgetStrategy", () => {
   it("total_only — splits a stated total into aggressive/conservative", () => {
     const extracted = { stated_total_cents: 200000, stated_period: "total" };
     const s = computeBudgetStrategy({
-      workingDraft: baseDraft, contextSnapshot: baseCtx, budgetRecommendation: baseRec, archetype: "BROAD_ACQUISITION", extracted,
+      workingDraft: baseDraft, contextSnapshot: baseCtx, budgetRecommendation: baseRec, extracted,
     });
     expect(s.case).toBe("total_only");
     expect(s.options.length).toBe(2);
@@ -80,7 +90,7 @@ describe("computeBudgetStrategy", () => {
     const inFiveDays = new Date(Date.now() + 5 * 86400 * 1000).toISOString();
     const extracted = { stated_deadline: inFiveDays };
     const s = computeBudgetStrategy({
-      workingDraft: baseDraft, contextSnapshot: baseCtx, budgetRecommendation: baseRec, archetype: "BROAD_ACQUISITION", extracted,
+      workingDraft: baseDraft, contextSnapshot: baseCtx, budgetRecommendation: baseRec, extracted,
     });
     expect(s.case).toBe("deadline_locked");
     expect(s.honored_user_inputs).toContain("stated_deadline");
@@ -89,7 +99,7 @@ describe("computeBudgetStrategy", () => {
   it("volume_target — case fires regardless of other signals", () => {
     const extracted = { stated_volume_target: 50 };
     const s = computeBudgetStrategy({
-      workingDraft: baseDraft, contextSnapshot: baseCtx, budgetRecommendation: baseRec, archetype: "BROAD_ACQUISITION", extracted,
+      workingDraft: baseDraft, contextSnapshot: baseCtx, budgetRecommendation: baseRec, extracted,
     });
     expect(s.case).toBe("volume_target");
     expect(s.honored_user_inputs).toContain("stated_volume_target");
@@ -98,7 +108,7 @@ describe("computeBudgetStrategy", () => {
   it("roas_target — fires on stated ROAS", () => {
     const extracted = { stated_roas_target: 3 };
     const s = computeBudgetStrategy({
-      workingDraft: baseDraft, contextSnapshot: baseCtx, budgetRecommendation: baseRec, archetype: "BROAD_ACQUISITION", extracted,
+      workingDraft: baseDraft, contextSnapshot: baseCtx, budgetRecommendation: baseRec, extracted,
     });
     expect(s.case).toBe("roas_target");
     expect(s.honored_user_inputs).toContain("stated_roas_target");
@@ -107,7 +117,7 @@ describe("computeBudgetStrategy", () => {
   it("cpa_cap — fires + warns when cap below projected", () => {
     const extracted = { stated_cpa_cap_cents: 2000 }; // under 4000 projected
     const s = computeBudgetStrategy({
-      workingDraft: baseDraft, contextSnapshot: baseCtx, budgetRecommendation: baseRec, archetype: "BROAD_ACQUISITION", extracted,
+      workingDraft: baseDraft, contextSnapshot: baseCtx, budgetRecommendation: baseRec, extracted,
     });
     expect(s.case).toBe("cpa_cap");
     expect(s.warnings.length).toBeGreaterThan(0);
@@ -120,10 +130,9 @@ describe("computeBudgetStrategy", () => {
     // stated daily 60k > 2× floor 28572 ✓
     const extracted = { stated_daily_cents: 60000, stated_deadline: inThreeDays };
     const s = computeBudgetStrategy({
-      workingDraft: baseDraft,
+      workingDraft: draftWithAdSetCount(1),
       contextSnapshot: calibratedCtx,
       budgetRecommendation: { ...baseRec, stated_daily_cents: 60000 },
-      archetype: "BROAD_ACQUISITION",
       extracted,
     });
     // Deadline takes priority over frontload — frontload is offered as
@@ -132,25 +141,24 @@ describe("computeBudgetStrategy", () => {
     expect(s.frontload_option.eligible).toBe(true);
   });
 
-  it("frontload NOT eligible when archetype is multi-ad-set", () => {
+  it("frontload NOT eligible when plan has multiple ad sets", () => {
     const calibratedCtx = { meta: { calibrated_metrics: { confidence: "high" } } };
     const inThreeDays = new Date(Date.now() + 3 * 86400 * 1000).toISOString();
     const extracted = { stated_daily_cents: 80000, stated_deadline: inThreeDays };
     const s = computeBudgetStrategy({
-      workingDraft: baseDraft,
+      workingDraft: draftWithAdSetCount(2),
       contextSnapshot: calibratedCtx,
       budgetRecommendation: { ...baseRec, stated_daily_cents: 80000 },
-      archetype: "BROAD_PLUS_RETENTION",
       extracted,
     });
     expect(s.frontload_option.eligible).toBe(false);
-    expect(s.frontload_option.reason).toContain("multi_ad_set_archetype");
+    expect(s.frontload_option.reason).toContain("multi_ad_set_plan");
   });
 
   it("kill rule defaults to min(projected×1.5, break_even)", () => {
     // projected 4000 × 1.5 = 6000; break_even 5000 → kill = 5000.
     const s = computeBudgetStrategy({
-      workingDraft: baseDraft, contextSnapshot: baseCtx, budgetRecommendation: baseRec, archetype: "BROAD_ACQUISITION", extracted: null,
+      workingDraft: baseDraft, contextSnapshot: baseCtx, budgetRecommendation: baseRec, extracted: null,
     });
     expect(s.kill_cpa_cents).toBe(5000);
     expect(s.kill_at_day).toBe(3);

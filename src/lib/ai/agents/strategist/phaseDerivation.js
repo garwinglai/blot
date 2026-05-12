@@ -4,9 +4,9 @@
  * prompt-injected phase context + tool gating in the strategist agent.
  *
  * Phases:
- *   gather           — HARD blockers remain OR archetype/decisions not yet computed
- *   warnings_review  — all HARD filled, decisions set, soft warnings exist & not yet acknowledged
- *   plan_review      — all HARD filled, decisions set, no warnings (or acknowledged), not yet proposed
+ *   gather           — HARD blockers remain OR LLM strategist hasn't articulated a plan yet
+ *   warnings_review  — all HARD filled, plan articulated, soft warnings exist & not yet acknowledged
+ *   plan_review      — all HARD filled, plan articulated, no warnings (or acknowledged), not yet proposed
  *   emit             — user clicked Propose (proposed_at set)
  */
 
@@ -28,7 +28,7 @@ export function derivePhase(draft, contextSnapshot) {
   if (!draft) { phase = "gather"; reason = "no_draft"; }
   else if (draft.user_inputs?.proposed_at) { phase = "emit"; reason = "user_committed"; }
   else if (hasHardGaps(draft, contextSnapshot)) { phase = "gather"; reason = "hard_gaps_remain"; }
-  else if (!draft.blot_decisions?.archetype) { phase = "gather"; reason = "no_archetype"; }
+  else if (!draft.blot_decisions?.proposed_plan) { phase = "gather"; reason = "no_proposed_plan"; }
   else {
     const warnings = draft.blot_decisions?.soft_warnings || [];
     const acknowledged = !!draft.user_inputs?.warnings_acknowledged_at;

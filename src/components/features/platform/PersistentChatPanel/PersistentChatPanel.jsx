@@ -158,7 +158,7 @@ function ChatView({ o, footerProps }) {
             </div>
           )}
           <div className="max-w-2xl mx-auto">
-            <ActiveCardPill messages={o.msgs} scrollContainerRef={o.scrollContainerRef} />
+            <ActiveCardPill messages={o.msgs} scrollContainerRef={o.scrollContainerRef} workingDraftInputs={o.workingDraftInputs} />
             <ChatInput
               onSubmit={o.handleSend}
               assets={o.assets}

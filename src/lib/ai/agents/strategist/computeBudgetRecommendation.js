@@ -17,6 +17,10 @@
  *   5. "too_high"       — stated > 150% of recommended
  *
  * Projection cascade (ad-set level only — campaign rollup deprecated):
+ *   0. Per-product Blot history (product_learnings) — pure aggregator over
+ *      prior Blot-run campaigns ON THIS EXACT PRODUCT. Highest-fidelity prior;
+ *      short-circuits the rest of the cascade when ≥1 complete campaign exists
+ *      for the chosen product. No AI call, instant.
  *   1. AI Call A (relevanceMatcher) at ad-set granularity. Two paths inside:
  *      a) Clean-segment fast-path: when ≥5 past ad sets share product +
  *         audience role + optimization event, deterministic spend-weighted
@@ -26,10 +30,13 @@
  *      b) AI per-ad-set matching when the clean segment doesn't trigger.
  *         AI tags each past ad set's role (cpm_ctr_cvr / partial / exclude).
  *         Stat-power gate: ≥50 qualifying events from cpm_ctr_cvr matches.
- *   2. AI Call B pure recall (funnelEstimator) — fast, training-data ranges
- *   3. AI Call B grounded (funnelEstimatorGrounded) — Tavily web fetch +
+ *   2. Blot platform_benchmarks — strict per-segment median CPA when ≥10
+ *      cross-customer Blot campaigns exist. Pure synchronous read; no AI call.
+ *      Auto-no-ops when the segment doesn't yet have enough campaigns.
+ *   3. AI Call B pure recall (funnelEstimator) — fast, training-data ranges
+ *   4. AI Call B grounded (funnelEstimatorGrounded) — Tavily web fetch +
  *      AI synthesis. Slower (~5-15s) but every range traces to a real URL.
- *   4. null → verdict "no_projection" (Blot asks user what to test with)
+ *   5. null → verdict "no_projection" (Blot asks user what to test with)
  *
  * Why no campaign-level rollup layer anymore: real DTC users almost never
  * have homogeneous campaign history (they're testing multiple products /
@@ -64,6 +71,9 @@
  */
 
 import { effectiveAov, effectiveMargin, effectiveBudget, forceUsePastData, chosenProduct } from "./resolvers";
+import { aggregateProductLearnings } from "./loaders/productLearningsLoader";
+import { readPlatformBenchmarkProjection } from "./loaders/platformBenchmarksLoader";
+import { computeBiasMultiplier, widenHighEndByMultiplier } from "./projectionCalibration";
 import { projectCpaFromFunnel, projectCpaRangeFromFunnel } from "@/lib/ads/business/mathHelpers";
 import { relevanceMatcher } from "./relevanceMatcher";
 import { funnelEstimator } from "./funnelEstimator";
@@ -175,9 +185,12 @@ function projectFromRelevanceMatches(relevanceOutput, pastAdSets, forceUse = fal
   const midCpa = projectCpaFromFunnel({ cpmCents, ctrPct, cvrPct });
   if (midCpa == null) return null;
 
-  // Low/high range from observed CPAs across matched ad sets.
+  // Low/high range from observed cost-per-event across matched ad sets.
+  // Safe to use directly here because fullMatches was already gated to
+  // event_type === "purchase" (or legacy null) above — these costs are
+  // honest CPAs.
   const cpas = fullMatches
-    .map(({ adset }) => adset.performance.cpa_cents)
+    .map(({ adset }) => adset.performance.cost_per_event_cents)
     .filter((c) => c != null && c > 0);
   let low = midCpa, high = midCpa;
   if (cpas.length > 0) {
@@ -370,7 +383,7 @@ function projectRangeFromBenchmarks(benchmarks) {
  * @property {number} break_even_cpa_cents
  * @property {number} target_cpa_cents
  * @property {number|null} projected_cpa_cents — null when no source resolves
- * @property {"calibrated_past_campaigns"|"relevance_matched_funnel"|"relevance_matched_partial"|"funnel_estimator_sourced"|"funnel_estimator_grounded"|"benchmarks_funnel"|"benchmarks_published_cpa"|null} projected_source
+ * @property {"layer_0_product_learnings"|"calibrated_past_campaigns"|"relevance_matched_funnel"|"relevance_matched_partial"|"layer_2_blot_network"|"funnel_estimator_sourced"|"funnel_estimator_grounded"|"benchmarks_funnel"|"benchmarks_published_cpa"|null} projected_source
  * @property {string|null} projected_confidence — "high"|"moderate"|"low"|null
  * @property {number|null} projected_layer — benchmarks layer (L1..L7) when source is static benchmarks
  * @property {CpaRange|null} projected_cpa_range_cents
@@ -463,7 +476,7 @@ function buildFunnelEstimatorContext({ contextSnapshot }) {
  * @param {{ workingDraft: Object, contextSnapshot: Object, cache?: Object, cacheUpdates?: Object }} args
  * @returns {Promise<BudgetRecommendation | null>}
  */
-export async function computeBudgetRecommendation({ workingDraft, contextSnapshot, cache, cacheUpdates }) {
+export async function computeBudgetRecommendation({ workingDraft, contextSnapshot, cache, cacheUpdates, supabase = null, userId = null }) {
   const aov = effectiveAov(workingDraft, contextSnapshot);
   const margin = effectiveMargin(workingDraft, contextSnapshot);
   if (aov.value == null || margin.value == null) {
@@ -569,6 +582,26 @@ export async function computeBudgetRecommendation({ workingDraft, contextSnapsho
     console.log(`[cpa-debug:cascade] AI CALLS GATED — intent dimensions incomplete: ${missing}. No projection until all confirmed.`);
   }
 
+  // ── Layer 0: per-product Blot history (product_learnings) ──
+  // Highest-fidelity prior: Blot has previously run campaigns ON THIS EXACT
+  // PRODUCT and the actual_metrics came back. Short-circuits the rest of the
+  // cascade when ≥1 complete campaigns exist for the chosen product. Pure
+  // synchronous aggregator over already-loaded contextSnapshot.past_winning_angles.
+  if (projectedCpaCents == null && intentDimensionsComplete && product?.id) {
+    const learnings = aggregateProductLearnings({
+      contextSnapshot,
+      productId: product.id,
+    });
+    if (learnings && learnings.campaign_count >= 1) {
+      projectedCpaCents = learnings.weighted_avg_cpa_cents;
+      projectedRange = { low: learnings.p25_cpa_cents, high: learnings.p75_cpa_cents };
+      projectedSource = "layer_0_product_learnings";
+      projectedConfidence = learnings.campaign_count >= 2 ? "high" : "moderate";
+      projectedLayer = 0;
+      console.log(`[cpa-debug:cascade] LAYER 0 FIRED — product_learnings (${learnings.campaign_count} prior campaign${learnings.campaign_count === 1 ? "" : "s"}, $${(projectedCpaCents/100).toFixed(2)} CPA, range $${(projectedRange.low/100).toFixed(2)}-$${(projectedRange.high/100).toFixed(2)}, last run ${learnings.last_run_date || "n/a"})`);
+    }
+  }
+
   // ── Layer 1: AI Call A — relevance matcher on past ad sets ──
   // Includes the clean-segment fast-path internally (≥5 past ad sets sharing
   // product + audience role + opt event → deterministic rollup, no AI call).
@@ -645,6 +678,24 @@ export async function computeBudgetRecommendation({ workingDraft, contextSnapsho
     console.log("[cpa-debug:cascade] Layer 2 skipped — no past_ad_sets in context (clean slate or no Meta connection)");
   }
 
+  // ── Layer 2: Blot platform_benchmarks (real cross-customer signal) ──
+  // Triggers when the resolved benchmarks slot has a strict per-segment
+  // platform_benchmarks hit with ≥10 campaigns. Pure synchronous read off
+  // contextSnapshot.benchmarks (loaders already ran the resolver). Auto-no-ops
+  // when Blot's table doesn't yet have enough campaigns for this segment —
+  // cascade falls through to Layer 3 unchanged.
+  if (projectedCpaCents == null && intentDimensionsComplete) {
+    const network = readPlatformBenchmarkProjection({ contextSnapshot });
+    if (network) {
+      projectedCpaCents = network.median_cpa_cents;
+      projectedRange = { low: network.p25_cpa_cents, high: network.p75_cpa_cents };
+      projectedSource = "layer_2_blot_network";
+      projectedConfidence = "high";
+      projectedLayer = 2;
+      console.log(`[cpa-debug:cascade] LAYER 2 FIRED — blot_network ($${(projectedCpaCents/100).toFixed(2)} CPA from ${network.campaign_count} matched Blot campaigns, range $${(projectedRange.low/100).toFixed(2)}-$${(projectedRange.high/100).toFixed(2)})`);
+    }
+  }
+
   // ── Layer 3: AI Call B — funnel estimator (sourced ranges) ──
   // Same gate as Layer 2 — skip until all intent dimensions are user-confirmed.
   if (projectedCpaCents == null && intentDimensionsComplete) {
@@ -718,6 +769,26 @@ export async function computeBudgetRecommendation({ workingDraft, contextSnapsho
     console.log("[cpa-debug:cascade] verdict no_projection — intent dimensions incomplete, no fallback (we don't fabricate before user provides inputs)");
   }
 
+  // ── Self-calibration overlay ──────────────────────────────────────────
+  // Widen the projection range's high end when this user's prior campaigns
+  // for this layer source ran HIGHER CPA than the layer projected. Dormant
+  // until ≥10 closed checkpoints exist for the source — until then,
+  // multiplier=1.0 and the projection passes through unchanged.
+  let calibrationApplied = null;
+  if (projectedCpaCents != null && projectedSource && supabase && userId) {
+    const calibration = await computeBiasMultiplier({
+      supabase, userId, layerSource: projectedSource,
+    });
+    if (calibration.multiplier > 1.0) {
+      const widened = widenHighEndByMultiplier(projectedRange, calibration.multiplier);
+      if (widened !== projectedRange) {
+        console.log(`[strategist:calibration] applied multiplier ${calibration.multiplier.toFixed(2)} to ${projectedSource} high end (sample_size=${calibration.sample_size}, confidence=${calibration.confidence})`);
+        projectedRange = widened;
+        calibrationApplied = calibration;
+      }
+    }
+  }
+
   const recommendedDailyCents = projectedCpaCents != null
     ? Math.ceil((projectedCpaCents * LEARNING_EVENTS) / LEARNING_DAYS)
     : null;
@@ -786,6 +857,7 @@ export async function computeBudgetRecommendation({ workingDraft, contextSnapsho
     projected_confidence: projectedConfidence,
     projected_layer: projectedLayer,
     projected_cpa_range_cents: projectedRange,
+    calibration_applied: calibrationApplied, // null when no widening fired
     relevance_match: relevanceMatch,    // null unless Call A ran
     funnel_estimate: funnelEstimate,    // null unless Call B ran
     recommended_daily_cents: recommendedDailyCents,

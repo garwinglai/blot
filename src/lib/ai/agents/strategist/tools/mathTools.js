@@ -23,7 +23,6 @@ import { resolveBenchmarks, deriveGeoRegion } from "@/lib/ads/business/resolveBe
 import { rollupMetricsFromCampaigns, buildCalibratedMetricsPayload } from "@/lib/ads/business/rollupMetricsFromCampaigns";
 import { getSeasonalMultiplier } from "@/playbooks/seasonalityMultipliers";
 import { getCampaigns } from "@/services/meta";
-import { selectArchetype } from "@/playbooks/archetypes/selector";
 import { effectiveAov, effectiveMargin } from "../resolvers";
 
 const ok = (data) => JSON.stringify({ ok: true, ...data });
@@ -227,34 +226,6 @@ export function createMathTools(ctx) {
         return ok({
           target_cpa_cents: cpa,
           inputs: { aov_cents: aov.value, margin_pct: margin.value, contribution_buffer_pct, aov_source: aov.source, margin_source: margin.source },
-        });
-      },
-    }),
-
-    select_archetype: tool({
-      description: "Run the deterministic archetype selector. Returns the chosen " +
-        "archetype name (BROAD_ACQUISITION / BROAD_PLUS_RETENTION / COLD_LAUNCH), " +
-        "the reasoning behind the pick, and which other archetypes were considered. " +
-        "Call this AFTER you have target_cpa_cents and budget figured out — the " +
-        "selector needs both to evaluate the cohort gate.",
-      inputSchema: z.object({
-        cohort_size: z.number().int().nullable(),
-        cohort_repeat_rate: z.number().min(0).max(1).nullable(),
-        cohort_match_count: z.number().int().nullable(),
-        daily_budget_cents: z.number().int().positive(),
-        target_cpa_cents: z.number().int().positive(),
-        duration_days: z.number().int().positive().nullable(),
-        launch_date: z.string().nullable(),
-        has_meta_pixel: z.boolean(),
-        pixel_purchase_events_28d: z.number().int().nullable(),
-      }),
-      execute: async (args) => {
-        const out = selectArchetype(args);
-        return ok({
-          archetype_name: out.archetype_name,
-          reasoning: out.reasoning,
-          reason_code: out.reason_code,
-          considered: out.considered,
         });
       },
     }),

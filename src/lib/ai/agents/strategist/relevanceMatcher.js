@@ -382,11 +382,13 @@ export function detectCleanSegmentRollup(filteredAdSets, newCampaignIntent) {
 
   // Spend-weighted CPA rollup (deterministic). Recency-decayed so recent
   // performance dominates — matches the rollupMetricsFromCampaigns logic.
+  // Reads cost_per_event_cents; the event_type filter above guarantees these
+  // costs are denominated in the intended event (purchase vs lead vs etc.).
   let weightedCpa = 0;
   let weightSum = 0;
   let totalEvents = 0;
   for (const adset of matches) {
-    const cpa = adset?.performance?.cpa_cents || 0;
+    const cpa = adset?.performance?.cost_per_event_cents || 0;
     const spend = adset?.performance?.spend_cents || 0;
     const conversions = adset?.performance?.conversions || 0;
     if (cpa <= 0 || spend <= 0) continue;
@@ -401,7 +403,7 @@ export function detectCleanSegmentRollup(filteredAdSets, newCampaignIntent) {
 
   // Range from observed variance — p25 / p75 of the matched ad sets' CPAs.
   const sortedCpas = matches
-    .map((a) => a?.performance?.cpa_cents || 0)
+    .map((a) => a?.performance?.cost_per_event_cents || 0)
     .filter((c) => c > 0)
     .sort((a, b) => a - b);
   const p25 = sortedCpas[Math.floor(sortedCpas.length * 0.25)] || rollupCpa;

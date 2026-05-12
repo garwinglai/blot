@@ -106,18 +106,17 @@ function composeRiskRules({ projectedCpaCents, breakEvenCpaCents }) {
  *     concentrated-risk play needs better-than-prior accuracy)
  *   - decision-velocity intent stated (need-to-test-fast, deadline ≤ 5 days)
  *   - stated/recommended daily ≥ 2× learning floor (room to compress)
- *   - single ad set (BROAD_ACQUISITION or COLD_LAUNCH; multi-set archetypes
- *     can't honestly frontload — the additional ad sets need their own learning)
+ *   - single ad set across the entire plan — multi-set plans can't honestly
+ *     frontload because the additional ad sets need their own learning.
  */
-function evaluateFrontload({ archetype, calibratedConfidence, dailyCents, learningFloorCents, decisionVelocity }) {
+function evaluateFrontload({ singleAdSet, calibratedConfidence, dailyCents, learningFloorCents, decisionVelocity }) {
   const reasons = [];
   const calibratedOk = calibratedConfidence === "med" || calibratedConfidence === "high";
   if (!calibratedOk) reasons.push("calibrated_confidence_below_med");
   if (!decisionVelocity) reasons.push("no_decision_velocity_stated");
   const budgetOk = dailyCents != null && learningFloorCents > 0 && dailyCents >= learningFloorCents * FRONTLOAD_BUDGET_MULTIPLIER;
   if (!budgetOk) reasons.push("budget_below_2x_floor");
-  const archetypeOk = archetype === "BROAD_ACQUISITION" || archetype === "COLD_LAUNCH";
-  if (!archetypeOk) reasons.push("multi_ad_set_archetype");
+  if (!singleAdSet) reasons.push("multi_ad_set_plan");
 
   const eligible = reasons.length === 0;
   if (!eligible) {
@@ -135,8 +134,19 @@ function evaluateFrontload({ archetype, calibratedConfidence, dailyCents, learni
     eligible: true,
     daily_cents: frontloadDailyCents,
     duration_days: 3,
-    reason: "Calibrated history + budget room + single ad set + decision velocity — frontload is a viable faster-decision lane.",
+    reason: "Calibrated history + budget room + single ad set plan + decision velocity — frontload is a viable faster-decision lane.",
   };
+}
+
+/**
+ * Count total ad sets across every campaign in the proposed plan. Used by
+ * frontload eligibility to decide whether the plan can compress its learning
+ * window. Returns 0 when the LLM hasn't articulated a plan yet — caller
+ * treats 0 as "unknown/not single" so frontload stays gated.
+ */
+function planAdSetCount(proposedPlan) {
+  if (!proposedPlan?.campaigns?.length) return 0;
+  return proposedPlan.campaigns.reduce((acc, c) => acc + (c.ad_sets?.length || 0), 0);
 }
 
 /**
@@ -181,7 +191,6 @@ function recommendedDurationFromBudget({ dailyCents, projectedCpaCents }) {
  *   workingDraft: Object,
  *   contextSnapshot: Object,
  *   budgetRecommendation: Object | null,
- *   archetype: string | null,
  *   extracted?: Object | null,
  * }} args
  * @returns {BudgetStrategy | null}
@@ -190,9 +199,14 @@ export function computeBudgetStrategy({
   workingDraft,
   contextSnapshot,
   budgetRecommendation,
-  archetype,
   extracted = null,
 }) {
+  // Single-ad-set check is derived from the LLM-articulated plan when present.
+  // Before the strategist articulates (first turn after hard gaps clear), the
+  // plan is null and we treat that as "not yet single" — frontload stays gated
+  // until the plan exists, matching the prior archetype-not-set behavior.
+  const proposedPlan = workingDraft?.blot_decisions?.proposed_plan || null;
+  const singleAdSet = planAdSetCount(proposedPlan) === 1;
   if (!budgetRecommendation) return null;
 
   const {
@@ -266,7 +280,7 @@ export function computeBudgetStrategy({
 
   const decisionVelocity = hasDecisionVelocity(stated);
   const frontload = evaluateFrontload({
-    archetype,
+    singleAdSet,
     calibratedConfidence,
     dailyCents: stated.daily_cents ?? floorDailyCents,
     learningFloorCents: floorDailyCents,

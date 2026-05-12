@@ -1,12 +1,8 @@
 /**
  * Drill-down tools — Tier 3. Pull deeper data on demand. The agent calls
- * these only when a specific question requires the detail (e.g., picking a
- * hook angle → call get_review_themes; recommending retention → call
- * get_past_winning_angles).
- *
- * Some tools are stubbed for v0 with explicit `not_configured` responses
- * where the underlying data source isn't wired yet (reviews, traffic). This
- * lets the agent reason about the absence rather than failing.
+ * these only when a specific question requires the detail (e.g., recommending
+ * retention → call get_past_winning_angles; need product cohort metrics →
+ * get_product_cohort_metrics).
  */
 
 import { tool } from "ai";
@@ -85,61 +81,6 @@ export function createDrilldownTools(ctx) {
       },
     }),
 
-    get_review_themes: tool({
-      description: "Voice-of-customer themes extracted from product reviews. " +
-        "Returns top positive themes, top negative themes, and verbatim quotes. " +
-        "Lazy-extracted via Haiku 4.5 on first call; cached weekly per product. " +
-        "Use to source hook angles when past Meta data is thin. Returns " +
-        "not_configured when the user hasn't connected a review source yet.",
-      inputSchema: z.object({
-        product_id: z.string().uuid().optional(),
-      }),
-      execute: async ({ product_id }) => {
-        // v0 stub: review source not wired. When integrated (Shopify reviews,
-        // Judge.me, Yotpo, etc.), populate here. Cache key: (user_id, product_id),
-        // refreshed weekly. Themes pass via Haiku 4.5 — see plan §1.
-        try {
-          // TODO(v0.5): wire review provider integration. Until then, agent
-          // should fall back to product descriptions + past angles.
-          return ok({
-            themes: null,
-            reason: "review_source_not_configured",
-            hint: "No review provider connected. Reason hooks from product descriptions + past learnings + industry priors instead.",
-          });
-        } catch (e) { return err(e.message); }
-      },
-    }),
-
-    read_past_ad: tool({
-      description: "Read a past Meta ad's actual copy, image description, and " +
-        "performance metrics. Use to ground hook recommendations in what " +
-        "actually worked. media_type=video returns copy + tag only until " +
-        "vision support ships in v1.",
-      inputSchema: z.object({
-        ad_id: z.string(),
-      }),
-      execute: async ({ ad_id }) => {
-        // v0 stub: structural shape ready, fetch logic not wired. The Meta
-        // ads service exposes ad-level reads; image vision pass needs caching
-        // (~$0.01/ad). Wire in v0.5 alongside review themes.
-        return ok({
-          ad_id,
-          copy: null,
-          media_type: "image",
-          visual_analysis: {
-            description: null,
-            transcript: null,
-            key_frames_described: [],
-            supported: false,
-          },
-          performance: null,
-          blot_tag: null,
-          reason: "past_ad_read_not_configured",
-          hint: "Vision pass + Meta ads fetch wiring deferred to v0.5. Use blot_tag from past_learnings when available.",
-        });
-      },
-    }),
-
     get_product_cohort_metrics: tool({
       description: "Per-product cohort metrics from Shopify orders: cohort size " +
         "(how many orders contain this product), repeat-buyer rate, average LTV " +
@@ -186,21 +127,5 @@ export function createDrilldownTools(ctx) {
       },
     }),
 
-    get_traffic_funnel: tool({
-      description: "Site traffic + funnel breakdown: monthly sessions, channel " +
-        "mix, site CVR by source, mobile share, top landing pages. Use to detect " +
-        "whether the bottleneck is ads vs site CVR. Returns not_configured when " +
-        "Google Analytics isn't connected.",
-      inputSchema: z.object({}),
-      execute: async () => {
-        // v0 stub: GA integration exists per memory but funnel summarizer
-        // isn't wired into strategist context yet.
-        return ok({
-          traffic: null,
-          reason: "ga_funnel_not_configured",
-          hint: "Site funnel data not wired yet. If site CVR matters, ask the user directly or surface the GA panel.",
-        });
-      },
-    }),
   };
 }

@@ -265,7 +265,7 @@ export async function GET() {
 
     const { data, error } = await supabase
       .from("customer_lists")
-      .select("id, source, name, row_count, meta_audience_id, meta_match_count, meta_viability, shopify_last_synced_at, status, has_value_column, currency, past_customers_audience_id, value_based_audience_id, lookalike_audience_id, lookalike_source, lookalike_countries, created_at, updated_at")
+      .select("id, source, name, row_count, meta_audience_id, meta_match_count, meta_delivery_status, meta_operation_status, meta_match_count_is_floor, meta_viability, shopify_last_synced_at, status, has_value_column, currency, past_customers_audience_id, value_based_audience_id, lookalike_audience_id, lookalike_source, lookalike_countries, created_at, updated_at")
       .eq("user_id", user.id)
       .order("updated_at", { ascending: false });
 

@@ -17,17 +17,16 @@ import { useCustomerLists } from "@/hooks/integrations/useCustomerLists";
 import MetaCustomAudienceTosModal from "./MetaCustomAudienceTosModal";
 
 /**
- * Settings → Audiences
+ * Settings → Defaults → Audience
  *
- * First-class management view for the user's saved customer lists and the
- * Meta audience objects derived from them. Mirrors the intake picker's data
- * but adds:
+ * Management view for the user's saved customer lists and the Meta audience
+ * objects derived from them. Mirrors the intake picker's data but adds:
  *   - Full-list view (not just "top 3")
  *   - Per-audience status chips (standard / value-based / lookalike)
  *   - Resync (Shopify only) + Upload new + Delete
  *   - Last-synced display
  */
-export default function AudiencesSection({ onSwitchTab }) {
+export default function AudienceDefault({ onSwitchTab }) {
   // Lists come from the shared SWR cache so the intake audience picker stays
   // in sync — adding / deleting / resyncing here mutates the cache and the
   // intake picker re-renders without a manual reload.

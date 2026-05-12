@@ -14,6 +14,8 @@ import { resolveBenchmarks, deriveGeoRegion } from "@/lib/ads/business/resolveBe
 import { resolveLandingUrl } from "@/lib/ads/business/normalizeUrl";
 import { getCampaigns } from "@/services/meta";
 import { getPixelsForAdAccount } from "@/services/meta/pixel";
+import { getProductCatalogsForAdAccount } from "@/services/meta/catalogs";
+import { derivePixelOptimizationOptions } from "@/lib/ads/business/derivePixelOptimizationOptions";
 import { getAdSetsByAccount } from "@/services/meta/adsets/read";
 import { fetchAdsetInsightsBatched } from "@/services/meta/adsets/insightsBatched";
 import { fetchAdLandingsByAccount } from "@/services/meta/ads/landingUrls";
@@ -28,8 +30,7 @@ import { fetchAdLandingsByAccount } from "@/services/meta/ads/landingUrls";
  * Image URLs live on assets joined via product_id; we don't fetch them here
  * to keep the load cheap. The review card falls back to an icon when null.
  *
- * Reviews are NOT pre-extracted — the agent calls `get_review_themes(product_id)`
- * on demand (lazy, weekly cache).
+ * Reviews are not pulled here — review-source integration deferred.
  */
 export async function loadProducts({ supabase, userId, limit = 30 }) {
   try {
@@ -121,26 +122,55 @@ export async function loadMetaAccount({ supabase, userId }) {
     if (!data?.ad_account_id) return null;
     const md = data.metadata || {};
 
-    // Fetch the full pixel list. The default pixel_id stored in metadata is
-    // whatever Meta selected at OAuth time; users with multiple pixels need
-    // an explicit confirm via the meta_pixel intake card. Failure is non-
-    // fatal — fallback to single-pixel-from-metadata behavior.
+    // Fetch the full pixel list AND product catalogs in parallel. Both are
+    // non-fatal — failure falls back to "single-pixel-from-metadata" + "no
+    // catalog" respectively.
     let pixels = [];
+    let catalogs = [];
     if (data.access_token) {
-      try {
-        pixels = await getPixelsForAdAccount(data.access_token, data.ad_account_id);
-      } catch (err) {
-        console.warn("[strategist/loadMetaAccount] pixel list fetch failed:", err.message);
+      const [pixelsResult, catalogsResult] = await Promise.allSettled([
+        getPixelsForAdAccount(data.access_token, data.ad_account_id),
+        getProductCatalogsForAdAccount(data.access_token, data.ad_account_id),
+      ]);
+      if (pixelsResult.status === "fulfilled") {
+        pixels = pixelsResult.value || [];
+      } else {
+        console.warn("[strategist/loadMetaAccount] pixel list fetch failed:", pixelsResult.reason?.message);
+      }
+      if (catalogsResult.status === "fulfilled") {
+        catalogs = catalogsResult.value || [];
+      } else {
+        console.warn("[strategist/loadMetaAccount] catalog list fetch failed:", catalogsResult.reason?.message);
       }
     }
+
+    // Product catalog availability gates Advantage+ Shopping. Strategist reads
+    // this to decide whether to recommend ASC or fall back to Manual + Adv+
+    // Audience. We pick the first catalog as the default ASC binding; users
+    // with multiple catalogs (rare for our profile) get the first match.
+    const product_catalog = catalogs.length > 0
+      ? {
+          has_catalog: true,
+          catalog_id: catalogs[0].id,
+          product_count: catalogs[0].product_count,
+          source: "ad_account_assigned",
+        }
+      : { has_catalog: false, catalog_id: null, product_count: 0, source: null };
+
+    // Derive optimization event recommendation deterministically from pixel
+    // event volumes. The strategist references this in decision_context so
+    // the LLM isn't guessing which event to optimize on.
+    const pixel_optimization_options = derivePixelOptimizationOptions(md.pixel_event_volumes_28d);
 
     return {
       ad_account_id: data.ad_account_id,
       pixel_id: md.pixel_id || null,
       pixels,                         // [] when fetch failed; gap classifier checks length
       pixel_event_volumes_28d: md.pixel_event_volumes_28d || null,
+      pixel_optimization_options,     // derived; null when no volumes available
       capi_status: md.capi_status || null,
-      catalog_id: md.catalog_id || null,
+      catalog_id: md.catalog_id || null,  // legacy field (from OAuth-time metadata)
+      product_catalog,                // fresh from API — preferred source going forward
       // access_token deliberately NOT returned to agent context — used only
       // by drill-down tools that authenticate against Meta.
       _has_access_token: !!data.access_token,
@@ -327,16 +357,34 @@ export async function loadPastMetaAdSets({ supabase, userId, maxAgeDays = 365, c
       total_adsets_from_meta: adsets.length,
       after_age_filter: enriched.length,
       returned_top_n: top.length,
-      sample_summary: top.slice(0, 5).map((a) => ({
-        ad_set_id: a.ad_set_id,
-        opt_event: a.optimization_event,
-        spend: `$${(a.performance.spend_cents/100).toFixed(0)}`,
-        conversions: a.performance.conversions,
-        cpa: a.performance.cpa_cents != null ? `$${(a.performance.cpa_cents/100).toFixed(2)}` : null,
-        learning_exited: a.performance.learning_phase_exited,
-        landing_url: a.top_ad?.landing_url,
-        custom_audiences: a.audience_definition?.custom_audience_names,
-      })),
+      // Full performance picture per ad set so debug logs reflect what Blot
+      // is actually consuming. cost_per_event is a number (dollars); event_type
+      // is the separate column that disambiguates what that number means
+      // ($7 cost-per-LEAD is fine, $7 cost-per-PURCHASE is heroic). The
+      // optimization_event alone (OFFSITE_CONVERSIONS, LEAD_GENERATION) does
+      // NOT disambiguate — that's why we keep event_type as its own field.
+      sample_summary: top.slice(0, 5).map((a) => {
+        const p = a.performance;
+        const formatCents = (c) => c != null ? `$${(c / 100).toFixed(2)}` : null;
+        const dollars = (c) => c != null ? Math.round(c) / 100 : null;
+        return {
+          ad_set_id: a.ad_set_id,
+          opt_event: a.optimization_event,
+          spend: `$${(p.spend_cents / 100).toFixed(0)}`,
+          impressions: p.impressions,
+          link_clicks: p.link_clicks,
+          conversions: p.conversions,
+          event_type: p.event_type,
+          cost_per_event: dollars(p.cost_per_event_cents),
+          cpm: formatCents(p.cpm_cents),
+          ctr_pct: p.ctr_pct,
+          cvr_pct: p.cvr_pct,
+          learning_exited: p.learning_phase_exited,
+          killed_in_learning: p.killed_in_learning,
+          landing_url: a.top_ad?.landing_url,
+          custom_audiences: a.audience_definition?.custom_audience_names,
+        };
+      }),
     }, { depth: null, colors: true });
     return top;
   } catch (err) {
@@ -472,10 +520,9 @@ async function buildPastAdSetSummary(adset, insights, topAd, { cache, cacheUpdat
       ctr_pct: ctrPct,
       cvr_pct: cvrPct,
       // Cost per the event_type above — NOT necessarily cost-per-purchase.
+      // Consumers MUST gate on event_type === "purchase" before treating
+      // this as CPA for a SALES projection.
       cost_per_event_cents: costPerEventCents,
-      // Deprecated alias for backwards compat — same value as cost_per_event_cents.
-      // New code should read cost_per_event_cents + event_type.
-      cpa_cents: costPerEventCents,
       learning_phase_exited: learningPhaseExited,
       killed_in_learning: killedInLearning,
     },

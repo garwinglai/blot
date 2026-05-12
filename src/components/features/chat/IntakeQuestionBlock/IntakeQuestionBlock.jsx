@@ -132,7 +132,7 @@ export default function IntakeQuestionBlock({
   );
   useMetaPixels(metaIntegrationReady);
   // Same pattern for customer lists — warm the cache so the audience step
-  // (and the AudiencesSection in settings) read instantly. The list is
+  // (and Settings → Defaults → Audience) read instantly. The list is
   // small and rarely changes, so this is a cheap eager fetch.
   useCustomerLists(true);
   // Warm the calibrated-metrics cache (auto-pulled past Meta campaigns) so

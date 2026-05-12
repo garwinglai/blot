@@ -24,8 +24,12 @@ const NotificationsSection = dynamic(
   () => import("./NotificationsSection").then((m) => m.NotificationsSection),
   { loading: () => <div className="py-8 text-slate">Loading...</div> }
 );
-const AudiencesSection = dynamic(
-  () => import("./AudiencesSection").then((m) => m.AudiencesSection),
+const DefaultsSection = dynamic(
+  () => import("./DefaultsSection").then((m) => m.DefaultsSection),
+  { loading: () => <div className="py-8 text-slate">Loading...</div> }
+);
+const BrandKitSection = dynamic(
+  () => import("./BrandKitSection").then((m) => m.BrandKitSection),
   { loading: () => <div className="py-8 text-slate">Loading...</div> }
 );
 
@@ -33,6 +37,7 @@ export default function SettingsPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [activeSection, setActiveSection] = useState("account");
+  const [defaultsSubSection, setDefaultsSubSection] = useState("audience");
   const [resetStatus, setResetStatus] = useState(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
 
@@ -42,13 +47,17 @@ export default function SettingsPage() {
   // Switch to specific tab based on URL params
   useEffect(() => {
     const tab = searchParams.get("tab");
+    const section = searchParams.get("section");
     const integration = searchParams.get("integration");
-    
-    if (tab && ["account", "integrations", "audiences", "notifications", "billing"].includes(tab)) {
+
+    if (tab && ["account", "integrations", "defaults", "brandkit", "notifications", "billing"].includes(tab)) {
       setActiveSection(tab);
     } else if (integration) {
       // Legacy: switch to integrations when returning from OAuth callback
       setActiveSection("integrations");
+    }
+    if (section && ["audience", "pixel", "ad_region"].includes(section)) {
+      setDefaultsSubSection(section);
     }
   }, [searchParams]);
 
@@ -104,17 +113,24 @@ export default function SettingsPage() {
     window.history.replaceState(null, "", url);
   };
 
+  const switchDefaultsSection = (section) => {
+    setDefaultsSubSection(section);
+    const url = `/settings?tab=defaults&section=${section}`;
+    window.history.replaceState(null, "", url);
+  };
+
   const navItems = [
     { label: "Account", section: "account", onClick: () => switchTab("account") },
-    { label: "Integrations", section: "integrations", onClick: () => switchTab("integrations") },
-    { label: "Audiences", section: "audiences", onClick: () => switchTab("audiences") },
-    { label: "Notifications", section: "notifications", onClick: () => switchTab("notifications") },
+    { label: "Ad Defaults", section: "defaults", onClick: () => switchTab("defaults") },
     { label: "Billing", section: "billing", onClick: () => switchTab("billing") },
+    { label: "Brand kit", section: "brandkit", onClick: () => switchTab("brandkit") },
+    { label: "Integrations", section: "integrations", onClick: () => switchTab("integrations") },
+    { label: "Notifications", section: "notifications", onClick: () => switchTab("notifications") },
     { label: "Team", section: "team", comingSoon: true },
   ];
 
   return (
-    <SideNavLayout navItems={navItems} title="Settings" activeSection={activeSection}>
+    <SideNavLayout navItems={navItems} activeSection={activeSection}>
       {activeSection === "account" && (
         <AccountSection
           user={user}
@@ -131,7 +147,15 @@ export default function SettingsPage() {
 
       {activeSection === "integrations" && <IntegrationsSection />}
 
-      {activeSection === "audiences" && <AudiencesSection onSwitchTab={switchTab} />}
+      {activeSection === "defaults" && (
+        <DefaultsSection
+          initialSection={defaultsSubSection}
+          onSectionChange={switchDefaultsSection}
+          onSwitchTab={switchTab}
+        />
+      )}
+
+      {activeSection === "brandkit" && <BrandKitSection />}
 
       {activeSection === "notifications" && <NotificationsSection />}
 

@@ -23,6 +23,9 @@
  * @property {string | null} lookalike_audience_id
  * @property {string[] | null} lookalike_countries
  * @property {number | null} meta_match_count
+ * @property {number | null} meta_delivery_status — Meta's delivery_status.code (200/300/400+)
+ * @property {number | null} meta_operation_status — Meta's operation_status.code (200/441)
+ * @property {boolean} meta_match_count_is_floor — true when count came back as Meta's 1000/1000 privacy floor
  * @property {string | null} meta_viability
  * @property {string} status
  */
@@ -30,7 +33,9 @@
 const SELECT = [
   "id", "name", "source", "row_count",
   "past_customers_audience_id", "value_based_audience_id", "lookalike_audience_id",
-  "lookalike_countries", "meta_match_count", "meta_viability", "status",
+  "lookalike_countries", "meta_match_count",
+  "meta_delivery_status", "meta_operation_status", "meta_match_count_is_floor",
+  "meta_viability", "status",
   "updated_at",
 ].join(", ");
 
@@ -61,6 +66,9 @@ export async function loadAudiences({ supabase, userId }) {
       lookalike_audience_id: row.lookalike_audience_id ?? null,
       lookalike_countries: row.lookalike_countries ?? null,
       meta_match_count: row.meta_match_count ?? null,
+      meta_delivery_status: row.meta_delivery_status ?? null,
+      meta_operation_status: row.meta_operation_status ?? null,
+      meta_match_count_is_floor: row.meta_match_count_is_floor === true,
       meta_viability: row.meta_viability ?? null,
       status: row.status,
     }));

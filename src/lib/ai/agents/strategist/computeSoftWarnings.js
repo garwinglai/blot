@@ -11,7 +11,7 @@
  *     computed_at: ISO timestamp }
  *
  * Returns empty array when working_draft doesn't yet have enough state
- * (archetype + target_cpa + budget all required for any check to run).
+ * (proposed_plan + target_cpa + budget all required for any check to run).
  *
  * Pure function — no I/O. Called by runStrategist after the LLM turn when
  * finalDraft has the required fields populated.
@@ -36,7 +36,7 @@ export function computeSoftWarnings({ draft, contextSnapshot, objective = "OUTCO
 
   // ── Always-on profitability warning ────────────────────────────────────
   // Fires the moment we have AOV + margin + a projected CPA, regardless of
-  // whether budget / target_cpa / archetype are set. The warning rides
+  // whether budget / target_cpa / proposed_plan are set. The warning rides
   // alongside the budget recommendation — Blot does not hard-stop the user
   // (see feedback_no_hard_blocks). The strategist surfaces this in chat
   // text so the user can decide whether to push through or close the gap.
@@ -58,16 +58,22 @@ export function computeSoftWarnings({ draft, contextSnapshot, objective = "OUTCO
 
   const dailyBudgetCents = ui.budget_intent?.amount_cents;
   const targetCpaCents = bd.target_cpa_cents;
-  const archetype = bd.archetype;
-  const adSetCount = bd.ad_set_count || 1;
+  const proposedPlan = bd.proposed_plan || null;
+  // Total ad sets across every campaign in the plan. Falls back to legacy
+  // bd.ad_set_count for plans persisted before the strategist refactor (so
+  // mid-flight campaigns don't lose checks during the rollout).
+  const adSetCount = proposedPlan?.campaigns?.reduce(
+    (acc, c) => acc + (c.ad_sets?.length || 0),
+    0,
+  ) || bd.ad_set_count || 1;
 
-  // Skip the deeper checks when archetype/target_cpa/budget aren't set yet —
-  // those require the full plan shape. Profitability warning above already
-  // fired if applicable.
-  if (!dailyBudgetCents || !targetCpaCents || !archetype) {
+  // Skip the deeper checks when proposed_plan/target_cpa/budget aren't set
+  // yet — those require the full plan shape. Profitability warning above
+  // already fired if applicable.
+  if (!dailyBudgetCents || !targetCpaCents || !proposedPlan) {
     console.log("[strategist:warnings] skipped deeper checks — insufficient state");
     console.dir({
-      has_budget: !!dailyBudgetCents, has_target_cpa: !!targetCpaCents, has_archetype: !!archetype,
+      has_budget: !!dailyBudgetCents, has_target_cpa: !!targetCpaCents, has_proposed_plan: !!proposedPlan,
       profitability_warnings: warnings.length,
     }, { depth: null, colors: true });
     return warnings;
@@ -138,10 +144,14 @@ export function computeSoftWarnings({ draft, contextSnapshot, objective = "OUTCO
   }
 
   // ── Lookalike viability (audience signal sanity) ───────────────────────
-  // Heuristic: BROAD_PLUS_RETENTION fired but the customer list match count
-  // is low. Surface as warning so user sees the underlying audience risk.
+  // Heuristic: any ad_set in the proposed_plan plays a retention role AND
+  // the customer list match count is low → surface the audience-quality
+  // risk. Replaces the BROAD_PLUS_RETENTION archetype check.
+  const hasRetentionAdSet = (proposedPlan.campaigns || []).some((c) =>
+    (c.ad_sets || []).some((a) => a.audience_role === "retention"),
+  );
   try {
-    if (archetype === "BROAD_PLUS_RETENTION" && ui.customer_list_choice) {
+    if (hasRetentionAdSet && ui.customer_list_choice) {
       const audience = (cs.meta?.audiences || []).find((a) => a.id === ui.customer_list_choice);
       if (audience && audience.row_count > 0 && audience.meta_match_count != null) {
         const matchRate = audience.meta_match_count / audience.row_count;

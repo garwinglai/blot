@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 
 const WorkspaceContext = createContext(null);
 
-const VALID_PANELS = ["campaigns", "products", "assets", "brandkit", "audiences", "settings", "plan"];
+const VALID_PANELS = ["campaigns", "products", "assets", "brandkit", "defaults", "settings", "plan"];
 
 export function WorkspaceProvider({ children }) {
   const [activePanel, setActivePanel] = useState(null);
@@ -26,6 +26,7 @@ export function WorkspaceProvider({ children }) {
       const cid = searchParams.get("cid");
       const pid = searchParams.get("pid");
       const tab = searchParams.get("tab");
+      const section = searchParams.get("section");
       const next = {};
       if (cid) {
         next.campaignId = cid;
@@ -36,6 +37,7 @@ export function WorkspaceProvider({ children }) {
         setChatScope({ panel: "products" });
       }
       if (tab) next.tab = tab;
+      if (section) next.section = section;
       setPanelData(next);
     }
   }, [searchParams]);
@@ -52,10 +54,13 @@ export function WorkspaceProvider({ children }) {
       // unset, leave any existing tab param alone so CampaignDetailContent's
       // own URL sync can manage it.
       if (data?.tab) url.searchParams.set("tab", data.tab);
+      if (data?.section) url.searchParams.set("section", data.section);
+      else if (panel !== "defaults") url.searchParams.delete("section");
     } else {
       url.searchParams.delete("panel");
       url.searchParams.delete("cid");
       url.searchParams.delete("tab");
+      url.searchParams.delete("section");
       url.searchParams.delete("view");
     }
     window.history.replaceState(null, "", url.toString());

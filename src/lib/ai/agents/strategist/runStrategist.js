@@ -19,7 +19,7 @@
 import { randomUUID } from "crypto";
 import { streamTextWithFallback } from "@/lib/ai/core";
 import { loadStrategistContext } from "./loadContext";
-import { buildStrategistPrompt } from "./systemPrompt";
+import { buildStrategistPromptParts } from "./systemPrompt";
 import { buildToolsForPhase, buildFallbackToolsForPhase } from "./tools/registry";
 import { classifyStrategistIntent } from "@/lib/ai/classification/classifyStrategistIntent";
 import { derivePhase as derivePhaseFn } from "./phaseDerivation";
@@ -31,12 +31,23 @@ import { computeBudgetRecommendation } from "./computeBudgetRecommendation";
 import { computeBudgetStrategy } from "./computeBudgetStrategy";
 import { runDeltaPoll, shouldRunDeltaPoll } from "./metaDeltaPoll";
 import { persistCacheUpdates } from "./contextCache";
-import { autoPickArchetype } from "./autoPickArchetype";
+import { computeDecisionContext } from "./decisionContext";
+import { proposePlanWithLLM } from "./llmPlanGenerator";
+import { sanityCheck, formatErrorsForLLMRetry } from "./sanityCheck";
+import { computeAttention } from "./computeAttention";
 import { resolveSac, isSacActive } from "./sacResolver";
 import { composePrefilledFromWorkingDraft } from "./composePrefilled";
 import { incrementUsage } from "@/lib/utils/rateLimit";
 import { stripXmlFromContent } from "@/lib/utils/sanitizeContent";
 import { logEvent } from "@/lib/utils/eventLog";
+import { classifyAudienceState } from "@/lib/audiences/state";
+import {
+  persistWorkingDraft,
+  composeProfitabilityResponse,
+  enrichIntakeCardRequest,
+  buildReviewCardData,
+  clearAudienceDefault,
+} from "./sharedHelpers";
 
 const TOOL_STATUS_PHRASES = {
   compute_break_even: "Running the break-even math",
@@ -49,12 +60,8 @@ const TOOL_STATUS_PHRASES = {
   calibrate_metrics: "Calibrating against your past Meta campaigns",
   get_seasonality_multiplier: "Factoring seasonality",
   project_outcome_at_budget: "Modeling outcomes at this budget",
-  select_archetype: "Picking the right campaign shape",
   get_top_products: "Reading your catalog",
   get_past_winning_angles: "Pulling winning angles from past campaigns",
-  get_review_themes: "Reading customer reviews",
-  read_past_ad: "Reading the past ad",
-  get_traffic_funnel: "Reading site traffic",
   get_product_cohort_metrics: "Reading per-product order history",
   consult_brand_context: "Reading your brand kit",
   web_search: "Checking current Meta best practices",
@@ -111,7 +118,7 @@ export async function runStrategist({
   emitSSE({ type: "user_message", message: userMessageRow });
   emitSSE({ type: "thinking", step: "Reading what I know about your business..." });
 
-  // ── Strategist cache + delta-poll (must happen BEFORE context load) ──
+  // ── Strategist cache + delta-poll (backgrounded) ──────────────────────
   // We own a single `strategistCacheUpdates` bag for this turn. Every
   // strategist-internal write goes here and gets persisted at the end.
   // The bag is also passed to relevanceMatcher / funnelEstimator inside
@@ -121,63 +128,74 @@ export async function runStrategist({
 
   // Idle-gap detection: when the user has been away >30 min, the past Meta
   // data could have shifted (campaign launched in Meta UI, audience changed,
-  // creative swapped). Run a cheap delta poll across all 3 levels; on any
-  // structural change, invalidate the relevance cache + past_meta_ad_sets
-  // loader cache so the next loadStrategistContext refetches.
+  // creative swapped). Previously this BLOCKED context load on a Meta API
+  // round-trip (300-800ms on the critical path). Now fire-and-forget — when
+  // changes are detected the invalidation lands on `conversation.metadata`
+  // BEFORE end-of-turn cache persist, so the bookmarks ship to next turn.
+  // Trade-off: this turn may use slightly stale past_meta_ad_sets when the
+  // user added a campaign in Meta UI during their absence. Acceptable —
+  // next turn picks up fresh data.
   const lastUserMessageAt = strategistCache.last_user_message_at || null;
   const shouldPoll = shouldRunDeltaPoll({ lastUserMessageAt });
-  console.log("\n[cpa-debug:delta-poll] gate check");
-  console.dir({
-    last_user_message_at: lastUserMessageAt,
-    minutes_since: lastUserMessageAt ? Math.round((Date.now() - new Date(lastUserMessageAt).getTime()) / 60000) : null,
-    threshold_min: 30,
-    decision: shouldPoll ? "→ RUNNING delta poll" : "→ skipping (under threshold or first turn)",
-  }, { depth: null, colors: true });
-  if (shouldPoll) {
-    try {
-      const { data: integration } = await supabase
-        .from("user_integrations")
-        .select("access_token, ad_account_id")
-        .eq("user_id", userId).eq("platform", "meta").eq("is_active", true)
-        .not("ad_account_id", "is", null).maybeSingle();
-      if (integration?.access_token && integration?.ad_account_id) {
-        console.log("[cpa-debug:delta-poll] integration present, calling runDeltaPoll");
-        const deltaResult = await runDeltaPoll({
-          cacheUpdates: strategistCacheUpdates,
-          bookmarks: strategistCache.meta_bookmarks || null,
-          accessToken: integration.access_token,
-          adAccountId: integration.ad_account_id,
-        });
-        console.log("[cpa-debug:delta-poll] runDeltaPoll result");
-        console.dir(deltaResult, { depth: null, colors: true });
-        // When changes detected, invalidate the cache that
-        // loadStrategistContext is about to read. Mutating
-        // `conversation.metadata.strategist_cache` is request-scoped and
-        // safe — propagates the invalidation into loadStrategistContext's
-        // `cache = conversation?.metadata?.strategist_cache` snapshot.
-        if (deltaResult.changed) {
-          if (!conversation.metadata) conversation.metadata = {};
-          if (!conversation.metadata.strategist_cache) conversation.metadata.strategist_cache = {};
-          conversation.metadata.strategist_cache.meta_relevance = null;
-          conversation.metadata.strategist_cache.past_meta_ad_sets = null;
-          console.log("[cpa-debug:delta-poll] CHANGES DETECTED — invalidated meta_relevance + past_meta_ad_sets",
-            deltaResult.changed_counts);
+  const deltaPollPromise = shouldPoll
+    ? (async () => {
+        try {
+          const { data: integration } = await supabase
+            .from("user_integrations")
+            .select("access_token, ad_account_id")
+            .eq("user_id", userId).eq("platform", "meta").eq("is_active", true)
+            .not("ad_account_id", "is", null).maybeSingle();
+          if (!integration?.access_token || !integration?.ad_account_id) return null;
+          const deltaResult = await runDeltaPoll({
+            cacheUpdates: strategistCacheUpdates,
+            bookmarks: strategistCache.meta_bookmarks || null,
+            accessToken: integration.access_token,
+            adAccountId: integration.ad_account_id,
+          });
+          if (deltaResult.changed) {
+            if (!conversation.metadata) conversation.metadata = {};
+            if (!conversation.metadata.strategist_cache) conversation.metadata.strategist_cache = {};
+            conversation.metadata.strategist_cache.meta_relevance = null;
+            conversation.metadata.strategist_cache.past_meta_ad_sets = null;
+            console.log("[strategist:delta-poll] changes detected — invalidated for next turn", deltaResult.changed_counts);
+          }
+          return deltaResult;
+        } catch (err) {
+          console.warn("[strategist:delta-poll] threw, continuing with stale cache:", err.message);
+          return null;
         }
-      } else {
-        console.log("[cpa-debug:delta-poll] no Meta integration, skipping");
-      }
-    } catch (err) {
-      console.warn("[cpa-debug:delta-poll] threw, continuing with stale cache:", err.message);
-    }
-  }
+      })()
+    : Promise.resolve(null);
 
-  // ── Load context ──────────────────────────────────────────────────────
+  // ── Intent classification + context load in parallel ──────────────────
+  // Intent is needed BEFORE computeBudgetRecommendation so we can skip the
+  // expensive cascade on educational / off_topic turns. The classifier
+  // doesn't need context (just user content + recent history), so we kick
+  // it off concurrent with the heavy context load. On most turns context
+  // load dominates (1500-3000ms cold), so intent classification finishes
+  // "for free" inside that window.
+  const contextLoadMode = mode;  // tier-2 gate stays mode-driven for now
+  const recentHistoryForIntent = history.slice(-3);
+  const intentPromise = classifyStrategistIntent({
+    content: userContent,
+    recentMessages: recentHistoryForIntent,
+  }).catch((err) => {
+    console.warn("[strategist:intent] classifier failed, defaulting to plan_action:", err.message);
+    return { intent: "plan_action" };
+  });
+
   let context;
+  let intent;
   try {
-    context = await loadStrategistContext({
-      supabase, userId, conversationId, conversation,
-      brandKit, businessProfile, mode, objective, pageContext,
-    });
+    const [ctxResult, intentResult] = await Promise.all([
+      loadStrategistContext({
+        supabase, userId, conversationId, conversation,
+        brandKit, businessProfile, mode: contextLoadMode, objective, pageContext,
+      }),
+      intentPromise,
+    ]);
+    context = ctxResult;
+    intent = intentResult.intent;
   } catch (err) {
     console.error("[strategist] context load failed:", err.message);
     await logEvent({
@@ -190,6 +208,15 @@ export async function runStrategist({
     try { controller.close(); } catch (_) {}
     return;
   }
+
+  // On educational / off_topic turns, the strategist is in read-only mode:
+  // no plan mutation, no budget cascade, no plan articulation. Skipping
+  // computeBudgetRecommendation + computeBudgetStrategy + the LLM plan
+  // articulator saves 400-1500ms per turn when the user is asking a concept
+  // question instead of progressing the plan.
+  const isReadOnlyTurn = intent === "educational" || intent === "off_topic";
+
+  emitSSE({ type: "thinking", step: isReadOnlyTurn ? "Pulling the answer together..." : "Pulling the math on your plan..." });
 
   // ── Initialize / hydrate working_draft ────────────────────────────────
   let workingDraft = context.working_draft;
@@ -214,8 +241,42 @@ export async function runStrategist({
     if (defaults.audience?.behavior === "use_default" && defaults.audience?.customer_list_id) {
       // customer_list_id is either a real audience UUID or the
       // "cold_prospecting" sentinel — both close the gap.
-      workingDraft.user_inputs.customer_list_choice = defaults.audience.customer_list_id;
-      console.log("[strategist:seed] auto-filled customer_list_choice from campaign_defaults");
+      //
+      // Cold-prospecting is always-stable; seed unconditionally. Real audience
+      // ids need state validation: a saved-as-default audience that's
+      // currently `matching` shouldn't seed yet (the card would surface
+      // with a "Matching…" badge so the user can decide whether to wait or
+      // pick another). An audience in a terminal-dead state (`too_small`,
+      // `failed`) should clear the saved default and re-surface the card.
+      const savedId = defaults.audience.customer_list_id;
+      if (savedId === "cold_prospecting") {
+        workingDraft.user_inputs.customer_list_choice = savedId;
+        console.log("[strategist:seed] auto-filled customer_list_choice from campaign_defaults");
+      } else {
+        const audienceList = context.context_snapshot?.meta?.audiences || [];
+        const saved = audienceList.find((a) => a.id === savedId);
+        const savedState = saved ? classifyAudienceState(saved) : "unknown";
+        if (savedState === "ready") {
+          workingDraft.user_inputs.customer_list_choice = savedId;
+          console.log("[strategist:seed] auto-filled customer_list_choice from campaign_defaults (state=ready)");
+        } else if (savedState === "matching" || savedState === "tos_pending") {
+          // Transient not-ready — keep the saved default; just don't seed this
+          // turn. The intake card will surface with the saved audience
+          // visible so the user can pick it (it's selectable in matching) or
+          // pick something else.
+          console.log(`[strategist:seed] skipped customer_list seed — saved default in transient state (${savedState})`);
+        } else {
+          // Terminal-dead (too_small / failed / unknown / audience deleted).
+          // Clear the saved default so the user has to re-tick "Save as
+          // default" on whatever they pick next. Fire-and-forget — failure
+          // to clear shouldn't block the turn; next time we'll just try
+          // again with the same outcome.
+          console.log(`[strategist:seed] clearing stale audience default (state=${savedState}, id=${savedId})`);
+          clearAudienceDefault({ supabase, userId, currentDefaults: defaults }).catch((e) => {
+            console.warn("[strategist:seed] clearAudienceDefault failed:", e.message);
+          });
+        }
+      }
     }
   }
   // NOTE: context_snapshot is intentionally NOT stored on the draft. It's
@@ -261,16 +322,22 @@ export async function runStrategist({
   }
 
   // ── Deterministic budget recommendation ───────────────────────────────
-  // Computed every turn. NOW ASYNC: invokes AI Call A (relevanceMatcher) and
-  // AI Call B (funnelEstimator) when needed. Both are cached by hashed key
-  // so most turns hit cache. The LLM never decides when to invoke these —
-  // the engine decides based on data availability (calibrated → Call A →
-  // Call B → playbook fallback → null). Math itself stays deterministic.
-  const budgetRec = await computeBudgetRecommendation({
+  // Computed only on plan-progress turns. NOW ASYNC: invokes AI Call A
+  // (relevanceMatcher) and AI Call B (funnelEstimator) when needed. Both
+  // are cached by hashed key so most turns hit cache. The LLM never decides
+  // when to invoke these — the engine decides based on data availability
+  // (calibrated → Call A → Call B → playbook fallback → null). Math itself
+  // stays deterministic.
+  //
+  // Skipped on read-only turns (educational, off_topic) — those don't mutate
+  // the plan, so re-computing budgets is pure waste (400-1500ms when AI
+  // calls fire on a cache miss).
+  const budgetRec = isReadOnlyTurn ? null : await computeBudgetRecommendation({
     workingDraft,
     contextSnapshot: context.context_snapshot,
     cache: conversation?.metadata?.strategist_cache || {},
     cacheUpdates: strategistCacheUpdates,
+    supabase, userId,
   });
   if (budgetRec) {
     workingDraft = {
@@ -305,7 +372,6 @@ export async function runStrategist({
         workingDraft,
         contextSnapshot: context.context_snapshot,
         budgetRecommendation: budgetRec,
-        archetype: workingDraft.blot_decisions?.archetype || null,
         extracted: pickExtraction(workingDraft),
       })
     : null;
@@ -327,13 +393,11 @@ export async function runStrategist({
     }, { depth: null, colors: true });
   }
 
-  // ── Per-turn classification ───────────────────────────────────────────
+  // ── Gap classification ────────────────────────────────────────────────
   // contextSnapshot threaded explicitly so resolvers don't depend on
-  // potentially-stale draft.context_snapshot.
-  const [{ intent }, gaps] = await Promise.all([
-    classifyStrategistIntent({ content: userContent, recentMessages: history.slice(-3) }),
-    Promise.resolve(classifyGaps(workingDraft, context.context_snapshot)),
-  ]);
+  // potentially-stale draft.context_snapshot. Intent was already classified
+  // upstream in parallel with loadStrategistContext.
+  const gaps = classifyGaps(workingDraft, context.context_snapshot);
 
   // ── Audience matching refresh (gather → plan transition only) ─────────
   // When all hard gaps clear AND the user picked a real audience id (not the
@@ -342,9 +406,10 @@ export async function runStrategist({
   // the customer_lists row, and stamp working_draft so the strategist can
   // surface the situation to the user.
   //
-  // Only runs ONCE at this transition (when archetype hasn't been picked yet)
-  // to avoid hitting Meta on every chat turn after that.
-  if (gaps.hard.length === 0 && !workingDraft.blot_decisions?.archetype) {
+  // Only runs ONCE at this transition (when the LLM strategist hasn't
+  // articulated a plan yet for this draft) to avoid hitting Meta on every
+  // chat turn after that.
+  if (gaps.hard.length === 0 && !workingDraft.blot_decisions?.proposed_plan) {
     const audienceChoice = workingDraft.user_inputs?.customer_list_choice;
     const isRealAudienceId = audienceChoice && audienceChoice !== "cold_prospecting";
     if (isRealAudienceId) {
@@ -374,11 +439,59 @@ export async function runStrategist({
             },
           },
         };
-        // Update the in-memory context too so audience usage block re-derives correctly.
-        const audiences = context.context_snapshot?.meta?.audiences || [];
-        const idx = audiences.findIndex((a) => a.id === audienceChoice);
-        if (idx >= 0 && refreshed.match_count != null) {
-          audiences[idx] = { ...audiences[idx], meta_match_count: refreshed.match_count };
+        // Update the in-memory context too so audience usage block + decision
+        // context re-derive from the fresh Meta signals within the same turn.
+        // We patch all of (match_count, delivery_status, operation_status,
+        // is_floor) — the privacy-floor case returns null match_count but the
+        // other three are still meaningful, so this can't be gated on count.
+        // Immutable rebuild — the snapshot may be referenced by upstream
+        // cache layers and mutating it in place is a footgun.
+        if (refreshed.refreshed && context.context_snapshot?.meta?.audiences) {
+          context.context_snapshot = {
+            ...context.context_snapshot,
+            meta: {
+              ...context.context_snapshot.meta,
+              audiences: context.context_snapshot.meta.audiences.map((a) =>
+                a.id === audienceChoice
+                  ? {
+                      ...a,
+                      meta_match_count: refreshed.match_count,
+                      meta_delivery_status: refreshed.delivery_status,
+                      meta_operation_status: refreshed.operation_status,
+                      meta_match_count_is_floor: refreshed.is_floor === true,
+                    }
+                  : a,
+              ),
+            },
+          };
+        }
+
+        // Bust the persisted strategist_cache.audiences section so the NEXT
+        // turn re-loads from DB rather than seeing pre-refresh state. Same
+        // pattern as the audience-check endpoint. Without this, a single
+        // poll fixes this turn but the next turn sees stale data again.
+        if (refreshed.refreshed) {
+          try {
+            const conv = conversation;
+            const meta = conv?.metadata || {};
+            const cache = meta.strategist_cache || {};
+            if (cache.audiences) {
+              const nextCache = { ...cache };
+              delete nextCache.audiences;
+              await supabase
+                .from("conversations")
+                .update({ metadata: { ...meta, strategist_cache: nextCache } })
+                .eq("id", conv.id)
+                .eq("user_id", userId);
+              // Reflect the bust locally so any later code on this turn that
+              // checks the cache also sees the audiences section as gone.
+              if (conversation?.metadata?.strategist_cache) {
+                delete conversation.metadata.strategist_cache.audiences;
+              }
+            }
+          } catch (cacheErr) {
+            console.warn("[strategist:audience-refresh] cache bust failed:", cacheErr.message);
+          }
         }
       } catch (err) {
         console.warn("[strategist:audience-refresh] failed:", err.message);
@@ -386,22 +499,121 @@ export async function runStrategist({
     }
   }
 
-  // ── Deterministic archetype + target_cpa pick ─────────────────────────
-  // Runs the moment HARD gaps clear AND archetype isn't already picked.
-  // Replaces the prior "LLM must remember to call select_archetype" pattern,
-  // which kept getting stuck on phase=gather/no_archetype because the LLM
-  // forgot the call. The LLM's job is now articulation, not decision.
-  if (gaps.hard.length === 0 && !workingDraft.blot_decisions?.archetype) {
-    const archetypePatch = autoPickArchetype({
-      workingDraft, contextSnapshot: context.context_snapshot,
-    });
-    if (archetypePatch) {
+  // ── LLM strategist: decision_context + LLM plan articulator ─────────────
+  // Build the three-layer strategist brief and have the LLM articulate it as
+  // a structured plan. The output is persisted on blot_decisions so the
+  // review card + propose_plan_document tool can read the same source.
+  //
+  // Skips when: hard gaps remain, plan already proposed (proposed_at set),
+  // OR a proposed_plan already exists for this turn's draft (cached).
+  const planAlreadyProposed = workingDraft.user_inputs?.proposed_at != null;
+  const draftHasNoPlan = !workingDraft.blot_decisions?.proposed_plan;
+  if (gaps.hard.length === 0 && !planAlreadyProposed && draftHasNoPlan) {
+    try {
+      const decisionContext = computeDecisionContext({
+        workingDraft,
+        contextSnapshot: context.context_snapshot,
+        budgetRecommendation: budgetRec,
+      });
+
+      // First articulator pass.
+      let articulation = await proposePlanWithLLM({
+        workingDraft,
+        contextSnapshot: context.context_snapshot,
+        decisionContext,
+      });
+
+      // Sanity check + single retry on hard violation.
+      let retryCount = 0;
+      let sanityResult = null;
+      if (articulation.plan) {
+        sanityResult = sanityCheck(articulation.plan, {
+          decision_context: decisionContext,
+          working_draft: workingDraft,
+          context_snapshot: context.context_snapshot,
+        });
+        if (!sanityResult.ok) {
+          retryCount = 1;
+          console.warn("[strategist:llm-plan] sanity check failed; retrying once with feedback", {
+            error_count: sanityResult.errors.length,
+          });
+          // Second articulator pass with explicit feedback in the prompt.
+          // We append the feedback to the working_draft.user_inputs.notes
+          // temporarily so the LLM sees it without restructuring the prompt.
+          const retryWorkingDraft = {
+            ...workingDraft,
+            user_inputs: {
+              ...workingDraft.user_inputs,
+              notes: [
+                ...(workingDraft.user_inputs?.notes || []),
+                `[SYSTEM RETRY] ${formatErrorsForLLMRetry(sanityResult.errors)}`,
+              ],
+            },
+          };
+          articulation = await proposePlanWithLLM({
+            workingDraft: retryWorkingDraft,
+            contextSnapshot: context.context_snapshot,
+            decisionContext,
+          });
+          if (articulation.plan) {
+            sanityResult = sanityCheck(articulation.plan, {
+              decision_context: decisionContext,
+              working_draft: workingDraft,
+              context_snapshot: context.context_snapshot,
+            });
+          }
+        }
+      }
+
+      // If still failing OR articulator returned null → minimal-safe fallback.
+      // proposePlanWithLLM internally falls back when LLM call errors, but a
+      // sanity-check fail bypasses that — we trigger fallback here.
+      let finalPlan = articulation.plan;
+      let finalSource = articulation.source;
+      if (!finalPlan || (sanityResult && !sanityResult.ok)) {
+        const { buildMinimalSafePlan } = await import("./llmPlanGenerator/minimalSafeFallback");
+        finalPlan = buildMinimalSafePlan({
+          decisionContext,
+          workingDraft,
+          contextSnapshot: context.context_snapshot,
+        });
+        finalSource = finalPlan ? "minimal_safe_fallback" : "no_viable_path";
+        if (finalPlan) {
+          // Run sanity check on the fallback too — it should always pass by construction.
+          sanityResult = sanityCheck(finalPlan, {
+            decision_context: decisionContext,
+            working_draft: workingDraft,
+            context_snapshot: context.context_snapshot,
+          });
+        }
+      }
+
+      // Persist decision_context + proposed_plan so the next turn (and the
+      // propose_plan_document tool) reads the same source the LLM saw.
       workingDraft = {
         ...workingDraft,
-        blot_decisions: { ...(workingDraft.blot_decisions || {}), ...archetypePatch },
+        blot_decisions: {
+          ...(workingDraft.blot_decisions || {}),
+          decision_context: decisionContext,
+          proposed_plan: finalPlan,
+          proposed_plan_meta: {
+            source: finalSource,
+            exclusion_auto_injected: sanityResult?.exclusion_auto_injected || null,
+            retry_count: retryCount,
+            generated_at: new Date().toISOString(),
+            sanity_errors: sanityResult?.ok === false ? sanityResult.errors : null,
+          },
+        },
         updated_at: new Date().toISOString(),
       };
-      console.log("[strategist:archetype:auto-picked]", archetypePatch.archetype, "target_cpa=", archetypePatch.target_cpa_cents);
+      console.log("[strategist:llm-plan:persisted]", JSON.stringify({
+        source: finalSource,
+        retry_count: retryCount,
+        exclusion_auto_injected: !!sanityResult?.exclusion_auto_injected,
+        sanity_ok: sanityResult?.ok ?? null,
+      }));
+    } catch (err) {
+      console.warn("[strategist:llm-plan] threw, continuing without proposed_plan:", err.message);
     }
   }
 
@@ -409,7 +621,7 @@ export async function runStrategist({
   // Computed every turn — both because the user's industry can change and
   // because sub_niche_choice can change between turns. Stashed on
   // blot_decisions so the LLM (via system prompt) and downstream consumers
-  // (review card, archetype selector, audience strategy) can read it.
+  // (review card, plan articulator, audience strategy) can read it.
   //
   // For mandatory-SAC industries (Real Estate, Political, Employment,
   // Gambling), this fires the moment we know the industry — no card needed,
@@ -442,17 +654,32 @@ export async function runStrategist({
     phase, intent,
     hard_gaps: gaps.hard.map((g) => g.field),
     soft_gaps: gaps.soft.map((g) => g.field),
-    has_archetype: !!workingDraft.blot_decisions?.archetype,
+    has_proposed_plan: !!workingDraft.blot_decisions?.proposed_plan,
     has_target_cpa: !!workingDraft.blot_decisions?.target_cpa_cents,
     soft_warnings: workingDraft.blot_decisions?.soft_warnings?.length || 0,
   }, { depth: null, colors: true });
 
   emitSSE({ type: "strategist_state", phase, intent, gap_count: gaps.all.length });
+  emitSSE({ type: "thinking", step: "Drafting your response..." });
 
   // ── Build prompt + tools ──────────────────────────────────────────────
-  const system = buildStrategistPrompt({
+  // Split prompt into static prefix (role + Meta best practices + output
+  // format — byte-identical across turns) and dynamic suffix (phase, draft,
+  // context, gaps, constraints). The prefix gets Anthropic ephemeral cache
+  // control via the messages array below; cache reads cost 10% of writes
+  // and shave 500-1500ms off first-token latency on warm hits.
+  //
+  // First-turn context summary: when the user first signals intent to run
+  // ads (intent === "plan_action") and we haven't shown a context summary
+  // yet for this conversation, instruct the LLM to lead with a structured
+  // "what I found / what I still need" message. Flag flips to true after a
+  // successful stream so subsequent turns don't repeat it.
+  const shouldEmitIntroSummary = !strategistCache.intro_summary_shown && intent === "plan_action";
+
+  const { staticPrefix, dynamicSuffix } = buildStrategistPromptParts({
     context, mode, intent, phase, gaps, userMessage: userContent,
     mentions: { products: mentions?.products || [], assets: mentionedAssetIds, integrations: mentionedIntegrations },
+    shouldEmitIntroSummary,
   });
   // Compose `prefilled` for proposePlanDocument so SAC fields actually flow
   // into plan_data. Without this, special_ad_categories ships as [] and Meta
@@ -493,18 +720,44 @@ export async function runStrategist({
   // doesn't kill perceived streaming.
   let pendingText = "";
   let chatReasoningEmitted = false;
+  // Captured when the LLM stream surfaces a provider error (rate limit,
+  // billing, auth, etc.). Used after the loop to surface a user-readable
+  // message in chat instead of the generic "I hit a snag" fallback.
+  let streamErrorMessage = null;
 
   const validHistory = (history || []).filter((m) => m.content && m.content.trim());
   const recent = validHistory.slice(-30);
+
+  // Messages-array prompt with Anthropic ephemeral cache control on the
+  // static prefix. Two consecutive role:"system" messages get coalesced by
+  // @ai-sdk/anthropic into a single system block with cache_control between
+  // them, giving us a stable prefix cache (role + Meta best practices +
+  // output format) and a turn-varying suffix (phase, draft, gaps).
   const messages = [
+    {
+      role: "system",
+      content: staticPrefix,
+      providerOptions: { anthropic: { cacheControl: { type: "ephemeral" } } },
+    },
+    { role: "system", content: dynamicSuffix },
     ...recent.map((m) => ({ role: m.role, content: m.content })),
     { role: "user", content: userContent },
   ];
 
+  // Intent-aware thinking budget. Plan-progress turns get the full 4000-token
+  // reasoning window so the strategist can think through budget / audience
+  // trade-offs. Read-only turns (educational / off_topic / plan_question)
+  // drop to 1024 because they're answering a concept question, not making
+  // a planning decision — extended thinking is wasted tokens + latency there.
+  const thinkingBudgetTokens = isReadOnlyTurn || intent === "plan_question" ? 1024 : 4000;
+
   try {
     const { result } = streamTextWithFallback("chat", {
-      system, messages, tools,
+      messages, tools,
       maxSteps: 8, maxTokens: 16000,
+      providerOptions: {
+        anthropic: { thinking: { type: "enabled", budgetTokens: thinkingBudgetTokens } },
+      },
     });
 
     for await (const part of result.fullStream) {
@@ -588,6 +841,10 @@ export async function runStrategist({
       } else if (part.type === "error") {
         const errMsg = part.error?.message || JSON.stringify(part.error);
         console.error("[strategist] stream error:", errMsg);
+        // Capture the FIRST error so the post-loop fallback can surface a
+        // user-readable message. Subsequent errors (cascade failures during
+        // multi-step retry) get logged but don't overwrite the root cause.
+        if (!streamErrorMessage) streamErrorMessage = errMsg;
         await logEvent({
           level: "error", source: "strategist", eventType: "stream.error",
           message: errMsg, context: { conversation_id: conversationId }, userId,
@@ -614,9 +871,16 @@ export async function runStrategist({
 
     // ── Multi-step fallback (kept from Path B) ─────────────────────────
     const hasUsefulEndState = !!planDocument || !!panelRequest || !!intakeCardRequest || !!lastAskUser;
-    const needsFallback = hasUsefulEndState
-      ? fullContent.trim().length < 50
-      : fullContent.trim().length < 300;
+    // On the intro-summary turn the contract is pure narrative — no tools
+    // expected. The fallback's continuation directives force tool calls,
+    // which would directly contradict the intro directive and re-trigger
+    // the cross-instruction failure. Only fall back here if the LLM produced
+    // truly nothing (< 30 chars), to recover from a stalled stream.
+    const needsFallback = shouldEmitIntroSummary
+      ? fullContent.trim().length < 30
+      : hasUsefulEndState
+        ? fullContent.trim().length < 50
+        : fullContent.trim().length < 300;
 
     if (needsFallback) {
       // Snapshot pre-fallback state so we can decide what to do with the
@@ -650,23 +914,82 @@ export async function runStrategist({
         // we close the loophole here AND in the request_intake_card tool.
         const noGapsRemain = gaps.hard.length === 0 && gaps.soft.length === 0;
         const planReadyToPropose = phase === "plan_review" && noGapsRemain;
+        const warningsReviewPending = phase === "warnings_review" && gaps.hard.length === 0;
+        // Detect "acknowledge_warnings just fired this turn" — the LLM
+        // recognized the user's acceptance and persisted warnings_acknowledged_at
+        // BUT then stalled without writing chat. The phase variable here is
+        // STALE (computed at turn start, before the tool ran) — it still says
+        // "warnings_review" even though the warnings are now acknowledged.
+        // We can't re-derive phase mid-turn without re-reading working_draft
+        // from the DB, so we special-case this state directly.
+        const justAcknowledgedWarnings = lastToolCalls.some((t) => t.toolName === "acknowledge_warnings");
         let continuationDirective;
         if (alreadyHasCard) {
           continuationDirective = `[CONTINUATION — WRITE THE EXPLANATION TEXT NOW]\nYou surfaced a card but didn't write the accompanying explanation.\n\nTool results from your previous step:\n${toolResultContext}${preamble}\n\nRequired: 2-4 sentences explaining what you found and what's needed. No more tool calls. Markdown allowed.`;
+        } else if (justAcknowledgedWarnings) {
+          // The user accepted the warnings; warnings_acknowledged_at is now
+          // persisted in working_draft. The phase will derive to plan_review
+          // on the NEXT turn, where commit_propose becomes available. For
+          // THIS turn, the registry still has warnings_review tools (no
+          // commit_propose), so the LLM CANNOT transition to emit here —
+          // the only safe action is plain chat text that primes the user
+          // for the next step. Re-surfacing budget_schedule (the previous
+          // failure mode) would loop the user back to a submitted card.
+          continuationDirective = `[CONTINUATION — ACKNOWLEDGE + STAGE THE NEXT STEP, NO TOOL CALLS]\nTool results from your previous step:\n${toolResultContext}${preamble}\n\nThe user just accepted the warning(s) and you correctly called acknowledge_warnings. DO NOT call any further tool this turn:\n  - DO NOT call request_intake_card (every HARD input is already captured — re-surfacing budget, audience, or product would loop the user back to a submitted card; this is the bug we are explicitly preventing).\n  - DO NOT call propose_plan_document (that's an emit-phase tool, not available now).\n  - DO NOT call commit_propose (locked in warnings_review; only available next turn once phase derives to plan_review).\n  - DO NOT call any update_* tool.\n\nRequired: write 2-3 short sentences of plain markdown. Confirm the acknowledgement, name the next user action, stop. Example shape:\n  "Acknowledged — running with the projected $X CPA. Plan is staged with [delivery type] and [optimization event]. Say 'commit' or 'push' to lock it in and review the full plan brief."\n  Substitute real values from working_draft / decision_context where available. No re-articulating the warning. No bullet lists of refinement options (the user already chose).`;
         } else if (planReadyToPropose) {
-          continuationDirective = `[CONTINUATION — PROPOSE THE PLAN NOW]\nTool results from your previous step:\n${toolResultContext}${preamble}\n\nThere are NO hard gaps and NO soft warnings remaining. Phase is plan_review. Your job is to call propose_plan_document — that is the only correct surfacing tool here.\n\nDO NOT call request_intake_card. There is no missing field to ask about. Inventing a sub_niche, geo, or pixel card here would be wrong — those gaps would be in [GAPS] if they applied.\n\nRequired: call propose_plan_document with the working_draft snapshot, then write 2-4 sentences of consultant chat (call → math → next step).`;
+          // Phase is plan_review with no remaining gaps. TWO sub-scenarios reach
+          // this branch and they need OPPOSITE actions, so the directive
+          // hands the disambiguation to the LLM rather than locking in one
+          // path:
+          //   (a) First-turn-in-review: user just submitted a card (budget,
+          //       customer_list, geo, etc.) and the synthetic trigger message
+          //       (e.g. "Set budget to $X/daily, 7-day max review, ...") is
+          //       this turn's user message. The user has NOT explicitly
+          //       assented — calling commit_propose here would auto-commit
+          //       without their say-so. Correct action: write a review
+          //       preamble pointing them at the card.
+          //   (b) Subsequent assent turn: user typed "push", "commit", "go",
+          //       "looks good", etc. NOW commit_propose is correct.
+          // Previous version of this directive forced commit_propose in both
+          // cases — that produced the "auto-commit on budget submit" bug.
+          continuationDirective = `[CONTINUATION — DECIDE BETWEEN PREAMBLE OR COMMIT]\nTool results from your previous step:\n${toolResultContext}${preamble}\n\nPhase is plan_review. No hard gaps, no pending warnings. The review card will render automatically with the plan summary; your job is the chat that accompanies it.\n\nLook at the user's most recent message and pick ONE of two paths:\n\nPATH A — SYNTHETIC RECEIPT (most common when first entering plan_review):\nIf the message reads like an intake-submit confirmation receipt — examples: "Set budget to $X/daily, N-day max review[, starting YYYY-MM-DD].", "Customer list locked in.", "Cold prospecting confirmed — proceeding without past-buyer exclusion.", "Targeting <country>.", "Locked in pixel <id>.", "Set product economics: ...", "Locked in this product. Continue planning." — then this is a SYSTEM RECEIPT, not user assent. The corresponding field is already persisted with a fresh timestamp; the user has not yet said "go".\n  - DO NOT call commit_propose (the user has not explicitly assented).\n  - DO NOT call extract_budget_intent (the budget is locked via budget_intent.confirmed_at; re-extracting is a no-op that empties your turn).\n  - DO NOT call any update_* tool (no refinement was requested).\n  - DO NOT call request_intake_card (every HARD input is captured).\n  - Required: write 2-3 short sentences of plain markdown inviting review. Example: "Plan ready for your review — see the card below. The plan is sized around your $X/day budget with <optimization_event> as the optimization signal. Tweak any field by chatting (e.g. \\"change budget to $80\\"), or say \\"commit\\" to send it to Meta." Substitute real values from working_draft and decision_context.\n\nPATH B — EXPLICIT ASSENT:\nIf the user's message is short and definitive — "yes", "commit", "push", "go", "ship it", "looks good", "ok let's run it", "send it" — then call commit_propose. That flips the plan to committed state; the next turn derives phase=emit and propose_plan_document fires there. DO NOT call propose_plan_document directly (wrong phase). After the tool call, write 2-3 sentences confirming the commit and naming what happens next (e.g. "Plan committed. Generating the brief now — it'll appear in the panel and as a campaign card.").\n\nIf the message is ambiguous (e.g. a refinement instruction like "change budget to $80"), default to PATH A — write the preamble. The user can then either re-state their refinement or confirm intent next turn. Calling commit_propose on a refinement would be a worse failure (skips the user's intended change).`;
+        } else if (warningsReviewPending) {
+          // All hard inputs filled; soft warning(s) pending acknowledgement.
+          // The right surface is plain chat text — articulate the warning,
+          // cite the math, and ask the user to refine or proceed. The user
+          // accepting triggers acknowledge_warnings on a LATER turn; refining
+          // triggers an update_* call. Surfacing another intake card here
+          // produces the "loops back to budget" bug seen in dogfood.
+          continuationDirective = `[CONTINUATION — ARTICULATE THE WARNING IN CHAT, NO CARD]\nTool results from your previous step:\n${toolResultContext}${preamble}\n\nPhase is warnings_review. All HARD inputs are filled. There is at least one SOFT warning pending the user's acknowledgement (see blot_decisions.soft_warnings).\n\nDO NOT call request_intake_card. DO NOT call propose_plan_document. DO NOT call ask_user. The budget, schedule, audience, and product are already captured — re-asking for any of them is the bug we are explicitly preventing here.\n\nRequired: write 3-6 sentences of consultant chat in plain markdown. Lead with the warning (e.g. "Heads up — projected $X vs $Y break-even"). Cite the math behind the number. Then offer 2-3 concrete ways to refine (raise AOV, change product, accept the risk) and ask the user which they want. No tool calls. The user's NEXT message will either accept (then a later turn calls acknowledge_warnings) or refine (then a later turn calls update_*).`;
         } else {
           continuationDirective = `[CONTINUATION — FINISH THE TURN NOW]\nTool results from your previous step:\n${toolResultContext}${preamble}\n\nData-fetch tools are no longer available, but SURFACING tools still are: request_intake_card (for next HARD gap), ask_user (rare), propose_plan_document (emit phase only).\n\nRequired: ONE surfacing tool call (matched to the next [GAP] above) PLUS 2-4 sentences of consultant-style chat (call → math → next step). If [GAPS] is empty and phase is plan_review, call propose_plan_document instead — never fabricate a gap.`;
         }
-        const retrySystem = `${system}\n\n${continuationDirective}`;
+        // Retry messages reuse the same cached static prefix; the continuation
+        // directive appends to the dynamic suffix. This preserves the cache
+        // hit on the prefix even on retry (saves 500-1500ms on the second
+        // round-trip).
+        const retryDynamicSuffix = `${dynamicSuffix}\n\n${continuationDirective}`;
+        const retryMessages = [
+          {
+            role: "system",
+            content: staticPrefix,
+            providerOptions: { anthropic: { cacheControl: { type: "ephemeral" } } },
+          },
+          { role: "system", content: retryDynamicSuffix },
+          ...recent.map((m) => ({ role: m.role, content: m.content })),
+          { role: "user", content: userContent },
+        ];
 
         const fallbackTools = buildFallbackToolsForPhase(toolCtx, { phase, intent });
         const { result: retryResult } = streamTextWithFallback("chat", {
-          system: retrySystem, messages, tools: fallbackTools,
+          messages: retryMessages, tools: fallbackTools,
           // 3 steps so the LLM can recover from a single tool rejection
           // (e.g. budget_schedule rejected because profitable=false → retry
           // with ask_user). Was 2 → fallback ran out of steps after rejection.
           maxSteps: 3, maxTokens: 8000,
+          providerOptions: {
+            anthropic: { thinking: { type: "enabled", budgetTokens: thinkingBudgetTokens } },
+          },
         });
         // Fallback buffer mirrors the main-loop pattern: collect text-delta
         // and only flush it if no chat_reasoning fires AND the existing
@@ -746,7 +1069,17 @@ export async function runStrategist({
     }
 
     const stillEmpty = !fullContent.trim() && !planDocument && !panelRequest && !intakeCardRequest && !lastAskUser;
-    if (stillEmpty) {
+    // Suppress profitability recovery when the user JUST acknowledged the
+    // warning this turn — re-articulating the same warning AFTER the user
+    // explicitly accepted it is the "warning loop" bug (user sees the same
+    // unprofitability message twice in a row, types "push" again, and
+    // re-enters the budget loop). The acknowledged path's correct output is
+    // a brief "Acknowledged — plan ready" line, which the fallback's
+    // justAcknowledgedWarnings branch already produces; if that branch also
+    // somehow yields empty content, we'd rather show no chat than the
+    // confusing re-articulation.
+    const acknowledgedThisTurn = lastToolCalls.some((t) => t.toolName === "acknowledge_warnings");
+    if (stillEmpty && !acknowledgedThisTurn) {
       // Deterministic profitability recovery: when budget_recommendation flags
       // profitable=false AND the LLM failed to surface either a card or
       // ask_user (likely because it kept retrying budget_schedule and got
@@ -783,14 +1116,20 @@ export async function runStrategist({
           userId,
         }).catch(() => {});
       } else {
-        console.error("[strategist] empty response after fallback");
-        const fallbackMsg = "I hit a snag finishing that response. Tell me one more time what you want to run a campaign for, and I'll start fresh.";
-        fullContent = fallbackMsg;
-        emitSSE({ type: "chunk", content: fallbackMsg });
+        // Prefer the captured stream error (provider billing / rate-limit /
+        // auth) over the generic "I hit a snag" message — the user can
+        // actually act on those. Falls through to the generic message when
+        // the LLM merely produced no tokens with no error attached.
+        const userFacing = streamErrorMessage
+          ? formatProviderErrorForChat(streamErrorMessage)
+          : "I hit a snag finishing that response. Tell me one more time what you want to run a campaign for, and I'll start fresh.";
+        console.error("[strategist] empty response after fallback", { streamErrorMessage });
+        fullContent = userFacing;
+        emitSSE({ type: "chunk", content: userFacing });
         await logEvent({
           level: "warn", source: "strategist", eventType: "run.empty_response",
-          message: "Strategist returned no content after fallback",
-          context: { conversation_id: conversationId, tool_calls: lastToolCalls.map(t => t.toolName) },
+          message: streamErrorMessage || "Strategist returned no content after fallback",
+          context: { conversation_id: conversationId, tool_calls: lastToolCalls.map(t => t.toolName), stream_error: streamErrorMessage || null },
           userId,
         }).catch(() => {});
       }
@@ -802,7 +1141,7 @@ export async function runStrategist({
       message: `Strategist run failed: ${err.message}`,
       context: { conversation_id: conversationId, stack: err.stack || null }, userId,
     });
-    fullContent = "I ran into an issue. Want me to try again?";
+    fullContent = formatProviderErrorForChat(err.message || String(err));
     emitSSE({ type: "chunk", content: fullContent });
   }
 
@@ -812,12 +1151,34 @@ export async function runStrategist({
   // Re-read draft after the turn (update_* tools may have advanced state).
   let finalDraft = await readWorkingDraft(supabase, conversationId, userId);
 
+  // Merge in-memory blot_decisions onto the DB-loaded draft. The DB read only
+  // sees what update_* tools wrote (user_inputs side-effects) — it does NOT
+  // see this turn's freshly-computed proposed_plan, decision_context, sac_state,
+  // or budget_recommendation. Without this merge, finalPhase derives to "gather
+  // — no_proposed_plan" even though a plan exists in memory, the review card
+  // never renders, and the next turn's bootstrap loses the plan entirely (the
+  // only reason "things eventually work" is that llmPlanGenerator re-articulates
+  // from scratch every qualifying turn — wasteful and racy).
+  if (finalDraft && workingDraft?.blot_decisions) {
+    finalDraft = {
+      ...finalDraft,
+      blot_decisions: {
+        ...(finalDraft.blot_decisions || {}),
+        ...workingDraft.blot_decisions,
+      },
+    };
+  }
+
   // Recompute budget_recommendation + budget_strategy from POST-tool state.
   // Required because extract_budget_intent writes signals during the LLM
   // step; the strategy computed in steps ④-⑤ above predates those writes.
   // Without this re-pass, the merged card surfaces with "default" case
   // even when the user just stated a daily / total / deadline this turn.
-  if (finalDraft) {
+  //
+  // Skipped on read-only turns — those don't run extract_budget_intent or
+  // any update_* tool (the system prompt forbids it), so the pre-tool
+  // budgetRec (which is null on those turns) stays correct.
+  if (finalDraft && !isReadOnlyTurn) {
     // Same async invocation as the main pass — cache + cacheUpdates threaded
     // so post-tool recompute also benefits from cache + persists writes.
     const freshBudgetRec = await computeBudgetRecommendation({
@@ -825,6 +1186,7 @@ export async function runStrategist({
       contextSnapshot: context.context_snapshot,
       cache: conversation?.metadata?.strategist_cache || {},
       cacheUpdates: strategistCacheUpdates,
+      supabase, userId,
     });
     let freshBudgetStrategy = null;
     if (freshBudgetRec) {
@@ -832,7 +1194,6 @@ export async function runStrategist({
         workingDraft: finalDraft,
         contextSnapshot: context.context_snapshot,
         budgetRecommendation: freshBudgetRec,
-        archetype: finalDraft.blot_decisions?.archetype || null,
         extracted: pickExtraction(finalDraft),
       });
     }
@@ -866,10 +1227,16 @@ export async function runStrategist({
     }
   }
 
-  // Persist finalDraft when warnings or recomputed budget_strategy changed.
+  // Persist finalDraft at end of every turn so blot_decisions (proposed_plan,
+  // decision_context, sac_state, budget_recommendation, soft_warnings) survive
+  // to the next turn. Previously gated on `warningsChanged`, which meant a
+  // stable-warning turn (e.g. the acknowledge_warnings turn) lost the
+  // freshly-computed proposed_plan — phase regressed to "gather" and the
+  // review card never rendered.
+  //
   // Re-read metadata fresh so we don't clobber strategist_cache / other
   // fields written by a concurrent intake-submit during this turn.
-  if (warningsChanged && finalDraft) {
+  if (finalDraft) {
     try {
       const { data: freshConv } = await supabase
         .from("conversations").select("metadata")
@@ -889,7 +1256,19 @@ export async function runStrategist({
   // detector knows when the user last spoke. Persist via the same merge-safe
   // helper that loadStrategistContext uses; both writes coexist on
   // metadata.strategist_cache without colliding (different keys).
+  //
+  // Await the backgrounded delta-poll FIRST — its bookmarks live in the same
+  // `strategistCacheUpdates` bag and must land before we persist. In the
+  // common case (no delta-poll or poll already finished during the stream)
+  // this is a synchronous no-op.
+  try { await deltaPollPromise; } catch (_) { /* errors already logged in branch */ }
   strategistCacheUpdates.last_user_message_at = new Date().toISOString();
+  // Lock in the intro-summary flag once we've actually delivered a response
+  // for the turn the prompt asked for it. Empty/error turns leave the flag
+  // unset so a retry still gets the summary.
+  if (shouldEmitIntroSummary && fullContent && fullContent.trim()) {
+    strategistCacheUpdates.intro_summary_shown = true;
+  }
   if (Object.keys(strategistCacheUpdates).length > 0) {
     persistCacheUpdates(supabase, conversationId, userId, strategistCacheUpdates)
       .catch((e) => console.warn("[strategist] strategistCacheUpdates persist failed:", e.message));
@@ -996,16 +1375,9 @@ export async function runStrategist({
 }
 
 // ── helpers ──────────────────────────────────────────────────────────────
-
-async function persistWorkingDraft(supabase, conversationId, userId, baseMeta, draft) {
-  const meta = { ...(baseMeta || {}), working_draft: draft };
-  const { error } = await supabase
-    .from("conversations")
-    .update({ metadata: meta })
-    .eq("id", conversationId)
-    .eq("user_id", userId);
-  if (error) throw new Error(error.message);
-}
+// persistWorkingDraft / buildReviewCardData / enrichIntakeCardRequest /
+// composeProfitabilityResponse moved to ./sharedHelpers — also consumed by
+// the deterministic synthetic-trigger handler.
 
 async function clearWorkingDraft(supabase, conversationId, userId, baseMeta) {
   const meta = { ...(baseMeta || {}), working_draft: null };
@@ -1047,69 +1419,38 @@ async function readWorkingDraft(supabase, conversationId, userId) {
  *           from rec and catalog alternatives when available
  *   Para 3: soft return question — "push through or fix one of these first?"
  */
-function composeProfitabilityResponse({ rec, product, products }) {
-  const $ = (c) => c == null ? "?" : `$${(c / 100).toFixed(0)}`;
-  const projected = rec.projected_cpa_cents;
-  const breakEven = rec.break_even_cpa_cents;
-  const aov = rec.aov_cents;
-  const margin = rec.margin_pct;
-  const lossCents = projected - breakEven;
-  const productName = product?.name || "This product";
+/**
+ * Translate a raw provider/API error message into a user-readable chat
+ * response. The strategist hits the LLM provider directly, so failures
+ * surface here as opaque "AI_APICallError"-style strings — pattern-match
+ * the well-known classes (billing, rate limit, auth, model overload,
+ * timeout) and respond with something the user can actually act on.
+ *
+ * Falls through to a generic "Want me to try again?" when the error
+ * doesn't match any known pattern.
+ */
+function formatProviderErrorForChat(rawMessage) {
+  const msg = String(rawMessage || "").toLowerCase();
 
-  // Computed targets — the AOV that closes the gap (projected ÷ margin %),
-  // and the margin that closes it (projected ÷ AOV × 100).
-  const targetAovCents = margin > 0 ? Math.round((projected * 100) / margin) : null;
-  const targetMarginPct = aov > 0 ? Math.round((projected / aov) * 100) : null;
-
-  // Find product alternatives from THIS user's catalog with stronger
-  // economics. Prefer products with margin > current margin OR aov > current
-  // aov. Skip the chosen product, gift cards, archived/hidden SKUs.
-  const alternatives = (products || [])
-    .filter((p) => {
-      if (!p || p.id === product?.id) return false;
-      const name = (p.name || "").toLowerCase();
-      if (name.includes("gift card") || name.includes("archived") || name.includes("hidden") || name.includes("draft")) return false;
-      const pAov = p.aov_cents || p.price_cents || 0;
-      const pMargin = p.margin_pct || 0;
-      return (pMargin > margin) || (pAov > aov);
-    })
-    .sort((a, b) => {
-      const aScore = (a.margin_pct || 0) * 1000 + (a.aov_cents || a.price_cents || 0);
-      const bScore = (b.margin_pct || 0) * 1000 + (b.aov_cents || b.price_cents || 0);
-      return bScore - aScore;
-    })
-    .slice(0, 2);
-
-  // Bundle suggestion — pick a product different from chosen one to bundle
-  // with. Prefer accessory-type SKUs (wax, gift cards excluded). For sports,
-  // 'wax' is a natural accessory; otherwise just pick the next sibling.
-  const bundleCandidate = (products || []).find((p) => {
-    if (!p || p.id === product?.id) return false;
-    const name = (p.name || "").toLowerCase();
-    if (name.includes("gift card") || name.includes("archived") || name.includes("hidden")) return false;
-    return name.includes("wax") || name.includes("accessory") || name.includes("kit");
-  }) || alternatives[0] || null;
-
-  const bundleHint = bundleCandidate
-    ? `bundle this with ${bundleCandidate.name}`
-    : "bundle with a complementary accessory or 2-pack discount";
-
-  const altNames = alternatives.length
-    ? alternatives.map((p) => p.name).join(" or ")
-    : "other SKUs in your catalog that may have stronger unit economics";
-
-  const lines = [];
-  lines.push(`**Heads up before we size this** — projected **${$ (projected)} per customer** vs your **${$ (breakEven)} break-even**, so we'd lose roughly **${$ (lossCents)} per sale** at these rates (${$ (aov)} average order at ${margin}% margin).`);
-  lines.push("");
-  lines.push("Three things worth knowing before you commit:");
-  lines.push("");
-  lines.push(`- **Raise the average order to ${targetAovCents ? $(targetAovCents) + "+" : "close the gap"}** — ${bundleHint}; offer a checkout upsell; introduce a tune-up or service add-on.`);
-  lines.push(`- **Raise the margin to ~${targetMarginPct ?? "?"}%** — renegotiate supplier costs; consider drop-shipping a higher-margin variant; check if there's a private-label option.`);
-  lines.push(`- **Pick a different product** — your catalog has ${altNames}, which may pencil out better.`);
-  lines.push("");
-  lines.push("Want to push through and size the budget anyway, or fix one of these first?");
-
-  return lines.join("\n");
+  if (/credit balance|insufficient.*credit|billing|payment required|requires payment/i.test(msg)) {
+    return "Blot's AI provider is out of credit. The team has been notified — please refresh in a few minutes, or message support if it persists.";
+  }
+  if (/rate limit|too many requests|429/i.test(msg)) {
+    return "I'm getting rate-limited by the AI provider right now. Give me ~30 seconds and try again.";
+  }
+  if (/invalid.*api.*key|authentication|unauthorized|401|403/i.test(msg)) {
+    return "Blot's AI connection is misconfigured. The team has been notified — try again shortly.";
+  }
+  if (/overloaded|service unavailable|503|upstream|provider/i.test(msg)) {
+    return "The AI provider is overloaded right now. Try again in a moment.";
+  }
+  if (/timeout|timed out|deadline exceeded/i.test(msg)) {
+    return "That took too long to respond. Try again — usually a one-shot blip.";
+  }
+  if (/context.*length|maximum.*context|too long/i.test(msg)) {
+    return "This conversation got too long for me to process in one turn. Start a new chat to continue.";
+  }
+  return "I ran into an issue talking to the AI provider. Want me to try again?";
 }
 
 /** Shallow equality check on warning lists — avoids unnecessary writes. */
@@ -1124,136 +1465,7 @@ function warningsEqual(a, b) {
   return true;
 }
 
-/**
- * Resolve prefill data per card_type so the wrapper renders without
- * follow-up fetches. Card-type-specific:
- *   - product_pick: full product list (handled inside the card via SWR)
- *   - product_pricing: chosen product + brand_kit fallback
- *   - budget_schedule: chosen product + recommended_daily_cents (from
- *     blot_decisions.target_cpa_cents × 50 events) + objective + industry
- *   - meta_pixel: current pixel_id_choice if any
- *   - geo: current geo_intent if any
- *   - customer_list: current customer_list_choice + audiences list
- *   - sub_niche: industry label + current sub_niche_choice
- *
- * Falls back gracefully when product_id resolves to nothing (LLM
- * hallucinated id, product deleted, etc.).
- */
-function enrichIntakeCardRequest(req, contextSnapshot, workingDraft) {
-  if (!req) return null;
-  const cs = contextSnapshot || {};
-  const ui = workingDraft?.user_inputs || {};
-  const decisions = workingDraft?.blot_decisions || {};
-  const productId = req.product_id || ui.product_id_choice || null;
-  const product = productId
-    ? cs.business?.products?.find((p) => p.id === productId || p.shopify_product_id === productId) || null
-    : null;
-
-  const productPrefill = product ? {
-    id: product.id,
-    shopify_product_id: product.shopify_product_id,
-    name: product.name,
-    image_url: product.image_url || null,
-    price_cents: product.price_cents ?? null,
-    aov_cents: product.aov_cents ?? null,
-    aov_source: product.aov_source ?? null,           // 'shopify_basket' | 'user_manual' | null
-    aov_last_computed_at: product.aov_last_computed_at ?? null,
-    margin_pct: product.margin_pct ?? null,
-    product_type: product.product_type ?? null,
-    // landing_page_url is loadProducts' field name for the products.product_url
-    // column (renamed there to avoid confusion with the page_context.product_url).
-    product_url: product.landing_page_url ?? null,
-  } : null;
-
-  // brandKit prefill is intentionally null for AOV/margin defaults — those
-  // fields used to fall back to account-level business AOV/margin, which
-  // produced misleading prefills when product economics differed from the
-  // catalog average. Path C reads exclusively from the chosen product (or a
-  // user override). Pricing card components no longer consume aov_cents_default
-  // or margin_pct_default — leaving the prefill object null is the correct shape.
-  const brandKitPrefill = null;
-
-  // Card-type-specific extras
-  let extras = {};
-  if (req.card_type === "budget" || req.card_type === "schedule" || req.card_type === "budget_schedule") {
-    // Single source of truth: blot_decisions.budget_recommendation +
-    // budget_strategy, both computed deterministically every turn. Card +
-    // LLM chat both read these so the math + words match.
-    // `budget` and `schedule` are legacy aliases; ChatMessage routes them
-    // all to StrategistBudgetScheduleCard.
-    extras = {
-      objective: ui.objective_choice || "OUTCOME_SALES",
-      industry: cs.business?.industry || null,
-      recommendation: decisions.budget_recommendation || null,
-      strategy: decisions.budget_strategy || null,
-      budget_intent: ui.budget_intent || null,
-    };
-  } else if (req.card_type === "geo") {
-    extras = { geo: ui.geo_intent || null };
-  } else if (req.card_type === "customer_list") {
-    extras = {
-      customer_list: ui.customer_list_choice ? { id: ui.customer_list_choice } : null,
-      geo: ui.geo_intent || null,
-      audiences: cs.meta?.audiences || [],
-    };
-  } else if (req.card_type === "meta_pixel") {
-    extras = { pixel: ui.pixel_id_choice ? { id: ui.pixel_id_choice } : null };
-  } else if (req.card_type === "sub_niche") {
-    // Surface SAC restrictions on the card so the user sees what they're
-    // agreeing to BEFORE picking. The base SAC (e.g. HOUSING for Real Estate)
-    // applies regardless of sub_niche; the sub_niche refines which extra
-    // categories layer on top (e.g. mortgage_financing adds CREDIT).
-    const sacState = decisions.sac_state || null;
-    extras = {
-      industry_label: cs.business?.industry || null,
-      sub_niche: ui.sub_niche_choice ? { id: ui.sub_niche_choice } : null,
-      sac_state: sacState ? {
-        regime: sacState.regime,
-        categories: sacState.categories,
-        restrictions: sacState.restrictions || [],
-        openers: sacState.openers || [],
-      } : null,
-    };
-  }
-
-  return {
-    ...req,
-    product_id: product?.id || productId || null,
-    prefill: { product: productPrefill, brand_kit: brandKitPrefill, ...extras },
-  };
-}
-
-/**
- * Slim review_card_data — embedded in assistant message metadata when phase
- * lands in plan_review so ChatMessage can render the review card without a
- * follow-up fetch. Keep payload tight: just the bits the card actually
- * displays (one product, brand_kit defaults, audience names, draft itself).
- */
-function buildReviewCardData(workingDraft, contextSnapshot) {
-  if (!workingDraft) return null;
-  const ui = workingDraft.user_inputs || {};
-  const cs = contextSnapshot || {};
-  const product = cs.business?.products?.find((p) => p.id === ui.product_id_choice);
-  return {
-    working_draft: workingDraft,
-    context_snapshot: {
-      business: cs.business ? {
-        name: cs.business.name,
-        industry: cs.business.industry,
-        // aov_cents / margin_pct deliberately omitted — Path C uses
-        // per-product economics (the product is included below). Surfacing
-        // account-level numbers here led the review card to label AOV as
-        // "from your business economics" when it should read from the
-        // chosen product's price/aov.
-        products: product ? [product] : [],
-      } : null,
-      meta: cs.meta ? {
-        pixel_id: cs.meta.pixel_id ?? null,
-        audiences: (cs.meta.audiences || []).slice(0, 5).map((a) => ({ id: a.id, name: a.name })),
-      } : null,
-    },
-  };
-}
+// enrichIntakeCardRequest and buildReviewCardData moved to ./sharedHelpers
 
 /**
  * Pick the speculative extraction to feed the strategy classifier — only

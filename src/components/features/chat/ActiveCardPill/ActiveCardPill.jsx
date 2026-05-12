@@ -36,20 +36,78 @@ const CARD_TYPE_LABELS = {
   sub_niche: "Industry sub-niche",
 };
 
-export default function ActiveCardPill({ messages, scrollContainerRef }) {
+/**
+ * Maps a card_type to a predicate that returns true when the corresponding
+ * working_draft.user_inputs field has been submitted. Used to suppress the
+ * pill once the user has actually filled the card via /api/strategist/intake-submit.
+ *
+ * Without this check the pill kept pointing at the LAST assistant message
+ * carrying intake_card_request even AFTER the user submitted the card —
+ * because the strategist's follow-up turn often emits chat-only text
+ * (e.g. the warnings_review acknowledgement step), so the "latest
+ * assistant message with a card" pointer still resolved to the submitted
+ * card. The user would see "Continue: Budget & schedule" forever.
+ *
+ * Field references must match what intake-submit/route.js writes:
+ *   - budget_intent.confirmed_at — set on every successful budget/schedule submit
+ *   - product_id_choice           — set by product_pick
+ *   - aov_last_computed_at (proxy via aov_override OR margin_override) — product_pricing
+ *   - pixel_id_choice              — set OR explicitly null (skipped)
+ *   - geo_intent                   — set when user picks geo
+ *   - customer_list_choice         — string id OR "cold_prospecting" sentinel
+ *   - sub_niche_choice             — set by sub_niche handler
+ *   - catalog_skipped / catalog_connect_initiated_at — catalog handler
+ */
+function isCardSubmitted(cardType, workingDraftInputs) {
+  if (!workingDraftInputs) return false;
+  const ui = workingDraftInputs;
+  switch (cardType) {
+    case "product_pick":
+      return !!ui.product_id_choice;
+    case "product_pricing":
+      // Submitted when user filled the per-plan economics overrides.
+      // aov_override may legitimately be null (user left AOV blank), so
+      // margin_override alone is the reliable signal.
+      return Number.isFinite(ui.margin_override_pct);
+    case "budget_schedule":
+    case "budget":
+    case "schedule":
+      return !!ui.budget_intent?.confirmed_at;
+    case "meta_pixel":
+      // pixel_id_choice can be null when user skipped (Blot auto-picks).
+      // Either value means the card was submitted — only `undefined` (the
+      // initial state) leaves the gap open.
+      return "pixel_id_choice" in ui;
+    case "geo":
+      return !!ui.geo_intent;
+    case "customer_list":
+      return !!ui.customer_list_choice;
+    case "sub_niche":
+      return !!ui.sub_niche_choice;
+    case "catalog":
+      return ui.catalog_skipped === true || !!ui.catalog_connect_initiated_at;
+    default:
+      return false;
+  }
+}
+
+export default function ActiveCardPill({ messages, scrollContainerRef, workingDraftInputs }) {
   const active = useMemo(() => {
     if (!Array.isArray(messages) || messages.length === 0) return null;
     for (let i = messages.length - 1; i >= 0; i--) {
       const m = messages[i];
       if (m?.role === "assistant" && m?.metadata?.intake_card_request) {
-        return {
-          messageId: m.id,
-          cardType: m.metadata.intake_card_request.card_type,
-        };
+        const cardType = m.metadata.intake_card_request.card_type;
+        // If THIS card's submission field is already set, the card is done
+        // — don't pop the pill back up. Older cards in the conversation
+        // can't become active either (they're superseded), so a submitted
+        // latest card means "no active card." Bail.
+        if (isCardSubmitted(cardType, workingDraftInputs)) return null;
+        return { messageId: m.id, cardType };
       }
     }
     return null;
-  }, [messages]);
+  }, [messages, workingDraftInputs]);
 
   // Track whether the active card is visible in the scroll viewport. Pill
   // hides when card is on screen — no point pointing to something already

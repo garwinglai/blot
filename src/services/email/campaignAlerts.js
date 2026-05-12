@@ -8,6 +8,9 @@ const DEFAULT_PREFS = {
   // Fired by sync-audience-matching cron when a customer list flips from
   // matching → ready. Defaults to true; user can disable in settings.
   audience_ready: true,
+  // Fired when matching finishes but Meta reports the audience is too small
+  // to deliver (delivery_status 300). Without this the upload looks silent.
+  audience_too_small: true,
 };
 
 /**

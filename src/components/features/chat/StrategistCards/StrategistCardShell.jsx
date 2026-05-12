@@ -54,7 +54,21 @@ export default function StrategistCardShell({
       }
       const data = await res.json();
       setSubmitted(true);
-      if (data?.trigger_message) onSendMessage?.(data.trigger_message);
+      if (data?.trigger_message) {
+        // Pass { source: "intake-submit", card_type } as request-body extras
+        // so /api/chat/stream branches into runSyntheticTrigger (deterministic
+        // path) instead of runStrategist (conversational LLM). Without this
+        // flag, the trigger message goes through the LLM, which reflexively
+        // calls extract_budget_intent on the synthetic "Set budget to $X..."
+        // string and stalls — surfacing the "I hit a snag" message and
+        // looping the budget card back to the user. The synthetic-trigger
+        // handler skips the LLM entirely and emits a deterministic preamble.
+        const extraBody = {
+          source: "intake-submit",
+          card_type: payload.card_type || null,
+        };
+        onSendMessage?.(data.trigger_message, null, extraBody);
+      }
     } catch (err) {
       console.error("[StrategistCardShell] submit failed:", err);
       setSubmitError(err.message || "save_failed");

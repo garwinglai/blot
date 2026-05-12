@@ -31,12 +31,12 @@ const intentSchema = z.object({
 const PROMPT = `Classify the user's message into exactly one strategist intent.
 
 - plan_action: User is providing input that fills a plan field, makes a choice, or commits ("$50/day", "use product Acme", "yes propose it", "change budget to $80", "looks good"). Anything that should mutate the in-progress plan.
-- plan_question: User asks ABOUT something already decided in the in-progress plan ("why $50?", "what's our projected CPA?", "what archetype did you pick?"). Plan-grounded questions, no mutation expected.
+- plan_question: User asks ABOUT something already decided in the in-progress plan ("why $50?", "what's our projected CPA?", "what plan structure did you pick?"). Plan-grounded questions, no mutation expected.
 - educational: User asks to learn a CONCEPT, not specific to their plan ("what's a lookalike audience?", "explain Meta's learning phase", "what's CTR?"). Surfaces knowledge blocks, no plan touch.
 - off_topic: Greetings, jokes, weather, totally unrelated topics. Brief acknowledgment + soft return suggested.
 - resume_planning: Explicit signal user wants to return to the plan after a digression ("ok continue", "let's get back to it", "back to the plan", "keep going"). Re-renders the current phase's UI.
 
-Tie-breaking: when ambiguous, prefer plan_action over plan_question (the cost of treating a question as input is recoverable; the reverse stalls the plan). Prefer plan_question over educational when the user's pronoun/phrasing references THIS plan ("our budget", "this archetype").`;
+Tie-breaking: when ambiguous, prefer plan_action over plan_question (the cost of treating a question as input is recoverable; the reverse stalls the plan). Prefer plan_question over educational when the user's pronoun/phrasing references THIS plan ("our budget", "this plan").`;
 
 const FALLBACK_INTENT = "plan_action";
 

@@ -15,6 +15,7 @@
 import { tool } from "ai";
 import { z } from "zod";
 import { runGuardrails } from "@/lib/ads/guardrails";
+import { llmPlanToPlanData } from "@/lib/ads/plan/llmPlanToPlanData";
 import { markIntakeComplete } from "@/lib/ads/business/intakeState";
 import { BUDGET_TIERS, getBudgetTier } from "@/lib/ads/business/tiers";
 import { calculateBreakEvenROAS, calculateBreakEvenCPA, projectCpaFromFunnel } from "@/lib/ads/business/mathHelpers";
@@ -34,7 +35,7 @@ import { buildGamePlan, deriveAudienceStrategy } from "@/lib/ads/business/buildG
 import { buildLearningPhase } from "@/lib/ads/business/buildLearningPhase";
 
 export function createProposePlanDocumentTool(context) {
-  const { supabase, userId, conversationId, businessProfile, brandKit, calibratedMetrics, audienceConfig, userSignals, resolvedBenchmarks, pastLearnings, learningSummary, prefilled } = context;
+  const { supabase, userId, conversationId, businessProfile, brandKit, calibratedMetrics, audienceConfig, userSignals, resolvedBenchmarks, pastLearnings, learningSummary, prefilled, workingDraft, contextSnapshot } = context;
 
   // v5 plans (SALES + ecom_dtc) reduce LLM input to two cosmetic strings.
   // All numerical fields (CPA, bands, budgets) are computed by Blot — the LLM
@@ -571,6 +572,47 @@ export function createProposePlanDocumentTool(context) {
         // Master doc Section 3. v4 fields above stay populated for backward compat.
         ...(isV5 ? mergeV5Fields(prefilled, rawArgs) : {}),
       };
+
+      // ── LLM strategist override (Phase 6 — strategist refactor) ──────────
+      // When the strategist articulator produced a structured plan, that plan
+      // is the source of truth for delivery_type, advantage_audience flag,
+      // excluded_custom_audiences, optimization_event, and ad_set composition.
+      // We translate it into the legacy plan_data shape and merge ONLY the
+      // structure/targeting fields — keeping the v4-built creative_capacity,
+      // decision_whys, game_plan, learning_phase intact for the dashboard.
+      if (prefilled?.proposed_plan?.campaigns?.length) {
+        const llmPlanData = llmPlanToPlanData(prefilled.proposed_plan, {
+          workingDraft,
+          contextSnapshot,
+          decisionContext: prefilled.decision_context,
+          computeBudgetRec: {
+            target_cpa_cents: targetCpaCents,
+            break_even_cpa_cents: targetCpaCents,
+            projected_cpa_cents: predictions?.cpaCents ?? null,
+            projected_confidence: predictions?.confidence ?? null,
+          },
+        });
+        if (llmPlanData) {
+          // Replace structure-defining fields. The LLM-articulated plan wins
+          // because it incorporates the decision_context recommendation
+          // (delivery_type, optimization_event, audience flags). The flat
+          // ad_sets view is rebuilt from the LLM campaigns for legacy code
+          // paths that still read planData.ad_sets.
+          planData.campaigns = llmPlanData.campaigns;
+          planData.ad_sets = (llmPlanData.campaigns[0]?.ad_sets || []);
+          planData.optimization_event = llmPlanData.campaigns[0]?.ad_sets?.[0]?.optimization_event || planData.optimization_event;
+          planData.hypothesis_bet = llmPlanData.hypothesis_bet || planData.hypothesis_bet || null;
+          planData.restraint_reasons = llmPlanData.restraint_reasons || [];
+          planData.decision_log = llmPlanData.decision_log || [];
+          planData.decision_context = prefilled.decision_context || null;
+          planData.proposed_plan_meta = prefilled.proposed_plan_meta || null;
+          planData.structure_decision = {
+            type: "llm_articulated",
+            reasoning: prefilled.proposed_plan_meta?.source || "llm_strategist",
+            ad_set_count: planData.ad_sets.length,
+          };
+        }
+      }
 
       // ── Persist (creation only — error if a draft already exists) ──
       let planId;
