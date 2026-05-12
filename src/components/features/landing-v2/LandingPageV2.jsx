@@ -18,6 +18,7 @@ import { FAQV2 } from "./FAQ";
 import { HowItWorksV2 } from "./HowItWorks";
 import { CTAV2 } from "./CTA";
 import { WaitlistModal } from "../landing/WaitlistModal";
+import { LoginModal } from "@/components/features/auth";
 
 const BELOW_FOLD_HEIGHT = 116;
 
@@ -54,9 +55,12 @@ function HeroSection({ onOpenWaitlist }) {
 
 export default function LandingPageV2() {
   const [isWaitlistOpen, setIsWaitlistOpen] = useState(false);
+  const [isLoginOpen, setIsLoginOpen] = useState(false);
 
   const openWaitlist = () => setIsWaitlistOpen(true);
   const closeWaitlist = () => setIsWaitlistOpen(false);
+  const openLogin = () => setIsLoginOpen(true);
+  const closeLogin = () => setIsLoginOpen(false);
 
   return (
     <>
@@ -78,10 +82,11 @@ export default function LandingPageV2() {
         <HowItWorksV2 />
         <FAQV2 />
         <CTAV2 onOpenWaitlist={openWaitlist} />
-        <Footer onOpenLogin={openWaitlist} />
+        <Footer onOpenLogin={openLogin} />
       </div>
 
       <WaitlistModal isOpen={isWaitlistOpen} onClose={closeWaitlist} />
+      <LoginModal isOpen={isLoginOpen} onClose={closeLogin} />
       <CookieBanner />
     </>
   );
