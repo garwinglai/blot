@@ -62,11 +62,11 @@ export async function sendWaitlistConfirmationEmail(email) {
                         </h1>
                         
                         <p style="font-size: 16px; line-height: 1.6; color: #4a4a4a; margin: 0 0 24px 0;">
-                          We're launching in <strong>February 2026</strong>, and as a waitlist member, you'll get:
+                          We're launching on <strong>May 20, 2026</strong>, and as a waitlist member, you'll get:
                         </p>
                         
                         <ul style="font-size: 16px; line-height: 1.8; color: #4a4a4a; margin: 0 0 32px 0; padding-left: 24px;">
-                          <li style="margin-bottom: 8px;"><strong>2 months free</strong> when we launch</li>
+                          <li style="margin-bottom: 8px;"><strong>1 month free</strong> when we launch</li>
                           <li style="margin-bottom: 8px;"><strong>Early access</strong> to new features</li>
                         </ul>
                         
@@ -75,7 +75,7 @@ export async function sendWaitlistConfirmationEmail(email) {
                             What is Blot?
                           </p>
                           <p style="font-size: 16px; line-height: 1.6; color: #4a4a4a; margin: 0;">
-                            Blot is your full-stack marketing agent. Tell it your marketing goals and vision, and it'll execute for you. Email lead generation, asset creation, ad posting, ad optimization — all with a single prompt.
+                            Blot is your high-performing Meta ads employee. It runs, monitors, and optimizes your campaigns, and surfaces the strategic decisions only you can make. <strong>You stay in control. Blot does the work.</strong>
                           </p>
                         </div>
                         
@@ -138,13 +138,13 @@ export async function sendWaitlistConfirmationEmail(email) {
       text: `
 Thanks for joining the waitlist
 
-We're launching in February 2026, and as a waitlist member, you'll get:
-• 2 months free when we launch
+We're launching on May 20, 2026, and as a waitlist member, you'll get:
+• 1 month free when we launch
 • Early access to new features
 
 What is Blot?
 
-Blot is your full-stack marketing agent. Tell it your marketing goals and vision, and it'll execute for you. Email lead generation, asset creation, ad posting, ad optimization — all with a single prompt.
+Blot is your high-performing Meta ads employee. It runs, monitors, and optimizes your campaigns, and surfaces the strategic decisions only you can make. You stay in control. Blot does the work.
 
 We'll be in touch soon!
 

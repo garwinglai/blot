@@ -8,7 +8,7 @@ import { Bars3Icon, XMarkIcon } from "@heroicons/react/24/outline";
 import SocialsDropdown from "./SocialsDropdown";
 import ContactDropdown from "./ContactDropdown";
 
-export default function TopNav({ onOpenLogin }) {
+export default function TopNav({ onOpenWaitlist }) {
   const [isScrolled, setIsScrolled] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
@@ -53,8 +53,8 @@ export default function TopNav({ onOpenLogin }) {
             <ContactDropdown />
           </div>
 
-          <Button variant="secondary" size="sm" onClick={onOpenLogin}>
-            Get Started
+          <Button variant="secondary" size="sm" onClick={onOpenWaitlist}>
+            Join Waitlist
           </Button>
 
           <button

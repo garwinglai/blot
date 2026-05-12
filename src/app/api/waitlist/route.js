@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@/services/database/server";
+import { createAdminClient } from "@/services/database/admin";
 import { sendWaitlistConfirmationEmail } from "@/services";
 
 export async function POST(request) {
@@ -11,8 +11,7 @@ export async function POST(request) {
       return NextResponse.json({ error: "Please provide a valid email address" }, { status: 400 });
     }
 
-    // Insert email into waitlist table
-    const supabase = await createClient();
+    const supabase = createAdminClient();
     const { data, error } = await supabase
       .from("waitlist")
       .insert([{ email: email.toLowerCase().trim() }])

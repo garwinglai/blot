@@ -3,10 +3,10 @@
 
 export const HERO_V2 = {
   eyebrow: "Early Access",
-  eyebrowDetail: "Joining 150+ DTC founders",
-  headline: "Make more money from your ads.",
-  headlineFoil: "Without becoming an expert.",
-  subhead: "Blot is the AI strategist and operator for your Meta ads.",
+  eyebrowDetail: "Joining 150+ business owners",
+  headline: "Tell Blot your goals.",
+  headlineFoil: "It runs your Meta ads.",
+  subhead: "Setup, optimization, and reporting. All in one chat.",
   emailPlaceholder: "your@email.com",
   ctaLabel: "Get early access",
   successMessage: "You're in. Check your email for the next steps.",

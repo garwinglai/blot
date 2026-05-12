@@ -1,10 +1,10 @@
 import { Suspense } from "react";
-import { LandingPage } from "@/components/features/landing";
+import { LandingPageV2 } from "@/components/features/landing-v2";
 
 export default function Home() {
   return (
     <Suspense>
-      <LandingPage />
+      <LandingPageV2 />
     </Suspense>
   );
 }
