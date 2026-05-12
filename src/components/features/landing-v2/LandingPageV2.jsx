@@ -60,7 +60,7 @@ export default function LandingPageV2() {
 
   return (
     <>
-      <TopNav onOpenLogin={openWaitlist} />
+      <TopNav onOpenWaitlist={openWaitlist} />
 
       <div className="bg-paper relative">
         <PaperTexture />
