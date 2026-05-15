@@ -6,7 +6,7 @@
  *   {
  *     preamble: string,           // chat text to emit (markdown)
  *     intakeCardRequest?,         // request for the NEXT intake card (gather phase only)
- *     reviewCardData?,            // payload for the review card (plan_review only)
+ *     recommendationsPayload?,    // SOFT + INFO rows for the recommendations card (recommendations_review only)
  *   }
  *
  * No LLM. No side effects. Pure functions of state.
@@ -21,9 +21,10 @@
 
 import {
   composeProfitabilityResponse,
+  composeBudgetScheduleResponse,
   enrichIntakeCardRequest,
-  buildReviewCardData,
 } from "../sharedHelpers";
+import { buildRecommendations } from "../buildRecommendations";
 
 /**
  * Map a gap.field (from gapClassifier) to the card_type the LLM would have
@@ -94,26 +95,31 @@ export function buildSyntheticTriggerResponse({
   contextSnapshot,
   gaps,
   budgetRec,
+  budgetStrategy,
+  planEmitted = false,
 }) {
   switch (phase) {
     case "gather":
       return buildGatherContinuation({
-        justSubmittedCardType, workingDraft, contextSnapshot, gaps,
+        justSubmittedCardType, workingDraft, contextSnapshot, gaps, budgetRec, budgetStrategy,
       });
     case "warnings_review":
       return buildWarningArticulation({
         justSubmittedCardType, workingDraft, contextSnapshot, budgetRec,
       });
-    case "plan_review":
-      return buildReviewPreamble({
-        justSubmittedCardType, workingDraft, contextSnapshot, budgetRec,
+    case "recommendations_review":
+      return buildRecommendationsContinuation({
+        justSubmittedCardType, workingDraft, contextSnapshot, gaps, budgetRec,
       });
+    case "plan_review":
+      // Should be rare — fused emit in the synthetic-trigger handler flips
+      // phase to "emit" before this dispatcher runs. We keep the branch as a
+      // graceful fallback when fused emit fails (so the user still sees the
+      // plan summary in chat rather than a blank turn) and inline the prose
+      // here instead of routing through buildReviewCardData.
+      return buildPlanReadyPreamble({ justSubmittedCardType, workingDraft, budgetRec });
     case "emit":
-      // Defensive: synthetic-trigger flow should never reach emit (no card
-      // submission directly commits a plan — commit_propose is a free-form
-      // LLM-path action). If it somehow does, emit empty so the message
-      // pipeline doesn't crash; the message still carries plan_document.
-      return { preamble: "" };
+      return buildEmitPreamble({ justSubmittedCardType, workingDraft, budgetRec, planEmitted });
     default:
       return { preamble: "Got it." };
   }
@@ -124,7 +130,7 @@ export function buildSyntheticTriggerResponse({
  * name the next missing piece, surface the next intake card.
  */
 function buildGatherContinuation({
-  justSubmittedCardType, workingDraft, contextSnapshot, gaps,
+  justSubmittedCardType, workingDraft, contextSnapshot, gaps, budgetRec, budgetStrategy,
 }) {
   const nextGap = gaps?.hard?.[0];
   if (!nextGap) {
@@ -142,12 +148,36 @@ function buildGatherContinuation({
     };
   }
   const nextLabel = NEXT_CARD_LABEL[nextCardType] || nextCardType;
-  const preamble = `${labelFor(justSubmittedCardType)}. Next: ${nextLabel}.`;
   const intakeCardRequest = enrichIntakeCardRequest(
     { card_type: nextCardType, reason: nextGap.reason || "Required to size the campaign." },
     contextSnapshot,
     workingDraft,
   );
+
+  // When the next card is budget_schedule, the LLM would normally write the
+  // full "lead with the call → math → schedule beat" response. Synthetic-
+  // trigger skips the LLM, so we compose the same prose deterministically.
+  // Profitability framing stays OUT — that surfaces in warnings_review after
+  // the user picks a budget.
+  if (nextCardType === "budget_schedule" && budgetRec && budgetStrategy) {
+    const productId = workingDraft?.user_inputs?.product_id_choice;
+    const product = productId
+      ? (contextSnapshot?.business?.products || []).find((p) => p.id === productId || p.shopify_product_id === productId)
+      : null;
+    const budgetProse = composeBudgetScheduleResponse({
+      rec: budgetRec,
+      strategy: budgetStrategy,
+      productName: product?.name || null,
+    });
+    if (budgetProse) {
+      return {
+        preamble: `${labelFor(justSubmittedCardType)}.\n\n${budgetProse}`,
+        intakeCardRequest,
+      };
+    }
+  }
+
+  const preamble = `${labelFor(justSubmittedCardType)}. Next: ${nextLabel}.`;
   return { preamble, intakeCardRequest };
 }
 
@@ -179,29 +209,81 @@ function buildWarningArticulation({
 }
 
 /**
- * Plan review phase: all HARD inputs filled, no warnings (or already
- * acknowledged), plan articulated. Preamble points at the review card and
- * names the two next actions (chat refinement or commit).
+ * Recommendations phase: all HARD inputs filled, warnings acked (or none),
+ * SOFT + INFO gaps remain to surface BEFORE plan articulation. Emits the
+ * recommendations card payload so the user can fix high-leverage items
+ * (pixel pick, audience upload, etc.) or proceed.
  *
- * The review_card_data attaches to the assistant message metadata so the
- * frontend can render the StrategistReviewCard without a follow-up fetch.
+ * Mirrors the LLM-path render at runStrategist.js where finalPhase ===
+ * "recommendations_review" attaches recommendations to message metadata.
  */
-function buildReviewPreamble({
-  justSubmittedCardType, workingDraft, contextSnapshot, budgetRec,
+function buildRecommendationsContinuation({
+  justSubmittedCardType, workingDraft, contextSnapshot, gaps, budgetRec,
 }) {
-  const reviewCardData = buildReviewCardData(workingDraft, contextSnapshot);
+  const decisionContext = workingDraft?.blot_decisions?.decision_context || null;
+  const recommendationsPayload = buildRecommendations({
+    gaps,
+    budgetRec,
+    contextSnapshot,
+    decisionContext,
+  });
+  const softCount = recommendationsPayload?.soft?.length || 0;
+
+  let preamble;
+  if (softCount > 0) {
+    preamble = `${labelFor(justSubmittedCardType)}. A few items worth addressing before launch. Review them or proceed to the plan.`;
+  } else {
+    // Defensive: phase derived to recommendations_review but builder produced
+    // no rows. Don't render an empty card; just acknowledge + move on.
+    preamble = `${labelFor(justSubmittedCardType)}. Generating the plan.`;
+  }
+  return { preamble, recommendationsPayload };
+}
+
+/**
+ * Emit phase preamble — fired after the synthetic-trigger handler's fused
+ * emit succeeds. The campaign_plans row is written; CampaignLinkCard
+ * surfaces from message metadata. Preamble is a brief plan ready handoff.
+ */
+function buildEmitPreamble({
+  justSubmittedCardType, workingDraft, budgetRec, planEmitted,
+}) {
+  const dailyCents = budgetRec?.stated_daily_cents ?? budgetRec?.recommended_daily_cents ?? null;
+  const optEvent = pickOptimizationEvent(workingDraft);
+  const head = planEmitted ? "Plan ready" : "Plan generated";
+
+  let preamble;
+  if (dailyCents != null && optEvent) {
+    preamble = `${labelFor(justSubmittedCardType)}. ${head}. Sized at **${formatDollars(dailyCents)}/day** optimizing for **${optEvent}**. Open the campaign card to review the full brief.`;
+  } else if (dailyCents != null) {
+    preamble = `${labelFor(justSubmittedCardType)}. ${head}. Sized at **${formatDollars(dailyCents)}/day**. Open the campaign card to review the full brief.`;
+  } else {
+    preamble = `${labelFor(justSubmittedCardType)}. ${head}. Open the campaign card to review the full brief.`;
+  }
+  return { preamble };
+}
+
+/**
+ * Plan review phase fallback — only fires when fused emit failed and we
+ * still have a generated proposed_plan in memory. No review card any more,
+ * so the preamble just confirms the plan is ready and asks the user to
+ * type "commit" if they want to retry.
+ */
+function buildPlanReadyPreamble({
+  justSubmittedCardType, workingDraft, budgetRec,
+}) {
   const dailyCents = budgetRec?.stated_daily_cents ?? budgetRec?.recommended_daily_cents ?? null;
   const optEvent = pickOptimizationEvent(workingDraft);
 
   let preamble;
   if (dailyCents != null && optEvent) {
-    preamble = `${labelFor(justSubmittedCardType)}. Plan ready for your review. Sized at **${formatDollars(dailyCents)}/day** with **${optEvent}** as the optimization signal. Tweak any field by chatting (e.g. "change budget to $80"), or say "commit" to send it to Meta.`;
+    preamble = `${labelFor(justSubmittedCardType)}. Plan ready. Sized at **${formatDollars(dailyCents)}/day** optimizing for **${optEvent}**. Say "commit" to save it.`;
   } else if (dailyCents != null) {
-    preamble = `${labelFor(justSubmittedCardType)}. Plan ready for your review. Sized at **${formatDollars(dailyCents)}/day**. Tweak any field by chatting, or say "commit" to send it to Meta.`;
+    preamble = `${labelFor(justSubmittedCardType)}. Plan ready. Sized at **${formatDollars(dailyCents)}/day**. Say "commit" to save it.`;
   } else {
-    preamble = `${labelFor(justSubmittedCardType)}. Plan ready for your review. Tweak any field by chatting, or say "commit" to send it to Meta.`;
+    preamble = `${labelFor(justSubmittedCardType)}. Plan ready. Say "commit" to save it.`;
   }
-  return { preamble, reviewCardData };
+  return { preamble };
 }
 
 // ── Internals ──────────────────────────────────────────────────────────────

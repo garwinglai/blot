@@ -363,11 +363,17 @@ export async function* chatStreamWithTools({ message, history = [], systemPrompt
           : "";
         const retrySystem = `${systemPromptOverride}\n\n[CONTINUATION] You already called tools for the user's last message. Here are the results:\n${toolResultContext}${preambleNote}\nRespond naturally based on the tool results. Do not re-introduce yourself or narrate what you did. IMPORTANT: Do not output any XML, function_calls blocks, or tool invocations — just reply with plain conversational text.`;
 
-        const { result: retryResult } = streamTextWithFallback("chat", {
+        // Use fast tier (Haiku) for the continuation. The retry is just
+        // "write a short acknowledgment based on these tool results" — no
+        // tool calls, no reasoning, no synthesis. Haiku does this 5-10×
+        // faster than Sonnet, which cuts ~3-5s off every fallback turn.
+        // maxTokens dropped from 16000 → 1000 because the response shouldn't
+        // need more (and Haiku's token cost matters less but discipline helps).
+        const { result: retryResult } = streamTextWithFallback("fast", {
           system: retrySystem,
           messages: toMessages(history, message),
           maxSteps: 1,
-          maxTokens: 16000,
+          maxTokens: 1000,
           ...(providerOptions && { providerOptions }),
         }, toolSafeModel);
 

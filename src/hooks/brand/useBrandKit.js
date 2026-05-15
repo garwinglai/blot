@@ -60,6 +60,9 @@ export function useBrandKit() {
         return Object.keys(remaining).length === 0 ? null : remaining;
       });
       setSaveStatus("saved");
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("strategist:context-changed"));
+      }
     } catch (err) {
       console.error("Failed to save brand kit:", err);
       // Restore unsent changes so a retry picks them up. Newer edits made

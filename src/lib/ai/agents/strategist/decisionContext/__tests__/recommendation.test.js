@@ -71,13 +71,19 @@ describe("buildRecommendation — primary_path", () => {
     expect(r.primary_path.delivery_type).toBe("ADVANTAGE_PLUS_SHOPPING");
   });
 
-  it("returns no_viable_path when no event has sufficient budget", () => {
+  it("falls through to PURCHASE with adSetCount=1 when no event has sufficient budget", () => {
+    // Previously returned no_viable_path. Behavior changed (2026-05-13):
+    // Blot's bar is "outperform agencies", and agencies launch test flights
+    // with thin pixel signal. When no event has count>=1, we still generate
+    // a plan with PURCHASE optimization; the recommendations card surfaces
+    // the budget/pixel constraint as INFO so the user sees the risk.
     const r = buildRecommendation({
       currentState: makeState({ budgetCents: 1000 }),
       feasibility: makeFeasibility({ purchaseCount: 0, icCount: 0 }),
     });
-    expect(r.primary_path.campaign_structure).toBe("no_viable_path");
-    expect(r.primary_path.ad_set_count).toBe(0);
+    expect(r.primary_path.campaign_structure).toBe("single_ad_set_advantage_plus_audience");
+    expect(r.primary_path.ad_set_count).toBe(1);
+    expect(r.primary_path.optimization_event).toBe("PURCHASE");
   });
 
   it("computes profitable_at_target when projected_cpa <= break_even", () => {

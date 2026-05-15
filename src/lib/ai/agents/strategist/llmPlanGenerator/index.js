@@ -60,7 +60,24 @@ export async function proposePlanWithLLM({ workingDraft, contextSnapshot, decisi
       maxOutputTokens: 4000,
     });
   } catch (err) {
+    // Dump full diagnostic info — the AI SDK error usually carries the model's
+    // raw output text and the Zod issue list under non-message properties.
+    // Without these, "did not match schema" tells us nothing about which field
+    // failed.
     console.warn("[strategist:llm-plan] LLM call failed:", err.message);
+    console.warn("[strategist:llm-plan] error diagnostic:");
+    console.dir({
+      name: err?.name,
+      cause: err?.cause?.message || err?.cause,
+      zod_issues: err?.cause?.issues || err?.issues || null,
+      text_excerpt: typeof err?.text === "string" ? err.text.slice(0, 1500) : null,
+      value_excerpt: err?.value
+        ? JSON.stringify(err.value).slice(0, 1500)
+        : null,
+      raw_response_excerpt: err?.rawResponse
+        ? (typeof err.rawResponse === "string" ? err.rawResponse.slice(0, 1500) : JSON.stringify(err.rawResponse).slice(0, 1500))
+        : null,
+    }, { depth: 4, colors: true });
     return tryMinimalSafe({ decisionContext, workingDraft, contextSnapshot, error: err.message });
   }
 

@@ -36,7 +36,7 @@ export function useChatOrchestration() {
 
   const {
     messages, conversationData, isLoading, isFetchingConversation,
-    streamingContent, streamingPromptForChoice, thinkingStep, thinkingContent,
+    streamingContent, ackContent, streamingPromptForChoice, thinkingStep, thinkingContent,
     pipelineSteps, error, activePlanId, streamingPlanData,
     sendMessage, clearError, refetchMessages,
     intakeActive, intakeDrafting, intakeQuestions, intakeInitialAnswers, intakeSuggestedAnswers, intakeCancelled,
@@ -372,7 +372,7 @@ export function useChatOrchestration() {
     conversationCount: conversations.length,
     hasActiveConversation, msgs, showLoading, chatImages,
     // Chat streaming
-    streamingContent, streamingPromptForChoice, effectiveThinkingStep, thinkingContent,
+    streamingContent, ackContent, streamingPromptForChoice, effectiveThinkingStep, thinkingContent,
     pipelineSteps, error, clearError, streamingPlanData, messagesEndRef, scrollContainerRef: setScrollContainerEl,
     // Plan
     plan, isPlanLoading, planError, updatePlan: handlePlanUpdate, approvePlan, pushToMeta, mutatePlan, latestPlanMessageId, planRevising,

@@ -9,9 +9,10 @@
  *   2. update_* tools (writes to user_inputs) require plan_action /
  *      resume_planning intent.
  *   3. acknowledge_warnings is exposed only in warnings_review.
- *   4. commit_propose is exposed only in plan_review.
- *   5. propose_plan_document is exposed only in emit.
- *   6. propose_plan_edit is exposed when an existing plan is in side-panel
+ *   4. acknowledge_recommendations is exposed only in recommendations_review.
+ *   5. commit_propose is exposed only in plan_review.
+ *   6. propose_plan_document is exposed only in emit.
+ *   7. propose_plan_edit is exposed when an existing plan is in side-panel
  *      context (post-emit), regardless of phase.
  *
  * Parallels the existing `index.js`'s `buildStrategistTools` (which Path B
@@ -31,7 +32,7 @@ import { createConsultBrandContextTool } from "@/lib/ai/tools/consultBrandContex
 import { webSearchTool } from "@/lib/ai/tools/webSearch";
 
 /**
- * @typedef {"gather" | "warnings_review" | "plan_review" | "emit"} Phase
+ * @typedef {"gather" | "warnings_review" | "recommendations_review" | "plan_review" | "emit"} Phase
  * @typedef {"plan_action" | "plan_question" | "educational" | "off_topic" | "resume_planning"} Intent
  */
 
@@ -50,7 +51,7 @@ function readOnlyTools(ctx, { phase } = {}) {
   // projected_cpa in the budget math, producing chat that contradicted the
   // card. Strip them in those phases — they remain available in emit /
   // educational / off_topic / plan_question for ad-hoc what-if math.
-  const planningPhases = phase === "gather" || phase === "warnings_review" || phase === "plan_review";
+  const planningPhases = phase === "gather" || phase === "warnings_review" || phase === "recommendations_review" || phase === "plan_review";
   const filteredMath = planningPhases
     ? Object.fromEntries(Object.entries(math).filter(([k]) => k !== "compute_break_even" && k !== "compute_target_cpa"))
     : math;
@@ -63,6 +64,12 @@ function readOnlyTools(ctx, { phase } = {}) {
   // The tool itself doesn't write working_draft (only invalidates Meta cache),
   // so it's read-only-from-strategist-perspective.
   const refreshMeta = { refresh_meta_data: createRefreshMetaDataTool(ctx) };
+  // Same compute_break_even / compute_target_cpa exclusion as warnings_review /
+  // plan_review — those phases already have the numbers inline in the prompt,
+  // and a competing tool-side source caused the "card vs. chat number drift"
+  // bug. recommendations_review inherits the same numbers (plan hasn't been
+  // generated yet, but break-even / target_cpa come from the budget cascade
+  // which is unaffected by recommendations gating).
   return { ...filteredMath, ...drilldowns, ...consult, ...search, ...refreshMeta };
 }
 
@@ -84,6 +91,14 @@ export function buildToolsForPhase(ctx, state) {
     ? { propose_plan_edit: createProposePlanEditTool(ctx) }
     : {};
 
+  // Fused-emit short-circuit: when runStrategist already wrote the plan row
+  // (path B pre-stream) the LLM doesn't need write tools this turn — the
+  // CampaignLinkCard is already on the way. Hand it read-only + chat so it
+  // can write a brief handoff and move on.
+  if (ctx.planAlreadyEmitted) {
+    return { ...reading, ...conversation, ...planEdit };
+  }
+
   // Educational / off-topic / plan_question — read-only writes. No update_*,
   // no commit, no propose. BUT intake cards stay exposed when we're in
   // gather phase: surfacing a card is a UI prompt, not a write — the actual
@@ -94,7 +109,7 @@ export function buildToolsForPhase(ctx, state) {
   // warnings_review — soft warnings often spawn questions the user might
   // phrase as questions, but the cards still need to be surface-able.
   if (state.intent === "educational" || state.intent === "off_topic" || state.intent === "plan_question") {
-    const allowIntakeCards = state.phase === "gather" || state.phase === "warnings_review";
+    const allowIntakeCards = state.phase === "gather" || state.phase === "warnings_review" || state.phase === "recommendations_review";
     return {
       ...reading, ...conversation, ...planEdit,
       ...(allowIntakeCards ? intakeCards : {}),
@@ -106,21 +121,28 @@ export function buildToolsForPhase(ctx, state) {
 
   switch (state.phase) {
     case "gather": {
-      // Field updates available; warnings + propose locked.
-      // Filter out commit_propose + acknowledge_warnings — they only fire later.
-      const { commit_propose, acknowledge_warnings, ...gatherUpdates } = updates;
+      // Field updates available; ack tools + propose locked.
+      const { commit_propose, acknowledge_warnings, acknowledge_recommendations, ...gatherUpdates } = updates;
       return { ...reading, ...conversation, ...intakeCards, ...gatherUpdates, ...planEdit };
     }
     case "warnings_review": {
       // Field updates still allowed (refining triggers gather→warnings recompute);
-      // acknowledge_warnings exposed; commit_propose locked.
-      const { commit_propose, ...warningsUpdates } = updates;
+      // acknowledge_warnings exposed; commit_propose + acknowledge_recommendations locked.
+      const { commit_propose, acknowledge_recommendations, ...warningsUpdates } = updates;
       return { ...reading, ...conversation, ...intakeCards, ...warningsUpdates, ...planEdit };
+    }
+    case "recommendations_review": {
+      // Field updates still allowed — user might refine in chat instead of
+      // via panel ("change product to X"). acknowledge_recommendations exposed
+      // so the LLM can transition into plan generation when the user proceeds.
+      // commit_propose + acknowledge_warnings locked — both fire in other phases.
+      const { commit_propose, acknowledge_warnings, ...recsUpdates } = updates;
+      return { ...reading, ...conversation, ...intakeCards, ...recsUpdates, ...planEdit };
     }
     case "plan_review": {
       // Field updates still allowed (chat refinement); commit_propose exposed;
-      // acknowledge_warnings already past — drop it.
-      const { acknowledge_warnings, ...reviewUpdates } = updates;
+      // ack tools already past — drop them.
+      const { acknowledge_warnings, acknowledge_recommendations, ...reviewUpdates } = updates;
       return { ...reading, ...conversation, ...reviewUpdates, ...planEdit };
     }
     case "emit": {
@@ -155,6 +177,11 @@ export function buildFallbackToolsForPhase(ctx, state) {
   const planEdit = ctx.plan && ctx.planId
     ? { propose_plan_edit: createProposePlanEditTool(ctx) }
     : {};
+  // Same fused-emit short-circuit as the main path — no write tools when
+  // the plan was already written server-side this turn.
+  if (ctx.planAlreadyEmitted) {
+    return { ...conversation, ...planEdit };
+  }
   if (state.phase === "emit") {
     return {
       ...conversation,
@@ -174,6 +201,17 @@ export function buildFallbackToolsForPhase(ctx, state) {
       ? { commit_propose: updates.commit_propose }
       : {};
     return { ...conversation, ...intakeCards, ...planEdit, ...commitProposeOnly };
+  }
+  // recommendations_review fallback needs acknowledge_recommendations so a
+  // user "let's see the plan" turn that stalls mid-stream still has the
+  // transition tool available. Without this, the fallback would loop the
+  // user back to a card.
+  if (state.phase === "recommendations_review") {
+    const updates = createUpdateInputTools(ctx);
+    const ackOnly = updates.acknowledge_recommendations
+      ? { acknowledge_recommendations: updates.acknowledge_recommendations }
+      : {};
+    return { ...conversation, ...intakeCards, ...planEdit, ...ackOnly };
   }
   return { ...conversation, ...intakeCards, ...planEdit };
 }

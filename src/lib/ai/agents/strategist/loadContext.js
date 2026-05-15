@@ -117,6 +117,12 @@ export async function loadStrategistContext({
   mode = "converse",
   objective = "SALES",
   pageContext = null,
+  // When set, loadProducts fetches only this one row instead of the full
+  // catalog. Caller derives the hint from working_draft.user_inputs
+  // .product_id_choice (prior-turn pick) OR mentions.products[0] (this
+  // turn's @-mention). Saves the 30-row Supabase query + N asset signed-
+  // URL generations when the chosen product is unambiguous.
+  chosenProductIdHint = null,
 }) {
   const cache = conversation?.metadata?.strategist_cache || {};
   const updates = {};
@@ -137,7 +143,7 @@ export async function loadStrategistContext({
       loader: () => loadCounts({ supabase, userId }),
     }),
     loadSection({
-      cache, updates, section: "business_location", ttlMs: TTL.connections,
+      cache, updates, section: "business_location", ttlMs: TTL.business_location,
       loader: () => loadBusinessLocation({ supabase, userId }),
     }),
   ]);
@@ -179,8 +185,11 @@ export async function loadStrategistContext({
   if (mode === "plan" || mode === "analyze") {
     const [productsRes, metaAccount, calibrated, pastLearnings, benchmarksData, audiences, cohortRes, pastAdSets] = await Promise.all([
       loadSection({
-        cache, updates, section: "products", ttlMs: TTL.products,
-        loader: () => loadProducts({ supabase, userId }),
+        // v2 cache key — hint mode now returns chosen + alternatives. Bumping
+        // the section name busts stale single-row cache entries from v1.
+        cache, updates, section: chosenProductIdHint ? `products_one_v2_${chosenProductIdHint}` : "products",
+        ttlMs: TTL.products,
+        loader: () => loadProducts({ supabase, userId, chosenProductIdHint }),
       }),
       loadSection({
         cache, updates, section: "meta_account", ttlMs: TTL.meta_account,
@@ -243,6 +252,27 @@ export async function loadStrategistContext({
     cohort = cohortRes.data || null;
     setup_state.product_count = products.length;
 
+    // Audiences live in our own customer_lists table — independent of Meta
+    // connection. A user can upload a CSV before connecting Meta. Always
+    // surface audiences on the meta slot so setup card + gap classifier +
+    // recommendations card all see the same data shape regardless of Meta
+    // status. Meta-specific fields (pixel, ad_account_id, etc.) only fill
+    // in when metaAccount.data is present.
+    meta = {
+      ad_account_id: null,
+      pixel_id: null,
+      pixels: [],
+      pixel_event_volumes_28d: null,
+      pixel_optimization_options: null,
+      product_catalog: { has_catalog: false, catalog_id: null, product_count: 0, source: null },
+      audiences: audiences.data || [],
+      calibrated_metrics: null,
+      past_winning_angles: pastLearnings.data,
+      past_ad_sets: [],
+      past_performance_summary: null,
+      as_of: new Date().toISOString(),
+    };
+
     if (metaAccount.data) {
       // Join custom_audience_ids on each past ad set against the loaded
       // `audiences` list so AI Call A sees real audience names (not just
@@ -265,7 +295,9 @@ export async function loadStrategistContext({
       });
 
       meta = {
+        ...meta,
         ad_account_id: metaAccount.data.ad_account_id,
+        ad_account_name: metaAccount.data.ad_account_name || null,
         pixel_id: metaAccount.data.pixel_id,
         pixels: metaAccount.data.pixels || [],
         pixel_event_volumes_28d: metaAccount.data.pixel_event_volumes_28d,
@@ -276,15 +308,12 @@ export async function loadStrategistContext({
         // Catalog availability gates Advantage+ Shopping; strategist surfaces
         // catalog sync as an upgrade path when ASC would otherwise be optimal.
         product_catalog: metaAccount.data.product_catalog || { has_catalog: false, catalog_id: null, product_count: 0, source: null },
-        audiences: audiences.data || [],
         calibrated_metrics: calibrated.data,
-        past_winning_angles: pastLearnings.data,
         past_ad_sets: enrichedAdSets,   // [] when no past data; [{...}] when present
         // Past performance segmented by event_type so projection consumers
         // never conflate cost-per-lead with cost-per-purchase. Computed once
         // here so downstream readers don't have to re-segment the array.
         past_performance_summary: buildPastPerformanceSummary(enrichedAdSets),
-        as_of: new Date().toISOString(),
       };
     }
 

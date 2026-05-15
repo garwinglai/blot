@@ -42,6 +42,7 @@
  * @property {string | null} sub_niche_choice — only meaningful when industry is regulated
  * @property {string[]} notes — freeform user statements captured for context
  * @property {string | null} warnings_acknowledged_at — ISO; user accepted soft warnings → exit warnings_review
+ * @property {string | null} recommendations_acknowledged_at — ISO; user clicked Proceed on the recommendations card → exit recommendations_review, plan generates
  * @property {string | null} proposed_at — ISO; user clicked Propose → enter emit phase
  */
 
@@ -67,7 +68,8 @@
  * @typedef {Object} BudgetIntent
  * @property {number} amount_cents
  * @property {"daily" | "lifetime" | "weekly" | "monthly"} period
- * @property {number | null} duration_days — runtime / max review window
+ * @property {number | null} duration_days — fixed runtime / max review window in days; null when is_ongoing=true
+ * @property {boolean} [is_ongoing] — true when the user picked "Ongoing" on the budget card. duration_days is null in this case. The schedule gap closes via either duration_days OR is_ongoing — see effectiveSchedule.
  * @property {string | null} start_date — ISO date
  * @property {StatedShape | null} stated_shape — case classifier label at time of submit
  * @property {string | null} confirmed_at — ISO; set on every card submit. Compared against budget_extraction.persisted_at to decide if speculative signals are still relevant.
@@ -360,6 +362,7 @@ export function emptyWorkingDraft() {
       catalog_connect_initiated_at: null,
       notes: [],
       warnings_acknowledged_at: null,
+      recommendations_acknowledged_at: null,
       proposed_at: null,
     },
     context_snapshot: null,

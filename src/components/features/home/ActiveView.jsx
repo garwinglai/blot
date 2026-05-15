@@ -12,6 +12,7 @@ export default function ActiveView({
   messages,
   isLoading,
   streamingContent,
+  ackContent,
   streamingPromptForChoice,
   thinkingStep,
   thinkingContent,
@@ -69,6 +70,7 @@ export default function ActiveView({
             messages={messages}
             isLoading={isLoading}
             streamingContent={streamingContent}
+            ackContent={ackContent}
             streamingPromptForChoice={streamingPromptForChoice}
             thinkingStep={thinkingStep}
             thinkingContent={thinkingContent}

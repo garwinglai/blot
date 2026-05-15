@@ -120,6 +120,84 @@ describe("resolveSac", () => {
   });
 });
 
+describe("potential_sac (conditional industries with sub-niche pending)", () => {
+  // Regression: Finance & Insurance, Legal Services, Automotive Services,
+  // Mobile Apps & Games, and Nonprofit & Charity all have null base SAC
+  // but sub-niche options that can trigger SAC. Until the user picks,
+  // Blot must still warn about what restrictions COULD apply — previously
+  // these industries stayed silent because regime was "STANDARD".
+
+  it("Finance & Insurance (sub-niche pending) exposes potential_sac with CREDIT path", () => {
+    const sac = resolveSac("Finance & Insurance", null);
+    expect(sac.regime).toBe("STANDARD");
+    expect(sac.potential_sac).toBeTruthy();
+    expect(sac.potential_sac.question).toMatch(/credit/i);
+    expect(sac.potential_sac.paths.length).toBe(3);
+    const creditPath = sac.potential_sac.paths.find((p) => p.categories.includes("CREDIT"));
+    expect(creditPath).toBeTruthy();
+    expect(creditPath.restrictions.length).toBeGreaterThan(0);
+    expect(creditPath.restrictions.some((r) => r.scope === "audience")).toBe(true);
+    expect(creditPath.restrictions.some((r) => r.scope === "cost")).toBe(true);
+    // No-SAC path also surfaced so Blot can show both branches
+    const noSacPath = sac.potential_sac.paths.find((p) => p.categories.length === 0);
+    expect(noSacPath).toBeTruthy();
+  });
+
+  it("Legal Services (sub-niche pending) exposes potential_sac with debt_relief → CREDIT", () => {
+    const sac = resolveSac("Legal Services", null);
+    expect(sac.regime).toBe("STANDARD");
+    expect(sac.potential_sac).toBeTruthy();
+    const creditPath = sac.potential_sac.paths.find((p) => p.option_id === "debt_relief");
+    expect(creditPath.categories).toEqual(["CREDIT"]);
+    expect(creditPath.restrictions.some((r) => r.scope === "creative")).toBe(true);
+  });
+
+  it("Automotive Services (sub-niche pending) exposes potential_sac with financing → CREDIT", () => {
+    const sac = resolveSac("Automotive Services", null);
+    expect(sac.regime).toBe("STANDARD");
+    expect(sac.potential_sac).toBeTruthy();
+    const creditPath = sac.potential_sac.paths.find((p) => p.option_id === "financing_terms");
+    expect(creditPath.categories).toEqual(["CREDIT"]);
+  });
+
+  it("Mobile Apps & Games (sub-niche pending) exposes potential_sac with real_money_gambling → GAMBLING", () => {
+    const sac = resolveSac("Mobile Apps & Games", null);
+    expect(sac.regime).toBe("STANDARD");
+    expect(sac.potential_sac).toBeTruthy();
+    const gamblingPath = sac.potential_sac.paths.find((p) => p.option_id === "real_money_gambling");
+    expect(gamblingPath.categories).toEqual(["ONLINE_GAMBLING_AND_GAMING"]);
+    expect(gamblingPath.restrictions.some((r) => r.scope === "approval")).toBe(true);
+  });
+
+  it("Nonprofit & Charity (sub-niche pending) exposes potential_sac with issue_advocacy → POLITICS", () => {
+    const sac = resolveSac("Nonprofit & Charity", null);
+    expect(sac.regime).toBe("STANDARD");
+    expect(sac.potential_sac).toBeTruthy();
+    const politicsPath = sac.potential_sac.paths.find((p) => p.option_id === "issue_advocacy");
+    expect(politicsPath.categories).toEqual(["ISSUES_ELECTIONS_POLITICS"]);
+    expect(politicsPath.restrictions.some((r) => r.scope === "approval")).toBe(true);
+  });
+
+  it("Real Estate (sub-niche pending) keeps regime=SPECIAL_AD_CATEGORY because HOUSING is base — potential_sac still surfaces for CREDIT add-on", () => {
+    const sac = resolveSac("Real Estate", null);
+    expect(sac.regime).toBe("SPECIAL_AD_CATEGORY");  // base HOUSING already locks it
+    expect(sac.potential_sac).toBeTruthy();
+    // mortgage_financing path would ADD CREDIT (HOUSING already on baseline)
+    const mortgagePath = sac.potential_sac.paths.find((p) => p.option_id === "mortgage_financing");
+    expect(mortgagePath.categories).toEqual(["CREDIT"]);
+  });
+
+  it("non-SAC industry with no subNiche returns potential_sac=null", () => {
+    const sac = resolveSac("Fashion & Apparel", null);
+    expect(sac.potential_sac).toBeNull();
+  });
+
+  it("after sub-niche is picked, potential_sac clears (not pending anymore)", () => {
+    const sac = resolveSac("Finance & Insurance", "insurance_only");
+    expect(sac.potential_sac).toBeNull();
+  });
+});
+
 describe("isSacActive", () => {
   it("true when regime is SPECIAL_AD_CATEGORY with categories", () => {
     expect(isSacActive(resolveSac("Real Estate", null))).toBe(true);

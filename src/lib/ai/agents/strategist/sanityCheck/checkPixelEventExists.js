@@ -36,6 +36,16 @@ export function checkPixelEventExists(plan, ctx) {
       if (!volumeKey) return; // unknown event — let Zod / push.js catch it
       const volume = Number(events28d[volumeKey]) || 0;
       if (volume === 0) {
+        // Respect the math layer's decision: if the ad set's event matches
+        // decisionContext.recommendation.primary_path.optimization_event,
+        // the recommendation layer already picked this event KNOWING the
+        // volume was thin (last-resort fallback in recommendation.js when
+        // no event has both sufficient budget AND volume). Rejecting here
+        // would put the user in a stuck state — math says "ship", sanity
+        // says "no". When that's the case, the campaign launches with thin
+        // signal and the recommendations card surfaces an INFO note about
+        // pixel maturity instead.
+        if (event === recommendedEvent) return;
         errors.push({
           path: `campaigns[${ci}].ad_sets[${ai}].optimization_event`,
           severity: "blocker",

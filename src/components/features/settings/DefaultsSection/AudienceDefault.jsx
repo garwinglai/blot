@@ -9,11 +9,13 @@ import {
   LinkIcon,
   ArrowTopRightOnSquareIcon,
   ExclamationTriangleIcon,
-  ChevronDownIcon,
+  CheckCircleIcon,
 } from "@heroicons/react/24/outline";
 import Modal from "@/components/ui/Modal/Modal";
 import { useIntegrations } from "@/hooks/integrations/useIntegrations";
 import { useCustomerLists } from "@/hooks/integrations/useCustomerLists";
+import { useCampaignDefaults } from "@/hooks/settings";
+import { classifyAudienceState } from "@/lib/audiences/state";
 import MetaCustomAudienceTosModal from "./MetaCustomAudienceTosModal";
 
 /**
@@ -31,9 +33,11 @@ export default function AudienceDefault({ onSwitchTab }) {
   // in sync — adding / deleting / resyncing here mutates the cache and the
   // intake picker re-renders without a manual reload.
   const { lists, loading, refresh: refreshLists } = useCustomerLists(true);
+  const { audience: defaultAudience, setSection: setDefaultSection } = useCampaignDefaults();
   const [error, setError] = useState(null);
   const [resyncingId, setResyncingId] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
+  const [savingDefault, setSavingDefault] = useState(false);
   const [listToDelete, setListToDelete] = useState(null);
   const [uploadOpen, setUploadOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -89,6 +93,58 @@ export default function AudienceDefault({ onSwitchTab }) {
     }
   }, [refetchIntegrations, pendingAfterTos]);
 
+  // Saved default lives on business_profiles.campaign_defaults.audience as
+  // { customer_list_id, behavior: "use_default" }. Clicking a row stages a
+  // selection; the user commits it via the "Set default" button.
+  const savedId = defaultAudience?.customer_list_id || null;
+  const hasDefault = !!savedId;
+  const [selectedId, setSelectedId] = useState(savedId);
+
+  // Re-sync the staged selection when the saved default changes (initial load,
+  // successful save, clear, or out-of-band update).
+  useEffect(() => {
+    setSelectedId(savedId);
+  }, [savedId]);
+
+  const handleSelect = (listId) => {
+    if (!listId || savingDefault) return;
+    setSelectedId(listId);
+  };
+
+  const handleSetDefault = async () => {
+    if (!selectedId || savingDefault || selectedId === savedId) return;
+    setSavingDefault(true);
+    setError(null);
+    try {
+      await setDefaultSection("audience", {
+        customer_list_id: selectedId,
+        behavior: "use_default",
+      });
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("strategist:context-changed"));
+      }
+    } catch (err) {
+      setError(err.message || "Couldn't save default");
+    } finally {
+      setSavingDefault(false);
+    }
+  };
+
+  const handleClearDefault = async () => {
+    setSavingDefault(true);
+    setError(null);
+    try {
+      await setDefaultSection("audience", null);
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("strategist:context-changed"));
+      }
+    } catch (err) {
+      setError(err.message || "Couldn't clear default");
+    } finally {
+      setSavingDefault(false);
+    }
+  };
+
   const handleResync = async (id) => {
     setResyncingId(id);
     setError(null);
@@ -97,6 +153,9 @@ export default function AudienceDefault({ onSwitchTab }) {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Resync failed");
       await refreshLists();
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("strategist:context-changed"));
+      }
     } catch (err) {
       setError(err.message || "Resync failed");
     } finally {
@@ -115,6 +174,9 @@ export default function AudienceDefault({ onSwitchTab }) {
       }
       await refreshLists();
       setListToDelete(null);
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("strategist:context-changed"));
+      }
     } catch (err) {
       setError(err.message || "Delete failed");
     } finally {
@@ -153,6 +215,9 @@ export default function AudienceDefault({ onSwitchTab }) {
         throw new Error(data.error || "Shopify pull failed");
       }
       await refreshLists();
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("strategist:context-changed"));
+      }
     } catch (err) {
       setError(err.message || "Shopify pull failed");
     } finally {
@@ -199,6 +264,9 @@ export default function AudienceDefault({ onSwitchTab }) {
       }
       await refreshLists();
       setUploadOpen(false);
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("strategist:context-changed"));
+      }
     } catch (err) {
       setError(err.message || "Upload failed");
     } finally {
@@ -208,7 +276,7 @@ export default function AudienceDefault({ onSwitchTab }) {
 
   return (
     <div>
-      <div className="mb-8">
+      <div className="mb-4">
         <div className="flex items-center justify-between gap-3 flex-wrap mb-2.5">
           <div className="flex items-baseline gap-2 min-w-0">
             <h2 className="text-lg font-medium text-ink">Audiences</h2>
@@ -287,15 +355,24 @@ export default function AudienceDefault({ onSwitchTab }) {
         </p>
       )}
 
-      {/* Meta-not-connected banner — audiences live on Meta, so without the
-          connection there's nothing meaningful to do here. */}
+      {/* Meta-not-connected — audiences live on Meta, so without the
+          connection there's nothing meaningful to do here. Single-row banner. */}
       {!metaConnected && (
-        <ActionBanner
-          icon={LinkIcon}
-          title="Connect Meta before managing audiences"
-          body="Meta is where Blot stores and matches your customer lists. Connect your ad account to continue."
-          cta={{ label: "Connect Meta", onClick: () => onSwitchTab?.("integrations") }}
-        />
+        <div className="mb-4 flex items-center justify-between gap-3 px-3.5 py-2 rounded-lg border border-plum/25 bg-plum/[0.03]">
+          <div className="flex items-center gap-2 min-w-0">
+            <LinkIcon className="w-4 h-4 text-plum/80 shrink-0" />
+            <p className="text-[13px] text-ink/80 leading-snug truncate">
+              Connect Meta to manage audiences.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onSwitchTab?.("integrations")}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-ink text-white text-[12px] font-medium hover:bg-ink/90 transition-colors shrink-0"
+          >
+            Connect Meta
+          </button>
+        </div>
       )}
 
       {/* Meta connected but Custom Audience Terms not yet accepted for this
@@ -329,19 +406,52 @@ export default function AudienceDefault({ onSwitchTab }) {
       )}
 
       {!loading && lists.length > 0 && (
-        <div className="space-y-2">
-          {lists.map((list) => (
-            <AudienceRow
-              key={list.id}
-              list={list}
-              metaAdAccountId={metaAdAccountId}
-              onResync={handleResync}
-              onDelete={setListToDelete}
-              resyncing={resyncingId === list.id}
-              deleting={deletingId === list.id}
-            />
-          ))}
-        </div>
+        <>
+          <div className="space-y-0.5">
+            {lists.map((list) => {
+              const state = classifyAudienceState(list);
+              const selectable = state === "ready";
+              return (
+                <AudienceRow
+                  key={list.id}
+                  list={list}
+                  state={state}
+                  selectable={selectable}
+                  isDefault={savedId === list.id}
+                  isSelected={selectedId === list.id}
+                  onSelect={handleSelect}
+                  metaAdAccountId={metaAdAccountId}
+                  onResync={handleResync}
+                  onDelete={setListToDelete}
+                  resyncing={resyncingId === list.id}
+                  deleting={deletingId === list.id}
+                  disabled={savingDefault}
+                />
+              );
+            })}
+          </div>
+
+          <div className="mt-3 flex items-center justify-end gap-2">
+            {hasDefault && (
+              <button
+                type="button"
+                onClick={handleClearDefault}
+                disabled={savingDefault}
+                className="px-3 py-1.5 text-[13px] text-ink/55 hover:text-ink transition-colors disabled:cursor-not-allowed"
+              >
+                Clear default
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleSetDefault}
+              disabled={savingDefault || !selectedId || selectedId === savedId}
+              className="inline-flex items-center px-3 py-1.5 rounded-md bg-ink text-white text-[13px] font-medium hover:bg-ink/90 transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {savingDefault ? "Saving…" : "Set default"}
+            </button>
+          </div>
+        </>
       )}
 
       {/* Delete confirmation */}
@@ -557,13 +667,36 @@ function HelpItem({ title, body }) {
   );
 }
 
-function AudienceRow({ list, metaAdAccountId, onResync, onDelete, resyncing, deleting }) {
-  const [expanded, setExpanded] = useState(false);
+function AudienceRow({
+  list,
+  state,
+  selectable,
+  isDefault,
+  isSelected,
+  onSelect,
+  metaAdAccountId,
+  onResync,
+  onDelete,
+  resyncing,
+  deleting,
+  disabled,
+}) {
   const isShopify = list.source === "shopify";
   const Icon = isShopify ? ShoppingBagIcon : ArrowUpTrayIcon;
   const lastSynced = isShopify ? formatLastSynced(list.shopify_last_synced_at) : null;
-  const status = computeStatusSummary(list);
   const built = getBuiltAudiences(list);
+  // Mirror the intake gate: only `ready` audiences are saveable as default.
+  // If Meta later flips a matching/too_small/failed audience to dead, a saved
+  // default would silently seed a broken id into every future plan.
+  const stateBadge = renderStateBadge(state);
+  const rowTooltip = !selectable
+    ? notSelectableTooltip(state)
+    : isDefault && isSelected
+      ? "Saved default"
+      : isSelected
+        ? "Selected — press Set default to save"
+        : "Click to select";
+  const rowDisabled = disabled || resyncing || deleting || !selectable;
 
   // Deep-link to Meta Ads Manager's Audiences view, scoped to this ad account
   // and preselecting the Past Customers audience (the anchor object for the
@@ -574,121 +707,128 @@ function AudienceRow({ list, metaAdAccountId, onResync, onDelete, resyncing, del
       : null;
 
   return (
-    <div
-      className={`rounded-lg border border-slate/15 bg-paper transition-all
-        ${deleting || resyncing ? "opacity-60" : "hover:border-slate/25"}`}
-    >
-      {/* Header row — click to expand. Actions are positioned outside the
-          clickable area so they don't trigger expand. */}
-      <div className="flex items-start gap-3 p-3.5">
-        <Icon className="w-4 h-4 text-slate/60 mt-0.5 shrink-0" />
-
+    <div className={resyncing || deleting ? "opacity-60" : ""}>
+      <div
+        className={`flex items-center gap-3 px-2.5 py-2.5 rounded-md transition-colors
+          ${isSelected ? "bg-ink/5" : !rowDisabled ? "hover:bg-slate/5" : ""}`}
+      >
+        {/* Whole row is the click target — clicking stages the selection. */}
         <button
           type="button"
-          onClick={() => setExpanded((v) => !v)}
-          disabled={deleting || resyncing}
-          className="flex-1 min-w-0 text-left disabled:cursor-not-allowed"
+          onClick={() => onSelect(list.id)}
+          disabled={rowDisabled}
+          title={rowTooltip}
+          className="flex-1 min-w-0 flex items-center gap-3 text-left disabled:cursor-not-allowed"
         >
-          <p className="text-[13px] font-medium text-ink truncate">{list.name}</p>
-          <p className="text-[11px] text-ink/55 mt-0.5 truncate">
-            {list.row_count ? `${list.row_count.toLocaleString()} customers` : "—"}
-            {lastSynced ? ` · ${lastSynced}` : ""}
-          </p>
-          <div className="mt-1.5 flex items-center gap-1.5">
-            <StatusDot tone={status.tone} />
-            <p className="text-[12px] text-ink/75 leading-snug">{status.headline}</p>
+          <Icon className="w-4 h-4 text-slate/60 shrink-0" />
+          <div className="flex-1 min-w-0">
+            <p className="text-[13px] font-medium text-ink truncate">{list.name}</p>
+            <p className="text-[11px] text-ink/55 mt-0.5 truncate">
+              {list.row_count ? `${list.row_count.toLocaleString()} customers` : "—"}
+              {lastSynced ? ` · ${lastSynced}` : ""}
+            </p>
           </div>
+          {isDefault ? (
+            <span className="inline-flex items-center gap-1 text-[10px] rounded-full px-1.5 py-0.5 shrink-0 text-ink bg-ink/10 border border-ink/15">
+              <CheckCircleIcon className="w-2.5 h-2.5" /> Default
+            </span>
+          ) : (
+            stateBadge
+          )}
         </button>
 
-        <div className="flex items-center gap-1 shrink-0">
-          {metaAudienceUrl && (
-            <a
-              href={metaAudienceUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="View on Meta"
-              title="View on Meta"
-              className="p-1.5 rounded-md text-slate/50 hover:text-ink hover:bg-ink/5 transition-colors"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <ArrowTopRightOnSquareIcon className="w-4 h-4" />
-            </a>
-          )}
-          {isShopify && list.past_customers_audience_id && (
-            <button
-              type="button"
-              onClick={() => onResync(list.id)}
-              disabled={resyncing || deleting}
-              aria-label="Resync from Shopify"
-              title="Resync from Shopify"
-              className="p-1.5 rounded-md text-slate/50 hover:text-ink hover:bg-ink/5 transition-colors disabled:cursor-not-allowed"
-            >
-              <ArrowPathIcon className={`w-4 h-4 ${resyncing ? "animate-spin" : ""}`} />
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => onDelete(list)}
-            disabled={deleting || resyncing}
-            aria-label="Delete audience"
-            className="p-1.5 rounded-md text-slate/50 hover:text-rose-600 hover:bg-rose-50 transition-colors disabled:cursor-not-allowed"
-          >
-            <XMarkIcon className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setExpanded((v) => !v)}
-            disabled={deleting || resyncing}
-            aria-label={expanded ? "Hide details" : "Show details"}
-            className="p-1.5 rounded-md text-slate/50 hover:text-ink/70 transition-colors disabled:cursor-not-allowed"
-          >
-            <ChevronDownIcon className={`w-4 h-4 transition-transform ${expanded ? "rotate-180" : ""}`} />
-          </button>
-        </div>
+        {/* Delete is the only always-available row action — non-selectable
+            audiences (failed, too_small) need to be removable without expand. */}
+        <button
+          type="button"
+          onClick={() => onDelete(list)}
+          disabled={deleting || resyncing}
+          aria-label="Delete audience"
+          className="p-1.5 rounded-md text-slate/50 hover:text-rose-600 hover:bg-rose-50 transition-colors disabled:cursor-not-allowed shrink-0"
+        >
+          <XMarkIcon className="w-4 h-4" />
+        </button>
       </div>
 
-      {/* Expandable detail — only what was actually built + any suggestions. */}
-      {expanded && (
-        <div className="px-3.5 pb-3.5 pt-0">
-          <div className="pl-7 border-t border-slate/10 pt-3 space-y-3">
-            {built.length > 0 ? (
-              <div className="space-y-1.5">
-                <p className="text-[11px] font-medium uppercase tracking-wide text-ink/50">
-                  Built on Meta
-                </p>
-                <ul className="space-y-1">
-                  {built.map((b) => (
-                    <li key={b.label} className="flex items-center gap-2 text-[12px] text-ink/75">
-                      <span className="w-1 h-1 rounded-full bg-plum shrink-0" />
-                      <span className="min-w-0">
-                        {b.label}
-                        <span className="text-ink/45"> · {b.purpose}</span>
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : (
-              <p className="text-[12px] text-ink/45">Nothing on Meta yet.</p>
-            )}
-          </div>
+      {/* Expand the focused audience (selected, which defaults to the saved
+          default) to show what Meta built + secondary actions. */}
+      {isSelected && (
+        <div className="pl-7 pr-2 pb-3 pt-2 space-y-3">
+          {built.length > 0 ? (
+            <div className="space-y-1.5">
+              <p className="text-[11px] font-medium uppercase tracking-wide text-ink/50">
+                Built on Meta
+              </p>
+              <ul className="space-y-1">
+                {built.map((b) => (
+                  <li key={b.label} className="flex items-center gap-2 text-[12px] text-ink/75">
+                    <span className="w-1 h-1 rounded-full bg-plum shrink-0" />
+                    <span className="min-w-0">
+                      {b.label}
+                      <span className="text-ink/45"> · {b.purpose}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : (
+            <p className="text-[12px] text-ink/45">Nothing on Meta yet.</p>
+          )}
+
+          {(metaAudienceUrl || (isShopify && list.past_customers_audience_id)) && (
+            <div className="flex items-center gap-4 text-[12px]">
+              {metaAudienceUrl && (
+                <a
+                  href={metaAudienceUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-ink/60 hover:text-ink transition-colors"
+                >
+                  <ArrowTopRightOnSquareIcon className="w-3.5 h-3.5" />
+                  View on Meta
+                </a>
+              )}
+              {isShopify && list.past_customers_audience_id && (
+                <button
+                  type="button"
+                  onClick={() => onResync(list.id)}
+                  disabled={resyncing || deleting}
+                  className="inline-flex items-center gap-1 text-ink/60 hover:text-ink transition-colors disabled:cursor-not-allowed"
+                >
+                  <ArrowPathIcon className={`w-3.5 h-3.5 ${resyncing ? "animate-spin" : ""}`} />
+                  {resyncing ? "Resyncing…" : "Resync from Shopify"}
+                </button>
+              )}
+            </div>
+          )}
         </div>
       )}
     </div>
   );
 }
 
-/**
- * Plain-language status summary. Headlines kept short — just the state.
- * Lookalike type and other detail live in the expanded dropdown.
- *   tone: 'ready' | 'building' | 'pending' | 'warn'
- *   headline: one short summary shown next to a state dot
- */
-function computeStatusSummary(list) {
-  if (list.status === "failed") return { tone: "warn", headline: "Upload failed" };
-  if (list.status === "pending_meta") return { tone: "pending", headline: "Not uploaded yet" };
-  if (list.status === "uploading") return { tone: "building", headline: "Uploading…" };
-  return { tone: "ready", headline: "Ready" };
+function renderStateBadge(state) {
+  const base = "inline-flex items-center gap-1 text-[10px] rounded-full px-1.5 py-0.5 shrink-0";
+  if (state === "ready") {
+    return (
+      <span className={`${base} text-emerald-700 bg-emerald-50 border border-emerald-200/60`}>
+        <CheckCircleIcon className="w-2.5 h-2.5" /> Ready
+      </span>
+    );
+  }
+  if (state === "matching") return <span className={`${base} text-slate/60 bg-slate/10`}>Matching…</span>;
+  if (state === "too_small") return <span className={`${base} text-amber-700 bg-amber-50 border border-amber-200/60`}>Too small</span>;
+  if (state === "tos_pending") return <span className={`${base} text-amber-700 bg-amber-50 border border-amber-200/60`}>Paused</span>;
+  if (state === "failed") return <span className={`${base} text-red-700 bg-red-50 border border-red-200/60`}>Failed</span>;
+  return null;
+}
+
+function notSelectableTooltip(state) {
+  if (state === "matching") return "Available once Meta finishes matching this audience.";
+  if (state === "too_small") return "Meta classified this audience as not deliverable. Upload a bigger list to use it.";
+  if (state === "tos_pending") return "Accept Meta's Custom Audience Terms to enable this audience.";
+  if (state === "failed") return "Upload failed — try resyncing in the audiences panel.";
+  return undefined;
 }
 
 /**
@@ -709,16 +849,6 @@ function getBuiltAudiences(list) {
     items.push({ label: `1% Lookalike${countries}`, purpose: "finds similar buyers" });
   }
   return items;
-}
-
-function StatusDot({ tone }) {
-  const cls = {
-    ready:    "bg-plum",
-    building: "bg-plum/50",
-    pending:  "border border-plum/40 bg-transparent",
-    warn:     "bg-amber-500",
-  }[tone] || "bg-slate/30";
-  return <span className={`inline-block w-2 h-2 rounded-full ${cls}`} />;
 }
 
 /**

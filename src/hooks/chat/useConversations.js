@@ -75,13 +75,8 @@ export function useConversations(initialId = null) {
 
       const { conversation } = await response.json();
       if (navigate) {
-        // Full navigation — set state and push route.
-        // `?s=1` flags the conversation as Path C (strategist). Temporary
-        // dev convenience while we dogfood — every new conversation lands
-        // on the strategist flow instead of needing manual ?s=1 in the URL.
-        // Removed at Path C cutover (when strategist becomes default).
         setCurrentId(conversation.id);
-        router.push(`/home/${conversation.id}?s=1`);
+        router.push(`/home/${conversation.id}`);
       }
       // Optimistically add to the list — don't refetch because the server
       // filters by !inner(id) and the conversation has no messages yet
@@ -108,12 +103,7 @@ export function useConversations(initialId = null) {
     if (typeof window !== "undefined") {
       try {
         sessionStorage.setItem("blot:pendingConvId", id);
-        // `?s=1` flags the conversation as Path C (strategist). Mirrors the
-        // append in createConversation so the first-message flow (where
-        // navigate: false → navigateToConversation) also lands on Path C.
-        // Removed at Path C cutover.
-        const url = `/home/${id}?s=1`;
-        window.history.replaceState(null, "", url);
+        window.history.replaceState(null, "", `/home/${id}`);
       } catch (_) {}
     }
   }, []);

@@ -48,6 +48,8 @@ export async function parseSSEStream(reader, handlers) {
           handlers.onPipelineStep?.(data);
         } else if (data.type === "thinking_done") {
           handlers.onThinkingDone?.();
+        } else if (data.type === "ack") {
+          handlers.onAck?.(data.content);
         } else if (data.type === "chunk") {
           handlers.onChunk?.(data.content);
         } else if (data.type === "plan_document") {

@@ -30,3 +30,34 @@ export function toDailyCents(cents, period, durationDays = 14) {
     default: return cents;
   }
 }
+
+/**
+ * Round a daily-budget figure to a whole dollar so chat copy, card prefill,
+ * and any other place we surface the recommended daily all show the same
+ * number. The strategist computes daily as projected_cpa × 50 / duration,
+ * which rarely yields an integer. Rounding to whole dollars keeps the math
+ * tight (the recommendation matches what a user would calculate themselves)
+ * while dropping cents that don't influence the decision.
+ *
+ *   $3,892.86 → $3,893
+ *   $447.21   → $447
+ *   $72.40    → $72
+ *
+ * Returns cents. Returns null when input is null/undefined.
+ *
+ * Source of truth for: composeBudgetScheduleResponse (sharedHelpers.js),
+ * StrategistBudgetScheduleCard prefill, LLM system-prompt rounding rule.
+ */
+export function roundDailyForDisplayCents(cents) {
+  if (cents == null || !Number.isFinite(cents)) return null;
+  return Math.round(cents / 100) * 100;
+}
+
+/**
+ * Convenience: rounded daily as whole-dollar number (not cents).
+ * Useful for input field initial values.
+ */
+export function roundDailyForDisplayDollars(cents) {
+  const rounded = roundDailyForDisplayCents(cents);
+  return rounded == null ? null : Math.round(rounded / 100);
+}

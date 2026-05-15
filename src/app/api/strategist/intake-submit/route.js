@@ -202,6 +202,10 @@ async function handleProductPick(ctx, body) {
       .from("products")
       .update({ product_url })
       .eq("id", ref.id).eq("user_id", ctx.user.id);
+    // Bust both cache keys so the gap classifier sees the new URL next turn.
+    // Same pattern as handleProductPricing — the chosen-product cache key is
+    // products_one_v2_<id>; busting only "products" would leave stale data.
+    await bustCache(ctx, ["products", `products_one_v2_${ref.id}`]);
   }
   // Working_draft always stores the canonical DB UUID — never the
   // shopify_product_id form — so resolvers and gap classifiers can rely on
@@ -316,7 +320,17 @@ async function handleProductPricing(ctx, body) {
   console.log("[strategist/intake-submit] saved to product");
   console.dir(updated[0], { depth: null, colors: true });
 
-  await bustCache(ctx, ["products", "cohort"]);
+  // Bust BOTH product cache keys:
+  //   - "products"                       — the full-catalog list, used when
+  //                                         no product is chosen yet
+  //   - "products_one_v2_<id>"           — the chosen-product hint variant
+  //                                         loadContext uses once
+  //                                         product_id_choice is set
+  // Earlier this only busted "products", which left a stale per-product
+  // cache serving the old row (no product_type) → gap classifier still
+  // saw product_type as missing → strategist re-surfaced the same
+  // product_pricing card on the next turn. Loop.
+  await bustCache(ctx, ["products", `products_one_v2_${ref.id}`, "cohort"]);
 
   // Commit product_id_choice + per-plan overrides in one patch.
   //
@@ -370,17 +384,27 @@ async function handleProductPricing(ctx, body) {
  * this for in-flight conversations.
  */
 async function handleBudgetSchedule(ctx, body) {
-  const { amount_cents, period, duration_days, start_date, stated_shape } = body;
+  const { amount_cents, period, duration_days, is_ongoing, start_date, stated_shape } = body;
 
   // Pull existing budget_intent so partial writes preserve fields that
   // weren't part of THIS submit.
   const existing = await readBudgetIntent(ctx);
 
+  // Ongoing campaigns have no end date. We persist is_ongoing as the source
+  // of truth and explicitly null-out duration_days so a prior finite value
+  // doesn't ghost-survive across submits. When is_ongoing flips back to
+  // false, the next submit re-supplies a finite duration.
+  const ongoingFlag = is_ongoing === true;
+
   const merged = {
     ...existing,
     ...(Number.isFinite(amount_cents) && amount_cents > 0 ? { amount_cents } : {}),
     ...(period && ["daily", "lifetime", "weekly", "monthly"].includes(period) ? { period } : {}),
-    ...(Number.isFinite(duration_days) && duration_days > 0 ? { duration_days } : {}),
+    ...(ongoingFlag
+      ? { duration_days: null }
+      : (Number.isFinite(duration_days) && duration_days > 0 ? { duration_days } : {})
+    ),
+    is_ongoing: ongoingFlag,
     ...(start_date !== undefined ? { start_date: start_date || null } : {}),
     ...(stated_shape !== undefined ? { stated_shape } : {}),
     confirmed_at: new Date().toISOString(),
@@ -392,8 +416,33 @@ async function handleBudgetSchedule(ctx, body) {
   if (!merged.period) {
     return NextResponse.json({ error: "invalid period" }, { status: 400 });
   }
+  // Duration is required UNLESS the user explicitly marked the campaign
+  // as ongoing. Without this gate a stray submit could land amount_cents
+  // alone and the strategist would project against a missing duration.
+  if (!ongoingFlag && !(Number.isFinite(merged.duration_days) && merged.duration_days > 0)) {
+    return NextResponse.json({ error: "invalid duration_days" }, { status: 400 });
+  }
 
-  await patchWorkingDraft(ctx, { budget_intent: merged });
+  // When the user submits a budget against an unprofitable projection,
+  // they've already seen the heads-up flag + considerations in the budget
+  // card's chat reasoning ("Want to push through, or fix one of these
+  // first?"). Submitting IS the acknowledgment — auto-stamp it so the
+  // strategist doesn't loop them into a redundant warnings_review phase
+  // restating the same considerations.
+  const patch = { budget_intent: merged };
+  try {
+    const { data: conv } = await ctx.supabase
+      .from("conversations").select("metadata")
+      .eq("id", ctx.conversation_id).eq("user_id", ctx.user.id).maybeSingle();
+    const priorRec = conv?.metadata?.working_draft?.blot_decisions?.budget_recommendation;
+    if (priorRec && priorRec.profitable === false) {
+      patch.warnings_acknowledged_at = new Date().toISOString();
+      console.log("[intake-submit:budget_schedule] auto-acked warnings (unprofitable projection)");
+    }
+  } catch (e) {
+    console.warn("[intake-submit:budget_schedule] warnings-ack lookup failed:", e.message);
+  }
+  await patchWorkingDraft(ctx, patch);
 
   // Daily budget feeds the budgetBracket benchmark dimension. Bust so the
   // next turn re-runs the L3/L4 query against the right bracket — otherwise
@@ -402,7 +451,9 @@ async function handleBudgetSchedule(ctx, body) {
   await bustCache(ctx, ["benchmarks"]);
 
   const dollar = (merged.amount_cents / 100).toFixed(2);
-  const dur = Number.isFinite(merged.duration_days) ? `, ${merged.duration_days}-day max review` : "";
+  const dur = ongoingFlag
+    ? ", ongoing (no end date)"
+    : (Number.isFinite(merged.duration_days) ? `, ${merged.duration_days}-day max review` : "");
   const startStr = merged.start_date ? `, starting ${merged.start_date}` : "";
   return NextResponse.json({
     ok: true,

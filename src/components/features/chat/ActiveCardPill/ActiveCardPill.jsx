@@ -59,7 +59,12 @@ const CARD_TYPE_LABELS = {
  *   - catalog_skipped / catalog_connect_initiated_at — catalog handler
  */
 function isCardSubmitted(cardType, workingDraftInputs) {
-  if (!workingDraftInputs) return false;
+  // Null working_draft means the conversation has crossed past intake — either
+  // brand-new (no intake_card_request messages in history yet, so the loop
+  // wouldn't even reach here) OR the plan has been emitted and runStrategist
+  // wiped working_draft. In the post-emit case, all historical intake cards
+  // are by definition complete; the pill must not point back at them.
+  if (!workingDraftInputs) return true;
   const ui = workingDraftInputs;
   switch (cardType) {
     case "product_pick":

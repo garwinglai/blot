@@ -186,11 +186,18 @@ export function createUpdateInputTools(ctx) {
         // Merge with existing extraction so partial extracts don't blow away
         // earlier signals. confirmed values on budget_intent are untouched.
         const existing = await readBudgetExtraction(ctx);
+        // When the LLM extracts a total amount with no daily and no period
+        // ("I have $5000"), default the period to "total" so the case
+        // classifier's total_only branch fires. Without this default, the
+        // classifier falls through to default and the user gets no consult
+        // on their stated lifetime budget.
+        const effectivePeriod = extracted.stated_period
+          ?? (extracted.stated_total_cents != null && extracted.stated_daily_cents == null ? "total" : null);
         const merged = {
           ...existing,
           ...(extracted.stated_daily_cents != null ? { stated_daily_cents: extracted.stated_daily_cents } : {}),
           ...(extracted.stated_total_cents != null ? { stated_total_cents: extracted.stated_total_cents } : {}),
-          ...(extracted.stated_period ? { stated_period: extracted.stated_period } : {}),
+          ...(effectivePeriod ? { stated_period: effectivePeriod } : {}),
           ...(extracted.stated_duration_days != null ? { stated_duration_days: extracted.stated_duration_days } : {}),
           ...(extracted.stated_deadline ? { stated_deadline: extracted.stated_deadline } : {}),
           ...(extracted.stated_volume_target != null ? { stated_volume_target: extracted.stated_volume_target } : {}),
@@ -278,6 +285,20 @@ export function createUpdateInputTools(ctx) {
       execute: async () => {
         const result = await patchUserInputs(ctx, { warnings_acknowledged_at: new Date().toISOString() });
         return result.ok ? ok({ updated: "warnings_acknowledged_at" }) : err(result.error);
+      },
+    }),
+
+    acknowledge_recommendations: tool({
+      description: "Mark the recommendations card as reviewed. Call ONLY in " +
+        "recommendations_review phase when the user explicitly says proceed / " +
+        "continue / go / let's see the plan. Stamps recommendations_acknowledged_at " +
+        "so the strategist transitions to plan_review and generates the plan this " +
+        "turn. Do NOT call when the user is asking a question about a recommendation " +
+        "or when they want to fix an item via panel first.",
+      inputSchema: z.object({}),
+      execute: async () => {
+        const result = await patchUserInputs(ctx, { recommendations_acknowledged_at: new Date().toISOString() });
+        return result.ok ? ok({ updated: "recommendations_acknowledged_at" }) : err(result.error);
       },
     }),
 

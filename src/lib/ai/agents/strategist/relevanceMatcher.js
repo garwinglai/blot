@@ -129,6 +129,33 @@ function recencyDaysFromAdset(adset) {
 }
 
 /**
+ * Map a Meta optimization_event enum to the conversion event_type slug used
+ * on past ad set performance rows. Centralized so the pre-filter heuristic
+ * AND the clean-segment fast-path agree on what counts as a match.
+ */
+function optEventToEventType(optEvent) {
+  if (optEvent === "PURCHASE") return "purchase";
+  if (optEvent === "LEAD" || optEvent === "LEAD_GENERATION") return "lead";
+  if (optEvent === "COMPLETE_REGISTRATION") return "complete_registration";
+  if (optEvent === "SUBSCRIBE") return "subscribe";
+  return null;
+}
+
+/**
+ * Extract the registered domain (e.g., "meetlumi.ai") from an arbitrary URL.
+ * Strips "www." for stable comparison. Returns null on malformed input.
+ */
+function rootDomain(url) {
+  if (!url || typeof url !== "string") return null;
+  try {
+    const u = new URL(url);
+    return u.hostname.replace(/^www\./, "").toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Filter the candidate pool BEFORE sending to AI. Returns the trimmed array
  * + the excluded ad sets (with reasons) so the caller can include them in
  * the final output's excluded_ad_sets when AI doesn't see them.
@@ -136,17 +163,35 @@ function recencyDaysFromAdset(adset) {
  * Rules:
  *   1. Age > 365d → exclude (stale)
  *   2. Lifetime spend < $50 → exclude (statistical noise)
- *   3. Learning phase NOT exited → exclude (unless forceUsePastData)
+ *   3. Domain-mismatch + wrong-event-type → exclude (no portable signal
+ *      for cpm_ctr_cvr OR cpm_ctr_only; saves the AI call when the user's
+ *      Meta account has leftover ad sets from a different business)
  *   4. Cap to top 20 by recency × spend
  *
  * @param {Array} pastAdSets
  * @param {boolean} forceUsePastData
+ * @param {Object} [newCampaignIntent] — when provided, enables the domain +
+ *   event-type heuristic (rule 3). Without it, only the universal rules fire.
  * @returns {{ kept: Array, excluded: Array<{ad_set_id, reason}> }}
  */
-export function preFilterAdSets(pastAdSets, forceUsePastData = false) {
+export function preFilterAdSets(pastAdSets, forceUsePastData = false, newCampaignIntent = null) {
   if (!Array.isArray(pastAdSets) || pastAdSets.length === 0) {
     return { kept: [], excluded: [] };
   }
+
+  // Heuristic inputs (rule 3). When the intent provides both a product
+  // landing URL and an optimization event, we can deterministically drop
+  // ad sets whose data is unambiguously from a different business AND
+  // a different funnel — nothing portable, AI would just confirm.
+  const intentEventType = optEventToEventType(newCampaignIntent?.planned_optimization_event);
+  const intentProductDomain = rootDomain(
+    newCampaignIntent?.product?.landing_page_url
+      || newCampaignIntent?.product?.product_url
+      || null,
+  );
+  const heuristicEnabled = !forceUsePastData
+    && intentEventType != null
+    && intentProductDomain != null;
 
   const excluded = [];
   const filtered = [];
@@ -162,6 +207,29 @@ export function preFilterAdSets(pastAdSets, forceUsePastData = false) {
     if (spend < MIN_SPEND_CENTS) {
       excluded.push({ ad_set_id: adset.ad_set_id, reason: `lifetime spend $${(spend / 100).toFixed(0)} below $50 floor — statistical noise` });
       continue;
+    }
+    // Domain-mismatch + wrong-event-type heuristic. Both signals together
+    // indicate the ad set is for a different product on a different
+    // domain with a different funnel — there's no portable signal:
+    //   - cpm_ctr_cvr requires matching event_type (wrong here)
+    //   - cpm_ctr_only requires matching product/audience (wrong here)
+    // Either signal alone could still be portable (e.g., snowboard-domain
+    // lead-gen ad set could donate CPM/CTR to a snowboard PURCHASE campaign),
+    // so we only drop when BOTH fire.
+    if (heuristicEnabled) {
+      const adEventType = adset.performance?.event_type;
+      const wrongEventType = adEventType != null && adEventType !== "none" && adEventType !== intentEventType;
+      const adDomain = rootDomain(
+        adset?.top_ad?.normalized_landing_url || adset?.top_ad?.landing_url,
+      );
+      const wrongDomain = adDomain != null && adDomain !== intentProductDomain;
+      if (wrongEventType && wrongDomain) {
+        excluded.push({
+          ad_set_id: adset.ad_set_id,
+          reason: `different funnel (event_type=${adEventType}, intent=${intentEventType}) AND different product domain (${adDomain} ≠ ${intentProductDomain}) — no portable signal`,
+        });
+        continue;
+      }
     }
     // Note: learning-phase ad sets are NO LONGER pre-filtered. AI Call A
     // tags them as `cpm_ctr_only` (CPM + CTR portable from learning phase,
@@ -462,8 +530,10 @@ export async function relevanceMatcher({
     return { ...cached, cache_key: cacheKey, source: "cache" };
   }
 
-  // 2. Pre-call filter
-  const { kept, excluded: prefilterExcluded } = preFilterAdSets(pastAdSets, forceUsePastData);
+  // 2. Pre-call filter. Pass the intent so the domain + event-type heuristic
+  // can fire — drops ad sets whose data is unambiguously from a different
+  // business + funnel, saving the AI call when everything is irrelevant.
+  const { kept, excluded: prefilterExcluded } = preFilterAdSets(pastAdSets, forceUsePastData, newCampaignIntent);
 
   console.log("\n[cpa-debug:relevanceMatcher] CACHE MISS — pre-filtering past ad sets");
   console.dir({

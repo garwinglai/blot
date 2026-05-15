@@ -10,6 +10,28 @@ const fmt = (cents) => (cents != null && cents > 0 ? (cents / 100).toFixed(2) : 
 const AUTOSAVE_DELAY = 800;
 const SKIP_CONFIRM_KEY = "blot-products-delete-skip-confirm";
 
+// Format dollar amount with thousands separators (1234.5 → "1,234.50"). Blank → blank.
+const formatMoney = (val) => {
+  if (val === "" || val == null) return "";
+  const num = parseFloat(val);
+  if (isNaN(num)) return String(val);
+  return num.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+};
+
+// Borderless cell — reveals as editable on hover/focus. Same look across cells.
+const CELL = "w-full px-1.5 py-1 rounded border border-transparent bg-transparent hover:border-slate/15 hover:bg-paper focus:border-plum focus:bg-paper focus:ring-1 focus:ring-plum/15 outline-none transition-colors";
+
+// Numeric cells use a flex wrapper so $/% sit adjacent to the right-aligned value.
+// focus-within drives the focus ring since the input is no longer the wrapper.
+const CELL_WRAPPER = "flex items-center justify-end gap-1 py-1 pr-1.5 rounded border border-transparent bg-transparent hover:border-slate/15 hover:bg-paper focus-within:border-plum focus-within:bg-paper focus-within:ring-1 focus-within:ring-plum/15 transition-colors";
+
+const NUM_INPUT = "bg-transparent text-[12px] text-ink outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none";
+
+// Grid layout — must stay in sync with the header in ProductManagementPanel.
+// Numeric column widths fit the header label + sort arrow at uppercase 10px,
+// and the largest realistic value ($9999.99 / 100%).
+export const PRODUCT_GRID = "grid grid-cols-[28px_minmax(0,1fr)_76px_76px_72px_92px] gap-x-1.5 items-center";
+
 export default function ProductRow({ product, images = [], onAddImages, onDelete, onSetDefaultImage, onRemoveImage }) {
   const [name, setName] = useState(product.title || product.product_name || "");
   const [url, setUrl] = useState(product.product_url || "");
@@ -18,19 +40,20 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
   // means "use price as conservative fallback" — Blot reads it that way.
   const [aov, setAov] = useState(product.aov_cents != null && product.aov_cents > 0 ? fmt(product.aov_cents) : "");
   const [margin, setMargin] = useState(String(product.margin_percent ?? 0));
-  // Normalize stored value — Shopify-imported products may carry the platform's
-  // free-text productType (e.g. "Snowboards") in this column. Treat anything
-  // outside our enum as empty so the dropdown shows the placeholder until the
-  // user picks a valid value.
+  // Shopify-imported products may carry free-text productType (e.g. "Snowboards")
+  // in this column. Anything outside our enum is treated as empty.
   const [productType, setProductType] = useState(normalizeProductType(product.product_type) || "");
   const [isEditingName, setIsEditingName] = useState(false);
   const [isEditingUrl, setIsEditingUrl] = useState(false);
+  const [priceFocused, setPriceFocused] = useState(false);
+  const [aovFocused, setAovFocused] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [showImagePopover, setShowImagePopover] = useState(false);
   const [dontAskAgain, setDontAskAgain] = useState(false);
   const timerRef = useRef(null);
   const mountedRef = useRef(false);
+  const imageRef = useRef(null);
 
-  // Sync local state from external prop changes (e.g. intake flow saving new values)
   useEffect(() => {
     if (!mountedRef.current) return;
     setName(product.title || product.product_name || "");
@@ -45,8 +68,9 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
   // Blank AOV → null in DB so resolvers can detect "not set" and cascade.
   const aovCents = aov.trim() === "" ? null : Math.round(parseFloat(aov || 0) * 100);
   const marginPct = Math.round(parseFloat(margin || 0));
-
   const productId = product.shopify_product_id || product.id;
+  const primary = images[0];
+  const profitDollars = marginPct > 0 && priceCents > 0 ? ((priceCents * marginPct) / 10000).toFixed(2) : null;
 
   const save = useCallback(async () => {
     await fetch("/api/shopify/products", {
@@ -65,13 +89,21 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
     mutate("shopify-products");
   }, [productId, priceCents, aovCents, marginPct, name, url, productType]);
 
-  // Debounced autosave on user-edited fields only
   useEffect(() => {
     if (!mountedRef.current) { mountedRef.current = true; return; }
     clearTimeout(timerRef.current);
     timerRef.current = setTimeout(save, AUTOSAVE_DELAY);
     return () => clearTimeout(timerRef.current);
   }, [name, url, priceCents, aovCents, marginPct, productType]);
+
+  useEffect(() => {
+    if (!showImagePopover) return;
+    const handler = (e) => {
+      if (imageRef.current && !imageRef.current.contains(e.target)) setShowImagePopover(false);
+    };
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, [showImagePopover]);
 
   const handleDragStart = (e) => {
     const pid = product.shopify_product_id || product.id;
@@ -83,183 +115,193 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
     e.dataTransfer.effectAllowed = "copy";
   };
 
+  const requestDelete = () => {
+    try { if (localStorage.getItem(SKIP_CONFIRM_KEY) === "true") { onDelete?.(productId); return; } } catch (_) {}
+    setShowDeleteConfirm(true);
+  };
+
   return (
     <div
       draggable
       onDragStart={handleDragStart}
-      className="rounded-lg border border-slate/12 p-2.5 space-y-2 relative group cursor-grab active:cursor-grabbing"
+      className={`${PRODUCT_GRID} px-3 py-2.5 border-b border-slate/10 hover:bg-slate/4 group relative cursor-grab active:cursor-grabbing`}
     >
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex-1 min-w-0">
-          {isEditingName ? (
-            <input
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              onBlur={() => setIsEditingName(false)}
-              onKeyDown={(e) => e.key === "Enter" && setIsEditingName(false)}
-              autoFocus
-              className="w-full text-[13px] font-medium text-ink px-1.5 py-0.5 border border-slate/15 rounded focus:border-plum focus:ring-1 focus:ring-plum/20 outline-none"
+      {/* Image */}
+      <div className="relative" ref={imageRef}>
+        <button
+          type="button"
+          onClick={() => setShowImagePopover((v) => !v)}
+          className="w-7 h-7 rounded overflow-hidden bg-slate/8 border border-slate/12 hover:border-plum/40 transition-colors flex items-center justify-center relative"
+          aria-label="Manage images"
+        >
+          {primary ? (
+            <img
+              src={primary.url}
+              alt={primary.name}
+              className="w-full h-full object-cover opacity-0 transition-opacity"
+              onLoad={(e) => e.target.classList.replace("opacity-0", "opacity-100")}
             />
           ) : (
-            <span
-              onClick={() => setIsEditingName(true)}
-              className="text-[13px] font-medium text-ink truncate block cursor-text hover:text-plum transition-colors"
-            >
-              {name || "Untitled product"}
+            <PlusIcon className="w-3 h-3 text-slate/40" />
+          )}
+          {images.length > 1 && (
+            <span className="absolute -bottom-0.5 -right-0.5 bg-ink/80 text-paper text-[8px] font-medium leading-none px-1 py-0.5 rounded-full">
+              +{images.length - 1}
             </span>
           )}
-          {isEditingUrl ? (
-            <input
-              type="url"
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
-              onBlur={() => setIsEditingUrl(false)}
-              onKeyDown={(e) => e.key === "Enter" && setIsEditingUrl(false)}
-              autoFocus
-              placeholder="https://yourstore.com/products/..."
-              className="w-full text-[11px] text-ink px-1.5 py-0.5 mt-0.5 border border-slate/15 rounded focus:border-plum focus:ring-1 focus:ring-plum/20 outline-none"
-            />
-          ) : (
-            <p
-              onClick={() => setIsEditingUrl(true)}
-              className="text-[11px] text-slate/40 truncate cursor-text hover:text-plum/60 transition-colors mt-0.5 leading-tight"
-            >
-              {url || "Add product URL"}
-            </p>
-          )}
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0">
-          <div>
-            <span className="text-[9px] text-slate/40 block mb-0.5">Price</span>
-            <div className="relative">
-              <span className="absolute left-1.5 top-1/2 -translate-y-1/2 text-[11px] text-slate/40 pointer-events-none">$</span>
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                value={price}
-                onChange={(e) => setPrice(e.target.value)}
-                onBlur={() => setPrice(parseFloat(price || 0).toFixed(2))}
-                title="List price for one unit of this product."
-                className="w-20 text-[12px] pl-4 pr-1.5 py-0.5 border border-slate/15 rounded focus:border-plum focus:ring-1 focus:ring-plum/20 outline-none text-right"
-              />
-            </div>
-          </div>
-          <div>
-            <span className="text-[9px] text-slate/40 block mb-0.5">AOV</span>
-            <div className="relative">
-              <span className="absolute left-1.5 top-1/2 -translate-y-1/2 text-[11px] text-slate/40 pointer-events-none">$</span>
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                value={aov}
-                onChange={(e) => setAov(e.target.value)}
-                onBlur={() => setAov(aov.trim() === "" ? "" : parseFloat(aov || 0).toFixed(2))}
-                placeholder={price || "0.00"}
-                title="Average order value when this product converts. Captures bundle / cross-sell behavior. Leave blank to use Price."
-                className="w-20 text-[12px] pl-4 pr-1.5 py-0.5 border border-slate/15 rounded focus:border-plum focus:ring-1 focus:ring-plum/20 outline-none text-right"
-              />
-            </div>
-          </div>
-          <div>
-            <div className="flex items-baseline gap-2 mb-0.5">
-              <span className="text-[9px] text-slate/40">Margin</span>
-              {marginPct > 0 && priceCents > 0 && (
-                <span className="text-[9px] text-emerald-600">
-                  ${((priceCents * marginPct) / 10000).toFixed(2)}
-                </span>
-              )}
-            </div>
-            <div className="relative">
-              <input
-                type="number"
-                min="0"
-                max="100"
-                value={margin}
-                onChange={(e) => setMargin(e.target.value)}
-                className="w-20 text-[12px] pl-1.5 pr-5 py-0.5 border border-slate/15 rounded focus:border-plum focus:ring-1 focus:ring-plum/20 outline-none text-right"
-              />
-              <span className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[11px] text-slate/40 pointer-events-none">%</span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex items-start gap-1.5 flex-wrap">
-          {images.map((img, idx) => {
-            const isDefault = idx === 0;
-            return (
-              <div key={img.id} className="flex flex-col items-center" style={{ minHeight: "52px" }}>
-                <div className="relative group/thumb">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (!isDefault) onSetDefaultImage?.(img.id);
-                    }}
-                    className={`w-10 h-10 rounded overflow-hidden transition-all bg-slate/8 ${
-                      isDefault
-                        ? "ring-1 ring-plum/50"
-                        : "border border-slate/15 hover:border-plum/40 cursor-pointer"
-                    }`}
-                  >
-                    <img
-                      src={img.url}
-                      alt={img.name}
-                      className="w-full h-full object-cover opacity-0 transition-opacity duration-200"
-                      onLoad={(e) => e.target.classList.replace("opacity-0", "opacity-100")}
-                    />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={(e) => { e.stopPropagation(); onRemoveImage?.(img); }}
-                    className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-ink/70 text-paper flex items-center justify-center opacity-0 group-hover/thumb:opacity-100 transition-opacity hover:bg-apricot"
-                  >
-                    <XMarkIcon className="w-2.5 h-2.5" />
-                  </button>
-                </div>
-                {isDefault ? (
-                  <span className="text-[8px] text-plum/70 font-medium mt-0.5 leading-none">default</span>
-                ) : (
-                  <span className="text-[8px] mt-0.5 leading-none">&nbsp;</span>
-                )}
+        </button>
+        {showImagePopover && (
+          <div className="absolute left-0 top-full mt-1 z-50 bg-paper border border-slate/15 rounded-lg shadow-lg p-2 min-w-[240px]">
+            {images.length > 0 && (
+              <div className="grid grid-cols-4 gap-1.5 mb-2">
+                {images.map((img, idx) => {
+                  const isDefault = idx === 0;
+                  return (
+                    <div key={img.id} className="relative group/thumb">
+                      <button
+                        type="button"
+                        onClick={() => { if (!isDefault) onSetDefaultImage?.(img.id); }}
+                        className={`w-full aspect-square rounded overflow-hidden ${isDefault ? "ring-1 ring-plum" : "border border-slate/15 hover:border-plum/40"}`}
+                        title={isDefault ? "Default image" : "Set as default"}
+                      >
+                        <img src={img.url} alt={img.name} className="w-full h-full object-cover" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => { e.stopPropagation(); onRemoveImage?.(img); }}
+                        className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-ink/80 text-paper opacity-0 group-hover/thumb:opacity-100 hover:bg-apricot transition-opacity flex items-center justify-center"
+                        aria-label="Remove image"
+                      >
+                        <XMarkIcon className="w-2.5 h-2.5" />
+                      </button>
+                      {isDefault && (
+                        <span className="absolute top-0 left-0 text-[8px] bg-plum text-paper px-1 leading-tight rounded-tl rounded-br">default</span>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
-            );
-          })}
-          <button
-            type="button"
-            onClick={onAddImages}
-            className="w-10 h-10 rounded border border-dashed border-slate/20 flex items-center justify-center hover:border-plum/40 hover:bg-plum/5 transition-colors group"
-          >
-            <PlusIcon className="w-4 h-4 text-slate/30 group-hover:text-plum transition-colors" />
-          </button>
-        </div>
-
-        <select
-          value={productType}
-          onChange={(e) => setProductType(e.target.value)}
-          className="text-[11px] text-slate px-1.5 py-1 rounded border border-slate/15 bg-paper focus:border-plum focus:ring-1 focus:ring-plum/20 outline-none shrink-0"
-        >
-          <option value="">Type</option>
-          {PRODUCT_TYPE_OPTIONS.map((t) => (
-            <option key={t.value} value={t.value}>{t.label}</option>
-          ))}
-        </select>
+            )}
+            <button
+              type="button"
+              onClick={() => { onAddImages?.(); setShowImagePopover(false); }}
+              className="w-full px-2 py-1.5 text-[11px] text-plum hover:bg-plum/5 rounded border border-dashed border-slate/20 hover:border-plum/40 flex items-center justify-center gap-1 transition-colors"
+            >
+              <PlusIcon className="w-3 h-3" /> Add images
+            </button>
+          </div>
+        )}
       </div>
 
+      {/* Product (name + URL) */}
+      <div className="min-w-0">
+        {isEditingName ? (
+          <input
+            type="text"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            onBlur={() => setIsEditingName(false)}
+            onKeyDown={(e) => e.key === "Enter" && setIsEditingName(false)}
+            autoFocus
+            className={`${CELL} text-[13px] font-medium text-ink`}
+          />
+        ) : (
+          <span
+            onClick={() => setIsEditingName(true)}
+            className="block text-[13px] font-medium text-ink truncate cursor-text hover:text-plum transition-colors px-1.5 py-1 leading-tight"
+          >
+            {name || "Untitled product"}
+          </span>
+        )}
+        {isEditingUrl ? (
+          <input
+            type="url"
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            onBlur={() => setIsEditingUrl(false)}
+            onKeyDown={(e) => e.key === "Enter" && setIsEditingUrl(false)}
+            autoFocus
+            placeholder="https://yourstore.com/products/..."
+            className={`${CELL} text-[10px] text-slate/70`}
+          />
+        ) : url ? (
+          <p onClick={() => setIsEditingUrl(true)} className="text-[10px] text-slate/45 truncate cursor-text hover:text-plum/60 transition-colors px-1.5 leading-tight">
+            {url.replace(/^https?:\/\//, "")}
+          </p>
+        ) : (
+          <p onClick={() => setIsEditingUrl(true)} className="text-[10px] text-slate/30 truncate cursor-text hover:text-plum/60 transition-colors px-1.5 leading-tight opacity-0 group-hover:opacity-100">
+            Add URL
+          </p>
+        )}
+      </div>
+
+      {/* Price */}
+      <label className={CELL_WRAPPER} title="List price per unit">
+        <span className="text-[11px] text-slate/40 select-none">$</span>
+        <input
+          type="text"
+          inputMode="decimal"
+          value={priceFocused ? price : formatMoney(price)}
+          onFocus={() => setPriceFocused(true)}
+          onBlur={() => {
+            setPriceFocused(false);
+            setPrice(parseFloat(price || 0).toFixed(2));
+          }}
+          onChange={(e) => setPrice(e.target.value.replace(/[^0-9.]/g, ""))}
+          className={`${NUM_INPUT} w-14 text-right`}
+        />
+      </label>
+
+      {/* AOV */}
+      <label className={CELL_WRAPPER} title="Average order value when this product converts. Leave blank to use Price.">
+        <span className="text-[11px] text-slate/40 select-none">$</span>
+        <input
+          type="text"
+          inputMode="decimal"
+          value={aovFocused ? aov : formatMoney(aov)}
+          onFocus={() => setAovFocused(true)}
+          onBlur={() => {
+            setAovFocused(false);
+            setAov(aov.trim() === "" ? "" : parseFloat(aov || 0).toFixed(2));
+          }}
+          onChange={(e) => setAov(e.target.value.replace(/[^0-9.]/g, ""))}
+          className={`${NUM_INPUT} w-14 text-right`}
+        />
+      </label>
+
+      {/* Margin */}
+      <label className={CELL_WRAPPER} title={profitDollars ? `$${profitDollars} profit per sale` : "Profit margin"}>
+        <input
+          type="number"
+          min="0"
+          max="100"
+          value={margin}
+          onChange={(e) => setMargin(e.target.value)}
+          className={`${NUM_INPUT} w-8 text-right`}
+        />
+        <span className="text-[11px] text-slate/40 select-none">%</span>
+      </label>
+
+      {/* Type */}
+      <select
+        value={productType}
+        onChange={(e) => setProductType(e.target.value)}
+        className={`${CELL} text-[11px] text-slate cursor-pointer truncate text-center`}
+      >
+        <option value="">—</option>
+        {PRODUCT_TYPE_OPTIONS.map((t) => (
+          <option key={t.value} value={t.value}>{t.label}</option>
+        ))}
+      </select>
+
+      {/* Delete on row hover */}
       <button
         type="button"
-        onClick={() => {
-          try { if (localStorage.getItem(SKIP_CONFIRM_KEY) === "true") { onDelete?.(product.shopify_product_id || product.id); return; } } catch (_) {}
-          setShowDeleteConfirm(true);
-        }}
-        className="absolute bottom-2 right-2 p-1.5 rounded bg-paper text-slate hover:bg-apricot hover:text-paper transition-colors opacity-0 group-hover:opacity-100 shadow-sm border border-slate/10"
+        onClick={requestDelete}
+        className="absolute right-0.5 top-1/2 -translate-y-1/2 p-1 rounded bg-paper border border-slate/10 text-slate/60 hover:bg-apricot hover:text-paper hover:border-apricot shadow-sm opacity-0 group-hover:opacity-100 transition-opacity"
         aria-label="Delete product"
       >
-        <TrashIcon className="w-3.5 h-3.5" />
+        <TrashIcon className="w-3 h-3" />
       </button>
 
       <Modal isOpen={showDeleteConfirm} onClose={() => setShowDeleteConfirm(false)} title="Delete product?" showCloseButton darkBackdrop maxWidth="max-w-sm">
@@ -279,7 +321,7 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
           <Button variant="ghost" onClick={() => { setShowDeleteConfirm(false); setDontAskAgain(false); }}>Cancel</Button>
           <Button variant="danger" onClick={() => {
             try { if (dontAskAgain) localStorage.setItem(SKIP_CONFIRM_KEY, "true"); } catch (_) {}
-            onDelete?.(product.shopify_product_id || product.id);
+            onDelete?.(productId);
             setShowDeleteConfirm(false);
           }}>Delete</Button>
         </div>

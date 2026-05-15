@@ -9,19 +9,39 @@ import { MODELS, CHAINS } from "./modelRegistry";
 
 // ── Helpers ──────────────────────────────────────────────────────────
 
-/** Check if an error is worth retrying on a different model */
+/** Check if an error is worth retrying on a different model.
+ *
+ * Looks at status codes on the error itself AND on `err.lastError` because
+ * the Vercel AI SDK wraps upstream errors in `AI_RetryError` after exhausting
+ * its internal retries — the real provider statusCode (e.g. Anthropic's 529)
+ * lives one level deep. The wrapper's own `.message` is "Failed after 3
+ * attempts. Last error: Overloaded" — capitalized "Overloaded", so the
+ * substring check has to be case-insensitive.
+ */
 function isRetryable(err) {
-  const code = err?.statusCode || err?.status;
-  const msg = err?.message || "";
+  if (!err) return false;
+  const codes = new Set();
+  if (err.statusCode != null) codes.add(err.statusCode);
+  if (err.status != null) codes.add(err.status);
+  if (err.lastError?.statusCode != null) codes.add(err.lastError.statusCode);
+  if (err.lastError?.status != null) codes.add(err.lastError.status);
+  if (err.cause?.statusCode != null) codes.add(err.cause.statusCode);
+
+  // 529 = Anthropic "Overloaded" (load-shed). Other 5xx + 429/402 follow
+  // standard semantics. We do NOT retry 4xx beyond 429/402 — those are
+  // request errors that would fail on every model identically.
+  for (const c of codes) {
+    if (c === 429 || c === 402 || c === 500 || c === 502 || c === 503 || c === 504 || c === 529) return true;
+  }
+
+  const msg = ((err.message || "") + " " + (err.lastError?.message || "")).toLowerCase();
   return (
-    code === 429 ||                        // rate limited
-    code === 402 ||                        // payment / credits
-    code === 503 ||                        // service unavailable
-    code === 500 ||                        // server error
-    msg.includes("credit balance") ||
-    msg.includes("rate limit") ||
-    msg.includes("overloaded") ||
-    msg.includes("quota")
+    msg.includes("credit balance")
+    || msg.includes("rate limit")
+    || msg.includes("overloaded")
+    || msg.includes("quota")
+    || msg.includes("service unavailable")
+    || msg.includes("upstream connect error")
   );
 }
 
@@ -141,36 +161,198 @@ async function defaultRepairText({ text }) {
 // ── Streaming with fallback + reasoning ──────────────────────────────
 
 /**
- * streamText using the primary model in a chain, with its provider-specific
- * reasoning config injected automatically.
+ * Merge provider options. Caller-supplied options override config defaults
+ * when tools are in play (e.g. disabling thinking for tool streams), and
+ * vice-versa when there are no tools (config defaults like Anthropic
+ * thinking budgets win).
+ */
+function mergeProviderOptions(config, options) {
+  const hasTools = options.tools && Object.keys(options.tools).length > 0;
+  return hasTools
+    ? { ...config.providerOptions, ...options.providerOptions }
+    : { ...options.providerOptions, ...config.providerOptions };
+}
+
+/**
+ * streamText with automatic fallback across the model chain when the active
+ * model returns a retryable error (529 Overloaded, 429 rate-limit, 503, 500,
+ * credit/quota messages) BEFORE any tokens have been yielded.
  *
- * Returns { result, config, modelKey } so the caller knows whether
- * reasoning tokens will stream (config.reasoningStreams).
+ * Once the stream commits to a model (any non-error event yielded, or a
+ * non-retryable error fired), we stop swapping — switching mid-stream would
+ * either drop partial output or contradict tool calls already in flight.
+ *
+ * Implementation note: AI SDK's `streamText` defers the actual HTTP call
+ * until iteration begins. The Anthropic 529 surfaces as an `error`-type
+ * event in `fullStream` (after the SDK's own internal retry loop exhausts).
+ * We catch those pre-commit error events, skip them silently, and start a
+ * fresh `streamText` against the next model in the chain. The caller iterates
+ * one wrapped `fullStream` and never sees the swap.
+ *
+ * Returns { result, config, modelKey } where:
+ *   - result.fullStream — the wrapped async iterable
+ *   - result.usage      — Promise that resolves to the WINNING candidate's
+ *                          usage (set after commit; rejects if all fail)
+ *   - config / modelKey — the FIRST-attempted model. After commit, the
+ *                          actual winner is in `result.activeModelKey`
+ *                          (set lazily once iteration commits).
+ *
+ * Caller pattern unchanged: `for await (const part of result.fullStream)`
+ * + `await result.usage`.
  *
  * @param {"chat"|"fast"|"vision"|"premium"} tier
  * @param {object} options — same options as Vercel AI SDK streamText (minus model + providerOptions)
- * @param {string} [preferredModel] — optional model key to use instead of the chain's primary
+ * @param {string} [preferredModel] — optional model key to try first
  */
 export function streamTextWithFallback(tier, options, preferredModel) {
   const chain = CHAINS[tier];
   if (!chain?.length) throw new Error(`[Router] Unknown tier: ${tier}`);
 
-  const key = preferredModel && MODELS[preferredModel] ? preferredModel : chain[0];
-  const config = MODELS[key];
+  // Build the attempt order: preferred (if specified + valid) first, then
+  // every other chain entry in original order. Skip duplicates.
+  const seen = new Set();
+  const attemptOrder = [];
+  if (preferredModel && MODELS[preferredModel]) {
+    attemptOrder.push(preferredModel);
+    seen.add(preferredModel);
+  }
+  for (const key of chain) {
+    if (!seen.has(key) && MODELS[key]) {
+      attemptOrder.push(key);
+      seen.add(key);
+    }
+  }
 
-  // console.log(`[Router] streamText → ${key} (${config.label}) | preferred=${preferredModel || "none"} tier=${tier}`);
+  const firstKey = attemptOrder[0];
+  const firstConfig = MODELS[firstKey];
 
-  // Caller providerOptions override config (e.g. disabling thinking for tool streams)
-  const hasTools = options.tools && Object.keys(options.tools).length > 0;
-  const mergedProviderOptions = hasTools
-    ? { ...config.providerOptions, ...options.providerOptions }
-    : { ...options.providerOptions, ...config.providerOptions };
+  console.log(`[Router:stream] streamTextWithFallback called: tier=${tier}, attemptOrder=${attemptOrder.join(",")}, preferred=${preferredModel || "(none)"}`);
 
-  const result = streamText({
-    ...options,
-    model: config.model,
-    providerOptions: mergedProviderOptions,
-  });
+  // Promise the caller awaits via `result.usage`. We resolve it from the
+  // committed candidate's own usage Promise the moment we commit. If every
+  // model in the chain fails before commit, we reject with the last error
+  // so callers can surface the underlying provider message.
+  let resolveUsage, rejectUsage;
+  const usagePromise = new Promise((res, rej) => { resolveUsage = res; rejectUsage = rej; });
 
-  return { result, config, modelKey: key };
+  // Tracks which model actually served the stream (set on commit). Surfaced
+  // for logging / analytics; today's callers don't read it.
+  const winner = { key: null, config: null };
+
+  async function* wrappedFullStream() {
+    let lastErr = null;
+    for (const key of attemptOrder) {
+      const config = MODELS[key];
+      const candidate = streamText({
+        ...options,
+        model: config.model,
+        providerOptions: mergeProviderOptions(config, options),
+      });
+
+      // Pre-attach no-op rejection handlers to every Promise the AI SDK
+      // exposes on its result. When the stream errors, ALL of these reject
+      // with AI_NoOutputGeneratedError — and any one without a consumer
+      // becomes a process-level unhandledRejection. The winning candidate's
+      // usage gets re-adopted via resolveUsage(candidate.usage), which is
+      // safe even after we attached a .catch() here (Promises can have
+      // multiple handlers).
+      const observedAccessors = [
+        "usage", "finishReason", "toolCalls", "toolResults",
+        "text", "reasoningText", "reasoningDetails",
+        "response", "providerMetadata", "sources", "files",
+        "request", "warnings", "steps",
+      ];
+      for (const accessor of observedAccessors) {
+        try {
+          const maybeThenable = candidate[accessor];
+          if (maybeThenable && typeof maybeThenable.then === "function") {
+            maybeThenable.catch(() => {});
+          }
+        } catch (_) {
+          // Some accessors may throw if accessed before the stream initializes.
+          // Ignore — we'll re-attach if the caller actually needs them.
+        }
+      }
+
+      let yielded = false;
+      let triedNext = false;
+      let partsSeenBeforeError = [];
+      try {
+        for await (const part of candidate.fullStream) {
+          // DIAGNOSTIC: log every part type until we either commit or fail.
+          // Lets us prove which event carries the 529 (and whether anything
+          // else flows ahead of it that would prematurely set yielded=true).
+          if (!yielded && partsSeenBeforeError.length < 10) {
+            partsSeenBeforeError.push(part.type);
+          }
+          if (part.type === "error") {
+            const err = part.error;
+            const errMsg = err?.message || (typeof err === "string" ? err : JSON.stringify(err));
+            const retryable = isRetryable(err);
+            console.warn(`[Router:stream] ${key} got error event: msg="${errMsg}" yielded=${yielded} isRetryable=${retryable} parts_before=${JSON.stringify(partsSeenBeforeError)} err_keys=${Object.keys(err || {}).join(",")} statusCode=${err?.statusCode} lastError.statusCode=${err?.lastError?.statusCode}`);
+            // Pre-commit retryable error → silently swap to next model. The
+            // caller never sees this error event; the next candidate is
+            // either fine or we eventually run out of chain.
+            if (!yielded && retryable) {
+              lastErr = err;
+              console.warn(`[Router:stream] ${key} pre-token error: ${errMsg}. Trying next model in chain...`);
+              triedNext = true;
+              break;
+            }
+            // Either committed already, or non-retryable: pass through.
+            if (!yielded) {
+              winner.key = key;
+              winner.config = config;
+              resolveUsage(candidate.usage);
+              yielded = true;
+            }
+            yield part;
+            continue;
+          }
+          // Any non-error event commits us to this model.
+          if (!yielded) {
+            winner.key = key;
+            winner.config = config;
+            resolveUsage(candidate.usage);
+            yielded = true;
+            if (key !== firstKey) {
+              console.log(`[Router:stream] committed to fallback model ${key} after ${firstKey} failed`);
+            }
+          }
+          yield part;
+        }
+        if (yielded) return;          // stream completed normally
+        if (triedNext) continue;      // pre-commit error, try next model
+        // Stream ended without yielding anything AND without an error — try next.
+        console.warn(`[Router:stream] ${key} produced no events; trying next model in chain...`);
+      } catch (err) {
+        // Iteration threw (AI SDK rethrew a retry error instead of emitting
+        // it as a stream event). Same logic as the in-stream error case.
+        const errMsg = err?.message || String(err);
+        const retryable = isRetryable(err);
+        console.warn(`[Router:stream] ${key} caught throw: msg="${errMsg}" yielded=${yielded} isRetryable=${retryable} parts_before=${JSON.stringify(partsSeenBeforeError)} err_keys=${Object.keys(err || {}).join(",")} statusCode=${err?.statusCode} lastError.statusCode=${err?.lastError?.statusCode}`);
+        if (!yielded && retryable) {
+          lastErr = err;
+          console.warn(`[Router:stream] ${key} threw pre-token: ${errMsg}. Trying next model in chain...`);
+          continue;
+        }
+        // Committed or non-retryable — propagate.
+        if (!yielded) rejectUsage(err);
+        throw err;
+      }
+    }
+    // Exhausted the chain without committing.
+    const finalErr = lastErr || new Error("[Router:stream] all models in chain failed before yielding any output");
+    rejectUsage(finalErr);
+    throw finalErr;
+  }
+
+  const wrappedResult = {
+    fullStream: wrappedFullStream(),
+    get usage() { return usagePromise; },
+    get activeModelKey() { return winner.key; },
+    get activeModelConfig() { return winner.config; },
+  };
+
+  return { result: wrappedResult, config: firstConfig, modelKey: firstKey };
 }

@@ -13,12 +13,19 @@
  * entries are treated as misses.
  */
 
-const SCHEMA_VERSION = 1;
+// Bumped to 2 (2026-05-12): past_ad_sets now carry `campaign_name` for the
+// intro-summary block. Old cached entries lack this field and would render
+// "campaign name unavailable" for every past campaign until they expired.
+const SCHEMA_VERSION = 2;
 
 export const TTL = {
   business: 60 * 60 * 1000,                  // 1h — brand kit changes are user-driven
   economics: 60 * 60 * 1000,                 // 1h
   connections: 5 * 60 * 1000,                // 5min — connect/disconnect events
+  // business_location carries `campaign_defaults` (region/pixel/audience the
+  // user picks via the Defaults panel). Kept short so panel edits propagate
+  // to the strategist's next turn quickly. The DB read is cheap.
+  business_location: 60 * 1000,              // 60s — panel-edited defaults
   counts: 5 * 60 * 1000,                     // 5min — assets / campaigns shift slowly but cheaply
   products: 60 * 60 * 1000,                  // 1h — Shopify webhook busts on edit
   meta_account: 6 * 60 * 60 * 1000,          // 6h — pixel event volume cadence
@@ -34,19 +41,23 @@ export const TTL = {
 
 /**
  * Hashed-key cache TTLs. These sections store { key, output, computed_at }
- * shapes (set/read directly by relevanceMatcher / funnelEstimator) — they are
- * NOT consumed via loadSection, because the invalidation rule is "cache key
- * matches the new compute key" rather than time-based. We keep the time
- * ceiling as a safety net.
+ * shapes (set/read directly by relevanceMatcher) — they are NOT consumed via
+ * loadSection, because the invalidation rule is "cache key matches the new
+ * compute key" rather than time-based. We keep the time ceiling as a safety
+ * net.
  *
  *   - meta_relevance: invalidated by key change OR delta-poll detection that
  *     the underlying past Meta data changed. Time ceiling is large.
- *   - funnel_estimate: invalidated by key change OR 7d ceiling (sources rot).
+ *
+ * NOTE: `funnel_estimate` and `funnel_estimate_grounded` used to live here.
+ * They moved to the global funnel_estimate_cache table (see
+ * funnelEstimateCache.js + migration 20260515) so the first user in a bucket
+ * pays the LLM cost and every subsequent user (any conversation) hits warm
+ * cache. The per-conversation entries on existing conversations will simply
+ * expire from `metadata.strategist_cache` and stop being read.
  */
 export const HASHED_CACHE_TTL = {
   meta_relevance: 7 * 24 * 60 * 60 * 1000,   // 7d safety ceiling
-  funnel_estimate: 7 * 24 * 60 * 60 * 1000,  // 7d (pure-recall AI Call B)
-  funnel_estimate_grounded: 7 * 24 * 60 * 60 * 1000,  // 7d (Tavily-grounded)
 };
 
 /**

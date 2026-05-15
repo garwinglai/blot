@@ -5,16 +5,18 @@ import { PlusIcon, MagnifyingGlassIcon, ShoppingBagIcon } from "@heroicons/react
 import useSWR, { mutate } from "swr";
 import { useIntegrations } from "@/hooks";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
-import ProductRow from "./ProductRow";
+import ProductRow, { PRODUCT_GRID } from "./ProductRow";
 
 const ProductImagePicker = lazy(() => import("./ProductImagePicker"));
 const ShopifyImportModal = lazy(() => import("./ShopifyImportModal/ShopifyImportModal"));
 
-const SORT_OPTIONS = [
-  { key: "name", label: "Name" },
-  { key: "price", label: "Price" },
-  { key: "aov", label: "AOV" },
-  { key: "margin", label: "Margin" },
+// Columns must align with PRODUCT_GRID in ProductRow.
+const SORT_COLUMNS = [
+  { key: "name", label: "Product", align: "left" },
+  { key: "price", label: "Price", align: "right" },
+  { key: "aov", label: "AOV", align: "right" },
+  { key: "margin", label: "Margin", align: "right" },
+  { key: "type", label: "Type", align: "center" },
 ];
 
 async function fetchProducts() {
@@ -56,6 +58,15 @@ export default function ProductManagementPanel() {
       // sort alongside the price they'd cascade to.
       if (sortBy === "aov") return dir * ((a.aov_cents ?? a.price_cents ?? 0) - (b.aov_cents ?? b.price_cents ?? 0));
       if (sortBy === "margin") return dir * ((a.margin_percent || 0) - (b.margin_percent || 0));
+      // Type sort: empty values sort to the bottom regardless of direction so
+      // unset products don't intermix with the categorized list.
+      if (sortBy === "type") {
+        const at = a.product_type || "";
+        const bt = b.product_type || "";
+        if (!at && bt) return 1;
+        if (at && !bt) return -1;
+        return dir * at.localeCompare(bt);
+      }
       return 0;
     });
   }, [allProducts, search, sortBy, sortDir]);
@@ -217,25 +228,26 @@ export default function ProductManagementPanel() {
             )}
           </div>
         </div>
-        <div className="flex gap-0.5">
-          {SORT_OPTIONS.map((opt) => (
+      </div>
+
+      {/* Product Table */}
+      <div className="flex-1 overflow-y-auto">
+        {/* Sticky header — column labels double as sort controls */}
+        <div className={`${PRODUCT_GRID} sticky top-0 z-10 bg-paper px-3 py-1.5 border-b border-slate/10 text-[10px] font-medium uppercase tracking-wide text-slate/45`}>
+          <div></div>
+          {SORT_COLUMNS.map((col) => (
             <button
-              key={opt.key}
+              key={col.key}
               type="button"
-              onClick={() => handleSort(opt.key)}
-              className={`px-2 py-1 text-[10px] font-medium rounded transition-colors ${
-                sortBy === opt.key ? "bg-plum/10 text-plum" : "text-slate/50 hover:text-slate hover:bg-slate/5"
-              }`}
+              onClick={() => handleSort(col.key)}
+              className={`${col.align === "right" ? "text-right" : col.align === "center" ? "text-center" : "text-left"} px-1.5 hover:text-slate transition-colors ${sortBy === col.key ? "text-plum" : ""}`}
             >
-              {opt.label}
-              {sortBy === opt.key && (sortDir === "asc" ? " ↑" : " ↓")}
+              {col.label}
+              {sortBy === col.key && (sortDir === "asc" ? " ↑" : " ↓")}
             </button>
           ))}
         </div>
-      </div>
 
-      {/* Product List */}
-      <div className="flex-1 overflow-y-auto px-3 py-2 space-y-1.5">
         {sorted.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-2 py-12 px-4">
             <ShoppingBagIcon className="w-10 h-10 text-slate/20" />

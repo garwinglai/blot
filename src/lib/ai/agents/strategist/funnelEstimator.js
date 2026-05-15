@@ -6,6 +6,11 @@
  * for the user's specific product + audience + geo + season — NOT for a
  * generic industry bucket. Replaces the L5/L6/L7 fabricated playbook layers.
  *
+ * Cache: global, keyed by canonical bucket — see funnelEstimateCache.js.
+ * Replaces the per-conversation `metadata.strategist_cache.funnel_estimate`
+ * cache so the first user in a bucket pays the LLM cost and every subsequent
+ * user (any conversation) hits warm cache.
+ *
  * Output design principles:
  *   - Range over point estimate. AI returns { low, mid, high } per metric.
  *   - Sources required. Min 1 published source per non-null metric, year ≥ 2024.
@@ -19,14 +24,18 @@
  *     confidence, sanity-check that sources match metric.
  */
 
-import { createHash } from "crypto";
 import { z } from "zod";
 import { generateObjectWithFallback } from "@/lib/ai/core/router";
 import {
-  HASHED_CACHE_TTL,
-  readHashedCache,
-  buildHashedCacheEntry,
-} from "./contextCache";
+  FULL_METRICS,
+  canonicalBucket,
+  computeCacheKey,
+  readCache,
+  writeCache,
+} from "./funnelEstimateCache";
+
+// Re-export for callers that import FULL_METRICS from this module.
+export { FULL_METRICS };
 
 // ── Schemas ──────────────────────────────────────────────────────────────
 
@@ -85,56 +94,6 @@ export const FunnelEstimateResultSchema = z.object({
   caveats: z.array(z.string().max(500)).max(8).default([]),
 });
 
-// ── Cache key ─────────────────────────────────────────────────────────────
-
-function bucketPrice(priceCents) {
-  if (priceCents == null || priceCents <= 0) return "unknown";
-  if (priceCents < 2500) return "0_25";
-  if (priceCents < 7500) return "25_75";
-  if (priceCents < 20000) return "75_200";
-  if (priceCents < 100000) return "200_1000";
-  return "1000_plus";
-}
-
-function bucketAov(aovCents) {
-  return bucketPrice(aovCents);
-}
-
-function seasonQuarter(isoDate) {
-  if (!isoDate) return null;
-  const d = new Date(isoDate);
-  if (Number.isNaN(d.getTime())) return null;
-  const m = d.getMonth() + 1; // 1..12
-  if (m <= 3) return "Q1";
-  if (m <= 6) return "Q2";
-  if (m <= 9) return "Q3";
-  return "Q4";
-}
-
-export const FULL_METRICS = ["cpm", "ctr", "cvr"];
-
-export function computeFunnelCacheKey({ product, intent, brand, metrics = FULL_METRICS }) {
-  const norm = {
-    industry: product?.industry || null,
-    product_type: product?.type || null,
-    price_bracket: bucketPrice(product?.price_cents),
-    aov_bracket: bucketAov(product?.aov_cents),
-    audience_role: intent?.planned_audience_role || null,
-    geo_countries: Array.isArray(intent?.planned_geo?.countries)
-      ? [...intent.planned_geo.countries].sort()
-      : [],
-    geo_radius_miles: intent?.planned_geo?.radius_miles ?? null,
-    optimization_event: intent?.planned_optimization_event || null,
-    season_quarter: seasonQuarter(intent?.current_iso_date),
-    brand_recognition: brand?.recognition_signal || "unknown",
-    // Partial-mode requests (e.g. ["cvr"] for the partial projection path)
-    // are isolated from full-triple cache so a single-metric AI response
-    // doesn't poison the full ranges cache, and vice versa.
-    metrics: [...metrics].sort().join(","),
-  };
-  return createHash("sha256").update(JSON.stringify(norm)).digest("hex").slice(0, 32);
-}
-
 // ── AI invocation ─────────────────────────────────────────────────────────
 
 const SYSTEM_PROMPT = `You are estimating Meta auction funnel inputs (CPM, CTR, CVR) for a NEW ad campaign that has no past performance data on this account or industry segment.
@@ -153,6 +112,9 @@ What drives each metric:
 - CPM (auction price): industry × audience size × geo × seasonality. Q4 surge is ~30-40% above annual average; Q1 trough ~15-20% below.
 - CTR (creative response): hook quality × audience-product fit × creative format. Industry benchmarks are point estimates of average creative.
 - CVR (purchase response): product-price-bracket × audience role × landing page quality × brand recognition. High-AOV products have lower CVR (consideration purchase).
+
+Unknown-value semantics for brand/pixel inputs:
+- "unknown" on has_social, domain_age_days, or pixel.event_count_lifetime means we have NOT researched / measured that signal yet — NOT that the user has none. Treat unknown as "no signal," do not penalize the estimate as if absence were confirmed. Note the missing signal in caveats so the user knows the floor could shift once we have data.
 
 Hard rules:
 - NEVER cite a source older than 2024. Pre-2024 sources fail validation and reject the whole response.
@@ -193,8 +155,8 @@ function buildUserPrompt({ product, intent, brand, customer, pixel, metrics = FU
     "## Brand context",
     JSON.stringify({
       recognition_signal: brand?.recognition_signal || "unknown",
-      domain_age_days: brand?.domain_age_days ?? null,
-      has_social_presence: brand?.has_social_presence ?? null,
+      domain_age_days: brand?.domain_age_days ?? "unknown",
+      has_social_presence: brand?.has_social_presence ?? "unknown",
     }, null, 2),
     "",
     "## Customer signal (for LTV / repeat-purchase context)",
@@ -206,7 +168,7 @@ function buildUserPrompt({ product, intent, brand, customer, pixel, metrics = FU
     "",
     "## Pixel maturity (drives learning-phase length)",
     JSON.stringify({
-      event_count_lifetime: pixel?.event_count_lifetime ?? null,
+      event_count_lifetime: pixel?.event_count_lifetime ?? "unknown",
       days_since_last_event: pixel?.days_since_last_event ?? null,
     }, null, 2),
     "",
@@ -320,9 +282,11 @@ export function applyValidationRules(output, { metrics = FULL_METRICS } = {}) {
  * @param {Object} [args.brand] - { recognition_signal, domain_age_days, has_social_presence }
  * @param {Object} [args.customer] - { ltv_cents, repeat_rate, monthly_revenue_cents }
  * @param {Object} [args.pixel] - { event_count_lifetime, days_since_last_event }
- * @param {Object} [args.cache] - metadata.strategist_cache (read)
- * @param {Object} [args.cacheUpdates] - bag for persistCacheUpdates (write)
+ * @param {string[]} [args.metrics] - subset of FULL_METRICS for partial-mode calls
  * @returns {Promise<FunnelEstimateOutput>}
+ *
+ * Note: callers may pass legacy `cache` / `cacheUpdates` args — they are
+ * ignored. Caching is now global via funnelEstimateCache.js.
  */
 export async function funnelEstimator({
   product,
@@ -330,12 +294,11 @@ export async function funnelEstimator({
   brand = {},
   customer = {},
   pixel = {},
-  cache,
-  cacheUpdates,
   // Partial mode: ask for a subset of { cpm, ctr, cvr }. The Partial
   // projection path uses metrics: ["cvr"] when it has the user's CPM and
-  // CTR from learning-phase or cross-product matches. Cache key isolates
-  // partial responses from full-triple responses.
+  // CTR from learning-phase or cross-product matches. Cache bucket
+  // isolates partial responses from full-triple responses (metrics is in
+  // the canonical bucket).
   metrics = FULL_METRICS,
 }) {
   if (!product || !product.industry) {
@@ -350,19 +313,20 @@ export async function funnelEstimator({
     };
   }
 
-  // 1. Cache lookup
-  const cacheKey = computeFunnelCacheKey({ product, intent, brand, metrics });
-  const cached = readHashedCache(cache, "funnel_estimate", cacheKey, HASHED_CACHE_TTL.funnel_estimate);
-  if (cached) {
-    console.log("\n[cpa-debug:funnelEstimator] CACHE HIT");
+  // 1. Build canonical bucket + check global cache
+  const bucket = canonicalBucket({ product, intent, brand, pixel, metrics });
+  const cacheKey = computeCacheKey(bucket);
+  const hit = await readCache("pure_recall", bucket);
+  if (hit) {
+    console.log("\n[cpa-debug:funnelEstimator] CACHE HIT (global)");
     console.dir({
       cache_key: cacheKey.slice(0, 12),
-      declined: cached.declined,
-      cpm_range: cached.cpm_cents ? `${cached.cpm_cents.low}-${cached.cpm_cents.high}¢ [${cached.cpm_cents.confidence}]` : null,
-      ctr_range: cached.ctr_pct ? `${cached.ctr_pct.low}-${cached.ctr_pct.high}% [${cached.ctr_pct.confidence}]` : null,
-      cvr_range: cached.cvr_pct ? `${cached.cvr_pct.low}-${cached.cvr_pct.high}% [${cached.cvr_pct.confidence}]` : null,
+      declined: hit.output.declined,
+      cpm_range: hit.output.cpm_cents ? `${hit.output.cpm_cents.low}-${hit.output.cpm_cents.high}¢ [${hit.output.cpm_cents.confidence}]` : null,
+      ctr_range: hit.output.ctr_pct ? `${hit.output.ctr_pct.low}-${hit.output.ctr_pct.high}% [${hit.output.ctr_pct.confidence}]` : null,
+      cvr_range: hit.output.cvr_pct ? `${hit.output.cvr_pct.low}-${hit.output.cvr_pct.high}% [${hit.output.cvr_pct.confidence}]` : null,
     }, { depth: null, colors: true });
-    return { ...cached, cache_key: cacheKey, source: "cache" };
+    return { ...hit.output, cache_key: cacheKey, source: "cache" };
   }
 
   // 2. AI invocation
@@ -422,26 +386,17 @@ export async function funnelEstimator({
     // with identical inputs. Same product/intent/brand reliably fails the
     // same way (it's a schema-mismatch class issue, not transient) — re-
     // invoking after every gather turn is pure token waste. Cache uses the
-    // standard funnel_estimate TTL; clear conversation.metadata.strategist_cache
-    // (or bump SCHEMA_VERSION in contextCache.js) to force refresh.
-    if (cacheUpdates) {
-      cacheUpdates.funnel_estimate = buildHashedCacheEntry(cacheKey, {
-        declined: true,
-        decline_reason: `AI call failed: ${err.message}`,
-        cpm_cents: null, ctr_pct: null, cvr_pct: null,
-        reasoning: "",
-        caveats: [],
-      });
-    }
-    return {
+    // standard funnel_estimate TTL; bump FUNNEL_CACHE_SCHEMA_VER to force
+    // a global refresh.
+    const declined = {
       declined: true,
       decline_reason: `AI call failed: ${err.message}`,
       cpm_cents: null, ctr_pct: null, cvr_pct: null,
       reasoning: "",
       caveats: [],
-      cache_key: cacheKey,
-      source: "ai",
     };
+    await writeCache("pure_recall", bucket, declined);
+    return { ...declined, cache_key: cacheKey, source: "ai" };
   }
 
   // 3. Apply validation rules (metrics-aware so partial mode doesn't trip
@@ -449,10 +404,10 @@ export async function funnelEstimator({
   const validated = applyValidationRules(aiOutput, { metrics });
 
   // 4. Cache successful runs (including clean declines — they're meaningful)
-  if (cacheUpdates) cacheUpdates.funnel_estimate = buildHashedCacheEntry(cacheKey, validated);
+  await writeCache("pure_recall", bucket, validated);
 
   return { ...validated, cache_key: cacheKey, source: "ai" };
 }
 
 // Exported for tests
-export const __test__ = { bucketPrice, bucketAov, seasonQuarter, buildUserPrompt };
+export const __test__ = { buildUserPrompt };

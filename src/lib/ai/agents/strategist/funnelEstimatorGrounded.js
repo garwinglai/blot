@@ -16,7 +16,8 @@
  *   5. Same Zod schema validation + post-AI rules as funnelEstimator.
  *
  * Trade-off vs pure recall: ~5-15s slower (Tavily round-trip + AI synthesis)
- * but verifiable. Cached by hashed key (7-day TTL) so most turns hit cache.
+ * but verifiable. Cached globally by canonical bucket (7-day TTL) so most
+ * turns hit cache — see funnelEstimateCache.js.
  *
  * Position in cascade:
  *   1. calibrated past Meta CPA
@@ -28,19 +29,18 @@
  * Static playbooks are deprecated (kept in /playbooks/* but not in cascade).
  */
 
-import { createHash } from "crypto";
 import { generateObjectWithFallback } from "@/lib/ai/core/router";
 import { getTavilyClient } from "@/services/tavily";
 import {
-  HASHED_CACHE_TTL,
-  readHashedCache,
-  buildHashedCacheEntry,
-} from "./contextCache";
-import {
   FunnelEstimateResultSchema,
   applyValidationRules,
-  __test__ as estimatorBuckets,
 } from "./funnelEstimator";
+import {
+  canonicalBucket,
+  computeCacheKey,
+  readCache,
+  writeCache,
+} from "./funnelEstimateCache";
 
 // ── Authority scoring (parallel to webSearch.js) ────────────────────────
 const META_OFFICIAL_DOMAINS = ["facebook.com/business", "developers.facebook.com", "meta.com/business", "about.fb.com"];
@@ -53,26 +53,6 @@ function scoreAuthority(url = "") {
   if (INDUSTRY_PUB_DOMAINS.some((d) => u.includes(d))) return 70;
   if (COMMERCIAL_INTEREST_DOMAINS.some((d) => u.includes(d))) return 50;
   return 30;
-}
-
-// ── Cache key ───────────────────────────────────────────────────────────
-// Same dimensions as funnelEstimator but distinct namespace so grounded vs
-// recall results don't collide. Also keyed by recency window so a forced
-// refresh (web search re-run) bypasses cache.
-function computeGroundedCacheKey({ product, intent, brand, recencyMonths }) {
-  const dims = {
-    industry: product?.industry || "",
-    type: product?.type || "",
-    price_bucket: estimatorBuckets.bucketPrice(product?.price_cents || 0),
-    aov_bucket: estimatorBuckets.bucketPrice(product?.aov_cents || product?.price_cents || 0),
-    audience_role: intent?.planned_audience_role || "",
-    geo: (intent?.planned_geo?.countries || []).slice().sort().join(","),
-    opt_event: intent?.planned_optimization_event || "",
-    season: estimatorBuckets.seasonQuarter(intent?.current_iso_date),
-    brand_recognition: brand?.recognition_signal || "unknown",
-    recency_months: recencyMonths,
-  };
-  return createHash("sha256").update(JSON.stringify(dims)).digest("hex");
 }
 
 // ── Search query builder ────────────────────────────────────────────────
@@ -103,11 +83,10 @@ function buildBenchmarkQuery({ product, intent }) {
   // snowboard. For SaaS-specific magnets later (MRR, ARR, enterprise sales
   // cycle), branch on product.type AND tier.
   const aovOrPrice = Math.max(product?.aov_cents || 0, product?.price_cents || 0);
-  const tier = estimatorBuckets.bucketPrice(aovOrPrice);
-  if (tier === "1000_plus") parts.push("luxury high-ticket $1000+ AOV high-consideration");
-  else if (tier === "200_1000") parts.push("high-ticket $500+ AOV considered purchase");
-  else if (tier === "75_200") parts.push("$100+ AOV DTC");
-  else if (tier === "25_75") parts.push("sub-$100 DTC");
+  if (aovOrPrice >= 100000) parts.push("luxury high-ticket $1000+ AOV high-consideration");
+  else if (aovOrPrice >= 20000) parts.push("high-ticket $500+ AOV considered purchase");
+  else if (aovOrPrice >= 7500) parts.push("$100+ AOV DTC");
+  else if (aovOrPrice >= 2500) parts.push("sub-$100 DTC");
 
   // Audience role meaningfully shifts CTR + CVR. Retention/retargeting
   // benchmarks differ ~2-5x from cold prospecting.
@@ -195,6 +174,9 @@ Your job:
 - Cite the actual URLs you used as sources (not just publisher names).
 - If the fetched sources don't contain enough specific data for the user's segment, decline. Better honesty than fabrication.
 
+Unknown-value semantics for brand/pixel inputs:
+- "unknown" on has_social, domain_age_days, or pixel.event_count_lifetime means we have NOT researched / measured that signal yet — NOT that the user has none. Treat unknown as "no signal," do not penalize the estimate as if absence were confirmed. Note the missing signal in caveats so the user knows the floor could shift once we have data.
+
 Hard rules:
 - FRESHNESS: Meta auction dynamics shift quarterly (algorithm updates, iOS privacy, attribution-window changes, Advantage+ rollouts). Prefer sources from the CURRENT calendar year first. Accept sources from the prior calendar year only when no current-year data exists for that metric. Reject anything older than the prior year — those numbers predate major Meta shifts.
 - The "year" field in your sources output reflects the source publication year. Use it honestly — do not relabel a 2024 source as 2025.
@@ -212,7 +194,20 @@ Reason about THIS product specifically — price tier, audience role (retention 
 
 Output: structured JSON matching the schema. Decline cleanly if sources don't support a confident range; do not invent.`;
 
-function buildUserPrompt({ product, intent, brand, customer, fetchedSources }) {
+function buildUserPrompt({ product, intent, brand, customer, pixel, fetchedSources }) {
+  // Format has_social as tri-state. Boolean true/false are real signals;
+  // "unknown" means we haven't researched, not that they have none.
+  const socialLabel = brand?.has_social_presence === true || brand?.has_social_presence === "yes"
+    ? "yes"
+    : brand?.has_social_presence === false || brand?.has_social_presence === "no"
+    ? "no"
+    : "unknown (not researched)";
+  const domainAgeLabel = Number.isFinite(brand?.domain_age_days)
+    ? `${brand.domain_age_days} days`
+    : "unknown (not researched)";
+  const pixelEventsLabel = Number.isFinite(pixel?.event_count_lifetime)
+    ? `${pixel.event_count_lifetime}`
+    : "unknown (not measured)";
   return [
     "Product:",
     `  industry: ${product?.industry || "?"}`,
@@ -229,11 +224,15 @@ function buildUserPrompt({ product, intent, brand, customer, fetchedSources }) {
     "",
     "Brand:",
     `  recognition: ${brand?.recognition_signal || "unknown"}`,
-    `  has social: ${brand?.has_social_presence ? "yes" : "no"}`,
+    `  has social: ${socialLabel}`,
+    `  domain age: ${domainAgeLabel}`,
     "",
     "Customer:",
     `  LTV: ${customer?.ltv_cents ? "$" + (customer.ltv_cents / 100).toFixed(2) : "unknown"}`,
     `  repeat rate: ${customer?.repeat_rate != null ? customer.repeat_rate + "%" : "unknown"}`,
+    "",
+    "Pixel:",
+    `  lifetime events: ${pixelEventsLabel}`,
     "",
     fetchedSources,
     "",
@@ -254,9 +253,12 @@ const RECENCY_MONTHS = 9;
  * @typedef {import("./funnelEstimator").FunnelEstimateOutput & { fetched_url_count?: number }} GroundedFunnelEstimate
  */
 
+/**
+ * Note: callers may pass legacy `cache` / `cacheUpdates` args — they are
+ * ignored. Caching is now global via funnelEstimateCache.js.
+ */
 export async function funnelEstimatorGrounded({
   product, intent, brand = {}, customer = {}, pixel = {},
-  cache, cacheUpdates,
 }) {
   if (!product?.industry) {
     return {
@@ -267,17 +269,18 @@ export async function funnelEstimatorGrounded({
     };
   }
 
-  // 1. Cache lookup
-  const cacheKey = computeGroundedCacheKey({ product, intent, brand, recencyMonths: RECENCY_MONTHS });
-  const cached = readHashedCache(cache, "funnel_estimate_grounded", cacheKey, HASHED_CACHE_TTL.funnel_estimate);
-  if (cached) {
-    console.log("\n[cpa-debug:funnelEstimatorGrounded] CACHE HIT");
+  // 1. Build canonical bucket + check global cache
+  const bucket = canonicalBucket({ product, intent, brand, pixel });
+  const cacheKey = computeCacheKey(bucket);
+  const hit = await readCache("grounded", bucket);
+  if (hit) {
+    console.log("\n[cpa-debug:funnelEstimatorGrounded] CACHE HIT (global)");
     console.dir({
       cache_key: cacheKey.slice(0, 12),
-      declined: cached.declined,
-      fetched_url_count: cached.fetched_url_count || 0,
+      declined: hit.output.declined,
+      fetched_url_count: hit.output.fetched_url_count || 0,
     }, { depth: null, colors: true });
-    return { ...cached, cache_key: cacheKey, source: "cache" };
+    return { ...hit.output, cache_key: cacheKey, source: "cache" };
   }
 
   // 2. Fetch sources from Tavily (the grounding step).
@@ -328,9 +331,7 @@ export async function funnelEstimatorGrounded({
       caveats: ["Web grounding fallback exhausted — falling through to no_projection."],
       fetched_url_count: 0,
     };
-    if (cacheUpdates) {
-      cacheUpdates.funnel_estimate_grounded = buildHashedCacheEntry(cacheKey, declined);
-    }
+    await writeCache("grounded", bucket, declined);
     return { ...declined, cache_key: cacheKey, source: "fresh" };
   }
 
@@ -342,7 +343,7 @@ export async function funnelEstimatorGrounded({
     const { object } = await generateObjectWithFallback("chat", {
       schema: FunnelEstimateResultSchema,
       system: SYSTEM_PROMPT,
-      prompt: buildUserPrompt({ product, intent, brand, customer, fetchedSources: fetchedBlock }),
+      prompt: buildUserPrompt({ product, intent, brand, customer, pixel, fetchedSources: fetchedBlock }),
       maxTokens: 2500,
     });
     aiOutput = object;
@@ -371,11 +372,9 @@ export async function funnelEstimatorGrounded({
     };
     // Cache the failure to avoid burning Tavily + AI synthesis credits
     // re-running the same inputs every chat turn. Standard TTL applies;
-    // clear strategist_cache or bump SCHEMA_VERSION to force refresh.
-    if (cacheUpdates) {
-      cacheUpdates.funnel_estimate_grounded = buildHashedCacheEntry(cacheKey, declinedResult);
-    }
-    return declinedResult;
+    // bump FUNNEL_CACHE_SCHEMA_VER to force a global refresh.
+    await writeCache("grounded", bucket, declinedResult);
+    return { ...declinedResult, cache_key: cacheKey, source: "fresh" };
   }
 
   // 4. Post-AI validation (range widening, decline-on-empty)
@@ -395,16 +394,14 @@ export async function funnelEstimatorGrounded({
   }
 
   // 5. Cache (including declines — Tavily call cost matters too)
-  if (cacheUpdates) {
-    cacheUpdates.funnel_estimate_grounded = buildHashedCacheEntry(cacheKey, result);
-  }
+  await writeCache("grounded", bucket, result);
 
   return { ...result, cache_key: cacheKey, source: "fresh" };
 }
 
 export const __test__ = {
-  computeGroundedCacheKey,
   buildBenchmarkQuery,
   formatFetchedSources,
   scoreAuthority,
+  buildUserPrompt,
 };

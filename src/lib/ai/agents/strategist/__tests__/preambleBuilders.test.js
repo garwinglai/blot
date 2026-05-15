@@ -102,6 +102,101 @@ describe("buildSyntheticTriggerResponse — gather phase", () => {
     expect(result.preamble).toContain("unmapped_field");
     expect(result.intakeCardRequest).toBeUndefined();
   });
+
+  // Regression: when synthetic-trigger surfaces budget_schedule with a real
+  // budget recommendation, the preamble must include the [[FUNNEL_CARD]]
+  // marker AND cite the call + math + schedule. Previously this path emitted
+  // only "X locked in. Next: your budget and timeline." (46 chars), and the
+  // funnel card data was never attached to message metadata. Both sides of
+  // the contract must hold for consistency with the LLM path.
+  it("emits full budget+schedule prose with funnel marker when budget_schedule surfaces with funnel data", () => {
+    const budgetRec = {
+      projected_cpa_cents: 22300,         // $223
+      recommended_daily_cents: 159300,    // $1,593/day
+      break_even_cpa_cents: 18000,
+      projected_source: "funnel_estimator_sourced",
+      funnel_estimate: {
+        cpm_cents: { low: 1200, high: 2700 },
+        ctr_pct: { low: 0.6, high: 1.9 },
+        cvr_pct: { low: 0.4, high: 2.2 },
+      },
+      projected_cpa_range_cents: { low: 9900, high: 22300 },
+    };
+    const budgetStrategy = {
+      recommended_daily_cents: 159300,
+      recommended_duration_days: 7,
+      kill_cpa_cents: 18000,
+      kill_at_day: 3,
+      refresh_if_conversions_below: 20,
+      refresh_at_day: 5,
+      scale_if_cpa_below_cents: 15600,
+      scale_at_day: 5,
+    };
+    const result = buildSyntheticTriggerResponse({
+      phase: "gather",
+      justSubmittedCardType: "geo",
+      workingDraft: makeDraft({ user_inputs: { product_id_choice: "prod-1" } }),
+      contextSnapshot: makeContext(),
+      gaps: { hard: [{ field: "budget", reason: "No budget set" }], soft: [], info: [] },
+      budgetRec,
+      budgetStrategy,
+    });
+    // Receipt + full budget prose, not the short "Next: …" fallback
+    expect(result.preamble).toContain("Geo locked in");
+    expect(result.preamble).toContain("Recommended");
+    expect(result.preamble).toContain("Snowboard A");          // product named
+    expect(result.preamble).toContain("$223 per customer");    // math input
+    expect(result.preamble).toContain("[[FUNNEL_CARD]]");      // marker for frontend
+    // Strategist-voice duration beat (not mechanical checkpoint bullets):
+    expect(result.preamble).toContain("Why 7 days");
+    expect(result.preamble).toContain("learning phase");        // Meta math reference
+    expect(result.preamble).toMatch(/\bI scale\b|\bI stop\b/);  // first-person monitoring narrative
+    // Third-person Blot self-reference is banned — Blot speaks as "I", not "Blot".
+    expect(result.preamble).not.toMatch(/\bBlot scales\b|\bBlot stops\b|\bBlot kills\b/);
+    // Checkpoint bullets explicitly removed — operational mechanics shouldn't
+    // be exposed to founders at intake time.
+    expect(result.preamble).not.toContain("Day 3 — kill");
+    expect(result.preamble).not.toContain("kill check");
+    expect(result.preamble).not.toContain("scale check");
+    // Card request still surfaces so the frontend renders the input card too
+    expect(result.intakeCardRequest.card_type).toBe("budget_schedule");
+  });
+
+  it("omits [[FUNNEL_CARD]] marker when funnel estimator did not fire", () => {
+    const budgetRec = {
+      projected_cpa_cents: 4200,
+      recommended_daily_cents: 30000,
+      break_even_cpa_cents: 18000,
+      projected_source: "calibrated_meta_history",
+      funnel_estimate: null,  // calibrated path — no funnel data
+    };
+    const budgetStrategy = {
+      recommended_daily_cents: 30000,
+      recommended_duration_days: 7,
+      kill_cpa_cents: 18000,
+      kill_at_day: 3,
+      refresh_if_conversions_below: 20,
+      refresh_at_day: 5,
+      scale_if_cpa_below_cents: 2940,
+      scale_at_day: 5,
+    };
+    const result = buildSyntheticTriggerResponse({
+      phase: "gather",
+      justSubmittedCardType: "geo",
+      workingDraft: makeDraft({ user_inputs: { product_id_choice: "prod-1" } }),
+      contextSnapshot: makeContext(),
+      gaps: { hard: [{ field: "budget", reason: "No budget set" }], soft: [], info: [] },
+      budgetRec,
+      budgetStrategy,
+    });
+    // No funnel data → no marker (prevents orphan marker the frontend
+    // would strip but render no card for).
+    expect(result.preamble).not.toContain("[[FUNNEL_CARD]]");
+    // Other beats still present
+    expect(result.preamble).toContain("Recommended");
+    expect(result.preamble).toContain("Why 7 days");         // duration-WHY beat
+    expect(result.preamble).not.toContain("Day 3 — kill");   // no mechanical bullets
+  });
 });
 
 describe("buildSyntheticTriggerResponse — warnings_review phase", () => {
@@ -125,7 +220,6 @@ describe("buildSyntheticTriggerResponse — warnings_review phase", () => {
     expect(result.preamble).toContain("$70");           // loss/sale
     expect(result.preamble).toContain("Heads up");
     expect(result.intakeCardRequest).toBeUndefined();
-    expect(result.reviewCardData).toBeUndefined();
   });
 
   it("offers a catalog alternative with higher margin", () => {
@@ -160,8 +254,12 @@ describe("buildSyntheticTriggerResponse — warnings_review phase", () => {
   });
 });
 
-describe("buildSyntheticTriggerResponse — plan_review phase", () => {
-  it("emits review preamble with budget + optimization event and review_card_data", () => {
+describe("buildSyntheticTriggerResponse — plan_review fallback (fused-emit failed)", () => {
+  // Fused emit in runSyntheticTrigger flips phase to "emit" before this
+  // dispatcher runs on the happy path. The plan_review branch only fires
+  // when fused emit fails — preamble just confirms the plan + asks for
+  // "commit"; no review_card_data is returned any more.
+  it("emits plan-ready preamble with budget + optimization event when proposed_plan exists", () => {
     const budgetRec = {
       stated_daily_cents: 38300,         // $383
       recommended_daily_cents: 38265,
@@ -186,12 +284,11 @@ describe("buildSyntheticTriggerResponse — plan_review phase", () => {
       budgetRec,
     });
     expect(result.preamble).toContain("Budget set");
-    expect(result.preamble).toContain("Plan ready for your review");
+    expect(result.preamble).toContain("Plan ready");
     expect(result.preamble).toContain("$383/day");
     expect(result.preamble).toContain("ADD_TO_CART");
     expect(result.preamble).toContain("commit");
-    expect(result.reviewCardData).toBeTruthy();
-    expect(result.reviewCardData.working_draft).toEqual(draft);
+    expect(result.reviewCardData).toBeUndefined();
   });
 
   it("falls back to decision_context optimization event when proposed_plan missing", () => {
@@ -215,7 +312,7 @@ describe("buildSyntheticTriggerResponse — plan_review phase", () => {
     expect(result.preamble).toContain("PURCHASE");
   });
 
-  it("omits opt event from preamble when neither source has it", () => {
+  it("omits opt event when neither source has it", () => {
     const result = buildSyntheticTriggerResponse({
       phase: "plan_review",
       justSubmittedCardType: "budget_schedule",
@@ -225,11 +322,10 @@ describe("buildSyntheticTriggerResponse — plan_review phase", () => {
       budgetRec: { stated_daily_cents: 38300 },
     });
     expect(result.preamble).toContain("$383/day");
-    expect(result.preamble).toContain("Plan ready for your review");
-    expect(result.reviewCardData).toBeTruthy();
+    expect(result.preamble).toContain("Plan ready");
   });
 
-  it("omits budget from preamble when missing", () => {
+  it("omits budget when missing", () => {
     const result = buildSyntheticTriggerResponse({
       phase: "plan_review",
       justSubmittedCardType: "budget_schedule",
@@ -238,23 +334,33 @@ describe("buildSyntheticTriggerResponse — plan_review phase", () => {
       gaps: { hard: [], soft: [], info: [] },
       budgetRec: {},
     });
-    expect(result.preamble).toContain("Plan ready for your review");
+    expect(result.preamble).toContain("Plan ready");
     expect(result.preamble).not.toContain("$");
-    expect(result.reviewCardData).toBeTruthy();
   });
 });
 
 describe("buildSyntheticTriggerResponse — emit phase", () => {
-  it("returns empty preamble (defensive: synthetic should never reach emit)", () => {
+  it("emits a Plan ready handoff with budget + optimization event when planEmitted is true", () => {
+    const draft = makeDraft({
+      blot_decisions: {
+        proposed_plan: {
+          campaigns: [{ ad_sets: [{ optimization_event: "ADD_TO_CART" }] }],
+        },
+      },
+    });
     const result = buildSyntheticTriggerResponse({
       phase: "emit",
       justSubmittedCardType: "budget_schedule",
-      workingDraft: makeDraft(),
+      workingDraft: draft,
       contextSnapshot: makeContext(),
       gaps: { hard: [], soft: [], info: [] },
-      budgetRec: null,
+      budgetRec: { stated_daily_cents: 38300 },
+      planEmitted: true,
     });
-    expect(result.preamble).toBe("");
+    expect(result.preamble).toContain("Plan ready");
+    expect(result.preamble).toContain("$383/day");
+    expect(result.preamble).toContain("ADD_TO_CART");
+    expect(result.preamble).toContain("campaign card");
   });
 });
 

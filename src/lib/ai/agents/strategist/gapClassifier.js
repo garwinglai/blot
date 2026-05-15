@@ -23,6 +23,7 @@ import {
   chosenProduct,
 } from "./resolvers";
 import { getIndustryByLabel } from "@/playbooks/industriesMeta";
+import { classifyAudienceState, canSeedAudience, canUseRetention } from "@/lib/audiences/state";
 
 /**
  * @typedef {Object} Gap
@@ -110,7 +111,7 @@ export function classifyGaps(draft, contextSnapshot) {
       gaps.push({
         field: "aov_cents",
         tier: "HARD",
-        reason: "Chosen product has no AOV recorded — surface pricing card once to give the user the chance to add bundle-aware AOV. AOV is optional; submitting blank closes the gate via aov_last_computed_at and break-even math falls back to product price (conservative single-unit floor).",
+        reason: "Need the average order value for this product to size the budget accurately.",
       });
     }
 
@@ -119,7 +120,7 @@ export function classifyGaps(draft, contextSnapshot) {
       gaps.push({
         field: "price_cents",
         tier: "HARD",
-        reason: "Chosen product missing price — required for break-even math + as the AOV default. Surface pricing card.",
+        reason: "Need the price of this product.",
       });
     }
 
@@ -128,7 +129,7 @@ export function classifyGaps(draft, contextSnapshot) {
       gaps.push({
         field: "margin_pct",
         tier: "HARD",
-        reason: "Chosen product missing margin — need per-product margin; account-level margin is a weighted catalog average, not this product's.",
+        reason: "Need the profit margin on this product to know what you can afford to spend per sale.",
       });
     }
 
@@ -137,7 +138,7 @@ export function classifyGaps(draft, contextSnapshot) {
       gaps.push({
         field: "product_url",
         tier: "HARD",
-        reason: "Chosen product missing landing-page URL — Meta needs an ad destination. Surface pricing card.",
+        reason: "Need the product page URL so Meta has somewhere to send traffic.",
       });
     }
 
@@ -150,7 +151,7 @@ export function classifyGaps(draft, contextSnapshot) {
       gaps.push({
         field: "product_type",
         tier: "HARD",
-        reason: "Chosen product missing a valid product_type; needed to gate v5 path eligibility.",
+        reason: "Need to know if this is a physical, digital, service, or subscription product.",
       });
     }
   } else {
@@ -198,30 +199,141 @@ export function classifyGaps(draft, contextSnapshot) {
     });
   }
 
-  // Pixel: HARD when (a) no Meta connected, or (b) Meta connected with 2+
-  // pixels and the user hasn't picked one. The latter is the multi-pixel
-  // confirm case — auto-default-from-metadata isn't safe because the wrong
-  // pixel optimizes against the wrong conversions. SOFT when no choice has
-  // been committed but Meta exposed exactly one pixel (auto-default fine).
-  const pixel = effectivePixelId(draft, cs);
+  // Meta connection — SOFT when not connected. Doesn't block plan generation;
+  // launch (push to Meta) is blocked downstream until the user connects.
+  // Letting the plan generate first lets users see Blot's value before
+  // committing to OAuth.
   const hasMeta = cs?.setup_state?.has_meta;
+  if (!hasMeta) {
+    gaps.push({
+      field: "meta_connection",
+      tier: "SOFT",
+      reason: "Meta ad account not connected. Plan generates without it; launch is blocked until you connect.",
+    });
+  }
+
+  // Pixel: SOFT in every case (downgraded from HARD). Sales / conversion
+  // objectives require a pixel, but we let the plan generate and surface
+  // pixel as a recommendation. Cases that fire:
+  //   - no pixel value resolvable (Meta not connected OR Meta connected but
+  //     no pixel attached to ad account)
+  //   - multiple pixels and user hasn't picked one
+  //   - pixel attached but has zero events in 28d for the chosen objective
+  //     (the planning layer falls through to a softer optimization event;
+  //     gap notes the maturity issue for the recommendations card)
+  const pixel = effectivePixelId(draft, cs);
   const userPickedPixel = draft?.user_inputs?.pixel_id_choice != null;
+  // Account-level default pixel (set via DefaultsPanel → Pixel). Counts as a
+  // valid pick: the user has explicitly told Blot which pixel to use across
+  // their plans. Without this, the multi-pixel gap stays open even after the
+  // user sets a default, because pixel_id_choice on working_draft only seeds
+  // on the first turn. Per-plan overrides still work through the intake card.
+  const accountDefaultPixel = cs?.business?.campaign_defaults?.pixel;
+  const hasAccountDefaultPixel = !!accountDefaultPixel?.id
+    && accountDefaultPixel.behavior === "use_default";
   const availablePixels = cs?.meta?.pixels || [];
   const multiplePixels = availablePixels.length >= 2;
   if (pixel.value == null) {
     gaps.push({
       field: "pixel_id",
-      tier: hasMeta ? "SOFT" : "HARD",
-      reason: hasMeta ? "Pixel not committed; user picks from list" : "OUTCOME_SALES requires a connected pixel",
+      tier: "SOFT",
+      reason: hasMeta
+        ? "Pixel not committed. Required for sales objective tracking."
+        : "No pixel attached. Connect Meta and pick a pixel before launch.",
     });
-  } else if (multiplePixels && !userPickedPixel) {
-    // Pixel resolver returned a value (the default from metadata.pixel_id),
-    // but the ad account has multiple pixels and the user hasn't explicitly
-    // confirmed which one. Surface the meta_pixel card so they pick.
+  } else if (multiplePixels && !userPickedPixel && !hasAccountDefaultPixel) {
     gaps.push({
       field: "pixel_id",
-      tier: "HARD",
-      reason: `Ad account has ${availablePixels.length} pixels; user must confirm which to optimize against`,
+      tier: "SOFT",
+      reason: `Ad account has ${availablePixels.length} pixels — pick which one Meta should optimize against.`,
+    });
+  }
+
+  // Audience — split by whether the user has picked a list:
+  //   (1) SOFT: no customer audience exists at all. Adding one unlocks
+  //       past-customer exclusion, lookalike seeding, and the retention path.
+  //       The user can take action (upload via Settings → defaults → audience).
+  //   (2) INFO: user picked a list but it isn't in a state Meta can deliver
+  //       against yet (matching, too_small, tos_pending, failed). Surface
+  //       state + match count so the user understands why the plan is using
+  //       cold prospecting fallback. Not actionable in-flight — Meta resolves
+  //       matching, the user can't speed it up. Read-only context.
+  const audienceChoice = draft?.user_inputs?.customer_list_choice;
+  const audiences = cs?.meta?.audiences || [];
+  if (audienceChoice && audienceChoice !== "cold_prospecting") {
+    const list = audiences.find((a) => a.id === audienceChoice);
+    const state = list ? classifyAudienceState(list) : null;
+    if (state && state !== "ready") {
+      gaps.push({
+        field: "audience_not_ready",
+        tier: "INFO",
+        reason: `Customer list "${list.name || "(unnamed)"}" is ${state}. Plan uses cold prospecting fallback until Meta finishes.`,
+        // Detail consumed by buildRecommendations INFO row builder.
+        list_state: state,
+        list_name: list.name || null,
+        match_count: list.meta_match_count ?? null,
+      });
+    }
+  }
+  // Surface the audience recommendation based on the user's SAVED DEFAULTS
+  // (business_profiles.campaign_defaults.audience), not the per-campaign
+  // customer_list_choice or the raw meta.audiences list. Reason: the
+  // recommendations card is a settings-level nudge ("set up your default
+  // audience so every future campaign benefits"), not a per-campaign warning.
+  // If the user has a real default audience saved, every campaign auto-seeds
+  // it and there's nothing to recommend.
+  //
+  // Fires when EITHER:
+  //   - No audience default saved at all (never set, or behavior !== "use_default")
+  //   - Default is set to "cold_prospecting" (cold doesn't count as audience)
+  const savedAudienceDefault = cs?.business?.campaign_defaults?.audience;
+  const hasUsableAudienceDefault =
+    savedAudienceDefault?.behavior === "use_default" &&
+    savedAudienceDefault?.customer_list_id &&
+    savedAudienceDefault.customer_list_id !== "cold_prospecting";
+  if (!hasUsableAudienceDefault) {
+    const isColdDefault =
+      savedAudienceDefault?.behavior === "use_default" &&
+      savedAudienceDefault?.customer_list_id === "cold_prospecting";
+    gaps.push({
+      field: "no_audience",
+      tier: "SOFT",
+      reason: isColdDefault
+        ? "Saved audience default is cold prospecting. Setting a real customer-list default unlocks past-customer exclusion, lookalike seeding, and the retention path for every campaign."
+        : "No audience default saved. Setting one unlocks past-customer exclusion, lookalike seeding, and the retention path for every future campaign.",
+      // Hint for buildRecommendations so the soft row can carry the right copy.
+      audience_state: isColdDefault ? "cold_default" : "no_default",
+    });
+  }
+
+  // Brand info — SOFT per missing field. Each affects creative quality.
+  // Capped at the four most-impactful fields so the recommendations card
+  // stays scannable on thin brand kits.
+  const bk = cs?.business?.brand_kit || {};
+  const voiceEmpty = !bk.voice || (Array.isArray(bk.voice) && bk.voice.length === 0);
+  if (voiceEmpty) {
+    gaps.push({
+      field: "brand_voice",
+      tier: "SOFT",
+      reason: "Brand voice not set. Creative copy will be generic until you describe how the brand sounds.",
+    });
+  }
+  if (!bk.target_audience) {
+    gaps.push({
+      field: "brand_target_audience",
+      tier: "SOFT",
+      reason: "Target audience description missing. Helps Blot frame creative against who the buyer actually is.",
+    });
+  }
+  // value_props exists in the DB schema (branding.value_props) and the
+  // useBrandKit hook surfaces it, but no UI surface lets users edit it
+  // today — flagging it as SOFT would be a dead-end gap. Skip until the
+  // brand kit panel adds a value-props editor.
+  if (!bk.words_to_avoid || bk.words_to_avoid.length === 0) {
+    gaps.push({
+      field: "brand_words_to_avoid",
+      tier: "SOFT",
+      reason: "No banned-words list. Lets Blot avoid phrases off-brand to your voice.",
     });
   }
 
@@ -246,6 +358,41 @@ export function classifyGaps(draft, contextSnapshot) {
       field: "sub_niche",
       tier: "HARD",
       reason: `${industryLabel} requires SAC declaration before Meta will deliver`,
+    });
+  }
+
+  // ── INFO gaps — things Blot found the user should know ─────────────────
+  // INFO items surface alongside SOFT in the recommendations card before
+  // plan review. They're read-only context (not actions to take). Dynamic
+  // INFO items (profitability, pixel maturity, off-season) are added later
+  // by runStrategist after the budget cascade has run — they need data
+  // gapClassifier doesn't have access to at this stage.
+
+  // Audience capabilities — for each uploaded list in `ready` state, surface
+  // the real plan roles Blot can use it for. Pulls from canSeedAudience +
+  // canUseRetention so the user sees what's actually possible given the
+  // list's size + Meta's delivery signals. Not-ready lists surface as the
+  // `audience_not_ready` SOFT gap above; this INFO gap is the positive frame.
+  for (const aud of cs?.meta?.audiences || []) {
+    if (classifyAudienceState(aud) !== "ready") continue;
+    const canSeed = canSeedAudience(aud);
+    const canRetain = canUseRetention(aud);
+    // reason: LLM-facing, jargon OK since the system prompt has context.
+    // Structured fields (list_name, row_count, can_seed, can_retain) drive
+    // the user-facing copy in buildRecommendations — kept in plain English
+    // separately so we can tune one without breaking the other.
+    const roles = ["past-customer exclusion"];
+    if (canSeed) roles.push("lookalike seeding (Advantage+ Audience)");
+    if (canRetain) roles.push("dedicated retention ad set");
+    const rowsLabel = aud.row_count != null ? ` · ${aud.row_count.toLocaleString()} rows` : "";
+    gaps.push({
+      field: `audience_capabilities:${aud.id}`,
+      tier: "INFO",
+      reason: `"${aud.name || "(unnamed list)"}"${rowsLabel}: usable for ${roles.join(", ")}.`,
+      list_name: aud.name || null,
+      row_count: aud.row_count ?? null,
+      can_seed: canSeed,
+      can_retain: canRetain,
     });
   }
 

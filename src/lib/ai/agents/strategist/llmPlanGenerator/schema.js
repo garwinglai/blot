@@ -120,12 +120,16 @@ const DecisionLogEntrySchema = z.object({
   key: z.string().max(60).describe("e.g. 'delivery_type_choice', 'optimization_event_choice', 'ad_set_count'."),
   choice: z.string().max(120),
   considered: z.array(z.string().max(80)).default([]),
-  reason: z.string().max(400).describe("Cite specific decision_context fields when applicable."),
+  // 800 chars accommodates citing 2-3 decision_context fields with reasoning
+  // — the system prompt explicitly asks for these citations, so the prior
+  // 400 cap was incompatible with the ask and caused Zod to reject otherwise
+  // valid plans (fell back to minimal-safe-fallback → "Got it" responses).
+  reason: z.string().max(800).describe("Cite specific decision_context fields when applicable. Aim for 2-4 sentences."),
 });
 
 const RestraintReasonSchema = z.object({
   not_doing: z.string().max(120),
-  reason: z.string().max(400),
+  reason: z.string().max(800),
 });
 
 /**
@@ -139,7 +143,10 @@ export const PlanOutputSchema = z.object({
   campaigns: z.array(CampaignSchema).min(1).max(3),
 
   // Cosmetic copy — regex-checked for numeric leak in the orchestrator.
-  hypothesis_bet: z.string().max(200).describe("One sentence stating the strategic bet of this plan. NO numbers (no $, %, CPA, ROAS) — those go in computed/expected_outcome."),
+  // 320 char cap on hypothesis_bet — the previous 200 was tight enough that
+  // a single descriptive sentence (the prompt asks for one) routinely tipped
+  // over. 320 still enforces "one sentence" without rejecting nuance.
+  hypothesis_bet: z.string().max(320).describe("One sentence stating the strategic bet of this plan. NO numbers (no $, %, CPA, ROAS) — those go in computed/expected_outcome."),
   restraint_reasons: z.array(RestraintReasonSchema).max(8).default([]),
 
   // Decision audit — LLM cites which decision_context fields drove which choice

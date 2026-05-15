@@ -22,19 +22,11 @@ import {
 import { refreshBenchmarksIfStale } from "@/lib/ads/business/benchmarkRefresh";
 import { fetchWebSearchResults } from "@/lib/ai/tools/webSearch";
 import { runStreamController } from "./streamHandler";
-import { runBulkIntakeController } from "./bulkIntakeController";
 import { runStrategist } from "@/lib/ai/agents/strategist/runStrategist";
-import { computeIntakeOptions } from "@/lib/ads/business/computeIntakeOptions";
 import { classifyMode } from "@/lib/ai/classification/classifyMode";
 import { buildUnifiedPrompt } from "@/lib/ai/prompts/buildUnifiedPrompt";
 import { getKnowledgeBlockForTopic } from "@/lib/ads/business/knowledgeBlocks";
 import { MODES } from "@/lib/ai/classification/modeConstants";
-import {
-  extractBudgetWithPeriod,
-  extractObjectiveFromText,
-  extractBusinessMetricsFromText,
-} from "@/lib/ads/business/extractBusinessMetrics";
-import { formatBudgetDisplay } from "@/lib/utils/budget";
 import { inferBusinessModel } from "@/playbooks/businessModelMap";
 
 export const runtime = "nodejs";
@@ -87,10 +79,6 @@ export async function POST(request) {
       layoutId,
       imageUrls = [],
       productImages: productImagesFromRequest = [],
-      intakeBulkAnswers,
-      intakeDeferredAnswers,
-      intakeChatAbout,
-      intakeCancel = false,
       extraMetadata,
       pageContext,
       // Synthetic-trigger signal — set by StrategistCardShell after a
@@ -144,15 +132,43 @@ export async function POST(request) {
       });
     }
 
-    // ── Strategist Path C short-circuit (URL ?s=1) ──
-    // When the flag is on, bypass Path A entirely: classifier, knowledge-block
-    // assembly, intake state, and unified prompt are all skipped. The agent's
-    // system prompt + tiered context loader cover the same ground.
-    // Path A is fully untouched when the flag is absent — zero risk of
-    // regression for existing conversations.
+    // ── Classify intent first ──
+    // The strategist agent owns all plan-mode turns (campaign creation, plan
+    // edits, plan questions). Path A handles ANALYZE (live-campaign Qs +
+    // pause/scale/etc.) and CONVERSE (general questions, education, off-topic).
+    //
+    // Deterministic overrides skip the classifier:
+    //   - campaign_id on conversation metadata → ANALYZE
+    //   - source: intake-submit + card_type → strategist will handle as
+    //     a synthetic trigger (skip classify; it's already plan-mode by design)
     const reqUrl = new URL(request.url);
-    const useStrategist = reqUrl.searchParams.get("s") === "1";
-    if (useStrategist && !intakeBulkAnswers) {
+    const campaignIdForRouting = conversation?.metadata?.campaign_id || null;
+    const isIntakeSubmit = source === "intake-submit" && !!card_type;
+
+    let earlyClassification = null;
+    let earlyClassifiedMode;
+    if (campaignIdForRouting) {
+      earlyClassifiedMode = MODES.ANALYZE;
+    } else if (isIntakeSubmit) {
+      earlyClassifiedMode = MODES.PLAN;
+    } else {
+      earlyClassification = await classifyMode({
+        content,
+        recentMessages: (history || []).slice(-5),
+        metadata: {
+          active_plan_id: conversation.metadata?.active_plan_id,
+          plan_status: conversation.metadata?.plan_status,
+          campaign_id: conversation.metadata?.campaign_id,
+        },
+      }).catch(() => null);
+      earlyClassifiedMode = earlyClassification?.mode || MODES.CONVERSE;
+    }
+
+    // ── Strategist short-circuit (replaces the old ?s=1 toggle) ──
+    // All plan-mode turns route here. The strategist owns campaign creation,
+    // working_draft state, intake card surface, and plan emission. Path A
+    // never sees plan-mode turns after this point.
+    if (earlyClassifiedMode === MODES.PLAN) {
       const [stratBrandKit, stratBusinessProfile] = await (async () => {
         const kit = await buildBrandKit(supabase, user.id);
         const profile = await buildBusinessProfile(supabase, user.id, {
@@ -273,8 +289,7 @@ export async function POST(request) {
     let needsExtendedThinking = false;
     let needsDataConsult = false;
     let needsHelpResponse = false;
-    let intakeOptions = null;
-    let classifiedMode = MODES.CONVERSE;
+    let classifiedMode = earlyClassifiedMode;
     let metaIntegration = null;
 
     if (campaignId) {
@@ -289,29 +304,21 @@ export async function POST(request) {
         systemPromptOverride = `\n[NOTIFICATION CONTEXT]\nThe user opened this chat from a notification.\nType: ${nc.type || "unknown"}\nTitle: ${nc.title}\nDetails: ${nc.body || "None"}\nRespond with specific, actionable advice for this situation. Do not ask what they need help with.${buildNotificationToolDirective(nc.type)}\n\n` + systemPromptOverride;
       }
       classifiedMode = MODES.ANALYZE;
-    } else if (intakeBulkAnswers) {
-      // ── Bulk intake short-circuit — handled below ──
-      // Clear any persisted paused state
-      if (conversation.metadata?.intake_paused) {
-        const { intake_paused: _, ...restMeta } = conversation.metadata;
-        await supabase
-          .from("conversations")
-          .update({ metadata: restMeta })
-          .eq("id", conversationId)
-          .eq("user_id", user.id);
-      }
-      classifiedMode = MODES.PLAN;
-      const [kit] = await Promise.all([buildBrandKit(supabase, user.id)]);
-      brandKit = kit;
-      refreshBenchmarksIfStale(supabase, user.id).catch(() => {});
-      businessProfile = await buildBusinessProfile(supabase, user.id, {
-        brandKit: kit,
-        conversationMetadata: conversation?.metadata || {},
-      });
     } else {
-      // ── Run classifier + brand kit + setup state + Meta creds IN PARALLEL ──
+      // Reuse `earlyClassification` from before the strategist routing decision
+      // — classifyMode already ran once; no need to call it again.
+      const classification = earlyClassification || {
+        mode: earlyClassifiedMode,
+        knowledge_topics: [],
+        needs_web_search: false,
+        needs_extended_thinking: false,
+        needs_data_consult: false,
+        needs_help_response: false,
+        discovery: null,
+      };
+
+      // ── Brand kit + setup state + Meta creds in parallel ──
       const [
-        classification,
         kit,
         { data: activeIntegrations },
         { count: assetCount },
@@ -319,18 +326,6 @@ export async function POST(request) {
         { data: metaInt },
         { data: productRows, count: productCount },
       ] = await Promise.all([
-        classifyMode({
-          content,
-          recentMessages: (history || []).slice(-5),
-          metadata: {
-            active_plan_id: conversation.metadata?.active_plan_id,
-            plan_status: conversation.metadata?.plan_status,
-            campaign_id: conversation.metadata?.campaign_id,
-            intakeBulkAnswers,
-            intakeDeferredAnswers,
-            intakeChatAbout,
-          },
-        }),
         buildBrandKit(supabase, user.id),
         supabase
           .from("user_integrations")
@@ -371,11 +366,10 @@ export async function POST(request) {
         productThumbnails: productRows || [],
         hasPixel: !!metaInt?.metadata?.pixel_id,
       };
-      classifiedMode = classification.mode;
-      // Override classifier when user confirmed campaign intent discovery
-      const confirmStartIntake = extraMetadata?.confirmStartIntake;
-      const discoveryData = extraMetadata?.discoveryData || null;
-      if (confirmStartIntake) classifiedMode = MODES.PLAN;
+      // classifiedMode was already set from earlyClassifiedMode above; the
+      // strategist branch returned earlier for PLAN, so here it's ANALYZE or
+      // CONVERSE. confirmStartIntake/discoveryData (the old "confirm campaign
+      // intent" flow) is dead — strategist owns campaign starts now.
       shouldWebSearch = classification.needs_web_search;
       needsExtendedThinking = classification.needs_extended_thinking || false;
       needsDataConsult = classification.needs_data_consult || false;
@@ -411,279 +405,6 @@ export async function POST(request) {
       for (const topic of classification.knowledge_topics || []) {
         const block = getKnowledgeBlockForTopic(topic, { businessModel });
         if (block) systemPromptOverride += `\n${block}`;
-      }
-
-      // ── Plan mode: intake logic ──
-      if (classifiedMode === MODES.PLAN) {
-        const intakeAnswerCount = Object.keys(intakeState?.answers || {}).length;
-        const isActiveIntake = intakeState?.status === "active" && intakeAnswerCount < 5;
-
-        // Compute intake options for fresh intake
-        const isFreshIntake =
-          !intakeCancel &&
-          !intakeDeferredAnswers &&
-          !intakeChatAbout &&
-          intakeAnswerCount === 0 &&
-          intakeState?.status !== "complete";
-        if (isFreshIntake) {
-          if (confirmStartIntake) {
-            // User confirmed via discovery — persist discovery data and compute intake options
-            if (discoveryData) {
-              const convMeta = conversation?.metadata || {};
-              await supabase
-                .from("conversations")
-                .update({
-                  metadata: { ...convMeta, discovery_intent: discoveryData },
-                })
-                .eq("id", conversationId)
-                .eq("user_id", user.id);
-            }
-
-            const { data: rawAssets } = await supabase
-              .from("assets")
-              .select(
-                "id, file_name, file_type, mime_type, source_url, storage_path, asset_category"
-              )
-              .eq("user_id", user.id);
-            const imageAssets = (rawAssets || []).filter(
-              (a) => a.file_type === "image" || a.mime_type?.startsWith("image/")
-            );
-            const userAssets = await Promise.all(
-              imageAssets.map(async (a) => {
-                if (a.source_url) return { ...a, url: a.source_url };
-                if (!a.storage_path) return { ...a, url: null };
-                const { data: signed } = await supabase.storage
-                  .from("assets")
-                  .createSignedUrl(a.storage_path, 31536000);
-                return { ...a, url: signed?.signedUrl || null };
-              })
-            );
-            // Extract budget/goal/margin/URLs from trigger message + chat history for intake pre-fill
-            const historyText = (history || [])
-              .filter((m) => m.role === "user")
-              .slice(-10)
-              .map((m) => m.content)
-              .join("\n");
-            const extractedBudget =
-              extractBudgetWithPeriod(content) || extractBudgetWithPeriod(historyText);
-            intakeOptions = computeIntakeOptions(
-              kit,
-              userAssets.filter((a) => a.url),
-              extractedBudget
-            );
-            const extractedObjective =
-              extractObjectiveFromText(content) || extractObjectiveFromText(historyText);
-            const historyMetrics = extractBusinessMetricsFromText(historyText);
-            const urlMatches = (historyText.match(/https?:\/\/[^\s<>"{}|\\^`[\]]+/gi) || []).filter(
-              (u) => {
-                try {
-                  const host = new URL(u).hostname;
-                  return !/(google|facebook|instagram|meta|twitter|youtube|anthropic)\.com/.test(
-                    host
-                  );
-                } catch {
-                  return false;
-                }
-              }
-            );
-            const extracted = {};
-            if (extractedBudget) {
-              const amt = extractedBudget.amountCents;
-              const period = extractedBudget.period;
-              const amtLabel = formatBudgetDisplay(amt, period);
-              let totalBudgetCents;
-              let dailyCents = null;
-              if (period === "lifetime" || period === "total") {
-                totalBudgetCents = amt;
-              } else if (period === "daily") {
-                dailyCents = amt;
-                totalBudgetCents = amt * 14;
-              } else if (period === "weekly") {
-                dailyCents = Math.round(amt / 7);
-                totalBudgetCents = amt * 2;
-              } else if (period === "monthly") {
-                dailyCents = Math.round(amt / 30);
-                totalBudgetCents = amt;
-              } else {
-                totalBudgetCents = null;
-              }
-              extracted.budget = {
-                id: "budget_custom",
-                totalBudgetCents,
-                dailyCents,
-                label: amtLabel,
-                isCustom: true,
-                needsReview: period === "ambiguous",
-                ambiguousCadence: period === "ambiguous",
-                _rawAmount: amt,
-                _rawPeriod: period,
-                _userRate:
-                  period !== "lifetime" && period !== "total" && period !== "ambiguous"
-                    ? { amountCents: amt, period }
-                    : null,
-              };
-            }
-            if (extractedObjective && intakeOptions?.goal?.options) {
-              const allGoals = intakeOptions.goal.options.flatMap((o) =>
-                o.isDropdown ? o.dropdownOptions || [] : [o]
-              );
-              const match = allGoals.find((o) => o.objectiveKey === extractedObjective);
-              if (match) extracted.goal = match;
-            }
-            if (historyMetrics.grossMarginPercent)
-              extracted._marginHint = historyMetrics.grossMarginPercent;
-            if (urlMatches.length > 0) extracted._landingPageHint = urlMatches[0];
-            if (historyMetrics.AOV) extracted._priceHint = historyMetrics.AOV;
-            const currentProductMentions = mentions?.products || [];
-            if (currentProductMentions.length > 0) {
-              extracted._productHint = currentProductMentions[0];
-            } else {
-              const historyProductId = (history || [])
-                .filter((m) => m.role === "user")
-                .reverse()
-                .find((m) => m.metadata?.mentions?.products?.length > 0)?.metadata?.mentions
-                ?.products?.[0];
-              if (historyProductId) extracted._productHint = historyProductId;
-            }
-            // Include discovery summary for intake review step
-            if (discoveryData?.summary) {
-              extracted._discoverySummary = discoveryData.summary;
-            }
-            if (Object.keys(extracted).length > 0) {
-              intakeOptions._extracted = extracted;
-            }
-
-            systemPromptOverride += `\n\n[FRESH INTAKE ACTIVE] A visual intake questionnaire UI will appear below your message automatically.
-
-CRITICAL RULES:
-- Your response MUST be 1-2 sentences max. Just a brief, confident acknowledgment of what the user wants.
-- NEVER ask questions — the UI handles ALL intake questions (budget, goal, audience, products, etc.).
-- NEVER list steps, categories, questions, or anything that looks like a questionnaire in your text.
-- NEVER mention "intake form", "questionnaire", or describe what the form will ask.
-- NEVER use numbered lists, bullet points, or markdown headers in your response.
-- Just acknowledge their intent naturally, like: "Let's build that campaign for [product]."
-- The UI does the heavy lifting — your job is just a warm 1-2 sentence handoff.`;
-          } else {
-            // Confirm-intent mode — skip discovery Q&A, call confirm_campaign_intent immediately.
-            // Pass any context the classifier already pulled so the tool args are populated.
-            const disc = classification.discovery || {};
-            const knownParts = [];
-            if (disc.occasion) knownParts.push(`campaignContext: ${disc.occasion}`);
-            if (disc.offer) knownParts.push(`offer: ${disc.offer}`);
-            if (disc.has_deadline != null) {
-              knownParts.push(
-                `hasDeadline: ${disc.has_deadline}${disc.deadline ? `, deadline: ${disc.deadline}` : ""}`
-              );
-            }
-            const knownBlock =
-              knownParts.length > 0
-                ? `\n\nContext pulled from their message (use for tool args — do not ask them again):\n${knownParts.map((p) => `- ${p}`).join("\n")}`
-                : "";
-
-            systemPromptOverride += `\n\n[CONFIRM INTENT] The user wants to create a campaign. Call confirm_campaign_intent IMMEDIATELY. Do NOT ask discovery questions — the tool surfaces a card with a 2-step plan overview and Yes/Never mind buttons.${knownBlock}
-
-YOUR TEXT RESPONSE (alongside the tool call):
-- Exactly ONE short sentence, written DIRECTLY TO THE USER in second person ("you", "your"). This sentence is the dynamic acknowledgment — the card below only shows the 2-step plan, so the acknowledgment lives here.
-- Start with a phrase like "I see you want to…", "Got it, let's…", or "Sounds good — let's…". Reference their product, promo, or deadline if they mentioned one.
-- NEVER write in third person. NEVER narrate the request as a log entry. NEVER start with "User wants…", "The user…", "They want…", or any variant that describes the user instead of speaking to them.
-
-Examples (for a user who said "I want to run a Father's Day promotion for @Leo Bed"):
-✅ "I see you want to run a Father's Day promotion for your Leo Bed."
-✅ "Got it, let's run a Father's Day promotion for your Leo Bed."
-❌ "User wants to run a Father's Day promotion for Leo Bed." (third person — forbidden)
-❌ "The user wants to advertise Leo Bed for Father's Day." (third person — forbidden)
-
-- No questions. No filler ("Nice!", "Great choice!"). No em dashes. No semicolons. No second sentence.
-
-TOOL ARGS:
-- productMention: fill from @mentions or product names they used, else null.
-- summary: one concise factual sentence using only what they said — don't invent a promotion, deadline, or goal.
-- Do NOT call propose_plan_document or update_plan_document.`;
-          }
-        }
-      }
-
-      // ── Inject focused context when user wants to chat about a specific intake question ──
-      // (Outside MODES.PLAN check — classifier may not detect PLAN for "Chat more about this")
-      if (intakeChatAbout) {
-        const { key, question, questionData, step, answers: pausedAnswers } = intakeChatAbout;
-        // Persist paused intake state + mode together to avoid the mode update
-        // overwriting intake_paused (it uses stale metadata from request start)
-        await supabase
-          .from("conversations")
-          .update({
-            metadata: {
-              ...conversation.metadata,
-              intake_paused: { step, answers: pausedAnswers },
-              mode: classifiedMode,
-            },
-          })
-          .eq("id", conversationId)
-          .eq("user_id", user.id);
-        const optionsList =
-          questionData?.options
-            ?.map(
-              (o) =>
-                `- ${o.label}${o.description ? ` (${o.description})` : ""}${o.recommended ? " [recommended]" : ""}`
-            )
-            .join("\n") || "";
-
-        const topicName = key.replace(/_/g, " ");
-        systemPromptOverride += `\n\n[INTAKE CHAT] The user clicked "Chat more about this" on the ${topicName} question in the campaign intake questionnaire.
-The intake question was: "${question}"
-${optionsList ? `The options were:\n${optionsList}` : ""}
-
-INSTRUCTIONS:
-- Your FIRST response must be a short, friendly question asking what they'd like to chat about regarding ${topicName}. Example: "Sure! What about ${topicName} would you like to discuss?"
-- Do NOT explain the options, give recommendations, or answer anything yet.
-- Do NOT repeat or list the options from the questionnaire.
-- WAIT for the user to tell you what they need, THEN help them.
-- Keep responses concise and conversational.
-- Do NOT try to collect all intake answers or generate a campaign plan.
-- The user will return to the questionnaire when ready (via a "Continue campaign plan" button).`;
-      }
-
-      // ── Inject active plan context (for plan mode) ──
-      if (classifiedMode === MODES.PLAN) {
-        const activePlanId = conversation?.metadata?.active_plan_id;
-        if (activePlanId) {
-          const { data: activePlan } = await supabase
-            .from("campaign_plans")
-            .select("id, status, plan_data")
-            .eq("id", activePlanId)
-            .eq("user_id", user.id)
-            .single();
-          if (activePlan) {
-            const pd = activePlan.plan_data;
-            systemPromptOverride += `\n\nACTIVE PLAN (id=${activePlan.id}, status=${activePlan.status}):
-- Name: ${pd.campaign_name || "—"}
-- Objective: ${pd.objective || "—"}
-- Budget: ${pd.budget_display || "—"}
-- Audience: ${pd.audience?.description || "—"} (${pd.audience?.type || "—"})
-- Ad Sets: ${(pd.ad_sets || []).map((a) => `${a.name} (${a.budget_split_pct}%)`).join(", ") || "—"}
-When the user asks to change anything about this plan, call propose_plan_edit with the plan_id="${activePlan.id}" and the changed fields. NEVER call propose_plan_document or create_campaign for plan changes — those create brand new plans/campaigns and will not edit this draft. propose_plan_edit surfaces a HITL approval card; the plan is not mutated until the user clicks Apply.`;
-          }
-        }
-
-        // Inject learning signals from past campaigns (Phase 6).
-        // Even when empty, the read path exists so future post-test review
-        // writes flow automatically without code changes.
-        const signals = brandKit?.learning_signals;
-        if (signals && typeof signals === "object") {
-          const parts = [];
-          if (signals.winning_angles?.length)
-            parts.push(`Winning creative angles: ${signals.winning_angles.join(", ")}`);
-          if (signals.losing_angles?.length)
-            parts.push(`Losing creative angles (avoid): ${signals.losing_angles.join(", ")}`);
-          if (signals.winning_audiences?.length)
-            parts.push(`Best-performing audiences: ${signals.winning_audiences.join(", ")}`);
-          if (signals.losing_audiences?.length)
-            parts.push(`Underperforming audiences: ${signals.losing_audiences.join(", ")}`);
-          if (signals.notes?.length) parts.push(`Learnings: ${signals.notes.join("; ")}`);
-          if (parts.length > 0) {
-            systemPromptOverride += `\n\nLEARNINGS FROM PAST CAMPAIGNS:\n${parts.join("\n")}\nUse these when generating creative strategy, selecting angles, and writing hooks/headlines.`;
-          }
-        }
       }
 
       // ── Inject campaign selection for analyze mode ──
@@ -749,11 +470,9 @@ When the user asks to change anything about this plan, call propose_plan_edit wi
     }
 
     // Run DB operations in parallel: mode metadata update + user message insert + userData fetch
-    // Skip mode update when intakeChatAbout — mode was already included in the
-    // intake_paused persist above to avoid overwriting it with stale metadata.
     const existingMeta = conversation?.metadata || {};
     const metaUpdatePromise =
-      existingMeta.mode !== classifiedMode && !intakeChatAbout
+      existingMeta.mode !== classifiedMode
         ? supabase
             .from("conversations")
             .update({
@@ -773,7 +492,6 @@ When the user asks to change anything about this plan, call propose_plan_edit wi
         metadata: {
           mentions,
           ...(imageUrlsForMessage?.length > 0 && { image_urls: imageUrlsForMessage }),
-          ...(intakeCancel && { intakeCancel: true }),
           ...(extraMetadata?._hidden && { _hidden: true }),
         },
       })
@@ -796,43 +514,6 @@ When the user asks to change anything about this plan, call propose_plan_edit wi
         status: 500,
         headers: { "Content-Type": "application/json" },
       });
-    }
-
-    // ── Bulk intake short-circuit: skip normal streaming, go straight to plan generation ──
-    if (intakeBulkAnswers) {
-      const bulkEncoder = new TextEncoder();
-      const bulkStream = new ReadableStream({
-        async start(controller) {
-          try {
-            await runBulkIntakeController({
-              controller,
-              encoder: bulkEncoder,
-              userMessage,
-              intakeBulkAnswers,
-              brandKit,
-              businessProfile,
-              supabase,
-              userId: user.id,
-              conversationId,
-              conversation,
-              userEmail: user.email,
-              history: history || [],
-              discoveryData: conversation?.metadata?.discovery_intent || null,
-            });
-          } catch (error) {
-            console.error("Bulk intake error:", error);
-            try {
-              controller.enqueue(
-                bulkEncoder.encode(
-                  `data: ${JSON.stringify({ type: "error", error: error.message })}\n\n`
-                )
-              );
-              controller.close();
-            } catch (_) {}
-          }
-        },
-      });
-      return new Response(bulkStream, { headers: SSE_HEADERS });
     }
 
     const encoder = new TextEncoder();
@@ -967,9 +648,7 @@ When the user asks to change anything about this plan, call propose_plan_edit wi
             systemPromptOverride: finalSystemPrompt || null,
             userData,
             mentions: mentions || {},
-            // Fresh intake only needs a 1-2 sentence greeting — skip tools
-            // so the stream finishes fast and IntakeQuestionBlock appears instantly.
-            useTools: Boolean(systemPromptOverride) && !intakeOptions,
+            useTools: Boolean(systemPromptOverride),
             model: model || null,
             aspectRatio: aspectRatio || null,
             layoutId: layoutId || null,
@@ -986,8 +665,7 @@ When the user asks to change anything about this plan, call propose_plan_edit wi
             pixelId: metaIntegration?.metadata?.pixel_id || null,
             adAccountId: metaIntegration?.ad_account_id || null,
             mode: classifiedMode,
-            intakeOptions,
-            needsExtendedThinking: intakeOptions ? false : needsExtendedThinking,
+            needsExtendedThinking,
             needsDataConsult,
             activePlan,
             activePlanId,

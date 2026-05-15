@@ -11,6 +11,14 @@ export function useMentions({ assets, integrations, products }) {
   const [query, setQuery] = useState('');
   const [highlightedIndex, setHighlightedIndex] = useState(-1);
   const highlightedIndexRef = useRef(-1);
+  // Internal shape: { assets: [{id,label}], integrations: [...], products: [...] }
+  // External (returned) shape: id-arrays (see below). Internal carries label so
+  // we can prune entries when the user deletes the corresponding `@label` /
+  // `#label` / `/label` token from the input — without label tracking, removing
+  // a mention from the text leaves a stale id in state, and the backend uses
+  // the wrong (often first) selection. This is the source of the bug where
+  // @-picking product A, deleting it, then @-picking product B still resolved
+  // to A on submit.
   const [selectedMentions, setSelectedMentions] = useState({
     assets: [],
     integrations: [],
@@ -59,10 +67,15 @@ export function useMentions({ assets, integrations, products }) {
       option.type === 'product' ? 'products'
         : option.type === 'asset' ? 'assets'
           : 'integrations';
-    setSelectedMentions(prev => ({
-      ...prev,
-      [mentionKey]: [...prev[mentionKey], option.id],
-    }));
+    setSelectedMentions(prev => {
+      // Dedupe by label so re-picking the same product doesn't grow the list.
+      const existing = prev[mentionKey] || [];
+      const without = existing.filter(m => m.label !== option.label);
+      return {
+        ...prev,
+        [mentionKey]: [...without, { id: option.id, label: option.label }],
+      };
+    });
 
     // Build new input text with mention inserted
     const prefix = inputText.slice(0, triggerIndex);
@@ -139,16 +152,48 @@ export function useMentions({ assets, integrations, products }) {
     setSelectedMentions({ assets: [], integrations: [], products: [] });
   }, []);
 
+  // Drop mentions whose token is no longer in the input. Token shape per type
+  // mirrors what selectOption inserted: `@<label>`, `#<label>`, `/<label>`.
+  // Match label up to whitespace/end so a label that's a prefix of another
+  // (e.g. "Snowboard" vs "Snowboard Pro") doesn't false-positive.
+  const pruneMentionsFromText = useCallback((text) => {
+    setSelectedMentions(prev => {
+      const stillPresent = (char, label) => {
+        if (!label) return false;
+        const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        return new RegExp(`${char}${escaped}(?=\\s|$)`).test(text);
+      };
+      const nextProducts = prev.products.filter(m => stillPresent('@', m.label));
+      const nextAssets = prev.assets.filter(m => stillPresent('#', m.label));
+      const nextIntegrations = prev.integrations.filter(m => stillPresent('/', m.label));
+      if (
+        nextProducts.length === prev.products.length &&
+        nextAssets.length === prev.assets.length &&
+        nextIntegrations.length === prev.integrations.length
+      ) return prev;
+      return { products: nextProducts, assets: nextAssets, integrations: nextIntegrations };
+    });
+  }, []);
+
+  // External API: id-arrays. Callers (handleSubmit, etc.) consume ids; the
+  // {id,label} bookkeeping stays internal to this hook.
+  const selectedMentionIds = useMemo(() => ({
+    products: selectedMentions.products.map(m => m.id),
+    assets: selectedMentions.assets.map(m => m.id),
+    integrations: selectedMentions.integrations.map(m => m.id),
+  }), [selectedMentions]);
+
   return {
     trigger,
     options,
     hasMore,
     highlightedIndex,
     setHighlightedIndex: setHighlightedIndexWithRef,
-    selectedMentions,
+    selectedMentions: selectedMentionIds,
     handleInputChange,
     selectOption,
     handleKeyDown,
     resetMentions,
+    pruneMentionsFromText,
   };
 }

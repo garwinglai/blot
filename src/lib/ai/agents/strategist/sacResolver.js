@@ -98,6 +98,7 @@ const SAC_RESTRICTIONS = {
       { scope: "geo", text: "Country whitelist enforced. Only countries where real-money gaming is legal AND your license covers." },
       { scope: "audience", text: "Lookalike audiences blocked. Cold targeting only." },
       { scope: "demographics", text: "Age 21+ enforced in most regions. Detailed demographic targeting restricted." },
+      { scope: "creative", text: "No implication of guaranteed winnings. No targeting or depiction of minors. Responsible-gaming disclaimers required in jurisdictions that mandate them (e.g. UK, several US states)." },
       { scope: "review", text: "Manual review per ad. Time-to-active typically 48-72 hours." },
       { scope: "cost", text: "CPMs vary widely by jurisdiction. Budget benchmarks not yet supported for this vertical." },
     ],
@@ -169,6 +170,59 @@ export function resolveSac(industryLabel, subNicheChoice = null) {
     .map((code) => SAC_OPENERS[code])
     .filter(Boolean);
 
+  // Potential SAC — what COULD apply depending on the sub-niche answer.
+  // Computed when sub_niche is pending and at least one sub-niche option
+  // triggers a SAC. Drives the "if you pick X / if you pick Y" education
+  // in the LLM's chat_reasoning when surfacing the sub_niche card for
+  // industries with NO base SAC (Finance, Legal, Automotive Services,
+  // Mobile Apps & Games, Nonprofit). Without this, regime stays
+  // "STANDARD" until the user picks and the LLM is given no SAC context
+  // to warn from — Blot stays silent on restrictions the user hasn't
+  // committed to yet.
+  //
+  // Shape: { question, paths: [{ option_id, option_label, categories,
+  //   restrictions: [{scope, text, category}] }] }
+  // Paths include BOTH SAC-triggering options AND no-SAC options so the
+  // LLM can walk through the full decision tree honestly.
+  const potentialSac = (() => {
+    if (!subNichePending || !industry?.subNiche) return null;
+    const options = industry.subNiche.options || [];
+    let anyTriggers = false;
+    const paths = options.map((option) => {
+      const triggers = option.triggers || [];
+      if (triggers.length > 0) anyTriggers = true;
+      // Aggregate restrictions across all triggered categories for this
+      // option (e.g. mortgage_financing triggers CREDIT alone here;
+      // Real Estate's HOUSING is already in baseCategories above).
+      const optSeen = new Set();
+      const optRestrictions = [];
+      for (const code of triggers) {
+        const entry = SAC_RESTRICTIONS[code];
+        if (!entry) continue;
+        for (const r of entry.restrictions) {
+          const key = `${r.scope}::${r.text}`;
+          if (optSeen.has(key)) continue;
+          optSeen.add(key);
+          optRestrictions.push({ ...r, category: code });
+        }
+      }
+      return {
+        option_id: option.id,
+        option_label: option.label,
+        categories: triggers,
+        restrictions: optRestrictions,
+      };
+    });
+    // Only surface potential SAC when SOME option would trigger SAC —
+    // if all options resolve to no-SAC, there's nothing to warn about
+    // (the sub-niche is just metadata, not a compliance pivot).
+    if (!anyTriggers) return null;
+    return {
+      question: industry.subNiche.question,
+      paths,
+    };
+  })();
+
   return {
     regime,
     categories: finalCategories,
@@ -178,6 +232,7 @@ export function resolveSac(industryLabel, subNicheChoice = null) {
     openers,
     industry_label: industryLabel || null,
     industry_record: industry || null,
+    potential_sac: potentialSac,
   };
 }
 

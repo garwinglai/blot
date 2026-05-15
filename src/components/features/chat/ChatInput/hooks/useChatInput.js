@@ -13,6 +13,39 @@ function replaceAssetMention(text, oldName, newName) {
   return text.replace(new RegExp(`#${escaped}(?=\\s|$)`, "g"), `#${newName}`);
 }
 
+/**
+ * Rebuild mention id-arrays from the *final* input text by matching against the
+ * known products / assets / integrations lists. Single source of truth at submit
+ * time so deletions, retries, or out-of-order state never send a stale id.
+ *
+ * Match `@<title>` / `#<name>` / `/<label>` followed by whitespace or end of
+ * string so a product whose name is a prefix of another doesn't false-positive.
+ */
+function resolveMentionsFromText(text, { products = [], assets = [], integrations = [] }) {
+  const result = { products: [], assets: [], integrations: [] };
+  if (!text) return result;
+
+  const matchToken = (char, label) => {
+    if (!label) return false;
+    const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return new RegExp(`${char}${escaped}(?=\\s|$)`).test(text);
+  };
+
+  for (const p of products) {
+    if (matchToken("@", p.title)) result.products.push(p.dbId || p.id);
+  }
+  for (const a of assets) {
+    const name = a.name || a.file_name;
+    if (matchToken("#", name)) result.assets.push(a.id);
+  }
+  for (const i of integrations) {
+    if (!i.is_active) continue;
+    const label = i.platform ? i.platform.charAt(0).toUpperCase() + i.platform.slice(1) : null;
+    if (matchToken("/", label)) result.integrations.push(i.id || i.platform);
+  }
+  return result;
+}
+
 export default function useChatInput({
   onSubmit,
   assets,
@@ -48,6 +81,7 @@ export default function useChatInput({
     selectOption,
     handleKeyDown: mentionKeyDown,
     resetMentions,
+    pruneMentionsFromText,
   } = useMentions({ assets, integrations, products });
 
   const recordAssetMention = useCallback((assetId, name) => {
@@ -80,6 +114,13 @@ export default function useChatInput({
       return kept.length === prev.length ? prev : kept;
     });
   }, [value]);
+
+  // Prune selectedMentions on every text change. Without this, deleting an
+  // @-mention from the input leaves a stale id in state, so submit sends the
+  // wrong product (the one originally picked, not the one currently in text).
+  useEffect(() => {
+    pruneMentionsFromText(value);
+  }, [value, pruneMentionsFromText]);
 
   useEffect(() => {
     if (prefillText) {
@@ -163,6 +204,13 @@ export default function useChatInput({
     if ((!value.trim() && draftImages.length === 0) || isSubmitting || disabled) return;
     const messageContent = value.trim() || (draftImages.length > 0 ? "Here are my product images." : "");
 
+    // Resolve mentions from the *final* text, not from accumulated state.
+    // State can hold ids the user already deleted from the text (@A → delete →
+    // @B leaves both in state). Text is the ground truth — only ids whose
+    // `@<title>` / `#<name>` / `/<label>` token is actually present in the
+    // submitted message survive.
+    const resolvedMentions = resolveMentionsFromText(messageContent, { products, assets, integrations });
+
     setValue("");
     insertedAssetMentionsRef.current.clear();
     resetMentions();
@@ -170,11 +218,11 @@ export default function useChatInput({
     const productImages = draftImages.map((i) => ({ url: i.url, imageName: i.name || "Image" }));
     setDraftImages([]);
     try {
-      await onSubmit(messageContent, { ...selectedMentions }, autoMode ? "auto" : selectedModel, null, null, productImages);
+      await onSubmit(messageContent, resolvedMentions, autoMode ? "auto" : selectedModel, null, null, productImages);
     } finally {
       setIsSubmitting(false);
     }
-  }, [value, draftImages, isSubmitting, disabled, selectedMentions, autoMode, selectedModel, onSubmit, resetMentions]);
+  }, [value, draftImages, isSubmitting, disabled, products, assets, integrations, autoMode, selectedModel, onSubmit, resetMentions]);
 
   const handleOptionSelect = useCallback(
     (option) => {

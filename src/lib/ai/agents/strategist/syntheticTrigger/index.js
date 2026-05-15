@@ -48,6 +48,8 @@ import { persistCacheUpdates } from "../contextCache";
 import {
   persistWorkingDraft,
   clearAudienceDefault,
+  buildFunnelCardPayload,
+  fusedEmitPlanDocument,
 } from "../sharedHelpers";
 import { logEvent } from "@/lib/utils/eventLog";
 import { buildSyntheticTriggerResponse } from "./preambleBuilders";
@@ -221,7 +223,22 @@ export async function runSyntheticTrigger({
   // plan yet for this draft. Single-shot generate-object call, NOT the
   // conversational LLM stream. Same retry-with-sanity-feedback pattern as
   // runStrategist so review-card consumers see equivalent output.
-  if (gaps.hard.length === 0 && !workingDraft.blot_decisions?.proposed_plan) {
+  //
+  // Skipped while SOFT/INFO recommendations are pending acknowledgement so
+  // panel-driven fixes (Meta connect, pixel pick, audience upload) flow into
+  // the latest context before plan generation. Mirrors the same gate in
+  // runStrategist's pre-stream plan gen. Without this, the plan gets written
+  // to working_draft.blot_decisions.proposed_plan but never emitted (phase =
+  // recommendations_review), and the runStrategist post-ack gate then skips
+  // fused emit because finalDraftHasNoPlan is false — leaving the user with
+  // a "looks good" handoff from blot and no CampaignLinkCard.
+  const recsPendingAck = (() => {
+    if (workingDraft.user_inputs?.recommendations_acknowledged_at) return false;
+    const softCount = gaps.soft?.length || 0;
+    const infoCount = gaps.info?.length || 0;
+    return (softCount + infoCount) > 0;
+  })();
+  if (gaps.hard.length === 0 && !workingDraft.blot_decisions?.proposed_plan && !recsPendingAck) {
     try {
       const decisionContext = computeDecisionContext({
         workingDraft,
@@ -300,7 +317,53 @@ export async function runSyntheticTrigger({
   };
 
   // ── Derive phase + dispatch preamble ──────────────────────────────────
-  const phase = derivePhaseFn(workingDraft, context.context_snapshot);
+  // Re-classify gaps from the post-mutation draft (audience refresh + plan
+  // articulator + SAC + soft warnings have all run since the L173 gaps
+  // snapshot) and pass into derivePhase so it doesn't re-do the work.
+  let phaseGaps = classifyGaps(workingDraft, context.context_snapshot);
+  let phase = derivePhaseFn(workingDraft, context.context_snapshot, phaseGaps);
+
+  // Fused emit (synthetic-trigger path) — when card submission landed the
+  // user in plan_review with a freshly articulated plan, bypass the
+  // review-card hop entirely. Write the campaign_plans row server-side and
+  // surface CampaignLinkCard on this same synthetic turn.
+  let planDocument = null;
+  if (phase === "plan_review" && workingDraft.blot_decisions?.proposed_plan) {
+    const fused = await fusedEmitPlanDocument({
+      supabase, userId, conversationId,
+      brandKit, businessProfile,
+      workingDraft,
+      contextSnapshot: context.context_snapshot,
+    });
+    if (fused.planDocument) {
+      planDocument = fused.planDocument;
+      emitSSE({ type: "plan_document", data: planDocument });
+      workingDraft = {
+        ...workingDraft,
+        user_inputs: {
+          ...(workingDraft.user_inputs || {}),
+          proposed_at: new Date().toISOString(),
+        },
+        updated_at: new Date().toISOString(),
+      };
+      // Re-derive so the preamble builder sees emit, not plan_review.
+      phaseGaps = classifyGaps(workingDraft, context.context_snapshot);
+      phase = derivePhaseFn(workingDraft, context.context_snapshot, phaseGaps);
+      logEvent({
+        level: "info", source: "synthetic", eventType: "plan.emitted",
+        message: "Synthetic trigger emitted plan via fused-emit",
+        context: {
+          conversation_id: conversationId,
+          plan_id: planDocument.plan_id,
+          campaign_entity_id: planDocument.campaign_entity_id,
+          path: "synthetic_fused",
+        },
+        userId,
+      }).catch(() => {});
+    } else {
+      console.warn("[synthetic:fused-emit] failed:", fused.error);
+    }
+  }
 
   emitSSE({
     type: "strategist_state",
@@ -309,13 +372,15 @@ export async function runSyntheticTrigger({
     gap_count: gaps.hard.length + gaps.soft.length,
   });
 
-  const { preamble, intakeCardRequest, reviewCardData } = buildSyntheticTriggerResponse({
+  const { preamble, intakeCardRequest, recommendationsPayload } = buildSyntheticTriggerResponse({
     phase,
     justSubmittedCardType: cardType,
     workingDraft,
     contextSnapshot: context.context_snapshot,
-    gaps,
+    gaps: phaseGaps,
     budgetRec,
+    budgetStrategy,
+    planEmitted: !!planDocument,
   });
 
   if (preamble) {
@@ -344,6 +409,14 @@ export async function runSyntheticTrigger({
       .catch((e) => console.warn("[synthetic] cache updates persist failed:", e.message));
   }
 
+  // Funnel card payload — attach when this turn surfaces a budget_schedule
+  // card AND the funnel estimator (AI Call B) produced sourced ranges.
+  // Mirrors runStrategist's funnel rendering so the card surfaces on
+  // synthetic-trigger turns too. Without this, the funnel card would only
+  // appear on LLM turns, leaving submit-flow users without the visual.
+  const showBudgetCards = intakeCardRequest?.card_type === "budget_schedule";
+  const funnelPayload = showBudgetCards ? buildFunnelCardPayload(budgetRec) : null;
+
   // ── Build assistant message metadata + emit done ──────────────────────
   const messageMetadata = {
     mode: "plan",
@@ -351,7 +424,14 @@ export async function runSyntheticTrigger({
     phase,
     intent: "plan_action",
     ...(intakeCardRequest && { intake_card_request: intakeCardRequest }),
-    ...(reviewCardData && { review_card_data: reviewCardData }),
+    ...(planDocument && {
+      plan_id: planDocument.plan_id,
+      plan_data: planDocument.plan_data,
+      campaign_entity_id: planDocument.campaign_entity_id,
+      campaign_name: planDocument.campaign_name,
+    }),
+    ...(recommendationsPayload && { recommendations: recommendationsPayload }),
+    ...(funnelPayload && { funnel_card: funnelPayload }),
   };
 
   const optimisticMessage = {
@@ -391,9 +471,35 @@ export async function runSyntheticTrigger({
     card_type: cardType,
     phase_after: phase,
     intake_card: intakeCardRequest?.card_type || null,
-    review_card_rendered: !!reviewCardData,
+    plan_emitted: !!planDocument,
+    recommendations_rendered: !!recommendationsPayload,
+    recommendations_soft_count: recommendationsPayload?.soft?.length || 0,
+    recommendations_info_count: recommendationsPayload?.info?.length || 0,
     preamble_chars: preamble?.length || 0,
   }, { depth: null, colors: true });
+
+  // After a fused emit, wipe the conversation's working_draft and stamp
+  // active_plan_id — mirrors the post-propose_plan_document cleanup in
+  // runStrategist so the next turn boots from the persisted plan rather
+  // than re-articulating from a stale draft.
+  if (planDocument?.plan_id) {
+    try {
+      const { data: freshConv } = await supabase
+        .from("conversations")
+        .select("metadata")
+        .eq("id", conversationId)
+        .eq("user_id", userId)
+        .maybeSingle();
+      const freshMeta = freshConv?.metadata || {};
+      await supabase
+        .from("conversations")
+        .update({ metadata: { ...freshMeta, active_plan_id: planDocument.plan_id, working_draft: null } })
+        .eq("id", conversationId)
+        .eq("user_id", userId);
+    } catch (e) {
+      console.warn("[synthetic] post-emit metadata write failed:", e.message);
+    }
+  }
 }
 
 // ── Internals ──────────────────────────────────────────────────────────────

@@ -18,6 +18,10 @@ export function useChat(conversationId) {
   const reveal = useStreamReveal();
   const [thinkingStep, setThinkingStep] = useState(null);
   const [thinkingContent, setThinkingContent] = useState("");
+  // Pre-LLM acknowledgement chunk (separate from streamingContent so the
+  // ThinkingIndicator stays visible BELOW the ack bubble until the LLM
+  // actually starts streaming). See runStrategist.js → emitSSE({ type: "ack" }).
+  const [ackContent, setAckContent] = useState("");
   const [pipelineSteps, setPipelineSteps] = useState([]);
   const [error, setError] = useState(null);
   const [activePlanId, setActivePlanId] = useState(null);
@@ -106,6 +110,7 @@ export function useChat(conversationId) {
       setStreamingPlanData(null);
       setThinkingStep(null);
       setThinkingContent("");
+      setAckContent("");
       setPipelineSteps([]);
       setError(null);
       setActivePlanId(null);
@@ -183,74 +188,11 @@ export function useChat(conversationId) {
         }
       }
       setLatestPlanMessageId(foundLatestPlan);
-      // Path C dead-letter: under ?s=1, ignore Path A intake artifacts.
-      // The plan locks "intake_state from earlier turns is dead-letter; we don't
-      // migrate." Without this guard, a Path A intake message from before the
-      // user flipped the URL flag would re-mount the wizard inside Path C.
-      const strategistRoute = typeof window !== "undefined"
-        && new URLSearchParams(window.location.search).get("s") === "1";
-      if (strategistRoute) {
-        setIntakeActive(false);
-        setIntakeQuestions(null);
-        setIntakePaused(null);
-        return;
-      }
-      // Restore paused intake state from conversation metadata
-      const persistedPause = conversationData.conversation?.metadata?.intake_paused;
-      if (persistedPause) {
-        const intakeMsg = conversationData.messages?.find(
-          (m) => m.metadata?.prompt_for_choice?.type === "intake_questions"
-        );
-        if (intakeMsg) {
-          if (persistedPause.auto) {
-            // Auto-paused (user navigated away mid-wizard) — resume immediately
-            setIntakeActive(true);
-            setIntakeQuestions(intakeMsg.metadata.prompt_for_choice);
-            setIntakeInitialAnswers(persistedPause.answers || {});
-            setIntakeResumeStep(persistedPause.step ?? 0);
-            if (intakeMsg.metadata.prompt_for_choice._extracted) {
-              setIntakeSuggestedAnswers(intakeMsg.metadata.prompt_for_choice._extracted);
-            }
-            fetch(`/api/conversations/${conversationId}/clear-intake-pause`, { method: "POST" }).catch(() => {});
-          } else {
-            // User-initiated pause (chat about) — show "Continue campaign plan" button
-            setIntakePaused({
-              step: persistedPause.step,
-              answers: persistedPause.answers,
-              questions: intakeMsg.metadata.prompt_for_choice,
-            });
-            setIntakeActive(false);
-            setIntakeQuestions(null);
-          }
-        }
-      } else if (!intakePausedRef.current) {
-        // Restore active intake — scan all messages (intake msg may not be last
-        // if user paused to chat about a question and then resumed)
-        const intakeMsg = [...(conversationData.messages || [])].reverse().find(
-          (m) => m.metadata?.prompt_for_choice?.type === "intake_questions"
-        );
-        // Only restore if no plan was submitted or intake was cancelled after the intake message
-        const intakeMsgIdx = intakeMsg ? conversationData.messages.indexOf(intakeMsg) : -1;
-        const intakeClosedAfter = intakeMsgIdx >= 0 && conversationData.messages.slice(intakeMsgIdx + 1).some(
-          (m) => (m.metadata?.plan_id && m.metadata?.plan_data) || m.metadata?.intakeCancel
-        );
-        if (intakeMsg && !intakeClosedAfter) {
-          setIntakeActive(true);
-          setIntakeQuestions(intakeMsg.metadata.prompt_for_choice);
-          if (intakeMsg.metadata.prompt_for_choice._extracted) {
-            setIntakeSuggestedAnswers(intakeMsg.metadata.prompt_for_choice._extracted);
-          }
-        } else {
-          setIntakeActive(false);
-          setIntakeQuestions(null);
-        }
-        // Populate refs so reviseIntake works after page refresh
-        if (intakeMsg && intakeClosedAfter) {
-          lastIntakeQuestionsRef.current = intakeMsg.metadata.prompt_for_choice;
-          const savedAnswers = conversationData.conversation?.metadata?.intake_state?.answers;
-          if (savedAnswers) lastIntakeAnswersRef.current = savedAnswers;
-        }
-      }
+      // Strategist owns intake — legacy Path A intake state is dead-letter.
+      // Old intake messages in conversation history are not re-mounted.
+      setIntakeActive(false);
+      setIntakeQuestions(null);
+      setIntakePaused(null);
       return;
     }
     // Same conv: don't overwrite if we have fresher data (just got from stream)
@@ -268,59 +210,8 @@ export function useChat(conversationId) {
       }
     }
     if (syncedLatestPlan) setLatestPlanMessageId(syncedLatestPlan);
-    // Path C dead-letter (mirrors the switch-load branch above): under
-    // ?s=1, never re-mount Path A intake from message history.
-    const strategistRoute = typeof window !== "undefined"
-      && new URLSearchParams(window.location.search).get("s") === "1";
-    if (strategistRoute) return;
-    // Restore intake state when data arrives (handles reload where isConversationSwitch
-    // was consumed before SWR data was ready)
-    const persistedPause = conversationData.conversation?.metadata?.intake_paused;
-    if (persistedPause && !intakePausedRef.current) {
-      const intakeMsg = conversationData.messages?.find(
-        (m) => m.metadata?.prompt_for_choice?.type === "intake_questions"
-      );
-      if (intakeMsg) {
-        if (persistedPause.auto) {
-          setIntakeActive(true);
-          setIntakeQuestions(intakeMsg.metadata.prompt_for_choice);
-          setIntakeInitialAnswers(persistedPause.answers || {});
-          setIntakeResumeStep(persistedPause.step ?? 0);
-          if (intakeMsg.metadata.prompt_for_choice._extracted) {
-            setIntakeSuggestedAnswers(intakeMsg.metadata.prompt_for_choice._extracted);
-          }
-          fetch(`/api/conversations/${conversationId}/clear-intake-pause`, { method: "POST" }).catch(() => {});
-        } else {
-          setIntakePaused({
-            step: persistedPause.step,
-            answers: persistedPause.answers,
-            questions: intakeMsg.metadata.prompt_for_choice,
-          });
-        }
-      }
-    } else if (!intakePausedRef.current && !intakeActive && !intakeCancelledRef.current) {
-      // Scan all messages for intake (not just last — may have chat-about msgs after it)
-      const intakeMsg = [...(conversationData.messages || [])].reverse().find(
-        (m) => m.metadata?.prompt_for_choice?.type === "intake_questions"
-      );
-      const intakeMsgIdx = intakeMsg ? conversationData.messages.indexOf(intakeMsg) : -1;
-      const intakeClosedAfter = intakeMsgIdx >= 0 && conversationData.messages.slice(intakeMsgIdx + 1).some(
-        (m) => (m.metadata?.plan_id && m.metadata?.plan_data) || m.metadata?.intakeCancel
-      );
-      if (intakeMsg && !intakeClosedAfter) {
-        setIntakeActive(true);
-        setIntakeQuestions(intakeMsg.metadata.prompt_for_choice);
-        if (intakeMsg.metadata.prompt_for_choice._extracted) {
-          setIntakeSuggestedAnswers(intakeMsg.metadata.prompt_for_choice._extracted);
-        }
-      }
-      // Populate refs so reviseIntake works after page refresh
-      if (intakeMsg && intakeClosedAfter) {
-        lastIntakeQuestionsRef.current = intakeMsg.metadata.prompt_for_choice;
-        const savedAnswers = conversationData.conversation?.metadata?.intake_state?.answers;
-        if (savedAnswers) lastIntakeAnswersRef.current = savedAnswers;
-      }
-    }
+    // Strategist owns intake — legacy Path A intake state is dead-letter.
+    // Old intake messages in conversation history are not re-mounted.
   }, [conversationData, conversationId]);
 
   const sendMessage = useCallback(
@@ -356,6 +247,7 @@ export function useChat(conversationId) {
       setStreamingPlanData(null);
       setThinkingStep(null);
       setThinkingContent("");
+      setAckContent("");
       setPipelineSteps([]);
       setError(null);
 
@@ -363,17 +255,7 @@ export function useChat(conversationId) {
       abortControllerRef.current = controller;
 
       try {
-        // Forward the ?s=1 URL param from the browser to the API so the server
-        // can branch onto Path C. The fetch URL is independent of
-        // window.location, so we reconstruct the relevant query manually.
-        const stratParam =
-          typeof window !== "undefined"
-            ? new URLSearchParams(window.location.search).get("s")
-            : null;
-        const streamUrl =
-          stratParam === "1" ? "/api/chat/stream?s=1" : "/api/chat/stream";
-
-        const response = await fetch(streamUrl, {
+        const response = await fetch("/api/chat/stream", {
           signal: controller.signal,
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -478,6 +360,15 @@ export function useChat(conversationId) {
               setStreamingPromptForChoice(data);
             }
           },
+          onAck: (content) => {
+            // Pre-LLM ack. Renders as an instant text bubble while the LLM
+            // is still warming up. Crucially: does NOT touch streamingContent
+            // or thinkingStep — the ThinkingIndicator (Blot mascot + cycling
+            // phrases) keeps showing below the ack bubble until the first
+            // real LLM chunk arrives via onChunk.
+            if (isStale()) return;
+            setAckContent(content);
+          },
           onChunk: (chunk) => {
             if (isStale()) return;
             if (!streamedContent) {
@@ -496,6 +387,7 @@ export function useChat(conversationId) {
             // both state updates into one render, so the streaming ghost
             // disappears and the final message appears atomically (no blink)
             reveal.reset();
+            setAckContent("");
             setStreamingPromptForChoice(null);
             setStreamingPlanData(null);
             // Merge buffered intake data into message metadata so ChatMessage's
@@ -715,6 +607,7 @@ export function useChat(conversationId) {
     isLoading,
     isFetchingConversation,
     streamingContent: reveal.displayed,
+    ackContent,
     streamingPromptForChoice,
     streamingPlanData,
     thinkingStep,

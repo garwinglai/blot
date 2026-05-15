@@ -163,4 +163,38 @@ describe("computeBudgetStrategy", () => {
     expect(s.kill_cpa_cents).toBe(5000);
     expect(s.kill_at_day).toBe(3);
   });
+
+  it("monthly_period — below floor surfaces stay-vs-raise paths", () => {
+    // $500/month → ~$17/day, well below the $285.72 floor.
+    const extracted = { stated_total_cents: 50000, stated_period: "monthly" };
+    const s = computeBudgetStrategy({
+      workingDraft: baseDraft, contextSnapshot: baseCtx, budgetRecommendation: baseRec, extracted,
+    });
+    expect(s.case).toBe("monthly_period");
+    expect(s.stated_shape).toBe("monthly");
+    expect(s.options.length).toBe(2);
+    // First option = user's pace, stretched runway. Second = floor + 7d.
+    expect(s.options[0].daily_cents).toBe(Math.round(50000 / 30));
+    expect(s.options[0].duration_days).toBeGreaterThan(7);
+    expect(s.options[1].daily_cents).toBe(baseRec.recommended_daily_cents);
+    expect(s.options[1].duration_days).toBe(7);
+    // Blot recommends the floor when user's stated pace is below it.
+    expect(s.recommended_daily_cents).toBe(baseRec.recommended_daily_cents);
+    expect(s.honored_user_inputs).toContain("stated_total");
+  });
+
+  it("weekly_period — daily-equiv above floor confirms the translation", () => {
+    // $3500/week → $500/day, comfortably above the $285.72 floor.
+    const extracted = { stated_total_cents: 350000, stated_period: "weekly" };
+    const s = computeBudgetStrategy({
+      workingDraft: baseDraft, contextSnapshot: baseCtx, budgetRecommendation: baseRec, extracted,
+    });
+    expect(s.case).toBe("weekly_period");
+    expect(s.stated_shape).toBe("weekly");
+    expect(s.options.length).toBe(1);
+    expect(s.options[0].daily_cents).toBe(Math.round(350000 / 7));
+    expect(s.options[0].duration_days).toBe(7);
+    // Blot honors the user's pace when it clears the floor.
+    expect(s.recommended_daily_cents).toBe(Math.round(350000 / 7));
+  });
 });

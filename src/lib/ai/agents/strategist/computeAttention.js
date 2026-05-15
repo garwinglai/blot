@@ -65,7 +65,7 @@ export function computeAttention({ workingDraft, contextSnapshot }) {
   if (bd.proposed_plan_meta?.source === "no_viable_path") {
     blockers.push({
       type: "no_viable_plan",
-      title: "Blot can't generate a viable plan with current inputs",
+      title: "I can't generate a viable plan with current inputs",
       detail: "Likely cause: budget too low to clear Meta's learning floor for any optimization event, OR pixel has zero events. Adjust budget or pick a different optimization path.",
     });
   }

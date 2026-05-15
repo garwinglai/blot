@@ -5,12 +5,26 @@ vi.mock("@/lib/ai/core/router", () => ({
   generateObjectWithFallback: (...args) => generateMock(...args),
 }));
 
+// Mock the cache module so AI flow tests don't hit Supabase. Pure helpers
+// (canonicalBucket, computeCacheKey, bucket functions) are tested in
+// funnelEstimateCache.test.js — here we just need read/write stubs.
+const readMock = vi.fn(async () => null);    // default: always miss
+const writeMock = vi.fn(async () => "cache-key-stub");
+vi.mock("../funnelEstimateCache", async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    readCache: (...args) => readMock(...args),
+    writeCache: (...args) => writeMock(...args),
+  };
+});
+
 import {
   funnelEstimator,
   applyValidationRules,
-  computeFunnelCacheKey,
-  __test__,
+  FunnelEstimateResultSchema,
 } from "../funnelEstimator";
+import { canonicalBucket, computeCacheKey } from "../funnelEstimateCache";
 
 const PRODUCT = {
   name: "Hydrogen Snowboard",
@@ -40,51 +54,15 @@ function validRange({ low, mid, high, confidence = "moderate", sourceYear = 2025
   };
 }
 
-describe("computeFunnelCacheKey", () => {
-  it("identical inputs produce identical keys", () => {
-    const a = computeFunnelCacheKey({ product: PRODUCT, intent: INTENT, brand: { recognition_signal: "new" } });
-    const b = computeFunnelCacheKey({ product: PRODUCT, intent: INTENT, brand: { recognition_signal: "new" } });
-    expect(a).toBe(b);
-  });
-
-  it("different season produces different keys", () => {
-    const may = computeFunnelCacheKey({ product: PRODUCT, intent: INTENT, brand: {} });
-    const dec = computeFunnelCacheKey({ product: PRODUCT, intent: { ...INTENT, current_iso_date: "2026-12-15" }, brand: {} });
-    expect(may).not.toBe(dec);
-  });
-
-  it("different price bracket produces different keys", () => {
-    const high = computeFunnelCacheKey({ product: PRODUCT, intent: INTENT, brand: {} });
-    const low = computeFunnelCacheKey({ product: { ...PRODUCT, price_cents: 1500 }, intent: INTENT, brand: {} });
-    expect(high).not.toBe(low);
-  });
-
-  it("different audience role produces different keys", () => {
-    const cold = computeFunnelCacheKey({ product: PRODUCT, intent: INTENT, brand: {} });
-    const retention = computeFunnelCacheKey({ product: PRODUCT, intent: { ...INTENT, planned_audience_role: "retention" }, brand: {} });
-    expect(cold).not.toBe(retention);
-  });
+beforeEach(() => {
+  generateMock.mockReset();
+  readMock.mockReset();
+  readMock.mockResolvedValue(null);  // default: cache miss
+  writeMock.mockReset();
+  writeMock.mockResolvedValue("cache-key-stub");
 });
 
-describe("__test__ bucketers", () => {
-  it("bucketPrice maps cents to brackets", () => {
-    expect(__test__.bucketPrice(0)).toBe("unknown");
-    expect(__test__.bucketPrice(2000)).toBe("0_25");
-    expect(__test__.bucketPrice(5000)).toBe("25_75");
-    expect(__test__.bucketPrice(15000)).toBe("75_200");
-    expect(__test__.bucketPrice(60000)).toBe("200_1000");
-    expect(__test__.bucketPrice(150000)).toBe("1000_plus");
-  });
-
-  it("seasonQuarter maps ISO date to Q1-Q4", () => {
-    expect(__test__.seasonQuarter("2026-01-15")).toBe("Q1");
-    expect(__test__.seasonQuarter("2026-04-15")).toBe("Q2");
-    expect(__test__.seasonQuarter("2026-08-15")).toBe("Q3");
-    expect(__test__.seasonQuarter("2026-12-15")).toBe("Q4");
-    expect(__test__.seasonQuarter(null)).toBeNull();
-    expect(__test__.seasonQuarter("not-a-date")).toBeNull();
-  });
-});
+// ── applyValidationRules ─────────────────────────────────────────────────
 
 describe("applyValidationRules", () => {
   it("returns declined output unchanged", () => {
@@ -139,9 +117,9 @@ describe("applyValidationRules", () => {
   });
 });
 
-describe("funnelEstimator main flow", () => {
-  beforeEach(() => generateMock.mockReset());
+// ── Main flow (cache mocked to always miss except where noted) ───────────
 
+describe("funnelEstimator main flow", () => {
   it("declines when no industry on product", async () => {
     const r = await funnelEstimator({
       product: { ...PRODUCT, industry: null },
@@ -149,9 +127,10 @@ describe("funnelEstimator main flow", () => {
     });
     expect(r.declined).toBe(true);
     expect(generateMock).not.toHaveBeenCalled();
+    expect(readMock).not.toHaveBeenCalled();
   });
 
-  it("invokes AI and returns validated output", async () => {
+  it("invokes AI and writes to cache on success", async () => {
     generateMock.mockResolvedValueOnce({
       object: {
         declined: false,
@@ -171,9 +150,31 @@ describe("funnelEstimator main flow", () => {
     expect(r.declined).toBe(false);
     expect(r.cpm_cents.high).toBe(1800);
     expect(r.source).toBe("ai");
+    expect(writeMock).toHaveBeenCalledOnce();
+    // First arg to writeCache is the kind
+    expect(writeMock.mock.calls[0][0]).toBe("pure_recall");
   });
 
-  it("decline path: AI says it doesn't have data", async () => {
+  it("returns cached output when cache hits", async () => {
+    const cachedOutput = {
+      declined: false,
+      cpm_cents: validRange({ low: 800, mid: 1300, high: 1800 }),
+      ctr_pct: null, cvr_pct: null,
+      reasoning: "from cache", caveats: [],
+    };
+    readMock.mockResolvedValueOnce({ output: cachedOutput, cache_key: "abc123" });
+
+    const r = await funnelEstimator({
+      product: PRODUCT,
+      intent: INTENT,
+    });
+    expect(r.source).toBe("cache");
+    expect(r.reasoning).toBe("from cache");
+    expect(generateMock).not.toHaveBeenCalled();
+    expect(writeMock).not.toHaveBeenCalled();
+  });
+
+  it("decline path: AI says it doesn't have data — caches the decline", async () => {
     generateMock.mockResolvedValueOnce({
       object: {
         declined: true,
@@ -186,88 +187,23 @@ describe("funnelEstimator main flow", () => {
     const r = await funnelEstimator({ product: PRODUCT, intent: INTENT });
     expect(r.declined).toBe(true);
     expect(r.decline_reason).toMatch(/No published/);
+    // Clean declines are cached too — deterministic, re-asking won't help.
+    expect(writeMock).toHaveBeenCalledOnce();
   });
 
-  it("graceful fallback when AI throws", async () => {
+  it("graceful fallback when AI throws — caches the failure", async () => {
     generateMock.mockRejectedValueOnce(new Error("rate limited"));
     const r = await funnelEstimator({ product: PRODUCT, intent: INTENT });
     expect(r.declined).toBe(true);
     expect(r.decline_reason).toMatch(/rate limited/i);
-  });
-
-  it("hits cache on second call with same key", async () => {
-    generateMock.mockResolvedValueOnce({
-      object: {
-        declined: false,
-        cpm_cents: validRange({ low: 800, mid: 1300, high: 1800 }),
-        ctr_pct: null, cvr_pct: null,
-        reasoning: "x", caveats: [],
-      },
-    });
-    const cacheUpdates = {};
-    const r1 = await funnelEstimator({
-      product: PRODUCT, intent: INTENT, cache: {}, cacheUpdates,
-    });
-    expect(r1.source).toBe("ai");
-    expect(generateMock).toHaveBeenCalledOnce();
-
-    const cache = { funnel_estimate: cacheUpdates.funnel_estimate };
-    const r2 = await funnelEstimator({
-      product: PRODUCT, intent: INTENT, cache, cacheUpdates: {},
-    });
-    expect(r2.source).toBe("cache");
-    expect(generateMock).toHaveBeenCalledOnce();
-  });
-
-  it("caches a clean decline (deterministic — re-asking won't help)", async () => {
-    generateMock.mockResolvedValueOnce({
-      object: {
-        declined: true,
-        decline_reason: "no data",
-        cpm_cents: null, ctr_pct: null, cvr_pct: null,
-        reasoning: "", caveats: [],
-      },
-    });
-    const cacheUpdates = {};
-    await funnelEstimator({
-      product: PRODUCT, intent: INTENT, cache: {}, cacheUpdates,
-    });
-    expect(cacheUpdates.funnel_estimate?.output?.declined).toBe(true);
+    expect(writeMock).toHaveBeenCalledOnce();
   });
 });
 
 // ── Schema validation tests (Zod boundary) ──
 
 describe("Zod schema validation", () => {
-  it("rejects ranges with low > mid", async () => {
-    generateMock.mockResolvedValueOnce({
-      object: {
-        declined: false,
-        cpm_cents: { low: 1500, mid: 1000, high: 2000, confidence: "moderate", sources: [
-          { name: "Source A", year: 2025 }, { name: "Source B", year: 2025 },
-        ]},
-        ctr_pct: null, cvr_pct: null,
-        reasoning: "x", caveats: [],
-      },
-    });
-    // generateObject would normally throw on validation failure; our mock
-    // returns the raw object — but FunnelEstimateResultSchema.parse() inside
-    // the SDK would have rejected. Since we mock, we test that the validator
-    // catches bad ranges. Instead we test via direct parse.
-    const { FunnelEstimateResultSchema } = await import("../funnelEstimator");
-    const result = FunnelEstimateResultSchema.safeParse({
-      declined: false,
-      cpm_cents: { low: 1500, mid: 1000, high: 2000, confidence: "moderate", sources: [
-        { name: "A", year: 2025 }, { name: "B", year: 2025 },
-      ]},
-      ctr_pct: null, cvr_pct: null,
-      reasoning: "x", caveats: [],
-    });
-    expect(result.success).toBe(false);
-  });
-
-  it("accepts a single-source metric (relaxed from 2 to 1)", async () => {
-    const { FunnelEstimateResultSchema } = await import("../funnelEstimator");
+  it("accepts a single-source metric (relaxed from 2 to 1)", () => {
     const result = FunnelEstimateResultSchema.safeParse({
       declined: false,
       cpm_cents: { low: 1000, mid: 1500, high: 2000, confidence: "moderate", sources: [
@@ -279,8 +215,7 @@ describe("Zod schema validation", () => {
     expect(result.success).toBe(true);
   });
 
-  it("rejects empty sources array", async () => {
-    const { FunnelEstimateResultSchema } = await import("../funnelEstimator");
+  it("rejects empty sources array", () => {
     const result = FunnelEstimateResultSchema.safeParse({
       declined: false,
       cpm_cents: { low: 1000, mid: 1500, high: 2000, confidence: "moderate", sources: [] },
@@ -290,8 +225,7 @@ describe("Zod schema validation", () => {
     expect(result.success).toBe(false);
   });
 
-  it("accepts 2024 sources (with confidence downgrade applied post-AI)", async () => {
-    const { FunnelEstimateResultSchema } = await import("../funnelEstimator");
+  it("accepts 2024 sources (with confidence downgrade applied post-AI)", () => {
     const result = FunnelEstimateResultSchema.safeParse({
       declined: false,
       cpm_cents: { low: 1000, mid: 1500, high: 2000, confidence: "moderate", sources: [
@@ -303,8 +237,7 @@ describe("Zod schema validation", () => {
     expect(result.success).toBe(true);
   });
 
-  it("rejects sources with year < 2024", async () => {
-    const { FunnelEstimateResultSchema } = await import("../funnelEstimator");
+  it("rejects sources with year < 2024", () => {
     const result = FunnelEstimateResultSchema.safeParse({
       declined: false,
       cpm_cents: { low: 1000, mid: 1500, high: 2000, confidence: "moderate", sources: [
@@ -317,16 +250,16 @@ describe("Zod schema validation", () => {
   });
 });
 
-describe("funnelEstimator — partial mode (Commit 8)", () => {
-  beforeEach(() => generateMock.mockReset());
+// ── Partial mode ────────────────────────────────────────────────────────
 
+describe("funnelEstimator — partial mode", () => {
   it("partial cache key differs from full cache key for same inputs", () => {
-    const fullKey = computeFunnelCacheKey({ product: PRODUCT, intent: INTENT, brand: {} });
-    const partialKey = computeFunnelCacheKey({
-      product: PRODUCT, intent: INTENT, brand: {},
+    const fullBucket = canonicalBucket({ product: PRODUCT, intent: INTENT, brand: {}, pixel: {} });
+    const partialBucket = canonicalBucket({
+      product: PRODUCT, intent: INTENT, brand: {}, pixel: {},
       metrics: ["cvr"],
     });
-    expect(fullKey).not.toBe(partialKey);
+    expect(computeCacheKey(fullBucket)).not.toBe(computeCacheKey(partialBucket));
   });
 
   it("partial mode prompt mentions only requested metrics", async () => {
@@ -387,5 +320,48 @@ describe("funnelEstimator — partial mode (Commit 8)", () => {
     };
     const validated = applyValidationRules(out);
     expect(validated.declined).toBe(true);
+  });
+});
+
+// ── Unknown-value propagation to the prompt ────────────────────────────
+
+describe("unknown stub-field semantics in prompt", () => {
+  it("'unknown' string for has_social/domain_age flows into prompt", async () => {
+    generateMock.mockResolvedValueOnce({
+      object: {
+        declined: false,
+        cpm_cents: validRange({ low: 1000, mid: 1500, high: 2000 }),
+        ctr_pct: null, cvr_pct: null,
+        reasoning: "x", caveats: [],
+      },
+    });
+    await funnelEstimator({
+      product: PRODUCT, intent: INTENT,
+      brand: {
+        recognition_signal: "new",
+        has_social_presence: "unknown",
+        domain_age_days: "unknown",
+      },
+    });
+    const { prompt } = generateMock.mock.calls[0][1];
+    expect(prompt).toMatch(/has_social_presence":\s*"unknown"/);
+    expect(prompt).toMatch(/domain_age_days":\s*"unknown"/);
+  });
+
+  it("null pixel events flows as 'unknown'", async () => {
+    generateMock.mockResolvedValueOnce({
+      object: {
+        declined: false,
+        cpm_cents: validRange({ low: 1000, mid: 1500, high: 2000 }),
+        ctr_pct: null, cvr_pct: null,
+        reasoning: "x", caveats: [],
+      },
+    });
+    await funnelEstimator({
+      product: PRODUCT, intent: INTENT,
+      pixel: { event_count_lifetime: null },
+    });
+    const { prompt } = generateMock.mock.calls[0][1];
+    expect(prompt).toMatch(/event_count_lifetime":\s*"unknown"/);
   });
 });

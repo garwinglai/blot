@@ -79,16 +79,19 @@ audience_role, custom_audiences inclusion/exclusion), add a decision_log entry:
   - choice: what you picked
   - considered: alternatives you weighed
   - reason: cite specific decision_context fields ("pixel_optimization_options.recommended_event"
-    is INITIATE_CHECKOUT because pixel has 12 IC events / 28d, 0 PURCHASE events)
+    is INITIATE_CHECKOUT because pixel has 12 IC events / 28d, 0 PURCHASE events).
+    Target 2-4 sentences (~300-500 chars). Hard cap is 800 — exceeding it
+    causes the plan to be rejected and falls back to a stub response.
 
 This is the audit trail Blot uses to explain itself to the user.
 
 # Hypothesis bet + restraint reasons
 
 - hypothesis_bet: ONE sentence stating the strategic bet of this plan.
-  Plain English, no numbers, no jargon. Example: "Capture purchase-intent
-  shoppers via broad targeting + Advantage+ Audience expansion, optimizing
-  on the upstream conversion event our pixel can stably measure."
+  Plain English, no numbers, no jargon. Keep under ~280 chars (hard cap 320).
+  Example: "Capture purchase-intent shoppers via broad targeting + Advantage+
+  Audience expansion, optimizing on the upstream conversion event our pixel
+  can stably measure."
 - restraint_reasons: lifted from decision_context.restraint_reasons (you
   can rephrase for clarity but the WHY must come from the math layer).
 

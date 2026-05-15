@@ -184,9 +184,17 @@ describe("sanityCheck — orchestrator", () => {
   });
 
   it("collects errors from multiple checks", () => {
+    // Plan picks PURCHASE but recommendation says ATC; pixel has 0 Purchase
+    // events. Plan ALSO requests ASC delivery without a catalog. Both
+    // catalog AND pixel checks should fire.
+    //
+    // Pixel check semantics (2026-05-13): we only flag 0-volume events
+    // when they disagree with the math layer's recommendation. When plan
+    // matches recommendation, the recommendation already accepted the
+    // thin signal (last-resort fallback) and sanity respects that.
     const result = sanityCheck(
       makePlan({ deliveryType: "ADVANTAGE_PLUS_SHOPPING", catalogId: null, optimizationEvent: "PURCHASE" }),
-      makeCtx({ hasCatalog: false, pixelEvents: { Purchase: 0 } }),
+      makeCtx({ hasCatalog: false, pixelEvents: { Purchase: 0 }, recommendedEvent: "ADD_TO_CART" }),
     );
     expect(result.ok).toBe(false);
     // Both catalog AND pixel checks should fire

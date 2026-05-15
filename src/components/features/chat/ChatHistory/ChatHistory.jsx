@@ -50,10 +50,21 @@ function getLatestIntakeCardId(messages) {
   return null;
 }
 
-export default function ChatHistory({ messages = [], isLoading = false, streamingContent = "", streamingPromptForChoice = null, thinkingStep, thinkingContent, pipelineSteps, variant, conversationId, onRefetchMessages, onRejectWithFollowUp, onSendMessage, onProductSelectionConfirm, hasAudienceTypeSelected, hasProductImagesSelected, productImagesSelectionStatus = "pending", optimisticProductImagesResolved = false, hasBudgetAndObjective, onProductImagesChoiceSelected, onViewPlan, streamingPlanData, intakeActive, intakeDrafting, intakeInitialAnswers, intakeSuggestedAnswers, intakeQuestions, intakeCancelled, intakePaused, intakeResumeStep, onSubmitIntake, onReviseIntake, onCancelIntake, onPauseIntakeForChat, onResumeIntake, onUploadFile, onNewChat, latestPlanMessageId, planRevising, planViewed, chatImages, onIntakeProgressChange, onPlanEditApply, currentPlan }) {
+export default function ChatHistory({ messages = [], isLoading = false, streamingContent = "", ackContent = "", streamingPromptForChoice = null, thinkingStep, thinkingContent, pipelineSteps, variant, conversationId, onRefetchMessages, onRejectWithFollowUp, onSendMessage, onProductSelectionConfirm, hasAudienceTypeSelected, hasProductImagesSelected, productImagesSelectionStatus = "pending", optimisticProductImagesResolved = false, hasBudgetAndObjective, onProductImagesChoiceSelected, onViewPlan, streamingPlanData, intakeActive, intakeDrafting, intakeInitialAnswers, intakeSuggestedAnswers, intakeQuestions, intakeCancelled, intakePaused, intakeResumeStep, onSubmitIntake, onReviseIntake, onCancelIntake, onPauseIntakeForChat, onResumeIntake, onUploadFile, onNewChat, latestPlanMessageId, planRevising, planViewed, chatImages, onIntakeProgressChange, onPlanEditApply, currentPlan }) {
   const latestPendingId = getLatestPendingMessageId(messages);
   const latestActivePlanEditId = getLatestActivePlanEditId(messages);
   const latestIntakeCardId = getLatestIntakeCardId(messages);
+  // Index of the most recent user message. Assistant messages older than this
+  // index are "stale for inline action chips" — specifically the [Go] chip the
+  // intro-summary turn writes into prose. Once the user has typed anything in
+  // chat after seeing that summary, hitting Go in scrollback would re-confirm
+  // an intent the user has already moved past, so we disable it.
+  const latestUserMessageIndex = (() => {
+    for (let i = messages.length - 1; i >= 0; i--) {
+      if (messages[i]?.role === "user") return i;
+    }
+    return -1;
+  })();
   const [cascadedPendingAction, setCascadedPendingAction] = useState(null);
 
   useEffect(() => {
@@ -137,7 +148,7 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
 
   return (
     <div className="min-h-0 overflow-y-auto space-y-1 px-1 pt-4 pb-12">
-        {messages.map((message) => (
+        {messages.map((message, index) => (
           <ChatMessage
             key={message.id}
             message={message}
@@ -145,6 +156,11 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
             conversationId={conversationId}
             isLatestPendingMessage={message.role === "assistant" && message.id === latestPendingId}
             isLatestActivePlanEdit={message.role === "assistant" && message.id === latestActivePlanEditId}
+            goChipStale={
+              message.role === "assistant"
+              && latestUserMessageIndex >= 0
+              && index < latestUserMessageIndex
+            }
             intakeCardSuperseded={
               message.role === "assistant"
               && !!message.metadata?.intake_card_request
@@ -193,13 +209,18 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
             onIntakeProgressChange={onIntakeProgressChange}
           />
         ))}
-        {(streamingContent || streamingPromptForChoice || streamingPlanData) && (
+        {(ackContent || streamingContent || streamingPromptForChoice || streamingPlanData) && (
           <ChatMessage
             key="streaming"
             message={{
               id: "streaming",
               role: "assistant",
-              content: streamingContent || "",
+              // Combine the pre-LLM ack with the streamed LLM content so they
+              // read as one continuous message. The ack shows instantly; the
+              // LLM body appends below as chunks arrive.
+              content: ackContent && streamingContent
+                ? `${ackContent}\n\n${streamingContent}`
+                : (ackContent || streamingContent || ""),
               metadata: {
                 ...(streamingPromptForChoice && { prompt_for_choice: streamingPromptForChoice }),
                 ...(streamingPlanData?.plan_id && { plan_id: streamingPlanData.plan_id, plan_data: streamingPlanData.plan_data }),

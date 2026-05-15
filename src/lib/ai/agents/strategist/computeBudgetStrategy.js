@@ -38,7 +38,7 @@ const REFRESH_VOLUME_FLOOR_PCT = 0.4;      // 40% of 50-event target by day 5 �
 const SCALE_CPA_BELOW_PCT = 0.7;           // 30% under projected → scale signal
 
 /**
- * @typedef {"default"|"daily_below_floor"|"total_only"|"deadline_locked"|"volume_target"|"roas_target"|"cpa_cap"|"frontload_eligible"|"vague"} BudgetCase
+ * @typedef {"default"|"daily_below_floor"|"weekly_period"|"monthly_period"|"total_only"|"deadline_locked"|"volume_target"|"roas_target"|"cpa_cap"|"frontload_eligible"|"vague"} BudgetCase
  *
  * @typedef {Object} BudgetStrategyOption
  * @property {string} label              — UI chip label, e.g. "Steady — recommended"
@@ -295,6 +295,11 @@ export function computeBudgetStrategy({
   let statedShape = "none";
   const options = [];
   const warnings = [];
+  // For weekly_period / monthly_period: track the daily-equivalent and whether
+  // it falls below the learning-phase floor. Used downstream to drive the
+  // recommended trio (Blot recommends the floor when user's pace is too thin).
+  let weeklyOrMonthlyDailyEquivCents = null;
+  let weeklyOrMonthlyBelowFloor = false;
 
   if (stated.cpa_cap_cents) {
     kase = "cpa_cap";
@@ -354,6 +359,49 @@ export function computeBudgetStrategy({
       total_cents: stated.total_cents,
       why: "Standard learning window, lower per-day risk.",
     });
+  } else if (
+    (stated.period === "weekly" || stated.period === "monthly")
+    && stated.total_cents != null
+    && !stated.daily_cents
+  ) {
+    // User stated a weekly/monthly rate ("$500/month", "$3500/week"). Convert
+    // to daily-equivalent so we can consult on it against the learning floor.
+    // Two paths: stay at the user's pace (longer runway to hit 50 events)
+    // vs raise to the floor (standard 7-day window). When the daily-equivalent
+    // already meets the floor, just translate it for the user — no two-option
+    // compose needed.
+    const divisor = stated.period === "weekly" ? 7 : 30;
+    const dailyEquivCents = Math.round(stated.total_cents / divisor);
+    const belowFloor = floorDailyCents > 0 && dailyEquivCents < floorDailyCents * FLOOR_TOO_LOW_RATIO;
+    kase = stated.period === "weekly" ? "weekly_period" : "monthly_period";
+    statedShape = stated.period;
+    weeklyOrMonthlyDailyEquivCents = dailyEquivCents;
+    weeklyOrMonthlyBelowFloor = belowFloor;
+    if (belowFloor) {
+      const stretchedDays = recommendedDurationFromBudget({ dailyCents: dailyEquivCents, projectedCpaCents });
+      options.push({
+        label: "Stay at $" + (dailyEquivCents / 100).toFixed(0) + "/day (your stated pace), run longer",
+        daily_cents: dailyEquivCents,
+        duration_days: stretchedDays,
+        total_cents: dailyEquivCents * stretchedDays,
+        why: `$${(stated.total_cents / 100).toFixed(0)}/${stated.period === "weekly" ? "week" : "month"} ≈ $${(dailyEquivCents / 100).toFixed(0)}/day. At this pace, ~${stretchedDays} days to hit Meta's 50-event learning threshold.`,
+      });
+      options.push({
+        label: "Raise to $" + (floorDailyCents / 100).toFixed(0) + "/day, 7 days",
+        daily_cents: floorDailyCents,
+        duration_days: LEARNING_DAYS,
+        total_cents: floorDailyCents * LEARNING_DAYS,
+        why: "Standard 7-day learning window at the recommended floor.",
+      });
+    } else {
+      options.push({
+        label: "Translate to $" + (dailyEquivCents / 100).toFixed(0) + "/day × 7 days",
+        daily_cents: dailyEquivCents,
+        duration_days: LEARNING_DAYS,
+        total_cents: dailyEquivCents * LEARNING_DAYS,
+        why: `$${(stated.total_cents / 100).toFixed(0)}/${stated.period === "weekly" ? "week" : "month"} works out to $${(dailyEquivCents / 100).toFixed(0)}/day — comfortably above the learning-phase floor.`,
+      });
+    }
   } else if (stated.vague_descriptor) {
     kase = "vague";
     statedShape = "vague";
@@ -371,9 +419,19 @@ export function computeBudgetStrategy({
   // For below_floor and total_only, the options array carries the actual
   // user-facing choices; this trio is the "what Blot would pick." For the
   // default case, this IS the only recommendation.
-  const recommendedDailyCents = stated.daily_cents != null && kase !== "daily_below_floor" && kase !== "total_only"
-    ? stated.daily_cents
-    : floorDailyCents;
+  // For weekly_period / monthly_period: Blot recommends the floor when the
+  // user's daily-equivalent falls below it (safer call); otherwise it honors
+  // the user's stated pace by recommending its daily-equivalent.
+  let recommendedDailyCents;
+  if (kase === "weekly_period" || kase === "monthly_period") {
+    recommendedDailyCents = weeklyOrMonthlyBelowFloor
+      ? floorDailyCents
+      : weeklyOrMonthlyDailyEquivCents;
+  } else if (stated.daily_cents != null && kase !== "daily_below_floor" && kase !== "total_only") {
+    recommendedDailyCents = stated.daily_cents;
+  } else {
+    recommendedDailyCents = floorDailyCents;
+  }
   const recommendedDurationDays = stated.duration_days
     ?? (stated.deadline ? Math.max(1, Math.ceil((new Date(stated.deadline) - new Date()) / (1000 * 60 * 60 * 24))) : null)
     ?? recommendedDurationFromBudget({ dailyCents: recommendedDailyCents, projectedCpaCents });

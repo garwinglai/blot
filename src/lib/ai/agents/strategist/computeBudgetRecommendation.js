@@ -449,6 +449,19 @@ function buildCampaignIntent({ workingDraft, contextSnapshot, aov, margin }) {
 /**
  * Build inputs for funnelEstimator. Pulls brand recognition + customer LTV
  * + pixel maturity from context_snapshot.
+ *
+ * Stub-field semantics: `domain_age_days` and `has_social_presence` have no
+ * real derivation pipeline today (no DB column, no scrape pass). We pass the
+ * literal string "unknown" downstream so the LLM treats them as "not
+ * researched yet" — distinct from a verified "no" / "0" which would unfairly
+ * suppress CVR estimates. The funnel cache also buckets "unknown" separately,
+ * so once the derivation pipeline lands, cache entries diverge correctly
+ * without a schema bump. See TODO in funnelEstimateCache.js header for the
+ * planned derivations.
+ *
+ * `recognition_signal` is also a known-bad signal today (just an
+ * onboarding-completion proxy via has_brand_kit) — flagged for a separate
+ * session to compute from domain age + social + brand kit + follower count.
  */
 function buildFunnelEstimatorContext({ contextSnapshot }) {
   const business = contextSnapshot?.business || null;
@@ -457,8 +470,12 @@ function buildFunnelEstimatorContext({ contextSnapshot }) {
   return {
     brand: {
       recognition_signal: business?.has_brand_kit ? "established" : "new",
-      domain_age_days: business?.domain_age_days ?? null,
-      has_social_presence: !!business?.social_links?.length,
+      // Stub — no derivation pipeline today. Pass literal "unknown" so
+      // downstream prompt + cache treat as not-researched, not "0 days".
+      domain_age_days: "unknown",
+      // Stub — `business.social_links` is not a real column. Pass literal
+      // "unknown" rather than collapsing missing data to false.
+      has_social_presence: "unknown",
     },
     customer: {
       ltv_cents: economics?.ltv_cents ?? null,
@@ -466,6 +483,8 @@ function buildFunnelEstimatorContext({ contextSnapshot }) {
       monthly_revenue_cents: economics?.monthly_revenue_cents ?? null,
     },
     pixel: {
+      // Real data when Meta is connected; null when not — bucket function
+      // maps null → "unknown" (distinct from verified-cold pixel).
       event_count_lifetime: meta?.pixel_event_volumes_28d?.Purchase ?? null,
       days_since_last_event: null, // not currently tracked; future enhancement
     },

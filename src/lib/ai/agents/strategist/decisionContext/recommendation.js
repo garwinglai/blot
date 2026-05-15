@@ -69,10 +69,38 @@ function buildPrimaryPath({ currentState, feasibility }) {
       }
     }
   }
+  // Last-resort fallback: even when no event has count>=1 (e.g., pixel has
+  // zero events AND budget can't sustain the projected CPA at the learning
+  // floor), still generate a plan rather than blocking. Default to PURCHASE
+  // (the user's intended objective) with adSetCount=1. The recommendations
+  // card surfaces INFO/SOFT flags about pixel maturity + budget feasibility
+  // so the user understands the campaign will enter learning blind.
+  //
+  // Rationale: Blot's bar is "outperform agencies on strategy." Agencies
+  // launch unprofitable test flights every day to build pixel signal; Blot
+  // should be able to do the same when the user explicitly wants to. We
+  // make this a chooser-level decision, not a system-level block.
+  let lastResortFallbackFired = false;
+  if (!chosenEvent) {
+    chosenEvent = "PURCHASE";
+    chosenSlot = feasibility?.sustainable_ad_set_counts?.PURCHASE || {
+      count: 0,
+      min_daily_cents: null,
+      pixel_event_volume_28d: 0,
+      pixel_volume_sufficient: false,
+      cost_per_event_used_cents: null,
+      cost_per_event_source: null,
+      cost_per_event_confidence: "low",
+      cost_per_event_range: null,
+    };
+    lastResortFallbackFired = true;
+  }
 
   // Ad set count: max 1 for now (single-ad-set archetypes). Multi-ad-set
   // (cold + retention) only when retention_ad_set_viable AND budget supports both.
-  const adSetCount = chosenEvent ? Math.min(chosenSlot.count, 1) : 0;
+  // Last-resort fallback forces 1 ad set so the plan generates with thin
+  // signal rather than returning no_viable_path.
+  const adSetCount = lastResortFallbackFired ? 1 : (chosenEvent ? Math.min(chosenSlot.count, 1) : 0);
 
   // Delivery type: ASC requires catalog. Default to MANUAL_CBO_ADVANTAGE_AUDIENCE
   // for Sales (modern Meta default). MANUAL_ABO if multi-ad-set with split budgets.

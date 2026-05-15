@@ -3,6 +3,8 @@
 import { memo, useState } from "react";
 import { motion } from "motion/react";
 import ReactMarkdown from "react-markdown";
+import { ChevronRightIcon } from "@heroicons/react/24/outline";
+import { ChevronRightIcon as ChevronRightSolid } from "@heroicons/react/24/solid";
 import ThinkingIndicator from "./ThinkingIndicator";
 import { parseContent } from "./parseContent";
 import { ApprovalCard } from "../ApprovalCard";
@@ -26,7 +28,6 @@ import NewCampaignSuggestion from "./NewCampaignSuggestion";
 import PanelLinkButton from "./PanelLinkButton";
 import {
   PanelRequestCard,
-  StrategistReviewCard,
   StrategistProductPricingCard,
   StrategistIntakeProductPicker,
   StrategistIntakeMetaPixel,
@@ -35,6 +36,10 @@ import {
   StrategistIntakeSubNiche,
   StrategistIntakeCatalog,
   StrategistBudgetScheduleCard,
+  StrategistSetupCard,
+  StrategistProfitabilityCard,
+  StrategistFunnelCard,
+  StrategistRecommendationsCard,
 } from "../StrategistCards";
 
 
@@ -58,18 +63,44 @@ const AI_MENTION_COLORS = {
   integration: "nav-glow-text",
 };
 
+/**
+ * Inline "Go" chip — clickable affordance that submits the message
+ * "Go" via onSendMessage. The AI writes [Go](/action/go) in the prose;
+ * this component intercepts that URL pattern.
+ *
+ * `stale` disables the chip after the user has moved past this turn.
+ * The intro-summary "Go" is meant for right-now confirmation. Once the
+ * user types anything in chat, clicking Go in scrollback would re-confirm
+ * an intent they've already moved past, so we lock it.
+ */
+function GoChip({ children, onSendMessage, stale }) {
+  const disabled = !onSendMessage || stale;
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={() => onSendMessage?.("Go")}
+      title={stale ? "You've already moved past this — start a new turn to continue." : undefined}
+      className="inline-flex items-center gap-0.5 mx-1 px-2.5 py-1 rounded-md bg-plum text-paper text-[12px] font-semibold leading-none align-middle hover:bg-plum/85 disabled:opacity-50 disabled:cursor-default disabled:hover:bg-plum transition-colors cursor-pointer"
+    >
+      <span>{children}</span>
+      <ChevronRightSolid className="w-3 h-3" />
+    </button>
+  );
+}
+
 /** Markdown rendering for AI messages — clean, on-brand typography. */
-const markdownComponents = {
+function buildMarkdownComponents({ onSendMessage, goChipStale } = {}) { return {
   p: ({ children, node }) => {
     // Visual grouping: when a paragraph contains only a bold inline (i.e.
     // a "title-only" line like `**Brand kit**` from the intro-summary 3-line
-    // blocks), use a tight bottom margin so the next paragraph (the
-    // description) sits visually attached to the title. Regular paragraphs
-    // keep the normal mb-3 breathing room.
+    // blocks), drop the bottom margin to zero so the next paragraph (the
+    // description) reads as a continuation of the title — same visual unit.
+    // Regular paragraphs keep the normal mb-3 breathing room.
     const isTitleOnly = node?.children?.length === 1
       && node.children[0].type === "strong";
     return (
-      <p className={`${isTitleOnly ? "mb-0.5" : "mb-3"} last:mb-0 text-ink leading-relaxed`}>
+      <p className={`${isTitleOnly ? "mb-0" : "mb-3"} last:mb-0 text-ink leading-relaxed`}>
         {children}
       </p>
     );
@@ -112,29 +143,53 @@ const markdownComponents = {
       const panelData = queryString
         ? Object.fromEntries(new URLSearchParams(queryString))
         : null;
-      // Wrap in a block-level span so the button always lands on its own
-      // line even when the LLM puts it inside a paragraph with other text
-      // or alongside another panel link. <span class="block"> is valid
-      // inside <p> (unlike <div>) and forces the line break.
-      return (
-        <span className="block">
-          <PanelLinkButton panel={panel} panelData={panelData}>{children}</PanelLinkButton>
-        </span>
-      );
+      return <PanelLinkButton panel={panel} panelData={panelData}>{children}</PanelLinkButton>;
+    }
+    if (href?.toLowerCase() === "/action/go") {
+      return <GoChip onSendMessage={onSendMessage} stale={goChipStale}>{children}</GoChip>;
     }
     // Strip internal app links the AI hallucinates (e.g. /home/...) — render as plain text
     if (!href || href.startsWith("/")) return <span>{children}</span>;
     return <a href={href} target="_blank" rel="noopener noreferrer" className="text-plum underline underline-offset-2 hover:text-plum/80">{children}</a>;
   },
-};
+}; }
 
-function MessageContent({ content, isUser, variant }) {
+// Collapse blank-line gaps before internal action/panel markdown links so
+// they fold into the prior paragraph and render inline instead of being
+// parsed as their own <p> block.
+function inlinePanelLinks(md) {
+  if (!md) return md;
+  return md.replace(/\n[ \t]*\n+(\[[^\]\n]+\]\(\/(panel|action)\/[^)\n]+\))/g, " $1");
+}
+
+// Hide card markers ([[SETUP_CARD]], [[PROFIT_CARD]], [[FUNNEL_CARD]]) and
+// partial mid-stream prefixes (e.g. "[[PROFIT_") so they never flash as
+// literal text. Cards themselves are inserted via splitProseWithCards.
+const CARD_MARKERS = ["[[SETUP_CARD]]", "[[PROFIT_CARD]]", "[[FUNNEL_CARD]]"];
+function stripCardMarkers(content) {
+  if (!content) return content;
+  let s = content.replace(/\n*\[\[(SETUP_CARD|PROFIT_CARD|FUNNEL_CARD)\]\]\n*/g, "\n\n");
+  // Strip any trailing partial marker (mid-stream).
+  for (const full of CARD_MARKERS) {
+    for (let i = full.length - 1; i > 0; i--) {
+      if (s.endsWith(full.slice(0, i))) {
+        s = s.slice(0, -i);
+        return s;
+      }
+    }
+  }
+  return s;
+}
+
+function MessageContent({ content, isUser, variant, onSendMessage, goChipStale }) {
   const isCampaign = variant === "campaign";
+  const clean = isUser ? content : stripCardMarkers(content);
+  const components = buildMarkdownComponents({ onSendMessage, goChipStale });
 
   if (!isUser) {
     return (
       <div className={`text-ink leading-relaxed ${isCampaign ? "text-[13px]" : "text-[14px]"}`}>
-        <ReactMarkdown components={markdownComponents}>{content || ""}</ReactMarkdown>
+        <ReactMarkdown components={components}>{inlinePanelLinks(clean) || ""}</ReactMarkdown>
       </div>
     );
   }
@@ -143,7 +198,7 @@ function MessageContent({ content, isUser, variant }) {
   if (isCampaign) {
     return (
       <div className="text-[13px] leading-relaxed text-paper [&_strong]:font-semibold">
-        <ReactMarkdown components={markdownComponents}>{content}</ReactMarkdown>
+        <ReactMarkdown components={components}>{inlinePanelLinks(clean)}</ReactMarkdown>
       </div>
     );
   }
@@ -167,7 +222,101 @@ function MessageContent({ content, isUser, variant }) {
   );
 }
 
-export default memo(function ChatMessage({ message, isThinking = false, isStreaming = false, variant, thinkingStep, thinkingContent, pipelineSteps, conversationId, isLatestPendingMessage = false, isLatestActivePlanEdit = false, intakeCardSuperseded = false, onPlanEditApply, currentPlan = null, isLatestConfirmation = false, onRefetchMessages, onRejectWithFollowUp, onSendMessage, onChoiceSelected, onProductImagesChoiceSelected, onProductSelectionConfirm, onProductSelectionSelected, hasAudienceTypeSelected, hasProductImagesSelected, productImagesSelectionStatus = "pending", optimisticProductImagesResolved = false, hasBudgetAndObjective, hiddenChoiceMessageIds, hiddenProductImagesMessageIds, hiddenProductSelectionMessageIds, productSelectionCompletedCount, cascadedPendingAction, onCascadedPendingActionChange, onViewPlan, intakeActive, intakeDrafting, intakeInitialAnswers, intakeSuggestedAnswers, intakeCancelled, intakePaused, onSubmitIntake, onReviseIntake, onCancelIntake, onPauseIntakeForChat, onResumeIntake, onUploadFile, onNewChat, latestPlanMessageId, planRevising, planViewed, chatImages, onIntakeProgressChange }) {
+// Render the assistant prose with up to three deterministic cards
+// (setup, profit, funnel) interleaved at their [[MARKER]] positions.
+// Cards without their marker still render — appended at the end as a
+// safety fallback so the user never misses the data.
+function renderProseWithCards({ message, variant, onSendMessage, goChipStale }) {
+  const meta = message.metadata || {};
+  const cards = [];
+  if (meta.setup_card?.rows?.length) {
+    cards.push({
+      marker: "SETUP_CARD",
+      node: <StrategistSetupCard rows={meta.setup_card.rows} />,
+    });
+  }
+  if (meta.profitability_pnl) {
+    const p = meta.profitability_pnl;
+    cards.push({
+      marker: "PROFIT_CARD",
+      node: (
+        <StrategistProfitabilityCard
+          aov={p.aov}
+          marginPct={p.margin_pct}
+          profitPerOrder={p.profit_per_order}
+          metaCostPerCustomer={p.meta_cost_per_customer}
+          netPerSale={p.net_per_sale}
+          productName={p.product_name}
+          productImage={p.product_image}
+          cpaSourceLabel={p.cpa_source_label}
+        />
+      ),
+    });
+  }
+  if (meta.funnel_card) {
+    const f = meta.funnel_card;
+    cards.push({
+      marker: "FUNNEL_CARD",
+      node: (
+        <StrategistFunnelCard
+          cpmLow={f.cpm_low}
+          cpmHigh={f.cpm_high}
+          ctrLow={f.ctr_low}
+          ctrHigh={f.ctr_high}
+          cvrLow={f.cvr_low}
+          cvrHigh={f.cvr_high}
+          cpaLow={f.cpa_low}
+          cpaHigh={f.cpa_high}
+          cpaSized={f.cpa_sized}
+          contextNote={f.context_note}
+        />
+      ),
+    });
+  }
+
+  const content = message.content || "";
+  if (!cards.length) {
+    return <MessageContent content={content} isUser={false} variant={variant} onSendMessage={onSendMessage} goChipStale={goChipStale} />;
+  }
+
+  // Split content on any active card's marker, preserving order.
+  const activeMarkers = cards.map((c) => c.marker);
+  const splitRe = new RegExp(`\\n*\\[\\[(${activeMarkers.join("|")})\\]\\]\\n*`);
+  const placed = new Set();
+  const out = [];
+  let remaining = content;
+  let key = 0;
+
+  while (remaining.length) {
+    const m = remaining.match(splitRe);
+    if (!m) {
+      if (remaining.trim()) {
+        out.push(<MessageContent key={`t-${key++}`} content={remaining} isUser={false} variant={variant} onSendMessage={onSendMessage} goChipStale={goChipStale} />);
+      }
+      break;
+    }
+    const before = remaining.slice(0, m.index);
+    if (before.trim()) {
+      out.push(<MessageContent key={`t-${key++}`} content={before} isUser={false} variant={variant} onSendMessage={onSendMessage} goChipStale={goChipStale} />);
+    }
+    const card = cards.find((c) => c.marker === m[1]);
+    if (card) {
+      out.push(<span key={`c-${m[1]}-${key++}`}>{card.node}</span>);
+      placed.add(card.marker);
+    }
+    remaining = remaining.slice(m.index + m[0].length);
+  }
+
+  // Fallback: any card whose marker was missing renders at the end.
+  for (const card of cards) {
+    if (!placed.has(card.marker)) {
+      out.push(<span key={`c-${card.marker}-tail`}>{card.node}</span>);
+    }
+  }
+  return out;
+}
+
+export default memo(function ChatMessage({ message, isThinking = false, isStreaming = false, variant, thinkingStep, thinkingContent, pipelineSteps, conversationId, isLatestPendingMessage = false, isLatestActivePlanEdit = false, intakeCardSuperseded = false, goChipStale = false, onPlanEditApply, currentPlan = null, isLatestConfirmation = false, onRefetchMessages, onRejectWithFollowUp, onSendMessage, onChoiceSelected, onProductImagesChoiceSelected, onProductSelectionConfirm, onProductSelectionSelected, hasAudienceTypeSelected, hasProductImagesSelected, productImagesSelectionStatus = "pending", optimisticProductImagesResolved = false, hasBudgetAndObjective, hiddenChoiceMessageIds, hiddenProductImagesMessageIds, hiddenProductSelectionMessageIds, productSelectionCompletedCount, cascadedPendingAction, onCascadedPendingActionChange, onViewPlan, intakeActive, intakeDrafting, intakeInitialAnswers, intakeSuggestedAnswers, intakeCancelled, intakePaused, onSubmitIntake, onReviseIntake, onCancelIntake, onPauseIntakeForChat, onResumeIntake, onUploadFile, onNewChat, latestPlanMessageId, planRevising, planViewed, chatImages, onIntakeProgressChange }) {
   const isUser = message?.role === "user";
 
   if (isThinking) {
@@ -263,7 +412,7 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
     >
       <AgentLabel mode={message.metadata?.mode} agentType={message.metadata?.agent_type} />
       <div className={`max-w-prose ${variant === "campaign" ? "text-ink text-sm" : "text-ink leading-relaxed"}`}>
-        <MessageContent content={message.content} isUser={false} variant={variant} />
+        {renderProseWithCards({ message, variant, onSendMessage, goChipStale })}
         {shouldShowAudienceChoice && (
           <AudienceTypeChoice
             onSelect={(value) => {
@@ -386,15 +535,12 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
             allow_chat_fallback={message.metadata.panel_request.allow_chat_fallback ?? true}
           />
         )}
-        {message.metadata?.review_card_data && (
-          <StrategistReviewCard
-            workingDraft={message.metadata.review_card_data.working_draft}
-            contextSnapshot={message.metadata.review_card_data.context_snapshot}
-            attention={message.metadata.review_card_data.attention}
+        {message.metadata?.recommendations && (
+          <StrategistRecommendationsCard
+            soft={message.metadata.recommendations.soft || []}
             conversationId={conversationId}
-            onPropose={() => onSendMessage?.("Looks good, propose this plan.")}
-            onSendMessage={onSendMessage}
-            disabled={!onSendMessage}
+            onProceed={() => onSendMessage?.("Looks good, let's see the plan.")}
+            disabled={!onSendMessage || goChipStale}
           />
         )}
         {message.metadata?.intake_card_request && (() => {
@@ -455,15 +601,21 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
             <p className="mt-3 text-sm text-slate/80 italic">drafted campaign</p>
           ) : null
         )}
-        {message.metadata?.tool_error && (
-          <>
-            <ToolErrorCard toolError={message.metadata.tool_error} />
-            {(() => {
-              const link = getPanelLink(message.metadata.tool_error.error);
-              return link ? <PanelLinkButton panel={link.panel}>{link.label}</PanelLinkButton> : null;
-            })()}
-          </>
-        )}
+        {message.metadata?.tool_error && (() => {
+          // When the error maps to a known integration-missing state (Meta not
+          // connected, no products, brand kit not set, etc.), the LLM's prose
+          // already explains the situation conversationally — just render the
+          // panel-link CTA inline so the user has a clear next step. Skipping
+          // the red "Couldn't complete" card avoids the duplicate-response UX
+          // we saw on the "how are my ads doing?" flow.
+          // For unrecognized errors (no panel-link match), surface the card
+          // so the user sees the technical reason — those are real bugs.
+          const link = getPanelLink(message.metadata.tool_error.error);
+          if (link) {
+            return <PanelLinkButton panel={link.panel}>{link.label}</PanelLinkButton>;
+          }
+          return <ToolErrorCard toolError={message.metadata.tool_error} />;
+        })()}
         {isStreaming && (
           <span
             className="inline-block w-[2px] h-[1.1em] bg-plum ml-0.5 align-middle animate-typewriter-caret"

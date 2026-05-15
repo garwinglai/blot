@@ -32,18 +32,63 @@ import { fetchAdLandingsByAccount } from "@/services/meta/ads/landingUrls";
  *
  * Reviews are not pulled here — review-source integration deferred.
  */
-export async function loadProducts({ supabase, userId, limit = 30 }) {
+/**
+ * Load products for the strategist context.
+ *
+ * Two modes, gated on `chosenProductIdHint`:
+ *   - Hint provided: fetch ONLY that product row + sign its one asset. Used
+ *     when product_id_choice is already known (via @-mention or prior turn)
+ *     and we don't need alternatives. Returns a single-element array.
+ *   - No hint: fetch top-30 products + sign each asset. The full-catalog
+ *     view, used on the first turn before a product is picked OR when the
+ *     LLM may need to suggest alternatives.
+ *
+ * The cache section name is suffixed with the hint so the two modes don't
+ * stomp each other's cache entries (full catalog vs single product have
+ * different shapes; mixing produces stale-data bugs).
+ *
+ * If the LLM later needs the full catalog (e.g., profitable=false, suggesting
+ * a different product), it calls the `get_top_products` tool, which fetches
+ * fresh without going through this cache.
+ */
+export async function loadProducts({ supabase, userId, limit = 30, chosenProductIdHint = null }) {
   try {
-    const { data, error } = await supabase
-      .from("products")
-      .select("id, shopify_product_id, title, price_cents, aov_cents, aov_source, aov_last_computed_at, margin_percent, product_type, product_url, units_sold_30d, status, created_at")
-      .eq("user_id", userId)
-      .eq("selected_for_import", true)
-      .order("created_at", { ascending: false })
-      .limit(limit);
-    if (error) {
-      console.warn("[strategist/loadProducts] supabase error:", error.message);
-      return null;
+    const fields = "id, shopify_product_id, title, price_cents, aov_cents, aov_source, aov_last_computed_at, margin_percent, product_type, product_url, units_sold_30d, status, created_at";
+    let data = null;
+    if (chosenProductIdHint) {
+      // Fetch the chosen product (full row) + up to 10 alternatives by recency.
+      // Alternatives carry comparison economics (price, margin, AOV) so the
+      // strategist can recommend a swap when projected CPA exceeds break-even
+      // for the chosen product. Without this, "pick a different product" is a
+      // hollow suggestion.
+      const [chosenRes, altsRes] = await Promise.all([
+        supabase.from("products").select(fields)
+          .eq("user_id", userId).eq("selected_for_import", true)
+          .eq("id", chosenProductIdHint).limit(1),
+        supabase.from("products").select(fields)
+          .eq("user_id", userId).eq("selected_for_import", true)
+          .neq("id", chosenProductIdHint)
+          .order("created_at", { ascending: false }).limit(10),
+      ]);
+      if (chosenRes.error) {
+        console.warn("[strategist/loadProducts] chosen fetch error:", chosenRes.error.message);
+        return null;
+      }
+      if (altsRes.error) {
+        console.warn("[strategist/loadProducts] alternatives fetch error:", altsRes.error.message);
+      }
+      const chosen = chosenRes.data?.[0];
+      if (!chosen) return null;
+      data = [chosen, ...(altsRes.data || [])];
+    } else {
+      const { data: rows, error } = await supabase.from("products").select(fields)
+        .eq("user_id", userId).eq("selected_for_import", true)
+        .order("created_at", { ascending: false }).limit(limit);
+      if (error) {
+        console.warn("[strategist/loadProducts] supabase error:", error.message);
+        return null;
+      }
+      data = rows;
     }
     if (!data?.length) return null;
 
@@ -164,6 +209,7 @@ export async function loadMetaAccount({ supabase, userId }) {
 
     return {
       ad_account_id: data.ad_account_id,
+      ad_account_name: md.ad_account_name || null,  // stored at select-accounts time; used in setup card
       pixel_id: md.pixel_id || null,
       pixels,                         // [] when fetch failed; gap classifier checks length
       pixel_event_volumes_28d: md.pixel_event_volumes_28d || null,
@@ -289,13 +335,17 @@ export async function loadPastMetaAdSets({ supabase, userId, maxAgeDays = 365, c
     const accessToken = integration.access_token;
     const adAccountId = integration.ad_account_id;
 
-    // Three parallel fetches. allSettled — partial success is acceptable for
+    // Four parallel fetches. allSettled — partial success is acceptable for
     // relevance matching (we can still match on adset metadata even when
-    // landing URLs failed).
-    const [adsetsResult, insightsResult, landingsResult] = await Promise.allSettled([
+    // landing URLs failed). The 4th fetch grabs campaigns so we can map
+    // each ad set back to its parent campaign NAME (the user-recognizable
+    // label). Without this, the intro-summary block shows "All Audience Ad
+    // Set" instead of the actual campaign name.
+    const [adsetsResult, insightsResult, landingsResult, campaignsResult] = await Promise.allSettled([
       getAdSetsByAccount(accessToken, adAccountId),
       fetchAdsetInsightsBatched(accessToken, adAccountId, { datePreset: "maximum" }),
       fetchAdLandingsByAccount(accessToken, adAccountId),
+      getCampaigns(accessToken, adAccountId, { datePreset: "maximum" }),
     ]);
 
     if (adsetsResult.status === "rejected") {
@@ -330,6 +380,19 @@ export async function loadPastMetaAdSets({ supabase, userId, maxAgeDays = 365, c
       console.warn("[strategist/loadPastMetaAdSets] landings fetch failed:", landingsResult.reason?.message);
     }
 
+    // Campaign-name lookup: each ad set carries a campaign_id, but the
+    // user-recognizable label lives on the parent campaign object. Soft-fail
+    // — if the campaigns fetch failed, we fall back to null campaign names
+    // and the intro renderer will degrade to ad set names.
+    const campaignNameById = new Map();
+    if (campaignsResult.status === "fulfilled" && Array.isArray(campaignsResult.value)) {
+      for (const c of campaignsResult.value) {
+        if (c?.id && c?.name) campaignNameById.set(c.id, c.name);
+      }
+    } else if (campaignsResult.status === "rejected") {
+      console.warn("[strategist/loadPastMetaAdSets] campaigns fetch failed:", campaignsResult.reason?.message);
+    }
+
     // Assemble per-adset slim summaries. Filter to within maxAgeDays based
     // on adset start_time (or end_time, whichever is more recent).
     const cutoffMs = Date.now() - (maxAgeDays * 86400 * 1000);
@@ -345,7 +408,9 @@ export async function loadPastMetaAdSets({ supabase, userId, maxAgeDays = 365, c
 
       const insights = insightsByAdsetId.get(adset.id) || null;
       const topAd = adsByAdsetId.get(adset.id) || null;
-      enriched.push(await buildPastAdSetSummary(adset, insights, topAd, { cache, cacheUpdates }));
+      const campaignId = adset.campaignId || adset.campaign_id || null;
+      const campaignName = campaignId ? campaignNameById.get(campaignId) || null : null;
+      enriched.push(await buildPastAdSetSummary(adset, insights, topAd, { cache, cacheUpdates, campaignName }));
     }
 
     // Cap at 100 by lifetime spend; relevance matcher pre-filter will trim
@@ -403,7 +468,7 @@ export async function loadPastMetaAdSets({ supabase, userId, maxAgeDays = 365, c
  * to trackers (linkly.io, internal /r/, etc.) would never match the user's
  * actual product URLs.
  */
-async function buildPastAdSetSummary(adset, insights, topAd, { cache, cacheUpdates } = {}) {
+async function buildPastAdSetSummary(adset, insights, topAd, { cache, cacheUpdates, campaignName = null } = {}) {
   const startTime = adset.startTime || adset.start_time || null;
   const endTime = adset.endTime || adset.end_time || null;
   const daysActive = computeDaysActive(startTime, endTime);
@@ -490,6 +555,7 @@ async function buildPastAdSetSummary(adset, insights, topAd, { cache, cacheUpdat
     ad_set_id: adset.id,
     ad_set_name: adset.name || null,
     campaign_id: adset.campaignId || adset.campaign_id || null,
+    campaign_name: campaignName,
     effective_status: effectiveStatus,
     updated_time: updatedTime,
     dates_active: {

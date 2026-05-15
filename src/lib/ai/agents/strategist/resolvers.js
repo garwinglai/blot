@@ -132,13 +132,37 @@ export function effectiveBudget(draft) {
  * still have data on the standalone `schedule_intent` field — read that as
  * fallback so they don't lose state mid-conversation.
  *
+ * Two ways for the user to satisfy the schedule gap:
+ *   1. Fixed window — pick "N days" → budget_intent.duration_days = N
+ *   2. Ongoing      — check the Ongoing box → budget_intent.is_ongoing = true,
+ *                     duration_days = null. The intake-submit handler stores
+ *                     both fields; we honor either here so the HARD gap closes.
+ *
+ * Earlier this resolver only checked duration_days, which meant submitting
+ * "Ongoing" left the schedule gap open and the strategist re-surfaced the
+ * budget_schedule card in a loop until the user typed a fixed number of days.
+ *
  * @returns {EffectiveValue}
  */
 export function effectiveSchedule(draft) {
   const b = draft?.user_inputs?.budget_intent;
   if (b && b.duration_days != null) {
     return {
-      value: { duration_days: b.duration_days, start_date: b.start_date || null },
+      value: {
+        duration_days: b.duration_days,
+        start_date: b.start_date || null,
+        is_ongoing: false,
+      },
+      source: "user_override",
+    };
+  }
+  if (b && b.is_ongoing === true) {
+    return {
+      value: {
+        duration_days: null,
+        start_date: b.start_date || null,
+        is_ongoing: true,
+      },
       source: "user_override",
     };
   }
@@ -146,7 +170,11 @@ export function effectiveSchedule(draft) {
   const s = draft?.user_inputs?.schedule_intent;
   if (s && s.duration_days != null) {
     return {
-      value: { duration_days: s.duration_days, start_date: s.start_date || null },
+      value: {
+        duration_days: s.duration_days,
+        start_date: s.start_date || null,
+        is_ongoing: false,
+      },
       source: "user_override",
     };
   }

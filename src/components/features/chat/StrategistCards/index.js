@@ -1,5 +1,4 @@
 export { default as PanelRequestCard } from "./PanelRequestCard";
-export { default as StrategistReviewCard } from "./StrategistReviewCard";
 
 // Intake card wrappers. Each wraps a Path A intake card with strategist-
 // specific glue: plum-styled header (product/topic + reason), API submit
@@ -14,3 +13,7 @@ export { default as StrategistIntakeCustomerList } from "./StrategistIntakeCusto
 export { default as StrategistIntakeSubNiche } from "./StrategistIntakeSubNiche";
 export { default as StrategistIntakeCatalog } from "./StrategistIntakeCatalog";
 export { default as StrategistBudgetScheduleCard } from "./StrategistBudgetScheduleCard";
+export { default as StrategistSetupCard } from "./StrategistSetupCard";
+export { default as StrategistProfitabilityCard } from "./StrategistProfitabilityCard";
+export { default as StrategistFunnelCard } from "./StrategistFunnelCard";
+export { default as StrategistRecommendationsCard } from "./StrategistRecommendationsCard";

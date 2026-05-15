@@ -13,6 +13,7 @@
 
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
+import { bustStrategistCacheForUser } from "@/lib/utils/strategistCache";
 
 export async function POST() {
   try {
@@ -76,6 +77,26 @@ export async function POST() {
         { error: "Failed to disconnect" },
         { status: 500 }
       );
+    }
+
+    // Clear the user's default pixel from business_profiles.campaign_defaults.
+    // Pixels are owned by ad accounts; on reconnect with a different account
+    // the saved id would point at a pixel the new account can't use, and the
+    // strategist would skip the pixel intake card.
+    const { data: bp } = await supabase
+      .from("business_profiles")
+      .select("campaign_defaults")
+      .eq("user_id", user.id)
+      .maybeSingle();
+    const existingDefaults = (bp?.campaign_defaults && typeof bp.campaign_defaults === "object")
+      ? bp.campaign_defaults : null;
+    if (existingDefaults && "pixel" in existingDefaults) {
+      const { pixel: _removed, ...rest } = existingDefaults;
+      await supabase
+        .from("business_profiles")
+        .update({ campaign_defaults: rest })
+        .eq("user_id", user.id);
+      bustStrategistCacheForUser(supabase, user.id, ["business_location"]).catch(() => {});
     }
 
     return NextResponse.json({

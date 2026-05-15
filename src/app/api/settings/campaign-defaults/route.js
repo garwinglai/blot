@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
+import { bustStrategistCacheForUser } from "@/lib/utils/strategistCache";
 
 const VALID_SECTIONS = ["geo", "pixel", "audience"];
 
@@ -59,6 +60,17 @@ export async function PATCH(request) {
   if (writeErr) {
     return NextResponse.json({ error: "Could not save default" }, { status: 500 });
   }
+
+  // Invalidate strategist context cache so the next chat turn sees this
+  // edit immediately. campaign_defaults lives in the `business_location`
+  // section (1h TTL); without busting, the panel-link "Change ad region"
+  // / "Change pixel" / "Change audience" edits the user makes from the
+  // intro-summary would be invisible to Blot for up to an hour.
+  //
+  // Fire-and-forget — a failed bust just leaves the cache to expire at
+  // its natural TTL; we never want the panel save itself to fail because
+  // of a downstream cache write.
+  bustStrategistCacheForUser(supabase, user.id, ["business_location"]).catch(() => {});
 
   return NextResponse.json({ defaults: next });
 }
