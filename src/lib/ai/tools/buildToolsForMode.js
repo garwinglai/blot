@@ -3,8 +3,8 @@
  * Same tool imports, keyed off mode instead of agent.
  */
 
-import { createAnalyzeAdPerformanceTool } from "./analyzeAdPerformance";
-import { createListCampaignsTool } from "./listCampaigns";
+import { createAnalyzeAdPerformanceTool } from "@/lib/ai/agents/analyst/tools/analyzeAdPerformance";
+import { createListCampaignsTool } from "@/lib/ai/agents/analyst/tools/listCampaigns";
 import { createProposePlanDocumentTool } from "./proposePlanDocument";
 import { createProposePlanEditTool } from "@/lib/ai/shared/proposePlanEdit";
 import { createSuggestNewCampaignTool } from "./suggestNewCampaign";
@@ -13,15 +13,15 @@ import { createConsultBudgetAssessmentTool } from "@/lib/ai/agents/converse/tool
 import { createConsultCampaignSummaryTool } from "@/lib/ai/agents/converse/tools/consultCampaignSummary";
 import { createConsultBrandContextTool } from "@/lib/ai/agents/converse/tools/consultBrandContext";
 // Phase 4E: campaign action tools (pause/resume/scale/duplicate/revert/archive)
-import { createPauseEntityTool } from "./pauseEntity";
-import { createResumeEntityTool } from "./resumeEntity";
-import { createScaleBudgetTool } from "./scaleBudget";
-import { createDuplicateCampaignTool } from "./duplicateCampaign";
-import { createRecommendRevertScaleTool } from "./recommendRevertScale";
-import { createArchiveEntityTool } from "./archiveEntity";
+import { createPauseEntityTool } from "@/lib/ai/agents/analyst/tools/pauseEntity";
+import { createResumeEntityTool } from "@/lib/ai/agents/analyst/tools/resumeEntity";
+import { createScaleBudgetTool } from "@/lib/ai/agents/analyst/tools/scaleBudget";
+import { createDuplicateCampaignTool } from "@/lib/ai/agents/analyst/tools/duplicateCampaign";
+import { createRecommendRevertScaleTool } from "@/lib/ai/agents/analyst/tools/recommendRevertScale";
+import { createArchiveEntityTool } from "@/lib/ai/agents/analyst/tools/archiveEntity";
 // Phase 4I.4: campaign picker for when the user asks for an action without
 // a campaign in context.
-import { createAskCampaignForActionTool } from "./askCampaignForAction";
+import { createAskCampaignForActionTool } from "@/lib/ai/agents/analyst/tools/askCampaignForAction";
 /**
  * @param {string} mode - "plan" | "analyze" | "execute" | "converse"
  * @param {Object} [context] - Tool context (brandKit, supabase, userId, etc.)

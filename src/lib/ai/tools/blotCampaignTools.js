@@ -7,8 +7,8 @@
  * is wired end-to-end. All campaign work goes through intake → plan → approve.
  */
 
-import { createAnalyzeAdPerformanceTool } from "./analyzeAdPerformance";
-import { createListCampaignsTool } from "./listCampaigns";
+import { createAnalyzeAdPerformanceTool } from "@/lib/ai/agents/analyst/tools/analyzeAdPerformance";
+import { createListCampaignsTool } from "@/lib/ai/agents/analyst/tools/listCampaigns";
 import { createProposePlanDocumentTool } from "./proposePlanDocument";
 import { createProposeCreativeBatchTool } from "./proposeCreativeBatch";
 import { createSuggestNewCampaignTool } from "./suggestNewCampaign";
