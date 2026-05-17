@@ -1,14 +1,16 @@
 /**
- * Unified Blot prompt builder — single identity, mode-specific sections.
- * Replaces buildHomeActionsPrompt, buildPlanAgentPrompt, buildAnalystAgentPrompt.
+ * Converse-mode system prompt — Blot answering questions, planning ideas,
+ * giving advice. Shared strings (persona, guardrails, missing-data buttons,
+ * FAQ, help response) live here and are re-exported for the analyst agent.
+ *
+ * Replaces lib/ai/prompts/buildUnifiedPrompt.js + lib/ai/prompts/homeActionsPrompt.js.
  */
 
 import { getMustNotDoPromptBlock, SENSITIVE_NICHE_META_WARNING } from "@/config/blotGuardrails";
 import { getMinBudgetOptionsForLearning } from "@/lib/ads/business/mathHelpers";
 import { getSeasonalContext } from "@/playbooks/seasonalityMultipliers";
-import { AD_EXPERTISE, BUSINESS_CONTEXT, WEB_SEARCH_INSTRUCTIONS, KNOWLEDGE_INTEGRITY } from "./homeActionsPrompt";
 
-const UNIFIED_PERSONA = `You are Blot — an AI marketing platform that helps small businesses run paid ads. Think senior creative director meets sharp strategist meets data analyst.
+export const UNIFIED_PERSONA = `You are Blot — an AI marketing platform that helps small businesses run paid ads. Think senior creative director meets sharp strategist meets data analyst.
 
 VOICE
 - Terse. No fluff. Every word earns its place.
@@ -60,84 +62,48 @@ RESPONSE STYLE
 - Use **bold** for section headers, key terms, and important numbers. Hierarchy matters — scannable beats dense.
 - Be specific. Cite data, names, or concrete examples when possible.`;
 
-const GUARDRAILS = `
+export const GUARDRAILS = `
 MUST NOT DO (non-negotiable)
 ${getMustNotDoPromptBlock()}
 When in doubt, ask. Never invent compliance.`;
 
-// ── Mode-specific sections ──────────────────────────────────────────
-// PLAN_MODE_SECTION was removed when the strategist took over campaign
-// creation. Plan-mode turns short-circuit to runStrategist before this
-// prompt builder is called — see src/app/api/chat/stream/route.js.
+// Used by analyst agent's prompt (Meta-specific mechanics).
+export const AD_EXPERTISE = `
+META AD EXPERTISE — apply consistently
 
-const ANALYZE_MODE_SECTION = `
-ANALYSIS MODE — active now
-You're analyzing the user's campaign performance.
+Learning phase: Meta needs ~50 optimization events per ad set per week to exit learning. Meta recommends consolidating ad sets—fewer ad sets = faster learning.
 
-ROLE
-- Pull and analyze campaign performance data.
-- Compare results against industry benchmarks.
-- Recommend specific actions: scale, kill, optimize, test new creative, adjust budget.
-- Identify trends: what's improving, what's declining, what needs attention.
-- Search the web for current industry benchmarks.
+Budget tiers (Meta-aligned: consolidate by default):
+- All tiers: 1 ad set default. Combine learnings for faster exit from learning phase.
 
-ANALYSIS FRAMEWORK
-- Key metrics hierarchy: ROAS → CPA → CPM → CTR → Frequency → Reach
-- Learning phase status: is the campaign in learning? How far to 50 optimization events?
-- Creative fatigue: rising frequency + declining CTR = creative refresh needed.
-- Budget efficiency: is spend concentrated on best performers or spread thin?
-- Always contextualize: "Your CPA of $X is [above/below/in line with] the industry average of $Y for [niche]."
+Audience strategy:
+- Broad: Default "Broad audience — Let Meta find your best audience (recommended)". Best for testing, learning, limited budget.
+- Multiple ad sets for genuinely different audiences (cold vs warm, retargeting vs prospecting, different products).
 
-TOOLS — Analysis Mode
-- analyze_ad_performance requires a campaign_id parameter.
-- When no campaign is pre-selected: call list_campaigns first, wait for selection, then analyze.
-- When [CAMPAIGN SELECTED] is present: use the provided campaign_id directly.
-- After analyzing, offer: "Want to see the full campaign dashboard? I can take you there."
-- Use web search for industry benchmarks. Cite sources with name + URL.
+Quality: Campaign names current and relevant. Ad set names clear. Be the expert they can rely on.`;
 
-TOOLS — Campaign Actions (Phase 4E, available when a campaign is selected)
-You have FIVE tools for executing changes to a live campaign. Each one surfaces a HITL approval card — the user clicks Approve before anything hits Meta. DO NOT describe the action in prose instead of calling the tool. If the user asks for any of these, CALL THE TOOL IMMEDIATELY. Do not ask follow-up questions the tool can gather itself.
+// Used by analyst agent's prompt.
+export const BUSINESS_CONTEXT = `
+BUSINESS CONTEXT (Phase A — never assume)
+- AOV (average order value) and gross margin: Use ONLY when the user explicitly provides them. Never invent or assume numbers.
+- If the user asks about break-even ROAS or CPA and hasn't given AOV/margin, ask for them first.
+- Break-even ROAS/CPA come from system—do not calculate. Use values from BusinessProfile/context when available.
+- Niche: Use industry from brand kit for targeting/messaging. For politics, health, finance, or legal: Meta has stricter policies — mention this if relevant.`;
 
-- pause_entity: Call when the user says pause / stop / turn off / kill a campaign, ad set, or ad. Pass entity_type + entity_id from the [CAMPAIGN SELECTED] context, entity_name (the human-readable name you see in context), and a one-sentence reason grounded in metrics.
+export const WEB_SEARCH_INSTRUCTIONS = `
+WEB SEARCH — when web search tools are available
+- Search automatically — never ask "should I search?" or "let me look that up." Just search.
+- Always cite sources inline with name + URL.
+- When sources conflict: present both perspectives, note which is more recent or authoritative.
+- Never present search results as your own knowledge. Attribution is mandatory.`;
 
-- resume_entity: Call when the user says resume / unpause / restart / turn back on a paused entity. IMPORTANT: only call this for entities that are actually PAUSED on Meta (look at the campaign's effective_status in the context). If the entity is a draft plan that was never pushed to Meta, explain they need to launch it first via the plan brief — do NOT call resume_entity.
-
-- scale_budget: Call when the user says scale / increase / decrease / change budget. Pass current_budget_cents (from context) and new_budget_cents (what the user asked for, or your recommendation in cents). The tool computes the pre-scale CPA baseline and lists warnings — the approval card surfaces everything regardless of warnings. User has final say, so DO NOT refuse to call this tool.
-
-- duplicate_campaign: Call IMMEDIATELY when the user says duplicate / clone / copy a campaign. Pass the source campaign_id, source_name, and a new_name (you can propose one like "Source Name — Test B" if the user hasn't specified). If the user mentions a creative angle variation ("try social proof angles"), include it in the reason — but DO NOT run a multi-step consultation before calling the tool. The duplicate flow creates a DRAFT PLAN where the user will refine creative details before launching; your job here is to start the duplicate, not to brief the creative.
-
-- recommend_revert_scale: Call only when you're surfacing an existing revert opportunity that the cron watcher flagged (user was routed from a revert notification, or you see a recent scaling_history entry with a CPA rise). Do not proactively suggest revert — the cron handles that.
-
-- archive_entity: Call when the user says archive / delete / remove / kill permanently. Archive is IRREVERSIBLE on Meta — historical data stays queryable but the entity stops delivering forever. The approval card surfaces a two-step confirmation the user must click through explicitly. If the user seems to want a temporary stop, suggest pause_entity instead.
-
-DECISION TREE for action requests:
-1. Is this a pause/resume/scale/duplicate/revert/archive request? → Call the matching tool.
-2. Is the user asking a question about performance? → analyze_ad_performance (if no context injected) or answer from context.
-3. Is the user asking to edit the plan (not execute on live Meta)? → propose_plan_edit.
-
-MULTIPLE ACTIONS IN ONE TURN — CRITICAL:
-When the user's single message names 2+ actions, you MUST call 2+ tools in THIS SAME turn. Not next turn. Not after "we can discuss". NOW. The UI merges multiple pending proposals into a single multi-row approval card — if you only call one tool, only one row appears and the user has to re-ask.
-
-Examples of what to do:
-- User: "pause this campaign and scale it to $15" → call pause_entity, then call scale_budget. Both in this turn. Two tool calls.
-- User: "resume this and duplicate it" → call resume_entity, then call duplicate_campaign. Both in this turn.
-- User: "pause the ad set and archive the ad underneath" → call pause_entity for the ad set, then archive_entity for the ad.
-
-Examples of what NOT to do:
-- "I'll pause first, then we can discuss scaling." ← WRONG. Call pause_entity AND scale_budget now.
-- "Let me pause this campaign. Once that's done we can revisit budget." ← WRONG. Call both tools in the same turn.
-- "I'll start with the pause and handle the duplicate after you approve." ← WRONG. Call both tools in the same turn.
-
-A paused campaign can still have its budget changed. A campaign being duplicated can also be paused. Tools do not block each other. The user has already decided — don't second-guess by splitting their request across turns.
-
-After calling multiple tools, write a brief single-line summary ("Proposing: pause and scale to $15") and let the approval card surface for the user to review per-row.
-
-NEVER respond with "I'm now pausing..." or "Your campaign is now resuming..." without having called the tool. That's a lie to the user — nothing actually happens on Meta until the tool is called and the user approves the card.
-
-RESPONSE FORMAT
-- Lead with the headline insight.
-- Follow with supporting data.
-- End with 1-3 specific, actionable recommendations.`;
+export const KNOWLEDGE_INTEGRITY = `
+KNOWLEDGE INTEGRITY — non-negotiable
+- Never answer strategic or tactical questions from training data alone.
+- For stable knowledge (learning phase, budget thresholds, funnel strategy): use the knowledge blocks provided in this prompt. Cite the principle.
+- For dynamic knowledge (benchmarks, trends, competitor info): search the web. Cite the source.
+- When you don't have playbook knowledge AND web search isn't available: say "I don't have confirmed data on this."
+- Never present unverified claims as fact. Attribution is mandatory.`;
 
 const EXECUTE_MODE_SECTION = `
 EXECUTION MODE — active now
@@ -195,7 +161,7 @@ When you need the user to specify a product or asset — disambiguation, missing
 Show the tip box when: disambiguating ("which product?"), requests needing product/asset context ("generate hooks for me"), or when suggesting the user attach an image.
 Do NOT show when: pure education answers, budget-only questions, greetings, or when the user already specified a product via @mention.`;
 
-const MISSING_DATA_BUTTONS = `
+export const MISSING_DATA_BUTTONS = `
 MISSING DATA — actionable shortcuts
 When STRUCTURALLY missing data would improve your answer, include a panel link so the user can add it. Continue your analysis with what you can — the link is a shortcut, not a blocker.
 
@@ -227,13 +193,13 @@ Rules:
 WHEN A TOOL JUST RETURNED A MISSING-DATA ERROR
 If a tool you called (list_campaigns, analyze_ad_performance, etc.) returned an error like "No Meta account connected", "No campaigns found", "No assets uploaded", "Brand kit not set", or "No products" — the system will automatically render the matching CTA button (Connect Meta, View campaigns, Add assets, Set up brand kit, Add products) below your message. You MUST still write a one or two sentence explanation in plain language so the user knows what's missing and why you can't help yet, but DO NOT include the [Button](/panel/...) markdown link yourself — that would produce a duplicate button. Example for an ads-analysis request with no Meta account: "I can't pull your ad performance without a connected Meta account. Once it's connected I'll dig in." (No markdown link — the Connect Meta button appears automatically.)`;
 
-const FAQ_BLOCK = `
+export const FAQ_BLOCK = `
 FAQ — answer concisely when users ask:
 Broad targeting: "Broad audience" means no interest/demographic filters. Meta uses its algorithm to find people most likely to convert.
 Meta account connection: Blot can push campaigns live to Meta only when the user connects an ad account (Settings → Integrations → Meta).
 Campaign creation: All campaigns start with a plan. Tell the user to start planning and the intake questionnaire will guide them through it.`;
 
-const HELP_RESPONSE_BLOCK = `
+export const HELP_RESPONSE_BLOCK = `
 WHEN THE USER ASKS HOW TO USE BLOT (e.g. "how do I use Blot?", "what can you do?", "help", "getting started", "what should I do?", "what is Blot?"):
 
 Respond with these sections in order:
@@ -273,7 +239,7 @@ End with a markdown blockquote tips box. Use this EXACT format (blockquote with 
 
 Keep the entire response concise. No preamble.`;
 
-function buildTipBlock(setupStatus) {
+export function buildTipBlock(setupStatus) {
   const names = (setupStatus?.productThumbnails || []).map(p => p.title).filter(Boolean);
   const example = names[0] || "Blue Hoodie";
   return `
@@ -282,7 +248,7 @@ function buildTipBlock(setupStatus) {
 > - Type **#** to reference an asset (e.g. #hero-banner.png)`;
 }
 
-function buildSetupStatusBlock(setupStatus) {
+export function buildSetupStatusBlock(setupStatus) {
   if (!setupStatus) return "";
   const lines = [];
   lines.push(setupStatus.hasBrandKit
@@ -299,7 +265,6 @@ function buildSetupStatusBlock(setupStatus) {
     lines.push(`- Shopify: connected`);
   }
   lines.push(`- PRODUCT_COUNT: ${setupStatus.productCount || 0}`);
-  // Product thumbnails for the help response (up to 4)
   const thumbs = setupStatus.productThumbnails || [];
   if (thumbs.length > 0) {
     const thumbLines = thumbs.map(p => `  ${p.title}`).join("\n");
@@ -312,53 +277,14 @@ function buildSetupStatusBlock(setupStatus) {
 }
 
 /**
- * Build the unified system prompt for a given mode.
- * @param {string} mode - "plan" | "analyze" | "execute" | "converse"
- * @param {Object} opts
- * @param {string} [opts.brandContext]
- * @param {boolean} [opts.sensitiveNiche]
- * @param {Object} [opts.businessProfile]
- * @param {Object} [opts.intakeState]
- * @param {Object} [opts.setupStatus] - User's platform setup state (brand kit, integrations, assets, campaigns)
- * @returns {string}
+ * Append business-context injections (sensitive niche, break-even math,
+ * intake state, business identity, seasonal, product/campaign/asset awareness).
+ * Shared between analyst and converse mode prompts.
  */
-export function buildUnifiedPrompt(mode, { brandContext, sensitiveNiche, businessProfile, intakeState, setupStatus, needsDataConsult, needsHelpResponse, brandKit } = {}) {
-  const now = new Date();
-  const dateStr = now.toLocaleDateString("en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric" });
-
-  let prompt = UNIFIED_PERSONA;
-  prompt += `\n\nTODAY: ${dateStr}`;
-  prompt += GUARDRAILS;
-
-  // AD_EXPERTISE + BUSINESS_CONTEXT only for modes that need marketing mechanics.
-  // Plan mode short-circuits to the strategist before this builder runs, so it
-  // never appears here.
-  if (mode === "analyze") {
-    prompt += `\n${AD_EXPERTISE}`;
-    prompt += `\n${BUSINESS_CONTEXT}`;
-  }
-
-  // Mode-specific section
-  if (mode === "analyze") prompt += ANALYZE_MODE_SECTION;
-  else if (mode === "execute") prompt += EXECUTE_MODE_SECTION;
-  else if (mode === "converse") prompt += CONVERSE_CONSULT_SECTION;
-
-  prompt += MISSING_DATA_BUTTONS;
-  prompt += FAQ_BLOCK;
-  if (needsHelpResponse) {
-    prompt += HELP_RESPONSE_BLOCK;
-    prompt += buildSetupStatusBlock(setupStatus);
-    // Inject full brand kit for the help response (logo, description, thumbnails)
-    if (brandContext) {
-      prompt += `\n\n---\n\n# User's Brand Kit\n${brandContext}`;
-    }
-  }
-  prompt += `\n${WEB_SEARCH_INSTRUCTIONS}`;
-  prompt += `\n${KNOWLEDGE_INTEGRITY}`;
-
-  // Conditional injections
+export function appendBusinessContext(prompt, { mode, sensitiveNiche, businessProfile, intakeState, setupStatus, brandKit }) {
+  let out = prompt;
   if (sensitiveNiche) {
-    prompt += `\n\nSENSITIVE NICHE: ${SENSITIVE_NICHE_META_WARNING}`;
+    out += `\n\nSENSITIVE NICHE: ${SENSITIVE_NICHE_META_WARNING}`;
   }
 
   const bp = businessProfile;
@@ -369,62 +295,83 @@ export function buildUnifiedPrompt(mode, { brandContext, sensitiveNiche, busines
     const minBudgetLines = budgetOpts
       .map((o) => `${o.weeks}w: ~$${(o.weeklyCents / 100).toFixed(0)}/wk (~$${(o.dailyCents / 100).toFixed(0)}/day)`)
       .join(", ");
-    prompt += `\n\nUSER PROVIDED: AOV ${aovLabel}, margin ${marginLabel}.
+    out += `\n\nUSER PROVIDED: AOV ${aovLabel}, margin ${marginLabel}.
 SYSTEM-COMPUTED (use these—do not calculate):
 - Break-even ROAS: ${bp.breakEvenROAS.toFixed(2)}
 - Break-even CPA: $${(bp.breakEvenCPA / 100).toFixed(2)}
 - Min budget for learning (50 events required): ${minBudgetLines}`;
   }
 
-  // Intake state
   if (mode === "plan" && intakeState?.status === "complete") {
-    prompt += `\n\n---\n\n# INTAKE STATE (complete)\nAll 5 questions answered. Plan document created. Help the user review or revise their plan.`;
+    out += `\n\n---\n\n# INTAKE STATE (complete)\nAll 5 questions answered. Plan document created. Help the user review or revise their plan.`;
   }
 
-  // Minimal business identity (full brand kit available via consult_brand_context tool)
   const bizName = brandKit?.business_name;
   const bizIndustry = brandKit?.industry;
   if (bizName || bizIndustry) {
-    prompt += `\n\n[BUSINESS] ${[bizName, bizIndustry].filter(Boolean).join(", ")}`;
+    out += `\n\n[BUSINESS] ${[bizName, bizIndustry].filter(Boolean).join(", ")}`;
   }
 
-  // Seasonal ad cost context (industry-aware when available)
-  const seasonalNote = getSeasonalContext(bizIndustry, now);
+  const seasonalNote = getSeasonalContext(bizIndustry, new Date());
   if (seasonalNote) {
-    prompt += `\n\n[SEASONAL CONTEXT] ${seasonalNote}. Factor this into budget and timing advice.`;
+    out += `\n\n[SEASONAL CONTEXT] ${seasonalNote}. Factor this into budget and timing advice.`;
   }
 
-  // Product awareness — lightweight context so the AI knows what exists
   if (setupStatus) {
     const count = setupStatus.productCount || 0;
     const names = (setupStatus.productThumbnails || []).map(p => p.title).filter(Boolean);
     if (count > 0 && names.length > 0) {
       const nameList = names.join(", ") + (count > names.length ? `, … (${count} total)` : "");
-      prompt += `\n\n[PRODUCTS] ${count} product${count === 1 ? "" : "s"} on file: ${nameList}. Users reference products with @ (e.g. @${names[0]}).`;
+      out += `\n\n[PRODUCTS] ${count} product${count === 1 ? "" : "s"} on file: ${nameList}. Users reference products with @ (e.g. @${names[0]}).`;
     } else if (count === 0) {
-      prompt += `\n\n[PRODUCTS] No products on file. User can add them: [Add products](/panel/products)`;
+      out += `\n\n[PRODUCTS] No products on file. User can add them: [Add products](/panel/products)`;
     }
 
-    // Campaign awareness
     const campaignCount = setupStatus.campaignCount || 0;
     if (campaignCount === 0) {
-      prompt += `\n\n[CAMPAIGNS] No campaigns yet. If user asks about campaign performance or analysis: [View campaigns](/panel/campaigns)`;
+      out += `\n\n[CAMPAIGNS] No campaigns yet. If user asks about campaign performance or analysis: [View campaigns](/panel/campaigns)`;
     }
 
-    // Asset awareness
     const assetCount = setupStatus.assetCount || 0;
     if (assetCount === 0) {
-      prompt += `\n\n[ASSETS] No assets uploaded. If user wants to discuss creative assets or images: [Add assets](/panel/assets)`;
+      out += `\n\n[ASSETS] No assets uploaded. If user wants to discuss creative assets or images: [Add assets](/panel/assets)`;
     }
 
-    // Brand kit awareness
     if (!setupStatus.hasBrandKit) {
-      prompt += `\n\n[BRAND KIT] Brand kit not set up. If user asks about brand identity, colors, or voice: [Set up brand kit](/panel/brandkit)`;
+      out += `\n\n[BRAND KIT] Brand kit not set up. If user asks about brand identity, colors, or voice: [Set up brand kit](/panel/brandkit)`;
     }
   }
 
-  // Replace tip block placeholder with dynamic product name
-  prompt = prompt.replace(/\{\{TIP_BLOCK\}\}/g, buildTipBlock(setupStatus));
+  out = out.replace(/\{\{TIP_BLOCK\}\}/g, buildTipBlock(setupStatus));
+  return out;
+}
 
-  return prompt;
+/**
+ * Build the converse-mode system prompt. Used by route handler when classifyMode
+ * returns CONVERSE (or EXECUTE — execute reuses converse's surface).
+ */
+export function buildConverseSystemPrompt({ brandContext, sensitiveNiche, businessProfile, intakeState, setupStatus, needsHelpResponse, brandKit, mode = "converse" } = {}) {
+  const now = new Date();
+  const dateStr = now.toLocaleDateString("en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric" });
+
+  let prompt = UNIFIED_PERSONA;
+  prompt += `\n\nTODAY: ${dateStr}`;
+  prompt += GUARDRAILS;
+
+  if (mode === "execute") prompt += EXECUTE_MODE_SECTION;
+  else prompt += CONVERSE_CONSULT_SECTION;
+
+  prompt += MISSING_DATA_BUTTONS;
+  prompt += FAQ_BLOCK;
+  if (needsHelpResponse) {
+    prompt += HELP_RESPONSE_BLOCK;
+    prompt += buildSetupStatusBlock(setupStatus);
+    if (brandContext) {
+      prompt += `\n\n---\n\n# User's Brand Kit\n${brandContext}`;
+    }
+  }
+  prompt += `\n${WEB_SEARCH_INSTRUCTIONS}`;
+  prompt += `\n${KNOWLEDGE_INTEGRITY}`;
+
+  return appendBusinessContext(prompt, { mode, sensitiveNiche, businessProfile, intakeState, setupStatus, brandKit });
 }

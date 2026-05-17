@@ -5,14 +5,10 @@
  */
 
 import { getAuthUser } from "@/lib/utils/withAuth";
-import { buildCampaignAnalystPrompt, generateTitle } from "@/lib/ai";
+import { generateTitle } from "@/lib/ai";
 import { checkUserDailyLimit } from "@/lib/utils/rateLimit";
 import { fetchUserData, formatBrandKitAsContext } from "@/services/data-context";
-import { fetchCampaignContext } from "@/services/meta";
-import {
-  buildCampaignContext,
-  assembleCampaignContext,
-} from "@/services/analysis/buildCampaignContext";
+import { assembleCampaignContext } from "@/services/analysis/buildCampaignContext";
 import { assembleProductContext } from "@/services/analysis/assembleProductContext";
 import { buildBrandKit } from "@/lib/brand";
 import {
@@ -24,7 +20,11 @@ import { fetchWebSearchResults } from "@/lib/ai/shared/webSearch";
 import { runStreamController } from "./streamHandler";
 import { runStrategist } from "@/lib/ai/agents/strategist/runStrategist";
 import { classifyMode } from "@/lib/ai/classification/classifyMode";
-import { buildUnifiedPrompt } from "@/lib/ai/prompts/buildUnifiedPrompt";
+import { buildAnalystSystemPrompt } from "@/lib/ai/agents/analyst/systemPrompt";
+import { buildConverseSystemPrompt } from "@/lib/ai/agents/converse/systemPrompt";
+import { buildCampaignAnalystRoute } from "@/lib/ai/agents/analyst/routeHandler";
+import { buildMultiActionDirective } from "@/lib/ai/shared/multiActionDetector";
+import { buildPlanContextBlock } from "./buildPlanContextBlock";
 import { getKnowledgeBlockForTopic } from "@/lib/ads/business/knowledgeBlocks";
 import { MODES } from "@/lib/ai/classification/modeConstants";
 import { inferBusinessModel } from "@/playbooks/businessModelMap";
@@ -334,15 +334,13 @@ export async function POST(request) {
 
     if (campaignId) {
       // ── Campaign-specific route (deterministic short-circuit) ──
-      const [{ summary }, healthContext] = await Promise.all([
-        fetchCampaignContext(campaignId, {}),
-        buildCampaignContext(supabase, user.id, campaignId),
-      ]);
-      systemPromptOverride = buildCampaignAnalystPrompt(summary || "") + (healthContext || "");
-      if (notificationCtx) {
-        const nc = typeof notificationCtx === "string" ? { title: notificationCtx } : notificationCtx;
-        systemPromptOverride = `\n[NOTIFICATION CONTEXT]\nThe user opened this chat from a notification.\nType: ${nc.type || "unknown"}\nTitle: ${nc.title}\nDetails: ${nc.body || "None"}\nRespond with specific, actionable advice for this situation. Do not ask what they need help with.${buildNotificationToolDirective(nc.type)}\n\n` + systemPromptOverride;
-      }
+      ({ systemPromptOverride } = await buildCampaignAnalystRoute({
+        supabase,
+        userId: user.id,
+        campaignId,
+        notificationCtx,
+        buildNotificationToolDirective,
+      }));
       classifiedMode = MODES.ANALYZE;
     } else {
       // Reuse `earlyClassification` from before the strategist routing decision
@@ -424,7 +422,8 @@ export async function POST(request) {
 
       const sensitiveNiche = requiresNicheConfirmation(businessProfile?.nicheCategory);
       const intakeState = conversation?.metadata?.intake_state || null;
-      systemPromptOverride = buildUnifiedPrompt(classifiedMode, {
+      const buildPromptForMode = classifiedMode === MODES.ANALYZE ? buildAnalystSystemPrompt : buildConverseSystemPrompt;
+      systemPromptOverride = buildPromptForMode({
         brandContext,
         sensitiveNiche,
         businessProfile: businessProfile || undefined,
@@ -482,31 +481,9 @@ export async function POST(request) {
         }).catch(() => null)
       : null;
 
-    // Phase 4E.3: deterministic multi-action detection.
-    // The LLM often sequences multi-action requests across turns ("I'll pause
-    // first, then scale"). Prompt prose alone isn't reliable. Regex-detect
-    // the verbs in the user message; if 2+ distinct action verbs appear,
-    // inject a structured [MULTI_ACTION_DETECTED] tag that the model treats
-    // more literally than free-text guidance. This is complemented by
-    // disable_parallel_tool_use: false in chat.js so Claude is free to
-    // emit multiple tool calls in one step.
-    if (systemPromptOverride && content && typeof content === "string") {
-      const ACTION_VERBS_RE = /\b(pause|stop|turn\s*off|kill|resume|unpause|restart|turn\s*on|scale|increase|decrease|bump|raise|lower|duplicate|clone|copy|archive|revert)\b/gi;
-      const matches = (content.match(ACTION_VERBS_RE) || []).map((v) => v.toLowerCase().replace(/\s+/g, " "));
-      // Normalize synonyms to canonical action names
-      const VERB_TO_ACTION = {
-        "pause": "pause", "stop": "pause", "turn off": "pause", "kill": "pause",
-        "resume": "resume", "unpause": "resume", "restart": "resume", "turn on": "resume",
-        "scale": "scale", "increase": "scale", "decrease": "scale", "bump": "scale",
-        "raise": "scale", "lower": "scale",
-        "duplicate": "duplicate", "clone": "duplicate", "copy": "duplicate",
-        "archive": "archive",
-        "revert": "revert",
-      };
-      const detected = [...new Set(matches.map((v) => VERB_TO_ACTION[v] || v).filter(Boolean))];
-      if (detected.length >= 2) {
-        systemPromptOverride += `\n\n[MULTI_ACTION_DETECTED: ${detected.join(", ")}]\nThe user's message names ${detected.length} distinct actions. Your FIRST response MUST include a tool call for EACH action in this same turn. Do NOT sequence them across turns ("I'll pause first, then..." is wrong). Tools don't block each other — a paused campaign can be budget-changed in the same turn, a resumed campaign can be duplicated. The UI merges the proposals into one approval card with per-row approve/deny.`;
-      }
+    // Deterministic multi-action detection — see shared/multiActionDetector.js
+    if (systemPromptOverride) {
+      systemPromptOverride += buildMultiActionDirective(content);
     }
 
     // Run DB operations in parallel: mode metadata update + user message insert + userData fetch
@@ -740,103 +717,4 @@ export async function POST(request) {
       { status: 500, headers: { "Content-Type": "application/json" } }
     );
   }
-}
-
-function buildPlanContextBlock(ctx) {
-  const pd = ctx.plan_data || {};
-  const bk = ctx.brand_kit_summary || {};
-  const planId = ctx.planId && /^[\w-]+$/.test(ctx.planId) ? ctx.planId : null;
-  const dollars = (cents) => (cents == null ? null : `$${Math.round(cents / 100)}`);
-  // Strip newlines, control chars, and bracket sequences from user-controlled
-  // fields before interpolating them into the system prompt. Prevents prompt
-  // injection via fields like campaign_name and audience.description that may
-  // echo intake answers from the user.
-  const sanitize = (val) => {
-    if (val == null) return val;
-    return String(val)
-      .replace(/[\r\n\t]+/g, " ")
-      .replace(/\[(SYSTEM|USER|ASSISTANT|TOOL)/gi, "(\u200B$1")
-      .replace(/[\x00-\x1F\x7F]/g, "")
-      .slice(0, 800)
-      .trim();
-  };
-  const budgetLine = pd.budget_display || dollars(pd.budget_cents) || "unset";
-  const durationDays = pd.schedule?.duration_days || null;
-  const targetRoas = pd.success_metrics?.target_roas;
-  const targetCpa = pd.success_metrics?.target_cpa_cents;
-  const audience = sanitize(pd.audience?.description || pd.audience?.type) || "unset";
-  const decisionWhys = pd.decision_whys || {};
-  const learning = pd.learning_phase || {};
-  const viability = pd.viability || {};
-  const predictions = pd.predictions || null;
-  const metricsSource = pd.metrics_source || null;
-  const metricsPastWeight = pd.metrics_past_weight;
-  const sourceLabel =
-    metricsSource === "past_campaigns"
-      ? `your past Meta campaign data (${Math.round((metricsPastWeight || 1) * 100)}% your data)`
-      : metricsSource === "blend"
-        ? `a blend of your past Meta data (${Math.round((metricsPastWeight || 0) * 100)}%) and industry averages`
-        : metricsSource === "industry_benchmark"
-          ? "industry averages for the user's category"
-          : null;
-
-  const lines = [
-    "",
-    "",
-    "[PAGE CONTEXT — PLAN OPEN]",
-    `The user has a campaign plan open in the side panel${planId ? ` (plan_id: ${planId})` : ""}. Use the values and reasoning below to ground every answer.`,
-    "",
-    "PLAN VALUES:",
-    `- Campaign: ${sanitize(pd.campaign_name) || "Untitled"}`,
-    `- Objective: ${sanitize(pd.objective) || "unset"}`,
-    `- Budget: ${budgetLine} (${pd.budget_period || "daily"})${durationDays ? ` over ${durationDays} days` : ""}`,
-    `- Audience: ${audience}`,
-    pd.aov_cents ? `- Product price (AOV): ${dollars(pd.aov_cents)}` : null,
-    targetRoas ? `- Target ROAS: ${targetRoas}x` : null,
-    targetCpa ? `- Target CPA: ${dollars(targetCpa)}` : null,
-    pd.product_focus ? `- Product focus: ${sanitize(pd.product_focus)}` : null,
-    "",
-    "WHY THIS PLAN LOOKS THIS WAY (from rationale ledger):",
-    decisionWhys.objective ? `- Objective: ${sanitize(decisionWhys.objective)}` : null,
-    decisionWhys.targeting ? `- Targeting: ${sanitize(decisionWhys.targeting)}` : null,
-    decisionWhys.budget_split ? `- Budget split: ${sanitize(decisionWhys.budget_split)}` : null,
-    decisionWhys.creative_mix ? `- Creative mix: ${sanitize(decisionWhys.creative_mix)}` : null,
-    decisionWhys.refresh_cadence
-      ? `- Refresh cadence: ${sanitize(decisionWhys.refresh_cadence)}`
-      : null,
-    learning.explanation ? `- Learning phase: ${sanitize(learning.explanation)}` : null,
-    viability.warning ? `- Viability warning: ${sanitize(viability.warning)}` : null,
-    "",
-    predictions ? "PROFITABILITY VERDICT (computed from CPM/CTR/CVR funnel math):" : null,
-    predictions
-      ? `- Verdict: ${predictions.verdict} (${predictions.gapPct >= 0 ? "+" : ""}${predictions.gapPct}% vs break-even)`
-      : null,
-    predictions
-      ? `- Projected ROAS: ${predictions.projectedRoas}x  |  Break-even ROAS: ${predictions.breakEvenRoas}x`
-      : null,
-    predictions
-      ? `- Projected funnel: ${predictions.projectedConversions} conversions, ${dollars(predictions.projectedRevenueCents)} revenue, ${dollars(predictions.projectedProfitCents)} net`
-      : null,
-    predictions && sourceLabel ? `- Math source: ${sourceLabel}` : null,
-    predictions ? "" : null,
-    "BRAND KIT CONTEXT:",
-    bk.business_name ? `- Business: ${sanitize(bk.business_name)}` : null,
-    bk.industry ? `- Industry: ${sanitize(bk.industry)}` : null,
-    (bk.profit_margin_percent ?? bk.margin_percent) != null
-      ? `- Profit margin: ${bk.profit_margin_percent ?? bk.margin_percent}%`
-      : null,
-    "",
-    "RULES WHEN A PLAN IS OPEN:",
-    '1. ROUTING. When the user asks a question about this plan, answer using the rationale above and cite the specific reason — never invent. When the user asks to CHANGE anything about this plan (budget, duration, audience, objective, creative angles, targets, etc.), call propose_plan_edit. This is the ONLY tool you should call for plan changes. Never call propose_plan_document — that tool is for first-time plan creation only and will error here. Never call create_campaign or any other proposal tool — those tools push BRAND NEW campaigns LIVE to Meta and do not edit this draft plan. "Change the budget to X" means edit the plan, not create a new campaign.',
-    '2. ADVISORY VOICE. Be direct, confident, and caring — like a senior media buyer who wants the user to succeed. Acknowledge what they asked for in one sentence. Honestly evaluate it using the rationale and viability data above. If a change is risky, say so plainly. If it is fine, say so plainly. End with a short prompt like "What do you want to do?" Plain language only. No em dashes. No semicolons. Write like a human, not an AI.',
-    "3. CITE SOURCES. Every claim about whether a change is sound must reference a playbook, benchmark, or brand-kit fact. Never claim something you cannot cite. The propose_plan_edit tool returns a sources list — quote it.",
-    "4. NEVER REFUSE. The user has final say on their own campaign. Surface honest concerns, then surface the approval card with their requested values. Only the deterministic guardrails (config/blotGuardrails) are hard stops.",
-    '5. BUNDLING. If the user asks for multiple changes in one message ("change budget to $200 and audience to women 35+"), pass them as ONE propose_plan_edit call with all changes in the array. One card, one approval.',
-    "6. RESURFACE LOGIC. If the conversation already has a previous propose_plan_edit call that the user did not act on, look at the user's most recent message and decide:",
-    '   - Refining the same change ("ok but what about $600?") — call propose_plan_edit again with the new value, bundling everything still in flight.',
-    "   - Asking a follow-up question about the change — answer it, then call propose_plan_edit again at the end with the original or refined proposal.",
-    "   - Pivoted to a new topic entirely — drop the proposal, do not call propose_plan_edit.",
-    '   - Said "yes do it" or "go ahead" — still call propose_plan_edit. The button click is the only valid HITL signal. Never apply silently just because the user said yes in chat.',
-  ];
-  return lines.filter((l) => l !== null).join("\n");
 }
