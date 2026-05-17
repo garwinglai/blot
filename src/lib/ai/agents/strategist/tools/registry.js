@@ -29,7 +29,7 @@ import { createRefreshMetaDataTool } from "./refreshMetaData";
 
 import { createProposePlanDocumentTool } from "@/lib/ai/tools/proposePlanDocument";
 import { createProposePlanEditTool } from "@/lib/ai/shared/proposePlanEdit";
-import { createConsultBrandContextTool } from "@/lib/ai/tools/consultBrandContext";
+import { createConsultBrandContextTool } from "@/lib/ai/agents/converse/tools/consultBrandContext";
 import { webSearchTool } from "@/lib/ai/shared/webSearch";
 
 /**

@@ -8,10 +8,10 @@ import { createListCampaignsTool } from "./listCampaigns";
 import { createProposePlanDocumentTool } from "./proposePlanDocument";
 import { createProposePlanEditTool } from "@/lib/ai/shared/proposePlanEdit";
 import { createSuggestNewCampaignTool } from "./suggestNewCampaign";
-import { createConsultProductCatalogTool } from "./consultProductCatalog";
-import { createConsultBudgetAssessmentTool } from "./consultBudgetAssessment";
-import { createConsultCampaignSummaryTool } from "./consultCampaignSummary";
-import { createConsultBrandContextTool } from "./consultBrandContext";
+import { createConsultProductCatalogTool } from "@/lib/ai/agents/converse/tools/consultProductCatalog";
+import { createConsultBudgetAssessmentTool } from "@/lib/ai/agents/converse/tools/consultBudgetAssessment";
+import { createConsultCampaignSummaryTool } from "@/lib/ai/agents/converse/tools/consultCampaignSummary";
+import { createConsultBrandContextTool } from "@/lib/ai/agents/converse/tools/consultBrandContext";
 // Phase 4E: campaign action tools (pause/resume/scale/duplicate/revert/archive)
 import { createPauseEntityTool } from "./pauseEntity";
 import { createResumeEntityTool } from "./resumeEntity";
