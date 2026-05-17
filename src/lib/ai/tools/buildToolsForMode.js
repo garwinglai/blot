@@ -6,7 +6,7 @@
 import { createAnalyzeAdPerformanceTool } from "./analyzeAdPerformance";
 import { createListCampaignsTool } from "./listCampaigns";
 import { createProposePlanDocumentTool } from "./proposePlanDocument";
-import { createProposePlanEditTool } from "./proposePlanEdit";
+import { createProposePlanEditTool } from "@/lib/ai/shared/proposePlanEdit";
 import { createSuggestNewCampaignTool } from "./suggestNewCampaign";
 import { createConsultProductCatalogTool } from "./consultProductCatalog";
 import { createConsultBudgetAssessmentTool } from "./consultBudgetAssessment";

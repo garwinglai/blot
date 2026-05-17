@@ -18,9 +18,9 @@ import { createDrilldownTools } from "./drilldownTools";
 import { createConversationTools } from "./conversationTools";
 
 import { createProposePlanDocumentTool } from "@/lib/ai/tools/proposePlanDocument";
-import { createProposePlanEditTool } from "@/lib/ai/tools/proposePlanEdit";
+import { createProposePlanEditTool } from "@/lib/ai/shared/proposePlanEdit";
 import { createConsultBrandContextTool } from "@/lib/ai/tools/consultBrandContext";
-import { webSearchTool } from "@/lib/ai/tools/webSearch";
+import { webSearchTool } from "@/lib/ai/shared/webSearch";
 
 /**
  * Build the full tool set for the strategist agent.

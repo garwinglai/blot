@@ -20,7 +20,7 @@ import {
   requiresNicheConfirmation,
 } from "@/lib/ads/business/BusinessProfile";
 import { refreshBenchmarksIfStale } from "@/lib/ads/business/benchmarkRefresh";
-import { fetchWebSearchResults } from "@/lib/ai/tools/webSearch";
+import { fetchWebSearchResults } from "@/lib/ai/shared/webSearch";
 import { runStreamController } from "./streamHandler";
 import { runStrategist } from "@/lib/ai/agents/strategist/runStrategist";
 import { classifyMode } from "@/lib/ai/classification/classifyMode";

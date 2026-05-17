@@ -4,7 +4,7 @@
  */
 
 import { describe, it, expect } from "vitest";
-import { webSearchTool } from "@/lib/ai/tools/webSearch";
+import { webSearchTool } from "@/lib/ai/shared/webSearch";
 
 // We can't easily import the private helpers without exporting them, so we
 // exercise behavior by inspecting the tool's input schema. Authority logic
