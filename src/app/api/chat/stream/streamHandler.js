@@ -8,7 +8,7 @@ import { chatStream, chatStreamWithTools } from "@/lib/ai";
 import { recordUserUsage, incrementUsage } from "@/lib/utils/rateLimit";
 import { toDailyBudgetCents } from "@/lib/ads/business/extractBusinessMetrics";
 import { getBudgetAdequacySuggestion } from "@/playbooks/budgetAdequacyPlaybook";
-import { pickThinkingPhrase } from "@/lib/ai/thinkingPhrases";
+import { pickThinkingPhrase } from "@/lib/ai/shared/thinkingPhrases";
 import { stripXmlFromContent } from "@/lib/utils/sanitizeContent";
 import { buildPlanAlertsText } from "@/lib/ads/business/buildPlanAlerts";
 import { buildPlanStructureText } from "@/lib/ads/business/buildPlanStructure";

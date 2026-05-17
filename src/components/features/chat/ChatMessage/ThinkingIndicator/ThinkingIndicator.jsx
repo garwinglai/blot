@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import { ChevronUpIcon } from "@heroicons/react/24/outline";
 import { BlotMascot } from "@/components/ui/Icons";
-import { ALL_PHRASES, PLAN_PHRASES } from "@/lib/ai/thinkingPhrases";
+import { ALL_PHRASES, PLAN_PHRASES } from "@/lib/ai/shared/thinkingPhrases";
 import ThinkingContent from "./ThinkingContent";
 import PipelineProgress from "./PipelineProgress";
 import useStepTimings from "./useStepTimings";
