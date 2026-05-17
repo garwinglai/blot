@@ -30,9 +30,7 @@ function validPlan() {
         budget_split_pct: 100,
         budget_cents: 5000,
         creative_brief: {
-          angle_themes: ["lifestyle"],
           ad_count: 8,
-          format_preference: "mixed",
           primary_cta: "SHOP_NOW",
           messaging_constraints: [],
         },
@@ -45,12 +43,6 @@ function validPlan() {
     }],
     hypothesis_bet: "Capture purchase intent via broad targeting",
     restraint_reasons: [],
-    decision_log: [{
-      key: "delivery_type_choice",
-      choice: "MANUAL_CBO_ADVANTAGE_AUDIENCE",
-      considered: ["ADVANTAGE_PLUS_SHOPPING"],
-      reason: "No catalog synced",
-    }],
   };
 }
 
@@ -112,13 +104,6 @@ describe("PlanOutputSchema", () => {
   it("rejects negative budget", () => {
     const p = validPlan();
     p.campaigns[0].ad_sets[0].budget_cents = -100;
-    const result = PlanOutputSchema.safeParse(p);
-    expect(result.success).toBe(false);
-  });
-
-  it("rejects empty decision_log", () => {
-    const p = validPlan();
-    p.decision_log = [];
     const result = PlanOutputSchema.safeParse(p);
     expect(result.success).toBe(false);
   });

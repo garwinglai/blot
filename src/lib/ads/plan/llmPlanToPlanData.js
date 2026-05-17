@@ -74,18 +74,6 @@ export function llmPlanToPlanData(llmPlan, ctx = {}) {
     hypothesis_bet: llmPlan.hypothesis_bet || null,
     restraint_reasons: llmPlan.restraint_reasons || [],
 
-    // Decision log — LLM articulator's audit trail PLUS Blot's deterministic reasoning
-    decision_log: [
-      ...(llmPlan.decision_log || []),
-      ...(decisionContext?.recommendation?.restraint_reasons || []).map((r) => ({
-        key: "restraint",
-        choice: `not_doing: ${r.not_doing}`,
-        considered: [],
-        reason: r.reason,
-        source: "decision_context",
-      })),
-    ],
-
     // Source product (for downstream creative pipeline)
     product_focus: product
       ? {
@@ -100,11 +88,26 @@ export function llmPlanToPlanData(llmPlan, ctx = {}) {
     // Sub-niche (SAC industries)
     sub_niche: workingDraft?.user_inputs?.sub_niche_choice || null,
 
+    // Strategist's heads-up notes — surfaced on CampaignLinkCard so the
+    // founder sees the same trade-offs Blot reasoned about, not just the
+    // happy-path number. Computed deterministically from decision_context +
+    // budget_recommendation + context_snapshot. Never LLM-written.
+    decision_notes: buildDecisionNotes({ decisionContext, computeBudgetRec, contextSnapshot, workingDraft }),
+
     audit: {
       created_at: new Date().toISOString(),
       generated_by: "llm_plan_articulator",
     },
   };
+
+  // === PLAN_DATA (PERSISTED) SCHEMA ===
+  // Final translated plan_data JSONB — this is what gets saved to
+  // campaign_plans.plan_data and read by getCampaignsFromPlan + push.js.
+  // Differs from the raw LLM output by: legacy structure_type derivation,
+  // targeting reshape, and the stitched-in computed block (target_cpa,
+  // break_even_cpa, expected_cpa) sourced from decision_context, not LLM.
+  console.log("[plan:plan_data:PERSISTED_SCHEMA]");
+  console.dir(planData, { depth: null, colors: true, maxArrayLength: null });
 
   return planData;
 }
@@ -176,4 +179,137 @@ function chosenProductFromContext(workingDraft, contextSnapshot) {
   const productId = workingDraft?.user_inputs?.product_id_choice;
   if (!productId) return null;
   return (contextSnapshot?.business?.products || []).find((p) => p.id === productId) || null;
+}
+
+/**
+ * Build the strategist's heads-up notes — deterministic call-outs about the
+ * trade-offs Blot weighed when articulating this plan.
+ *
+ * Each note has:
+ *   { key, severity: 'critical' | 'warn' | 'info', title, detail }
+ *
+ * Two consumers:
+ *   1. plan_data.decision_notes — persisted with the plan for the plan-detail
+ *      view + future audit / performance-review surfaces.
+ *   2. FUSED EMIT system prompt — injected into the strategist LLM's context
+ *      with an instruction to articulate them in chat voice (folded into the
+ *      response, not bullet-listed). This is the user-facing surface today.
+ *
+ * Severity drives ordering when rendered as a list. `critical` is for things
+ * the founder should genuinely weigh (e.g. plan loses money per sale at
+ * projected rates). `warn` is for trade-offs they should know about
+ * (optimization-event substitution, no Meta connection). `info` is for
+ * context worth knowing (no catalog, seasonality, list usage).
+ */
+export function buildDecisionNotes({ decisionContext, computeBudgetRec, contextSnapshot, workingDraft }) {
+  const notes = [];
+  const primary = decisionContext?.recommendation?.primary_path;
+  if (!primary) return notes;
+
+  const expected = primary.expected_outcome?.projected_cpa_cents;
+  const breakEven = primary.break_even_cpa_cents;
+  const dollars = (cents) => `$${Math.round(cents / 100).toLocaleString()}`;
+
+  // 1. Profitability gap — projected CPA exceeds break-even.
+  // 20% buffer before we flag "critical"; below that, the gap is within
+  // normal first-week learning-phase noise and not worth shouting about.
+  if (expected != null && breakEven != null && expected > breakEven * 1.05) {
+    const lossPerSale = expected - breakEven;
+    const overagePct = Math.round(((expected - breakEven) / breakEven) * 100);
+    const severity = expected > breakEven * 1.20 ? "critical" : "warn";
+    notes.push({
+      key: "profitability_gap",
+      severity,
+      title: `Projected cost per customer is ${overagePct}% above break-even`,
+      detail: `At projected rates, each sale costs ${dollars(expected)} to acquire but your break-even is ${dollars(breakEven)} — about ${dollars(lossPerSale)} short per sale. The plan still runs, but you should weigh: (1) lift AOV via bundles or upsells, (2) accept the early spend as the cost of learning the channel, or (3) wait for off-season tailwind if there's seasonality at play.`,
+    });
+  }
+
+  // 2. Optimization event substitution — chosen event != PURCHASE on a Sales plan.
+  const isSales = primary.objective === "OUTCOME_SALES" || primary.objective === undefined;
+  if (isSales && primary.optimization_event && primary.optimization_event !== "PURCHASE") {
+    const label = {
+      INITIATE_CHECKOUT: "checkouts started",
+      ADD_TO_CART: "add-to-carts",
+      VIEW_CONTENT: "product page views",
+    }[primary.optimization_event] || primary.optimization_event.toLowerCase().replace(/_/g, " ");
+    notes.push({
+      key: "optimization_event_substituted",
+      severity: "warn",
+      title: `Optimizing for ${label}, not purchases`,
+      detail: `Meta needs ~50 of the optimization event per ad set every 7 days to reliably learn. At your budget, optimizing directly on purchases stays below that learning floor — so we're optimizing on ${label}, the nearest upstream signal that's sustainable. Your early reports will show ${label} as the primary number, not sales. As volume grows we can upgrade the optimization event.`,
+    });
+  }
+
+  // 3. Pixel signal — no Meta connection at all is the bigger flag.
+  const setupState = contextSnapshot?.setup_state || {};
+  const purchaseVolume = contextSnapshot?.meta?.pixel_event_volumes_28d?.Purchase ?? null;
+  if (setupState.has_meta === false) {
+    notes.push({
+      key: "no_meta_connection",
+      severity: "warn",
+      title: "Meta isn't connected — projections are AI estimates",
+      detail: "Without a connected Meta account and pixel history, the cost projections in this plan come from industry benchmarks for your category, not your actual account data. Real CPAs after launch can diverge meaningfully. Connect Meta and verify the pixel before launch so first-week numbers have somewhere to learn from.",
+    });
+  } else if (purchaseVolume != null && purchaseVolume < 10) {
+    notes.push({
+      key: "pixel_low_signal",
+      severity: "warn",
+      title: "Pixel has thin purchase history",
+      detail: `Your pixel has ${purchaseVolume} purchase events in the last 28 days. Meta typically needs at least 10 to optimize reliably on purchases — below that, the algorithm learns slowly and CPAs are unstable in the first week. Adding Conversions API (CAPI) roughly doubles event capture vs. the browser pixel alone.`,
+    });
+  }
+
+  // 4. Audience role — list used for exclusion, not targeting.
+  const audChoice = workingDraft?.user_inputs?.customer_list_choice;
+  const audienceRow = audChoice && audChoice !== "cold_prospecting"
+    ? (contextSnapshot?.meta?.audiences || []).find((a) => a.id === audChoice)
+    : null;
+  const retentionViable = decisionContext?.feasibility?.retention_ad_set_viable;
+  if (audienceRow && !retentionViable) {
+    notes.push({
+      key: "cold_only_audience",
+      severity: "info",
+      title: "Your customer list is being used for exclusion, not targeting",
+      detail: `Your uploaded list is under Meta's 1,000-matched-user privacy floor (or hasn't finished matching), so we can't commit a dedicated retention ad set to it. The list IS being excluded from cold prospecting so you don't pay to re-target past buyers. Grow the matched list above 1,000 and we can unlock a separate retention ad set with cheaper CPAs.`,
+    });
+  }
+
+  // 5. Seasonality — surface the off-season caveat if the funnel estimator
+  //    flagged one. The full caveat text is too long; lift the headline.
+  //    Strip the ALL-CAPS "OFF-SEASON TIMING:" / "PIXEL MATURITY UNKNOWN:" style
+  //    prefix the funnel estimator likes to prepend — the LLM reads cleaner
+  //    source text without sysadmin-style labels.
+  const caveats = computeBudgetRec?.funnel_estimate?.caveats || [];
+  const seasonalityCaveat = caveats.find((c) => /off.?season|seasonal/i.test(c));
+  if (seasonalityCaveat) {
+    const cleaned = seasonalityCaveat.replace(/^[A-Z][A-Z\s]{2,}:\s*/, "");
+    notes.push({
+      key: "seasonality",
+      severity: "info",
+      title: "Seasonality matters for this product",
+      detail: cleaned.length > 320 ? `${cleaned.slice(0, 317)}...` : cleaned,
+    });
+  }
+
+  // 6. No catalog → no ASC. Gated on product_count >= 5 because ASC + DCO are
+  //    built for portfolio campaigns. For single-product or near-single-product
+  //    brands, manual campaigns are equivalent — per current Meta guidance, ASC
+  //    delivers its 15-30% CPA edge over manual when the catalog has enough
+  //    SKUs for Meta to dynamically select which one to show each viewer.
+  //    Flagging this for sub-5-product brands is noise.
+  const ascAvailable = decisionContext?.feasibility?.asc_available;
+  const productCount = contextSnapshot?.business?.products?.length
+    ?? setupState.product_count
+    ?? 0;
+  if (!ascAvailable && setupState.has_shopify && productCount >= 5) {
+    notes.push({
+      key: "no_catalog",
+      severity: "info",
+      title: "Catalog isn't synced — limiting your portfolio to manual campaigns",
+      detail: `You have ${productCount} products on Shopify but no Meta catalog synced, so this and future plans run as manual campaigns instead of Advantage+ Shopping (ASC). ASC lets Meta auto-pick which product to show each viewer with dynamic creative — for ecom DTC under $50k/mo with a real product range, it typically beats manual by 15-30% on CPA. Syncing your catalog is a one-step setup that unlocks ASC for every future campaign across your portfolio.`,
+    });
+  }
+
+  return notes;
 }

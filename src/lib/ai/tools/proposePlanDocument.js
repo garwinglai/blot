@@ -585,7 +585,12 @@ export function createProposePlanDocumentTool(context) {
           workingDraft,
           contextSnapshot,
           decisionContext: prefilled.decision_context,
-          computeBudgetRec: {
+          // Pass the full persisted budget_recommendation so buildDecisionNotes
+          // can read funnel_estimate.caveats (drives the seasonality note).
+          // Falls back to a reconstructed minimal shape if the working_draft
+          // doesn't have a persisted budget_recommendation — buildDecisionNotes
+          // degrades gracefully (caveats array empty, seasonality skipped).
+          computeBudgetRec: workingDraft?.blot_decisions?.budget_recommendation || {
             target_cpa_cents: targetCpaCents,
             break_even_cpa_cents: targetCpaCents,
             projected_cpa_cents: predictions?.cpaCents ?? null,
@@ -603,7 +608,6 @@ export function createProposePlanDocumentTool(context) {
           planData.optimization_event = llmPlanData.campaigns[0]?.ad_sets?.[0]?.optimization_event || planData.optimization_event;
           planData.hypothesis_bet = llmPlanData.hypothesis_bet || planData.hypothesis_bet || null;
           planData.restraint_reasons = llmPlanData.restraint_reasons || [];
-          planData.decision_log = llmPlanData.decision_log || [];
           planData.decision_context = prefilled.decision_context || null;
           planData.proposed_plan_meta = prefilled.proposed_plan_meta || null;
           planData.structure_decision = {

@@ -3,6 +3,7 @@
 import { Component } from "react";
 import dynamic from "next/dynamic";
 import { XMarkIcon, ArrowPathIcon, ExclamationTriangleIcon } from "@heroicons/react/24/outline";
+import { useWorkspace } from "@/contexts/WorkspaceContext";
 
 function PanelSkeleton() {
   return (
@@ -37,9 +38,9 @@ const BrandKitPanel = dynamic(importWithRetry(() => import("./panels/BrandKitPan
 const DefaultsPanel = dynamic(importWithRetry(() => import("./panels/DefaultsPanel")), { loading: () => <PanelSkeleton /> });
 const SettingsPanel = dynamic(importWithRetry(() => import("./panels/SettingsPanel")), { loading: () => <PanelSkeleton /> });
 
-// Error boundary scoped to the panel slot. If both the import + retry fail,
-// the panel shows a recoverable fallback instead of crashing the entire
-// PlatformLayout. We auto-reload once for ChunkLoadError (sessionStorage flag
+// Error boundary scoped to a single panel layer. If a panel's chunk + retry
+// both fail, that layer shows a recoverable fallback instead of crashing the
+// whole workspace. We auto-reload once for ChunkLoadError (sessionStorage flag
 // prevents reload loops), then fall back to a manual Reload button.
 class PanelErrorBoundary extends Component {
   constructor(props) {
@@ -61,9 +62,6 @@ class PanelErrorBoundary extends Component {
     }
   }
 
-  // Reset when the active panel changes — the user picking a different panel
-  // is itself a "retry" signal, and rendering the old error state for a new
-  // panel would be confusing.
   componentDidUpdate(prevProps) {
     if (prevProps.panel !== this.props.panel && this.state.error) {
       this.setState({ error: null });
@@ -99,24 +97,69 @@ class PanelErrorBoundary extends Component {
   }
 }
 
-export default function ContextPanel({ panel, panelData, onClose }) {
+function renderPersistentPanel(id, data) {
+  switch (id) {
+    case "campaigns":
+      return <CampaignsPanel campaignId={data?.campaignId} />;
+    case "products":
+      return <ProductsPanel />;
+    case "assets":
+      return <AssetsPanel panelData={data} />;
+    case "brandkit":
+      return <BrandKitPanel panelData={data} />;
+    default:
+      return null;
+  }
+}
+
+export default function ContextPanel({ onClose }) {
+  const { activePanel, openedPanels, panelDataByPanel } = useWorkspace();
+
   return (
-    <div className="h-full flex flex-col relative bg-paper/70 backdrop-blur-md border border-slate/20 rounded-2xl shadow-sm overflow-hidden">
+    <div className="h-full relative bg-paper/70 backdrop-blur-md border border-slate/20 rounded-2xl shadow-sm overflow-hidden">
       <button
         type="button"
         onClick={onClose}
         className="absolute top-3 right-3 z-10 p-1 rounded-md text-slate hover:text-ink hover:bg-slate/10 transition-colors"
+        aria-label="Close panel"
       >
         <XMarkIcon className="w-5 h-5" />
       </button>
-      <PanelErrorBoundary panel={panel}>
-        {panel === "campaigns" && <CampaignsPanel campaignId={panelData?.campaignId} />}
-        {panel === "products" && <ProductsPanel />}
-        {panel === "assets" && <AssetsPanel panelData={panelData} />}
-        {panel === "brandkit" && <BrandKitPanel />}
-        {panel === "defaults" && <DefaultsPanel />}
-        {panel === "settings" && <SettingsPanel />}
-      </PanelErrorBoundary>
+
+      {/* Persistent sidebar panels — mounted once opened, visibility toggled.
+          Each layer fills the container; only the active layer is displayed. */}
+      {openedPanels.map((id) => {
+        const isActive = activePanel === id;
+        return (
+          <div
+            key={id}
+            className="absolute inset-0"
+            style={{ display: isActive ? "block" : "none" }}
+            aria-hidden={!isActive}
+          >
+            <PanelErrorBoundary panel={id}>
+              {renderPersistentPanel(id, panelDataByPanel[id])}
+            </PanelErrorBoundary>
+          </div>
+        );
+      })}
+
+      {/* Non-persistent panels — chat-card / deep-link openers. Mount only
+          while active, unmount on close. Matches prior behavior. */}
+      {activePanel === "defaults" && (
+        <div className="absolute inset-0">
+          <PanelErrorBoundary panel="defaults">
+            <DefaultsPanel />
+          </PanelErrorBoundary>
+        </div>
+      )}
+      {activePanel === "settings" && (
+        <div className="absolute inset-0">
+          <PanelErrorBoundary panel="settings">
+            <SettingsPanel />
+          </PanelErrorBoundary>
+        </div>
+      )}
     </div>
   );
 }

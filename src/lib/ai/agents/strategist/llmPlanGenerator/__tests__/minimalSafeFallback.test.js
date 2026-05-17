@@ -176,15 +176,4 @@ describe("buildMinimalSafePlan", () => {
     expect(plan.campaigns[0].ad_sets[0].targeting.geo.countries).toEqual(["US"]);
   });
 
-  it("includes a fallback_used decision_log entry", () => {
-    const ctx = makeContext();
-    const plan = buildMinimalSafePlan({
-      decisionContext: { recommendation: makeRecommendation() },
-      workingDraft: ctx.workingDraft,
-      contextSnapshot: ctx.contextSnapshot,
-    });
-    const fallbackEntry = plan.decision_log.find((e) => e.key === "fallback_used");
-    expect(fallbackEntry).toBeDefined();
-    expect(fallbackEntry.choice).toBe("minimal_safe_plan");
-  });
 });

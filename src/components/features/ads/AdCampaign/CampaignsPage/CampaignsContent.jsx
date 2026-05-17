@@ -11,7 +11,7 @@ import CampaignsEmptyState from "./CampaignsEmptyState";
 import MetaCampaignsTable from "./MetaCampaignsTable";
 import DraftsTable from "./DraftsTable";
 
-const DRAFT_STATUSES = new Set(["planning", "draft", "approved", "ready"]);
+const DRAFT_STATUSES = new Set(["planning", "draft", "approved", "creatives_approved"]);
 
 export default function CampaignsContent({ onSelectCampaign, selectedAccountId: selectedAccountIdProp, onSelectAccount }) {
   const { openPanel, triggerNewChat } = useWorkspace();

@@ -171,6 +171,22 @@ function deriveDailyCents(campaign, durationDays) {
  * Camel-cases the snake_case plan_data shape; preserves nested arrays as-is
  * so consumers can map over them. Missing fields surface as null (not
  * undefined) so JSON shape stays predictable.
+ *
+ * Two generations of v5 plan_data coexist on disk:
+ *   - "first-wave" v5 — the doc-driven shape with nested `hypothesis`,
+ *     `test_structure`, `audience.ad_sets`, `branch_points`, `ownership`,
+ *     `restraint`, `playbook_versions`, `source_inputs_snapshot`.
+ *   - "strategist v5" (current) — written by llmPlanToPlanData. Flat
+ *     top-level fields: `campaigns[]`, `hypothesis_bet` (string),
+ *     `restraint_reasons[]`, `decision_notes[]`, `target_cpa_cents`,
+ *     `break_even_cpa_cents`, `expected_cpa_cents`, `product_focus`,
+ *     `schedule`.
+ *
+ * We expose both shape families. Consumers that need new-schema surfaces
+ * read `campaigns / decisionNotes / restraintReasons / hypothesisBet /
+ * targetCpaCents / ...`; legacy v5 readers keep reading `hypothesis /
+ * testStructure / audienceAdSets / ...`. Whichever generation produced
+ * the plan, the other set surfaces as null / [] without crashing.
  */
 export function buildV5ViewModel(pd) {
   if (!isV5Plan(pd)) return null;
@@ -178,6 +194,9 @@ export function buildV5ViewModel(pd) {
   const audienceAdSets = Array.isArray(pd?.audience?.ad_sets) ? pd.audience.ad_sets : [];
   const branchPoints = Array.isArray(pd?.branch_points) ? pd.branch_points : [];
   const restraint = Array.isArray(pd?.restraint) ? pd.restraint : [];
+  const campaigns = Array.isArray(pd?.campaigns) ? pd.campaigns : [];
+  const decisionNotes = Array.isArray(pd?.decision_notes) ? pd.decision_notes : [];
+  const restraintReasons = Array.isArray(pd?.restraint_reasons) ? pd.restraint_reasons : [];
 
   return {
     planVersion: pd.plan_version,
@@ -186,8 +205,11 @@ export function buildV5ViewModel(pd) {
     businessModel: pd.business_model || null,
     funnelTaxonomyId: pd.funnel_taxonomy_id || null,
     constraintRegime: pd.constraint_regime || "STANDARD",
-    isSpecialAdCategory: pd.constraint_regime === "SPECIAL_AD_CATEGORY",
+    isSpecialAdCategory: pd.constraint_regime === "SPECIAL_AD_CATEGORY"
+      || pd.constraint_regime === "special_ad_category",
+    specialAdCategories: Array.isArray(pd?.special_ad_categories) ? pd.special_ad_categories : [],
 
+    // First-wave v5 surfaces (legacy)
     playbookVersions: pd.playbook_versions || null,
     sourceInputsSnapshot: pd.source_inputs_snapshot || null,
     hypothesis: pd.hypothesis || null,
@@ -196,5 +218,22 @@ export function buildV5ViewModel(pd) {
     branchPoints,
     ownership: pd.ownership || null,
     restraint,
+
+    // Strategist-v5 surfaces (current llmPlanToPlanData output)
+    campaigns,
+    hypothesisBet: typeof pd.hypothesis_bet === "string" ? pd.hypothesis_bet : null,
+    restraintReasons,
+    decisionNotes,
+    targetCpaCents: pd.target_cpa_cents ?? null,
+    breakEvenCpaCents: pd.break_even_cpa_cents ?? null,
+    expectedCpaCents: pd.expected_cpa_cents ?? null,
+    expectedCpaConfidence: pd.expected_cpa_confidence ?? null,
+    expectedCpaSource: pd.expected_cpa_source ?? null,
+    productFocus: pd.product_focus || null,
+    subNiche: pd.sub_niche || null,
+    schedule: pd.schedule || null,
+    dailyBudgetCents: pd.daily_budget_cents ?? null,
+    budgetCents: pd.budget_cents ?? null,
+    budgetPeriod: pd.budget_period || null,
   };
 }

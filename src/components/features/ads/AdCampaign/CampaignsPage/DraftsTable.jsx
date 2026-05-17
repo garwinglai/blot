@@ -37,7 +37,7 @@ export default function DraftsTable({ drafts, onSelect, onPush }) {
               </td>
               <td className="px-4 py-3 text-slate text-xs">{formatRelativeDate(d.updated_at || d.created_at)}</td>
               <td className="px-4 py-3 text-right">
-                {d.status === "ready" || d.status === "approved" ? (
+                {d.status === "creatives_approved" ? (
                   <button
                     type="button"
                     onClick={(e) => { e.stopPropagation(); onPush?.(d.id); }}

@@ -25,39 +25,50 @@ export default function CampaignsPanel({ campaignId }) {
     }
   };
 
-  if (campaignId) {
-    return (
-      <div className="flex flex-col h-full overflow-hidden pt-3 px-3">
-        <div className="shrink-0 mb-3 px-1">
-          <button
-            type="button"
-            onClick={() => openPanel("campaigns")}
-            className="flex items-center gap-1 text-[11px] text-slate/60 hover:text-ink transition-colors"
-            aria-label="Back to all campaigns"
-          >
-            <ArrowLeftIcon className="w-3 h-3" />
-            Campaigns
-          </button>
-        </div>
-        <div className="flex-1 min-h-0 overflow-y-auto">
-          <CampaignDetailContent campaignId={campaignId} />
-        </div>
-      </div>
-    );
-  }
+  // List stays mounted so navigating back from a campaign detail is instant
+  // (no skeleton, no refetch, scroll/tab/filter preserved). Detail mounts only
+  // when a campaign is selected, keyed by id so switching between campaigns
+  // mounts a fresh detail — sidesteps known stale-state in CampaignDetailContent
+  // (busy / pushBlocked flags, refreshedForRef cache).
+  const showingDetail = Boolean(campaignId);
 
   return (
-    <div className="flex flex-col h-full overflow-hidden p-3">
-      <div className="flex items-center gap-2 mb-3 px-1">
-        <h2 className="text-lg font-semibold text-ink">Campaigns</h2>
+    <div className="relative h-full">
+      <div
+        className="absolute inset-0 flex flex-col overflow-hidden p-3"
+        style={{ display: showingDetail ? "none" : "flex" }}
+        aria-hidden={showingDetail}
+      >
+        <div className="flex items-center gap-2 mb-3 px-1">
+          <h2 className="text-lg font-semibold text-ink">Campaigns</h2>
+        </div>
+        <div className="flex-1 min-h-0 overflow-y-auto">
+          <CampaignsContent
+            onSelectCampaign={navigateToCampaign}
+            selectedAccountId={selectedAccountId}
+            onSelectAccount={handleSelectAccount}
+          />
+        </div>
       </div>
-      <div className="flex-1 min-h-0 overflow-y-auto">
-        <CampaignsContent
-          onSelectCampaign={navigateToCampaign}
-          selectedAccountId={selectedAccountId}
-          onSelectAccount={handleSelectAccount}
-        />
-      </div>
+
+      {showingDetail && (
+        <div className="absolute inset-0 flex flex-col overflow-hidden pt-3 px-3">
+          <div className="shrink-0 mb-3 px-1">
+            <button
+              type="button"
+              onClick={() => openPanel("campaigns", {})}
+              className="flex items-center gap-1 text-[11px] text-slate/60 hover:text-ink transition-colors"
+              aria-label="Back to all campaigns"
+            >
+              <ArrowLeftIcon className="w-3 h-3" />
+              Campaigns
+            </button>
+          </div>
+          <div className="flex-1 min-h-0 overflow-y-auto">
+            <CampaignDetailContent key={campaignId} campaignId={campaignId} />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

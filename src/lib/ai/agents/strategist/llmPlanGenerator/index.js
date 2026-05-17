@@ -33,6 +33,44 @@ import { buildMinimalSafePlan } from "./minimalSafeFallback";
  * }>}
  */
 export async function proposePlanWithLLM({ workingDraft, contextSnapshot, decisionContext }) {
+  // === PLAN-GEN INPUT SCHEMA ===
+  // Full structured dump of every input that feeds plan generation, so you
+  // can see exactly what data Blot is reasoning over before the LLM call.
+  console.log("[strategist:llm-plan:INPUT_SCHEMA]");
+  console.dir({
+    working_draft: {
+      user_inputs: workingDraft?.user_inputs || null,
+      blot_decisions: workingDraft?.blot_decisions || null,
+    },
+    decision_context: decisionContext || null,
+    context_snapshot: {
+      business: {
+        industry: contextSnapshot?.business?.industry || null,
+        brand_kit: contextSnapshot?.business?.brand_kit || null,
+        products: (contextSnapshot?.business?.products || []).map((p) => ({
+          id: p.id,
+          name: p.name || p.title,
+          product_type: p.product_type,
+          aov_cents: p.aov_cents,
+          margin_pct: p.margin_pct,
+          landing_url: p.landing_page_url || p.product_url,
+        })),
+      },
+      meta: {
+        connected: contextSnapshot?.meta?.connected,
+        pixels: contextSnapshot?.meta?.pixels || [],
+        audiences: (contextSnapshot?.meta?.audiences || []).map((a) => ({
+          id: a.id,
+          name: a.name,
+          meta_match_count: a.meta_match_count,
+          past_customers_audience_id: a.past_customers_audience_id,
+          lookalike_audience_id: a.lookalike_audience_id,
+        })),
+      },
+      historicals: contextSnapshot?.historicals || null,
+    },
+  }, { depth: null, colors: true, maxArrayLength: null });
+
   // Guard: if decision_context says no viable path, skip the LLM call entirely.
   // The recommendation layer already determined we can't propose a plan with
   // current inputs. Fallback returns null, runStrategist surfaces an attention
@@ -112,9 +150,15 @@ export async function proposePlanWithLLM({ workingDraft, contextSnapshot, decisi
     delivery_type: plan.campaigns?.[0]?.delivery_type,
     optimization_event: plan.campaigns?.[0]?.ad_sets?.[0]?.optimization_event,
     ad_set_count: plan.campaigns?.[0]?.ad_sets?.length,
-    decision_log_entries: plan.decision_log?.length,
     tokens: extractTokens(llmResult),
   });
+
+  // === PLAN-GEN OUTPUT SCHEMA ===
+  // Full structured dump of the LLM-generated plan. This is the raw articulator
+  // output before plan_data translation (llmPlanToPlanData) and before the
+  // computed block (target_cpa/break_even/projected) is stitched in.
+  console.log("[strategist:llm-plan:OUTPUT_SCHEMA]");
+  console.dir(plan, { depth: null, colors: true, maxArrayLength: null });
 
   return {
     plan,

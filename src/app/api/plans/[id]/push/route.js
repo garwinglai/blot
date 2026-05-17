@@ -32,9 +32,12 @@ export async function POST(request, { params }) {
     if (fetchErr || !plan) {
       return NextResponse.json({ error: "Plan not found" }, { status: 404 });
     }
-    if (plan.status !== "approved") {
+    // Push requires the user to have walked through the Launch Review step
+    // and clicked Approve creatives. status === "approved" means creatives
+    // exist but haven't been confirmed yet.
+    if (plan.status !== "creatives_approved") {
       return NextResponse.json(
-        { error: `Plan must be approved before pushing. Current status: "${plan.status}"` },
+        { error: `Plan must reach the Launch step before pushing. Current status: "${plan.status}"` },
         { status: 400 }
       );
     }

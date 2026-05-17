@@ -1,6 +1,6 @@
 "use client";
 
-import useSWR from "swr";
+import useSWR, { mutate as globalMutate } from "swr";
 import { useCallback } from "react";
 
 const fetcher = (url) =>
@@ -25,6 +25,19 @@ export function useCreatives(planId) {
   const experiments = data?.experiments || [];
   const generatedAds = data?.generatedAds || [];
 
+  // Server drops plan.status from creatives_approved → approved when
+  // creatives change. Bump every active plan SWR cache (the campaign-plan
+  // hook keys are /api/campaigns/:id/plan) so the wizard footer's button
+  // label flips immediately, without waiting for revalidate-on-focus.
+  const refreshPlanCache = useCallback(() => {
+    if (!planId) return;
+    globalMutate(
+      (key) => typeof key === "string" && key.startsWith("/api/campaigns/") && key.endsWith("/plan"),
+      undefined,
+      { revalidate: true },
+    );
+  }, [planId]);
+
   const assign = useCallback(
     async ({ experimentId, adSetIdLocal, assetId, imageUrl }) => {
       if (!planId) return null;
@@ -36,9 +49,10 @@ export function useCreatives(planId) {
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body?.error || `Assign failed (${res.status})`);
       await mutate();
+      refreshPlanCache();
       return body.generatedAd;
     },
-    [planId, mutate]
+    [planId, mutate, refreshPlanCache]
   );
 
   const unassign = useCallback(
@@ -50,9 +64,10 @@ export function useCreatives(planId) {
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body?.error || `Remove failed (${res.status})`);
       await mutate();
+      refreshPlanCache();
       return body;
     },
-    [planId, mutate]
+    [planId, mutate, refreshPlanCache]
   );
 
   return { experiments, generatedAds, isLoading, error, mutate, assign, unassign };

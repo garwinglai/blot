@@ -17,6 +17,7 @@ import { buildGamePlan, deriveAudienceStrategy } from "@/lib/ads/business/buildG
 import { buildCampaignStructure } from "@/lib/ads/draft/buildCampaignStructure";
 import { computeBudgetImpact } from "@/lib/ads/business/computeBudgetImpact";
 import { calculateBreakEvenROAS, calculateBreakEvenCPA } from "@/lib/ads/business/mathHelpers";
+import { planRequiresReapproval } from "@/lib/ads/business/planRequiresReapproval";
 
 export async function GET(request, { params }) {
   try {
@@ -280,16 +281,30 @@ export async function PATCH(request, { params }) {
 
     if (newStatus) {
       updatePayload.status = newStatus;
+    }
 
-      // Sync campaign entity status
-      if (existing.campaign_entity_id) {
-        const campaignStatus = { draft: "draft", approved: "approved", images_pending: "approved", ready: "ready", pushed: "live" }[newStatus];
-        if (campaignStatus) {
-          await supabase
-            .from("campaigns")
-            .update({ status: campaignStatus })
-            .eq("id", existing.campaign_entity_id);
-        }
+    // Reset approval when a chat edit (or any PATCH) materially changes the
+    // plan. The user has already eyeballed the approved numbers — if budget,
+    // audience type, objective, etc. shifts under them, they need to walk the
+    // wizard again. Pushed plans never reset; post-launch edits flow through
+    // the version-bump audit path below.
+    if (updatePayload.plan_data
+        && existing.status !== "draft"
+        && existing.status !== "pushed") {
+      const { requires } = planRequiresReapproval(existing.plan_data || {}, updatePayload.plan_data);
+      if (requires) {
+        updatePayload.status = "draft";
+      }
+    }
+
+    // Sync campaign entity status when status changes (after the reset above).
+    if (updatePayload.status && existing.campaign_entity_id) {
+      const campaignStatus = { draft: "draft", approved: "approved", creatives_approved: "approved", pushed: "live" }[updatePayload.status];
+      if (campaignStatus) {
+        await supabase
+          .from("campaigns")
+          .update({ status: campaignStatus })
+          .eq("id", existing.campaign_entity_id);
       }
     }
 

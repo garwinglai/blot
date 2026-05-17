@@ -6,6 +6,8 @@ import { useMetaCampaign, useCampaignHealth, useProducts } from "@/hooks";
 import { useCampaigns, useCampaignPlan, useOverviewSynthesis } from "@/hooks/campaign";
 import { useBrandKit } from "@/hooks/brand";
 import { usePlanDashboardData, useCreatives } from "@/hooks/plan";
+import { useCustomerLists } from "@/hooks/integrations/useCustomerLists";
+import { resolveListFromPlan } from "@/lib/audiences/resolveListFromPlan";
 import { getCampaignsFromPlan } from "@/lib/ads/draft/getCampaignsFromPlan";
 import { getIndustryByLabel, resolveMetaSpecialCategories } from "@/playbooks/industriesMeta";
 import CampaignHeader from "./CampaignHeader";
@@ -16,12 +18,28 @@ import PlanTab from "./PlanTab";
 import CreativesTab, { useCreativesReadiness } from "./CreativesTab";
 import DraftOverviewTab from "./DraftOverviewTab";
 import WizardFooter from "./PlanBriefView/WizardFooter";
+import LaunchReviewView from "./LaunchReviewView";
 import { CampaignLoadingState, CampaignErrorState } from "./CampaignDetailPageStates";
 import { resolveCampaignFetchTarget } from "@/lib/ads/business/resolveCampaignFetchTarget";
 
 const VALID_TABS = ["overview", "campaign", "plan"];
 const VALID_VIEWS = ["campaign", "adsets", "ads", "assets"];
+const VALID_STEPS = ["plan", "creative", "launch"];
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// Furthest wizard step the user has unlocked. Mirrors the same function in
+// WizardFooter — kept duplicated to avoid forcing the footer to import from
+// the parent.
+function furthestUnlockedStepIdx(status) {
+  if (status === "draft") return 0;
+  if (status === "approved") return 1;
+  if (status === "creatives_approved" || status === "pushed") return 2;
+  return 0;
+}
+
+function defaultViewedStep(status) {
+  return VALID_STEPS[furthestUnlockedStepIdx(status)] || "plan";
+}
 
 function normalizeBlocker(blocker, fallbackBlocked) {
   if (blocker && typeof blocker === "object") {
@@ -48,6 +66,10 @@ export default function CampaignDetailContent({ campaignId }) {
   const [activeView, setActiveView] = useState(() => {
     const v = searchParams?.get("view");
     return VALID_VIEWS.includes(v) ? v : "campaign";
+  });
+  const [viewedStep, setViewedStep] = useState(() => {
+    const s = searchParams?.get("step");
+    return VALID_STEPS.includes(s) ? s : null;
   });
   const [datePreset, setDatePreset] = useState("maximum");
   const [scrolled, setScrolled] = useState(false);
@@ -88,11 +110,11 @@ export default function CampaignDetailContent({ campaignId }) {
   // Loading: drafts wait on dbCampaigns; pushed-via-UUID waits on BOTH the
   // db lookup (to resolve the Meta ID) and the Meta fetch itself; pushed-via-
   // Meta-ID just waits on Meta.
-  // Treat "still revalidating" as loading even after isLoading flips false —
-  // SWR can have stale cached data while a fresh fetch is in flight, and
-  // showing the cache-driven "not found" state during that window flickers
-  // an error before the new data lands.
-  const dbBusy = dbLoading || dbValidating;
+  // Treat "still revalidating" as loading ONLY when we don't yet have the
+  // record — otherwise we'd flash the full-panel spinner every time SWR
+  // background-refetches /api/campaigns (e.g. on window focus after a macOS
+  // Space switch), wiping PlanBriefV5 off-screen until the fetch lands.
+  const dbBusy = dbLoading || (dbValidating && !dbRecord);
   const isLoading = isDraft
     ? dbBusy
     : (isUuid ? dbBusy || metaLoading : metaLoading);
@@ -142,8 +164,28 @@ export default function CampaignDetailContent({ campaignId }) {
   const { ready: creativesReady, missing: missingAdSets } = useCreativesReadiness({
     adSets: adSetsForReadiness, generatedAds: assignedAds,
   });
-  // The Plan tab swaps to CreativesTab once approved (and not yet pushed).
-  const showCreativesView = isDraft && plan?.status === "approved";
+
+  // viewedStep drives which body the panel renders (Plan / Creatives /
+  // Launch). It's independent of plan.status — the user can click backward to
+  // any unlocked step. unlockedIdx is the cap; the auto-rewind effect below
+  // snaps viewedStep down if a chat edit demotes status while the user is
+  // ahead of their new ceiling.
+  const unlockedIdx = furthestUnlockedStepIdx(plan?.status);
+  const resolvedStep = viewedStep || defaultViewedStep(plan?.status);
+
+  // Pre-launch audience check fires only when the user has unlocked Launch
+  // and is on it. The list cache is SWR-shared but gating keeps the call off
+  // earlier surfaces.
+  const wantsAudienceCheck =
+    isDraft && !!plan && plan?.status === "creatives_approved";
+  const { lists: customerLists, refresh: refreshCustomerLists } =
+    useCustomerLists(wantsAudienceCheck);
+  const planAudience = useMemo(
+    () => (wantsAudienceCheck
+      ? resolveListFromPlan(plan?.plan_data || null, customerLists)
+      : null),
+    [wantsAudienceCheck, plan?.plan_data, customerLists],
+  );
 
   const complianceBlocksPush = useMemo(() => {
     const industryLabel = brandKit?.business?.industry || null;
@@ -163,8 +205,27 @@ export default function CampaignDetailContent({ campaignId }) {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data?.error || `Failed to approve plan (${res.status}).`);
       await mutatePlan();
+      // Auto-advance the user into the Creatives step.
+      setViewedStep("creative");
     } catch (err) {
       setActionError(err?.message || "Failed to approve plan.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleApproveCreatives() {
+    if (!plan?.id) return;
+    setActionError(null);
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/plans/${plan.id}/approve-creatives`, { method: "POST" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.error || `Failed to approve creatives (${res.status}).`);
+      await mutatePlan();
+      setViewedStep("launch");
+    } catch (err) {
+      setActionError(err?.message || "Failed to approve creatives.");
     } finally {
       setBusy(false);
     }
@@ -218,6 +279,18 @@ export default function CampaignDetailContent({ campaignId }) {
   const showWizardFooter = activeTab === "plan" && isDraft && !!plan;
   const showComplianceAck = complianceBlocksPush && plan?.status === "approved";
 
+  // Auto-rewind: when SWR refetches after a chat edit (or creative change in
+  // another tab) and status demotes the plan, snap viewedStep down so the
+  // user doesn't sit on a now-locked step. The footer's button label flips
+  // independently via the same status — that's the user's signal.
+  useEffect(() => {
+    if (viewedStep == null) return;
+    const idx = VALID_STEPS.indexOf(viewedStep);
+    if (idx > unlockedIdx) {
+      setViewedStep(VALID_STEPS[unlockedIdx] || "plan");
+    }
+  }, [unlockedIdx, viewedStep]);
+
   // Header has a subtle resting shadow; scrolling deepens it so the user
   // gets a clear "there's more above" cue without the resting state feeling
   // borderless.
@@ -232,7 +305,7 @@ export default function CampaignDetailContent({ campaignId }) {
     return () => el.removeEventListener("scroll", onScroll);
   }, [campaign]);
 
-  // Sync tab + view to URL so refresh / share-link survives. Mirrors
+  // Sync tab + view + step to URL so refresh / share-link survives. Mirrors
   // WorkspaceContext's pattern: replaceState (no router push) so the panel
   // and chat scope query params don't trigger a Next.js navigation cycle.
   useEffect(() => {
@@ -249,8 +322,13 @@ export default function CampaignDetailContent({ campaignId }) {
         url.searchParams.delete("view");
       }
     }
+    if (isDraft && viewedStep) {
+      url.searchParams.set("step", viewedStep);
+    } else {
+      url.searchParams.delete("step");
+    }
     window.history.replaceState(null, "", url.toString());
-  }, [activeTab, activeView]);
+  }, [activeTab, activeView, viewedStep, isDraft]);
 
   // Drafts hide the tab row entirely — the WizardFooter drives progression
   // (Plan → Creatives → Launch), so force the plan tab so PlanTab renders
@@ -326,8 +404,25 @@ export default function CampaignDetailContent({ campaignId }) {
           />
         )}
         {activeTab === "plan" && (
-          showCreativesView ? (
-            <CreativesTab campaign={campaign} />
+          isDraft ? (
+            resolvedStep === "launch" ? (
+              <LaunchReviewView
+                plan={plan}
+                planAudience={planAudience}
+                complianceBlocksPush={complianceBlocksPush}
+                onComplianceAck={() => setComplianceAck(true)}
+                onAudienceRefresh={refreshCustomerLists}
+              />
+            ) : resolvedStep === "creative" ? (
+              <CreativesTab campaign={campaign} />
+            ) : (
+              <PlanTab
+                campaign={campaign}
+                isDraft={isDraft}
+                showComplianceAck={showComplianceAck}
+                onComplianceAck={() => setComplianceAck(true)}
+              />
+            )
           ) : (
             <PlanTab
               campaign={campaign}
@@ -342,6 +437,7 @@ export default function CampaignDetailContent({ campaignId }) {
         <WizardFooter
           status={plan.status || "draft"}
           onApprove={handleApprove}
+          onApproveCreatives={handleApproveCreatives}
           onPush={handlePush}
           busy={busy}
           error={actionError}
@@ -350,6 +446,8 @@ export default function CampaignDetailContent({ campaignId }) {
           success={pushSuccess}
           creativesReady={creativesReady}
           missingAdSets={missingAdSets}
+          viewedStep={resolvedStep}
+          onStepClick={setViewedStep}
         />
       )}
     </div>

@@ -46,6 +46,22 @@ export async function GET(request, { params }) {
   }
 }
 
+async function maybeResetCreativesApproval(supabase, planId, userId) {
+  const { data: plan } = await supabase
+    .from("campaign_plans")
+    .select("status")
+    .eq("id", planId)
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (plan?.status === "creatives_approved") {
+    await supabase
+      .from("campaign_plans")
+      .update({ status: "approved", updated_at: new Date().toISOString() })
+      .eq("id", planId)
+      .eq("user_id", userId);
+  }
+}
+
 export async function POST(request, { params }) {
   try {
     const { user, error: authError, supabase } = await getAuthUser();
@@ -88,6 +104,11 @@ export async function POST(request, { params }) {
       console.error("[creatives POST]", insertErr);
       return NextResponse.json({ error: insertErr.message }, { status: 500 });
     }
+
+    // If the user had already approved creatives, adding a new one drops the
+    // plan back to "approved" so they re-confirm. Status drops are a no-op
+    // for other states (draft / approved / pushed).
+    await maybeResetCreativesApproval(supabase, id, user.id);
 
     return NextResponse.json({ generatedAd: inserted });
   } catch (err) {

@@ -82,9 +82,7 @@ export function buildMinimalSafePlan({ decisionContext, workingDraft, contextSna
             budget_split_pct: 100,
             budget_cents: userBudget,
             creative_brief: {
-              angle_themes: ["lifestyle", "product_focus", "social_proof"],
               ad_count: 8,
-              format_preference: "mixed",
               primary_cta: "SHOP_NOW",
               messaging_constraints: ["no numeric performance claims in copy"],
             },
@@ -102,26 +100,6 @@ export function buildMinimalSafePlan({ decisionContext, workingDraft, contextSna
       not_doing: r.not_doing,
       reason: r.reason,
     })),
-    decision_log: [
-      {
-        key: "fallback_used",
-        choice: "minimal_safe_plan",
-        considered: ["llm_articulated_plan"],
-        reason: "LLM articulator failed sanity check after retry; synthesized plan from decision_context.recommendation.primary_path directly to keep the conversation moving. Engineering review the failed LLM output in event_logs.",
-      },
-      {
-        key: "delivery_type_choice",
-        choice: rec.delivery_type,
-        considered: ["ADVANTAGE_PLUS_SHOPPING", "MANUAL_CBO_ADVANTAGE_AUDIENCE"],
-        reason: rec.reasoning,
-      },
-      {
-        key: "optimization_event_choice",
-        choice: rec.optimization_event,
-        considered: ["PURCHASE", "INITIATE_CHECKOUT", "ADD_TO_CART", "VIEW_CONTENT"],
-        reason: `Picked from decision_context.recommendation.primary_path.optimization_event (${rec.optimization_event}).`,
-      },
-    ],
   };
 }
 

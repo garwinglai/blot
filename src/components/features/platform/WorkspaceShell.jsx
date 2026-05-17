@@ -1,6 +1,6 @@
 "use client";
 
-import { AnimatePresence, motion } from "motion/react";
+import { motion } from "motion/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import ContextPanel from "./ContextPanel";
@@ -8,20 +8,13 @@ import PersistentChatPanel from "./PersistentChatPanel";
 
 const MIN_PANEL_PCT = 20;
 const MAX_PANEL_PCT = 80;
-
-function getDefaultPct(activePanel, panelData) {
-  return 50;
-}
+const DEFAULT_PANEL_PCT = 50;
 
 export default function WorkspaceShell() {
-  const { activePanel, panelData, closePanel } = useWorkspace();
+  const { activePanel, closePanel } = useWorkspace();
   const containerRef = useRef(null);
-  const [panelPct, setPanelPct] = useState(() => getDefaultPct(activePanel, panelData));
+  const [panelPct, setPanelPct] = useState(DEFAULT_PANEL_PCT);
   const [isDragging, setIsDragging] = useState(false);
-
-  useEffect(() => {
-    if (activePanel) setPanelPct(getDefaultPct(activePanel, panelData));
-  }, [activePanel, panelData?.mode]);
 
   const handleMouseDown = useCallback((e) => {
     e.preventDefault();
@@ -49,22 +42,22 @@ export default function WorkspaceShell() {
     };
   }, [isDragging]);
 
+  // Single persistent container: animate width 0 ↔ panelPct based on whether
+  // any panel is active. The container never unmounts, so the panels rendered
+  // inside ContextPanel keep their state across open/close cycles.
   return (
     <div ref={containerRef} className="flex flex-1 min-h-0 overflow-hidden px-4 pb-1">
-      <AnimatePresence mode="wait">
-        {activePanel && (
-          <motion.div
-            key={activePanel}
-            initial={{ width: 0, opacity: 0 }}
-            animate={{ width: `calc(${panelPct}% - 0.5rem)`, opacity: 1 }}
-            exit={{ width: 0, opacity: 0 }}
-            transition={{ duration: isDragging ? 0 : 0.25, ease: "easeInOut" }}
-            className="min-h-0 overflow-hidden shrink-0"
-          >
-            <ContextPanel panel={activePanel} panelData={panelData} onClose={closePanel} />
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <motion.div
+        animate={{
+          width: activePanel ? `calc(${panelPct}% - 0.5rem)` : 0,
+          opacity: activePanel ? 1 : 0,
+        }}
+        transition={{ duration: isDragging ? 0 : 0.25, ease: "easeInOut" }}
+        className="min-h-0 overflow-hidden shrink-0"
+        aria-hidden={!activePanel}
+      >
+        <ContextPanel onClose={closePanel} />
+      </motion.div>
       {activePanel ? (
         <div
           onMouseDown={handleMouseDown}

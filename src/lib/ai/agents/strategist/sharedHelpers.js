@@ -452,12 +452,11 @@ export async function fusedEmitPlanDocument({
   const proposedPlan = workingDraft?.blot_decisions?.proposed_plan || null;
   if (!proposedPlan) return { planDocument: null, error: "no_proposed_plan" };
 
-  const basePrefilled = composePrefilledFromWorkingDraft({
+  // composePrefilledFromWorkingDraft already stamps plan_version: "5.0" and
+  // populates the v5 hypothesis + audience from the cascade.
+  const prefilled = composePrefilledFromWorkingDraft({
     workingDraft, contextSnapshot, brandKit, businessProfile,
   });
-  // Strategist articulates v5-shaped plans; the propose_plan_document tool
-  // gates v4 behind a "coming soon" error, so stamp v5 here.
-  const prefilled = { ...basePrefilled, plan_version: "5.0" };
 
   // The tool's defaults assume the bulk-intake `prefilled` shape (which
   // carries budget_cents, objective, schedule, etc.). The strategist's

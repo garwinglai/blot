@@ -29,14 +29,13 @@ function makeLlmPlan(overrides = {}) {
         bid_strategy: "LOWEST_COST_WITHOUT_CAP",
         budget_split_pct: 100,
         budget_cents: 5000,
-        creative_brief: { angle_themes: ["lifestyle"], ad_count: 8, format_preference: "mixed", primary_cta: "SHOP_NOW", messaging_constraints: [] },
+        creative_brief: { ad_count: 8, primary_cta: "SHOP_NOW", messaging_constraints: [] },
         kill_rules: { ad_level: { spend_multiplier_no_conversion: 3, action: "pause" }, ad_set_level: { cpa_over_target_for_days: 7, multiplier: 1.5, action: "pause" } },
         refresh_cadence_days: 14,
       }],
     }],
     hypothesis_bet: "Capture purchase intent broadly",
     restraint_reasons: [],
-    decision_log: [{ key: "delivery_type_choice", choice: "MANUAL_CBO_ADVANTAGE_AUDIENCE", considered: ["ASC"], reason: "no catalog" }],
     ...overrides,
   };
 }
@@ -146,16 +145,6 @@ describe("llmPlanToPlanData", () => {
     }), makeCtx());
     expect(plan.hypothesis_bet).toBe("test hypothesis");
     expect(plan.restraint_reasons).toEqual([{ not_doing: "X", reason: "because Y" }]);
-  });
-
-  it("merges LLM decision_log with decision_context restraints", () => {
-    const plan = llmPlanToPlanData(makeLlmPlan(), makeCtx());
-    expect(plan.decision_log.length).toBeGreaterThanOrEqual(2);
-    const llmEntry = plan.decision_log.find((e) => e.key === "delivery_type_choice");
-    const restraint = plan.decision_log.find((e) => e.key === "restraint");
-    expect(llmEntry).toBeDefined();
-    expect(restraint).toBeDefined();
-    expect(restraint.source).toBe("decision_context");
   });
 
   it("populates product_focus from chosen product", () => {

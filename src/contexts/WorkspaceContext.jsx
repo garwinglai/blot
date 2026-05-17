@@ -1,15 +1,27 @@
 "use client";
 
-import { createContext, useContext, useState, useCallback, useEffect } from "react";
+import { createContext, useContext, useState, useCallback, useEffect, useRef } from "react";
 import { useSearchParams } from "next/navigation";
 
 const WorkspaceContext = createContext(null);
 
 const VALID_PANELS = ["campaigns", "products", "assets", "brandkit", "defaults", "settings", "plan"];
 
+// The 4 sidebar panels stay mounted once opened — hiding them via display:none
+// instead of unmounting keeps scroll, filters, SWR cache, and DOM state warm so
+// re-opening is instant. Other panels (chat-card / deep-link openers) mount and
+// unmount as before.
+const PERSISTENT_PANELS = new Set(["campaigns", "products", "assets", "brandkit"]);
+
 export function WorkspaceProvider({ children }) {
   const [activePanel, setActivePanel] = useState(null);
-  const [panelData, setPanelData] = useState({});
+  // Per-panel data. A hidden persistent panel must keep its own data (e.g. the
+  // campaignId being viewed) so switching to another panel and back doesn't
+  // wipe its sub-view.
+  const [panelDataByPanel, setPanelDataByPanel] = useState({});
+  // Persistent panels that have been opened at least once this session. Used
+  // by ContextPanel to know which panels to keep mounted in the DOM.
+  const [openedPanels, setOpenedPanels] = useState([]);
   // chatScope is the sticky chat context — what Blot is "looking at" in chat.
   // Decoupled from activePanel so the user can dismiss the panel to reclaim
   // screen space while keeping the chat focused on the same campaign/product.
@@ -18,11 +30,19 @@ export function WorkspaceProvider({ children }) {
   const [isMenuExpanded, setIsMenuExpanded] = useState(false);
   const searchParams = useSearchParams();
 
+  // Ref mirror so callbacks can read latest panelDataByPanel without being
+  // re-created on every change (which would invalidate downstream useCallback
+  // deps for the 30+ consumers).
+  const panelDataByPanelRef = useRef(panelDataByPanel);
+  useEffect(() => { panelDataByPanelRef.current = panelDataByPanel; });
+
+  // Derived: every consumer reads `panelData` for the active panel.
+  const panelData = panelDataByPanel[activePanel] ?? {};
+
   // Sync panel state from URL (on mount and when searchParams change via router.push)
   useEffect(() => {
     const panel = searchParams.get("panel");
     if (panel && VALID_PANELS.includes(panel)) {
-      setActivePanel(panel);
       const cid = searchParams.get("cid");
       const pid = searchParams.get("pid");
       const tab = searchParams.get("tab");
@@ -38,7 +58,11 @@ export function WorkspaceProvider({ children }) {
       }
       if (tab) next.tab = tab;
       if (section) next.section = section;
-      setPanelData(next);
+      setActivePanel(panel);
+      setPanelDataByPanel((prev) => ({ ...prev, [panel]: next }));
+      if (PERSISTENT_PANELS.has(panel)) {
+        setOpenedPanels((prev) => (prev.includes(panel) ? prev : [...prev, panel]));
+      }
     }
   }, [searchParams]);
 
@@ -66,16 +90,22 @@ export function WorkspaceProvider({ children }) {
     window.history.replaceState(null, "", url.toString());
   }, []);
 
-  const openPanel = useCallback((panel, data = {}) => {
+  const openPanel = useCallback((panel, data) => {
     if (!VALID_PANELS.includes(panel)) return;
+    // Preserve the panel's existing data when caller omits the data arg — this
+    // is how the sidebar / chat-card "switch back" returns the user to their
+    // last sub-view. Callers that mean "reset this panel" must pass {}.
+    const nextData = data === undefined
+      ? (panelDataByPanelRef.current[panel] ?? {})
+      : (data ?? {});
     setActivePanel(panel);
-    setPanelData(data);
-    syncUrl(panel, data);
-    // Sync chatScope only for context-bearing panels. Opening brandkit/assets/
-    // settings does NOT change scope — user stays focused on whatever they
-    // were chatting about.
-    if (panel === "campaigns" && data.campaignId) {
-      setChatScope({ panel: "campaigns", campaignId: data.campaignId });
+    setPanelDataByPanel((prev) => ({ ...prev, [panel]: nextData }));
+    if (PERSISTENT_PANELS.has(panel)) {
+      setOpenedPanels((prev) => (prev.includes(panel) ? prev : [...prev, panel]));
+    }
+    syncUrl(panel, nextData);
+    if (panel === "campaigns" && nextData.campaignId) {
+      setChatScope({ panel: "campaigns", campaignId: nextData.campaignId });
     } else if (panel === "products") {
       setChatScope({ panel: "products" });
     }
@@ -83,18 +113,18 @@ export function WorkspaceProvider({ children }) {
 
   const closePanel = useCallback(() => {
     setActivePanel(null);
-    setPanelData({});
+    // Keep panelDataByPanel + openedPanels — persistent panels stay warm.
     setChatScope(null);
     syncUrl(null, {});
   }, [syncUrl]);
 
   const clearChatScope = useCallback(() => {
     setChatScope(null);
-    // Also close the panel if it's the same context the user is dismissing,
-    // so the workspace state matches the chip state.
     setActivePanel((prev) => {
       if (prev === "campaigns" || prev === "products") {
-        setPanelData({});
+        // Dismissing the chat scope chip is an explicit "drop this context"
+        // signal — clear the panel's sub-view too so reopening shows the root.
+        setPanelDataByPanel((data) => ({ ...data, [prev]: {} }));
         syncUrl(null, {});
         return null;
       }
@@ -117,7 +147,8 @@ export function WorkspaceProvider({ children }) {
 
   return (
     <WorkspaceContext.Provider value={{
-      activePanel, panelData, chatScope, isMenuExpanded, newChatSignal,
+      activePanel, panelData, panelDataByPanel, openedPanels,
+      chatScope, isMenuExpanded, newChatSignal,
       checklistPrefill, setChecklistPrefill, clearChecklistPrefill,
       openPanel, closePanel, clearChatScope, toggleMenu, navigateToCampaign, triggerNewChat,
     }}>
@@ -127,5 +158,16 @@ export function WorkspaceProvider({ children }) {
 }
 
 export function useWorkspace() {
-  return useContext(WorkspaceContext) || { openPanel: () => {}, closePanel: () => {}, clearChatScope: () => {}, activePanel: null, chatScope: null };
+  return (
+    useContext(WorkspaceContext) || {
+      openPanel: () => {},
+      closePanel: () => {},
+      clearChatScope: () => {},
+      activePanel: null,
+      chatScope: null,
+      panelData: {},
+      panelDataByPanel: {},
+      openedPanels: [],
+    }
+  );
 }

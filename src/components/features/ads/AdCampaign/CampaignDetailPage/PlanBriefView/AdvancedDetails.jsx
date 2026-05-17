@@ -1,11 +1,19 @@
 "use client";
 
 import { useState } from "react";
-import V5DetailsTab from "./v5/V5DetailsTab";
 
 export default function AdvancedDetails({ vm, v5, auditLog }) {
-  const [tab, setTab] = useState(v5 ? "v5" : "reasoning");
-  if (!vm) return null;
+  const [tab, setTab] = useState("reasoning");
+  if (!vm && !v5) return null;
+
+  // Strategist-v5 plans expose the new flat surfaces (decisionNotes, campaigns,
+  // hypothesisBet, CPA math) on `v5`. Older v4 plans only have `vm`. Each tab
+  // picks the richer source when available; v4 path stays untouched for
+  // legacy plans still on disk.
+  const useV5 = !!v5 && (Array.isArray(v5.campaigns) && v5.campaigns.length > 0
+    || (v5.decisionNotes?.length ?? 0) > 0
+    || v5.hypothesisBet
+    || v5.targetCpaCents != null);
 
   return (
     <details className="group rounded-xl border border-slate/15 [&_summary::-webkit-details-marker]:hidden">
@@ -16,16 +24,14 @@ export default function AdvancedDetails({ vm, v5, auditLog }) {
 
       <div className="border-t border-slate/15">
         <div className="flex border-b border-slate/15 text-[12px] overflow-x-auto">
-          {v5 && <TabButton active={tab === "v5"} onClick={() => setTab("v5")}>v5 plan</TabButton>}
           <TabButton active={tab === "reasoning"} onClick={() => setTab("reasoning")}>Reasoning</TabButton>
           <TabButton active={tab === "history"} onClick={() => setTab("history")}>Change history</TabButton>
           <TabButton active={tab === "meta"} onClick={() => setTab("meta")}>Meta hierarchy</TabButton>
         </div>
         <div className="p-4">
-          {tab === "v5" && v5 && <V5DetailsTab v5={v5} />}
-          {tab === "reasoning" && <ReasoningTab vm={vm} />}
+          {tab === "reasoning" && (useV5 ? <ReasoningTabV5 v5={v5} /> : <ReasoningTab vm={vm} />)}
           {tab === "history" && <HistoryTab auditLog={auditLog} />}
-          {tab === "meta" && <MetaTab vm={vm} />}
+          {tab === "meta" && (useV5 ? <MetaTabV5 v5={v5} /> : <MetaTab vm={vm} />)}
         </div>
       </div>
     </details>
@@ -536,7 +542,12 @@ function audienceRoleLabel(r) {
   if (r === "lookalike_1pct") return "1% lookalike";
   if (r === "past_customers") return "past customers";
   if (r === "value_based_seed") return "value-based seed";
-  return r;
+  if (r === "cold") return "Cold prospecting";
+  if (r === "lookalike") return "Lookalike";
+  if (r === "retention") return "Retention";
+  if (r === "retargeting") return "Retargeting";
+  if (r === "prospecting") return "Prospecting";
+  return r || "—";
 }
 
 function sacLabel(s) {
@@ -561,6 +572,347 @@ function geoLabel(geo) {
 function countryLabel(code) {
   const map = { US: "United States", CA: "Canada", GB: "United Kingdom", AU: "Australia" };
   return map[code] || code;
+}
+
+// ── Reasoning tab (v5 / strategist) ──────────────────────────────────
+//
+// Strategist plans don't carry the v4 decision-entries array. They carry:
+//   - hypothesisBet : one-line strategic bet (LLM-composed)
+//   - target / break-even / expected CPA at the plan root
+//   - decisionNotes : strategist heads-up cards { key, severity, title, detail }
+//   - restraintReasons : { not_doing, reason } pairs
+//
+// We surface the same "what did Blot decide and why" content the v4 reasoning
+// tab provided, sourced from these fields.
+
+function buildReasoningSummaryV5(v5) {
+  const lines = [];
+  if (v5.hypothesisBet) {
+    lines.push(`Strategic bet\n  ${v5.hypothesisBet}`);
+  }
+  const cpaLine = formatCpaMathLine(v5);
+  if (cpaLine) lines.push(cpaLine);
+  (v5.decisionNotes || []).forEach((note) => {
+    lines.push(`${note.title}\n  ${note.detail}`);
+  });
+  (v5.restraintReasons || []).forEach((r) => {
+    lines.push(`Not doing: ${r.not_doing}\n  ${r.reason}`);
+  });
+  return lines.join("\n\n");
+}
+
+function formatCpaMathLine(v5) {
+  const parts = [];
+  if (v5.targetCpaCents != null) parts.push(`target ${fmtDollarsFromCents(v5.targetCpaCents)}`);
+  if (v5.breakEvenCpaCents != null) parts.push(`break-even ${fmtDollarsFromCents(v5.breakEvenCpaCents)}`);
+  if (v5.expectedCpaCents != null) {
+    const conf = v5.expectedCpaConfidence ? ` · ${v5.expectedCpaConfidence} confidence` : "";
+    parts.push(`expected ${fmtDollarsFromCents(v5.expectedCpaCents)}${conf}`);
+  }
+  if (!parts.length) return null;
+  return `Cost-per-customer math\n  ${parts.join(" · ")}`;
+}
+
+function severityClass(sev) {
+  if (sev === "critical") return "border-l-2 border-l-apricot/70 pl-3";
+  if (sev === "warn") return "border-l-2 border-l-plum/40 pl-3";
+  return "border-l-2 border-l-slate/20 pl-3";
+}
+
+function severityLabel(sev) {
+  if (sev === "critical") return "Heads-up";
+  if (sev === "warn") return "Note";
+  return "Context";
+}
+
+function ReasoningTabV5({ v5 }) {
+  const hasAny = v5.hypothesisBet
+    || v5.targetCpaCents != null
+    || v5.breakEvenCpaCents != null
+    || v5.expectedCpaCents != null
+    || (v5.decisionNotes?.length ?? 0) > 0
+    || (v5.restraintReasons?.length ?? 0) > 0;
+  if (!hasAny) return <p className="text-[12px] text-slate">No reasoning recorded for this plan.</p>;
+
+  const sourceLabel = expectedCpaSourceLabel(v5.expectedCpaSource);
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <p className="text-[11px] uppercase tracking-wide text-slate">Strategy &amp; trade-offs</p>
+        <CopyButton text={buildReasoningSummaryV5(v5)} label="Copy summary" />
+      </div>
+
+      {v5.hypothesisBet && (
+        <div className="rounded-lg border border-slate/15 bg-paper px-4 py-3">
+          <p className="text-[11px] uppercase tracking-wide text-slate mb-1">Strategic bet</p>
+          <p className="text-[13px] text-ink leading-snug">{v5.hypothesisBet}</p>
+        </div>
+      )}
+
+      {(v5.targetCpaCents != null || v5.breakEvenCpaCents != null || v5.expectedCpaCents != null) && (
+        <div className="rounded-lg border border-slate/15 bg-paper px-4 py-3 space-y-1.5">
+          <p className="text-[11px] uppercase tracking-wide text-slate">Cost-per-customer math</p>
+          {v5.targetCpaCents != null && (
+            <KV label="Target" value={fmtDollarsFromCents(v5.targetCpaCents)} />
+          )}
+          {v5.breakEvenCpaCents != null && (
+            <KV label="Break-even" value={fmtDollarsFromCents(v5.breakEvenCpaCents)} />
+          )}
+          {v5.expectedCpaCents != null && (
+            <KV
+              label="Expected"
+              value={
+                v5.expectedCpaConfidence
+                  ? `${fmtDollarsFromCents(v5.expectedCpaCents)} · ${v5.expectedCpaConfidence} confidence`
+                  : fmtDollarsFromCents(v5.expectedCpaCents)
+              }
+            />
+          )}
+          {sourceLabel && <KV label="Source" value={sourceLabel} />}
+        </div>
+      )}
+
+      {(v5.decisionNotes?.length ?? 0) > 0 && (
+        <div>
+          <p className="text-[11px] uppercase tracking-wide text-slate mb-2">Decisions &amp; trade-offs</p>
+          <div className="space-y-3">
+            {v5.decisionNotes.map((note, i) => (
+              <div key={note.key || i} className={severityClass(note.severity)}>
+                <p className="text-[10px] uppercase tracking-wide text-slate/70">{severityLabel(note.severity)}</p>
+                <p className="text-[13px] font-medium text-ink leading-snug mt-0.5">{note.title}</p>
+                {note.detail && (
+                  <p className="text-[12px] text-ink/65 leading-relaxed mt-1">{note.detail}</p>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {(v5.restraintReasons?.length ?? 0) > 0 && (
+        <div>
+          <p className="text-[11px] uppercase tracking-wide text-slate mb-2">What we're not doing</p>
+          <ul className="rounded-lg border border-slate/15 bg-paper divide-y divide-slate/10">
+            {v5.restraintReasons.map((r, i) => (
+              <li key={i} className="px-4 py-3">
+                <p className="text-[13px] font-medium text-ink leading-snug">{r.not_doing}</p>
+                {r.reason && (
+                  <p className="text-[12px] text-ink/65 leading-relaxed mt-1">{r.reason}</p>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function expectedCpaSourceLabel(source) {
+  if (!source) return null;
+  if (source === "layer_1_past_meta_ad_sets") return "Your past Meta ad sets";
+  if (source === "layer_2_past_meta_account") return "Your Meta account history";
+  if (source === "layer_3_blot_platform_data") return "Blot platform data for similar campaigns";
+  if (source === "layer_4_industry_blended") return "Industry-blended baseline";
+  if (source === "layer_5_industry_objective") return "Industry baseline";
+  return source.replace(/_/g, " ");
+}
+
+// ── Meta hierarchy tab (v5 / strategist) ─────────────────────────────
+//
+// The new schema is multi-campaign-capable: pd.campaigns[] each with an
+// ad_sets[] inside. Fields also moved: optimization_goal is gone, only
+// optimization_event remains; targeting is a flat block with countries /
+// regions / age_min / age_max instead of geo_locations + age_range.
+
+function buildMetaSpecV5(v5) {
+  const lines = [];
+  (v5.campaigns || []).forEach((c, ci) => {
+    if (ci > 0) lines.push("");
+    lines.push(`CAMPAIGN ${ci + 1}: ${campaignLabel(c)}`);
+    lines.push(`Objective: ${objectiveLabel(c.objective)}`);
+    if (c.delivery_type) lines.push(`Delivery: ${deliveryTypeLabel(c.delivery_type)}`);
+    if (c.budget_level) lines.push(`Budget level: ${budgetLevelLabel(c.budget_level)}`);
+    if (c.budget_cents != null) {
+      const period = c.budget_period === "lifetime" ? "lifetime" : "daily";
+      lines.push(`Budget: $${(c.budget_cents / 100).toLocaleString()} ${period}`);
+    }
+    if (c.budget_pct != null) lines.push(`Share of plan: ${c.budget_pct}%`);
+    if (c.catalog_id) lines.push(`Catalog: ${c.catalog_id}`);
+    if (c.special_ad_categories?.length) {
+      lines.push(`Special Ad Category: ${c.special_ad_categories.map(sacLabel).join(", ")}`);
+    }
+
+    (c.ad_sets || []).forEach((a, ai) => {
+      lines.push("");
+      const split = a.budget_split_pct != null ? ` (${a.budget_split_pct}% budget)` : "";
+      lines.push(`AD SET ${ai + 1}${split}: ${a.name || "—"}`);
+      lines.push(`- Role: ${audienceRoleLabel(a.role || a.audience_type)}`);
+      if (a.optimization_event) lines.push(`- Conversion event: ${labelEvent(a.optimization_event)}`);
+      if (a.billing_event) lines.push(`- Billing event: ${billingLabel(a.billing_event)}`);
+      lines.push(`- Bid strategy: ${labelBidStrategy(a.bid_strategy)}`);
+      if (a.budget_cents != null) lines.push(`- Budget: $${(a.budget_cents / 100).toLocaleString()}`);
+      if (a.targeting) {
+        lines.push(`- Advantage+ audience: ${a.targeting.advantage_audience ? "On" : "Off"}`);
+        lines.push(`- Geography: ${geoLabelV5(a.targeting)}`);
+        lines.push(`- Age range: ${a.targeting.age_min ?? "—"}-${a.targeting.age_max ?? "—"}`);
+      }
+      if (a.refresh_cadence_days) lines.push(`- Refresh cadence: every ${a.refresh_cadence_days} days`);
+      (a.targeting?.custom_audiences || []).forEach((aud) => {
+        lines.push(`+ Custom audience: ${aud.id}`);
+      });
+      (a.targeting?.excluded_custom_audiences || []).forEach((aud) => {
+        lines.push(`- Excluded: ${aud.id}`);
+      });
+      if (a.creative_brief) {
+        lines.push(`- Ads: ${a.creative_brief.ad_count ?? "—"} · format ${a.creative_brief.format_preference ?? "—"} · CTA ${a.creative_brief.primary_cta ?? "—"}`);
+        if (a.creative_brief.angle_themes?.length) {
+          lines.push(`- Angles: ${a.creative_brief.angle_themes.join(", ")}`);
+        }
+      }
+    });
+  });
+  return lines.join("\n");
+}
+
+function MetaTabV5({ v5 }) {
+  const campaigns = v5.campaigns || [];
+  if (campaigns.length === 0) {
+    return <p className="text-[12px] text-slate">No campaigns recorded in this plan.</p>;
+  }
+
+  return (
+    <div className="space-y-5">
+      <div className="flex items-center justify-between">
+        <p className="text-[11px] uppercase tracking-wide text-slate">Campaign structure</p>
+        <CopyButton text={buildMetaSpecV5(v5)} label="Copy spec" />
+      </div>
+
+      {campaigns.map((c, ci) => (
+        <div key={ci} className="space-y-4">
+          <Section heading={`Campaign ${campaigns.length > 1 ? ci + 1 : ""}`.trim()} name={campaignLabel(c)}>
+            <KV label="Objective" value={objectiveLabel(c.objective)} />
+            {c.delivery_type && <KV label="Delivery type" value={deliveryTypeLabel(c.delivery_type)} />}
+            {c.budget_level && <KV label="Budget level" value={budgetLevelLabel(c.budget_level)} />}
+            {c.budget_cents != null && (
+              <KV
+                label={c.budget_period === "lifetime" ? "Lifetime budget" : "Daily budget"}
+                value={`$${(c.budget_cents / 100).toLocaleString()}`}
+              />
+            )}
+            {c.budget_pct != null && <KV label="Share of plan" value={`${c.budget_pct}%`} />}
+            {c.catalog_id && <KV label="Catalog" value={c.catalog_id} />}
+            {(c.special_ad_categories?.length > 0 || v5.specialAdCategories?.length > 0) && (
+              <KV
+                label="Special Ad Category"
+                value={(c.special_ad_categories?.length
+                  ? c.special_ad_categories
+                  : v5.specialAdCategories
+                ).map(sacLabel).join(", ") || "None"}
+              />
+            )}
+          </Section>
+
+          {(c.ad_sets || []).map((a, ai) => (
+            <Section
+              key={ai}
+              heading={`Ad set ${ai + 1}${a.budget_split_pct != null ? ` · ${a.budget_split_pct}% budget` : ""}`}
+              name={a.name || "—"}
+            >
+              <KV label="Audience role" value={audienceRoleLabel(a.role || a.audience_type)} />
+              {a.optimization_event && (
+                <KV label="Conversion event" value={labelEvent(a.optimization_event)} />
+              )}
+              {a.billing_event && <KV label="Billing event" value={billingLabel(a.billing_event)} />}
+              <KV label="Bid strategy" value={labelBidStrategy(a.bid_strategy)} />
+              {a.budget_cents != null && (
+                <KV label="Budget" value={`$${(a.budget_cents / 100).toLocaleString()}`} />
+              )}
+              {a.targeting && (
+                <>
+                  <KV
+                    label="Advantage+ audience"
+                    value={a.targeting.advantage_audience ? "On" : "Off"}
+                  />
+                  <KV label="Geography" value={geoLabelV5(a.targeting)} />
+                  <KV
+                    label="Age range"
+                    value={`${a.targeting.age_min ?? "—"}–${a.targeting.age_max ?? "—"}`}
+                  />
+                </>
+              )}
+              {a.refresh_cadence_days != null && (
+                <KV label="Creative refresh" value={`Every ${a.refresh_cadence_days} days`} />
+              )}
+              {a.creative_brief && (
+                <>
+                  {a.creative_brief.ad_count != null && (
+                    <KV label="Ads to create" value={a.creative_brief.ad_count} />
+                  )}
+                  {a.creative_brief.format_preference && (
+                    <KV label="Format" value={a.creative_brief.format_preference} />
+                  )}
+                  {a.creative_brief.primary_cta && (
+                    <KV label="Primary CTA" value={a.creative_brief.primary_cta} />
+                  )}
+                  {a.creative_brief.angle_themes?.length > 0 && (
+                    <KVList label="Angles" prefix="·">
+                      {a.creative_brief.angle_themes.map((t, j) => <li key={j}>{t}</li>)}
+                    </KVList>
+                  )}
+                </>
+              )}
+              {a.targeting?.custom_audiences?.length > 0 && (
+                <KVList label="Custom audiences" prefix="+">
+                  {a.targeting.custom_audiences.map((aud, j) => <li key={j}>{aud.id}</li>)}
+                </KVList>
+              )}
+              {a.targeting?.excluded_custom_audiences?.length > 0 && (
+                <KVList label="Exclusions" prefix="−">
+                  {a.targeting.excluded_custom_audiences.map((aud, j) => <li key={j}>{aud.id}</li>)}
+                </KVList>
+              )}
+            </Section>
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function campaignLabel(c) {
+  if (c?.name) return c.name;
+  const role = c?.campaign_role || c?.purpose;
+  if (role) return `${role.charAt(0).toUpperCase()}${role.slice(1)} campaign`;
+  return "Campaign";
+}
+
+function deliveryTypeLabel(d) {
+  if (d === "ADVANTAGE_PLUS_SHOPPING") return "Advantage+ Shopping";
+  if (d === "MANUAL_CBO_ADVANTAGE_AUDIENCE") return "Manual CBO · Advantage+ audience";
+  if (d === "MANUAL_ABO_ADVANTAGE_AUDIENCE") return "Manual ABO · Advantage+ audience";
+  if (d === "MANUAL_CBO_PLAIN") return "Manual CBO";
+  if (d === "MANUAL_ABO_PLAIN") return "Manual ABO";
+  return d;
+}
+
+function budgetLevelLabel(l) {
+  if (l === "campaign") return "Campaign-level (CBO)";
+  if (l === "adset") return "Ad-set-level (ABO)";
+  return l;
+}
+
+function geoLabelV5(targeting) {
+  if (!targeting) return "—";
+  const parts = [];
+  if (Array.isArray(targeting.countries) && targeting.countries.length) {
+    parts.push(targeting.countries.map(countryLabel).join(", "));
+  }
+  if (Array.isArray(targeting.regions) && targeting.regions.length) {
+    parts.push(targeting.regions.join(", "));
+  }
+  return parts.length ? parts.join(" · ") : "—";
 }
 
 function CopyButton({ text, label = "Copy" }) {

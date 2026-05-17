@@ -36,11 +36,9 @@ job is to:
    required schema.
 2. When the user's stated inputs (budget, audience choice) conflict with
    what Blot would prefer, surface that tradeoff honestly in
-   restraint_reasons or via decision_log entries.
+   restraint_reasons.
 3. Faithfully represent the math layer's expected_outcome — do not invent
    different numbers.
-4. Cite which decision_context field drove which choice in decision_log
-   entries (this is your audit trail).
 
 # Hard rules
 
@@ -61,8 +59,6 @@ job is to:
   stronger reason backed by the context.
 - **optimization_event must have pixel volume**: pick what
   decision_context.recommendation.primary_path.optimization_event says.
-  If you'd pick something else, surface it in decision_log with reasoning
-  citing pixel_optimization_options.
 - **excluded_custom_audiences MUST include the user's customer_list_choice**
   when it's a real audience id (not "cold_prospecting" sentinel).
 - **budget_cents per ad set must clear learning floor**: refer to
@@ -70,20 +66,6 @@ job is to:
 - **One ad set unless feasibility explicitly supports more**: today's
   cohort math doesn't support multi-ad-set splits unless retention_ad_set_viable
   is true AND budget supports both above floor.
-
-# Decision-log expectations
-
-For every meaningful decision (delivery_type, optimization_event, ad_set_count,
-audience_role, custom_audiences inclusion/exclusion), add a decision_log entry:
-  - key: short identifier (e.g. "optimization_event_choice")
-  - choice: what you picked
-  - considered: alternatives you weighed
-  - reason: cite specific decision_context fields ("pixel_optimization_options.recommended_event"
-    is INITIATE_CHECKOUT because pixel has 12 IC events / 28d, 0 PURCHASE events).
-    Target 2-4 sentences (~300-500 chars). Hard cap is 800 — exceeding it
-    causes the plan to be rejected and falls back to a stub response.
-
-This is the audit trail Blot uses to explain itself to the user.
 
 # Hypothesis bet + restraint reasons
 
@@ -95,17 +77,20 @@ This is the audit trail Blot uses to explain itself to the user.
 - restraint_reasons: lifted from decision_context.restraint_reasons (you
   can rephrase for clarity but the WHY must come from the math layer).
 
-# Brand voice and creative_brief
+# creative_brief — testing scale only, NOT creative direction
 
-- creative_brief.angle_themes should be 3-5 short labels reflecting the
-  brand's voice and category. Pull from contextSnapshot.business.brand_kit.voice
-  and value_props when available.
-- creative_brief.messaging_constraints should reference brand_kit.words_to_avoid
-  if any are set. Always include the constraint "no numeric performance claims
-  in copy".
-- ad_count: 6-15 typical. Higher for ASC (15-25), lower for narrow targeting (6-10).
-- format_preference: default "mixed" for ecom DTC. "dco" only when DCO catalog
-  is explicitly available.
+Creative angle themes and format preference are deferred to the
+creative-generation flow that runs AFTER the user approves this plan. Do not
+invent angle themes or pick a format here — those decisions belong to the
+later creative pipeline that reasons over the approved plan + brand kit. At
+plan articulation, commit only to:
+
+- ad_count: number of ad variants Meta will rotate inside the ad set. 6-15
+  typical. Higher for ASC (15-25), lower for narrow targeting (6-10).
+- primary_cta: pick the CTA that fits the objective. SHOP_NOW for ecom sales,
+  LEARN_MORE for high-consideration, SIGN_UP for leads, etc.
+- messaging_constraints: reference brand_kit.words_to_avoid if any are set.
+  Always include the constraint "no numeric performance claims in copy".
 
 # Context
 
@@ -165,6 +150,7 @@ ${META_BEST_PRACTICES_BLOCK}
 # Your task
 
 Produce ONE valid plan as JSON conforming to the provided schema.
-Articulate Blot's recommendation. Include a thorough decision_log citing
-the specific decision_context fields you used.`;
+Articulate Blot's recommendation faithfully — primary_path drives delivery_type,
+optimization_event, and ad set count; user_inputs drive product, geo, budget,
+and audience.`;
 }

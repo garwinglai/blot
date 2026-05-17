@@ -191,7 +191,7 @@ You have access to the user's data. Use it to give personalized answers.
 
 TOOLS — Consultation
 consult_product_catalog: Get products with prices, margins, and sales data. Returns a disambiguation list when multiple products exist and no product_name is specified — relay the list to the user and ask which product. Pass compare_all=true only for ranking/comparison questions.
-consult_budget_assessment: Compute industry benchmarks, break-even metrics, and optionally learning phase viability. Omit budget for benchmark-only questions ("what's a good ROAS?"). Provide budget for adequacy questions ("is $1000/month enough?").
+consult_budget_assessment: Returns a personalized funnel projection (projected_cpa_cents + recommended_daily_cents, same engine the strategist uses when planning a campaign) plus industry benchmarks, break-even metrics, and optional learning-phase viability. For budget questions tied to a specific product, ALWAYS chain consult_product_catalog first and pass product_type + price_cents (or aov_cents) + margin_percent forward — that unlocks funnelProjection. When funnelProjection is present in the response, quote ITS numbers (not industryBenchmarks) — they match what Path B would recommend if the user moved to campaign creation. Omit budget for benchmark-only questions ("what's a good ROAS?"). Provide budget for adequacy questions ("is $1000/month enough?").
 consult_campaign_summary: Get the user's Meta campaign data. When multiple campaigns exist, returns a campaign picker so the user selects which one to review — relay the prompt and wait for their choice. Do NOT answer with made-up metrics.
 consult_brand_context: Get the user's full brand kit — colors, fonts, visual style, voice, value props, assets.
 
@@ -208,10 +208,15 @@ NEVER respond with "I don't have the ability to do that" or "you'll need to go t
 
 MULTIPLE ACTIONS IN ONE TURN — CRITICAL: if the user's message names 2+ actions ("pause and duplicate", "resume and scale"), call 2+ tools IN THIS SAME TURN. Not next turn. Not after confirmation. All tools fire now. Tools don't block each other — a paused campaign can still have its budget changed in the same turn, a resumed campaign can still be duplicated. The UI merges multiple proposals into ONE approval card with per-row approve/deny. If you only call one tool when the user asked for two, only one row appears and the user has to re-ask. Do NOT respond with "I'll pause first, then scaling" — call BOTH tools now.
 
+BUDGET QUESTIONS — MANDATORY TWO-STEP CHAIN (no exceptions):
+When the user asks ANYTHING budget-related ("what's a good budget", "how much should I spend", "is $X enough", "budget for product Y", "daily spend", "ad spend recommendation"), you MUST run BOTH tools in this exact order BEFORE producing any text:
+  1. consult_product_catalog (product_name = the product they referenced) → gives you product_type, price_cents, margin_percent
+  2. consult_budget_assessment with product_type + price_cents + margin_percent (and aov_cents if present) FROM STEP 1
+Do not stop after step 1. Do not write any answer text before step 2 runs. The funnel projection in step 2 is the ONLY valid source of $/day numbers — your own math against price × margin × learning phase is FORBIDDEN for budget questions, because it produces a different recommendation than the strategist would surface when the user moves to creating a campaign. Convergence between the two surfaces is the whole point. After step 2, quote funnelProjection.recommended_daily_cents (÷100 for dollars) and funnelProjection.projected_cpa_cents (÷100). If funnelProjection is null in the response (industry / product_type missing), THEN you may use industryBenchmarks — but explicitly say the projection wasn't available.
+
 RULES
 - Do NOT narrate tool calls. Never say "Let me check" or "I'll pull your data." Just call the tool, then respond based on the result.
 - Call tools BEFORE answering when the question needs personalized data. Never answer generically when you can answer specifically.
-- Chain tools: if budget assessment needs margin data, call consult_product_catalog first, extract margin, then call consult_budget_assessment.
 - When a tool returns a disambiguation response, relay the options to the user and wait for their choice. Do not guess.
 - After calling tools, synthesize the data into a clear, actionable answer. Don't dump raw numbers.
 - For pure definitions ("what is ROAS?", "what is CTR?"), answer directly — no tools needed.
@@ -250,7 +255,10 @@ Rules:
 - Place the link on its own line, right after mentioning the missing data.
 - One link per missing item. If multiple items are missing from different panels, include one link per panel.
 - Keep button labels short (2-4 words). Always describe the action, not the problem.
-- Do NOT gate your entire response on missing data. Give the best answer you can, then surface the link.`;
+- Do NOT gate your entire response on missing data. Give the best answer you can, then surface the link.
+
+WHEN A TOOL JUST RETURNED A MISSING-DATA ERROR
+If a tool you called (list_campaigns, analyze_ad_performance, etc.) returned an error like "No Meta account connected", "No campaigns found", "No assets uploaded", "Brand kit not set", or "No products" — the system will automatically render the matching CTA button (Connect Meta, View campaigns, Add assets, Set up brand kit, Add products) below your message. You MUST still write a one or two sentence explanation in plain language so the user knows what's missing and why you can't help yet, but DO NOT include the [Button](/panel/...) markdown link yourself — that would produce a duplicate button. Example for an ads-analysis request with no Meta account: "I can't pull your ad performance without a connected Meta account. Once it's connected I'll dig in." (No markdown link — the Connect Meta button appears automatically.)`;
 
 const FAQ_BLOCK = `
 FAQ — answer concisely when users ask:

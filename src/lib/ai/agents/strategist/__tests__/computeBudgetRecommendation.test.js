@@ -352,13 +352,17 @@ describe("computeBudgetRecommendation — cascade", () => {
     expect(r.break_even_cpa_cents).toBe(22500);
   });
 
-  it("Recommended daily = projected_cpa × 50 / 7", async () => {
+  it("Recommended daily = projected_cpa × 50 / 7, rounded up to nearest $5", async () => {
     const draft = buildDraft();
     const snap = buildSnapshot({ pastAdSets: [] });
     mockCallBForCpa(2000);
     const r = await computeBudgetRecommendation({ workingDraft: draft, contextSnapshot: snap });
-    // 2000 × 50 / 7 = 14285.71 → ceil = 14286
-    expect(r.recommended_daily_cents).toBe(Math.ceil(2000 * 50 / 7));
+    // 2000 × 50 / 7 = 14285.71 → ceil to integer = 14286 → ceil to nearest $5
+    // (500 cents) = 14500. The $5 increment ensures the user is handed a clean
+    // dollar amount they can type back without breaking downstream feasibility's
+    // floor(stated / minDaily) sustainable-count math.
+    const raw = Math.ceil(2000 * 50 / 7);
+    expect(r.recommended_daily_cents).toBe(Math.ceil(raw / 500) * 500);
   });
 });
 

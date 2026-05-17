@@ -1,10 +1,11 @@
 "use client";
 
-import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { BrandKitSection } from "@/components/features/settings/BrandKitSection";
 
-export default function BrandKitPanel() {
-  const { panelData } = useWorkspace();
+// panelData arrives from ContextPanel — reading from the workspace context
+// directly would pick up the wrong panel's data while this panel is hidden
+// but mounted alongside other persistent panels.
+export default function BrandKitPanel({ panelData }) {
   const initialTab = panelData?.tab === "industry" ? "industry" : "brand";
 
   return (

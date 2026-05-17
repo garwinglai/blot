@@ -7,9 +7,9 @@
  *                          update_* tools as the LLM extracts from chat.
  *   2. context_snapshot  — what systems told us. Snapshot at draft start with
  *                          per-section TTL refresh. Read-only from the agent.
- *   3. blot_decisions    — what Blot decided + decision_log. Mutated by
- *                          internal compute steps (decision_context, LLM plan
- *                          articulator, target CPA, opt event cascade, etc.).
+ *   3. blot_decisions    — what Blot decided. Mutated by internal compute
+ *                          steps (decision_context, LLM plan articulator,
+ *                          target CPA, opt event cascade, etc.).
  *
  * Plus updated_at. Cleared (set to null) on successful propose_plan_document.
  *
@@ -280,7 +280,6 @@
  * @property {Object | null} profitability_verdict — strong | tight | weak + math
  * @property {SoftWarning[]} soft_warnings
  * @property {string | null} hypothesis_bet — LLM-composed one-liner
- * @property {DecisionLogEntry[]} decision_log
  *
  * --- LLM strategist refactor (Phase 4+) ---
  * @property {Object | null} decision_context — three-layer strategist brief from computeDecisionContext.
@@ -301,16 +300,6 @@
  * @property {string | null} citation
  * @property {string | null} recommendation
  * @property {string} computed_at — ISO
- */
-
-/**
- * @typedef {Object} DecisionLogEntry
- * @property {string} key — e.g. "delivery_type_choice", "target_cpa_cents", "ad_set_count"
- * @property {Object} inputs
- * @property {*} output
- * @property {string} reason_code
- * @property {string} explanation
- * @property {string} created_at — ISO
  */
 
 // ── Runtime helpers ──────────────────────────────────────────────────────
@@ -380,7 +369,6 @@ export function emptyWorkingDraft() {
       sac_state: null,              // resolveSac output: regime, categories, restrictions — recomputed every turn
       soft_warnings: [],
       hypothesis_bet: null,
-      decision_log: [],
     },
     updated_at: new Date().toISOString(),
   };

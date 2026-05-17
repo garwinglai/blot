@@ -26,8 +26,8 @@ export function createConsultProductCatalogTool(context) {
     execute: async ({ product_name, compare_all, include_sales_data }) => {
       try {
         const columns = include_sales_data
-          ? "title, price_cents, margin_percent, product_url, units_sold_30d, revenue_30d_cents, last_sale_at"
-          : "title, price_cents, margin_percent, product_url";
+          ? "title, product_type, price_cents, margin_percent, product_url, units_sold_30d, revenue_30d_cents, last_sale_at"
+          : "title, product_type, price_cents, margin_percent, product_url";
 
         let query = supabase
           .from("products")

@@ -369,13 +369,18 @@ export async function* chatStreamWithTools({ message, history = [], systemPrompt
         // faster than Sonnet, which cuts ~3-5s off every fallback turn.
         // maxTokens dropped from 16000 → 1000 because the response shouldn't
         // need more (and Haiku's token cost matters less but discipline helps).
+        // Force "claude-haiku" rather than letting the fast chain's primary
+        // (o4-mini) take it: the retry prompt names the tool that just ran +
+        // its raw args, which makes reasoning models like o4-mini emit a
+        // tool-call in their harmony channel format as plain text. Haiku
+        // produces clean prose for this acknowledgment task.
         const { result: retryResult } = streamTextWithFallback("fast", {
           system: retrySystem,
           messages: toMessages(history, message),
           maxSteps: 1,
           maxTokens: 1000,
           ...(providerOptions && { providerOptions }),
-        }, toolSafeModel);
+        }, "claude-haiku");
 
         let retryContent = "";
         for await (const retryPart of retryResult.fullStream) {

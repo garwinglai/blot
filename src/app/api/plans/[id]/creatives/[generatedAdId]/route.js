@@ -38,6 +38,22 @@ export async function DELETE(request, { params }) {
       .eq("user_id", user.id);
     if (delErr) return NextResponse.json({ error: delErr.message }, { status: 500 });
 
+    // Removing a creative invalidates a prior creative approval — the user
+    // should re-confirm before launching. No-op for other plan statuses.
+    const { data: plan } = await supabase
+      .from("campaign_plans")
+      .select("status")
+      .eq("id", id)
+      .eq("user_id", user.id)
+      .maybeSingle();
+    if (plan?.status === "creatives_approved") {
+      await supabase
+        .from("campaign_plans")
+        .update({ status: "approved", updated_at: new Date().toISOString() })
+        .eq("id", id)
+        .eq("user_id", user.id);
+    }
+
     return NextResponse.json({ success: true });
   } catch (err) {
     console.error("[creatives DELETE]", err);

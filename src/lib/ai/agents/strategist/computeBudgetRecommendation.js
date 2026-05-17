@@ -78,6 +78,7 @@ import { projectCpaFromFunnel, projectCpaRangeFromFunnel } from "@/lib/ads/busin
 import { relevanceMatcher } from "./relevanceMatcher";
 import { funnelEstimator } from "./funnelEstimator";
 import { funnelEstimatorGrounded } from "./funnelEstimatorGrounded";
+import { canUseRetention } from "@/lib/audiences/state";
 
 const LEARNING_EVENTS = 50;
 const LEARNING_DAYS = 7;
@@ -411,10 +412,31 @@ function buildCampaignIntent({ workingDraft, contextSnapshot, aov, margin }) {
   const business = contextSnapshot?.business || null;
   const geo = workingDraft?.user_inputs?.geo_intent || null;
   const customerListChoice = workingDraft?.user_inputs?.customer_list_choice;
-  // Audience role: if user picked a custom audience for INCLUSION → retention/lookalike.
-  // Else → cold prospecting. AI Call A refines this; this is a coarse hint.
+  // Audience role drives projection: retention audiences have different
+  // CPM/CTR/CVR shape than cold prospecting. Only flip to retention when the
+  // chosen list ACTUALLY qualifies (Meta-deliverable AND >= 1,000 matched).
+  // Just having a list selected isn't enough — most plans use a small list
+  // for EXCLUSION on a cold-prospecting campaign, which is still a cold
+  // audience role for projection purposes. Mis-classifying a 100-row
+  // exclusion list as "retention" anchored the CPM 10-20% high and shifted
+  // CVR ceiling, producing a budget recommendation that didn't match the
+  // plan the recommendation engine actually built downstream.
   let plannedAudienceRole = "cold";
-  if (customerListChoice) plannedAudienceRole = "retention";   // includes past_purchasers / value_based / lookalike
+  if (customerListChoice && customerListChoice !== "cold_prospecting") {
+    const audienceRow = (contextSnapshot?.meta?.audiences || []).find((a) => a.id === customerListChoice);
+    const audienceShape = audienceRow
+      ? {
+          status: "uploaded",
+          meta_match_count: audienceRow.meta_match_count,
+          meta_delivery_status: audienceRow.meta_delivery_status,
+          meta_operation_status: audienceRow.meta_operation_status,
+          meta_match_count_is_floor: !!audienceRow.is_approximate,
+        }
+      : null;
+    if (canUseRetention(audienceShape)) {
+      plannedAudienceRole = "retention";
+    }
+  }
   // Optimization event for SALES is PURCHASE in v5.
   const plannedOptEvent = "PURCHASE";
   // Stated daily cents (for context, not a projection input).
@@ -469,7 +491,13 @@ function buildFunnelEstimatorContext({ contextSnapshot }) {
   const meta = contextSnapshot?.meta || null;
   return {
     brand: {
-      recognition_signal: business?.has_brand_kit ? "established" : "new",
+      // "unknown" until proper brand-recognition signal exists (domain age,
+      // social reach, press, repeat-purchase rate). The has_brand_kit proxy
+      // wasn't reliable — having a brand kit doesn't mean the brand is
+      // recognized — and the field path was also wrong (has_brand_kit lives
+      // on setup_state, not business). Joining `domain_age_days` and
+      // `has_social_presence` which already use the "unknown" stub pattern.
+      recognition_signal: "unknown",
       // Stub — no derivation pipeline today. Pass literal "unknown" so
       // downstream prompt + cache treat as not-researched, not "0 days".
       domain_age_days: "unknown",
@@ -808,8 +836,18 @@ export async function computeBudgetRecommendation({ workingDraft, contextSnapsho
     }
   }
 
+  // Round the recommendation UP to a clean $5 increment so the number we hand
+  // the user is a real dollar amount, not a $1818.22 fractional cents value
+  // they can't reasonably type back. Rounding UP (not nearest) is deliberate:
+  // the floor is computed at HIGH-end cost-per-event already, so rounding
+  // DOWN would risk telling the user a budget that doesn't actually clear
+  // Meta's learning-phase floor. Downstream feasibility's
+  // sustainable_ad_set_counts uses Math.floor(stated / minDaily) — without
+  // this rounding, $1818.22 floor + $1818.00 stated = count 0, and the plan
+  // silently degrades from PURCHASE to a softer optimization event even
+  // though the user accepted the very budget we recommended.
   const recommendedDailyCents = projectedCpaCents != null
-    ? Math.ceil((projectedCpaCents * LEARNING_EVENTS) / LEARNING_DAYS)
+    ? Math.ceil(Math.ceil((projectedCpaCents * LEARNING_EVENTS) / LEARNING_DAYS) / 500) * 500
     : null;
   const profitable = projectedCpaCents != null
     ? projectedCpaCents <= breakEvenCpaCents

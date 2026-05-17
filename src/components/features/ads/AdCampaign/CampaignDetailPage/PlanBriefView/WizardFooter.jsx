@@ -6,26 +6,33 @@ const STEPS = [
   { key: "launch", label: "Launch" },
 ];
 
-// Maps plan.status (+ creatives readiness) → wizard step.
-// approved + missing-creatives → "creative", approved + ready → "launch".
-function statusToStep(status, creativesReady) {
-  if (status === "approved") return creativesReady ? "launch" : "creative";
-  if (status === "pushed") return null;
-  return "plan";
+// Furthest step the user has unlocked. Sticks at "launch" once status hits
+// creatives_approved — the button label below is what flips back to
+// "Approve creatives" if a chat edit demotes the plan.
+function furthestUnlockedIdx(status) {
+  if (status === "draft") return 0;
+  if (status === "approved") return 1;
+  if (status === "creatives_approved" || status === "pushed") return 2;
+  return 0;
 }
 
-// Action for the current state. The Creatives step shares the Push button
-// but disables it until every ad set has at least one image — the missing
-// ad set names get surfaced in the disabled-button hint above.
-function actionFor({ status, onApprove, onPush, hasWarning, creativesReady, isLaunched }) {
+// Button label is driven purely by status, so navigating backward via the
+// step dots doesn't change what the primary CTA does. Once the user reaches
+// "creatives_approved", the CTA stays "Launch to Meta" until either the
+// launch succeeds or a chat edit / creative change demotes the plan.
+function actionFor({ status, onApprove, onApproveCreatives, onPush, hasWarning, creativesReady, isLaunched }) {
   if (isLaunched) return { label: "Launched", handler: null, disabled: true };
   if (status === "draft") return { label: "Approve plan", handler: onApprove, disabled: false };
   if (status === "approved") {
-    if (!creativesReady) {
-      return { label: "Push to Meta", handler: onPush, disabled: true };
-    }
     return {
-      label: hasWarning ? "Launch anyway" : "Push to Meta",
+      label: "Approve creatives",
+      handler: onApproveCreatives,
+      disabled: !creativesReady,
+    };
+  }
+  if (status === "creatives_approved") {
+    return {
+      label: hasWarning ? "Launch anyway" : "Launch to Meta",
       handler: onPush,
       disabled: false,
     };
@@ -35,19 +42,32 @@ function actionFor({ status, onApprove, onPush, hasWarning, creativesReady, isLa
 }
 
 export default function WizardFooter({
-  status, onApprove, onPush, busy, error, blocked, warning, success,
-  creativesReady = true, missingAdSets = [],
+  status,
+  onApprove,
+  onApproveCreatives,
+  onPush,
+  busy,
+  error,
+  blocked,
+  warning,
+  success,
+  creativesReady = true,
+  missingAdSets = [],
+  viewedStep,
+  onStepClick,
 }) {
-  const currentStep = statusToStep(status, creativesReady);
-  const action = actionFor({ status, onApprove, onPush, hasWarning: !!warning, creativesReady, isLaunched: status === "pushed" || !!success });
+  const unlockedIdx = furthestUnlockedIdx(status);
+  const viewedIdx = STEPS.findIndex((s) => s.key === viewedStep);
+  const action = actionFor({
+    status, onApprove, onApproveCreatives, onPush,
+    hasWarning: !!warning, creativesReady, isLaunched: status === "pushed" || !!success,
+  });
 
-  // Once a push succeeded, the plan flips to status="pushed" and SWR
-  // refetches — but until that lands, lean on the local `success` flag so
-  // the launched panel paints immediately on click.
   const isLaunched = status === "pushed" || !!success;
 
-  // While we're on the creative step, replace the warning/error stack with a
-  // "what's missing" hint so the user knows why Push is disabled.
+  // Hint copy only shows while the user is on the creatives step and hasn't
+  // assigned every ad set yet. Skipped after launch and when a real error
+  // / warning is already in the slot below.
   const creativeHint = !creativesReady && status === "approved" && !blocked && !warning && !isLaunched
     ? `Add at least one image to: ${missingAdSets.join(", ")}.`
     : null;
@@ -72,14 +92,30 @@ export default function WizardFooter({
       <div className="px-4 py-3 max-w-2xl mx-auto flex items-center justify-between gap-6">
         <div className="flex items-center gap-2 min-w-0">
           {STEPS.map((step, i) => {
-            const currentIdx = STEPS.findIndex((s) => s.key === currentStep);
-            const state = currentIdx === -1 ? "done" : i < currentIdx ? "done" : i === currentIdx ? "active" : "future";
+            const state = i < unlockedIdx ? "done" : i === unlockedIdx ? "active" : "future";
+            const clickable = i <= unlockedIdx && !!onStepClick && !isLaunched;
+            const isViewed = i === viewedIdx;
             return (
               <div key={step.key} className="flex items-center gap-2">
-                <StepDot state={state} />
-                <span className={`text-[12px] ${state === "active" ? "font-medium text-ink" : state === "done" ? "text-slate" : "text-slate/50"}`}>
-                  {step.label}
-                </span>
+                <button
+                  type="button"
+                  onClick={clickable ? () => onStepClick(step.key) : undefined}
+                  disabled={!clickable}
+                  aria-current={isViewed ? "step" : undefined}
+                  className={`flex items-center gap-2 rounded-full px-1 py-0.5 -mx-1 transition-colors ${
+                    clickable ? "hover:bg-slate/5 cursor-pointer" : "cursor-default"
+                  }`}
+                >
+                  <StepDot state={state} viewed={isViewed} />
+                  <span className={`text-[12px] ${
+                    isViewed ? "font-medium text-ink"
+                    : state === "done" ? "text-slate"
+                    : state === "active" ? "text-ink"
+                    : "text-slate/50"
+                  }`}>
+                    {step.label}
+                  </span>
+                </button>
                 {i < STEPS.length - 1 && <span className="text-slate/30 text-[10px] mx-1">━━━</span>}
               </div>
             );
@@ -149,9 +185,13 @@ function NoticePanel({ notice, tone }) {
   );
 }
 
-function StepDot({ state }) {
+function StepDot({ state, viewed }) {
   if (state === "done") {
-    return <span className="w-4 h-4 rounded-full bg-plum flex items-center justify-center text-paper text-[9px]">✓</span>;
+    return (
+      <span className={`w-4 h-4 rounded-full flex items-center justify-center text-paper text-[9px] ${
+        viewed ? "bg-plum ring-2 ring-plum/30" : "bg-plum"
+      }`}>✓</span>
+    );
   }
   if (state === "active") {
     return (

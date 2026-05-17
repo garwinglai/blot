@@ -123,35 +123,14 @@ export function useLiveSetupRows(fallbackRows) {
     // the user has since removed from defaults).
     if (livePixel) rows.push(livePixel);
 
-    // Audience — show what Blot can find. Resolution mirrors the server-
-    // side buildIntroSetupCardPayload:
-    //   1. Explicit cold_prospecting choice → show
-    //   2. Specific list picked + deliverable → show that list
-    //   3. No choice but customer_lists has at least one deliverable
-    //      audience → show the first one (so users see Blot found their
-    //      uploaded CSV even before they've picked a default)
-    //   4. Nothing → hide (SOFT no_audience handles the nudge)
+    // Audience — only when a SAVED DEFAULT exists (mirrors region + pixel).
+    // Having a customer list uploaded does NOT count as "default chosen"; the
+    // user must explicitly save one in Defaults → Audience. Without that, the
+    // recommendations card's no_audience SOFT row nudges them; the setup card
+    // stays silent.
     const liveAudience = (() => {
-      const choice = audience?.customer_list_id;
-      const isDeliverable = (l) => {
-        // Treat unknown state as deliverable — pre-Meta-sync lists may not
-        // carry a state field yet but the user uploaded them, which is the
-        // signal that matters for the setup card surface.
-        if (!l?.state) return true;
-        return l.state === "ready" || l.state === "loading";
-      };
-      const rowFor = (l) => {
-        const valueParts = [l.name || "(unnamed list)"];
-        if (l.row_count != null) valueParts.push(`${l.row_count.toLocaleString()} rows`);
-        return {
-          key: "audience",
-          label: "Audience",
-          value: valueParts.join(" · "),
-          panel: "defaults",
-          panelData: { section: "audience" },
-          mode: "change",
-        };
-      };
+      if (audience?.behavior !== "use_default" || !audience?.customer_list_id) return null;
+      const choice = audience.customer_list_id;
       if (choice === "cold_prospecting") {
         return {
           key: "audience",
@@ -162,20 +141,27 @@ export function useLiveSetupRows(fallbackRows) {
           mode: "change",
         };
       }
-      if (choice) {
-        const list = (lists || []).find((l) => l.id === choice);
-        if (list && isDeliverable(list)) return rowFor(list);
-        return null;
-      }
-      // No choice yet — fall back to first deliverable list.
-      const list = (lists || []).find(isDeliverable);
-      return list ? rowFor(list) : null;
+      const isDeliverable = (l) => {
+        if (!l?.state) return true;
+        return l.state === "ready" || l.state === "loading";
+      };
+      const list = (lists || []).find((l) => l.id === choice);
+      if (!list || !isDeliverable(list)) return null;
+      const valueParts = [list.name || "(unnamed list)"];
+      if (list.row_count != null) valueParts.push(`${list.row_count.toLocaleString()} rows`);
+      return {
+        key: "audience",
+        label: "Audience",
+        value: valueParts.join(" · "),
+        panel: "defaults",
+        panelData: { section: "audience" },
+        mode: "change",
+      };
     })();
-    if (liveAudience) {
-      rows.push(liveAudience);
-    } else if (fallbackByKey.audience && fallbackByKey.audience.value !== "Cold prospecting only") {
-      rows.push(fallbackByKey.audience);
-    }
+    // No fallback push — if the live default isn't set, suppress entirely
+    // so a stale snapshot of a previously auto-seeded audience doesn't
+    // re-surface. Recommendations card handles the nudge.
+    if (liveAudience) rows.push(liveAudience);
 
     return rows.filter(Boolean);
   }, [
@@ -187,6 +173,7 @@ export function useLiveSetupRows(fallbackRows) {
     geo,
     pixel?.behavior,
     pixel?.id,
+    audience?.behavior,
     audience?.customer_list_id,
     lists,
     integrations,

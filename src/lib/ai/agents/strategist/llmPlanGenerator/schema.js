@@ -65,10 +65,15 @@ const TargetingSchema = z.object({
   interests: z.array(z.object({ id: z.string(), name: z.string() })).optional(),
 });
 
+// Creative direction (angle themes, format preference) is deferred to the
+// creative-generation flow that runs AFTER the user approves this plan.
+// Picking angles during plan articulation is premature — the LLM hasn't
+// reasoned through the actual creative tests yet, and angles often get
+// drawn from stale brand_kit.value_props. The plan articulator should
+// commit only to TESTING SCALE (ad_count) and operational decisions
+// (primary_cta, brand-kit messaging constraints).
 const CreativeBriefSchema = z.object({
-  angle_themes: z.array(z.string().max(80)).min(1).max(8).describe("Short labels for the creative angles to test. e.g. 'pristine_powder_lifestyle', 'expert_athlete_endorsement'."),
-  ad_count: z.number().int().min(1).max(50).describe("Number of ad variants to generate for this ad set."),
-  format_preference: z.enum(["single_image", "video", "mixed", "dco"]).describe("Default 'mixed' for ecom DTC."),
+  ad_count: z.number().int().min(1).max(50).describe("Number of ad variants Meta will rotate inside this ad set. 6-15 typical."),
   primary_cta: z.enum(["SHOP_NOW", "LEARN_MORE", "SIGN_UP", "GET_OFFER", "BOOK_TRAVEL", "DOWNLOAD"]),
   messaging_constraints: z.array(z.string().max(160)).default([]).describe("Brand-voice or compliance constraints. Reference brand_kit.words_to_avoid when relevant."),
 });
@@ -116,17 +121,6 @@ const CampaignSchema = z.object({
   ad_sets: z.array(AdSetSchema).min(1).max(5),
 });
 
-const DecisionLogEntrySchema = z.object({
-  key: z.string().max(60).describe("e.g. 'delivery_type_choice', 'optimization_event_choice', 'ad_set_count'."),
-  choice: z.string().max(120),
-  considered: z.array(z.string().max(80)).default([]),
-  // 800 chars accommodates citing 2-3 decision_context fields with reasoning
-  // — the system prompt explicitly asks for these citations, so the prior
-  // 400 cap was incompatible with the ask and caused Zod to reject otherwise
-  // valid plans (fell back to minimal-safe-fallback → "Got it" responses).
-  reason: z.string().max(800).describe("Cite specific decision_context fields when applicable. Aim for 2-4 sentences."),
-});
-
 const RestraintReasonSchema = z.object({
   not_doing: z.string().max(120),
   reason: z.string().max(800),
@@ -148,9 +142,6 @@ export const PlanOutputSchema = z.object({
   // over. 320 still enforces "one sentence" without rejecting nuance.
   hypothesis_bet: z.string().max(320).describe("One sentence stating the strategic bet of this plan. NO numbers (no $, %, CPA, ROAS) — those go in computed/expected_outcome."),
   restraint_reasons: z.array(RestraintReasonSchema).max(8).default([]),
-
-  // Decision audit — LLM cites which decision_context fields drove which choice
-  decision_log: z.array(DecisionLogEntrySchema).min(1).max(10),
 });
 
 /**

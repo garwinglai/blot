@@ -26,6 +26,7 @@ import {
 } from "@/lib/audiences/state";
 import { PRODUCT_TYPE_OPTIONS, V5_ELIGIBLE_PRODUCT_TYPES } from "@/constants/productTypes";
 import { META_BEST_PRACTICES_BLOCK } from "./metaBestPractices";
+import { buildDecisionNotes } from "@/lib/ads/plan/llmPlanToPlanData";
 
 const dollars = (cents) => cents == null ? "?" : `$${(cents / 100).toFixed(2)}`;
 const pct = (p) => p == null ? "?" : `${p}%`;
@@ -71,17 +72,69 @@ export function buildStrategistPromptParts({ context, mode = "converse", intent 
   // Fused-emit override — Blot wrote the plan row server-side this turn,
   // so propose_plan_document / commit_propose are out of the registry.
   // The phase block above still reads "emit"; this directive supersedes it.
+  // NOTE: in practice this branch is rarely hit — the typical "proceed to
+  // plan" flow goes through `acknowledge_recommendations` whose multi-step
+  // fallback continuation directive in runStrategist.js overrides this block.
+  // That continuation directive is the canonical version; this is kept in
+  // sync for rare fallback paths where no tool call ran.
   if (planAlreadyEmitted) {
+    const decisionNotes = buildDecisionNotes({
+      decisionContext: context.working_draft?.blot_decisions?.decision_context || null,
+      computeBudgetRec: context.working_draft?.blot_decisions?.budget_recommendation || null,
+      contextSnapshot: context.context_snapshot || null,
+      workingDraft: context.working_draft || null,
+    });
+
+    const notesBlock = decisionNotes.length === 0
+      ? `(No heads-up notes fired. Skip the trade-offs section entirely.)`
+      : decisionNotes
+          .map((n) => `  - [${n.severity.toUpperCase()}] ${n.title}\n    Detail: ${n.detail}`)
+          .join("\n");
+    const noteKeys = decisionNotes.map((n) => n.key);
+    const criticalKeys = decisionNotes.filter((n) => n.severity === "critical").map((n) => n.key);
+
     dynamicParts.push(
       [
         `[FUSED EMIT — PLAN ALREADY WRITTEN]`,
-        `Blot has already written this turn's campaign plan to the DB. A CampaignLinkCard will render below your chat — don't tell the user to click "propose" or "commit", and don't tell them you're about to generate the plan. It's already done.`,
+        `Blot has already written this turn's campaign plan. A CampaignLinkCard (a link button — no other UI) renders below your chat. YOUR RESPONSE IS THE FOUNDER'S ENTIRE BRIEFING — the only place they hear about the strategic bet, the trade-offs you weighed, the success criteria, and what to do next. Treat it that way.`,
+        ``,
         `DO NOT call any tool this turn:`,
-        `  - DO NOT call propose_plan_document (the row is written; a second call errors with "draft already exists").`,
-        `  - DO NOT call commit_propose (no longer needed — emit is fused).`,
+        `  - DO NOT call propose_plan_document.`,
+        `  - DO NOT call commit_propose.`,
         `  - DO NOT call any update_* tool.`,
         `  - DO NOT call request_intake_card / request_panel.`,
-        `Required: 1-2 short sentences of plain markdown confirming the plan is ready and pointing at the card. Speak naturally to THIS user (their product, audience, budget) — no template phrasing.`,
+        ``,
+        `STRATEGIST HEADS-UP NOTES (deterministic — computed from this plan's decision_context). EVERY note below MUST appear as a discrete, identifiable topic in your response. INFO severity does NOT mean optional — it means a tighter mention is fine, but skipping is not. Use the note's \`Detail\` field as the AUTHORITATIVE description of what's true: do not override it with your own knowledge of how Meta works.`,
+        `  CRITICAL = name the problem, quantify the gap, lay out the real options. Take a full dedicated paragraph. NEVER fold a CRITICAL note into the watch list or the next-steps list — it MUST appear as a standalone trade-off the founder weighs BEFORE launching.`,
+        `  WARN = honest dedicated paragraph naming the trade-off and what it means for what the founder will see.`,
+        `  INFO = required mention. One sentence is fine. Quantify when the Detail quantifies.`,
+        notesBlock,
+        ``,
+        noteKeys.length === 0
+          ? `(No heads-up notes fired. Skip the trade-offs section entirely.)`
+          : `SELF-VERIFICATION CHECKLIST: every key in this list appears as a discrete topic in your response, with wording rooted in its Detail field — [${noteKeys.join(", ")}]${criticalKeys.length ? `. Critical keys [${criticalKeys.join(", ")}] each get a dedicated paragraph in the trade-offs section, not in the watch list and not in next steps.` : "."} If any key is missing or fused into another section, add it before submitting.`,
+        ``,
+        `WHAT YOUR RESPONSE MUST DO (the substance — non-negotiable):`,
+        `  1. Open warmly. A conversational opener that acknowledges the plan exists is allowed and encouraged — "I've got your plan worked up", "Here's what I put together", "Plan's ready". What's forbidden is system-status copy.`,
+        `  2. State the strategic call. What you're testing, what the bet rides on. Rephrase hypothesis_bet in your voice — never paste verbatim.`,
+        `  3. Surface every heads-up note in a trade-offs section. Critical notes get dedicated paragraphs with the gap quantified and real options. Warn notes get honest paragraphs. Info notes are tight one-liners. Order by severity unless you have a clear reason to do otherwise.`,
+        `  4. Set the success criteria. Deciding metric + day + scale-vs-kill trigger, first-person. Critical notes do NOT belong here.`,
+        `  5. Close with concrete next steps + an iteration invite + a forward-look to creatives. The post-approval flow is: review, adjust, connect Meta + pixel if missing, then move to creative generation. Tell the founder this rhythm.`,
+        ``,
+        `HOW YOU DO IT (guardrails, not template):`,
+        `  - Markdown encouraged. **Bold** for key numbers, the bet, section breaks. Short bullets or paragraphs as serves the moment.`,
+        `  - First-person strategist voice throughout.`,
+        `  - Length matches content. Many notes → ~200-300 words. Clean plan → ~60-100 words.`,
+        `  - Vary structure across runs. No stock section headers.`,
+        ``,
+        `HARD FORBIDS:`,
+        `  - DO NOT skip ANY heads-up note — even INFO severity.`,
+        `  - DO NOT convert a CRITICAL note into a watch threshold or next-step. Critical = "founder weighs this BEFORE launching".`,
+        `  - DO NOT override a note's Detail with your own Meta knowledge. The Detail is source of truth.`,
+        `  - DO NOT recite budget, duration, geo mechanics in a vacuum. Cite numbers in service of a trade-off, not as recital.`,
+        `  - DO NOT use system-status framing ("Generating the campaign", "card will appear below", "I've created", "I've set up", "Here's what I built").`,
+        `  - DO NOT minimize critical notes ("just one thing", "small", "minor") when severity is CRITICAL.`,
+        `  - No em dashes in body copy. No semicolons. No "great question." No emoji.`,
       ].join("\n"),
     );
   }
@@ -507,44 +560,37 @@ export function buildIntroSetupCardPayload(contextSnapshot, workingDraft) {
     });
   }
 
-  // Audience — show what Blot can actually find. Resolution order:
-  //   1. User explicitly chose cold_prospecting → show "Cold prospecting only"
-  //   2. User picked a specific list → show that list (when deliverable)
-  //   3. No choice yet BUT customer_lists has at least one audience → show
-  //      the first deliverable one. Audiences live in our own customer_lists
-  //      table and exist independent of Meta connection (CSV upload alone
-  //      surfaces an audience). The setup card surfaces what's on file
-  //      regardless of whether Meta is connected.
-  //   4. No audience exists anywhere → hide. SOFT no_audience nudges the
-  //      user to upload one.
-  const audiences = meta.audiences || [];
-  const choice = defaults.audience?.customer_list_id;
-  const okStates = new Set(["ready", "loading"]);
-  const isDeliverable = (aud) => {
-    const state = aud?.state || (aud ? classifyAudienceState(aud) : null);
-    return okStates.has(state);
-  };
-  let audienceRow = null;
-  if (choice === "cold_prospecting") {
-    audienceRow = {
-      key: "audience",
-      label: "Audience",
-      value: "Cold prospecting only",
-      panel: "defaults",
-      panelData: { section: "audience" },
-      mode: "change",
-    };
-  } else if (choice) {
-    const aud = audiences.find((a) => a.id === choice);
-    if (aud && isDeliverable(aud)) audienceRow = audienceRowFor(aud);
-  } else {
-    // No explicit choice — fall back to the first deliverable audience the
-    // user has on file. Lets users see "yes, Blot found my CSV" before
-    // they've made a default-pick decision.
-    const aud = audiences.find(isDeliverable);
-    if (aud) audienceRow = audienceRowFor(aud);
+  // Audience — only when a SAVED DEFAULT exists (mirrors region + pixel).
+  // Having a customer list uploaded does NOT count as "default chosen"; the
+  // user must explicitly save one in Defaults → Audience. Without that, the
+  // recommendations card's no_audience SOFT row nudges them; the setup card
+  // stays silent so we don't imply Blot has locked anything in.
+  //
+  // Two display branches once a default is saved:
+  //   1. customer_list_id === "cold_prospecting" → "Cold prospecting only"
+  //   2. Real audience id → look up name + row_count; suppress if not
+  //      deliverable so a stale default doesn't show stale data.
+  const savedAudience = defaults.audience;
+  if (savedAudience?.behavior === "use_default" && savedAudience?.customer_list_id) {
+    const choice = savedAudience.customer_list_id;
+    if (choice === "cold_prospecting") {
+      rows.push({
+        key: "audience",
+        label: "Audience",
+        value: "Cold prospecting only",
+        panel: "defaults",
+        panelData: { section: "audience" },
+        mode: "change",
+      });
+    } else {
+      const audiences = meta.audiences || [];
+      const aud = audiences.find((a) => a.id === choice);
+      const state = aud?.state || (aud ? classifyAudienceState(aud) : null);
+      if (aud && (state === "ready" || state === "loading")) {
+        rows.push(audienceRowFor(aud));
+      }
+    }
   }
-  if (audienceRow) rows.push(audienceRow);
 
   return rows;
 }
@@ -923,7 +969,7 @@ The user's plan-in-progress, three layers:
 \`\`\`json
 ${JSON.stringify(draft, null, 2)}
 \`\`\`
-Read user_inputs to see what the user has provided. Read blot_decisions to see what you've already computed (don't recompute). Read decision_log to see your audit trail so far.`;
+Read user_inputs to see what the user has provided. Read blot_decisions to see what you've already computed (don't recompute).`;
 }
 
 // ── 4. Context snapshot ──────────────────────────────────────────────────

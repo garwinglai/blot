@@ -34,6 +34,7 @@ import { runDeltaPoll, shouldRunDeltaPoll } from "./metaDeltaPoll";
 import { persistCacheUpdates } from "./contextCache";
 import { computeDecisionContext } from "./decisionContext";
 import { proposePlanWithLLM } from "./llmPlanGenerator";
+import { buildDecisionNotes } from "@/lib/ads/plan/llmPlanToPlanData";
 import { sanityCheck, formatErrorsForLLMRetry } from "./sanityCheck";
 import { computeAttention } from "./computeAttention";
 import { resolveSac, isSacActive } from "./sacResolver";
@@ -1288,12 +1289,82 @@ export async function runStrategist({
           continuationDirective = `[CONTINUATION — WRITE THE EXPLANATION TEXT NOW]\nYou surfaced a card but didn't write the accompanying explanation.\n\nTool results from your previous step:\n${toolResultContext}${preamble}\n\nRequired: 2-4 sentences explaining what you found and what's needed. No more tool calls. Markdown allowed.`;
         } else if (justAcknowledgedRecommendations) {
           // The user said "let's see the plan" and the LLM correctly called
-          // acknowledge_recommendations. recommendations_acknowledged_at is
-          // persisted; the post-tool plan-gen block will fire next, generate
-          // the plan, fuse-emit it, and surface a campaign card on this turn.
-          // The fallback's job here is to write 1-2 sentences confirming we're
-          // moving forward — no tool calls, no re-articulation of recs.
-          continuationDirective = `[CONTINUATION — STAGE THE PLAN HANDOFF, NO TOOL CALLS]\nTool results from your previous step:\n${toolResultContext}${preamble}\n\nThe user just told you to proceed and you correctly called acknowledge_recommendations. Blot will generate the plan and surface a campaign link card automatically on this turn — your job is the 1-2 sentence handoff.\n\nDO NOT call any further tool this turn:\n  - DO NOT call request_intake_card / request_panel (every HARD input is captured).\n  - DO NOT call propose_plan_document (Blot is emitting it server-side).\n  - DO NOT call commit_propose (no longer required — emit is fused).\n  - DO NOT call any update_* tool.\n\nRequired: write 1-2 short sentences of plain markdown. Confirm the plan is being generated and point at the campaign card. Speak naturally to THIS user's situation (chosen product, budget, audience) — don't use a template. Stop after the handoff.`;
+          // acknowledge_recommendations. The post-tool plan-gen block has
+          // generated and fuse-emitted the plan; a campaign link card surfaces
+          // below the chat as a link button only — no separate UI carries the
+          // strategist's trade-off briefing. THIS RESPONSE is the founder's
+          // entire briefing on what was built, what you weighed, what they
+          // should watch, and what comes next. Build it with guardrails, not
+          // templates — every plan is different and the response should feel
+          // like it.
+          const ackDecisionNotes = buildDecisionNotes({
+            decisionContext: postToolDraftForFallback?.blot_decisions?.decision_context,
+            computeBudgetRec: postToolDraftForFallback?.blot_decisions?.budget_recommendation,
+            contextSnapshot: context.context_snapshot,
+            workingDraft: postToolDraftForFallback,
+          });
+          const ackNotesBlock = ackDecisionNotes.length === 0
+            ? `(No heads-up flags fired for this plan. Skip the "things to know" beat entirely. State the bet, set the success criteria, give next steps. Tight is fine.)`
+            : ackDecisionNotes
+                .map((n) => `  - [${n.severity.toUpperCase()}] ${n.title}\n    Detail: ${n.detail}`)
+                .join("\n");
+          // For self-verification: list every note key the LLM must surface.
+          // This is rendered into the directive so the LLM sees an explicit
+          // checklist and can verify coverage before submitting. Without this
+          // the LLM tends to "select" notes that fit a smooth narrative and
+          // silently drop the rest (especially INFO + CRITICAL — yes, both;
+          // INFO because the LLM treats "brief" as "optional", CRITICAL
+          // because the LLM tries to be conversational and folds them into
+          // adjacent sections like the watch list).
+          const ackNoteKeys = ackDecisionNotes.map((n) => n.key);
+          const ackCriticalKeys = ackDecisionNotes
+            .filter((n) => n.severity === "critical")
+            .map((n) => n.key);
+          continuationDirective = [
+            `[CONTINUATION — POST-PLAN STRATEGIST BRIEFING, NO TOOL CALLS]`,
+            `Tool results from your previous step:`,
+            toolResultContext + preamble,
+            ``,
+            `The user told you to proceed. The plan is written, persisted, and a campaign link card (a link button — no other UI) renders below your chat. YOUR RESPONSE IS THE FOUNDER'S ENTIRE BRIEFING — the only place they hear about the strategic bet, the trade-offs you weighed, the success criteria, and what to do next. Treat it that way.`,
+            ``,
+            `DO NOT call any further tool this turn:`,
+            `  - DO NOT call request_intake_card / request_panel.`,
+            `  - DO NOT call propose_plan_document.`,
+            `  - DO NOT call commit_propose.`,
+            `  - DO NOT call any update_* tool.`,
+            ``,
+            `STRATEGIST HEADS-UP NOTES (deterministic — computed from this plan's decision_context). EVERY note below MUST appear as a discrete, identifiable topic in your response. INFO severity does NOT mean optional — it means a tighter mention is fine, but skipping is not. Use the note's \`Detail\` field as the AUTHORITATIVE description of what's true: do not override it with your own knowledge of how Meta works. If the Detail says the list is exclusion-only, you write it as exclusion-only — do not write "seeded from your list" because you happen to know Advantage+ Audience can use seeds. Trust the Detail.`,
+            `  CRITICAL = name the problem, quantify the gap, lay out the real options the founder has. Take a full dedicated paragraph. NEVER fold a CRITICAL note into the watch list or the next-steps list — it MUST appear as a standalone trade-off the founder weighs BEFORE launching. Converting a CRITICAL note into a kill-threshold ("watch for X") is the failure mode.`,
+            `  WARN = honest dedicated paragraph naming the trade-off and what it means for what the founder will see.`,
+            `  INFO = required mention. One sentence is fine. Quantify when the Detail quantifies (e.g. "30-50% CVR suppression" not "thinner intent").`,
+            ackNotesBlock,
+            ``,
+            ackNoteKeys.length === 0
+              ? `(No heads-up notes fired. Skip the trade-offs section entirely.)`
+              : `SELF-VERIFICATION CHECKLIST (do this mentally before finishing your response): every key in this list appears as a discrete topic in your response, with the wording rooted in its Detail field — [${ackNoteKeys.join(", ")}]${ackCriticalKeys.length ? `. Critical keys [${ackCriticalKeys.join(", ")}] each get a dedicated paragraph in the trade-offs section, not in the watch list and not in next steps.` : "."} If any key is missing or fused into another section, add it before submitting.`,
+            ``,
+            `WHAT YOUR RESPONSE MUST DO (the substance — non-negotiable):`,
+            `  1. Open warmly. A conversational opener that acknowledges the plan exists is allowed and encouraged — examples: "I've got your plan worked up for X", "Here's what I put together for X", "Plan's ready". What's forbidden is system-status copy ("Generating the campaign", "the card will appear below"). Drop into the strategic call right after.`,
+            `  2. State the strategic call. What you're testing, what the bet rides on. Use working_draft.blot_decisions.proposed_plan.hypothesis_bet as raw material; rephrase in your voice. Never paste verbatim.`,
+            `  3. Surface every heads-up note in a trade-offs section. Critical notes get their own dedicated paragraph with the gap quantified and real options laid out. Warn notes get an honest paragraph each. Info notes are tight one-liners. Order by severity (critical first) unless you have a clear reason to do otherwise.`,
+            `  4. Set the success criteria. The deciding metric, the day, what triggers scale vs. kill. First-person ("I'm watching X by day Y"). CRITICAL notes do NOT belong here — this is operational guardrails AFTER the founder decides to launch.`,
+            `  5. Close with concrete next steps + an iteration invite + a forward-look to creatives. The post-approval flow is: review the plan, adjust anything off, connect Meta and add a pixel if missing, then move to creative generation. Tell the founder this is the rhythm — "take a look, let me know what to adjust, once you're happy with the plan we'll move to creatives". Pick which next steps are actually relevant for THIS plan — don't list all of them mechanically. The creatives handoff is the forward-look that matters most because it tells the founder what's coming after they approve.`,
+            ``,
+            `HOW YOU DO IT (guardrails, not template — vary across runs):`,
+            `  - Markdown is encouraged. Use **bold** for key numbers, the bet, section breaks where they serve clarity. Use short bullets or paragraphs as serves the moment — your call.`,
+            `  - First-person strategist voice throughout. You are the senior media buyer who made the call. ("I'm betting on...", "I'm watching for...", "I'd weigh...".)`,
+            `  - Length matches content. Many notes + a critical gap → longer briefing (~200-300 words across short sections). Clean plan with no notes → tight (~60-100 words). Don't pad, don't compress.`,
+            `  - Vary your structure across runs. Two founders with two different plans should see two clearly different responses. No stock section headers. Find the right shape for THIS plan.`,
+            ``,
+            `HARD FORBIDS:`,
+            `  - DO NOT skip ANY heads-up note — even INFO severity. The self-verification checklist above lists every key that must appear.`,
+            `  - DO NOT convert a CRITICAL note into a watch threshold or a next-step. Critical means "founder should weigh this BEFORE launching" — it gets its own paragraph in the trade-offs section, not folded into operational guardrails downstream.`,
+            `  - DO NOT override a note's Detail with your own knowledge of Meta. If the Detail says "exclusion-only", write it as exclusion-only. The Detail is the source of truth for what the system is actually doing.`,
+            `  - DO NOT recite budget, duration, geo mechanics in a vacuum. Cite a number when it serves a trade-off; don't pad with mechanics that already live in the plan view.`,
+            `  - DO NOT use system-status framing: no "Generating the campaign", no "the campaign card will appear below", no "I've created", no "I've set up", no "Here's what I built".`,
+            `  - DO NOT minimize critical notes — words like "just one thing", "small heads up", "minor", "small concern" are forbidden when severity is CRITICAL. Name the problem at its real weight.`,
+            `  - No em dashes in body copy. No semicolons. No "great question." No emoji.`,
+          ].join("\n");
         } else if (justAcknowledgedWarnings) {
           // The user accepted the warnings; warnings_acknowledged_at is now
           // persisted in working_draft. The phase will derive to plan_review
