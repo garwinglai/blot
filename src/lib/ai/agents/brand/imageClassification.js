@@ -3,7 +3,7 @@
  * Analyzes images from website scrapes to identify product images
  */
 
-import { generateTextWithFallback } from "../../../core";
+import { generateTextWithFallback } from "../../core";
 import { safeJsonArrayParse } from "@/lib/utils/jsonParser";
 
 /**

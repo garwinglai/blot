@@ -3,7 +3,7 @@
  * Extracts comprehensive brand profile from crawled website content
  */
 
-import { generateTextWithFallback } from "../../../core";
+import { generateTextWithFallback } from "../../core";
 import { ANALYSIS_SYSTEM_PROMPT } from "./analysisPrompts";
 import { extractColorHints } from "./colorAnalysis";
 import { parseJsonFromResponse } from "@/lib/utils/jsonParser";

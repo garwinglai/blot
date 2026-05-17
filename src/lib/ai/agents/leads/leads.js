@@ -3,7 +3,7 @@
  * Query refinement for the manual "Optimize" button
  */
 
-import { generateTextWithFallback } from "../../../core";
+import { generateTextWithFallback } from "../../core";
 import { safeJsonParse } from "@/lib/utils/jsonParser";
 
 /**

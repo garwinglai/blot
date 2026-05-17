@@ -9,7 +9,7 @@
  * - Recommended settings for ad generation
  */
 
-import { generateTextWithFallback } from "../../../core";
+import { generateTextWithFallback } from "../../core";
 import { parseJsonFromResponse } from "@/lib/utils/jsonParser";
 
 /**
