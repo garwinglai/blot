@@ -1,4 +1,4 @@
-import { generateTextWithFallback } from "../../core";
+import { generateTextWithFallback } from "../../../core";
 
 export async function generateTitle(firstMessage) {
   const { text } = await generateTextWithFallback("fast", {

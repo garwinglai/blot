@@ -12,7 +12,8 @@
  */
 
 export { chatModel, fastModel, visionModel, generateTextWithFallback, generateObjectWithFallback, streamTextWithFallback, buildMentionContext } from "./core";
-export { chat, chatStream, chatStreamWithTools, generateTitle } from "./shared/chatRuntime";
+export { chat, chatStream, chatStreamWithTools } from "./shared/chatRuntime";
+export { generateTitle } from "./agents/titler";
 export { buildSystemPrompt, MARKETING_SYSTEM_PROMPT, AD_PROMPT_ENHANCER, buildAdPromptEnhancement } from "./shared/chatRuntime/prompts";
 export { buildCampaignAnalystPrompt, CAMPAIGN_ANALYST_SYSTEM_PROMPT } from "./prompts";
 export { buildUnifiedPrompt } from "./prompts/buildUnifiedPrompt";

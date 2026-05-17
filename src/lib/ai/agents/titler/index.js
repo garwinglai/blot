@@ -1,0 +1,1 @@
+export { generateTitle } from "./generateTitle";
