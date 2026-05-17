@@ -3,7 +3,7 @@
  * Uses Claude to generate ad copy and select appropriate layouts
  */
 
-import { generateTextWithFallback } from "../core";
+import { generateTextWithFallback } from "../../../core";
 import { LAYOUT_OPTIONS } from "@/services/masks/templates.js";
 import { FONT_PERSONALITIES } from "@/lib/fonts.js";
 import { parseJsonFromResponse } from "@/lib/utils/jsonParser";

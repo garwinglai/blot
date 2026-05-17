@@ -19,4 +19,4 @@ export { buildCampaignAnalystPrompt, CAMPAIGN_ANALYST_SYSTEM_PROMPT } from "./pr
 export { buildUnifiedPrompt } from "./prompts/buildUnifiedPrompt";
 export { refineLeadQuery } from "./agents/leads";
 export { analyzeBrandFromContent, extractLogoUrl, analyzeVisualProfile, classifyImages, filterImagesBySize } from "./agents/brand";
-export { generateAdCopy } from "./generation";
+export { generateAdCopy } from "./agents/adCopy";
