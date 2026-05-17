@@ -17,6 +17,6 @@ export { generateTitle } from "./agents/titler";
 export { buildSystemPrompt, MARKETING_SYSTEM_PROMPT, AD_PROMPT_ENHANCER, buildAdPromptEnhancement } from "./shared/chatRuntime/prompts";
 export { buildCampaignAnalystPrompt, CAMPAIGN_ANALYST_SYSTEM_PROMPT } from "./prompts";
 export { buildUnifiedPrompt } from "./prompts/buildUnifiedPrompt";
-export { refineLeadQuery } from "./leads";
+export { refineLeadQuery } from "./agents/leads";
 export { analyzeBrandFromContent, extractLogoUrl, analyzeVisualProfile, classifyImages, filterImagesBySize } from "./agents/brand";
 export { generateAdCopy } from "./generation";
