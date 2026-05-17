@@ -87,6 +87,11 @@ export async function POST(request) {
       // See src/lib/ai/agents/strategist/syntheticTrigger/.
       source,
       card_type,
+      // Wizard batch counterpart — StrategistWizardCard sends an ordered
+      // array of card_types after /api/strategist/intake-submit-wizard.
+      // The last entry is the "I just finished this" signal for next-gap
+      // surfacing in runSyntheticTrigger.
+      card_types,
     } = await request.json();
     if (!conversationId || !content) {
       return new Response(JSON.stringify({ error: "conversationId and content are required" }), {
@@ -141,9 +146,14 @@ export async function POST(request) {
     //   - campaign_id on conversation metadata → ANALYZE
     //   - source: intake-submit + card_type → strategist will handle as
     //     a synthetic trigger (skip classify; it's already plan-mode by design)
+    //   - source: intake-submit-wizard + card_types[] → same, wizard batch
     const reqUrl = new URL(request.url);
     const campaignIdForRouting = conversation?.metadata?.campaign_id || null;
-    const isIntakeSubmit = source === "intake-submit" && !!card_type;
+    const wizardCardTypes = Array.isArray(card_types) ? card_types.filter(Boolean) : [];
+    const effectiveCardType = card_type || wizardCardTypes[wizardCardTypes.length - 1] || null;
+    const isIntakeSubmit =
+      (source === "intake-submit" && !!card_type) ||
+      (source === "intake-submit-wizard" && wizardCardTypes.length > 0);
 
     let earlyClassification = null;
     let earlyClassifiedMode;
@@ -193,15 +203,45 @@ export async function POST(request) {
         .select()
         .single();
 
+      // Title generation (parallel with stream). Path A persists title at
+      // the end of streamHandler; we mirror that here so strategist convs
+      // also get a non-null title — otherwise they show up titleless in the
+      // chat library and were previously eligible for the orphan-cleanup
+      // sweep at conversation creation time.
+      const stratShouldGenerateTitle =
+        !conversation.title && (!history || history.length === 0) && !isIntakeSubmit;
+      const stratTitlePromise = stratShouldGenerateTitle
+        ? generateTitle(content).catch((err) => {
+            console.error("[strategist] title gen failed:", err);
+            return null;
+          })
+        : null;
+      if (stratTitlePromise) {
+        stratTitlePromise.then(async (title) => {
+          if (!title) return;
+          try {
+            await supabase
+              .from("conversations")
+              .update({ title })
+              .eq("id", conversationId)
+              .eq("user_id", user.id);
+          } catch (e) {
+            console.warn("[strategist] title persist failed:", e?.message);
+          }
+        });
+      }
+
       const stratEncoder = new TextEncoder();
 
       // Synthetic-trigger short-circuit: when the user message is an
       // intake-submit confirmation receipt (frontend signals via
-      // `source: "intake-submit"` + `card_type`), bypass the conversational
-      // LLM entirely. runSyntheticTrigger reuses the same state-computation
-      // modules but skips the tool-stream that produced the snag/loop bugs.
-      // Free-form chat (no source flag) still routes through runStrategist.
-      const isSyntheticTrigger = source === "intake-submit" && !!card_type;
+      // `source: "intake-submit"` + `card_type`, or the wizard equivalent
+      // `source: "intake-submit-wizard"` + `card_types[]`), bypass the
+      // conversational LLM entirely. runSyntheticTrigger reuses the same
+      // state-computation modules but skips the tool-stream that produced
+      // the snag/loop bugs. Free-form chat (no source flag) still routes
+      // through runStrategist.
+      const isSyntheticTrigger = isIntakeSubmit;
 
       const stratStream = new ReadableStream({
         async start(controller) {
@@ -213,7 +253,7 @@ export async function POST(request) {
                 encoder: stratEncoder,
                 userMessage: stratUserMessage || { id: `temp-${reqUrl}`, role: "user", content },
                 userMessageContent: content,
-                cardType: card_type,
+                cardType: effectiveCardType,
                 brandKit: stratBrandKit,
                 businessProfile: stratBusinessProfile,
                 supabase,

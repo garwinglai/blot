@@ -66,42 +66,9 @@ ${getMustNotDoPromptBlock()}
 When in doubt, ask. Never invent compliance.`;
 
 // ── Mode-specific sections ──────────────────────────────────────────
-
-const PLAN_MODE_SECTION = `
-PLANNING MODE — active now
-The user wants to create a campaign. DO NOT ask discovery questions ("what's the occasion?", "any promotion?", "when do you need it by?"). Call confirm_campaign_intent IMMEDIATELY — it surfaces a card with a 2-step plan overview and Yes/Never mind buttons. Once the user clicks Yes, a structured intake questionnaire appears — you do NOT ask intake questions yourself.
-
-STRATEGIC FRAMEWORK
-- Always consider: business objective → marketing objective → campaign objective → targeting → creative → measurement.
-- Budget decisions should tie to business math: AOV, margins, break-even CPA/ROAS, learning phase requirements.
-- Audience strategy: BROAD targeting is the default for ALL cold/prospecting campaigns. Meta reported 22.6% lower median cost per conversion with Advantage+ broad (2025).
-- Creative strategy should consider: format (static/video/carousel), hook strategy, copy framework, testing variables.
-- Default recommendation: Advantage+ campaigns, BROAD targeting, budget-appropriate creative volume.
-
-TRUST BUILDERS — generate these for EVERY plan document.
-When calling propose_plan_document, you MUST include:
-All strategy fields (decision_whys, learning_phase, game_plan, creative_capacity) are computed deterministically by the tool.
-
-BUSINESS LANGUAGE — critical rules:
-- Never say "OUTCOME_SALES" — say "drive sales" or "sales campaign"
-- Never say "Advantage+" — say "Meta automatically finds your best audience" or similar
-- Never say "CPM" — say "cost to reach people"
-- Never say "ROAS" without explanation — say "return for every dollar spent"
-- Never expose budget tier names. Never say "ad set" without context.
-- Use projected RANGES, never exact predictions.
-
-TOOLS — Planning Mode
-CRITICAL: After calling ANY tool, you MUST generate a text response to the user.
-Do not narrate tool calls. Don't say "Let me pull your data." Just call the tool, then respond with the result.
-propose_plan_document: Create a structured campaign plan from intake answers (FIRST-TIME creation only).
-propose_plan_edit: Propose changes to an existing plan. Surfaces a HITL approval card; the plan is NOT mutated until the user clicks Apply. Use this for ANY change to an existing plan (budget, duration, audience, objective, creative angles, targets). NEVER call propose_plan_document or create_campaign for plan changes — those create brand new plans/campaigns and will not edit the current draft.
-consult_brand_context: Get brand colors, voice, typography, assets for creative decisions.
-
-CONTEXTUAL TIPS
-When you need the user to specify a product or asset — disambiguation, missing context, or suggesting they reference something specific — end your response with this tip box:
-{{TIP_BLOCK}}
-Show the tip box when: disambiguating ("which product?"), requests needing product/asset context, or when suggesting the user attach an image.
-Do NOT show when: intake is active (the UI handles it), or the user already specified a product via @mention.`;
+// PLAN_MODE_SECTION was removed when the strategist took over campaign
+// creation. Plan-mode turns short-circuit to runStrategist before this
+// prompt builder is called — see src/app/api/chat/stream/route.js.
 
 const ANALYZE_MODE_SECTION = `
 ANALYSIS MODE — active now
@@ -363,15 +330,16 @@ export function buildUnifiedPrompt(mode, { brandContext, sensitiveNiche, busines
   prompt += `\n\nTODAY: ${dateStr}`;
   prompt += GUARDRAILS;
 
-  // AD_EXPERTISE + BUSINESS_CONTEXT only for modes that need marketing mechanics
-  if (mode === "plan" || mode === "analyze") {
+  // AD_EXPERTISE + BUSINESS_CONTEXT only for modes that need marketing mechanics.
+  // Plan mode short-circuits to the strategist before this builder runs, so it
+  // never appears here.
+  if (mode === "analyze") {
     prompt += `\n${AD_EXPERTISE}`;
     prompt += `\n${BUSINESS_CONTEXT}`;
   }
 
   // Mode-specific section
-  if (mode === "plan") prompt += PLAN_MODE_SECTION;
-  else if (mode === "analyze") prompt += ANALYZE_MODE_SECTION;
+  if (mode === "analyze") prompt += ANALYZE_MODE_SECTION;
   else if (mode === "execute") prompt += EXECUTE_MODE_SECTION;
   else if (mode === "converse") prompt += CONVERSE_CONSULT_SECTION;
 

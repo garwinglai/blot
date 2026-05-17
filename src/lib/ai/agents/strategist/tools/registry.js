@@ -24,6 +24,7 @@ import { createDrilldownTools } from "./drilldownTools";
 import { createConversationTools } from "./conversationTools";
 import { createUpdateInputTools } from "./updateInputs";
 import { createIntakeCardTools } from "./requestIntakeCard";
+import { createIntakeWizardTools } from "./requestIntakeWizard";
 import { createRefreshMetaDataTool } from "./refreshMetaData";
 
 import { createProposePlanDocumentTool } from "@/lib/ai/tools/proposePlanDocument";
@@ -84,6 +85,10 @@ export function buildToolsForPhase(ctx, state) {
   const reading = readOnlyTools(ctx, { phase: state.phase });
   const conversation = createConversationTools(ctx);
   const intakeCards = createIntakeCardTools(ctx);
+  // request_intake_wizard rides alongside request_intake_card — same phase
+  // gating (only when intake cards are exposed). The LLM picks between them
+  // per turn: single-gap → card, multi-gap → wizard.
+  const intakeWizard = createIntakeWizardTools(ctx);
 
   // Edits to a saved plan via existing flow — kept available across phases
   // when the user has a plan open in the panel (post-emit edits).
@@ -112,7 +117,7 @@ export function buildToolsForPhase(ctx, state) {
     const allowIntakeCards = state.phase === "gather" || state.phase === "warnings_review" || state.phase === "recommendations_review";
     return {
       ...reading, ...conversation, ...planEdit,
-      ...(allowIntakeCards ? intakeCards : {}),
+      ...(allowIntakeCards ? { ...intakeCards, ...intakeWizard } : {}),
     };
   }
 
@@ -123,13 +128,13 @@ export function buildToolsForPhase(ctx, state) {
     case "gather": {
       // Field updates available; ack tools + propose locked.
       const { commit_propose, acknowledge_warnings, acknowledge_recommendations, ...gatherUpdates } = updates;
-      return { ...reading, ...conversation, ...intakeCards, ...gatherUpdates, ...planEdit };
+      return { ...reading, ...conversation, ...intakeCards, ...intakeWizard, ...gatherUpdates, ...planEdit };
     }
     case "warnings_review": {
       // Field updates still allowed (refining triggers gather→warnings recompute);
       // acknowledge_warnings exposed; commit_propose + acknowledge_recommendations locked.
       const { commit_propose, acknowledge_recommendations, ...warningsUpdates } = updates;
-      return { ...reading, ...conversation, ...intakeCards, ...warningsUpdates, ...planEdit };
+      return { ...reading, ...conversation, ...intakeCards, ...intakeWizard, ...warningsUpdates, ...planEdit };
     }
     case "recommendations_review": {
       // Field updates still allowed — user might refine in chat instead of
@@ -137,7 +142,7 @@ export function buildToolsForPhase(ctx, state) {
       // so the LLM can transition into plan generation when the user proceeds.
       // commit_propose + acknowledge_warnings locked — both fire in other phases.
       const { commit_propose, acknowledge_warnings, ...recsUpdates } = updates;
-      return { ...reading, ...conversation, ...intakeCards, ...recsUpdates, ...planEdit };
+      return { ...reading, ...conversation, ...intakeCards, ...intakeWizard, ...recsUpdates, ...planEdit };
     }
     case "plan_review": {
       // Field updates still allowed (chat refinement); commit_propose exposed;
@@ -174,6 +179,7 @@ export function buildToolsForPhase(ctx, state) {
 export function buildFallbackToolsForPhase(ctx, state) {
   const conversation = createConversationTools(ctx);
   const intakeCards = createIntakeCardTools(ctx);
+  const intakeWizard = createIntakeWizardTools(ctx);
   const planEdit = ctx.plan && ctx.planId
     ? { propose_plan_edit: createProposePlanEditTool(ctx) }
     : {};
@@ -186,6 +192,7 @@ export function buildFallbackToolsForPhase(ctx, state) {
     return {
       ...conversation,
       ...intakeCards,
+      ...intakeWizard,
       ...planEdit,
       propose_plan_document: createProposePlanDocumentTool(ctx),
     };
@@ -200,7 +207,7 @@ export function buildFallbackToolsForPhase(ctx, state) {
     const commitProposeOnly = updates.commit_propose
       ? { commit_propose: updates.commit_propose }
       : {};
-    return { ...conversation, ...intakeCards, ...planEdit, ...commitProposeOnly };
+    return { ...conversation, ...intakeCards, ...intakeWizard, ...planEdit, ...commitProposeOnly };
   }
   // recommendations_review fallback needs acknowledge_recommendations so a
   // user "let's see the plan" turn that stalls mid-stream still has the
@@ -211,7 +218,7 @@ export function buildFallbackToolsForPhase(ctx, state) {
     const ackOnly = updates.acknowledge_recommendations
       ? { acknowledge_recommendations: updates.acknowledge_recommendations }
       : {};
-    return { ...conversation, ...intakeCards, ...planEdit, ...ackOnly };
+    return { ...conversation, ...intakeCards, ...intakeWizard, ...planEdit, ...ackOnly };
   }
-  return { ...conversation, ...intakeCards, ...planEdit };
+  return { ...conversation, ...intakeCards, ...intakeWizard, ...planEdit };
 }

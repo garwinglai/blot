@@ -31,25 +31,11 @@ export default function ActiveView({
   hasBudgetAndObjective,
   onViewPlan,
   streamingPlanData,
-  intakeActive,
-  intakeDrafting,
-  intakeInitialAnswers,
-  intakeSuggestedAnswers,
-  intakeQuestions,
-  intakeCancelled,
-  intakePaused,
-  intakeResumeStep,
-  onSubmitIntake,
-  onReviseIntake,
-  onCancelIntake,
-  onPauseIntakeForChat,
-  onResumeIntake,
   onUploadFile,
   onNewChat,
   latestPlanMessageId,
   planRevising,
   chatImages,
-  onIntakeProgressChange,
   planViewed,
   onPlanEditApply,
   currentPlan,
@@ -87,25 +73,11 @@ export default function ActiveView({
             hasBudgetAndObjective={hasBudgetAndObjective}
             onViewPlan={onViewPlan}
             streamingPlanData={streamingPlanData}
-            intakeActive={intakeActive}
-            intakeDrafting={intakeDrafting}
-            intakeInitialAnswers={intakeInitialAnswers}
-            intakeSuggestedAnswers={intakeSuggestedAnswers}
-            intakeQuestions={intakeQuestions}
-            intakeCancelled={intakeCancelled}
-            intakePaused={intakePaused}
-            intakeResumeStep={intakeResumeStep}
-            onSubmitIntake={onSubmitIntake}
-            onReviseIntake={onReviseIntake}
-            onCancelIntake={onCancelIntake}
-            onPauseIntakeForChat={onPauseIntakeForChat}
-            onResumeIntake={onResumeIntake}
             onUploadFile={onUploadFile}
             onNewChat={onNewChat}
             latestPlanMessageId={latestPlanMessageId}
             planRevising={planRevising}
             chatImages={chatImages}
-            onIntakeProgressChange={onIntakeProgressChange}
             planViewed={planViewed}
             onPlanEditApply={onPlanEditApply}
             currentPlan={currentPlan}

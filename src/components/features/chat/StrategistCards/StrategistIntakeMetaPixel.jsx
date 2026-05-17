@@ -17,6 +17,9 @@ export default function StrategistIntakeMetaPixel({
   conversationId,
   onSendMessage,
   disabled,
+  embedded = false,
+  onChange,
+  initialValue,
 }) {
   const logoUrl = useBusinessLogo();
   const buildPayload = useCallback((val) => ({
@@ -37,6 +40,9 @@ export default function StrategistIntakeMetaPixel({
       onSendMessage={onSendMessage}
       disabled={disabled}
       buildPayload={buildPayload}
+      embedded={embedded}
+      onChange={onChange}
+      initialValue={initialValue}
     >
       {(handleSelect, isLocked) => (
         <IntakeMetaPixelCard

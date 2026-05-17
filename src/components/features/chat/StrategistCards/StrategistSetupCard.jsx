@@ -51,32 +51,52 @@ export default function StrategistSetupCard({ rows }) {
       {visible.map((row, i) => {
         const Icon = ICONS[row.key] || null;
         const isAction = row.mode === "set";
+        const isInfo = row.mode === "info";
+        const sharedRowClass = [
+          "w-full flex items-center gap-3 px-4 h-11 text-left",
+          i > 0 ? "border-t border-slate/10" : "",
+        ].join(" ");
+        const iconNode = Icon ? (
+          <Icon className="w-4 h-4 text-slate/55 shrink-0" />
+        ) : null;
+        const labelNode = (
+          <span className="text-[11px] font-medium text-slate/65 uppercase tracking-wide w-[72px] shrink-0">
+            {row.label}
+          </span>
+        );
+        const valueClass = [
+          "text-sm flex-1 min-w-0 truncate",
+          isAction ? "text-plum" : isInfo ? "text-slate/55 italic" : "text-ink",
+        ].join(" ");
+        const valueNode = <span className={valueClass}>{row.value}</span>;
+
+        // Info rows: non-interactive (no panel to open). Render as a div
+        // with muted styling and no chevron. Used for "Connect Meta to add
+        // a pixel" — there's nowhere to navigate until Meta itself is
+        // connected (the Meta row above carries that CTA).
+        if (isInfo) {
+          return (
+            <div
+              key={row.key}
+              className={`${sharedRowClass} cursor-default select-none`}
+            >
+              {iconNode}
+              {labelNode}
+              {valueNode}
+            </div>
+          );
+        }
+
         return (
           <button
             key={row.key}
             type="button"
             onClick={() => openPanel(row.panel, row.panelData || null)}
-            className={[
-              "group w-full flex items-center gap-3 px-4 h-11 text-left",
-              "hover:bg-ink/[0.03] focus:bg-ink/[0.04] focus:outline-none",
-              "transition-colors",
-              i > 0 ? "border-t border-slate/10" : "",
-            ].join(" ")}
+            className={`group ${sharedRowClass} hover:bg-ink/[0.03] focus:bg-ink/[0.04] focus:outline-none transition-colors`}
           >
-            {Icon && (
-              <Icon className="w-4 h-4 text-slate/55 shrink-0" />
-            )}
-            <span className="text-[11px] font-medium text-slate/65 uppercase tracking-wide w-[72px] shrink-0">
-              {row.label}
-            </span>
-            <span
-              className={[
-                "text-sm flex-1 min-w-0 truncate",
-                isAction ? "text-plum" : "text-ink",
-              ].join(" ")}
-            >
-              {row.value}
-            </span>
+            {iconNode}
+            {labelNode}
+            {valueNode}
             <ChevronRightIcon className="w-3.5 h-3.5 text-slate/30 group-hover:text-ink/60 shrink-0 transition-colors" />
           </button>
         );

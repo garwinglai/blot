@@ -51,23 +51,6 @@ describe("classifyTurn fast-paths", () => {
 // ── Metadata overrides ────────────────────────────────────────────────────
 
 describe("classifyTurn metadata overrides", () => {
-  it("intakeBulkAnswers → plan_action (no LLM)", async () => {
-    const result = await classifyTurn({
-      content: "anything at all",
-      metadata: { intakeBulkAnswers: { foo: "bar" } },
-    });
-    expect(result.intent).toBe("plan_action");
-    expect(generateMock).not.toHaveBeenCalled();
-  });
-
-  it("intakeDeferredAnswers → plan_action (no LLM)", async () => {
-    const result = await classifyTurn({
-      content: "ok",
-      metadata: { intakeDeferredAnswers: ["thing"] },
-    });
-    expect(result.intent).toBe("plan_action");
-  });
-
   it("campaign_id → analyze (no LLM)", async () => {
     const result = await classifyTurn({
       content: "what does this mean?",

@@ -39,9 +39,7 @@ export function useChatOrchestration() {
     streamingContent, ackContent, streamingPromptForChoice, thinkingStep, thinkingContent,
     pipelineSteps, error, activePlanId, streamingPlanData,
     sendMessage, clearError, refetchMessages,
-    intakeActive, intakeDrafting, intakeQuestions, intakeInitialAnswers, intakeSuggestedAnswers, intakeCancelled,
-    intakePaused, intakeResumeStep, submitIntakeAnswers, reviseIntake, cancelIntake, pauseIntakeForChat, resumeIntake,
-    trackIntakeProgress, latestPlanMessageId, planRevising, updateMessagePlanData,
+    latestPlanMessageId, planRevising, updateMessagePlanData,
   } = useChat(currentId);
 
   const [showLibrary, setShowLibrary] = useState(false);
@@ -79,17 +77,9 @@ export function useChatOrchestration() {
   }
 
   const chatImages = useMemo(() => {
-    const fromMessages = extractImagesFromMessages(displayMessages(), assets);
-    // When intake is paused, merge images the user selected so ChatImageRow stays in sync
-    const pausedImages = intakePaused?.answers?.products?.selectedImages;
-    if (!pausedImages?.length) return fromMessages;
-    const seen = new Set(fromMessages.map((i) => i.url));
-    const extras = pausedImages
-      .filter((i) => i.url && !seen.has(i.url))
-      .map((i) => ({ id: i.id, url: i.url, name: i.name || "Product" }));
-    return extras.length ? [...fromMessages, ...extras] : fromMessages;
+    return extractImagesFromMessages(displayMessages(), assets);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [messages, pendingMessage, assets, intakePaused]);
+  }, [messages, pendingMessage, assets]);
 
   const resolvedPlanId = activePlanId || conversationData?.conversation?.metadata?.active_plan_id || null;
   const { plan, isLoading: isPlanLoading, error: planError, updatePlan, approvePlan, pushToMeta, mutate: mutatePlan } = usePlan(resolvedPlanId);
@@ -381,9 +371,6 @@ export function useChatOrchestration() {
     optimisticProductImagesResolved, hasBudgetAndObjective,
     // Working-draft signal — consumed by ActiveCardPill to hide submitted cards.
     workingDraftInputs,
-    // Intake
-    intakeActive, intakeDrafting, intakeQuestions, intakeInitialAnswers, intakeSuggestedAnswers, intakeCancelled,
-    intakePaused, intakeResumeStep, submitIntakeAnswers, reviseIntake, cancelIntake, pauseIntakeForChat, resumeIntake, trackIntakeProgress,
     // Handlers
     handleSend, handleNewChat, handleSelectConversation, handleRejectWithFollowUp,
     handleSendQuickReply, handleConfirmProductSelection, handleViewPlan, refetchMessages,

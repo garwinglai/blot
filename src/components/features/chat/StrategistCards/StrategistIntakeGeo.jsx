@@ -17,6 +17,10 @@ export default function StrategistIntakeGeo({
   conversationId,
   onSendMessage,
   disabled,
+  // Embedded mode (used by StrategistWizardCard).
+  embedded = false,
+  onChange,
+  initialValue,
 }) {
   const logoUrl = useBusinessLogo();
   const buildPayload = useCallback((val) => {
@@ -53,6 +57,9 @@ export default function StrategistIntakeGeo({
       onSendMessage={onSendMessage}
       disabled={disabled}
       buildPayload={buildPayload}
+      embedded={embedded}
+      onChange={onChange}
+      initialValue={initialValue}
     >
       {(handleSelect, isLocked) => (
         <IntakeGeoCard

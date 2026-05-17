@@ -62,7 +62,6 @@ export async function runStreamController({
   supabase,
   userEmail = null,
   mode = "converse",
-  intakeOptions = null,
   needsExtendedThinking = false,
   metaAccessToken = null,
   pixelId = null,
@@ -94,13 +93,6 @@ export async function runStreamController({
 
   safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "user_message", message: userMessage })}\n\n`));
   safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "thinking", step: pickThinkingPhrase(mode) })}\n\n`));
-
-  // Emit intake options early so the client can show IntakeQuestionBlock
-  // while the LLM greeting streams (saves ~3-5s of perceived latency)
-  if (intakeOptions) {
-    const earlyIntake = { type: "intake_questions", ...intakeOptions };
-    safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "prompt_for_choice", data: earlyIntake })}\n\n`));
-  }
 
   let fullContent = "";
   let tokens = { prompt: 0, completion: 0, total: 0 };
@@ -240,16 +232,6 @@ export async function runStreamController({
       const budgetDisplay = period === "weekly" ? `$${(amountCents / 100).toFixed(0)}/week` : period === "monthly" ? `$${(amountCents / 100).toFixed(0)}/month` : (period === "lifetime" || period === "total") ? `$${(amountCents / 100).toFixed(0)} total` : `$${(amountCents / 100).toFixed(0)}/day`;
       promptForChoice = { type: "budget_confirm", budget_display: budgetDisplay, recommended_display: `$${(adequacy.recommendedCents / 100).toFixed(0)}/day`, budget_cents: dailyCents, recommended_cents: adequacy.recommendedCents };
     }
-  }
-
-  // Attach intake options for fresh intake (renders IntakeQuestionBlock after greeting)
-  if (intakeOptions && !promptForChoice) {
-    promptForChoice = { type: "intake_questions", ...intakeOptions };
-  }
-  // Clear any premature plan document when intake is active — plan comes from bulk controller after intake answers
-  if (intakeOptions && planDocument) {
-    console.warn("[StreamHandler] Clearing premature planDocument during fresh intake");
-    planDocument = null;
   }
 
   let finalContent = stripXmlFromContent(fullContent);

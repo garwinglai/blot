@@ -56,11 +56,8 @@ export function useLiveSetupRows(fallbackRows) {
     })();
     rows.push(liveBrand || fallbackByKey.brand);
 
-    // Meta connection — surface the ad account name + id when the Meta ad
-    // account is connected. The recommendations card handles the
-    // not-connected case. Without an ad_account_id we suppress entirely
-    // (a Facebook user signed in without selecting an ad account is in an
-    // intermediate state — connect-flow nudge belongs in recommendations).
+    // Meta connection — always render. Connected → ad account name + id
+    // (mode "change"). Not connected → "Connect Meta" CTA (mode "set").
     const liveMeta = (() => {
       const metaIntegration = (integrations || []).find(
         (i) => i.platform === "meta" && i.is_active && i.ad_account_id
@@ -83,6 +80,14 @@ export function useLiveSetupRows(fallbackRows) {
       rows.push(liveMeta);
     } else if (fallbackByKey.meta_connection) {
       rows.push(fallbackByKey.meta_connection);
+    } else {
+      rows.push({
+        key: "meta_connection",
+        label: "Meta",
+        value: "Connect Meta to launch campaigns",
+        panel: "settings",
+        mode: "set",
+      });
     }
 
     // Region — only when saved default exists.
@@ -99,12 +104,14 @@ export function useLiveSetupRows(fallbackRows) {
     })();
     rows.push(liveRegion || fallbackByKey.region);
 
-    // Pixel — only when a SAVED DEFAULT exists. The default sits in
-    // campaign_defaults.pixel ({ behavior: "use_default", id }). We do NOT
-    // fall back to any pixel attached to the Meta ad account — having a
-    // pixel attached doesn't mean the user chose it as their default. If
-    // no default is saved, the recommendations card's pixel_id SOFT row
-    // nudges them; the setup card stays silent on pixel.
+    // Pixel — three branches mirroring server-side buildIntroSetupCardPayload:
+    //   1. Saved default exists → push live "change" row.
+    //   2. No default but the server-side payload included a "set" fallback
+    //      row (pixels available on the Meta account but no default chosen)
+    //      → push the server fallback. The server has the pixels[] list and
+    //      already counted them into the value string; client doesn't fetch
+    //      pixels separately so we trust the snapshot.
+    //   3. No default, no fallback "set" row → suppress entirely.
     const livePixel = (() => {
       if (pixel?.behavior !== "use_default" || !pixel?.id) return null;
       const fallback = fallbackByKey.pixel;
@@ -118,10 +125,15 @@ export function useLiveSetupRows(fallbackRows) {
         mode: "change",
       };
     })();
-    // No fallback push here — if the live default isn't usable, suppress
-    // the row entirely (otherwise we'd surface a stale snapshot of a pixel
-    // the user has since removed from defaults).
-    if (livePixel) rows.push(livePixel);
+    if (livePixel) {
+      rows.push(livePixel);
+    } else if (fallbackByKey.pixel) {
+      // Either "set" mode (pixels available, no default) or "no pixel yet"
+      // (no pixels at all, no default). Either way, surface the server's
+      // fallback row so the founder sees the pixel state alongside other
+      // defaults.
+      rows.push(fallbackByKey.pixel);
+    }
 
     // Audience — only when a SAVED DEFAULT exists (mirrors region + pixel).
     // Having a customer list uploaded does NOT count as "default chosen"; the
@@ -158,18 +170,39 @@ export function useLiveSetupRows(fallbackRows) {
         mode: "change",
       };
     })();
-    // No fallback push — if the live default isn't set, suppress entirely
-    // so a stale snapshot of a previously auto-seeded audience doesn't
-    // re-surface. Recommendations card handles the nudge.
-    if (liveAudience) rows.push(liveAudience);
+    // Audience — three branches mirroring server-side buildIntroSetupCardPayload:
+    //   1. Live saved default exists → push the "change" row computed above.
+    //   2. No default but the server included a "set" fallback row (lists
+    //      uploaded but no default selected) → also try to build a live
+    //      "set" row from the client's customer_lists. If the live data
+    //      isn't ready, push the server fallback.
+    //   3. No default, no fallback "set" row → suppress entirely.
+    if (liveAudience) {
+      rows.push(liveAudience);
+    } else if ((lists || []).length > 0 || fallbackByKey.audience?.mode === "set") {
+      // No saved default. Show a generic "Connect audience" CTA — don't
+      // name any uploaded list, since the campaign isn't using it yet
+      // (no default = no exclusion / no retention / no lookalike seeding).
+      // Tapping opens the Audience defaults panel.
+      rows.push({
+        key: "audience",
+        label: "Audience",
+        value: "Connect audience",
+        panel: "defaults",
+        panelData: { section: "audience" },
+        mode: "set",
+      });
+    }
 
     return rows.filter(Boolean);
   }, [
     brandKit?.business?.industry,
     brandKit?.business?.description,
     brandKit?.business?.target_audience,
+    brandKit?.business?.source_url,
     brandKit?.brand_voice,
     business?.industry,
+    business?.source_url,
     geo,
     pixel?.behavior,
     pixel?.id,

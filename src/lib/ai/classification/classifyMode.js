@@ -62,14 +62,12 @@ const FALLBACK = {
  * @param {Object} params
  * @param {string} params.content - Current user message
  * @param {Array} [params.recentMessages] - Last 3-5 messages for context
- * @param {Object} [params.metadata] - Conversation metadata (active_plan_id, campaign_id, intake_state)
+ * @param {Object} [params.metadata] - Conversation metadata (active_plan_id, campaign_id)
  * @returns {Promise<{ mode: string, knowledge_topics: string[], needs_web_search: boolean, needs_extended_thinking: boolean }>}
  */
 export async function classifyMode({ content, recentMessages = [], metadata = {} }) {
-  // Deterministic overrides — strong signals, no need to waste tokens
-  if (metadata.intakeBulkAnswers || metadata.intakeDeferredAnswers) {
-    return { ...FALLBACK, mode: MODES.PLAN };
-  }
+  // Deterministic override — campaign_id anchors the conversation to a live
+  // campaign so the user is implicitly asking about it.
   if (metadata.campaign_id) {
     return { ...FALLBACK, mode: MODES.ANALYZE };
   }

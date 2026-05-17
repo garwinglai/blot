@@ -13,6 +13,7 @@ export { default as StrategistIntakeCustomerList } from "./StrategistIntakeCusto
 export { default as StrategistIntakeSubNiche } from "./StrategistIntakeSubNiche";
 export { default as StrategistIntakeCatalog } from "./StrategistIntakeCatalog";
 export { default as StrategistBudgetScheduleCard } from "./StrategistBudgetScheduleCard";
+export { default as StrategistWizardCard } from "./StrategistWizardCard";
 export { default as StrategistSetupCard } from "./StrategistSetupCard";
 export { default as StrategistProfitabilityCard } from "./StrategistProfitabilityCard";
 export { default as StrategistFunnelCard } from "./StrategistFunnelCard";

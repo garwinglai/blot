@@ -383,12 +383,20 @@ export function enrichIntakeCardRequest(req, contextSnapshot, workingDraft) {
     // LLM chat both read these so the math + words match.
     // `budget` and `schedule` are legacy aliases; ChatMessage routes them
     // all to StrategistBudgetScheduleCard.
+    //
+    // budget_extraction carries what the user stated IN-CHAT this turn
+    // (daily, total, weekly/monthly rate, duration). The card uses it to
+    // prefill the user's own number — never override what they said with
+    // Blot's "recommended" floor. Without this, user says "$100/day" and
+    // the card opens prefilled to the recommended $2,525 floor; that's
+    // the bug we're fixing.
     extras = {
       objective: ui.objective_choice || "OUTCOME_SALES",
       industry: cs.business?.industry || null,
       recommendation: decisions.budget_recommendation || null,
       strategy: decisions.budget_strategy || null,
       budget_intent: ui.budget_intent || null,
+      budget_extraction: ui.budget_extraction || null,
     };
   } else if (req.card_type === "geo") {
     extras = { geo: ui.geo_intent || null };

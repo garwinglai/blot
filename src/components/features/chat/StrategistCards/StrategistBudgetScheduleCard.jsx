@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useMemo } from "react";
+import { useState, useCallback, useMemo, useEffect } from "react";
 import { mutate as globalMutate } from "swr";
 import {
   CheckCircleIcon,
@@ -39,14 +39,26 @@ export default function StrategistBudgetScheduleCard({
   onSendMessage,
   disabled,
   superseded = false,
+  // Embedded mode — used by StrategistWizardCard when this card is one
+  // step of a multi-question wizard. Skips header chrome, skips Continue
+  // button, skips POST. Instead bubbles the validated payload up via
+  // onChange on every change so the wizard can submit all steps in batch.
+  embedded = false,
+  onChange,
+  initialValue,
 }) {
   const reason = request?.reason || null;
   const logoUrl = useBusinessLogo();
   const recommendation = request?.prefill?.recommendation || null;
   const strategy = request?.prefill?.strategy || null;
   const existingBudget = request?.prefill?.budget_intent || null;
+  // What the user stated IN CHAT this turn (extracted by extract_budget_intent
+  // before the card surfaces). Used to prefill the user's OWN number — we
+  // never silently overwrite "$100/day" with Blot's $2,525 floor. Chat
+  // explains the math; the card honors what the user said.
+  const extraction = request?.prefill?.budget_extraction || null;
 
-  // Pull recommended numbers for SILENT prefill only. We do not surface
+  // Pull recommended numbers for SILENT fallback only. We do not surface
   // these as "Blot suggests" copy anywhere on the card — the strategist
   // articulates them in chat.
   const recommendedDailyCents = strategy?.recommended_daily_cents ?? recommendation?.recommended_daily_cents ?? null;
@@ -55,29 +67,76 @@ export default function StrategistBudgetScheduleCard({
   // as copy.
   const kase = strategy?.case || "default";
 
-  // Prefill cascade:
-  //   1. What the user previously typed (existingBudget, if daily-period)
-  //   2. Blot's recommended daily
-  //
   // existingBudget with period="lifetime" carries a TOTAL not a daily —
   // using it as the daily prefill would render "$2000/day", which is wrong.
   // Skip non-daily existing budgets.
   const existingIsDaily = existingBudget?.period === "daily" && Number.isFinite(existingBudget?.amount_cents);
+
+  // Resolve what the user stated this turn into a (daily, duration) pair
+  // we can prefill. Three shapes:
+  //   1. stated_daily_cents → use directly (user said "$100/day").
+  //   2. stated_total_cents with stated_period in {total, weekly, monthly} →
+  //      pick from strategy.options. Blot's pick: the option that respects
+  //      the user's pace (first option for weekly/monthly below_floor; the
+  //      conservative 7-day version for total_only).
+  //   3. Nothing usable → null.
+  //
+  // For total_only / weekly_period / monthly_period the strategy.options
+  // array is the source of truth: computeBudgetStrategy already split the
+  // user's total into runnable (daily, duration) pairs that match what the
+  // chat narrates. Reading them here keeps card and chat in sync — versus
+  // re-doing total/7 client-side, which would drift the moment the strategy
+  // changes how it splits totals.
+  const extractedFromOptions = (() => {
+    if (!extraction || !Array.isArray(strategy?.options) || strategy.options.length === 0) return null;
+    if (extraction.stated_period === "total" && extraction.stated_total_cents) {
+      // Conservative 7-day is options[1] for total_only — full learning
+      // window, lower per-day risk. Fall back to options[0] if only one
+      // option exists.
+      const opt = strategy.options[1] || strategy.options[0];
+      return { daily_cents: opt.daily_cents ?? null, duration_days: opt.duration_days ?? null };
+    }
+    if ((extraction.stated_period === "weekly" || extraction.stated_period === "monthly") && extraction.stated_total_cents) {
+      // Honor the user's stated pace — that's options[0] in both
+      // below_floor (Stay at $D/day, run longer) and above_floor
+      // (Translate to $D/day × 7) branches.
+      const opt = strategy.options[0];
+      return { daily_cents: opt?.daily_cents ?? null, duration_days: opt?.duration_days ?? null };
+    }
+    return null;
+  })();
+
+  // Prefill cascade (priority top-to-bottom):
+  //   1. existingBudget — user already submitted the card once, they're editing.
+  //   2. extraction.stated_daily_cents — user said "$100/day" in chat this turn.
+  //   3. Blot's pick from strategy.options for total / weekly / monthly shapes.
+  //   4. recommended_daily — Blot's floor fallback when the user has stated
+  //      nothing usable yet.
   const initialDaily = (existingIsDaily ? existingBudget.amount_cents : null)
+    ?? (extraction?.stated_daily_cents ?? null)
+    ?? extractedFromOptions?.daily_cents
     ?? recommendedDailyCents
     ?? null;
-  const initialDuration = existingBudget?.duration_days ?? recommendedDurationDays;
+  const initialDuration = existingBudget?.duration_days
+    ?? extraction?.stated_duration_days
+    ?? extractedFromOptions?.duration_days
+    ?? recommendedDurationDays;
 
   // Prefilled daily uses the SAME rounding as the chat copy
   // (roundDailyForDisplayDollars in lib/utils/budget.js) so chat and card
   // never disagree on the recommended number. The user can edit the input
   // afterwards; this is only the starting value.
-  // Existing user-entered budgets (existingBudget) use rounded-to-dollar
-  // since they came from the user originally, not from a strategist calc.
+  // User-originated values (existingBudget, in-chat extraction, options
+  // derived from a user-stated total) use rounded-to-dollar — they came
+  // from the user's words, not a strategist calc, and shouldn't be
+  // "tidied" through Blot's display rounder.
+  const initialDailyIsUserOriginated = existingIsDaily
+    || (extraction?.stated_daily_cents != null && extraction.stated_daily_cents === initialDaily)
+    || (extractedFromOptions?.daily_cents != null && extractedFromOptions.daily_cents === initialDaily);
   const [dailyDollars, setDailyDollars] = useState(
     initialDaily == null
       ? ""
-      : existingIsDaily
+      : initialDailyIsUserOriginated
         ? Math.round(initialDaily / 100).toString()
         : (roundDailyForDisplayDollars(initialDaily) ?? Math.round(initialDaily / 100)).toString()
   );
@@ -113,6 +172,27 @@ export default function StrategistBudgetScheduleCard({
   const effectiveStart = startMode === "today" ? todayIso() : startDate;
   const isValid = dailyCents != null && (isOngoing || duration > 0) && !!effectiveStart;
   const isLocked = disabled || submitting || submitted;
+
+  // Embedded mode — bubble validated payload up to the wizard on every
+  // change. Standalone mode ignores this entirely (no embedded prop set,
+  // no onChange handler). Effect runs cheaply and only fires when the
+  // composed payload actually changes (deps cover all input fields).
+  useEffect(() => {
+    if (!embedded || !onChange) return;
+    if (!isValid) {
+      onChange(null);
+      return;
+    }
+    onChange({
+      card_type: "budget_schedule",
+      amount_cents: dailyCents,
+      period,
+      duration_days: isOngoing ? null : duration,
+      is_ongoing: isOngoing,
+      start_date: effectiveStart,
+      stated_shape: strategy?.stated_shape ?? null,
+    });
+  }, [embedded, onChange, isValid, dailyCents, duration, isOngoing, period, effectiveStart, strategy?.stated_shape]);
 
   const handleSubmit = useCallback(async () => {
     if (!isValid || submitting || submitted) return;
@@ -208,10 +288,18 @@ export default function StrategistBudgetScheduleCard({
     }
   }, [isValid, submitting, submitted, conversationId, dailyCents, duration, isOngoing, period, effectiveStart, strategy, onSendMessage]);
 
+  // Embedded mode renders just the form fields — no outer plum chrome, no
+  // header, no Continue button (wizard owns those). Otherwise the full
+  // standalone card with chrome.
+  const outerClass = embedded
+    ? "flex flex-col gap-4"
+    : `mt-3 rounded-xl border overflow-hidden shadow-sm transition-opacity ${
+        superseded ? "border-slate/15 bg-slate/5 opacity-60" : "border-plum/25 bg-plum/5"
+      }`;
+
   return (
-    <div className={`mt-3 rounded-xl border overflow-hidden shadow-sm transition-opacity ${
-      superseded ? "border-slate/15 bg-slate/5 opacity-60" : "border-plum/25 bg-plum/5"
-    }`}>
+    <div className={outerClass}>
+      {!embedded && (
       <div className={`px-4 py-3 border-b flex items-center gap-3 ${
         superseded ? "border-slate/10" : "border-plum/15"
       }`}>
@@ -246,8 +334,9 @@ export default function StrategistBudgetScheduleCard({
           )}
         </div>
       </div>
+      )}
 
-      <div className="px-4 py-3 flex flex-col gap-4">
+      <div className={embedded ? "flex flex-col gap-4" : "px-4 py-3 flex flex-col gap-4"}>
         {/*
           Post-submit lock: pointer-events-none + opacity-60 freezes every
           descendant so inputs stop responding once the user clicks Continue.
@@ -348,25 +437,27 @@ export default function StrategistBudgetScheduleCard({
           </div>
         </div>
 
-        <div className="flex items-center justify-end">
-          <button
-            type="button"
-            onClick={handleSubmit}
-            disabled={!isValid || isLocked}
-            className="inline-flex items-center gap-1.5 text-[13px] font-medium text-paper bg-plum hover:bg-plum/90 disabled:opacity-40 disabled:cursor-not-allowed px-3.5 py-1.5 rounded-md transition-colors"
-          >
-            {submitting ? (<><ArrowPathIcon className="w-3.5 h-3.5 animate-spin" /> Saving…</>) : "Continue"}
-          </button>
-        </div>
+        {!embedded && (
+          <div className="flex items-center justify-end">
+            <button
+              type="button"
+              onClick={handleSubmit}
+              disabled={!isValid || isLocked}
+              className="inline-flex items-center gap-1.5 text-[13px] font-medium text-paper bg-plum hover:bg-plum/90 disabled:opacity-40 disabled:cursor-not-allowed px-3.5 py-1.5 rounded-md transition-colors"
+            >
+              {submitting ? (<><ArrowPathIcon className="w-3.5 h-3.5 animate-spin" /> Saving…</>) : "Continue"}
+            </button>
+          </div>
+        )}
         </div>
 
-        {submitError && (
+        {!embedded && submitError && (
           <div className="flex items-start gap-2 px-3 py-2 rounded-md border border-red-200/60 bg-red-50/50">
             <ExclamationTriangleIcon className="w-4 h-4 text-red-600 mt-0.5 shrink-0" />
             <p className="text-[12px] text-ink/75 leading-snug">Couldn&apos;t save: {submitError}. Try again.</p>
           </div>
         )}
-        {submitted && (
+        {!embedded && submitted && (
           <div className="flex items-center gap-1.5">
             <CheckCircleIcon className="w-3.5 h-3.5 text-emerald-600" />
             <p className="text-[12px] text-ink/60">Saved. Continuing the plan…</p>

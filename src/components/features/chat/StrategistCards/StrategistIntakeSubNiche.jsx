@@ -22,6 +22,9 @@ export default function StrategistIntakeSubNiche({
   conversationId,
   onSendMessage,
   disabled,
+  embedded = false,
+  onChange,
+  initialValue,
 }) {
   const logoUrl = useBusinessLogo();
 
@@ -39,6 +42,9 @@ export default function StrategistIntakeSubNiche({
       onSendMessage={onSendMessage}
       disabled={disabled}
       buildPayload={buildPayload}
+      embedded={embedded}
+      onChange={onChange}
+      initialValue={initialValue}
     >
       {(handleSelect, isLocked) => (
         <IntakeSubNicheCard

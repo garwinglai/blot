@@ -70,6 +70,7 @@ const TOOL_STATUS_PHRASES = {
   ask_user: "",
   request_panel: "",
   request_intake_card: "",
+  request_intake_wizard: "",
   update_user_intent: "",
   update_product_choice: "",
   update_aov_override: "",
@@ -136,7 +137,13 @@ export async function runStrategist({
   const strategistCache = conversation?.metadata?.strategist_cache || {};
   const hasPriorAssistant = (history || []).some((m) => m.role === "assistant" && (m.content || "").trim());
   const isLikelyIntroTurn = !strategistCache.intro_summary_shown && !hasPriorAssistant;
-  const ackText = isLikelyIntroTurn
+  // Thin path: drop the hardcoded "Let me analyze..." ack — it conflicts
+  // with the OPENER PRINCIPLE (acknowledge the user's intent IN the real
+  // LLM response, no AI-assistant filler bubbles). The ThinkingIndicator
+  // below carries the "I'm working" UX during the 15-20s wait.
+  // Legacy path keeps the ack so existing UX is unchanged.
+  const useThinAckBehavior = process.env.STRATEGIST_PROMPT_THIN === "true";
+  const ackText = (isLikelyIntroTurn && !useThinAckBehavior)
     ? "Got it. Let me analyze your brand and products first."
     : "";
   if (ackText) {
@@ -323,28 +330,25 @@ export async function runStrategist({
       }
     }
 
-    // Fallback audience seed — when the user hasn't set a saved default but
-    // has audiences uploaded, default to the first deliverable list. Without
-    // this, customer_list_choice stays null → HARD gap → strategist re-asks
-    // for an audience choice every turn even though Blot already found one.
-    //
-    // When NO audiences exist at all, silently default to cold-prospecting
-    // so the user can plan immediately. The SOFT no_audience recommendation
-    // surfaces in the recommendations card so the user knows they can
-    // upload a list to unlock more options.
+    // Audience seed — when the user hasn't set a saved default, fall back
+    // to cold_prospecting. Previously we auto-filled customer_list_choice
+    // from the first available audience whenever lists existed, but this
+    // silently committed the campaign to using that list for exclusion +
+    // potentially lookalike seeding — without the user ever agreeing to
+    // it as a default. Blot would then truthfully report "I'm using your
+    // list to exclude past buyers" while the user assumed nothing was
+    // auto-selected. Fix: cold_prospecting fallback regardless of whether
+    // lists exist. The Setup card surfaces "Test list · No default set"
+    // with a tap-to-set affordance, and Blot's prose mentions the list
+    // is uploaded-but-not-active so the founder can set it explicitly.
     if (workingDraft.user_inputs.customer_list_choice == null) {
+      workingDraft.user_inputs.customer_list_choice = "cold_prospecting";
       const availableAudiences = context.context_snapshot?.meta?.audiences || [];
-      const deliverable = availableAudiences.find((a) => {
-        const state = a?.state || classifyAudienceState(a);
-        return state === "ready" || state === "loading" || !a?.state;
-      });
-      if (deliverable) {
-        workingDraft.user_inputs.customer_list_choice = deliverable.id;
-        console.log(`[strategist:seed] auto-filled customer_list_choice from available audience (id=${deliverable.id})`);
-      } else if (availableAudiences.length === 0) {
-        workingDraft.user_inputs.customer_list_choice = "cold_prospecting";
-        console.log("[strategist:seed] auto-filled customer_list_choice = cold_prospecting (no audiences on file)");
-      }
+      console.log(
+        availableAudiences.length > 0
+          ? `[strategist:seed] auto-filled customer_list_choice = cold_prospecting (${availableAudiences.length} list(s) uploaded but no default audience saved — user must set one to use them)`
+          : "[strategist:seed] auto-filled customer_list_choice = cold_prospecting (no audiences on file)"
+      );
     }
   }
   // NOTE: context_snapshot is intentionally NOT stored on the draft. It's
@@ -962,6 +966,13 @@ export async function runStrategist({
   let planDocument = preStreamPlanDocument;
   let panelRequest = null;
   let intakeCardRequest = null;
+  // intakeWizardRequest carries the multi-card payload when the LLM picks
+  // request_intake_wizard over request_intake_card. Mutually exclusive with
+  // intakeCardRequest in practice — the LLM should pick one tool per turn,
+  // and the metadata key the frontend reads is whichever the LLM actually
+  // populated. (If both somehow surface, the wizard takes precedence since
+  // it covers the card's gap and more.)
+  let intakeWizardRequest = null;
   let lastAskUser = null;
   let tokens = { prompt: 0, completion: 0, total: 0 };
   const lastToolCalls = [];
@@ -1080,6 +1091,18 @@ export async function runStrategist({
               // canonical chat for this turn. Keeping the preamble produces
               // the "Blot responded twice" bug (paraphrased duplicate) and
               // can leak hallucinated budget numbers that contradict the card.
+              pendingText = "";
+              chatReasoningEmitted = true;
+              fullContent += (fullContent ? "\n\n" : "") + parsed.chat_reasoning;
+              emitSSE({ type: "chunk", content: parsed.chat_reasoning });
+            }
+          } else if (part.toolName === "request_intake_wizard" && parsed.intake_wizard_request) {
+            intakeWizardRequest = parsed.intake_wizard_request;
+            if (parsed.chat_reasoning) {
+              // Same "drop the preamble" rule as request_intake_card —
+              // chat_reasoning is the canonical chat for this turn. The
+              // wizard's per-step subtitles handle the per-card 'why'; the
+              // chat_reasoning frames the bundle.
               pendingText = "";
               chatReasoningEmitted = true;
               fullContent += (fullContent ? "\n\n" : "") + parsed.chat_reasoning;
@@ -1212,14 +1235,24 @@ export async function runStrategist({
       const postToolGapsForFallback = classifyGaps(postToolDraftForFallback, context.context_snapshot);
       const postToolPhaseForFallback = derivePhaseFn(postToolDraftForFallback, context.context_snapshot, postToolGapsForFallback);
 
-      // If gaps shifted post-tool and budget/schedule is now first AND the
-      // pre-stream cascade was skipped (no budgetRec yet), run cascade now
-      // so the fallback retry's chat_reasoning can cite real deterministic
-      // numbers instead of freelancing math from get_industry_benchmarks
-      // (the historic "$43.89 high end" hallucination class of bug).
+      // If gaps shifted post-tool and budget/schedule is now first AND either:
+      //   (a) the pre-stream cascade was skipped (no budgetRec yet), OR
+      //   (b) extract_budget_intent fired this turn (budget_extraction
+      //       changed mid-stream → budget_strategy.case needs to re-classify
+      //       e.g. 'default' → 'total_only' when user said "$5000 total",
+      //       which produces aggressive + conservative options for the model
+      //       to cite. Without this refresh, the model promises "two paths"
+      //       while [Budget strategy] still shows the stale single-option
+      //       'default' case.)
+      // run cascade now so the fallback retry's chat_reasoning can cite real
+      // deterministic numbers instead of freelancing math from
+      // get_industry_benchmarks (the historic "$43.89 high end" hallucination
+      // class of bug).
       const postToolFirstGap = postToolGapsForFallback.hard[0]?.field;
       const postToolBudgetIsNextGap = postToolFirstGap === "budget" || postToolFirstGap === "schedule";
-      if (!budgetRec && postToolBudgetIsNextGap && !isReadOnlyTurn && !shouldEmitIntroSummary) {
+      const extractBudgetIntentFired = lastToolCalls.some((t) => t.toolName === "extract_budget_intent");
+      const needsCascadeRefresh = !budgetRec || extractBudgetIntentFired;
+      if (needsCascadeRefresh && postToolBudgetIsNextGap && !isReadOnlyTurn && !shouldEmitIntroSummary) {
         try {
           const freshBudgetRec = await computeBudgetRecommendation({
             workingDraft: postToolDraftForFallback,
@@ -1284,6 +1317,13 @@ export async function runStrategist({
         // The post-tool plan-gen block downstream will fire; the fallback's
         // only job is to ensure non-empty chat for this turn.
         const justAcknowledgedRecommendations = lastToolCalls.some((t) => t.toolName === "acknowledge_recommendations");
+        // STRATEGIST_PROMPT_THIN env gate — same flag as systemPrompt.js.
+        // When true, swap the heavy continuation directives below for thin
+        // variants: same state-safety guardrails (DO NOT call X), same
+        // deterministic facts (heads-up notes), but no prescribed output
+        // shapes, sentence counts, or section names. The else branch
+        // (default / gather post-tool) is already thin and unchanged.
+        const useThinPrompt = process.env.STRATEGIST_PROMPT_THIN === "true";
         let continuationDirective;
         if (alreadyHasCard) {
           continuationDirective = `[CONTINUATION — WRITE THE EXPLANATION TEXT NOW]\nYou surfaced a card but didn't write the accompanying explanation.\n\nTool results from your previous step:\n${toolResultContext}${preamble}\n\nRequired: 2-4 sentences explaining what you found and what's needed. No more tool calls. Markdown allowed.`;
@@ -1320,6 +1360,33 @@ export async function runStrategist({
           const ackCriticalKeys = ackDecisionNotes
             .filter((n) => n.severity === "critical")
             .map((n) => n.key);
+          if (useThinPrompt) {
+            continuationDirective = [
+              `[CONTINUATION — POST-PLAN BRIEFING, NO TOOL CALLS]`,
+              `Tool results from your previous step:`,
+              toolResultContext + preamble,
+              ``,
+              `The user said proceed. The plan is written and a campaign link card (a button link, no other UI) renders below your chat. Your response IS the founder's briefing.`,
+              ``,
+              `OPEN with ONE short sentence that picks up on what the user just said — in your own voice, not a structural marker. Examples of the SHAPE (don't copy the words): "Alright — pulled it together." / "Got it. Here's where this lands." / "Plan's ready, and there's a real call to make on it." Then transition naturally into the substance.`,
+              ``,
+              `DO NOT open with a bold heading like "**The Bet**" or any other section marker. The opener should sound like you're talking, not formatting.`,
+              ``,
+              `After the opener, brief them on the strategic bet, the trade-offs you weighed, the success criteria, and what's next. No prescribed structure or section order — find the shape that fits this plan.`,
+              ``,
+              `No tool calls this turn: request_intake_card, request_panel, propose_plan_document, commit_propose, and update_* tools are all off limits.`,
+              ``,
+              `HEADS-UP NOTES (deterministic — computed from this plan's decision context). The Detail field is authoritative; don't override with your Meta knowledge. Each note must appear in your response.`,
+              `  CRITICAL = a trade-off the founder weighs BEFORE launching. Give it real space, name the gap with numbers, lay out the real options. Never compress into a watch-list bullet or a next-step.`,
+              `  WARN = honest paragraph naming the trade-off and what it means for what they'll see.`,
+              `  INFO = required mention but a tight one (one sentence is fine; quantify when the Detail quantifies).`,
+              ackNotesBlock,
+              ``,
+              ackNoteKeys.length === 0
+                ? `(No heads-up notes fired. After the opener, brief them on the bet, success criteria, and next steps. Tight is fine.)`
+                : `Self-check: every key in [${ackNoteKeys.join(", ")}] appears as a discrete topic in your response.${ackCriticalKeys.length ? ` CRITICAL keys [${ackCriticalKeys.join(", ")}] each get a dedicated paragraph, not folded into watch list or next steps.` : ""}`,
+            ].join("\n");
+          } else {
           continuationDirective = [
             `[CONTINUATION — POST-PLAN STRATEGIST BRIEFING, NO TOOL CALLS]`,
             `Tool results from your previous step:`,
@@ -1365,6 +1432,7 @@ export async function runStrategist({
             `  - DO NOT minimize critical notes — words like "just one thing", "small heads up", "minor", "small concern" are forbidden when severity is CRITICAL. Name the problem at its real weight.`,
             `  - No em dashes in body copy. No semicolons. No "great question." No emoji.`,
           ].join("\n");
+          }
         } else if (justAcknowledgedWarnings) {
           // The user accepted the warnings; warnings_acknowledged_at is now
           // persisted in working_draft. The phase will derive to plan_review
@@ -1374,7 +1442,9 @@ export async function runStrategist({
           // the only safe action is plain chat text that primes the user
           // for the next step. Re-surfacing budget_schedule (the previous
           // failure mode) would loop the user back to a submitted card.
-          continuationDirective = `[CONTINUATION — ACKNOWLEDGE + STAGE THE NEXT STEP, NO TOOL CALLS]\nTool results from your previous step:\n${toolResultContext}${preamble}\n\nThe user just accepted the warning(s) and you correctly called acknowledge_warnings. DO NOT call any further tool this turn:\n  - DO NOT call request_intake_card (every HARD input is already captured — re-surfacing budget, audience, or product would loop the user back to a submitted card; this is the bug we are explicitly preventing).\n  - DO NOT call propose_plan_document (that's an emit-phase tool, not available now).\n  - DO NOT call commit_propose (the plan hasn't even been generated yet).\n  - DO NOT call acknowledge_recommendations (locked in warnings_review; only available next turn once phase derives to recommendations_review).\n  - DO NOT call any update_* tool.\n\nNEXT-PHASE CONTEXT: phase will derive to recommendations_review on the next turn IF the gap classifier still has SOFT or INFO items to surface (typical case). The recommendations card will surface on this turn; the user will see what to fix vs. note before plan generation, and can click Proceed to continue. If no recommendations are pending, phase derives directly to plan_review and the plan will generate.\n\nRequired: write 2-3 short sentences of plain markdown. Confirm the acknowledgement in your own voice (don't restate the warning the user already saw). Reference THIS user's specifics where natural. Frame what's next dynamically — a quick review of recommendations to fix or note (if recommendations payload is non-empty this turn), or the plan itself (if it's empty). Speak naturally for this user's situation; no literal templates. No bullet lists.`;
+          continuationDirective = useThinPrompt
+            ? `[CONTINUATION — ACKNOWLEDGE + STAGE NEXT, NO TOOL CALLS]\nTool results from your previous step:\n${toolResultContext}${preamble}\n\nThe user accepted the warning(s) and you called acknowledge_warnings. No more tools this turn — every HARD input is in, the plan isn't generated yet, and acknowledge_recommendations is locked until next turn (request_intake_card, propose_plan_document, commit_propose, update_* are all off limits).\n\nWrite a short natural reply in your voice that confirms the ack and frames what's coming next (a quick recommendations review, or the plan itself). Don't restate the warning the user already saw.`
+            : `[CONTINUATION — ACKNOWLEDGE + STAGE THE NEXT STEP, NO TOOL CALLS]\nTool results from your previous step:\n${toolResultContext}${preamble}\n\nThe user just accepted the warning(s) and you correctly called acknowledge_warnings. DO NOT call any further tool this turn:\n  - DO NOT call request_intake_card (every HARD input is already captured — re-surfacing budget, audience, or product would loop the user back to a submitted card; this is the bug we are explicitly preventing).\n  - DO NOT call propose_plan_document (that's an emit-phase tool, not available now).\n  - DO NOT call commit_propose (the plan hasn't even been generated yet).\n  - DO NOT call acknowledge_recommendations (locked in warnings_review; only available next turn once phase derives to recommendations_review).\n  - DO NOT call any update_* tool.\n\nNEXT-PHASE CONTEXT: phase will derive to recommendations_review on the next turn IF the gap classifier still has SOFT or INFO items to surface (typical case). The recommendations card will surface on this turn; the user will see what to fix vs. note before plan generation, and can click Proceed to continue. If no recommendations are pending, phase derives directly to plan_review and the plan will generate.\n\nRequired: write 2-3 short sentences of plain markdown. Confirm the acknowledgement in your own voice (don't restate the warning the user already saw). Reference THIS user's specifics where natural. Frame what's next dynamically — a quick review of recommendations to fix or note (if recommendations payload is non-empty this turn), or the plan itself (if it's empty). Speak naturally for this user's situation; no literal templates. No bullet lists.`;
         } else if (planReadyToPropose) {
           // Phase is plan_review with no remaining gaps. TWO sub-scenarios reach
           // this branch and they need OPPOSITE actions, so the directive
@@ -1391,13 +1461,17 @@ export async function runStrategist({
           //       "looks good", etc. NOW commit_propose is correct.
           // Previous version of this directive forced commit_propose in both
           // cases — that produced the "auto-commit on budget submit" bug.
-          continuationDirective = `[CONTINUATION — DECIDE BETWEEN PREAMBLE OR COMMIT]\nTool results from your previous step:\n${toolResultContext}${preamble}\n\nPhase is plan_review. No hard gaps, no pending warnings. The review card will render automatically with the plan summary; your job is the chat that accompanies it.\n\nLook at the user's most recent message and pick ONE of two paths:\n\nPATH A — SYNTHETIC RECEIPT (most common when first entering plan_review):\nIf the message reads like an intake-submit confirmation receipt — examples: "Set budget to $X/daily, N-day max review[, starting YYYY-MM-DD].", "Customer list locked in.", "Cold prospecting confirmed — proceeding without past-buyer exclusion.", "Targeting <country>.", "Locked in pixel <id>.", "Set product economics: ...", "Locked in this product. Continue planning." — then this is a SYSTEM RECEIPT, not user assent. The corresponding field is already persisted with a fresh timestamp; the user has not yet said "go".\n  - DO NOT call commit_propose (the user has not explicitly assented).\n  - DO NOT call extract_budget_intent (the budget is locked via budget_intent.confirmed_at; re-extracting is a no-op that empties your turn).\n  - DO NOT call any update_* tool (no refinement was requested).\n  - DO NOT call request_intake_card (every HARD input is captured).\n  - Required: write 2-3 short sentences of plain markdown inviting review. Frame the plan for THIS user — pick 1-2 specifics that fit their case (delivery type, optimization event, budget shape, audience role) and reference them naturally. Name the two paths: refine any field by chatting (give an example phrasing matched to a field that's actually in this plan), or say commit / push / go. Speak in your own voice grounded in their plan; no literal template phrasing.\n\nPATH B — EXPLICIT ASSENT:\nIf the user's message is short and definitive — "yes", "commit", "push", "go", "ship it", "looks good", "ok let's run it", "send it" — then call commit_propose. That flips the plan to committed state; the next turn derives phase=emit and propose_plan_document fires there. DO NOT call propose_plan_document directly (wrong phase). After the tool call, write 2-3 sentences confirming the commit and naming what happens next (e.g. "Plan committed. Generating the brief now — it'll appear in the panel and as a campaign card.").\n\nIf the message is ambiguous (e.g. a refinement instruction like "change budget to $80"), default to PATH A — write the preamble. The user can then either re-state their refinement or confirm intent next turn. Calling commit_propose on a refinement would be a worse failure (skips the user's intended change).`;
+          continuationDirective = useThinPrompt
+            ? `[CONTINUATION — PREAMBLE OR COMMIT]\nTool results from your previous step:\n${toolResultContext}${preamble}\n\nPhase is plan_review. No hard gaps, no pending warnings. Look at the user's most recent message:\n\n- If it's a card-submit confirmation receipt (capitalized structured phrases like "Set budget to $X/daily, N-day max review.", "Customer list locked in.", "Targeting <region>.", "Locked in pixel <id>.", "Set product economics: ..."), that's a SYSTEM RECEIPT, not user assent. Don't call any tool (no commit_propose, no extract_budget_intent, no update_*, no request_intake_card). Write a short natural review preamble framing the plan for this user and the two paths forward — refine by chat, or say commit / push / go.\n\n- If it's short and definitive ("yes", "commit", "push", "go", "looks good", "ship it"), call commit_propose. Don't call propose_plan_document directly. After the tool call, confirm the commit in 1-2 sentences.\n\n- Ambiguous (refinement like "change budget to $80") → default to the preamble path. The user can re-state or confirm next turn.`
+            : `[CONTINUATION — DECIDE BETWEEN PREAMBLE OR COMMIT]\nTool results from your previous step:\n${toolResultContext}${preamble}\n\nPhase is plan_review. No hard gaps, no pending warnings. The review card will render automatically with the plan summary; your job is the chat that accompanies it.\n\nLook at the user's most recent message and pick ONE of two paths:\n\nPATH A — SYNTHETIC RECEIPT (most common when first entering plan_review):\nIf the message reads like an intake-submit confirmation receipt — examples: "Set budget to $X/daily, N-day max review[, starting YYYY-MM-DD].", "Customer list locked in.", "Cold prospecting confirmed — proceeding without past-buyer exclusion.", "Targeting <country>.", "Locked in pixel <id>.", "Set product economics: ...", "Locked in this product. Continue planning." — then this is a SYSTEM RECEIPT, not user assent. The corresponding field is already persisted with a fresh timestamp; the user has not yet said "go".\n  - DO NOT call commit_propose (the user has not explicitly assented).\n  - DO NOT call extract_budget_intent (the budget is locked via budget_intent.confirmed_at; re-extracting is a no-op that empties your turn).\n  - DO NOT call any update_* tool (no refinement was requested).\n  - DO NOT call request_intake_card (every HARD input is captured).\n  - Required: write 2-3 short sentences of plain markdown inviting review. Frame the plan for THIS user — pick 1-2 specifics that fit their case (delivery type, optimization event, budget shape, audience role) and reference them naturally. Name the two paths: refine any field by chatting (give an example phrasing matched to a field that's actually in this plan), or say commit / push / go. Speak in your own voice grounded in their plan; no literal template phrasing.\n\nPATH B — EXPLICIT ASSENT:\nIf the user's message is short and definitive — "yes", "commit", "push", "go", "ship it", "looks good", "ok let's run it", "send it" — then call commit_propose. That flips the plan to committed state; the next turn derives phase=emit and propose_plan_document fires there. DO NOT call propose_plan_document directly (wrong phase). After the tool call, write 2-3 sentences confirming the commit and naming what happens next (e.g. "Plan committed. Generating the brief now — it'll appear in the panel and as a campaign card.").\n\nIf the message is ambiguous (e.g. a refinement instruction like "change budget to $80"), default to PATH A — write the preamble. The user can then either re-state their refinement or confirm intent next turn. Calling commit_propose on a refinement would be a worse failure (skips the user's intended change).`;
         } else if (recommendationsReviewPending) {
           // Phase is recommendations_review. The recommendations card renders
           // automatically; the LLM's job is the strategist-voice framing with
           // **Before launch** / **Worth knowing** sections (or equivalent),
           // grounded in THIS user's economics + products.
-          continuationDirective = `[CONTINUATION — FRAME THE RECOMMENDATIONS, NO TOOL CALLS]\nTool results from your previous step:\n${toolResultContext}${preamble}\n\nPhase is recommendations_review. The recommendations card renders automatically below your chat with the soft + info items already populated; do NOT re-list them.\n\nDO NOT call any tool this turn. Specifically:\n  - DO NOT call request_intake_card (every HARD input is captured).\n  - DO NOT call propose_plan_document or commit_propose (no plan generated yet).\n  - DO NOT call acknowledge_recommendations (the user hasn't said proceed — they just submitted the last HARD input).\n  - DO NOT call any update_* tool.\n\nVOICE: senior media strategist briefing a founder. Talk about the USER's situation (their product, audience, economics) — not the system. No "the panel above", no "click Proceed", no "the plan generates without it". The card has its own affordances; you frame the strategy.\n\nOUTPUT SHAPE — plain markdown, two short sections:\n  Section 1 — bold heading like "**Before launch**" (or your variation). 1-3 sentences naming the 1-2 highest-leverage SOFT items framed by what each UNLOCKS for THIS user's plan. Skip the section if no SOFT items.\n  Section 2 — bold heading like "**Worth knowing**" (or your variation). 1-2 sentences on the INFO item that most materially shapes expectations for this user. Skip if no INFO is materially relevant.\n  One closing sentence giving the user the decision in their words (address an item first, or move on to the plan) — speak about the choice itself, not UI affordances.\n\nLENGTH: 3-6 sentences total. No bullet lists, no numbered steps, no code references. Headings are SHAPE references, not prescriptive openers — vary the wording to fit the situation.`;
+          continuationDirective = useThinPrompt
+            ? `[CONTINUATION — FRAME THE RECOMMENDATIONS, NO TOOL CALLS]\nTool results from your previous step:\n${toolResultContext}${preamble}\n\nPhase is recommendations_review. The card below already lists the soft + info items — don't re-list them. No tools this turn: request_intake_card, propose_plan_document, commit_propose, acknowledge_recommendations, update_* are all off limits (the user just submitted the last hard input and hasn't said proceed).\n\nFrame the highest-leverage items for THIS user in your voice — what each unlocks for their plan, grounded in their product / audience / economics. Close with the user's choice (address an item first, or move on). Speak about the choice itself, not UI elements.`
+            : `[CONTINUATION — FRAME THE RECOMMENDATIONS, NO TOOL CALLS]\nTool results from your previous step:\n${toolResultContext}${preamble}\n\nPhase is recommendations_review. The recommendations card renders automatically below your chat with the soft + info items already populated; do NOT re-list them.\n\nDO NOT call any tool this turn. Specifically:\n  - DO NOT call request_intake_card (every HARD input is captured).\n  - DO NOT call propose_plan_document or commit_propose (no plan generated yet).\n  - DO NOT call acknowledge_recommendations (the user hasn't said proceed — they just submitted the last HARD input).\n  - DO NOT call any update_* tool.\n\nVOICE: senior media strategist briefing a founder. Talk about the USER's situation (their product, audience, economics) — not the system. No "the panel above", no "click Proceed", no "the plan generates without it". The card has its own affordances; you frame the strategy.\n\nOUTPUT SHAPE — plain markdown, two short sections:\n  Section 1 — bold heading like "**Before launch**" (or your variation). 1-3 sentences naming the 1-2 highest-leverage SOFT items framed by what each UNLOCKS for THIS user's plan. Skip the section if no SOFT items.\n  Section 2 — bold heading like "**Worth knowing**" (or your variation). 1-2 sentences on the INFO item that most materially shapes expectations for this user. Skip if no INFO is materially relevant.\n  One closing sentence giving the user the decision in their words (address an item first, or move on to the plan) — speak about the choice itself, not UI affordances.\n\nLENGTH: 3-6 sentences total. No bullet lists, no numbered steps, no code references. Headings are SHAPE references, not prescriptive openers — vary the wording to fit the situation.`;
         } else if (warningsReviewPending) {
           // All hard inputs filled; soft warning(s) pending acknowledgement.
           // The right surface is plain chat text — articulate the warning,
@@ -1405,7 +1479,9 @@ export async function runStrategist({
           // accepting triggers acknowledge_warnings on a LATER turn; refining
           // triggers an update_* call. Surfacing another intake card here
           // produces the "loops back to budget" bug seen in dogfood.
-          continuationDirective = `[CONTINUATION — ARTICULATE THE WARNING IN CHAT, NO CARD]\nTool results from your previous step:\n${toolResultContext}${preamble}\n\nPhase is warnings_review. All HARD inputs are filled. There is at least one SOFT warning pending the user's acknowledgement (see blot_decisions.soft_warnings).\n\nDO NOT call request_intake_card. DO NOT call propose_plan_document. DO NOT call ask_user. The budget, schedule, audience, and product are already captured — re-asking for any of them is the bug we are explicitly preventing here.\n\nRequired: write 3-6 sentences of consultant chat in plain markdown. Lead with the warning (e.g. "Heads up — projected $X vs $Y break-even"). Cite the math behind the number. Then offer 2-3 concrete ways to refine (raise AOV, change product, accept the risk) and ask the user which they want. No tool calls. The user's NEXT message will either accept (then a later turn calls acknowledge_warnings) or refine (then a later turn calls update_*).`;
+          continuationDirective = useThinPrompt
+            ? `[CONTINUATION — ARTICULATE THE WARNING IN CHAT, NO CARD]\nTool results from your previous step:\n${toolResultContext}${preamble}\n\nPhase is warnings_review. All HARD inputs filled, at least one soft warning is pending (see blot_decisions.soft_warnings). Don't call request_intake_card / propose_plan_document / ask_user — re-asking for a HARD input would loop the user back to a submitted card.\n\nWrite strategist chat: lead with the warning in plain English for THIS user, cite the math behind it, give them concrete ways forward, and ask which they want. No prescribed shape or length.`
+            : `[CONTINUATION — ARTICULATE THE WARNING IN CHAT, NO CARD]\nTool results from your previous step:\n${toolResultContext}${preamble}\n\nPhase is warnings_review. All HARD inputs are filled. There is at least one SOFT warning pending the user's acknowledgement (see blot_decisions.soft_warnings).\n\nDO NOT call request_intake_card. DO NOT call propose_plan_document. DO NOT call ask_user. The budget, schedule, audience, and product are already captured — re-asking for any of them is the bug we are explicitly preventing here.\n\nRequired: write 3-6 sentences of consultant chat in plain markdown. Lead with the warning (e.g. "Heads up — projected $X vs $Y break-even"). Cite the math behind the number. Then offer 2-3 concrete ways to refine (raise AOV, change product, accept the risk) and ask the user which they want. No tool calls. The user's NEXT message will either accept (then a later turn calls acknowledge_warnings) or refine (then a later turn calls update_*).`;
         } else {
           // Inject FRESH post-tool hard gaps directly into the directive so
           // the LLM picks the right card. The [GAPS] block in the dynamic
@@ -1511,6 +1587,14 @@ export async function runStrategist({
                 //       and the fallback's reasoning is what matches the card.
                 // Suppress only when original ALREADY surfaced a card — that's
                 // the duplicate-response case.
+                if (parsed.chat_reasoning && (preFallbackContentLength < 50 || !originalHadCard)) {
+                  fallbackPendingText = "";
+                  fallbackChatReasoningEmitted = true;
+                  fullContent += (fullContent ? "\n\n" : "") + parsed.chat_reasoning;
+                  emitSSE({ type: "chunk", content: parsed.chat_reasoning });
+                }
+              } else if (retryPart.toolName === "request_intake_wizard" && parsed.intake_wizard_request) {
+                intakeWizardRequest = parsed.intake_wizard_request;
                 if (parsed.chat_reasoning && (preFallbackContentLength < 50 || !originalHadCard)) {
                   fallbackPendingText = "";
                   fallbackChatReasoningEmitted = true;
@@ -1941,6 +2025,7 @@ export async function runStrategist({
     plan_emitted: !!planDocument,
     panel_request: !!panelRequest,
     intake_card: enrichedIntakeCard?.card_type || null,
+    intake_wizard: intakeWizardRequest ? intakeWizardRequest.cards?.map((c) => c.card_type) : null,
     ask_user: !!lastAskUser,
     response_chars: fullContent.length,
     tokens_total: tokens.total,
@@ -1966,7 +2051,13 @@ export async function runStrategist({
   // Funnel card payload — surfaces only when AI Call B (funnelEstimator)
   // produced sourced CPM/CTR/CVR ranges. Visualizes the build-up from views
   // to cost per customer alongside the P&L.
-  const funnelPayload = showBudgetCards ? buildFunnelCardPayload(budgetRec) : null;
+  // Gated off in thin mode (STRATEGIST_PROMPT_THIN=true): the card was a
+  // deterministic backstop from when we didn't trust the LLM to cite math
+  // accurately. In thin mode the LLM is anchored to the [Budget
+  // recommendation] block and explains funnel math conversationally — the
+  // card just duplicates and competes with the chat for the user's attention.
+  const funnelCardEnabled = process.env.STRATEGIST_PROMPT_THIN !== "true";
+  const funnelPayload = (showBudgetCards && funnelCardEnabled) ? buildFunnelCardPayload(budgetRec) : null;
 
   const messageMetadata = {
     mode, path: "strategist", phase: finalPhase, intent,
@@ -1976,6 +2067,7 @@ export async function runStrategist({
     }),
     ...(panelRequest && { panel_request: panelRequest }),
     ...(enrichedIntakeCard && { intake_card_request: enrichedIntakeCard }),
+    ...(intakeWizardRequest && { intake_wizard_request: intakeWizardRequest }),
     ...(lastAskUser && { ask_user: lastAskUser }),
     ...(setupCardRows && setupCardRows.length && { setup_card: { rows: setupCardRows } }),
     ...(profitabilityPnl && { profitability_pnl: profitabilityPnl }),

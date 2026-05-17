@@ -17,6 +17,10 @@ export default function StrategistIntakeCustomerList({
   conversationId,
   onSendMessage,
   disabled,
+  // Embedded mode (used by StrategistWizardCard).
+  embedded = false,
+  onChange,
+  initialValue,
 }) {
   const logoUrl = useBusinessLogo();
   const buildPayload = useCallback((val) => {
@@ -45,6 +49,9 @@ export default function StrategistIntakeCustomerList({
       onSendMessage={onSendMessage}
       disabled={disabled}
       buildPayload={buildPayload}
+      embedded={embedded}
+      onChange={onChange}
+      initialValue={initialValue}
     >
       {(handleSelect, isLocked) => (
         <IntakeCustomerListCard

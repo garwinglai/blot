@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useMemo } from "react";
+import { useState, useCallback, useMemo, useEffect } from "react";
 import { CheckCircleIcon, ExclamationTriangleIcon, ArrowPathIcon } from "@heroicons/react/24/outline";
 import { PRODUCT_TYPE_OPTIONS, V5_ELIGIBLE_PRODUCT_TYPES, normalizeProductType } from "@/constants/productTypes";
 
@@ -54,6 +54,12 @@ export default function StrategistProductPricingCard({
   conversationId,
   onSendMessage,
   disabled,
+  // Embedded mode — used by StrategistWizardCard. Skips chrome + own
+  // Continue button + own POST. Bubbles validated payload via onChange
+  // so the wizard collects across steps and submits in batch.
+  embedded = false,
+  onChange,
+  initialValue,
 }) {
   const product = request?.prefill?.product || null;
   const brandKitDefaults = request?.prefill?.brand_kit || null;
@@ -155,6 +161,26 @@ export default function StrategistProductPricingCard({
   const isValid = urlValid && priceCents != null && marginNum != null && !!productType;
   const typeIneligible = productType && !V5_ELIGIBLE_PRODUCT_TYPES.has(productType);
 
+  // Embedded mode — bubble validated payload up to the wizard whenever the
+  // user changes a field. Standalone mode (default) is unaffected.
+  useEffect(() => {
+    if (!embedded || !onChange) return;
+    if (!isValid) {
+      onChange(null);
+      return;
+    }
+    const payload = {
+      card_type: "product_pricing",
+      product_id: product?.id || request?.product_id || null,
+      product_url: normalizeUrl(productUrl),
+      price_cents: priceCents,
+      margin_percent: marginNum,
+      product_type: productType,
+    };
+    if (aovCents != null) payload.aov_cents = aovCents;
+    onChange(payload);
+  }, [embedded, onChange, isValid, product?.id, request?.product_id, productUrl, priceCents, marginNum, productType, aovCents]);
+
   const handleSubmit = useCallback(async () => {
     if (!isValid || submitting || submitted) return;
     setSubmitting(true);
@@ -192,8 +218,15 @@ export default function StrategistProductPricingCard({
     }
   }, [isValid, submitting, submitted, conversationId, product, request, productUrl, priceCents, aovCents, marginNum, productType, onSendMessage]);
 
+  // Embedded mode renders just the form — no chrome, no header. The wizard
+  // owns the surrounding container and provides Next/Submit.
+  const outerClass = embedded
+    ? "flex flex-col gap-3"
+    : "mt-3 rounded-xl border border-plum/25 overflow-hidden bg-plum/5 shadow-sm";
+
   return (
-    <div className="mt-3 rounded-xl border border-plum/25 overflow-hidden bg-plum/5 shadow-sm">
+    <div className={outerClass}>
+      {!embedded && (
       <div className="px-4 py-3 border-b border-plum/15 flex items-center gap-3">
         {product?.image_url ? (
           // eslint-disable-next-line @next/next/no-img-element
@@ -210,8 +243,9 @@ export default function StrategistProductPricingCard({
           )}
         </div>
       </div>
+      )}
 
-      <div className="px-4 py-3 flex flex-col gap-3">
+      <div className={embedded ? "flex flex-col gap-3" : "px-4 py-3 flex flex-col gap-3"}>
         {/*
           Post-submit lock: pointer-events-none + opacity reduction freezes
           every descendant's mouse interaction (catches divs with custom
@@ -330,25 +364,27 @@ export default function StrategistProductPricingCard({
           )}
         </div>
 
-        <div className="flex items-center justify-end">
-          <button
-            type="button"
-            onClick={handleSubmit}
-            disabled={!isValid || disabled || submitting || submitted}
-            className="inline-flex items-center gap-1.5 text-[13px] font-medium text-paper bg-plum hover:bg-plum/90 disabled:opacity-40 disabled:cursor-not-allowed px-3.5 py-1.5 rounded-md transition-colors"
-          >
-            {submitting ? (<><ArrowPathIcon className="w-3.5 h-3.5 animate-spin" /> Saving…</>) : "Continue"}
-          </button>
-        </div>
+        {!embedded && (
+          <div className="flex items-center justify-end">
+            <button
+              type="button"
+              onClick={handleSubmit}
+              disabled={!isValid || disabled || submitting || submitted}
+              className="inline-flex items-center gap-1.5 text-[13px] font-medium text-paper bg-plum hover:bg-plum/90 disabled:opacity-40 disabled:cursor-not-allowed px-3.5 py-1.5 rounded-md transition-colors"
+            >
+              {submitting ? (<><ArrowPathIcon className="w-3.5 h-3.5 animate-spin" /> Saving…</>) : "Continue"}
+            </button>
+          </div>
+        )}
         </div>
 
-        {submitError && (
+        {!embedded && submitError && (
           <div className="flex items-start gap-2 px-3 py-2 rounded-md border border-red-200/60 bg-red-50/50">
             <ExclamationTriangleIcon className="w-4 h-4 text-red-600 mt-0.5 shrink-0" />
             <p className="text-[12px] text-ink/75 leading-snug">Couldn&apos;t save: {submitError}. Try again.</p>
           </div>
         )}
-        {submitted && (
+        {!embedded && submitted && (
           <div className="flex items-center gap-1.5">
             <CheckCircleIcon className="w-3.5 h-3.5 text-emerald-600" />
             <p className="text-[12px] text-ink/60">Saved. Continuing the plan…</p>

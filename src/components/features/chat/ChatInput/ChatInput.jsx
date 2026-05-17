@@ -2,7 +2,6 @@
 
 import { useRef, useEffect, useCallback } from "react";
 import { motion } from "motion/react";
-import { ArrowPathIcon } from "@heroicons/react/24/outline";
 import { GlowEffect } from "@/components/ui";
 import { GLOW_COLORS } from "@/constants/glowColors";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
@@ -24,9 +23,6 @@ export default function ChatInput({
   onPrefillConsumed = null,
   onUploadFile = null,
   compact = false,
-  intakeActive = false,
-  intakePaused = null,
-  onResumeIntake = null,
 }) {
   const { openPanel } = useWorkspace();
 
@@ -67,42 +63,8 @@ export default function ChatInput({
   const ringClass = ui.isDragOver || ui.isUploadingDrop ? "ring-2 ring-plum/50 ring-inset" : "";
   const isBusy = ui.isSubmitting || ui.isUploadingDrop;
 
-  if (intakeActive) {
-    return (
-      <div className="relative">
-        <div
-          className="bg-ink/60 flex items-center justify-center px-6 py-4 border border-slate/30"
-          style={{ borderRadius: "12px 12px 12px 0" }}
-        >
-          <span className="text-sm text-paper/50">Use the options above to answer</span>
-        </div>
-      </div>
-    );
-  }
-
   return (
     <>
-      {intakePaused && onResumeIntake && (
-        <div className="flex justify-center mb-2">
-          <button
-            type="button"
-            onClick={onResumeIntake}
-            disabled={isLoading}
-            className={`flex items-center gap-2 px-4 py-2 text-[13px] font-medium rounded-lg transition-colors border ${
-              isLoading
-                ? "text-slate/40 bg-plum/5 border-slate/20 cursor-not-allowed"
-                : "text-plum bg-plum/10 hover:bg-plum/20 border-plum/20"
-            }`}
-          >
-            {isLoading ? (
-              <div className="w-4 h-4 border border-slate/30 border-t-slate/60 rounded-full animate-spin" />
-            ) : (
-              <ArrowPathIcon className="w-4 h-4" />
-            )}
-            Continue campaign plan
-          </button>
-        </div>
-      )}
       <div className="flex items-end gap-0 mb-2">
         <div className="flex-1 min-w-0">
           <ChatImageRow

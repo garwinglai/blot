@@ -303,15 +303,32 @@ export async function POST(request) {
       // No body or invalid JSON — create normal (home) conversation
     }
 
-    // Clean up abandoned conversations (no title = never had a message processed, older than 1 min)
-    const cutoff = new Date(Date.now() - 60000).toISOString();
-    supabase
-      .from("conversations")
-      .delete()
-      .eq("user_id", user.id)
-      .is("title", null)
-      .lt("created_at", cutoff)
-      .then(() => {});
+    // Clean up abandoned conversations: created >1 min ago with zero
+    // chat_messages. The earlier `title IS NULL` heuristic was unsafe — the
+    // strategist branch never sets a title, so titled-less-but-busy convs
+    // (real campaign work) were being deleted by FK cascade. We now check
+    // for actual messages so only truly orphaned rows get cleared.
+    (async () => {
+      try {
+        const cutoff = new Date(Date.now() - 60000).toISOString();
+        const { data: candidates } = await supabase
+          .from("conversations")
+          .select("id")
+          .eq("user_id", user.id)
+          .lt("created_at", cutoff);
+        if (!candidates?.length) return;
+        const ids = candidates.map((c) => c.id);
+        const { data: withMsgs } = await supabase
+          .from("chat_messages")
+          .select("conversation_id")
+          .in("conversation_id", ids);
+        const haveMsgs = new Set((withMsgs || []).map((m) => m.conversation_id));
+        const orphans = ids.filter((id) => !haveMsgs.has(id));
+        if (orphans.length) {
+          await supabase.from("conversations").delete().in("id", orphans);
+        }
+      } catch (_) {}
+    })();
 
     const insertPayload = { user_id: user.id };
     const metadata = {};

@@ -30,6 +30,9 @@ export default function StrategistIntakeProductPicker({
   conversationId,
   onSendMessage,
   disabled,
+  embedded = false,
+  onChange,
+  initialValue,
 }) {
   const logoUrl = useBusinessLogo();
 
@@ -50,6 +53,9 @@ export default function StrategistIntakeProductPicker({
       onSendMessage={onSendMessage}
       disabled={disabled}
       buildPayload={buildPayload}
+      embedded={embedded}
+      onChange={onChange}
+      initialValue={initialValue}
     >
       {(handleSelect, isLocked) => (
         <IntakeProductPickerCard

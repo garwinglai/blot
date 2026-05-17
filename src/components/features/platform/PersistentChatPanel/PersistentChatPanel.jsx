@@ -123,25 +123,11 @@ function ChatView({ o, footerProps }) {
           hasBudgetAndObjective={o.hasBudgetAndObjective}
           onViewPlan={o.handleViewPlan}
           streamingPlanData={o.streamingPlanData}
-          intakeActive={o.intakeActive}
-          intakeDrafting={o.intakeDrafting}
-          intakeInitialAnswers={o.intakeInitialAnswers}
-          intakeSuggestedAnswers={o.intakeSuggestedAnswers}
-          intakeQuestions={o.intakeQuestions}
-          intakeCancelled={o.intakeCancelled}
-          intakePaused={o.intakePaused}
-          intakeResumeStep={o.intakeResumeStep}
-          onSubmitIntake={o.submitIntakeAnswers}
-          onReviseIntake={o.reviseIntake}
-          onCancelIntake={o.cancelIntake}
-          onPauseIntakeForChat={o.pauseIntakeForChat}
-          onResumeIntake={o.resumeIntake}
           onUploadFile={o.uploadFile}
           onNewChat={o.handleNewChat}
           latestPlanMessageId={o.latestPlanMessageId}
           planRevising={o.planRevising}
           chatImages={o.chatImages}
-          onIntakeProgressChange={o.trackIntakeProgress}
           planViewed={o.planViewed}
           onPlanEditApply={o.updatePlan}
           currentPlan={o.plan}
@@ -165,15 +151,12 @@ function ChatView({ o, footerProps }) {
               assets={o.assets}
               integrations={o.integrations}
               products={o.products}
-              disabled={o.isLoading || o.intakeActive}
+              disabled={o.isLoading}
               isLoading={o.isLoading}
               onUploadFile={o.uploadFile}
               compact={!!o.plan}
               prefillText={o.prefillText}
               onPrefillConsumed={() => o.setPrefillText(null)}
-              intakeActive={o.intakeActive}
-              intakePaused={o.intakePaused}
-              onResumeIntake={o.resumeIntake}
             />
           </div>
         </div>

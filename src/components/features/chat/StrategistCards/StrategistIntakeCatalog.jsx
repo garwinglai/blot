@@ -26,6 +26,9 @@ export default function StrategistIntakeCatalog({
   conversationId,
   onSendMessage,
   disabled,
+  embedded = false,
+  onChange,
+  initialValue,
 }) {
   const logoUrl = useBusinessLogo();
   const [saveAsDefault, setSaveAsDefault] = useState(false);
@@ -45,6 +48,9 @@ export default function StrategistIntakeCatalog({
       onSendMessage={onSendMessage}
       disabled={disabled}
       buildPayload={buildPayload}
+      embedded={embedded}
+      onChange={onChange}
+      initialValue={initialValue}
     >
       {(handleSelect, isLocked) => (
         <div className="flex flex-col gap-3">

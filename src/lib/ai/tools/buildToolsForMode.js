@@ -12,7 +12,6 @@ import { createConsultProductCatalogTool } from "./consultProductCatalog";
 import { createConsultBudgetAssessmentTool } from "./consultBudgetAssessment";
 import { createConsultCampaignSummaryTool } from "./consultCampaignSummary";
 import { createConsultBrandContextTool } from "./consultBrandContext";
-import { createConfirmCampaignIntentTool } from "./confirmCampaignIntent";
 // Phase 4E: campaign action tools (pause/resume/scale/duplicate/revert/archive)
 import { createPauseEntityTool } from "./pauseEntity";
 import { createResumeEntityTool } from "./resumeEntity";
@@ -78,7 +77,6 @@ export function buildToolsForMode(mode, context = {}) {
         propose_plan_document: createProposePlanDocumentTool(context),
         suggest_new_campaign: createSuggestNewCampaignTool(),
         consult_brand_context: createConsultBrandContextTool(context),
-        confirm_campaign_intent: createConfirmCampaignIntentTool(),
         ...planEditTool,
         ...campaignActionTools,
         ...campaignPickerTool,

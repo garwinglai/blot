@@ -35,7 +35,6 @@ const TOOL_THINKING_STEPS = {
   consult_budget_assessment: "Running budget analysis...",
   consult_campaign_summary: "Pulling campaign overview...",
   consult_brand_context: "Loading your brand kit...",
-  confirm_campaign_intent: "Getting ready...",
 };
 
 /** Build messages array from history + new user message. Filter out empty content (Anthropic rejects it). */
@@ -253,12 +252,6 @@ export async function* chatStreamWithTools({ message, history = [], systemPrompt
             recommended_cents: parsed.recommended_cents,
           };
           yield { promptForChoice };
-        } else if (part.toolName === "confirm_campaign_intent" && parsed.prompt_for_choice) {
-          promptForChoice = {
-            type: parsed.prompt_for_choice,
-            discovery: parsed.discovery,
-          };
-          yield { promptForChoice };
         } else if (part.toolName === "ask_product_images" && parsed.prompt_for_choice) {
           promptForChoice = {
             type: parsed.prompt_for_choice,
@@ -441,15 +434,6 @@ export async function* chatStreamWithTools({ message, history = [], systemPrompt
       fullContent += hardcodedFallback;
       yield { content: hardcodedFallback, done: false };
     }
-  }
-
-  // If confirm_campaign_intent was called but no text was written, emit a safe 2nd-person
-  // default. Never use discovery.summary here — that field is internal context fed to
-  // downstream AI prompts and is commonly written in 3rd person ("User wants to...").
-  if (promptForChoice?.type === "confirm_start_intake" && !fullContent.trim()) {
-    const fallbackText = "Let's get your campaign planned out.";
-    fullContent += fallbackText;
-    yield { content: fallbackText, done: false };
   }
 
   // If plan was created but multi-step failed to produce follow-up text, add a brief message

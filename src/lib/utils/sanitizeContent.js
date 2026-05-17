@@ -4,7 +4,7 @@
  * Applied post-stream to avoid partial-chunk issues.
  *
  * Also strips snake_case-named tags — every Blot tool name uses snake_case
- * (confirm_campaign_intent, propose_plan_document, ask_budget_confirm, etc.),
+ * (propose_plan_document, ask_budget_confirm, request_intake_card, etc.),
  * and the model occasionally hallucinates tool invocations as inline XML
  * instead of using a real tool-call. Snake_case tags never appear in
  * legitimate prose or HTML, so this is safe.

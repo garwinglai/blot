@@ -414,8 +414,11 @@ export async function runSyntheticTrigger({
   // Mirrors runStrategist's funnel rendering so the card surfaces on
   // synthetic-trigger turns too. Without this, the funnel card would only
   // appear on LLM turns, leaving submit-flow users without the visual.
+  // Gated off in thin mode (STRATEGIST_PROMPT_THIN=true) — see runStrategist.js
+  // for the rationale (the card duplicates what the chat now explains).
   const showBudgetCards = intakeCardRequest?.card_type === "budget_schedule";
-  const funnelPayload = showBudgetCards ? buildFunnelCardPayload(budgetRec) : null;
+  const funnelCardEnabled = process.env.STRATEGIST_PROMPT_THIN !== "true";
+  const funnelPayload = (showBudgetCards && funnelCardEnabled) ? buildFunnelCardPayload(budgetRec) : null;
 
   // ── Build assistant message metadata + emit done ──────────────────────
   const messageMetadata = {

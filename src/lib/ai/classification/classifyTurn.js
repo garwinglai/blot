@@ -137,17 +137,12 @@ function tryFastPath(content) {
  * Some conversation states force a particular intent regardless of message
  * content. These are strong signals — no need to spend tokens classifying.
  *
- *   - intakeBulkAnswers / intakeDeferredAnswers — user submitted an intake
- *     card; this turn is a plan_action by construction.
  *   - campaign_id — conversation is anchored to a specific live campaign;
  *     the user is asking about it → analyze.
  *
  * Returns a full classification or null.
  */
-function tryMetadataOverride({ intakeBulkAnswers, intakeDeferredAnswers, campaign_id }) {
-  if (intakeBulkAnswers || intakeDeferredAnswers) {
-    return { ...FALLBACK, intent: "plan_action" };
-  }
+function tryMetadataOverride({ campaign_id }) {
   if (campaign_id) {
     return { ...FALLBACK, intent: "analyze" };
   }
@@ -168,7 +163,7 @@ function tryMetadataOverride({ intakeBulkAnswers, intakeDeferredAnswers, campaig
  * @param {Object} params
  * @param {string} params.content — current user message
  * @param {Array} [params.recentMessages] — last 3-5 messages for context
- * @param {Object} [params.metadata] — { has_working_draft, active_plan_id, campaign_id, intakeBulkAnswers, intakeDeferredAnswers }
+ * @param {Object} [params.metadata] — { has_working_draft, active_plan_id, campaign_id }
  * @returns {Promise<TurnClassification>}
  */
 export async function classifyTurn({ content, recentMessages = [], metadata = {} }) {
