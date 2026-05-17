@@ -15,7 +15,7 @@
 
 import { roundDailyForDisplayCents } from "@/lib/utils/budget";
 import { composePrefilledFromWorkingDraft } from "./composePrefilled";
-import { createProposePlanDocumentTool } from "@/lib/ai/tools/proposePlanDocument";
+import { createProposePlanDocumentTool } from "./proposePlanDocument";
 
 /**
  * Persist the in-memory `working_draft` to conversations.metadata, preserving

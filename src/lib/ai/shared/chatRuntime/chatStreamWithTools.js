@@ -1,7 +1,14 @@
 import { streamTextWithFallback } from "../../core";
-import { buildToolsForMode } from "../../tools/buildToolsForMode";
+import { buildAnalystTools } from "@/lib/ai/agents/analyst/buildTools";
+import { buildConverseTools } from "@/lib/ai/agents/converse/buildTools";
 import { stripXmlFromContent } from "@/lib/utils/sanitizeContent";
 import { CAMPAIGN_ACTION_TOOLS, TOOL_THINKING_STEPS, THINKING_INTENTS, toMessages } from "./constants";
+
+function buildToolsForMode(mode, context) {
+  if (mode === "converse") return buildConverseTools(context);
+  if (mode === "analyze" || mode === "execute") return buildAnalystTools(mode, context);
+  return {};
+}
 
 export async function* chatStreamWithTools({
   message,

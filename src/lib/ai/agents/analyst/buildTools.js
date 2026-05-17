@@ -1,0 +1,70 @@
+/**
+ * Build tools for the ANALYZE (and legacy EXECUTE) modes.
+ * Replaces the analyze/execute branches of the old buildToolsForMode.
+ */
+
+import { createProposePlanEditTool } from "@/lib/ai/shared/proposePlanEdit";
+import { createAnalyzeAdPerformanceTool } from "./tools/analyzeAdPerformance";
+import { createListCampaignsTool } from "./tools/listCampaigns";
+import { createPauseEntityTool } from "./tools/pauseEntity";
+import { createResumeEntityTool } from "./tools/resumeEntity";
+import { createScaleBudgetTool } from "./tools/scaleBudget";
+import { createDuplicateCampaignTool } from "./tools/duplicateCampaign";
+import { createRecommendRevertScaleTool } from "./tools/recommendRevertScale";
+import { createArchiveEntityTool } from "./tools/archiveEntity";
+import { createAskCampaignForActionTool } from "./tools/askCampaignForAction";
+
+/**
+ * @param {"analyze"|"execute"} mode
+ * @param {Object} context
+ */
+export function buildAnalystTools(mode, context = {}) {
+  // propose_plan_edit is registered universally whenever a plan is open in the
+  // side panel — regardless of which mode the classifier picked.
+  const planEditTool = context.plan && context.planId
+    ? { propose_plan_edit: createProposePlanEditTool(context) }
+    : {};
+
+  // Phase 4E: campaign action tools. Gated on hasCampaignContext — user must
+  // be viewing a specific campaign for these to surface.
+  const campaignActionTools = context.hasCampaignContext
+    ? {
+      pause_entity: createPauseEntityTool(context),
+      resume_entity: createResumeEntityTool(context),
+      scale_budget: createScaleBudgetTool(context),
+      duplicate_campaign: createDuplicateCampaignTool(context),
+      recommend_revert_scale: createRecommendRevertScaleTool(context),
+      archive_entity: createArchiveEntityTool(context),
+    }
+    : {};
+
+  // Phase 4I.4: mutually exclusive with campaignActionTools. When no campaign
+  // is in context, register the picker instead.
+  const campaignPickerTool = !context.hasCampaignContext
+    ? { ask_campaign_for_action: createAskCampaignForActionTool(context) }
+    : {};
+
+  if (mode === "execute") {
+    if (context.hasCampaignContext) {
+      return { ...planEditTool, ...campaignActionTools };
+    }
+    return {
+      analyze_ad_performance: createAnalyzeAdPerformanceTool(),
+      ...planEditTool,
+    };
+  }
+
+  // analyze mode
+  // When campaign context is already injected into the system prompt
+  // (via assembleCampaignContext), the AI has all campaign/ad set/ad data.
+  // Skip data-reading tools to prevent redundant fetches and conflicting results.
+  if (context.hasCampaignContext) {
+    return { ...planEditTool, ...campaignActionTools };
+  }
+  return {
+    list_campaigns: createListCampaignsTool(),
+    analyze_ad_performance: createAnalyzeAdPerformanceTool(),
+    ...planEditTool,
+    ...campaignPickerTool,
+  };
+}
