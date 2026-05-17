@@ -18,5 +18,5 @@ export { buildSystemPrompt, MARKETING_SYSTEM_PROMPT, AD_PROMPT_ENHANCER, buildAd
 export { buildCampaignAnalystPrompt, CAMPAIGN_ANALYST_SYSTEM_PROMPT } from "./prompts";
 export { buildUnifiedPrompt } from "./prompts/buildUnifiedPrompt";
 export { refineLeadQuery } from "./leads";
-export { analyzeBrandFromContent, extractLogoUrl, analyzeVisualProfile, classifyImages, filterImagesBySize } from "./brand";
+export { analyzeBrandFromContent, extractLogoUrl, analyzeVisualProfile, classifyImages, filterImagesBySize } from "./agents/brand";
 export { generateAdCopy } from "./generation";

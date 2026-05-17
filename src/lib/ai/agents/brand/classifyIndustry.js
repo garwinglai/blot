@@ -19,7 +19,7 @@
  * a fixed 28-item list doesn't need Opus.
  */
 
-import { generateTextWithFallback } from "../core";
+import { generateTextWithFallback } from "../../../core";
 import { INDUSTRIES } from "@/playbooks/industriesMeta";
 import { parseJsonFromResponse } from "@/lib/utils/jsonParser";
 

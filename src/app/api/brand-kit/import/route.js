@@ -3,7 +3,7 @@ import { getAuthUser } from "@/lib/utils/withAuth";
 import { isBlockedUrl } from "@/lib/utils/ssrf";
 import { smartCrawlBrand } from "@/services/scraping/smartCrawl";
 import { analyzeBrandFromContent, analyzeVisualProfile, classifyImages, filterImagesBySize } from "@/lib/ai";
-import { classifyIndustry } from "@/lib/ai/brand/classifyIndustry";
+import { classifyIndustry } from "@/lib/ai/agents/brand/classifyIndustry";
 // Price matching deferred — runs after user selects images to import
 import { lookupIndustryBenchmarks } from "@/playbooks/industryBenchmarks";
 import { getImageExtension } from "@/services/assets";
