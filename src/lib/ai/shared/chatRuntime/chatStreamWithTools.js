@@ -1,141 +1,32 @@
-/**
- * Main Chat Functions
- * Uses the model router for automatic provider config + fallback.
- */
-
-import { generateTextWithFallback, streamTextWithFallback } from "../core";
-import { buildMentionContext } from "../core";
-import { buildSystemPrompt } from "./prompts";
-import { buildToolsForMode } from "../tools/buildToolsForMode";
+import { streamTextWithFallback } from "../../core";
+import { buildToolsForMode } from "../../tools/buildToolsForMode";
 import { stripXmlFromContent } from "@/lib/utils/sanitizeContent";
+import { CAMPAIGN_ACTION_TOOLS, TOOL_THINKING_STEPS, THINKING_INTENTS, toMessages } from "./constants";
 
-// Phase 4E: tool names whose results return { pending_action } for the
-// unified CampaignActionApprovalCard. Keep this in sync with buildToolsForMode.
-const CAMPAIGN_ACTION_TOOLS = new Set([
-  "pause_entity",
-  "resume_entity",
-  "scale_budget",
-  "duplicate_campaign",
-  "recommend_revert_scale",
-  "archive_entity",
-]);
-
-// ── Helpers ──────────────────────────────────────────────────────────
-
-const TOOL_THINKING_STEPS = {
-  ask_audience_type: "Asking audience type...",
-  ask_budget_confirm: "Confirming budget...",
-  set_budget_clarification: "Confirming budget...",
-  ask_product_images: "Asking for product images...",
-  list_campaigns: "Loading your campaigns...",
-  analyze_ad_performance: "Pulling performance data...",
-  propose_plan_document: "Building your campaign plan...",
-  propose_plan_edit: "Evaluating your changes...",
-  consult_product_catalog: "Loading your products...",
-  consult_budget_assessment: "Running budget analysis...",
-  consult_campaign_summary: "Pulling campaign overview...",
-  consult_brand_context: "Loading your brand kit...",
-};
-
-/** Build messages array from history + new user message. Filter out empty content (Anthropic rejects it). */
-function toMessages(history, userMessage) {
-  const msgs = history
-    .filter((m) => m.content && m.content.trim())
-    .map((m) => ({ role: m.role, content: m.content }));
-  msgs.push({ role: "user", content: userMessage });
-  return msgs;
-}
-
-// ── Non-streaming chat ──────────────────────────────────────────────
-
-export async function chat({ message, mentions, userData, history = [] }) {
-  const mentionContext = buildMentionContext(mentions, userData);
-  const systemPrompt = buildSystemPrompt(mentionContext);
-
-  const { text, usage } = await generateTextWithFallback("chat", {
-    system: systemPrompt,
-    messages: toMessages(history, message),
-  });
-
-  return {
-    content: text,
-    tokens: {
-      prompt: usage?.promptTokens || 0,
-      completion: usage?.completionTokens || 0,
-      total: usage?.totalTokens || 0,
-    },
-  };
-}
-
-// ── Streaming chat (no tools) ───────────────────────────────────────
-
-export async function* chatStream({ message, mentions, userData, history = [], systemPrompt: systemPromptOverride, model: preferredModel, needsExtendedThinking = false }) {
-  const systemPrompt = systemPromptOverride ?? (() => {
-    const mentionContext = buildMentionContext(mentions, userData);
-    return buildSystemPrompt(mentionContext);
-  })();
-
-  // Reduce thinking budget for simple conversational messages
-  const reducedThinking = !needsExtendedThinking;
-  const providerOptions = reducedThinking
-    ? { anthropic: { thinking: { type: "enabled", budgetTokens: 1024 } } }
-    : undefined;
-
-  const { result } = streamTextWithFallback("chat", {
-    system: systemPrompt,
-    messages: toMessages(history, message),
-    maxTokens: 16000,
-    ...(providerOptions && { providerOptions }),
-  }, preferredModel);
-
-  let fullContent = "";
-
-  for await (const part of result.fullStream) {
-    if (part.type === "reasoning-delta") {
-      yield { thinking_delta: part.text };
-    } else if (part.type === "text-delta") {
-      fullContent += part.text;
-      yield { content: part.text, done: false };
-    }
-  }
-
-  let usage;
-  try { usage = await result.usage; }
-  catch (_) { console.warn("[Chat] result.usage rejected:", _?.message); usage = null; }
-
-  if (!usage?.completionTokens && fullContent.length > 0) {
-    const estimatedCompletion = Math.ceil(fullContent.length / 4);
-    const inputText = (systemPrompt || "") + message + (history || []).map(h => h.content).join("");
-    const estimatedPrompt = Math.ceil(inputText.length / 4);
-    console.warn(`[Chat] SDK usage unavailable, estimating: ~${estimatedPrompt}+${estimatedCompletion} tokens`);
-    usage = { promptTokens: estimatedPrompt, completionTokens: estimatedCompletion, totalTokens: estimatedPrompt + estimatedCompletion };
-  }
-
-  yield {
-    content: fullContent,
-    done: true,
-    tokens: {
-      prompt: usage?.promptTokens || 0,
-      completion: usage?.completionTokens || 0,
-      total: usage?.totalTokens || 0,
-    },
-  };
-}
-
-// ── Streaming chat with campaign action tools ────────────────────────
-
-// Modes/intents that benefit from extended thinking (advisory / "agency brain" mode)
-const THINKING_INTENTS = new Set([
-  "converse",
-  "strategic_advice",
-  "performance_analysis",
-  "budget_strategy",
-  "competitive_market",
-  "creative_direction",
-  "education",
-]);
-
-export async function* chatStreamWithTools({ message, history = [], systemPrompt: systemPromptOverride, model: preferredModel, aspectRatio = null, layoutId = null, imageUrls = [], brandKit = null, businessProfile = null, supabase = null, userId = null, emitSSE = null, conversationId = null, mode = "converse", needsExtendedThinking = false, metaAccessToken = null, pixelId = null, adAccountId = null, needsDataConsult = false, activePlan = null, activePlanId = null, hasCampaignContext = false }) {
+export async function* chatStreamWithTools({
+  message,
+  history = [],
+  systemPrompt: systemPromptOverride,
+  model: preferredModel,
+  aspectRatio = null,
+  layoutId = null,
+  imageUrls = [],
+  brandKit = null,
+  businessProfile = null,
+  supabase = null,
+  userId = null,
+  emitSSE = null,
+  conversationId = null,
+  mode = "converse",
+  needsExtendedThinking = false,
+  metaAccessToken = null,
+  pixelId = null,
+  adAccountId = null,
+  needsDataConsult = false,
+  activePlan = null,
+  activePlanId = null,
+  hasCampaignContext = false,
+}) {
   const tools = buildToolsForMode(mode, {
     userAspectRatio: aspectRatio,
     userLayoutId: layoutId,
@@ -475,15 +366,4 @@ export async function* chatStreamWithTools({ message, history = [], systemPrompt
     analystCampaignId: analystCampaignId || undefined,
     ...((!fullContent?.trim()) && { emptyResponse: true }),
   };
-}
-
-// ── Title generation (fast model, no thinking) ──────────────────────
-
-export async function generateTitle(firstMessage) {
-  const { text } = await generateTextWithFallback("fast", {
-    system: "Generate a short, descriptive title (3-6 words) for a conversation that starts with this message. Just return the title, nothing else.",
-    prompt: firstMessage,
-    maxTokens: 64,
-  });
-  return text.trim();
 }
