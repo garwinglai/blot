@@ -60,9 +60,9 @@ describe("surfaceNextIntakeCard", () => {
       conversation: { metadata: {} },
       workingDraft: { user_inputs: {} },
     });
-    expect(result.cardType).toBe("product");
+    expect(result.cardType).toBe("product_pick");
     expect(result.isComplete).toBe(false);
-    expect(result.assistantMessage.metadata.intake_card_request.card_type).toBe("product");
+    expect(result.assistantMessage.metadata.intake_card_request.card_type).toBe("product_pick");
   });
 
   it("surfaces budget_schedule when product is set", async () => {

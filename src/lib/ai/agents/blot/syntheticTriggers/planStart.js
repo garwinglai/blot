@@ -73,8 +73,12 @@ export async function runPlanStartTrigger({
     hasPixelId: !!metaIntegration?.metadata?.pixel_id,
   });
 
-  // 1. Echo user message so the frontend can replace its optimistic copy.
+  // 1. Echo user message + immediate thinking feedback. Emitting thinking
+  //    BEFORE the DB work gives the user visible "something is happening"
+  //    text during the brief 50-200ms of latency. Without it the flow looks
+  //    silent — click → blank chat → message appears.
   emit({ type: "user_message", message: userMessageRow });
+  emit({ type: "thinking", step: "Initializing campaign planning..." });
 
   // 2. Build working_draft. Start from any existing one so re-clicking the
   //    button without canceling doesn't wipe partial progress.
@@ -151,7 +155,6 @@ export async function runPlanStartTrigger({
   // a single `done` carrying the full persisted message row. The frontend's
   // onDone handler reads message.metadata directly, so the full row is
   // mandatory here — emitting just message_id will null-crash useChat.js.
-  emit({ type: "thinking", step: "Starting your plan..." });
   emit({ type: "chunk", content: introText });
   emit({
     type: "done",

@@ -126,7 +126,7 @@ describe("isIntakeComplete + missingRequiredFields", () => {
 
 describe("cardForNextField", () => {
   it("maps the next required field to its intake card name", () => {
-    expect(cardForNextField(null)).toBe("product");
+    expect(cardForNextField(null)).toBe("product_pick");
     const draft = advanceWorkingDraft(null, { product_id_choice: "p1" });
     expect(cardForNextField(draft)).toBe("budget_schedule");
   });

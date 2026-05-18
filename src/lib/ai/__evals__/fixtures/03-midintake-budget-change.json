@@ -11,7 +11,7 @@
             "product_id_choice": { "product_id": "p1", "title": "Hoodie" },
             "budget_choice": { "daily_cents": 10000 }
           },
-          "last_intake_card": "audience"
+          "last_intake_card": "customer_list"
         }
       }
     }

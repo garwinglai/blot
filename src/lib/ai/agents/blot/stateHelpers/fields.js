@@ -7,11 +7,17 @@
  * adding a field is a one-line change.
  */
 
+/**
+ * cardName must match a case in ChatMessage.jsx's intake_card_request switch:
+ *   product_pick, product_pricing, budget_schedule, meta_pixel, geo,
+ *   customer_list, sub_niche, catalog.
+ * Mismatches render as null (card silently missing). Keep this aligned.
+ */
 export const INTAKE_FIELDS = {
   product_id_choice: {
     label: "Product",
     required: true,
-    cardName: "product",
+    cardName: "product_pick",
     prefillable: false,
   },
   budget_choice: {
@@ -23,7 +29,7 @@ export const INTAKE_FIELDS = {
   audience_choice: {
     label: "Audience",
     required: true,
-    cardName: "audience",
+    cardName: "customer_list",
     prefillable: true, // can prefill from past campaigns or customer list
   },
   geo_choice: {
@@ -41,7 +47,7 @@ export const INTAKE_FIELDS = {
   pixel_choice: {
     label: "Pixel",
     required: false,
-    cardName: "pixel",
+    cardName: "meta_pixel",
     prefillable: true, // can prefill from Meta integration
   },
 };
