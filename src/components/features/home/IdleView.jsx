@@ -31,6 +31,8 @@ export default function IdleView({
   compact = false,
   welcomeFlow = false,
   checklistLoading = false,
+  onStartPlanning = null,
+  isPlanning = false,
 }) {
   const handleWelcomePrompt = (text) => {
     onDismissWelcome?.();
@@ -73,6 +75,8 @@ export default function IdleView({
                 onPrefillConsumed={onPrefillConsumed}
                 onUploadFile={onUploadFile}
                 compact={compact}
+                onStartPlanning={onStartPlanning}
+                isPlanning={isPlanning}
               />
               <div className="mt-3">
                 <HomeFooter

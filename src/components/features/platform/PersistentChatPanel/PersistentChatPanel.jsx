@@ -70,6 +70,8 @@ export default function PersistentChatPanel() {
             compact={!!o.plan}
             welcomeFlow={o.welcomeFlow}
             checklistLoading={isChecklistLoading}
+            onStartPlanning={o.handleStartPlanning}
+            isPlanning={!!o.workingDraft}
             {...footerProps}
           />
         ) : (
