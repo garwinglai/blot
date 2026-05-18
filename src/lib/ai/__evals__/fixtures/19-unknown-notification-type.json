@@ -1,0 +1,28 @@
+{
+  "name": "19-unknown-notification-type",
+  "description": "User opens chat from a notification with a type the agent doesn't recognize (e.g. a new notification class added later). The [NOTIFICATION CONTEXT] still renders the title/body so the agent can respond meaningfully — no ACTION REQUIRED directive when no tool maps to the type.",
+  "input": {
+    "message": "What is this?",
+    "conversation": {
+      "metadata": {
+        "notification_context": {
+          "type": "info:account_update",
+          "title": "Your ad account is now eligible for Lifetime Budget",
+          "body": "Meta enabled lifetime budget for your account today."
+        }
+      }
+    }
+  },
+  "expectedState": {
+    "hasWorkingDraft": false,
+    "hasCampaignContext": false
+  },
+  "assertions": {
+    "promptContains": [
+      "[NOTIFICATION",
+      "Lifetime Budget",
+      "Meta enabled lifetime budget"
+    ],
+    "promptDoesNotContain": ["ACTION REQUIRED"]
+  }
+}
