@@ -17,7 +17,18 @@ export async function runPlanCancelTrigger({
   conversation,
 }) {
   const existing = conversation?.metadata || {};
+  console.log("[blot:plan-cancel] entry", {
+    conversationId,
+    userId,
+    hadDraft: !!existing.working_draft,
+    draftFieldCount: existing.working_draft
+      ? Object.keys(existing.working_draft.user_inputs || {}).length
+      : 0,
+    preservedMetadataKeys: Object.keys(existing).filter((k) => k !== "working_draft"),
+  });
+
   if (!existing.working_draft) {
+    console.warn("[blot:plan-cancel] no_active_plan");
     return { ok: false, error: "no_active_plan" };
   }
 
@@ -48,6 +59,11 @@ export async function runPlanCancelTrigger({
     })
     .select()
     .single();
+
+  console.log("[blot:plan-cancel] done", {
+    conversationId,
+    assistantMessageId: assistantMessage?.id || null,
+  });
 
   return { ok: true, assistantMessage };
 }

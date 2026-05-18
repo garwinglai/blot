@@ -63,13 +63,27 @@ export async function runPlanStartTrigger({
 }) {
   const emit = buildSSEEmitter(controller, encoder);
 
+  console.log("[blot:plan-start] entry", {
+    conversationId,
+    userId,
+    hasExistingDraft: !!conversation?.metadata?.working_draft,
+    mentionedProductCount: (mentions?.products || []).length,
+    hasBrandKit: !!brandKit,
+    hasMetaIntegration: !!metaIntegration,
+    hasPixelId: !!metaIntegration?.metadata?.pixel_id,
+  });
+
   // 1. Echo user message so the frontend can replace its optimistic copy.
   emit({ type: "user_message", message: userMessageRow });
 
   // 2. Build working_draft. Start from any existing one so re-clicking the
   //    button without canceling doesn't wipe partial progress.
   let workingDraft = conversation?.metadata?.working_draft || advanceWorkingDraft(null, {});
+  const draftBeforePrefill = Object.keys(workingDraft.user_inputs || {});
   workingDraft = composePrefilled(workingDraft, { brandKit, metaIntegration, mentions });
+  const draftAfterPrefill = Object.keys(workingDraft.user_inputs || {});
+  const prefilledFields = draftAfterPrefill.filter((k) => !draftBeforePrefill.includes(k));
+  console.log("[blot:plan-start] prefill_applied", { prefilledFields });
 
   // Title: best-effort from a mentioned product, otherwise leave the default.
   const mentionedProducts = mentions?.products || [];
@@ -83,6 +97,7 @@ export async function runPlanStartTrigger({
   // 3. Determine first card to surface.
   const cardType = cardForNextField(workingDraft) || "product_pick";
   const nextField = nextRequiredField(workingDraft);
+  console.log("[blot:plan-start] card_decision", { cardType, nextField });
   workingDraft = advanceWorkingDraft(workingDraft, {}, {
     actor: "button_plan_start",
     lastIntakeCard: cardType,
@@ -129,6 +144,14 @@ export async function runPlanStartTrigger({
   emit({ type: "content", delta: introText });
   emit({ type: "assistant_message", message: assistantMessage });
   emit({ type: "done", message_id: assistantMessage?.id || null });
+
+  console.log("[blot:plan-start] done", {
+    conversationId,
+    assistantMessageId: assistantMessage?.id || null,
+    cardType,
+    nextField,
+    workingDraftFields: Object.keys(workingDraft.user_inputs || {}),
+  });
 
   try { controller.close(); } catch (_) {}
 }

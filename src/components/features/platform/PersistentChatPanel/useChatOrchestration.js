@@ -426,6 +426,11 @@ export function useChatOrchestration() {
   // PlanningPill on the next render.
   const handleStartPlanning = useCallback(
     (productContext = null) => {
+      console.log("[blot:client:plan-start] click", {
+        currentId,
+        hasProductContext: !!productContext,
+        mentionedProducts: productContext?.mentions?.products?.length || 0,
+      });
       const meta = { _hidden: true, intent: "plan_start" };
       if (productContext) meta.product_context = productContext;
       handleSend(
@@ -440,7 +445,7 @@ export function useChatOrchestration() {
         meta
       );
     },
-    [handleSend]
+    [handleSend, currentId]
   );
 
   // PlanningPill resume/cancel handlers — POST directly to deterministic
@@ -449,41 +454,58 @@ export function useChatOrchestration() {
   // change. refetchMessages() refreshes both chat history and conversation
   // metadata (the same SWR call), so the pill state stays in sync.
   const handlePlanResume = useCallback(async () => {
-    if (!currentId) return;
+    console.log("[blot:client:plan-resume] click", { currentId });
+    if (!currentId) {
+      console.warn("[blot:client:plan-resume] no currentId — aborting");
+      return;
+    }
     try {
       const res = await fetch("/api/blot/plan/resume", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ conversationId: currentId }),
       });
+      console.log("[blot:client:plan-resume] response", { status: res.status, ok: res.ok });
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
-        console.error("[plan/resume] failed:", body);
+        console.error("[blot:client:plan-resume] failed", body);
         return;
       }
+      const body = await res.json().catch(() => ({}));
+      console.log("[blot:client:plan-resume] body", body);
       await refetchMessages();
     } catch (err) {
-      console.error("[plan/resume] error:", err);
+      console.error("[blot:client:plan-resume] error", err);
     }
   }, [currentId, refetchMessages]);
 
   const handlePlanCancel = useCallback(async () => {
-    if (!currentId) return;
-    if (typeof window !== "undefined" && !window.confirm("Cancel this plan? Your progress will be lost.")) return;
+    console.log("[blot:client:plan-cancel] click", { currentId });
+    if (!currentId) {
+      console.warn("[blot:client:plan-cancel] no currentId — aborting");
+      return;
+    }
+    if (typeof window !== "undefined" && !window.confirm("Cancel this plan? Your progress will be lost.")) {
+      console.log("[blot:client:plan-cancel] user dismissed confirm");
+      return;
+    }
     try {
       const res = await fetch("/api/blot/plan/cancel", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ conversationId: currentId }),
       });
+      console.log("[blot:client:plan-cancel] response", { status: res.status, ok: res.ok });
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
-        console.error("[plan/cancel] failed:", body);
+        console.error("[blot:client:plan-cancel] failed", body);
         return;
       }
+      const body = await res.json().catch(() => ({}));
+      console.log("[blot:client:plan-cancel] body", body);
       await refetchMessages();
     } catch (err) {
-      console.error("[plan/cancel] error:", err);
+      console.error("[blot:client:plan-cancel] error", err);
     }
   }, [currentId, refetchMessages]);
 

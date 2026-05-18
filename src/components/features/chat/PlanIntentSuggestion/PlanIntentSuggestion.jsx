@@ -19,6 +19,9 @@ export default function PlanIntentSuggestion({
 }) {
   const handleClick = useCallback(() => {
     if (!annotation) return;
+    console.log("[blot:client:plan-button] inline suggestion clicked", {
+      hasProductContext: !!annotation.product_context,
+    });
     onStartPlanning?.(annotation.product_context || null);
   }, [annotation, onStartPlanning]);
 

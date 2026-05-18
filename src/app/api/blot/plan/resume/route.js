@@ -24,6 +24,7 @@ export async function POST(request) {
     }
 
     const { conversationId } = await request.json();
+    console.log("[blot:api:plan/resume] request", { conversationId, userId: user.id });
     if (!conversationId) {
       return new Response(JSON.stringify({ error: "conversationId is required" }), {
         status: 400,
@@ -52,11 +53,19 @@ export async function POST(request) {
     });
 
     if (!result.ok) {
+      console.warn("[blot:api:plan/resume] failed", { conversationId, error: result.error });
       return new Response(JSON.stringify({ error: result.error || "resume_failed" }), {
         status: 409,
         headers: { "Content-Type": "application/json" },
       });
     }
+
+    console.log("[blot:api:plan/resume] success", {
+      conversationId,
+      message_id: result.assistantMessage?.id || null,
+      card_type: result.cardType,
+      is_complete: result.isComplete,
+    });
 
     return new Response(
       JSON.stringify({

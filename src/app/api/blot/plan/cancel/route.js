@@ -24,6 +24,7 @@ export async function POST(request) {
     }
 
     const { conversationId } = await request.json();
+    console.log("[blot:api:plan/cancel] request", { conversationId, userId: user.id });
     if (!conversationId) {
       return new Response(JSON.stringify({ error: "conversationId is required" }), {
         status: 400,
@@ -52,11 +53,17 @@ export async function POST(request) {
     });
 
     if (!result.ok) {
+      console.warn("[blot:api:plan/cancel] failed", { conversationId, error: result.error });
       return new Response(JSON.stringify({ error: result.error || "cancel_failed" }), {
         status: 409,
         headers: { "Content-Type": "application/json" },
       });
     }
+
+    console.log("[blot:api:plan/cancel] success", {
+      conversationId,
+      message_id: result.assistantMessage?.id || null,
+    });
 
     return new Response(
       JSON.stringify({ ok: true, message_id: result.assistantMessage?.id || null }),

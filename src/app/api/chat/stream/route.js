@@ -139,6 +139,12 @@ export async function POST(request) {
     // card with NO LLM call. Routed here so the classifier doesn't see it —
     // the button click is explicit user intent and needs no inference.
     if (extraMetadata?.intent === "plan_start") {
+      console.log("[blot:route] plan_start detected", {
+        conversationId,
+        userId: user.id,
+        mentionedProducts: (mentions?.products || []).length,
+        hasExistingDraft: !!conversation?.metadata?.working_draft,
+      });
       const planStartBrandKit = await buildBrandKit(supabase, user.id);
       const { data: planStartMetaIntegration } = await supabase
         .from("user_integrations")

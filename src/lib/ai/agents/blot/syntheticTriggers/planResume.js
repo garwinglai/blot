@@ -22,8 +22,16 @@ export async function runPlanResumeTrigger({
   conversation,
 }) {
   const existing = conversation?.metadata?.working_draft || null;
+  console.log("[blot:plan-resume] entry", {
+    conversationId,
+    userId,
+    hasExistingDraft: !!existing,
+    existingFields: existing ? Object.keys(existing.user_inputs || {}) : [],
+    detourCount: existing?.detour_count || 0,
+  });
+
   if (!existing) {
-    // No plan in progress — nothing to resume. Caller decides how to surface.
+    console.warn("[blot:plan-resume] no_active_plan — caller decides surface");
     return { ok: false, error: "no_active_plan" };
   }
 
@@ -35,6 +43,13 @@ export async function runPlanResumeTrigger({
     conversation,
     workingDraft,
     actor: "button_plan_resume",
+  });
+
+  console.log("[blot:plan-resume] done", {
+    conversationId,
+    cardType: result.cardType,
+    isComplete: result.isComplete,
+    assistantMessageId: result.assistantMessage?.id || null,
   });
 
   return { ok: true, ...result };

@@ -50,6 +50,15 @@ export async function surfaceNextIntakeCard({
   const nextField = nextRequiredField(workingDraft);
   const isComplete = !cardType;
 
+  console.log("[blot:surface-card] computed", {
+    conversationId,
+    cardType,
+    nextField,
+    isComplete,
+    actor,
+    workingDraftFields: Object.keys(workingDraft?.user_inputs || {}),
+  });
+
   // When intake is complete, don't surface a card — return a "review the plan"
   // intro instead. The agent / UI handles the plan-review affordance.
   const introText = isComplete

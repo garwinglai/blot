@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import { ChevronDownIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import { computePillState } from "./pillState";
 
@@ -39,6 +39,21 @@ export default function PlanningPill({ workingDraft, onResume, onCancel }) {
   );
 
   const pill = computePillState(workingDraft);
+
+  useEffect(() => {
+    if (pill) {
+      console.log("[blot:client:pill] render", {
+        title: pill.title,
+        filled: pill.filled,
+        total: pill.total,
+        isComplete: pill.isComplete,
+        fields: pill.fields.map((f) => ({ key: f.key, filled: f.filled })),
+      });
+    } else {
+      console.log("[blot:client:pill] hidden (no working_draft)");
+    }
+  }, [pill?.title, pill?.filled, pill?.isComplete]);
+
   if (!pill) return null;
   const { title, filled, total, isComplete, fields } = pill;
 
