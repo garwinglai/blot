@@ -1,0 +1,22 @@
+{
+  "name": "06-detour-checkin",
+  "description": "After 3+ off-plan turns the prompt nudges the agent to ask if the user wants to resume or pause planning.",
+  "input": {
+    "message": "What's a good ROAS in general?",
+    "conversation": {
+      "metadata": {
+        "working_draft": {
+          "title": "Spring Sale",
+          "user_inputs": { "product_id_choice": { "product_id": "p1" } },
+          "detour_count": 4
+        }
+      }
+    }
+  },
+  "expectedState": {
+    "hasWorkingDraft": true
+  },
+  "assertions": {
+    "promptContains": ["[ACTIVE PLAN", "Detour turns since last intake interaction: 4"]
+  }
+}

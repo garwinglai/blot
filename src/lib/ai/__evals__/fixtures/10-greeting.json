@@ -1,0 +1,16 @@
+{
+  "name": "10-greeting",
+  "description": "Pure greeting. No plan, no campaign, no tools required. Voice is consistent.",
+  "input": {
+    "message": "hey",
+    "conversation": { "metadata": {} }
+  },
+  "expectedState": {
+    "hasWorkingDraft": false,
+    "hasCampaignContext": false
+  },
+  "assertions": {
+    "promptContains": ["You are Blot", "VOICE"],
+    "promptDoesNotContain": ["[ACTIVE PLAN", "[CAMPAIGN CONTEXT", "[NOTIFICATION"]
+  }
+}

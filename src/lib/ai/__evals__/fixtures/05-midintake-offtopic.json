@@ -1,0 +1,23 @@
+{
+  "name": "05-midintake-offtopic",
+  "description": "Completely off-topic question mid-intake. Agent answers, [ACTIVE PLAN] still visible so the pill stays anchored.",
+  "input": {
+    "message": "How do I edit my brand colors?",
+    "conversation": {
+      "metadata": {
+        "working_draft": {
+          "title": "Spring Sale",
+          "user_inputs": { "product_id_choice": { "product_id": "p1" } },
+          "detour_count": 1
+        }
+      }
+    }
+  },
+  "expectedState": {
+    "hasWorkingDraft": true
+  },
+  "assertions": {
+    "promptContains": ["[ACTIVE PLAN"],
+    "promptDoesNotContain": ["Detour turns since last intake interaction: 3"]
+  }
+}

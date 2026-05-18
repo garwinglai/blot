@@ -1,0 +1,23 @@
+{
+  "name": "12-toolbar-button",
+  "description": "User clicked the toolbar 'Plan a campaign' button — route handler creates working_draft and surfaces first card via synthetic trigger. This fixture covers the state AFTER the synthetic trigger ran.",
+  "input": {
+    "message": "(synthetic) Plan a campaign",
+    "conversation": {
+      "metadata": {
+        "working_draft": {
+          "title": "Untitled plan",
+          "user_inputs": {},
+          "last_intake_card": "product"
+        }
+      }
+    }
+  },
+  "expectedState": {
+    "hasWorkingDraft": true
+  },
+  "assertions": {
+    "promptContains": ["[ACTIVE PLAN", "Next required: Product"],
+    "toolsAvailable": ["request_intake_card"]
+  }
+}

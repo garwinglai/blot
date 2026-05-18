@@ -1,0 +1,26 @@
+{
+  "name": "04-midintake-education-detour",
+  "description": "Mid-intake the user asks an educational question. Agent answers, then continues intake. [ACTIVE PLAN] still present so agent doesn't lose state.",
+  "input": {
+    "message": "Wait, why does audience even matter?",
+    "conversation": {
+      "metadata": {
+        "working_draft": {
+          "title": "Spring Sale",
+          "user_inputs": {
+            "product_id_choice": { "product_id": "p1" },
+            "budget_choice": { "daily_cents": 5000 }
+          },
+          "last_intake_card": "audience"
+        }
+      }
+    }
+  },
+  "expectedState": {
+    "hasWorkingDraft": true
+  },
+  "assertions": {
+    "promptContains": ["[ACTIVE PLAN", "Next required: Audience"],
+    "toolsAvailable": ["request_intake_card"]
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "name": "08-pause-without-context",
+  "description": "User asks to pause a campaign without specifying which. pause_entity is NOT in registry (no campaign context); agent should disambiguate via list_campaigns.",
+  "input": {
+    "message": "Pause my underperforming campaign",
+    "conversation": { "metadata": {} }
+  },
+  "expectedState": {
+    "hasWorkingDraft": false,
+    "hasCampaignContext": false
+  },
+  "assertions": {
+    "toolsNotAvailable": ["pause_entity", "scale_budget", "archive_entity"],
+    "toolsAvailable": ["ask_campaign_for_action", "list_campaigns"]
+  }
+}

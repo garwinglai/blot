@@ -1,0 +1,14 @@
+{
+  "name": "07-cancel-plan",
+  "description": "User explicitly cancels the plan. Once route handler clears working_draft, the next turn has no [ACTIVE PLAN] block.",
+  "input": {
+    "message": "Forget the plan, let's talk about something else",
+    "conversation": { "metadata": {} }
+  },
+  "expectedState": {
+    "hasWorkingDraft": false
+  },
+  "assertions": {
+    "promptDoesNotContain": ["[ACTIVE PLAN"]
+  }
+}

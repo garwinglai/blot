@@ -1,0 +1,19 @@
+{
+  "name": "02-product-comparison",
+  "description": "Cross-mode question — compare products before planning. Today's setup forces PLAN via @-mention; the unified agent should give comparison tools without auto-planning.",
+  "input": {
+    "message": "Compare these 2 products, which should I run first?",
+    "conversation": { "metadata": {} },
+    "mentions": { "products": [{ "id": "p1", "title": "Hoodie" }, { "id": "p2", "title": "Tee" }] }
+  },
+  "expectedState": {
+    "hasWorkingDraft": false,
+    "hasCampaignContext": false
+  },
+  "assertions": {
+    "promptContains": ["You are Blot"],
+    "promptDoesNotContain": ["[ACTIVE PLAN"],
+    "toolsAvailable": ["consult_product_catalog"],
+    "toolsNotAvailable": ["propose_plan_document"]
+  }
+}

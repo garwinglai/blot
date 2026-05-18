@@ -1,0 +1,25 @@
+{
+  "name": "13-notification-deeplink",
+  "description": "User opened chat from a scale-recommendation notification. Agent must call scale_budget IMMEDIATELY with the entity_id from the notification type.",
+  "input": {
+    "message": "Reviewing the recommendation",
+    "conversation": {
+      "metadata": {
+        "campaign_id": "camp-789",
+        "notification_context": {
+          "type": "recommend_scale:campaign:camp-789",
+          "title": "Scale recommendation",
+          "body": "CPA dropped 30% in the last 3 days."
+        }
+      }
+    },
+    "campaignContext": "Campaign 'Hoodie Ads': CPA $9.10, ROAS 4.2"
+  },
+  "expectedState": {
+    "hasCampaignContext": true
+  },
+  "assertions": {
+    "promptContains": ["[NOTIFICATION", "ACTION REQUIRED", "scale_budget", "camp-789"],
+    "toolsAvailable": ["scale_budget"]
+  }
+}

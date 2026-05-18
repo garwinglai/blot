@@ -1,0 +1,16 @@
+{
+  "name": "09-scale-with-context",
+  "description": "User asks to scale, and campaign context is loaded. scale_budget IS in registry; agent calls it for an approval card.",
+  "input": {
+    "message": "Scale this campaign to $25/day",
+    "conversation": { "metadata": { "campaign_id": "camp-123" } },
+    "campaignContext": "Campaign 'Spring Sale': 7 days running, CPA $14.20, ROAS 3.1, current daily budget $1000 cents"
+  },
+  "expectedState": {
+    "hasCampaignContext": true
+  },
+  "assertions": {
+    "promptContains": ["[CAMPAIGN CONTEXT"],
+    "toolsAvailable": ["scale_budget", "pause_entity"]
+  }
+}

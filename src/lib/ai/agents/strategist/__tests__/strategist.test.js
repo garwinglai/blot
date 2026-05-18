@@ -57,22 +57,29 @@ describe("buildStrategistPrompt — always-on", () => {
       userMessage: "let's run ads",
     });
     expect(prompt).toContain("You are Blot");
-    expect(prompt).toContain("Numbers in the plan come from a tool call");
+    // Number policy (thin variant): the prompt routes budget math through the
+    // deterministic [Budget recommendation] block, not the LLM. Same invariant
+    // as the legacy "Numbers in the plan come from a tool call" — different
+    // wording. Update both this assertion AND the prompt phrase if you change
+    // how the policy is stated.
+    expect(prompt).toContain("All budget math comes from the [Budget recommendation] block");
     // Style block hard-bans punctuation that gives away AI-generated tone.
-    // Wording locked in `buildOutputFormatBlock` — keep this assertion in
+    // Wording locked in `buildOutputFormatBlockThin` — keep this assertion in
     // lockstep so style regressions trip a test, not just a dogfood eyeroll.
     expect(prompt).toContain("HARD BAN on these characters: tilde");
   });
 
-  it("injects [CURRENT PHASE] tag", () => {
+  it("injects phase + intent state hints", () => {
     const prompt = buildStrategistPrompt({
       context: minimalContext, mode: "plan",
       intent: "plan_action", phase: "warnings_review",
       gaps: { hard: [], soft: [], info: [], all: [] },
       userMessage: "ok",
     });
-    expect(prompt).toContain("[CURRENT PHASE: warnings_review]");
-    expect(prompt).toContain("[CURRENT INTENT: plan_action]");
+    // Thin variant emits these as plain "PHASE: <name>" / "INTENT: <name>"
+    // lines in the state-hint block (was "[CURRENT PHASE: ...]" in legacy).
+    expect(prompt).toContain("PHASE: warnings_review");
+    expect(prompt).toContain("INTENT: plan_action");
   });
 
   it("locks down writes for educational intent", () => {
@@ -82,23 +89,29 @@ describe("buildStrategistPrompt — always-on", () => {
       gaps: { hard: [], soft: [], info: [], all: [] },
       userMessage: "what's a lookalike?",
     });
-    expect(prompt).toContain("READ-ONLY THIS TURN");
-    expect(prompt).toContain("Read-only");
+    // Belt-and-suspenders: the tool registry is the real lockdown (educational
+    // intent strips update_*, acknowledge_*, commit_propose, propose_*). The
+    // thin variant also states it in the action-policies block. The exact
+    // phrasing changed from "READ-ONLY THIS TURN" to "Read-only turn." —
+    // assert on the stable substring.
+    expect(prompt).toContain("Read-only turn");
+    expect(prompt).toContain("Do NOT call update_*");
   });
 
-  it("flags AOV/margin truncated cascade", () => {
-    const prompt = buildStrategistPrompt({
-      context: minimalContext, mode: "plan",
-      intent: "plan_action", phase: "gather",
-      gaps: { hard: [], soft: [], info: [], all: [] },
-      userMessage: "campaign",
-    });
-    // Cascade label updated to reflect the per-product-only model (no longer
-    // "TRUNCATED CASCADE" — that was the old cascade name when business AOV
-    // was the last-resort fallback).
-    expect(prompt).toContain("TRUNCATED PER-PRODUCT CASCADE");
-    expect(prompt).toContain("NEVER fall back to industry priors");
-  });
+  // The "AOV/margin per-product cascade" rule was previously enforced via a
+  // prompt directive ("TRUNCATED PER-PRODUCT CASCADE ... NEVER fall back to
+  // industry priors"). The thin variant removes that directive from the
+  // output-format block — the cascade is now enforced *deterministically*
+  // by code (sacResolver + computeBudgetRecommendation): if product
+  // economics are missing, the cascade returns no_projection and the
+  // strategist surfaces a product_pricing card. Behavioral coverage lives
+  // in computeBudgetRecommendation.test.js + sacResolver.test.js, which is
+  // a stronger guarantee than a prompt-string match.
+  //
+  // Keeping a placeholder "it.skip" so the intent is documented; deleting
+  // the test entirely would lose the signal that this invariant moved
+  // from prompt-side to code-side enforcement.
+  it.skip("[moved to code] cascade enforces per-product sources, no industry priors", () => {});
 
   it("surfaces open gaps when present", () => {
     const prompt = buildStrategistPrompt({

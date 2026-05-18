@@ -1,0 +1,134 @@
+/**
+ * Synthetic trigger — "Plan a campaign" button click.
+ *
+ * Fires on /api/chat/stream when extraMetadata.intent === "plan_start".
+ * Deterministic: NO LLM call. Creates working_draft, applies brand-kit /
+ * mention prefills via stateHelpers.composePrefilled, surfaces the first
+ * intake card, persists. Mirrors the strategist's intake-submit synthetic
+ * pattern for SSE shape so the frontend renders identically.
+ *
+ * Cardinality:
+ *   - Mentioned exactly 1 product → product_id_choice prefilled → first card is budget_schedule
+ *   - No mention OR ≥ 2 mentions → first card is product_pick
+ */
+
+import { randomUUID } from "crypto";
+import {
+  advanceWorkingDraft,
+  composePrefilled,
+  nextRequiredField,
+  cardForNextField,
+  fieldLabel,
+} from "../stateHelpers";
+
+const INTRO_TEXT_FIRST_PRODUCT_PICK =
+  "Let's plan a campaign. First — which product are we advertising?";
+const INTRO_TEXT_WITH_PRODUCT = (productTitle) =>
+  `Planning a campaign for ${productTitle}. Let's set the budget.`;
+
+function buildSSEEmitter(controller, encoder) {
+  return (event) => {
+    try {
+      controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
+    } catch (_) {
+      // ignored — stream may already be closed
+    }
+  };
+}
+
+/**
+ * @param {Object} args
+ * @param {ReadableStreamDefaultController} args.controller
+ * @param {TextEncoder} args.encoder
+ * @param {Object} args.userMessageRow  — persisted "Plan a campaign" message row
+ * @param {Object} args.conversation
+ * @param {Object} args.brandKit
+ * @param {Object} args.metaIntegration
+ * @param {Object} args.mentions        — { products: [{id, title}, ...], assets: [] }
+ * @param {Object} args.supabase
+ * @param {string} args.userId
+ * @param {string} args.conversationId
+ */
+export async function runPlanStartTrigger({
+  controller,
+  encoder,
+  userMessageRow,
+  conversation,
+  brandKit,
+  metaIntegration,
+  mentions,
+  supabase,
+  userId,
+  conversationId,
+}) {
+  const emit = buildSSEEmitter(controller, encoder);
+
+  // 1. Echo user message so the frontend can replace its optimistic copy.
+  emit({ type: "user_message", message: userMessageRow });
+
+  // 2. Build working_draft. Start from any existing one so re-clicking the
+  //    button without canceling doesn't wipe partial progress.
+  let workingDraft = conversation?.metadata?.working_draft || advanceWorkingDraft(null, {});
+  workingDraft = composePrefilled(workingDraft, { brandKit, metaIntegration, mentions });
+
+  // Title: best-effort from a mentioned product, otherwise leave the default.
+  const mentionedProducts = mentions?.products || [];
+  if (mentionedProducts.length === 1 && !workingDraft.title) {
+    workingDraft = advanceWorkingDraft(workingDraft, {
+      title: `${mentionedProducts[0].title} campaign`,
+      product_id_choice: { product_id: mentionedProducts[0].id, title: mentionedProducts[0].title, source: "button_mention" },
+    });
+  }
+
+  // 3. Determine first card to surface.
+  const cardType = cardForNextField(workingDraft) || "product_pick";
+  const nextField = nextRequiredField(workingDraft);
+  workingDraft = advanceWorkingDraft(workingDraft, {}, {
+    actor: "button_plan_start",
+    lastIntakeCard: cardType,
+  });
+
+  // 4. Persist working_draft to conversation metadata.
+  const existingMeta = conversation?.metadata || {};
+  await supabase
+    .from("conversations")
+    .update({
+      metadata: { ...existingMeta, working_draft: workingDraft, mode: "plan" },
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", conversationId)
+    .eq("user_id", userId);
+
+  // 5. Insert deterministic assistant message carrying the intake card payload.
+  const introText = mentionedProducts.length === 1
+    ? INTRO_TEXT_WITH_PRODUCT(mentionedProducts[0].title)
+    : INTRO_TEXT_FIRST_PRODUCT_PICK;
+
+  const cardPayload = {
+    card_type: cardType,
+    product_id: mentionedProducts[0]?.id || null,
+    reason: `Plan started via button (next required: ${fieldLabel(nextField || "product")})`,
+  };
+
+  const { data: assistantMessage } = await supabase
+    .from("chat_messages")
+    .insert({
+      conversation_id: conversationId,
+      role: "assistant",
+      content: introText,
+      metadata: {
+        path: "blot_synthetic_plan_start",
+        intake_card_request: cardPayload,
+      },
+    })
+    .select()
+    .single();
+
+  // 6. Stream the assistant message back so the UI renders immediately.
+  emit({ type: "thinking", step: "Starting your plan..." });
+  emit({ type: "content", delta: introText });
+  emit({ type: "assistant_message", message: assistantMessage });
+  emit({ type: "done", message_id: assistantMessage?.id || null });
+
+  try { controller.close(); } catch (_) {}
+}
