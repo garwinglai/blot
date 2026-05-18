@@ -59,9 +59,9 @@ export default function PersistentChatPanel() {
             prefillText={o.prefillText}
             onPrefillConsumed={() => o.setPrefillText(null)}
             assets={o.assets}
-            integrations={o.integrations}
             products={o.products}
-            disabled={o.isLoading}
+            isLoading={o.isLoading}
+            onAbort={o.handleStop}
             onSubmit={o.handleSend}
             onUploadFile={o.uploadFile}
             onSelectPrompt={(text) => o.setPrefillText(text)}
@@ -124,6 +124,7 @@ function ChatView({ o, footerProps }) {
           hasBudgetAndObjective={o.hasBudgetAndObjective}
           onViewPlan={o.handleViewPlan}
           streamingPlanData={o.streamingPlanData}
+          streamingPlanPending={o.streamingPlanPending}
           onUploadFile={o.uploadFile}
           onNewChat={o.handleNewChat}
           latestPlanMessageId={o.latestPlanMessageId}
@@ -132,6 +133,8 @@ function ChatView({ o, footerProps }) {
           planViewed={o.planViewed}
           onPlanEditApply={o.updatePlan}
           currentPlan={o.plan}
+          products={o.products}
+          assets={o.assets}
         />
       </div>
 
@@ -153,11 +156,13 @@ function ChatView({ o, footerProps }) {
             />
             <ActiveCardPill messages={o.msgs} scrollContainerRef={o.scrollContainerRef} workingDraftInputs={o.workingDraftInputs} />
             <ChatInput
+              conversationId={o.currentId}
               onSubmit={o.handleSend}
+              onAbort={o.handleStop}
+              queuedMessage={o.queuedMessage}
+              onCancelQueued={o.handleCancelQueued}
               assets={o.assets}
-              integrations={o.integrations}
               products={o.products}
-              disabled={o.isLoading}
               isLoading={o.isLoading}
               onUploadFile={o.uploadFile}
               compact={!!o.plan}

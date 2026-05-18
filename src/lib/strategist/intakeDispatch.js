@@ -1,15 +1,12 @@
 /**
- * Shared strategist intake dispatch — extracted from
- * /api/strategist/intake-submit/route.js so the wizard endpoint
- * (/api/strategist/intake-submit-wizard) can process card payloads
- * in batch using identical per-card logic.
+ * Shared strategist intake dispatch used by /api/strategist/intake-submit.
  *
  * Each `handle*` returns a plain object:
  *   { ok: true, trigger_message: string }
  *   { ok: false, error: string, status: number }
  *
- * Route files wrap the result in NextResponse. Keep ALL Supabase / DB
- * side effects in here so the two routes stay thin.
+ * The route file wraps the result in NextResponse; all Supabase / DB side
+ * effects live here so the route stays thin.
  */
 
 export async function dispatchCard(ctx, body) {
@@ -230,10 +227,23 @@ async function handleProductPricing(ctx, body) {
 
   await bustCache(ctx, ["products", `products_one_v2_${ref.id}`, "cohort"]);
 
+  // Per-conversation AOV ack: prevents the pricing card from re-surfacing
+  // for this product in this conversation, while letting fresh conversations
+  // re-prompt (real AOV vs price-fallback materially changes break-even).
+  const { data: convForAck } = await ctx.supabase
+    .from("conversations").select("metadata")
+    .eq("id", ctx.conversation_id).eq("user_id", ctx.user.id).maybeSingle();
+  const existingAcks =
+    convForAck?.metadata?.working_draft?.user_inputs?.aov_acked_for_product || {};
+
   const draftPatch = {
     product_id_choice: ref.id,
     aov_override_cents: aovCleaned,
     margin_override_pct: margin_percent,
+    aov_acked_for_product: {
+      ...existingAcks,
+      [String(ref.id)]: new Date().toISOString(),
+    },
   };
   await patchWorkingDraft(ctx, draftPatch);
 

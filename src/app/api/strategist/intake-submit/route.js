@@ -1,9 +1,7 @@
 /**
- * Strategist intake-card submit handler (single-card).
+ * Strategist intake-card submit handler.
  *
  * Thin wrapper around dispatchCard in src/lib/strategist/intakeDispatch.js.
- * The wizard endpoint (/api/strategist/intake-submit-wizard) shares the
- * same dispatch — keep all per-card logic in the shared module.
  */
 
 import { NextResponse } from "next/server";

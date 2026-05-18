@@ -1,6 +1,6 @@
 /**
- * Parse input to detect @, #, / mention triggers
- * @ → product reference, # → asset/image reference, / → integration
+ * Parse input to detect @ and # mention triggers
+ * @ → product reference, # → asset/image reference
  */
 
 const TRIGGERS = {

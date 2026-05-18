@@ -3,6 +3,7 @@
 import { useState, useRef, useEffect, useLayoutEffect, useCallback } from "react";
 import { useMentions } from "./useMentions";
 import useChatInputDrop from "./useChatInputDrop";
+import { resolveMentionsFromText } from "../utils/resolveMentions";
 
 /**
  * Replace #oldName with #newName in text, as whole mention tokens only.
@@ -14,42 +15,16 @@ function replaceAssetMention(text, oldName, newName) {
 }
 
 /**
- * Rebuild mention id-arrays from the *final* input text by matching against the
- * known products / assets / integrations lists. Single source of truth at submit
- * time so deletions, retries, or out-of-order state never send a stale id.
- *
- * Match `@<title>` / `#<name>` / `/<label>` followed by whitespace or end of
- * string so a product whose name is a prefix of another doesn't false-positive.
+ * SessionStorage key for the per-conversation typed-but-unsent draft.
+ * Includes "new" as a fallback for the not-yet-created conversation case so a
+ * draft typed at the IdleView survives a tab focus loss.
  */
-function resolveMentionsFromText(text, { products = [], assets = [], integrations = [] }) {
-  const result = { products: [], assets: [], integrations: [] };
-  if (!text) return result;
-
-  const matchToken = (char, label) => {
-    if (!label) return false;
-    const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    return new RegExp(`${char}${escaped}(?=\\s|$)`).test(text);
-  };
-
-  for (const p of products) {
-    if (matchToken("@", p.title)) result.products.push(p.dbId || p.id);
-  }
-  for (const a of assets) {
-    const name = a.name || a.file_name;
-    if (matchToken("#", name)) result.assets.push(a.id);
-  }
-  for (const i of integrations) {
-    if (!i.is_active) continue;
-    const label = i.platform ? i.platform.charAt(0).toUpperCase() + i.platform.slice(1) : null;
-    if (matchToken("/", label)) result.integrations.push(i.id || i.platform);
-  }
-  return result;
-}
+const draftKeyFor = (id) => `blot:draft:${id || "new"}`;
 
 export default function useChatInput({
+  conversationId = null,
   onSubmit,
   assets,
-  integrations,
   products,
   disabled,
   prefillText,
@@ -70,6 +45,13 @@ export default function useChatInput({
   const pendingCursorRef = useRef(null);
   const insertedAssetMentionsRef = useRef(new Map());
 
+  // Draft persistence refs. activeIdRef tracks which conversation the current
+  // value+draftImages belong to so the debounced writer writes to the right
+  // key even mid-switch. writeTimerRef holds the pending debounce timeout.
+  const activeIdRef = useRef(conversationId);
+  const writeTimerRef = useRef(null);
+  const skipNextWriteRef = useRef(false);
+
   const {
     trigger,
     options,
@@ -82,7 +64,7 @@ export default function useChatInput({
     handleKeyDown: mentionKeyDown,
     resetMentions,
     pruneMentionsFromText,
-  } = useMentions({ assets, integrations, products });
+  } = useMentions({ assets, products });
 
   const recordAssetMention = useCallback((assetId, name) => {
     insertedAssetMentionsRef.current.set(assetId, name);
@@ -122,6 +104,89 @@ export default function useChatInput({
     pruneMentionsFromText(value);
   }, [value, pruneMentionsFromText]);
 
+  // ── Per-conversation draft persistence ─────────────────────────────────
+  // ChatInput is NOT remounted on conversation switch (PersistentChatPanel
+  // doesn't re-key it), so this effect handles the swap: flush the previous
+  // id's pending write, clear local state, then load the new id's draft.
+  // Runs once on mount too (initial conversationId may be null or a real id).
+  useEffect(() => {
+    // Flush any debounced write for the previous id BEFORE switching.
+    if (writeTimerRef.current !== null) {
+      clearTimeout(writeTimerRef.current);
+      writeTimerRef.current = null;
+      // Synchronously persist whatever was in flight so it lands under the
+      // OLD key, not the NEW one.
+      const prevId = activeIdRef.current;
+      const payload = JSON.stringify({
+        text: value,
+        draftImages: draftImages.map((i) => ({
+          id: i.id, url: i.url, name: i.name,
+          productId: i.productId, productTitle: i.productTitle,
+        })),
+      });
+      try {
+        if (value || draftImages.length > 0) sessionStorage.setItem(draftKeyFor(prevId), payload);
+        else sessionStorage.removeItem(draftKeyFor(prevId));
+      } catch {}
+    }
+
+    activeIdRef.current = conversationId;
+
+    // Restore (or clear) for the new id. Mark skipNextWrite so the immediate
+    // re-render from setValue/setDraftImages doesn't echo the same payload
+    // back to sessionStorage as a no-op write.
+    let restoredText = "";
+    let restoredImages = [];
+    try {
+      const raw = sessionStorage.getItem(draftKeyFor(conversationId));
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        restoredText = typeof parsed?.text === "string" ? parsed.text : "";
+        restoredImages = Array.isArray(parsed?.draftImages) ? parsed.draftImages : [];
+      }
+    } catch {}
+    skipNextWriteRef.current = true;
+    setValue(restoredText);
+    setDraftImages(restoredImages);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [conversationId]);
+
+  // Debounced write — fires 200ms after the user stops typing.
+  useEffect(() => {
+    if (skipNextWriteRef.current) {
+      skipNextWriteRef.current = false;
+      return;
+    }
+    if (writeTimerRef.current !== null) clearTimeout(writeTimerRef.current);
+    const idAtSchedule = activeIdRef.current;
+    writeTimerRef.current = setTimeout(() => {
+      writeTimerRef.current = null;
+      try {
+        if (value || draftImages.length > 0) {
+          sessionStorage.setItem(
+            draftKeyFor(idAtSchedule),
+            JSON.stringify({
+              text: value,
+              draftImages: draftImages.map((i) => ({
+                id: i.id, url: i.url, name: i.name,
+                productId: i.productId, productTitle: i.productTitle,
+              })),
+            })
+          );
+        } else {
+          sessionStorage.removeItem(draftKeyFor(idAtSchedule));
+        }
+      } catch {}
+    }, 200);
+    return () => {
+      // Don't cancel the pending write here — the next render will reschedule
+      // if value/draftImages changed. Cancellation lives in the conversation
+      // switch effect to ensure the old id's data isn't lost.
+    };
+  }, [value, draftImages]);
+
+  // Prefill always wins over the restored draft for the same tick. Declared
+  // after the restore effect so React fires it second in mount order.
   useEffect(() => {
     if (prefillText) {
       setValue(prefillText);
@@ -200,29 +265,41 @@ export default function useChatInput({
     }
   }, [trigger, value, options.length]);
 
-  const handleSubmit = useCallback(async () => {
-    if ((!value.trim() && draftImages.length === 0) || isSubmitting || disabled) return;
+  const handleSubmit = useCallback(() => {
+    if ((!value.trim() && draftImages.length === 0) || disabled) return;
     const messageContent = value.trim() || (draftImages.length > 0 ? "Here are my product images." : "");
 
     // Resolve mentions from the *final* text, not from accumulated state.
     // State can hold ids the user already deleted from the text (@A → delete →
     // @B leaves both in state). Text is the ground truth — only ids whose
-    // `@<title>` / `#<name>` / `/<label>` token is actually present in the
-    // submitted message survive.
-    const resolvedMentions = resolveMentionsFromText(messageContent, { products, assets, integrations });
+    // `@<title>` / `#<name>` token is actually present in the submitted
+    // message survive.
+    const resolvedMentions = resolveMentionsFromText(messageContent, { products, assets });
+
+    // Clear the persisted draft for THIS conversation. Cancel any pending
+    // debounced write first so it doesn't resurrect the just-sent draft.
+    if (writeTimerRef.current !== null) {
+      clearTimeout(writeTimerRef.current);
+      writeTimerRef.current = null;
+    }
+    try { sessionStorage.removeItem(draftKeyFor(activeIdRef.current)); } catch {}
 
     setValue("");
     insertedAssetMentionsRef.current.clear();
     resetMentions();
-    setIsSubmitting(true);
     const productImages = draftImages.map((i) => ({ url: i.url, imageName: i.name || "Image" }));
     setDraftImages([]);
-    try {
-      await onSubmit(messageContent, resolvedMentions, autoMode ? "auto" : selectedModel, null, null, productImages);
-    } finally {
-      setIsSubmitting(false);
-    }
-  }, [value, draftImages, isSubmitting, disabled, products, assets, integrations, autoMode, selectedModel, onSubmit, resetMentions]);
+
+    // Brief visual feedback (scale animation). Released synchronously so the
+    // textarea stays usable during the in-flight stream — orchestration owns
+    // the stream lifecycle and the queue, awaiting here would lock the input
+    // for the entire stream duration.
+    setIsSubmitting(true);
+    Promise.resolve()
+      .then(() => onSubmit(messageContent, resolvedMentions, autoMode ? "auto" : selectedModel, null, null, productImages))
+      .catch((err) => console.error("[ChatInput] submit failed:", err));
+    setTimeout(() => setIsSubmitting(false), 150);
+  }, [value, draftImages, disabled, products, assets, autoMode, selectedModel, onSubmit, resetMentions]);
 
   const handleOptionSelect = useCallback(
     (option) => {
@@ -364,7 +441,7 @@ export default function useChatInput({
         }
         insertedAssetMentionsRef.current.set(option.id, option.label);
       }
-      const triggerChar = option.type === "product" ? "@" : option.type === "asset" ? "#" : "/";
+      const triggerChar = option.type === "product" ? "@" : "#";
       const insertedLen = option.label?.length ?? 0;
       if (trigger) {
         setValue(selectOption(option, value, trigger.triggerIndex));

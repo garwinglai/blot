@@ -3,10 +3,9 @@
 import { useMentionSearchModal } from "./useMentionSearchModal";
 import AssetPickerView from "./AssetPickerView";
 import ProductPickerView from "./ProductPickerView";
-import ListPickerView from "./ListPickerView";
 
 /**
- * Modal for searching and selecting mentions (@products, #assets, /integrations)
+ * Modal for searching and selecting mentions (@products, #assets)
  */
 export default function MentionSearchModal({
   isOpen,
@@ -14,14 +13,12 @@ export default function MentionSearchModal({
   onSelect,
   triggerType,
   assets = [],
-  integrations = [],
   products = [],
 }) {
   const state = useMentionSearchModal({
     isOpen,
     triggerType,
     assets,
-    integrations,
     products,
     onSelect,
     onClose,
@@ -62,15 +59,5 @@ export default function MentionSearchModal({
     );
   }
 
-  return (
-    <ListPickerView
-      search={state.search}
-      setSearch={state.setSearch}
-      filteredOptions={state.filteredOptions}
-      handleSelect={state.handleSelect}
-      triggerType={triggerType}
-      searchRef={state.searchRef}
-      onClose={onClose}
-    />
-  );
+  return null;
 }

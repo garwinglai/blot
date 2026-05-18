@@ -35,8 +35,7 @@ function getLatestActivePlanEditId(messages) {
 }
 
 /**
- * Find the most recent assistant message that surfaced an intake surface —
- * either a single intake_card_request OR a multi-step intake_wizard_request.
+ * Find the most recent assistant message that surfaced an intake card.
  * Earlier surfaces in the same conversation are considered SUPERSEDED — they
  * render as stale (greyed + "Replaced" badge, submit disabled). The latest
  * is the only actionable surface. Recomputed every render; no DB state.
@@ -45,14 +44,14 @@ function getLatestIntakeCardId(messages) {
   for (let i = messages.length - 1; i >= 0; i--) {
     const m = messages[i];
     if (m?.role !== "assistant") continue;
-    if (m?.metadata?.intake_card_request || m?.metadata?.intake_wizard_request) {
+    if (m?.metadata?.intake_card_request) {
       return m.id;
     }
   }
   return null;
 }
 
-export default function ChatHistory({ messages = [], isLoading = false, streamingContent = "", ackContent = "", streamingPromptForChoice = null, thinkingStep, thinkingContent, pipelineSteps, variant, conversationId, onRefetchMessages, onRejectWithFollowUp, onSendMessage, onProductSelectionConfirm, hasAudienceTypeSelected, hasProductImagesSelected, productImagesSelectionStatus = "pending", optimisticProductImagesResolved = false, hasBudgetAndObjective, onProductImagesChoiceSelected, onViewPlan, streamingPlanData, onUploadFile, onNewChat, latestPlanMessageId, planRevising, planViewed, chatImages, onPlanEditApply, currentPlan }) {
+export default function ChatHistory({ messages = [], isLoading = false, streamingContent = "", ackContent = "", streamingPromptForChoice = null, thinkingStep, thinkingContent, pipelineSteps, variant, conversationId, onRefetchMessages, onRejectWithFollowUp, onSendMessage, onProductSelectionConfirm, hasAudienceTypeSelected, hasProductImagesSelected, productImagesSelectionStatus = "pending", optimisticProductImagesResolved = false, hasBudgetAndObjective, onProductImagesChoiceSelected, onViewPlan, streamingPlanData, streamingPlanPending = false, onUploadFile, onNewChat, latestPlanMessageId, planRevising, planViewed, chatImages, onPlanEditApply, currentPlan, products = [], assets = [] }) {
   const latestPendingId = getLatestPendingMessageId(messages);
   const latestActivePlanEditId = getLatestActivePlanEditId(messages);
   const latestIntakeCardId = getLatestIntakeCardId(messages);
@@ -147,7 +146,7 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
             }
             intakeCardSuperseded={
               message.role === "assistant"
-              && (!!message.metadata?.intake_card_request || !!message.metadata?.intake_wizard_request)
+              && !!message.metadata?.intake_card_request
               && latestIntakeCardId != null
               && message.id !== latestIntakeCardId
             }
@@ -178,9 +177,11 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
             planRevising={planRevising}
             planViewed={planViewed}
             chatImages={chatImages}
+            products={products}
+            assets={assets}
           />
         ))}
-        {(ackContent || streamingContent || streamingPromptForChoice || streamingPlanData) && (
+        {(ackContent || streamingContent || streamingPromptForChoice || streamingPlanData || streamingPlanPending) && (
           <ChatMessage
             key="streaming"
             message={{
@@ -194,7 +195,24 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
                 : (ackContent || streamingContent || ""),
               metadata: {
                 ...(streamingPromptForChoice && { prompt_for_choice: streamingPromptForChoice }),
-                ...(streamingPlanData?.plan_id && { plan_id: streamingPlanData.plan_id, plan_data: streamingPlanData.plan_data }),
+                // streamingPlanPending fires on the plan_pending SSE event,
+                // BEFORE plan_document lands. We tag the streaming bubble so
+                // CampaignLinkCard renders the loading skeleton at the top —
+                // the user sees the anchor from the start of the message
+                // instead of a dead cursor while the articulator runs.
+                ...(streamingPlanPending && !streamingPlanData?.campaign_entity_id && {
+                  plan_pending: true,
+                }),
+                ...(streamingPlanData?.plan_id && {
+                  plan_id: streamingPlanData.plan_id,
+                  plan_data: streamingPlanData.plan_data,
+                  // Once plan_document SSE lands, swap the skeleton for the
+                  // real (clickable) card by surfacing campaign_entity_id.
+                  ...(streamingPlanData.campaign_entity_id && {
+                    campaign_entity_id: streamingPlanData.campaign_entity_id,
+                    campaign_name: streamingPlanData.campaign_name,
+                  }),
+                }),
               },
             }}
             isStreaming={!!streamingContent && !streamingPromptForChoice}

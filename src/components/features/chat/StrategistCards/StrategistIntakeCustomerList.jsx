@@ -17,7 +17,7 @@ export default function StrategistIntakeCustomerList({
   conversationId,
   onSendMessage,
   disabled,
-  // Embedded mode (used by StrategistWizardCard).
+  // Embedded mode (currently unused; kept for prop-shape stability).
   embedded = false,
   onChange,
   initialValue,

@@ -1,59 +1,83 @@
 "use client";
 
-export default function ChatInputTextOverlay({ value, trigger }) {
-  const mentionRegex = /([@\/#])([^\s]+)(?=\s|$)/g;
+import { scanMentions } from "../utils/resolveMentions";
+
+/**
+ * Render the textarea contents as styled spans (resolved mentions glow,
+ * unresolved mention-like tokens get a muted-apricot dotted underline so the
+ * user sees that their `@foo` didn't match anything in the catalog).
+ *
+ * Active-trigger range — the trigger char + query the user is currently
+ * typing — is rendered with its own highlight and NOT flagged as unresolved.
+ */
+export default function ChatInputTextOverlay({ value, trigger, products, assets }) {
+  if (!value) return <span className="text-paper">{value}</span>;
+
+  const triggerStart = trigger?.triggerIndex ?? -1;
+  const triggerEnd = triggerStart >= 0 ? triggerStart + 1 + (trigger?.query?.length || 0) : -1;
+  const skipRange = triggerStart >= 0 ? [triggerStart, triggerEnd] : undefined;
+
+  const segments = scanMentions(value, { products, assets }, { skipRange });
+
   const parts = [];
-  let lastIndex = 0;
-  let match;
 
-  while ((match = mentionRegex.exec(value)) !== null) {
-    if (match.index > lastIndex) {
+  for (const seg of segments) {
+    const slice = value.slice(seg.start, seg.end);
+    if (seg.kind === "text") {
+      // If the active trigger falls inside this text segment, split it so the
+      // trigger char gets the "chip" highlight while the in-progress query
+      // stays plain.
+      if (skipRange && triggerStart >= seg.start && triggerEnd <= seg.end) {
+        renderActiveTrigger(parts, value, seg.start, triggerStart, triggerEnd, seg.end);
+      } else {
+        parts.push(<span key={`text-${seg.start}`} className="text-paper">{slice}</span>);
+      }
+    } else if (seg.resolved) {
       parts.push(
-        <span key={`text-${lastIndex}`} className="text-paper">
-          {value.slice(lastIndex, match.index)}
+        <span key={`mention-${seg.start}`} className="nav-glow-text !font-normal">
+          {slice}
         </span>
       );
-    }
-    // Use raw text (match[0]) so overlay exactly matches textarea - ensures caret alignment.
-    parts.push(
-      <span
-        key={`mention-${match.index}`}
-        className="nav-glow-text !font-normal"
-      >
-        {match[0]}
-      </span>
-    );
-    lastIndex = match.index + match[0].length;
-  }
-
-  if (lastIndex < value.length) {
-    const remainingText = value.slice(lastIndex);
-    if (trigger && trigger.triggerIndex >= lastIndex) {
-      const relativeIndex = trigger.triggerIndex - lastIndex;
-      const beforeTrigger = remainingText.slice(0, relativeIndex);
-      const triggerChar = remainingText.slice(relativeIndex, relativeIndex + 1);
-      const afterTrigger = remainingText.slice(relativeIndex + 1);
-      if (beforeTrigger) {
-        parts.push(
-          <span key="before-active" className="text-paper">{beforeTrigger}</span>
-        );
-      }
-      parts.push(
-        <span key="active-trigger" className="mention-trigger-char nav-glow-text font-normal">
-          {triggerChar}
-        </span>
-      );
-      if (afterTrigger) {
-        parts.push(
-          <span key="after-active" className="text-paper">{afterTrigger}</span>
-        );
-      }
     } else {
       parts.push(
-        <span key="remaining" className="text-paper">{remainingText}</span>
+        <span
+          key={`unresolved-${seg.start}`}
+          className="text-apricot/80 underline decoration-dotted decoration-apricot/60 underline-offset-2 !font-normal"
+        >
+          {slice}
+        </span>
       );
     }
   }
 
-  return parts.length > 0 ? <>{parts}</> : <span className="text-paper">{value}</span>;
+  return <>{parts}</>;
+}
+
+function renderActiveTrigger(parts, value, sliceStart, triggerStart, triggerEnd, sliceEnd) {
+  if (triggerStart > sliceStart) {
+    parts.push(
+      <span key={`before-trigger-${sliceStart}`} className="text-paper">
+        {value.slice(sliceStart, triggerStart)}
+      </span>
+    );
+  }
+  parts.push(
+    <span key={`trigger-${triggerStart}`} className="mention-trigger-char nav-glow-text font-normal">
+      {value.slice(triggerStart, triggerStart + 1)}
+    </span>
+  );
+  if (triggerEnd > triggerStart + 1) {
+    parts.push(
+      <span key={`query-${triggerStart}`} className="text-paper">
+        {value.slice(triggerStart + 1, triggerEnd)}
+      </span>
+    );
+  }
+  if (sliceEnd > triggerEnd) {
+    parts.push(
+      <span key={`after-trigger-${triggerEnd}`} className="text-paper">
+        {value.slice(triggerEnd, sliceEnd)}
+      </span>
+    );
+  }
 }

@@ -2,12 +2,13 @@
 
 import { useEffect, useCallback, useState, useMemo, useRef, } from "react";
 import { useParams } from "next/navigation";
-import { useUser, useAssets, useChat, useConversations, useIntegrations, useProducts } from "@/hooks";
+import { useUser, useAssets, useChat, useConversations, useProducts } from "@/hooks";
 import { usePlan } from "@/hooks/usePlan";
 import { useBrandKit } from "@/hooks/brand";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { useHomeScroll } from "@/components/features/home/useHomeScroll";
 import { extractImagesFromMessages } from "@/lib/utils/extractImagesFromMessages";
+import { resolveMentionsFromText } from "@/components/features/chat/ChatInput/utils/resolveMentions";
 
 /**
  * Orchestrates conversation lifecycle: hooks, state derivation, handlers.
@@ -23,7 +24,6 @@ export function useChatOrchestration() {
   const [scrollContainerEl, setScrollContainerEl] = useState(null);
   const { userName } = useUser();
   const { assets, uploadFile } = useAssets();
-  const { integrations } = useIntegrations();
   const { products } = useProducts();
   const { activePanel, panelData, chatScope, newChatSignal, openPanel, closePanel } = useWorkspace();
   const newChatSignalRef = useRef(newChatSignal);
@@ -37,8 +37,8 @@ export function useChatOrchestration() {
   const {
     messages, conversationData, isLoading, isFetchingConversation,
     streamingContent, ackContent, streamingPromptForChoice, thinkingStep, thinkingContent,
-    pipelineSteps, error, activePlanId, streamingPlanData,
-    sendMessage, clearError, refetchMessages,
+    pipelineSteps, error, activePlanId, streamingPlanData, streamingPlanPending,
+    sendMessage, abort: abortChat, clearError, refetchMessages,
     latestPlanMessageId, planRevising, updateMessagePlanData,
   } = useChat(currentId);
 
@@ -178,8 +178,46 @@ export function useChatOrchestration() {
     }
   }, [newChatSignal, handleNewChat]);
 
+  // Stream-state mirror — synchronous, so handleSend can branch on "is a
+  // stream in flight" without a stale closure on isLoading.
+  const isStreamingRef = useRef(false);
+  useEffect(() => { isStreamingRef.current = isLoading; }, [isLoading]);
+  // Queue of ONE — newest replaces previous queued. Flushed after the
+  // in-flight send resolves (cleanly, via error, or via user-stop abort).
+  // The ref is the source of truth for dispatch logic (synchronous); the
+  // state mirror is what React renders the queue chip from.
+  const pendingNextRef = useRef(null);
+  const [queuedMessage, setQueuedMessage] = useState(null);
+  // Self-ref so handleSend can dispatch the queued send without a forward
+  // declaration. Set after the callback is defined.
+  const handleSendRef = useRef(null);
+
   const handleSend = useCallback(
     async (content, mentions, model, _ar, _layoutId, imageUrls = [], _agentType = null, _suggestion = null, extraMetadata = null, contextImageUrl = null, additionalExtraBody = null) => {
+      // Fill in mentions from the message text when the caller didn't pass
+      // any (synthetic-trigger paths in StrategistCardShell ship `null`/{}).
+      // Idempotent for organic sends — they pass already-resolved mentions
+      // and the resolver yields the same ids.
+      const hasResolvedMentions =
+        mentions && Object.values(mentions).some((arr) => Array.isArray(arr) && arr.length > 0);
+      const effectiveMentions = hasResolvedMentions
+        ? mentions
+        : (content ? resolveMentionsFromText(content, { products, assets }) : (mentions || {}));
+
+      // Queue if a stream is already in flight. Length-1 queue: latest send
+      // overwrites a previously queued one (course-correction beats batching).
+      if (isStreamingRef.current) {
+        const payload = {
+          content,
+          mentions: effectiveMentions,
+          model, _ar, _layoutId, imageUrls,
+          _agentType, _suggestion, extraMetadata, contextImageUrl, additionalExtraBody,
+        };
+        pendingNextRef.current = payload;
+        setQueuedMessage({ content, imageCount: Array.isArray(imageUrls) ? imageUrls.length : 0 });
+        return;
+      }
+
       const wasNew = !currentId;
       if (!currentId) setPendingMessage(content);
       if (imageUrls?.length > 0) setOptimisticProductImagesResolved(true);
@@ -250,7 +288,7 @@ export function useChatOrchestration() {
           ...(pageContext ? { pageContext } : {}),
           ...(additionalExtraBody || {}),
         };
-        if (convId) await sendMessage(content, mentions, convId, model, _ar, _layoutId, imageUrls, null, extraMetadata, Object.keys(extraBody).length ? extraBody : undefined);
+        if (convId) await sendMessage(content, effectiveMentions, convId, model, _ar, _layoutId, imageUrls, null, extraMetadata, Object.keys(extraBody).length ? extraBody : undefined);
         if (wasNew) {
           // Title generation runs async on the server after the stream closes.
           // Delay refresh to give the DB write time to complete.
@@ -263,10 +301,43 @@ export function useChatOrchestration() {
         }
       } finally {
         setPendingMessage(null);
+        // Flush any send the user queued while this one was streaming.
+        // Defer to a microtask so isStreamingRef has time to update from the
+        // `isLoading: false` state change that just landed.
+        const next = pendingNextRef.current;
+        if (next) {
+          pendingNextRef.current = null;
+          setQueuedMessage(null);
+          setTimeout(() => {
+            handleSendRef.current?.(
+              next.content, next.mentions, next.model, next._ar, next._layoutId,
+              next.imageUrls, next._agentType, next._suggestion, next.extraMetadata,
+              next.contextImageUrl, next.additionalExtraBody,
+            );
+          }, 0);
+        }
       }
     },
-    [currentId, createConversation, navigateToConversation, sendMessage, activePanel, panelData, chatScope, refresh, plan, resolvedPlanId, brandKit]
+    [currentId, createConversation, navigateToConversation, sendMessage, activePanel, panelData, chatScope, refresh, plan, resolvedPlanId, brandKit, products, assets]
   );
+
+  // Keep the self-ref pointed at the latest closure so the queue-flush in
+  // `finally` always dispatches with current dependencies.
+  useEffect(() => { handleSendRef.current = handleSend; }, [handleSend]);
+
+  // User Stop = abort the in-flight stream. The useChat catch branch handles
+  // the partial-message preservation; the orchestration's queue is intentionally
+  // NOT cleared on Stop — if the user typed a new message while waiting and
+  // hit Stop on the prior turn, dispatch the queued one next.
+  const handleStop = useCallback(() => {
+    abortChat?.();
+  }, [abortChat]);
+
+  // Discard the queued message — used by the queue-chip dismiss button.
+  const handleCancelQueued = useCallback(() => {
+    pendingNextRef.current = null;
+    setQueuedMessage(null);
+  }, []);
 
   const handleRejectWithFollowUp = useCallback((message = "No thanks, I'll pass on this.") => {
     if (currentId) handleSend(message, {}, null, null, null, []);
@@ -428,25 +499,27 @@ export function useChatOrchestration() {
 
   return {
     // Identity & assets
-    userName, assets, uploadFile, integrations, products, activePanel,
+    userName, assets, uploadFile, products, activePanel,
     // Conversation state
     conversations, currentId, isConversationsLoading,
     conversationCount: conversations.length,
     hasActiveConversation, msgs, showLoading, chatImages,
     // Chat streaming
     streamingContent, ackContent, streamingPromptForChoice, effectiveThinkingStep, thinkingContent,
-    pipelineSteps, error, clearError, streamingPlanData, messagesEndRef, scrollContainerRef: setScrollContainerEl,
+    pipelineSteps, error, clearError, streamingPlanData, streamingPlanPending, messagesEndRef, scrollContainerRef: setScrollContainerEl,
     // Plan
     plan, isPlanLoading, planError, updatePlan: handlePlanUpdate, approvePlan, pushToMeta, mutatePlan, latestPlanMessageId, planRevising,
     // Business profile derivations
     hasAudienceTypeSelected, hasProductImagesSelected, productImagesSelectionStatus,
     optimisticProductImagesResolved, hasBudgetAndObjective,
-    // Working-draft signal — consumed by ActiveCardPill to hide submitted cards.
+    // Working-draft signals.
+    // workingDraftInputs → consumed by ActiveCardPill to hide submitted cards.
+    // workingDraft (full) → consumed by PlanningPill to render plan progress.
     workingDraftInputs,
     workingDraft,
     handlePlanResume, handlePlanCancel, handleStartPlanning,
     // Handlers
-    handleSend, handleNewChat, handleSelectConversation, handleRejectWithFollowUp,
+    handleSend, handleStop, handleCancelQueued, queuedMessage, handleNewChat, handleSelectConversation, handleRejectWithFollowUp,
     handleSendQuickReply, handleConfirmProductSelection, handleViewPlan, refetchMessages,
     // Plan panel state
     planViewed, hasPlan, planThumbnailAnimated, setPlanThumbnailAnimated,

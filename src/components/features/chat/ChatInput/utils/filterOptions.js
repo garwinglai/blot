@@ -1,8 +1,8 @@
 /**
- * Mention option utilities for @products, #assets, /integrations
+ * Mention option utilities for @products and #assets
  */
 
-const MAX_VISIBLE = 2;
+const MAX_VISIBLE = 6;
 
 /**
  * Get all options for a trigger type (used by modal)
@@ -32,24 +32,6 @@ export function getAllOptions(type, data) {
       }));
     }
 
-    case 'integration': {
-      // Deduplicate by platform — show one entry per platform
-      const seen = new Set();
-      return (data.integrations || [])
-        .filter(i => i.is_active)
-        .filter(i => {
-          if (seen.has(i.platform)) return false;
-          seen.add(i.platform);
-          return true;
-        })
-        .map(i => ({
-          id: i.id || i.platform,
-          label: i.platform.charAt(0).toUpperCase() + i.platform.slice(1),
-          type: 'integration',
-          meta: i.platform_username || 'Connected',
-        }));
-    }
-
     default:
       return [];
   }
@@ -57,7 +39,7 @@ export function getAllOptions(type, data) {
 
 /**
  * Filter and return matching options for dropdown
- * Max 2 visible with "see more" for products and assets
+ * Max 6 visible with "see more" for products and assets
  */
 export function filterOptions(type, query, data) {
   const all = getAllOptions(type, data);

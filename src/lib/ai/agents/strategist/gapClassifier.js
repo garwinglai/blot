@@ -76,11 +76,18 @@ export function classifyGaps(draft, contextSnapshot) {
   // sees + fills the missing fields in one place.
   //
   // The AOV gate closes when EITHER aov_cents > 0 lives on the product
-  // OR aov_last_computed_at is stamped (set on every pricing-card submit,
-  // including blank submits). We deliberately don't write price as AOV
-  // when the user blanks it — that would pollute the products row. The
-  // resolver cascade falls back to price_cents at read time so break-even
-  // math works without needing AOV persisted.
+  // OR the user has acked the pricing card in THIS conversation (per-
+  // conversation flag on working_draft.user_inputs.aov_acked_for_product).
+  // We deliberately don't write price as AOV when the user blanks it —
+  // that would pollute the products row. The resolver cascade falls back
+  // to price_cents at read time so break-even math works without needing
+  // AOV persisted.
+  //
+  // Why per-conversation rather than per-product: a permanent product-row
+  // timestamp would close the gate forever after the first test submit,
+  // meaning fresh conversations using the same product would never see the
+  // AOV card again — even though break-even math materially changes when
+  // real AOV (vs price fallback) lands.
   //
   // Skip the product-level check entirely until product_id is picked; that
   // gap fires above and gates everything downstream.
@@ -89,11 +96,14 @@ export function classifyGaps(draft, contextSnapshot) {
     const product = chosenProduct(draft, cs);
     const hasUserOverride = draft?.user_inputs?.aov_override_cents != null;
     const productHasAov = product?.aov_cents != null && product.aov_cents > 0;
-    // aov_last_computed_at is stamped on every product_pricing submit —
-    // even when the user left AOV blank. It's the "user has been shown
-    // the card" ack so the gate closes without forcing us to write
-    // price as AOV (which would pollute the row).
-    const userAckedAovCard = product?.aov_last_computed_at != null;
+    // Per-conversation per-product ack: stamped on every product_pricing
+    // submit for this product_id in this working_draft. A fresh
+    // conversation has no ack, so the card surfaces again — which is what
+    // we want, because break-even math is sensitive to real AOV vs the
+    // price fallback.
+    const aovAcksMap = draft?.user_inputs?.aov_acked_for_product;
+    const userAckedAovCard =
+      aovAcksMap != null && aovAcksMap[String(productId)] != null;
     const productHasPrice = product?.price_cents != null && product.price_cents > 0;
     const hasMarginOverride = draft?.user_inputs?.margin_override_pct != null;
     const productHasMargin = product && product.margin_pct != null && product.margin_pct > 0;
@@ -103,10 +113,11 @@ export function classifyGaps(draft, contextSnapshot) {
     const validTypes = new Set(["physical_product", "digital_product", "service", "subscription"]);
     const hasValidType = typeof productType === "string" && validTypes.has(productType);
 
-    // AOV — optional. Card surfaces once to give the user a chance to enter
-    // bundle-aware AOV; if they submit blank, aov_last_computed_at on the
-    // product closes the gate (we don't write price as AOV — that would
-    // pollute the row). Resolver falls back to price_cents at read time.
+    // AOV — optional. Card surfaces once per conversation to give the user
+    // a chance to enter bundle-aware AOV; if they submit blank, the per-
+    // conversation aov_acked_for_product flag closes the gate (we don't
+    // write price as AOV — that would pollute the row). Resolver falls
+    // back to price_cents at read time.
     if (!hasUserOverride && !productHasAov && !userAckedAovCard) {
       gaps.push({
         field: "aov_cents",

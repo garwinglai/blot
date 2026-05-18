@@ -1,12 +1,11 @@
 "use client";
 
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
-import { getAllOptions } from "../../utils/filterOptions";
 import { ASSET_TABS } from "./constants";
 import { useAssetGridKeyboard } from "./useAssetGridKeyboard";
 import { useProductListKeyboard } from "./useProductListKeyboard";
 
-export function useMentionSearchModal({ isOpen, triggerType, assets, integrations, products, onSelect, onClose }) {
+export function useMentionSearchModal({ isOpen, triggerType, assets, products, onSelect, onClose }) {
   const [search, setSearch] = useState("");
   const [assetTab, setAssetTab] = useState("all");
   const [highlightedIndex, setHighlightedIndex] = useState(0);
@@ -100,12 +99,6 @@ export function useMentionSearchModal({ isOpen, triggerType, assets, integration
     itemRefs,
   });
 
-  const data = { assets, integrations, products };
-  const allOptions = getAllOptions(triggerType, data);
-  const filteredOptions = search
-    ? allOptions.filter((o) => o.label.toLowerCase().includes(search.toLowerCase()))
-    : allOptions;
-
   return {
     search,
     setSearch,
@@ -116,7 +109,6 @@ export function useMentionSearchModal({ isOpen, triggerType, assets, integration
     itemRefs,
     filteredAssets,
     filteredProducts,
-    filteredOptions,
     handleSelect,
     ASSET_TABS,
   };

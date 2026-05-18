@@ -141,17 +141,28 @@ describe("buildSyntheticTriggerResponse — gather phase", () => {
       budgetRec,
       budgetStrategy,
     });
-    // Receipt + full budget prose, not the short "Next: …" fallback
+    // Receipt + full budget prose in the new business-language voice. The
+    // composer was rewritten to drop "Recommended" headers / "Why 7 days"
+    // duration subsections / "learning phase" mechanics — those phrases are
+    // explicitly banned now (see HARD-BANNED phrases in systemPrompt).
     expect(result.preamble).toContain("Geo locked in");
-    expect(result.preamble).toContain("Recommended");
-    expect(result.preamble).toContain("Snowboard A");          // product named
-    expect(result.preamble).toContain("$223 per customer");    // math input
-    expect(result.preamble).toContain("[[FUNNEL_CARD]]");      // marker for frontend
-    // Strategist-voice duration beat (not mechanical checkpoint bullets):
-    expect(result.preamble).toContain("Why 7 days");
-    expect(result.preamble).toContain("learning phase");        // Meta math reference
-    expect(result.preamble).toMatch(/\bI scale\b|\bI stop\b/);  // first-person monitoring narrative
-    // Third-person Blot self-reference is banned — Blot speaks as "I", not "Blot".
+    expect(result.preamble).toContain("I'd start at");          // call lede
+    expect(result.preamble).toContain("$1,593/day");            // recommended daily
+    expect(result.preamble).toContain("7 days");                // duration inline
+    expect(result.preamble).toContain("Snowboard A");           // product named
+    expect(result.preamble).toContain("$223 cost per customer"); // labeled number
+    expect(result.preamble).toContain("[[FUNNEL_CARD]]");       // marker for frontend
+    // Profitability surfaces inline. Projected $223 > break-even $180, so the
+    // UNPROFITABLE branch fires — "Worth flagging" lede + "$ per sale" loss.
+    expect(result.preamble).toContain("break-even");
+    expect(result.preamble).toContain("$180");
+    expect(result.preamble).toContain("Worth flagging");
+    // Banned mechanical phrases must NOT appear:
+    expect(result.preamble).not.toContain("learning phase");
+    expect(result.preamble).not.toContain("50 paying customers");
+    expect(result.preamble).not.toContain("math floor");
+    expect(result.preamble).not.toContain("Why 7 days");        // no subsection headers
+    // Third-person Blot self-reference is banned — Blot speaks as "I".
     expect(result.preamble).not.toMatch(/\bBlot scales\b|\bBlot stops\b|\bBlot kills\b/);
     // Checkpoint bullets explicitly removed — operational mechanics shouldn't
     // be exposed to founders at intake time.
@@ -192,10 +203,13 @@ describe("buildSyntheticTriggerResponse — gather phase", () => {
     // No funnel data → no marker (prevents orphan marker the frontend
     // would strip but render no card for).
     expect(result.preamble).not.toContain("[[FUNNEL_CARD]]");
-    // Other beats still present
-    expect(result.preamble).toContain("Recommended");
-    expect(result.preamble).toContain("Why 7 days");         // duration-WHY beat
-    expect(result.preamble).not.toContain("Day 3 — kill");   // no mechanical bullets
+    // Call + math beats still present in the new business-language voice.
+    expect(result.preamble).toContain("I'd start at");
+    expect(result.preamble).toContain("$300/day");
+    expect(result.preamble).toContain("break-even");          // profitability inline
+    expect(result.preamble).not.toContain("Day 3 — kill");    // no mechanical bullets
+    expect(result.preamble).not.toContain("Why 7 days");      // no subsection header
+    expect(result.preamble).not.toContain("learning phase");  // banned mechanics
   });
 });
 

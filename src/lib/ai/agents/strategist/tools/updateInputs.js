@@ -127,6 +127,18 @@ const GeoIntentSchema = z.object({
   regions: z.array(z.string()).optional().default([]),
 });
 
+const ExtractedProductPricingSchema = z.object({
+  target_product_id: z.string().uuid()
+    .describe("The product these values apply to. MUST equal the current product_id_choice in working_draft (the chosen product). If the user is talking about a different product, ask them to @-mention or pick it first — do NOT call this tool."),
+  aov_cents: z.number().int().positive().nullable().optional()
+    .describe("Average order value the user stated, in CENTS. 'AOV is $1500' → 150000. Captures real basket totals when this product converts (bundle / cross-sell). Pass null if user didn't state AOV."),
+  margin_pct: z.number().min(0).max(100).nullable().optional()
+    .describe("Gross margin percent the user stated, 0-100. 'margin is 40%' → 40. Pass null if user didn't state margin."),
+}).refine(
+  (v) => v.aov_cents != null || v.margin_pct != null,
+  { message: "At least one of aov_cents or margin_pct must be non-null — no-op extraction calls are rejected." },
+);
+
 export function createUpdateInputTools(ctx) {
   return {
     update_user_intent: tool({
@@ -212,12 +224,153 @@ export function createUpdateInputTools(ctx) {
       },
     }),
 
+    extract_product_pricing: tool({
+      description: "Extract product-economics signals (AOV, margin) the user stated " +
+        "in chat. 'AOV is $1500' or 'margin is 40%' → call this BEFORE surfacing " +
+        "the product_pricing card. Pass null for whatever they didn't say — never " +
+        "invent. target_product_id MUST equal the chosen product_id_choice; reject " +
+        "if user is talking about a different product. Writes BOTH the per-plan " +
+        "override (working_draft.user_inputs.aov_override_cents / " +
+        "margin_override_pct) AND the products row (products.aov_cents / " +
+        "margin_percent) so the value persists across future conversations for this " +
+        "product. The AOV / margin gates close on the next turn so flow advances " +
+        "without forcing the user to re-type into the card. " +
+        "DO NOT call on synthetic intake-receipt messages ('Set product economics: " +
+        "AOV $X, margin Y%.') — those are system confirmations, not user signals.",
+      inputSchema: z.object({ extracted: ExtractedProductPricingSchema }),
+      execute: async ({ extracted }) => {
+        const { target_product_id, aov_cents, margin_pct } = extracted;
+
+        // Guard 1: target_product_id must equal the chosen product. We read
+        // the draft fresh here rather than trust an earlier-cached value
+        // because the LLM may attempt a write before product_id_choice has
+        // been seeded for this turn.
+        const { data: conv } = await ctx.supabase
+          .from("conversations")
+          .select("metadata")
+          .eq("id", ctx.conversationId)
+          .eq("user_id", ctx.userId)
+          .maybeSingle();
+        const chosenProductId = conv?.metadata?.working_draft?.user_inputs?.product_id_choice || null;
+        if (!chosenProductId) {
+          return err("no product chosen yet — ask the user to pick a product before extracting pricing");
+        }
+        if (chosenProductId !== target_product_id) {
+          return err(`target_product_id (${target_product_id}) does not match chosen product (${chosenProductId}); ask user to @-mention or pick the other product first`);
+        }
+
+        // Guard 2: ownership. RLS would block the patch anyway, but an
+        // explicit check returns a cleaner error to the LLM.
+        const { data: prodRow, error: prodErr } = await ctx.supabase
+          .from("products")
+          .select("id")
+          .eq("id", target_product_id)
+          .eq("user_id", ctx.userId)
+          .maybeSingle();
+        if (prodErr) return err(`product lookup failed: ${prodErr.message}`);
+        if (!prodRow) return err(`product not found or not owned by user (id=${target_product_id})`);
+
+        // Persist to BOTH layers:
+        //   1. working_draft per-plan override — closes the gate this turn,
+        //      tagged as user-stated for this plan.
+        //   2. products row — persists across future conversations so the
+        //      user doesn't re-state AOV every time they start a new chat
+        //      about this product. Matches card-submit behavior in
+        //      intakeDispatch.handleProductPricing (same columns, same
+        //      aov_source = "user_manual" tag).
+        const draftPatch = {};
+        if (aov_cents != null) draftPatch.aov_override_cents = aov_cents;
+        if (margin_pct != null) draftPatch.margin_override_pct = margin_pct;
+
+        const productUpdate = {};
+        if (aov_cents != null) {
+          productUpdate.aov_cents = aov_cents;
+          productUpdate.aov_source = "user_manual";
+          productUpdate.aov_last_computed_at = new Date().toISOString();
+        }
+        if (margin_pct != null) {
+          productUpdate.margin_percent = margin_pct;
+        }
+
+        const { error: writeErr } = await ctx.supabase
+          .from("products")
+          .update(productUpdate)
+          .eq("id", target_product_id)
+          .eq("user_id", ctx.userId);
+        if (writeErr) {
+          console.warn("[strategist:extract_product_pricing] products row update failed:", writeErr.message);
+          return err(`product save failed: ${writeErr.message}`);
+        }
+
+        // Bust the product cache so the next turn reads the fresh row
+        // instead of serving the stale cached snapshot. Pattern matches
+        // intakeDispatch.handleProductPricing.
+        try {
+          const meta = conv?.metadata || {};
+          const cache = { ...(meta.strategist_cache || {}) };
+          const sections = ["products", `products_one_v2_${target_product_id}`, "cohort"];
+          let dirty = false;
+          for (const s of sections) {
+            if (s in cache) { delete cache[s]; dirty = true; }
+          }
+          if (dirty) {
+            await ctx.supabase.from("conversations")
+              .update({ metadata: { ...meta, strategist_cache: cache } })
+              .eq("id", ctx.conversationId)
+              .eq("user_id", ctx.userId);
+            console.log("[strategist:extract_product_pricing] busted cache sections:", sections);
+          }
+        } catch (e) {
+          console.warn("[strategist:extract_product_pricing] cache bust failed:", e.message);
+          // Non-fatal — next turn just reads stale snapshot for one cycle.
+        }
+
+        const result = await patchUserInputs(ctx, draftPatch);
+        return result.ok
+          ? ok({
+              updated_draft: Object.keys(draftPatch),
+              updated_product: Object.keys(productUpdate),
+              extracted: { aov_cents, margin_pct },
+            })
+          : err(result.error);
+      },
+    }),
+
     update_geo: tool({
       description: "Set targeting geo. countries is required (ISO-2 codes); regions " +
         "optional. Defaults to US national if user doesn't specify; only call this " +
         "when the user expresses regional intent.",
       inputSchema: z.object({ geo_intent: GeoIntentSchema }),
       execute: async ({ geo_intent }) => {
+        // No-op guard: if the current geo_intent already matches what the LLM
+        // wants to write, skip the supabase write. Defends against the LLM
+        // not following the "do not call update_* redundantly" prompt rule
+        // and protects the flow from transient fetch failures on a write
+        // that wouldn't have changed anything anyway.
+        try {
+          const { data: conv } = await ctx.supabase
+            .from("conversations")
+            .select("metadata")
+            .eq("id", ctx.conversationId)
+            .eq("user_id", ctx.userId)
+            .maybeSingle();
+          const current = conv?.metadata?.working_draft?.user_inputs?.geo_intent;
+          if (current && Array.isArray(current.countries) && current.countries.length > 0) {
+            const sameCountries =
+              current.countries.length === geo_intent.countries.length &&
+              current.countries.every((c, i) => c === geo_intent.countries[i]);
+            const incomingRegions = geo_intent.regions || [];
+            const currentRegions = Array.isArray(current.regions) ? current.regions : [];
+            const sameRegions =
+              currentRegions.length === incomingRegions.length &&
+              currentRegions.every((r, i) => r === incomingRegions[i]);
+            if (sameCountries && sameRegions) {
+              return ok({ updated: "geo_intent", skipped: "already_set" });
+            }
+          }
+        } catch (_) {
+          // Read failure is non-fatal — fall through to the write.
+        }
         const result = await patchUserInputs(ctx, { geo_intent });
         return result.ok ? ok({ updated: "geo_intent" }) : err(result.error);
       },

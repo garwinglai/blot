@@ -1,6 +1,6 @@
 /**
  * Data Context Service
- * Fetches user data for AI context injection (assets, brand kit, integrations)
+ * Fetches user data for AI context injection (assets, brand kit)
  */
 
 /**
@@ -93,20 +93,17 @@ export function formatBrandKitAsContext(kit) {
  * Fetch user data needed for chat context
  * @param {object} supabase - Supabase client
  * @param {string} userId - User ID
- * @param {object} mentions - Mentioned items { assets: [], integrations: [] }
+ * @param {object} mentions - Mentioned items { assets: [], brand: [] }
  * @returns {Promise<object>} User data for context
  */
 export async function fetchUserData(supabase, userId, mentions) {
   const userData = {
     assets: [],
     brandKit: null,
-    integrations: [],
-    figmaAssets: [],
   };
 
   const needsAssets = mentions?.assets?.length > 0;
   const needsBrand = mentions?.brand?.length > 0;
-  const needsIntegrations = mentions?.integrations?.length > 0;
 
   const promises = [];
 
@@ -150,33 +147,6 @@ export async function fetchUserData(supabase, userId, mentions) {
             });
         })
     );
-  }
-
-  if (needsIntegrations) {
-    promises.push(
-      supabase
-        .from("user_integrations")
-        .select("platform, metadata, is_active, last_synced_at")
-        .eq("user_id", userId)
-        .eq("is_active", true)
-        .then(({ data }) => {
-          userData.integrations = data || [];
-        })
-    );
-
-    // Also fetch Figma assets if Figma is mentioned
-    if (mentions?.integrations?.includes("figma")) {
-      promises.push(
-        supabase
-          .from("brand_assets")
-          .select("name, asset_type, value")
-          .eq("user_id", userId)
-          .eq("source", "figma")
-          .then(({ data }) => {
-            userData.figmaAssets = data || [];
-          })
-      );
-    }
   }
 
   await Promise.all(promises);

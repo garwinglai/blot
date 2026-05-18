@@ -3,6 +3,7 @@
 import { memo, useState } from "react";
 import { motion } from "motion/react";
 import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { ChevronRightIcon } from "@heroicons/react/24/outline";
 import { ChevronRightIcon as ChevronRightSolid } from "@heroicons/react/24/solid";
 import ThinkingIndicator from "./ThinkingIndicator";
@@ -34,7 +35,6 @@ import {
   StrategistIntakeSubNiche,
   StrategistIntakeCatalog,
   StrategistBudgetScheduleCard,
-  StrategistWizardCard,
   StrategistSetupCard,
   StrategistProfitabilityCard,
   StrategistFunnelCard,
@@ -43,8 +43,9 @@ import {
 
 
 const USER_MENTION_COLORS = {
+  product: "nav-glow-text",
   asset: "text-grape",
-  integration: "nav-glow-text",
+  unresolved: "text-apricot/80 underline decoration-dotted decoration-apricot/60 underline-offset-2",
 };
 
 // Phase 4I.4: plain-English verb for the user-facing message when the
@@ -105,6 +106,15 @@ function buildMarkdownComponents({ onSendMessage, goChipStale } = {}) { return {
     );
   },
   strong: ({ children }) => <strong className="font-semibold text-ink">{children}</strong>,
+  code: ({ children }) => (
+    // Inline `code` (single-backtick) — used for UI affordances the user
+    // needs to scan, like the @ in "Type `@` in chat to reference a product".
+    // Default browser <code> styling is invisible inside chat bubbles;
+    // give it a plum-tinted chip so it reads as a UI feature, not prose.
+    <code className="inline-flex items-center px-1.5 py-0.5 mx-0.5 rounded-md bg-plum/12 text-plum font-mono text-[0.9em] font-medium border border-plum/15">
+      {children}
+    </code>
+  ),
   ul: ({ children }) => (
     <ul className="list-disc list-outside pl-5 my-3 space-y-2 text-ink [&_li]:leading-relaxed [&_li>p]:inline [&_li>p]:mb-0">
       {children}
@@ -119,6 +129,16 @@ function buildMarkdownComponents({ onSendMessage, goChipStale } = {}) { return {
   h2: ({ children }) => <h2 className="text-[17px] font-semibold mt-6 mb-2.5 text-ink leading-tight">{children}</h2>,
   h3: ({ children }) => <h3 className="text-[15px] font-semibold mt-5 mb-2 text-ink leading-tight">{children}</h3>,
   hr: () => <hr className="my-4 border-slate/20" />,
+  table: ({ children }) => (
+    <div className="my-3 overflow-x-auto rounded-lg border border-silver/40">
+      <table className="w-full text-[13px] text-ink border-collapse">{children}</table>
+    </div>
+  ),
+  thead: ({ children }) => <thead className="bg-silver/30 text-left">{children}</thead>,
+  tbody: ({ children }) => <tbody>{children}</tbody>,
+  tr: ({ children }) => <tr className="border-b border-silver/30 last:border-b-0 align-top">{children}</tr>,
+  th: ({ children }) => <th className="px-3 py-2 font-semibold text-ink/90">{children}</th>,
+  td: ({ children }) => <td className="px-3 py-2 text-ink/85 leading-relaxed">{children}</td>,
   img: ({ src, alt }) => {
     if (alt === "logo") {
       return <img src={src} alt="logo" className="inline-block w-10 h-10 rounded-md object-contain border border-silver/30" loading="lazy" />;
@@ -180,7 +200,7 @@ function stripCardMarkers(content) {
   return s;
 }
 
-function MessageContent({ content, isUser, variant, onSendMessage, goChipStale }) {
+function MessageContent({ content, isUser, variant, onSendMessage, goChipStale, products, assets }) {
   const isCampaign = variant === "campaign";
   const clean = isUser ? content : stripCardMarkers(content);
   const components = buildMarkdownComponents({ onSendMessage, goChipStale });
@@ -188,7 +208,7 @@ function MessageContent({ content, isUser, variant, onSendMessage, goChipStale }
   if (!isUser) {
     return (
       <div className="text-ink leading-relaxed text-[15px]">
-        <ReactMarkdown components={components}>{inlinePanelLinks(clean) || ""}</ReactMarkdown>
+        <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>{inlinePanelLinks(clean) || ""}</ReactMarkdown>
       </div>
     );
   }
@@ -197,20 +217,23 @@ function MessageContent({ content, isUser, variant, onSendMessage, goChipStale }
   if (isCampaign) {
     return (
       <div className="text-[15px] leading-relaxed text-paper [&_strong]:font-semibold">
-        <ReactMarkdown components={components}>{inlinePanelLinks(clean)}</ReactMarkdown>
+        <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>{inlinePanelLinks(clean)}</ReactMarkdown>
       </div>
     );
   }
 
-  // User messages in home chat: plain text with mention highlighting
-  const parts = parseContent(content);
+  // User messages in home chat: plain text with mention highlighting.
+  // parseContent is label-driven (longest-first) so multi-word product titles
+  // like "@The Collection Snowboard: Liquid" highlight in full.
+  const parts = parseContent(content, { products, assets });
   const colors = USER_MENTION_COLORS;
   return (
     <p className="whitespace-pre-wrap leading-relaxed text-paper text-[15px]">
       {parts.map((part, index) => {
         if (part.type === "mention") {
+          const styleKey = part.unresolved ? "unresolved" : part.mentionType;
           return (
-            <span key={index} className={`font-medium ${colors[part.mentionType]}`}>
+            <span key={index} className={`font-medium ${colors[styleKey] || ""}`}>
               {part.content}
             </span>
           );
@@ -315,7 +338,7 @@ function renderProseWithCards({ message, variant, onSendMessage, goChipStale }) 
   return out;
 }
 
-export default memo(function ChatMessage({ message, isThinking = false, isStreaming = false, variant, thinkingStep, thinkingContent, pipelineSteps, conversationId, isLatestPendingMessage = false, isLatestActivePlanEdit = false, intakeCardSuperseded = false, goChipStale = false, onPlanEditApply, currentPlan = null, onRefetchMessages, onRejectWithFollowUp, onSendMessage, onChoiceSelected, onProductImagesChoiceSelected, onProductSelectionConfirm, onProductSelectionSelected, hasAudienceTypeSelected, hasProductImagesSelected, productImagesSelectionStatus = "pending", optimisticProductImagesResolved = false, hasBudgetAndObjective, hiddenChoiceMessageIds, hiddenProductImagesMessageIds, hiddenProductSelectionMessageIds, productSelectionCompletedCount, cascadedPendingAction, onCascadedPendingActionChange, onViewPlan, onUploadFile, onNewChat, latestPlanMessageId, planRevising, planViewed, chatImages }) {
+export default memo(function ChatMessage({ message, isThinking = false, isStreaming = false, variant, thinkingStep, thinkingContent, pipelineSteps, conversationId, isLatestPendingMessage = false, isLatestActivePlanEdit = false, intakeCardSuperseded = false, goChipStale = false, onPlanEditApply, currentPlan = null, onRefetchMessages, onRejectWithFollowUp, onSendMessage, onChoiceSelected, onProductImagesChoiceSelected, onProductSelectionConfirm, onProductSelectionSelected, hasAudienceTypeSelected, hasProductImagesSelected, productImagesSelectionStatus = "pending", optimisticProductImagesResolved = false, hasBudgetAndObjective, hiddenChoiceMessageIds, hiddenProductImagesMessageIds, hiddenProductSelectionMessageIds, productSelectionCompletedCount, cascadedPendingAction, onCascadedPendingActionChange, onViewPlan, onUploadFile, onNewChat, latestPlanMessageId, planRevising, planViewed, chatImages, products = [], assets = [] }) {
   const isUser = message?.role === "user";
 
   if (isThinking) {
@@ -337,7 +360,7 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
           className="inline-block bg-ink text-paper px-4 py-3 max-w-[85%]"
           style={{ borderRadius: "12px 12px 12px 0" }}
         >
-          <MessageContent content={message.content} isUser={true} variant={variant} />
+          <MessageContent content={message.content} isUser={true} variant={variant} products={products} assets={assets} />
         </div>
       </div>
     );
@@ -499,14 +522,6 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
         {hasPlanDocument && (!latestPlanMessageId || message.id === latestPlanMessageId) && planRevising && (
           <p className="mt-3 text-sm text-slate/60 italic">Revising plan...</p>
         )}
-        {message.metadata?.campaign_entity_id && (
-          <CampaignLinkCard
-            campaignId={message.metadata.campaign_entity_id}
-            planId={message.metadata.plan_id}
-            campaignName={message.metadata.campaign_name || message.metadata.plan_data?.campaign_name}
-            status="planning"
-          />
-        )}
         {message.metadata?.panel_request && (
           <PanelRequestCard
             panels={message.metadata.panel_request.panels}
@@ -549,14 +564,6 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
             default:                 return null;
           }
         })()}
-        {message.metadata?.intake_wizard_request && (
-          <StrategistWizardCard
-            request={message.metadata.intake_wizard_request}
-            conversationId={conversationId}
-            onSendMessage={onSendMessage}
-            disabled={!onSendMessage || intakeCardSuperseded}
-          />
-        )}
         {message.metadata?.plan_alerts_text && (
           <div className="mt-4">
             <MessageContent content={message.metadata.plan_alerts_text} isUser={false} variant={variant} />
@@ -582,11 +589,20 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
           }
           return <ToolErrorCard toolError={message.metadata.tool_error} />;
         })()}
-        {isStreaming && (
+        {isStreaming && !message.metadata?.plan_pending && (
           <span
             className="inline-block w-[2px] h-[1.1em] bg-plum ml-0.5 align-middle animate-typewriter-caret"
           />
         )}
+        {message.metadata?.campaign_entity_id ? (
+          <CampaignLinkCard
+            campaignId={message.metadata.campaign_entity_id}
+            planId={message.metadata.plan_id}
+            campaignName={message.metadata.campaign_name || message.metadata.plan_data?.campaign_name}
+          />
+        ) : message.metadata?.plan_pending ? (
+          <CampaignLinkCard loading />
+        ) : null}
       </div>
       {!rejected && pendingAction && pendingAction.action === "update_plan" && (
         <PlanEditApprovalCard

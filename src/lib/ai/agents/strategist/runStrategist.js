@@ -70,7 +70,6 @@ const TOOL_STATUS_PHRASES = {
   ask_user: "",
   request_panel: "",
   request_intake_card: "",
-  request_intake_wizard: "",
   update_user_intent: "",
   update_product_choice: "",
   update_aov_override: "",
@@ -223,16 +222,22 @@ export async function runStrategist({
 
   // Derive a "chosen product" hint BEFORE context load. Two sources, in
   // order of authority:
-  //   1. Prior working_draft.user_inputs.product_id_choice (locked-in
-  //      pick from a previous turn)
-  //   2. This turn's @-mention (mentions.products[0])
+  //   1. This turn's @-mention (mentions.products[0]) — a fresh @-mention
+  //      means the user is switching products; we must load the new
+  //      product's snapshot, not the stale prior choice.
+  //   2. Prior working_draft.user_inputs.product_id_choice (locked-in
+  //      pick from a previous turn) — used when no @-mention this turn.
   // When set, loadProducts fetches ONLY that product row instead of the
   // top-30 catalog + N signed asset URLs. Big win on the first turn after
   // @-mention; downstream consumers (gap classifier, prompt rendering) all
   // work fine with a 1-element products array.
   const priorProductChoice = conversation?.metadata?.working_draft?.user_inputs?.product_id_choice || null;
-  const mentionedProductIdEarly = Array.isArray(mentions?.products) ? mentions.products[0] : null;
-  const chosenProductIdHint = priorProductChoice || mentionedProductIdEarly || null;
+  const mentionedProductsEarly = Array.isArray(mentions?.products) ? mentions.products : [];
+  // Single @-mention → use it as the snapshot hint (overrides prior). Multiple
+  // @-mentions → skip the hint so the catalog loader fetches the top-30 and
+  // both products are visible to the LLM, which then asks which to advertise.
+  const mentionedProductIdEarly = mentionedProductsEarly.length === 1 ? mentionedProductsEarly[0] : null;
+  const chosenProductIdHint = mentionedProductIdEarly || (mentionedProductsEarly.length === 0 ? priorProductChoice : null);
 
   let context;
   let intent;
@@ -330,25 +335,30 @@ export async function runStrategist({
       }
     }
 
-    // Audience seed — when the user hasn't set a saved default, fall back
-    // to cold_prospecting. Previously we auto-filled customer_list_choice
-    // from the first available audience whenever lists existed, but this
-    // silently committed the campaign to using that list for exclusion +
-    // potentially lookalike seeding — without the user ever agreeing to
-    // it as a default. Blot would then truthfully report "I'm using your
-    // list to exclude past buyers" while the user assumed nothing was
-    // auto-selected. Fix: cold_prospecting fallback regardless of whether
-    // lists exist. The Setup card surfaces "Test list · No default set"
-    // with a tap-to-set affordance, and Blot's prose mentions the list
-    // is uploaded-but-not-active so the founder can set it explicitly.
+    // Audience seed policy:
+    //   - No audiences on file AND no saved default → seed cold_prospecting.
+    //     The user has nothing to pick from; cold is the only viable path.
+    //     customer_list becomes a SOFT recommendation ("upload a list") rather
+    //     than a HARD gap that can't be answered.
+    //   - Audiences ON FILE but no saved default → leave customer_list_choice
+    //     null so the gap classifier surfaces customer_list as a HARD gap. The
+    //     user picks their list or cold prospecting on the intake card. We do
+    //     NOT silently commit to cold here — that would hide the fact that the
+    //     user has a real list available and bias Blot toward never using it.
+    //
+    // History: we previously auto-filled from the first available audience,
+    // which silently committed the campaign to that list for exclusion / LAL
+    // without the user ever agreeing. Earlier fix swung to cold_prospecting
+    // regardless; this revision splits the cases so the silent-commit rule
+    // applies in both directions.
     if (workingDraft.user_inputs.customer_list_choice == null) {
-      workingDraft.user_inputs.customer_list_choice = "cold_prospecting";
       const availableAudiences = context.context_snapshot?.meta?.audiences || [];
-      console.log(
-        availableAudiences.length > 0
-          ? `[strategist:seed] auto-filled customer_list_choice = cold_prospecting (${availableAudiences.length} list(s) uploaded but no default audience saved — user must set one to use them)`
-          : "[strategist:seed] auto-filled customer_list_choice = cold_prospecting (no audiences on file)"
-      );
+      if (availableAudiences.length === 0) {
+        workingDraft.user_inputs.customer_list_choice = "cold_prospecting";
+        console.log("[strategist:seed] auto-filled customer_list_choice = cold_prospecting (no audiences on file)");
+      } else {
+        console.log(`[strategist:seed] skipped customer_list seed — ${availableAudiences.length} list(s) uploaded but no default saved; surfacing customer_list as HARD gap so user picks explicitly`);
+      }
     }
   }
   // NOTE: context_snapshot is intentionally NOT stored on the draft. It's
@@ -358,33 +368,39 @@ export async function runStrategist({
   // tool calls because the persisted snapshot got stale or lost).
 
   // ── Resolve @ and # mentions ──────────────────────────────────────────
-  // Frontend @-product / #-asset / /-integration mentions arrive tagged with
-  // database IDs. We use IDs directly instead of fuzzy-matching names.
-  //   @product → auto-fill product_id_choice (only when empty, never override)
+  // Frontend @-product / #-asset mentions arrive tagged with database IDs.
+  // We use IDs directly instead of fuzzy-matching names.
+  //   @product → auto-fill product_id_choice (only when exactly one mentioned,
+  //              never override an existing pick)
   //   #asset   → surfaced in system prompt as [MENTIONED ASSETS] for creative reference
-  const mentionedProductId = Array.isArray(mentions?.products) ? mentions.products[0] : null;
+  const mentionedProductIds = Array.isArray(mentions?.products) ? mentions.products : [];
   const mentionedAssetIds = Array.isArray(mentions?.assets) ? mentions.assets : [];
-  const mentionedIntegrations = Array.isArray(mentions?.integrations) ? mentions.integrations : [];
 
-  if (mentionedProductId && !workingDraft.user_inputs.product_id_choice) {
+  if (mentionedProductIds.length > 0 || mentionedAssetIds.length > 0) {
+    console.log("[strategist:mention] received", {
+      products: mentionedProductIds,
+      assets: mentionedAssetIds,
+      prior_choice: workingDraft.user_inputs.product_id_choice || null,
+    });
+  }
+  if (mentionedProductIds.length === 1 && !workingDraft.user_inputs.product_id_choice) {
     workingDraft = {
       ...workingDraft,
-      user_inputs: { ...workingDraft.user_inputs, product_id_choice: mentionedProductId },
+      user_inputs: { ...workingDraft.user_inputs, product_id_choice: mentionedProductIds[0] },
       updated_at: new Date().toISOString(),
     };
-    console.log("[strategist:mention] auto-filled product_id_choice =", mentionedProductId);
+    console.log("[strategist:mention] auto-filled product_id_choice =", mentionedProductIds[0]);
+  } else if (mentionedProductIds.length > 1) {
+    console.log("[strategist:mention] multiple products referenced — deferring pick to LLM:", mentionedProductIds);
   }
   if (mentionedAssetIds.length > 0) {
     console.log("[strategist:mention] assets referenced =", mentionedAssetIds);
-  }
-  if (mentionedIntegrations.length > 0) {
-    console.log("[strategist:mention] integrations referenced =", mentionedIntegrations);
   }
 
   // Persist any first-turn / mention-driven seeding.
   // Awaited because the end-of-turn metadata write (below) needs this row landed
   // before it re-reads fresh metadata, otherwise we race and lose the seeding.
-  if (!context.working_draft || mentionedProductId) {
+  if (!context.working_draft || mentionedProductIds.length > 0) {
     try {
       await persistWorkingDraft(supabase, conversationId, userId, conversation?.metadata, workingDraft);
       console.log("[strategist:persist] seeded working_draft (first turn / mention)");
@@ -725,6 +741,11 @@ export async function runStrategist({
   })();
   if (gaps.hard.length === 0 && !planAlreadyProposed && draftHasNoPlan && !recsPendingAck) {
     try {
+      // Signal to the frontend that a plan is being built THIS turn so the
+      // CampaignLinkCard renders a loading skeleton at the top of the bubble
+      // from the start instead of appearing as a surprise after the stream.
+      emitSSE({ type: "plan_pending" });
+
       const decisionContext = computeDecisionContext({
         workingDraft,
         contextSnapshot: context.context_snapshot,
@@ -931,7 +952,7 @@ export async function runStrategist({
 
   const { staticPrefix, dynamicSuffix } = buildStrategistPromptParts({
     context, mode, intent, phase, gaps, userMessage: userContent,
-    mentions: { products: mentions?.products || [], assets: mentionedAssetIds, integrations: mentionedIntegrations },
+    mentions: { products: mentions?.products || [], assets: mentionedAssetIds },
     shouldEmitIntroSummary,
     planAlreadyEmitted: !!preStreamPlanDocument,
   });
@@ -966,13 +987,6 @@ export async function runStrategist({
   let planDocument = preStreamPlanDocument;
   let panelRequest = null;
   let intakeCardRequest = null;
-  // intakeWizardRequest carries the multi-card payload when the LLM picks
-  // request_intake_wizard over request_intake_card. Mutually exclusive with
-  // intakeCardRequest in practice — the LLM should pick one tool per turn,
-  // and the metadata key the frontend reads is whichever the LLM actually
-  // populated. (If both somehow surface, the wizard takes precedence since
-  // it covers the card's gap and more.)
-  let intakeWizardRequest = null;
   let lastAskUser = null;
   let tokens = { prompt: 0, completion: 0, total: 0 };
   const lastToolCalls = [];
@@ -1091,18 +1105,6 @@ export async function runStrategist({
               // canonical chat for this turn. Keeping the preamble produces
               // the "Blot responded twice" bug (paraphrased duplicate) and
               // can leak hallucinated budget numbers that contradict the card.
-              pendingText = "";
-              chatReasoningEmitted = true;
-              fullContent += (fullContent ? "\n\n" : "") + parsed.chat_reasoning;
-              emitSSE({ type: "chunk", content: parsed.chat_reasoning });
-            }
-          } else if (part.toolName === "request_intake_wizard" && parsed.intake_wizard_request) {
-            intakeWizardRequest = parsed.intake_wizard_request;
-            if (parsed.chat_reasoning) {
-              // Same "drop the preamble" rule as request_intake_card —
-              // chat_reasoning is the canonical chat for this turn. The
-              // wizard's per-step subtitles handle the per-card 'why'; the
-              // chat_reasoning frames the bundle.
               pendingText = "";
               chatReasoningEmitted = true;
               fullContent += (fullContent ? "\n\n" : "") + parsed.chat_reasoning;
@@ -1511,7 +1513,7 @@ export async function runStrategist({
           phase: postToolPhaseForFallback,
           gaps: postToolGapsForFallback,
           userMessage: userContent,
-          mentions: { products: mentions?.products || [], assets: mentionedAssetIds, integrations: mentionedIntegrations },
+          mentions: { products: mentions?.products || [], assets: mentionedAssetIds },
           shouldEmitIntroSummary,
           planAlreadyEmitted: !!preStreamPlanDocument,
         });
@@ -1587,14 +1589,6 @@ export async function runStrategist({
                 //       and the fallback's reasoning is what matches the card.
                 // Suppress only when original ALREADY surfaced a card — that's
                 // the duplicate-response case.
-                if (parsed.chat_reasoning && (preFallbackContentLength < 50 || !originalHadCard)) {
-                  fallbackPendingText = "";
-                  fallbackChatReasoningEmitted = true;
-                  fullContent += (fullContent ? "\n\n" : "") + parsed.chat_reasoning;
-                  emitSSE({ type: "chunk", content: parsed.chat_reasoning });
-                }
-              } else if (retryPart.toolName === "request_intake_wizard" && parsed.intake_wizard_request) {
-                intakeWizardRequest = parsed.intake_wizard_request;
                 if (parsed.chat_reasoning && (preFallbackContentLength < 50 || !originalHadCard)) {
                   fallbackPendingText = "";
                   fallbackChatReasoningEmitted = true;
@@ -1776,6 +1770,11 @@ export async function runStrategist({
   // ever emitting the campaign_plans row.
   if (justAckedRecommendations && finalHardGapsClear && finalDraftNotProposed) {
     try {
+      // Signal to the frontend that a plan is being built so the loading
+      // skeleton renders during the post-ack articulator + fused-emit window
+      // instead of leaving the user staring at a dead cursor.
+      emitSSE({ type: "plan_pending" });
+
       const decisionContext = computeDecisionContext({
         workingDraft: finalDraft,
         contextSnapshot: context.context_snapshot,
@@ -2014,8 +2013,68 @@ export async function runStrategist({
   // Enrich intake card request with prefill from context_snapshot so the
   // wrapper component doesn't need a follow-up fetch. Card-type-specific:
   // brand_economics needs the chosen product + brand_kit AOV/margin defaults.
+  //
+  // DB fallback: when the chosen product is set but the snapshot's products
+  // list misses (recent Shopify import, cohort filter, or a product-switch
+  // race where the new product wasn't loaded yet), pre-fetch the row from
+  // the products table and pass it as `hydratedProduct`. Without this the
+  // intake card opens empty.
+  let hydratedProductForCard = null;
+  if (intakeCardRequest) {
+    const draftForLookup = finalDraft || workingDraft;
+    const productId =
+      intakeCardRequest?.product_id ||
+      draftForLookup?.user_inputs?.product_id_choice ||
+      null;
+    const inSnapshot = productId
+      ? !!(context.context_snapshot?.business?.products || []).find(
+          (p) => p.id === productId || p.shopify_product_id === productId,
+        )
+      : false;
+    if (productId && !inSnapshot) {
+      try {
+        const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+        const fields =
+          "id, shopify_product_id, title, price_cents, aov_cents, aov_source, aov_last_computed_at, margin_percent, product_type, product_url, status";
+        const lookupRes = UUID_RE.test(productId)
+          ? await supabase.from("products").select(fields)
+              .eq("user_id", userId).eq("id", productId).maybeSingle()
+          : await supabase.from("products").select(fields)
+              .eq("user_id", userId).eq("shopify_product_id", productId).maybeSingle();
+        const row = lookupRes?.data || null;
+        if (row) {
+          // Map to the loadProducts shape so enrichIntakeCardRequest sees
+          // the same fields it expects from a snapshot product.
+          hydratedProductForCard = {
+            id: row.id,
+            shopify_product_id: row.shopify_product_id,
+            name: row.title,
+            product_type: row.product_type,
+            price_cents: row.price_cents,
+            aov_cents: row.aov_cents ?? null,
+            aov_source: row.aov_source ?? null,
+            aov_last_computed_at: row.aov_last_computed_at ?? null,
+            margin_pct: row.margin_percent,
+            image_url: null,
+            landing_page_url: row.product_url,
+            status: row.status,
+          };
+          console.log("[strategist:enrich] hydrated product from DB fallback:", row.id);
+        } else if (lookupRes?.error) {
+          console.warn("[strategist:enrich] DB fallback lookup error:", lookupRes.error.message);
+        }
+      } catch (err) {
+        console.warn("[strategist:enrich] DB fallback threw:", err.message);
+      }
+    }
+  }
   const enrichedIntakeCard = intakeCardRequest
-    ? enrichIntakeCardRequest(intakeCardRequest, context.context_snapshot, finalDraft || workingDraft)
+    ? enrichIntakeCardRequest(
+        intakeCardRequest,
+        context.context_snapshot,
+        finalDraft || workingDraft,
+        hydratedProductForCard,
+      )
     : null;
 
   console.log("[strategist:turn:end]");
@@ -2025,7 +2084,6 @@ export async function runStrategist({
     plan_emitted: !!planDocument,
     panel_request: !!panelRequest,
     intake_card: enrichedIntakeCard?.card_type || null,
-    intake_wizard: intakeWizardRequest ? intakeWizardRequest.cards?.map((c) => c.card_type) : null,
     ask_user: !!lastAskUser,
     response_chars: fullContent.length,
     tokens_total: tokens.total,
@@ -2067,7 +2125,6 @@ export async function runStrategist({
     }),
     ...(panelRequest && { panel_request: panelRequest }),
     ...(enrichedIntakeCard && { intake_card_request: enrichedIntakeCard }),
-    ...(intakeWizardRequest && { intake_wizard_request: intakeWizardRequest }),
     ...(lastAskUser && { ask_user: lastAskUser }),
     ...(setupCardRows && setupCardRows.length && { setup_card: { rows: setupCardRows } }),
     ...(profitabilityPnl && { profitability_pnl: profitabilityPnl }),

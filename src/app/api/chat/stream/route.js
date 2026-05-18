@@ -88,11 +88,6 @@ export async function POST(request) {
       // See src/lib/ai/agents/strategist/syntheticTrigger/.
       source,
       card_type,
-      // Wizard batch counterpart — StrategistWizardCard sends an ordered
-      // array of card_types after /api/strategist/intake-submit-wizard.
-      // The last entry is the "I just finished this" signal for next-gap
-      // surfacing in runSyntheticTrigger.
-      card_types,
     } = await request.json();
     if (!conversationId || !content) {
       return new Response(JSON.stringify({ error: "conversationId and content are required" }), {
@@ -204,20 +199,39 @@ export async function POST(request) {
     //   - campaign_id on conversation metadata → ANALYZE
     //   - source: intake-submit + card_type → strategist will handle as
     //     a synthetic trigger (skip classify; it's already plan-mode by design)
-    //   - source: intake-submit-wizard + card_types[] → same, wizard batch
     const reqUrl = new URL(request.url);
     const campaignIdForRouting = conversation?.metadata?.campaign_id || null;
-    const wizardCardTypes = Array.isArray(card_types) ? card_types.filter(Boolean) : [];
-    const effectiveCardType = card_type || wizardCardTypes[wizardCardTypes.length - 1] || null;
-    const isIntakeSubmit =
-      (source === "intake-submit" && !!card_type) ||
-      (source === "intake-submit-wizard" && wizardCardTypes.length > 0);
+    const effectiveCardType = card_type || null;
+    const isIntakeSubmit = source === "intake-submit" && !!card_type;
+
+    // Mid-plan lock: once a product is picked and the plan hasn't been
+    // proposed yet, every follow-up turn belongs to the strategist —
+    // even if the user's message looks like a generic question
+    // ("what about $100/day?", "should I run national?"). The classifier
+    // doesn't see working_draft state, so it can mis-route these to
+    // CONVERSE / ANALYZE and drop the strategist's accumulated context.
+    const stratWorkingDraft = conversation?.metadata?.working_draft || null;
+    const midPlanLock =
+      !!stratWorkingDraft?.user_inputs?.product_id_choice &&
+      !stratWorkingDraft?.user_inputs?.proposed_at;
+
+    // @-product mention lock: when the user references one or more products
+    // by @-mention, they're (almost always) planning a campaign for that
+    // product, not asking an analytics question. The classifier sometimes
+    // misreads "compare @A vs @B" as ANALYZE because of the word "compare";
+    // anchor on the mention signal so the strategist always handles these.
+    const mentionedProductsForRouting = Array.isArray(mentions?.products) ? mentions.products : [];
+    const hasProductMention = mentionedProductsForRouting.length > 0;
 
     let earlyClassification = null;
     let earlyClassifiedMode;
     if (campaignIdForRouting) {
       earlyClassifiedMode = MODES.ANALYZE;
     } else if (isIntakeSubmit) {
+      earlyClassifiedMode = MODES.PLAN;
+    } else if (midPlanLock) {
+      earlyClassifiedMode = MODES.PLAN;
+    } else if (hasProductMention) {
       earlyClassifiedMode = MODES.PLAN;
     } else {
       earlyClassification = await classifyMode({
@@ -293,12 +307,10 @@ export async function POST(request) {
 
       // Synthetic-trigger short-circuit: when the user message is an
       // intake-submit confirmation receipt (frontend signals via
-      // `source: "intake-submit"` + `card_type`, or the wizard equivalent
-      // `source: "intake-submit-wizard"` + `card_types[]`), bypass the
-      // conversational LLM entirely. runSyntheticTrigger reuses the same
-      // state-computation modules but skips the tool-stream that produced
-      // the snag/loop bugs. Free-form chat (no source flag) still routes
-      // through runStrategist.
+      // `source: "intake-submit"` + `card_type`), bypass the conversational
+      // LLM entirely. runSyntheticTrigger reuses the same state-computation
+      // modules but skips the tool-stream that produced the snag/loop bugs.
+      // Free-form chat (no source flag) still routes through runStrategist.
       const isSyntheticTrigger = isIntakeSubmit;
 
       const stratStream = new ReadableStream({

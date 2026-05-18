@@ -21,6 +21,8 @@ export default function ChatInputField({
   onShowMore,
   onHighlightIndex,
   onAddNew,
+  products,
+  assets,
   compact = false,
 }) {
   const overlayRef = useRef(null);
@@ -42,7 +44,7 @@ export default function ChatInputField({
         className={`absolute inset-0 pointer-events-none whitespace-pre-wrap break-words overflow-y-auto overflow-x-hidden [&::-webkit-scrollbar]:hidden [scrollbar-width:none] ${compact ? "text-sm" : "text-md"}`}
         aria-hidden="true"
       >
-        <ChatInputTextOverlay value={value} trigger={trigger} />
+        <ChatInputTextOverlay value={value} trigger={trigger} products={products} assets={assets} />
       </div>
       <textarea
         ref={inputRef}

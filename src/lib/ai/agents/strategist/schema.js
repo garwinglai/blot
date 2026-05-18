@@ -34,6 +34,7 @@
  * @property {string | null} product_id_choice
  * @property {number | null} aov_override_cents — per-plan override; bypasses brand_kit cascade. Truncated cascade: no industry-prior fallback.
  * @property {number | null} margin_override_pct — same truncated cascade as aov.
+ * @property {Record<string, string>} [aov_acked_for_product] — per-product ack timestamps (ISO). Stamped on every product_pricing card submit for that product_id in THIS conversation. Gap classifier reads this to close the AOV gate after one prompt without pinning the gate forever via a product-row timestamp. Fresh conversations re-prompt because real AOV vs price-fallback materially changes break-even math.
  * @property {BudgetIntent | null} budget_intent — USER-CONFIRMED plan choices (set on card submit)
  * @property {BudgetExtraction | null} budget_extraction — SPECULATIVE signals from chat (set by extract_budget_intent)
  * @property {GeoIntent | null} geo_intent
@@ -335,6 +336,7 @@ export function emptyWorkingDraft() {
       product_id_choice: null,
       aov_override_cents: null,
       margin_override_pct: null,
+      aov_acked_for_product: {},
       // budget_intent: USER-CONFIRMED only — set on card submit.
       // budget_extraction: SPECULATIVE signals from chat — set by
       // extract_budget_intent. Strategy classifier reads extraction only

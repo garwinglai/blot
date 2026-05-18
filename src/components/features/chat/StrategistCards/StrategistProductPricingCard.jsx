@@ -54,15 +54,12 @@ export default function StrategistProductPricingCard({
   conversationId,
   onSendMessage,
   disabled,
-  // Embedded mode — used by StrategistWizardCard. Skips chrome + own
-  // Continue button + own POST. Bubbles validated payload via onChange
-  // so the wizard collects across steps and submits in batch.
+  // Embedded mode (currently unused; kept for prop-shape stability).
   embedded = false,
   onChange,
   initialValue,
 }) {
   const product = request?.prefill?.product || null;
-  const brandKitDefaults = request?.prefill?.brand_kit || null;
   const reason = request?.reason || null;
 
   const initialPrice = product?.price_cents ?? null;
@@ -75,12 +72,6 @@ export default function StrategistProductPricingCard({
   const initialMargin = product?.margin_pct ?? null;
   const initialType = normalizeProductType(product?.product_type) || "";
   const initialUrl = product?.product_url || "";
-
-  // AOV provenance — drives the helper text under the AOV input. Auto-computed
-  // values get a "From your Shopify baskets" badge so the user knows it's
-  // data-backed; user-entered values stick. The 'user_skipped' source is
-  // no longer reachable — AOV is required on this card now.
-  const aovSource = product?.aov_source || null;
 
   const [productUrl, setProductUrl] = useState(initialUrl);
   const [priceDollars, setPriceDollars] = useState(
@@ -270,9 +261,6 @@ export default function StrategistProductPricingCard({
             disabled={disabled || submitting || submitted}
             className="w-full text-[13px] text-ink bg-paper border border-slate/20 rounded-lg px-2.5 py-1.5 outline-none focus:ring-1 focus:ring-plum/30 placeholder:text-slate/30"
           />
-          <span className="text-[11px] text-ink/40">
-            Where Meta sends traffic for this campaign.
-          </span>
         </div>
 
         <div className="grid grid-cols-3 gap-3">
@@ -291,7 +279,6 @@ export default function StrategistProductPricingCard({
                 className="w-full text-[13px] text-ink bg-transparent px-1.5 py-1.5 outline-none tabular-nums"
               />
             </div>
-            <span className="text-[11px] text-ink/40">List price per unit</span>
           </div>
           <div className="flex flex-col gap-1">
             <label className="text-[12px] text-slate/60">Avg order value</label>
@@ -308,11 +295,6 @@ export default function StrategistProductPricingCard({
                 className="w-full text-[13px] text-ink bg-transparent px-1.5 py-1.5 outline-none tabular-nums"
               />
             </div>
-            <span className="text-[11px] text-ink/40">
-              {aovSource === "shopify_basket" && initialAov != null && initialAov > 0
-                ? `From your Shopify baskets — avg basket when this product converts`
-                : "Basket total when this converts"}
-            </span>
           </div>
           <div className="flex flex-col gap-1">
             <label className="text-[12px] text-slate/60">Profit margin</label>
@@ -328,15 +310,8 @@ export default function StrategistProductPricingCard({
               />
               <span className="text-[13px] text-slate/40 pr-2.5 select-none">%</span>
             </div>
-            <span className="text-[11px] text-ink/40">Gross margin per sale</span>
           </div>
         </div>
-
-        <p className="text-[11px] text-ink/50 leading-snug px-1">
-          AOV captures bundle / cross-sell — the average basket total when this product converts. {aovSource === "shopify_basket"
-            ? <>Pre-filled from your real Shopify orders. Edit if you know better.</>
-            : <>Optional — leave blank if you don&apos;t know yet. Blot will fall back to the product price as a conservative floor. Fill in when you know your real average basket.</>}
-        </p>
 
         <div className="flex flex-col gap-1">
           <label className="text-[12px] text-slate/60">Product type</label>
@@ -351,9 +326,6 @@ export default function StrategistProductPricingCard({
               <option key={t.value} value={t.value}>{t.label}</option>
             ))}
           </select>
-          <span className="text-[11px] text-ink/40">
-            Gates which campaign path runs. Today only Physical and Digital launch live; Service and Subscription are coming soon.
-          </span>
           {typeIneligible && (
             <div className="flex items-start gap-2 px-3 py-2 mt-1 rounded-md border border-amber-200/60 bg-amber-50/50">
               <ExclamationTriangleIcon className="w-4 h-4 text-amber-700 mt-0.5 shrink-0" />

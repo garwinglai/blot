@@ -158,55 +158,48 @@ export function composeProfitabilityResponse({ rec, product, products }) {
  * Compose deterministic budget + schedule prose for the synthetic-trigger
  * preamble when the next intake card is budget_schedule.
  *
- * Why this exists: the synthetic-trigger handler skips the LLM, so the
- * "lead with the call, show the math, explain the schedule" beat the LLM
- * normally writes never fires on intake-submit turns. Without it, the user
- * sees a 46-character preamble and a card with no reasoning above it.
- *
- * The output mirrors the LLM's Go-path chat_reasoning shape one-for-one:
- *   1. Bold call (daily + duration + product)
- *   2. Math beat with NAMED sources (cited publishers from funnel_estimate)
- *   3. Funnel-range explanation (CPM / click rate / buy rate ranges +
- *      why the projection spans a range)
- *   4. [[FUNNEL_CARD]] marker for the visual
- *   5. Schedule sub-head + three checkpoints (kill / refresh / scale)
- *   6. Card hand-off
- *
- * Profitability framing is intentionally OUT — that surfaces in
- * warnings_review AFTER the user picks a budget.
+ * Voice rules — must match the LLM-path prompts (systemPrompt.js +
+ * tools/requestIntakeCard.js):
+ *   - BUSINESS LANGUAGE, not Meta-algorithm internals. Banned phrases:
+ *     "learning phase", "50-event threshold", "50 paying customers (to
+ *     exit/before Meta)", "math floor", "I sized", "I'm sizing".
+ *   - NO MATH WALKTHROUGHS like "$X × 50 ÷ 7 = $Y/day". The card carries
+ *     the arithmetic; this chat carries the call. We CAN reference the
+ *     individual numbers (break-even, projected cost per customer, daily,
+ *     duration) — we just don't string them into a formula.
+ *   - EXPLICITLY LABEL every number. "$305 cost per customer", "$180
+ *     break-even per sale", "$73 profit per sale at break-even". Never
+ *     bare dollar amounts.
+ *   - STRUCTURE: lead with the call, then the break-even / profit math,
+ *     then trade-off, then card CTA. Trim what isn't load-bearing — 2-3
+ *     paragraphs is the right length most turns; one paragraph is fine
+ *     when everything lines up cleanly.
  *
  * Returns null if either rec or strategy is missing the fields we need.
  */
 export function composeBudgetScheduleResponse({ rec, strategy, productName }) {
   if (!rec || !strategy) return null;
   const projectedCpa = rec.projected_cpa_cents;
+  const breakEvenCpa = rec.break_even_cpa_cents;
+  const aovCents = rec.aov_cents ?? null;
+  const marginPct = rec.margin_pct ?? null;
+  const aovSource = rec.aov_source || null;
   const recommendedDaily = rec.recommended_daily_cents;
   const duration = strategy.recommended_duration_days || 7;
   if (projectedCpa == null || recommendedDaily == null) return null;
 
-  // All dollar values render as whole dollars. Daily uses the same helper
-  // as the card prefill (src/lib/utils/budget.js) so chat and card always
-  // show the same recommended number.
   const $ = (c) => c == null ? "?" : `$${Math.round(c / 100).toLocaleString()}`;
   const $daily = (c) => {
     const rounded = roundDailyForDisplayCents(c);
     return rounded == null ? "?" : `$${Math.round(rounded / 100).toLocaleString()}`;
   };
 
-  // CPM in cents → dollars (range stays as integers).
-  const cpmDollars = (cents) => `$${Math.round(cents / 100)}`;
-  // CTR/CVR percent points → "0.6%" / "1.9%" format (1 decimal, no trailing 0s).
-  const pct = (n) => `${n % 1 === 0 ? n.toFixed(0) : n.toFixed(1)}%`;
-
-  const productPhrase = productName ? ` to test **${productName}**` : "";
+  const productPhrase = productName ? ` for **${productName}**` : "";
 
   const fe = rec.funnel_estimate;
   const hasFunnelData = !!(fe?.cpm_cents && fe?.ctr_pct && fe?.cvr_pct && !fe?.declined);
 
-  // Extract a tight, citation-style source phrase ("Revealbot and WordStream
-  // 2025 benchmarks") from the per-metric sources arrays. Dedupes publishers
-  // across CPM/CTR/CVR; strips boilerplate ("Meta Ads Benchmark Report",
-  // "State of DTC", etc.) so the result reads like a citation, not a URL.
+  // Short source phrase — cap at one publisher to keep it conversational.
   const sourcePhrase = (() => {
     if (rec.projected_source === "calibrated_meta_history") {
       return "calibrated from your past Meta campaigns";
@@ -214,74 +207,71 @@ export function composeBudgetScheduleResponse({ rec, strategy, productName }) {
     if (rec.projected_source === "relevance_matched_funnel") {
       return "based on past Meta ad sets that match this campaign";
     }
-    // Funnel-estimator path: pull from the actual sources in fe.*.sources.
-    if (!hasFunnelData) return "from industry benchmarks for your category";
-    const collected = [];
+    if (!hasFunnelData) return "industry benchmarks for your category";
     for (const metric of [fe.cpm_cents, fe.ctr_pct, fe.cvr_pct]) {
       for (const s of metric?.sources || []) {
-        // Each source is {name, year}. Pull a clean publisher token from the
-        // name — first 1-2 words before "Meta", "State", "Industry",
-        // "Benchmark", "Report", etc.
         const publisher = (s.name || "")
           .replace(/Meta Ads.*$|State of.*$|Industry Benchmarks.*$|Benchmark.*$|Report.*$|Trends.*$|Commerce.*$/i, "")
           .trim()
           .replace(/[,\s]+$/, "");
-        if (publisher) collected.push({ publisher, year: s.year });
+        if (publisher) return `${publisher} ${s.year} benchmarks`;
       }
     }
-    // Dedupe by publisher (keep first year seen).
-    const seen = new Set();
-    const unique = [];
-    for (const c of collected) {
-      if (seen.has(c.publisher)) continue;
-      seen.add(c.publisher);
-      unique.push(c);
-      if (unique.length >= 2) break;  // Cap at 2 publishers per the citation rule.
-    }
-    if (unique.length === 0) return "from industry benchmarks for your category";
-    const year = unique[0].year;
-    const phrase = unique.length === 1
-      ? `sourced from ${unique[0].publisher} ${year} benchmarks`
-      : `sourced from ${unique[0].publisher} and ${unique[1].publisher} ${year} benchmarks`;
-    return phrase;
+    return "industry benchmarks for your category";
   })();
 
+  const unprofitable = breakEvenCpa != null && projectedCpa > breakEvenCpa;
+  const perSaleGap = unprofitable ? projectedCpa - breakEvenCpa : null;
+  const profitPerSaleAtBreakEven = (aovCents != null && marginPct != null)
+    ? Math.round(aovCents * (marginPct / 100))
+    : null;
+  // AOV cascade fell back to price — product row has no aov_cents stored.
+  // Surface this so the founder knows what's being assumed (no bundle /
+  // upsell behavior) and can update it on the pricing card if they have
+  // basket data.
+  const aovIsPriceFallback = aovSource === "product_price";
+
   const lines = [];
-  // ── Beat 1: bold call ─────────────────────────────────────────────────
-  lines.push(`Recommended **${$daily(recommendedDaily)}/day for ${duration} days**${productPhrase}.`);
-  lines.push("");
 
-  // ── Beat 2: math + sources ────────────────────────────────────────────
-  // All dollar values round to the nearest whole dollar — math adds up
-  // because both sides of the equation round the same way.
-  lines.push(`Meta needs **50 paying customers in the first ${duration} days** to learn who buys and start optimizing delivery. The math: at a projected **${$(projectedCpa)} per customer** (${sourcePhrase}), that's ${$(projectedCpa)} × 50 ÷ ${duration} = **${$daily(recommendedDaily)}/day**.`);
+  // ── Beat 1: the call, with the business reason. One sentence.
+  lines.push(`I'd start at **${$daily(recommendedDaily)}/day for ${duration} days**${productPhrase}. At a projected **${$(projectedCpa)} cost per customer** (${sourcePhrase}), that's the budget Meta needs to actually find buyers within a normal week.`);
 
-  // ── Beat 3: funnel ranges (why the projection spans a range) ─────────
-  if (hasFunnelData) {
-    const cpmLo = cpmDollars(fe.cpm_cents.low);
-    const cpmHi = cpmDollars(fe.cpm_cents.high);
-    const ctrLo = pct(fe.ctr_pct.low);
-    const ctrHi = pct(fe.ctr_pct.high);
-    const cvrLo = pct(fe.cvr_pct.low);
-    const cvrHi = pct(fe.cvr_pct.high);
+  // ── Beat 2: break-even math. EVERY number labeled.
+  //   - profitable: state the cushion (break-even - projected = headroom per sale)
+  //   - unprofitable: state the per-sale loss
+  // Profit-per-sale-at-break-even helps the founder ground the unit economics.
+  if (breakEvenCpa != null) {
     lines.push("");
-    lines.push(`Industry ranges for the funnel inputs below — CPM ${cpmLo}–${cpmHi} per thousand views, click rate ${ctrLo}–${ctrHi}, buy rate ${cvrLo}–${cvrHi} — which is why the projected cost per customer spans a range rather than a single number.`);
+    if (unprofitable) {
+      const profitLine = profitPerSaleAtBreakEven != null
+        ? ` Your break-even is **${$(breakEvenCpa)} per customer** (the most you can spend to acquire one and still keep the **${$(profitPerSaleAtBreakEven)} profit per sale** at ${marginPct}% margin).`
+        : ` Your break-even is **${$(breakEvenCpa)} per customer** (the most you can spend to acquire one and still keep any profit).`;
+      lines.push(`Worth flagging:${profitLine} At projected ${$(projectedCpa)} cost per customer, you'd lose about **${$(perSaleGap)} per sale** at these rates. Still useful as a rough read on whether this product moves cold. Path to profitable: bundle to lift average order value, or pick a higher-margin product.`);
+    } else {
+      const cushion = breakEvenCpa - projectedCpa;
+      const profitLine = profitPerSaleAtBreakEven != null
+        ? ` Break-even is **${$(breakEvenCpa)} per customer** at ${marginPct}% margin — meaning every customer Meta finds under that cost keeps your **${$(profitPerSaleAtBreakEven)} profit per sale** intact.`
+        : ` Break-even is **${$(breakEvenCpa)} per customer**.`;
+      lines.push(`${profitLine.trim()} Projected cost per customer (${$(projectedCpa)}) sits about **${$(cushion)} under break-even**, so the unit economics work at projection.`);
+    }
+  }
+
+  // ── AOV-fallback note: when the cascade used price as AOV, name it so the
+  // founder isn't surprised the math doesn't include bundle uplift.
+  if (aovIsPriceFallback && aovCents != null) {
+    lines.push("");
+    lines.push(`Heads up: I don't have a stored **average order value** (AOV) for this product, so I'm using the **${$(aovCents)} product price** as the AOV floor. If your basket typically runs higher (bundles, upsells), update AOV on the pricing card — that lifts break-even and changes whether this campaign profits.`);
+  }
+
+  // ── Funnel card visual.
+  if (hasFunnelData) {
     lines.push("");
     lines.push("[[FUNNEL_CARD]]");
   }
 
-  // ── Beat 4: duration recommendation + strategist's reasoning ─────────
-  // Replaces the old "3 checkpoint bullets" list. Kill/refresh/scale
-  // mechanics still happen automatically when the campaign runs (read
-  // from budgetStrategy by the executor) — they don't need to be exposed
-  // as up-front bullets. Founder gets a strategist's WHY for the duration,
-  // not a checklist.
+  // ── Card CTA — one short line pointing at the card.
   lines.push("");
-  lines.push(`**Why ${duration} days:** Meta's algorithm needs to see roughly 50 paying customers before it can reliably find more — that's the "learning phase" threshold. At your projected ${$(projectedCpa)} per customer, ${$daily(recommendedDaily)}/day for ${duration} days hits that threshold without stretching the budget thin. Shorter than a week and you're calling it on partial data; longer and you're spending into noise once the signal is clear.`);
-  lines.push("");
-  lines.push(`By mid-week you'll have a read on whether this is converting. If cost per customer is tracking under projection, I scale the daily up. If it's running expensive or volume is thin, I stop the campaign before more budget burns. Either way, you have a definitive answer in a week — not a quarter.`);
-  lines.push("");
-  lines.push("The card below lets you confirm the daily and duration — or adjust if your budget runs differently.");
+  lines.push("Confirm the daily and duration below, or adjust to whatever fits your budget.");
 
   return lines.join("\n");
 }
@@ -340,16 +330,32 @@ export function buildFunnelCardPayload(budgetRec) {
  *
  * Falls back gracefully when product_id resolves to nothing (LLM
  * hallucinated id, product deleted, etc.).
+ *
+ * `hydratedProduct` (optional): a product row in the loadProducts shape
+ * (id, shopify_product_id, name, image_url, price_cents, aov_cents,
+ * aov_source, aov_last_computed_at, margin_pct, product_type,
+ * landing_page_url). When productId is set but the snapshot misses
+ * (cache miss, recent Shopify import, cohort filter, parallel
+ * product-switch race), the caller pre-fetches the row from the DB and
+ * passes it here. Keeps the helper synchronous so existing tests stay
+ * sync.
  */
-export function enrichIntakeCardRequest(req, contextSnapshot, workingDraft) {
+export function enrichIntakeCardRequest(req, contextSnapshot, workingDraft, hydratedProduct = null) {
   if (!req) return null;
   const cs = contextSnapshot || {};
   const ui = workingDraft?.user_inputs || {};
   const decisions = workingDraft?.blot_decisions || {};
   const productId = req.product_id || ui.product_id_choice || null;
-  const product = productId
+  const snapshotProduct = productId
     ? cs.business?.products?.find((p) => p.id === productId || p.shopify_product_id === productId) || null
     : null;
+  // DB fallback when the snapshot misses but the caller pre-fetched the
+  // row. Match by id OR shopify_product_id so either resolver works.
+  const fallbackProduct = (!snapshotProduct && productId && hydratedProduct &&
+    (hydratedProduct.id === productId || hydratedProduct.shopify_product_id === productId))
+    ? hydratedProduct
+    : null;
+  const product = snapshotProduct || fallbackProduct;
 
   const productPrefill = product ? {
     id: product.id,
@@ -358,7 +364,7 @@ export function enrichIntakeCardRequest(req, contextSnapshot, workingDraft) {
     image_url: product.image_url || null,
     price_cents: product.price_cents ?? null,
     aov_cents: product.aov_cents ?? null,
-    aov_source: product.aov_source ?? null,           // 'shopify_basket' | 'user_manual' | null
+    aov_source: product.aov_source ?? null,           // 'shopify_basket' | 'user_manual' | 'user_override' | null
     aov_last_computed_at: product.aov_last_computed_at ?? null,
     margin_pct: product.margin_pct ?? null,
     product_type: product.product_type ?? null,
@@ -366,6 +372,25 @@ export function enrichIntakeCardRequest(req, contextSnapshot, workingDraft) {
     // column (renamed there to avoid confusion with the page_context.product_url).
     product_url: product.landing_page_url ?? null,
   } : null;
+
+  // Working-draft overrides take precedence in the prefill so the card opens
+  // with whatever the user has already stated (via extract_product_pricing or
+  // a prior card submit), not the stale products-row value. This matches the
+  // resolver cascade — effectiveAov / effectiveMargin both read overrides
+  // first — so the card reads the same "effective" value the strategist
+  // uses downstream. aov_source flips to "user_override" so the card's
+  // Shopify-basket helper text doesn't mislead.
+  if (productPrefill) {
+    const aovOverride = ui.aov_override_cents;
+    if (Number.isFinite(aovOverride) && aovOverride > 0) {
+      productPrefill.aov_cents = aovOverride;
+      productPrefill.aov_source = "user_override";
+    }
+    const marginOverride = ui.margin_override_pct;
+    if (Number.isFinite(marginOverride) && marginOverride > 0) {
+      productPrefill.margin_pct = marginOverride;
+    }
+  }
 
   // brandKit prefill is intentionally null for AOV/margin defaults — those
   // fields used to fall back to account-level business AOV/margin, which

@@ -6,33 +6,24 @@ import { CheckCircleIcon, ExclamationTriangleIcon } from "@heroicons/react/24/ou
 /**
  * Shared shell for strategist intake card wrappers.
  *
- * Two modes:
- *
- * 1. **Standalone (default)** — owns submit. POST → /api/strategist/intake-submit
- *    → onSendMessage(trigger_message). Renders the plum header chrome + saved
- *    UI. Used when the LLM surfaces a single intake card via request_intake_card.
- *
- * 2. **Embedded** — used by StrategistWizardCard when 2+ cards are surfaced
- *    together via request_intake_wizard. Skips its own header (wizard owns
- *    chrome) and DOES NOT POST on select. Instead, bubbles the buildPayload
- *    result up via `onChange(payload)` so the wizard can collect answers
- *    across steps and submit once at the end.
+ * Owns submit: POST → /api/strategist/intake-submit → onSendMessage
+ * (trigger_message). Renders the plum header chrome + saved UI when the
+ * LLM surfaces a single intake card via request_intake_card.
  *
  *   <StrategistCardShell
  *     title={...} subtitle={...} headerImage={...}
  *     conversationId={conversationId}
  *     onSendMessage={onSendMessage}
  *     buildPayload={(val) => ({ card_type, ...fields })}
- *
- *     // Embedded mode (optional):
- *     embedded={true}
- *     onChange={(payload) => collectInWizard(payload)}
- *     initialValue={prevAnswer || null}
  *   >
  *     {(handleSelect, isLocked) => (
  *       <InnerIntakeCard onSelect={handleSelect} disabled={isLocked} ... />
  *     )}
  *   </StrategistCardShell>
+ *
+ * The `embedded` / `onChange` / `initialValue` props remain as defaults
+ * (false / unset) so the inner cards' pass-through props stay valid; no
+ * caller currently passes `embedded={true}` after the wizard removal.
  */
 export default function StrategistCardShell({
   title,

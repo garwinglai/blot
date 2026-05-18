@@ -39,10 +39,7 @@ export default function StrategistBudgetScheduleCard({
   onSendMessage,
   disabled,
   superseded = false,
-  // Embedded mode — used by StrategistWizardCard when this card is one
-  // step of a multi-question wizard. Skips header chrome, skips Continue
-  // button, skips POST. Instead bubbles the validated payload up via
-  // onChange on every change so the wizard can submit all steps in batch.
+  // Embedded mode (currently unused; kept for prop-shape stability).
   embedded = false,
   onChange,
   initialValue,

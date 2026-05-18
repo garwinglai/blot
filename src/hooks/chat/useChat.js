@@ -26,6 +26,11 @@ export function useChat(conversationId) {
   const [error, setError] = useState(null);
   const [activePlanId, setActivePlanId] = useState(null);
   const [streamingPlanData, setStreamingPlanData] = useState(null);
+  // True between the plan_pending SSE event and either plan_document landing
+  // or the stream ending. Drives the loading-skeleton variant of
+  // CampaignLinkCard at the top of the streaming bubble so the user has an
+  // anchor instead of a dead cursor while the plan articulator runs.
+  const [streamingPlanPending, setStreamingPlanPending] = useState(false);
   const [latestPlanMessageId, setLatestPlanMessageId] = useState(null);
   const [planRevising, setPlanRevising] = useState(false);
 
@@ -38,6 +43,10 @@ export function useChat(conversationId) {
   // Track whether a send is in-flight (ref so it's synchronous)
   const activeSendRef = useRef(false);
   const abortControllerRef = useRef(null);
+  // Distinguishes user-initiated Stop (keep partial as a real assistant
+  // message) from conversation-switch abort (discard partial). Set by the
+  // exposed `abort` callback below and cleared in the finally block.
+  const userStopRef = useRef(false);
 
   // Reset streaming/thinking state when conversation changes.
   // Uses its own previous-id ref so the conv-to-conv switch case is detected
@@ -68,6 +77,7 @@ export function useChat(conversationId) {
       setIsLoading(false);
       setStreamingPromptForChoice(null);
       setStreamingPlanData(null);
+      setStreamingPlanPending(false);
       setThinkingStep(null);
       setThinkingContent("");
       setAckContent("");
@@ -149,7 +159,7 @@ export function useChat(conversationId) {
   }, [conversationData, conversationId]);
 
   const sendMessage = useCallback(
-    async (content, mentions = { assets: [], brand: [], integrations: [] }, overrideConversationId = null, model = null, aspectRatio = null, layoutId = null, images = [], _agentType = null, extraMetadata = null, extraBody = null) => {
+    async (content, mentions = { assets: [], brand: [], products: [] }, overrideConversationId = null, model = null, aspectRatio = null, layoutId = null, images = [], _agentType = null, extraMetadata = null, extraBody = null) => {
       // Use override if provided (for new conversations), otherwise use current
       const activeConversationId = overrideConversationId || conversationIdRef.current;
 
@@ -179,6 +189,7 @@ export function useChat(conversationId) {
       reveal.reset();
       setStreamingPromptForChoice(null);
       setStreamingPlanData(null);
+      setStreamingPlanPending(false);
       setThinkingStep(null);
       setThinkingContent("");
       setAckContent("");
@@ -187,6 +198,9 @@ export function useChat(conversationId) {
 
       const controller = new AbortController();
       abortControllerRef.current = controller;
+      // Declared before the try block so the catch can read the accumulated
+      // partial when user-stop fires mid-stream.
+      let streamedContent = "";
 
       try {
         const response = await fetch("/api/chat/stream", {
@@ -231,7 +245,6 @@ export function useChat(conversationId) {
         }
 
         const reader = response.body.getReader();
-        let streamedContent = "";
 
         // Guard: skip all state writes if the user navigated away from this conversation
         const isStale = () => conversationIdRef.current !== activeConversationId;
@@ -273,11 +286,18 @@ export function useChat(conversationId) {
             setThinkingContent("");
             setThinkingStep(null);
           },
+          onPlanPending: () => {
+            if (isStale()) return;
+            setStreamingPlanPending(true);
+          },
           onPlanDocument: (data) => {
             if (isStale()) return;
             if (data?.plan_id) {
               setActivePlanId(data.plan_id);
               setStreamingPlanData(data);
+              // Plan data is now live — drop the loading skeleton so the
+              // real (clickable) card takes its place at the top of the bubble.
+              setStreamingPlanPending(false);
             }
           },
           onPromptForChoice: (data) => {
@@ -314,6 +334,7 @@ export function useChat(conversationId) {
             setAckContent("");
             setStreamingPromptForChoice(null);
             setStreamingPlanData(null);
+            setStreamingPlanPending(false);
             setMessages((prev) => [...prev, message]);
             // Track latest plan message for PlanCard display
             if (message.metadata?.plan_id && message.metadata?.plan_data) {
@@ -340,6 +361,32 @@ export function useChat(conversationId) {
         const stale = conversationIdRef.current !== activeConversationId;
         if (stale) return null;
 
+        // User-initiated Stop: persist the partial assistant content as a real
+        // (client-only) message so the chat keeps what was already streamed.
+        // Not written to the DB — survives only until reload, matching the
+        // "you stopped me mid-thought" mental model.
+        if (isAbort && userStopRef.current) {
+          setThinkingStep(null);
+          setThinkingContent("");
+          setPipelineSteps([]);
+          reveal.reset();
+          setAckContent("");
+          setStreamingPromptForChoice(null);
+          setStreamingPlanData(null);
+          setStreamingPlanPending(false);
+          if (streamedContent) {
+            const partialMessage = {
+              id: `partial-${Date.now()}`,
+              role: "assistant",
+              content: streamedContent,
+              metadata: { partial: true, stopped_at: new Date().toISOString() },
+              created_at: new Date().toISOString(),
+            };
+            setMessages((prev) => [...prev, partialMessage]);
+          }
+          return null;
+        }
+
         if (!isAbort) {
           console.error("sendMessage error:", err);
           setError(err.message);
@@ -350,6 +397,7 @@ export function useChat(conversationId) {
         reveal.reset();
         setStreamingPromptForChoice(null);
         setStreamingPlanData(null);
+        setStreamingPlanPending(false);
         if (!isAbort) {
           setMessages((prev) => prev.filter((m) => m.id !== optimisticId));
         }
@@ -361,6 +409,7 @@ export function useChat(conversationId) {
         if (conversationIdRef.current === activeConversationId) {
           abortControllerRef.current = null;
           activeSendRef.current = false;
+          userStopRef.current = false;
           setIsLoading(false);
         }
       }
@@ -398,6 +447,15 @@ export function useChat(conversationId) {
   const clearError = useCallback(() => setError(null), []);
   const refetchMessages = useCallback(() => mutate?.(), [mutate]);
 
+  // User-initiated Stop. Flags the abort source so the catch block keeps the
+  // partial as a real message instead of discarding it. No-op when nothing is
+  // in flight.
+  const abort = useCallback(() => {
+    if (!activeSendRef.current) return;
+    userStopRef.current = true;
+    abortControllerRef.current?.abort();
+  }, []);
+
   return {
     messages,
     conversationData,
@@ -407,12 +465,14 @@ export function useChat(conversationId) {
     ackContent,
     streamingPromptForChoice,
     streamingPlanData,
+    streamingPlanPending,
     thinkingStep,
     thinkingContent,
     pipelineSteps,
     error,
     activePlanId,
     sendMessage,
+    abort,
     clearMessages,
     clearError,
     refetchMessages,

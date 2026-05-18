@@ -18,9 +18,9 @@ export default function IdleView({
   prefillText,
   onPrefillConsumed,
   assets,
-  integrations,
   products,
-  disabled,
+  isLoading = false,
+  onAbort,
   onSubmit,
   onUploadFile,
   onToggleLibrary,
@@ -65,10 +65,10 @@ export default function IdleView({
             <div className={compact ? "mt-4" : ""}>
               <ChatInput
                 onSubmit={onSubmit}
+                onAbort={onAbort}
                 assets={assets}
-                integrations={integrations}
                 products={products}
-                disabled={disabled}
+                isLoading={isLoading}
                 prefillText={prefillText}
                 onPrefillConsumed={onPrefillConsumed}
                 onUploadFile={onUploadFile}

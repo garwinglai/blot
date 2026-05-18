@@ -1,12 +1,12 @@
 /**
  * Context Builder for Mentions
- * Builds context strings from @assets, #brand, /integrations
+ * Builds context strings from @assets, #brand
  */
 
 /**
  * Build context from mentions
- * @param {Object} mentions - { assets: [...ids], brand: [...types], integrations: [...platforms] }
- * @param {Object} userData - User's assets, brand kit, integrations data
+ * @param {Object} mentions - { assets: [...ids], brand: [...types] }
+ * @param {Object} userData - User's assets, brand kit data
  * @returns {string} Context to inject into system prompt
  */
 export function buildMentionContext(mentions, userData) {
@@ -52,42 +52,6 @@ export function buildMentionContext(mentions, userData) {
           context += `Styles: ${typo.values.join(", ")}\n`;
         }
       }
-    });
-  }
-
-  // / Integrations
-  if (mentions.integrations?.length > 0 && userData.integrations?.length > 0) {
-    mentions.integrations.forEach(platform => {
-      const integration = userData.integrations.find(
-        i => i.platform === platform && i.is_active
-      );
-
-      if (integration && platform === 'figma') {
-        context += "\n## Figma Integration\n";
-        context += `Connected file: ${integration.metadata?.selected_file_name || "Unknown"}\n`;
-
-        // Add synced colors/typography from brand_assets if available
-        if (userData.figmaAssets?.length > 0) {
-          const figmaColors = userData.figmaAssets.filter(a => a.asset_type === 'color');
-          const figmaTypography = userData.figmaAssets.filter(a => a.asset_type === 'typography');
-
-          if (figmaColors.length > 0) {
-            context += "Figma Colors:\n";
-            figmaColors.forEach(c => {
-              context += `  - ${c.name}: ${c.value?.hex}\n`;
-            });
-          }
-
-          if (figmaTypography.length > 0) {
-            context += "Figma Typography:\n";
-            figmaTypography.forEach(t => {
-              context += `  - ${t.name}: ${t.value?.fontFamily} ${t.value?.fontWeight}\n`;
-            });
-          }
-        }
-      }
-
-      // Future: Add Instagram, Twitter, etc.
     });
   }
 

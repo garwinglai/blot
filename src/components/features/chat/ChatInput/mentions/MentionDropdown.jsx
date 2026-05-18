@@ -1,5 +1,6 @@
 "use client";
 
+import { useLayoutEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
 import { PlusIcon } from "@heroicons/react/24/outline";
 
@@ -7,6 +8,13 @@ const EMPTY_LABELS = {
   product: "Add products",
   asset: "Add assets",
 };
+
+// Approximate height per row + chrome (border + padding). Used to estimate
+// dropdown height BEFORE the dropdown actually renders so we can pick a
+// direction up-front and avoid a visible flip on the first frame.
+const ROW_HEIGHT_PX = 28;
+const CHROME_HEIGHT_PX = 8;
+const VIEWPORT_MARGIN_PX = 12;
 
 export default function MentionDropdown({
   options,
@@ -22,17 +30,54 @@ export default function MentionDropdown({
   const isEmpty = !options?.length;
   const emptyLabel = EMPTY_LABELS[triggerType];
 
+  const containerRef = useRef(null);
+  const [direction, setDirection] = useState("down");
+
+  // Measure available space and flip the dropdown above the trigger when
+  // there isn't enough room below. This matters in the active chat view —
+  // the input sits near the bottom of the screen, so a 6-row dropdown
+  // overflows below the viewport.
+  //
+  // Why aggressive: in active chat the input is fixed near the bottom, so
+  // spaceBelow is always small. We flip up whenever above has more room
+  // than below — even if below technically fits, opening over the chat
+  // history is less disruptive than abutting the page edge.
+  useLayoutEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const parent = el.parentElement;
+    if (!parent) return;
+    const parentRect = parent.getBoundingClientRect();
+    const rowCount = options?.length || (isEmpty ? 1 : 0);
+    const estimatedHeight = rowCount * ROW_HEIGHT_PX + CHROME_HEIGHT_PX + (hasMore ? ROW_HEIGHT_PX : 0);
+    const spaceBelow = window.innerHeight - parentRect.bottom - VIEWPORT_MARGIN_PX;
+    const spaceAbove = parentRect.top - VIEWPORT_MARGIN_PX;
+    // Flip up if (a) below doesn't comfortably fit, or (b) we're in the
+    // bottom half of the screen — typical of active chat where the input
+    // is anchored to the page bottom.
+    const inBottomHalf = parentRect.top > window.innerHeight / 2;
+    if (spaceBelow < estimatedHeight || inBottomHalf) {
+      if (spaceAbove >= estimatedHeight) setDirection("up");
+      else if (spaceAbove > spaceBelow) setDirection("up");
+      else setDirection("down");
+    } else {
+      setDirection("down");
+    }
+  }, [options?.length, hasMore, isEmpty]);
+
   if (isEmpty && !emptyLabel) return null;
 
-  const triggerChar = triggerType === 'product' ? '@' : triggerType === 'asset' ? '#' : '/';
+  const triggerChar = triggerType === 'product' ? '@' : '#';
+  const positionClass = direction === "up" ? "bottom-7" : "top-7";
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 4 }}
+      ref={containerRef}
+      initial={{ opacity: 0, y: direction === "up" ? -4 : 4 }}
       animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: 4 }}
+      exit={{ opacity: 0, y: direction === "up" ? -4 : 4 }}
       transition={{ duration: 0.15 }}
-      className="absolute top-7 w-48 bg-silver border border-slate rounded-none shadow-lg py-0.5 z-[100]"
+      className={`absolute ${positionClass} w-48 bg-silver border border-slate rounded-none shadow-lg py-0.5 z-[100]`}
       style={{ left: `${leftOffset}px` }}
     >
       {isEmpty ? (

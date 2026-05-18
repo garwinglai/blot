@@ -1,35 +1,33 @@
 /**
- * Hook for managing mention state (@products, #assets, /integrations)
+ * Hook for managing mention state (@products, #assets)
  */
 
 import { useState, useMemo, useCallback, useRef, useEffect } from 'react';
 import { parseInput } from '../utils/parseInput';
 import { filterOptions } from '../utils/filterOptions';
 
-export function useMentions({ assets, integrations, products }) {
+export function useMentions({ assets, products }) {
   const [trigger, setTrigger] = useState(null);
   const [query, setQuery] = useState('');
   const [highlightedIndex, setHighlightedIndex] = useState(-1);
   const highlightedIndexRef = useRef(-1);
-  // Internal shape: { assets: [{id,label}], integrations: [...], products: [...] }
+  // Internal shape: { assets: [{id,label}], products: [...] }
   // External (returned) shape: id-arrays (see below). Internal carries label so
   // we can prune entries when the user deletes the corresponding `@label` /
-  // `#label` / `/label` token from the input — without label tracking, removing
+  // `#label` token from the input — without label tracking, removing
   // a mention from the text leaves a stale id in state, and the backend uses
   // the wrong (often first) selection. This is the source of the bug where
   // @-picking product A, deleting it, then @-picking product B still resolved
   // to A on submit.
   const [selectedMentions, setSelectedMentions] = useState({
     assets: [],
-    integrations: [],
     products: [],
   });
 
   const data = useMemo(() => ({
     assets: assets || [],
-    integrations: integrations || [],
     products: products || [],
-  }), [assets, integrations, products]);
+  }), [assets, products]);
 
   const { options, hasMore } = useMemo(() => {
     if (!trigger) return { options: [], hasMore: false };
@@ -63,10 +61,7 @@ export function useMentions({ assets, integrations, products }) {
 
   const selectOption = useCallback((option, inputText, triggerIndex) => {
     // Track the mention
-    const mentionKey =
-      option.type === 'product' ? 'products'
-        : option.type === 'asset' ? 'assets'
-          : 'integrations';
+    const mentionKey = option.type === 'product' ? 'products' : 'assets';
     setSelectedMentions(prev => {
       // Dedupe by label so re-picking the same product doesn't grow the list.
       const existing = prev[mentionKey] || [];
@@ -80,10 +75,7 @@ export function useMentions({ assets, integrations, products }) {
     // Build new input text with mention inserted
     const prefix = inputText.slice(0, triggerIndex);
     const suffix = inputText.slice(triggerIndex + 1 + query.length);
-    const triggerChar =
-      option.type === 'product' ? '@'
-        : option.type === 'asset' ? '#'
-          : '/';
+    const triggerChar = option.type === 'product' ? '@' : '#';
     const inserted = `${triggerChar}${option.label} `;
     const newText = `${prefix}${inserted}${suffix}`;
 
@@ -149,11 +141,11 @@ export function useMentions({ assets, integrations, products }) {
   }, [options, hasMore, trigger, totalItems]);
 
   const resetMentions = useCallback(() => {
-    setSelectedMentions({ assets: [], integrations: [], products: [] });
+    setSelectedMentions({ assets: [], products: [] });
   }, []);
 
   // Drop mentions whose token is no longer in the input. Token shape per type
-  // mirrors what selectOption inserted: `@<label>`, `#<label>`, `/<label>`.
+  // mirrors what selectOption inserted: `@<label>`, `#<label>`.
   // Match label up to whitespace/end so a label that's a prefix of another
   // (e.g. "Snowboard" vs "Snowboard Pro") doesn't false-positive.
   const pruneMentionsFromText = useCallback((text) => {
@@ -165,13 +157,11 @@ export function useMentions({ assets, integrations, products }) {
       };
       const nextProducts = prev.products.filter(m => stillPresent('@', m.label));
       const nextAssets = prev.assets.filter(m => stillPresent('#', m.label));
-      const nextIntegrations = prev.integrations.filter(m => stillPresent('/', m.label));
       if (
         nextProducts.length === prev.products.length &&
-        nextAssets.length === prev.assets.length &&
-        nextIntegrations.length === prev.integrations.length
+        nextAssets.length === prev.assets.length
       ) return prev;
-      return { products: nextProducts, assets: nextAssets, integrations: nextIntegrations };
+      return { products: nextProducts, assets: nextAssets };
     });
   }, []);
 
@@ -180,7 +170,6 @@ export function useMentions({ assets, integrations, products }) {
   const selectedMentionIds = useMemo(() => ({
     products: selectedMentions.products.map(m => m.id),
     assets: selectedMentions.assets.map(m => m.id),
-    integrations: selectedMentions.integrations.map(m => m.id),
   }), [selectedMentions]);
 
   return {

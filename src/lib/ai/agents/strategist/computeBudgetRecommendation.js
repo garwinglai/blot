@@ -923,6 +923,8 @@ export async function computeBudgetRecommendation({ workingDraft, contextSnapsho
     verdict,
     profitable,
     aov_cents: aov.value,
+    aov_source: aov.source,        // "user_override" | "product_aov" | "product_price"
     margin_pct: margin.value,
+    margin_source: margin.source,
   };
 }
