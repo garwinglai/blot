@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { SparklesIcon } from "@heroicons/react/24/outline";
 
 /**
  * Toolbar "Plan a campaign" entry point.
@@ -35,11 +34,10 @@ export default function PlanCampaignButton({ onStartPlanning, isPlanning = false
         }}
         onMouseDown={(e) => e.preventDefault()}
         disabled={disabled}
-        className="flex items-center gap-1 px-2 py-1 text-xs font-medium border border-slate/40 rounded-lg transition-colors hover:bg-paper/5 hover:border-slate/60 disabled:opacity-40 disabled:cursor-not-allowed"
+        className="flex items-center justify-center px-2 py-1 text-xs font-medium border border-slate/40 rounded-lg transition-colors hover:bg-paper/5 hover:border-slate/60 disabled:opacity-40 disabled:cursor-not-allowed"
         aria-label="Plan a campaign"
       >
-        <SparklesIcon className="w-3.5 h-3.5" />
-        <span>Plan</span>
+        <span className="nav-glow-text">Plan</span>
       </button>
       <AnimatePresence>
         {showTooltip && !disabled && (
