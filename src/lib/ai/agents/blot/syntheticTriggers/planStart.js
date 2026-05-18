@@ -125,7 +125,7 @@ export async function runPlanStartTrigger({
     reason: `Plan started via button (next required: ${fieldLabel(nextField || "product")})`,
   };
 
-  const { data: assistantMessage } = await supabase
+  const { data: assistantMessage, error: insertError } = await supabase
     .from("chat_messages")
     .insert({
       conversation_id: conversationId,
@@ -139,15 +139,29 @@ export async function runPlanStartTrigger({
     .select()
     .single();
 
-  // 6. Stream the assistant message back so the UI renders immediately.
+  if (insertError || !assistantMessage) {
+    console.error("[blot:plan-start] insert_failed", { insertError });
+    emit({ type: "error", error: insertError?.message || "failed to persist assistant message" });
+    try { controller.close(); } catch (_) {}
+    return;
+  }
+
+  // 6. Stream the assistant message back. SSE event shape mirrors the
+  // existing strategist synthetic trigger: chunk(s) for the body text, then
+  // a single `done` carrying the full persisted message row. The frontend's
+  // onDone handler reads message.metadata directly, so the full row is
+  // mandatory here — emitting just message_id will null-crash useChat.js.
   emit({ type: "thinking", step: "Starting your plan..." });
-  emit({ type: "content", delta: introText });
-  emit({ type: "assistant_message", message: assistantMessage });
-  emit({ type: "done", message_id: assistantMessage?.id || null });
+  emit({ type: "chunk", content: introText });
+  emit({
+    type: "done",
+    message: assistantMessage,
+    tokens: { prompt: 0, completion: 0, total: 0 },
+  });
 
   console.log("[blot:plan-start] done", {
     conversationId,
-    assistantMessageId: assistantMessage?.id || null,
+    assistantMessageId: assistantMessage.id,
     cardType,
     nextField,
     workingDraftFields: Object.keys(workingDraft.user_inputs || {}),

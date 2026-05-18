@@ -93,7 +93,7 @@ export async function surfaceNextIntakeCard({
     };
   }
 
-  const { data: assistantMessage } = await supabase
+  const { data: assistantMessage, error: insertError } = await supabase
     .from("chat_messages")
     .insert({
       conversation_id: conversationId,
@@ -103,6 +103,11 @@ export async function surfaceNextIntakeCard({
     })
     .select()
     .single();
+
+  if (insertError || !assistantMessage) {
+    console.error("[blot:surface-card] insert_failed", { insertError, conversationId });
+    throw new Error(`Failed to insert intake card message: ${insertError?.message || "no row returned"}`);
+  }
 
   return { workingDraft: updatedDraft, assistantMessage, cardType, isComplete, introText };
 }
