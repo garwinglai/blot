@@ -23,6 +23,8 @@ export default function ChatInput({
   onPrefillConsumed = null,
   onUploadFile = null,
   compact = false,
+  onStartPlanning = null,
+  isPlanning = false,
 }) {
   const { openPanel } = useWorkspace();
 
@@ -104,6 +106,8 @@ export default function ChatInput({
             onSubmit={ui.handleSubmit}
             canSubmit={ui.canSubmit}
             onInsertTrigger={ui.insertTrigger}
+            onStartPlanning={onStartPlanning}
+            isPlanning={isPlanning}
             compact={compact}
           />
           <ChatInputField

@@ -102,6 +102,10 @@ export function useChatOrchestration() {
   // Without this signal the pill loops back to a submitted card whenever the
   // next assistant turn doesn't surface a new card of its own.
   const workingDraftInputs = conversationData?.conversation?.metadata?.working_draft?.user_inputs || null;
+  // Full working_draft — consumed by PlanningPill to show overall plan progress
+  // (title, N/M fields filled, status). ActiveCardPill only needs user_inputs;
+  // PlanningPill needs the full doc for title + detour count.
+  const workingDraft = conversationData?.conversation?.metadata?.working_draft || null;
   const productImagesSelectionStatus = bp?.hasNoImages ? "no_images" : hasProductImages ? "has_images" : "pending";
   const hasBudgetAndObjective = (bp?.budgetCents ?? bp?.budgetAmount) > 0;
 
@@ -344,6 +348,74 @@ export function useChatOrchestration() {
     autoOpenedRef.current = null;
   }, [currentId]);
 
+  // Plan-start entry — fired by the toolbar PlanCampaignButton and the inline
+  // "Plan a campaign" suggestion below assistant messages. Posts a synthetic
+  // plan-start trigger; the route handler creates working_draft and surfaces
+  // the first intake card. Conversation metadata refetch hydrates the
+  // PlanningPill on the next render.
+  const handleStartPlanning = useCallback(
+    (productContext = null) => {
+      const meta = { _hidden: true, intent: "plan_start" };
+      if (productContext) meta.product_context = productContext;
+      handleSend(
+        "Plan a campaign",
+        productContext?.mentions || null,
+        null,
+        null,
+        null,
+        [],
+        null,
+        null,
+        meta
+      );
+    },
+    [handleSend]
+  );
+
+  // PlanningPill resume/cancel handlers — POST directly to deterministic
+  // /api/blot/plan/* endpoints. No LLM call. Server mutates working_draft
+  // and inserts the assistant message; client refetches to pick up the
+  // change. refetchMessages() refreshes both chat history and conversation
+  // metadata (the same SWR call), so the pill state stays in sync.
+  const handlePlanResume = useCallback(async () => {
+    if (!currentId) return;
+    try {
+      const res = await fetch("/api/blot/plan/resume", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ conversationId: currentId }),
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        console.error("[plan/resume] failed:", body);
+        return;
+      }
+      await refetchMessages();
+    } catch (err) {
+      console.error("[plan/resume] error:", err);
+    }
+  }, [currentId, refetchMessages]);
+
+  const handlePlanCancel = useCallback(async () => {
+    if (!currentId) return;
+    if (typeof window !== "undefined" && !window.confirm("Cancel this plan? Your progress will be lost.")) return;
+    try {
+      const res = await fetch("/api/blot/plan/cancel", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ conversationId: currentId }),
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        console.error("[plan/cancel] failed:", body);
+        return;
+      }
+      await refetchMessages();
+    } catch (err) {
+      console.error("[plan/cancel] error:", err);
+    }
+  }, [currentId, refetchMessages]);
+
   const handleViewPlan = useCallback(() => {
     if (!resolvedPlanId) return;
     if (activePanel === "plan") {
@@ -371,6 +443,8 @@ export function useChatOrchestration() {
     optimisticProductImagesResolved, hasBudgetAndObjective,
     // Working-draft signal — consumed by ActiveCardPill to hide submitted cards.
     workingDraftInputs,
+    workingDraft,
+    handlePlanResume, handlePlanCancel, handleStartPlanning,
     // Handlers
     handleSend, handleNewChat, handleSelectConversation, handleRejectWithFollowUp,
     handleSendQuickReply, handleConfirmProductSelection, handleViewPlan, refetchMessages,

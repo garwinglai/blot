@@ -19,6 +19,7 @@ import { refreshBenchmarksIfStale } from "@/lib/ads/business/benchmarkRefresh";
 import { fetchWebSearchResults } from "@/lib/ai/shared/webSearch";
 import { runStreamController } from "./streamHandler";
 import { runStrategist } from "@/lib/ai/agents/strategist/runStrategist";
+import { runPlanStartTrigger } from "@/lib/ai/agents/blot/syntheticTriggers/planStart";
 import { classifyMode } from "@/lib/ai/classification/classifyMode";
 import { buildAnalystSystemPrompt } from "@/lib/ai/agents/analyst/systemPrompt";
 import { buildConverseSystemPrompt } from "@/lib/ai/agents/converse/systemPrompt";
@@ -135,6 +136,63 @@ export async function POST(request) {
         status: 404,
         headers: { "Content-Type": "application/json" },
       });
+    }
+
+    // ── Plan-start synthetic trigger (Phase 2 Day 9) ──
+    // Fired by the toolbar PlanCampaignButton + inline PlanIntentSuggestion.
+    // Deterministically initializes working_draft + surfaces the first intake
+    // card with NO LLM call. Routed here so the classifier doesn't see it —
+    // the button click is explicit user intent and needs no inference.
+    if (extraMetadata?.intent === "plan_start") {
+      const planStartBrandKit = await buildBrandKit(supabase, user.id);
+      const { data: planStartMetaIntegration } = await supabase
+        .from("user_integrations")
+        .select("access_token, ad_account_id, metadata")
+        .eq("user_id", user.id)
+        .eq("platform", "meta")
+        .eq("is_active", true)
+        .maybeSingle();
+
+      // Persist the (hidden) user message so message order stays correct.
+      const { data: planStartUserMessage } = await supabase
+        .from("chat_messages")
+        .insert({
+          conversation_id: conversationId,
+          role: "user",
+          content,
+          metadata: { mentions, _hidden: true, intent: "plan_start" },
+        })
+        .select()
+        .single();
+
+      const planStartEncoder = new TextEncoder();
+      const planStartStream = new ReadableStream({
+        async start(controller) {
+          try {
+            await runPlanStartTrigger({
+              controller,
+              encoder: planStartEncoder,
+              userMessageRow: planStartUserMessage,
+              conversation,
+              brandKit: planStartBrandKit,
+              metaIntegration: planStartMetaIntegration || null,
+              mentions: mentions || {},
+              supabase,
+              userId: user.id,
+              conversationId,
+            });
+          } catch (err) {
+            console.error("[plan_start trigger] error:", err);
+            try {
+              controller.enqueue(
+                planStartEncoder.encode(`data: ${JSON.stringify({ type: "error", error: err.message })}\n\n`)
+              );
+              controller.close();
+            } catch (_) {}
+          }
+        },
+      });
+      return new Response(planStartStream, { headers: SSE_HEADERS });
     }
 
     // ── Classify intent first ──

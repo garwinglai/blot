@@ -4,6 +4,7 @@ import { AnimatePresence } from "motion/react";
 import { XMarkIcon } from "@heroicons/react/24/outline";
 import { ChatInput } from "@/components/features/chat";
 import { ActiveCardPill } from "@/components/features/chat/ActiveCardPill";
+import { PlanningPill } from "@/components/features/chat/PlanningPill";
 import IdleView from "@/components/features/home/IdleView";
 import ActiveView from "@/components/features/home/ActiveView";
 import HomeFooter from "@/components/features/home/HomeFooter";
@@ -145,6 +146,11 @@ function ChatView({ o, footerProps }) {
             </div>
           )}
           <div className="max-w-2xl mx-auto">
+            <PlanningPill
+              workingDraft={o.workingDraft}
+              onResume={o.handlePlanResume}
+              onCancel={o.handlePlanCancel}
+            />
             <ActiveCardPill messages={o.msgs} scrollContainerRef={o.scrollContainerRef} workingDraftInputs={o.workingDraftInputs} />
             <ChatInput
               onSubmit={o.handleSend}
@@ -157,6 +163,8 @@ function ChatView({ o, footerProps }) {
               compact={!!o.plan}
               prefillText={o.prefillText}
               onPrefillConsumed={() => o.setPrefillText(null)}
+              onStartPlanning={o.handleStartPlanning}
+              isPlanning={!!o.workingDraft}
             />
           </div>
         </div>
