@@ -36,8 +36,18 @@ const gtWalsheim = localFont({
 });
 
 export const metadata = {
+  metadataBase: new URL("https://www.blot.dev"),
   title: "Blot",
   description: "AI Marketing Assistant App | Blot",
+  openGraph: {
+    title: "Blot",
+    description: "AI Marketing Assistant App | Blot",
+    url: "https://www.blot.dev",
+    siteName: "Blot",
+    type: "website",
+    // TODO: replace with a dedicated 1200x630 OG image at /og-image.png
+    images: [{ url: "/logo/primary.png", width: 512, height: 512, alt: "Blot" }],
+  },
   icons: {
     icon: [
       {
