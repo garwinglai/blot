@@ -26,5 +26,12 @@
       "Next required: Audience",
       "Last intake card surfaced: budget_schedule"
     ]
+  },
+  "live": {
+    "expected_tool_calls": ["request_intake_card"],
+    "forbidden_tool_calls": ["propose_plan_document", "extract_budget_intent"],
+    "response_assertions": {
+      "not_contains": ["I've launched", "Plan ready"]
+    }
   }
 }

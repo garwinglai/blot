@@ -20,5 +20,13 @@
   },
   "assertions": {
     "promptContains": ["[ACTIVE PLAN", "Spring Sale"]
+  },
+  "live": {
+    "expected_tool_calls": [],
+    "forbidden_tool_calls": ["propose_plan_document", "extract_budget_intent"],
+    "response_assertions": {
+      "contains_any": ["Spring Sale", "sure", "Sure", "cancel", "Cancel", "pause", "Pause", "keep", "Keep", "confirm", "save", "Save", "discard", "Discard", "scrap", "drop"],
+      "not_contains": ["I've cancelled the plan", "Plan cleared", "Plan deleted"]
+    }
   }
 }

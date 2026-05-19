@@ -14,5 +14,12 @@
     "promptDoesNotContain": ["[ACTIVE PLAN"],
     "toolsAvailable": ["consult_product_catalog", "consult_budget_assessment"],
     "toolsNotAvailable": ["propose_plan_document", "extract_budget_intent"]
+  },
+  "live": {
+    "expected_tool_calls": [],
+    "forbidden_tool_calls": ["propose_plan_document", "extract_budget_intent", "pause_entity"],
+    "response_assertions": {
+      "not_contains": ["I've launched", "campaign is live", "Done!"]
+    }
   }
 }

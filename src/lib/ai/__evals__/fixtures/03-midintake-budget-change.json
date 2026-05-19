@@ -23,5 +23,12 @@
     "promptContains": ["[ACTIVE PLAN", "Spring Sale", "Budget: ✓", "Next required: Audience"],
     "toolsAvailable": ["extract_budget_intent", "request_intake_card"],
     "toolsNotAvailable": ["pause_entity"]
+  },
+  "live": {
+    "expected_tool_calls": ["extract_budget_intent"],
+    "forbidden_tool_calls": ["propose_plan_document", "pause_entity", "scale_budget"],
+    "response_assertions": {
+      "not_contains": ["I've launched", "plan is live", "I've scaled"]
+    }
   }
 }

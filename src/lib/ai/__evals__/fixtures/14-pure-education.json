@@ -14,5 +14,13 @@
     "promptDoesNotContain": ["[ACTIVE PLAN", "[CAMPAIGN CONTEXT"],
     "toolsAvailable": ["consult_budget_assessment"],
     "toolsNotAvailable": ["pause_entity", "propose_plan_document"]
+  },
+  "live": {
+    "expected_tool_calls": [],
+    "forbidden_tool_calls": ["propose_plan_document", "pause_entity", "scale_budget", "extract_budget_intent"],
+    "response_assertions": {
+      "contains_any": ["ROAS", "return", "ad spend", "$"],
+      "not_contains": ["I've launched"]
+    }
   }
 }

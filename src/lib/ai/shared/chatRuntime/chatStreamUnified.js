@@ -1,0 +1,374 @@
+/**
+ * Unified streaming primitive. Mirrors chatStreamWithTools but accepts a
+ * pre-built tool registry instead of building one from `mode`. The unified
+ * Blot agent (runBlot) composes tools via buildBlotTools and hands them in;
+ * the existing analyst/converse path keeps using chatStreamWithTools.
+ *
+ * Yields the same shape as chatStreamWithTools so the SSE translation layer
+ * (streamHandler / runBlot) stays identical.
+ */
+
+import { streamTextWithFallback } from "../../core";
+import { stripXmlFromContent } from "@/lib/utils/sanitizeContent";
+import {
+  CAMPAIGN_ACTION_TOOLS,
+  TOOL_THINKING_STEPS,
+  THINKING_INTENTS,
+  toMessages,
+} from "./constants";
+
+export async function* chatStreamUnified({
+  message,
+  history = [],
+  systemPrompt,
+  tools = {},
+  model: preferredModel = null,
+  mode = "converse",
+  needsExtendedThinking = false,
+}) {
+  // openrouter/auto doesn't reliably support tool calling — fall back to the
+  // chat chain's primary when "auto" is requested.
+  const toolSafeModel = preferredModel === "auto" ? null : preferredModel;
+
+  const hasTools = Object.keys(tools).length > 0;
+  // Same gating as chatStreamWithTools: tool-bearing turns disable thinking
+  // (extended thinking + tool use + maxSteps causes silent post-tool failures
+  // on some SDK/provider combos).
+  const disableThinking = hasTools ? true : !THINKING_INTENTS.has(mode);
+  const reducedThinking = !disableThinking && mode === "converse" && !needsExtendedThinking;
+  const baseAnthropic = hasTools ? { disable_parallel_tool_use: false } : {};
+  const providerOptions = disableThinking
+    ? { anthropic: { ...baseAnthropic, thinking: { type: "disabled" } } }
+    : reducedThinking
+      ? { anthropic: { ...baseAnthropic, thinking: { type: "enabled", budgetTokens: 1024 } } }
+      : hasTools
+        ? { anthropic: baseAnthropic }
+        : undefined;
+
+  const { result } = streamTextWithFallback(
+    "chat",
+    {
+      system: systemPrompt,
+      messages: toMessages(history, message),
+      ...(hasTools && { tools, maxSteps: 5 }),
+      maxTokens: 16000,
+      ...(providerOptions && { providerOptions }),
+    },
+    toolSafeModel,
+  );
+
+  let fullContent = "";
+  let pendingAction = null;
+  const campaignActionPayloads = [];
+  let promptForChoice = null;
+  let budgetClarification = null;
+  let planDocument = null;
+  let analystCampaignId = null;
+  let lastToolCalls = [];
+  let lastToolResults = {};
+  let fallbackTokens = null;
+
+  for await (const part of result.fullStream) {
+    if (part.type === "reasoning-delta") {
+      yield { thinking_delta: part.text };
+    } else if (part.type === "text-delta") {
+      fullContent += part.text;
+      yield { content: part.text, done: false };
+    } else if (part.type === "tool-call") {
+      console.info(`[ChatUnified] tool-call: ${part.toolName}`);
+      lastToolCalls.push({
+        toolName: part.toolName,
+        args: part.args,
+        toolCallId: part.toolCallId,
+      });
+      yield { thinking: TOOL_THINKING_STEPS[part.toolName] || "Processing your request..." };
+    } else if (part.type === "tool-result") {
+      const output = typeof part.output === "string" ? part.output : JSON.stringify(part.output);
+      console.info(`[ChatUnified] tool-result: ${part.toolName}`, output.substring(0, 200));
+      lastToolResults[part.toolName] = output;
+
+      try {
+        const parsed = JSON.parse(output);
+
+        if (parsed.error) {
+          yield {
+            tool_error: {
+              toolName: part.toolName,
+              error: parsed.error,
+              suggestion: parsed.suggestion,
+            },
+          };
+        } else if (
+          (part.toolName === "list_campaigns"
+            || part.toolName === "consult_campaign_summary"
+            || part.toolName === "ask_campaign_for_action")
+          && parsed.prompt_for_choice
+        ) {
+          promptForChoice = {
+            type: parsed.prompt_for_choice,
+            campaigns: parsed.campaigns || [],
+            display_text: parsed.display_text || "Which campaign do you want to review?",
+            ...(parsed.intent && { intent: parsed.intent }),
+          };
+          yield { promptForChoice };
+        } else if (part.toolName === "ask_audience_type" && parsed.prompt_for_choice) {
+          promptForChoice = {
+            type: parsed.prompt_for_choice,
+            display_text: parsed.display_text || "Which describes you?",
+          };
+          yield { promptForChoice };
+        } else if (part.toolName === "ask_budget_confirm" && parsed.prompt_for_choice) {
+          promptForChoice = {
+            type: parsed.prompt_for_choice,
+            display_text: parsed.display_text || "Do you want to continue with this budget?",
+            budget_display: parsed.budget_display,
+            recommended_display: parsed.recommended_display,
+            budget_cents: parsed.budget_cents,
+            recommended_cents: parsed.recommended_cents,
+          };
+          yield { promptForChoice };
+        } else if (part.toolName === "ask_product_images" && parsed.prompt_for_choice) {
+          promptForChoice = {
+            type: parsed.prompt_for_choice,
+            display_text: parsed.display_text || "Which applies?",
+          };
+          yield { promptForChoice };
+        } else if (part.toolName === "set_budget_clarification" && parsed.budget_clarification) {
+          budgetClarification = parsed.budget_clarification;
+        } else if (part.toolName === "propose_plan_document" && parsed.plan_id) {
+          planDocument = { plan_id: parsed.plan_id, plan_data: parsed.plan_data };
+          yield { planDocument };
+        } else if (part.toolName === "propose_plan_edit" && parsed.pending_action) {
+          pendingAction = parsed.pending_action;
+          yield { pendingAction };
+        } else if (CAMPAIGN_ACTION_TOOLS.has(part.toolName) && parsed.pending_action) {
+          campaignActionPayloads.push(parsed.pending_action);
+          if (campaignActionPayloads.length === 1) {
+            pendingAction = campaignActionPayloads[0];
+          } else {
+            pendingAction = {
+              action: "multi_action",
+              reason: "Multiple actions proposed. Approve or deny each individually, then Submit.",
+              payload: {
+                actions: campaignActionPayloads.map((pa, i) => ({
+                  row_id: String(i),
+                  ...pa.payload,
+                })),
+              },
+            };
+          }
+          yield { pendingAction };
+        } else if (part.toolName === "suggest_new_campaign" && parsed.suggest_new_chat) {
+          yield {
+            suggestNewChat: {
+              detected_product: parsed.detected_product,
+              reason: parsed.reason,
+            },
+          };
+        } else if (parsed.display_markdown) {
+          const markdown = `\n\n${parsed.display_markdown}\n\n`;
+          fullContent += markdown;
+          yield { content: markdown, done: false };
+        } else if (parsed.type === "performance_report") {
+          if (parsed.campaign_id && parsed.campaign_id !== "all") {
+            analystCampaignId = parsed.campaign_id;
+          }
+          if (parsed.status === "no_data") {
+            const noDataMsg = `\n\n*${parsed.message || "No performance data found."}*\n\n`;
+            fullContent += noDataMsg;
+            yield { content: noDataMsg, done: false };
+          } else {
+            const summary = `\n\n*Performance data loaded (${parsed.total_ads} ads, ${parsed.date_range})*\n\n`;
+            fullContent += summary;
+            yield { content: summary, done: false };
+          }
+        }
+      } catch (_) {}
+    } else if (part.type === "tool-error") {
+      const errMsg = part.error?.message || String(part.error);
+      console.error(`[ChatUnified] tool-error: tool=${part.toolName}`, errMsg);
+      yield { tool_error: { toolName: part.toolName, error: errMsg } };
+    } else if (part.type === "error") {
+      console.error(`[ChatUnified] stream error:`, part.error);
+      yield {
+        tool_error: {
+          toolName: "stream",
+          error: part.error?.message || String(part.error),
+        },
+      };
+    } else if (part.type === "step-finish") {
+      if (part.finishReason === "tool-calls") {
+        yield { thinking: "Processing..." };
+      }
+    }
+  }
+
+  // ── Multi-step fallback ──────────────────────────────────────────────
+  // When maxSteps silently fails to produce follow-up text after tool calls,
+  // make a manual continuation call. Same pattern as chatStreamWithTools.
+  console.info(
+    `[ChatUnified] Stream ended — tools: [${lastToolCalls.map((t) => t.toolName).join(", ")}], content: ${fullContent.length} chars, planDocument: ${!!planDocument}`,
+  );
+
+  const consultTools = lastToolCalls.filter((t) => t.toolName.startsWith("consult_"));
+  const hasConsultResults =
+    consultTools.length > 0 && consultTools.some((t) => lastToolResults[t.toolName]);
+  const contentTooShort = fullContent.trim().length < 150;
+
+  const needsFallback =
+    lastToolCalls.length > 0
+    && !pendingAction
+    && !promptForChoice
+    && !planDocument
+    && (!fullContent.trim() || (hasConsultResults && contentTooShort));
+
+  if (needsFallback && !planDocument) {
+    const toolNames = lastToolCalls.map((t) => t.toolName).join(", ");
+    console.warn(
+      `[ChatUnified] Multi-step fallback triggered: ${toolNames} (content: ${fullContent.length} chars)`,
+    );
+    try {
+      const toolResultContext = lastToolCalls
+        .map((tc) => {
+          const res = lastToolResults[tc.toolName] || "{}";
+          return `${tc.toolName}(${JSON.stringify(tc.args)}): ${res}`;
+        })
+        .join("\n");
+      const preambleNote = fullContent.trim()
+        ? `\nYou already said: "${fullContent.trim()}" — do NOT repeat this. Continue from where you left off.`
+        : "";
+      const retrySystem = `${systemPrompt}\n\n[CONTINUATION] You already called tools for the user's last message. Here are the results:\n${toolResultContext}${preambleNote}\nRespond naturally based on the tool results. Do not re-introduce yourself or narrate what you did. IMPORTANT: Do not output any XML, function_calls blocks, or tool invocations — just reply with plain conversational text.`;
+
+      // Haiku for the continuation: same rationale as chatStreamWithTools —
+      // the retry is an acknowledgment task, not synthesis. Force claude-haiku
+      // so reasoning models don't leak harmony-channel tool calls as text.
+      const { result: retryResult } = streamTextWithFallback(
+        "fast",
+        {
+          system: retrySystem,
+          messages: toMessages(history, message),
+          maxSteps: 1,
+          maxTokens: 1000,
+          ...(providerOptions && { providerOptions }),
+        },
+        "claude-haiku",
+      );
+
+      let retryContent = "";
+      for await (const retryPart of retryResult.fullStream) {
+        if (retryPart.type === "text-delta") {
+          retryContent += retryPart.text;
+        }
+      }
+      retryContent = stripXmlFromContent(retryContent);
+      if (retryContent) {
+        fullContent += retryContent;
+        yield { content: retryContent, done: false };
+      }
+      const retryUsage = await retryResult.usage;
+      if (!fallbackTokens) fallbackTokens = retryUsage;
+    } catch (err) {
+      console.error("[ChatUnified] Multi-step fallback failed:", err.message);
+    }
+  }
+
+  // ── No-output retry ─────────────────────────────────────────────────
+  if (
+    !fullContent.trim()
+    && lastToolCalls.length === 0
+    && !pendingAction
+    && !promptForChoice
+    && !planDocument
+  ) {
+    console.warn("[ChatUnified] No output generated — retrying without tools");
+    try {
+      const { result: retryResult } = streamTextWithFallback(
+        "chat",
+        {
+          system: systemPrompt,
+          messages: toMessages(history, message),
+          maxSteps: 1,
+          maxTokens: 16000,
+          ...(providerOptions && { providerOptions }),
+        },
+        toolSafeModel,
+      );
+
+      let retryContent = "";
+      for await (const retryPart of retryResult.fullStream) {
+        if (retryPart.type === "text-delta") {
+          retryContent += retryPart.text;
+        }
+      }
+      retryContent = stripXmlFromContent(retryContent);
+      if (retryContent) {
+        fullContent += retryContent;
+        yield { content: retryContent, done: false };
+      }
+      let retryUsage;
+      try {
+        retryUsage = await retryResult.usage;
+      } catch (_) {
+        retryUsage = null;
+      }
+      if (!fallbackTokens) fallbackTokens = retryUsage;
+    } catch (err) {
+      console.error("[ChatUnified] No-output retry failed:", err.message);
+    }
+    if (!fullContent.trim()) {
+      const hardcodedFallback =
+        "I'm having trouble processing that right now. Could you try rephrasing your request?";
+      fullContent += hardcodedFallback;
+      yield { content: hardcodedFallback, done: false };
+    }
+  }
+
+  if (planDocument && !fullContent.trim()) {
+    const fallbackText = "Let me know if you have questions or would like to change anything.";
+    fullContent += fallbackText;
+    yield { content: fallbackText, done: false };
+  }
+
+  fullContent = stripXmlFromContent(fullContent);
+
+  let usage;
+  try {
+    usage = await result.usage;
+  } catch (_) {
+    console.warn("[ChatUnified] result.usage rejected:", _?.message);
+    usage = null;
+  }
+
+  if (!usage?.completionTokens && fullContent.length > 0) {
+    const estimatedCompletion = Math.ceil(fullContent.length / 4);
+    const inputText =
+      (systemPrompt || "") + message + (history || []).map((h) => h.content).join("");
+    const estimatedPrompt = Math.ceil(inputText.length / 4);
+    console.warn(
+      `[ChatUnified] SDK usage unavailable, estimating: ~${estimatedPrompt}+${estimatedCompletion} tokens`,
+    );
+    usage = {
+      promptTokens: estimatedPrompt,
+      completionTokens: estimatedCompletion,
+      totalTokens: estimatedPrompt + estimatedCompletion,
+    };
+  }
+
+  const promptTok = (usage?.promptTokens || 0) + (fallbackTokens?.promptTokens || 0);
+  const completionTok = (usage?.completionTokens || 0) + (fallbackTokens?.completionTokens || 0);
+  yield {
+    content: fullContent,
+    done: true,
+    tokens: {
+      prompt: promptTok,
+      completion: completionTok,
+      total: promptTok + completionTok,
+    },
+    pendingAction: pendingAction || undefined,
+    promptForChoice: promptForChoice || undefined,
+    budgetClarification: budgetClarification || undefined,
+    planDocument: planDocument || undefined,
+    analystCampaignId: analystCampaignId || undefined,
+    ...(!fullContent?.trim() && { emptyResponse: true }),
+  };
+}

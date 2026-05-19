@@ -46,7 +46,7 @@ export function renderNotificationBlock(notificationCtx) {
   const directive = parseToolDirective(nc.type);
   if (directive) {
     lines.push(
-      `ACTION REQUIRED: Call ${directive.toolName} IMMEDIATELY with entity_type="${directive.entity_type}" and entity_id="${directive.entity_id}". The user clicked the notification to review this exact recommendation — surface the approval card first, then let them decide.`
+      `ACTION REQUIRED: Call ${directive.toolName} now with entity_type="${directive.entity_type}" and entity_id="${directive.entity_id}". Call the tool BEFORE writing any chat response. The user clicked the notification to review this exact recommendation — the approval card must surface first; your chat reasoning rides alongside the card, not in place of it.`
     );
   }
   return lines.join("\n");

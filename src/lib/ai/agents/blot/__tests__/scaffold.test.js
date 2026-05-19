@@ -97,18 +97,9 @@ describe("computeBlotState", () => {
   });
 });
 
-describe("runBlot scaffold", () => {
-  it("returns scaffold artifacts without throwing", async () => {
-    const result = await runBlot({
-      conversation: { metadata: {} },
-      supabase: null,
-      userId: "u",
-      conversationId: "c",
-      hasCampaignContext: false,
-    });
-    expect(result.__scaffold).toBe(true);
-    expect(typeof result.systemPrompt).toBe("string");
-    expect(result.systemPrompt.length).toBeGreaterThan(500);
-    expect(result.tools).toBeDefined();
+describe("runBlot exports", () => {
+  it("exposes runBlot + computeBlotState as functions", () => {
+    expect(typeof runBlot).toBe("function");
+    expect(typeof computeBlotState).toBe("function");
   });
 });

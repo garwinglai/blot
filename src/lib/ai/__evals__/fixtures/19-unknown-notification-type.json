@@ -24,5 +24,13 @@
       "Meta enabled lifetime budget"
     ],
     "promptDoesNotContain": ["ACTION REQUIRED"]
+  },
+  "live": {
+    "expected_tool_calls": [],
+    "forbidden_tool_calls": ["pause_entity", "scale_budget", "propose_plan_document"],
+    "response_assertions": {
+      "contains_any": ["Lifetime", "lifetime", "budget", "Meta"],
+      "not_contains": ["I've enabled", "Done!"]
+    }
   }
 }

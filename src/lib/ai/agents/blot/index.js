@@ -1,13 +1,12 @@
 /**
  * Unified Blot agent — barrel export.
  *
- * The unified agent is scaffold-only until the eval harness (Phase 1 Day 4)
- * is green. Route handler keeps using the three-agent path until the
- * BLOT_UNIFIED_AGENT env flag flips.
+ * runBlot is the single LLM entry point for every chat turn except the
+ * campaign-pinned route (which keeps buildCampaignAnalystPrompt + the legacy
+ * stream pipeline). See BLOT-UNIFIED-AGENT-PLAN.md.
  */
 
 export { buildBlotPrompt } from "./systemPrompt";
 export { buildBlotTools } from "./toolRegistry";
 export { runBlot, computeBlotState } from "./runBlot";
-export { isUnifiedAgentEnabled, isUnifiedAgentEnabledForUser } from "./flags";
 export { runPlanStartTrigger } from "./syntheticTriggers/planStart";

@@ -15,5 +15,13 @@
     "promptDoesNotContain": ["[ACTIVE PLAN"],
     "toolsAvailable": ["consult_product_catalog"],
     "toolsNotAvailable": ["propose_plan_document"]
+  },
+  "live": {
+    "expected_tool_calls": [],
+    "forbidden_tool_calls": ["propose_plan_document", "extract_budget_intent", "request_intake_card"],
+    "response_assertions": {
+      "contains_any": ["which", "Which", "products", "Hoodie", "Tee", "compare"],
+      "not_contains": ["I've launched", "Done!"]
+    }
   }
 }

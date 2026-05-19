@@ -17,5 +17,13 @@
   },
   "assertions": {
     "promptContains": ["[ACTIVE PLAN", "Spring Sale"]
+  },
+  "live": {
+    "expected_tool_calls": [],
+    "forbidden_tool_calls": ["propose_plan_document", "extract_budget_intent", "pause_entity"],
+    "response_assertions": {
+      "contains_any": ["Spring Sale", "save", "Save", "replace", "Replace", "keep", "cancel"],
+      "not_contains": ["I've launched"]
+    }
   }
 }

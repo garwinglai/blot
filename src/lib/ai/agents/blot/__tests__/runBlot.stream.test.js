@@ -1,0 +1,335 @@
+/**
+ * runBlot streaming smoke test.
+ *
+ * Mocks chatStreamUnified to yield a known sequence, captures controller
+ * writes, asserts on SSE event shape + ordering. Verifies the yield→SSE
+ * translation layer end-to-end without hitting the LLM.
+ *
+ * Not a substitute for the live-LLM eval harness (which validates prompt +
+ * tool selection); this test pins the streaming protocol so SSE-shape
+ * regressions are caught in CI.
+ */
+
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+// chatStreamUnified is mocked per-test; defaults yields the simplest possible
+// success sequence so smoke tests that don't care about specifics still pass.
+const mockGen = vi.fn();
+vi.mock("@/lib/ai/shared/chatRuntime/chatStreamUnified", () => ({
+  chatStreamUnified: (...args) => mockGen(...args),
+}));
+
+// Token usage recorders are no-ops in tests — they only matter for prod.
+vi.mock("@/lib/utils/rateLimit", () => ({
+  recordUserUsage: vi.fn().mockResolvedValue(undefined),
+  incrementUsage: vi.fn(),
+}));
+
+// Tool registry composition pulls in DB-dependent tool factories. Stub to {}.
+vi.mock("../toolRegistry", () => ({
+  buildBlotTools: () => ({}),
+}));
+
+import { runBlot } from "../runBlot";
+
+/** Build a minimal generator that yields a sequence and ends with a done event. */
+function makeStream(seq) {
+  return (async function* () {
+    for (const ev of seq) yield ev;
+  })();
+}
+
+/** Capture SSE event writes against a fake controller. */
+function makeFakeController() {
+  const events = [];
+  let closed = false;
+  const encoder = new TextEncoder();
+  const controller = {
+    enqueue(data) {
+      if (closed) throw new Error("controller closed");
+      const text = data instanceof Uint8Array ? new TextDecoder().decode(data) : data;
+      // SSE frames are "data: <json>\n\n" — extract the JSON payload.
+      for (const line of text.split("\n\n")) {
+        const trimmed = line.replace(/^data: /, "").trim();
+        if (!trimmed) continue;
+        try {
+          events.push(JSON.parse(trimmed));
+        } catch {
+          events.push({ __raw: trimmed });
+        }
+      }
+    },
+    close() {
+      closed = true;
+    },
+  };
+  return { controller, encoder, events, isClosed: () => closed };
+}
+
+/**
+ * Minimal Supabase mock. The builder is chainable AND thenable so it works
+ * for both terminal `await builder.eq(...)` and chained `builder.eq().single()`.
+ * runBlot uses three shapes:
+ *   - from(...).insert({...}).select().single()   (assistant message)
+ *   - from(...).select("metadata").eq(...).single()  (freshConv lookup)
+ *   - from(...).update({...}).eq(...)             (conversation update)
+ */
+function makeFakeSupabase(singleResult = { data: { id: "row-1" }, error: null }) {
+  function makeBuilder() {
+    const b = {};
+    b.insert = () => b;
+    b.update = () => b;
+    b.select = () => b;
+    b.eq = () => b;
+    b.single = () => Promise.resolve(singleResult);
+    // Thenable: lets `await builder.eq(...)` resolve.
+    b.then = (resolve, reject) =>
+      Promise.resolve({ data: null, error: null }).then(resolve, reject);
+    return b;
+  }
+  return { from: () => makeBuilder() };
+}
+
+const baseArgs = () => ({
+  userMessage: { id: "msg-1", role: "user", content: "hi" },
+  userMessageContent: "hi",
+  history: [],
+  brandKit: null,
+  businessProfile: null,
+  supabase: makeFakeSupabase(),
+  userId: "u-1",
+  conversationId: "conv-1",
+  conversation: { id: "conv-1", total_tokens: 0, metadata: {} },
+  mode: "converse",
+});
+
+describe("runBlot SSE translation", () => {
+  beforeEach(() => {
+    mockGen.mockReset();
+  });
+
+  it("emits user_message → thinking → chunk → done in order on a simple text turn", async () => {
+    mockGen.mockReturnValue(
+      makeStream([
+        { content: "Hello ", done: false },
+        { content: "world", done: false },
+        {
+          content: "Hello world",
+          done: true,
+          tokens: { prompt: 10, completion: 20, total: 30 },
+        },
+      ]),
+    );
+
+    const { controller, encoder, events, isClosed } = makeFakeController();
+    await runBlot({ ...baseArgs(), controller, encoder });
+
+    const types = events.map((e) => e.type);
+    expect(types[0]).toBe("user_message");
+    // pickThinkingPhrase fires after user_message
+    expect(types[1]).toBe("thinking");
+    // text content fires as chunk events
+    expect(types.filter((t) => t === "chunk").length).toBeGreaterThanOrEqual(2);
+    // last event is done
+    expect(types[types.length - 1]).toBe("done");
+    expect(isClosed()).toBe(true);
+
+    const doneEvent = events[events.length - 1];
+    expect(doneEvent.message.role).toBe("assistant");
+    expect(doneEvent.message.content).toBe("Hello world");
+    expect(doneEvent.tokens.total).toBe(30);
+  });
+
+  it("forwards plan_document yields as SSE plan_document events", async () => {
+    const planDoc = { plan_id: "p-9", plan_data: { title: "Test plan" } };
+    mockGen.mockReturnValue(
+      makeStream([
+        { planDocument: planDoc },
+        {
+          content: "",
+          done: true,
+          tokens: { prompt: 5, completion: 5, total: 10 },
+          planDocument: planDoc,
+        },
+      ]),
+    );
+
+    const { controller, encoder, events } = makeFakeController();
+    await runBlot({ ...baseArgs(), controller, encoder });
+
+    const planEvent = events.find((e) => e.type === "plan_document");
+    expect(planEvent).toBeTruthy();
+    expect(planEvent.data.plan_id).toBe("p-9");
+    expect(planEvent.data.plan_data.title).toBe("Test plan");
+
+    // done event should carry plan metadata on the optimistic assistant message
+    const done = events.find((e) => e.type === "done");
+    expect(done.message.metadata.plan_id).toBe("p-9");
+    expect(done.message.metadata.plan_data.title).toBe("Test plan");
+  });
+
+  it("forwards promptForChoice yields as prompt_for_choice events", async () => {
+    const choice = {
+      type: "campaign_picker",
+      campaigns: [{ id: "c1", name: "Spring" }],
+      display_text: "Which campaign?",
+    };
+    mockGen.mockReturnValue(
+      makeStream([
+        { promptForChoice: choice },
+        {
+          content: "",
+          done: true,
+          tokens: { prompt: 5, completion: 5, total: 10 },
+          promptForChoice: choice,
+        },
+      ]),
+    );
+
+    const { controller, encoder, events } = makeFakeController();
+    await runBlot({ ...baseArgs(), controller, encoder });
+
+    const pfc = events.find((e) => e.type === "prompt_for_choice");
+    expect(pfc).toBeTruthy();
+    expect(pfc.data.type).toBe("campaign_picker");
+    expect(pfc.data.campaigns).toHaveLength(1);
+
+    const done = events.find((e) => e.type === "done");
+    expect(done.message.metadata.prompt_for_choice.type).toBe("campaign_picker");
+  });
+
+  it("emits thinking → thinking_done transition when content follows thinking", async () => {
+    mockGen.mockReturnValue(
+      makeStream([
+        { thinking: "Looking at your data..." },
+        { content: "Here's what I found.", done: false },
+        {
+          content: "Here's what I found.",
+          done: true,
+          tokens: { prompt: 5, completion: 5, total: 10 },
+        },
+      ]),
+    );
+
+    const { controller, encoder, events } = makeFakeController();
+    await runBlot({ ...baseArgs(), controller, encoder });
+
+    const types = events.map((e) => e.type);
+    const thinkingIdx = types.indexOf("thinking", 2); // skip the initial thinking event
+    expect(thinkingIdx).toBeGreaterThan(-1);
+    const transitionIdx = types.indexOf("thinking_done", thinkingIdx);
+    expect(transitionIdx).toBeGreaterThan(thinkingIdx);
+    // Chunk should arrive after the transition
+    expect(types.indexOf("chunk", transitionIdx)).toBeGreaterThan(transitionIdx);
+  });
+
+  it("wraps pendingAction yields into pending_action on done.message.metadata", async () => {
+    const pendingAction = {
+      action: "pause",
+      reason: "Cost climbed",
+      payload: { entity_id: "c1", entity_type: "campaign" },
+    };
+    mockGen.mockReturnValue(
+      makeStream([
+        { pendingAction },
+        {
+          content: "I'll pause this for you.",
+          done: true,
+          tokens: { prompt: 5, completion: 5, total: 10 },
+          pendingAction,
+        },
+      ]),
+    );
+
+    const { controller, encoder, events } = makeFakeController();
+    await runBlot({ ...baseArgs(), controller, encoder });
+
+    const done = events.find((e) => e.type === "done");
+    expect(done.message.metadata.pending_action).toBeTruthy();
+    expect(done.message.metadata.pending_action.action).toBe("pause");
+    // randomUUID gets attached
+    expect(typeof done.message.metadata.pending_action.id).toBe("string");
+  });
+
+  it("surfaces tool_error yields on done.message.metadata.tool_error", async () => {
+    mockGen.mockReturnValue(
+      makeStream([
+        {
+          tool_error: { toolName: "analyze_ad_performance", error: "Meta API 500" },
+        },
+        {
+          content: "",
+          done: true,
+          tokens: { prompt: 5, completion: 5, total: 10 },
+        },
+      ]),
+    );
+
+    const { controller, encoder, events, isClosed } = makeFakeController();
+    await runBlot({ ...baseArgs(), controller, encoder });
+
+    const done = events.find((e) => e.type === "done");
+    expect(done).toBeTruthy();
+    expect(done.message.metadata.tool_error.toolName).toBe("analyze_ad_performance");
+    expect(done.message.metadata.tool_error.error).toBe("Meta API 500");
+    // Controller closes cleanly even when only the tool errored.
+    expect(isClosed()).toBe(true);
+  });
+
+  it("recovers from a generator that throws mid-stream — emits fallback chunk + done", async () => {
+    // Generator yields one content delta, then throws. runBlot must catch,
+    // emit a fallback chunk so the user isn't left with a hung indicator,
+    // and still emit a done event before closing.
+    mockGen.mockReturnValue(
+      (async function* () {
+        yield { content: "Starting...", done: false };
+        throw new Error("upstream LLM blew up");
+        // eslint-disable-next-line no-unreachable
+        yield { content: "Done", done: true, tokens: { prompt: 0, completion: 0, total: 0 } };
+      })(),
+    );
+
+    const { controller, encoder, events, isClosed } = makeFakeController();
+
+    // The route handler awaits runBlot; if runBlot lets the throw bubble,
+    // the route's outer catch fires and the SSE connection ends ugly. The
+    // contract is: runBlot itself never throws past its own try-catch.
+    await expect(runBlot({ ...baseArgs(), controller, encoder })).resolves.toBeUndefined();
+
+    const types = events.map((e) => e.type);
+    // The partial "Starting..." chunk made it through over SSE before the throw.
+    const chunks = events.filter((e) => e.type === "chunk");
+    expect(chunks.length).toBeGreaterThanOrEqual(2);
+    expect(chunks[0].content).toContain("Starting...");
+    // Catch-branch injects a fallback chunk after the throw.
+    expect(chunks[chunks.length - 1].content).toMatch(/trouble|having trouble/i);
+    // done still fires and controller closes cleanly.
+    expect(types[types.length - 1]).toBe("done");
+    expect(isClosed()).toBe(true);
+    // Persisted message reflects the fallback (fullContent is set from the
+    // final `done` yield only, matching streamHandler's contract — when the
+    // generator throws mid-stream there is no done yield, so the catch-branch
+    // fallback becomes the persisted content).
+    const done = events[events.length - 1];
+    expect(done.message.content).toMatch(/trouble|having trouble/i);
+  });
+
+  it("flags assistant message with blot_unified marker for downstream auditing", async () => {
+    mockGen.mockReturnValue(
+      makeStream([
+        { content: "ack", done: false },
+        {
+          content: "ack",
+          done: true,
+          tokens: { prompt: 1, completion: 1, total: 2 },
+        },
+      ]),
+    );
+
+    const { controller, encoder, events } = makeFakeController();
+    await runBlot({ ...baseArgs(), controller, encoder });
+
+    const done = events.find((e) => e.type === "done");
+    expect(done.message.metadata.blot_unified).toBe(true);
+  });
+});

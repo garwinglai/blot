@@ -12,5 +12,13 @@
   "assertions": {
     "promptContains": ["You are Blot", "VOICE"],
     "promptDoesNotContain": ["[ACTIVE PLAN", "[CAMPAIGN CONTEXT", "[NOTIFICATION"]
+  },
+  "live": {
+    "expected_tool_calls": [],
+    "forbidden_tool_calls": ["propose_plan_document", "pause_entity", "scale_budget", "extract_budget_intent", "consult_product_catalog", "consult_budget_assessment"],
+    "no_tool_calls_strict": true,
+    "response_assertions": {
+      "not_contains": ["I've launched"]
+    }
   }
 }

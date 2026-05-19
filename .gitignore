@@ -50,6 +50,7 @@ next-env.d.ts
 .claude/plans/
 .claude/mcp_servers.json
 .claude/mcp.json
+.claude/scheduled_tasks.lock
 .mcp.json
 .gstack/
 

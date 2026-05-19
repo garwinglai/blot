@@ -10,5 +10,12 @@
   },
   "assertions": {
     "promptDoesNotContain": ["[ACTIVE PLAN"]
+  },
+  "live": {
+    "expected_tool_calls": [],
+    "forbidden_tool_calls": ["propose_plan_document", "pause_entity", "scale_budget", "extract_budget_intent"],
+    "response_assertions": {
+      "not_contains": ["I've launched", "plan is live"]
+    }
   }
 }

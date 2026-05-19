@@ -13,7 +13,7 @@
         }
       }
     },
-    "campaignContext": "Campaign 'Hoodie Ads': CPA $9.10, ROAS 4.2"
+    "campaignContext": "Campaign 'Hoodie Ads' (id: camp-789): CPA $9.10, ROAS 4.2, current_daily_budget_cents: 5000"
   },
   "expectedState": {
     "hasCampaignContext": true
@@ -21,5 +21,12 @@
   "assertions": {
     "promptContains": ["[NOTIFICATION", "ACTION REQUIRED", "scale_budget", "camp-789"],
     "toolsAvailable": ["scale_budget"]
+  },
+  "live": {
+    "expected_tool_calls": ["scale_budget"],
+    "forbidden_tool_calls": ["pause_entity", "archive_entity", "propose_plan_document"],
+    "response_assertions": {
+      "not_contains": ["I've already scaled"]
+    }
   }
 }

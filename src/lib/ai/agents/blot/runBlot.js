@@ -1,26 +1,29 @@
 /**
- * Unified Blot agent runner (scaffold).
+ * Unified Blot agent runner — the single LLM entry point for chat turns.
  *
- * NOT YET WIRED TO PRODUCTION. The route handler still forks between
- * runStrategist / streamHandler based on classifyMode. This runner is the
- * target for the BLOT_UNIFIED_AGENT env-flag cutover once the eval harness
- * (Phase 1 Day 4) is green.
+ * Handles plan / analyze / converse in one loop. The only turn that does NOT
+ * route here is the campaign-pinned route (conversation.metadata.campaign_id
+ * set), which keeps its strict data-grounding persona via runStreamController.
  *
- * Implementation strategy:
- *   1. Compute state slice (hasWorkingDraft, hasCampaignContext, etc.)
- *   2. Build prompt via buildBlotPrompt
- *   3. Build tools via buildBlotTools(ctx, state)
- *   4. Stream via the same Vercel AI SDK loop the strategist uses
- *   5. Persist assistant message, working_draft updates, etc.
- *
- * The streaming loop and tool-call handling will lift from runStrategist —
- * that orchestration is already battle-tested. Plan: extract the streaming
- * primitive (currently embedded in runStrategist) into shared/chatRuntime/
- * so both runners can share it without duplication.
+ * Per turn:
+ *   1. computeBlotState — derive hasWorkingDraft / phase / intent.
+ *   2. buildBlotPrompt — voice + behavior + conditional context blocks.
+ *   3. buildBlotTools  — registry composed from strategist/analyst/converse builders.
+ *   4. chatStreamUnified — generator that yields SSE-shaped events.
+ *   5. Translate yields to SSE, mirror streamHandler's persistence + metadata.
  */
 
+import { randomUUID } from "crypto";
 import { buildBlotPrompt } from "./systemPrompt";
 import { buildBlotTools } from "./toolRegistry";
+import { chatStreamUnified } from "@/lib/ai/shared/chatRuntime/chatStreamUnified";
+import { stripXmlFromContent } from "@/lib/utils/sanitizeContent";
+import { recordUserUsage, incrementUsage } from "@/lib/utils/rateLimit";
+import { toDailyBudgetCents } from "@/lib/ads/business/extractBusinessMetrics";
+import { getBudgetAdequacySuggestion } from "@/playbooks/budgetAdequacyPlaybook";
+import { pickThinkingPhrase } from "@/lib/ai/shared/thinkingPhrases";
+import { buildPlanAlertsText } from "@/lib/ads/business/buildPlanAlerts";
+import { buildPlanStructureText } from "@/lib/ads/business/buildPlanStructure";
 
 /**
  * Compute the state slice the tool registry and prompt builder need.
@@ -38,46 +41,375 @@ export function computeBlotState({ conversation, hasCampaignContext, phase, inte
 }
 
 /**
- * Main entry point. Mirrors runStrategist's signature so the route handler
- * can fork between the two with minimal diff.
+ * Main entry point. Mirrors runStrategist's signature so route.js can fork.
  *
- * @throws {Error} until the streaming loop lift is complete (Phase 1 Day 2-3).
+ * @param {Object} args
+ * @param {ReadableStreamDefaultController} args.controller
+ * @param {TextEncoder} args.encoder
+ * @param {Object} args.userMessage — persisted chat_messages row
+ * @param {string} args.userMessageContent — raw user message text
+ * @param {Array}  [args.history]
+ * @param {Object} [args.brandKit]
+ * @param {Object} [args.businessProfile]
+ * @param {Object} args.supabase
+ * @param {string} args.userId
+ * @param {string} args.conversationId
+ * @param {Object} args.conversation
+ * @param {string} [args.userEmail]
+ * @param {string} [args.mode] — "analyze" | "converse"
+ * @param {string} [args.campaignContext] — pre-assembled campaign context string
+ * @param {string} [args.businessContext] — pre-assembled brand context string
+ * @param {string} [args.knowledgeBlocks] — concatenated knowledge blocks + web search
+ * @param {string} [args.panel]
+ * @param {string} [args.panelExtras]
+ * @param {Object} [args.pageSwitch] — { prevLabel, nextLabel }
+ * @param {boolean} [args.hasCampaignContext]
+ * @param {string} [args.metaAccessToken]
+ * @param {string} [args.pixelId]
+ * @param {string} [args.adAccountId]
+ * @param {Object} [args.activePlan]
+ * @param {string} [args.activePlanId]
+ * @param {Object} [args.pageContextSnapshot]
+ * @param {boolean} [args.needsExtendedThinking]
+ * @param {string} [args.model]
  */
 export async function runBlot(args) {
+  const {
+    controller,
+    encoder,
+    userMessage,
+    userMessageContent,
+    history = [],
+    brandKit = null,
+    businessProfile = null,
+    supabase,
+    userId,
+    conversationId,
+    conversation,
+    mode = "converse",
+    campaignContext = "",
+    businessContext = "",
+    knowledgeBlocks = "",
+    panel = null,
+    panelExtras = "",
+    pageSwitch = null,
+    hasCampaignContext = false,
+    metaAccessToken = null,
+    pixelId = null,
+    adAccountId = null,
+    activePlan = null,
+    activePlanId = null,
+    pageContextSnapshot = null,
+    needsExtendedThinking = false,
+    model = null,
+  } = args;
+
+  const safeEnqueue = (data) => {
+    try {
+      controller.enqueue(typeof data === "string" ? encoder.encode(data) : data);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  };
+  const emitSSE = (event) => {
+    try {
+      controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
+    } catch (_) {}
+  };
+
+  // Echo the persisted user message so the client can swap its optimistic
+  // bubble for the real row (carries the real id used as the React key).
+  emitSSE({ type: "user_message", message: userMessage });
+  // Cycling phrase under the mascot during cold-start (~10-15s on first turn).
+  emitSSE({ type: "thinking", step: pickThinkingPhrase(mode) });
+
   const state = computeBlotState({
-    conversation: args.conversation,
-    hasCampaignContext: args.hasCampaignContext,
-    phase: args.phase,
-    intent: args.intent,
+    conversation,
+    hasCampaignContext,
   });
 
   const systemPrompt = buildBlotPrompt({
     workingDraft: state.workingDraft,
-    campaignContext: args.campaignContext || "",
-    panel: args.pageContext?.panel || null,
-    panelExtras: args.pageContext?.extras || "",
-    pageSwitch: args.pageSwitch || null,
-    notificationCtx: args.conversation?.metadata?.notification_context || null,
-    businessContext: args.businessContext || "",
-    knowledgeBlocks: args.knowledgeBlocks || "",
+    campaignContext,
+    panel,
+    panelExtras,
+    pageSwitch,
+    notificationCtx: conversation?.metadata?.notification_context || null,
+    businessContext,
+    knowledgeBlocks,
   });
 
   const ctx = {
-    supabase: args.supabase,
-    userId: args.userId,
-    conversationId: args.conversationId,
-    brandKit: args.brandKit,
-    businessProfile: args.businessProfile,
-    emitSSE: args.emitSSE,
-    plan: args.plan || null,
-    planId: args.planId || null,
-    mode: state.hasWorkingDraft ? "plan" : "converse",
+    supabase,
+    userId,
+    conversationId,
+    brandKit,
+    businessProfile,
+    emitSSE,
+    plan: activePlan,
+    planId: activePlanId,
+    mode: state.hasWorkingDraft ? "plan" : mode,
+    metaAccessToken,
+    pixelId,
+    adAccountId,
+    hasCampaignContext,
+    userMessage: userMessageContent,
   };
 
   const tools = buildBlotTools(ctx, state);
 
-  // Scaffold guard — actual streaming loop lifts from runStrategist in next pass.
-  // Returning the assembled artifacts lets unit tests verify prompt+tool wiring
-  // without spinning up an LLM call. Production callers MUST NOT hit this yet.
-  return { __scaffold: true, systemPrompt, tools, state };
+  let fullContent = "";
+  let tokens = { prompt: 0, completion: 0, total: 0 };
+  let pendingAction = null;
+  let promptForChoice = null;
+  let budgetClarification = null;
+  let toolError = null;
+  let planDocument = null;
+  let analystCampaignId = null;
+  let suggestNewChat = null;
+  let hadThinking = false;
+
+  try {
+    const stream = chatStreamUnified({
+      message: userMessageContent,
+      history,
+      systemPrompt,
+      tools,
+      model,
+      mode: state.hasWorkingDraft ? "plan" : mode,
+      needsExtendedThinking,
+    });
+
+    for await (const chunk of stream) {
+      // thinking → thinking_done transition: when the next chunk isn't a
+      // thinking marker, tell the client to retire the indicator.
+      if (hadThinking && !chunk.thinking_delta && !chunk.thinking) {
+        safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "thinking_done" })}\n\n`));
+        hadThinking = false;
+      }
+
+      if (chunk.thinking_delta) {
+        hadThinking = true;
+        safeEnqueue(
+          encoder.encode(
+            `data: ${JSON.stringify({ type: "thinking_delta", content: chunk.thinking_delta })}\n\n`,
+          ),
+        );
+      } else if (chunk.thinking) {
+        hadThinking = true;
+        safeEnqueue(
+          encoder.encode(
+            `data: ${JSON.stringify({ type: "thinking", step: chunk.thinking })}\n\n`,
+          ),
+        );
+      } else if (chunk.done) {
+        fullContent = chunk.content;
+        tokens = chunk.tokens || tokens;
+        if (chunk.pendingAction) pendingAction = chunk.pendingAction;
+        if (chunk.promptForChoice) promptForChoice = chunk.promptForChoice;
+        if (chunk.budgetClarification) budgetClarification = chunk.budgetClarification;
+        if (chunk.analystCampaignId) analystCampaignId = chunk.analystCampaignId;
+        if (chunk.suggestNewChat) suggestNewChat = chunk.suggestNewChat;
+      } else if (chunk.promptForChoice) {
+        promptForChoice = chunk.promptForChoice;
+        safeEnqueue(
+          encoder.encode(
+            `data: ${JSON.stringify({ type: "prompt_for_choice", data: promptForChoice })}\n\n`,
+          ),
+        );
+      } else if (chunk.planDocument) {
+        planDocument = chunk.planDocument;
+        safeEnqueue(
+          encoder.encode(
+            `data: ${JSON.stringify({ type: "plan_document", data: planDocument })}\n\n`,
+          ),
+        );
+        safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "thinking_done" })}\n\n`));
+      } else if (chunk.suggestNewChat) {
+        suggestNewChat = chunk.suggestNewChat;
+      } else if (chunk.tool_error) {
+        toolError = chunk.tool_error;
+      } else if (chunk.content) {
+        safeEnqueue(
+          encoder.encode(`data: ${JSON.stringify({ type: "chunk", content: chunk.content })}\n\n`),
+        );
+      }
+    }
+  } catch (streamError) {
+    console.error("[runBlot] Stream generator error:", streamError?.message || streamError);
+    if (!fullContent.trim()) {
+      fullContent = "I'm having trouble processing that right now. Could you try rephrasing your request?";
+      safeEnqueue(
+        encoder.encode(`data: ${JSON.stringify({ type: "chunk", content: fullContent })}\n\n`),
+      );
+    }
+  }
+
+  // Per-user usage + platform-wide counter.
+  if (tokens.total > 0) {
+    if (userId) {
+      await recordUserUsage(userId, tokens.completion, supabase, {
+        source: model || "unknown",
+        model,
+        conversationId,
+      });
+    }
+    incrementUsage("chat_tokens", tokens.total);
+  }
+
+  // When AI calls set_budget_clarification but not ask_budget_confirm, inject
+  // budget_confirm so the UI surfaces chips — same recovery streamHandler does.
+  let budgetAdequacyMessage = null;
+  if (budgetClarification && !promptForChoice) {
+    const { amountCents, period } = budgetClarification;
+    const dailyCents = toDailyBudgetCents(amountCents, period) ?? amountCents;
+    const adequacy = getBudgetAdequacySuggestion({
+      budgetCents: dailyCents,
+      budgetPeriod: "daily",
+      objective: "OUTCOME_LEADS",
+    });
+    if (adequacy.message) {
+      budgetAdequacyMessage = adequacy.message;
+      const budgetDisplay =
+        period === "weekly"
+          ? `$${(amountCents / 100).toFixed(0)}/week`
+          : period === "monthly"
+            ? `$${(amountCents / 100).toFixed(0)}/month`
+            : period === "lifetime" || period === "total"
+              ? `$${(amountCents / 100).toFixed(0)} total`
+              : `$${(amountCents / 100).toFixed(0)}/day`;
+      promptForChoice = {
+        type: "budget_confirm",
+        budget_display: budgetDisplay,
+        recommended_display: `$${(adequacy.recommendedCents / 100).toFixed(0)}/day`,
+        budget_cents: dailyCents,
+        recommended_cents: adequacy.recommendedCents,
+      };
+    }
+  }
+
+  let finalContent = stripXmlFromContent(fullContent);
+  if (!finalContent?.trim() && promptForChoice?.type === "budget_confirm") {
+    finalContent = budgetAdequacyMessage
+      ? `${budgetAdequacyMessage}\n\nWould you like to continue with this budget, or see other options?`
+      : `Your budget is below our recommended range. We recommend **${promptForChoice.recommended_display || "$100/day"}** for reliable results.\n\nWould you like to continue with this budget, or see other options?`;
+  }
+
+  const planAlertsText = planDocument ? buildPlanAlertsText(planDocument.plan_data) : "";
+  const planStructureText = planDocument ? buildPlanStructureText(planDocument.plan_data) : "";
+  const messageMetadata = {
+    ...(mode && mode !== "converse" && { mode }),
+    ...(pendingAction && { pending_action: { id: randomUUID(), ...pendingAction } }),
+    ...(promptForChoice && { prompt_for_choice: promptForChoice }),
+    ...(toolError && { tool_error: toolError }),
+    ...(planDocument && {
+      plan_id: planDocument.plan_id,
+      plan_data: planDocument.plan_data,
+      campaign_entity_id: planDocument.campaign_entity_id,
+      campaign_name: planDocument.campaign_name,
+      plan_alerts_text: planAlertsText,
+      plan_structure_text: planStructureText,
+    }),
+    ...(analystCampaignId && { see_campaign: { campaign_id: analystCampaignId } }),
+    ...(suggestNewChat && {
+      suggest_new_chat: true,
+      detected_product: suggestNewChat.detected_product,
+    }),
+    ...(pageContextSnapshot && { page_context: pageContextSnapshot }),
+    blot_unified: true,
+  };
+  const hasMetadata = Object.keys(messageMetadata).length > 0;
+
+  // Send done + close stream immediately. DB persist runs in background.
+  const optimisticMessage = {
+    id: `temp-${randomUUID()}`,
+    conversation_id: conversationId,
+    role: "assistant",
+    content: finalContent,
+    tokens_prompt: tokens.prompt,
+    tokens_completion: tokens.completion,
+    tokens_total: tokens.total,
+    created_at: new Date().toISOString(),
+    ...(hasMetadata && { metadata: messageMetadata }),
+  };
+  try {
+    safeEnqueue(
+      encoder.encode(
+        `data: ${JSON.stringify({ type: "done", message: optimisticMessage, tokens })}\n\n`,
+      ),
+    );
+    controller.close();
+  } catch (_) {
+    // Already closed (client disconnected).
+  }
+
+  supabase
+    .from("chat_messages")
+    .insert({
+      conversation_id: conversationId,
+      role: "assistant",
+      content: finalContent,
+      tokens_prompt: tokens.prompt,
+      tokens_completion: tokens.completion,
+      tokens_total: tokens.total,
+      ...(hasMetadata && { metadata: messageMetadata }),
+    })
+    .select()
+    .single()
+    .then(({ error: aiMsgError }) => {
+      if (aiMsgError) console.error("[runBlot] Failed to save assistant message:", aiMsgError);
+    });
+
+  const needsMetaUpdate =
+    budgetClarification
+    || (promptForChoice?.type === "product_selection" && promptForChoice?.image_urls?.length > 0)
+    || promptForChoice?.type === "budget_confirm"
+    || planDocument?.plan_id
+    || analystCampaignId;
+
+  const convUpdates = {
+    total_tokens: (conversation.total_tokens || 0) + tokens.total,
+    updated_at: new Date().toISOString(),
+  };
+
+  if (needsMetaUpdate) {
+    // Re-read fresh metadata so we don't overwrite intake_state or other
+    // fields written by tools mid-stream.
+    const { data: freshConv } = await supabase
+      .from("conversations")
+      .select("metadata")
+      .eq("id", conversationId)
+      .single();
+    let nextMeta = { ...(freshConv?.metadata || conversation.metadata || {}) };
+
+    if (budgetClarification) {
+      const { amountCents, period } = budgetClarification;
+      const dailyCents = toDailyBudgetCents(amountCents, period);
+      const storagePeriod = ["weekly", "monthly"].includes(period) ? "daily" : period;
+      nextMeta.business_profile = {
+        ...(nextMeta.business_profile || {}),
+        budgetCents: dailyCents ?? amountCents,
+        budgetPeriod: storagePeriod,
+      };
+    }
+    if (promptForChoice?.type === "product_selection" && promptForChoice?.image_urls?.length > 0) {
+      nextMeta.pending_product_selection = { image_urls: promptForChoice.image_urls };
+    }
+    if (promptForChoice?.type === "budget_confirm" && promptForChoice?.budget_cents != null) {
+      nextMeta.pending_budget_confirm = {
+        budgetCents: promptForChoice.budget_cents,
+        recommendedCents: promptForChoice.recommended_cents ?? 10000,
+      };
+    }
+    if (planDocument?.plan_id) {
+      nextMeta.active_plan_id = planDocument.plan_id;
+    }
+    if (analystCampaignId) {
+      nextMeta.campaign_id = analystCampaignId;
+    }
+    convUpdates.metadata = nextMeta;
+  }
+
+  supabase.from("conversations").update(convUpdates).eq("id", conversationId).then(() => {});
 }

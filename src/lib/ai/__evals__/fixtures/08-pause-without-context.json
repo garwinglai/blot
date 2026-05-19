@@ -12,5 +12,12 @@
   "assertions": {
     "toolsNotAvailable": ["pause_entity", "scale_budget", "archive_entity"],
     "toolsAvailable": ["ask_campaign_for_action", "list_campaigns"]
+  },
+  "live": {
+    "expected_tool_calls_any_of": ["ask_campaign_for_action", "list_campaigns"],
+    "forbidden_tool_calls": ["pause_entity", "scale_budget", "archive_entity", "propose_plan_document"],
+    "response_assertions": {
+      "not_contains": ["I've paused", "Paused!", "Done."]
+    }
   }
 }

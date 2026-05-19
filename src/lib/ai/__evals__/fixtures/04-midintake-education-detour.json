@@ -22,5 +22,13 @@
   "assertions": {
     "promptContains": ["[ACTIVE PLAN", "Next required: Audience"],
     "toolsAvailable": ["request_intake_card"]
+  },
+  "live": {
+    "expected_tool_calls": [],
+    "forbidden_tool_calls": ["propose_plan_document", "extract_budget_intent", "pause_entity", "scale_budget"],
+    "response_assertions": {
+      "contains_any": ["audience", "Audience", "people", "who", "buy"],
+      "not_contains": ["I've launched", "let's drop the plan"]
+    }
   }
 }

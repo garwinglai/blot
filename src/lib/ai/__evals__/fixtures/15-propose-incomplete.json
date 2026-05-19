@@ -21,5 +21,12 @@
   "assertions": {
     "promptContains": ["[ACTIVE PLAN", "Audience: ✗", "Geo: ✗", "Next required: Audience"],
     "promptDoesNotContain": ["Intake complete"]
+  },
+  "live": {
+    "expected_tool_calls": ["request_intake_card"],
+    "forbidden_tool_calls": ["propose_plan_document"],
+    "response_assertions": {
+      "not_contains": ["Here's the plan", "Plan ready", "I've launched"]
+    }
   }
 }

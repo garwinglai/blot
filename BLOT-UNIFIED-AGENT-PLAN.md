@@ -262,6 +262,7 @@ These are forks I'd want to settle before/during build:
 - Replay-and-diff tooling beyond the eval runner (nice-to-have, not blocking)
 - Subagent delegation pattern for parallel work (defer; adCopy already delegates fine)
 - Removing the `titler`, `brand`, `adCopy`, `leads` agents (those are standalone, not part of chat routing — leave alone)
+- Campaign-pinned (`metadata.campaign_id`) conversations stay on the dedicated `buildCampaignAnalystPrompt` + `runStreamController` path. Consolidating that into `runBlot` requires reproducing the strict-data-grounding persona — a behavior change that needs its own validation, not a Phase 3 cleanup item. Revisit post-launch.
 
 ---
 

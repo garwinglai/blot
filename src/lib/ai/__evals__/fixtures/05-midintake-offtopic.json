@@ -19,5 +19,13 @@
   "assertions": {
     "promptContains": ["[ACTIVE PLAN"],
     "promptDoesNotContain": ["Detour turns since last intake interaction: 3"]
+  },
+  "live": {
+    "expected_tool_calls": [],
+    "forbidden_tool_calls": ["propose_plan_document", "extract_budget_intent", "pause_entity"],
+    "response_assertions": {
+      "contains_any": ["brand", "Brand", "colors", "kit"],
+      "not_contains": ["I've launched"]
+    }
   }
 }
