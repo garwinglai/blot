@@ -156,7 +156,6 @@ function ChatView({ o, footerProps }) {
               workingDraft={o.workingDraft}
               workingDraftInputs={o.workingDraftInputs}
               messages={o.msgs}
-              onResume={o.handlePlanResume}
               onCancel={o.handlePlanCancel}
             />
             <ChatInput

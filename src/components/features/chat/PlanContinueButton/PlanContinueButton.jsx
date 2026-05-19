@@ -25,7 +25,7 @@ export default function PlanContinueButton() {
       <button
         type="button"
         onClick={handleClick}
-        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium rounded-full bg-plum text-paper hover:bg-plum/90 shadow-sm transition-colors"
+        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium rounded-full bg-ink text-paper hover:bg-ink/90 shadow-sm transition-colors"
       >
         Looks good, continue
         <ArrowRightIcon className="w-3.5 h-3.5" />

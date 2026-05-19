@@ -449,7 +449,7 @@ export function useChatOrchestration() {
         hasProductContext: !!productContext,
         mentionedProducts: productContext?.mentions?.products?.length || 0,
       });
-      const meta = { _hidden: true, intent: "plan_start" };
+      const meta = { intent: "plan_start" };
       if (productContext) meta.product_context = productContext;
       handleSend(
         "Plan a campaign",
@@ -503,14 +503,12 @@ export function useChatOrchestration() {
   // stale handler from first render.
   handlePlanContinueRef.current = handlePlanResume;
 
+  // Confirmation lives in PlanningPill's Modal now — by the time this fires
+  // the user has already confirmed in-UI. Don't double-confirm.
   const handlePlanCancel = useCallback(async () => {
     console.log("[blot:client:plan-cancel] click", { currentId });
     if (!currentId) {
       console.warn("[blot:client:plan-cancel] no currentId — aborting");
-      return;
-    }
-    if (typeof window !== "undefined" && !window.confirm("Cancel this plan? Your progress will be lost.")) {
-      console.log("[blot:client:plan-cancel] user dismissed confirm");
       return;
     }
     try {

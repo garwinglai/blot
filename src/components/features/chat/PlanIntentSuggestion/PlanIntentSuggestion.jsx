@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import { SparklesIcon } from "@heroicons/react/24/outline";
 
 /**
@@ -11,33 +11,43 @@ import { SparklesIcon } from "@heroicons/react/24/outline";
  *
  * Renders nothing when no annotation is present or a plan is already in
  * progress (the PlanningPill carries the resume affordance in that case).
+ *
+ * After the user clicks once, the button stays mounted but goes disabled so
+ * a fast double-click can't enqueue a second plan-start request behind the
+ * first one. The planning pill will appear on the next metadata refetch,
+ * which hides this suggestion entirely via isPlanning.
  */
 export default function PlanIntentSuggestion({
   annotation,
   onStartPlanning,
   isPlanning = false,
 }) {
+  const [clicked, setClicked] = useState(false);
+
   const handleClick = useCallback(() => {
-    if (!annotation) return;
+    if (!annotation || clicked) return;
     console.log("[blot:client:plan-button] inline suggestion clicked", {
       hasProductContext: !!annotation.product_context,
     });
+    setClicked(true);
     onStartPlanning?.(annotation.product_context || null);
-  }, [annotation, onStartPlanning]);
+  }, [annotation, onStartPlanning, clicked]);
 
   if (!annotation || isPlanning) return null;
 
   const label = annotation.label || "Plan a campaign for this";
+  const disabled = clicked;
 
   return (
     <div className="mt-2 flex items-center gap-2">
       <button
         type="button"
         onClick={handleClick}
-        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium rounded-full bg-plum text-paper hover:bg-plum/90 shadow-sm transition-colors"
+        disabled={disabled}
+        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium rounded-full bg-plum text-paper hover:bg-plum/90 shadow-sm transition-colors disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:bg-plum"
       >
         <SparklesIcon className="w-3.5 h-3.5" />
-        {label}
+        {clicked ? "Starting..." : label}
       </button>
     </div>
   );

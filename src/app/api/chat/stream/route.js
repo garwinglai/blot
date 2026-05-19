@@ -152,14 +152,16 @@ export async function POST(request) {
         .eq("is_active", true)
         .maybeSingle();
 
-      // Persist the (hidden) user message so message order stays correct.
+      // Persist the user message so it stays in chat history. The visible
+      // "Plan a campaign" bubble is intentional: it gives the user a clear
+      // anchor for what kicked off the planning flow.
       const { data: planStartUserMessage } = await supabase
         .from("chat_messages")
         .insert({
           conversation_id: conversationId,
           role: "user",
           content,
-          metadata: { mentions, _hidden: true, intent: "plan_start" },
+          metadata: { mentions, intent: "plan_start" },
         })
         .select()
         .single();
@@ -470,7 +472,6 @@ export async function POST(request) {
         metadata: {
           mentions,
           ...(imageUrlsForMessage?.length > 0 && { image_urls: imageUrlsForMessage }),
-          ...(extraMetadata?._hidden && { _hidden: true }),
         },
       })
       .select()

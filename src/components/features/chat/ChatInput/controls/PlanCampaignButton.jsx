@@ -11,14 +11,18 @@ import { motion, AnimatePresence } from "motion/react";
  * first intake card; PlanningPill picks it up automatically once metadata
  * refetches.
  *
- * Hidden when isPlanning is true (a plan is already in progress and the
- * PlanningPill carries the affordance to resume / cancel). Suppresses
- * double-trigger affordance.
+ * When a plan is already in progress (isPlanning), the button stays mounted
+ * but flips to a disabled "Plan in motion" state — preserves the user's
+ * mental anchor (the toolbar layout doesn't shift), while preventing a
+ * second plan-start from being kicked off. The PlanningPill carries the
+ * affordance to resume / cancel from there.
  */
 export default function PlanCampaignButton({ onStartPlanning, isPlanning = false, disabled = false }) {
   const [showTooltip, setShowTooltip] = useState(false);
 
-  if (isPlanning) return null;
+  const inactive = disabled || isPlanning;
+  const label = isPlanning ? "Plan in motion" : "Plan";
+  const tooltip = isPlanning ? "A plan is already in progress" : "Plan a campaign";
 
   return (
     <div
@@ -29,18 +33,23 @@ export default function PlanCampaignButton({ onStartPlanning, isPlanning = false
       <button
         type="button"
         onClick={() => {
+          if (inactive) return;
           console.log("[blot:client:plan-button] toolbar clicked");
           onStartPlanning?.();
         }}
         onMouseDown={(e) => e.preventDefault()}
-        disabled={disabled}
-        className="flex items-center justify-center px-2 py-1 text-xs font-medium border border-slate/40 rounded-lg transition-colors hover:bg-paper/5 hover:border-slate/60 disabled:opacity-40 disabled:cursor-not-allowed"
-        aria-label="Plan a campaign"
+        disabled={inactive}
+        className="flex items-center justify-center px-2 py-1 text-xs font-medium border border-slate/40 rounded-lg transition-colors hover:bg-paper/5 hover:border-slate/60 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:border-slate/40"
+        aria-label={tooltip}
       >
-        <span className="nav-glow-text">Plan</span>
+        {isPlanning ? (
+          <span>{label}</span>
+        ) : (
+          <span className="nav-glow-text">{label}</span>
+        )}
       </button>
       <AnimatePresence>
-        {showTooltip && !disabled && (
+        {showTooltip && (
           <motion.div
             initial={{ opacity: 0, y: 4 }}
             animate={{ opacity: 1, y: 0 }}
@@ -48,7 +57,7 @@ export default function PlanCampaignButton({ onStartPlanning, isPlanning = false
             transition={{ duration: 0.1 }}
             className="absolute bottom-full left-0 mb-2 px-2 py-1.5 text-xs text-paper bg-ink border border-slate/30 rounded shadow-lg whitespace-nowrap z-[9999]"
           >
-            Plan a campaign
+            {tooltip}
           </motion.div>
         )}
       </AnimatePresence>
