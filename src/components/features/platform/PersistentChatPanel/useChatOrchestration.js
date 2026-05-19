@@ -140,6 +140,24 @@ export function useChatOrchestration() {
     return () => window.removeEventListener("blot:chat-prefill", onPrefill);
   }, []);
 
+  // Plan-continue event from PlanContinueButton on setup-card messages. Same
+  // decoupled-dispatch pattern as blot:chat-prefill — keeps ChatMessage from
+  // needing a direct handler prop. handlePlanResume is the right destination
+  // because it already does "surface the next intake card given current
+  // working_draft state" (with the API-fallback path used here since the
+  // assistant turn that triggered Continue has setup_card but no
+  // intake_card_request, so scroll-to-card has nothing to target).
+  useEffect(() => {
+    function onPlanContinue() {
+      // Read latest handler via ref so this listener stays stable across
+      // re-renders without re-subscribing.
+      handlePlanContinueRef.current?.();
+    }
+    window.addEventListener("blot:plan-continue", onPlanContinue);
+    return () => window.removeEventListener("blot:plan-continue", onPlanContinue);
+  }, []);
+  const handlePlanContinueRef = useRef(null);
+
   const handleNewChat = useCallback(() => {
     setPendingMessage(null);
     setPrefillText(null);
@@ -478,6 +496,12 @@ export function useChatOrchestration() {
       console.error("[blot:client:plan-resume] error", err);
     }
   }, [currentId, refetchMessages]);
+
+  // Bind the ref so the always-on blot:plan-continue listener calls the
+  // current closure of handlePlanResume (which captures currentId +
+  // refetchMessages). Without this, the event listener would close over a
+  // stale handler from first render.
+  handlePlanContinueRef.current = handlePlanResume;
 
   const handlePlanCancel = useCallback(async () => {
     console.log("[blot:client:plan-cancel] click", { currentId });

@@ -1,30 +1,31 @@
 /**
  * Synthetic trigger — "Plan a campaign" button click.
  *
- * Fires on /api/chat/stream when extraMetadata.intent === "plan_start".
- * Deterministic: NO LLM call. Creates working_draft, applies brand-kit /
- * mention prefills via stateHelpers.composePrefilled, surfaces the first
- * intake card, persists. Mirrors the strategist's intake-submit synthetic
- * pattern for SSE shape so the frontend renders identically.
+ * Deterministic: NO conversational LLM call. Loads the user's full
+ * strategist context, prefills working_draft.user_inputs from saved
+ * campaign defaults (geo, audience, pixel), and surfaces a
+ * StrategistSetupCard so the user can verify what's known before intake
+ * proceeds. The setup card replaces the old "jump to first intake card"
+ * behavior — defaults a user has already set don't get re-asked.
  *
- * Cardinality:
- *   - Mentioned exactly 1 product → product_id_choice prefilled → first card is budget_schedule
- *   - No mention OR ≥ 2 mentions → first card is product_pick
+ * Subsequent intake (via PlanningPill > Resume / inline Continue button)
+ * targets only the fields NOT covered by defaults.
+ *
+ * @ref buildIntroSetupCardPayload — same data shape used by the existing
+ *      strategist's intro-summary turn for consistency.
  */
 
-import { randomUUID } from "crypto";
 import {
   advanceWorkingDraft,
   composePrefilled,
-  nextRequiredField,
-  cardForNextField,
-  fieldLabel,
 } from "../stateHelpers";
+import { loadStrategistContext } from "../../strategist/loadContext";
+import { buildIntroSetupCardPayload } from "../../strategist/systemPrompt";
 
-const INTRO_TEXT_FIRST_PRODUCT_PICK =
-  "Let's plan a campaign. First — which product are we advertising?";
-const INTRO_TEXT_WITH_PRODUCT = (productTitle) =>
-  `Planning a campaign for ${productTitle}. Let's set the budget.`;
+const INTRO_NO_PRODUCT =
+  "Let's plan a campaign. Here's what I already have on file — tap any row to adjust, then continue.";
+const INTRO_WITH_PRODUCT = (productTitle) =>
+  `Planning a campaign for ${productTitle}. Here's what I already have on file — tap any row to adjust, then continue.`;
 
 function buildSSEEmitter(controller, encoder) {
   return (event) => {
@@ -37,18 +38,47 @@ function buildSSEEmitter(controller, encoder) {
 }
 
 /**
- * @param {Object} args
- * @param {ReadableStreamDefaultController} args.controller
- * @param {TextEncoder} args.encoder
- * @param {Object} args.userMessageRow  — persisted "Plan a campaign" message row
- * @param {Object} args.conversation
- * @param {Object} args.brandKit
- * @param {Object} args.metaIntegration
- * @param {Object} args.mentions        — { products: [{id, title}, ...], assets: [] }
- * @param {Object} args.supabase
- * @param {string} args.userId
- * @param {string} args.conversationId
+ * Apply saved campaign_defaults to working_draft using the exact field
+ * shapes the strategist's intake-submit endpoint writes. Only sets fields
+ * the user hasn't already provided (defaults never overwrite user input).
  */
+function applyDefaultsPrefill(draft, contextSnapshot) {
+  const defaults = contextSnapshot?.business?.campaign_defaults || {};
+  const inputs = draft?.user_inputs || {};
+  const patch = {};
+
+  // Geo: only when explicitly opted into use_default with a saved intent.
+  if (
+    defaults.geo?.behavior === "use_default" &&
+    defaults.geo?.intent &&
+    inputs.geo_intent == null
+  ) {
+    patch.geo_intent = defaults.geo.intent;
+  }
+
+  // Audience: customer_list_id is the saved value. "cold_prospecting" is a
+  // legitimate sentinel — write it through as-is.
+  if (
+    defaults.audience?.behavior === "use_default" &&
+    defaults.audience?.customer_list_id &&
+    inputs.customer_list_choice == null
+  ) {
+    patch.customer_list_choice = defaults.audience.customer_list_id;
+  }
+
+  // Pixel: id may be a valid value or absent. Only set when present.
+  if (
+    defaults.pixel?.behavior === "use_default" &&
+    defaults.pixel?.id &&
+    !("pixel_id_choice" in inputs)
+  ) {
+    patch.pixel_id_choice = defaults.pixel.id;
+  }
+
+  if (Object.keys(patch).length === 0) return draft;
+  return advanceWorkingDraft(draft, patch, { actor: "defaults_prefill" });
+}
+
 export async function runPlanStartTrigger({
   controller,
   encoder,
@@ -68,46 +98,59 @@ export async function runPlanStartTrigger({
     userId,
     hasExistingDraft: !!conversation?.metadata?.working_draft,
     mentionedProductCount: (mentions?.products || []).length,
-    hasBrandKit: !!brandKit,
-    hasMetaIntegration: !!metaIntegration,
-    hasPixelId: !!metaIntegration?.metadata?.pixel_id,
   });
 
-  // 1. Echo user message + immediate thinking feedback. Emitting thinking
-  //    BEFORE the DB work gives the user visible "something is happening"
-  //    text during the brief 50-200ms of latency. Without it the flow looks
-  //    silent — click → blank chat → message appears.
   emit({ type: "user_message", message: userMessageRow });
-  emit({ type: "thinking", step: "Initializing campaign planning..." });
+  emit({ type: "thinking", step: "Loading your setup..." });
 
-  // 2. Build working_draft. Start from any existing one so re-clicking the
-  //    button without canceling doesn't wipe partial progress.
+  // Load full strategist context — gives us brand_kit, campaign_defaults,
+  // meta integration state, all in one shot using the existing source of
+  // truth. Heavier than a direct query but stays aligned with what the
+  // strategist's intro-summary turn reads.
+  let contextSnapshot;
+  try {
+    const ctx = await loadStrategistContext({
+      supabase,
+      userId,
+      conversationId,
+      conversation,
+      brandKit,
+      mode: "plan",
+      objective: "SALES",
+    });
+    contextSnapshot = ctx?.context_snapshot || null;
+  } catch (err) {
+    console.error("[blot:plan-start] context_load_failed", { err: err.message });
+    emit({ type: "error", error: `Failed to load context: ${err.message}` });
+    try { controller.close(); } catch (_) {}
+    return;
+  }
+
+  // Build working_draft. Mention-prefill first (single product → product_id_choice),
+  // then defaults-prefill for geo/audience/pixel.
   let workingDraft = conversation?.metadata?.working_draft || advanceWorkingDraft(null, {});
-  const draftBeforePrefill = Object.keys(workingDraft.user_inputs || {});
-  workingDraft = composePrefilled(workingDraft, { brandKit, metaIntegration, mentions });
-  const draftAfterPrefill = Object.keys(workingDraft.user_inputs || {});
-  const prefilledFields = draftAfterPrefill.filter((k) => !draftBeforePrefill.includes(k));
-  console.log("[blot:plan-start] prefill_applied", { prefilledFields });
+  workingDraft = composePrefilled(workingDraft, { mentions });
+  workingDraft = applyDefaultsPrefill(workingDraft, contextSnapshot);
 
-  // Title: best-effort from a mentioned product, otherwise leave the default.
   const mentionedProducts = mentions?.products || [];
   if (mentionedProducts.length === 1 && !workingDraft.title) {
     workingDraft = advanceWorkingDraft(workingDraft, {
       title: `${mentionedProducts[0].title} campaign`,
-      product_id_choice: { product_id: mentionedProducts[0].id, title: mentionedProducts[0].title, source: "button_mention" },
     });
   }
 
-  // 3. Determine first card to surface.
-  const cardType = cardForNextField(workingDraft) || "product_pick";
-  const nextField = nextRequiredField(workingDraft);
-  console.log("[blot:plan-start] card_decision", { cardType, nextField });
-  workingDraft = advanceWorkingDraft(workingDraft, {}, {
-    actor: "button_plan_start",
-    lastIntakeCard: cardType,
+  console.log("[blot:plan-start] prefill_applied", {
+    filledFields: Object.keys(workingDraft.user_inputs || {}),
   });
 
-  // 4. Persist working_draft to conversation metadata.
+  // Build setup card rows — same builder the strategist uses.
+  const setupCardRows = buildIntroSetupCardPayload(contextSnapshot, workingDraft);
+  console.log("[blot:plan-start] setup_card_rows", {
+    rowCount: setupCardRows.length,
+    rowKeys: setupCardRows.map((r) => r.key),
+  });
+
+  // Persist working_draft to conversation metadata.
   const existingMeta = conversation?.metadata || {};
   const { error: metaUpdateError } = await supabase
     .from("conversations")
@@ -119,23 +162,20 @@ export async function runPlanStartTrigger({
     .eq("user_id", userId);
 
   if (metaUpdateError) {
-    console.error("[blot:plan-start] metadata_update_failed", { conversationId, metaUpdateError });
+    console.error("[blot:plan-start] metadata_update_failed", { metaUpdateError });
     emit({ type: "error", error: `failed to persist working_draft: ${metaUpdateError.message}` });
     try { controller.close(); } catch (_) {}
     return;
   }
 
-  // 5. Insert deterministic assistant message carrying the intake card payload.
   const introText = mentionedProducts.length === 1
-    ? INTRO_TEXT_WITH_PRODUCT(mentionedProducts[0].title)
-    : INTRO_TEXT_FIRST_PRODUCT_PICK;
+    ? INTRO_WITH_PRODUCT(mentionedProducts[0].title)
+    : INTRO_NO_PRODUCT;
 
-  const cardPayload = {
-    card_type: cardType,
-    product_id: mentionedProducts[0]?.id || null,
-    reason: `Plan started via button (next required: ${fieldLabel(nextField || "product")})`,
-  };
-
+  // Insert assistant message with setup_card + plan_continue flag.
+  // No intake_card_request — the setup card is the surface; user reviews,
+  // then hits Continue (or the pill's Resume) to advance to whatever's
+  // still missing.
   const { data: assistantMessage, error: insertError } = await supabase
     .from("chat_messages")
     .insert({
@@ -144,7 +184,8 @@ export async function runPlanStartTrigger({
       content: introText,
       metadata: {
         path: "blot_synthetic_plan_start",
-        intake_card_request: cardPayload,
+        setup_card: { rows: setupCardRows },
+        plan_continue: true,
       },
     })
     .select()
@@ -157,11 +198,6 @@ export async function runPlanStartTrigger({
     return;
   }
 
-  // 6. Stream the assistant message back. SSE event shape mirrors the
-  // existing strategist synthetic trigger: chunk(s) for the body text, then
-  // a single `done` carrying the full persisted message row. The frontend's
-  // onDone handler reads message.metadata directly, so the full row is
-  // mandatory here — emitting just message_id will null-crash useChat.js.
   emit({ type: "chunk", content: introText });
   emit({
     type: "done",
@@ -172,9 +208,8 @@ export async function runPlanStartTrigger({
   console.log("[blot:plan-start] done", {
     conversationId,
     assistantMessageId: assistantMessage.id,
-    cardType,
-    nextField,
-    workingDraftFields: Object.keys(workingDraft.user_inputs || {}),
+    prefilledFields: Object.keys(workingDraft.user_inputs || {}),
+    setupCardRowCount: setupCardRows.length,
   });
 
   try { controller.close(); } catch (_) {}

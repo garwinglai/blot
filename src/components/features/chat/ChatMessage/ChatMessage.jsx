@@ -40,6 +40,7 @@ import {
   StrategistFunnelCard,
   StrategistRecommendationsCard,
 } from "../StrategistCards";
+import { PlanContinueButton } from "../PlanContinueButton";
 
 
 const USER_MENTION_COLORS = {
@@ -254,7 +255,12 @@ function renderProseWithCards({ message, variant, onSendMessage, goChipStale }) 
   if (meta.setup_card?.rows?.length) {
     cards.push({
       marker: "SETUP_CARD",
-      node: <StrategistSetupCard rows={meta.setup_card.rows} />,
+      node: (
+        <>
+          <StrategistSetupCard rows={meta.setup_card.rows} />
+          {meta.plan_continue && <PlanContinueButton />}
+        </>
+      ),
     });
   }
   if (meta.profitability_pnl) {
