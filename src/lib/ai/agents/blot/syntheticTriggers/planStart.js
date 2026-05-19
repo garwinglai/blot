@@ -1,18 +1,17 @@
 /**
  * Synthetic trigger — "Plan a campaign" button click.
  *
- * Deterministic: NO conversational LLM call. Loads the user's full
- * strategist context, prefills working_draft.user_inputs from saved
- * campaign defaults (geo, audience, pixel), and surfaces a
- * StrategistSetupCard so the user can verify what's known before intake
- * proceeds. The setup card replaces the old "jump to first intake card"
- * behavior — defaults a user has already set don't get re-asked.
+ * Phase 2 of the intake-conversation refactor: the opener prose is now
+ * LLM-driven via runIntakeTurn (no more hard-coded INTRO_NO_PRODUCT /
+ * INTRO_WITH_PRODUCT strings). Everything else is unchanged:
+ *   - Strategist context loads up front (brand, catalog, defaults, meta).
+ *   - working_draft prefills from @-mention + campaign_defaults.
+ *   - The SetupCard renders below the prose so the user can review/adjust
+ *     before continuing — same UX affordance as before.
  *
- * Subsequent intake (via PlanningPill > Resume / inline Continue button)
- * targets only the fields NOT covered by defaults.
- *
- * @ref buildIntroSetupCardPayload — same data shape used by the existing
- *      strategist's intro-summary turn for consistency.
+ * runIntakeTurn owns the actual SSE prose stream + assistant-message
+ * insertion + working_draft persistence so the templated checklist feel
+ * is replaced by a real strategist's lead-in grounded in their data.
  */
 
 import {
@@ -21,11 +20,7 @@ import {
 } from "../stateHelpers";
 import { loadStrategistContext } from "../../strategist/loadContext";
 import { buildIntroSetupCardPayload } from "../../strategist/systemPrompt";
-
-const INTRO_NO_PRODUCT =
-  "Let's plan a campaign. Here's what I already have on file — tap any row to adjust, then continue.";
-const INTRO_WITH_PRODUCT = (productTitle) =>
-  `Planning a campaign for ${productTitle}. Here's what I already have on file — tap any row to adjust, then continue.`;
+import { runIntakeTurn } from "../intakeConversation";
 
 function buildSSEEmitter(controller, encoder) {
   return (event) => {
@@ -132,10 +127,26 @@ export async function runPlanStartTrigger({
   workingDraft = composePrefilled(workingDraft, { mentions });
   workingDraft = applyDefaultsPrefill(workingDraft, contextSnapshot);
 
+  // Resolve the @-mentioned product to its title via the just-loaded catalog.
+  // mentions.products comes through as id strings (resolveMentionsFromText)
+  // or {id,...} objects (older annotation-driven callers); tolerate both.
   const mentionedProducts = mentions?.products || [];
-  if (mentionedProducts.length === 1 && !workingDraft.title) {
+  const catalogProducts = contextSnapshot?.business?.products || [];
+  let mentionedProductTitle = null;
+  if (mentionedProducts.length === 1) {
+    const first = mentionedProducts[0];
+    const id = typeof first === "string" ? first : first?.id;
+    if (id) {
+      const match = catalogProducts.find(
+        (p) => p.id === id || p.shopify_product_id === id
+      );
+      mentionedProductTitle =
+        match?.title || (typeof first === "object" ? first?.title : null) || null;
+    }
+  }
+  if (mentionedProductTitle && !workingDraft.title) {
     workingDraft = advanceWorkingDraft(workingDraft, {
-      title: `${mentionedProducts[0].title} campaign`,
+      title: `${mentionedProductTitle} campaign`,
     });
   }
 
@@ -150,64 +161,37 @@ export async function runPlanStartTrigger({
     rowKeys: setupCardRows.map((r) => r.key),
   });
 
-  // Persist working_draft to conversation metadata.
-  const existingMeta = conversation?.metadata || {};
-  const { error: metaUpdateError } = await supabase
-    .from("conversations")
-    .update({
-      metadata: { ...existingMeta, working_draft: workingDraft, mode: "plan" },
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", conversationId)
-    .eq("user_id", userId);
-
-  if (metaUpdateError) {
-    console.error("[blot:plan-start] metadata_update_failed", { metaUpdateError });
-    emit({ type: "error", error: `failed to persist working_draft: ${metaUpdateError.message}` });
+  // Hand off to runIntakeTurn for the prose stream + persistence + message
+  // insertion. The runtime owns the LLM call (grounded in the just-built
+  // working_draft + contextSnapshot) and the SetupCard metadata, so the
+  // user sees a real strategist's opener instead of the templated INTRO
+  // strings this trigger used to emit.
+  let assistantMessage = null;
+  try {
+    const turn = await runIntakeTurn({
+      controller,
+      encoder,
+      supabase,
+      userId,
+      conversationId,
+      conversation,
+      workingDraft,
+      contextSnapshot,
+      mode: "plan_start",
+      setupCardRows,
+      assistantMessagePath: "blot_synthetic_plan_start",
+    });
+    assistantMessage = turn.assistantMessage;
+  } catch (err) {
+    console.error("[blot:plan-start] run_intake_turn_failed", { error: err?.message || err });
+    emit({ type: "error", error: err?.message || "failed to generate plan-start response" });
     try { controller.close(); } catch (_) {}
     return;
   }
-
-  const introText = mentionedProducts.length === 1
-    ? INTRO_WITH_PRODUCT(mentionedProducts[0].title)
-    : INTRO_NO_PRODUCT;
-
-  // Insert assistant message with setup_card + plan_continue flag.
-  // No intake_card_request — the setup card is the surface; user reviews,
-  // then hits Continue (or the pill's Resume) to advance to whatever's
-  // still missing.
-  const { data: assistantMessage, error: insertError } = await supabase
-    .from("chat_messages")
-    .insert({
-      conversation_id: conversationId,
-      role: "assistant",
-      content: introText,
-      metadata: {
-        path: "blot_synthetic_plan_start",
-        setup_card: { rows: setupCardRows },
-        plan_continue: true,
-      },
-    })
-    .select()
-    .single();
-
-  if (insertError || !assistantMessage) {
-    console.error("[blot:plan-start] insert_failed", { insertError });
-    emit({ type: "error", error: insertError?.message || "failed to persist assistant message" });
-    try { controller.close(); } catch (_) {}
-    return;
-  }
-
-  emit({ type: "chunk", content: introText });
-  emit({
-    type: "done",
-    message: assistantMessage,
-    tokens: { prompt: 0, completion: 0, total: 0 },
-  });
 
   console.log("[blot:plan-start] done", {
     conversationId,
-    assistantMessageId: assistantMessage.id,
+    assistantMessageId: assistantMessage?.id || null,
     prefilledFields: Object.keys(workingDraft.user_inputs || {}),
     setupCardRowCount: setupCardRows.length,
   });
