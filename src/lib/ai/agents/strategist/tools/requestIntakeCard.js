@@ -23,6 +23,13 @@
 import { tool } from "ai";
 import { z } from "zod";
 import { getIndustryByLabel } from "@/playbooks/industriesMeta";
+import {
+  cardForField,
+  fieldForCard,
+  fieldLabel,
+  isFieldFilled,
+  nextRequiredField,
+} from "@/lib/ai/agents/blot/stateHelpers";
 
 // `budget` and `schedule` are legacy aliases — kept for in-flight
 // conversations; new flow always emits `budget_schedule` (the merged card).
@@ -352,6 +359,47 @@ export function createIntakeCardTools(ctx) {
         chat_reasoning: z.string().min(40).describe(CHAT_REASONING_DESC),
       }),
       execute: async ({ card_type, product_id, reason, chat_reasoning }) => {
+        // Server-side guard for already-filled cards. The legacy LLM loop
+        // mode: after a user submits a card, the next turn's prompt still
+        // shows the just-filled field as "settled" but the LLM occasionally
+        // re-surfaces the same card (interpreting an ambiguous user message
+        // as "redo budget"). Reject here with a structured pointer to the
+        // ACTUAL next required field so the LLM retries with the correct
+        // card_type instead of looping.
+        //
+        // Scope: only fires for card_types backed by REQUIRED schema fields
+        // (product_pick → product_id_choice, budget_schedule → budget_intent,
+        // customer_list → customer_list_choice, geo → geo_intent, meta_pixel
+        // → pixel_id_choice). Optional/soft cards (catalog, sub_niche) and
+        // legacy aliases (budget, schedule) skip the guard since they don't
+        // map to required fields. product_pricing currently has no isFilled
+        // predicate in the schema (its gap classifier reads price/margin
+        // off the chosen product, not user_inputs) so it also skips.
+        const fieldForThisCard = fieldForCard(card_type);
+        if (fieldForThisCard) {
+          const inputs = ctx?.workingDraft?.user_inputs || {};
+          if (isFieldFilled(fieldForThisCard, inputs)) {
+            const nextField = nextRequiredField(ctx?.workingDraft);
+            const nextCard = nextField ? cardForField(nextField) : null;
+            const nextLabel = nextField ? fieldLabel(nextField) : null;
+            console.warn("[strategist:request_intake_card] rejected already_filled", {
+              card_type,
+              field: fieldForThisCard,
+              next_field: nextField,
+              next_card: nextCard,
+            });
+            return JSON.stringify({
+              ok: false,
+              error: "field_already_filled",
+              message: nextCard
+                ? `${fieldLabel(fieldForThisCard)} is already filled — do not re-surface that card. ` +
+                  `Next required: ${nextLabel}. Call request_intake_card with card_type="${nextCard}" instead.`
+                : `${fieldLabel(fieldForThisCard)} is already filled and every required field is now set. ` +
+                  `Do not surface another intake card — call propose_plan_document to articulate the plan.`,
+            });
+          }
+        }
+
         // Server-side guard for sub_niche misuse. The LLM has hallucinated
         // sub_niche for "audience focus" / "customer segmentation" — neither
         // is what sub_niche is for. Reject when the user's industry doesn't

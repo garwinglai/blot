@@ -12,6 +12,8 @@ export {
   ALL_FIELDS,
   fieldLabel,
   cardForField,
+  fieldForCard,
+  isFieldFilled,
 } from "./fields";
 
 export {

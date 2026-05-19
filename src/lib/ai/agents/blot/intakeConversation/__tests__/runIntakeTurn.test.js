@@ -1,0 +1,316 @@
+/**
+ * runIntakeTurn — runtime tests.
+ *
+ * Mocks chatStreamUnified to control what the "LLM" produces; uses an
+ * in-memory fake supabase to capture writes. Verifies the streaming
+ * protocol, metadata shape, and the programmatic fallback when the LLM
+ * yields no prose.
+ */
+
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+// chatStreamUnified mock — per-test we set the yield sequence via mockGen.
+const mockGen = vi.fn();
+vi.mock("@/lib/ai/shared/chatRuntime/chatStreamUnified", () => ({
+  chatStreamUnified: (...args) => mockGen(...args),
+}));
+
+vi.mock("@/lib/utils/rateLimit", () => ({
+  recordUserUsage: vi.fn().mockResolvedValue(undefined),
+  incrementUsage: vi.fn(),
+}));
+
+import { runIntakeTurn } from "../runIntakeTurn";
+
+function makeStream(seq) {
+  return (async function* () {
+    for (const ev of seq) yield ev;
+  })();
+}
+
+function makeFakeController() {
+  const events = [];
+  let closed = false;
+  const encoder = new TextEncoder();
+  const controller = {
+    enqueue(data) {
+      if (closed) throw new Error("controller closed");
+      const text = data instanceof Uint8Array ? new TextDecoder().decode(data) : data;
+      for (const line of text.split("\n\n")) {
+        const trimmed = line.replace(/^data: /, "").trim();
+        if (!trimmed) continue;
+        try {
+          events.push(JSON.parse(trimmed));
+        } catch {
+          events.push({ __raw: trimmed });
+        }
+      }
+    },
+    close() {
+      closed = true;
+    },
+  };
+  return { controller, encoder, events, isClosed: () => closed };
+}
+
+/**
+ * Minimal supabase fake. Captures every insert/update for assertions, and
+ * handles the runIntakeTurn chains:
+ *   from("conversations").select("metadata").eq(id).eq(user).maybeSingle()
+ *   from("conversations").update({metadata}).eq(id).eq(user)
+ *   from("chat_messages").insert({...}).select().single()
+ */
+function makeFakeSupabase(existingMetadata = {}) {
+  const calls = { inserts: [], updates: [] };
+  let insertCounter = 0;
+  function from(table) {
+    return {
+      select() {
+        return {
+          eq() {
+            return {
+              eq() {
+                return {
+                  maybeSingle() {
+                    return Promise.resolve({ data: { metadata: existingMetadata }, error: null });
+                  },
+                };
+              },
+            };
+          },
+        };
+      },
+      update(payload) {
+        return {
+          eq() {
+            return {
+              eq() {
+                calls.updates.push({ table, payload });
+                return Promise.resolve({ data: null, error: null });
+              },
+            };
+          },
+        };
+      },
+      insert(payload) {
+        const row = { ...payload, id: `msg-${++insertCounter}`, created_at: new Date().toISOString() };
+        calls.inserts.push({ table, row });
+        return {
+          select() {
+            return {
+              single() {
+                return Promise.resolve({ data: row, error: null });
+              },
+            };
+          },
+        };
+      },
+    };
+  }
+  return { from, calls };
+}
+
+describe("runIntakeTurn — next_step mode", () => {
+  beforeEach(() => {
+    mockGen.mockReset();
+  });
+
+  it("streams LLM prose, persists assistant message with intake_card_request metadata", async () => {
+    mockGen.mockReturnValue(
+      makeStream([
+        { content: "Snowboard pulled up. ", done: false },
+        { content: "Numbers say $40/day for a week.", done: false },
+        { done: true, content: "Snowboard pulled up. Numbers say $40/day for a week.", tokens: { prompt: 100, completion: 20, total: 120 } },
+      ])
+    );
+
+    const sb = makeFakeSupabase();
+    const { controller, encoder, events } = makeFakeController();
+
+    const result = await runIntakeTurn({
+      controller,
+      encoder,
+      supabase: sb,
+      userId: "user-1",
+      conversationId: "conv-1",
+      conversation: { metadata: {} },
+      workingDraft: { user_inputs: { product_id_choice: "snowboard-id" } },
+      contextSnapshot: { business: { products: [] } },
+      mode: "next_step",
+    });
+
+    expect(result.prose).toContain("Snowboard pulled up");
+    expect(result.intakeCardRequest).toBeTruthy();
+    expect(result.intakeCardRequest.card_type).toBe("budget_schedule");
+    expect(result.intakeCardRequest.product_id).toBe("snowboard-id");
+
+    // Assistant message persisted with intake_card_request metadata.
+    const insert = sb.calls.inserts.find((i) => i.table === "chat_messages");
+    expect(insert).toBeDefined();
+    expect(insert.row.role).toBe("assistant");
+    expect(insert.row.metadata.intake_card_request.card_type).toBe("budget_schedule");
+    expect(insert.row.metadata.intake_card_request.product_id).toBe("snowboard-id");
+
+    // working_draft persisted with mode=plan.
+    const update = sb.calls.updates.find((u) => u.table === "conversations");
+    expect(update.payload.metadata.mode).toBe("plan");
+    expect(update.payload.metadata.working_draft).toBeDefined();
+
+    // SSE protocol: thinking → chunk(s) → done.
+    expect(events[0].type).toBe("thinking");
+    expect(events.some((e) => e.type === "chunk" && e.content.includes("Snowboard"))).toBe(true);
+    const doneEvent = events.find((e) => e.type === "done");
+    expect(doneEvent).toBeDefined();
+    expect(doneEvent.message.id).toBe("msg-1");
+  });
+
+  it("falls back to programmatic prose when LLM yields no content", async () => {
+    mockGen.mockReturnValue(makeStream([{ done: true, content: "", tokens: { prompt: 50, completion: 0, total: 50 } }]));
+
+    const sb = makeFakeSupabase();
+    const { controller, encoder, events } = makeFakeController();
+
+    const result = await runIntakeTurn({
+      controller,
+      encoder,
+      supabase: sb,
+      userId: "user-1",
+      conversationId: "conv-1",
+      conversation: { metadata: {} },
+      workingDraft: { user_inputs: { product_id_choice: "p1" } },
+      contextSnapshot: { business: {} },
+      mode: "next_step",
+      justSubmittedField: "product_id_choice",
+    });
+
+    // Fallback prose is non-empty and acknowledges the submission.
+    expect(result.prose.length).toBeGreaterThan(0);
+    expect(result.prose.toLowerCase()).toMatch(/locked|next|below/);
+    // SSE chunk for the fallback content is emitted.
+    expect(events.some((e) => e.type === "chunk")).toBe(true);
+  });
+
+  it("falls back to programmatic prose when LLM stream throws", async () => {
+    mockGen.mockImplementation(() => {
+      return (async function* () {
+        throw new Error("LLM unavailable");
+      })();
+    });
+
+    const sb = makeFakeSupabase();
+    const { controller, encoder } = makeFakeController();
+
+    const result = await runIntakeTurn({
+      controller,
+      encoder,
+      supabase: sb,
+      userId: "user-1",
+      conversationId: "conv-1",
+      conversation: { metadata: {} },
+      workingDraft: { user_inputs: { product_id_choice: "p1" } },
+      contextSnapshot: { business: {} },
+      mode: "next_step",
+    });
+
+    // User still gets prose + a persisted message even when the LLM errors.
+    expect(result.prose.length).toBeGreaterThan(0);
+    expect(result.intakeCardRequest.card_type).toBe("budget_schedule");
+  });
+
+  it("normalizes a card_type passed as justSubmittedField into its schema field", async () => {
+    mockGen.mockReturnValue(
+      makeStream([
+        { done: true, content: "Locked.", tokens: { prompt: 50, completion: 5, total: 55 } },
+      ])
+    );
+
+    const sb = makeFakeSupabase();
+    const { controller, encoder } = makeFakeController();
+
+    await runIntakeTurn({
+      controller,
+      encoder,
+      supabase: sb,
+      userId: "user-1",
+      conversationId: "conv-1",
+      conversation: { metadata: {} },
+      workingDraft: {
+        user_inputs: {
+          product_id_choice: "p1",
+          budget_intent: { confirmed_at: "2026-05-19T00:00:00Z", daily_cents: 5000 },
+        },
+      },
+      contextSnapshot: { business: {} },
+      // Caller passed the card_type instead of the schema field — runtime
+      // should normalize via fieldForCard before building the prompt.
+      justSubmittedField: "budget_schedule",
+      mode: "next_step",
+    });
+
+    // Inspect what the prompt builder received via the chatStreamUnified mock.
+    const callArgs = mockGen.mock.calls[0][0];
+    expect(callArgs.systemPrompt).toContain("[JUST SUBMITTED]");
+    expect(callArgs.systemPrompt).toContain("Budget:");
+  });
+});
+
+describe("runIntakeTurn — plan_start mode", () => {
+  beforeEach(() => {
+    mockGen.mockReset();
+  });
+
+  it("persists assistant message with setup_card + plan_continue metadata, no intake_card_request", async () => {
+    mockGen.mockReturnValue(
+      makeStream([
+        { content: "Got the snowboard pulled up. Tap any row to adjust.", done: false },
+        { done: true, content: "Got the snowboard pulled up. Tap any row to adjust.", tokens: { prompt: 80, completion: 10, total: 90 } },
+      ])
+    );
+
+    const sb = makeFakeSupabase();
+    const { controller, encoder } = makeFakeController();
+
+    const setupCardRows = [
+      { key: "product", label: "Product", value: "Snowboard" },
+      { key: "geo", label: "Geo", value: "US" },
+    ];
+
+    const result = await runIntakeTurn({
+      controller,
+      encoder,
+      supabase: sb,
+      userId: "user-1",
+      conversationId: "conv-1",
+      conversation: { metadata: {} },
+      workingDraft: { user_inputs: { product_id_choice: "snowboard-id" } },
+      contextSnapshot: { business: { brand_name: "Acme" } },
+      mode: "plan_start",
+      setupCardRows,
+    });
+
+    const insert = sb.calls.inserts.find((i) => i.table === "chat_messages");
+    expect(insert.row.metadata.setup_card).toEqual({ rows: setupCardRows });
+    expect(insert.row.metadata.plan_continue).toBe(true);
+    expect(insert.row.metadata.intake_card_request).toBeUndefined();
+
+    // Result mirrors the persisted metadata.
+    expect(result.intakeCardRequest).toBeNull();
+    expect(result.prose).toContain("Got the snowboard");
+  });
+
+  it("throws if setupCardRows is missing in plan_start mode", async () => {
+    const sb = makeFakeSupabase();
+    await expect(
+      runIntakeTurn({
+        supabase: sb,
+        userId: "user-1",
+        conversationId: "conv-1",
+        conversation: { metadata: {} },
+        workingDraft: { user_inputs: {} },
+        contextSnapshot: {},
+        mode: "plan_start",
+        // setupCardRows omitted
+      })
+    ).rejects.toThrow(/setupCardRows is required/);
+  });
+});

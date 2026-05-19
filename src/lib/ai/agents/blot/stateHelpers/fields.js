@@ -74,6 +74,25 @@ export function cardForField(field) {
   return INTAKE_FIELDS[field]?.cardName || null;
 }
 
+/**
+ * Reverse lookup: which schema field does a given card_type fill?
+ * Used by the request_intake_card safety rail to detect already-filled
+ * cards (the LLM should never surface a card whose underlying field is
+ * already set in user_inputs).
+ *
+ * Returns null when the card_type isn't a known intake card (e.g. legacy
+ * aliases like "budget" / "schedule" → resolved by caller via INTAKE_FIELDS
+ * iteration, or non-schema cards like "catalog" / "sub_niche" which don't
+ * gate the required-field set).
+ */
+export function fieldForCard(cardName) {
+  if (!cardName) return null;
+  for (const [field, meta] of Object.entries(INTAKE_FIELDS)) {
+    if (meta.cardName === cardName) return field;
+  }
+  return null;
+}
+
 /** Check if a field is filled, using its declared isFilled predicate. */
 export function isFieldFilled(field, userInputs) {
   const meta = INTAKE_FIELDS[field];
