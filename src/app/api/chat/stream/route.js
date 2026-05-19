@@ -681,6 +681,7 @@ export async function POST(request) {
               conversation,
               userEmail: user.email,
               mode: classifiedMode,
+              mentions: mentions || null,
               campaignContext: unifiedCampaignContext,
               businessContext: brandContextForUnified,
               knowledgeBlocks: unifiedKnowledge,

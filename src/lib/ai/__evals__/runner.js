@@ -35,6 +35,7 @@ export function assembleFromFixture(fixture) {
     notificationCtx: conversation.metadata?.notification_context || null,
     businessContext: input.businessContext || "",
     knowledgeBlocks: input.knowledgeBlocks || "",
+    mentions: input.mentions || null,
   });
 
   // Tools — pass a minimal ctx; the registry only inspects its presence-shape.

@@ -102,6 +102,7 @@ export async function runBlot(args) {
     pageContextSnapshot = null,
     needsExtendedThinking = false,
     model = null,
+    mentions = null,
   } = args;
 
   const safeEnqueue = (data) => {
@@ -138,6 +139,7 @@ export async function runBlot(args) {
     notificationCtx: conversation?.metadata?.notification_context || null,
     businessContext,
     knowledgeBlocks,
+    mentions,
   });
 
   const ctx = {

@@ -13,21 +13,26 @@ export function createConsultProductCatalogTool(context) {
 
   return tool({
     description:
-      "Get the user's product catalog. Returns full details for a single product, " +
-      "or a name list for disambiguation when multiple products exist.",
+      "Get the user's product catalog. ALWAYS prefer product_id when available — " +
+      "@-mentions carry exact product IDs and any [MENTIONS] context block lists " +
+      "them by id. Fall back to product_name (substring match) only when no id " +
+      "is available. Returns full details for a single product or a name list " +
+      "for disambiguation when multiple products exist.",
     inputSchema: z.object({
+      product_id: z.string().optional()
+        .describe("Exact product id from an @-mention or the [MENTIONS] block. ALWAYS use this when the user @-mentioned a product — it's an exact id lookup, no fuzzy match. One id per tool call."),
       product_name: z.string().optional()
-        .describe("Filter to a specific product by name. Pass when the user specified a product."),
+        .describe("Fallback: substring match on title. Use ONLY when no product_id is available (e.g., user typed the name in prose without @-mentioning)."),
       compare_all: z.boolean().default(false)
         .describe("Set true ONLY for comparison/ranking questions like 'which product should I advertise?' Returns full catalog."),
       include_sales_data: z.boolean().default(true)
         .describe("Include units_sold_30d and revenue_30d."),
     }),
-    execute: async ({ product_name, compare_all, include_sales_data }) => {
+    execute: async ({ product_id, product_name, compare_all, include_sales_data }) => {
       try {
         const columns = include_sales_data
-          ? "title, product_type, price_cents, margin_percent, product_url, units_sold_30d, revenue_30d_cents, last_sale_at"
-          : "title, product_type, price_cents, margin_percent, product_url";
+          ? "id, title, product_type, price_cents, margin_percent, product_url, units_sold_30d, revenue_30d_cents, last_sale_at"
+          : "id, title, product_type, price_cents, margin_percent, product_url";
 
         let query = supabase
           .from("products")
@@ -36,23 +41,31 @@ export function createConsultProductCatalogTool(context) {
           .eq("selected_for_import", true)
           .order("revenue_30d_cents", { ascending: false, nullsFirst: false });
 
-        if (product_name) {
+        // product_id wins over product_name. Exact id match is unambiguous; if
+        // the agent had a real id and we still ran the ilike, we'd risk
+        // matching the wrong row when titles share substrings (the "Snowboard"
+        // collision bug from dogfood).
+        if (product_id) {
+          query = query.eq("id", product_id);
+        } else if (product_name) {
           query = query.ilike("title", `%${product_name}%`);
         }
 
-        const { data: rows, error } = await query.limit(product_name ? 5 : 50);
+        const { data: rows, error } = await query.limit(product_id ? 1 : product_name ? 5 : 50);
 
         if (error) return JSON.stringify({ error: error.message });
         if (!rows?.length) {
           return JSON.stringify({
-            error: product_name
-              ? `No product matching "${product_name}". Ask the user to clarify.`
-              : "No products found. Import products from Shopify or add them manually.",
+            error: product_id
+              ? `No product with id "${product_id}". Verify the id from the [MENTIONS] block or ask the user to re-mention the product.`
+              : product_name
+                ? `No product matching "${product_name}". Ask the user to clarify.`
+                : "No products found. Import products from Shopify or add them manually.",
           });
         }
 
         // Single product or filtered → return full details
-        if (product_name || rows.length === 1 || compare_all) {
+        if (product_id || product_name || rows.length === 1 || compare_all) {
           return JSON.stringify({
             products: rows,
             count: rows.length,

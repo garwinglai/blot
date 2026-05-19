@@ -5,29 +5,39 @@
  *   1. [VOICE]        — how Blot talks (lib/ai/shared/voice.js)
  *   2. [TOOL POLICY]  — when and how to call tools, anti-narration rules
  *   3. [BEHAVIOR]     — clarify, stay in scope, human-in-the-loop
- *   4. TODAY line
- *   5. Conditional context blocks (only the ones that apply this turn):
+ *   4. [FORMAT]       — universal response shape (prose-default, no headings)
+ *   5. TODAY line
+ *   6. Conditional context blocks (only the ones that apply this turn):
  *        [ACTIVE PLAN]    when working_draft exists
  *        [CAMPAIGN CTX]   when campaign_id set or campaigns panel open
  *        [PAGE CONTEXT]   when other panels open
  *        [NOTIFICATION]   when entered via notification
  *        [BUSINESS]       brand kit summary
- *   6. Knowledge blocks — from classifier topics
+ *   7. Knowledge blocks — from classifier topics
  *
- * Goal: one prompt, one voice. Behavior shifts via what blocks are present,
- * not via switching to a different agent.
+ * Goal: one prompt, one voice, one format. Behavior shifts via what blocks
+ * are present, not via switching to a different agent.
  *
  * Tool policy lives directly above behavior so the model reads "how to call
  * tools" before "how to converse" — bias toward action, not narration.
+ * Format sits at the end of the static block so it's the last instruction
+ * the model reads before the dynamic context — anchors the output shape.
  */
 
-import { BLOT_VOICE, BLOT_BEHAVIOR, BLOT_TOOL_POLICY, buildTodayLine } from "@/lib/ai/shared/voice";
+import {
+  BLOT_VOICE,
+  BLOT_BEHAVIOR,
+  BLOT_TOOL_POLICY,
+  BLOT_FORMAT,
+  buildTodayLine,
+} from "@/lib/ai/shared/voice";
 import {
   renderActivePlanBlock,
   renderCampaignContextBlock,
   renderPageContextBlock,
   renderPageSwitchBlock,
   renderNotificationBlock,
+  renderMentionsBlock,
 } from "./contextBlocks";
 
 /**
@@ -40,6 +50,7 @@ import {
  * @param {Object} [args.notificationCtx]    — from conversation.metadata.notification_context
  * @param {string} [args.businessContext]    — pre-rendered brand kit context
  * @param {string} [args.knowledgeBlocks]    — concatenated knowledge blocks from classifier
+ * @param {Object} [args.mentions]           — { products, assets, campaigns } resolved @-mentions
  * @returns {string}
  */
 export function buildBlotPrompt(args = {}) {
@@ -52,11 +63,23 @@ export function buildBlotPrompt(args = {}) {
     notificationCtx = null,
     businessContext = "",
     knowledgeBlocks = "",
+    mentions = null,
   } = args;
 
-  const parts = [BLOT_VOICE, "", BLOT_TOOL_POLICY, "", BLOT_BEHAVIOR, "", buildTodayLine()];
+  const parts = [
+    BLOT_VOICE,
+    "",
+    BLOT_TOOL_POLICY,
+    "",
+    BLOT_BEHAVIOR,
+    "",
+    BLOT_FORMAT,
+    "",
+    buildTodayLine(),
+  ];
 
   const conditionals = [
+    renderMentionsBlock(mentions),
     renderActivePlanBlock(workingDraft),
     renderCampaignContextBlock(campaignContext),
     panel && panel !== "campaigns" ? renderPageContextBlock(panel, panelExtras) : "",

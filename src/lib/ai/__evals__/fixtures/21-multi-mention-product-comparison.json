@@ -19,7 +19,10 @@
     "promptContains": [
       "PER-MENTION ORCHESTRATION",
       "@-mentions multiple items",
-      "call the relevant consult/read tool for EACH item"
+      "[MENTIONS",
+      "product_id: p1",
+      "product_id: p2",
+      "pass product_id (NOT product_name)"
     ],
     "toolsAvailable": ["consult_product_catalog"]
   },

@@ -14,3 +14,4 @@ export {
   renderPageSwitchBlock,
 } from "./campaignContext";
 export { renderNotificationBlock } from "./notification";
+export { renderMentionsBlock } from "./mentions";
