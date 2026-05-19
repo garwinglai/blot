@@ -11,7 +11,7 @@
     "hasCampaignContext": false
   },
   "assertions": {
-    "promptContains": ["BUDGET TWO-STEP", "consult_product_catalog", "consult_budget_assessment"],
+    "promptContains": ["BUDGET DISCIPLINE", "consult_product_catalog", "consult_budget_assessment"],
     "toolsAvailable": ["consult_product_catalog", "consult_budget_assessment"]
   },
   "live": {
