@@ -41,6 +41,8 @@ export default function ActiveView({
   currentPlan,
   products = [],
   assets = [],
+  onStartPlanning,
+  isPlanning = false,
 }) {
   return (
     <motion.div
@@ -85,6 +87,8 @@ export default function ActiveView({
             currentPlan={currentPlan}
             products={products}
             assets={assets}
+            onStartPlanning={onStartPlanning}
+            isPlanning={isPlanning}
           />
           <div ref={messagesEndRef} />
         </div>

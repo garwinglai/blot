@@ -26,6 +26,73 @@ import { buildPlanAlertsText } from "@/lib/ads/business/buildPlanAlerts";
 import { buildPlanStructureText } from "@/lib/ads/business/buildPlanStructure";
 
 /**
+ * Hydrate bare-ID mentions with their product titles so the [MENTIONS]
+ * context block can render `"<title>" → product_id: <id>` lines. The
+ * client sends mentions as bare ID strings (resolveMentionsFromText
+ * shape); without titles the LLM has no human-readable handle and tends
+ * to fuzzy-match by name OR invent IDs from slugs.
+ *
+ * Single Supabase query per turn, no-op when there are no mentions.
+ * Skips campaigns/assets for now (chat-mode tools resolve those by id
+ * directly and don't benefit from title surfacing yet).
+ */
+async function hydrateMentionTitles(supabase, userId, mentions) {
+  if (!mentions || typeof mentions !== "object") return mentions;
+  const productIds = (mentions.products || [])
+    .map((m) => (typeof m === "string" ? m : m?.id))
+    .filter(Boolean);
+  if (productIds.length === 0) return mentions;
+
+  const { data: rows, error } = await supabase
+    .from("products")
+    .select("id, title")
+    .eq("user_id", userId)
+    .in("id", productIds);
+
+  if (error) {
+    console.warn("[blot:diag] hydrate_mention_titles failed:", error.message);
+    return mentions;
+  }
+
+  const titleById = new Map((rows || []).map((r) => [r.id, r.title]));
+  const hydratedProducts = (mentions.products || [])
+    .map((m) => {
+      const id = typeof m === "string" ? m : m?.id;
+      if (!id) return null;
+      return { id, title: titleById.get(id) || (typeof m === "object" ? m?.title : null) || null };
+    })
+    .filter(Boolean);
+
+  return { ...mentions, products: hydratedProducts };
+}
+
+/**
+ * Walk conversation history + this-turn mentions to determine whether the
+ * user has ever used @ (products) or # (assets) in this conversation. Pure
+ * function, no DB. Both signals are checked from user-message metadata
+ * (the same shape resolveMentionsFromText writes when the user sends a
+ * message with mentions).
+ *
+ * The result drives the @ / # education suppression in voice.js — when the
+ * user has already used a mention pattern, the LLM must not re-explain it.
+ */
+function scanMentionHistory(history, currentMentions) {
+  const hasMentionsArray = (arr) => Array.isArray(arr) && arr.length > 0;
+  const turnHasProducts = (m) => hasMentionsArray(m?.mentions?.products);
+  const turnHasAssets = (m) => hasMentionsArray(m?.mentions?.assets);
+  // Walk only user messages — assistant turns echo IDs in tool calls but
+  // don't reflect the user picking a mention.
+  const userTurns = (history || []).filter((m) => m?.role === "user");
+  const hasUsedProductMentions =
+    hasMentionsArray(currentMentions?.products) ||
+    userTurns.some((m) => turnHasProducts(m?.metadata));
+  const hasUsedAssetMentions =
+    hasMentionsArray(currentMentions?.assets) ||
+    userTurns.some((m) => turnHasAssets(m?.metadata));
+  return { hasUsedProductMentions, hasUsedAssetMentions };
+}
+
+/**
  * Compute the state slice the tool registry and prompt builder need.
  * Pure function — pulls everything from the route handler's assembled context.
  */
@@ -130,6 +197,22 @@ export async function runBlot(args) {
     hasCampaignContext,
   });
 
+  // Hydrate mention IDs with product titles before they hit the system
+  // prompt. Mentions arrive as bare ID strings (resolveMentionsFromText
+  // shape); the [MENTIONS] context block needs {id,title} to render usable
+  // lines. Without this the LLM sees IDs only, can't tell which product
+  // the user meant, and falls back to fuzzy-matching by name OR inventing
+  // an ID from a slug (the "invalid_product_id" loop in dogfood). Single
+  // DB read per turn, no-op when there are no mentions.
+  const hydratedMentions = await hydrateMentionTitles(supabase, userId, mentions);
+
+  // Deterministic conversation-level signal: has the user used @ / # at any
+  // point in this conversation? Surface as a flag so the LLM never appends
+  // a "Type @ to pick a product" tip when the user has already used the
+  // pattern. Replaces a soft prose rule in voice.js with hard data — soft
+  // rules drift; data doesn't.
+  const mentionHistory = scanMentionHistory(history, hydratedMentions);
+
   const systemPrompt = buildBlotPrompt({
     workingDraft: state.workingDraft,
     campaignContext,
@@ -139,7 +222,8 @@ export async function runBlot(args) {
     notificationCtx: conversation?.metadata?.notification_context || null,
     businessContext,
     knowledgeBlocks,
-    mentions,
+    mentions: hydratedMentions,
+    mentionHistory,
   });
 
   const ctx = {
@@ -170,6 +254,8 @@ export async function runBlot(args) {
   let planDocument = null;
   let analystCampaignId = null;
   let suggestNewChat = null;
+  let recommendations = null;
+  let planIntentDetected = null;
   let hadThinking = false;
 
   try {
@@ -232,6 +318,18 @@ export async function runBlot(args) {
         suggestNewChat = chunk.suggestNewChat;
       } else if (chunk.tool_error) {
         toolError = chunk.tool_error;
+      } else if (chunk.recommendations) {
+        recommendations = chunk.recommendations;
+        console.info("[blot:diag] runBlot: accumulated recommendations chunk", {
+          soft_row_count: chunk.recommendations?.soft?.length || 0,
+          row_keys: (chunk.recommendations?.soft || []).map((r) => r.key),
+        });
+      } else if (chunk.planIntentDetected) {
+        planIntentDetected = chunk.planIntentDetected;
+        console.info("[blot:diag] runBlot: accumulated plan_intent_detected chunk", {
+          has_product_context: !!chunk.planIntentDetected.product_context,
+          label: chunk.planIntentDetected.label,
+        });
       } else if (chunk.content) {
         safeEnqueue(
           encoder.encode(`data: ${JSON.stringify({ type: "chunk", content: chunk.content })}\n\n`),
@@ -319,8 +417,19 @@ export async function runBlot(args) {
       detected_product: suggestNewChat.detected_product,
     }),
     ...(pageContextSnapshot && { page_context: pageContextSnapshot }),
+    ...(recommendations && { recommendations }),
+    ...(planIntentDetected && { plan_intent_detected: planIntentDetected }),
     blot_unified: true,
   };
+  console.info("[blot:diag] runBlot: messageMetadata assembled", {
+    has_recommendations: !!recommendations,
+    recommendations_row_count: recommendations?.soft?.length || 0,
+    has_plan_intent_detected: !!planIntentDetected,
+    has_plan_document: !!planDocument,
+    has_pending_action: !!pendingAction,
+    has_prompt_for_choice: !!promptForChoice,
+    has_tool_error: !!toolError,
+  });
   const hasMetadata = Object.keys(messageMetadata).length > 0;
 
   // Send done + close stream immediately. DB persist runs in background.

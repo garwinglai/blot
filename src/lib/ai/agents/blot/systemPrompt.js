@@ -64,6 +64,7 @@ export function buildBlotPrompt(args = {}) {
     businessContext = "",
     knowledgeBlocks = "",
     mentions = null,
+    mentionHistory = null,
   } = args;
 
   const parts = [
@@ -79,7 +80,7 @@ export function buildBlotPrompt(args = {}) {
   ];
 
   const conditionals = [
-    renderMentionsBlock(mentions),
+    renderMentionsBlock(mentions, mentionHistory),
     renderActivePlanBlock(workingDraft),
     renderCampaignContextBlock(campaignContext),
     panel && panel !== "campaigns" ? renderPageContextBlock(panel, panelExtras) : "",

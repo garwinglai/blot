@@ -41,6 +41,7 @@ import {
   StrategistRecommendationsCard,
 } from "../StrategistCards";
 import { PlanContinueButton } from "../PlanContinueButton";
+import { PlanIntentSuggestion } from "../PlanIntentSuggestion";
 
 
 const USER_MENTION_COLORS = {
@@ -344,7 +345,7 @@ function renderProseWithCards({ message, variant, onSendMessage, goChipStale }) 
   return out;
 }
 
-export default memo(function ChatMessage({ message, isThinking = false, isStreaming = false, variant, thinkingStep, thinkingContent, pipelineSteps, conversationId, isLatestPendingMessage = false, isLatestActivePlanEdit = false, intakeCardSuperseded = false, goChipStale = false, onPlanEditApply, currentPlan = null, onRefetchMessages, onRejectWithFollowUp, onSendMessage, onChoiceSelected, onProductImagesChoiceSelected, onProductSelectionConfirm, onProductSelectionSelected, hasAudienceTypeSelected, hasProductImagesSelected, productImagesSelectionStatus = "pending", optimisticProductImagesResolved = false, hasBudgetAndObjective, hiddenChoiceMessageIds, hiddenProductImagesMessageIds, hiddenProductSelectionMessageIds, productSelectionCompletedCount, cascadedPendingAction, onCascadedPendingActionChange, onViewPlan, onUploadFile, onNewChat, latestPlanMessageId, planRevising, planViewed, chatImages, products = [], assets = [] }) {
+export default memo(function ChatMessage({ message, isThinking = false, isStreaming = false, variant, thinkingStep, thinkingContent, pipelineSteps, conversationId, isLatestPendingMessage = false, isLatestActivePlanEdit = false, intakeCardSuperseded = false, goChipStale = false, onPlanEditApply, currentPlan = null, onRefetchMessages, onRejectWithFollowUp, onSendMessage, onChoiceSelected, onProductImagesChoiceSelected, onProductSelectionConfirm, onProductSelectionSelected, hasAudienceTypeSelected, hasProductImagesSelected, productImagesSelectionStatus = "pending", optimisticProductImagesResolved = false, hasBudgetAndObjective, hiddenChoiceMessageIds, hiddenProductImagesMessageIds, hiddenProductSelectionMessageIds, productSelectionCompletedCount, cascadedPendingAction, onCascadedPendingActionChange, onViewPlan, onUploadFile, onNewChat, latestPlanMessageId, planRevising, planViewed, chatImages, products = [], assets = [], onStartPlanning, isPlanning = false }) {
   const isUser = message?.role === "user";
 
   if (isThinking) {
@@ -542,6 +543,13 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
             conversationId={conversationId}
             onProceed={() => onSendMessage?.("Looks good, let's see the plan.")}
             disabled={!onSendMessage || goChipStale}
+          />
+        )}
+        {message.metadata?.plan_intent_detected && (
+          <PlanIntentSuggestion
+            annotation={message.metadata.plan_intent_detected}
+            onStartPlanning={onStartPlanning}
+            isPlanning={isPlanning}
           />
         )}
         {message.metadata?.intake_card_request && (() => {

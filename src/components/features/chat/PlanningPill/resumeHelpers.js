@@ -43,6 +43,27 @@ export function isCardSubmitted(cardType, workingDraftInputs) {
 }
 
 /**
+ * Walk chat history (latest → oldest) looking for the most recent assistant
+ * message carrying a plan brief (plan_id + plan_data on metadata — same
+ * predicate ChatMessage.jsx uses to render the plan document affordance).
+ *
+ * Used by PlanningPill.Resume when intake is complete: there's no unsubmitted
+ * card to scroll to, so the right "where I was" anchor is the plan brief
+ * itself. Returns { messageId } or null.
+ */
+export function findLatestPlanBriefMessage(messages) {
+  if (!Array.isArray(messages) || messages.length === 0) return null;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    if (m?.role !== "assistant") continue;
+    if (m?.metadata?.plan_id && m?.metadata?.plan_data) {
+      return { messageId: m.id };
+    }
+  }
+  return null;
+}
+
+/**
  * Walk chat history (latest → oldest) looking for an assistant message with
  * an intake_card_request. Return the first one whose card_type isn't yet
  * submitted. Returns null when none found.

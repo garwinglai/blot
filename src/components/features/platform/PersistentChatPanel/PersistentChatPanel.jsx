@@ -136,6 +136,8 @@ function ChatView({ o, footerProps }) {
           currentPlan={o.plan}
           products={o.products}
           assets={o.assets}
+          onStartPlanning={o.handleStartPlanning}
+          isPlanning={!!o.workingDraft}
         />
       </div>
 

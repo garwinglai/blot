@@ -1,3 +1,4 @@
+import { stepCountIs } from "ai";
 import { streamTextWithFallback } from "../../core";
 import { buildAnalystTools } from "@/lib/ai/agents/analyst/buildTools";
 import { buildConverseTools } from "@/lib/ai/agents/converse/buildTools";
@@ -77,7 +78,11 @@ export async function* chatStreamWithTools({
   const { result } = streamTextWithFallback("chat", {
     system: systemPromptOverride,
     messages: toMessages(history, message),
-    ...(hasTools && { tools, maxSteps: 5 }),
+    // AI SDK v6: maxSteps was replaced with stopWhen: stepCountIs(N).
+    // Passing maxSteps is silently ignored — the SDK defaults to 1 step,
+    // meaning the model gets one tool call and stops. See chatStreamUnified
+    // for the full rationale; same fix here.
+    ...(hasTools && { tools, stopWhen: stepCountIs(5) }),
     maxTokens: 16000,
     ...(providerOptions && { providerOptions }),
   }, toolSafeModel);
@@ -111,7 +116,9 @@ export async function* chatStreamWithTools({
     } else if (part.type === "tool-result") {
       const output = typeof part.output === "string" ? part.output : JSON.stringify(part.output);
       console.info(`[Chat] tool-result: ${part.toolName}`, output.substring(0, 200));
-      lastToolResults[part.toolName] = output;
+      // Key by toolCallId so repeat calls of the same tool don't overwrite
+      // each other — see chatStreamUnified.js for the comparison-bug history.
+      lastToolResults[part.toolCallId] = output;
 
       try {
         const parsed = JSON.parse(output);
@@ -231,7 +238,7 @@ export async function* chatStreamWithTools({
   // Consult tools return data the AI must synthesize into text.
   // If the model produced only brief preamble but no substantive follow-up, trigger continuation.
   const consultTools = lastToolCalls.filter(t => t.toolName.startsWith("consult_"));
-  const hasConsultResults = consultTools.length > 0 && consultTools.some(t => lastToolResults[t.toolName]);
+  const hasConsultResults = consultTools.length > 0 && consultTools.some(t => lastToolResults[t.toolCallId]);
   const contentTooShort = fullContent.trim().length < 150;
 
   const needsFallback = lastToolCalls.length > 0
@@ -246,7 +253,7 @@ export async function* chatStreamWithTools({
       console.warn(`[Chat] Multi-step fallback triggered: ${toolNames} (content: ${fullContent.length} chars)`);
       try {
         const toolResultContext = lastToolCalls.map((tc) => {
-          const res = lastToolResults[tc.toolName] || "{}";
+          const res = lastToolResults[tc.toolCallId] || "{}";
           return `${tc.toolName}(${JSON.stringify(tc.args)}): ${res}`;
         }).join("\n");
         const preambleNote = fullContent.trim()
@@ -268,8 +275,7 @@ export async function* chatStreamWithTools({
         const { result: retryResult } = streamTextWithFallback("fast", {
           system: retrySystem,
           messages: toMessages(history, message),
-          maxSteps: 1,
-          maxTokens: 1000,
+            maxTokens: 1000,
           ...(providerOptions && { providerOptions }),
         }, "claude-haiku");
 
@@ -303,7 +309,6 @@ export async function* chatStreamWithTools({
       const { result: retryResult } = streamTextWithFallback("chat", {
         system: systemPromptOverride,
         messages: toMessages(history, message),
-        maxSteps: 1,
         maxTokens: 16000,
         ...(providerOptions && { providerOptions }),
       }, toolSafeModel);

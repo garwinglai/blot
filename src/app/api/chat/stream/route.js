@@ -265,9 +265,12 @@ export async function POST(request) {
     // Deterministic overrides skip the classifier:
     //   - campaign_id on conversation metadata → ANALYZE (campaign-pinned route)
     //   - mid-plan lock (working_draft has product but no proposal yet) → PLAN
-    //   - @-product mention → PLAN (planner is the natural follow-up)
-    // Otherwise call classifyMode. runBlot derives plan-mode from working_draft
-    // state internally too — `mode` here is a hint, not the truth.
+    // Otherwise call classifyMode. We always run the classifier when no
+    // override fires — even on @-product mentions — because the classifier's
+    // verdict drives the auto-bootstrap decision below (PLAN intent with no
+    // working_draft → runPlanStartTrigger, same as the "Plan" button). The
+    // @-mention still nudges the mode hint toward PLAN when the classifier
+    // is ambiguous, preserving prior behavior for ask-about-product turns.
     const stratWorkingDraft = conversation?.metadata?.working_draft || null;
     const midPlanLock =
       !!stratWorkingDraft?.user_inputs?.product_id_choice &&
@@ -279,7 +282,7 @@ export async function POST(request) {
     let earlyClassifiedMode;
     if (campaignIdForRouting) {
       earlyClassifiedMode = MODES.ANALYZE;
-    } else if (midPlanLock || hasProductMention) {
+    } else if (midPlanLock) {
       earlyClassifiedMode = MODES.PLAN;
     } else {
       earlyClassification = await classifyMode({
@@ -291,6 +294,12 @@ export async function POST(request) {
           campaign_id: conversation.metadata?.campaign_id,
         },
       }).catch(() => null);
+      // Default to CONVERSE when the classifier's verdict is missing or empty.
+      // The pre-existing `hasProductMention ? PLAN : CONVERSE` fallback was
+      // surprising users — a bare @-mention answering "which one?" would
+      // route into auto plan-start. Plan intent is now LLM-judged via the
+      // propose_campaign_start tool, which surfaces an inline button the
+      // user clicks to enter the planning flow (human-in-the-loop).
       earlyClassifiedMode = earlyClassification?.mode || MODES.CONVERSE;
     }
 

@@ -8,6 +8,7 @@
  * (streamHandler / runBlot) stays identical.
  */
 
+import { stepCountIs } from "ai";
 import { streamTextWithFallback } from "../../core";
 import { stripXmlFromContent } from "@/lib/utils/sanitizeContent";
 import {
@@ -50,7 +51,17 @@ export async function* chatStreamUnified({
     {
       system: systemPrompt,
       messages: toMessages(history, message),
-      ...(hasTools && { tools, maxSteps: 5 }),
+      // AI SDK v6: `maxSteps` was replaced with `stopWhen: stepCountIs(N)`.
+      // Passing `maxSteps: 5` here is silently ignored — the SDK defaults to
+      // 1 step, which means the model gets exactly one tool call and stops.
+      // For chains like "consult_product_catalog → consult_budget_assessment"
+      // (the BUDGET DISCIPLINE rule), one step is not enough — the model
+      // finishes after the first tool, content stays at 0 chars, the
+      // multi-step fallback fires, and the fallback can't call any more tools
+      // because it explicitly tells the LLM not to. End result: budget
+      // answers come from training data instead of the funnelEstimator. This
+      // sets the real ceiling.
+      ...(hasTools && { tools, stopWhen: stepCountIs(5) }),
       maxTokens: 16000,
       ...(providerOptions && { providerOptions }),
     },
@@ -85,7 +96,12 @@ export async function* chatStreamUnified({
     } else if (part.type === "tool-result") {
       const output = typeof part.output === "string" ? part.output : JSON.stringify(part.output);
       console.info(`[ChatUnified] tool-result: ${part.toolName}`, output.substring(0, 200));
-      lastToolResults[part.toolName] = output;
+      // Key by toolCallId, not toolName — same tool called N times would
+      // otherwise overwrite earlier results (e.g. two consult_product_catalog
+      // calls for a product comparison: the second result would clobber the
+      // first, and the multi-step fallback would feed Haiku duplicate data
+      // for both call slots).
+      lastToolResults[part.toolCallId] = output;
 
       try {
         const parsed = JSON.parse(output);
@@ -165,6 +181,29 @@ export async function* chatStreamUnified({
               reason: parsed.reason,
             },
           };
+        } else if (parsed.recommendations_payload?.soft?.length) {
+          // Consult tools (e.g. consult_budget_assessment) signal missing
+          // inputs by attaching a pre-built soft-row payload. Lift it to a
+          // synthetic chunk so runBlot can stamp it onto messageMetadata,
+          // and StrategistRecommendationsCard renders below the reply.
+          console.info("[blot:diag] chatStreamUnified: yielding recommendations chunk", {
+            toolName: part.toolName,
+            soft_row_count: parsed.recommendations_payload.soft.length,
+            row_keys: parsed.recommendations_payload.soft.map((r) => r.key),
+          });
+          yield { recommendations: parsed.recommendations_payload };
+        } else if (part.toolName === "propose_campaign_start" && parsed.plan_intent_detected) {
+          // The LLM judged the user expressed campaign-start intent. Lift
+          // the payload to a synthetic chunk so runBlot can stamp it onto
+          // messageMetadata; PlanIntentSuggestion renders the inline
+          // "Plan a campaign" button below the reply. Replaces the route
+          // handler's old auto plan-start bootstrap with a user-confirmed
+          // surface (human-in-the-loop, never autonomous).
+          console.info("[blot:diag] chatStreamUnified: yielding plan_intent_detected chunk", {
+            has_product_context: !!parsed.plan_intent_detected.product_context,
+            label: parsed.plan_intent_detected.label,
+          });
+          yield { planIntentDetected: parsed.plan_intent_detected };
         } else if (parsed.display_markdown) {
           const markdown = `\n\n${parsed.display_markdown}\n\n`;
           fullContent += markdown;
@@ -212,7 +251,7 @@ export async function* chatStreamUnified({
 
   const consultTools = lastToolCalls.filter((t) => t.toolName.startsWith("consult_"));
   const hasConsultResults =
-    consultTools.length > 0 && consultTools.some((t) => lastToolResults[t.toolName]);
+    consultTools.length > 0 && consultTools.some((t) => lastToolResults[t.toolCallId]);
   const contentTooShort = fullContent.trim().length < 150;
 
   const needsFallback =
@@ -230,7 +269,7 @@ export async function* chatStreamUnified({
     try {
       const toolResultContext = lastToolCalls
         .map((tc) => {
-          const res = lastToolResults[tc.toolName] || "{}";
+          const res = lastToolResults[tc.toolCallId] || "{}";
           return `${tc.toolName}(${JSON.stringify(tc.args)}): ${res}`;
         })
         .join("\n");
@@ -247,7 +286,6 @@ export async function* chatStreamUnified({
         {
           system: retrySystem,
           messages: toMessages(history, message),
-          maxSteps: 1,
           maxTokens: 1000,
           ...(providerOptions && { providerOptions }),
         },
@@ -287,7 +325,6 @@ export async function* chatStreamUnified({
         {
           system: systemPrompt,
           messages: toMessages(history, message),
-          maxSteps: 1,
           maxTokens: 16000,
           ...(providerOptions && { providerOptions }),
         },
