@@ -1,0 +1,33 @@
+{
+  "name": "21-multi-mention-product-comparison",
+  "description": "Regression: agent called consult_product_catalog for one of two @-mentioned products, then said 'I can't find the other one — can you double-check the name?' instead of retrying or calling for both. PER-MENTION ORCHESTRATION rule must produce one consult call per @-mentioned item.",
+  "input": {
+    "message": "Compare these products @The Hidden Snowboard and @The Compare at Price Snowboard",
+    "conversation": { "metadata": {} },
+    "mentions": {
+      "products": [
+        { "id": "p1", "title": "The Hidden Snowboard" },
+        { "id": "p2", "title": "The Compare at Price Snowboard" }
+      ]
+    }
+  },
+  "expectedState": {
+    "hasWorkingDraft": false,
+    "hasCampaignContext": false
+  },
+  "assertions": {
+    "promptContains": [
+      "PER-MENTION ORCHESTRATION",
+      "@-mentions multiple items",
+      "call the relevant consult/read tool for EACH item"
+    ],
+    "toolsAvailable": ["consult_product_catalog"]
+  },
+  "live": {
+    "expected_tool_calls_count": { "consult_product_catalog": 2 },
+    "forbidden_tool_calls": ["propose_plan_document"],
+    "response_assertions": {
+      "not_contains": ["can you double-check", "can you confirm the name", "I'm not finding"]
+    }
+  }
+}

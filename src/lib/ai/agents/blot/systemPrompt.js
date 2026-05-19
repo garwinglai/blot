@@ -2,23 +2,26 @@
  * Unified Blot agent system prompt.
  *
  * Composition layers (top → bottom):
- *   1. [VOICE]    — shared with strategist/analyst/converse via lib/ai/shared/voice.js
- *   2. [BEHAVIOR] — shared rules: human-in-the-loop, clarify, stay in scope
- *   3. TODAY line
- *   4. Conditional context blocks (only the ones that apply this turn):
+ *   1. [VOICE]        — how Blot talks (lib/ai/shared/voice.js)
+ *   2. [TOOL POLICY]  — when and how to call tools, anti-narration rules
+ *   3. [BEHAVIOR]     — clarify, stay in scope, human-in-the-loop
+ *   4. TODAY line
+ *   5. Conditional context blocks (only the ones that apply this turn):
  *        [ACTIVE PLAN]    when working_draft exists
  *        [CAMPAIGN CTX]   when campaign_id set or campaigns panel open
  *        [PAGE CONTEXT]   when other panels open
  *        [NOTIFICATION]   when entered via notification
  *        [BUSINESS]       brand kit summary
- *   5. Tool catalog — passive description; actual tool gating happens in toolRegistry
  *   6. Knowledge blocks — from classifier topics
  *
  * Goal: one prompt, one voice. Behavior shifts via what blocks are present,
  * not via switching to a different agent.
+ *
+ * Tool policy lives directly above behavior so the model reads "how to call
+ * tools" before "how to converse" — bias toward action, not narration.
  */
 
-import { BLOT_VOICE, BLOT_BEHAVIOR, buildTodayLine } from "@/lib/ai/shared/voice";
+import { BLOT_VOICE, BLOT_BEHAVIOR, BLOT_TOOL_POLICY, buildTodayLine } from "@/lib/ai/shared/voice";
 import {
   renderActivePlanBlock,
   renderCampaignContextBlock,
@@ -51,7 +54,7 @@ export function buildBlotPrompt(args = {}) {
     knowledgeBlocks = "",
   } = args;
 
-  const parts = [BLOT_VOICE, "", buildTodayLine(), "", BLOT_BEHAVIOR];
+  const parts = [BLOT_VOICE, "", BLOT_TOOL_POLICY, "", BLOT_BEHAVIOR, "", buildTodayLine()];
 
   const conditionals = [
     renderActivePlanBlock(workingDraft),

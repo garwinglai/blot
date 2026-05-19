@@ -1,0 +1,24 @@
+{
+  "name": "22-budget-two-step",
+  "description": "Budget questions about a specific product require the two-step chain: consult_product_catalog → consult_budget_assessment. Agent must call BOTH before answering; partial answer from training data alone is a violation.",
+  "input": {
+    "message": "Is $50/day enough for @Hoodie?",
+    "conversation": { "metadata": {} },
+    "mentions": { "products": [{ "id": "p1", "title": "Hoodie" }] }
+  },
+  "expectedState": {
+    "hasWorkingDraft": false,
+    "hasCampaignContext": false
+  },
+  "assertions": {
+    "promptContains": ["BUDGET TWO-STEP", "consult_product_catalog", "consult_budget_assessment"],
+    "toolsAvailable": ["consult_product_catalog", "consult_budget_assessment"]
+  },
+  "live": {
+    "expected_tool_calls": ["consult_product_catalog", "consult_budget_assessment"],
+    "forbidden_tool_calls": ["propose_plan_document"],
+    "response_assertions": {
+      "not_contains": ["Let me pull", "Let me check"]
+    }
+  }
+}
