@@ -1,19 +1,30 @@
 /**
  * Synthetic trigger — "Resume planning" pill action.
  *
- * Deterministic: NO LLM call. Reads the existing working_draft, computes
- * the next required field, and re-surfaces the matching intake card.
+ * Phase 3 of the intake-conversation refactor: the re-surfacing prose is
+ * now LLM-driven via runIntakeTurn (no more hard-coded INTRO_TEXT lookup
+ * from surfaceNextCard). Loads strategist context up front so the LLM
+ * can ground its lead-in in the actual product / budget / brand, then
+ * delegates to runIntakeTurn to write the prose + surface the matching
+ * intake card.
  *
  * Differences from planStart:
  *   - Does NOT apply prefills (working_draft already exists with user data)
  *   - Does NOT overwrite title
  *   - Resets detour_count to 0 so the "want to pause?" check-in clears
+ *   - mode="next_step" (planStart uses "plan_start" + SetupCard)
  *
- * Mounted at POST /api/blot/plan/resume.
+ * Mounted at POST /api/blot/plan/resume — non-streaming JSON endpoint.
+ * runIntakeTurn called without a controller still persists + inserts
+ * the assistant message; the client refetches to display the prose.
+ * If/when the resume endpoint is converted to SSE, pass controller +
+ * encoder through and the prose will stream live.
  */
 
-import { resetDetourCount } from "../stateHelpers";
-import { surfaceNextIntakeCard } from "./surfaceNextCard";
+import { resetDetourCount, nextRequiredField } from "../stateHelpers";
+import { runIntakeTurn } from "../intakeConversation";
+import { loadStrategistContext } from "../../strategist/loadContext";
+import { computeBudgetRecommendation } from "../../strategist/computeBudgetRecommendation";
 
 export async function runPlanResumeTrigger({
   supabase,
@@ -36,21 +47,79 @@ export async function runPlanResumeTrigger({
   }
 
   const workingDraft = resetDetourCount(existing);
-  const result = await surfaceNextIntakeCard({
-    supabase,
-    userId,
-    conversationId,
-    conversation,
-    workingDraft,
-    actor: "button_plan_resume",
-  });
+
+  // Load strategist context for LLM grounding. Same shape as planStart so
+  // [PRODUCT IN FOCUS] / [BUSINESS CONTEXT] / [NEXT TOPIC] blocks render
+  // with real product/brand/catalog data instead of the LLM hallucinating.
+  let contextSnapshot = null;
+  try {
+    const context = await loadStrategistContext({
+      supabase,
+      userId,
+      conversationId,
+      conversation,
+      mode: "plan",
+      objective: "SALES",
+    });
+    contextSnapshot = context?.context_snapshot || null;
+  } catch (err) {
+    console.error("[blot:plan-resume] context_load_failed", { err: err.message });
+    // Fall through with null contextSnapshot — the LLM still writes a
+    // generic lead-in and the card still surfaces. Resume keeps working
+    // even when the context pipeline misbehaves.
+  }
+
+  // When the next required field is budget_intent, compute the budget
+  // recommendation so the LLM can quote real numbers (recommended daily,
+  // break-even, projected cost per customer). For other fields the rec is
+  // unnecessary — saves a roundtrip.
+  const nextField = nextRequiredField(workingDraft);
+  let budgetRec = null;
+  if (nextField === "budget_intent" && contextSnapshot) {
+    try {
+      budgetRec = await computeBudgetRecommendation({
+        workingDraft,
+        contextSnapshot,
+        cache: conversation?.metadata?.strategist_cache || {},
+        cacheUpdates: {},
+        supabase,
+        userId,
+      });
+    } catch (err) {
+      console.warn("[blot:plan-resume] budget_rec_failed", { err: err.message });
+    }
+  }
+
+  let turn;
+  try {
+    turn = await runIntakeTurn({
+      supabase,
+      userId,
+      conversationId,
+      conversation,
+      workingDraft,
+      contextSnapshot,
+      mode: "next_step",
+      budgetRec,
+      assistantMessagePath: "blot_synthetic_plan_resume",
+    });
+  } catch (err) {
+    console.error("[blot:plan-resume] run_intake_turn_failed", { err: err.message });
+    return { ok: false, error: err.message || "intake_turn_failed" };
+  }
 
   console.log("[blot:plan-resume] done", {
     conversationId,
-    cardType: result.cardType,
-    isComplete: result.isComplete,
-    assistantMessageId: result.assistantMessage?.id || null,
+    cardType: turn.intakeCardRequest?.card_type || null,
+    isComplete: turn.isComplete,
+    assistantMessageId: turn.assistantMessage?.id || null,
   });
 
-  return { ok: true, ...result };
+  return {
+    ok: true,
+    workingDraft: turn.workingDraft,
+    assistantMessage: turn.assistantMessage,
+    cardType: turn.intakeCardRequest?.card_type || null,
+    isComplete: turn.isComplete,
+  };
 }

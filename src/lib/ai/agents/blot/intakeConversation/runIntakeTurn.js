@@ -82,6 +82,10 @@ function normalizeSubmittedField(submitted) {
  * @param {Array}  [args.setupCardRows]    — required when mode=plan_start; the SetupCard payload
  * @param {string} [args.model]
  * @param {string} [args.assistantMessagePath] — metadata.path tag for the persisted row
+ * @param {Object} [args.extraMessageMetadata] — extra keys merged into the assistant
+ *   message metadata (e.g. { phase, intent, mode, funnel_card }) for callers that
+ *   stamp strategist-style context onto the row. setup_card / plan_continue /
+ *   intake_card_request keys set by runIntakeTurn take precedence.
  * @returns {Promise<IntakeTurnResult>}
  */
 export async function runIntakeTurn(args) {
@@ -101,6 +105,7 @@ export async function runIntakeTurn(args) {
     setupCardRows = null,
     model = null,
     assistantMessagePath = "blot_intake_conversation",
+    extraMessageMetadata = null,
   } = args;
 
   if (!supabase) throw new Error("runIntakeTurn: supabase is required");
@@ -243,7 +248,10 @@ export async function runIntakeTurn(args) {
   // Build assistant message metadata. plan_start carries the setup_card +
   // plan_continue flag (matches the existing planStart.js shape so the
   // frontend renders identically). next_step carries intake_card_request.
-  const messageMetadata = { path: assistantMessagePath };
+  // extraMessageMetadata merges underneath the runtime-set keys so callers
+  // can stamp strategist-style context (phase, intent, funnel_card) without
+  // clobbering setup_card / intake_card_request.
+  const messageMetadata = { ...(extraMessageMetadata || {}), path: assistantMessagePath };
   if (mode === "plan_start" && setupCardRows) {
     messageMetadata.setup_card = { rows: setupCardRows };
     messageMetadata.plan_continue = true;

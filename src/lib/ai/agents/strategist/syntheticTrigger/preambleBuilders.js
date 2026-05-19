@@ -1,55 +1,31 @@
 /**
  * Pure preamble builders for the synthetic-trigger handler.
  *
- * Dispatched by derived phase — the most informative signal post-submit.
- * Every builder takes the same shape of state inputs and returns:
+ * Dispatched by derived phase. Every builder takes the same shape of state
+ * inputs and returns:
  *   {
  *     preamble: string,           // chat text to emit (markdown)
- *     intakeCardRequest?,         // request for the NEXT intake card (gather phase only)
  *     recommendationsPayload?,    // SOFT + INFO rows for the recommendations card (recommendations_review only)
  *   }
  *
  * No LLM. No side effects. Pure functions of state.
  *
- * Architectural note: these replace the LLM's "what to say next" responsibility
- * on intake-submit turns. The LLM kept stalling, reflexively re-extracting
- * already-confirmed budgets, or re-articulating warnings the user had just
- * acknowledged. The deterministic path uses the same state computations
- * (decisionContext, budgetRec, proposed_plan) that the LLM would have read
- * from system-prompt context — but skips the LLM round trip entirely.
+ * Scope: NON-GATHER phases only. The gather phase is handled outside this
+ * dispatcher (Phase 3 of the intake-conversation refactor) — runSyntheticTrigger
+ * branches to runIntakeTurn for gather so the LLM writes the strategist's
+ * lead-in instead of the hard-coded "X locked in. Next: Y." preamble that
+ * used to live here.
+ *
+ * The remaining builders (warnings_review, recommendations_review, plan_review,
+ * emit) stay deterministic — their math-heavy prose comes out more reliable
+ * from composeProfitabilityResponse / buildRecommendations / buildEmitPreamble
+ * than from an LLM, and they don't trigger the checklist-feel problem.
  */
 
 import {
   composeProfitabilityResponse,
-  composeBudgetScheduleResponse,
-  enrichIntakeCardRequest,
 } from "../sharedHelpers";
 import { buildRecommendations } from "../buildRecommendations";
-
-/**
- * Map a gap.field (from gapClassifier) to the card_type the LLM would have
- * used in request_intake_card. The intake-submit handler accepts the same
- * card_type strings, so this also matches what the frontend's
- * StrategistCardShell flows expect.
- *
- * Pricing-related gaps (aov_cents / price_cents / margin_pct / product_url /
- * product_type) all surface the same product_pricing card — the card asks for
- * all of these together.
- */
-const GAP_TO_CARD_TYPE = {
-  product_id: "product_pick",
-  aov_cents: "product_pricing",
-  price_cents: "product_pricing",
-  margin_pct: "product_pricing",
-  product_url: "product_pricing",
-  product_type: "product_pricing",
-  geo: "geo",
-  customer_list_choice: "customer_list",
-  pixel_id: "meta_pixel",
-  budget: "budget_schedule",
-  schedule: "budget_schedule",
-  sub_niche: "sub_niche",
-};
 
 /**
  * Friendly "what was just locked in" phrasing for the preamble. Tied to the
@@ -70,23 +46,13 @@ const SUBMIT_RECEIPT_LABEL = {
 };
 
 /**
- * Friendly "what's next" phrasing for the next hard gap. Used by the gather
- * preamble. Keep short — the intake card itself surfaces below with its own
- * title and subtitle, so this is just the bridge sentence.
- */
-const NEXT_CARD_LABEL = {
-  product_pick: "pick a product",
-  product_pricing: "product pricing and margin",
-  budget_schedule: "your budget and timeline",
-  meta_pixel: "your Meta pixel",
-  geo: "geo targeting",
-  customer_list: "audience strategy",
-  sub_niche: "sub-niche compliance",
-};
-
-/**
  * Main dispatch. Caller passes the post-submit derived phase plus state;
  * this returns the matching builder's output.
+ *
+ * The gather phase is NOT handled here — runSyntheticTrigger short-circuits
+ * to runIntakeTurn before reaching this dispatcher when phase === "gather".
+ * Passing phase="gather" returns a defensive fallback string; production
+ * code paths never hit it.
  */
 export function buildSyntheticTriggerResponse({
   phase,
@@ -95,14 +61,9 @@ export function buildSyntheticTriggerResponse({
   contextSnapshot,
   gaps,
   budgetRec,
-  budgetStrategy,
   planEmitted = false,
 }) {
   switch (phase) {
-    case "gather":
-      return buildGatherContinuation({
-        justSubmittedCardType, workingDraft, contextSnapshot, gaps, budgetRec, budgetStrategy,
-      });
     case "warnings_review":
       return buildWarningArticulation({
         justSubmittedCardType, workingDraft, contextSnapshot, budgetRec,
@@ -121,64 +82,9 @@ export function buildSyntheticTriggerResponse({
     case "emit":
       return buildEmitPreamble({ justSubmittedCardType, workingDraft, budgetRec, planEmitted });
     default:
+      // Includes phase="gather" (unreachable in production) — defensive only.
       return { preamble: "Got it." };
   }
-}
-
-/**
- * Gather phase: more HARD gaps remain. Acknowledge what was just locked,
- * name the next missing piece, surface the next intake card.
- */
-function buildGatherContinuation({
-  justSubmittedCardType, workingDraft, contextSnapshot, gaps, budgetRec, budgetStrategy,
-}) {
-  const nextGap = gaps?.hard?.[0];
-  if (!nextGap) {
-    // Defensive: phase should never be "gather" with zero hard gaps. If it
-    // somehow is, emit a placeholder rather than crashing.
-    return {
-      preamble: `${labelFor(justSubmittedCardType)}. Standing by — let me know what you want to refine.`,
-    };
-  }
-  const nextCardType = GAP_TO_CARD_TYPE[nextGap.field];
-  if (!nextCardType) {
-    // Unknown gap field. Surface defensively.
-    return {
-      preamble: `${labelFor(justSubmittedCardType)}. Next: ${nextGap.field}.`,
-    };
-  }
-  const nextLabel = NEXT_CARD_LABEL[nextCardType] || nextCardType;
-  const intakeCardRequest = enrichIntakeCardRequest(
-    { card_type: nextCardType, reason: nextGap.reason || "Required to size the campaign." },
-    contextSnapshot,
-    workingDraft,
-  );
-
-  // When the next card is budget_schedule, the LLM would normally write the
-  // full "lead with the call → math → schedule beat" response. Synthetic-
-  // trigger skips the LLM, so we compose the same prose deterministically.
-  // Profitability framing stays OUT — that surfaces in warnings_review after
-  // the user picks a budget.
-  if (nextCardType === "budget_schedule" && budgetRec && budgetStrategy) {
-    const productId = workingDraft?.user_inputs?.product_id_choice;
-    const product = productId
-      ? (contextSnapshot?.business?.products || []).find((p) => p.id === productId || p.shopify_product_id === productId)
-      : null;
-    const budgetProse = composeBudgetScheduleResponse({
-      rec: budgetRec,
-      strategy: budgetStrategy,
-      productName: product?.name || null,
-    });
-    if (budgetProse) {
-      return {
-        preamble: `${labelFor(justSubmittedCardType)}.\n\n${budgetProse}`,
-        intakeCardRequest,
-      };
-    }
-  }
-
-  const preamble = `${labelFor(justSubmittedCardType)}. Next: ${nextLabel}.`;
-  return { preamble, intakeCardRequest };
 }
 
 /**

@@ -53,6 +53,8 @@ import {
 } from "../sharedHelpers";
 import { logEvent } from "@/lib/utils/eventLog";
 import { buildSyntheticTriggerResponse } from "./preambleBuilders";
+import { runIntakeTurn } from "@/lib/ai/agents/blot/intakeConversation";
+import { cardForNextField } from "@/lib/ai/agents/blot/stateHelpers";
 
 /**
  * Entry point. Signature mirrors runStrategist's so /api/chat/stream can
@@ -372,6 +374,80 @@ export async function runSyntheticTrigger({
     gap_count: gaps.hard.length + gaps.soft.length,
   });
 
+  // Gather-phase branch — LLM-driven prose + deterministic card surfacing
+  // via runIntakeTurn (Phase 3 of the intake-conversation refactor).
+  //
+  // Replaces buildGatherContinuation's hard-coded "X locked in. Next: Y."
+  // preamble with a real strategist's lead-in grounded in the user's
+  // product/budget/brand context. The card itself is still surfaced
+  // deterministically by runIntakeTurn — the LLM has no card-surfacing
+  // tool, so it cannot loop on a filled field or pick the wrong card.
+  //
+  // Other phases (warnings_review, recommendations_review, plan_review,
+  // emit) keep the deterministic preamble path — they don't have the
+  // checklist-feel problem and their math-heavy prose stays more
+  // reliable when produced by composeProfitabilityResponse /
+  // buildRecommendations / buildEmitPreamble than by an LLM.
+  if (phase === "gather") {
+    const nextCardType = cardForNextField(workingDraft);
+    const funnelCardEnabled = process.env.STRATEGIST_PROMPT_THIN !== "true";
+    const funnelPayload =
+      nextCardType === "budget_schedule" && funnelCardEnabled
+        ? buildFunnelCardPayload(budgetRec)
+        : null;
+
+    try {
+      await runIntakeTurn({
+        controller,
+        encoder,
+        supabase,
+        userId,
+        conversationId,
+        conversation,
+        workingDraft,
+        contextSnapshot: context.context_snapshot,
+        justSubmittedField: cardType,
+        mode: "next_step",
+        budgetRec,
+        budgetStrategy,
+        assistantMessagePath: "strategist",
+        extraMessageMetadata: {
+          mode: "plan",
+          phase,
+          intent: "plan_action",
+          ...(funnelPayload && { funnel_card: funnelPayload }),
+        },
+      });
+    } catch (err) {
+      console.error("[synthetic] gather runIntakeTurn failed:", err.message);
+      emitDeterministicError({ emitSSE, safeEnqueue, encoder, conversationId });
+      return;
+    }
+
+    // Cache persistence still runs — strategist_cache writes are
+    // independent of working_draft (which runIntakeTurn already persisted).
+    strategistCacheUpdates.last_user_message_at = new Date().toISOString();
+    if (Object.keys(strategistCacheUpdates).length > 0) {
+      persistCacheUpdates(supabase, conversationId, userId, strategistCacheUpdates)
+        .catch((e) => console.warn("[synthetic] cache updates persist failed:", e.message));
+    }
+
+    console.log("[synthetic:turn:end] gather (LLM)");
+    console.dir(
+      {
+        card_type: cardType,
+        phase_after: phase,
+        next_card: nextCardType,
+        funnel_card_attached: !!funnelPayload,
+      },
+      { depth: null, colors: true }
+    );
+    try { controller.close(); } catch (_) {}
+    return;
+  }
+
+  // Non-gather phases — deterministic preamble + card / recommendations
+  // / plan_document surfacing. Unchanged from pre-Phase-3 behavior.
   const { preamble, intakeCardRequest, recommendationsPayload } = buildSyntheticTriggerResponse({
     phase,
     justSubmittedCardType: cardType,
