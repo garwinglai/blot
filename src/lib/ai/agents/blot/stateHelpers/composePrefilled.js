@@ -21,10 +21,13 @@ import { advanceWorkingDraft } from "./advanceWorkingDraft";
 function pickFromMentions(mentions) {
   const products = mentions?.products || [];
   if (products.length !== 1) return {};
-  const p = products[0];
-  return {
-    product_id_choice: p.id,
-  };
+  // resolveMentionsFromText hands us bare id strings, but older callers
+  // (annotation-driven plan-intent suggestion) may still pass {id,...} objects.
+  // Support both — anything else is a no-op.
+  const first = products[0];
+  const id = typeof first === "string" ? first : first?.id;
+  if (!id) return {};
+  return { product_id_choice: id };
 }
 
 /**

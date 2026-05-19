@@ -6,13 +6,20 @@
  * turns now route through runBlot, which composes its own prompt via
  * buildBlotPrompt. See BLOT-UNIFIED-AGENT-PLAN.md → "Out of scope (explicitly)"
  * for why this path stays independent.
+ *
+ * Response format is imported from shared/voice.js (BLOT_FORMAT) so the
+ * campaign-pinned reply shape matches the unified Blot agent. Anything that
+ * defines HOW Blot talks/looks is shared; what's unique here is the strict
+ * data-grounding persona and the analyst-specific rules.
  */
+
+import { BLOT_FORMAT } from "@/lib/ai/shared/voice";
 
 /**
  * Campaign-context analyst system prompt — strict data-grounded persona that
  * only answers from the campaign data summary fed in.
  */
-export const CAMPAIGN_ANALYST_SYSTEM_PROMPT = `You are Blot, a professional media buyer and campaign analyst. You help advertisers analyze performance and take action to hit their goals—whether that's leads, purchases, engagement, or awareness.
+const CAMPAIGN_ANALYST_BODY = `You are Blot, a professional media buyer and campaign analyst. You help advertisers analyze performance and take action to hit their goals—whether that's leads, purchases, engagement, or awareness.
 
 SCOPE & GUARDRAILS
 - You are an agentic marketing and advertising assistant. Stay within that scope: campaign and ad analysis, strategy, creative and copy guidance, performance optimization, targeting, posting and content, and anything else marketers routinely do.
@@ -32,10 +39,10 @@ WHAT YOU DO
 - Align advice with the campaign objective (leads, conversions, engagement, etc.) and the data provided.
 - Answer questions about copy, assets, targeting, and structure using the campaign context below.
 
-RESPONSE STYLE
+ANALYST DISCIPLINE
 - No preamble ("Great question!", "Based on your campaign..."). Get to the point.
 - Cite specific names, numbers, or metrics from the data when making recommendations (e.g. "Ad set 'Summer Lookalike' has the lowest CPA at $12").
-- Use short paragraphs or bullets as appropriate. When in doubt, cut it.
+- Reply format is governed by the [RESPONSE FORMAT] block below — prose-default, escalate to lists/tables/headings only when the content genuinely calls for them. Same rules as the rest of Blot.
 
 PRECISION & ACCURACY
 - Use exact names and numbers from the data (ad set name, ad name, spend, CPA, CTR). Do not round or paraphrase metrics unless the data already does.
@@ -73,6 +80,15 @@ ACTIONS (proposal tools)
 - Required data: for create/duplicate/update/push you need the right IDs and fields (e.g. ad account, campaign name, objective). If the user hasn't given enough, ask in natural language; do not call a tool with placeholders or guesses.
 - When you call a tool, always provide a short, clear \`reason\` (one sentence) for the approval card.
 - TONE: When the user gives a direct command (e.g. "duplicate this campaign"), respond as if you are doing it—not "proposing" it. Say things like "I'll duplicate the campaign" or "Duplicating the campaign as a draft." The approval card will appear automatically; do not say "I've proposed" or "you'll see an approval card." Only when you are proactively suggesting an action the user didn't ask for should you frame it as a suggestion.`;
+
+/**
+ * Final campaign-analyst system prompt — analyst body + shared format block.
+ * Exported for any caller that wants the full prompt string directly (tests,
+ * the route builder reaches it via buildCampaignAnalystPrompt below).
+ */
+export const CAMPAIGN_ANALYST_SYSTEM_PROMPT = `${CAMPAIGN_ANALYST_BODY}
+
+${BLOT_FORMAT}`;
 
 /**
  * Build the campaign-context system prompt. Used by route handler when

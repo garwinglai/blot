@@ -28,6 +28,7 @@ import { lookupIndustryBenchmarks } from "@/playbooks/industryBenchmarks";
 import { funnelEstimator } from "@/lib/ai/agents/strategist/funnelEstimator";
 import { projectCpaRangeFromFunnel } from "@/lib/ads/business/mathHelpers";
 import { normalizeProductType } from "@/constants/productTypes";
+import { buildMissingInputsRows } from "@/lib/ai/agents/strategist/buildRecommendations";
 
 const OBJECTIVE_MAP = {
   SALES: "OUTCOME_SALES",
@@ -43,6 +44,12 @@ const OBJECTIVE_MAP = {
 // loader imports we don't need on the chat path.
 const LEARNING_EVENTS = 50;
 const LEARNING_DAYS = 7;
+
+// Last-resort CPA when neither funnel projection nor industry benchmarks
+// resolve — a mid-range across all verticals so the user still gets a number
+// they can react to. Paired with a generic_fallback precision label so the
+// LLM knows to soften the narration and the missing-inputs card surfaces.
+const GENERIC_FALLBACK_CPA_CENTS = 3500;
 
 async function buildFunnelProjection({
   industry,
@@ -185,6 +192,18 @@ export function createConsultBudgetAssessmentTool(context) {
       try {
         const industryCategory = brandKit?.industry || null;
         const metaObjective = OBJECTIVE_MAP[objective] || "OUTCOME_SALES";
+        console.info("[blot:diag] consult_budget_assessment: inputs", {
+          daily_budget_cents: daily_budget_cents || null,
+          objective,
+          metaObjective,
+          industry: industryCategory,
+          product_type: product_type || null,
+          aov_cents: aov_cents || null,
+          price_cents: price_cents || null,
+          margin_percent: margin_percent ?? null,
+          audience_role,
+          country,
+        });
 
         // Compute break-even from margin if provided
         let breakEvenROAS = null;
@@ -245,11 +264,95 @@ export function createConsultBudgetAssessmentTool(context) {
           console.warn("[consult_budget_assessment] funnelEstimator threw, falling back to industry benchmarks:", err.message);
         }
 
+        // ── Precision tiers ──────────────────────────────────────────────
+        // Always return a daily recommendation. The `precision` tag tells the
+        // LLM how to narrate confidence, and missing_inputs surfaces a
+        // recommendations card pointing the user at what to fill to sharpen
+        // the answer. The math never comes from training data.
+        let dailyRecommendationCents = null;
+        let precision = null;
+        const missingInputs = [];
+
+        if (funnelProjection?.recommended_daily_cents) {
+          dailyRecommendationCents = funnelProjection.recommended_daily_cents;
+          precision = "personalized";
+        } else if (benchmarks?.cpa_cents) {
+          dailyRecommendationCents = Math.ceil(
+            (benchmarks.cpa_cents * LEARNING_EVENTS) / LEARNING_DAYS,
+          );
+          precision = "industry_ballpark";
+        } else {
+          dailyRecommendationCents = Math.ceil(
+            (GENERIC_FALLBACK_CPA_CENTS * LEARNING_EVENTS) / LEARNING_DAYS,
+          );
+          precision = "generic_fallback";
+        }
+
+        // Below "personalized", surface every gap that would sharpen the
+        // answer. product_aov fires whenever aov_cents alone is missing
+        // (even if price exists) because AOV is the more accurate input;
+        // product_price only fires when BOTH aov_cents and price_cents are
+        // missing. AOV is soft — the card detail tells the user it's OK
+        // to leave blank when there's no bundle behavior.
+        if (precision !== "personalized") {
+          if (!industryCategory) missingInputs.push({ key: "industry" });
+          if (!product_type) missingInputs.push({ key: "product_type" });
+          if (!effectiveAov) missingInputs.push({ key: "product_price" });
+          if (!aov_cents) missingInputs.push({ key: "product_aov" });
+          if (!margin_percent) missingInputs.push({ key: "product_margin" });
+        }
+
+        const recommendationsPayload = missingInputs.length
+          ? { soft: buildMissingInputsRows(missingInputs) }
+          : null;
+
+        console.info("[blot:diag] consult_budget_assessment: output", {
+          precision,
+          daily_recommendation_cents: dailyRecommendationCents,
+          daily_recommendation_dollars: Math.round(dailyRecommendationCents / 100),
+          funnel_projection_used: !!funnelProjection?.recommended_daily_cents,
+          industry_benchmarks_used: !funnelProjection?.recommended_daily_cents && !!benchmarks?.cpa_cents,
+          missing_inputs: missingInputs.map((m) => m.key),
+          recommendations_card_soft_rows: recommendationsPayload?.soft?.length || 0,
+        });
+
+        // Pre-format every dollar/percent value the LLM might quote, so it
+        // never has to divide cents itself. The recurring "$168/day for a
+        // $1,684/day recommendation" bug came from the LLM mis-converting
+        // cents on this exact tool — adding *_display strings here closes
+        // the same gap we already closed in consult_product_catalog.
+        const formatDollars = (cents) =>
+          typeof cents === "number"
+            ? `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`
+            : null;
+        const formatDollarsPrecise = (cents) =>
+          typeof cents === "number"
+            ? `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+            : null;
+        const daily_recommendation_display = formatDollars(dailyRecommendationCents);
+        const projected_cpa_display = funnelProjection?.projected_cpa_cents
+          ? formatDollars(funnelProjection.projected_cpa_cents)
+          : null;
+        const projected_cpa_range_display = funnelProjection?.range
+          ? `${formatDollars(funnelProjection.range.low)}–${formatDollars(funnelProjection.range.high)}`
+          : null;
+        const break_even_cpa_display = breakEvenCPA ? formatDollarsPrecise(breakEvenCPA) : null;
+
         return JSON.stringify({
-          ...(funnelProjection && { funnelProjection }),
+          daily_recommendation_cents: dailyRecommendationCents,
+          daily_recommendation_display,
+          precision,
+          ...(missingInputs.length && { missing_inputs: missingInputs }),
+          ...(recommendationsPayload && { recommendations_payload: recommendationsPayload }),
+          ...(funnelProjection && {
+            funnelProjection,
+            ...(projected_cpa_display && { projected_cpa_display }),
+            ...(projected_cpa_range_display && { projected_cpa_range_display }),
+          }),
           ...(viability && { viability }),
           breakEvenROAS,
           breakEvenCPA,
+          ...(break_even_cpa_display && { break_even_cpa_display }),
           industryBenchmarks: benchmarks
             ? {
                 cpc_cents: benchmarks.cpc_cents, cpm_low_cents: benchmarks.cpm_low_cents,

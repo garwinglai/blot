@@ -30,6 +30,12 @@ export function createConsultProductCatalogTool(context) {
     }),
     execute: async ({ product_id, product_name, compare_all, include_sales_data }) => {
       try {
+        console.info("[blot:diag] consult_product_catalog: invoked", {
+          product_id: product_id || null,
+          product_name: product_name || null,
+          compare_all: !!compare_all,
+          path: product_id ? "by_id" : product_name ? "by_name" : "list_all",
+        });
         // Reject obviously-invented product_id values BEFORE hitting Postgres
         // (which would throw 'invalid input syntax for type uuid' on a slug
         // like "the-draft-snowboard"). Self-correction: the agent sees this
@@ -46,6 +52,22 @@ export function createConsultProductCatalogTool(context) {
         const columns = include_sales_data
           ? "id, title, product_type, price_cents, margin_percent, product_url, units_sold_30d, revenue_30d_cents, last_sale_at"
           : "id, title, product_type, price_cents, margin_percent, product_url";
+
+        // Count first (head:true returns count without rows) so we can tell
+        // the LLM "showing N of M" when results are truncated. Without this,
+        // the LLM treats truncated results as the whole catalog and tells
+        // the user things like "you have 5 snowboards" when there are more.
+        let countQuery = supabase
+          .from("products")
+          .select("id", { count: "exact", head: true })
+          .eq("user_id", userId)
+          .eq("selected_for_import", true);
+        if (product_id) {
+          countQuery = countQuery.eq("id", product_id);
+        } else if (product_name) {
+          countQuery = countQuery.ilike("title", `%${product_name}%`);
+        }
+        const { count: totalMatching } = await countQuery;
 
         let query = supabase
           .from("products")
@@ -77,11 +99,32 @@ export function createConsultProductCatalogTool(context) {
           });
         }
 
+        // Format money fields as display strings so the LLM never has to do
+        // cents-to-dollars math itself. The recurring "$263 for a $2629.95
+        // product" bug came from the LLM mis-dividing price_cents — quoting
+        // the formatted string instead removes the failure mode entirely.
+        const formatDollars = (cents) =>
+          typeof cents === "number"
+            ? `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+            : null;
+        const enrichedRows = rows.map((r) => ({
+          ...r,
+          ...(typeof r.price_cents === "number" && { price_display: formatDollars(r.price_cents) }),
+          ...(typeof r.revenue_30d_cents === "number" && { revenue_30d_display: formatDollars(r.revenue_30d_cents) }),
+          ...(typeof r.margin_percent === "number" && { margin_display: `${r.margin_percent}%` }),
+        }));
+
         // Single product or filtered → return full details
         if (product_id || product_name || rows.length === 1 || compare_all) {
+          const truncated = typeof totalMatching === "number" && totalMatching > rows.length;
           return JSON.stringify({
-            products: rows,
+            products: enrichedRows,
             count: rows.length,
+            ...(typeof totalMatching === "number" && { total_matching: totalMatching }),
+            ...(truncated && {
+              truncated: true,
+              truncation_note: `Showing ${rows.length} of ${totalMatching} matches. There are ${totalMatching - rows.length} more — narrow the query if needed.`,
+            }),
             has_margins: rows.some((r) => r.margin_percent > 0),
             has_sales: rows.some((r) => r.units_sold_30d > 0),
           });
@@ -90,8 +133,9 @@ export function createConsultProductCatalogTool(context) {
         // Multiple products, no filter → disambiguation
         return JSON.stringify({
           disambiguation: true,
-          message: `The user has ${rows.length} products. Ask which one they want to focus on.`,
+          message: `The user has ${typeof totalMatching === "number" ? totalMatching : rows.length} products. Ask which one they want to focus on.`,
           product_names: rows.map((r) => r.title),
+          ...(typeof totalMatching === "number" && { total_matching: totalMatching }),
         });
       } catch (err) {
         return JSON.stringify({ error: err.message || "Failed to load products" });

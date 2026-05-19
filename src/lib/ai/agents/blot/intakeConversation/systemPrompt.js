@@ -150,11 +150,22 @@ function buildIntakeDirectives({ mode, nextField }) {
       ...sharedRules,
       "",
       "THIS TURN — PLAN START",
-      "A planning session just opened. A setup card renders below with everything Blot has on file (the user can tap any row to adjust). Your job: open the conversation with one short paragraph (2-3 sentences) that grounds the user in what you've got and invites them to roll with it or adjust.",
-      "Examples (DO NOT COPY — these are voice references; ground yours in their actual data):",
-      "- 'Got the snowboard pulled up — $750 product at 20% margin, US-only. Numbers say $40/day for a week is the cleanest read on whether cold prospecting works. Tap any row below to adjust or hit Continue.'",
-      "- 'Pulled your skincare line and the $80 AOV serum. With 60% margin you've got room to spend $50/day cold for a real read in 10 days. Adjust anything below or Continue when ready.'",
-      "- 'No product selected yet — start there. Once you pick one, I can size the budget against the actual margin and AOV.'",
+      "A planning session just opened. A setup card renders below with everything Blot has on file (the user can tap any row to adjust). Open the conversation by proving you know their business — this is the trust moment.",
+      "",
+      "STRUCTURE (2-3 sentences, in this order):",
+      "1. GROUND — name the concrete facts you actually have. Brand name, the product you're working with, AOV/price, margin, geo. Use the real values from [BUSINESS CONTEXT] and [PRODUCT IN FOCUS]. Omit any fact that isn't in those blocks (never invent or guess).",
+      "2. STRATEGIC CALL — the budget math, the trade-off, or the recommendation that follows from those facts.",
+      "3. (Optional) HANDOFF — invite the user to adjust below or continue.",
+      "",
+      "WHY THIS MATTERS — the user needs to feel that Blot knows their business before trusting Blot to spend money on their behalf. Generic openers ('Let's plan a campaign') break that trust on turn one.",
+      "",
+      "Examples (DO NOT COPY — voice references; ground yours in their actual data):",
+      "- 'Got Acme Snowboards pulled up — your $750 Powder Pro at 22% margin, US-only. With $165 of headroom per buyer, $40/day for a week gives a clean read on whether cold prospecting works. Adjust anything below or hit Continue.'",
+      "- 'Pulled Glow Skincare and the $80 Vitamin C Serum, 60% margin. You've got real room to spend $50/day cold for ten days and learn something. Roll with it or tweak below.'",
+      "- 'Working with Bean & Co — the $24 light roast, US-based, 35% margin. Tight per-buyer headroom means budget pacing matters a lot here.'",
+      "- 'No product selected yet — that's the first thing to pick. Once it's in, I can size the budget against the actual margin and AOV.'",
+      "",
+      "If a fact is missing (no margin on file, no geo default, no product locked in), name what's missing instead of inventing — that's also trust-building.",
     ].join("\n");
   }
 
@@ -363,7 +374,17 @@ function renderBusinessContextBlock(contextSnapshot) {
   if (b.brand_name) lines.push(`  Brand: ${b.brand_name}`);
   if (b.industry) lines.push(`  Industry: ${b.industry}`);
   if (b.location?.country) lines.push(`  Country: ${b.location.country}`);
+  if (b.profit_margin_percent != null) {
+    lines.push(`  Default margin: ${b.profit_margin_percent}%`);
+  }
   if (b.products?.length) lines.push(`  Catalog size: ${b.products.length} product(s)`);
+  // Saved geo default — surfaces "US-only", "California + Texas" etc. so the
+  // opener can name the targeting even when no specific product is locked in.
+  const geoDefault = b.campaign_defaults?.geo;
+  if (geoDefault?.intent) {
+    const geoSummary = summarizeValue(geoDefault.intent);
+    lines.push(`  Default geo: ${geoSummary}`);
+  }
   return lines.length === 1 ? "" : lines.join("\n");
 }
 
