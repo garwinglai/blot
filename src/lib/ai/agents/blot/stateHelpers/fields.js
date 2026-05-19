@@ -1,54 +1,60 @@
 /**
  * Single source of truth for the intake field schema.
  *
- * The unified agent treats intake as a structured checklist; this file
- * declares which fields exist, which are required, and how to display them.
- * State helpers (next-required, completeness, prefill) read from here so
- * adding a field is a one-line change.
+ * Field keys + isFilled predicates mirror what the existing strategist's
+ * intake-submit endpoint actually writes to working_draft.user_inputs.
+ * If these go out of sync, the planning pill won't check off as cards
+ * complete and the next-required computation lies.
+ *
+ * Cross-reference with ActiveCardPill.isCardSubmitted — both surfaces must
+ * agree on what "submitted" means for each card_type.
+ *
+ * cardName must match a case in ChatMessage.jsx's intake_card_request
+ * switch: product_pick, product_pricing, budget_schedule, meta_pixel,
+ * geo, customer_list, sub_niche, catalog.
  */
 
-/**
- * cardName must match a case in ChatMessage.jsx's intake_card_request switch:
- *   product_pick, product_pricing, budget_schedule, meta_pixel, geo,
- *   customer_list, sub_niche, catalog.
- * Mismatches render as null (card silently missing). Keep this aligned.
- */
 export const INTAKE_FIELDS = {
   product_id_choice: {
     label: "Product",
     required: true,
     cardName: "product_pick",
     prefillable: false,
+    isFilled: (ui) => !!ui?.product_id_choice,
   },
-  budget_choice: {
+  budget_intent: {
     label: "Budget",
     required: true,
     cardName: "budget_schedule",
     prefillable: false,
+    // Budget_schedule card writes { budget_intent: { confirmed_at, ... } }
+    // on submit. The confirmed_at timestamp is what marks "card submitted"
+    // — staged-but-not-confirmed shouldn't count as filled.
+    isFilled: (ui) => !!ui?.budget_intent?.confirmed_at,
   },
-  audience_choice: {
+  customer_list_choice: {
     label: "Audience",
     required: true,
     cardName: "customer_list",
-    prefillable: true, // can prefill from past campaigns or customer list
+    prefillable: false,
+    // String id ("cold_prospecting" sentinel OR a real customer_list row UUID).
+    isFilled: (ui) => !!ui?.customer_list_choice,
   },
-  geo_choice: {
+  geo_intent: {
     label: "Geo",
     required: true,
     cardName: "geo",
-    prefillable: true, // can prefill from brand kit
-  },
-  customer_list_choice: {
-    label: "Customer list",
-    required: false,
-    cardName: "customer_list",
     prefillable: false,
+    isFilled: (ui) => !!ui?.geo_intent,
   },
-  pixel_choice: {
+  pixel_id_choice: {
     label: "Pixel",
     required: false,
     cardName: "meta_pixel",
-    prefillable: true, // can prefill from Meta integration
+    prefillable: false,
+    // Meta pixel card may legitimately submit with null (user skipped, Blot
+    // auto-picks). Presence of the KEY — set or null — means card was answered.
+    isFilled: (ui) => ui && "pixel_id_choice" in ui,
   },
 };
 
@@ -66,4 +72,11 @@ export function fieldLabel(field) {
 /** Lookup the intake card name for a field. Returns null if no card exists. */
 export function cardForField(field) {
   return INTAKE_FIELDS[field]?.cardName || null;
+}
+
+/** Check if a field is filled, using its declared isFilled predicate. */
+export function isFieldFilled(field, userInputs) {
+  const meta = INTAKE_FIELDS[field];
+  if (!meta) return false;
+  return meta.isFilled(userInputs || {});
 }

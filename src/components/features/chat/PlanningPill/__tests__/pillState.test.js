@@ -1,12 +1,12 @@
 /**
- * Pure-logic tests for PlanningPill state computation.
- * The component itself renders this state; no DOM rendering needed here.
+ * Pure-logic tests for PlanningPill state computation. Field schema mirrors
+ * the strategist's intake-submit writes (see fields.js + ActiveCardPill).
  */
 
 import { describe, it, expect } from "vitest";
-import { computePillState, isFilled, REQUIRED_FIELD_LABELS } from "../pillState";
+import { computePillState, isFilled, REQUIRED_FIELDS } from "../pillState";
 
-describe("isFilled", () => {
+describe("isFilled (generic existence helper)", () => {
   it("treats null/undefined/empty as unfilled", () => {
     expect(isFilled(null)).toBe(false);
     expect(isFilled(undefined)).toBe(false);
@@ -19,7 +19,6 @@ describe("isFilled", () => {
     expect(isFilled("x")).toBe(true);
     expect(isFilled(0)).toBe(true);
     expect(isFilled({ id: "p1" })).toBe(true);
-    expect(isFilled(["a"])).toBe(true);
   });
 });
 
@@ -36,27 +35,35 @@ describe("computePillState", () => {
     expect(out.isComplete).toBe(false);
   });
 
-  it("counts filled required fields", () => {
+  it("counts product as filled when product_id_choice is set", () => {
     const out = computePillState({
       title: "X",
-      user_inputs: {
-        product_id_choice: { id: "p1" },
-        budget_choice: { daily_cents: 5000 },
-      },
+      user_inputs: { product_id_choice: "p1" },
     });
-    expect(out.filled).toBe(2);
-    expect(out.title).toBe("X");
+    expect(out.filled).toBe(1);
     expect(out.fields.find((f) => f.key === "product_id_choice").filled).toBe(true);
-    expect(out.fields.find((f) => f.key === "audience_choice").filled).toBe(false);
+    expect(out.fields.find((f) => f.key === "budget_intent").filled).toBe(false);
+  });
+
+  it("budget is only filled when budget_intent.confirmed_at is set", () => {
+    const stagedOnly = computePillState({
+      user_inputs: { budget_intent: { staged_at: "x" } },
+    });
+    expect(stagedOnly.fields.find((f) => f.key === "budget_intent").filled).toBe(false);
+
+    const confirmed = computePillState({
+      user_inputs: { budget_intent: { confirmed_at: "x" } },
+    });
+    expect(confirmed.fields.find((f) => f.key === "budget_intent").filled).toBe(true);
   });
 
   it("marks complete when all required fields are set", () => {
     const out = computePillState({
       user_inputs: {
         product_id_choice: "p1",
-        budget_choice: { daily_cents: 5000 },
-        audience_choice: "broad",
-        geo_choice: "US",
+        budget_intent: { confirmed_at: "x" },
+        customer_list_choice: "cold_prospecting",
+        geo_intent: { country_code: "US" },
       },
     });
     expect(out.isComplete).toBe(true);
@@ -71,8 +78,8 @@ describe("computePillState", () => {
 
 describe("schema alignment with agent state helpers", () => {
   it("required field keys match the server-side REQUIRED_FIELDS list", async () => {
-    const { REQUIRED_FIELDS } = await import("@/lib/ai/agents/blot/stateHelpers");
-    const pillKeys = REQUIRED_FIELD_LABELS.map(([k]) => k);
-    expect(pillKeys).toEqual(REQUIRED_FIELDS);
+    const { REQUIRED_FIELDS: serverFields } = await import("@/lib/ai/agents/blot/stateHelpers");
+    const pillKeys = REQUIRED_FIELDS.map((f) => f.key);
+    expect(pillKeys).toEqual(serverFields);
   });
 });

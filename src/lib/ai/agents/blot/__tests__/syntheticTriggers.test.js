@@ -19,12 +19,15 @@ function makeFakeSupabase() {
   function from(table) {
     return {
       update(payload) {
+        const result = { data: null, error: null };
         return {
           eq() {
             return {
+              // Trigger chain ends after two .eq() calls. Promise.resolve()
+              // here so `await update().eq().eq()` resolves to `{ data, error }`.
               eq() {
                 calls.updates.push({ table, payload });
-                return Promise.resolve({ data: null, error: null });
+                return Promise.resolve(result);
               },
             };
           },
@@ -86,9 +89,9 @@ describe("surfaceNextIntakeCard", () => {
       workingDraft: {
         user_inputs: {
           product_id_choice: "p1",
-          budget_choice: "x",
-          audience_choice: "broad",
-          geo_choice: "US",
+          budget_intent: { confirmed_at: "2026-05-18T00:00:00Z" },
+          customer_list_choice: "cold_prospecting",
+          geo_intent: { country_code: "US" },
         },
       },
     });
@@ -177,7 +180,9 @@ describe("runPlanCancelTrigger", () => {
       },
     });
     const update = sb.calls.updates.find((u) => u.table === "conversations");
-    expect(update.payload.metadata.working_draft).toBeUndefined();
+    // Cancel now writes working_draft: null (matches strategist's
+    // clearWorkingDraft pattern) rather than removing the key.
+    expect(update.payload.metadata.working_draft).toBeNull();
     expect(update.payload.metadata.campaign_id).toBe("preserve-me");
     expect(update.payload.metadata.notification_context).toEqual({ type: "x" });
     expect(update.payload.metadata.mode).toBe("converse");

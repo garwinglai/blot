@@ -109,7 +109,7 @@ export async function runPlanStartTrigger({
 
   // 4. Persist working_draft to conversation metadata.
   const existingMeta = conversation?.metadata || {};
-  await supabase
+  const { error: metaUpdateError } = await supabase
     .from("conversations")
     .update({
       metadata: { ...existingMeta, working_draft: workingDraft, mode: "plan" },
@@ -117,6 +117,13 @@ export async function runPlanStartTrigger({
     })
     .eq("id", conversationId)
     .eq("user_id", userId);
+
+  if (metaUpdateError) {
+    console.error("[blot:plan-start] metadata_update_failed", { conversationId, metaUpdateError });
+    emit({ type: "error", error: `failed to persist working_draft: ${metaUpdateError.message}` });
+    try { controller.close(); } catch (_) {}
+    return;
+  }
 
   // 5. Insert deterministic assistant message carrying the intake card payload.
   const introText = mentionedProducts.length === 1

@@ -73,7 +73,7 @@ export async function surfaceNextIntakeCard({
 
   // Persist working_draft to conversation metadata.
   const existingMeta = conversation?.metadata || {};
-  await supabase
+  const { error: updateError } = await supabase
     .from("conversations")
     .update({
       metadata: { ...existingMeta, working_draft: updatedDraft, mode: "plan" },
@@ -81,6 +81,11 @@ export async function surfaceNextIntakeCard({
     })
     .eq("id", conversationId)
     .eq("user_id", userId);
+
+  if (updateError) {
+    console.error("[blot:surface-card] update_failed", { conversationId, updateError });
+    throw new Error(`Failed to persist working_draft: ${updateError.message}`);
+  }
 
   // Insert assistant message. When complete, no intake_card_request — the UI
   // will show plan-review affordance instead.

@@ -32,22 +32,26 @@ export async function runPlanCancelTrigger({
     return { ok: false, error: "no_active_plan" };
   }
 
-  // Strip working_draft. Keep every other metadata field (campaign_id,
-  // notification_context, business_profile, etc.) so unrelated state isn't
-  // wiped — cancel is scoped to the plan only.
-  const { working_draft, ...remainingMeta } = existing;
-  void working_draft; // unused — destructured to drop the key
-  // Set mode back to converse since planning is no longer in progress.
-  remainingMeta.mode = "converse";
+  // Match strategist's clearWorkingDraft pattern: set working_draft to null
+  // rather than destructuring the key out. Both produce the same observable
+  // state for downstream reads (`metadata?.working_draft` returns null), but
+  // explicit null is the convention runStrategist uses and avoids any chance
+  // of column-level RLS surprises with sparse JSONB updates.
+  const updatedMeta = { ...existing, working_draft: null, mode: "converse" };
 
-  await supabase
+  const { error: updateError } = await supabase
     .from("conversations")
     .update({
-      metadata: remainingMeta,
+      metadata: updatedMeta,
       updated_at: new Date().toISOString(),
     })
     .eq("id", conversationId)
     .eq("user_id", userId);
+
+  if (updateError) {
+    console.error("[blot:plan-cancel] update_failed", { conversationId, updateError });
+    return { ok: false, error: `cancel_db_failed: ${updateError.message}` };
+  }
 
   const { data: assistantMessage } = await supabase
     .from("chat_messages")

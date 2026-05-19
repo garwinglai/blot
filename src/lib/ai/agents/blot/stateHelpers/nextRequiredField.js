@@ -6,25 +6,17 @@
  *   - synthetic triggers (auto-surface next card after intake-submit)
  */
 
-import { REQUIRED_FIELDS, INTAKE_FIELDS } from "./fields";
-
-function isUnset(value) {
-  if (value == null) return true;
-  if (value === "") return true;
-  if (Array.isArray(value) && value.length === 0) return true;
-  if (typeof value === "object" && Object.keys(value).length === 0) return true;
-  return false;
-}
+import { REQUIRED_FIELDS, INTAKE_FIELDS, isFieldFilled } from "./fields";
 
 /**
  * @param {Object|null} draft
- * @returns {string|null} field key (e.g. "audience_choice") or null when complete
+ * @returns {string|null} field key (e.g. "customer_list_choice") or null when complete
  */
 export function nextRequiredField(draft) {
   if (!draft) return REQUIRED_FIELDS[0];
   const inputs = draft.user_inputs || {};
   for (const field of REQUIRED_FIELDS) {
-    if (isUnset(inputs[field])) return field;
+    if (!isFieldFilled(field, inputs)) return field;
   }
   return null;
 }
@@ -45,7 +37,7 @@ export function isIntakeComplete(draft) {
 export function missingRequiredFields(draft) {
   if (!draft) return [...REQUIRED_FIELDS];
   const inputs = draft.user_inputs || {};
-  return REQUIRED_FIELDS.filter((f) => isUnset(inputs[f]));
+  return REQUIRED_FIELDS.filter((f) => !isFieldFilled(f, inputs));
 }
 
 /**

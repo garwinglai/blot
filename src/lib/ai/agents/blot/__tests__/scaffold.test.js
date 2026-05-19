@@ -24,7 +24,10 @@ describe("buildBlotPrompt", () => {
 
   it("includes [ACTIVE PLAN] when working_draft exists", () => {
     const out = buildBlotPrompt({
-      workingDraft: { title: "Spring Sale", user_inputs: { budget_choice: "$100" } },
+      workingDraft: {
+        title: "Spring Sale",
+        user_inputs: { budget_intent: { confirmed_at: "2026-05-18T00:00:00Z" } },
+      },
     });
     expect(out).toContain("[ACTIVE PLAN");
     expect(out).toContain("Spring Sale");
@@ -62,7 +65,7 @@ describe("renderActivePlanBlock", () => {
   it("calls out next required field", () => {
     const out = renderActivePlanBlock({
       title: "Test",
-      user_inputs: { product_id_choice: "p1", budget_choice: "$50" },
+      user_inputs: { product_id_choice: "p1", budget_intent: { confirmed_at: "x" } },
     });
     expect(out).toContain("Next required: Audience");
   });
