@@ -24,72 +24,151 @@ import { getBudgetAdequacySuggestion } from "@/playbooks/budgetAdequacyPlaybook"
 import { pickThinkingPhrase } from "@/lib/ai/shared/thinkingPhrases";
 import { buildPlanAlertsText } from "@/lib/ads/business/buildPlanAlerts";
 import { buildPlanStructureText } from "@/lib/ads/business/buildPlanStructure";
+import { enrichIntakeCardRequest } from "@/lib/ai/agents/strategist/sharedHelpers";
+import { loadStrategistContext } from "@/lib/ai/agents/strategist/loadContext";
+import { computeBudgetRecommendation } from "@/lib/ai/agents/strategist/computeBudgetRecommendation";
+import { nextIntakeCard } from "./stateHelpers";
 
 /**
- * Hydrate bare-ID mentions with their product titles so the [MENTIONS]
- * context block can render `"<title>" → product_id: <id>` lines. The
- * client sends mentions as bare ID strings (resolveMentionsFromText
- * shape); without titles the LLM has no human-readable handle and tends
- * to fuzzy-match by name OR invent IDs from slugs.
- *
- * Single Supabase query per turn, no-op when there are no mentions.
- * Skips campaigns/assets for now (chat-mode tools resolve those by id
- * directly and don't benefit from title surfacing yet).
+ * Single DB lookup for product titles, given a union of IDs.
+ * Returns Map<id, title>. Empty map on error or empty input — callers
+ * fall through to a null title rather than failing the turn.
  */
-async function hydrateMentionTitles(supabase, userId, mentions) {
-  if (!mentions || typeof mentions !== "object") return mentions;
-  const productIds = (mentions.products || [])
-    .map((m) => (typeof m === "string" ? m : m?.id))
-    .filter(Boolean);
-  if (productIds.length === 0) return mentions;
-
+async function fetchProductTitles(supabase, userId, productIds) {
+  if (!productIds || productIds.length === 0) return new Map();
   const { data: rows, error } = await supabase
     .from("products")
     .select("id, title")
     .eq("user_id", userId)
     .in("id", productIds);
-
   if (error) {
-    console.warn("[blot:diag] hydrate_mention_titles failed:", error.message);
-    return mentions;
+    console.warn("[blot:diag] fetch_product_titles failed:", error.message);
+    return new Map();
   }
-
-  const titleById = new Map((rows || []).map((r) => [r.id, r.title]));
-  const hydratedProducts = (mentions.products || [])
-    .map((m) => {
-      const id = typeof m === "string" ? m : m?.id;
-      if (!id) return null;
-      return { id, title: titleById.get(id) || (typeof m === "object" ? m?.title : null) || null };
-    })
-    .filter(Boolean);
-
-  return { ...mentions, products: hydratedProducts };
+  return new Map((rows || []).map((r) => [r.id, r.title]));
 }
 
 /**
- * Walk conversation history + this-turn mentions to determine whether the
- * user has ever used @ (products) or # (assets) in this conversation. Pure
- * function, no DB. Both signals are checked from user-message metadata
- * (the same shape resolveMentionsFromText writes when the user sends a
- * message with mentions).
- *
- * The result drives the @ / # education suppression in voice.js — when the
- * user has already used a mention pattern, the LLM must not re-explain it.
+ * Pull bare IDs out of a mentions array. The client persists mentions as
+ * bare strings (resolveMentionsFromText shape) but older annotation paths
+ * write {id, title} objects — accept both.
  */
-function scanMentionHistory(history, currentMentions) {
-  const hasMentionsArray = (arr) => Array.isArray(arr) && arr.length > 0;
-  const turnHasProducts = (m) => hasMentionsArray(m?.mentions?.products);
-  const turnHasAssets = (m) => hasMentionsArray(m?.mentions?.assets);
-  // Walk only user messages — assistant turns echo IDs in tool calls but
-  // don't reflect the user picking a mention.
+function extractMentionIds(raw) {
+  return (Array.isArray(raw) ? raw : [])
+    .map((m) => (typeof m === "string" ? m : m?.id))
+    .filter(Boolean);
+}
+
+/**
+ * Build the full mention scope for this turn — what the user @-mentioned
+ * right now, what they referenced in prior turns of the same conversation,
+ * and the persisted active-focus product (if any).
+ *
+ * Why this exists: without history mentions, the LLM sees a product by
+ * name in chat scrollback but has no UUID source to pass to tools. It
+ * invents slugs from titles (the "invalid_product_id" rejection in
+ * dogfood). Surfacing history IDs in a single structured object means
+ * every product the user has @-mentioned in this conversation stays
+ * resolvable to its UUID — even on turns that don't @ it again.
+ *
+ * Returns:
+ *   {
+ *     current:  { products: [{id, title}], assets, campaigns },  // this turn
+ *     history:  { products: [{id, title}], assets, campaigns },  // strictly prior, newest-first
+ *     activeProductId: string | null,                             // from conversation.metadata
+ *     flags:    { hasUsedProductMentions, hasUsedAssetMentions }, // tip-suppression
+ *   }
+ *
+ * One DB query per turn (product titles only — assets/campaigns resolve by
+ * id in their existing tools and don't need title hydration yet).
+ */
+async function buildMentionScope(supabase, userId, history, currentMentions, conversation) {
   const userTurns = (history || []).filter((m) => m?.role === "user");
-  const hasUsedProductMentions =
-    hasMentionsArray(currentMentions?.products) ||
-    userTurns.some((m) => turnHasProducts(m?.metadata));
-  const hasUsedAssetMentions =
-    hasMentionsArray(currentMentions?.assets) ||
-    userTurns.some((m) => turnHasAssets(m?.metadata));
-  return { hasUsedProductMentions, hasUsedAssetMentions };
+
+  // Newest-first walk, first-seen-wins dedup. Resulting arrays are
+  // recency-ordered: index 0 = most recently referenced.
+  const collectKind = (kind) => {
+    const seen = new Set();
+    const ordered = [];
+    for (let i = userTurns.length - 1; i >= 0; i--) {
+      for (const id of extractMentionIds(userTurns[i]?.metadata?.mentions?.[kind])) {
+        if (!seen.has(id)) {
+          seen.add(id);
+          ordered.push(id);
+        }
+      }
+    }
+    return ordered;
+  };
+
+  const historyProductIds = collectKind("products");
+  const historyAssetIds = collectKind("assets");
+  const historyCampaignIds = collectKind("campaigns");
+
+  const currentProductIds = extractMentionIds(currentMentions?.products);
+  const currentAssetIds = extractMentionIds(currentMentions?.assets);
+  const currentCampaignIds = extractMentionIds(currentMentions?.campaigns);
+
+  // "history" means strictly prior turns. Drop IDs that also appear in
+  // current so the two blocks never duplicate the same product.
+  const inCurrent = new Set([
+    ...currentProductIds, ...currentAssetIds, ...currentCampaignIds,
+  ]);
+  const stripCurrent = (ids) => ids.filter((id) => !inCurrent.has(id));
+  const histProductIds = stripCurrent(historyProductIds);
+  const histAssetIds = stripCurrent(historyAssetIds);
+  const histCampaignIds = stripCurrent(historyCampaignIds);
+
+  const allProductIds = Array.from(new Set([...currentProductIds, ...histProductIds]));
+  const productTitles = await fetchProductTitles(supabase, userId, allProductIds);
+
+  const hydrateProducts = (ids) =>
+    ids.map((id) => ({ id, title: productTitles.get(id) || null }));
+  const idOnly = (ids) => ids.map((id) => ({ id, title: null }));
+
+  // Active product = the locked focus for this conversation. Two layers:
+  //   - stored:    conversation.metadata.active_product_id (persists across turns)
+  //   - effective: current-turn single @-mention overrides stored (user
+  //                explicitly switched), else stored carries forward.
+  // Multi-product current turn does NOT auto-switch — user could be comparing,
+  // let the LLM ask via the [AMBIGUITY] block.
+  const storedActiveProductId = conversation?.metadata?.active_product_id || null;
+  const turnActiveProductId =
+    currentProductIds.length === 1 ? currentProductIds[0] : null;
+  const effectiveActiveProductId = turnActiveProductId || storedActiveProductId;
+
+  const scope = {
+    current: {
+      products: hydrateProducts(currentProductIds),
+      assets: idOnly(currentAssetIds),
+      campaigns: idOnly(currentCampaignIds),
+    },
+    history: {
+      products: hydrateProducts(histProductIds),
+      assets: idOnly(histAssetIds),
+      campaigns: idOnly(histCampaignIds),
+    },
+    activeProductId: effectiveActiveProductId,
+    storedActiveProductId,
+    flags: {
+      hasUsedProductMentions:
+        currentProductIds.length > 0 || histProductIds.length > 0,
+      hasUsedAssetMentions:
+        currentAssetIds.length > 0 || histAssetIds.length > 0,
+    },
+  };
+
+  console.info("[blot:diag] mention_scope built", {
+    current_products: scope.current.products.length,
+    history_products: scope.history.products.length,
+    active_product_id: scope.activeProductId,
+    stored_active_product_id: scope.storedActiveProductId,
+    active_changed_this_turn: scope.activeProductId !== scope.storedActiveProductId,
+    has_used_product_mentions: scope.flags.hasUsedProductMentions,
+    has_used_asset_mentions: scope.flags.hasUsedAssetMentions,
+  });
+
+  return scope;
 }
 
 /**
@@ -197,21 +276,85 @@ export async function runBlot(args) {
     hasCampaignContext,
   });
 
-  // Hydrate mention IDs with product titles before they hit the system
-  // prompt. Mentions arrive as bare ID strings (resolveMentionsFromText
-  // shape); the [MENTIONS] context block needs {id,title} to render usable
-  // lines. Without this the LLM sees IDs only, can't tell which product
-  // the user meant, and falls back to fuzzy-matching by name OR inventing
-  // an ID from a slug (the "invalid_product_id" loop in dogfood). Single
-  // DB read per turn, no-op when there are no mentions.
-  const hydratedMentions = await hydrateMentionTitles(supabase, userId, mentions);
+  // Build the conversation-wide mention scope: current-turn @-mentions,
+  // history @-mentions from prior user turns, and the persisted active
+  // focus. Replaces the prior current-turn-only hydration so the LLM has
+  // a UUID source for every product the user has referenced in this
+  // conversation, not just the ones they re-@-mentioned this turn.
+  //
+  // Tools read activeProductId + history off ctx.mentionScope for the
+  // disambiguation rule. Prompt block reads the same to render
+  // [ACTIVE PRODUCT] / [IN SCOPE] / [AMBIGUITY] in the next pass.
+  const mentionScope = await buildMentionScope(supabase, userId, history, mentions, conversation);
+  const hydratedMentions = mentionScope.current;
+  const mentionHistory = mentionScope.flags;
 
-  // Deterministic conversation-level signal: has the user used @ / # at any
-  // point in this conversation? Surface as a flag so the LLM never appends
-  // a "Type @ to pick a product" tip when the user has already used the
-  // pattern. Replaces a soft prose rule in voice.js with hard data — soft
-  // rules drift; data doesn't.
-  const mentionHistory = scanMentionHistory(history, hydratedMentions);
+  // Compute "is an intake card already pending" so request_intake_card can
+  // reject duplicate requests AND so the prompt builder can surface the
+  // pending-card block to the LLM. Walk history latest → oldest:
+  //   - assistant message with intake_card_request → that's the pending card
+  //   - user message with metadata.path === "intake-submit" → most recent
+  //     intake activity was a submit, so no card is pending
+  const latestPendingIntakeCardType = (() => {
+    if (!Array.isArray(history)) return null;
+    for (let i = history.length - 1; i >= 0; i--) {
+      const m = history[i];
+      if (m?.role === "user" && m?.metadata?.path === "intake-submit") return null;
+      if (m?.role === "assistant") {
+        const ct = m?.metadata?.intake_card_request?.card_type;
+        if (ct) return ct;
+      }
+    }
+    return null;
+  })();
+
+  // Pre-compute strategist context + budgetRec when the user is mid-plan.
+  // Gives the LLM the same [NEXT TOPIC] block intakeConversation gets — so
+  // when the LLM lands at an intake card via request_intake_card, the prose
+  // it writes matches the structured-math mandate from runIntakeTurn (no
+  // more "sometimes prose, sometimes math" drift between entry paths).
+  //
+  // Gated on working_draft having a product picked. Skips the load cost on
+  // converse turns, analyst turns, and the cold "no plan yet" case.
+  let intakeContextSnapshot = null;
+  let intakeBudgetRec = null;
+  let intakeNextField = null;
+  if (state.workingDraft?.user_inputs?.product_id_choice) {
+    try {
+      const ctxResult = await loadStrategistContext({
+        supabase,
+        userId,
+        conversationId,
+        conversation,
+        brandKit,
+        businessProfile,
+        mode: "plan",
+        objective: "SALES",
+      });
+      intakeContextSnapshot = ctxResult?.context_snapshot || null;
+      intakeNextField = nextIntakeCard(state.workingDraft, intakeContextSnapshot);
+
+      // Budget recommendation is only relevant when the next intake step is
+      // budget_intent. Skipping it on other steps saves the cascade roundtrip.
+      if (intakeNextField === "budget_intent" && intakeContextSnapshot) {
+        intakeBudgetRec = await computeBudgetRecommendation({
+          workingDraft: state.workingDraft,
+          contextSnapshot: intakeContextSnapshot,
+          cache: conversation?.metadata?.strategist_cache || {},
+          cacheUpdates: {},
+          supabase,
+          userId,
+        }).catch((err) => {
+          console.warn("[runBlot] budgetRec compute failed:", err?.message);
+          return null;
+        });
+      }
+    } catch (err) {
+      console.warn("[runBlot] strategist context preload failed:", err?.message);
+      // Non-fatal — buildBlotPrompt skips the [NEXT TOPIC] block when
+      // contextSnapshot is null, same as a fresh-plan turn.
+    }
+  }
 
   const systemPrompt = buildBlotPrompt({
     workingDraft: state.workingDraft,
@@ -223,7 +366,12 @@ export async function runBlot(args) {
     businessContext,
     knowledgeBlocks,
     mentions: hydratedMentions,
+    mentionScope,
     mentionHistory,
+    latestPendingIntakeCardType,
+    intakeContextSnapshot,
+    intakeBudgetRec,
+    intakeNextField,
   });
 
   const ctx = {
@@ -241,6 +389,8 @@ export async function runBlot(args) {
     adAccountId,
     hasCampaignContext,
     userMessage: userMessageContent,
+    mentionScope,
+    latestPendingIntakeCardType,
   };
 
   const tools = buildBlotTools(ctx, state);
@@ -256,6 +406,7 @@ export async function runBlot(args) {
   let suggestNewChat = null;
   let recommendations = null;
   let planIntentDetected = null;
+  let intakeCardRequest = null;
   let hadThinking = false;
 
   try {
@@ -330,6 +481,12 @@ export async function runBlot(args) {
           has_product_context: !!chunk.planIntentDetected.product_context,
           label: chunk.planIntentDetected.label,
         });
+      } else if (chunk.intakeCardRequest) {
+        intakeCardRequest = chunk.intakeCardRequest;
+        console.info("[blot:diag] runBlot: accumulated intake_card_request chunk", {
+          card_type: chunk.intakeCardRequest.card_type,
+          product_id: chunk.intakeCardRequest.product_id || null,
+        });
       } else if (chunk.content) {
         safeEnqueue(
           encoder.encode(`data: ${JSON.stringify({ type: "chunk", content: chunk.content })}\n\n`),
@@ -398,6 +555,27 @@ export async function runBlot(args) {
 
   const planAlertsText = planDocument ? buildPlanAlertsText(planDocument.plan_data) : "";
   const planStructureText = planDocument ? buildPlanStructureText(planDocument.plan_data) : "";
+
+  // Enrich the bare intake_card_request with prefill data so the card UI
+  // (StrategistIntakeCustomerList, StrategistBudgetScheduleCard, etc.)
+  // opens with the user's existing values populated. Without enrichment,
+  // the tool returns only { card_type, product_id, reason } and the card
+  // renders empty even when working_draft has values. Synthesize a partial
+  // contextSnapshot from businessProfile.products so the product-prefill
+  // path can resolve the chosen product row.
+  let enrichedIntakeCardRequest = intakeCardRequest;
+  if (intakeCardRequest) {
+    const partialContextSnapshot = {
+      business: { products: businessProfile?.products || [] },
+      meta: {}, // audiences/pixels not loaded in runBlot path — card fetches client-side
+    };
+    enrichedIntakeCardRequest = enrichIntakeCardRequest(
+      intakeCardRequest,
+      partialContextSnapshot,
+      state.workingDraft,
+    );
+  }
+
   const messageMetadata = {
     ...(mode && mode !== "converse" && { mode }),
     ...(pendingAction && { pending_action: { id: randomUUID(), ...pendingAction } }),
@@ -419,12 +597,15 @@ export async function runBlot(args) {
     ...(pageContextSnapshot && { page_context: pageContextSnapshot }),
     ...(recommendations && { recommendations }),
     ...(planIntentDetected && { plan_intent_detected: planIntentDetected }),
+    ...(enrichedIntakeCardRequest && { intake_card_request: enrichedIntakeCardRequest }),
     blot_unified: true,
   };
   console.info("[blot:diag] runBlot: messageMetadata assembled", {
     has_recommendations: !!recommendations,
     recommendations_row_count: recommendations?.soft?.length || 0,
     has_plan_intent_detected: !!planIntentDetected,
+    has_intake_card_request: !!enrichedIntakeCardRequest,
+    intake_card_type: enrichedIntakeCardRequest?.card_type || null,
     has_plan_document: !!planDocument,
     has_pending_action: !!pendingAction,
     has_prompt_for_choice: !!promptForChoice,
@@ -472,12 +653,20 @@ export async function runBlot(args) {
       if (aiMsgError) console.error("[runBlot] Failed to save assistant message:", aiMsgError);
     });
 
+  // Active product anchor: when this turn's effective active differs from
+  // what's stored, persist it. Source of the change is the current-turn
+  // single @-mention rule in buildMentionScope (turnActiveProductId).
+  const activeProductChanged =
+    mentionScope?.activeProductId
+    && mentionScope.activeProductId !== mentionScope.storedActiveProductId;
+
   const needsMetaUpdate =
     budgetClarification
     || (promptForChoice?.type === "product_selection" && promptForChoice?.image_urls?.length > 0)
     || promptForChoice?.type === "budget_confirm"
     || planDocument?.plan_id
-    || analystCampaignId;
+    || analystCampaignId
+    || activeProductChanged;
 
   const convUpdates = {
     total_tokens: (conversation.total_tokens || 0) + tokens.total,
@@ -518,6 +707,9 @@ export async function runBlot(args) {
     }
     if (analystCampaignId) {
       nextMeta.campaign_id = analystCampaignId;
+    }
+    if (activeProductChanged) {
+      nextMeta.active_product_id = mentionScope.activeProductId;
     }
     convUpdates.metadata = nextMeta;
   }

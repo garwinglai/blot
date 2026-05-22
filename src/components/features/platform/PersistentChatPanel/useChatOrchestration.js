@@ -19,9 +19,11 @@ export function useChatOrchestration() {
   const idSegments = params?.id;
   const conversationId = Array.isArray(idSegments) ? idSegments[0] ?? null : null;
 
-  const messagesEndRef = useRef(null);
-  // Callback ref so useHomeScroll re-attaches its scroll listener when ActiveView mounts
+  // Callback refs so useHomeScroll re-attaches its observers when ActiveView mounts.
+  // scrollContainerEl is the overflow:auto box; innerContentEl is the content
+  // div inside it — observed for height changes to drive auto-scroll.
   const [scrollContainerEl, setScrollContainerEl] = useState(null);
+  const [innerContentEl, setInnerContentEl] = useState(null);
   const { userName } = useUser();
   const { assets, uploadFile } = useAssets();
   const { products } = useProducts();
@@ -383,7 +385,7 @@ export function useChatOrchestration() {
   const showLoading = isLoading || isFetchingConversation || !!pendingMessage;
   const effectiveThinkingStep = pendingMessage && !thinkingStep ? "Thinking" : thinkingStep;
 
-  useHomeScroll({ displayMessages: msgs, streamingContent, thinkingContent, isLoading, isFetchingConversation, messages, messagesEndRef, scrollContainerEl, conversationId: currentId });
+  useHomeScroll({ scrollContainerEl, innerContentEl, isLoading, conversationId: currentId });
 
   const hasPlan = Boolean(resolvedPlanId);
 
@@ -550,7 +552,9 @@ export function useChatOrchestration() {
     hasActiveConversation, msgs, showLoading, chatImages,
     // Chat streaming
     streamingContent, ackContent, streamingPromptForChoice, effectiveThinkingStep, thinkingContent,
-    pipelineSteps, error, clearError, streamingPlanData, streamingPlanPending, messagesEndRef, scrollContainerRef: setScrollContainerEl,
+    pipelineSteps, error, clearError, streamingPlanData, streamingPlanPending,
+    scrollContainerRef: setScrollContainerEl,
+    innerContentRef: setInnerContentEl,
     // Plan
     plan, isPlanLoading, planError, updatePlan: handlePlanUpdate, approvePlan, pushToMeta, mutatePlan, latestPlanMessageId, planRevising,
     // Business profile derivations
@@ -559,8 +563,13 @@ export function useChatOrchestration() {
     // Working-draft signals.
     // workingDraftInputs → consumed by ActiveCardPill to hide submitted cards.
     // workingDraft (full) → consumed by PlanningPill to render plan progress.
+    // industryLabel → PlanningPill uses it to decide whether to show the
+    //                 conditional sub_niche row (industries with SAC
+    //                 disambiguation need it; everyone else gets the base
+    //                 5-row checklist).
     workingDraftInputs,
     workingDraft,
+    industryLabel: brandKit?.business?.industry || brandKit?.industry || null,
     handlePlanResume, handlePlanCancel, handleStartPlanning,
     // Handlers
     handleSend, handleStop, handleCancelQueued, queuedMessage, handleNewChat, handleSelectConversation, handleRejectWithFollowUp,

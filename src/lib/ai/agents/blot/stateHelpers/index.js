@@ -24,9 +24,15 @@ export {
 
 export {
   nextRequiredField,
+  nextIntakeCard,
   isIntakeComplete,
   missingRequiredFields,
   cardForNextField,
+  cardForNextIntakeCard,
 } from "./nextRequiredField";
 
-export { composePrefilled } from "./composePrefilled";
+export {
+  composePrefilled,
+  tagPrefilledFields,
+  untagPrefilledFields,
+} from "./composePrefilled";

@@ -8,7 +8,9 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "eval": "vite-node evals/cli.js",
+    "eval:no-llm": "vite-node evals/cli.js -- --no-llm"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^3.0.38",

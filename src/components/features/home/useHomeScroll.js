@@ -3,88 +3,72 @@
 import { useEffect, useRef } from "react";
 
 const SCROLL_THRESHOLD_PX = 48;
-const STREAMING_THROTTLE_MS = 100;
 
 /**
- * Auto-scrolls the chat to the bottom as new content streams in.
- * Pauses when the user scrolls up; resumes on new message or conversation change.
+ * Auto-scrolls the chat to the bottom whenever the inner content height
+ * changes, unless the user has scrolled up to read older messages.
+ *
+ * Design notes:
+ *   - The scroll trigger is a ResizeObserver on the inner content div, not
+ *     React effect deps. Many things change chat height (streamed text,
+ *     pipeline steps, ack content, the streaming-bubble → final-message swap,
+ *     intake cards, plan cards) and threading every one of them into a deps
+ *     array is brittle. The ResizeObserver catches all of them by definition.
+ *   - One scroll strategy: scrollTop = scrollHeight. Instant. No
+ *     scrollIntoView, no smooth animation. Smooth scrolling has a moving-
+ *     target problem — when content grows mid-animation (the final-message
+ *     swap at onDone is the worst case, because it can mount plan/intake
+ *     cards that didn't exist in the streaming bubble), the smooth scroll
+ *     lands at the pre-growth target instead of the new bottom.
+ *   - Follow mode is the single source of truth for "should I scroll":
+ *       ON by default and after conversationId change.
+ *       ON when a new send starts (isLoading false → true).
+ *       OFF when the user scrolls up past SCROLL_THRESHOLD_PX from bottom.
+ *       Back ON when they scroll back within threshold.
  */
 export function useHomeScroll({
-  displayMessages,
-  streamingContent,
-  thinkingContent,
-  isLoading,
-  isFetchingConversation,
-  messages,
-  messagesEndRef,
   scrollContainerEl,
+  innerContentEl,
+  isLoading,
   conversationId,
 }) {
-  const wasFetchingRef = useRef(false);
-  const lastScrollRef = useRef(0);
-  const userScrolledRef = useRef(false);
-  const isProgrammaticRef = useRef(false);
+  const followingRef = useRef(true);
   const prevIsLoadingRef = useRef(false);
 
-  // Reset scroll lock on conversation change
   useEffect(() => {
-    userScrolledRef.current = false;
+    followingRef.current = true;
   }, [conversationId]);
 
-  // Reset scroll lock when a new streaming session starts (isLoading: false → true)
   useEffect(() => {
     if (isLoading && !prevIsLoadingRef.current) {
-      userScrolledRef.current = false;
+      followingRef.current = true;
     }
     prevIsLoadingRef.current = isLoading;
   }, [isLoading]);
 
-  // Listen for user scroll on the actual scroll container.
-  // scrollContainerEl is a DOM element (via callback ref / useState), so this
-  // effect re-runs when ActiveView mounts and the element becomes available.
   useEffect(() => {
     if (!scrollContainerEl) return;
-
     const handleScroll = () => {
-      if (isProgrammaticRef.current) return;
-      const distanceFromBottom = scrollContainerEl.scrollHeight - scrollContainerEl.scrollTop - scrollContainerEl.clientHeight;
-      userScrolledRef.current = distanceFromBottom > SCROLL_THRESHOLD_PX;
+      const distance =
+        scrollContainerEl.scrollHeight
+        - scrollContainerEl.scrollTop
+        - scrollContainerEl.clientHeight;
+      followingRef.current = distance < SCROLL_THRESHOLD_PX;
     };
-
     scrollContainerEl.addEventListener("scroll", handleScroll, { passive: true });
     return () => scrollContainerEl.removeEventListener("scroll", handleScroll);
   }, [scrollContainerEl]);
 
-  // Auto-scroll to bottom when new content arrives, unless user scrolled away
   useEffect(() => {
-    if (userScrolledRef.current) return;
-    if (!scrollContainerEl) return;
-
-    if (streamingContent) {
-      const now = Date.now();
-      if (now - lastScrollRef.current < STREAMING_THROTTLE_MS) return;
-      lastScrollRef.current = now;
-      // Instant scroll during streaming avoids smooth-animation timing conflicts
-      isProgrammaticRef.current = true;
+    if (!scrollContainerEl || !innerContentEl) return;
+    const scrollToBottom = () => {
+      if (!followingRef.current) return;
       scrollContainerEl.scrollTop = scrollContainerEl.scrollHeight;
-      requestAnimationFrame(() => { isProgrammaticRef.current = false; });
-    } else {
-      isProgrammaticRef.current = true;
-      messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-      setTimeout(() => { isProgrammaticRef.current = false; }, 400);
-    }
-  }, [displayMessages, isLoading, streamingContent, thinkingContent, messagesEndRef, scrollContainerEl]);
-
-  // Instant scroll when conversation first loads
-  useEffect(() => {
-    if (wasFetchingRef.current && !isFetchingConversation && messages.length > 0) {
-      userScrolledRef.current = false;
-      requestAnimationFrame(() => {
-        isProgrammaticRef.current = true;
-        messagesEndRef.current?.scrollIntoView({ behavior: "instant" });
-        requestAnimationFrame(() => { isProgrammaticRef.current = false; });
-      });
-    }
-    wasFetchingRef.current = isFetchingConversation;
-  }, [isFetchingConversation, messages, messagesEndRef]);
+    };
+    // Initial mount (e.g. opening a long conversation) — jump immediately.
+    scrollToBottom();
+    const ro = new ResizeObserver(scrollToBottom);
+    ro.observe(innerContentEl);
+    return () => ro.disconnect();
+  }, [scrollContainerEl, innerContentEl]);
 }

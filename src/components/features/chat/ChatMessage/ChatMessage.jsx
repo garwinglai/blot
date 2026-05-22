@@ -42,6 +42,7 @@ import {
 } from "../StrategistCards";
 import { PlanContinueButton } from "../PlanContinueButton";
 import { PlanIntentSuggestion } from "../PlanIntentSuggestion";
+import { GeneratedImageList } from "../GeneratedImageCard";
 
 
 const USER_MENTION_COLORS = {
@@ -250,7 +251,7 @@ function MessageContent({ content, isUser, variant, onSendMessage, goChipStale, 
 // (setup, profit, funnel) interleaved at their [[MARKER]] positions.
 // Cards without their marker still render — appended at the end as a
 // safety fallback so the user never misses the data.
-function renderProseWithCards({ message, variant, onSendMessage, goChipStale }) {
+function renderProseWithCards({ message, variant, onSendMessage, goChipStale, planContinueHidden }) {
   const meta = message.metadata || {};
   const cards = [];
   if (meta.setup_card?.rows?.length) {
@@ -259,7 +260,7 @@ function renderProseWithCards({ message, variant, onSendMessage, goChipStale }) 
       node: (
         <>
           <StrategistSetupCard rows={meta.setup_card.rows} />
-          {meta.plan_continue && <PlanContinueButton />}
+          {meta.plan_continue && !planContinueHidden && <PlanContinueButton />}
         </>
       ),
     });
@@ -345,7 +346,7 @@ function renderProseWithCards({ message, variant, onSendMessage, goChipStale }) 
   return out;
 }
 
-export default memo(function ChatMessage({ message, isThinking = false, isStreaming = false, variant, thinkingStep, thinkingContent, pipelineSteps, conversationId, isLatestPendingMessage = false, isLatestActivePlanEdit = false, intakeCardSuperseded = false, goChipStale = false, onPlanEditApply, currentPlan = null, onRefetchMessages, onRejectWithFollowUp, onSendMessage, onChoiceSelected, onProductImagesChoiceSelected, onProductSelectionConfirm, onProductSelectionSelected, hasAudienceTypeSelected, hasProductImagesSelected, productImagesSelectionStatus = "pending", optimisticProductImagesResolved = false, hasBudgetAndObjective, hiddenChoiceMessageIds, hiddenProductImagesMessageIds, hiddenProductSelectionMessageIds, productSelectionCompletedCount, cascadedPendingAction, onCascadedPendingActionChange, onViewPlan, onUploadFile, onNewChat, latestPlanMessageId, planRevising, planViewed, chatImages, products = [], assets = [], onStartPlanning, isPlanning = false }) {
+export default memo(function ChatMessage({ message, isThinking = false, isStreaming = false, variant, thinkingStep, thinkingContent, pipelineSteps, conversationId, isLatestPendingMessage = false, isLatestActivePlanEdit = false, intakeCardSuperseded = false, recommendationsCardSuperseded = false, planContinueHidden = false, goChipStale = false, onPlanEditApply, currentPlan = null, onRefetchMessages, onRejectWithFollowUp, onSendMessage, onChoiceSelected, onProductImagesChoiceSelected, onProductSelectionConfirm, onProductSelectionSelected, hasAudienceTypeSelected, hasProductImagesSelected, productImagesSelectionStatus = "pending", optimisticProductImagesResolved = false, hasBudgetAndObjective, hiddenChoiceMessageIds, hiddenProductImagesMessageIds, hiddenProductSelectionMessageIds, productSelectionCompletedCount, cascadedPendingAction, onCascadedPendingActionChange, onViewPlan, onUploadFile, onNewChat, latestPlanMessageId, planRevising, planViewed, chatImages, products = [], assets = [], onStartPlanning, isPlanning = false }) {
   const isUser = message?.role === "user";
 
   if (isThinking) {
@@ -438,7 +439,14 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
     >
       <AgentLabel mode={message.metadata?.mode} agentType={message.metadata?.agent_type} />
       <div className="max-w-prose text-ink leading-relaxed">
-        {renderProseWithCards({ message, variant, onSendMessage, goChipStale })}
+        {renderProseWithCards({ message, variant, onSendMessage, goChipStale, planContinueHidden })}
+        {Array.isArray(message.metadata?.generated_images) && message.metadata.generated_images.length > 0 && (
+          <GeneratedImageList
+            entries={message.metadata.generated_images}
+            messageId={message.id}
+            onSaved={onRefetchMessages || undefined}
+          />
+        )}
         {shouldShowAudienceChoice && (
           <AudienceTypeChoice
             onSelect={(value) => {
@@ -541,8 +549,24 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
           <StrategistRecommendationsCard
             soft={message.metadata.recommendations.soft || []}
             conversationId={conversationId}
-            onProceed={() => onSendMessage?.("Looks good, let's see the plan.")}
-            disabled={!onSendMessage || goChipStale}
+            // The card POSTs to /api/strategist/intake-submit first to stamp
+            // recommendations_acknowledged_at, then calls onProceed with the
+            // trigger message + extras { source: "intake-submit", card_type }
+            // so the chat route branches into runSyntheticTrigger. Without
+            // the extras, the message goes through the LLM intent classifier
+            // which historically labeled it plan_question and stripped the
+            // acknowledge tool from the LLM's set — the plan never generated.
+            //
+            // onProceed is omitted for superseded (non-latest) cards in
+            // scrollback so the "Proceed to plan" button disappears entirely
+            // there. A click on an old card would otherwise re-trigger the
+            // acknowledge handshake even though the flow has moved on.
+            onProceed={
+              recommendationsCardSuperseded
+                ? undefined
+                : (message, extraBody) => onSendMessage?.(message, null, extraBody)
+            }
+            disabled={!onSendMessage || goChipStale || recommendationsCardSuperseded}
           />
         )}
         {message.metadata?.plan_intent_detected && (

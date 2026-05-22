@@ -18,6 +18,7 @@ import { computeTargetCpa } from "@/lib/ads/business/computeTargetCpa";
 import { computeOptimizationEvent, OptimizationEvent } from "@/lib/ads/business/computeOptimizationEventCascade";
 import { calculateMinBudgetForLearning } from "@/lib/ads/business/mathHelpers";
 import { computeAdSetCount, splitDailyBudgetByCount } from "@/lib/ads/business/computeAdSetCount";
+import { resolveRevenuePerOrder } from "@/lib/ads/business/resolveRevenuePerOrder";
 import { PLAN_VERSION, ADVANTAGE_STATE_BY_OBJECTIVE, AD_SET_ROLE } from "./planDataSchema";
 import { buildAdSet } from "./helpers/buildAdSet";
 import { buildProspectingTargeting, buildRetentionTargeting } from "./helpers/buildTargeting";
@@ -42,7 +43,10 @@ const OPTIMIZATION_EVENT_TO_META = {
 /**
  * @typedef {Object} BuildSalesPlanInput
  * @property {string} brand_name
- * @property {Object} product_focus — { product_id, name, price_cents, margin_percent, image_url?, landing_page_url? }
+ * @property {Object} product_focus — { product_id, name, price_cents, margin_percent, image_url?, landing_page_url?, aov_cents? }
+ *   aov_cents is the basket AOV for orders containing this product (preferred over price_cents
+ *   for per-order revenue math). When omitted, the resolver falls back to price_cents. See
+ *   src/lib/ads/business/resolveRevenuePerOrder.js for the full cascade.
  * @property {Object} geo
  * @property {Object} budget — { period: "daily"|"lifetime", daily_budget_cents?, lifetime_budget_cents? }
  * @property {Object} schedule — { start_date, end_date, duration_days }
@@ -78,11 +82,21 @@ export function buildSalesPlan(input) {
 
   // ─ Resolve AOV ──────────────────────────────────────────────────────────
   // economics.aov_cents = "per-order revenue", which is what break-even math
-  // needs. product_focus.price_cents stays as the product's unit price (used
-  // for product display only). They're often equal but diverge when a past
-  // Meta campaign override is active — purchase action_values capture actual
-  // basket revenue (bundle uplift, discounts, multi-item orders).
-  const aov_cents = aov_cents_override?.cents ?? product_focus.price_cents;
+  // needs. Resolved via the shared cascade (past_campaign_aov →
+  // product_basket_aov → product_price) so plan-build math agrees with the
+  // strategist-phase math in lib/ai/agents/strategist/resolvers.js.
+  //
+  // Legacy callers pass product_focus.price_cents only (with aovCents already
+  // resolved upstream and squished into that field) — the cascade still
+  // resolves to that value, so this is backward-compatible. New callers
+  // should pass product_focus.aov_cents (basket AOV) separately from
+  // product_focus.price_cents (unit price) so the cascade can do its job.
+  const resolvedRevenue = resolveRevenuePerOrder({
+    override: aov_cents_override,
+    product: product_focus,
+  });
+  const aov_cents = resolvedRevenue?.cents ?? product_focus.price_cents;
+  const aov_source = resolvedRevenue?.source || "product_price";
 
   // ─ Derive economics ─────────────────────────────────────────────────────
   const target_cpa_cents = computeTargetCpa(
@@ -102,7 +116,7 @@ export function buildSalesPlan(input) {
     explanation: `We aim for $${(target_cpa_cents / 100).toFixed(2)} CPA — ${Math.round((1 - contribution_buffer_pct) * 100)}% of your gross margin per sale. Reserves ${Math.round(contribution_buffer_pct * 100)}% contribution.`,
   });
 
-  if (aov_cents_override) {
+  if (aov_source === "past_campaign_aov" && aov_cents_override) {
     auditEntries.push({
       key: "aov_override",
       inputs: {
@@ -114,7 +128,23 @@ export function buildSalesPlan(input) {
       },
       output: aov_cents_override.cents,
       reason_code: "past_meta_campaign_aov",
-      explanation: `AOV pulled from past campaign "${aov_cents_override.campaign_name}" — $${(aov_cents_override.cents / 100).toFixed(2)} averaged over ${aov_cents_override.sample} purchase${aov_cents_override.sample === 1 ? "" : "s"} in the last ${aov_cents_override.window_days} days. Reflects actual per-order revenue from a comparable campaign rather than the product's unit price ($${(product_focus.price_cents / 100).toFixed(2)}).`,
+      explanation: `AOV per order: $${(aov_cents_override.cents / 100).toFixed(2)} from past campaign "${aov_cents_override.campaign_name}" (averaged over ${aov_cents_override.sample} purchase${aov_cents_override.sample === 1 ? "" : "s"} in the last ${aov_cents_override.window_days} days). Reflects actual per-order revenue from a comparable campaign rather than the product's unit price ($${(product_focus.price_cents / 100).toFixed(2)} per unit).`,
+    });
+  } else if (aov_source === "product_basket_aov") {
+    auditEntries.push({
+      key: "aov_source",
+      inputs: { product_unit_price_cents: product_focus.price_cents },
+      output: aov_cents,
+      reason_code: "product_basket_aov",
+      explanation: `AOV per order: $${(aov_cents / 100).toFixed(2)} from basket history (orders containing this product, captures cross-sell + bundle uplift). Product unit price is $${(product_focus.price_cents / 100).toFixed(2)}.`,
+    });
+  } else if (aov_source === "product_price") {
+    auditEntries.push({
+      key: "aov_source",
+      inputs: { product_unit_price_cents: product_focus.price_cents },
+      output: aov_cents,
+      reason_code: "product_price_fallback",
+      explanation: `AOV per order: $${(aov_cents / 100).toFixed(2)} from product unit price (no basket AOV available yet). Under-counts cross-sell — connect order history for a more accurate per-order revenue figure.`,
     });
   }
 
@@ -248,7 +278,7 @@ export function buildSalesPlan(input) {
     projected_weekly_conversions,
     expected_cpa_cents: null, // Filled by prefillPlanFields (Bayesian blend)
     contribution_buffer_pct,
-    aov_provenance: aov_cents_override
+    aov_provenance: aov_source === "past_campaign_aov" && aov_cents_override
       ? {
           source: "past_meta_campaign",
           campaign_id: aov_cents_override.campaign_id,
@@ -257,7 +287,7 @@ export function buildSalesPlan(input) {
           window_days: aov_cents_override.window_days,
           synced_at: aov_cents_override.synced_at,
         }
-      : { source: "product_price" },
+      : { source: aov_source },
   };
 
   return { campaign, ad_sets, economics, audit: { entries: auditEntries } };

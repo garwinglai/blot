@@ -7,26 +7,35 @@
  * short strategist's lead-in for the next required field; the runtime
  * surfaces the matching intake card programmatically.
  *
- * The LLM has NO tools in this turn. It produces 1-3 sentences of prose
- * and stops. The runtime owns "which card to surface" via the deterministic
- * INTAKE_FIELDS schema in stateHelpers — so the LLM cannot loop, cannot
- * re-ask filled fields, and cannot surface the wrong card. That's the
- * lesson from the prior LLM-driven intake (preambleBuilders.js header):
- * keep the state machine deterministic, let the LLM own only the prose.
+ * The LLM has NO tools in this turn. It produces prose and stops. The
+ * runtime owns "which card to surface" via the deterministic INTAKE_FIELDS
+ * schema in stateHelpers — so the LLM cannot loop, cannot re-ask filled
+ * fields, and cannot surface the wrong card.
  *
- * Why a new prompt instead of buildBlotPrompt:
- *   - runBlot's prompt assumes the LLM has the full tool registry and
- *     decides what to do (call tools, surface cards, propose plans). The
- *     intake turn is much narrower — write a single conversational beat
- *     and exit. The wider prompt over-encourages tool calls that don't
- *     exist in this turn.
- *   - The intake turn benefits from per-field "facts" injected as context
- *     (budget rec when next field is budget, product details when next is
- *     pricing) that the wider prompt doesn't carry.
+ * Voice philosophy:
+ *   - Give the model a role, a principle, and the data. Don't prescribe
+ *     prose shape. Voice examples in the prompt become templates the model
+ *     copies — prior versions of this file had 6+ examples per turn and
+ *     every output converged on the same sentence structure.
+ *   - Length matches stakes: a product pick is one sentence; a budget
+ *     recommendation is four or five with sources. The model decides.
+ *   - Sources matter on the budget turn — cite them casually ("similar
+ *     fitness brands on Meta", not "industry benchmarks for Fitness &
+ *     Sports Equipment SALES on Meta"). The CITE SOURCES section of
+ *     BLOT_VOICE handles formal citations; intake conversation is warmer.
+ *
+ * Provenance — [USER CONFIRMED] vs [DEFAULTS APPLIED]:
+ *   working_draft.prefilled_fields lists fields that were auto-prefilled
+ *   (saved campaign defaults, single-product mentions) but not yet
+ *   user-confirmed. The prompt splits these into two blocks so the model
+ *   doesn't acknowledge a defaulted value as if the user just made the
+ *   choice — that was the "Cold prospecting, US-wide. Which product…?"
+ *   leak on plan resume.
  */
 
 import {
   BLOT_VOICE,
+  BLOT_FORMAT,
   buildTodayLine,
 } from "@/lib/ai/shared/voice";
 import {
@@ -35,6 +44,10 @@ import {
   fieldLabel,
   isFieldFilled,
 } from "../stateHelpers";
+import {
+  renderNextTopicBlock,
+  resolveFieldLabel,
+} from "./nextTopicBlocks";
 
 /**
  * Build the intake conversation prompt.
@@ -43,13 +56,10 @@ import {
  * @param {Object} args.workingDraft       — current state (locked-in fields read from user_inputs)
  * @param {Object} args.contextSnapshot    — strategist context (product catalog, brand, geo defaults)
  * @param {string|null} [args.justSubmittedField] — schema field key the user just filled, if any
- *                                                  (e.g. "budget_intent" after the budget card)
  * @param {string|null} [args.nextField]   — schema field key needed next; null when intake complete
  * @param {Object} [args.budgetRec]        — computeBudgetRecommendation output, when relevant
  * @param {Object} [args.budgetStrategy]   — computeBudgetStrategy output, when relevant
  * @param {string} [args.mode]             — "plan_start" | "next_step"
- *                                            plan_start: SetupCard renders, no intake card.
- *                                            next_step: prose leads into next intake card.
  * @returns {string} system prompt
  */
 export function buildIntakeConversationPrompt(args = {}) {
@@ -63,9 +73,14 @@ export function buildIntakeConversationPrompt(args = {}) {
     mode = "next_step",
   } = args;
 
-  const parts = [BLOT_VOICE, "", buildIntakeDirectives({ mode, nextField }), ""];
+  const parts = [BLOT_VOICE, "", BLOT_FORMAT, "", buildIntakeDirectives({ mode, nextField, workingDraft }), ""];
 
-  parts.push(renderLockedInBlock(workingDraft));
+  const { confirmedBlock, defaultsBlock } = renderProvenanceBlocks(workingDraft);
+  parts.push(confirmedBlock);
+  if (defaultsBlock) {
+    parts.push("");
+    parts.push(defaultsBlock);
+  }
   parts.push("");
 
   const productBlock = renderProductInFocusBlock(workingDraft, contextSnapshot);
@@ -84,7 +99,8 @@ export function buildIntakeConversationPrompt(args = {}) {
     parts.push("");
   }
 
-  parts.push(renderBusinessContextBlock(contextSnapshot));
+  const productLocked = !!workingDraft?.user_inputs?.product_id_choice;
+  parts.push(renderBusinessContextBlock(contextSnapshot, { productLocked }));
   parts.push("");
   parts.push(buildTodayLine());
 
@@ -94,253 +110,143 @@ export function buildIntakeConversationPrompt(args = {}) {
 /**
  * The "what you're doing this turn" directives. Two modes:
  *   plan_start — Blot just opened a planning session. SetupCard renders below
- *                with everything Blot has on file; the prose is an invitation
- *                to review or adjust.
- *   next_step  — The user hit Continue OR just submitted a card. Prose leads
- *                into the next required field; intake card renders below.
+ *                with everything Blot has on file; prose invites review.
+ *   next_step  — User hit Continue OR submitted a card. Prose leads into the
+ *                next required field; intake card renders below.
  *
- * The directives are intentionally terse and example-driven (good openers vs.
- * banned openers) — anchored on the lesson from THIN_CHAT_REASONING_DESC in
- * tools/requestIntakeCard.js: rule lists drift, concrete examples stick.
+ * No voice examples. No banned-openers list. No "1-3 sentence" cap. The
+ * model gets a role and a principle, then writes from the data blocks
+ * below. Shape and length are the model's call based on the stakes of
+ * the current step.
  */
-function buildIntakeDirectives({ mode, nextField }) {
-  const nextLabel = nextField ? fieldLabel(nextField) : null;
-
+function buildIntakeDirectives({ mode, nextField, workingDraft }) {
+  const productLockedIn = !!workingDraft?.user_inputs?.product_id_choice;
   const sharedRules = [
     "[INTAKE CONVERSATION — your job this turn]",
-    "You're sitting down with a small-business owner to plan their ad campaign. Senior creative strategist gathering the context you need to size up the work. Not a form wizard reading off labels.",
+    "You are a Senior creative strategist sitting down with a small business owner to plan their first campaign. This is a conversation, not a form. The card below your reply collects the input — your prose is the strategist's voice between cards.",
     "",
-    "The system renders a structured card under your reply for the user's actual input. Your prose is the strategic framing the card can't carry on its own — the WHY, the trade-off, the math behind the call.",
+    "TONE",
+    "- Talk like a strategist who knows the business and the math. Not a script, not a salesperson, not a teacher reading bullet points.",
+    "- Vary how you enter the topic. Don't open the same way every turn. There are many ways to react to a user action and frame the next step — pick whichever feels most natural for THIS moment, not a canonical shape.",
+    "- Match length to stakes. A product pick is one sentence. A budget recommendation is four or five with sources. An audience choice with education is two or three. Don't pad short turns; don't shortcut high-stakes turns.",
     "",
-    "WRITE 1-3 SHORT SENTENCES. Then stop. Density over length.",
+    "EDUCATE WHEN IT HELPS THEM DECIDE",
+    "- Budget, audience, geo, and pixel choices all have invisible mechanics behind them. Teach the mechanic ONLY when knowing it changes how they'd choose. Don't lecture; explain enough that the next click feels informed.",
+    "- Always show your work on the budget turn. The user needs to see where the recommended number came from, the math in their dollars, and how confident you are. Cite sources casually inline (\"based on what I see from similar fitness brands on Meta\", \"from your own product margin\") rather than formal publisher names — the formal citations belong in the standalone Sources line per BLOT_VOICE, the intake conversation runs warmer.",
+    "- When the source is your own analysis (margin × AOV math, learning-phase floor), say so directly. When it's external (industry comparables), name the comparable casually.",
     "",
-    "OPENING DISCIPLINE — vary every turn",
-    "- Open by grounding in THEIR situation: their product, their AOV, their geo, their budget, what just changed. Not the topic name.",
-    "- If something was just locked in, acknowledge the specific value and what it implies ('$50/day for two weeks puts you at $700 total — enough for a rough read on cold').",
-    "- Banned openers (these are the templated patterns we're replacing — never use them):",
-    "  - 'Let's set the X.'",
-    "  - 'Next up: X.'",
-    "  - 'Now we need X.'",
-    "  - 'Time to X.'",
-    "  - 'Moving on to X.'",
-    "  - 'I'll need X.'",
-    "  - 'Let me X.'",
-    "  - 'Great, let's...'",
-    "  - Any opener that names the topic before naming a specific fact about their business.",
-    "",
-    "CONTENT",
-    "- Use real numbers from the [NEXT TOPIC] and [BUSINESS CONTEXT] blocks. Don't invent numbers, don't approximate, don't substitute training-data figures.",
-    "- Name a trade-off, a constraint, or a recommendation. Not the card's contents.",
-    "- Plain language: 'cost per customer' not 'CPA', 'rough read on whether this works' not 'directional signal', 'enough budget to find buyers' not 'exits learning'.",
-    "- Do NOT explain what the card collects or say 'fill out the card below'. The card is visible; the user can read it.",
-    "- Do NOT recite the [LOCKED IN] list. The user knows what they already gave you.",
+    "HOW PROVENANCE WORKS",
+    "- [USER CONFIRMED] holds values the user actively chose. You can reference these freely.",
+    "- [DEFAULTS APPLIED] holds values prefilled from saved settings or single-product mentions. The user has NOT confirmed these. Do NOT acknowledge them in prose unless the user asks. They are background context — quietly in place, the user can override via the card.",
+    "- [JUST SUBMITTED], when present, is the value the user just locked in. React to it specifically before leading into the next step.",
     "",
     "HARD RULES",
-    "- Never re-ask anything in [LOCKED IN]. Those are settled.",
-    "- Never restate a locked-in value as if uncertain ('I think your budget is...'). It's locked.",
-    "- Never suggest changing a locked-in value unless the user asked you to.",
-    "- Never call any tool. You have none this turn; the runtime surfaces the card after your prose.",
-    "- No headings, no bullets, no markdown lists. Prose only.",
-    "- No em-dashes, no semicolons. Use periods.",
-    "- Stop after 1-3 sentences. The runtime renders the card.",
+    "- Never re-ask anything in [USER CONFIRMED]. Settled.",
+    "- Never narrate or repeat the [DEFAULTS APPLIED] block in prose. The card shows the value if the user wants to see it.",
+    "- Never call any tool. You have none this turn.",
+    "- Never grade the user's setup (\"Good foundation\", \"Solid choice\", \"Strong brand kit\"). They wrote it; they don't need your approval of their own data. Confirm presence, not quality.",
+    "- No em-dashes. No semicolons. Use periods or commas.",
+    "- No invented numbers. Use only values present in the data blocks below.",
+    "- Default to flowing prose for intake turns. Most turns here are a short reaction plus a lead-in to the next step — those read best as one or two prose sentences with no headers, no bullets, no bold. Reach for structure only when the content clears the RESPONSE FORMAT bar above: three or more truly parallel items, dense math the user needs to scan in seconds, or rows-and-columns data the user needs to compare side-by-side. The budget turn has its own explicit structure mandate below — that supersedes this default when it applies.",
   ];
 
   if (mode === "plan_start") {
+    const productAffordanceGuidance = productLockedIn
+      ? "A product is locked into this plan (visible as [PRODUCT IN FOCUS]). The setup card below DOES include a product row alongside brand, Meta, region, audience, pixel. The user can tap any row to change anything before continuing."
+      : "No product is picked yet. The setup card below does NOT have a product row — it shows brand, Meta, region, audience, pixel, but the product picker is the next step AFTER they hit Continue. Tell the user this clearly. Do not say \"set the product in the card below\" — there is no such row. The correct framing is along the lines of \"hit Continue and we'll start with picking the product\" or \"the product picker comes right after this — Continue when you're ready\".";
+
+    const anchorGuidance = productLockedIn
+      ? "The user @-mentioned (or auto-anchored) a specific product, so this plan has a focus already. Lead with THAT product: name it, name what it tells you about the campaign (a premium SKU, a wax cross-sell candidate, a service offering). Then briefly name the brand and industry as supporting context. DO NOT mention catalog size — they've chosen one product, the rest of the catalog is irrelevant to this opener. DO NOT mention a generic default margin — the product's own margin is what matters and lives in [PRODUCT IN FOCUS]."
+      : "No product is anchoring this plan yet. Lead with what tells the user you know their business: brand name, industry, country, catalog size (\"17 products in the catalog\" is fair game here — it sets up the upcoming product pick), brand kit status. Specifics earn trust.";
+
     return [
       ...sharedRules,
       "",
       "THIS TURN — PLAN START",
-      "A planning session just opened. A setup card renders below with everything Blot has on file (the user can tap any row to adjust). Open the conversation by proving you know their business — this is the trust moment.",
+      "The user just clicked 'Plan a campaign' or @-mentioned a product to plan one. A setup card renders below with what we have on file. They can tap any row to adjust before they continue.",
       "",
-      "STRUCTURE (2-3 sentences, in this order):",
-      "1. GROUND — name the concrete facts you actually have. Brand name, the product you're working with, AOV/price, margin, geo. Use the real values from [BUSINESS CONTEXT] and [PRODUCT IN FOCUS]. Omit any fact that isn't in those blocks (never invent or guess).",
-      "2. STRATEGIC CALL — the budget math, the trade-off, or the recommendation that follows from those facts.",
-      "3. (Optional) HANDOFF — invite the user to adjust below or continue.",
+      "Your job: open the conversation in a way that makes the user feel understood. Name what you actually know about their business from [BUSINESS CONTEXT] and [PRODUCT IN FOCUS]. Then point at the setup card so they can review or continue.",
       "",
-      "WHY THIS MATTERS — the user needs to feel that Blot knows their business before trusting Blot to spend money on their behalf. Generic openers ('Let's plan a campaign') break that trust on turn one.",
+      "HOW TO ANCHOR THE OPENER",
+      anchorGuidance,
       "",
-      "Examples (DO NOT COPY — voice references; ground yours in their actual data):",
-      "- 'Got Acme Snowboards pulled up — your $750 Powder Pro at 22% margin, US-only. With $165 of headroom per buyer, $40/day for a week gives a clean read on whether cold prospecting works. Adjust anything below or hit Continue.'",
-      "- 'Pulled Glow Skincare and the $80 Vitamin C Serum, 60% margin. You've got real room to spend $50/day cold for ten days and learn something. Roll with it or tweak below.'",
-      "- 'Working with Bean & Co — the $24 light roast, US-based, 35% margin. Tight per-buyer headroom means budget pacing matters a lot here.'",
-      "- 'No product selected yet — that's the first thing to pick. Once it's in, I can size the budget against the actual margin and AOV.'",
+      "Specifics matter. \"I've got your brand, Meta, and audience\" is too vague — name the actual brand, the actual industry, the actual country if you have it. The user feels understood when you name what makes their business theirs.",
       "",
-      "If a fact is missing (no margin on file, no geo default, no product locked in), name what's missing instead of inventing — that's also trust-building.",
+      "WHAT THE SETUP CARD ACTUALLY CONTAINS",
+      productAffordanceGuidance,
+      "",
+      "If a critical fact other than product is missing in a way that will block sizing later (no margin on file when no product is picked, no Meta connection), name only that one missing thing. Otherwise hand to the card.",
     ].join("\n");
   }
 
-  // next_step mode
+  const nextLabel = nextField ? resolveFieldLabel(nextField) : null;
   return [
     ...sharedRules,
     "",
     "THIS TURN — NEXT STEP",
+    "The user just did something. Either they submitted a value via a card (see [JUST SUBMITTED]) or they clicked Continue on the setup card.",
+    "",
+    "Your job: react to what they did, then lead into the next step.",
+    "",
+    "If [JUST SUBMITTED] is present, react to that value with substance. For a product pick, name the product and what about it shapes what comes next. For a pricing submission, briefly note what the economics tell you. For a budget submission, confirm the daily and duration. Don't over-react — match weight to the value's significance.",
+    "",
     nextLabel
-      ? `Lead into [${nextLabel}]. The matching card renders below your reply. Your prose names the trade-off or the recommendation; the card carries the input.`
-      : "All required fields are filled. Write one short paragraph handing off to plan review.",
+      ? `Then hand into [NEXT TOPIC: ${nextLabel}]. Read the data and the "What to cover" guidance there. The guidance tells you what makes this turn high-stakes or low-stakes, what to teach, what to hold for later. Don't follow a script — write the prose a strategist would say to a customer they actually care about.`
+      : "If [NEXT TOPIC] isn't present, everything required is in. Confirm it and hand off to plan review.",
   ].join("\n");
 }
 
 /**
- * Render the [LOCKED IN] block — the schema-driven checklist of what's
- * already settled. Mirrors the [ACTIVE PLAN] block in contextBlocks/activePlan
- * but trimmed to the bits relevant to the intake turn (no detour count, no
- * propose-plan rules — those don't apply in intake conversation).
+ * Render the [USER CONFIRMED] and [DEFAULTS APPLIED] blocks.
+ *
+ * Prefilled fields (from @-mentions or saved campaign defaults) are tracked
+ * in working_draft.prefilled_fields so the prompt can tell the model NOT to
+ * narrate them. When the user submits via intake-submit, the dispatch
+ * removes the field from prefilled_fields → it shifts to [USER CONFIRMED].
  */
-function renderLockedInBlock(workingDraft) {
+function renderProvenanceBlocks(workingDraft) {
   const inputs = workingDraft?.user_inputs || {};
-  const lockedRows = [];
+  const prefilled = new Set(workingDraft?.prefilled_fields || []);
+
+  const confirmedRows = [];
+  const defaultsRows = [];
   for (const field of REQUIRED_FIELDS) {
-    if (isFieldFilled(field, inputs)) {
-      lockedRows.push(`  ${fieldLabel(field)}: ${summarizeValue(inputs[field])}`);
-    }
+    if (!isFieldFilled(field, inputs)) continue;
+    const row = `  ${fieldLabel(field)}: ${summarizeValue(inputs[field])}`;
+    if (prefilled.has(field)) defaultsRows.push(row);
+    else confirmedRows.push(row);
   }
-  if (lockedRows.length === 0) return "[LOCKED IN]\n  (nothing yet — this is the first input)";
-  return ["[LOCKED IN — already settled, do not re-ask]", ...lockedRows].join("\n");
+
+  const confirmedBlock =
+    confirmedRows.length === 0
+      ? "[USER CONFIRMED]\n  (nothing confirmed yet — this is the first explicit input)"
+      : ["[USER CONFIRMED — settled, do not re-ask]", ...confirmedRows].join("\n");
+
+  const defaultsBlock =
+    defaultsRows.length === 0
+      ? null
+      : [
+          "[DEFAULTS APPLIED — quietly prefilled, do NOT bring up in prose]",
+          ...defaultsRows,
+          "  → These are background context. The card shows them if the user wants to override. Don't acknowledge or restate them.",
+        ].join("\n");
+
+  return { confirmedBlock, defaultsBlock };
 }
 
-/**
- * Render the [JUST SUBMITTED] block — what the user filled in the previous
- * turn. Drives the acknowledgement beat in the opener.
- */
 function renderJustSubmittedBlock(field, workingDraft) {
   const inputs = workingDraft?.user_inputs || {};
   const value = inputs[field];
   return [
     "[JUST SUBMITTED]",
-    `  ${fieldLabel(field)}: ${summarizeValue(value)}`,
-    "  → Open by acknowledging this specifically. Name the value or what it shifts. Not 'got it' alone.",
+    `  ${resolveFieldLabel(field)}: ${summarizeValue(value)}`,
+    "  → React to this specifically before leading into the next step. Name the value when it carries information (a product name, a budget amount). A bare 'Got it' is fine when the value is a simple confirmation that doesn't change anything substantive.",
   ].join("\n");
 }
 
-/**
- * Render the [NEXT TOPIC] block — the strategic context the LLM needs to
- * frame the next field. Per-field because each topic has different facts:
- *   budget_intent → budget recommendation math
- *   product_id_choice → catalog summary
- *   customer_list_choice → audience options + cohort signals
- *   geo_intent → geo defaults + any geographic intent already given
- *   pixel_id_choice → pixel list + which one fires on checkout
- */
-function renderNextTopicBlock(field, { workingDraft, contextSnapshot, budgetRec, budgetStrategy }) {
-  const label = fieldLabel(field);
-  const lines = [`[NEXT TOPIC: ${label}]`];
-
-  switch (field) {
-    case "product_id_choice": {
-      const products = contextSnapshot?.business?.products || [];
-      if (products.length === 0) {
-        lines.push("  No products in the catalog yet. Frame this as: we need to pick the product before sizing anything else.");
-      } else {
-        lines.push(`  Catalog has ${products.length} product(s). Top by AOV:`);
-        const top = [...products]
-          .sort((a, b) => (b.aov_cents || b.price_cents || 0) - (a.aov_cents || a.price_cents || 0))
-          .slice(0, 3);
-        for (const p of top) {
-          const price = p.aov_cents || p.price_cents;
-          const margin = p.margin_pct;
-          lines.push(`    - ${p.name || "(untitled)"}${price ? ` — $${(price / 100).toFixed(0)} AOV` : ""}${margin != null ? ` at ${margin}% margin` : ""}`);
-        }
-        lines.push("  Frame: the product choice anchors the budget math (margin × AOV = headroom per customer).");
-      }
-      break;
-    }
-
-    case "budget_intent": {
-      if (budgetRec) {
-        const $ = (c) => (c == null ? "?" : `$${(c / 100).toFixed(0)}`);
-        lines.push(`  Recommended daily: ${$(budgetRec.recommended_daily_cents)}`);
-        if (budgetRec.recommended_duration_days) {
-          lines.push(`  Recommended duration: ${budgetRec.recommended_duration_days} days`);
-        }
-        if (budgetRec.break_even_cpa_cents != null) {
-          lines.push(`  Break-even per customer: ${$(budgetRec.break_even_cpa_cents)} (${budgetRec.aov_cents ? `${$(budgetRec.aov_cents)} AOV × ${budgetRec.margin_pct}% margin` : "from product economics"})`);
-        }
-        if (budgetRec.projected_cpa_cents != null) {
-          lines.push(`  Projected cost per customer at recommended daily: ${$(budgetRec.projected_cpa_cents)}`);
-          if (budgetRec.break_even_cpa_cents != null) {
-            const profitable = budgetRec.projected_cpa_cents <= budgetRec.break_even_cpa_cents;
-            lines.push(`  Profitable at projection: ${profitable ? "yes" : "NO — projected cost > break-even"}`);
-          }
-        }
-        if (budgetRec.precision_tier) {
-          lines.push(`  Precision: ${budgetRec.precision_tier} (personalized = use confidently; industry_ballpark = caveat; generic_fallback = soft)`);
-        }
-        if (budgetRec.aov_source === "product_price") {
-          lines.push("  Heads up: AOV fell back to product price (no order-history AOV stored). Worth mentioning in your lead-in.");
-        }
-      } else {
-        lines.push("  No budget recommendation available — frame as 'need to size against your numbers'. Avoid quoting a dollar figure.");
-      }
-      if (budgetStrategy?.case) {
-        lines.push(`  Budget strategy case: ${budgetStrategy.case} (the card handles option presentation; you frame the call).`);
-      }
-      lines.push("  Frame: name the recommended daily + the reasoning (what it buys in customers/runway/learning), then hand the choice to the card.");
-      break;
-    }
-
-    case "customer_list_choice": {
-      const audiences = contextSnapshot?.meta?.audiences || [];
-      const cohort = contextSnapshot?.cohort || null;
-      if (audiences.length === 0) {
-        lines.push("  No custom audiences uploaded. The only option is cold prospecting.");
-      } else {
-        lines.push(`  ${audiences.length} custom audience(s) available, plus the cold prospecting option.`);
-      }
-      if (cohort?.has_repeat_buyers) {
-        lines.push("  Repeat-buyer cohort exists — retention against that list converts cheaper than cold but needs match volume.");
-      }
-      lines.push("  Frame: cold vs. retention is a campaign-shape decision (different budget needs, different angles). Name the trade-off; let the card carry the pick.");
-      break;
-    }
-
-    case "geo_intent": {
-      const defaults = contextSnapshot?.business?.campaign_defaults?.geo;
-      if (defaults?.intent) {
-        lines.push(`  Saved default geo: ${JSON.stringify(defaults.intent).slice(0, 120)}`);
-      } else {
-        lines.push("  No saved default geo.");
-      }
-      const businessAddress = contextSnapshot?.business?.location?.country || null;
-      if (businessAddress) lines.push(`  Business country: ${businessAddress}`);
-      lines.push("  Frame: regional/local vs. national changes both market size and CPM economics. Name the trade-off; the card handles geo input.");
-      break;
-    }
-
-    case "pixel_id_choice": {
-      const pixels = contextSnapshot?.meta?.pixels || [];
-      if (pixels.length === 0) {
-        lines.push("  No pixels connected to Meta. This step may be skipped (the card handles the empty case).");
-      } else if (pixels.length === 1) {
-        lines.push(`  One pixel: ${pixels[0].name || pixels[0].id}. The card will likely auto-pick.`);
-      } else {
-        lines.push(`  ${pixels.length} pixels available. Frame: pick the one actually firing on checkout — optimizing against a stale pixel burns budget.`);
-      }
-      break;
-    }
-
-    default:
-      lines.push(`  (no per-field guidance for ${field} — frame in plain strategist voice)`);
-  }
-
-  return lines.join("\n");
-}
-
-/**
- * Render the [PRODUCT IN FOCUS] block — the named product the user has
- * locked in. Without this, prose like "Got the snowboard pulled up" is
- * impossible because the [LOCKED IN] block only shows the bare product ID.
- *
- * Mirrors the product details runStrategist injects via its product context
- * block: name, price, AOV, margin, type. Just enough for the LLM to name the
- * product and reason about its economics in the lead-in.
- *
- * Returns empty string when no product is locked in OR when the product isn't
- * found in the catalog (defensive — catalogs can lag working_draft writes).
- */
 function renderProductInFocusBlock(workingDraft, contextSnapshot) {
   const choice = workingDraft?.user_inputs?.product_id_choice;
   if (!choice) return "";
-  // product_id_choice may be a bare id string OR an object with product_id.
   const productId =
     typeof choice === "string" ? choice : choice?.product_id || choice?.id || null;
   if (!productId) return "";
@@ -364,22 +270,35 @@ function renderProductInFocusBlock(workingDraft, contextSnapshot) {
 
 /**
  * Render the [BUSINESS CONTEXT] block — brand basics the LLM should weave in
- * for grounding. Intentionally terse; the LLM doesn't need the full strategist
- * context dump, just enough to sound like it knows the business.
+ * for grounding.
+ *
+ * When a product is locked in, catalog size and the default profit margin
+ * are suppressed: the product itself is the relevant economic anchor (its
+ * AOV and margin live in [PRODUCT IN FOCUS]), so surfacing "17 products"
+ * or "30% default margin" alongside a single chosen product produces
+ * irrelevant detail in the opener prose ("Fitness brand, 17 products in
+ * the catalog…" when the user already picked one).
  */
-function renderBusinessContextBlock(contextSnapshot) {
+function renderBusinessContextBlock(contextSnapshot, { productLocked = false } = {}) {
   if (!contextSnapshot?.business) return "";
   const b = contextSnapshot.business;
   const lines = ["[BUSINESS CONTEXT]"];
   if (b.brand_name) lines.push(`  Brand: ${b.brand_name}`);
   if (b.industry) lines.push(`  Industry: ${b.industry}`);
   if (b.location?.country) lines.push(`  Country: ${b.location.country}`);
-  if (b.profit_margin_percent != null) {
+  if (!productLocked && b.profit_margin_percent != null) {
     lines.push(`  Default margin: ${b.profit_margin_percent}%`);
   }
-  if (b.products?.length) lines.push(`  Catalog size: ${b.products.length} product(s)`);
-  // Saved geo default — surfaces "US-only", "California + Texas" etc. so the
-  // opener can name the targeting even when no specific product is locked in.
+  if (!productLocked && b.products?.length) {
+    lines.push(`  Catalog size: ${b.products.length} product(s)`);
+  }
+  if (b.brand?.has_logo || b.brand?.has_voice || b.brand?.has_audience) {
+    const bits = [];
+    if (b.brand?.has_logo) bits.push("logo");
+    if (b.brand?.has_voice) bits.push("voice");
+    if (b.brand?.has_audience) bits.push("audience");
+    if (bits.length) lines.push(`  Brand kit: ${bits.join(", ")} on file`);
+  }
   const geoDefault = b.campaign_defaults?.geo;
   if (geoDefault?.intent) {
     const geoSummary = summarizeValue(geoDefault.intent);
@@ -388,11 +307,6 @@ function renderBusinessContextBlock(contextSnapshot) {
   return lines.length === 1 ? "" : lines.join("\n");
 }
 
-/**
- * Compact, LLM-readable summary of a user_inputs value. Strings pass through,
- * objects get JSON-stringified with a length cap, numbers/booleans get
- * stringified. Keeps the prompt scannable.
- */
 function summarizeValue(value) {
   if (value == null || value === "") return "(no value)";
   if (typeof value === "string") return value.length > 80 ? `${value.slice(0, 80)}…` : value;

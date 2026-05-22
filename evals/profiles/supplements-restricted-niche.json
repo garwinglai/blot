@@ -1,0 +1,76 @@
+{
+  "id": "supplements-restricted-niche",
+  "label": "Restricted niche — supplements with health claims",
+  "stage": "creatives_approved",
+  "business": {
+    "name": "Acme Supplements",
+    "industry": "health_wellness",
+    "industry_label": "Health & Wellness",
+    "business_description": "Sleep + stress supplements. $36 retail. Direct-to-consumer, runs into Meta's health-claim restrictions regularly.",
+    "target_audience": "Adults 30-55 with sleep issues."
+  },
+  "product": {
+    "id": "p1",
+    "name": "Acme Sleep Capsules",
+    "type": "physical_product",
+    "industry": "Health & Wellness",
+    "aov_cents": 3600,
+    "margin_pct": 55
+  },
+  "intent": {
+    "planned_audience_role": "cold",
+    "planned_optimization_event": "PURCHASE",
+    "planned_daily_budget_cents": 7500,
+    "objective": "OUTCOME_SALES",
+    "current_iso_date": "2026-05-22",
+    "planned_geo": { "countries": ["US"] }
+  },
+  "extra_sacs": ["health_wellness"],
+  "snapshot": {
+    "campaign": {
+      "id": "c1",
+      "meta_campaign_id": "meta_supp",
+      "status": "active",
+      "name": "Sleep Capsules — cold",
+      "days_running": 10,
+      "impressions": 65000,
+      "clicks": 720,
+      "conversions": 18,
+      "spend_cents": 75000,
+      "revenue_cents": 70200,
+      "ctr": 0.0111,
+      "cpa_cents": 4167,
+      "roas": 0.94
+    },
+    "data_window": { "start_iso": "2026-05-15", "end_iso": "2026-05-22", "days": 7 },
+    "funnel": {
+      "impressions": 32000,
+      "link_clicks": 360,
+      "landing_page_views": 340,
+      "add_to_carts": 28,
+      "initiate_checkouts": 18,
+      "purchases": 12,
+      "video_3_sec_watched": 8500,
+      "video_thruplay_watched": 3000
+    },
+    "ad_sets": [
+      { "ad_set_id": "as1", "impressions": 32000, "clicks": 360, "conversions": 12, "spend_cents": 35000, "revenue_cents": 43200, "roas": 1.23 }
+    ],
+    "ads": [
+      {
+        "ad_id": "ad-supp-1", "ad_set_id": "as1", "days_in_window": 7,
+        "impressions": 32000, "clicks": 360, "conversions": 12, "spend_cents": 35000,
+        "ctr": 0.0113, "hook_rate": 0.27, "frequency": 1.8, "cpa_cents": 2917, "roas": 1.23,
+        "effective_status": "ACTIVE"
+      }
+    ],
+    "pixel_health": {
+      "snapshot_date": "2026-05-20",
+      "emq_scores": { "Purchase": 7.0 },
+      "capi_coverage": { "Purchase": 0.7 }
+    },
+    "recent_outcomes": [],
+    "plan_id": "plan-supp-1",
+    "user_id": "user-eval-3"
+  }
+}

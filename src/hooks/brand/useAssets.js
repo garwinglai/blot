@@ -105,6 +105,57 @@ export function useAssets() {
     if (asset.url) window.open(asset.url, "_blank");
   }, []);
 
+  /**
+   * Persist an AI-generated image from a chat_messages envelope into the
+   * asset library. Returns the new asset row on success. The endpoint also
+   * updates chat_messages.metadata.generated_images[entry].saved_to_asset_id
+   * so subsequent renders show the "Saved" indicator without a refetch
+   * round-trip needed (caller can also invalidate the chat hook for
+   * belt-and-suspenders consistency).
+   *
+   * @param {Object} args
+   * @param {string} args.message_id - chat_messages.id
+   * @param {string} args.entry_id - generated_images[].id
+   * @param {string} args.url - source image URL
+   * @param {string} args.derivation_type - one of DERIVATION_TYPES
+   * @param {string} [args.source_asset_id]
+   * @param {string} [args.file_name]
+   * @param {string} [args.asset_category]
+   */
+  const saveGeneratedImage = useCallback(async ({
+    message_id,
+    entry_id,
+    url,
+    derivation_type,
+    source_asset_id = null,
+    file_name = null,
+    asset_category = null,
+  }) => {
+    const res = await fetch("/api/assets/save-generated", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        message_id,
+        entry_id,
+        url,
+        derivation_type,
+        source_asset_id,
+        file_name,
+        asset_category,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data?.error || `Save failed (${res.status})`);
+    }
+    // Optimistic insert into the assets cache so the library shows the new
+    // asset immediately. SWR revalidates on next focus.
+    if (data.asset) {
+      mutate((prev) => [data.asset, ...(prev || [])], false);
+    }
+    return data.asset;
+  }, [mutate]);
+
   const handleCategoryChange = useCallback(async (assetId, newCategory) => {
     // Optimistic update
     mutate((prev) => prev?.map((a) => (a.id === assetId ? { ...a, asset_category: newCategory, is_logo: newCategory === "logo" } : a)), false);
@@ -132,6 +183,7 @@ export function useAssets() {
     rawAssets: assets,
     isLoading, isUploading, error,
     handleFileChange, uploadFile, handleRename, handleDelete, handleOpen, handleCategoryChange,
+    saveGeneratedImage,
     refetch: mutate,
     fileInputRef,
   };

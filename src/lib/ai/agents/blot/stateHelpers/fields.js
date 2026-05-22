@@ -14,6 +14,25 @@
  * geo, customer_list, sub_niche, catalog.
  */
 
+// Declaration order = intake surfacing order. The runtime walks REQUIRED_FIELDS
+// (derived from this object via Object.entries) and surfaces the first
+// unfilled field as the next intake card. Order encodes:
+//   1. Product       — anchors everything else.
+//   2. Audience      — cold vs custom list. Budget projection needs to know
+//                       audience role to apply the right intent dimensions.
+//   3. Geo           — local vs regional vs national. Budget projection's
+//                       CPA estimate is geo-sensitive.
+//   4. Budget        — last among required, because the projected CPA and the
+//                       recommended-daily depend on AOV/margin (product
+//                       economics, gated via the virtual product_pricing card)
+//                       AND on geo+audience above. Asking budget earlier means
+//                       the recommendation gets recomputed mid-flow and the
+//                       number visibly jumps when geo/audience are confirmed.
+//   5. Pixel         — optional; usually account-default.
+//
+// Mirror this order in src/components/features/chat/PlanningPill/pillState.js —
+// PlanningPill's REQUIRED_FIELDS is intentionally duplicated for client-bundle
+// separation. Out-of-sync ordering between the two breaks the pill's checklist.
 export const INTAKE_FIELDS = {
   product_id_choice: {
     label: "Product",
@@ -21,16 +40,6 @@ export const INTAKE_FIELDS = {
     cardName: "product_pick",
     prefillable: false,
     isFilled: (ui) => !!ui?.product_id_choice,
-  },
-  budget_intent: {
-    label: "Budget",
-    required: true,
-    cardName: "budget_schedule",
-    prefillable: false,
-    // Budget_schedule card writes { budget_intent: { confirmed_at, ... } }
-    // on submit. The confirmed_at timestamp is what marks "card submitted"
-    // — staged-but-not-confirmed shouldn't count as filled.
-    isFilled: (ui) => !!ui?.budget_intent?.confirmed_at,
   },
   customer_list_choice: {
     label: "Audience",
@@ -46,6 +55,16 @@ export const INTAKE_FIELDS = {
     cardName: "geo",
     prefillable: false,
     isFilled: (ui) => !!ui?.geo_intent,
+  },
+  budget_intent: {
+    label: "Budget",
+    required: true,
+    cardName: "budget_schedule",
+    prefillable: false,
+    // Budget_schedule card writes { budget_intent: { confirmed_at, ... } }
+    // on submit. The confirmed_at timestamp is what marks "card submitted"
+    // — staged-but-not-confirmed shouldn't count as filled.
+    isFilled: (ui) => !!ui?.budget_intent?.confirmed_at,
   },
   pixel_id_choice: {
     label: "Pixel",

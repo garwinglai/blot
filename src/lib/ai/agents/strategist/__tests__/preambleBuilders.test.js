@@ -194,27 +194,170 @@ describe("buildSyntheticTriggerResponse — plan_review fallback (fused-emit fai
 });
 
 describe("buildSyntheticTriggerResponse — emit phase", () => {
-  it("emits a Plan ready handoff with budget + optimization event when planEmitted is true", () => {
-    const draft = makeDraft({
-      blot_decisions: {
-        proposed_plan: {
-          campaigns: [{ ad_sets: [{ optimization_event: "ADD_TO_CART" }] }],
+  // Helper: build a decision_context + working_draft pair that makes
+  // buildDecisionNotes produce known notes. The new emit preamble shape reads
+  // decision_context to bucket notes into critical-blockers vs things-to-know.
+  function emitFixture({ has_meta = true, has_pixel = true, customer_list_choice = "cold_prospecting", audiences = [], extraPrimary = {} } = {}) {
+    return {
+      workingDraft: makeDraft({
+        user_inputs: {
+          pixel_id_choice: has_pixel ? "1111" : null,
+          customer_list_choice,
+          budget_intent: { amount_cents: 50000, period: "daily", duration_days: 7 },
         },
-      },
+        blot_decisions: {
+          decision_context: {
+            recommendation: {
+              primary_path: {
+                objective: "OUTCOME_SALES",
+                target_cpa_cents: 12600,
+                break_even_cpa_cents: 18000,
+                expected_outcome: { projected_cpa_cents: 15000 },
+                ...extraPrimary,
+              },
+            },
+            feasibility: { retention_ad_set_viable: false },
+          },
+        },
+      }),
+      contextSnapshot: makeContext({
+        meta: { pixels: has_pixel ? [{ id: "1111" }] : [], audiences },
+        setup_state: { has_meta, has_shopify: true, product_count: 2 },
+      }),
+    };
+  }
+
+  it("clean plan (no blockers) emits a one-line ready + chat invite — no summary or things-to-know prose", () => {
+    // Has Meta, has pixel, has a usable past-buyer list on the account → all
+    // four decision-note triggers miss. Result is the tightest briefing.
+    const { workingDraft, contextSnapshot } = emitFixture({
+      audiences: [{
+        id: "aud-1", status: "uploaded", meta_match_count: 5000,
+        meta_delivery_status: 200, meta_operation_status: 200, meta_match_count_is_floor: false,
+        past_customers_audience_id: "syn",
+      }],
     });
     const result = buildSyntheticTriggerResponse({
-      phase: "emit",
-      justSubmittedCardType: "budget_schedule",
-      workingDraft: draft,
-      contextSnapshot: makeContext(),
+      phase: "emit", justSubmittedCardType: "budget_schedule",
+      workingDraft, contextSnapshot,
       gaps: { hard: [], soft: [], info: [] },
-      budgetRec: { stated_daily_cents: 38300 },
+      budgetRec: { stated_daily_cents: 50000 },
       planEmitted: true,
     });
-    expect(result.preamble).toContain("Plan ready");
-    expect(result.preamble).toContain("$383/day");
-    expect(result.preamble).toContain("ADD_TO_CART");
+    expect(result.preamble).toContain("Plan ready below.");
+    expect(result.preamble).toContain("Ask any questions or make changes directly in chat");
+    // Summary line gone — no industry/product/margin/audience/daily prose.
+    expect(result.preamble).not.toContain("Based on what I gathered");
+    expect(result.preamble).not.toContain("Fitness & Sports Equipment");
+    expect(result.preamble).not.toContain("Snowboard A");
+    expect(result.preamble).not.toContain("$500/day");
+    // No blocker / things-to-know sections.
+    expect(result.preamble).not.toContain("blocking the push to Meta");
+    expect(result.preamble).not.toContain("worth flagging");
+  });
+
+  it("surfaces no_meta_connection in the critical-blockers section with the closing 'connect what's missing' nudge", () => {
+    const { workingDraft, contextSnapshot } = emitFixture({ has_meta: false, has_pixel: false });
+    const result = buildSyntheticTriggerResponse({
+      phase: "emit", justSubmittedCardType: "budget_schedule",
+      workingDraft, contextSnapshot,
+      gaps: { hard: [], soft: [], info: [] },
+      budgetRec: { stated_daily_cents: 50000 },
+      planEmitted: true,
+    });
+    expect(result.preamble).toContain("Plan ready below.");
+    expect(result.preamble).toContain("blocking the push to Meta");
+    expect(result.preamble).toContain("Meta ad account isn't connected");
+    expect(result.preamble).toContain("Ask questions or make changes in chat");
+    expect(result.preamble).toContain("connect what's missing before pushing to Meta");
+  });
+
+  it("surfaces pixel_required_missing as a critical blocker when Meta is connected but no pixel is set", () => {
+    const { workingDraft, contextSnapshot } = emitFixture({ has_meta: true, has_pixel: false });
+    const result = buildSyntheticTriggerResponse({
+      phase: "emit", justSubmittedCardType: "budget_schedule",
+      workingDraft, contextSnapshot,
+      gaps: { hard: [], soft: [], info: [] },
+      budgetRec: { stated_daily_cents: 50000 },
+      planEmitted: true,
+    });
+    // Detail text — title is only used internally for severity routing.
+    expect(result.preamble).toContain("A pixel");
+    expect(result.preamble).toContain("tracking snippet");
+    expect(result.preamble).toContain("blocking the push to Meta");
+  });
+
+  it("surfaces BOTH Meta and pixel blockers when both are missing on a Sales objective", () => {
+    // Founder needs to see every required-but-missing integration up front.
+    // Pre-fix the pixel note was hidden behind an else-if on has_meta and
+    // never surfaced when Meta was also disconnected.
+    const { workingDraft, contextSnapshot } = emitFixture({ has_meta: false, has_pixel: false });
+    const result = buildSyntheticTriggerResponse({
+      phase: "emit", justSubmittedCardType: "budget_schedule",
+      workingDraft, contextSnapshot,
+      gaps: { hard: [], soft: [], info: [] },
+      budgetRec: { stated_daily_cents: 50000 },
+      planEmitted: true,
+    });
+    expect(result.preamble).toContain("2 things blocking the push to Meta");
+    expect(result.preamble).toContain("Meta ad account isn't connected");
+    expect(result.preamble).toContain("A pixel");
+    expect(result.preamble).toContain("tracking snippet");
+    expect(result.preamble).toContain("connect what's missing before pushing to Meta");
+  });
+
+  it("does NOT surface profitability_gap in chat — soft notes live on the plan panel now", () => {
+    // expected_cpa $250 vs break_even $180 → $70 short per sale. Pre-change
+    // this fired into a "things to know" section; now the briefing stays
+    // clean and the user reads the gap on the plan panel.
+    const { workingDraft, contextSnapshot } = emitFixture({
+      audiences: [{
+        id: "aud-1", status: "uploaded", meta_match_count: 5000,
+        meta_delivery_status: 200, meta_operation_status: 200, meta_match_count_is_floor: false,
+        past_customers_audience_id: "syn",
+      }],
+      extraPrimary: { expected_outcome: { projected_cpa_cents: 25000 }, break_even_cpa_cents: 18000 },
+    });
+    const result = buildSyntheticTriggerResponse({
+      phase: "emit", justSubmittedCardType: "budget_schedule",
+      workingDraft, contextSnapshot,
+      gaps: { hard: [], soft: [], info: [] },
+      budgetRec: { stated_daily_cents: 50000 },
+      planEmitted: true,
+    });
+    expect(result.preamble).toContain("Plan ready below.");
+    expect(result.preamble).not.toContain("worth flagging");
+    expect(result.preamble).not.toContain("$70");
+    expect(result.preamble).not.toContain("blocking the push to Meta");
+  });
+
+  it("renders only the blocker section when blockers + soft notes both fire — soft notes stay off-chat", () => {
+    const { workingDraft, contextSnapshot } = emitFixture({ has_meta: false, has_pixel: false });
+    const result = buildSyntheticTriggerResponse({
+      phase: "emit", justSubmittedCardType: "budget_schedule",
+      workingDraft, contextSnapshot,
+      gaps: { hard: [], soft: [], info: [] },
+      budgetRec: { stated_daily_cents: 50000 },
+      planEmitted: true,
+    });
+    expect(result.preamble).toContain("blocking the push to Meta");
+    expect(result.preamble).toContain("Meta ad account isn't connected");
+    expect(result.preamble).not.toContain("worth flagging");
+    expect(result.preamble).not.toContain("No customer list is set");
+  });
+
+  it("falls back to the short 'Plan generated' preamble when planEmitted is false (fused-emit failed)", () => {
+    const { workingDraft, contextSnapshot } = emitFixture();
+    const result = buildSyntheticTriggerResponse({
+      phase: "emit", justSubmittedCardType: "budget_schedule",
+      workingDraft, contextSnapshot,
+      gaps: { hard: [], soft: [], info: [] },
+      budgetRec: { stated_daily_cents: 50000 },
+      planEmitted: false,
+    });
+    expect(result.preamble).toContain("Plan generated");
     expect(result.preamble).toContain("campaign card");
+    expect(result.preamble).not.toContain("Based on what I gathered");
   });
 });
 

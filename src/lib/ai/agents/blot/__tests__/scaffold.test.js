@@ -54,6 +54,153 @@ describe("buildBlotPrompt", () => {
     expect(out).toContain("scale_budget");
     expect(out).toContain("abc-123");
   });
+
+  it("does NOT include [PENDING INTAKE CARD] when no card is pending", () => {
+    const out = buildBlotPrompt({});
+    expect(out).not.toContain("[PENDING INTAKE CARD]");
+  });
+
+  it("includes [PENDING INTAKE CARD] with the right pointer prose when a card is pending", () => {
+    // Dogfood scenario: budget card already surfaced, user typed "$500/day"
+    // in chat. The LLM must NOT call request_intake_card again, must
+    // persist via extract_budget_intent, and must tell the user to click
+    // Resume on the planning pill to find the existing card (which is
+    // ABOVE the new prose, not below).
+    const out = buildBlotPrompt({
+      latestPendingIntakeCardType: "budget_schedule",
+    });
+    expect(out).toContain("[PENDING INTAKE CARD]");
+    expect(out).toContain("budget card is already pending");
+    expect(out).toContain("sits ABOVE this turn's prose");
+    expect(out).toContain("DO NOT call request_intake_card");
+    expect(out).toContain("extract_budget_intent");
+    expect(out).toContain("click Resume on the planning pill");
+    // Specifically forbid the wrong-direction pointer from the dogfood bug.
+    expect(out).toContain('DO NOT say "in the card below"');
+  });
+
+  it("[PENDING INTAKE CARD] resolves the right extract tool per card_type", () => {
+    // Each intake field has its own extract/update tool. The block names
+    // the matching tool inline so the LLM doesn't have to scroll back to
+    // the activePlan catch-all rule.
+    const budget = buildBlotPrompt({ latestPendingIntakeCardType: "budget_schedule" });
+    expect(budget).toContain("extract_budget_intent");
+
+    const geo = buildBlotPrompt({ latestPendingIntakeCardType: "geo" });
+    expect(geo).toContain("update_geo");
+
+    const audience = buildBlotPrompt({ latestPendingIntakeCardType: "customer_list" });
+    expect(audience).toContain("update_customer_list_choice");
+
+    const pricing = buildBlotPrompt({ latestPendingIntakeCardType: "product_pricing" });
+    expect(pricing).toContain("extract_product_pricing");
+    // Pricing's plain-language label is "product economics" so the prose
+    // pointer reads naturally ("click Resume to confirm in the product
+    // economics card").
+    expect(pricing).toContain("product economics card");
+  });
+
+  it("[PENDING INTAKE CARD] uses plain-language labels matching the planning pill", () => {
+    // The block's prose pointer ("the X card") should match what the user
+    // sees on the planning pill checklist, so cross-references read
+    // naturally. Verify a couple of representative card types.
+    const audience = buildBlotPrompt({ latestPendingIntakeCardType: "customer_list" });
+    expect(audience).toContain("audience card");
+
+    const pixel = buildBlotPrompt({ latestPendingIntakeCardType: "meta_pixel" });
+    expect(pixel).toContain("pixel card");
+  });
+
+  describe("[NEXT TOPIC] mid-plan budget guidance", () => {
+    // Regression — before this block, the free-form chat path used
+    // request_intake_card's chat_reasoning desc (THIN: "default to 2-3
+    // paragraphs, bullets are RARE"), while the intake-submit path used
+    // intakeConversation's NEXT TOPIC block (sections + bullets + math
+    // + learning-phase reasoning + stated-budget evaluation). Founders
+    // saw inconsistent budget output. Now both paths share the same
+    // mandate, rendered from a shared module.
+    const workingDraft = {
+      title: "Snowboard campaign",
+      user_inputs: { product_id_choice: "prod-1" },
+    };
+    const contextSnapshot = {
+      business: { industry: "Sporting Goods", products: [{ id: "prod-1", name: "Snowboard" }] },
+      meta: {},
+    };
+
+    it("omits [NEXT TOPIC] when intakeNextField is null (non-plan turns)", () => {
+      const out = buildBlotPrompt({
+        workingDraft,
+        intakeContextSnapshot: contextSnapshot,
+        intakeBudgetRec: null,
+        intakeNextField: null,
+      });
+      expect(out).not.toContain("[NEXT TOPIC");
+    });
+
+    it("renders [NEXT TOPIC: Budget] with the structured math mandate when next step is budget_intent", () => {
+      const budgetRec = {
+        recommended_daily_cents: 5000,
+        break_even_cpa_cents: 18000,
+        target_cpa_cents: 12600,
+        projected_cpa_cents: 8000,
+        aov_cents: 90000,
+        margin_pct: 20,
+        projected_source: "funnel_estimator_sourced",
+        projected_confidence: "low",
+      };
+      const out = buildBlotPrompt({
+        workingDraft,
+        intakeContextSnapshot: contextSnapshot,
+        intakeBudgetRec: budgetRec,
+        intakeNextField: "budget_intent",
+      });
+      // The shared block mandates sections + bullets + math + learning
+      // phase. Spot-check a few load-bearing phrases that prove the same
+      // mandate as the intakeConversation path is in effect here.
+      expect(out).toContain("[NEXT TOPIC: Budget]");
+      expect(out).toContain("STRUCTURE THIS TURN AS SECTIONS + BULLETS");
+      expect(out).toContain("Meta needs roughly 50 sales a week");
+      expect(out).toContain("Recommended daily ad spend: $50/day");
+      expect(out).toContain("Break-even cost per customer: $180");
+    });
+
+    it("renders the stated-budget evaluation branch when user already named a budget", () => {
+      const workingDraftWithStatedBudget = {
+        title: "Snowboard campaign",
+        user_inputs: {
+          product_id_choice: "prod-1",
+          budget_intent: { amount_cents: 6000, period: "daily" },
+        },
+      };
+      const budgetRec = {
+        recommended_daily_cents: 25000,
+        break_even_cpa_cents: 18000,
+        projected_cpa_cents: 35000,
+        aov_cents: 90000,
+        margin_pct: 20,
+      };
+      const out = buildBlotPrompt({
+        workingDraft: workingDraftWithStatedBudget,
+        intakeContextSnapshot: contextSnapshot,
+        intakeBudgetRec: budgetRec,
+        intakeNextField: "budget_intent",
+      });
+      expect(out).toContain("THEY ALREADY STATED A BUDGET");
+      expect(out).toContain("User-stated budget");
+    });
+
+    it("renders [NEXT TOPIC: Audience] for customer_list_choice without the budget math block", () => {
+      const out = buildBlotPrompt({
+        workingDraft,
+        intakeContextSnapshot: contextSnapshot,
+        intakeBudgetRec: null,
+        intakeNextField: "customer_list_choice",
+      });
+      expect(out).toContain("[NEXT TOPIC: Audience]");
+      expect(out).not.toContain("STRUCTURE THIS TURN AS SECTIONS + BULLETS");
+    });
+  });
 });
 
 describe("renderActivePlanBlock", () => {
@@ -77,6 +224,39 @@ describe("renderActivePlanBlock", () => {
       detour_count: 4,
     });
     expect(out).toContain("Detour turns since last intake interaction: 4");
+  });
+
+  it("instructs the LLM to defer chat-stated values to the intake card", () => {
+    // When the user states a budget/geo/audience/pixel value in chat, the
+    // LLM must call the matching extract/update tool AND tell the user to
+    // confirm via the card — never claim the value is locked in via prose.
+    const out = renderActivePlanBlock({
+      title: "Test",
+      user_inputs: { product_id_choice: "p1" },
+    });
+    expect(out).toContain("DEFER CONFIRMATION TO THE CARD");
+    expect(out).toContain("never claim the value is locked in via prose");
+    // Specific tools named so the LLM picks the right one per field.
+    expect(out).toContain("extract_budget_intent");
+    expect(out).toContain("update_geo");
+    expect(out).toContain("update_customer_list_choice");
+    // Card-reference guidance: prefer "above" because the card almost
+    // always sits above the latest prose.
+    expect(out).toContain("budget card above");
+    expect(out).toContain("Resume on the planning pill");
+  });
+
+  it("instructs the LLM not to resurface a card already pending", () => {
+    // The duplicate-card scenario from the dogfood log: user asked "what
+    // do you recommend?" mid-budget-intake, LLM called request_intake_card
+    // again, and a second budget_schedule card appeared. Rule 3 tells the
+    // LLM to skip the resurface and reference the existing card instead.
+    const out = renderActivePlanBlock({
+      title: "Test",
+      user_inputs: { product_id_choice: "p1" },
+    });
+    expect(out).toContain("ALREADY PENDING");
+    expect(out).toContain("DO NOT call request_intake_card again");
   });
 });
 

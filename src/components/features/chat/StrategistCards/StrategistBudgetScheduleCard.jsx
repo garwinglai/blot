@@ -10,7 +10,6 @@ import {
   CalendarIcon,
 } from "@heroicons/react/24/outline";
 import { useBusinessLogo } from "./useBusinessLogo";
-import { roundDailyForDisplayDollars } from "@/lib/utils/budget";
 
 /**
  * Strategist budget+schedule card — INPUTS ONLY.
@@ -20,11 +19,17 @@ import { roundDailyForDisplayDollars } from "@/lib/utils/budget";
  * response, not on this card. The card's job is to collect the user's
  * choices: daily amount, how many days (or ongoing), and start date.
  *
- * Blot's recommendation does silently prefill the daily/duration inputs so
- * the user isn't typing from scratch, but the values are presented as
- * editable defaults — no "Blot suggests" label, no source attribution, no
- * option picker. If the user wants to change something, they edit the
- * field directly; the strategist articulates the impact in chat.
+ * Prefill is USER-INPUT ONLY. The card opens empty when the user hasn't
+ * stated a budget — pre-filling with Blot's recommendation pushes a number
+ * the user didn't ask for and makes them feel locked in. Recommendation
+ * lives in chat only, and only when the user explicitly asks for it (via
+ * the consult_budget_assessment tool the runBlot LLM controls).
+ *
+ * Prefill sources, in priority:
+ *   1. existingBudget — user already submitted once, they're editing.
+ *   2. extraction.stated_daily_cents — user said "$100/day" in chat.
+ *   3. extractedFromOptions — user stated a total/weekly/monthly; Blot
+ *      split into daily-pacing but the user's intent is preserved.
  */
 
 const fmtMoney = (cents) => cents == null ? "?" : `$${(cents / 100).toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
@@ -46,7 +51,6 @@ export default function StrategistBudgetScheduleCard({
 }) {
   const reason = request?.reason || null;
   const logoUrl = useBusinessLogo();
-  const recommendation = request?.prefill?.recommendation || null;
   const strategy = request?.prefill?.strategy || null;
   const existingBudget = request?.prefill?.budget_intent || null;
   // What the user stated IN CHAT this turn (extracted by extract_budget_intent
@@ -55,11 +59,11 @@ export default function StrategistBudgetScheduleCard({
   // explains the math; the card honors what the user said.
   const extraction = request?.prefill?.budget_extraction || null;
 
-  // Pull recommended numbers for SILENT fallback only. We do not surface
-  // these as "Blot suggests" copy anywhere on the card — the strategist
-  // articulates them in chat.
-  const recommendedDailyCents = strategy?.recommended_daily_cents ?? recommendation?.recommended_daily_cents ?? null;
-  const recommendedDurationDays = strategy?.recommended_duration_days ?? 7;
+  // Recommended numbers are NOT used as fallback prefills anymore. Card
+  // opens empty when the user hasn't expressed a budget — pre-filling with
+  // Blot's recommendation pushes a number the user didn't ask for and
+  // makes them feel locked-in before they engage. Recommendation lives in
+  // chat only, and only when the user explicitly asks for it.
   // Kept for the deadline-locked duration-field disable below. Not surfaced
   // as copy.
   const kase = strategy?.case || "default";
@@ -103,41 +107,33 @@ export default function StrategistBudgetScheduleCard({
     return null;
   })();
 
-  // Prefill cascade (priority top-to-bottom):
+  // Prefill cascade (priority top-to-bottom) — ALL sources are user-stated:
   //   1. existingBudget — user already submitted the card once, they're editing.
   //   2. extraction.stated_daily_cents — user said "$100/day" in chat this turn.
-  //   3. Blot's pick from strategy.options for total / weekly / monthly shapes.
-  //   4. recommended_daily — Blot's floor fallback when the user has stated
-  //      nothing usable yet.
+  //   3. extractedFromOptions — user stated a total/weekly/monthly, Blot
+  //      split it into the daily-pacing the card requires. The user's
+  //      number is preserved (just translated to daily).
+  // No recommendation fallback: when the user hasn't said anything, the
+  // fields open empty. The user has to type a number to submit, which keeps
+  // the recommendation opt-in (they can ask Blot in chat for a number).
   const initialDaily = (existingIsDaily ? existingBudget.amount_cents : null)
     ?? (extraction?.stated_daily_cents ?? null)
     ?? extractedFromOptions?.daily_cents
-    ?? recommendedDailyCents
     ?? null;
   const initialDuration = existingBudget?.duration_days
     ?? extraction?.stated_duration_days
     ?? extractedFromOptions?.duration_days
-    ?? recommendedDurationDays;
+    ?? null;
 
-  // Prefilled daily uses the SAME rounding as the chat copy
-  // (roundDailyForDisplayDollars in lib/utils/budget.js) so chat and card
-  // never disagree on the recommended number. The user can edit the input
-  // afterwards; this is only the starting value.
-  // User-originated values (existingBudget, in-chat extraction, options
-  // derived from a user-stated total) use rounded-to-dollar — they came
-  // from the user's words, not a strategist calc, and shouldn't be
-  // "tidied" through Blot's display rounder.
-  const initialDailyIsUserOriginated = existingIsDaily
-    || (extraction?.stated_daily_cents != null && extraction.stated_daily_cents === initialDaily)
-    || (extractedFromOptions?.daily_cents != null && extractedFromOptions.daily_cents === initialDaily);
+  // Every value in the cascade is user-originated now (no recommendation
+  // fallback), so use plain dollar rounding for the input string. The
+  // tidy-rounder (roundDailyForDisplayDollars) was used for Blot-computed
+  // recommendations to match chat copy; it's no longer needed here because
+  // chat doesn't pre-state a number for the card to mirror.
   const [dailyDollars, setDailyDollars] = useState(
-    initialDaily == null
-      ? ""
-      : initialDailyIsUserOriginated
-        ? Math.round(initialDaily / 100).toString()
-        : (roundDailyForDisplayDollars(initialDaily) ?? Math.round(initialDaily / 100)).toString()
+    initialDaily == null ? "" : Math.round(initialDaily / 100).toString()
   );
-  const [duration, setDuration] = useState(initialDuration);
+  const [duration, setDuration] = useState(initialDuration ?? "");
   // Ongoing campaigns have no end date. When checked, the duration input is
   // disabled, total-exposure math is suppressed, and the submit sends
   // duration_days: null + is_ongoing: true to the server.
@@ -157,6 +153,21 @@ export default function StrategistBudgetScheduleCard({
     const n = parseInt(dailyDollars, 10);
     return Number.isFinite(n) && n > 0 ? n * 100 : null;
   }, [dailyDollars]);
+
+  const recommendedDailyCents = strategy?.recommended_daily_cents ?? null;
+  const recommendedDurationDays = strategy?.recommended_duration_days ?? null;
+  const hasRecommendation =
+    Number.isFinite(recommendedDailyCents) &&
+    recommendedDailyCents > 0 &&
+    Number.isFinite(recommendedDurationDays) &&
+    recommendedDurationDays > 0;
+
+  const applyRecommended = useCallback(() => {
+    if (!hasRecommendation) return;
+    setDailyDollars(Math.round(recommendedDailyCents / 100).toString());
+    setDuration(recommendedDurationDays);
+    setIsOngoing(false);
+  }, [hasRecommendation, recommendedDailyCents, recommendedDurationDays]);
 
   const totalCents = useMemo(() => {
     // Ongoing campaigns have no defined end date, so there is no max exposure
@@ -353,6 +364,17 @@ export default function StrategistBudgetScheduleCard({
                 : `${duration}d${totalCents != null ? ` · ${fmtMoney(totalCents)} max exposure` : ""}`}.
             </span>
           </div>
+        )}
+
+        {hasRecommendation && (
+          <button
+            type="button"
+            onClick={applyRecommended}
+            disabled={isLocked}
+            className="self-start inline-flex items-center gap-1.5 text-[12px] font-medium text-plum border border-plum/30 bg-plum/5 hover:bg-plum/10 px-2.5 py-1 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            Use recommended: {fmtMoney(recommendedDailyCents)}/day &times; {recommendedDurationDays}d
+          </button>
         )}
 
         {/*

@@ -20,7 +20,7 @@ function furthestUnlockedIdx(status) {
 // step dots doesn't change what the primary CTA does. Once the user reaches
 // "creatives_approved", the CTA stays "Launch to Meta" until either the
 // launch succeeds or a chat edit / creative change demotes the plan.
-function actionFor({ status, onApprove, onApproveCreatives, onPush, hasWarning, creativesReady, isLaunched }) {
+function actionFor({ status, onApprove, onApproveCreatives, onPush, hasWarning, creativesReady, isLaunched, hardGateBlocked }) {
   if (isLaunched) return { label: "Launched", handler: null, disabled: true };
   if (status === "draft") return { label: "Approve plan", handler: onApprove, disabled: false };
   if (status === "approved") {
@@ -31,6 +31,11 @@ function actionFor({ status, onApprove, onApproveCreatives, onPush, hasWarning, 
     };
   }
   if (status === "creatives_approved") {
+    // Hard pre-launch gate failures (no Meta account, no page, no funding
+    // source) block the launch button outright — see Phase 6 PreLaunchGates.
+    if (hardGateBlocked) {
+      return { label: "Launch to Meta", handler: null, disabled: true };
+    }
     return {
       label: hasWarning ? "Launch anyway" : "Launch to Meta",
       handler: onPush,
@@ -55,12 +60,16 @@ export default function WizardFooter({
   missingAdSets = [],
   viewedStep,
   onStepClick,
+  // Phase 6: pre-launch hard-gate state. When any hard gate fails, the
+  // launch button is disabled regardless of the warning/blocked props.
+  hardGateBlocked = false,
 }) {
   const unlockedIdx = furthestUnlockedIdx(status);
   const viewedIdx = STEPS.findIndex((s) => s.key === viewedStep);
   const action = actionFor({
     status, onApprove, onApproveCreatives, onPush,
     hasWarning: !!warning, creativesReady, isLaunched: status === "pushed" || !!success,
+    hardGateBlocked,
   });
 
   const isLaunched = status === "pushed" || !!success;

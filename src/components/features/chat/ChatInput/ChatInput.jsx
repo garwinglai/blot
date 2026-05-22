@@ -12,7 +12,6 @@ import ChatInputField from "./components/ChatInputField";
 import ChatInputUploadOverlay from "./components/ChatInputUploadOverlay";
 import ChatInputToolbar from "./components/ChatInputToolbar";
 import { findUnresolvedMentions } from "./utils/resolveMentions";
-import { ClockIcon, XMarkIcon } from "@heroicons/react/24/outline";
 
 const ROTATING_PLACEHOLDERS = [
   "Any advertising needs I can help with?",
@@ -29,8 +28,6 @@ export default function ChatInput({
   conversationId = null,
   onSubmit,
   onAbort = null,
-  queuedMessage = null,
-  onCancelQueued = null,
   assets = [],
   products = [],
   disabled = false,
@@ -153,25 +150,6 @@ export default function ChatInput({
         <p className="text-[11px] text-ink/50 pl-2 mb-1 select-none">
           cmd+click to select multiple
         </p>
-      )}
-      {queuedMessage && (
-        <div className="flex items-center gap-2 mb-2 px-3 py-1.5 bg-ink/[0.04] border border-ink/10 rounded-full text-[12px] text-ink/70">
-          <ClockIcon className="w-3.5 h-3.5 flex-shrink-0 text-ink/50" />
-          <span className="flex-shrink-0 text-ink/55">Sending next:</span>
-          <span className="truncate flex-1 text-ink/80">
-            {queuedMessage.content || (queuedMessage.imageCount > 0 ? `${queuedMessage.imageCount} image${queuedMessage.imageCount === 1 ? "" : "s"}` : "")}
-          </span>
-          {onCancelQueued && (
-            <button
-              type="button"
-              onClick={onCancelQueued}
-              className="flex-shrink-0 p-0.5 rounded hover:bg-ink/10 text-ink/50 hover:text-ink/80 transition-colors"
-              aria-label="Cancel queued message"
-            >
-              <XMarkIcon className="w-3.5 h-3.5" />
-            </button>
-          )}
-        </div>
       )}
       <div className="relative" ref={ui.containerRef}>
         <motion.div className="absolute inset-0 pointer-events-none" animate={{ scale: isBusy ? 0.98 : 1 }} transition={{ duration: 0.15, ease: "easeOut" }} style={{ borderRadius: "12px 12px 12px 0" }}>

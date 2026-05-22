@@ -26,6 +26,8 @@
  * scaling tool, not a testing tool.
  */
 
+import { planLearningPhasePassthrough } from "@/lib/ads/business/planLearningPhasePassthrough";
+
 const LEARNING_EVENTS = 50;
 const LEARNING_DAYS = 7;
 const FLOOR_TOO_LOW_RATIO = 0.7;     // stated daily under 70% of floor → daily_below_floor
@@ -57,6 +59,13 @@ const SCALE_CPA_BELOW_PCT = 0.7;           // 30% under projected → scale sign
  * @property {number} recommended_daily_cents
  * @property {number} recommended_duration_days
  * @property {number} recommended_total_cents
+ * @property {number|null} total_cash_cents — period-agnostic cash window
+ *   (monthly cycle, weekly cycle, lifetime total, or stated daily × duration)
+ *   used to compute learning_passthrough. Null when no stated intent.
+ * @property {Object|null} learning_passthrough — output of
+ *   planLearningPhasePassthrough: { learning_floor_daily_cents, runway_days_at_floor,
+ *   clears_learning_phase, events_projected_in_7_days, ... }. Null when projectedCpaCents
+ *   is missing. PRIMARY anchor for budget framing.
  * @property {number|null} kill_cpa_cents
  * @property {number} kill_at_day
  * @property {number} refresh_at_day
@@ -289,6 +298,36 @@ export function computeBudgetStrategy({
 
   const riskRules = composeRiskRules({ projectedCpaCents, breakEvenCpaCents });
 
+  // ── Total-cash window ────────────────────────────────────────────────
+  // The strategic question is "given this much cash and this projected CPA,
+  // what daily × duration clears Meta's 50 events / 7 days?". Derive a
+  // period-agnostic cash window so planLearningPhasePassthrough has the
+  // primary input it needs.
+  //   - monthly / weekly / lifetime+total: stated.total_cents IS the cycle cash
+  //   - daily + duration: daily × duration_days
+  //   - daily, no duration: daily × LEARNING_DAYS (treat as one-week sprint)
+  //   - vague / nothing stated: floor × LEARNING_DAYS (sizes a default sprint)
+  let totalCashCents = null;
+  if (stated.total_cents != null && stated.total_cents > 0) {
+    totalCashCents = stated.total_cents;
+  } else if (stated.daily_cents != null && stated.daily_cents > 0) {
+    totalCashCents = stated.daily_cents * (stated.duration_days || LEARNING_DAYS);
+  } else if (floorDailyCents > 0) {
+    totalCashCents = floorDailyCents * LEARNING_DAYS;
+  }
+
+  // Learning-phase pass-through plan — the PRIMARY anchor for budget
+  // recommendations. Meta needs 50 events / 7 days per ad set to exit
+  // learning; this primitive returns the daily that hits that threshold
+  // and how many days the cash buys at that pace.
+  const learningPassthrough = projectedCpaCents
+    ? planLearningPhasePassthrough({
+        totalCashCents,
+        projectedCpaCents,
+        adSetCount: 1, // single ad set during learning
+      })
+    : null;
+
   // ── Case classification ──────────────────────────────────────────────
   // Order matters: more-specific cases first, fall through to default.
   let kase = "default";
@@ -323,53 +362,63 @@ export function computeBudgetStrategy({
   } else if (stated.daily_cents != null && floorDailyCents > 0 && stated.daily_cents < floorDailyCents * FLOOR_TOO_LOW_RATIO) {
     kase = "daily_below_floor";
     statedShape = "daily";
-    // Two-option compose: stay at user's number (long runway) vs raise to floor.
-    const stretchedDays = recommendedDurationFromBudget({ dailyCents: stated.daily_cents, projectedCpaCents });
+    // Two-option compose: learning sprint (PRIMARY) vs stretched-stated-daily.
+    // The learning sprint is the anchor — clearing Meta's 50/7 threshold is
+    // the goal, the user's stated daily is the constraint we work around.
     options.push({
-      label: "Stay at $" + (stated.daily_cents / 100).toFixed(0) + "/day, run longer",
-      daily_cents: stated.daily_cents,
-      duration_days: stretchedDays,
-      total_cents: stated.daily_cents * stretchedDays,
-      why: `At this pace, ${stretchedDays} days to hit Meta's 50-event learning threshold.`,
-    });
-    options.push({
-      label: "Raise to $" + (floorDailyCents / 100).toFixed(0) + "/day, 7 days",
+      label: `Learning sprint — $${(floorDailyCents / 100).toFixed(0)}/day × 7 days`,
       daily_cents: floorDailyCents,
       duration_days: LEARNING_DAYS,
       total_cents: floorDailyCents * LEARNING_DAYS,
-      why: "Standard 7-day learning window at the recommended floor.",
+      why: `Clears Meta's 50 conversions per 7 days threshold — exits learning phase with usable performance signal.`,
+    });
+    const stretchedDays = recommendedDurationFromBudget({ dailyCents: stated.daily_cents, projectedCpaCents });
+    options.push({
+      label: `Stretched at $${(stated.daily_cents / 100).toFixed(0)}/day for ${stretchedDays} days`,
+      daily_cents: stated.daily_cents,
+      duration_days: stretchedDays,
+      total_cents: stated.daily_cents * stretchedDays,
+      why: `Honors your stated $${(stated.daily_cents / 100).toFixed(0)}/day. Below the learning floor — Meta needs roughly ${stretchedDays} days at this pace to see 50 conversions, which is past the 7-day learning window. Expect Learning Limited delivery.`,
     });
   } else if (stated.total_cents && !stated.daily_cents && stated.period === "total") {
     kase = "total_only";
     statedShape = "total";
-    // Two-option compose from the total: aggressive 4-day vs conservative 7-day.
+    // Primary = learning sprint at the floor (clears Meta's 50/7). Secondary =
+    // spread-the-total options. The user's question is "how do I best spend
+    // $T?"; the answer starts with "first clear learning at $F/day".
+    if (learningPassthrough && learningPassthrough.clears_learning_phase) {
+      options.push({
+        label: `Learning sprint — $${(floorDailyCents / 100).toFixed(0)}/day × 7 days`,
+        daily_cents: floorDailyCents,
+        duration_days: LEARNING_DAYS,
+        total_cents: floorDailyCents * LEARNING_DAYS,
+        why: `Clears Meta's 50 conversions per 7 days threshold. Uses $${((floorDailyCents * LEARNING_DAYS) / 100).toFixed(0)} of your $${(stated.total_cents / 100).toFixed(0)} total; the remaining $${((stated.total_cents - floorDailyCents * LEARNING_DAYS) / 100).toFixed(0)} extends the run on cleared signal.`,
+      });
+    }
     const aggressiveDaily = Math.round(stated.total_cents / 4);
     const conservativeDaily = Math.round(stated.total_cents / 7);
     options.push({
-      label: "Aggressive — 4 days",
-      daily_cents: aggressiveDaily,
-      duration_days: 4,
-      total_cents: stated.total_cents,
-      why: "Faster signal, higher concentration on creative.",
-    });
-    options.push({
-      label: "Conservative — 7 days",
+      label: `Spend all $${(stated.total_cents / 100).toFixed(0)} over 7 days — $${(conservativeDaily / 100).toFixed(0)}/day`,
       daily_cents: conservativeDaily,
       duration_days: 7,
       total_cents: stated.total_cents,
-      why: "Standard learning window, lower per-day risk.",
+      why: `Uses your full total in one learning window. ${conservativeDaily >= floorDailyCents ? "Clears the 50/7 threshold." : "Below the learning floor — expect Learning Limited delivery."}`,
+    });
+    options.push({
+      label: `Aggressive — $${(aggressiveDaily / 100).toFixed(0)}/day × 4 days`,
+      daily_cents: aggressiveDaily,
+      duration_days: 4,
+      total_cents: stated.total_cents,
+      why: "Faster signal, higher concentration on a single creative landing. Riskier if the creative misses.",
     });
   } else if (
     (stated.period === "weekly" || stated.period === "monthly")
     && stated.total_cents != null
     && !stated.daily_cents
   ) {
-    // User stated a weekly/monthly rate ("$500/month", "$3500/week"). Convert
-    // to daily-equivalent so we can consult on it against the learning floor.
-    // Two paths: stay at the user's pace (longer runway to hit 50 events)
-    // vs raise to the floor (standard 7-day window). When the daily-equivalent
-    // already meets the floor, just translate it for the user — no two-option
-    // compose needed.
+    // User stated a weekly/monthly rate ("$500/week", "$5000/month"). The
+    // strategic move is to anchor on Meta's 50/7 threshold, not on the
+    // arithmetic ÷7 or ÷30 of the stated number.
     const divisor = stated.period === "weekly" ? 7 : 30;
     const dailyEquivCents = Math.round(stated.total_cents / divisor);
     const belowFloor = floorDailyCents > 0 && dailyEquivCents < floorDailyCents * FLOOR_TOO_LOW_RATIO;
@@ -377,29 +426,42 @@ export function computeBudgetStrategy({
     statedShape = stated.period;
     weeklyOrMonthlyDailyEquivCents = dailyEquivCents;
     weeklyOrMonthlyBelowFloor = belowFloor;
+    const periodLabel = stated.period === "weekly" ? "week" : "month";
+
     if (belowFloor) {
+      // PRIMARY: learning sprint at floor, using a chunk of the period budget.
+      // SECONDARY: stay at stated pace (honest about Learning Limited consequence).
+      if (learningPassthrough) {
+        const sprintCost = floorDailyCents * LEARNING_DAYS;
+        const remainingCents = stated.total_cents - sprintCost;
+        const remainingNote = remainingCents > 0
+          ? ` Uses $${(sprintCost / 100).toFixed(0)} of your $${(stated.total_cents / 100).toFixed(0)}/${periodLabel}; the remaining $${(remainingCents / 100).toFixed(0)} extends the run on cleared learnings.`
+          : ` Uses your full $${(stated.total_cents / 100).toFixed(0)}/${periodLabel} budget.`;
+        options.push({
+          label: `Learning sprint — $${(floorDailyCents / 100).toFixed(0)}/day × 7 days`,
+          daily_cents: floorDailyCents,
+          duration_days: LEARNING_DAYS,
+          total_cents: sprintCost,
+          why: `Clears Meta's 50 conversions per 7 days threshold so the ad set exits learning phase.${remainingNote}`,
+        });
+      }
       const stretchedDays = recommendedDurationFromBudget({ dailyCents: dailyEquivCents, projectedCpaCents });
       options.push({
-        label: "Stay at $" + (dailyEquivCents / 100).toFixed(0) + "/day (your stated pace), run longer",
+        label: `Stretched at $${(dailyEquivCents / 100).toFixed(0)}/day (your $${(stated.total_cents / 100).toFixed(0)}/${periodLabel} ÷ ${divisor})`,
         daily_cents: dailyEquivCents,
         duration_days: stretchedDays,
         total_cents: dailyEquivCents * stretchedDays,
-        why: `$${(stated.total_cents / 100).toFixed(0)}/${stated.period === "weekly" ? "week" : "month"} ≈ $${(dailyEquivCents / 100).toFixed(0)}/day. At this pace, ~${stretchedDays} days to hit Meta's 50-event learning threshold.`,
-      });
-      options.push({
-        label: "Raise to $" + (floorDailyCents / 100).toFixed(0) + "/day, 7 days",
-        daily_cents: floorDailyCents,
-        duration_days: LEARNING_DAYS,
-        total_cents: floorDailyCents * LEARNING_DAYS,
-        why: "Standard 7-day learning window at the recommended floor.",
+        why: `$${(stated.total_cents / 100).toFixed(0)}/${periodLabel} ÷ ${divisor} = $${(dailyEquivCents / 100).toFixed(0)}/day. Below the learning floor — Meta needs about ${stretchedDays} days at this pace to see 50 conversions, past the 7-day window. Expect Learning Limited delivery.`,
       });
     } else {
+      // User's stated pace already clears the learning floor — just translate
+      // and confirm. Still cite the 50/7 anchor.
       options.push({
-        label: "Translate to $" + (dailyEquivCents / 100).toFixed(0) + "/day × 7 days",
+        label: `$${(dailyEquivCents / 100).toFixed(0)}/day × 7 days (your $${(stated.total_cents / 100).toFixed(0)}/${periodLabel} ÷ ${divisor})`,
         daily_cents: dailyEquivCents,
         duration_days: LEARNING_DAYS,
         total_cents: dailyEquivCents * LEARNING_DAYS,
-        why: `$${(stated.total_cents / 100).toFixed(0)}/${stated.period === "weekly" ? "week" : "month"} works out to $${(dailyEquivCents / 100).toFixed(0)}/day — comfortably above the learning-phase floor.`,
+        why: `$${(stated.total_cents / 100).toFixed(0)}/${periodLabel} works out to $${(dailyEquivCents / 100).toFixed(0)}/day — comfortably above the learning floor (clears Meta's 50 conversions per 7 days threshold).`,
       });
     }
   } else if (stated.vague_descriptor) {
@@ -462,6 +524,8 @@ export function computeBudgetStrategy({
     recommended_daily_cents: recommendedDailyCents,
     recommended_duration_days: recommendedDurationDays,
     recommended_total_cents: recommendedTotalCents,
+    total_cash_cents: totalCashCents,
+    learning_passthrough: learningPassthrough,
     ...riskRules,
     frontload_option: frontload,
     options,

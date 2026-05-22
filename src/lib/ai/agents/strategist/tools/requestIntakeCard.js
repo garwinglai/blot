@@ -63,16 +63,19 @@ const SUB_NICHE_INDUSTRIES = [
 
 // ── chat_reasoning parameter description ─────────────────────────────────
 //
-// The chat_reasoning parameter description is loaded into the model's tool
-// schema on every call. The legacy variant below is ~110 lines of HARD
-// CONSTRAINTS + DURATION-WHY MANDATORY + VOICE rules + "two short paragraphs"
-// prescriptions that produce templated chat output. The thin variant
-// follows Anthropic's guidance: role + principles + varied examples, no
-// prescribed structure / section counts / mandatory beats.
+// chat_reasoning is now a thin pointer. The real per-card prose mandate
+// (sections + bullets + math + learning-phase reasoning + stated-budget
+// evaluation for budget_schedule) lives in the system prompt's [NEXT TOPIC]
+// block, rendered from a shared module at
+// src/lib/ai/agents/blot/intakeConversation/nextTopicBlocks.js. Both the
+// runIntakeTurn path (intake-submit gather, plan-start, plan-resume) and the
+// runBlot path (free-form chat that lands here via request_intake_card) read
+// the same block, so the budget step looks identical regardless of entry.
 //
-// Gated on STRATEGIST_PROMPT_THIN env var (same flag as systemPrompt.js +
-// runStrategist.js continuation directives). Read at module load; restart
-// dev server to flip.
+// The verbose THIN_CHAT_REASONING_DESC / LEGACY_CHAT_REASONING_DESC variants
+// below are kept for one release as a fallback when [NEXT TOPIC] is absent
+// (e.g. older callers that don't pre-compute strategist context). Default
+// behavior: trust the system prompt; this description points the LLM there.
 
 const THIN_CHAT_REASONING_DESC = [
   "REQUIRED. Plain-English chat that streams above the card. Do NOT also write this in your text response — the tool emits it. Duplicating creates the 'Blot responded twice' bug.",
@@ -302,9 +305,26 @@ const LEGACY_CHAT_REASONING_DESC =
   "- meta_pixel: short opener naming the pixel choice + why it matters " +
   "for optimization.";
 
-const CHAT_REASONING_DESC = process.env.STRATEGIST_PROMPT_THIN === "true"
-  ? THIN_CHAT_REASONING_DESC
-  : LEGACY_CHAT_REASONING_DESC;
+// Thin pointer — defers structure + content to the system prompt's [NEXT
+// TOPIC] block (single source of truth across runIntakeTurn + runBlot paths).
+// The verbose THIN/LEGACY variants stay in the module as a behavior fallback
+// when [NEXT TOPIC] is absent (older callers, edge cases) but are no longer
+// the primary mandate.
+const SHARED_CHAT_REASONING_DESC = [
+  "REQUIRED. Plain-English chat that streams above the card.",
+  "",
+  "The system prompt's [NEXT TOPIC] block tells you what prose to write for this card_type — read it. It carries the per-field data (numbers, sources, options) plus the structural guidance (sections + bullets vs. flowing prose, what to teach, what to hold).",
+  "",
+  "For budget_schedule specifically: [NEXT TOPIC] mandates sections + bullets (Daily / Benchmarks / The math / Why $X/day) — math is dense and scanning beats reading. Follow that shape. Cite the [Budget recommendation] numbers verbatim; do not invent figures.",
+  "",
+  "If [NEXT TOPIC] is absent (rare — older context paths), default to a short strategist's lead-in: name the call, give one grounded reason, hand to the card. No more than 2-3 paragraphs. No filler.",
+  "",
+  "Do NOT also write this text in your text response — the tool emits it. Duplicating creates the 'Blot responded twice' bug.",
+].join("\n");
+
+const CHAT_REASONING_DESC = process.env.STRATEGIST_PROMPT_LEGACY === "true"
+  ? LEGACY_CHAT_REASONING_DESC
+  : SHARED_CHAT_REASONING_DESC;
 
 export function createIntakeCardTools(ctx) {
   return {
@@ -398,6 +418,34 @@ export function createIntakeCardTools(ctx) {
                   `Do not surface another intake card — call propose_plan_document to articulate the plan.`,
             });
           }
+        }
+
+        // Already-pending guard. The matching card is already in the latest
+        // assistant message and the user hasn't submitted it yet — re-
+        // requesting it surfaces a duplicate card above the new prose,
+        // producing the "the card is above, but you said below" confusion
+        // from the dogfood log. Resolution: reject here, tell the LLM to
+        // reference the existing card in prose instead. Aliases (budget,
+        // schedule) collapse to budget_schedule for comparison since they
+        // all render the same card. product_pricing skips the already-
+        // filled guard above (no schema field) but DOES participate here.
+        const aliasMap = { budget: "budget_schedule", schedule: "budget_schedule" };
+        const normalizedRequested = aliasMap[card_type] || card_type;
+        const normalizedPending = aliasMap[ctx?.latestPendingIntakeCardType] || ctx?.latestPendingIntakeCardType;
+        if (normalizedPending && normalizedPending === normalizedRequested) {
+          console.warn("[strategist:request_intake_card] rejected already_pending", {
+            card_type,
+            pending_card_type: ctx.latestPendingIntakeCardType,
+          });
+          return JSON.stringify({
+            ok: false,
+            error: "card_already_pending",
+            message:
+              `The ${card_type} card is already pending in the latest assistant message — ` +
+              `the user hasn't submitted it yet. Do NOT call request_intake_card again. ` +
+              `Reference the existing card in your prose instead — say "confirm in the ${card_type} card above" ` +
+              `or "click Resume on the planning pill". Do not say "card below."`,
+          });
         }
 
         // Server-side guard for sub_niche misuse. The LLM has hallucinated

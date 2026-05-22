@@ -1,0 +1,340 @@
+import { describe, it, expect } from "vitest";
+import {
+  ROW_KEYS,
+  isRowFilled,
+  deriveStatus,
+  reconcileStatuses,
+  isRowLocked,
+  toggleLock,
+  setLock,
+  deriveCounts,
+  applyRowUpdate,
+  mergeCopy,
+  makeBlankCreative,
+  seedCreatives,
+  validateCreative,
+} from "../cohortDraftShape";
+
+const blank = makeBlankCreative({ ad_index: 0 });
+
+const filled = {
+  ad_index: 1,
+  ad_set_role: "cold",
+  angle: { label: "Problem-aware", framework: "PAS", awareness_level: "problem" },
+  hook: "Sensitive skin? Try this.",
+  asset_id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+  cta: "SHOP_NOW",
+  copy: {
+    primary_texts: [{ text: "Calm sensitive skin in 7 days." }],
+    headlines: [{ text: "Made for sensitive skin" }],
+    descriptions: [{ text: "Risk-free 30-day guarantee" }],
+  },
+  status: "in_progress",
+};
+
+// ── isRowFilled ──────────────────────────────────────────────────────────
+
+describe("isRowFilled", () => {
+  it("returns false for every row on a blank creative", () => {
+    for (const k of ROW_KEYS) {
+      expect(isRowFilled(blank, k), `blank ${k} should be empty`).toBe(false);
+    }
+  });
+
+  it("returns true for every row on a fully populated creative", () => {
+    for (const k of ROW_KEYS) {
+      expect(isRowFilled(filled, k), `filled ${k} should be true`).toBe(true);
+    }
+  });
+
+  it("considers a hook with only whitespace as empty", () => {
+    expect(isRowFilled({ ...filled, hook: "   " }, "hook")).toBe(false);
+  });
+
+  it("considers angle filled when label OR framework is present", () => {
+    expect(isRowFilled({ ...filled, angle: { label: "x" } }, "angle")).toBe(true);
+    expect(isRowFilled({ ...filled, angle: { framework: "PAS" } }, "angle")).toBe(true);
+    expect(isRowFilled({ ...filled, angle: {} }, "angle")).toBe(false);
+  });
+
+  it("considers copy filled only when both primary_text + headline exist", () => {
+    const onlyPrimary = { ...filled, copy: { primary_texts: [{ text: "x" }], headlines: [], descriptions: [] } };
+    const onlyHeadline = { ...filled, copy: { primary_texts: [], headlines: [{ text: "y" }], descriptions: [] } };
+    expect(isRowFilled(onlyPrimary, "copy")).toBe(false);
+    expect(isRowFilled(onlyHeadline, "copy")).toBe(false);
+  });
+
+  it("returns false for unknown row keys", () => {
+    expect(isRowFilled(filled, "unknown")).toBe(false);
+  });
+});
+
+// ── deriveStatus ─────────────────────────────────────────────────────────
+
+describe("deriveStatus", () => {
+  it("empty when nothing filled", () => {
+    expect(deriveStatus(blank)).toBe("empty");
+  });
+
+  it("complete when all required rows filled", () => {
+    expect(deriveStatus(filled)).toBe("complete");
+  });
+
+  it("in_progress when some rows filled but not all required", () => {
+    const partial = { ...filled, hook: null };
+    expect(deriveStatus(partial)).toBe("in_progress");
+  });
+
+  it("complete does NOT require description (optional row)", () => {
+    const noDesc = {
+      ...filled,
+      copy: { ...filled.copy, descriptions: [] },
+    };
+    expect(deriveStatus(noDesc)).toBe("complete");
+  });
+
+  it("returns empty for null input", () => {
+    expect(deriveStatus(null)).toBe("empty");
+  });
+});
+
+// ── reconcileStatuses ────────────────────────────────────────────────────
+
+describe("reconcileStatuses", () => {
+  it("rewrites status on every creative based on actual content", () => {
+    const input = [
+      { ...filled, status: "empty" },         // mislabeled
+      { ...blank, status: "complete" },        // mislabeled
+    ];
+    const out = reconcileStatuses(input);
+    expect(out[0].status).toBe("complete");
+    expect(out[1].status).toBe("empty");
+  });
+
+  it("returns empty array for non-array input", () => {
+    expect(reconcileStatuses(null)).toEqual([]);
+    expect(reconcileStatuses(undefined)).toEqual([]);
+  });
+
+  it("does not mutate input", () => {
+    const input = [{ ...filled, status: "empty" }];
+    const before = JSON.parse(JSON.stringify(input));
+    reconcileStatuses(input);
+    expect(input).toEqual(before);
+  });
+});
+
+// ── Lock helpers ─────────────────────────────────────────────────────────
+
+describe("isRowLocked / toggleLock / setLock", () => {
+  it("defaults to unlocked when state has no entry", () => {
+    expect(isRowLocked({}, 0, "angle")).toBe(false);
+    expect(isRowLocked(null, 0, "angle")).toBe(false);
+  });
+
+  it("toggleLock flips the boolean", () => {
+    const s1 = toggleLock({}, 0, "angle");
+    expect(s1["0"].angle).toBe(true);
+    const s2 = toggleLock(s1, 0, "angle");
+    expect(s2["0"].angle).toBe(false);
+  });
+
+  it("setLock assigns explicitly", () => {
+    const s = setLock({}, 1, "hook", true);
+    expect(s["1"].hook).toBe(true);
+    const s2 = setLock(s, 1, "hook", false);
+    expect(s2["1"].hook).toBe(false);
+  });
+
+  it("ignores unknown row_keys (no-op)", () => {
+    const s = toggleLock({}, 0, "not_a_row");
+    expect(s).toEqual({});
+  });
+
+  it("isRowLocked handles both numeric and string ad_index keys", () => {
+    expect(isRowLocked({ "0": { angle: true } }, 0, "angle")).toBe(true);
+    expect(isRowLocked({ 1: { angle: true } }, 1, "angle")).toBe(true);
+  });
+
+  it("does not mutate input on toggleLock or setLock", () => {
+    const original = { "0": { angle: true } };
+    const snap = JSON.parse(JSON.stringify(original));
+    toggleLock(original, 0, "angle");
+    setLock(original, 1, "hook", true);
+    expect(original).toEqual(snap);
+  });
+});
+
+// ── deriveCounts ─────────────────────────────────────────────────────────
+
+describe("deriveCounts", () => {
+  it("returns zeros for empty array", () => {
+    expect(deriveCounts([])).toEqual({
+      total: 0, complete: 0, in_progress: 0, empty: 0, allComplete: false,
+    });
+  });
+
+  it("counts each status correctly", () => {
+    const creatives = [
+      { ...blank, ad_index: 0 },                                       // empty
+      { ...filled, ad_index: 1 },                                       // complete
+      { ...filled, ad_index: 2, hook: null, status: "in_progress" },    // in_progress
+    ];
+    const counts = deriveCounts(creatives);
+    expect(counts.total).toBe(3);
+    expect(counts.complete).toBe(1);
+    expect(counts.in_progress).toBe(1);
+    expect(counts.empty).toBe(1);
+    expect(counts.allComplete).toBe(false);
+  });
+
+  it("allComplete true when every creative is complete", () => {
+    const counts = deriveCounts([filled, { ...filled, ad_index: 2 }]);
+    expect(counts.allComplete).toBe(true);
+  });
+});
+
+// ── applyRowUpdate ───────────────────────────────────────────────────────
+
+describe("applyRowUpdate", () => {
+  it("updates angle and re-derives status", () => {
+    const updated = applyRowUpdate(blank, "angle", { label: "Problem-aware" });
+    expect(updated.angle.label).toBe("Problem-aware");
+    expect(updated.status).toBe("in_progress");
+  });
+
+  it("updates hook string", () => {
+    const updated = applyRowUpdate(blank, "hook", "Try this!");
+    expect(updated.hook).toBe("Try this!");
+  });
+
+  it("updates asset_id from rowKey 'asset'", () => {
+    const updated = applyRowUpdate(blank, "asset", "aaaa-uuid");
+    expect(updated.asset_id).toBe("aaaa-uuid");
+  });
+
+  it("updates cta", () => {
+    const updated = applyRowUpdate(blank, "cta", "SHOP_NOW");
+    expect(updated.cta).toBe("SHOP_NOW");
+  });
+
+  it("merges copy patches (replaces sub-arrays present in patch)", () => {
+    const start = applyRowUpdate(blank, "copy", {
+      primary_texts: [{ text: "P1" }],
+      headlines: [{ text: "H1" }],
+    });
+    expect(start.copy.primary_texts).toEqual([{ text: "P1" }]);
+    expect(start.copy.headlines).toEqual([{ text: "H1" }]);
+    expect(start.copy.descriptions).toEqual([]);
+
+    const updated = applyRowUpdate(start, "copy", {
+      primary_texts: [{ text: "P2" }, { text: "P3" }],
+      // headlines omitted → preserved
+    });
+    expect(updated.copy.primary_texts).toHaveLength(2);
+    expect(updated.copy.headlines).toEqual([{ text: "H1" }]);
+  });
+
+  it("does nothing for unknown rowKey", () => {
+    const before = JSON.parse(JSON.stringify(filled));
+    const after = applyRowUpdate(filled, "unknown", "x");
+    expect(after).toEqual(before);
+  });
+
+  it("re-derives status to 'complete' when last required row fills in", () => {
+    const almost = applyRowUpdate(blank, "angle", { label: "A" });
+    expect(almost.status).toBe("in_progress");
+    const withHook = applyRowUpdate(almost, "hook", "h");
+    const withAsset = applyRowUpdate(withHook, "asset", "uuid");
+    const withCta = applyRowUpdate(withAsset, "cta", "SHOP_NOW");
+    const withCopy = applyRowUpdate(withCta, "copy", {
+      primary_texts: [{ text: "P" }],
+      headlines: [{ text: "H" }],
+    });
+    expect(withCopy.status).toBe("complete");
+  });
+});
+
+// ── mergeCopy ────────────────────────────────────────────────────────────
+
+describe("mergeCopy", () => {
+  it("returns clean shape when nothing is supplied", () => {
+    const result = mergeCopy(null, null);
+    expect(result).toEqual({ primary_texts: [], headlines: [], descriptions: [] });
+  });
+
+  it("preserves existing arrays not present in patch", () => {
+    const existing = { primary_texts: [{ text: "P" }], headlines: [], descriptions: [{ text: "D" }] };
+    const patched = mergeCopy(existing, { headlines: [{ text: "H" }] });
+    expect(patched.primary_texts).toEqual([{ text: "P" }]);
+    expect(patched.headlines).toEqual([{ text: "H" }]);
+    expect(patched.descriptions).toEqual([{ text: "D" }]);
+  });
+});
+
+// ── makeBlankCreative + seedCreatives ────────────────────────────────────
+
+describe("makeBlankCreative", () => {
+  it("creates a creative with ad_index + role + empty status", () => {
+    const c = makeBlankCreative({ ad_index: 5, ad_set_role: "retargeting" });
+    expect(c.ad_index).toBe(5);
+    expect(c.ad_set_role).toBe("retargeting");
+    expect(c.status).toBe("empty");
+    expect(c.copy.primary_texts).toEqual([]);
+  });
+
+  it("defaults role to 'cold'", () => {
+    const c = makeBlankCreative({ ad_index: 0 });
+    expect(c.ad_set_role).toBe("cold");
+  });
+});
+
+describe("seedCreatives", () => {
+  it("flat-maps groups → indexed creatives", () => {
+    const cs = seedCreatives([
+      { role: "cold", count: 2 },
+      { role: "retargeting", count: 1 },
+    ]);
+    expect(cs).toHaveLength(3);
+    expect(cs[0].ad_set_role).toBe("cold");
+    expect(cs[1].ad_set_role).toBe("cold");
+    expect(cs[2].ad_set_role).toBe("retargeting");
+    expect(cs.map((c) => c.ad_index)).toEqual([0, 1, 2]);
+  });
+
+  it("returns empty array on no groups", () => {
+    expect(seedCreatives([])).toEqual([]);
+    expect(seedCreatives(null)).toEqual([]);
+  });
+});
+
+// ── validateCreative ─────────────────────────────────────────────────────
+
+describe("validateCreative", () => {
+  it("accepts a well-shaped creative", () => {
+    expect(validateCreative(filled).valid).toBe(true);
+    expect(validateCreative(blank).valid).toBe(true);
+  });
+
+  it("rejects non-object", () => {
+    expect(validateCreative(null).valid).toBe(false);
+    expect(validateCreative("string").valid).toBe(false);
+  });
+
+  it("rejects non-number ad_index", () => {
+    const v = validateCreative({ ...blank, ad_index: "0" });
+    expect(v.valid).toBe(false);
+    expect(v.reason).toMatch(/ad_index/);
+  });
+
+  it("rejects non-string cta when present", () => {
+    const v = validateCreative({ ...blank, cta: 5 });
+    expect(v.valid).toBe(false);
+    expect(v.reason).toMatch(/cta/);
+  });
+
+  it("rejects non-object copy", () => {
+    const v = validateCreative({ ...blank, copy: "not an object" });
+    expect(v.valid).toBe(false);
+  });
+});

@@ -62,27 +62,40 @@ describe("computeBudgetStrategy", () => {
     expect(s.honored_user_inputs).toEqual([]);
   });
 
-  it("daily_below_floor — stated daily under 70% of floor surfaces both paths", () => {
+  it("daily_below_floor — surfaces learning sprint first, stretched-stated-daily second", () => {
     const extracted = { stated_daily_cents: 5000 }; // way under 28k floor
     const s = computeBudgetStrategy({
       workingDraft: baseDraft, contextSnapshot: baseCtx, budgetRecommendation: { ...baseRec, stated_daily_cents: 5000 }, extracted,
     });
     expect(s.case).toBe("daily_below_floor");
     expect(s.options.length).toBeGreaterThanOrEqual(2);
-    expect(s.options[0].duration_days).toBeGreaterThan(7); // longer runway
-    expect(s.options[1].daily_cents).toBe(baseRec.recommended_daily_cents);
+    // PRIMARY: learning sprint at floor × 7 days (clears Meta's 50/7 threshold).
+    expect(s.options[0].daily_cents).toBe(baseRec.recommended_daily_cents);
+    expect(s.options[0].duration_days).toBe(7);
+    // SECONDARY: stretched at user's stated daily.
+    expect(s.options[1].daily_cents).toBe(5000);
+    expect(s.options[1].duration_days).toBeGreaterThan(7);
     expect(s.honored_user_inputs).toContain("stated_daily");
   });
 
-  it("total_only — splits a stated total into aggressive/conservative", () => {
-    const extracted = { stated_total_cents: 200000, stated_period: "total" };
+  it("total_only — surfaces learning sprint first, then total-spread options", () => {
+    // $2000 total, projected $40 CPA → floor = ceil(50 × 4000 / 7) = 28572 cents/day.
+    // Learning sprint = 28572 × 7 = 200004 cents = $2000.04, requires runway ≥ 7.
+    // $200000 / 28572 = 6 (floors to 6 days) → clears_learning_phase=false here.
+    // So the sprint option only appears when clears_learning_phase is true; with
+    // a tighter $200k total, the test should expect 2 options (the two spread
+    // options). Bump the total so the sprint clears.
+    const extracted = { stated_total_cents: 500000, stated_period: "total" };
     const s = computeBudgetStrategy({
       workingDraft: baseDraft, contextSnapshot: baseCtx, budgetRecommendation: baseRec, extracted,
     });
     expect(s.case).toBe("total_only");
-    expect(s.options.length).toBe(2);
-    expect(s.options[0].duration_days).toBe(4);
-    expect(s.options[1].duration_days).toBe(7);
+    // 3 options when clears_learning_phase: sprint + conservative-7d + aggressive-4d.
+    expect(s.options.length).toBe(3);
+    expect(s.options[0].duration_days).toBe(7); // learning sprint
+    expect(s.options[0].daily_cents).toBe(baseRec.recommended_daily_cents); // = floor
+    expect(s.options[1].duration_days).toBe(7); // conservative full-spread
+    expect(s.options[2].duration_days).toBe(4); // aggressive
     expect(s.honored_user_inputs).toContain("stated_total");
   });
 
@@ -164,7 +177,7 @@ describe("computeBudgetStrategy", () => {
     expect(s.kill_at_day).toBe(3);
   });
 
-  it("monthly_period — below floor surfaces stay-vs-raise paths", () => {
+  it("monthly_period — below floor surfaces learning sprint first, stretched pace second", () => {
     // $500/month → ~$17/day, well below the $285.72 floor.
     const extracted = { stated_total_cents: 50000, stated_period: "monthly" };
     const s = computeBudgetStrategy({
@@ -173,14 +186,29 @@ describe("computeBudgetStrategy", () => {
     expect(s.case).toBe("monthly_period");
     expect(s.stated_shape).toBe("monthly");
     expect(s.options.length).toBe(2);
-    // First option = user's pace, stretched runway. Second = floor + 7d.
-    expect(s.options[0].daily_cents).toBe(Math.round(50000 / 30));
-    expect(s.options[0].duration_days).toBeGreaterThan(7);
-    expect(s.options[1].daily_cents).toBe(baseRec.recommended_daily_cents);
-    expect(s.options[1].duration_days).toBe(7);
+    // PRIMARY: learning sprint at floor × 7 days.
+    expect(s.options[0].daily_cents).toBe(baseRec.recommended_daily_cents);
+    expect(s.options[0].duration_days).toBe(7);
+    // SECONDARY: stretched at user's stated $/day pace.
+    expect(s.options[1].daily_cents).toBe(Math.round(50000 / 30));
+    expect(s.options[1].duration_days).toBeGreaterThan(7);
     // Blot recommends the floor when user's stated pace is below it.
     expect(s.recommended_daily_cents).toBe(baseRec.recommended_daily_cents);
     expect(s.honored_user_inputs).toContain("stated_total");
+  });
+
+  it("monthly_period — exposes learning_passthrough + total_cash_cents", () => {
+    // Snowboard case: $5000/month at $40 projected CPA, $50 break-even.
+    // Floor = ceil(50 × 4000 / 7) = 28572 cents/day. Runway = floor(500000/28572) = 17.
+    const extracted = { stated_total_cents: 500000, stated_period: "monthly" };
+    const s = computeBudgetStrategy({
+      workingDraft: baseDraft, contextSnapshot: baseCtx, budgetRecommendation: baseRec, extracted,
+    });
+    expect(s.total_cash_cents).toBe(500000);
+    expect(s.learning_passthrough).not.toBeNull();
+    expect(s.learning_passthrough.learning_floor_daily_cents).toBe(28572);
+    expect(s.learning_passthrough.clears_learning_phase).toBe(true);
+    expect(s.learning_passthrough.runway_days_at_floor).toBeGreaterThan(7);
   });
 
   it("weekly_period — daily-equiv above floor confirms the translation", () => {

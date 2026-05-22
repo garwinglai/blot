@@ -63,8 +63,8 @@ describe("request_intake_card — already-filled guard", () => {
     expect(result.ok).toBe(false);
     expect(result.error).toBe("field_already_filled");
     expect(result.message).toMatch(/Product is already filled/);
-    // Next required after product is budget.
-    expect(result.message).toMatch(/card_type="budget_schedule"/);
+    // Next required after product is audience (customer_list).
+    expect(result.message).toMatch(/card_type="customer_list"/);
   });
 
   it("when every required field is filled, message tells LLM to propose the plan instead", async () => {
@@ -172,6 +172,118 @@ describe("request_intake_card — already-filled guard", () => {
 
     // No workingDraft → no fields filled → guard doesn't fire → success.
     expect(result.ok).toBe(true);
+  });
+});
+
+describe("request_intake_card — already-pending guard", () => {
+  // Dogfood scenario: user submits audience, synthetic trigger surfaces
+  // budget card. User then asks "what do you recommend?" in chat. LLM
+  // (helpfully) calls request_intake_card for budget_schedule AGAIN — a
+  // duplicate above-the-prose card pops up. This guard rejects the
+  // duplicate and tells the LLM to reference the existing card instead.
+
+  it("rejects when same card_type is pending in the latest assistant message", async () => {
+    const tool = makeTool({
+      workingDraft: { user_inputs: { product_id_choice: "p1" } },
+      latestPendingIntakeCardType: "budget_schedule",
+    });
+
+    const result = JSON.parse(
+      await tool.execute({
+        card_type: "budget_schedule",
+        reason: "Re-surface budget after user asked for a recommendation",
+        chat_reasoning: VALID_CHAT_REASONING,
+      })
+    );
+
+    expect(result.ok).toBe(false);
+    expect(result.error).toBe("card_already_pending");
+    // The rejection message must teach the LLM what to do instead.
+    expect(result.message).toMatch(/already pending/);
+    expect(result.message).toMatch(/Do NOT call request_intake_card again/);
+    expect(result.message).toMatch(/card above/);
+    expect(result.message).toMatch(/Resume on the planning pill/);
+    // Must explicitly forbid the "card below" framing that produced the bug.
+    expect(result.message).toMatch(/Do not say "card below\."/);
+  });
+
+  it("collapses budget/schedule aliases to budget_schedule for the comparison", async () => {
+    // Legacy alias "budget" should still trigger the pending guard when
+    // budget_schedule is the pending card. Without alias collapsing, the
+    // LLM could bypass the guard by calling the legacy name.
+    const tool = makeTool({
+      workingDraft: { user_inputs: { product_id_choice: "p1" } },
+      latestPendingIntakeCardType: "budget_schedule",
+    });
+
+    const result = JSON.parse(
+      await tool.execute({
+        card_type: "budget", // legacy alias
+        reason: "Try the legacy alias",
+        chat_reasoning: VALID_CHAT_REASONING,
+      })
+    );
+
+    expect(result.ok).toBe(false);
+    expect(result.error).toBe("card_already_pending");
+  });
+
+  it("does NOT reject when card_type differs from pending", async () => {
+    // Customer_list pending; LLM correctly moves on to budget. Should pass.
+    const tool = makeTool({
+      workingDraft: { user_inputs: { product_id_choice: "p1" } },
+      latestPendingIntakeCardType: "customer_list",
+    });
+
+    const result = JSON.parse(
+      await tool.execute({
+        card_type: "budget_schedule",
+        reason: "Move forward to budget",
+        chat_reasoning: VALID_CHAT_REASONING,
+      })
+    );
+
+    expect(result.ok).toBe(true);
+  });
+
+  it("does NOT reject when no card is pending", async () => {
+    // No prior intake_card_request in history → ctx has null. Tool succeeds.
+    const tool = makeTool({
+      workingDraft: { user_inputs: { product_id_choice: "p1" } },
+      // latestPendingIntakeCardType omitted (undefined)
+    });
+
+    const result = JSON.parse(
+      await tool.execute({
+        card_type: "budget_schedule",
+        reason: "Fresh request, nothing pending",
+        chat_reasoning: VALID_CHAT_REASONING,
+      })
+    );
+
+    expect(result.ok).toBe(true);
+  });
+
+  it("also gates product_pricing duplicates (no schema field, but pending guard applies)", async () => {
+    // product_pricing has no INTAKE_FIELDS entry so the already-filled
+    // guard skips it. The pending guard fills that gap — pricing card
+    // duplicates would otherwise sneak through.
+    const tool = makeTool({
+      workingDraft: { user_inputs: { product_id_choice: "p1" } },
+      latestPendingIntakeCardType: "product_pricing",
+    });
+
+    const result = JSON.parse(
+      await tool.execute({
+        card_type: "product_pricing",
+        product_id: "p1",
+        reason: "Try to resurface pricing",
+        chat_reasoning: VALID_CHAT_REASONING,
+      })
+    );
+
+    expect(result.ok).toBe(false);
+    expect(result.error).toBe("card_already_pending");
   });
 });
 

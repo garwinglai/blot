@@ -8,6 +8,7 @@ import PreLaunchAudienceRow from "../PlanBriefView/PreLaunchAudienceRow";
 import BudgetDurationHeadline from "./BudgetDurationHeadline";
 import AudiencePerAdSet from "./AudiencePerAdSet";
 import CreativeThumbnailGrid from "./CreativeThumbnailGrid";
+import PreLaunchGates from "./PreLaunchGates";
 import { countLaunchStructure } from "./utils";
 
 // Pre-launch confirmation page. Last read of what's about to be created on
@@ -36,6 +37,8 @@ export default function LaunchReviewView({
           {campaignsCount} campaign{campaignsCount === 1 ? "" : "s"} · {adSetsCount} ad set{adSetsCount === 1 ? "" : "s"} · {adsCount} ad{adsCount === 1 ? "" : "s"} will be created on Meta.
         </p>
       </section>
+
+      <PreLaunchGates planId={plan?.id} />
 
       <section>
         <h3 className="text-[15px] font-semibold text-ink mb-3">Audience</h3>

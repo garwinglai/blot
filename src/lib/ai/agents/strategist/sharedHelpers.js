@@ -141,12 +141,17 @@ export function composeProfitabilityResponse({ rec, product, products }) {
     : "other SKUs in your catalog that may have stronger unit economics";
 
   const lines = [];
-  lines.push(`**Heads up** — projected **${$(projected)} per customer** vs your **${$(breakEven)} break-even**, so we'd lose roughly **${$(lossCents)} per sale** at these rates (${$(aov)} average order at ${margin}% margin).`);
+  // Label every dollar figure with its kind: projected = cost to acquire,
+  // break-even = max acquisition cost that keeps the unit profitable, loss =
+  // how much margin gets eaten per sale. AOV is order-history basket total
+  // (not per-unit price) — always render as "average order value", never
+  // as "/unit" or "/<product>".
+  lines.push(`**Heads up** — projected **${$(projected)} cost to acquire a customer** vs your **${$(breakEven)} break-even cost per customer**, so we'd lose roughly **${$(lossCents)} in margin per sale** at these rates (${$(aov)} average order value at ${margin}% product margin).`);
   lines.push("");
   lines.push("Three things worth knowing before you commit:");
   lines.push("");
-  lines.push(`- **Raise the average order to ${targetAovCents ? $(targetAovCents) + "+" : "close the gap"}** — ${bundleHint}; offer a checkout upsell; introduce a tune-up or service add-on.`);
-  lines.push(`- **Raise the margin to ~${targetMarginPct ?? "?"}%** — renegotiate supplier costs; consider drop-shipping a higher-margin variant; check if there's a private-label option.`);
+  lines.push(`- **Raise the average order value to ${targetAovCents ? $(targetAovCents) + "+" : "close the gap"}** — ${bundleHint}; offer a checkout upsell; introduce a tune-up or service add-on.`);
+  lines.push(`- **Raise the product margin to ~${targetMarginPct ?? "?"}%** — renegotiate supplier costs; consider drop-shipping a higher-margin variant; check if there's a private-label option.`);
   lines.push(`- **Pick a different product** — your catalog has ${altNames}, which may pencil out better.`);
   lines.push("");
   lines.push("Want to push through anyway, or fix one of these first?");

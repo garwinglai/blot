@@ -32,7 +32,7 @@ const NUM_INPUT = "bg-transparent text-[12px] text-ink outline-none [appearance:
 // and the largest realistic value ($9999.99 / 100%).
 export const PRODUCT_GRID = "grid grid-cols-[28px_minmax(0,1fr)_76px_76px_72px_92px] gap-x-1.5 items-center";
 
-export default function ProductRow({ product, images = [], onAddImages, onDelete, onSetDefaultImage, onRemoveImage }) {
+export default function ProductRow({ product, images = [], onAddImages, onDelete, onSetDefaultImage, onRemoveImage, trackSave }) {
   const [name, setName] = useState(product.title || product.product_name || "");
   const [url, setUrl] = useState(product.product_url || "");
   const [price, setPrice] = useState(fmt(product.price_cents));
@@ -73,21 +73,25 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
   const profitDollars = marginPct > 0 && priceCents > 0 ? ((priceCents * marginPct) / 10000).toFixed(2) : null;
 
   const save = useCallback(async () => {
-    await fetch("/api/shopify/products", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        productId,
-        price_cents: priceCents,
-        aov_cents: aovCents,
-        margin_percent: marginPct,
-        title: name,
-        product_url: url || null,
-        product_type: productType || null,
-      }),
-    });
-    mutate("shopify-products");
-  }, [productId, priceCents, aovCents, marginPct, name, url, productType]);
+    const run = async () => {
+      await fetch("/api/shopify/products", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          productId,
+          price_cents: priceCents,
+          aov_cents: aovCents,
+          margin_percent: marginPct,
+          title: name,
+          product_url: url || null,
+          product_type: productType || null,
+        }),
+      });
+      mutate("shopify-products");
+    };
+    if (trackSave) await trackSave(run);
+    else await run();
+  }, [productId, priceCents, aovCents, marginPct, name, url, productType, trackSave]);
 
   useEffect(() => {
     if (!mountedRef.current) { mountedRef.current = true; return; }

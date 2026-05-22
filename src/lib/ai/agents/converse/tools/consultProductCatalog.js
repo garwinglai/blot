@@ -49,9 +49,16 @@ export function createConsultProductCatalogTool(context) {
           }
         }
 
+        // aov_cents is the per-product Average Order Value (what the basket
+        // typically totals when THIS product converts — captures bundle /
+        // cross-sell). Without it in the select, the LLM saw only price_cents
+        // and was passing price as AOV to consult_budget_assessment — which
+        // produced break-even math computed off price instead of basket
+        // value. Include it on both code paths so any downstream tool the
+        // LLM chains into has the real AOV.
         const columns = include_sales_data
-          ? "id, title, product_type, price_cents, margin_percent, product_url, units_sold_30d, revenue_30d_cents, last_sale_at"
-          : "id, title, product_type, price_cents, margin_percent, product_url";
+          ? "id, title, product_type, price_cents, aov_cents, margin_percent, product_url, units_sold_30d, revenue_30d_cents, last_sale_at"
+          : "id, title, product_type, price_cents, aov_cents, margin_percent, product_url";
 
         // Count first (head:true returns count without rows) so we can tell
         // the LLM "showing N of M" when results are truncated. Without this,
@@ -110,6 +117,7 @@ export function createConsultProductCatalogTool(context) {
         const enrichedRows = rows.map((r) => ({
           ...r,
           ...(typeof r.price_cents === "number" && { price_display: formatDollars(r.price_cents) }),
+          ...(typeof r.aov_cents === "number" && r.aov_cents > 0 && { aov_display: formatDollars(r.aov_cents) }),
           ...(typeof r.revenue_30d_cents === "number" && { revenue_30d_display: formatDollars(r.revenue_30d_cents) }),
           ...(typeof r.margin_percent === "number" && { margin_display: `${r.margin_percent}%` }),
         }));

@@ -72,6 +72,13 @@ async function buildBrandKitResponse(supabase, userId, businessProfileId) {
     tagline: branding.tagline || "",
     value_props: branding.value_props || [],
     words_to_avoid: branding.words_to_avoid || [],
+    // Phase 8 — angle feedstock for the LLM creative pipeline.
+    pain_points: branding.pain_points || [],
+    use_cases: branding.use_cases || [],
+    brand_story: branding.brand_story || "",
+    positioning_notes: branding.positioning_notes || "",
+    restricted_topics: branding.restricted_topics || [],
+    brand_voice_examples: branding.brand_voice_examples || [],
   };
 }
 
@@ -164,6 +171,13 @@ export async function POST(request) {
       tagline,
       value_props,
       words_to_avoid,
+      // Phase 8 — angle feedstock
+      pain_points,
+      use_cases,
+      brand_story,
+      positioning_notes,
+      restricted_topics,
+      brand_voice_examples,
     } = body;
 
     // Get business profile — prefer the row with data
@@ -256,6 +270,14 @@ export async function POST(request) {
     if (tagline !== undefined) brandingUpdate.tagline = tagline;
     if (value_props !== undefined) brandingUpdate.value_props = value_props;
     if (words_to_avoid !== undefined) brandingUpdate.words_to_avoid = words_to_avoid;
+    // Phase 8 — feedstock fields. Each is independent so partial updates
+    // from the panel don't clobber sibling fields.
+    if (pain_points !== undefined) brandingUpdate.pain_points = pain_points;
+    if (use_cases !== undefined) brandingUpdate.use_cases = use_cases;
+    if (brand_story !== undefined) brandingUpdate.brand_story = brand_story;
+    if (positioning_notes !== undefined) brandingUpdate.positioning_notes = positioning_notes;
+    if (restricted_topics !== undefined) brandingUpdate.restricted_topics = restricted_topics;
+    if (brand_voice_examples !== undefined) brandingUpdate.brand_voice_examples = brand_voice_examples;
 
     // Update branding record
     const { error: updateError } = await supabase

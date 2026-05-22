@@ -4,9 +4,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What is Blot
 
-Blot is an AI ad agency that must outperform human advertisers and traditional ad agencies. It's a chat-first platform where an AI creative director handles the full ads workflow — strategy, campaign creation, creative generation, targeting, budgeting, and performance analysis — with human-in-the-loop approval before execution.
+Blot is an AI creative strategist and media buyer that works as a high-performing employee for the user. It handles the full ads workflow — strategy, campaign creation, creative generation, targeting, budgeting, and performance analysis — with human-in-the-loop approval before execution. Functionally it does what an ad agency does, but because the AI sits with the user, they don't need to hire one.
 
-**The bar:** Blot doesn't just automate ads. It must make better strategic decisions than a manual advertiser or a $3k/month agency. Better audience selection, better budget allocation, better creative judgment, better kill/scale/refresh timing. If Blot can't outperform agencies on strategy, it doesn't take off as a product.
+**The bar:** Blot must make better strategic decisions than a manual advertiser or a $3k/month agency. Better audience selection, better budget allocation, better creative judgment, better kill/scale/refresh timing. If Blot can't outperform agencies on strategy, it doesn't take off as a product.
 
 ## Commands
 
@@ -19,18 +19,16 @@ npm test             # Run vitest tests (one-shot)
 npm run test:watch   # Run vitest in watch mode
 ```
 
-Tests use **vitest**. Test files live alongside source in `__tests__/` directories
-(e.g. `src/lib/ads/business/__tests__/*.test.js`). Run a single file with
-`npx vitest run path/to/file.test.js`.
+Tests use **vitest**. Test files live in `__tests__/` directories alongside source. Run a single file with `npx vitest run path/to/file.test.js`.
 
 ## Architecture
 
 ### Stack
 - **Framework**: Next.js 15 (App Router), React 19, Tailwind CSS 4
-- **Database/Auth**: Supabase (Postgres + Auth via Google OAuth / Email)
-- **AI**: Vercel AI SDK 6.x → Claude Sonnet 4 (primary), o4-mini, GPT-5.2 (vision) with fallback chains
+- **Database/Auth**: Supabase (Postgres + Google OAuth / Email)
+- **AI**: Vercel AI SDK 6.x. Models registered in [modelRegistry.js](src/lib/ai/core/modelRegistry.js): Claude Sonnet 4.6 (flagship), Claude Haiku 4.5 (fast), GPT-5.2 via OpenRouter, OpenRouter Auto.
 - **Image Generation**: Fal.ai (Flux models)
-- **Web Scraping**: Firecrawl, Exa.ai (search)
+- **Web**: Firecrawl (scrape), Exa.ai (search)
 - **Ads Platform**: Meta Marketing API
 - **Payments**: Stripe
 - **Deploy**: Vercel (Pro, 5 min max duration)
@@ -45,61 +43,46 @@ Tests use **vitest**. Test files live alongside source in `__tests__/` directori
 ```
 src/
 ├── app/                    # Next.js App Router
-│   ├── (platform)/         # Auth-protected route group (home, settings, brand, ads, outreach)
-│   ├── api/                # API routes
+│   ├── (platform)/         # Auth-protected routes (home, settings, brand, ads, outreach)
+│   ├── api/                # API routes — chat entry: api/chat/stream/
 │   ├── auth/               # OAuth callback
-│   └── page.jsx            # Landing page (thin wrapper)
+│   └── page.jsx            # Landing page
 ├── components/
 │   ├── ui/                 # Reusable primitives (Button, Input, Modal, Chip, etc.)
 │   ├── layout/             # CenteredLayout, SideNavLayout
-│   └── features/           # Domain feature components (home, chat, ads, brand, landing, etc.)
+│   └── features/           # Domain components (home, chat, ads, brand, landing, etc.)
 ├── lib/
-│   ├── ai/                 # AI system (chat pipeline, prompts, tools, model registry)
-│   ├── ads/                # Ad business logic (intent, drafts, guardrails, strategy)
+│   ├── ai/
+│   │   ├── agents/         # blot (unified entry), strategist, analyst, converse,
+│   │   │                   # adCopy, brand, leads, titler
+│   │   ├── core/           # modelRegistry, router, models
+│   │   └── shared/         # chatRuntime/chatStreamUnified, thinkingPhrases, etc.
+│   ├── ads/                # Business logic (intake state, plan structure, guardrails, strategy)
 │   ├── brand/              # Brand analysis (colors, logos, visual profile)
 │   └── utils/              # Shared utilities (rate limiting, etc.)
-├── services/               # External API integrations
-│   ├── meta/               # Meta Marketing API (campaigns, adsets, ads, insights)
-│   ├── fal/                # Fal.ai image generation & editing
-│   ├── firecrawl/          # Web scraping
-│   ├── exa/                # Web search
-│   ├── database/           # Supabase client
-│   └── email/              # Resend
-├── hooks/                  # Custom hooks (SWR-based data fetching)
-├── contexts/               # React contexts (ImageWorkspace, HomeNav)
+├── services/               # External APIs (meta, fal, firecrawl, exa, database, email)
+├── hooks/                  # SWR-based data hooks
+├── contexts/               # React contexts (Workspace, Canvas, ImageWorkspace)
 ├── data/                   # Static data (ad layouts, wireframes, nav config)
 ├── constants/              # App constants
-└── middleware.js            # Auth + allowlist route protection
-config/
-└── blotGuardrails.js       # Safety constraints (prohibited niches, budget floors)
-playbooks/
-└── *.js                    # Domain decision logic (budget, creative, placement, strategy)
+└── middleware.js           # Auth + allowlist route protection
+config/blotGuardrails.js    # Safety constraints (prohibited niches, budget floors)
+playbooks/*.js              # Domain decision logic (budget, creative, placement, strategy)
 ```
 
 ### Key Data Flows
 
-**Chat → Campaign Creation Pipeline:**
-1. User message → `POST /api/chat/stream` → auth + rate limit check
-2. `intentRouter` classifies intent (campaign_creation, performance_analysis, etc.) and loads knowledge blocks
-3. `funnelStateMachine` tracks intake steps: budget → brand_kit → audience_type → product_images
-4. AI calls tools sequentially (`ask_budget_confirm`, `ask_audience_type`, `propose_campaign_draft`)
-5. Frontend renders ApprovalCards for each proposal step
-6. On approval, draft persists to Supabase → syncs to Meta Marketing API
+**Chat turn:**
+1. `POST /api/chat/stream` → auth + rate limit ([streamHandler.js](src/app/api/chat/stream/streamHandler.js))
+2. [runBlot.js](src/lib/ai/agents/blot/runBlot.js) is the unified LLM entry. Per turn it computes state (`hasWorkingDraft`, `phase`, `intent`), builds the prompt, and composes tools via `buildBlotTools` — gated by context (planning tools when a working draft exists, campaign-action tools when a campaign is in scope).
+3. The campaign-pinned route (conversation has `metadata.campaign_id`) bypasses `runBlot` for a strict data-grounded analyst persona via `runStreamController`.
+4. Streaming uses `chatStreamUnified` (SSE events) and persists assistant messages.
 
-**AI Model System** (`src/lib/ai/core/`):
-- `modelRegistry.js` defines models and fallback chains by tier (chat, fast, vision, premium)
-- `router.js` orchestrates streaming with automatic model fallback on failure
-- `chat.js` provides `chatStreamWithTools()` as the main chat entry point
+**Intake (campaign creation):** 5-question conversational flow — goal, budget, products, landing_page, margin. State lives in `conversations.metadata.intake_state` ([intakeState.js](src/lib/ads/business/intakeState.js)).
 
-**Tool System** (`src/lib/ai/tools/`):
-- Tools are assembled in `blotCampaignTools.js` based on intent and funnel state
-- Each tool returns structured data rendered as specific UI components (ApprovalCards, Choices)
-- Tools: `propose_campaign_draft`, `propose_image_request`, `propose_creative_batch`, `ask_audience_type`, `ask_budget_confirm`, `ask_product_images`, `analyze_ad_performance`, `web_search`
+**Plan lifecycle:** Approved plans persist to the `campaign_plans` table (single source of truth — `campaign_drafts` removed). On push, plan syncs to Meta Marketing API.
 
-**Intent Detection** (`src/lib/ads/business/`):
-- `detectCampaignIntent.js` classifies into 10 intents with priority ordering
-- `intentRouter.js` loads knowledge blocks and determines if web search is needed
-- `funnelStateMachine.js` manages active/paused state for campaign creation flow
+**Tools** ([toolRegistry.js](src/lib/ai/agents/blot/toolRegistry.js)) are a façade composing per-agent builders (strategist, analyst, converse). Each tool returns structured data rendered as a specific UI component (ApprovalCards, Choices). Add new tools to the appropriate agent's `buildTools`, not a flat registry.
 
 ## Non-Negotiable Constraints
 
@@ -114,30 +97,14 @@ From `.claude/PRODUCTION-GRADE.md`:
 
 ## Design Philosophy
 
-Blot's design bar is set by Steve Jobs and Dieter Rams. Apply these principles to every UI decision — chat, ApprovalCards, dashboards, settings, marketing pages.
+Blot's design bar is Jobs + Rams: less, but better. Every UI decision (chat, ApprovalCards, dashboards, marketing) follows these concrete rules:
 
-**Jobs principles:**
-1. **Design is how it works.** Aesthetics and function are the same thing. If it looks beautiful but the interaction is confusing, the design failed. Judge a component by what the user can do with it, not just how it renders.
-2. **Simple is harder than complex.** Work hard to make thinking clean. The first version is usually too complex — strip it down until only the essential remains, then strip again.
-3. **Start with the customer experience, work backward to the technology.** Never let what's easy to build dictate what the user sees. Decide the ideal interaction first, then figure out how to implement it.
-4. **Say no to a thousand things.** Focus is a design discipline. Every feature, button, setting, or option you add is a tax on the ones that matter. Default to removing, not adding.
-5. **Care about the parts nobody sees.** Loading states, empty states, error states, hover states, the spacing inside a card no one inspects. Quality is the sum of details users never consciously notice.
-6. **Real artists ship.** Perfection that never ships is worth zero. Bias toward landing it, then iterating.
-
-**Rams principles (the ones Jobs/Ive built on):**
-- **Good design is as little design as possible.** Less, but better. Concentrate on the essential, omit the nonessential.
-- **Good design is unobtrusive.** UI should be neutral and restrained — leave room for the user's own work and content.
-- **Good design is honest.** Don't make a product appear more innovative, powerful, or valuable than it is. No fake gradients pretending to be depth, no skeuomorphic lies.
-- **Good design is thorough down to the last detail.** Nothing arbitrary. Every pixel is a decision.
-- **Good design is long-lasting.** Avoid trends. Trendy design is dated tomorrow.
-
-**How to apply this in Blot specifically:**
-- Chat is the primary surface — every ApprovalCard, every intake question, every notification must feel inevitable, not bolted on
-- Prefer fewer, denser, more intentional components over more options
-- When in doubt: remove a button, shrink a label, delete an explanation
-- No AI slop patterns: no purposeless gradients, no excessive emoji, no decorative icons, no "AI shimmer" effects
-- Plain language over jargon (this is already in feedback memory — applies here too)
-- When you're tempted to add a tooltip, fix the label instead
+- **Remove before adding.** Every feature, button, label, or option is a tax on the ones that matter. Default to deleting.
+- **No AI slop.** No purposeless gradients, no decorative icons, no excessive emoji, no "AI shimmer" effects, no skeuomorphism.
+- **Plain language, not jargon.** No em dashes or semicolons in UI copy. Dollar context on every metric. Explain terms users won't know.
+- **Fix the label, not the tooltip.** If a label needs explaining, the label is wrong.
+- **Chat is the primary surface.** Every ApprovalCard, intake question, and notification must feel inevitable, not bolted on.
+- **Care about the parts nobody sees.** Loading, empty, error, hover states. Spacing inside cards no one inspects.
 
 ## Code Conventions
 
@@ -146,43 +113,25 @@ From `.cursor/rules/architecture.mdc`:
 - **50–80 lines max per file**. Break into sub-components when longer.
 - **Component folders**: `ComponentName/ComponentName.jsx` with optional sub-components and `index.js` barrel export.
 - **Routes are thin wrappers** — no layout/padding logic in `app/` route files.
-- **Check `components/ui/` and `components/layout/`** before building new UI primitives.
-- **Data hooks in `hooks/`**, external API calls in `services/`.
+- **Check `components/ui/` and `components/layout/`** before building new primitives.
+- **Data hooks in `hooks/`** (SWR), external API calls in `services/`.
 - **Use layout components** (`SideNavLayout`, `CenteredLayout`) — never add custom `px-*`, `py-*`, `max-w-*` directly to pages.
-- All hooks use SWR for data fetching and caching.
-
-## gstack
-
-Use the `/browse` skill from gstack for all web browsing. Never use `mcp__claude-in-chrome__*` tools.
-
-Available skills:
-- `/plan-ceo-review` — CEO-perspective plan review
-- `/plan-eng-review` — Engineering-perspective plan review
-- `/review` — Code review
-- `/ship` — Ship code
-- `/browse` — Web browsing (use this instead of any chrome MCP tools)
-- `/qa` — QA testing
-- `/setup-browser-cookies` — Set up browser cookies for authenticated browsing
-- `/retro` — Retrospective
 
 ## Environment Variables
 
-Required in `.env.local`: Supabase URL + keys, OpenAI key, Anthropic key, Google AI key, Fal key, Firecrawl key, Exa key, Stripe keys + webhook secret, Meta app credentials, app URL.
+Required in `.env.local`: Supabase URL + keys, OpenAI key, Anthropic key, Google AI key, OpenRouter key, Fal key, Firecrawl key, Exa key, Stripe keys + webhook secret, Meta app credentials, app URL.
 
-## Skill routing
+## Skills
 
-When the user's request matches an available skill, ALWAYS invoke it using the Skill
-tool as your FIRST action. Do NOT answer directly, do NOT use other tools first.
-The skill has specialized workflows that produce better results than ad-hoc answers.
+When a user request matches an available skill, invoke it via the Skill tool FIRST — don't answer directly or use other tools first.
 
-Key routing rules:
-- Product ideas, "is this worth building", brainstorming → invoke office-hours
-- Bugs, errors, "why is this broken", 500 errors → invoke investigate
-- Ship, deploy, push, create PR → invoke ship
-- QA, test the site, find bugs → invoke qa
-- Code review, check my diff → invoke review
-- Update docs after shipping → invoke document-release
-- Weekly retro → invoke retro
-- Design system, brand → invoke design-consultation
-- Visual audit, design polish → invoke design-review
-- Architecture review → invoke plan-eng-review
+Key routing:
+- Bugs, errors, "why is this broken" → `investigate`
+- Ship, deploy, push, PR → `ship`
+- Code review → `review`
+- QA test the site → `qa`
+- Visual audit, design polish → `design-review`
+- Architecture review → `plan-eng-review`
+- Product brainstorm, "is this worth building" → `office-hours`
+
+For web browsing, use `/browse` from gstack. Never use `mcp__claude-in-chrome__*` tools.

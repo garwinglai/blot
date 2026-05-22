@@ -21,6 +21,7 @@ import {
   effectiveProductId,
   effectiveSubNiche,
   chosenProduct,
+  VALID_PRODUCT_TYPES,
 } from "./resolvers";
 import { getIndustryByLabel } from "@/playbooks/industriesMeta";
 import { classifyAudienceState, canSeedAudience, canUseRetention } from "@/lib/audiences/state";
@@ -110,8 +111,7 @@ export function classifyGaps(draft, contextSnapshot) {
     const productHasUrl = typeof product?.landing_page_url === "string"
       && product.landing_page_url.trim().length > 0;
     const productType = product?.product_type;
-    const validTypes = new Set(["physical_product", "digital_product", "service", "subscription"]);
-    const hasValidType = typeof productType === "string" && validTypes.has(productType);
+    const hasValidType = typeof productType === "string" && VALID_PRODUCT_TYPES.has(productType);
 
     // AOV — optional. Card surfaces once per conversation to give the user
     // a chance to enter bundle-aware AOV; if they submit blank, the per-

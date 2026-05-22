@@ -99,10 +99,28 @@ export default function PersistentChatPanel() {
 }
 
 function ChatView({ o, footerProps }) {
+  // Measure the bottom overlay (PlanningPill + ChatInput + HomeFooter) so the
+  // scroll content can reserve exactly that much bottom padding. With a static
+  // padding, the latest message / intake card ends up behind the input bar
+  // because the overlay is taller than the reserved space.
+  const overlayRef = useRef(null);
+  const [overlayHeight, setOverlayHeight] = useState(0);
+
+  useEffect(() => {
+    const el = overlayRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([entry]) => {
+      setOverlayHeight(entry.contentRect.height);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
   return (
     <div key={`active-${o.homeResetKey}`} className="flex flex-col flex-1 min-h-0 overflow-hidden relative">
       <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
         <ActiveView
+          bottomOffset={overlayHeight}
           messages={o.msgs}
           isLoading={o.showLoading}
           streamingContent={o.streamingContent}
@@ -112,8 +130,8 @@ function ChatView({ o, footerProps }) {
           thinkingContent={o.thinkingContent}
           pipelineSteps={o.pipelineSteps}
           conversationId={o.currentId}
-          messagesEndRef={o.messagesEndRef}
           scrollContainerRef={o.scrollContainerRef}
+          innerContentRef={o.innerContentRef}
           onRefetchMessages={o.refetchMessages}
           onRejectWithFollowUp={o.handleRejectWithFollowUp}
           onSendMessage={o.handleSendQuickReply}
@@ -141,7 +159,7 @@ function ChatView({ o, footerProps }) {
         />
       </div>
 
-      <div className="absolute bottom-0 left-0 right-0 z-20">
+      <div ref={overlayRef} className="absolute bottom-0 left-0 right-0 z-20">
         <div className="px-6 pt-2">
           {o.error && (
             <div className="max-w-2xl mx-auto px-4 py-2 pr-10 mb-4 text-sm text-apricot bg-apricot/10 rounded-lg relative">
@@ -156,14 +174,13 @@ function ChatView({ o, footerProps }) {
               workingDraft={o.workingDraft}
               workingDraftInputs={o.workingDraftInputs}
               messages={o.msgs}
+              industryLabel={o.industryLabel}
               onCancel={o.handlePlanCancel}
             />
             <ChatInput
               conversationId={o.currentId}
               onSubmit={o.handleSend}
               onAbort={o.handleStop}
-              queuedMessage={o.queuedMessage}
-              onCancelQueued={o.handleCancelQueued}
               assets={o.assets}
               products={o.products}
               isLoading={o.isLoading}

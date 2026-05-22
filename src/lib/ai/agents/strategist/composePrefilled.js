@@ -22,6 +22,7 @@ import { buildHypothesis } from "@/lib/ads/plan/v5/buildHypothesis";
 import { buildAudienceAdSets } from "@/lib/ads/plan/v5/buildAudienceAdSets";
 import { computeAdSetCount } from "@/lib/ads/business/computeAdSetCount";
 import { AUDIENCE_ROLE_MULTIPLIERS } from "@/playbooks/funnelBenchmarkPlaybook";
+import { resolveRevenuePerOrder } from "@/lib/ads/business/resolveRevenuePerOrder";
 import { toDailyCents } from "@/lib/utils/budget";
 
 /**
@@ -43,19 +44,25 @@ export function composePrefilledFromWorkingDraft({ workingDraft, contextSnapshot
   const businessModel = cs.business?.business_model || brandKit?.business_model || null;
 
   // AOV + margin cascade — same shape as fusedEmitPlanDocument so the brief
-  // and the budget card see identical numbers. User overrides win, then
-  // chosen-product fields, then context defaults.
+  // and the budget card see identical numbers.
+  //
+  // AOV: product-level cascade only (override → product.aov_cents → product.price_cents).
+  // No fall-back to brand-wide or account-wide AOV — those are weighted catalog
+  // averages that distort per-product break-even math (a $10 gift card in a
+  // $1000-AOV catalog would get 100× revenue inflation). See
+  // src/lib/ads/business/resolveRevenuePerOrder.js + the matching warning in
+  // src/lib/ai/agents/strategist/resolvers.js:effectiveAov.
   const product = ui.product_id_choice
     ? (cs.business?.products || []).find(
         (p) => p.id === ui.product_id_choice || p.shopify_product_id === ui.product_id_choice,
       ) || null
     : null;
-  const aovCents = ui.aov_override_cents
-    ?? product?.aov_cents
-    ?? product?.price_cents
-    ?? cs.business?.aov_cents
-    ?? brandKit?.aov_cents
-    ?? null;
+  const resolvedAov = resolveRevenuePerOrder({
+    override: ui.aov_override_cents ? { cents: ui.aov_override_cents } : null,
+    product,
+  });
+  const aovCents = resolvedAov?.cents ?? null;
+  const aovSource = resolvedAov?.source ?? null;
   const marginPct = ui.margin_override_pct
     ?? product?.margin_pct
     ?? cs.business?.margin_pct
@@ -100,6 +107,7 @@ export function composePrefilledFromWorkingDraft({ workingDraft, contextSnapshot
     sub_niche: ui.sub_niche_choice || null,
     business_model: businessModel,
     aov_cents: aovCents,
+    aov_source: aovSource,
     margin_percent: marginPct,
     pixel_id: ui.pixel_id_choice || cs.meta?.pixel_id || null,
     snapshotted_at: new Date().toISOString(),

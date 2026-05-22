@@ -25,12 +25,13 @@ import { recordUserUsage, incrementUsage } from "@/lib/utils/rateLimit";
 import {
   advanceWorkingDraft,
   cardForField,
-  cardForNextField,
+  cardForNextIntakeCard,
   fieldForCard,
-  nextRequiredField,
+  nextIntakeCard,
   isIntakeComplete,
 } from "../stateHelpers";
 import { buildIntakeConversationPrompt } from "./systemPrompt";
+import { enrichIntakeCardRequest } from "@/lib/ai/agents/strategist/sharedHelpers";
 
 /**
  * Map a working_draft.user_inputs key (the canonical schema field) to the
@@ -118,11 +119,14 @@ export async function runIntakeTurn(args) {
   const emitSSE = buildSSEEmitter(controller, encoder);
   const justSubmittedField = normalizeSubmittedField(rawSubmittedField);
 
-  // Compute the next required field deterministically. This is the single
+  // Compute the next intake step deterministically. This is the single
   // source of truth for "which card to surface" — the LLM never sees this
-  // as a choice, only as context for what to write about.
-  const nextField = nextRequiredField(inputDraft);
-  const intakeComplete = isIntakeComplete(inputDraft);
+  // as a choice, only as context for what to write about. nextIntakeCard
+  // (vs. nextRequiredField) honors the product_pricing virtual gate when
+  // contextSnapshot is provided, so missing product economics surface their
+  // card before the runtime walks the rest of REQUIRED_FIELDS.
+  const nextField = nextIntakeCard(inputDraft, contextSnapshot);
+  const intakeComplete = isIntakeComplete(inputDraft, contextSnapshot);
 
   emitSSE({ type: "thinking", step: thinkingPhraseFor(mode, justSubmittedField) });
 
@@ -194,15 +198,24 @@ export async function runIntakeTurn(args) {
 
   // Compute the card the runtime will attach. In plan_start mode the
   // SetupCard is the affordance — no intake_card_request. In next_step
-  // mode the next required field maps to its intake card.
-  const cardType = mode === "plan_start" ? null : cardForNextField(inputDraft);
+  // mode the next required field maps to its intake card. Routes through
+  // cardForNextIntakeCard so the product_pricing virtual gate fires when
+  // contextSnapshot reveals incomplete product economics.
+  const cardType = mode === "plan_start" ? null : cardForNextIntakeCard(inputDraft, contextSnapshot);
   const productId = inputDraft?.user_inputs?.product_id_choice;
   const productIdString =
     typeof productId === "string"
       ? productId
       : productId?.product_id || productId?.id || null;
 
-  const intakeCardRequest = cardType
+  // Build the bare request, then enrich with card-type-specific prefill so
+  // the StrategistProductPricingCard (and the other cards' future prefill
+  // needs) see populated product/brand/economics data on first paint —
+  // not a blank form the user has to retype. enrichIntakeCardRequest is
+  // the single source of truth for prefill shape (defined in
+  // strategist/sharedHelpers.js); reusing it keeps this path aligned with
+  // any future fields the strategist LLM path picks up.
+  const bareRequest = cardType
     ? {
         card_type: cardType,
         product_id: productIdString,
@@ -211,6 +224,9 @@ export async function runIntakeTurn(args) {
         // lifting upstream of the card.
         reason: reasonForCard(cardType, nextField),
       }
+    : null;
+  const intakeCardRequest = bareRequest
+    ? enrichIntakeCardRequest(bareRequest, contextSnapshot, inputDraft)
     : null;
 
   // Record that we surfaced this card so the planning pill / detour logic
@@ -230,10 +246,23 @@ export async function runIntakeTurn(args) {
       .eq("user_id", userId)
       .maybeSingle();
     const freshMeta = freshConv?.metadata || conversation?.metadata || {};
+    // Mirror working_draft.product_id_choice onto conversation-level
+    // active_product_id so the chat path's [ACTIVE PRODUCT] block stays
+    // aligned with the plan's locked product. Otherwise a user who started a
+    // plan via the button (product prefilled into working_draft) wouldn't
+    // see active_product_id set, and the chat would fall through to the
+    // [IN SCOPE] history branch instead of the cleaner ACTIVE block.
+    const productLocked = advancedDraft?.user_inputs?.product_id_choice || null;
+    const nextMeta = {
+      ...freshMeta,
+      working_draft: advancedDraft,
+      mode: "plan",
+      ...(productLocked && { active_product_id: productLocked }),
+    };
     const { error: updateError } = await supabase
       .from("conversations")
       .update({
-        metadata: { ...freshMeta, working_draft: advancedDraft, mode: "plan" },
+        metadata: nextMeta,
         updated_at: new Date().toISOString(),
       })
       .eq("id", conversationId)
@@ -326,15 +355,17 @@ function buildSSEEmitter(controller, encoder) {
  */
 function buildSyntheticUserMessage({ mode, justSubmittedField, nextField, intakeComplete }) {
   if (mode === "plan_start") {
-    return "(planning just opened — write the opening strategist beat per your instructions)";
+    return "(user just clicked 'Plan a campaign'. Acknowledge that planning is starting, show them what you know about their business, point at the setup card. Per your instructions.)";
   }
   if (intakeComplete) {
-    return "(intake complete — write the handoff line per your instructions)";
+    return "(user just submitted the last required value. Acknowledge it, then hand off to plan review. Per your instructions.)";
   }
   if (justSubmittedField) {
-    return `(user just submitted ${justSubmittedField}; lead into ${nextField || "the next step"} per your instructions)`;
+    return `(user just locked in ${justSubmittedField}. React to that specific value first, then lead into ${nextField || "the next step"}. Per your instructions.)`;
   }
-  return `(user is resuming planning; lead into ${nextField || "the next step"} per your instructions)`;
+  // Resuming path — used when the user clicks Continue on the setup card
+  // (no justSubmittedField but mode=next_step). Treat as a Continue click.
+  return `(user just clicked Continue on the setup card. Acknowledge that, then lead into ${nextField || "the next step"}. Per your instructions.)`;
 }
 
 function thinkingPhraseFor(mode, justSubmittedField) {

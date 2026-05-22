@@ -7,8 +7,20 @@
  */
 
 import { REQUIRED_FIELDS, INTAKE_FIELDS, isFieldFilled } from "./fields";
+import { productEconomicsIncomplete } from "../../strategist/resolvers";
 
 /**
+ * Pure schema walk. Returns the first REQUIRED_FIELDS key whose isFilled
+ * predicate is false, or null when all are filled.
+ *
+ * Does NOT consider the product_pricing virtual gate — product_pricing writes
+ * to the products table, not user_inputs, so it isn't in REQUIRED_FIELDS and
+ * this function cannot return it. Callers that need the full intake gate
+ * (deterministic runtime path) should use `nextIntakeCard` and pass
+ * `contextSnapshot`. Callers consumed by the strategist LLM path
+ * (activePlan.js) can keep calling this because the LLM sees missing
+ * economics through gapClassifier's [GAPS] block instead.
+ *
  * @param {Object|null} draft
  * @returns {string|null} field key (e.g. "customer_list_choice") or null when complete
  */
@@ -22,12 +34,47 @@ export function nextRequiredField(draft) {
 }
 
 /**
+ * Full intake gate. Like nextRequiredField, but with one virtual gate inserted
+ * after product_id_choice is filled: if the chosen product is missing any of
+ * the five economics fields (aov, price, margin, landing_page_url, type) and
+ * the user hasn't acked the pricing card for this product in this
+ * conversation, return the virtual key "product_pricing" so the deterministic
+ * intake runtime surfaces the pricing card before walking the rest of
+ * REQUIRED_FIELDS.
+ *
+ * When contextSnapshot is omitted, falls back to nextRequiredField — the
+ * virtual gate is silently skipped. That's the right behavior for callers
+ * that don't have a snapshot loaded (the strategist LLM path's [ACTIVE PLAN]
+ * block), where the LLM gets missing-economics info from gapClassifier
+ * instead of this function.
+ *
+ * @param {Object|null} draft
+ * @param {Object} [contextSnapshot] — required to activate the economics gate
+ * @returns {string|null} field key OR "product_pricing" OR null
+ */
+export function nextIntakeCard(draft, contextSnapshot) {
+  if (!draft) return REQUIRED_FIELDS[0];
+  const inputs = draft.user_inputs || {};
+  // Product pick is upstream of everything else — must be set before the
+  // economics gate can resolve a product row.
+  if (!isFieldFilled("product_id_choice", inputs)) return "product_id_choice";
+  if (productEconomicsIncomplete(draft, contextSnapshot)) return "product_pricing";
+  return nextRequiredField(draft);
+}
+
+/**
  * Returns true when every required field is set. Used to gate
  * propose_plan_document — if the LLM tries to propose early, the server
  * handler rejects with missing_field and the LLM re-surfaces the card.
+ *
+ * When `contextSnapshot` is provided, also returns false when product
+ * economics are incomplete (the virtual gate). When omitted, behaves as
+ * before — purely a REQUIRED_FIELDS check.
  */
-export function isIntakeComplete(draft) {
-  return nextRequiredField(draft) === null;
+export function isIntakeComplete(draft, contextSnapshot) {
+  if (nextRequiredField(draft) !== null) return false;
+  if (contextSnapshot && productEconomicsIncomplete(draft, contextSnapshot)) return false;
+  return true;
 }
 
 /**
@@ -43,9 +90,31 @@ export function missingRequiredFields(draft) {
 /**
  * Get the card name to surface for a given field. Returns null when the
  * field has no corresponding intake card. Used by synthetic triggers.
+ *
+ * Schema walk only — does not consider the product_pricing virtual gate.
+ * Use `cardForNextIntakeCard` when you have a contextSnapshot and want the
+ * pricing card surfaced when economics are missing.
  */
 export function cardForNextField(draft) {
   const field = nextRequiredField(draft);
   if (!field) return null;
+  return INTAKE_FIELDS[field]?.cardName || null;
+}
+
+/**
+ * Get the card name to surface for the next intake step, including the
+ * product_pricing virtual gate. Mirrors cardForNextField but routes through
+ * nextIntakeCard so missing economics surface their card.
+ *
+ * @param {Object|null} draft
+ * @param {Object} [contextSnapshot]
+ * @returns {string|null}
+ */
+export function cardForNextIntakeCard(draft, contextSnapshot) {
+  const field = nextIntakeCard(draft, contextSnapshot);
+  if (!field) return null;
+  // Virtual gate — no INTAKE_FIELDS entry; map directly to the card_type the
+  // pricing card was registered under in src/lib/strategist/intakeDispatch.js.
+  if (field === "product_pricing") return "product_pricing";
   return INTAKE_FIELDS[field]?.cardName || null;
 }

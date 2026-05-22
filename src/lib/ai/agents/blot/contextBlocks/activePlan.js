@@ -75,9 +75,11 @@ export function renderActivePlanBlock(workingDraft) {
     "",
     "Rules while this plan is active:",
     "1. 'What's next?' / 'Let's see the plan' / silence on the next step → call request_intake_card for the field above. Do NOT recap the plan in chat without surfacing the card.",
-    "2. User revises a value already filled (budget, geo, audience) → call the matching update tool (extract_budget_intent for budget, update_geo for geo, update_customer_list_choice for audience). Acknowledge AFTER the tool call, not instead of it.",
-    "3. User hints at cancelling or pivoting ('never mind', 'forget it', 'let's plan something else') → do NOT clear or pivot. Ask them to confirm save-or-replace and reference the plan by title.",
-    "4. propose_plan_document is only valid once every required field is filled (checklist above shows ✓ on all). While any field still shows ✗, surface the next intake card instead."
+    "2. User STATES a value for an active intake field in chat (budget, geo, audience, pixel, product pricing) → ALWAYS fire the matching extract/update tool first to persist what they said (extract_budget_intent for budget, extract_product_pricing for pricing, update_geo for geo, update_customer_list_choice for audience, update_pixel_choice for pixel). Then DEFER CONFIRMATION TO THE CARD — never claim the value is locked in via prose. The card carries the user's stated value as a prefill; submitting the card is what actually persists the confirmed input. Prose pattern: 'I noticed you said $X. Confirm in the budget card above to lock it in, or click Resume on the planning pill if you don't see the card.' Do NOT say 'in the card below' — the card almost always sits above the latest assistant prose in the conversation history.",
+    "3. If the matching intake card is ALREADY PENDING (you can tell by the most-recent assistant message having intake_card_request with the same card_type, AND working_draft.user_inputs still doesn't have the confirmed value): DO NOT call request_intake_card again. The duplicate card will be rejected and the user sees clutter. Reference the existing card in prose instead ('confirm in the budget card above').",
+    "4. User revises a value already filled (budget, geo, audience) → call the matching update tool. Acknowledge AFTER the tool call, not instead of it. Same 'defer to card' rule from #2 applies.",
+    "5. User hints at cancelling or pivoting ('never mind', 'forget it', 'let's plan something else') → do NOT clear or pivot. Ask them to confirm save-or-replace and reference the plan by title.",
+    "6. propose_plan_document is only valid once every required field is filled (checklist above shows ✓ on all). While any field still shows ✗, surface the next intake card instead."
   );
   return lines.join("\n");
 }

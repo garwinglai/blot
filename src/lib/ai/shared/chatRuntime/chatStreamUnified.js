@@ -204,6 +204,19 @@ export async function* chatStreamUnified({
             label: parsed.plan_intent_detected.label,
           });
           yield { planIntentDetected: parsed.plan_intent_detected };
+        } else if (part.toolName === "request_intake_card" && parsed.intake_card_request) {
+          // The LLM called request_intake_card to surface an intake card
+          // (budget, customer_list, geo, etc.) mid-conversation. Lift the
+          // payload to a synthetic chunk so runBlot can enrich it with
+          // working_draft prefill data and stamp it onto messageMetadata.
+          // Without this, the tool succeeds server-side but the card never
+          // renders — the assistant message arrives without the metadata
+          // ChatMessage.jsx switches on.
+          console.info("[blot:diag] chatStreamUnified: yielding intake_card_request chunk", {
+            card_type: parsed.intake_card_request.card_type,
+            product_id: parsed.intake_card_request.product_id || null,
+          });
+          yield { intakeCardRequest: parsed.intake_card_request };
         } else if (parsed.display_markdown) {
           const markdown = `\n\n${parsed.display_markdown}\n\n`;
           fullContent += markdown;

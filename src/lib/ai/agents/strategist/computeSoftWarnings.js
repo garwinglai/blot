@@ -34,27 +34,13 @@ export function computeSoftWarnings({ draft, contextSnapshot, objective = "OUTCO
   const cs = contextSnapshot || {};
   const computedAt = new Date().toISOString();
 
-  // ── Always-on profitability warning ────────────────────────────────────
-  // Fires the moment we have AOV + margin + a projected CPA, regardless of
-  // whether budget / target_cpa / proposed_plan are set. The warning rides
-  // alongside the budget recommendation — Blot does not hard-stop the user
-  // (see feedback_no_hard_blocks). The strategist surfaces this in chat
-  // text so the user can decide whether to push through or close the gap.
-  // Reads from blot_decisions.budget_recommendation, populated each turn
-  // by computeBudgetRecommendation.
+  // Profitability concern intentionally NOT a soft warning. Surfacing it
+  // here would push the user into warnings_review phase after they submit
+  // the budget card, re-rendering the same card and forcing a second
+  // submit. The concern is already articulated in the chat prose that
+  // accompanies the budget recommendation (composeBudgetScheduleResponse)
+  // and again in the final plan brief — that's where it belongs.
   const warnings = [];
-  const rec = bd.budget_recommendation || null;
-  if (rec && rec.profitable === false && rec.projected_cpa_cents && rec.break_even_cpa_cents) {
-    const lossPerSaleCents = rec.projected_cpa_cents - rec.break_even_cpa_cents;
-    warnings.push({
-      severity: "critical",
-      source: "profitability_check",
-      message: `Projected CPA $${(rec.projected_cpa_cents / 100).toFixed(0)} exceeds break-even $${(rec.break_even_cpa_cents / 100).toFixed(0)}. Plan loses ~$${(lossPerSaleCents / 100).toFixed(0)} per sale at projected rates.`,
-      citation: `Break-even = AOV $${(rec.aov_cents / 100).toFixed(0)} × margin ${rec.margin_pct}%. Projected CPA from ${rec.projected_source}.`,
-      recommendation: "Consider raising AOV (bundle, upsell, cross-sell), raising margin, or picking a higher-margin product. Surfaced alongside the budget recommendation — user has the call.",
-      computed_at: computedAt,
-    });
-  }
 
   const dailyBudgetCents = ui.budget_intent?.amount_cents;
   const targetCpaCents = bd.target_cpa_cents;

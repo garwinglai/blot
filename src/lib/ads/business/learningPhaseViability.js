@@ -105,7 +105,21 @@ function recommendObjectiveAlternative({ metaObjective, businessModel, industryC
  * @param {Object|null} [params.brandKit]
  * @param {Object|null} [params.resolvedBenchmarks] - Cascade-resolved + past-blended { cpmCents, ctrPct, cvrPct }. When provided AND objective is Sales, funnel-derived CPA wins over break-even/industry fallbacks. This is the honest projection — Meta charges by CPM and conversion rates, not by the user's product price or margin.
  * @param {string|null} [params.businessModelOverride] - User-acknowledged business model (set when intake detected an industry vs product_type conflict and the user said it was intentional). When provided, it overrides inferBusinessModel(brandKit) inside objective-recommendation logic so a SaaS-industry brand selling a physical product doesn't get recommended Leads.
- * @returns {{ learningPhaseRisk: "high"|"healthy", projectedWeeklyConversions: number, budgetPerAdSetCents: number, effectiveCpaCents: number, cpaSource: "funnel_projection"|"margin"|"industry_benchmark", warning: string|null, remedies: string[]|null, advancedDetail: string|null, recommendedBudgetCents: number|null, recommendedObjective: object|null }}
+ * @param {number|null} [params.forcedEffectiveCpaCents] - Caller-provided CPA in cents. When set, bypasses all internal CPA resolution (funnel/break-even/industry) and uses this value as effectiveCpaCents with cpaSource="caller_provided". Use this when the caller has already run the product-specific funnel estimator and wants viability + recommendedBudgetCents to use the SAME number — otherwise viability falls back to industry-pooled benchmarks and produces a contradictory floor (the "$256 vs $2,721" bug).
+ * @returns {{ learningPhaseRisk: "high"|"healthy", deliveryOutcome: "healthy"|"learning_limited_growth"|"learning_limited_indefinite"|null, projectedWeeklyConversions: number, budgetPerAdSetCents: number, effectiveCpaCents: number, cpaSource: "funnel_projection"|"margin"|"industry_benchmark"|"caller_provided", warning: string|null, remedies: string[]|null, advancedDetail: string|null, recommendedBudgetCents: number|null, recommendedObjective: object|null }}
+ *
+ * deliveryOutcome — structured label the LLM must honor (paired voice rule in
+ * shared/voice.js). Replaces ad-hoc prose framing like "Meta still learns who
+ * buys" / "expect 3-4 weeks to accumulate meaningful data" which implied a
+ * finite timeline Meta does not actually provide. Values:
+ *   - "healthy": projected_weekly_conversions ≥ 50 → exits learning normally.
+ *   - "learning_limited_growth": 60-99% of threshold → close, plausibly exits
+ *     with modest budget/audience tuning. Not stuck, just slow.
+ *   - "learning_limited_indefinite": < 60% of threshold → will NOT exit at
+ *     this configuration. Meta does not lower the bar over time. The honest
+ *     framing is "degraded delivery for the entire run; you accumulate pixel
+ *     signal but the current campaign's performance does not stabilize."
+ *   - null: CPM-only objectives (awareness/engagement) — no conversion event.
  */
 export function learningPhaseViabilityCheck({
   dailyBudgetCents,
@@ -116,11 +130,13 @@ export function learningPhaseViabilityCheck({
   brandKit,
   resolvedBenchmarks = null,
   businessModelOverride = null,
+  forcedEffectiveCpaCents = null,
 }) {
   // CPM-based objectives have no conversion event — viability doesn't apply
   if (metaObjective === "OUTCOME_AWARENESS" || metaObjective === "OUTCOME_ENGAGEMENT") {
     return {
       learningPhaseRisk: "healthy",
+      deliveryOutcome: null,
       projectedWeeklyConversions: null,
       budgetPerAdSetCents: Math.round(dailyBudgetCents / Math.max(adSetCount, 1)),
       effectiveCpaCents: null,
@@ -137,7 +153,14 @@ export function learningPhaseViabilityCheck({
   let effectiveCpaCents;
   let cpaSource;
 
-  if (metaObjective === "OUTCOME_TRAFFIC") {
+  // Caller-provided CPA wins over everything. Used by consult_budget_assessment
+  // when the funnel estimator has already produced a product-specific CPA — we
+  // want viability + funnelProjection to surface the SAME learning floor, not
+  // two contradictory ones derived from different CPA assumptions.
+  if (forcedEffectiveCpaCents && forcedEffectiveCpaCents > 0) {
+    effectiveCpaCents = forcedEffectiveCpaCents;
+    cpaSource = "caller_provided";
+  } else if (metaObjective === "OUTCOME_TRAFFIC") {
     // Traffic optimizes for clicks — use CPC, never margin-based CPA
     effectiveCpaCents = benchmarks?.cpc_cents || 80; // fallback: cross-industry ~$0.80
     cpaSource = "industry_benchmark";
@@ -207,6 +230,7 @@ export function learningPhaseViabilityCheck({
   if (projectedWeeklyConversions >= LEARNING_PHASE_EVENTS) {
     return {
       learningPhaseRisk: "healthy",
+      deliveryOutcome: "healthy",
       projectedWeeklyConversions,
       budgetPerAdSetCents,
       effectiveCpaCents,
@@ -217,6 +241,18 @@ export function learningPhaseViabilityCheck({
       recommendedObjective: null,
     };
   }
+
+  // Sub-threshold: bucket into "close enough to exit with tuning" vs
+  // "structurally won't exit at this config." 60% threshold chosen so a
+  // campaign at 30/50 events is "growth" (one budget bump exits), and < 30
+  // is "indefinite" (needs structural change — bigger budget, different
+  // event, broader audience). The honest framing in voice.js depends on
+  // this label; misclassifying here cascades into bad LLM prose.
+  const conversionRatio = projectedWeeklyConversions / LEARNING_PHASE_EVENTS;
+  const deliveryOutcome =
+    conversionRatio >= 0.6
+      ? "learning_limited_growth"
+      : "learning_limited_indefinite";
 
   const eventName = eventNameForObjective(metaObjective);
   const eventNamePlural = eventName + "s";
@@ -232,12 +268,22 @@ export function learningPhaseViabilityCheck({
     + `so your ads will cost more and won't perform as well.`;
 
   const isProductBusiness = businessModel === "product" || businessModel === "mixed";
+  // "Stay course" detail is now outcome-aware. The prior text ("Meta still
+  // learns who buys") implied progress over time, which is false when
+  // delivery_outcome is "learning_limited_indefinite" — Meta does not lower
+  // the bar. Authoritative framing lives in voice.js's delivery_outcome rule;
+  // the strings here are secondary scaffolding the LLM may quote, so they
+  // must not contradict the rule.
+  const stayCourseDetail =
+    deliveryOutcome === "learning_limited_indefinite"
+      ? `Below the learning floor you'll stay in Learning Limited indefinitely — not slow learning, signal-starved. Expect elevated CPAs, volatile delivery, and rising frequency. The upside is purchase pixel signal that's useful for future lookalike and retargeting campaigns. Defensible if your goal is signal-building; not defensible if you're trying to read clean performance at scale.`
+      : `Close to the learning floor — a modest budget or audience adjustment can push the ad set out of Learning Limited. Optimizing for the right buyer signal is more valuable than fast-learning on clicks here.`;
   const remedies = [
     // For product/mixed with no alternative: recommend staying the course
     (!recommendedObjective && isProductBusiness) ? {
       type: "stay_course",
       label: `Stay with ${metaObjective === "OUTCOME_SALES" ? "Sales" : "Leads"}`,
-      detail: `Learning Limited is normal at this budget. Meta still learns who buys — more valuable than finding clickers.`,
+      detail: stayCourseDetail,
     } : null,
     recommendedObjective ? {
       type: "objective",
@@ -258,6 +304,7 @@ export function learningPhaseViabilityCheck({
 
   return {
     learningPhaseRisk: "high",
+    deliveryOutcome,
     projectedWeeklyConversions,
     budgetPerAdSetCents,
     effectiveCpaCents,

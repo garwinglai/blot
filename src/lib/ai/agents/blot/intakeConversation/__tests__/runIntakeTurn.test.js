@@ -141,14 +141,16 @@ describe("runIntakeTurn — next_step mode", () => {
 
     expect(result.prose).toContain("Snowboard pulled up");
     expect(result.intakeCardRequest).toBeTruthy();
-    expect(result.intakeCardRequest.card_type).toBe("budget_schedule");
+    // Reordered intake: after product, the next card is audience
+    // (customer_list), not budget.
+    expect(result.intakeCardRequest.card_type).toBe("customer_list");
     expect(result.intakeCardRequest.product_id).toBe("snowboard-id");
 
     // Assistant message persisted with intake_card_request metadata.
     const insert = sb.calls.inserts.find((i) => i.table === "chat_messages");
     expect(insert).toBeDefined();
     expect(insert.row.role).toBe("assistant");
-    expect(insert.row.metadata.intake_card_request.card_type).toBe("budget_schedule");
+    expect(insert.row.metadata.intake_card_request.card_type).toBe("customer_list");
     expect(insert.row.metadata.intake_card_request.product_id).toBe("snowboard-id");
 
     // working_draft persisted with mode=plan.
@@ -162,6 +164,60 @@ describe("runIntakeTurn — next_step mode", () => {
     const doneEvent = events.find((e) => e.type === "done");
     expect(doneEvent).toBeDefined();
     expect(doneEvent.message.id).toBe("msg-1");
+  });
+
+  it("enriches intake_card_request with product prefill so cards render populated", async () => {
+    // Regression: the StrategistProductPricingCard (and budget/geo/audience
+    // cards) read request.prefill to populate fields. Without enrichment
+    // they render blank and the user retypes everything.
+    mockGen.mockReturnValue(
+      makeStream([
+        { done: true, content: "Lock in price + margin below.", tokens: { prompt: 80, completion: 10, total: 90 } },
+      ])
+    );
+    const sb = makeFakeSupabase();
+    const { controller, encoder } = makeFakeController();
+
+    const productRow = {
+      id: "snowboard-id",
+      name: "Premium Snowboard",
+      image_url: null,
+      price_cents: 80000,
+      // AOV intentionally null so productEconomicsIncomplete fires and
+      // routes the runtime to product_pricing instead of customer_list.
+      aov_cents: null,
+      margin_pct: 25,
+      product_type: "physical_product",
+      landing_page_url: "https://example.com/snowboard",
+    };
+
+    const result = await runIntakeTurn({
+      controller,
+      encoder,
+      supabase: sb,
+      userId: "user-1",
+      conversationId: "conv-1",
+      conversation: { metadata: {} },
+      workingDraft: { user_inputs: { product_id_choice: "snowboard-id" } },
+      contextSnapshot: { business: { products: [productRow] } },
+      mode: "next_step",
+    });
+
+    expect(result.intakeCardRequest.card_type).toBe("product_pricing");
+    // The card needs every economics field on prefill.product so the form
+    // opens populated. Missing AOV stays null (the card renders blank for
+    // unknown values); the others must be present.
+    const prefillProduct = result.intakeCardRequest.prefill?.product;
+    expect(prefillProduct).toBeTruthy();
+    expect(prefillProduct.id).toBe("snowboard-id");
+    expect(prefillProduct.name).toBe("Premium Snowboard");
+    expect(prefillProduct.price_cents).toBe(80000);
+    expect(prefillProduct.margin_pct).toBe(25);
+    expect(prefillProduct.product_type).toBe("physical_product");
+    // landing_page_url on the products row is exposed to the card as
+    // product_url (the field the form reads).
+    expect(prefillProduct.product_url).toBe("https://example.com/snowboard");
+    expect(prefillProduct.aov_cents).toBeNull();
   });
 
   it("falls back to programmatic prose when LLM yields no content", async () => {
@@ -214,7 +270,8 @@ describe("runIntakeTurn — next_step mode", () => {
 
     // User still gets prose + a persisted message even when the LLM errors.
     expect(result.prose.length).toBeGreaterThan(0);
-    expect(result.intakeCardRequest.card_type).toBe("budget_schedule");
+    // After product is picked, the next card surfaced is customer_list.
+    expect(result.intakeCardRequest.card_type).toBe("customer_list");
   });
 
   it("normalizes a card_type passed as justSubmittedField into its schema field", async () => {

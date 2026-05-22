@@ -51,6 +51,93 @@ export function chosenProduct(draft, contextSnapshot) {
   return products.find((p) => p.id === id || p.shopify_product_id === id) || null;
 }
 
+export const VALID_PRODUCT_TYPES = new Set([
+  "physical_product",
+  "digital_product",
+  "service",
+  "subscription",
+]);
+
+/**
+ * Single source of truth for "does the product_pricing card need to surface?"
+ *
+ * Five fields are checked, mirroring what the pricing card collects:
+ *   - aov_cents       (required — null AOV must surface the card so the user
+ *                      sees whether their basket math beats the listed price.
+ *                      Blank submit is still allowed; the card writes
+ *                      aov_acked_for_product on submit, which closes the gate.)
+ *   - price_cents     (required)
+ *   - margin_pct      (required)
+ *   - landing_page_url (required — Meta needs an ad destination)
+ *   - product_type    (required — gates v5 path eligibility)
+ *
+ * Returns true when ANY of the five needs filling. Returns false when the
+ * product economics are complete OR when no product is picked yet (the
+ * product_pick gap is upstream of this check).
+ *
+ * Two callers, one predicate:
+ *   - gapClassifier (LLM path): expands the boolean into per-field HARD gaps
+ *     so the LLM sees exactly which fields are missing in its [GAPS] block.
+ *   - nextIntakeCard (deterministic path): treats the boolean as a virtual
+ *     gate that surfaces the pricing card before the regular REQUIRED_FIELDS
+ *     walk continues.
+ *
+ * Without this shared helper the two paths drifted: the LLM saw missing AOV
+ * via [GAPS] but the deterministic intake runtime had no way to express
+ * "product_pricing comes next" because product_pricing isn't an INTAKE_FIELDS
+ * key.
+ *
+ * @param {Object} draft — working_draft
+ * @param {Object} contextSnapshot — required; without it the function can't
+ *   read the product row and returns false (the caller's existing flow handles
+ *   the missing-context case).
+ * @returns {boolean}
+ */
+export function productEconomicsIncomplete(draft, contextSnapshot) {
+  if (!contextSnapshot) return false;
+  const productId = effectiveProductId(draft).value;
+  if (productId == null) return false;
+  const product = chosenProduct(draft, contextSnapshot);
+  if (!product) return false;
+
+  // AOV: counts as filled when a real value lives on the product row OR the
+  // user explicitly acked the pricing card in this conversation. A null
+  // product.aov_cents must surface the card — the user needs to see whether
+  // their actual basket beats the listed price (bundles, cross-sell), and
+  // confirming "no, basket equals price" is a meaningful signal we record via
+  // the ack. Per-plan override also counts as filled (user explicitly set it).
+  // The ack map is stamped by handleProductPricing on every submit, so a
+  // blank-AOV submit closes the gate (server resolver falls back to price).
+  const aovAckMap = draft?.user_inputs?.aov_acked_for_product;
+  const aovAcked = aovAckMap != null && aovAckMap[String(productId)] != null;
+  const aovFilled =
+    draft?.user_inputs?.aov_override_cents != null ||
+    (product.aov_cents != null && product.aov_cents > 0) ||
+    aovAcked;
+  if (!aovFilled) return true;
+
+  // Price: hard-required.
+  if (!(product.price_cents != null && product.price_cents > 0)) return true;
+
+  // Margin: hard-required (user override OR product row).
+  const marginFilled =
+    draft?.user_inputs?.margin_override_pct != null ||
+    (product.margin_pct != null && product.margin_pct > 0);
+  if (!marginFilled) return true;
+
+  // Landing page URL: hard-required (Meta needs an ad destination).
+  const urlFilled =
+    typeof product.landing_page_url === "string" && product.landing_page_url.trim().length > 0;
+  if (!urlFilled) return true;
+
+  // Product type: hard-required and must be one of the v5 valid values.
+  if (!(typeof product.product_type === "string" && VALID_PRODUCT_TYPES.has(product.product_type))) {
+    return true;
+  }
+
+  return false;
+}
+
 /**
  * Cascade for single-product campaign AOV (the only v5 shape today):
  *   1. User override (per-plan): aov_override_cents

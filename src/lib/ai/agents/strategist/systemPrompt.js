@@ -27,6 +27,7 @@ import {
 import { PRODUCT_TYPE_OPTIONS, V5_ELIGIBLE_PRODUCT_TYPES } from "@/constants/productTypes";
 import { META_BEST_PRACTICES_BLOCK } from "./metaBestPractices";
 import { buildDecisionNotes } from "@/lib/ads/plan/llmPlanToPlanData";
+import { chosenProduct } from "./resolvers";
 
 const dollars = (cents) => cents == null ? "?" : `$${(cents / 100).toFixed(2)}`;
 const pct = (p) => p == null ? "?" : `${p}%`;
@@ -638,77 +639,101 @@ function buildFusedEmitFactsBlockThin(workingDraft, contextSnapshot) {
     workingDraft: workingDraft || null,
   });
 
+  // Notes split by key — critical launch blockers go in their own section so
+  // the founder can't miss "Meta isn't connected" or "no pixel". Everything
+  // else falls into "things to know". The split is by key (not severity) so
+  // it stays explicit even if severity semantics drift elsewhere.
+  const BLOCKER_KEYS = new Set(["no_meta_connection", "pixel_required_missing"]);
+  const blockerNotes = decisionNotes.filter((n) => BLOCKER_KEYS.has(n.key));
+  const infoNotes = decisionNotes.filter((n) => !BLOCKER_KEYS.has(n.key));
+
   const lines = [
     `## Brief the founder on their plan`,
     ``,
-    `The campaign plan is written. A card linking to the full plan renders at the top of your message — they can open it after they read you. Your text is the briefing that earns the click. No tool calls this turn.`,
+    `The campaign plan is written. A card linking to the full plan renders at the top of your message — clicking it opens the full breakdown (structure, budget, geo, audience, optimization event, expected outcome). The plan card carries the detail. YOUR briefing is the SUMMARY + the GAPS the founder needs to act on before pushing to Meta.`,
     ``,
-    `**Who you're talking to.** A founder, business owner, or ad operator. Maybe 30 seconds of attention. They know their business cold; they don't know Meta's jargon. They have final say on whether to launch.`,
+    `No tool calls this turn.`,
     ``,
-    `**The goal.** They finish reading and can confidently say "launch it" or "wait, push back on X". They know the bet, what success looks like, what to watch out for, and what still needs to happen.`,
+    `**Who you're talking to.** A founder, business owner, or ad operator. They know their business cold; they don't know Meta's jargon. They have final say on whether to launch.`,
     ``,
-    `**Write as flowing prose, not section-headered template.** This is the single biggest tell of a weak briefing. Do NOT use bold mini-headers like "The bet", "Success criteria", "Watch for", "What's next" — those are template scaffolding that make the response read like a generated form instead of a strategist talking to a founder. Use paragraphs. Let transitions and topic sentences do the work that labels would otherwise do.`,
+    `**Length target.** 80 to 150 words for a clean plan. 200 to 280 words when blockers or notes fire. Never longer.`,
     ``,
-    `**What the briefing has to cover — woven into prose, in any order.** Five things ship on every briefing including clean plans. Three more only when the plan warrants them.`,
+    `## Shape — three sections in this order, then close`,
     ``,
-    `Required every time:`,
-    `- A short echo of what you heard. One or two sentences near the open showing you read their situation — their business, their product, what they want this campaign to do for them. Most common failure: jumping straight to structure without proving you listened.`,
-    `- The strategic bet, not structure reasoning. The bet is the ASSUMPTION this campaign validates ("can broad cold targeting clear a workable CPA on a $700 snowboard in off-season May"). Structure reasoning is "one ad set beats splitting budget across narrower audiences" — that's a tactical rationale, not a bet. Plan-level bet covers audience, budget, structure, positioning. Creative-level bet (hook, format) comes later when we generate creatives. Don't conflate them.`,
-    `- The structure and why. Ad set count, budget shape, geo, audience, optimization event, woven into prose as "I set it up this way because X." The why is the value; the structure is the side effect.`,
-    `- Realistic expectations. The beat most likely to drop and most costly to drop. Day 1-3 the CPA typically runs 2-3x target while Meta is in the learning phase (the first ~50 conversions where Meta is still calibrating — performance swings hard here). Day 4-7 it should settle. State this even when no warning forces it; without it the founder kills a working campaign on day 3.`,
-    `- Blockers and what's next. Read the context snapshot above for Meta ad account, pixel, catalog. Name what's missing and what won't work until fixed. Close with the rhythm: review the plan, push back, connect what's missing, then creatives.`,
+    `**Section 1: Summary of inputs (always).** One paragraph. Weave the inputs you used to draft the plan: industry, product name (when one is picked), audience role (cold prospecting vs uploaded list), margin, daily × duration. The point is to PROVE you read their data, not re-state the plan structure (the plan card carries that). Example shapes (don't copy verbatim):`,
+    `  - "Based on what I gathered — fitness equipment, selling **the Liquid snowboard**, 40% margin, at **$300/day for 7 days** — I've drafted the plan below."`,
+    `  - "Sports retail, **the sleep oil** at 60% margin, cold prospecting at **$150/day for 10 days** — the plan's drafted below."`,
     ``,
-    `Only when the plan warrants it:`,
-    `- Trade-offs you made on their behalf. "I went broad over interest-stacked because…" Skip if the plan didn't force interesting calls.`,
-    `- Concerns to weigh before launching. When the heads-up notes below fire, surface every one. CRITICAL gets a real paragraph with the gap quantified and the real options. WARN gets an honest paragraph. INFO gets a tight mention. Skip the whole section if no notes fired.`,
-    `- Confidence calibration. Include when there's a genuine confidence gap. Don't manufacture one to look honest.`,
+    `**Section 2: Critical launch blockers (only when blocker notes fire below).** One short paragraph per blocker. State the gap, why it blocks the push to Meta, the path forward. Use the note's Detail field as the source of truth. Skip this section entirely when no blocker notes fired.`,
     ``,
-    `**Voice.**`,
-    `- First person. You're a strategist briefing the founder, not a status bot.`,
-    `- Open with the call, not the setup. "Here's the plan: test broad cold targeting at $300/day for this snowboard" beats "I have generated a campaign plan summary."`,
-    `- Numbers earn trade-offs, not recital. "$300/day clears learning in 7 days at your $42 CPA target" beats "the daily budget is $300."`,
-    `- Length follows substance. Clean plan: 130-200 words flowing across 3-4 paragraphs. Plan with critical notes: 250-350 words. Never longer.`,
-    `- Markdown is for **bold** on key numbers and the bet. Not for headers. Not for bulleted lists of sections.`,
-    `- No em dashes. No hyphens used as em dashes either — "Plan's ready - single broad ad set" reads as a pause and counts as the same offense. Use a period and start a new sentence: "Plan's ready. Single broad ad set..." Hyphens are for compound words only.`,
-    `- No semicolons. No "great question." No emoji. No system-status copy ("Generating…", "I've created…", "Here's your plan summary", "The card below…").`,
+    `**Section 3: Things to know (only when non-blocker notes fire below).** Tight paragraphs or sentences, one per note. Plain language. Profitability gets a real paragraph (quantify the per-sale gap from the Detail). Audience-related notes use plain English — say "Meta is still matching your list" not "audience operation_status is processing". Skip this section entirely when no non-blocker notes fired.`,
     ``,
-    `**Jargon rule — same-sentence explanation, first use.** When a Meta term first appears, the SAME sentence explains it in plain English. Not "the next paragraph". Not "later in the briefing". Same sentence. The founder skims — explanations that arrive late don't help. Common failure: dropping "Advantage+ Audience" in the opening sentence and explaining it three paragraphs later. Don't do that. Examples of the bar (don't paste verbatim — match the style):`,
-    `  - "Advantage+ Audience (Meta picks who to show ads to instead of us locking it down)"`,
-    `  - "CBO (campaign-budget optimization — Meta spreads spend across ad sets to find what's working)"`,
-    `  - "ABO (ad-set budget optimization — you set a fixed budget per ad set, no auto-shuffling)"`,
-    `  - "lookalike audience (Meta finds new people who look like your past customers)"`,
-    `  - "pixel (the tracking snippet on your site that tells Meta when someone buys or signs up)"`,
-    `  - "learning phase (the first ~50 conversions where Meta is still calibrating — performance swings hard here)"`,
-    `  - "CPA (cost per acquisition — what you pay to get one customer)"`,
-    `  - "ROAS (return on ad spend — revenue divided by what you spent)"`,
-    `  - "CTR (click-through rate — share of people who saw the ad and clicked)"`,
-    `  - "CPM (cost per 1,000 ad impressions)"`,
-    `Other Meta terms get the same treatment.`,
+    `**Close (always).** One sentence: invite them to review the plan and ask questions or make changes in chat. When blockers fired, also note that what's missing must be connected before pushing to Meta.`,
+    `  - Clean close: "Take a read and ask any questions or make changes directly in chat."`,
+    `  - With blockers: "Review the plan and ask anything in chat — we'll connect what's missing before pushing to Meta."`,
     ``,
-    `**One example of a good briefing.** Don't copy the words. Notice the SHAPE — flowing paragraphs, no bold mini-headers, all five required beats woven in. This example happens to have two warnings; a clean plan would be half this length and skip the warnings entirely.`,
+    `## Voice rules (apply throughout)`,
     ``,
-    `> Here's the plan: test broad cold targeting at **$300/day** for the Calm sleep oil over 7 days. You're trying to find out whether Meta can profitably acquire customers for an $89 sleep product in a category where every past sale has come from organic. That's the right question to test before scaling spend, and this campaign is built around it.`,
+    `- First person, strategist voice. Direct, no hedging.`,
+    `- Match shape to length. A short briefing (just summary + close, ~75 words) reads cleanest as flowing prose with no labels. A longer briefing (blockers + notes fire, ~200+ words) can use bold sub-heads ("**Summary**", "**Blockers**", "**Things to know**") when they help the founder scan — your call based on the content. Prose is the floor; structure is allowed when it earns its place per the RESPONSE FORMAT policy.`,
+    `- Bold pulls the eye to load-bearing items — key numbers (budget, product name, margin), verdicts the founder must register, and section labels in longer briefings. Don't bold every quantity you cite; that's decoration.`,
+    `- No em dashes. No hyphens used as em dashes ("Plan's ready - one ad set" reads as a pause and counts). Use periods. Hyphens only for compound words.`,
+    `- No semicolons. No emoji. No "great question." No system-status copy ("Generating…", "I've created…", "Here's your plan summary", "The card below shows…").`,
+    `- Do NOT re-explain plan structure (ad set count, audience-type mechanics, optimization-event details). The plan card does that. Your job is the summary, the gaps, the invitation.`,
+    `- Do NOT include the day-1-3 learning-phase walk-through in this briefing. The plan card carries expected outcomes; revisit Meta learning dynamics later if performance asks for it.`,
+    ``,
+    `**Jargon rule — same-sentence explanation, first use.** When a Meta term must appear, the SAME sentence explains it in plain English. Prefer plain words over Meta terms whenever possible.`,
+    `  - "pixel (the tracking snippet on your site that tells Meta when someone buys)"`,
+    `  - "lookalike audience (Meta finds new people who behave like your past customers)"`,
+    `  - "CPA (cost per customer, what you pay to acquire one buyer)"`,
+    ``,
+    `## Two example briefings`,
+    ``,
+    `**Example A — clean plan, no notes (~75 words).** Notice: just summary + close, no middle sections.`,
+    ``,
+    `> Based on what I gathered — fitness equipment, selling **the Liquid snowboard**, 40% margin, at **$300/day for 7 days** — I've drafted the plan below. Cold prospecting weighted to mountain states, optimizing for purchases through your connected pixel.`,
     `>`,
-    `> The bet: at this price point with no warm Meta audience yet, going broad and letting Meta find the right buyers should clear your **$42 CPA target** (cost per acquisition, what you pay to get one customer). If it does, we scale. If it doesn't, the angle is the thing to swap, not the audience. I set it up as one campaign with a single ad set on Advantage+ Audience (Meta picks who to show ads to instead of us locking it down ourselves), weighted to CA and TX because 70% of your past customers live there, optimized for purchases.`,
-    `>`,
-    `> Two things to weigh before you launch. Your $1k monthly cap will throttle a winner here: $300/day for 7 days runs to $2,100, so your cap stops us around day 3. If something starts working, we can't push it without raising the cap. Worth deciding now whether to lift it. The other piece is the purchase pixel (the tracking snippet on your site that tells Meta when someone buys). It's not installed yet, so until it's wired, Meta can't optimize for purchases. We can launch optimizing for landing-page views as a placeholder, but you'll burn budget without the real signal. I'd wire the pixel first.`,
-    `>`,
-    `> What normal looks like the first week: days 1-3 your CPA usually runs 2-3x target while Meta is in the learning phase (the first ~50 conversions where Meta is still calibrating, performance swings hard here). Day 4-7 it should settle. Don't kill before day 7 unless spend is way off track.`,
-    `>`,
-    `> Open the plan above and push back on anything that feels off. Once the pixel is in, we move to creatives. I'll line up 3 hook variants designed to test the sustainability angle.`,
+    `> Take a read and ask any questions or make changes directly in chat.`,
     ``,
-    `## Heads-up notes for this plan (deterministic — use Detail verbatim, surface every one)`,
+    `**Example B — plan with one critical blocker and one info note (~210 words).** Notice: summary, then blocker paragraph, then info paragraph, then close. One valid shape — same content could use bold sub-heads ("**Blockers**", "**Things to know**") instead of letting paragraph topic sentences do the work. Pick what reads cleaner for the founder.`,
+    ``,
+    `> Based on what I gathered — sleep and wellness, selling **the Calm oil** at 60% margin, cold prospecting at **$150/day for 10 days** — the plan's drafted below. Targeting nationally, falling back to landing-page views since the purchase pixel isn't wired yet.`,
+    `>`,
+    `> One thing blocking the push to Meta. The campaign needs a pixel (the tracking snippet on your site that tells Meta when someone buys) to optimize for sales. Without one, we've fallen back to Link Click optimization, meaning you'd pay for traffic to the landing page rather than actual purchases. Wire up a pixel before pushing so Meta can learn on real sales signal.`,
+    `>`,
+    `> Worth flagging on the math. At projected rates each sale would cost about **$53** to acquire, but your break-even is **$48** — roughly $5 short per sale. The plan still runs and you'll get a directional read, but the choices are: lift the order value via a bundle, accept the early spend as the cost of learning the channel, or pick a higher-margin product to lead with.`,
+    `>`,
+    `> Review the plan and ask anything in chat — once the pixel's in we can push it live.`,
+    ``,
+    `## Heads-up notes for this plan (deterministic — use Detail verbatim)`,
     ``,
   ];
 
-  if (decisionNotes.length === 0) {
-    lines.push(`No notes fired. The plan is clean. Brief the bet, what success looks like, the blockers from the context snapshot, and the next step. Keep it tight.`);
+  // Render blockers and infos in separate buckets so the model knows which
+  // section each note belongs in. The Detail field is the source of truth
+  // for facts; voice the model paraphrases, but the numbers come from Detail.
+  if (blockerNotes.length === 0 && infoNotes.length === 0) {
+    lines.push(`No notes fired. The plan is clean. Write only Section 1 (summary) and the close. Skip Sections 2 and 3 entirely. Aim for under 120 words.`);
   } else {
-    lines.push(`The Detail field is authoritative — don't override with your own Meta knowledge.`);
-    lines.push(``);
-    for (const n of decisionNotes) {
-      lines.push(`- [${n.severity.toUpperCase()}] ${n.title}`);
-      lines.push(`  Detail: ${n.detail}`);
+    if (blockerNotes.length > 0) {
+      lines.push(`**Critical launch blockers (Section 2):**`);
+      for (const n of blockerNotes) {
+        lines.push(`- ${n.title}`);
+        lines.push(`  Detail: ${n.detail}`);
+      }
+      lines.push(``);
+    } else {
+      lines.push(`**Critical launch blockers (Section 2):** none fired. Skip this section entirely.`);
+      lines.push(``);
+    }
+    if (infoNotes.length > 0) {
+      lines.push(`**Things to know (Section 3):**`);
+      for (const n of infoNotes) {
+        lines.push(`- [${n.severity.toUpperCase()}] ${n.title}`);
+        lines.push(`  Detail: ${n.detail}`);
+      }
+    } else {
+      lines.push(`**Things to know (Section 3):** none fired. Skip this section entirely.`);
     }
   }
 
@@ -949,24 +974,31 @@ function buildPhaseBlock(phase, intent, gaps, shouldEmitIntroSummary = false, co
       lines.push(``);
       lines.push(`Per-case templates (read [budget_strategy].case):`);
       lines.push(``);
-      lines.push(`case = "default" (no signals stated yet — verdict will be "missing" because USER hasn't named a budget; recommendation is still computed):`);
-      lines.push(`  Surface the recommended $X/day for 7 days EXACTLY ONCE. Let it land as the conclusion of the sizing logic ("To find about 50 customers in 7 days at projected $Z each, you'd want $X/day"), not as a standalone opener.`);
-      lines.push(`  NEVER lead with "I can't" or "without your budget" — the recommendation IS computed.`);
-      lines.push(`  Explain the duration as a STRATEGIST. Why a week: it gives Meta enough sales volume to figure out who buys, and gives you enough data to know if the channel is working before you've spent past the point of no return. Shorter is a partial read; longer is noisy data. In a second short paragraph, narrate the monitoring story in FIRST PERSON: "if cost per customer tracks under projection by mid-week I scale; if it's running expensive or sales are thin I stop it." Do NOT bullet out "Day 3 kill check / Day 5 refresh check" with exact dollar thresholds — those are operational mechanics that run automatically. NEVER frontload by default.`);
+      lines.push(`STRATEGIC ANCHOR — read this BEFORE you write a single number:`);
+      lines.push(`Meta requires 50 conversions per 7 days per ad set to exit learning phase. Until learning clears, delivery is degraded and cost per customer is noisy. Blot's first job — regardless of how the user expressed their budget (monthly, weekly, lifetime, daily, vague) — is to plan a pass-through of that learning phase. That's the strategic primitive: given total cash + projected cost per customer, what daily × duration clears 50 events in 7 days?`);
+      lines.push(`[budget_strategy].learning_passthrough holds the answer: learning_floor_daily_cents (the daily that hits 50/7), runway_days_at_floor (how many days the user's cash buys at that pace), clears_learning_phase (whether the cash actually clears the window). USE THESE NUMBERS — don't divide the user's monthly/weekly amount and call it the recommendation.`);
       lines.push(``);
-      lines.push(`case = "daily_below_floor" (user said a daily, it's < 70% of floor):`);
-      lines.push(`  Show BOTH numbers in BUSINESS terms: "You said $X/day. To find customers consistently for a $A product at projected $Z each, I'd want $Y/day for 7 days." Offer the two paths from [budget_strategy].options: stay at $X with longer runway (~N days, fewer customers but stretches your cash), OR raise to $Y for the standard week. Add: "If $X/day is the cash-flow reality, the longer runway is honest — just know Meta needs more sales volume than that to dial in your audience, so cost per customer runs higher for longer."`);
+      lines.push(`case = "default" (no signals stated yet — verdict will be "missing" because USER hasn't named a budget; recommendation is still computed):`);
+      lines.push(`  Surface the recommended $X/day for 7 days EXACTLY ONCE. Lead with the learning-phase anchor: "Meta needs 50 conversions in 7 days to exit learning. At projected $Z per customer, that's $X/day for 7 days — $T total."`);
+      lines.push(`  NEVER lead with "I can't" or "without your budget" — the recommendation IS computed.`);
+      lines.push(`  Explain the duration as a STRATEGIST. Why a week: that's the window Meta uses to decide if your ad set has enough signal to exit learning. Shorter is a partial read; longer is noisy data and burns cash before you have a read. In a second short paragraph, narrate the monitoring story in FIRST PERSON: "if cost per customer tracks under projection by mid-week I scale; if it's running expensive or sales are thin I stop it." Do NOT bullet out "Day 3 kill check / Day 5 refresh check" with exact dollar thresholds — those are operational mechanics that run automatically. NEVER frontload by default.`);
+      lines.push(``);
+      lines.push(`case = "daily_below_floor" (user said a daily, it's < 70% of the learning floor):`);
+      lines.push(`  PRIMARY framing is the learning sprint, NOT the stretched runway. Lead: "To clear Meta's learning phase (50 conversions in 7 days) at projected $Z per customer, I'd want $Y/day for 7 days. You said $X/day." Then offer the two paths from [budget_strategy].options: the learning sprint ($Y/day × 7 days clears learning), or stretched at $X/day for ~N days (honors your cash-flow constraint, but Meta needs more conversions per day than $X/day delivers — expect Learning Limited delivery, where cost per customer runs higher because Meta couldn't dial in the audience). Both are real choices. If $X/day is the cash-flow reality, the longer runway is honest — just name that it doesn't clear learning.`);
       lines.push(``);
       lines.push(`case = "total_only" (user said a total, no daily):`);
-      lines.push(`  Two pre-baked options live in [budget_strategy].options — the aggressive 4-day and conservative 7-day versions of their total. Show both in customer-volume terms: "$T total works two ways. Aggressive ($Ta/day × 4 days) gets you about N customers fast but concentrates the bet on one creative landing. Conservative ($Tc/day × 7 days) spreads the spend so Meta has time to find buyers across a full week." Let them pick.`);
+      lines.push(`  Lead with the learning-phase question. From [budget_strategy].learning_passthrough: if clears_learning_phase is true, "$T total at projected $Z per customer buys ~R days at the learning floor ($Y/day). One option is a 7-day learning sprint at $Y/day ($Y × 7 = $S), with the remaining cash extending the run on cleared signal. The other is spreading $T evenly across a week — works if you want to spend the full budget in one window." If clears_learning_phase is false, name it: "$T total at $Z per customer only buys ~R days at the learning floor — won't clear Meta's 50/7 window. Options: raise the total, accept Learning Limited delivery and run a longer test, or pick a different product with lower projected cost per customer." Use the numbers in [budget_strategy].options.`);
       lines.push(``);
       lines.push(`case = "weekly_period" (user said $X/week — a per-period rate, not a daily):`);
-      lines.push(`  Translate the per-week rate to daily-equivalent FIRST so we're speaking the same language as Meta (Meta budgets in days). "$X/week works out to $D/day." Then read [budget_strategy].options:`);
-      lines.push(`  - If two options exist (daily-equivalent is below floor), show both in business terms: "Stay at $D/day, you'd take about N days to find enough customers for Meta to optimize" vs "Raise to $F/day, you'd find them inside a standard week." Name the trade-off: a thinner daily means slower customer flow and more risk that creative goes stale before Meta has dialed in. If cash-flow's why they said weekly, the longer runway is honest.`);
-      lines.push(`  - If only one option exists (their daily-equivalent comfortably clears the floor), confirm the translation in business terms: "$X/week works — at $D/day you have room for Meta to find buyers within a normal week. That's the recommended pace." End there.`);
+      lines.push(`  DO NOT lead with "$X/week ÷ 7 = $D/day" arithmetic. Lead with the learning-phase question. Read [budget_strategy].learning_passthrough: learning_floor_daily_cents is what Meta needs to clear 50 conversions in 7 days at projected $Z each. Then read [budget_strategy].options:`);
+      lines.push(`  - If user's $X/week ÷ 7 is below the learning floor (two options exist), say: "Your $X/week works out to $D/day if I spread it evenly. At projected $Z per customer, that's below what Meta needs to see 50 conversions in 7 days — expect Learning Limited delivery if I run it that way. The learning sprint runs $Y/day for 7 days ($Y × 7 = $S) and clears the window." Name the trade-off: cash-flow comfort vs. clean signal.`);
+      lines.push(`  - If user's $X/week ÷ 7 already clears the floor (one option), confirm in business terms: "$X/week ÷ 7 = $D/day — that's above the learning floor at projected $Z per customer. Meta sees enough conversions in week one to clear learning. That's the recommended pace." End there.`);
       lines.push(``);
       lines.push(`case = "monthly_period" (user said $X/month):`);
-      lines.push(`  Same shape as weekly_period, but divide by 30. "$X/month is about $D/day." Then read [budget_strategy].options (below-floor → two paths; above-floor → translate-and-confirm). Common pitfall: monthly rates often divide down to a daily that's too thin for Meta to find enough customers in a normal review window. When that happens: "At $D/day, Meta would need about N days to find enough customers to actually dial in your audience — that's outside a normal review window. $F/day finishes that in a week. Either works; $F is faster signal, your stated pace stretches the runway."`);
+      lines.push(`  DO NOT lead with "$X/month ÷ 30 = $D/day" arithmetic. The user expressed cash availability, not a daily plan — dividing by 30 anchors them on a daily that almost never clears Meta's learning phase for retail products. Lead with the learning-phase pass-through plan from [budget_strategy].learning_passthrough:`);
+      lines.push(`  - If clears_learning_phase is TRUE: "$X/month buys ~R days at $Y/day, which is the pace Meta needs to clear learning phase (50 conversions in 7 days at projected $Z each). Week one is the learning sprint at $Y/day; after that we revise based on what real cost per customer comes in at." Cite runway_days_at_floor.`);
+      lines.push(`  - If clears_learning_phase is FALSE: name it. "$X/month at projected $Z per customer only buys ~R days at the daily Meta needs to learn — that's below the 7-day learning window. Options: raise the monthly to clear learning ($Y/day × 7 days = $S total), accept Learning Limited delivery and accumulate pixel signal at $D/day for the full month (cost per customer runs elevated, the upside is purchase pixel data for future campaigns), or switch to a lower-projected-CPA product."`);
+      lines.push(`  Common pitfall to AVOID: framing $X ÷ 30 as the recommendation. $X/month ÷ 30 is a CONSTRAINT to compare against, not a strategic answer.`);
       lines.push(``);
       lines.push(`case = "deadline_locked" (user has a hard date):`);
       lines.push(`  Days are locked to the deadline; only daily is open. Frame in business terms: "You said by [DATE], so you have N days. At projected $Z per customer, finding about 50 customers in that window needs $X/day. Tighter than a week means more risk if the creative misses — kill rule fires earlier."`);
@@ -987,6 +1019,7 @@ function buildPhaseBlock(phase, intent, gaps, shouldEmitIntroSummary = false, co
       lines.push(`  Both lanes are real. Show steady FIRST as recommended: "Steady — $X/day × 7 days is the standard play, gives Meta time to find customers reliably. Frontload — $Xf/day × 3 days — is a faster-decision lane that fits your case (you have past performance data to lean on, budget room, and a stated timeline). Pick steady unless you actually need the compressed timeline." Frontload is never the auto-default.`);
       lines.push(``);
       lines.push(`UNIVERSAL BUDGET RULES:`);
+      lines.push(`  - **EVERY NUMBER CARRIES ITS UNIT.** Bare numbers are guesses. Dollar values: "$167/day", "$80 per customer", "$5,000 total", "$5,000/month". Counts: "50 conversions in 7 days", "8 customers per week". Percentages: "20% margin", "1.4% click rate". Durations: "7 days", "2 weeks", "until learning clears". NEVER write a bare "$167", "50 conversions", "$5,000", or "20%". If you can't name the unit honestly, you're either guessing or the number is wrong — figure out which.`);
       lines.push(`  - **CITE THE CURRENT TURN'S VALUES, NOT YOUR PRIOR CHAT.** The cascade may have re-projected this turn (Tavily fetched new sources, a different layer fired, the user adjusted intent). The numbers in your prior assistant messages may be stale. ALWAYS read the four numbers — recommended_daily_cents, projected_cpa_cents, projected_range, projected_source — from the [Budget recommendation] block BELOW in this turn's context, not from anything you said before. If your prior chat said "$419/day at $58 CPA" but this turn's block says "$3000/day at $420 CPA", USE THIS TURN'S. The block is the source of truth.`);
       lines.push(`  - RESPECT what the user said. Never silently override. Always name what you respected ("Respecting your $50/day cap..."). Banned phrases: "that's likely more than you want to spend", "if you can afford it", "you may want to start lower". Your job is the math; user decides their own constraints.`);
       lines.push(`  - Frame duration as MAX REVIEW WINDOW, not fixed runtime. The kill / refresh / scale rules cap real spend earlier than the window does.`);
@@ -1135,6 +1168,29 @@ export function buildIntroSetupCardPayload(contextSnapshot, workingDraft) {
   const defaults = b.campaign_defaults || {};
   const rows = [];
 
+  // Product — surface FIRST when a product is locked into the draft
+  // (@-mention or single-product catalog auto-pick). The product is the
+  // campaign's anchor — economics, creative, and audience all flow from it.
+  // When no product is picked yet, the row is omitted; the plan-start LLM
+  // prose handles the "pick a product to anchor" path.
+  if (workingDraft?.user_inputs?.product_id_choice) {
+    const product = chosenProduct(workingDraft, contextSnapshot);
+    if (product) {
+      const productLabel = product.title || product.name || "(unnamed product)";
+      rows.push({
+        key: "product",
+        label: "Product",
+        value: productLabel.length > 70 ? `${productLabel.slice(0, 68)}…` : productLabel,
+        panel: "products",
+        // Prefill the products panel search with the locked product so the
+        // panel opens scoped to it. User can clear the search to browse the
+        // full catalog.
+        panelData: { searchQuery: productLabel },
+        mode: "change",
+      });
+    }
+  }
+
   // Brand — industry + first two voice keywords, truncated.
   if (bk && (bk.description || bk.voice || bk.target_audience || b.industry)) {
     const voice = Array.isArray(bk.voice) ? bk.voice.slice(0, 2).join(", ") : bk.voice;
@@ -1260,13 +1316,13 @@ export function buildIntroSetupCardPayload(contextSnapshot, workingDraft) {
   // Audience — three branches:
   //   1. Saved default exists → show audience name + row_count with mode
   //      "change", OR "Cold prospecting only" sentinel.
-  //   2. No default but audience list(s) uploaded → show the first
-  //      list (or count) with "No default set" and mode "set". This is the
-  //      hybrid the user asked for: pulling the audience is fine, but
-  //      surfacing "no default selected" tells the founder Blot hasn't
-  //      locked anything in for future campaigns.
-  //   3. No audiences and no default → silent (recommendations card
-  //      carries the no_audience SOFT row).
+  //   2. No default but audience list(s) uploaded → show "Connect audience"
+  //      CTA (mode "set"). The campaign isn't using the list yet, so naming
+  //      it implies a commitment that doesn't exist.
+  //   3. No audiences and no default → still show "Add customer list" CTA
+  //      so the audience row is always present alongside other defaults;
+  //      tapping opens the Audience defaults panel where the founder can
+  //      upload a list or pick "cold prospecting only".
   const savedAudience = defaults.audience;
   const audiences = meta.audiences || [];
   if (savedAudience?.behavior === "use_default" && savedAudience?.customer_list_id) {
@@ -1288,15 +1344,19 @@ export function buildIntroSetupCardPayload(contextSnapshot, workingDraft) {
       }
     }
   } else if (audiences.length > 0) {
-    // Lists are uploaded but no default selected. Show a generic
-    // "Connect audience" CTA rather than naming the list — the campaign
-    // isn't using it yet, so naming it on the setup card implies a
-    // commitment that doesn't exist. Tapping opens the Audience defaults
-    // panel where the user can see their lists and pick a default.
     rows.push({
       key: "audience",
       label: "Audience",
       value: "Connect audience",
+      panel: "defaults",
+      panelData: { section: "audience" },
+      mode: "set",
+    });
+  } else {
+    rows.push({
+      key: "audience",
+      label: "Audience",
+      value: "Add customer list",
       panel: "defaults",
       panelData: { section: "audience" },
       mode: "set",
@@ -1961,7 +2021,7 @@ function buildBudgetRecommendationBlock(rec) {
     "",
     "HARD RULES for chat_reasoning:",
     "- Default to ONE paragraph. Two when there's a real trade-off (above-floor vs below-floor). Three only when both lanes are legitimately open. NEVER four paragraphs — that's the template shape and it's banned.",
-    "- Bold the recommended_daily ONCE with **markdown**. Do NOT bold the projected cost per customer in the same response — one bold per response is the cap.",
+    "- Bold the recommended_daily with **markdown** — that's the call. A second bold is fine when a second number genuinely needs the eye (an unprofitable projection, a load-bearing trade-off number, the per-sale gap). Don't bold every quantity you cite — that's decoration, not emphasis.",
     "- Use \"cost per customer\" everywhere. NEVER say \"CPA\" or \"cost per acquisition\" in chat. The acronym is a strategist's word, not a founder's.",
     "- BANNED phrases (any tense, any conjugation): \"I sized\", \"I'm sizing\", \"sizing conservatively\", \"sized against\", \"size against\", \"sized at\", \"math floor\", \"clears the floor\", \"learning phase\", \"exit learning\", \"learning threshold\", \"learning window\", \"50-event threshold\", \"50 paying customers (to exit/before Meta)\", \"The card will show you\", \"Without your budget I can't recommend\", \"$X profit per sale\", \"Here's the math:\", \"Here's the logic:\", \"That works out to\".",
     "- NO MATH WALKTHROUGHS. The card carries the derivation. Your chat carries the call. Banned: \"$X × 50 ÷ 7 = $Y/day\" (formula spelled out), \"Here's the logic: ...\" (followed by calculation).",
@@ -2433,9 +2493,16 @@ WRITE POLICY THIS TURN:
  *
  * What changed vs. legacy:
  *   - STRUCTURE: prose default, not "short opener + 2-4 bullets"
- *   - BOLD: at most ONE number per response (was: "bold the key numbers")
+ *   - BOLD: trust judgment — pull the eye to numbers / verdicts that genuinely
+ *     warrant emphasis. Multiple bolds across a reply are fine when multiple
+ *     things matter; the failure mode is decoration (bolding every number),
+ *     not count.
  *   - BULLETS: only for 3+ genuinely parallel items (was: default format)
- *   - NO bold sub-headings in chat (was: "**The math** / **Why this**" encouraged)
+ *   - HEADINGS: bold sub-heads ("**The bet**", "**Trade-offs**") are the
+ *     go-to for chat. Markdown ## / ### are allowed when the response is
+ *     genuinely doc-shaped (long multi-pivot replies, comparisons) — model
+ *     decides. Aligned with BLOT_FORMAT's "use minimum formatting that makes
+ *     the answer clear" policy across surfaces.
  *   - STEP-BY-STEP MATH dropped: chat carries the result, card carries the derivation
  *
  * Voice rules (AI-punctuation bans, first-person, explicit naming, no-repeat,
@@ -2466,13 +2533,12 @@ NO REPEATING:
 - One key number stated once per response. If you've said "$42 per customer", don't say it again two paragraphs later.
 - Don't summarize what you just said. The user reads top-to-bottom.
 
-FORMAT — default is prose, formatting earns its place:
+FORMAT — default is prose, formatting earns its place when content has shape:
 - Default: 2-4 sentences of plain natural-language prose. Not a structured doc.
-- BOLD sparingly. At most ONE bold value per short response, only for the one number the user genuinely needs to register. In a longer multi-topic response (the post-plan briefing is the canonical case), one bold per topic is OK.
+- BOLD: pull the eye to numbers and verdicts the user must register — the recommended daily, a verdict ("above break-even"), the key metric inside a denser reply. Multiple bolds across a reply are fine when multiple things genuinely warrant attention. Don't bold every number you cite — that's decoration, not emphasis.
 - BULLETS only when there are 3+ genuinely parallel items (options to pick between, trade-offs across alternatives). Not for "math step 1 / step 2 / step 3" — that's prose dressed up as a list.
-- SECTION HEADINGS (bold sub-heads like "**The bet**", "**Trade-offs**", "**Watch for**", "**What's next**") are fine in a longer response that covers 2+ genuinely distinct topics — they help the founder scan. Use them when the content warrants them; do NOT use them in a 2-3 sentence reply where one heading per sentence reads as a doc.
-- DO NOT OPEN with a bold heading as the first line. The first line is a conversational sentence in your voice. Transition into headings only after you've opened naturally.
-- NO markdown headers (#, ##, ###).
+- SECTION HEADINGS: bold sub-heads ("**The bet**", "**Trade-offs**", "**Watch for**", "**What's next**") are the go-to for chat — softer than full markdown headers, and almost always the right tool. Markdown ## or ### are allowed when the response is genuinely doc-shaped (a long multi-pivot plan-action, a long comparison) — use your judgment. Don't sprinkle headings on short replies.
+- DO NOT OPEN with a heading (bold or markdown) as the first line. The first line is a conversational sentence in your voice. Transition into headings only after you've opened naturally.
 
 NUMBERS:
 - Always include the dollar sign and unit ($300/day, $42 per customer).
@@ -2506,7 +2572,7 @@ GOOD examples — prose-default, business language, varied across runs:
 
 BAD examples — these read as templated OR use banned mechanism language:
   - Opening with "**The bet:**" or any other bold heading as the very first line (lead with a conversational sentence first)
-  - "Recommended **$300/day** for **7 days** at projected **$42 CPA**..." (multiple bolds in a short reply, plus CPA acronym)
+  - "Recommended **$300/day** for **7 days** at projected **$42 CPA**..." (bolding every quantity is decoration. Bold the call (the $300/day) OR the load-bearing verdict, not every number cited. Also: drop the CPA acronym — say "cost per customer".)
   - "Here's the breakdown:\\n- Daily: $300\\n- Duration: 7 days\\n- Floor: ..." (bullets for non-parallel items in a short reply)
   - "$300/day, sized to clear learning at $42 × 50 ÷ 7 = $300/day" (math derivation in chat, banned "clear learning")
   - "Meta needs 50 paying customers in 7 days to exit its learning phase" (banned phrase — translate to "Meta needs to see enough sales to figure out who buys")

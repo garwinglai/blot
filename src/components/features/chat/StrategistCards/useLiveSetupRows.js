@@ -36,6 +36,33 @@ export function useLiveSetupRows(fallbackRows) {
 
     const rows = [];
 
+    // Product — only render when the server included one (i.e., the user
+    // locked a product into working_draft.user_inputs.product_id_choice).
+    // No live-refresh hook here: the product can only change by navigating
+    // to the products panel and picking again, which triggers a new
+    // assistant turn and re-renders the card with fresh server-side data.
+    // Always first — product is the campaign's anchor.
+    if (fallbackByKey.product) {
+      const product = fallbackByKey.product;
+      // Ensure panelData.searchQuery is set so opening the products panel
+      // scopes the search to this product. The server-side payload now
+      // includes searchQuery directly, but messages persisted before that
+      // change won't have it — derive it from the row value (stripping the
+      // truncation ellipsis) so older threads still prefill correctly.
+      const needsDerivedQuery =
+        !product.panelData?.searchQuery && typeof product.value === "string";
+      const productRow = needsDerivedQuery
+        ? {
+            ...product,
+            panelData: {
+              ...(product.panelData || {}),
+              searchQuery: product.value.replace(/…$/, "").trim(),
+            },
+          }
+        : product;
+      rows.push(productRow);
+    }
+
     // Brand — industry + first two voice keywords, ~50 char cap.
     const liveBrand = (() => {
       const industry = business?.industry || brandKit?.business?.industry;
@@ -172,22 +199,25 @@ export function useLiveSetupRows(fallbackRows) {
     })();
     // Audience — three branches mirroring server-side buildIntroSetupCardPayload:
     //   1. Live saved default exists → push the "change" row computed above.
-    //   2. No default but the server included a "set" fallback row (lists
-    //      uploaded but no default selected) → also try to build a live
-    //      "set" row from the client's customer_lists. If the live data
-    //      isn't ready, push the server fallback.
-    //   3. No default, no fallback "set" row → suppress entirely.
+    //   2. No default but customer lists uploaded → push "Connect audience" CTA.
+    //   3. No default, no lists → push "Add customer list" CTA so the audience
+    //      row is always present alongside the other defaults.
     if (liveAudience) {
       rows.push(liveAudience);
-    } else if ((lists || []).length > 0 || fallbackByKey.audience?.mode === "set") {
-      // No saved default. Show a generic "Connect audience" CTA — don't
-      // name any uploaded list, since the campaign isn't using it yet
-      // (no default = no exclusion / no retention / no lookalike seeding).
-      // Tapping opens the Audience defaults panel.
+    } else if ((lists || []).length > 0) {
       rows.push({
         key: "audience",
         label: "Audience",
         value: "Connect audience",
+        panel: "defaults",
+        panelData: { section: "audience" },
+        mode: "set",
+      });
+    } else {
+      rows.push(fallbackByKey.audience || {
+        key: "audience",
+        label: "Audience",
+        value: "Add customer list",
         panel: "defaults",
         panelData: { section: "audience" },
         mode: "set",

@@ -1,0 +1,75 @@
+{
+  "id": "high-aov-furniture",
+  "label": "High-AOV furniture — long consideration cycle",
+  "stage": "pushed",
+  "business": {
+    "name": "Acme Sofas",
+    "industry": "home_living",
+    "industry_label": "Home & Living",
+    "business_description": "Custom sofas, $1,400-3,200 retail. 90-day production lead time. Consideration cycle 14-45 days.",
+    "target_audience": "Homeowners 30-55, design-conscious, $100K+ HHI."
+  },
+  "product": {
+    "id": "p1",
+    "name": "Modular Sofa",
+    "type": "physical_product",
+    "industry": "Home & Living",
+    "aov_cents": 220000,
+    "margin_pct": 40
+  },
+  "intent": {
+    "planned_audience_role": "cold",
+    "planned_optimization_event": "ADD_TO_CART",
+    "planned_daily_budget_cents": 30000,
+    "objective": "OUTCOME_SALES",
+    "current_iso_date": "2026-05-22",
+    "planned_geo": { "countries": ["US"] }
+  },
+  "snapshot": {
+    "campaign": {
+      "id": "c1",
+      "meta_campaign_id": "meta_furn",
+      "status": "active",
+      "name": "Modular Sofa — prospecting",
+      "days_running": 45,
+      "impressions": 850000,
+      "clicks": 7400,
+      "conversions": 22,
+      "spend_cents": 1350000,
+      "revenue_cents": 4840000,
+      "ctr": 0.0087,
+      "cpa_cents": 61364,
+      "roas": 3.58
+    },
+    "data_window": { "start_iso": "2026-05-15", "end_iso": "2026-05-22", "days": 7 },
+    "funnel": {
+      "impressions": 130000,
+      "link_clicks": 1150,
+      "landing_page_views": 1100,
+      "add_to_carts": 95,
+      "initiate_checkouts": 38,
+      "purchases": 3,
+      "video_3_sec_watched": 28000,
+      "video_thruplay_watched": 11000
+    },
+    "ad_sets": [
+      { "ad_set_id": "as1", "impressions": 130000, "clicks": 1150, "conversions": 3, "spend_cents": 210000, "revenue_cents": 660000, "roas": 3.14 }
+    ],
+    "ads": [
+      {
+        "ad_id": "ad-furn-1", "ad_set_id": "as1", "days_in_window": 7,
+        "impressions": 130000, "clicks": 1150, "conversions": 3, "spend_cents": 210000,
+        "ctr": 0.0088, "hook_rate": 0.215, "frequency": 2.1, "cpa_cents": 70000, "roas": 3.14,
+        "effective_status": "ACTIVE"
+      }
+    ],
+    "pixel_health": {
+      "snapshot_date": "2026-05-20",
+      "emq_scores": { "Purchase": 8.0, "AddToCart": 7.8 },
+      "capi_coverage": { "Purchase": 0.9, "AddToCart": 0.85 }
+    },
+    "recent_outcomes": [],
+    "plan_id": "plan-furn-1",
+    "user_id": "user-eval-4"
+  }
+}

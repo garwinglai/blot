@@ -1,0 +1,82 @@
+{
+  "id": "b2b-saas-200day",
+  "label": "B2B SaaS — 200-day mature campaign",
+  "stage": "pushed",
+  "business": {
+    "name": "Acme HR Platform",
+    "industry": "technology_saas",
+    "industry_label": "Technology & SaaS",
+    "business_description": "Mid-market HRIS replacement. $4-12/employee/month, B2B sales-led with self-serve trial.",
+    "target_audience": "HR/People Ops leaders at 50-500 employee companies."
+  },
+  "product": {
+    "id": "p1",
+    "name": "Acme HR Trial",
+    "type": "saas_trial",
+    "industry": "Technology & SaaS",
+    "aov_cents": 50000,
+    "margin_pct": 85
+  },
+  "intent": {
+    "planned_audience_role": "cold",
+    "planned_optimization_event": "LEAD",
+    "planned_daily_budget_cents": 20000,
+    "objective": "OUTCOME_LEADS",
+    "current_iso_date": "2026-05-22",
+    "planned_geo": { "countries": ["US", "CA"] }
+  },
+  "thresholds": {
+    "fatigue_frequency": { "low": 3.0, "mid": 3.5, "high": 4.0 },
+    "kill_spend_multiplier": { "low": 2.0, "mid": 2.5, "high": 3.0 },
+    "scale_roas_floor": { "low": 2.5, "mid": 3.0, "high": 3.5 },
+    "hook_failure_threshold": { "low": 0.07, "mid": 0.09, "high": 0.11 },
+    "time_floor_days": { "low": 7, "mid": 10, "high": 14 }
+  },
+  "snapshot": {
+    "campaign": {
+      "id": "c1",
+      "meta_campaign_id": "meta_b2b",
+      "status": "active",
+      "name": "Acme HR — lead gen",
+      "days_running": 200,
+      "impressions": 2400000,
+      "clicks": 22000,
+      "conversions": 420,
+      "spend_cents": 4000000,
+      "revenue_cents": 0,
+      "ctr": 0.0092,
+      "cpa_cents": 9524,
+      "roas": null
+    },
+    "data_window": { "start_iso": "2026-05-15", "end_iso": "2026-05-22", "days": 7 },
+    "funnel": {
+      "impressions": 350000,
+      "link_clicks": 3100,
+      "landing_page_views": 2950,
+      "add_to_carts": 0,
+      "initiate_checkouts": 0,
+      "purchases": 0,
+      "video_3_sec_watched": 65000,
+      "video_thruplay_watched": 22000
+    },
+    "ad_sets": [
+      { "ad_set_id": "as_ent", "impressions": 175000, "clicks": 1620, "conversions": 28, "spend_cents": 200000, "revenue_cents": 0, "roas": null }
+    ],
+    "ads": [
+      {
+        "ad_id": "ad-1", "ad_set_id": "as_ent", "days_in_window": 7,
+        "impressions": 175000, "clicks": 1620, "conversions": 28, "spend_cents": 200000,
+        "ctr": 0.0093, "hook_rate": 0.18, "frequency": 3.6, "cpa_cents": 7143, "roas": null,
+        "effective_status": "ACTIVE"
+      }
+    ],
+    "pixel_health": {
+      "snapshot_date": "2026-05-19",
+      "emq_scores": { "Lead": 6.0, "CompleteRegistration": 5.5 },
+      "capi_coverage": { "Lead": 0.5 }
+    },
+    "recent_outcomes": [],
+    "plan_id": "plan-b2b-1",
+    "user_id": "user-eval-2"
+  }
+}

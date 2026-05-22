@@ -21,10 +21,12 @@
  * encoder through and the prose will stream live.
  */
 
-import { resetDetourCount, nextRequiredField } from "../stateHelpers";
+import { resetDetourCount, nextIntakeCard } from "../stateHelpers";
 import { runIntakeTurn } from "../intakeConversation";
 import { loadStrategistContext } from "../../strategist/loadContext";
 import { computeBudgetRecommendation } from "../../strategist/computeBudgetRecommendation";
+import { buildBrandKit } from "@/lib/brand";
+import { buildBusinessProfile } from "@/lib/ads/business";
 
 export async function runPlanResumeTrigger({
   supabase,
@@ -50,14 +52,37 @@ export async function runPlanResumeTrigger({
 
   // Load strategist context for LLM grounding. Same shape as planStart so
   // [PRODUCT IN FOCUS] / [BUSINESS CONTEXT] / [NEXT TOPIC] blocks render
-  // with real product/brand/catalog data instead of the LLM hallucinating.
+  // with real product/brand/catalog data.
+  //
+  // brandKit + businessProfile must be passed explicitly — loadBusiness
+  // (in tier1Loaders) is pure-synchronous and reads from these args.
+  // Without them, business.name and business.industry come back null, and
+  // downstream consumers (notably the LLM funnel estimator) decline with
+  // "Insufficient product context (industry required)". planStart already
+  // loads these in the chat route; planResume's API route did not, so the
+  // load happens here. Kept inside the trigger (not the route) so any
+  // future caller gets the same data.
   let contextSnapshot = null;
   try {
+    const brandKit = await buildBrandKit(supabase, userId).catch((err) => {
+      console.warn("[blot:plan-resume] buildBrandKit failed:", err?.message);
+      return null;
+    });
+    const businessProfile = await buildBusinessProfile(supabase, userId, {
+      brandKit,
+      conversationMetadata: conversation?.metadata || {},
+    }).catch((err) => {
+      console.warn("[blot:plan-resume] buildBusinessProfile failed:", err?.message);
+      return null;
+    });
+
     const context = await loadStrategistContext({
       supabase,
       userId,
       conversationId,
       conversation,
+      brandKit,
+      businessProfile,
       mode: "plan",
       objective: "SALES",
     });
@@ -69,11 +94,13 @@ export async function runPlanResumeTrigger({
     // even when the context pipeline misbehaves.
   }
 
-  // When the next required field is budget_intent, compute the budget
+  // When the next intake step is budget_intent, compute the budget
   // recommendation so the LLM can quote real numbers (recommended daily,
-  // break-even, projected cost per customer). For other fields the rec is
-  // unnecessary — saves a roundtrip.
-  const nextField = nextRequiredField(workingDraft);
+  // break-even, projected cost per customer). For other steps — including
+  // the product_pricing virtual gate when economics are incomplete — the
+  // rec is unnecessary and we save a roundtrip. Uses nextIntakeCard (not
+  // nextRequiredField) so the product_pricing case routes here too.
+  const nextField = nextIntakeCard(workingDraft, contextSnapshot);
   let budgetRec = null;
   if (nextField === "budget_intent" && contextSnapshot) {
     try {

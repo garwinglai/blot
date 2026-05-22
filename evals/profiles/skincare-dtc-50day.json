@@ -1,0 +1,103 @@
+{
+  "id": "skincare-dtc-50day",
+  "label": "DTC Skincare — 50-day post-launch",
+  "stage": "pushed",
+  "business": {
+    "name": "Acme Skincare",
+    "industry": "beauty_personal_care",
+    "industry_label": "Beauty & Personal Care",
+    "business_description": "Sensitive-skin serum brand. Single hero SKU, $48 retail, 60% margin.",
+    "target_audience": "Women 28-45 with sensitive or reactive skin."
+  },
+  "product": {
+    "id": "p1",
+    "name": "Hydrating Serum",
+    "type": "physical_product",
+    "industry": "Skincare",
+    "aov_cents": 4800,
+    "margin_pct": 60
+  },
+  "intent": {
+    "planned_audience_role": "cold",
+    "planned_optimization_event": "PURCHASE",
+    "planned_daily_budget_cents": 5000,
+    "objective": "OUTCOME_SALES",
+    "current_iso_date": "2026-05-22",
+    "planned_geo": { "countries": ["US"] }
+  },
+  "thresholds": {
+    "fatigue_frequency": { "low": 3.5, "mid": 4.0, "high": 4.5 },
+    "kill_spend_multiplier": { "low": 1.5, "mid": 2.0, "high": 2.5 },
+    "scale_roas_floor": { "low": 3.0, "mid": 3.5, "high": 4.0 },
+    "hook_failure_threshold": { "low": 0.08, "mid": 0.10, "high": 0.12 },
+    "time_floor_days": { "low": 5, "mid": 7, "high": 10 }
+  },
+  "snapshot": {
+    "campaign": {
+      "id": "c1",
+      "meta_campaign_id": "meta_c1",
+      "status": "active",
+      "name": "Hydrating Serum — cold prospecting",
+      "days_running": 50,
+      "impressions": 380000,
+      "clicks": 5600,
+      "conversions": 180,
+      "spend_cents": 250000,
+      "revenue_cents": 1080000,
+      "ctr": 0.0147,
+      "cpa_cents": 1389,
+      "roas": 4.32
+    },
+    "data_window": { "start_iso": "2026-05-15", "end_iso": "2026-05-22", "days": 7 },
+    "funnel": {
+      "impressions": 80000,
+      "link_clicks": 1200,
+      "landing_page_views": 1050,
+      "add_to_carts": 95,
+      "initiate_checkouts": 55,
+      "purchases": 38,
+      "video_3_sec_watched": 19000,
+      "video_thruplay_watched": 7500
+    },
+    "ad_sets": [
+      { "ad_set_id": "as1", "impressions": 40000, "clicks": 620, "conversions": 22, "spend_cents": 125000, "revenue_cents": 660000, "roas": 5.28 },
+      { "ad_set_id": "as2", "impressions": 40000, "clicks": 580, "conversions": 16, "spend_cents": 125000, "revenue_cents": 420000, "roas": 3.36 }
+    ],
+    "ads": [
+      {
+        "ad_id": "ad-1", "ad_set_id": "as1", "days_in_window": 7,
+        "impressions": 25000, "clicks": 410, "conversions": 17, "spend_cents": 50000,
+        "ctr": 0.0164, "hook_rate": 0.28, "frequency": 2.4, "cpa_cents": 2941, "roas": 4.5,
+        "effective_status": "ACTIVE"
+      },
+      {
+        "ad_id": "ad-2", "ad_set_id": "as1", "days_in_window": 7,
+        "impressions": 15000, "clicks": 210, "conversions": 5, "spend_cents": 75000,
+        "ctr": 0.0140, "hook_rate": 0.18, "frequency": 5.1, "cpa_cents": 15000, "roas": 0.8,
+        "effective_status": "ACTIVE"
+      },
+      {
+        "ad_id": "ad-3", "ad_set_id": "as2", "days_in_window": 7,
+        "impressions": 20000, "clicks": 290, "conversions": 11, "spend_cents": 62500,
+        "ctr": 0.0145, "hook_rate": 0.22, "frequency": 2.1, "cpa_cents": 5682, "roas": 3.2,
+        "effective_status": "ACTIVE"
+      }
+    ],
+    "pixel_health": {
+      "snapshot_date": "2026-05-20",
+      "emq_scores": { "Purchase": 7.5, "AddToCart": 7.2 },
+      "capi_coverage": { "Purchase": 0.85 }
+    },
+    "recent_outcomes": [],
+    "plan_id": "plan-skincare-1",
+    "user_id": "user-eval-1"
+  },
+  "brand_context": {
+    "industry": "beauty_personal_care",
+    "pain_points": ["sensitive skin that reacts to fragrance", "dryness that returns after every routine"],
+    "use_cases": ["morning skincare routine", "after-cleanser hydration step"],
+    "brand_voice_examples": [
+      "Calm skin, not promised — earned."
+    ]
+  }
+}

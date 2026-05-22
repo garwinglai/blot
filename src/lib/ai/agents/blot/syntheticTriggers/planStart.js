@@ -17,6 +17,7 @@
 import {
   advanceWorkingDraft,
   composePrefilled,
+  tagPrefilledFields,
 } from "../stateHelpers";
 import { loadStrategistContext } from "../../strategist/loadContext";
 import { buildIntroSetupCardPayload } from "../../strategist/systemPrompt";
@@ -71,7 +72,11 @@ function applyDefaultsPrefill(draft, contextSnapshot) {
   }
 
   if (Object.keys(patch).length === 0) return draft;
-  return advanceWorkingDraft(draft, patch, { actor: "defaults_prefill" });
+  const advanced = advanceWorkingDraft(draft, patch, { actor: "defaults_prefill" });
+  // Tag these as defaults-prefilled so the intake-conversation prompt
+  // splits them out of [USER CONFIRMED]. They become "user confirmed" only
+  // when the user submits via intakeDispatch (which calls untagPrefilledFields).
+  return tagPrefilledFields(advanced, Object.keys(patch));
 }
 
 export async function runPlanStartTrigger({
@@ -122,9 +127,12 @@ export async function runPlanStartTrigger({
   }
 
   // Build working_draft. Mention-prefill first (single product → product_id_choice),
-  // then defaults-prefill for geo/audience/pixel.
+  // then defaults-prefill for geo/audience/pixel. composePrefilled also stamps
+  // the pricing-card ack when the @-mentioned product's economics are already
+  // complete on the snapshot — keeps the PlanningPill in sync with the
+  // server-side card-skip gate.
   let workingDraft = conversation?.metadata?.working_draft || advanceWorkingDraft(null, {});
-  workingDraft = composePrefilled(workingDraft, { mentions });
+  workingDraft = composePrefilled(workingDraft, { mentions, contextSnapshot });
   workingDraft = applyDefaultsPrefill(workingDraft, contextSnapshot);
 
   // Resolve the @-mentioned product to its title via the just-loaded catalog.

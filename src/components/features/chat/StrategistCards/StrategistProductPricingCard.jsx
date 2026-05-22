@@ -252,7 +252,7 @@ export default function StrategistProductPricingCard({
           aria-disabled={submitted || undefined}
         >
         <div className="flex flex-col gap-1">
-          <label className="text-[12px] text-slate/60">Product page URL</label>
+          <label className="text-[12px] text-slate/60">Product page URL <span className="text-slate/40">(req)</span></label>
           <input
             type="url"
             value={productUrl}
@@ -265,7 +265,7 @@ export default function StrategistProductPricingCard({
 
         <div className="grid grid-cols-3 gap-3">
           <div className="flex flex-col gap-1">
-            <label className="text-[12px] text-slate/60">Product price</label>
+            <label className="text-[12px] text-slate/60">Product price <span className="text-slate/40">(req)</span></label>
             <div className="flex items-center border border-slate/20 rounded-lg bg-paper focus-within:ring-1 focus-within:ring-plum/30">
               <span className="text-[13px] text-slate/40 pl-2.5 select-none">$</span>
               <input
@@ -281,7 +281,7 @@ export default function StrategistProductPricingCard({
             </div>
           </div>
           <div className="flex flex-col gap-1">
-            <label className="text-[12px] text-slate/60">Avg order value</label>
+            <label className="text-[12px] text-slate/60">Avg order value <span className="text-slate/40">(optional)</span></label>
             <div className="flex items-center border border-slate/20 rounded-lg bg-paper focus-within:ring-1 focus-within:ring-plum/30">
               <span className="text-[13px] text-slate/40 pl-2.5 select-none">$</span>
               <input
@@ -297,7 +297,7 @@ export default function StrategistProductPricingCard({
             </div>
           </div>
           <div className="flex flex-col gap-1">
-            <label className="text-[12px] text-slate/60">Profit margin</label>
+            <label className="text-[12px] text-slate/60">Profit margin <span className="text-slate/40">(req)</span></label>
             <div className="flex items-center border border-slate/20 rounded-lg bg-paper focus-within:ring-1 focus-within:ring-plum/30">
               <input
                 type="text"
@@ -314,7 +314,7 @@ export default function StrategistProductPricingCard({
         </div>
 
         <div className="flex flex-col gap-1">
-          <label className="text-[12px] text-slate/60">Product type</label>
+          <label className="text-[12px] text-slate/60">Product type <span className="text-slate/40">(req)</span></label>
           <select
             value={productType}
             onChange={(e) => setProductType(e.target.value)}

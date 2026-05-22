@@ -18,6 +18,7 @@ import PlanTab from "./PlanTab";
 import CreativesTab, { useCreativesReadiness } from "./CreativesTab";
 import DraftOverviewTab from "./DraftOverviewTab";
 import WizardFooter from "./PlanBriefView/WizardFooter";
+import { useLaunchChecks } from "@/hooks/launch/useLaunchChecks";
 import LaunchReviewView from "./LaunchReviewView";
 import { CampaignLoadingState, CampaignErrorState } from "./CampaignDetailPageStates";
 import { resolveCampaignFetchTarget } from "@/lib/ads/business/resolveCampaignFetchTarget";
@@ -126,6 +127,13 @@ export default function CampaignDetailContent({ campaignId }) {
   // skip synthesis entirely (it operates on Meta insights).
   const { plan, isLoading: isPlanLoading, mutate: mutatePlan } = useCampaignPlan(campaign?.id);
   const synthesis = useOverviewSynthesis(!isDraft && plan ? campaign?.id : null);
+  // Phase 6: pre-launch hard-gate state. Drives the launch button disable
+  // on WizardFooter when Meta account / page / funding source aren't ready.
+  // Only fires once the plan reaches creatives_approved (and not after push).
+  const launchChecksPlanId =
+    plan?.status === "creatives_approved" && plan?.id ? plan.id : null;
+  const { allHardGatesPassed } = useLaunchChecks(launchChecksPlanId);
+  const hardGateBlocked = !!launchChecksPlanId && allHardGatesPassed === false;
   const { brandKit } = useBrandKit();
   const { products } = useProducts();
   const dashboard = usePlanDashboardData(plan?.plan_data || null, brandKit);
@@ -448,6 +456,7 @@ export default function CampaignDetailContent({ campaignId }) {
           missingAdSets={missingAdSets}
           viewedStep={resolvedStep}
           onStepClick={setViewedStep}
+          hardGateBlocked={hardGateBlocked}
         />
       )}
     </div>

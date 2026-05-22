@@ -23,9 +23,15 @@ const ICON_BY_KEY = {
 /**
  * Recommendations card — surfaces SOFT + INFO items before plan generation.
  * SOFT rows route to a panel via WorkspaceContext so the user can fix anything
- * that matters before the plan is articulated, then "Proceed to plan" sends a
- * synthetic chat message that triggers acknowledge_recommendations and runs
- * plan generation server-side.
+ * that matters before the plan is articulated. "Proceed to plan" then hits
+ * /api/strategist/intake-submit with card_type "acknowledge_recommendations"
+ * — that stamps recommendations_acknowledged_at deterministically on the
+ * server, then routes through the synthetic-trigger pipeline (source:
+ * "intake-submit") so plan generation runs without going through intent
+ * classification. Earlier versions sent the trigger string as a plain chat
+ * message and the classifier labeled it plan_question / educational, which
+ * stripped acknowledge_recommendations from the LLM's tool set and stalled
+ * the phase at recommendations_review.
  *
  * The card is a STATIC SNAPSHOT of what blot thought at the moment of the
  * strategist turn that produced it. Rows do not change after render. When the
@@ -131,11 +137,48 @@ export default function StrategistRecommendationsCard({ soft = [], conversationI
   // state that doesn't dispatch any of our events). Refresh first so the
   // server cache is fresh before the strategist turn fires; the refresh is
   // fire-and-forget — the strategist turn loads fresh context regardless.
-  const handleProceed = useCallback(() => {
-    if (!onProceed) return;
+  //
+  // Then POST to /api/strategist/intake-submit with card_type
+  // "acknowledge_recommendations" — that stamps the timestamp server-side
+  // and returns a trigger_message. We pass that message to onProceed along
+  // with the { source: "intake-submit", card_type } extras so the chat
+  // route branches into runSyntheticTrigger (deterministic), where the
+  // phase derives to plan_review because the timestamp is now set, and the
+  // plan generates this turn.
+  const handleProceed = useCallback(async () => {
+    if (!onProceed || !conversationId) return;
     refresh();
-    onProceed();
-  }, [onProceed, refresh]);
+    try {
+      const res = await fetch("/api/strategist/intake-submit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          conversation_id: conversationId,
+          card_type: "acknowledge_recommendations",
+        }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data?.error || "acknowledge_failed");
+      }
+      const data = await res.json();
+      const triggerMessage = data?.trigger_message || "Looks good, let's see the plan.";
+      onProceed(triggerMessage, { source: "intake-submit", card_type: "acknowledge_recommendations" });
+    } catch (err) {
+      console.error("[StrategistRecommendationsCard] proceed failed:", err);
+      // Even when the ack POST fails, keep the synthetic-trigger handshake
+      // intact. Routing through the LLM path with phase=recommendations_review
+      // lets the model call consult_budget_assessment / request_intake_card,
+      // which re-emits the same recommendations card and traps the user in a
+      // loop. runSyntheticTrigger defensively re-stamps recommendations_acked
+      // when card_type === "acknowledge_recommendations", so the deterministic
+      // pipeline can finish the job.
+      onProceed("Looks good, let's see the plan.", {
+        source: "intake-submit",
+        card_type: "acknowledge_recommendations",
+      });
+    }
+  }, [onProceed, refresh, conversationId]);
 
   const isEmpty = !soft.length;
   // Historical (non-interactive) cards with nothing to show collapse to null.

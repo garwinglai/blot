@@ -21,7 +21,7 @@ export default function PlanCampaignButton({ onStartPlanning, isPlanning = false
   const [showTooltip, setShowTooltip] = useState(false);
 
   const inactive = disabled || isPlanning;
-  const label = isPlanning ? "Plan in motion" : "Plan";
+  const label = isPlanning ? "Planning" : "Plan";
   const tooltip = isPlanning ? "A plan is already in progress" : "Plan a campaign";
 
   return (
@@ -39,11 +39,21 @@ export default function PlanCampaignButton({ onStartPlanning, isPlanning = false
         }}
         onMouseDown={(e) => e.preventDefault()}
         disabled={inactive}
-        className="flex items-center justify-center px-2 py-1 text-xs font-medium border border-slate/40 rounded-lg transition-colors hover:bg-paper/5 hover:border-slate/60 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:border-slate/40"
+        className={`flex items-center justify-center px-2 py-1 text-xs font-medium border rounded-lg transition-colors disabled:cursor-not-allowed disabled:hover:bg-transparent ${
+          isPlanning
+            ? "border-plum/50 bg-plum/10 hover:bg-plum/10"
+            : "border-slate/40 hover:bg-paper/5 hover:border-slate/60 disabled:opacity-40 disabled:hover:border-slate/40"
+        }`}
         aria-label={tooltip}
       >
         {isPlanning ? (
-          <span>{label}</span>
+          <span className="inline-flex items-center gap-1.5 text-paper/80">
+            <span
+              aria-hidden="true"
+              className="inline-block w-1.5 h-1.5 rounded-full bg-plum"
+            />
+            {label}
+          </span>
         ) : (
           <span className="nav-glow-text">{label}</span>
         )}

@@ -54,7 +54,8 @@ import {
 import { logEvent } from "@/lib/utils/eventLog";
 import { buildSyntheticTriggerResponse } from "./preambleBuilders";
 import { runIntakeTurn } from "@/lib/ai/agents/blot/intakeConversation";
-import { cardForNextField } from "@/lib/ai/agents/blot/stateHelpers";
+import { cardForNextIntakeCard } from "@/lib/ai/agents/blot/stateHelpers";
+import { ackPricingFromSnapshot } from "@/lib/ai/agents/blot/stateHelpers/composePrefilled";
 
 /**
  * Entry point. Signature mirrors runStrategist's so /api/chat/stream can
@@ -121,12 +122,20 @@ export async function runSyntheticTrigger({
 
   // @-mentions: same logic as runStrategist. Synthetic-trigger turns rarely
   // carry mentions (the user's input was a card submit, not free-form chat
-  // with @-product), but pageContext-driven flows can.
+  // with @-product), but pageContext-driven flows can. Stamp the pricing
+  // ack inline when the snapshot shows the product is already complete —
+  // matches the auto-ack handleProductPick / update_product_choice do, so
+  // the PlanningPill ticks regardless of which surface chose the product.
   const mentionedProductId = Array.isArray(mentions?.products) ? mentions.products[0] : null;
   if (mentionedProductId && !workingDraft.user_inputs.product_id_choice) {
+    const ack = ackPricingFromSnapshot(mentionedProductId, context.context_snapshot);
     workingDraft = {
       ...workingDraft,
-      user_inputs: { ...workingDraft.user_inputs, product_id_choice: mentionedProductId },
+      user_inputs: {
+        ...workingDraft.user_inputs,
+        product_id_choice: mentionedProductId,
+        ...ack,
+      },
       updated_at: new Date().toISOString(),
     };
   }
@@ -140,6 +149,26 @@ export async function runSyntheticTrigger({
     } catch (e) {
       console.warn("[synthetic] seed persist failed:", e.message);
     }
+  }
+
+  // Defensive ack stamp for cards whose only server effect is to flip a
+  // *_acknowledged_at flag. If the /api/strategist/intake-submit POST failed
+  // (network blip, DB write error, replication lag), the chat-stream request
+  // still arrived here with cardType set. Stamping the ack in memory keeps
+  // phase derivation honest — without this, recommendations_review would
+  // re-fire, buildRecommendationsContinuation would re-emit the card, and
+  // the user would land back on the same surface they just dismissed. The
+  // end-of-turn persist writes the stamp through to the DB.
+  if (cardType === "acknowledge_recommendations" && !workingDraft.user_inputs?.recommendations_acknowledged_at) {
+    workingDraft = {
+      ...workingDraft,
+      user_inputs: {
+        ...(workingDraft.user_inputs || {}),
+        recommendations_acknowledged_at: new Date().toISOString(),
+      },
+      updated_at: new Date().toISOString(),
+    };
+    console.log("[synthetic] defensively stamped recommendations_acknowledged_at");
   }
 
   // ── Compute state (same modules, same order as runStrategist) ─────────
@@ -389,7 +418,12 @@ export async function runSyntheticTrigger({
   // reliable when produced by composeProfitabilityResponse /
   // buildRecommendations / buildEmitPreamble than by an LLM.
   if (phase === "gather") {
-    const nextCardType = cardForNextField(workingDraft);
+    // Use the same gated card resolver runIntakeTurn uses internally so the
+    // funnel-card attachment decision agrees with the card actually surfaced.
+    // Without the gate, product_pricing being next (because economics are
+    // incomplete) would still pin funnel_card to budget_schedule and ship a
+    // dead payload the frontend ignores.
+    const nextCardType = cardForNextIntakeCard(workingDraft, context.context_snapshot);
     const funnelCardEnabled = process.env.STRATEGIST_PROMPT_THIN !== "true";
     const funnelPayload =
       nextCardType === "budget_schedule" && funnelCardEnabled

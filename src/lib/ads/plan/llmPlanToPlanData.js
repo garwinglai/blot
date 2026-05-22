@@ -12,6 +12,8 @@
  *   2. Compose ad_set names if LLM didn't (defensive)
  */
 
+import { classifyAudienceStateLoose } from "@/lib/audiences/state";
+
 /**
  * @param {Object} llmPlan - PlanOutputSchema-conforming output from llmPlanGenerator
  * @param {Object} ctx - { workingDraft, contextSnapshot, decisionContext, computeBudgetRec }
@@ -220,8 +222,8 @@ export function buildDecisionNotes({ decisionContext, computeBudgetRec, contextS
     notes.push({
       key: "profitability_gap",
       severity,
-      title: `Projected cost per customer is ${overagePct}% above break-even`,
-      detail: `At projected rates, each sale costs ${dollars(expected)} to acquire but your break-even is ${dollars(breakEven)} — about ${dollars(lossPerSale)} short per sale. The plan still runs, but you should weigh: (1) lift AOV via bundles or upsells, (2) accept the early spend as the cost of learning the channel, or (3) wait for off-season tailwind if there's seasonality at play.`,
+      title: `Projected cost to acquire a customer is ${overagePct}% above your break-even per customer`,
+      detail: `At projected rates, each sale costs ${dollars(expected)} to acquire but your break-even cost per customer is ${dollars(breakEven)} — about ${dollars(lossPerSale)} in lost margin per sale. The plan still runs, but you should weigh: (1) lift average order value (AOV) via bundles or upsells, (2) accept the early spend as the cost of learning the channel, or (3) wait for off-season tailwind if there's seasonality at play.`,
     });
   }
 
@@ -244,12 +246,30 @@ export function buildDecisionNotes({ decisionContext, computeBudgetRec, contextS
   // 3. Pixel signal — no Meta connection at all is the bigger flag.
   const setupState = contextSnapshot?.setup_state || {};
   const purchaseVolume = contextSnapshot?.meta?.pixel_event_volumes_28d?.Purchase ?? null;
+  const accountPixels = contextSnapshot?.meta?.pixels || [];
+  const userPickedPixel = workingDraft?.user_inputs?.pixel_id_choice != null;
+  // Reuses `isSales` declared in the optimization_event_substituted block below
+  // — JS hoists const declarations into the same scope, so we can't redeclare.
+  // Inline the check here instead.
+  const isSalesObjective = primary.objective === "OUTCOME_SALES" || primary.objective === undefined;
   if (setupState.has_meta === false) {
+    // Bumped to critical: blocks launch end-to-end (no ad account to push to).
     notes.push({
       key: "no_meta_connection",
-      severity: "warn",
-      title: "Meta isn't connected — projections are AI estimates",
-      detail: "Without a connected Meta account and pixel history, the cost projections in this plan come from industry benchmarks for your category, not your actual account data. Real CPAs after launch can diverge meaningfully. Connect Meta and verify the pixel before launch so first-week numbers have somewhere to learn from.",
+      severity: "critical",
+      title: "Meta isn't connected — campaign can't launch yet",
+      detail: "Your Meta ad account isn't connected, so the campaign has nowhere to launch to. Cost projections in this plan come from industry benchmarks for your category, not your actual account data, so real CPAs after launch can diverge meaningfully. Connect Meta before pushing so first-week numbers have somewhere to learn from.",
+    });
+  }
+  // Pixel is independently required for sales objectives. Fires even when Meta
+  // isn't connected — the founder needs to know both gaps up front, not learn
+  // about the pixel only after they've connected Meta.
+  if (isSalesObjective && !userPickedPixel && accountPixels.length === 0) {
+    notes.push({
+      key: "pixel_required_missing",
+      severity: "critical",
+      title: "Pixel needed before launch",
+      detail: "A pixel — the tracking snippet on your site that tells Meta when someone buys, adds to cart, or views a product — is required to optimize this campaign for sales. Without one, Meta can only optimize for link clicks, so you'd pay for traffic to the landing page, not purchases. Wire up a pixel before pushing so Meta can learn on real sales signal.",
     });
   } else if (purchaseVolume != null && purchaseVolume < 10) {
     notes.push({
@@ -266,12 +286,58 @@ export function buildDecisionNotes({ decisionContext, computeBudgetRec, contextS
     ? (contextSnapshot?.meta?.audiences || []).find((a) => a.id === audChoice)
     : null;
   const retentionViable = decisionContext?.feasibility?.retention_ad_set_viable;
-  if (audienceRow && !retentionViable) {
+  // Pre-compute audience state once — both 4 and 4b read it.
+  const audienceState = audienceRow
+    ? classifyAudienceStateLoose({
+        status: audienceRow.status,
+        matchCount: audienceRow.meta_match_count,
+        deliveryStatus: audienceRow.meta_delivery_status,
+        operationStatus: audienceRow.meta_operation_status,
+        isFloor: audienceRow.meta_match_count_is_floor,
+      })
+    : null;
+  // 4a. Customer list still processing — Meta hasn't finished matching yet.
+  // Surface BEFORE the cold_only check so the user understands the list is
+  // pending, not just "too small". Once matching completes the next plan run
+  // will swap this for cold_only_audience or unlock retention.
+  if (audienceRow && (audienceState === "matching" || audienceState === "tos_pending")) {
+    notes.push({
+      key: "audience_still_matching",
+      severity: "info",
+      title: "Your customer list is still being processed",
+      detail: "Meta is still matching your uploaded list against its user base. This typically takes 24 to 48 hours. The plan can still be reviewed now, and the list will kick in for exclusion and targeting as soon as Meta finishes processing.",
+    });
+  } else if (audienceRow && !retentionViable) {
     notes.push({
       key: "cold_only_audience",
       severity: "info",
       title: "Your customer list is being used for exclusion, not targeting",
       detail: `Your uploaded list is under Meta's 1,000-matched-user privacy floor (or hasn't finished matching), so we can't commit a dedicated retention ad set to it. The list IS being excluded from cold prospecting so you don't pay to re-target past buyers. Grow the matched list above 1,000 and we can unlock a separate retention ad set with cheaper CPAs.`,
+    });
+  }
+
+  // 4b. Cold prospecting with no past-buyer list on the account → ads may
+  // reach existing customers. Only fires when the user explicitly picked
+  // cold_prospecting AND no usable customer list exists for exclusion. If a
+  // list IS on the account but not picked, that's a different (intentional)
+  // choice we don't second-guess here.
+  const accountAudiences = contextSnapshot?.meta?.audiences || [];
+  const hasUsableList = accountAudiences.some((a) => {
+    const state = classifyAudienceStateLoose({
+      status: a.status,
+      matchCount: a.meta_match_count,
+      deliveryStatus: a.meta_delivery_status,
+      operationStatus: a.meta_operation_status,
+      isFloor: a.meta_match_count_is_floor,
+    });
+    return state === "ready";
+  });
+  if (audChoice === "cold_prospecting" && !hasUsableList) {
+    notes.push({
+      key: "no_past_buyer_exclusion",
+      severity: "info",
+      title: "Past buyers aren't being excluded",
+      detail: "No customer list is set, so ads may reach people who've already bought from you. If you upload your past customers, we'll exclude them automatically so the budget goes to new buyers only.",
     });
   }
 

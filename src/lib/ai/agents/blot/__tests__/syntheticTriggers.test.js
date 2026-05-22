@@ -141,13 +141,23 @@ describe("runPlanResumeTrigger", () => {
       break_even_cpa_cents: 18000,
     });
 
-    // Product is set → next required is budget_intent → budgetRec computed.
+    // Product + audience + geo all set → next required is budget_intent →
+    // budgetRec computed. The reordered intake puts budget last so we have
+    // to fill the others first to land on budget as the next step.
     await runPlanResumeTrigger({
       supabase: sb,
       userId: "u1",
       conversationId: "c1",
       conversation: {
-        metadata: { working_draft: { user_inputs: { product_id_choice: "p1" } } },
+        metadata: {
+          working_draft: {
+            user_inputs: {
+              product_id_choice: "p1",
+              customer_list_choice: "cold_prospecting",
+              geo_intent: { country_code: "US" },
+            },
+          },
+        },
       },
     });
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useMemo, useCallback, useEffect, useRef, lazy, Suspense } from "react";
-import { PlusIcon, MagnifyingGlassIcon, ShoppingBagIcon } from "@heroicons/react/24/outline";
+import { PlusIcon, MagnifyingGlassIcon, ShoppingBagIcon, CheckIcon } from "@heroicons/react/24/outline";
 import useSWR, { mutate } from "swr";
 import { useIntegrations } from "@/hooks";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
@@ -29,16 +29,44 @@ async function fetchProducts() {
 export default function ProductManagementPanel() {
   const { data: products, isLoading } = useSWR("shopify-products", fetchProducts);
   const { integrations } = useIntegrations();
-  const { openPanel } = useWorkspace();
+  const { openPanel, panelData } = useWorkspace();
   const shopifyConnected = integrations.some((i) => i.platform === "shopify");
 
-  const [search, setSearch] = useState("");
+  // Prefill search from panelData.searchQuery so callers like the strategist
+  // setup card can open this panel scoped to a specific product. Re-syncs on
+  // every panelData reference change (each openPanel call) so re-clicking the
+  // same product after the user cleared the search re-applies the filter.
+  const [search, setSearch] = useState(panelData?.searchQuery || "");
+  useEffect(() => {
+    if (panelData?.searchQuery) setSearch(panelData.searchQuery);
+  }, [panelData]);
   const [sortBy, setSortBy] = useState("name");
   const [sortDir, setSortDir] = useState("asc");
   const [pickerProductId, setPickerProductId] = useState(null);
   const [showAddMenu, setShowAddMenu] = useState(false);
   const [shopifyImportOpen, setShopifyImportOpen] = useState(false);
   const addMenuRef = useRef(null);
+
+  // "saving…" while any row-level or panel-level PATCH/POST/DELETE is in
+  // flight; flips to "saved" once the in-flight counter drains, then idles.
+  const [saveStatus, setSaveStatus] = useState("idle");
+  const pendingSavesRef = useRef(0);
+  const savedTimerRef = useRef(null);
+  const trackSave = useCallback(async (fn) => {
+    pendingSavesRef.current += 1;
+    clearTimeout(savedTimerRef.current);
+    setSaveStatus("saving");
+    try {
+      return await fn();
+    } finally {
+      pendingSavesRef.current = Math.max(0, pendingSavesRef.current - 1);
+      if (pendingSavesRef.current === 0) {
+        setSaveStatus("saved");
+        savedTimerRef.current = setTimeout(() => setSaveStatus("idle"), 1500);
+      }
+    }
+  }, []);
+  useEffect(() => () => clearTimeout(savedTimerRef.current), []);
 
   const allProducts = useMemo(() => {
     return (products || []).map((p) => ({ ...p, margin_percent: p.margin_percent ?? 0 }));
@@ -88,17 +116,19 @@ export default function ProductManagementPanel() {
 
   const handleAddManual = useCallback(async () => {
     setShowAddMenu(false);
-    try {
-      const res = await fetch("/api/shopify/products", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title: "", price_cents: 0, margin_percent: 0 }),
-      });
-      if (res.ok) mutate("shopify-products");
-    } catch (err) {
-      console.error("[Products] Create error:", err);
-    }
-  }, []);
+    await trackSave(async () => {
+      try {
+        const res = await fetch("/api/shopify/products", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ title: "", price_cents: 0, margin_percent: 0 }),
+        });
+        if (res.ok) mutate("shopify-products");
+      } catch (err) {
+        console.error("[Products] Create error:", err);
+      }
+    });
+  }, [trackSave]);
 
   const handleAddShopify = useCallback(() => {
     setShowAddMenu(false);
@@ -114,13 +144,15 @@ export default function ProductManagementPanel() {
       (prev || []).filter((p) => (p.id || p.shopify_product_id) !== productId),
       false
     );
-    await fetch("/api/shopify/products", {
-      method: "DELETE",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ productId }),
+    await trackSave(async () => {
+      await fetch("/api/shopify/products", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ productId }),
+      });
+      mutate("shopify-products");
     });
-    mutate("shopify-products");
-  }, []);
+  }, [trackSave]);
 
   const handleSetDefaultImage = useCallback(async (productId, assetId) => {
     mutate("shopify-products", (prev) =>
@@ -133,13 +165,15 @@ export default function ProductManagementPanel() {
         return { ...p, images: imgs };
       }), false
     );
-    await fetch("/api/shopify/products", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ productId, set_default_asset_id: assetId }),
+    await trackSave(async () => {
+      await fetch("/api/shopify/products", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ productId, set_default_asset_id: assetId }),
+      });
+      mutate("shopify-products");
     });
-    mutate("shopify-products");
-  }, []);
+  }, [trackSave]);
 
   const handleRemoveImage = useCallback(async (productId, img) => {
     mutate("shopify-products", (prev) =>
@@ -149,29 +183,33 @@ export default function ProductManagementPanel() {
         return { ...p, images: (p.images || []).filter((a) => a.id !== img.id) };
       }), false
     );
-    if (img.id) {
-      await fetch("/api/shopify/products", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ productId, unlink_asset_ids: [img.id] }),
-      });
-    }
-    mutate("shopify-products");
-  }, []);
+    await trackSave(async () => {
+      if (img.id) {
+        await fetch("/api/shopify/products", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ productId, unlink_asset_ids: [img.id] }),
+        });
+      }
+      mutate("shopify-products");
+    });
+  }, [trackSave]);
 
   const handleImagesSelected = useCallback(async (assets) => {
     if (!pickerProductId) return;
-    await fetch("/api/shopify/products", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        productId: pickerProductId,
-        link_asset_ids: assets.map((a) => a.id),
-      }),
+    await trackSave(async () => {
+      await fetch("/api/shopify/products", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          productId: pickerProductId,
+          link_asset_ids: assets.map((a) => a.id),
+        }),
+      });
+      mutate("shopify-products");
     });
-    mutate("shopify-products");
     setPickerProductId(null);
-  }, [pickerProductId]);
+  }, [pickerProductId, trackSave]);
 
   if (isLoading) {
     return (
@@ -182,7 +220,7 @@ export default function ProductManagementPanel() {
   }
 
   return (
-    <div className="flex flex-col h-full overflow-hidden">
+    <div className="flex flex-col h-full overflow-hidden relative">
       {/* Search + Sort + Add */}
       <div className="shrink-0 px-3 py-2 space-y-2 border-b border-slate/8">
         <div className="flex items-center gap-2">
@@ -272,6 +310,7 @@ export default function ProductManagementPanel() {
                 onDelete={handleDeleteProduct}
                 onSetDefaultImage={(assetId) => handleSetDefaultImage(pid, assetId)}
                 onRemoveImage={(img) => handleRemoveImage(pid, img)}
+                trackSave={trackSave}
               />
             );
           })
@@ -294,6 +333,26 @@ export default function ProductManagementPanel() {
           <ShopifyImportModal isOpen={shopifyImportOpen} onClose={() => setShopifyImportOpen(false)} saveToProducts checkTable="products" />
         </Suspense>
       )}
+
+      {/* Save status — slides up from the footer while saving, lingers briefly on "Saved". */}
+      <div
+        aria-live="polite"
+        className={`absolute bottom-0 left-0 right-0 px-3 py-1.5 bg-paper/95 backdrop-blur border-t border-slate/10 transition-transform duration-200 ease-out pointer-events-none ${saveStatus === "idle" ? "translate-y-full" : "translate-y-0"}`}
+      >
+        <p className="text-[11px] text-slate/60 flex items-center justify-end gap-1.5">
+          {saveStatus === "saving" ? (
+            <>
+              <span className="inline-block w-1.5 h-1.5 rounded-full bg-plum animate-pulse" />
+              Saving…
+            </>
+          ) : (
+            <>
+              <CheckIcon className="w-3 h-3 text-emerald-600" />
+              Saved
+            </>
+          )}
+        </p>
+      </div>
     </div>
   );
 }

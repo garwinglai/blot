@@ -29,6 +29,7 @@ import { funnelEstimator } from "@/lib/ai/agents/strategist/funnelEstimator";
 import { projectCpaRangeFromFunnel } from "@/lib/ads/business/mathHelpers";
 import { normalizeProductType } from "@/constants/productTypes";
 import { buildMissingInputsRows } from "@/lib/ai/agents/strategist/buildRecommendations";
+import { enrichSourcesWithUrls } from "@/lib/ads/business/benchmarkSourceUrls";
 
 const OBJECTIVE_MAP = {
   SALES: "OUTCOME_SALES",
@@ -129,15 +130,19 @@ async function buildFunnelProjection({
     "high",
   );
 
+  // Enrich sources with canonical URLs from the allow-list. Only publishers
+  // we recognize get a url; everything else returns name-only. Lets the LLM
+  // cite as markdown links (per voice.js source-citation rule) without ever
+  // fabricating a URL.
   return {
     projected_cpa_cents: projectedCpaCents,
     recommended_daily_cents: recommendedDailyCents,
     range,
     confidence,
     sources: {
-      cpm: estimate.cpm_cents.sources,
-      ctr: estimate.ctr_pct.sources,
-      cvr: estimate.cvr_pct.sources,
+      cpm: enrichSourcesWithUrls(estimate.cpm_cents.sources),
+      ctr: enrichSourcesWithUrls(estimate.ctr_pct.sources),
+      cvr: enrichSourcesWithUrls(estimate.cvr_pct.sources),
     },
     reasoning: estimate.reasoning,
     caveats: estimate.caveats,
@@ -216,33 +221,17 @@ export function createConsultBudgetAssessmentTool(context) {
           }
         }
 
-        // Viability check only when budget is provided
-        let viability = null;
-        if (daily_budget_cents) {
-          const result = learningPhaseViabilityCheck({
-            dailyBudgetCents: daily_budget_cents,
-            targetCpaCents: breakEvenCPA,
-            adSetCount: 1,
-            metaObjective,
-            industryCategory,
-            brandKit,
-          });
-          viability = {
-            learningPhaseRisk: result.learningPhaseRisk,
-            projectedWeeklyConversions: result.projectedWeeklyConversions,
-            warning: result.warning,
-            remedies: result.remedies,
-            recommendedBudgetCents: result.recommendedBudgetCents,
-            recommendedObjective: result.recommendedObjective,
-          };
-        }
-
         const benchmarks = lookupIndustryBenchmarks(industryCategory);
 
         // Funnel projection — same engine + cache as the strategist's Path B
         // Layer 3. Best-effort: returns null on missing inputs / decline, in
         // which case the LLM falls back to industryBenchmarks. Wrapped so a
         // thrown error never blocks the rest of the tool output.
+        //
+        // Computed BEFORE the viability check so we can pass its product-
+        // specific CPA into viability. Otherwise viability falls back to
+        // industry-pooled CPA and produces a contradictory learning floor
+        // (the "$256 vs $2,721" bug — same concept, two different CPAs).
         let funnelProjection = null;
         try {
           funnelProjection = await buildFunnelProjection({
@@ -262,6 +251,35 @@ export function createConsultBudgetAssessmentTool(context) {
           });
         } catch (err) {
           console.warn("[consult_budget_assessment] funnelEstimator threw, falling back to industry benchmarks:", err.message);
+        }
+
+        // Viability check only when budget is provided. When funnel projection
+        // succeeded, pass its CPA via forcedEffectiveCpaCents so viability
+        // computes the same learning floor as funnelProjection.recommended_daily_cents.
+        // Without this, viability re-resolves CPA from industry-pooled
+        // benchmarks and surfaces a much smaller floor — the LLM then quotes
+        // both and the response contradicts itself.
+        let viability = null;
+        if (daily_budget_cents) {
+          const result = learningPhaseViabilityCheck({
+            dailyBudgetCents: daily_budget_cents,
+            targetCpaCents: breakEvenCPA,
+            adSetCount: 1,
+            metaObjective,
+            industryCategory,
+            brandKit,
+            forcedEffectiveCpaCents: funnelProjection?.projected_cpa_cents || null,
+          });
+          viability = {
+            learningPhaseRisk: result.learningPhaseRisk,
+            deliveryOutcome: result.deliveryOutcome,
+            projectedWeeklyConversions: result.projectedWeeklyConversions,
+            warning: result.warning,
+            remedies: result.remedies,
+            recommendedBudgetCents: result.recommendedBudgetCents,
+            recommendedObjective: result.recommendedObjective,
+            cpaSource: result.cpaSource,
+          };
         }
 
         // ── Precision tiers ──────────────────────────────────────────────
@@ -306,6 +324,34 @@ export function createConsultBudgetAssessmentTool(context) {
           ? { soft: buildMissingInputsRows(missingInputs) }
           : null;
 
+        // ── Structured verdict ───────────────────────────────────────────
+        // Two independent signals so the LLM can't soften one by mixing it
+        // with the other. budget_verdict compares the user's proposed daily
+        // against the learning-phase floor; unit_economics compares the
+        // projected CPA against break-even. A budget can be "adequate" by
+        // size and still "loss_making_at_projection" by economics — both
+        // must be surfaced. Voice rule in shared/voice.js (BUDGET DISCIPLINE)
+        // forbids softening either label.
+        let budget_verdict = null;
+        let budget_verdict_ratio = null;
+        if (daily_budget_cents && dailyRecommendationCents) {
+          budget_verdict_ratio =
+            Math.round((daily_budget_cents / dailyRecommendationCents) * 100) / 100;
+          budget_verdict =
+            budget_verdict_ratio >= 0.8
+              ? "adequate"
+              : budget_verdict_ratio >= 0.3
+                ? "borderline"
+                : "inadequate";
+        }
+        let unit_economics = null;
+        if (funnelProjection?.projected_cpa_cents && breakEvenCPA) {
+          unit_economics =
+            funnelProjection.projected_cpa_cents <= breakEvenCPA
+              ? "profitable_at_projection"
+              : "loss_making_at_projection";
+        }
+
         console.info("[blot:diag] consult_budget_assessment: output", {
           precision,
           daily_recommendation_cents: dailyRecommendationCents,
@@ -314,6 +360,10 @@ export function createConsultBudgetAssessmentTool(context) {
           industry_benchmarks_used: !funnelProjection?.recommended_daily_cents && !!benchmarks?.cpa_cents,
           missing_inputs: missingInputs.map((m) => m.key),
           recommendations_card_soft_rows: recommendationsPayload?.soft?.length || 0,
+          budget_verdict,
+          budget_verdict_ratio,
+          unit_economics,
+          delivery_outcome: viability?.deliveryOutcome || null,
         });
 
         // Pre-format every dollar/percent value the LLM might quote, so it
@@ -342,6 +392,12 @@ export function createConsultBudgetAssessmentTool(context) {
           daily_recommendation_cents: dailyRecommendationCents,
           daily_recommendation_display,
           precision,
+          ...(budget_verdict && {
+            budget_verdict,
+            budget_verdict_ratio,
+          }),
+          ...(unit_economics && { unit_economics }),
+          ...(viability?.deliveryOutcome && { delivery_outcome: viability.deliveryOutcome }),
           ...(missingInputs.length && { missing_inputs: missingInputs }),
           ...(recommendationsPayload && { recommendations_payload: recommendationsPayload }),
           ...(funnelProjection && {

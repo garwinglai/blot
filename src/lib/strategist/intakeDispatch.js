@@ -9,23 +9,82 @@
  * effects live here so the route stays thin.
  */
 
+import { untagPrefilledFields } from "@/lib/ai/agents/blot/stateHelpers";
+import { VALID_PRODUCT_TYPES } from "@/lib/ai/agents/strategist/resolvers";
+
+/**
+ * Card-type → schema field key(s) the submission confirms. Used to remove
+ * fields from working_draft.prefilled_fields when the user actually picks a
+ * value via the card — defaults shift into the [USER CONFIRMED] block on
+ * the next intake-conversation turn instead of staying as background.
+ */
+const CARD_TO_FIELDS = {
+  product_pick: ["product_id_choice"],
+  product_pricing: ["product_id_choice"],
+  budget_schedule: ["budget_intent"],
+  budget: ["budget_intent"],
+  schedule: ["budget_intent"],
+  meta_pixel: ["pixel_id_choice"],
+  geo: ["geo_intent"],
+  customer_list: ["customer_list_choice"],
+  sub_niche: ["sub_niche"],
+  catalog: ["catalog"],
+};
+
 export async function dispatchCard(ctx, body) {
   const { card_type } = body;
+  let result;
   switch (card_type) {
-    case "product_pick":     return handleProductPick(ctx, body);
-    case "product_pricing":  return handleProductPricing(ctx, body);
-    case "budget_schedule":  return handleBudgetSchedule(ctx, body);
-    case "budget":           return handleBudgetSchedule(ctx, body); // legacy alias
-    case "schedule":         return handleBudgetSchedule(ctx, body); // legacy alias
-    case "meta_pixel":       return handleMetaPixel(ctx, body);
-    case "geo":              return handleGeo(ctx, body);
-    case "customer_list":    return handleCustomerList(ctx, body);
-    case "sub_niche":        return handleSubNiche(ctx, body);
-    case "catalog":          return handleCatalog(ctx, body);
-    case "force_use_past_data": return handleForceUsePastData(ctx, body);
+    case "product_pick":     result = await handleProductPick(ctx, body); break;
+    case "product_pricing":  result = await handleProductPricing(ctx, body); break;
+    case "budget_schedule":  result = await handleBudgetSchedule(ctx, body); break;
+    case "budget":           result = await handleBudgetSchedule(ctx, body); break; // legacy alias
+    case "schedule":         result = await handleBudgetSchedule(ctx, body); break; // legacy alias
+    case "meta_pixel":       result = await handleMetaPixel(ctx, body); break;
+    case "geo":              result = await handleGeo(ctx, body); break;
+    case "customer_list":    result = await handleCustomerList(ctx, body); break;
+    case "sub_niche":        result = await handleSubNiche(ctx, body); break;
+    case "catalog":          result = await handleCatalog(ctx, body); break;
+    case "force_use_past_data": result = await handleForceUsePastData(ctx, body); break;
+    case "acknowledge_recommendations": result = await handleAcknowledgeRecommendations(ctx, body); break;
     default:
       return { ok: false, error: `Unsupported card_type: ${card_type}`, status: 400 };
   }
+
+  // On successful submission, clear the prefilled flag for the field(s) this
+  // card confirms so the intake-conversation prompt treats the value as
+  // user-confirmed on the next turn. Best-effort — a failure here only
+  // affects prompt provenance, not correctness.
+  if (result?.ok) {
+    const fields = CARD_TO_FIELDS[card_type];
+    if (fields && fields.length > 0) {
+      try {
+        await clearPrefilledFlag(ctx, fields);
+      } catch (err) {
+        console.warn("[intake-submit] clearPrefilledFlag failed:", err?.message || err);
+      }
+    }
+  }
+  return result;
+}
+
+async function clearPrefilledFlag({ supabase, user, conversation_id }, fields) {
+  const { data: conv } = await supabase
+    .from("conversations")
+    .select("metadata")
+    .eq("id", conversation_id)
+    .eq("user_id", user.id)
+    .maybeSingle();
+  const meta = conv?.metadata || {};
+  const draft = meta.working_draft;
+  if (!draft) return;
+  const nextDraft = untagPrefilledFields(draft, fields);
+  if (nextDraft === draft) return;
+  await supabase
+    .from("conversations")
+    .update({ metadata: { ...meta, working_draft: nextDraft } })
+    .eq("id", conversation_id)
+    .eq("user_id", user.id);
 }
 
 // ── Working draft patch helper ──────────────────────────────────────────────
@@ -126,6 +185,80 @@ async function resolveProductRef({ supabase, user, conversation_id }, payloadId)
 
 // ── Per-card handlers ───────────────────────────────────────────────────────
 
+/**
+ * True when the product row has every economics field filled. Mirrors
+ * productEconomicsIncomplete in src/lib/ai/agents/strategist/resolvers.js,
+ * but operates on raw DB column names (margin_percent / product_url) since
+ * the loader normalization (→ margin_pct / landing_page_url) hasn't run here.
+ *
+ * When this returns true on product-pick, we auto-stamp the AOV ack so
+ * the pricing card doesn't surface and the PlanningPill's "Product
+ * economics" row shows as filled without making the user re-submit data
+ * we already have. The user can still edit anything via the pricing
+ * card by tapping the product row in the setup card.
+ *
+ * Exported for unit tests.
+ */
+export function productEconomicsCompleteOnRow(row) {
+  if (!row) return false;
+  if (!(row.price_cents != null && row.price_cents > 0)) return false;
+  if (!(row.aov_cents != null && row.aov_cents > 0)) return false;
+  if (!(row.margin_percent != null && row.margin_percent > 0)) return false;
+  if (!(typeof row.product_url === "string" && row.product_url.trim().length > 0)) return false;
+  if (!(typeof row.product_type === "string" && VALID_PRODUCT_TYPES.has(row.product_type))) return false;
+  return true;
+}
+
+/**
+ * Single source of truth for the product-pricing auto-ack stamp. Called from
+ * every code path that sets product_id_choice (intake card submit, LLM tool,
+ * any future entry point) so the PlanningPill's "Product economics" row stays
+ * in sync with the card-skip gate in resolvers.productEconomicsIncomplete.
+ *
+ * Reads the product row + existing ack map directly from the DB so callers
+ * don't have to plumb them through. Returns the ack-stamp patch to merge into
+ * a working_draft update (empty object if economics aren't complete — caller
+ * spreads it unconditionally). Never throws; on DB read failure returns {}
+ * and logs a warning (worst case: pill ticks one turn late).
+ *
+ * Accepts either ctx shape used in this codebase:
+ *   - intake-submit:  { supabase, user: { id }, conversation_id }
+ *   - strategist tools: { supabase, userId, conversationId }
+ *
+ * @returns {Promise<{ aov_acked_for_product?: Object }>}
+ */
+export async function maybeAutoAckPricing(ctx, productId) {
+  if (!productId) return {};
+  const userId = ctx?.user?.id ?? ctx?.userId;
+  const conversationId = ctx?.conversation_id ?? ctx?.conversationId;
+  if (!userId || !conversationId) return {};
+  try {
+    const { data: productRow } = await ctx.supabase
+      .from("products")
+      .select("id, price_cents, aov_cents, margin_percent, product_type, product_url")
+      .eq("id", productId).eq("user_id", userId)
+      .maybeSingle();
+    if (!productEconomicsCompleteOnRow(productRow)) return {};
+
+    const { data: convForAck } = await ctx.supabase
+      .from("conversations").select("metadata")
+      .eq("id", conversationId).eq("user_id", userId).maybeSingle();
+    const existingAcks =
+      convForAck?.metadata?.working_draft?.user_inputs?.aov_acked_for_product || {};
+
+    console.log("[strategist/intake-submit] auto-acked pricing — economics already complete", productId);
+    return {
+      aov_acked_for_product: {
+        ...existingAcks,
+        [String(productId)]: new Date().toISOString(),
+      },
+    };
+  } catch (err) {
+    console.warn("[strategist/intake-submit] maybeAutoAckPricing failed:", err?.message || err);
+    return {};
+  }
+}
+
 async function handleProductPick(ctx, body) {
   const { product_url } = body;
   if (!body.product_id) return { ok: false, error: "product_id required", status: 400 };
@@ -146,7 +279,17 @@ async function handleProductPick(ctx, body) {
       .eq("id", ref.id).eq("user_id", ctx.user.id);
     await bustCache(ctx, ["products", `products_one_v2_${ref.id}`]);
   }
-  await patchWorkingDraft(ctx, { product_id_choice: ref.id });
+
+  // Auto-ack the pricing card when the product's economics are already
+  // complete. Without this, the PlanningPill shows "Product economics" as
+  // unfilled even when the server-side virtual gate skips the pricing card.
+  // The helper reads the row fresh (so a just-written product_url counts) and
+  // returns the ack patch — same code path the LLM's update_product_choice
+  // tool calls, so the pill ticks regardless of which surface picks the
+  // product.
+  const ackPatch = await maybeAutoAckPricing(ctx, ref.id);
+  const draftPatch = { product_id_choice: ref.id, ...ackPatch };
+  await patchWorkingDraft(ctx, draftPatch);
   console.log("[strategist/intake-submit] product_pick", ref.id);
   return { ok: true, trigger_message: "Locked in this product. Continue planning." };
 }
@@ -286,19 +429,17 @@ async function handleBudgetSchedule(ctx, body) {
     return { ok: false, error: "invalid duration_days", status: 400 };
   }
 
-  const patch = { budget_intent: merged };
-  try {
-    const { data: conv } = await ctx.supabase
-      .from("conversations").select("metadata")
-      .eq("id", ctx.conversation_id).eq("user_id", ctx.user.id).maybeSingle();
-    const priorRec = conv?.metadata?.working_draft?.blot_decisions?.budget_recommendation;
-    if (priorRec && priorRec.profitable === false) {
-      patch.warnings_acknowledged_at = new Date().toISOString();
-      console.log("[intake-submit:budget_schedule] auto-acked warnings (unprofitable projection)");
-    }
-  } catch (e) {
-    console.warn("[intake-submit:budget_schedule] warnings-ack lookup failed:", e.message);
-  }
+  // Stamp warnings_acknowledged_at unconditionally on budget submit. The user
+  // saw the budget recommendation prose (which already names projected cost
+  // per customer, break-even, and any per-sale gap when unprofitable) before
+  // clicking Continue. Submitting the card IS the acknowledgement — making it
+  // conditional on priorRec.profitable === false meant a budget that was too
+  // low for learning-phase viability (a separate soft-warning source) still
+  // bounced the user back into warnings_review and re-rendered the same card.
+  const patch = {
+    budget_intent: merged,
+    warnings_acknowledged_at: new Date().toISOString(),
+  };
   await patchWorkingDraft(ctx, patch);
 
   await bustCache(ctx, ["benchmarks"]);
@@ -312,6 +453,30 @@ async function handleBudgetSchedule(ctx, body) {
     ok: true,
     trigger_message: `Set budget to $${dollar}/${merged.period}${dur}${startStr}.`,
   };
+}
+
+/**
+ * "Proceed to plan" button on StrategistRecommendationsCard.
+ *
+ * Deterministically advances past recommendations_review by stamping
+ * recommendations_acknowledged_at. Replaces the prior "send a chat message
+ * that says 'Looks good, let's see the plan'" pattern, which routed through
+ * intent classification — the classifier often labeled the string as
+ * plan_question / educational, and the LLM in that intent only gets
+ * read-only tools (no acknowledge_recommendations exposed), so it ran
+ * consultation tools until multi-step fallback, never advanced the phase,
+ * and no plan was generated.
+ *
+ * After this stamp, the strategist's phase derivation
+ * (src/lib/ai/agents/strategist/phaseDerivation.js) routes to plan_review,
+ * the runSyntheticTrigger pipeline generates the plan this turn, and the
+ * plan review card surfaces — same as if the LLM had successfully called
+ * acknowledge_recommendations.
+ */
+async function handleAcknowledgeRecommendations(ctx, body) {
+  await patchWorkingDraft(ctx, { recommendations_acknowledged_at: new Date().toISOString() });
+  console.log("[strategist/intake-submit] recommendations_acked");
+  return { ok: true, trigger_message: "Looks good, let's see the plan." };
 }
 
 async function handleForceUsePastData(ctx, body) {

@@ -18,6 +18,7 @@
 import { tool } from "ai";
 import { z } from "zod";
 import { emptyWorkingDraft } from "../schema";
+import { maybeAutoAckPricing } from "@/lib/strategist/intakeDispatch";
 
 const ok = (data) => JSON.stringify({ ok: true, ...data });
 const err = (message) => JSON.stringify({ ok: false, error: message });
@@ -158,7 +159,12 @@ export function createUpdateInputTools(ctx) {
         "Pass the Shopify product id from get_top_products or context_snapshot.",
       inputSchema: z.object({ product_id: z.string().min(1) }),
       execute: async ({ product_id }) => {
-        const result = await patchUserInputs(ctx, { product_id_choice: product_id });
+        // Auto-ack the pricing card when the product's economics are already
+        // complete — same helper handleProductPick calls. Without this, picking
+        // a product through the LLM (vs the picker card) left the pill's
+        // "Product economics" row unchecked even when nothing was missing.
+        const ackPatch = await maybeAutoAckPricing(ctx, product_id);
+        const result = await patchUserInputs(ctx, { product_id_choice: product_id, ...ackPatch });
         return result.ok ? ok({ updated: "product_id_choice", product_id }) : err(result.error);
       },
     }),

@@ -11,7 +11,7 @@ export default defineConfig({
   },
   css: { postcss: {} }, // Disable PostCSS processing for tests
   test: {
-    include: ["src/**/*.test.js", "playbooks/**/*.test.js"],
+    include: ["src/**/*.test.js", "playbooks/**/*.test.js", "evals/**/*.test.js"],
     environment: "node",
   },
 });

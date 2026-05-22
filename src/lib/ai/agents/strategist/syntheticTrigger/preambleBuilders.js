@@ -26,6 +26,7 @@ import {
   composeProfitabilityResponse,
 } from "../sharedHelpers";
 import { buildRecommendations } from "../buildRecommendations";
+import { buildDecisionNotes } from "@/lib/ads/plan/llmPlanToPlanData";
 
 /**
  * Friendly "what was just locked in" phrasing for the preamble. Tied to the
@@ -80,7 +81,7 @@ export function buildSyntheticTriggerResponse({
       // here instead of routing through buildReviewCardData.
       return buildPlanReadyPreamble({ justSubmittedCardType, workingDraft, budgetRec });
     case "emit":
-      return buildEmitPreamble({ justSubmittedCardType, workingDraft, budgetRec, planEmitted });
+      return buildEmitPreamble({ justSubmittedCardType, workingDraft, contextSnapshot, budgetRec, planEmitted });
     default:
       // Includes phase="gather" (unreachable in production) — defensive only.
       return { preamble: "Got it." };
@@ -106,7 +107,7 @@ function buildWarningArticulation({
   // is missing those — caller's contract is to pass a finalized budgetRec.
   if (!budgetRec || budgetRec.projected_cpa_cents == null || budgetRec.break_even_cpa_cents == null) {
     return {
-      preamble: "Heads up — projected cost per customer is above your break-even at these rates. Pick a higher-margin product or raise the price to make this profitable, or say push to run it anyway.",
+      preamble: "Heads up — the projected cost to acquire a customer is above your break-even cost per customer at these rates. Pick a higher-margin product or raise the product price to make this profitable, or say push to run it anyway.",
     };
   }
   return {
@@ -148,21 +149,72 @@ function buildRecommendationsContinuation({
 
 /**
  * Emit phase preamble — fired after the synthetic-trigger handler's fused
- * emit succeeds. The campaign_plans row is written; CampaignLinkCard
- * surfaces from message metadata. Preamble is a brief plan ready handoff.
+ * emit succeeds. The campaign_plans row is written; CampaignLinkCard surfaces
+ * from message metadata. The plan panel carries the full breakdown, so chat
+ * stays brief: a one-line "plan ready" plus a critical-blockers section when
+ * something prevents the push to Meta (no Meta connection, no pixel).
+ *
+ * Soft notes (profitability gaps, audience caveats, seasonality, etc.) are
+ * intentionally NOT surfaced in chat — they live in the plan panel and would
+ * just duplicate what the user is about to read. Hard blockers stay in chat
+ * because they affect whether the next step (push to Meta) is even possible.
+ *
+ * Deterministic on purpose. The previous LLM-driven approach is a dead path
+ * (planAlreadyEmitted is never set true upstream). Generating this server-
+ * side guarantees the right shape and zero LLM latency on the emit turn.
  */
 function buildEmitPreamble({
-  justSubmittedCardType, workingDraft, budgetRec, planEmitted,
+  justSubmittedCardType, workingDraft, contextSnapshot, budgetRec, planEmitted,
 }) {
+  // Fall back to the old short preamble when fused emit didn't actually write
+  // a plan — the failure path is rare but the user still needs SOMETHING in
+  // chat while ops figures out why the row write failed.
+  if (!planEmitted) {
+    return buildEmitFallbackPreamble({ justSubmittedCardType, workingDraft, budgetRec });
+  }
+
+  // Only blockers surface in chat now. Other decision notes are read off the
+  // plan panel itself, so we don't bucket / render them here.
+  const decisionNotes = buildDecisionNotes({
+    decisionContext: workingDraft?.blot_decisions?.decision_context || null,
+    computeBudgetRec: budgetRec,
+    contextSnapshot: contextSnapshot || null,
+    workingDraft: workingDraft || null,
+  });
+  const BLOCKER_KEYS = new Set(["no_meta_connection", "pixel_required_missing"]);
+  const blockerNotes = decisionNotes.filter((n) => BLOCKER_KEYS.has(n.key));
+
+  const sections = ["Plan ready below."];
+
+  if (blockerNotes.length > 0) {
+    const lead = blockerNotes.length === 1
+      ? "One thing blocking the push to Meta."
+      : `${blockerNotes.length} things blocking the push to Meta.`;
+    sections.push(lead);
+    for (const n of blockerNotes) {
+      sections.push(n.detail);
+    }
+    sections.push("Ask questions or make changes in chat. We'll connect what's missing before pushing to Meta.");
+  } else {
+    sections.push("Ask any questions or make changes directly in chat.");
+  }
+
+  return { preamble: sections.join("\n\n") };
+}
+
+/**
+ * Fallback preamble for the rare case where the fused-emit row write failed.
+ * Mirrors the old short shape so the user isn't left with a blank turn.
+ */
+function buildEmitFallbackPreamble({ justSubmittedCardType, workingDraft, budgetRec }) {
   const dailyCents = budgetRec?.stated_daily_cents ?? budgetRec?.recommended_daily_cents ?? null;
   const optEvent = pickOptimizationEvent(workingDraft);
-  const head = planEmitted ? "Plan ready" : "Plan generated";
-
+  const head = "Plan generated";
   let preamble;
   if (dailyCents != null && optEvent) {
-    preamble = `${labelFor(justSubmittedCardType)}. ${head}. Sized at **${formatDollars(dailyCents)}/day** optimizing for **${optEvent}**. Open the campaign card to review the full brief.`;
+    preamble = `${labelFor(justSubmittedCardType)}. ${head}. Sized at **${formatDollars(dailyCents)}/day in ad spend** optimizing for **${optEvent}**. Open the campaign card to review the full brief.`;
   } else if (dailyCents != null) {
-    preamble = `${labelFor(justSubmittedCardType)}. ${head}. Sized at **${formatDollars(dailyCents)}/day**. Open the campaign card to review the full brief.`;
+    preamble = `${labelFor(justSubmittedCardType)}. ${head}. Sized at **${formatDollars(dailyCents)}/day in ad spend**. Open the campaign card to review the full brief.`;
   } else {
     preamble = `${labelFor(justSubmittedCardType)}. ${head}. Open the campaign card to review the full brief.`;
   }
@@ -183,9 +235,9 @@ function buildPlanReadyPreamble({
 
   let preamble;
   if (dailyCents != null && optEvent) {
-    preamble = `${labelFor(justSubmittedCardType)}. Plan ready. Sized at **${formatDollars(dailyCents)}/day** optimizing for **${optEvent}**. Say "commit" to save it.`;
+    preamble = `${labelFor(justSubmittedCardType)}. Plan ready. Sized at **${formatDollars(dailyCents)}/day in ad spend** optimizing for **${optEvent}**. Say "commit" to save it.`;
   } else if (dailyCents != null) {
-    preamble = `${labelFor(justSubmittedCardType)}. Plan ready. Sized at **${formatDollars(dailyCents)}/day**. Say "commit" to save it.`;
+    preamble = `${labelFor(justSubmittedCardType)}. Plan ready. Sized at **${formatDollars(dailyCents)}/day in ad spend**. Say "commit" to save it.`;
   } else {
     preamble = `${labelFor(justSubmittedCardType)}. Plan ready. Say "commit" to save it.`;
   }

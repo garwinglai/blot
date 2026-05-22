@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { llmPlanToPlanData } from "../llmPlanToPlanData";
+import { llmPlanToPlanData, buildDecisionNotes } from "../llmPlanToPlanData";
 
 function makeLlmPlan(overrides = {}) {
   return {
@@ -161,5 +161,151 @@ describe("llmPlanToPlanData", () => {
   it("generates ad_set_id_local for downstream ad assignment", () => {
     const plan = llmPlanToPlanData(makeLlmPlan(), makeCtx());
     expect(plan.campaigns[0].ad_sets[0].ad_set_id_local).toBe("local_cold_0");
+  });
+});
+
+// Decision notes drive the fused-emit chat briefing. The note's `key` is the
+// stable identifier — the prompt buckets blocker keys into the launch-blockers
+// section and everything else into "things to know." Severity is presentational
+// (CRITICAL gets dedicated paragraph treatment, INFO is tight one-liners).
+describe("buildDecisionNotes", () => {
+  function notesCtx(overrides = {}) {
+    return {
+      decisionContext: {
+        recommendation: {
+          primary_path: {
+            objective: "OUTCOME_SALES",
+            target_cpa_cents: 1800,
+            break_even_cpa_cents: 1800,
+            expected_outcome: { projected_cpa_cents: 1500 },
+            ...(overrides.primaryPath || {}),
+          },
+        },
+        feasibility: { retention_ad_set_viable: false, ...(overrides.feasibility || {}) },
+      },
+      computeBudgetRec: null,
+      contextSnapshot: {
+        setup_state: { has_meta: true, ...(overrides.setupState || {}) },
+        meta: { pixels: [{ id: "px_1" }], audiences: [], ...(overrides.meta || {}) },
+        business: { products: [] },
+        ...(overrides.contextSnapshot || {}),
+      },
+      workingDraft: {
+        user_inputs: { pixel_id_choice: "px_1", customer_list_choice: "cold_prospecting", ...(overrides.userInputs || {}) },
+      },
+    };
+  }
+
+  it("no_meta_connection fires at severity 'critical' when Meta isn't connected", () => {
+    const notes = buildDecisionNotes(notesCtx({ setupState: { has_meta: false }, meta: { pixels: [], audiences: [] } }));
+    const note = notes.find((n) => n.key === "no_meta_connection");
+    expect(note).toBeDefined();
+    expect(note.severity).toBe("critical");
+  });
+
+  it("pixel_required_missing fires when Meta is connected but no pixel exists or is picked (Sales objective)", () => {
+    const notes = buildDecisionNotes(notesCtx({
+      meta: { pixels: [], audiences: [] },
+      userInputs: { pixel_id_choice: null, customer_list_choice: "cold_prospecting" },
+    }));
+    const note = notes.find((n) => n.key === "pixel_required_missing");
+    expect(note).toBeDefined();
+    expect(note.severity).toBe("critical");
+  });
+
+  it("pixel_required_missing does NOT fire when a pixel exists on the account", () => {
+    const notes = buildDecisionNotes(notesCtx({
+      meta: { pixels: [{ id: "px_1" }], audiences: [] },
+      userInputs: { pixel_id_choice: null, customer_list_choice: "cold_prospecting" },
+    }));
+    expect(notes.find((n) => n.key === "pixel_required_missing")).toBeUndefined();
+  });
+
+  it("pixel_required_missing does NOT fire when the user picked a pixel", () => {
+    const notes = buildDecisionNotes(notesCtx({
+      meta: { pixels: [], audiences: [] },
+      userInputs: { pixel_id_choice: "px_1", customer_list_choice: "cold_prospecting" },
+    }));
+    expect(notes.find((n) => n.key === "pixel_required_missing")).toBeUndefined();
+  });
+
+  it("pixel_required_missing does NOT fire when objective is not Sales", () => {
+    const notes = buildDecisionNotes(notesCtx({
+      primaryPath: { objective: "OUTCOME_AWARENESS" },
+      meta: { pixels: [], audiences: [] },
+      userInputs: { pixel_id_choice: null, customer_list_choice: "cold_prospecting" },
+    }));
+    expect(notes.find((n) => n.key === "pixel_required_missing")).toBeUndefined();
+  });
+
+  it("no_meta_connection AND pixel_required_missing both fire when both Meta and pixel are missing (Sales objective)", () => {
+    // Founder needs to see both gaps up front — not learn about the pixel only
+    // after they've connected Meta. Both surface as critical blockers in chat.
+    const notes = buildDecisionNotes(notesCtx({
+      setupState: { has_meta: false, has_pixel: false },
+      meta: { pixels: [], audiences: [] },
+      userInputs: { pixel_id_choice: null, customer_list_choice: "cold_prospecting" },
+    }));
+    const metaNote = notes.find((n) => n.key === "no_meta_connection");
+    const pixelNote = notes.find((n) => n.key === "pixel_required_missing");
+    expect(metaNote).toBeDefined();
+    expect(metaNote.severity).toBe("critical");
+    expect(pixelNote).toBeDefined();
+    expect(pixelNote.severity).toBe("critical");
+  });
+
+  it("audience_still_matching fires when uploaded list is still being processed by Meta", () => {
+    const matchingList = {
+      id: "aud_pending",
+      status: "uploaded",
+      meta_match_count: null,
+      meta_delivery_status: null,
+      meta_operation_status: 441, // Meta's "still matching" code (OP_MATCHING)
+      meta_match_count_is_floor: false,
+    };
+    const notes = buildDecisionNotes(notesCtx({
+      meta: { pixels: [{ id: "px_1" }], audiences: [matchingList] },
+      userInputs: { pixel_id_choice: "px_1", customer_list_choice: "aud_pending" },
+    }));
+    const note = notes.find((n) => n.key === "audience_still_matching");
+    expect(note).toBeDefined();
+    expect(note.severity).toBe("info");
+    // Cold_only should NOT fire on the same turn — the list isn't "too small",
+    // it's "still processing". Both at once would confuse the founder.
+    expect(notes.find((n) => n.key === "cold_only_audience")).toBeUndefined();
+  });
+
+  it("no_past_buyer_exclusion fires when running cold prospecting with no usable list on the account", () => {
+    const notes = buildDecisionNotes(notesCtx({
+      meta: { pixels: [{ id: "px_1" }], audiences: [] },
+      userInputs: { pixel_id_choice: "px_1", customer_list_choice: "cold_prospecting" },
+    }));
+    const note = notes.find((n) => n.key === "no_past_buyer_exclusion");
+    expect(note).toBeDefined();
+    expect(note.severity).toBe("info");
+  });
+
+  it("no_past_buyer_exclusion does NOT fire when a ready audience exists on the account", () => {
+    const readyList = {
+      id: "aud_ready",
+      status: "uploaded",
+      meta_match_count: 5000,
+      meta_delivery_status: 200,
+      meta_operation_status: 200,
+      meta_match_count_is_floor: false,
+    };
+    const notes = buildDecisionNotes(notesCtx({
+      meta: { pixels: [{ id: "px_1" }], audiences: [readyList] },
+      userInputs: { pixel_id_choice: "px_1", customer_list_choice: "cold_prospecting" },
+    }));
+    expect(notes.find((n) => n.key === "no_past_buyer_exclusion")).toBeUndefined();
+  });
+
+  it("no_past_buyer_exclusion does NOT fire when the user picked an uploaded list (not cold prospecting)", () => {
+    const notes = buildDecisionNotes(notesCtx({
+      meta: { pixels: [{ id: "px_1" }], audiences: [] },
+      userInputs: { pixel_id_choice: "px_1", customer_list_choice: "aud_some_list" },
+    }));
+    expect(notes.find((n) => n.key === "no_past_buyer_exclusion")).toBeUndefined();
   });
 });

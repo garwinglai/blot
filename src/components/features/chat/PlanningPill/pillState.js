@@ -4,23 +4,88 @@
  * Field keys + fill predicates mirror the server-side schema in
  * src/lib/ai/agents/blot/stateHelpers/fields.js. The pill cannot import
  * from that module directly (component bundle vs server bundle), so the
- * predicates are duplicated here with matching logic. Keep them in sync:
+ * predicates are duplicated here with matching logic. Keep ORDER AND
+ * predicates in sync with INTAKE_FIELDS:
  *
  *   - product_id_choice           !!ui.product_id_choice
- *   - budget_intent.confirmed_at  !!ui.budget_intent?.confirmed_at
+ *   - product_pricing (virtual)   !!ui.aov_acked_for_product?.[product_id_choice]
  *   - customer_list_choice        !!ui.customer_list_choice
  *   - geo_intent                  !!ui.geo_intent
+ *   - sub_niche_choice (virtual,  !!ui.sub_niche_choice — surfaces ONLY when
+ *     conditional)                the user's industry requires SAC
+ *                                 disambiguation (industry has a `subNiche`
+ *                                 definition in playbooks/industriesMeta.js)
+ *   - budget_intent.confirmed_at  !!ui.budget_intent?.confirmed_at
  *
- * These match what the existing intake-submit endpoint writes to
- * working_draft.user_inputs (see ActiveCardPill.isCardSubmitted).
+ * Two virtual entries don't correspond to server-side REQUIRED_FIELDS keys:
+ *   1. product_pricing — server-side virtual gate (see nextIntakeCard in
+ *      blot/stateHelpers/nextRequiredField.js). Write target is the products
+ *      table, not user_inputs; the pill watches the aov_acked_for_product
+ *      timestamp the pricing card writes to user_inputs on submit.
+ *   2. sub_niche_choice — industry-conditional, surfaced by the LLM via
+ *      tools/requestIntakeCard.js when sacResolver flags requires_sub_niche.
+ *      The pill row appears only when the user's industry requires it
+ *      (Finance, Legal, Mobile Apps, Automotive, Real Estate, Nonprofit).
+ *      Skipped for everyone else so the checklist stays minimal.
  */
 
-export const REQUIRED_FIELDS = [
+import { getIndustryByLabel } from "@/playbooks/industriesMeta";
+
+const BASE_FIELDS = [
   { key: "product_id_choice", label: "Product", isFilled: (ui) => !!ui?.product_id_choice },
-  { key: "budget_intent", label: "Budget", isFilled: (ui) => !!ui?.budget_intent?.confirmed_at },
+  {
+    key: "product_pricing",
+    label: "Product economics",
+    // Acked only counts when it matches the currently-chosen product —
+    // switching products invalidates the prior ack.
+    isFilled: (ui) =>
+      !!ui?.product_id_choice && !!ui?.aov_acked_for_product?.[ui.product_id_choice],
+  },
   { key: "customer_list_choice", label: "Audience", isFilled: (ui) => !!ui?.customer_list_choice },
   { key: "geo_intent", label: "Geo", isFilled: (ui) => !!ui?.geo_intent },
+  { key: "budget_intent", label: "Budget", isFilled: (ui) => !!ui?.budget_intent?.confirmed_at },
 ];
+
+const SUB_NICHE_FIELD = {
+  key: "sub_niche_choice",
+  label: "Sub-niche",
+  isFilled: (ui) => !!ui?.sub_niche_choice,
+};
+
+// Insert sub_niche between geo and budget — same intake order the strategist
+// uses (sub-niche affects SAC which affects benchmarks which feed the budget
+// projection, so it must close before budget).
+const SUB_NICHE_INSERT_AFTER = "geo_intent";
+
+/**
+ * Industries that need a sub-niche follow-up to resolve Meta's Special Ad
+ * Category. Returns true only when industry catalog declares a `subNiche`
+ * tree — everyone else (e.g. Fashion, Beauty, Food, Pets) gets the
+ * 5-row pill and skips this gate entirely.
+ */
+function industryRequiresSubNiche(industryLabel) {
+  if (!industryLabel) return false;
+  const industry = getIndustryByLabel(industryLabel);
+  return !!industry?.subNiche;
+}
+
+/**
+ * Build the field list for this pill render. Stable export so tests can
+ * assert the order regardless of industry.
+ */
+export function buildPillFields(industryLabel = null) {
+  if (!industryRequiresSubNiche(industryLabel)) return BASE_FIELDS;
+  const out = [];
+  for (const f of BASE_FIELDS) {
+    out.push(f);
+    if (f.key === SUB_NICHE_INSERT_AFTER) out.push(SUB_NICHE_FIELD);
+  }
+  return out;
+}
+
+// Backwards-compat: the non-conditional 5-row schema. New callers should
+// use buildPillFields() so the conditional sub_niche row is honored.
+export const REQUIRED_FIELDS = BASE_FIELDS;
 
 // Backwards-compat shape — kept so PlanningPill.jsx can iterate as
 // [key, label] tuples (unused outside this module).
@@ -35,10 +100,17 @@ export function isFilled(value) {
   return true;
 }
 
-export function computePillState(workingDraft) {
+/**
+ * @param {Object} workingDraft
+ * @param {Object} [options]
+ * @param {string|null} [options.industryLabel] — business_profiles.industry
+ *   label (e.g. "Real Estate"). Drives the conditional sub_niche row.
+ */
+export function computePillState(workingDraft, options = {}) {
   if (!workingDraft) return null;
   const inputs = workingDraft.user_inputs || {};
-  const fields = REQUIRED_FIELDS.map((f) => ({
+  const schema = buildPillFields(options.industryLabel || null);
+  const fields = schema.map((f) => ({
     key: f.key,
     label: f.label,
     filled: f.isFilled(inputs),
@@ -47,8 +119,8 @@ export function computePillState(workingDraft) {
   return {
     title: workingDraft.title || "Untitled plan",
     filled,
-    total: REQUIRED_FIELDS.length,
-    isComplete: filled === REQUIRED_FIELDS.length,
+    total: schema.length,
+    isComplete: filled === schema.length,
     fields,
   };
 }
