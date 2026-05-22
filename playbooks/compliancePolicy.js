@@ -1095,6 +1095,156 @@ export const COMPLIANCE_POLICIES = [
 ];
 
 // ─────────────────────────────────────────────────────────────────────────
+// INDUSTRY BRIDGE
+// ─────────────────────────────────────────────────────────────────────────
+
+/**
+ * Bridge from industriesMeta.js industry IDs (28-industry catalog) to
+ * compliance semantic slugs + default Special Ad Categories.
+ *
+ * The 28-industry picker uses broad IDs (e.g. `beauty_personal_care`,
+ * `health_wellness`, `crypto_web3`). The compliance rulebook uses finer
+ * semantic slugs (`skincare`, `supplements`, `weight_loss`, `crypto`) so a
+ * single rule can target a sub-vertical without needing a full industry
+ * row in industriesMeta. This bridge expands each industry ID into the set
+ * of compliance slugs + SAC categories it covers by default.
+ *
+ * Brands can declare extra SACs at campaign time (e.g. a `food_beverage`
+ * brand selling beer must declare `alcohol`). Pass these via
+ * `findApplicableRules({ extraSacs, extraSlugs })`.
+ *
+ * Schema:
+ *   slugs: compliance-level industry slugs this ID expands to. Used to
+ *     match rule.applies_to_industry entries.
+ *   sacs: SAC categories that apply BY DEFAULT for this industry. Used
+ *     to match rule.applies_to_sac entries.
+ */
+const INDUSTRY_TO_COMPLIANCE = {
+  // E-commerce / Physical Product
+  fashion_apparel: { slugs: [], sacs: [] },
+  beauty_personal_care: {
+    slugs: ["beauty", "cosmetic", "skincare", "anti_aging"],
+    sacs: ["cosmetic_beauty"],
+  },
+  health_wellness: {
+    slugs: [
+      "health_wellness",
+      "supplements",
+      "weight_loss",
+      "diet",
+      "nutrition",
+      "fitness",
+      "bodybuilding",
+    ],
+    sacs: ["health_wellness"],
+  },
+  food_beverage: { slugs: [], sacs: [] }, // alcohol/tobacco require explicit extraSacs (food_beverage covers everything from soda to spirits)
+  home_living: { slugs: [], sacs: [] },
+  kids_baby: { slugs: [], sacs: [] },
+  pets_animals: { slugs: [], sacs: [] },
+  fitness_sports_equipment: { slugs: ["fitness"], sacs: [] },
+  automotive_parts: { slugs: [], sacs: [] },
+  electronics_gadgets: { slugs: [], sacs: [] },
+  retail_ecommerce_other: { slugs: [], sacs: [] },
+
+  // Service — Local
+  restaurants_food_service: { slugs: [], sacs: [] },
+  home_services: { slugs: [], sacs: [] },
+  automotive_services: { slugs: [], sacs: [] }, // CREDIT SAC via subNiche financing_terms
+  beauty_wellness_services: {
+    slugs: ["beauty", "cosmetic", "med_spa"],
+    sacs: ["cosmetic_beauty"],
+  },
+  health_services: {
+    slugs: ["health_wellness", "medical"],
+    sacs: ["health_wellness"],
+  },
+  fitness_studios_gyms: { slugs: ["fitness"], sacs: [] },
+
+  // Service — Professional / Digital
+  professional_services: { slugs: [], sacs: [] },
+  legal_services: { slugs: [], sacs: [] }, // financial_services SAC via debt_relief subNiche
+  finance_insurance: {
+    slugs: [
+      "finance",
+      "lending",
+      "insurance",
+      "fintech",
+      "investing",
+      "trading",
+      "mortgage",
+    ],
+    sacs: ["financial_services"],
+  },
+  real_estate: {
+    slugs: ["real_estate", "property", "rental"],
+    sacs: ["housing"],
+  },
+  education: { slugs: [], sacs: [] },
+  travel_hospitality: { slugs: [], sacs: [] },
+
+  // Technology
+  technology_saas: { slugs: [], sacs: [] },
+  mobile_apps_games: { slugs: [], sacs: [] }, // gambling SAC via real_money_gambling subNiche
+
+  // Media / Creator
+  entertainment_media: { slugs: [], sacs: [] },
+
+  // Mission / Issue / Regulated
+  nonprofit: { slugs: ["nonprofit_political"], sacs: [] }, // social_issues SAC via issue_advocacy subNiche
+  political_advocacy: {
+    slugs: ["political", "advocacy", "campaign", "nonprofit_political"],
+    sacs: ["social_issues"],
+  },
+  employment_recruiting: {
+    slugs: ["hiring", "recruitment", "staffing", "job_board"],
+    sacs: ["employment"],
+  },
+  gambling_sweepstakes: {
+    slugs: ["gambling", "casino", "sports_betting", "lottery"],
+    sacs: ["gambling"],
+  },
+  dating: {
+    slugs: ["dating", "matchmaking", "relationship"],
+    sacs: ["dating"],
+  },
+  crypto_web3: { slugs: ["crypto", "blockchain"], sacs: ["cryptocurrency"] },
+};
+
+/**
+ * Resolve compliance slugs + SACs for a brand. Always includes the
+ * industry ID itself in the slug list (lets future rules target the
+ * 28-industry IDs directly without going through the bridge).
+ *
+ * @param {Object} params
+ * @param {string|null} params.industryId - industriesMeta.js ID, e.g. 'beauty_personal_care'
+ * @param {string[]} [params.extraSacs=[]] - declared SACs beyond the default
+ *   (e.g. ['alcohol'] for a food_beverage brand selling beer)
+ * @param {string[]} [params.extraSlugs=[]] - extra compliance slugs to match
+ *   (e.g. ['supplements'] if subNiche or product type warrants it)
+ * @returns {{slugs: string[], sacs: string[]}}
+ */
+export function resolveComplianceContext({
+  industryId,
+  extraSacs = [],
+  extraSlugs = [],
+} = {}) {
+  const entry = industryId ? INDUSTRY_TO_COMPLIANCE[industryId] : null;
+  const baseSlugs = entry?.slugs || [];
+  const baseSacs = entry?.sacs || [];
+  return {
+    slugs: [
+      ...new Set([
+        ...baseSlugs,
+        ...(industryId ? [industryId] : []),
+        ...extraSlugs,
+      ]),
+    ],
+    sacs: [...new Set([...baseSacs, ...extraSacs])],
+  };
+}
+
+// ─────────────────────────────────────────────────────────────────────────
 // HELPERS
 // ─────────────────────────────────────────────────────────────────────────
 
@@ -1102,19 +1252,43 @@ export const COMPLIANCE_POLICIES = [
  * Filter rules applicable to a brand's industry + SAC categories.
  * Always returns wildcard ('*') rules — they apply to everyone.
  *
+ * Two calling styles:
+ *   1. industryId-based (preferred): pass `industryId` from industriesMeta.js
+ *      and the bridge expands it to compliance slugs + default SACs.
+ *      findApplicableRules({ industryId: 'beauty_personal_care' })
+ *   2. raw slug (legacy / direct): pass `industry` as a single compliance
+ *      slug (e.g. 'skincare') for backwards compat with callers that
+ *      already know the semantic slug.
+ *      findApplicableRules({ industry: 'skincare', sacCategories: ['cosmetic_beauty'] })
+ *
  * @param {Object} params
- * @param {string} params.industry - brand's industry slug (e.g. 'skincare')
- * @param {string[]} [params.sacCategories=[]] - declared SAC categories
+ * @param {string} [params.industryId] - industriesMeta.js industry ID
+ *   (preferred — auto-resolves slugs + default SACs)
+ * @param {string} [params.industry] - raw compliance slug (legacy)
+ * @param {string[]} [params.sacCategories=[]] - SAC categories (legacy alias for extraSacs)
+ * @param {string[]} [params.extraSacs=[]] - extra declared SACs (combined with industryId defaults)
+ * @param {string[]} [params.extraSlugs=[]] - extra compliance slugs to match
  * @returns {ComplianceRule[]}
  */
-export function findApplicableRules({ industry, sacCategories = [] }) {
+export function findApplicableRules({
+  industryId,
+  industry,
+  sacCategories = [],
+  extraSacs = [],
+  extraSlugs = [],
+} = {}) {
+  const resolved = resolveComplianceContext({
+    industryId,
+    extraSacs: [...sacCategories, ...extraSacs],
+    extraSlugs: industry ? [...extraSlugs, industry] : extraSlugs,
+  });
+  const slugSet = new Set(resolved.slugs);
+  const sacSet = new Set(resolved.sacs);
   return COMPLIANCE_POLICIES.filter((rule) => {
     if (rule.applies_to_industry.includes("*")) return true;
     if (rule.applies_to_sac.includes("*")) return true;
-    if (industry && rule.applies_to_industry.some((i) => industry === i))
-      return true;
-    if (rule.applies_to_sac.some((sac) => sacCategories.includes(sac)))
-      return true;
+    if (rule.applies_to_industry.some((i) => slugSet.has(i))) return true;
+    if (rule.applies_to_sac.some((sac) => sacSet.has(sac))) return true;
     return false;
   });
 }
