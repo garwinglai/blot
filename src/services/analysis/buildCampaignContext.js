@@ -63,7 +63,7 @@ export async function assembleCampaignContext(supabase, userId, campaignId, acce
     const metaId = campaign.meta_campaign_id;
 
     // Parallel fetch all related data (DB + optional fresh Meta metrics)
-    const [planResult, healthData, decisionResult, learningsResult, checkpointResult, freshData, dailyMetricsResult] = await Promise.all([
+    const [planResult, healthData, decisionResult, learningsResult, checkpointResult, freshData, dailyMetricsResult, adOutcomesResult] = await Promise.all([
       supabase.from("campaign_plans")
         .select("id, status, plan_data")
         .eq("campaign_entity_id", campaign.id)
@@ -98,6 +98,32 @@ export async function assembleCampaignContext(supabase, userId, campaignId, acce
             .eq("user_id", userId).eq("campaign_id", metaId).eq("entity_type", "campaign")
             .order("date", { ascending: true })
         : Promise.resolve({ data: [] }),
+      // Recent ad-level verdicts (last 7 days) from the analyzer. Source-of-truth
+      // for per-ad outcomes; product_learnings aggregates these at campaign end.
+      // Joined by plan_id (UUID, more reliable than meta_campaign_id text).
+      // No-op when no plan exists yet for this campaign.
+      Promise.resolve({ data: [] }).then(async () => {
+        // Resolve plan_id from the campaign first — plan fetch is already in
+        // flight in parallel, but we can't reference its result here. Use the
+        // campaign_entity_id lookup directly (cheap, indexed).
+        const { data: planRow } = await supabase
+          .from("campaign_plans")
+          .select("id")
+          .eq("campaign_entity_id", campaign.id)
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        if (!planRow?.id) return { data: [] };
+        const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+        return supabase
+          .from("ad_outcomes")
+          .select("verdict, trigger_fired, metrics_at_verdict, verdict_at, user_approved")
+          .eq("user_id", userId)
+          .eq("plan_id", planRow.id)
+          .gte("verdict_at", sevenDaysAgo)
+          .order("verdict_at", { ascending: false })
+          .limit(20);
+      }),
     ]);
 
     const plan = planResult?.data;
@@ -107,6 +133,7 @@ export async function assembleCampaignContext(supabase, userId, campaignId, acce
     const learnings = learningsResult?.data || null;
     const checkpoints = checkpointResult?.data || [];
     const dailyMetrics = dailyMetricsResult?.data || [];
+    const adOutcomes = adOutcomesResult?.data || [];
 
     // Build lifecycle timeline from stored daily metrics (detects start/stop patterns)
     const startDate = freshData?.campaignDetail?.startTime || null;
@@ -126,9 +153,10 @@ export async function assembleCampaignContext(supabase, userId, campaignId, acce
     if (actions?.length) ctx += fmtActions(actions);
     if (decisions.length) ctx += fmtDecisions(decisions);
     if (checkpoints.length) ctx += fmtCheckpoints(checkpoints);
+    if (adOutcomes.length) ctx += fmtAdOutcomes(adOutcomes);
     if (learnings) ctx += fmtLearnings(learnings);
 
-    const hasAnyData = freshData || health || diagnoses?.length || plan || decisions.length || checkpoints.length || learnings;
+    const hasAnyData = freshData || health || diagnoses?.length || plan || decisions.length || checkpoints.length || adOutcomes.length || learnings;
     if (!hasAnyData) ctx += "\nNote: Data still collecting. Detailed metrics appear after 48+ hours of running.";
 
     // Strategic framework injection — lifecycle detection + stage-specific rules
@@ -248,6 +276,26 @@ function fmtDecisions(decisions) {
   for (const d of decisions) {
     const date = new Date(d.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric" });
     s += `\n- ${date}: ${d.action_taken || d.recommendation || "—"} → ${d.outcome || "pending"}`;
+  }
+  return s;
+}
+
+function fmtAdOutcomes(outcomes) {
+  // Per-ad verdicts from the analyzer (last 7 days). Shows recent
+  // interventions — kills, scales, fading flags — so chat can reason
+  // about what's been happening at the ad level without a separate query.
+  const dollars = (c) => c != null ? `$${Math.round(c / 100)}` : null;
+  let s = `\n\nRecent ad verdicts (${outcomes.length}, last 7d):`;
+  for (const o of outcomes) {
+    const m = o.metrics_at_verdict || {};
+    const cpa = dollars(m.cpa_cents);
+    const freq = m.frequency != null ? `freq ${Number(m.frequency).toFixed(1)}` : null;
+    const ctr = m.ctr != null ? `CTR ${Number(m.ctr).toFixed(2)}%` : null;
+    const detail = [cpa && `CPA ${cpa}`, freq, ctr].filter(Boolean).join(", ");
+    const approvedTag = o.user_approved === true ? " ✓ approved"
+      : o.user_approved === false ? " ✗ declined"
+      : " (pending)";
+    s += `\n- ${o.verdict} via ${o.trigger_fired || "?"}${detail ? ` — ${detail}` : ""}${approvedTag}`;
   }
   return s;
 }
