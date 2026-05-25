@@ -100,6 +100,23 @@ export async function POST(request) {
       return NextResponse.json({ error: "conversation not found" }, { status: 404 });
     }
 
+    // Short-circuit when the conversation's plan has moved past draft. The
+    // recommendations card is a historical record once the user approves —
+    // refresh is wasted work (bust 9 cache sections + reload full strategist
+    // context for rows that won't change). The card still renders its last-
+    // known soft/info from chat metadata; we just don't recompute.
+    const { data: latestPlan } = await supabase
+      .from("campaign_plans")
+      .select("status")
+      .eq("conversation_id", conversation_id)
+      .eq("user_id", user.id)
+      .order("updated_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (latestPlan && latestPlan.status !== "draft") {
+      return NextResponse.json({ ok: true, skipped: "plan_past_draft", soft: [], info: [] });
+    }
+
     const workingDraft = conversation.metadata?.working_draft || null;
     const chosenProductId = workingDraft?.user_inputs?.product_id_choice || null;
 

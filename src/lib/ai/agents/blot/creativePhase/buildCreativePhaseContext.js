@@ -1,0 +1,218 @@
+/**
+ * buildCreativePhaseContext — curated context for creative-phase prompts.
+ *
+ * Mirrors loadStrategistContext's pattern but optimized for copy generation:
+ * voice anchors are ordered by authority, sparse sources are skipped, and
+ * gaps are surfaced so the prompt branches on "be careful here."
+ *
+ * Output shape:
+ *   {
+ *     business: { name, industry, target_audience, source_url },
+ *     brand:    { voice, tone_descriptors, examples[], pain_points,
+ *                 use_cases, story, positioning, value_props, words_to_avoid,
+ *                 ad_guidance, restricted_topics, visual: {...} },
+ *     product:  { id, title, description, price_cents, aov_cents, margin_pct,
+ *                 product_url, review_summary } | null,
+ *     plan:     { id, hypothesis, target_cpa_cents, break_even_cpa_cents,
+ *                 awareness_level } | null,
+ *     economics: { ltv_cents, repeat_rate_pct, return_rate_pct } | null,
+ *     voice_anchors: [           // ordered, highest authority first
+ *       { type: "brand_voice_examples", examples: [...] },
+ *       { type: "reviews", reviews: [...] },
+ *       { type: "past_winners", winning_angles, losing_angles, insights },
+ *       { type: "landing_page", excerpts: [...] },
+ *       { type: "product_description", text },
+ *       { type: "brand_voice", rules, tone },
+ *     ],
+ *     assets:    [{ id, source_url, asset_category, description, is_logo }],
+ *     gaps:      ["no_reviews", "first_campaign", "sparse_brand_voice", ...],
+ *     budget_math: { days_per_ad, status, max_ads_for_30d, message } | null,
+ *   }
+ */
+
+import { pickTopReviews } from "./curation/pickTopReviews";
+import { extractScrapedExcerpts } from "./curation/extractScrapedExcerpts";
+import { summarizeWinningAngles } from "./curation/summarizeWinningAngles";
+import { computeLearningTimeline } from "./budgetMath";
+
+export async function buildCreativePhaseContext({
+  supabase,
+  userId,
+  brandKit,
+  plan,
+  product = null,
+  proposed = null,           // { ad_count, daily_budget_cents, target_cpa_cents }
+}) {
+  if (!supabase || !userId) {
+    throw new Error("buildCreativePhaseContext: supabase + userId required");
+  }
+
+  const productId = product?.id || plan?.plan_data?.product?.id || null;
+  const [reviews, learnings] = await Promise.all([
+    loadProductReviews(supabase, userId, productId),
+    loadProductLearnings(supabase, userId, productId),
+  ]);
+
+  const topReviews = pickTopReviews(reviews, { maxN: 10 });
+  const scrapedExcerpts = extractScrapedExcerpts(brandKit?.scraped_pages || []);
+  const pastWinners = summarizeWinningAngles(learnings);
+
+  const voiceAnchors = assembleVoiceAnchors({
+    brandKit, product, topReviews, scrapedExcerpts, pastWinners,
+  });
+
+  const gaps = detectGaps({ brandKit, topReviews, scrapedExcerpts, pastWinners, product });
+
+  const budgetMath = proposed
+    ? computeLearningTimeline({
+        ad_count: proposed.ad_count,
+        daily_budget_cents: proposed.daily_budget_cents,
+        target_cpa_cents: proposed.target_cpa_cents,
+      })
+    : null;
+
+  return {
+    business: {
+      name: brandKit?.business_name || null,
+      industry: brandKit?.industry || null,
+      target_audience: brandKit?.target_audience || null,
+      source_url: brandKit?.website_url || null,
+    },
+    brand: {
+      voice: brandKit?.brand_voice || [],
+      tone_descriptors: brandKit?.tone_descriptors || [],
+      voice_examples: brandKit?.brand_voice_examples || [],
+      pain_points: brandKit?.pain_points || null,
+      use_cases: brandKit?.use_cases || null,
+      story: brandKit?.brand_story || null,
+      positioning: brandKit?.positioning_notes || null,
+      value_props: brandKit?.value_props || [],
+      words_to_avoid: brandKit?.words_to_avoid || [],
+      ad_guidance: brandKit?.ad_guidance || null,
+      restricted_topics: brandKit?.restricted_topics || null,
+      visual: {
+        colors: brandKit?.colors || [],
+        typography: brandKit?.typography || [],
+        visual_style_tags: brandKit?.visual_style_tags || [],
+        photography_style: brandKit?.photography_style || null,
+        visual_profile: brandKit?.visual_profile || null,
+        logo_url: brandKit?.logo_url || null,
+        homepage_screenshot_url: brandKit?.homepage_screenshot_url || null,
+      },
+    },
+    product: product ? {
+      id: product.id,
+      title: product.title,
+      description: product.description || null,
+      price_cents: product.price_cents ?? null,
+      aov_cents: product.aov_cents ?? null,
+      margin_pct: product.margin_percent ?? null,
+      product_url: product.product_url || null,
+      review_summary: product.review_summary || null,
+    } : null,
+    plan: plan ? {
+      id: plan.id,
+      hypothesis: plan.plan_data?.hypothesis || null,
+      target_cpa_cents: plan.plan_data?.economics?.target_cpa_cents
+        || proposed?.target_cpa_cents
+        || null,
+      break_even_cpa_cents: plan.plan_data?.economics?.break_even_cpa_cents || null,
+      awareness_level: plan.plan_data?.hypothesis?.awareness_level || null,
+    } : null,
+    economics: brandKit ? {
+      ltv_cents: brandKit?.ltv_cents ?? null,
+      repeat_rate_pct: brandKit?.repeat_rate_pct ?? null,
+      return_rate_pct: brandKit?.return_rate_pct ?? null,
+    } : null,
+    voice_anchors: voiceAnchors,
+    assets: (brandKit?.assets || []).map((a) => ({
+      id: a.id,
+      source_url: a.source_url || null,
+      asset_category: a.asset_category || null,
+      description: a.description || null,
+      is_logo: !!a.is_logo,
+    })),
+    gaps,
+    budget_math: budgetMath,
+  };
+}
+
+function assembleVoiceAnchors({ brandKit, product, topReviews, scrapedExcerpts, pastWinners }) {
+  const anchors = [];
+
+  if ((brandKit?.brand_voice_examples || []).length > 0) {
+    anchors.push({
+      type: "brand_voice_examples",
+      authority: "highest",
+      examples: brandKit.brand_voice_examples,
+    });
+  }
+  if (topReviews.length > 0) {
+    anchors.push({ type: "reviews", authority: "high", reviews: topReviews });
+  }
+  if (pastWinners && (pastWinners.winning_angles.length > 0 || pastWinners.creative_insights.length > 0)) {
+    anchors.push({ type: "past_winners", authority: "high", ...pastWinners });
+  }
+  if (scrapedExcerpts.length > 0) {
+    anchors.push({ type: "landing_page", authority: "medium", excerpts: scrapedExcerpts });
+  }
+  if (product?.description) {
+    anchors.push({ type: "product_description", authority: "medium", text: product.description });
+  }
+  if ((brandKit?.brand_voice || []).length > 0 || (brandKit?.tone_descriptors || []).length > 0) {
+    anchors.push({
+      type: "brand_voice",
+      authority: "baseline",
+      rules: brandKit?.brand_voice || [],
+      tone: brandKit?.tone_descriptors || [],
+    });
+  }
+  return anchors;
+}
+
+function detectGaps({ brandKit, topReviews, scrapedExcerpts, pastWinners, product }) {
+  const gaps = [];
+  if (topReviews.length === 0) gaps.push("no_reviews");
+  if (!pastWinners || pastWinners.campaign_count === 0) gaps.push("first_campaign");
+  if (scrapedExcerpts.length === 0) gaps.push("no_scraped_pages");
+  if ((brandKit?.brand_voice || []).length === 0 && (brandKit?.brand_voice_examples || []).length === 0) {
+    gaps.push("sparse_brand_voice");
+  }
+  if (!product?.description) gaps.push("no_product_description");
+  if (!(brandKit?.assets || []).length) gaps.push("no_assets");
+  return gaps;
+}
+
+async function loadProductReviews(supabase, userId, productId) {
+  if (!productId) return [];
+  try {
+    const { data } = await supabase
+      .from("product_reviews")
+      .select("rating, body, reviewer_name, reviewer_verified, reviewed_at")
+      .eq("user_id", userId)
+      .eq("product_id", productId)
+      .order("reviewed_at", { ascending: false, nullsFirst: false })
+      .limit(50);
+    return data || [];
+  } catch (err) {
+    console.warn("[creativePhase/loadProductReviews]", err.message);
+    return [];
+  }
+}
+
+async function loadProductLearnings(supabase, userId, productId) {
+  if (!productId) return [];
+  try {
+    const { data } = await supabase
+      .from("product_learnings")
+      .select("created_at, winning_angles, losing_angles, creative_insights, blot_assessment, blot_next_recommendation, campaign_number")
+      .eq("user_id", userId)
+      .eq("product_id", productId)
+      .order("created_at", { ascending: false })
+      .limit(20);
+    return data || [];
+  } catch (err) {
+    console.warn("[creativePhase/loadProductLearnings]", err.message);
+    return [];
+  }
+}

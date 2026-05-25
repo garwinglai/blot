@@ -13,9 +13,15 @@
  * how a card request is enriched.
  */
 
-import { roundDailyForDisplayCents } from "@/lib/utils/budget";
 import { composePrefilledFromWorkingDraft } from "./composePrefilled";
 import { createProposePlanDocumentTool } from "./proposePlanDocument";
+import {
+  bold,
+  compose,
+  metricLead,
+  nextStep,
+  optionList,
+} from "@/lib/ai/shared/voicePrimitives";
 
 /**
  * Persist the in-memory `working_draft` to conversations.metadata, preserving
@@ -140,185 +146,29 @@ export function composeProfitabilityResponse({ rec, product, products }) {
     ? alternatives.map((p) => p.name).join(" or ")
     : "other SKUs in your catalog that may have stronger unit economics";
 
-  const lines = [];
   // Label every dollar figure with its kind: projected = cost to acquire,
   // break-even = max acquisition cost that keeps the unit profitable, loss =
   // how much margin gets eaten per sale. AOV is order-history basket total
   // (not per-unit price) — always render as "average order value", never
   // as "/unit" or "/<product>".
-  lines.push(`**Heads up** — projected **${$(projected)} cost to acquire a customer** vs your **${$(breakEven)} break-even cost per customer**, so we'd lose roughly **${$(lossCents)} in margin per sale** at these rates (${$(aov)} average order value at ${margin}% product margin).`);
-  lines.push("");
-  lines.push("Three things worth knowing before you commit:");
-  lines.push("");
-  lines.push(`- **Raise the average order value to ${targetAovCents ? $(targetAovCents) + "+" : "close the gap"}** — ${bundleHint}; offer a checkout upsell; introduce a tune-up or service add-on.`);
-  lines.push(`- **Raise the product margin to ~${targetMarginPct ?? "?"}%** — renegotiate supplier costs; consider drop-shipping a higher-margin variant; check if there's a private-label option.`);
-  lines.push(`- **Pick a different product** — your catalog has ${altNames}, which may pencil out better.`);
-  lines.push("");
-  lines.push("Want to push through anyway, or fix one of these first?");
-
-  return lines.join("\n");
-}
-
-/**
- * Compose deterministic budget + schedule prose for the synthetic-trigger
- * preamble when the next intake card is budget_schedule.
- *
- * Voice rules — must match the LLM-path prompts (systemPrompt.js +
- * tools/requestIntakeCard.js):
- *   - BUSINESS LANGUAGE, not Meta-algorithm internals. Banned phrases:
- *     "learning phase", "50-event threshold", "50 paying customers (to
- *     exit/before Meta)", "math floor", "I sized", "I'm sizing".
- *   - NO MATH WALKTHROUGHS like "$X × 50 ÷ 7 = $Y/day". The card carries
- *     the arithmetic; this chat carries the call. We CAN reference the
- *     individual numbers (break-even, projected cost per customer, daily,
- *     duration) — we just don't string them into a formula.
- *   - EXPLICITLY LABEL every number. "$305 cost per customer", "$180
- *     break-even per sale", "$73 profit per sale at break-even". Never
- *     bare dollar amounts.
- *   - STRUCTURE: lead with the call, then the break-even / profit math,
- *     then trade-off, then card CTA. Trim what isn't load-bearing — 2-3
- *     paragraphs is the right length most turns; one paragraph is fine
- *     when everything lines up cleanly.
- *
- * Returns null if either rec or strategy is missing the fields we need.
- */
-export function composeBudgetScheduleResponse({ rec, strategy, productName }) {
-  if (!rec || !strategy) return null;
-  const projectedCpa = rec.projected_cpa_cents;
-  const breakEvenCpa = rec.break_even_cpa_cents;
-  const aovCents = rec.aov_cents ?? null;
-  const marginPct = rec.margin_pct ?? null;
-  const aovSource = rec.aov_source || null;
-  const recommendedDaily = rec.recommended_daily_cents;
-  const duration = strategy.recommended_duration_days || 7;
-  if (projectedCpa == null || recommendedDaily == null) return null;
-
-  const $ = (c) => c == null ? "?" : `$${Math.round(c / 100).toLocaleString()}`;
-  const $daily = (c) => {
-    const rounded = roundDailyForDisplayCents(c);
-    return rounded == null ? "?" : `$${Math.round(rounded / 100).toLocaleString()}`;
-  };
-
-  const productPhrase = productName ? ` for **${productName}**` : "";
-
-  const fe = rec.funnel_estimate;
-  const hasFunnelData = !!(fe?.cpm_cents && fe?.ctr_pct && fe?.cvr_pct && !fe?.declined);
-
-  // Short source phrase — cap at one publisher to keep it conversational.
-  const sourcePhrase = (() => {
-    if (rec.projected_source === "calibrated_meta_history") {
-      return "calibrated from your past Meta campaigns";
-    }
-    if (rec.projected_source === "relevance_matched_funnel") {
-      return "based on past Meta ad sets that match this campaign";
-    }
-    if (!hasFunnelData) return "industry benchmarks for your category";
-    for (const metric of [fe.cpm_cents, fe.ctr_pct, fe.cvr_pct]) {
-      for (const s of metric?.sources || []) {
-        const publisher = (s.name || "")
-          .replace(/Meta Ads.*$|State of.*$|Industry Benchmarks.*$|Benchmark.*$|Report.*$|Trends.*$|Commerce.*$/i, "")
-          .trim()
-          .replace(/[,\s]+$/, "");
-        if (publisher) return `${publisher} ${s.year} benchmarks`;
-      }
-    }
-    return "industry benchmarks for your category";
-  })();
-
-  const unprofitable = breakEvenCpa != null && projectedCpa > breakEvenCpa;
-  const perSaleGap = unprofitable ? projectedCpa - breakEvenCpa : null;
-  const profitPerSaleAtBreakEven = (aovCents != null && marginPct != null)
-    ? Math.round(aovCents * (marginPct / 100))
-    : null;
-  // AOV cascade fell back to price — product row has no aov_cents stored.
-  // Surface this so the founder knows what's being assumed (no bundle /
-  // upsell behavior) and can update it on the pricing card if they have
-  // basket data.
-  const aovIsPriceFallback = aovSource === "product_price";
-
-  const lines = [];
-
-  // ── Beat 1: the call, with the business reason. One sentence.
-  lines.push(`I'd start at **${$daily(recommendedDaily)}/day for ${duration} days**${productPhrase}. At a projected **${$(projectedCpa)} cost per customer** (${sourcePhrase}), that's the budget Meta needs to actually find buyers within a normal week.`);
-
-  // ── Beat 2: break-even math. EVERY number labeled.
-  //   - profitable: state the cushion (break-even - projected = headroom per sale)
-  //   - unprofitable: state the per-sale loss
-  // Profit-per-sale-at-break-even helps the founder ground the unit economics.
-  if (breakEvenCpa != null) {
-    lines.push("");
-    if (unprofitable) {
-      const profitLine = profitPerSaleAtBreakEven != null
-        ? ` Your break-even is **${$(breakEvenCpa)} per customer** (the most you can spend to acquire one and still keep the **${$(profitPerSaleAtBreakEven)} profit per sale** at ${marginPct}% margin).`
-        : ` Your break-even is **${$(breakEvenCpa)} per customer** (the most you can spend to acquire one and still keep any profit).`;
-      lines.push(`Worth flagging:${profitLine} At projected ${$(projectedCpa)} cost per customer, you'd lose about **${$(perSaleGap)} per sale** at these rates. Still useful as a rough read on whether this product moves cold. Path to profitable: bundle to lift average order value, or pick a higher-margin product.`);
-    } else {
-      const cushion = breakEvenCpa - projectedCpa;
-      const profitLine = profitPerSaleAtBreakEven != null
-        ? ` Break-even is **${$(breakEvenCpa)} per customer** at ${marginPct}% margin — meaning every customer Meta finds under that cost keeps your **${$(profitPerSaleAtBreakEven)} profit per sale** intact.`
-        : ` Break-even is **${$(breakEvenCpa)} per customer**.`;
-      lines.push(`${profitLine.trim()} Projected cost per customer (${$(projectedCpa)}) sits about **${$(cushion)} under break-even**, so the unit economics work at projection.`);
-    }
-  }
-
-  // ── AOV-fallback note: when the cascade used price as AOV, name it so the
-  // founder isn't surprised the math doesn't include bundle uplift.
-  if (aovIsPriceFallback && aovCents != null) {
-    lines.push("");
-    lines.push(`Heads up: I don't have a stored **average order value** (AOV) for this product, so I'm using the **${$(aovCents)} product price** as the AOV floor. If your basket typically runs higher (bundles, upsells), update AOV on the pricing card — that lifts break-even and changes whether this campaign profits.`);
-  }
-
-  // ── Funnel card visual.
-  if (hasFunnelData) {
-    lines.push("");
-    lines.push("[[FUNNEL_CARD]]");
-  }
-
-  // ── Card CTA — one short line pointing at the card.
-  lines.push("");
-  lines.push("Confirm the daily and duration below, or adjust to whatever fits your budget.");
-
-  return lines.join("\n");
-}
-
-/**
- * Build the funnel_card metadata payload that powers StrategistFunnelCard
- * on the frontend. Visualizes the build-up from CPM → CTR → CVR →
- * cost-per-customer using the funnel estimator's sourced ranges.
- *
- * Returns null when the budget recommendation didn't fire the funnel
- * estimator (calibrated past data path, blocked verdict, or declined
- * estimator) — in those cases there's no funnel data to display.
- *
- * Shape matches StrategistFunnelCard's props:
- *   cpm_low, cpm_high   (dollars)
- *   ctr_low, ctr_high   (percent points)
- *   cvr_low, cvr_high   (percent points)
- *   cpa_low, cpa_high   (dollars — projected_cpa_range_cents converted)
- *   cpa_sized           (dollars — the value Blot sized the budget against)
- *   context_note        (line under the card title)
- *
- * Called by both runStrategist (LLM path) and runSyntheticTrigger
- * (deterministic path) — same payload structure for both so the card
- * renders identically regardless of how the budget_schedule surfaced.
- */
-export function buildFunnelCardPayload(budgetRec) {
-  const fe = budgetRec?.funnel_estimate;
-  if (!fe || fe.declined) return null;
-  if (!fe.cpm_cents || !fe.ctr_pct || !fe.cvr_pct) return null;
-  const range = budgetRec.projected_cpa_range_cents;
-  return {
-    cpm_low: fe.cpm_cents.low / 100,
-    cpm_high: fe.cpm_cents.high / 100,
-    ctr_low: fe.ctr_pct.low,
-    ctr_high: fe.ctr_pct.high,
-    cvr_low: fe.cvr_pct.low,
-    cvr_high: fe.cvr_pct.high,
-    cpa_low: range?.low != null ? range.low / 100 : null,
-    cpa_high: range?.high != null ? range.high / 100 : null,
-    cpa_sized: budgetRec.projected_cpa_cents != null ? budgetRec.projected_cpa_cents / 100 : null,
-    context_note: "Industry benchmarks for your product and timing",
-  };
+  const aovTargetLabel = targetAovCents ? `${$(targetAovCents)}+` : "close the gap";
+  return compose([
+    metricLead({
+      primary: { label: "cost to acquire a customer", cents: projected },
+      compare: { label: "break-even cost per customer", cents: breakEven },
+      loss: { cents: lossCents, perUnit: "in margin per sale" },
+      context: { aov_cents: aov, margin_pct: margin },
+    }),
+    optionList(
+      [
+        `${bold(`Raise the average order value to ${aovTargetLabel}`)} by ${bundleHint}, offering a checkout upsell, or adding a tune-up or service add-on.`,
+        `${bold(`Raise the product margin to about ${targetMarginPct ?? "?"}%`)} by renegotiating supplier costs, considering a higher-margin drop-shipped variant, or checking for a private-label option.`,
+        `${bold("Pick a different product")}. Your catalog has ${altNames}, which may pencil out better.`,
+      ],
+      { lead: "Three things worth knowing before you commit:" },
+    ),
+    nextStep("Want to push through anyway, or fix one of these first?"),
+  ]);
 }
 
 /**
@@ -557,6 +407,11 @@ export async function fusedEmitPlanDocument({
     aov_cents: aovCents,
     margin_percent: marginPct,
     image_urls: product?.image_url ? [product.image_url] : [],
+    // Asset references captured from #-mentions during the plan chat — flows
+    // through to plan_data.asset_ids so the creative phase knows which images
+    // the user shared during planning. Always passes the array (possibly
+    // empty) so the downstream merge with prefilled.asset_ids stays clean.
+    asset_ids: Array.isArray(ui.asset_ids) ? ui.asset_ids : [],
   };
 
   const toolCtx = {

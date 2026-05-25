@@ -1,0 +1,107 @@
+import { describe, it, expect } from "vitest";
+import {
+  getPhaseState, setPhaseState, defaultPhaseState, hashPlanData,
+  PHASE_STATUSES, PHASE_STATE_KEY,
+  HARD_GAP_IDS, closeHardGap, isHardGapOpen, openHardGaps, defaultHardGaps,
+} from "../phaseState";
+
+describe("phaseState helpers", () => {
+  it("returns default when locked_state is null/empty", () => {
+    expect(getPhaseState(null)).toEqual(defaultPhaseState());
+    expect(getPhaseState({})).toEqual(defaultPhaseState());
+  });
+
+  it("preserves per-ad lock booleans when patching phase_state", () => {
+    const lockedWithAdEntries = {
+      "0": { hook: true, cta: false },
+      "1": { angle: true },
+    };
+    const next = setPhaseState(lockedWithAdEntries, { status: PHASE_STATUSES.GENERATING });
+    expect(next["0"]).toEqual({ hook: true, cta: false });
+    expect(next["1"]).toEqual({ angle: true });
+    expect(next[PHASE_STATE_KEY].status).toBe(PHASE_STATUSES.GENERATING);
+  });
+
+  it("merges patch onto existing phase state", () => {
+    const initial = setPhaseState({}, { status: PHASE_STATUSES.DISCUSSING, proposed_plan: { ad_count: 3 } });
+    const next = setPhaseState(initial, { status: PHASE_STATUSES.AWAITING_APPROVAL });
+    expect(next[PHASE_STATE_KEY].status).toBe(PHASE_STATUSES.AWAITING_APPROVAL);
+    expect(next[PHASE_STATE_KEY].proposed_plan).toEqual({ ad_count: 3 });
+  });
+
+  it("falls back to DISCUSSING when stored status is invalid", () => {
+    const phase = getPhaseState({ [PHASE_STATE_KEY]: { status: "bogus" } });
+    expect(phase.status).toBe(PHASE_STATUSES.DISCUSSING);
+  });
+
+  it("hashPlanData is deterministic for the same content", () => {
+    const data = { foo: 1, bar: [1, 2], nested: { x: "y" } };
+    expect(hashPlanData(data)).toBe(hashPlanData(data));
+  });
+
+  it("hashPlanData changes when content changes", () => {
+    expect(hashPlanData({ ad_count: 5 })).not.toBe(hashPlanData({ ad_count: 6 }));
+  });
+
+  it("seeds hard_gaps with both confirmation gates open by default", () => {
+    const phase = getPhaseState(null);
+    expect(phase.hard_gaps).toHaveLength(2);
+    const byId = Object.fromEntries(phase.hard_gaps.map((g) => [g.id, g]));
+    expect(byId[HARD_GAP_IDS.AD_COUNT_CONFIRMED].status).toBe("open");
+    expect(byId[HARD_GAP_IDS.ANGLES_CONFIRMED].status).toBe("open");
+  });
+
+  it("closeHardGap flips a single gap to closed and stamps closed_at", () => {
+    const gaps = defaultHardGaps();
+    const next = closeHardGap(gaps, HARD_GAP_IDS.AD_COUNT_CONFIRMED);
+    const closed = next.find((g) => g.id === HARD_GAP_IDS.AD_COUNT_CONFIRMED);
+    const stillOpen = next.find((g) => g.id === HARD_GAP_IDS.ANGLES_CONFIRMED);
+    expect(closed.status).toBe("closed");
+    expect(closed.closed_at).toBeTruthy();
+    expect(stillOpen.status).toBe("open");
+  });
+
+  it("closeHardGap is idempotent — already-closed gaps stay closed without restamping", () => {
+    const once = closeHardGap(defaultHardGaps(), HARD_GAP_IDS.AD_COUNT_CONFIRMED);
+    const firstStamp = once.find((g) => g.id === HARD_GAP_IDS.AD_COUNT_CONFIRMED).closed_at;
+    const twice = closeHardGap(once, HARD_GAP_IDS.AD_COUNT_CONFIRMED);
+    expect(twice.find((g) => g.id === HARD_GAP_IDS.AD_COUNT_CONFIRMED).closed_at).toBe(firstStamp);
+  });
+
+  it("isHardGapOpen returns true for unknown/missing gaps (defensive default)", () => {
+    expect(isHardGapOpen(defaultHardGaps(), HARD_GAP_IDS.AD_COUNT_CONFIRMED)).toBe(true);
+    expect(isHardGapOpen([], HARD_GAP_IDS.AD_COUNT_CONFIRMED)).toBe(true);
+    const closed = closeHardGap(defaultHardGaps(), HARD_GAP_IDS.AD_COUNT_CONFIRMED);
+    expect(isHardGapOpen(closed, HARD_GAP_IDS.AD_COUNT_CONFIRMED)).toBe(false);
+  });
+
+  it("openHardGaps returns only gaps still open", () => {
+    const partial = closeHardGap(defaultHardGaps(), HARD_GAP_IDS.AD_COUNT_CONFIRMED);
+    const open = openHardGaps(partial);
+    expect(open).toHaveLength(1);
+    expect(open[0].id).toBe(HARD_GAP_IDS.ANGLES_CONFIRMED);
+  });
+
+  it("persists reconciliation on phase_state and round-trips through getPhaseState", () => {
+    const rec = { intended_ad_count: 6, intended_angle_count: 3, plan_asset_count: 2, total_asset_count: 5, has_assets: true };
+    const locks = setPhaseState({}, { reconciliation: rec });
+    expect(getPhaseState(locks).reconciliation).toEqual(rec);
+  });
+
+  it("getPhaseState rejects malformed hard_gap entries but keeps valid ones", () => {
+    const locks = {
+      [PHASE_STATE_KEY]: {
+        hard_gaps: [
+          { id: HARD_GAP_IDS.AD_COUNT_CONFIRMED, status: "closed", closed_at: "2026-05-24T00:00:00Z" },
+          { id: "unknown_gap", status: "open" },
+          null,
+        ],
+      },
+    };
+    const phase = getPhaseState(locks);
+    expect(phase.hard_gaps).toHaveLength(2);
+    const byId = Object.fromEntries(phase.hard_gaps.map((g) => [g.id, g]));
+    expect(byId[HARD_GAP_IDS.AD_COUNT_CONFIRMED].status).toBe("closed");
+    expect(byId[HARD_GAP_IDS.ANGLES_CONFIRMED].status).toBe("open");
+  });
+});

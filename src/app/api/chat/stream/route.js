@@ -20,6 +20,8 @@ import { fetchWebSearchResults } from "@/lib/ai/shared/webSearch";
 import { runStreamController } from "./streamHandler";
 import { runBlot } from "@/lib/ai/agents/blot/runBlot";
 import { runPlanStartTrigger } from "@/lib/ai/agents/blot/syntheticTriggers/planStart";
+import { persistAssetMentions } from "@/lib/ai/agents/blot/stateHelpers/persistAssetMentions";
+import { loadCreativePhaseContext } from "@/lib/ai/agents/blot/contextBlocks/loadCreativePhase";
 import { classifyMode } from "@/lib/ai/classification/classifyMode";
 import { buildCampaignAnalystRoute } from "@/lib/ai/agents/analyst/routeHandler";
 import { buildMultiActionDirective } from "@/lib/ai/shared/multiActionDetector";
@@ -633,11 +635,64 @@ export async function POST(request) {
             }
           }
 
-          // ── Final dispatch ──
-          // Campaign-pinned conversations stay on the legacy runStreamController
-          // path with buildCampaignAnalystPrompt's strict data-grounded persona.
-          // Everything else flows through the unified Blot agent.
+          // ── Capture #-mentioned assets into working_draft ──
+          // The user can drop assets throughout the plan chat; persistAssetMentions
+          // accumulates the asset_ids onto working_draft so the creative phase
+          // sees the full set (not just whatever was mentioned on the kickoff
+          // turn that planStart's composePrefilled saw). No-op when there's no
+          // active working_draft or no new assets in this turn.
+          if (mentions?.assets?.length) {
+            try {
+              await persistAssetMentions({
+                supabase,
+                userId: user.id,
+                conversationId,
+                conversation,
+                mentions,
+              });
+            } catch (persistErr) {
+              console.warn("[chat/stream] persistAssetMentions failed:", persistErr?.message);
+            }
+          }
+
+          // ── Resolve creative-phase context ──
+          // Campaign-pinned conversations with a plan in approved or
+          // creatives_approved status are in the chat-driven creative editor
+          // flow. Those route through runBlot (creative strategist persona,
+          // cohort-editing tools) instead of the analyst path. Live/pushed
+          // campaigns keep the legacy analyst path with its strict data-
+          // grounded persona. Loader returns null when not in creative phase,
+          // making this query effectively free on analyst turns.
+          let creativePhaseContext = null;
           if (campaignId) {
+            try {
+              const activeAdIndex = typeof pageContext?.active_ad_index === "number"
+                ? pageContext.active_ad_index
+                : null;
+              creativePhaseContext = await loadCreativePhaseContext({
+                supabase,
+                userId: user.id,
+                campaignId,
+                brandKit,
+                activeAdIndex,
+              });
+            } catch (err) {
+              console.warn("[chat/stream] loadCreativePhaseContext failed:", err?.message);
+            }
+          }
+          const inCreativePhase = !!creativePhaseContext;
+
+          // In creative phase, override the analyze label that classifyMode
+          // forces when campaign_id is set on conversation metadata. The
+          // override is right for live campaigns (analyst persona) but wrong
+          // for the chat-driven creative editor — Blot is BUILDING ads, not
+          // analyzing them. Show "Building ads" instead.
+          if (inCreativePhase) {
+            classifiedMode = MODES.BUILD;
+          }
+
+          // ── Final dispatch ──
+          if (campaignId && !inCreativePhase) {
             await runStreamController({
               controller,
               encoder,
@@ -707,6 +762,7 @@ export async function POST(request) {
               pageContextSnapshot,
               needsExtendedThinking,
               model: model || null,
+              creativePhase: creativePhaseContext,
             });
           }
 

@@ -5,10 +5,10 @@ import { useSearchParams } from "next/navigation";
 import { useMetaCampaign, useCampaignHealth, useProducts } from "@/hooks";
 import { useCampaigns, useCampaignPlan, useOverviewSynthesis } from "@/hooks/campaign";
 import { useBrandKit } from "@/hooks/brand";
-import { usePlanDashboardData, useCreatives } from "@/hooks/plan";
+import { usePlanDashboardData } from "@/hooks/plan";
+import { useCohortDraft } from "@/hooks/cohort/useCohortDraft";
 import { useCustomerLists } from "@/hooks/integrations/useCustomerLists";
 import { resolveListFromPlan } from "@/lib/audiences/resolveListFromPlan";
-import { getCampaignsFromPlan } from "@/lib/ads/draft/getCampaignsFromPlan";
 import { getIndustryByLabel, resolveMetaSpecialCategories } from "@/playbooks/industriesMeta";
 import CampaignHeader from "./CampaignHeader";
 import CampaignTabs from "./CampaignTabs";
@@ -162,15 +162,15 @@ export default function CampaignDetailContent({ campaignId }) {
   const [pushSuccess, setPushSuccess] = useState(null);
   const [complianceAck, setComplianceAck] = useState(false);
 
-  // Creatives readiness: every ad set must have ≥1 assigned image before
-  // the wizard advances from the "creative" step to the "launch" step.
-  const { generatedAds: assignedAds } = useCreatives(isDraft && plan?.id ? plan.id : null);
-  const adSetsForReadiness = useMemo(
-    () => getCampaignsFromPlan(plan?.plan_data || null).flatMap((c) => c.ad_sets || []),
-    [plan?.plan_data],
+  // Creatives readiness — chat-driven model: every cohort row must reach
+  // "complete" status before approve-creatives unlocks. Generated_ads only
+  // exist post-bridge (at approve-creatives time) so we read directly from
+  // creative_cohort_drafts.
+  const { draft: readinessCohort } = useCohortDraft(
+    isDraft && plan?.id ? plan.id : null,
   );
   const { ready: creativesReady, missing: missingAdSets } = useCreativesReadiness({
-    adSets: adSetsForReadiness, generatedAds: assignedAds,
+    cohortCreatives: readinessCohort?.creatives || [],
   });
 
   // viewedStep drives which body the panel renders (Plan / Creatives /
@@ -215,6 +215,42 @@ export default function CampaignDetailContent({ campaignId }) {
       await mutatePlan();
       // Auto-advance the user into the Creatives step.
       setViewedStep("creative");
+      // First-time approves: initialize phase_state on cohort_drafts via the
+      // creative-phase-start route, then dispatch the directive text it
+      // returns through the standard chat orchestration. The route computes
+      // asset reconciliation deterministically so Blot's first response
+      // references real numbers instead of generic copy. Re-approves skip
+      // the kickoff so chat doesn't see repeat openers.
+      if (data?.is_first_approve && typeof window !== "undefined") {
+        console.log("[creativePhase:client] is_first_approve, calling /api/blot/creative-phase/start", { plan_id: plan.id });
+        try {
+          const startRes = await fetch("/api/blot/creative-phase/start", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ plan_id: plan.id }),
+          });
+          const startData = await startRes.json().catch(() => ({}));
+          console.log("[creativePhase:client] start response", {
+            status: startRes.status,
+            ok: startData?.ok,
+            has_directive: !!startData?.directive,
+            directive_preview: (startData?.directive || "").slice(0, 120),
+            reconciliation: startData?.reconciliation,
+          });
+          const directive = startData?.directive || "Let's build the ads.";
+          window.dispatchEvent(
+            new CustomEvent("blot:auto-send", { detail: { text: directive } }),
+          );
+          console.log("[creativePhase:client] dispatched blot:auto-send");
+        } catch (e) {
+          console.warn("[creativePhase:client] start fetch threw, falling back", e?.message);
+          window.dispatchEvent(
+            new CustomEvent("blot:auto-send", { detail: { text: "Let's build the ads." } }),
+          );
+        }
+      } else if (typeof window !== "undefined") {
+        console.log("[creativePhase:client] re-approve (is_first_approve=false) — skipping creative phase start");
+      }
     } catch (err) {
       setActionError(err?.message || "Failed to approve plan.");
     } finally {

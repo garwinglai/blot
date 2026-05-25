@@ -19,6 +19,14 @@ export function WorkspaceProvider({ children }) {
   // campaignId being viewed) so switching to another panel and back doesn't
   // wipe its sub-view.
   const [panelDataByPanel, setPanelDataByPanel] = useState({});
+  // Monotonic counter incremented on every openPanel call WHERE THE CALLER
+  // PASSED EXPLICIT DATA. Consumers (e.g. ProductManagementPanel re-applying
+  // a searchQuery prefill) key effects off this so repeat clicks on the same
+  // row with the same panelData reference still re-trigger the prefill —
+  // object identity alone can't distinguish "user clicked the same row again"
+  // from "no change". Sidebar-style openPanel("products") calls (no data
+  // arg) do NOT bump this, preserving any local panel state the user has.
+  const [openTick, setOpenTick] = useState(0);
   // Persistent panels that have been opened at least once this session. Used
   // by ContextPanel to know which panels to keep mounted in the DOM.
   const [openedPanels, setOpenedPanels] = useState([]);
@@ -100,6 +108,7 @@ export function WorkspaceProvider({ children }) {
       : (data ?? {});
     setActivePanel(panel);
     setPanelDataByPanel((prev) => ({ ...prev, [panel]: nextData }));
+    if (data !== undefined) setOpenTick((t) => t + 1);
     if (PERSISTENT_PANELS.has(panel)) {
       setOpenedPanels((prev) => (prev.includes(panel) ? prev : [...prev, panel]));
     }
@@ -147,7 +156,7 @@ export function WorkspaceProvider({ children }) {
 
   return (
     <WorkspaceContext.Provider value={{
-      activePanel, panelData, panelDataByPanel, openedPanels,
+      activePanel, panelData, panelDataByPanel, openedPanels, openTick,
       chatScope, isMenuExpanded, newChatSignal,
       checklistPrefill, setChecklistPrefill, clearChecklistPrefill,
       openPanel, closePanel, clearChatScope, toggleMenu, navigateToCampaign, triggerNewChat,
@@ -168,6 +177,7 @@ export function useWorkspace() {
       panelData: {},
       panelDataByPanel: {},
       openedPanels: [],
+      openTick: 0,
     }
   );
 }

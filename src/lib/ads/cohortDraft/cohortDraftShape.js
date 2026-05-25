@@ -231,6 +231,12 @@ export function makeBlankCreative({ ad_index, ad_set_role = "cold" }) {
     asset_id: null,
     cta: null,
     copy: { primary_texts: [], headlines: [], descriptions: [] },
+    // Meta placement list (feed, stories, reels, marketplace, etc.) for this
+    // ad. null = Advantage+ auto-placement (Meta picks based on objective +
+    // asset coverage — the recommended default). An explicit array narrows
+    // to only those surfaces, used when the user's assets don't cover all
+    // aspect ratios.
+    placements: null,
     status: "empty",
   };
 }

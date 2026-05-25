@@ -37,6 +37,21 @@ import {
 // Re-export for callers that import FULL_METRICS from this module.
 export { FULL_METRICS };
 
+// In-flight promise dedup. Without this, parallel callers in the same
+// computeBudgetRecommendation cascade (Layer 1 partial, Layer 3 direct,
+// Layer 4 grounded) each see the global cache as MISS — none of them
+// has written yet because they all started before any one finished. We
+// were firing 3 identical Sonnet calls per budget submit, paying ~3×
+// latency and tokens, and getting slightly different answers each time
+// (Sonnet is stochastic) that drifted the cascade output.
+//
+// Keyed by the cache_key string. Cleared on resolve/reject so a future
+// turn with the same key still re-checks the persistent cache cleanly
+// (where the first call's write will have landed by then). Lives at
+// module scope — one Map per Node process, which is exactly the scope
+// where the race exists.
+const inFlightFunnelEstimates = new Map();
+
 // ── Schemas ──────────────────────────────────────────────────────────────
 
 // Source year window: 2024+ accepted, 2025+ preferred. Meta auction dynamics
@@ -329,7 +344,21 @@ export async function funnelEstimator({
     return { ...hit.output, cache_key: cacheKey, source: "cache" };
   }
 
-  // 2. AI invocation
+  // 1b. In-flight dedup. If another caller in this process already kicked
+  //     off the same cacheKey's AI call, ride that one instead of starting
+  //     a duplicate. Solves the parallel-Layer-1/3/4 race where all three
+  //     read MISS before any one wrote.
+  const inFlight = inFlightFunnelEstimates.get(cacheKey);
+  if (inFlight) {
+    console.log("[cpa-debug:funnelEstimator] IN-FLIGHT HIT — riding existing call", {
+      cache_key: cacheKey.slice(0, 12),
+    });
+    return inFlight;
+  }
+
+  // 2. AI invocation — wrapped in a promise registered to inFlightFunnelEstimates
+  //    so a sibling caller with the same cacheKey can ride this same call.
+  const callPromise = (async () => {
   console.log("\n[cpa-debug:funnelEstimator] CACHE MISS — invoking AI Call B (chat tier / Sonnet)");
   console.dir({
     cache_key: cacheKey.slice(0, 12),
@@ -407,6 +436,16 @@ export async function funnelEstimator({
   await writeCache("pure_recall", bucket, validated);
 
   return { ...validated, cache_key: cacheKey, source: "ai" };
+  })();
+
+  // Register in-flight before any await so siblings see it immediately.
+  // Always cleanup — successful or failed — so the slot doesn't leak.
+  inFlightFunnelEstimates.set(cacheKey, callPromise);
+  try {
+    return await callPromise;
+  } finally {
+    inFlightFunnelEstimates.delete(cacheKey);
+  }
 }
 
 // Exported for tests

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { getAdAndAngleCounts } from "@/lib/ads/draft/getAdAndAngleCounts";
 
 const TERM_DEFINITIONS = {
   "re-target": {
@@ -98,8 +99,21 @@ export default function AudienceGroups({ vm }) {
   const adSets = vm.adSets || [];
   if (adSets.length === 0) return null;
 
-  const totalAds = adSets.reduce((sum, a) => sum + (a.ads_per_ad_set || 0), 0);
-  const angles = Math.max(3, Math.min(8, Math.round(totalAds / 4) || totalAds || 5));
+  // Read both counts from the engine's source of truth (test_structure
+  // for v5, creative_capacity for v4) so this surface stays in sync with
+  // CreativeTab and Blot's system prompt. Falls back to the legacy
+  // formula only when neither field exists on the plan.
+  const planDataShim = {
+    test_structure: vm.testStructure || null,
+    ad_sets: adSets,
+    creative_capacity: vm.creativeCapacity || null,
+  };
+  const { adCount: totalAdsFromHelper, angleCount: anglesFromHelper } =
+    getAdAndAngleCounts(planDataShim);
+  const totalAds =
+    totalAdsFromHelper || adSets.reduce((sum, a) => sum + (a.ads_per_ad_set || 0), 0);
+  const angles =
+    anglesFromHelper || Math.max(3, Math.min(8, Math.round((totalAds || 1) / 4) || totalAds || 5));
 
   const items = [
     { lead: "1 campaign", body: "one campaign is best per product" },

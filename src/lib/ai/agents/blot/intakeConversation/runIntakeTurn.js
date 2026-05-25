@@ -32,6 +32,7 @@ import {
 } from "../stateHelpers";
 import { buildIntakeConversationPrompt } from "./systemPrompt";
 import { enrichIntakeCardRequest } from "@/lib/ai/agents/strategist/sharedHelpers";
+import { stripBanned } from "@/lib/ai/shared/voicePrimitives";
 
 /**
  * Map a working_draft.user_inputs key (the canonical schema field) to the
@@ -378,24 +379,29 @@ function thinkingPhraseFor(mode, justSubmittedField) {
  * Programmatic fallback prose when the LLM stream fails or returns empty
  * even after the no-output retry. Plain, deterministic, never blocks the
  * user from advancing — the card still surfaces below.
+ *
+ * Returns go through stripBanned so any future edit that adds an em dash
+ * or semicolon gets caught at runtime, not in the user's chat.
  */
 function fallbackProse({ mode, justSubmittedField, nextField }) {
   if (mode === "plan_start") {
-    return "Here's what I have on file for the campaign. Tap any row below to adjust, or continue when it looks right.";
+    return stripBanned("Here's what I have on file for the campaign. Tap any row below to adjust, or continue when it looks right.");
   }
   if (justSubmittedField && nextField) {
-    return "Locked that in. The next thing I need is below.";
+    return stripBanned("Locked that in. The next thing I need is below.");
   }
   if (nextField) {
-    return "Picking up where we left off. The next thing I need is below.";
+    return stripBanned("Picking up where we left off. The next thing I need is below.");
   }
-  return "Every required field is filled. Ready to review the plan.";
+  return stripBanned("Every required field is filled. Ready to review the plan.");
 }
 
 /**
  * Short, first-person reason rendered as the intake card subtitle. The LLM's
  * prose carries the strategic framing; this is just a one-line label so the
  * card stands on its own if the user scrolls past the prose.
+ *
+ * Returns go through stripBanned for the same reason as fallbackProse.
  */
 function reasonForCard(cardType, nextField) {
   const REASONS = {
@@ -404,9 +410,9 @@ function reasonForCard(cardType, nextField) {
     budget_schedule: "Set the daily spend and run length.",
     meta_pixel: "Pick the pixel I should optimize against.",
     geo: "Tell me where this should run.",
-    customer_list: "Pick the audience strategy — cold prospecting or retention against an existing list.",
+    customer_list: "Pick the audience strategy. Cold prospecting or retention against an existing list.",
     sub_niche: "Pick the Meta Special Ad Category sub-niche.",
     catalog: "Connect the catalog for richer creative.",
   };
-  return REASONS[cardType] || `Next required: ${nextField || cardType}.`;
+  return stripBanned(REASONS[cardType] || `Next required: ${nextField || cardType}.`);
 }

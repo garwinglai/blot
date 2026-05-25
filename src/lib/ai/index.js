@@ -3,7 +3,7 @@
  *
  * Structure:
  * - core/             Models, router, context (shared infrastructure)
- * - agents/           Per-agent folders (strategist, analyst, converse, titler, brand, leads, adCopy)
+ * - agents/           Per-agent folders (strategist, analyst, converse, titler, brand, leads, blot)
  * - shared/           Cross-agent runtime + tools (chatRuntime, webSearch, proposePlanEdit, thinkingPhrases, multiActionDetector)
  * - classification/   Mode + intent classifiers
  * - diagnostics/      v5 diagnostic helpers
@@ -15,4 +15,3 @@ export { buildSystemPrompt, MARKETING_SYSTEM_PROMPT, AD_PROMPT_ENHANCER, buildAd
 export { generateTitle } from "./agents/titler";
 export { refineLeadQuery } from "./agents/leads";
 export { analyzeBrandFromContent, extractLogoUrl, analyzeVisualProfile, classifyImages, filterImagesBySize } from "./agents/brand";
-export { generateAdCopy } from "./agents/adCopy";

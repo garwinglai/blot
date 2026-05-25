@@ -83,6 +83,7 @@ export function createProposePlanDocumentTool(context) {
       product_focus: z.string().optional().default("").describe("What the campaign promotes"),
       user_experience_level: z.enum(["new", "intermediate", "experienced"]).optional().default("new"),
       image_urls: z.array(z.string()).optional().default([]).describe("Product image URLs from conversation"),
+      asset_ids: z.array(z.string()).optional().default([]).describe("Asset UUIDs the user #-mentioned during plan chat — carry through to plan_data so the creative phase can preload them"),
       product_groups: z.array(z.object({
         name: z.string(),
         images: z.array(z.object({
@@ -151,6 +152,7 @@ export function createProposePlanDocumentTool(context) {
         aov_cents: rawArgs.aov_cents ?? prefilled?.aov_cents ?? null,
         schedule: rawArgs.schedule || prefilled?.schedule || {},
         image_urls: rawArgs.image_urls || prefilled?.image_urls || [],
+        asset_ids: rawArgs.asset_ids?.length ? rawArgs.asset_ids : (prefilled?.asset_ids || []),
         product_groups: rawArgs.product_groups || prefilled?.product_groups || [],
         user_goal_label: rawArgs.user_goal_label || prefilled?.user_goal_label || "",
         user_inferred_goal: rawArgs.user_inferred_goal || prefilled?.user_inferred_goal || "",
@@ -480,6 +482,10 @@ export function createProposePlanDocumentTool(context) {
         scaling_notes: args.scaling_notes,
         // Images
         images: args.image_urls || [],
+        // Asset references captured from #-mentions during plan chat.
+        // Surfaces in the [CREATIVE PHASE] context block so Blot knows
+        // which assets the user already shared (vs prompting for upload).
+        asset_ids: args.asset_ids || [],
         product_groups: args.product_groups || [],
         // Margin + AOV (persisted for updates/regeneration)
         margin_percent: marginPercent,

@@ -373,7 +373,7 @@ export default function StrategistBudgetScheduleCard({
             disabled={isLocked}
             className="self-start inline-flex items-center gap-1.5 text-[12px] font-medium text-plum border border-plum/30 bg-plum/5 hover:bg-plum/10 px-2.5 py-1 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            Use recommended: {fmtMoney(recommendedDailyCents)}/day &times; {recommendedDurationDays}d
+            Use Blot&apos;s recommendation: {fmtMoney(recommendedDailyCents)}/day &times; {recommendedDurationDays}d
           </button>
         )}
 

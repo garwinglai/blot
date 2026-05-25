@@ -55,188 +55,23 @@ const pct = (p) => p == null ? "?" : `${p}%`;
  * Token budget (rough): prefix ~2.5–3.5k tokens, suffix 4–8k tokens. Cache
  * reads cost 10% of write — 5–10× savings per turn once warm.
  */
-function buildStrategistPromptPartsLegacy({ context, mode = "converse", intent = "plan_action", phase = "gather", gaps = null, userMessage = "", mentions = null, shouldEmitIntroSummary = false, planAlreadyEmitted = false }) {
-  // STATIC PREFIX — must be byte-identical across turns to hit the cache.
-  // Anthropic minimum cacheable size is ~1024 tokens for Sonnet; this stack
-  // comfortably clears that.
+
+/**
+ * Strategist prompt — facts and short policy hints, no scripts.
+ *
+ * Static prefix (role + Meta best practices + output format) is byte-stable
+ * across turns so Anthropic prompt cache stays warm. Dynamic suffix is
+ * composed from short hint blocks plus the existing context / draft /
+ * budget / audience / SAC / gaps / mentions / topic-playbook builders.
+ *
+ * Output shape rules live in buildOutputFormatBlock — the single source of
+ * truth shared with deterministic preamble builders via voice primitives.
+ */
+export function buildStrategistPromptParts({ context, mode = "converse", intent = "plan_action", phase = "gather", gaps = null, userMessage = "", mentions = null, shouldEmitIntroSummary = false, planAlreadyEmitted = false }) {
   const staticPrefix = [
     buildRoleBlock(),
     META_BEST_PRACTICES_BLOCK,
     buildOutputFormatBlock(),
-  ].join("\n\n");
-
-  const dynamicParts = [
-    buildPhaseBlock(phase, intent, gaps, shouldEmitIntroSummary, context.context_snapshot, context.working_draft),
-    buildContextSnapshotBlock(context.context_snapshot, context.working_draft, mentions),
-  ];
-
-  // Fused-emit override — Blot wrote the plan row server-side this turn,
-  // so propose_plan_document / commit_propose are out of the registry.
-  // The phase block above still reads "emit"; this directive supersedes it.
-  // NOTE: in practice this branch is rarely hit — the typical "proceed to
-  // plan" flow goes through `acknowledge_recommendations` whose multi-step
-  // fallback continuation directive in runStrategist.js overrides this block.
-  // That continuation directive is the canonical version; this is kept in
-  // sync for rare fallback paths where no tool call ran.
-  if (planAlreadyEmitted) {
-    const decisionNotes = buildDecisionNotes({
-      decisionContext: context.working_draft?.blot_decisions?.decision_context || null,
-      computeBudgetRec: context.working_draft?.blot_decisions?.budget_recommendation || null,
-      contextSnapshot: context.context_snapshot || null,
-      workingDraft: context.working_draft || null,
-    });
-
-    const notesBlock = decisionNotes.length === 0
-      ? `(No heads-up notes fired. Skip the trade-offs section entirely.)`
-      : decisionNotes
-          .map((n) => `  - [${n.severity.toUpperCase()}] ${n.title}\n    Detail: ${n.detail}`)
-          .join("\n");
-    const noteKeys = decisionNotes.map((n) => n.key);
-    const criticalKeys = decisionNotes.filter((n) => n.severity === "critical").map((n) => n.key);
-
-    dynamicParts.push(
-      [
-        `[FUSED EMIT — PLAN ALREADY WRITTEN]`,
-        `Blot has already written this turn's campaign plan. A CampaignLinkCard (a link button — no other UI) renders below your chat. YOUR RESPONSE IS THE FOUNDER'S ENTIRE BRIEFING — the only place they hear about the strategic bet, the trade-offs you weighed, the success criteria, and what to do next. Treat it that way.`,
-        ``,
-        `DO NOT call any tool this turn:`,
-        `  - DO NOT call propose_plan_document.`,
-        `  - DO NOT call commit_propose.`,
-        `  - DO NOT call any update_* tool.`,
-        `  - DO NOT call request_intake_card / request_panel.`,
-        ``,
-        `STRATEGIST HEADS-UP NOTES (deterministic — computed from this plan's decision_context). EVERY note below MUST appear as a discrete, identifiable topic in your response. INFO severity does NOT mean optional — it means a tighter mention is fine, but skipping is not. Use the note's \`Detail\` field as the AUTHORITATIVE description of what's true: do not override it with your own knowledge of how Meta works.`,
-        `  CRITICAL = name the problem, quantify the gap, lay out the real options. Take a full dedicated paragraph. NEVER fold a CRITICAL note into the watch list or the next-steps list — it MUST appear as a standalone trade-off the founder weighs BEFORE launching.`,
-        `  WARN = honest dedicated paragraph naming the trade-off and what it means for what the founder will see.`,
-        `  INFO = required mention. One sentence is fine. Quantify when the Detail quantifies.`,
-        notesBlock,
-        ``,
-        noteKeys.length === 0
-          ? `(No heads-up notes fired. Skip the trade-offs section entirely.)`
-          : `SELF-VERIFICATION CHECKLIST: every key in this list appears as a discrete topic in your response, with wording rooted in its Detail field — [${noteKeys.join(", ")}]${criticalKeys.length ? `. Critical keys [${criticalKeys.join(", ")}] each get a dedicated paragraph in the trade-offs section, not in the watch list and not in next steps.` : "."} If any key is missing or fused into another section, add it before submitting.`,
-        ``,
-        `WHAT YOUR RESPONSE MUST DO (the substance — non-negotiable):`,
-        `  1. Open warmly. A conversational opener that acknowledges the plan exists is allowed and encouraged — "I've got your plan worked up", "Here's what I put together", "Plan's ready". What's forbidden is system-status copy.`,
-        `  2. State the strategic call. What you're testing, what the bet rides on. Rephrase hypothesis_bet in your voice — never paste verbatim.`,
-        `  3. Surface every heads-up note in a trade-offs section. Critical notes get dedicated paragraphs with the gap quantified and real options. Warn notes get honest paragraphs. Info notes are tight one-liners. Order by severity unless you have a clear reason to do otherwise.`,
-        `  4. Set the success criteria. Deciding metric + day + scale-vs-kill trigger, first-person. Critical notes do NOT belong here.`,
-        `  5. Close with concrete next steps + an iteration invite + a forward-look to creatives. The post-approval flow is: review, adjust, connect Meta + pixel if missing, then move to creative generation. Tell the founder this rhythm.`,
-        ``,
-        `HOW YOU DO IT (guardrails, not template):`,
-        `  - Markdown encouraged. **Bold** for key numbers, the bet, section breaks. Short bullets or paragraphs as serves the moment.`,
-        `  - First-person strategist voice throughout.`,
-        `  - Length matches content. Many notes → ~200-300 words. Clean plan → ~60-100 words.`,
-        `  - Vary structure across runs. No stock section headers.`,
-        ``,
-        `HARD FORBIDS:`,
-        `  - DO NOT skip ANY heads-up note — even INFO severity.`,
-        `  - DO NOT convert a CRITICAL note into a watch threshold or next-step. Critical = "founder weighs this BEFORE launching".`,
-        `  - DO NOT override a note's Detail with your own Meta knowledge. The Detail is source of truth.`,
-        `  - DO NOT recite budget, duration, geo mechanics in a vacuum. Cite numbers in service of a trade-off, not as recital.`,
-        `  - DO NOT use system-status framing ("Generating the campaign", "card will appear below", "I've created", "I've set up", "Here's what I built").`,
-        `  - DO NOT minimize critical notes ("just one thing", "small", "minor") when severity is CRITICAL.`,
-        `  - No em dashes in body copy. No semicolons. No "great question." No emoji.`,
-      ].join("\n"),
-    );
-  }
-
-  if (context.working_draft) dynamicParts.push(buildWorkingDraftBlock(context.working_draft));
-
-  // Tool-call directive blocks below tell the LLM to surface specific cards
-  // / call specific tools. On the intro-summary turn we explicitly contract
-  // the LLM to NOT call tools, so these blocks must be suppressed — otherwise
-  // the LLM gets contradictory instructions and either calls the tool anyway
-  // (breaks the orientation flow) or stalls on schema-rejected retries.
-  if (!shouldEmitIntroSummary) {
-    if (context.working_draft?.blot_decisions?.budget_recommendation) {
-      dynamicParts.push(buildBudgetRecommendationBlock(context.working_draft.blot_decisions.budget_recommendation));
-    }
-    if (context.working_draft?.blot_decisions?.budget_strategy) {
-      dynamicParts.push(buildBudgetStrategyBlock(context.working_draft.blot_decisions.budget_strategy));
-    }
-    // Audience usage block — fires when customer_list_choice is set. Tells the
-    // strategist deterministically what Blot will do with the picked audience
-    // (exclusion, lookalike seed, retention ad set) so the strategist can
-    // surface it on the turn after the user picks. AI articulates the narrative;
-    // the THREE usage tiers + caveats are computed here from gates that are
-    // already deterministic elsewhere (computeAdSetCount).
-    if (context.working_draft?.user_inputs?.customer_list_choice != null) {
-      const audienceBlock = buildAudienceUsageBlock({
-        workingDraft: context.working_draft,
-        contextSnapshot: context.context_snapshot,
-      });
-      if (audienceBlock) dynamicParts.push(audienceBlock);
-    }
-    // Render SAC context when EITHER regime is locked OR a sub-niche answer
-    // could trigger SAC (Finance, Legal, Automotive Services, Mobile Apps,
-    // Nonprofit). For potential-SAC industries, the block surfaces both
-    // paths so Blot can warn the user BEFORE they pick — previously this
-    // only fired for industries with a base SAC and Blot stayed silent on
-    // the rest.
-    const sacState = context.working_draft?.blot_decisions?.sac_state;
-    if (sacState?.regime === "SPECIAL_AD_CATEGORY" || sacState?.potential_sac) {
-      dynamicParts.push(buildSacContextBlock(sacState));
-    }
-  }
-
-  if (gaps?.all?.length) dynamicParts.push(buildGapsBlock(gaps));
-  if (mentions && (mentions.products?.length || mentions.assets?.length)) {
-    dynamicParts.push(buildMentionsBlock(mentions));
-  }
-
-  // Same gating reason as the directive blocks above — these inject
-  // role-specific instructions about how to call certain tools.
-  if (!shouldEmitIntroSummary) {
-    const topics = detectTopics(userMessage, intent, mode);
-    if (topics.has("creative")) dynamicParts.push(getCreativeDirectionBlock());
-    if (topics.has("strategy") || mode === "plan") dynamicParts.push(getStrategicAdviceBlock());
-    if (mode === "plan" || mode === "analyze") dynamicParts.push(getMetaUpdatesBlock());
-  }
-
-  dynamicParts.push(buildConstraintsBlock(intent, phase, shouldEmitIntroSummary));
-
-  const dynamicSuffix = dynamicParts.filter(Boolean).join("\n\n");
-  return { staticPrefix, dynamicSuffix };
-}
-
-/**
- * Router. Picks thin or legacy prompt structure based on env var.
- *
- * Default → thin structure: facts only, no per-phase prescriptions, no
- * per-case budget templates, no required output shapes. Phase / intent
- * become hints, not scripts. Tool registry continues to gate which tools
- * are exposed per phase. Fused-emit briefing follows role+goal+example
- * (Anthropic prompting best practice), not a fill-in-sections recipe.
- *
- * One-line revert: set STRATEGIST_PROMPT_THIN=false to fall back to the
- * legacy prescriptive structure.
- */
-export function buildStrategistPromptParts(args) {
-  if (process.env.STRATEGIST_PROMPT_THIN === "false") {
-    return buildStrategistPromptPartsLegacy(args);
-  }
-  return buildStrategistPromptPartsThin(args);
-}
-
-/**
- * Thin variant — facts and short policy hints, no scripts.
- *
- * Same staticPrefix as legacy (role + Meta best practices + output format)
- * so Anthropic prompt cache stays warm across A/B. Dynamic suffix replaces
- * buildPhaseBlock + buildConstraintsBlock with two short blocks:
- *   - buildStateHintBlock: phase + intent + gap counts as state hint
- *   - buildActionPoliciesBlock: short per-phase action hint + two universal
- *     rules (cite from this turn, synthetic receipts are confirmations)
- *
- * Everything else (context snapshot, working draft, budget recommendation,
- * budget strategy, audience usage, SAC, gaps, mentions, topic playbooks,
- * fused-emit heads-up notes) reuses existing block builders as-is.
- */
-function buildStrategistPromptPartsThin({ context, mode = "converse", intent = "plan_action", phase = "gather", gaps = null, userMessage = "", mentions = null, shouldEmitIntroSummary = false, planAlreadyEmitted = false }) {
-  const staticPrefix = [
-    buildRoleBlock(),
-    META_BEST_PRACTICES_BLOCK,
-    buildOutputFormatBlockThin(),
   ].join("\n\n");
 
   const dynamicParts = [
@@ -256,7 +91,7 @@ function buildStrategistPromptPartsThin({ context, mode = "converse", intent = "
   dynamicParts.push(buildContextSnapshotBlock(context.context_snapshot, context.working_draft, mentions));
 
   if (planAlreadyEmitted) {
-    dynamicParts.push(buildFusedEmitFactsBlockThin(context.working_draft, context.context_snapshot));
+    dynamicParts.push(buildFusedEmitFactsBlock(context.working_draft, context.context_snapshot));
   }
 
   if (context.working_draft) dynamicParts.push(buildWorkingDraftBlock(context.working_draft));
@@ -299,7 +134,7 @@ function buildStrategistPromptPartsThin({ context, mode = "converse", intent = "
   return { staticPrefix, dynamicSuffix };
 }
 
-// ── Thin-variant helpers ──────────────────────────────────────────────────
+// ── Prompt block helpers ──────────────────────────────────────────────────
 
 function buildStateHintBlock(phase, intent, gaps, shouldEmitIntroSummary) {
   const hardCount = gaps?.hard?.length || 0;
@@ -631,7 +466,7 @@ function buildIntroFactsBlock(contextSnapshot, workingDraft, gaps = null) {
   return lines.join("\n");
 }
 
-function buildFusedEmitFactsBlockThin(workingDraft, contextSnapshot) {
+function buildFusedEmitFactsBlock(workingDraft, contextSnapshot) {
   const decisionNotes = buildDecisionNotes({
     decisionContext: workingDraft?.blot_decisions?.decision_context || null,
     computeBudgetRec: workingDraft?.blot_decisions?.budget_recommendation || null,
@@ -768,387 +603,6 @@ The user has final say on every plan. Your job is the best strategic call, not t
 
 // ── 2. Phase context ─────────────────────────────────────────────────────
 
-function buildPhaseBlock(phase, intent, gaps, shouldEmitIntroSummary = false, contextSnapshot = null, workingDraft = null) {
-  const lines = [`[CURRENT PHASE: ${phase}]`, `[CURRENT INTENT: ${intent}]`];
-
-  // First-turn context summary — overrides the normal phase flow for ONE
-  // turn. The user has just signaled intent to run ads; before any intake
-  // card surfaces, orient them with what Blot already knows and what's
-  // still needed. Next turn flips the flag and the normal gather / review
-  // flow takes over.
-  if (shouldEmitIntroSummary && intent === "plan_action") {
-    lines.push(buildIntroSummaryDirective(gaps, contextSnapshot, workingDraft));
-    return lines.join("\n");
-  }
-
-  if (intent === "educational" || intent === "off_topic") {
-    lines.push(`The user is NOT actively planning right now. Answer their question briefly. After answering, end with ONE short reminder of what's pending if any HARD gap remains: "Whenever you're ready — I still need your budget to keep going." Never pushy.`);
-    lines.push(`DO NOT call propose_plan_document, update_*, acknowledge_warnings, acknowledge_recommendations, or commit_propose this turn. Read-only tools (math, drilldown, web_search, consult_brand_context) are allowed for grounding the answer.`);
-    lines.push(`DO NOT call request_intake_card either, even if a card was previously surfaced and is still actionable below. The card supersession UI handles staleness; your job here is to answer the question, not re-surface UI. Re-surfacing a duplicate card on an educational turn looks like Blot ignored the question and pushed back.`);
-    return lines.join("\n");
-  }
-
-  if (intent === "plan_question") {
-    lines.push(`The user is asking ABOUT the in-progress plan. Answer using the working_draft + context_snapshot below. Don't mutate. Cite the source for any number you reference.`);
-    lines.push(`DO NOT call request_intake_card even if a card was previously surfaced and is still pending. The user asked a question, not for the card. Answer the question; the card stays where it is.`);
-    lines.push(`SPECIAL CASE — "what do you recommend?" is NOT a plan_question, it's a request for action. If the user asked that AND a HARD gap is still open (budget, product, etc.), treat this turn as a regular gather turn: extract any signals, surface the matching card with chat_reasoning that answers the recommendation question + lands in the card. The plan_question short-branch does NOT apply to recommendation-asking questions; route them to the normal gather flow below. If you're already in this branch and the user's message is essentially "what should I do/spend/pick?" — exit early and surface the card via request_intake_card.`);
-    return lines.join("\n");
-  }
-
-  // plan_action / resume_planning — phase-specific instructions
-  switch (phase) {
-    case "gather":
-      lines.push(`HARD blockers remain. Pick the FIRST hard gap from [GAPS] below — they're ordered by dependency (intent dimensions before budget). ONE blocker per turn. Do NOT call propose_plan_document. Do NOT call commit_propose, acknowledge_warnings, or acknowledge_recommendations.`);
-      lines.push(`\nGAP-ORDER ENFORCEMENT (mandatory):`);
-      lines.push(`  - hard_gaps[0] is the next card to surface, period. Do NOT skip ahead.`);
-      lines.push(`  - Specifically: if hard_gaps contains "geo" or "customer_list_choice" BEFORE "budget" / "schedule", surface the geo / customer_list card first. The budget recommendation depends on geo + audience role; surfacing budget first means you'll have nothing real to recommend (verdict=no_projection) and the cascade will block you from showing real numbers.`);
-      lines.push(`  - If [Budget recommendation] block above says "BLOCKED — no projection available", you MUST NOT call request_intake_card with budget_schedule, regardless of what the user asked for. Read that block — it tells you what to do instead.`);
-      lines.push(`\nTURN-END CONTRACT — IMPORTANT:`);
-      lines.push(`  Every gather turn MUST end by calling exactly ONE of: request_intake_card (next HARD gap) OR ask_user (rare, for non-card gaps). Then write your strategy chat alongside.`);
-      lines.push(`  Do NOT end a turn with only an update_* tool call. update_* tools are for persisting values the user explicitly provided — they are setup, not the answer. After any update_*, immediately follow with the next gap's request_intake_card.`);
-      lines.push(`\nDO NOT CALL update_* TOOLS REDUNDANTLY:`);
-      lines.push(`  Before calling any update_* tool, check working_draft.user_inputs for that field. If it's already set, SKIP the update_* call.`);
-      lines.push(`  Specifically: when the user @-mentions a product, the frontend has already auto-filled product_id_choice. You'll see it in working_draft. DO NOT call update_product_choice — go straight to the next gap.`);
-      lines.push(`  update_geo: do NOT call if working_draft.user_inputs.geo_intent.countries is already populated. The cascade reads geo_intent on every turn — there is no benefit to re-writing the same value, and the redundant write can fail transiently and bury the real next step.`);
-      lines.push(`\nPLAIN-TEXT PRODUCT NAMES (no @-mention):`);
-      lines.push(`  If the user types a product name in plain text WITHOUT \`@\` (e.g. "I want to run ads for The Collection Snowboard: Liquid" with no @ chip), the frontend has NOT resolved it to a DB ID — there are no entries in [Mentions this turn] and no auto-fill in working_draft. NEVER guess a UUID from the catalog by string match, and NEVER call update_product_choice with a fabricated ID. Instead, ask the user to retype with \`@\`. Example shape (don't copy verbatim): "Mind retyping with \`@\`? Typing \`@\` in chat pulls up your catalog so I can pin the right product on your account." Lift the \`@\` into its own sentence with backticks for visibility. Do NOT surface request_intake_card(product_pick) — the user already told you which product, they just need to type it the way the chat input can resolve.`);
-      lines.push(`\nMULTIPLE PRODUCTS @-MENTIONED in one turn:`);
-      lines.push(`  When [Mentions this turn] lists 2+ products AND working_draft.user_inputs.product_id_choice is null, do NOT auto-pick one and do NOT call update_product_choice. Ask the user which product to advertise, citing BOTH (or all) by name (pull names from the catalog in [Context snapshot]). One campaign focuses on one product — Meta needs a single landing destination + product economics to size the plan. Do NOT surface request_intake_card(product_pick) — the user already narrowed the set, they just need to pick one. Example shape (don't copy verbatim): "You named @A and @B — which one are we running first? Once you pick, I'll size the campaign around that product's price and margin."`);
-      lines.push(`\nNEVER use request_panel for a HARD gap that has a matching card_type below. request_panel is for "go connect Shopify / Meta entirely" — i.e. when the integration itself is missing, not when a value just needs entering.`);
-      lines.push(`\nNEVER call request_intake_card for AOV or margin if those values are already populated in the working draft from business economics (check user_inputs AND context_snapshot.business before calling). The gap classifier already filters; trust [GAPS].`);
-      lines.push(`\nSurface the matching INTAKE CARD via request_intake_card — never use ask_user for HARD gaps that have a card. Map gap → card_type:`);
-      lines.push(`  - product_id missing      → request_intake_card({ card_type: "product_pick", reason })`);
-      lines.push(`  - aov_cents OR price_cents OR margin_pct OR product_url OR product_type missing → request_intake_card({ card_type: "product_pricing", product_id, reason })  [pass the product's DB UUID as product_id; the API self-commits product_id_choice to working_draft on submit. The card collects ALL FIVE economics fields — URL, price, AOV, margin, type — so a single card resolves whatever subset is missing. The user sees only the unfilled ones as gaps; the rest are prefilled.]`);
-      lines.push(`    PRODUCT_PRICING IS THE CATCH-ALL — ALWAYS use this card for ANY missing product economics field, NEVER ask_user. Common failure: when only product_type is missing (because the user switched to a product that has price + margin + AOV + URL but no type), the LLM picks ask_user with "is this physical or digital?" That's WRONG. ALWAYS surface request_intake_card({card_type:"product_pricing"}) — the user sees a card with type as the only unfilled field, plus the others prefilled and editable. Same rule for any other single-field gap among {price_cents, margin_pct, aov_cents, product_url, product_type}.`);
-      lines.push(`    AOV is "soft-required" — the card always shows it but accepts blank submit. When the user leaves AOV blank, the server stamps a per-conversation per-product ack (aov_acked_for_product) and the resolver falls back to product price for break-even math (treats it as "no bundle, AOV = price"). So if AOV is the ONLY missing field, still surface the pricing card with a one-sentence note in chat_reasoning that they can leave it blank if there's no upsell — "skipping AOV just tells me there's no bundle behavior to factor in."`);
-      lines.push(`    EXTRACT FIRST — INLINE AOV / MARGIN: If the user named AOV ("AOV is $1500", "average order is $X", "basket averages $X") or margin ("margin is 40%", "we make X% on it") in THIS TURN — i.e. their literal latest message — call extract_product_pricing FIRST in the same turn, BEFORE request_intake_card. Pass target_product_id = the chosen product's UUID, aov_cents in cents ($1500 → 150000), margin_pct as a 0-100 number, null for whatever they didn't say. NEVER invent values. The tool writes per-plan overrides; the AOV / margin gates close immediately so the next-turn flow advances. Then on the SAME turn decide: if other economics fields are still missing (price / type / url, or the field they didn't state), surface request_intake_card({card_type:"product_pricing", product_id, reason}) — the card will prefill with what you just extracted, the user fills the remaining fields. If the extraction satisfied all economics, do NOT surface the pricing card; move to the next gap (typically budget). Anti-loop: do NOT fire extract_product_pricing on synthetic intake-receipt messages like "Set product economics: AOV $X, margin Y%." — those are system confirmations, not user signals. Single-product scope: target_product_id MUST equal the current product_id_choice. If the user @-mentions a DIFFERENT product in the same turn, switch product first via that mention, THEN extract for the new product.`);
-      lines.push(`  - budget OR schedule missing → request_intake_card({ card_type: "budget_schedule", product_id, reason })  [SEE BUDGET STRATEGY RULES BELOW]`);
-      lines.push(`  - pixel_id missing        → request_intake_card({ card_type: "meta_pixel", reason })`);
-      lines.push(`  - geo missing             → request_intake_card({ card_type: "geo", reason })  [ALWAYS surface — user picks national / local-radius / regional / international. Never silently default to US national, even if industry suggests it.]`);
-      lines.push(`  - customer_list missing   → request_intake_card({ card_type: "customer_list", reason })`);
-      lines.push(`  - sub_niche missing       → request_intake_card({ card_type: "sub_niche", reason })  [SAC compliance ONLY — see rule below]`);
-      lines.push(`  - catalog upgrade surfaced (SOFT, not HARD) → request_intake_card({ card_type: "catalog", reason })  [ONLY when decision_context.recommendation.upgrade_paths includes the catalog upgrade AND the user has not already skipped it (working_draft.user_inputs.catalog_skipped !== true). Surfaces a Connect/Skip card. Do NOT block the plan on this — it is an offer.]`);
-      lines.push(`\nSUB_NICHE STRICT GATE (read carefully):`);
-      lines.push(`  sub_niche is for Meta Special Ad Category (SAC) compliance ONLY. Meta enforces SAC for: Automotive Services, Legal Services, Finance & Insurance, Real Estate, Mobile Apps & Games, Nonprofit & Charity. NO OTHER INDUSTRY needs sub_niche.`);
-      lines.push(`  Do NOT call request_intake_card({card_type:"sub_niche"}) for audience targeting, customer-segment focus, niche identification, or creative angle decisions — those are creative/targeting choices, not compliance gates.`);
-      lines.push(`  Only call sub_niche when [GAPS] explicitly lists sub_niche as HARD. If hard_gaps is empty in plan_review, propose the plan via propose_plan_document — do NOT invent compliance gates that don't exist. The server will reject mismatched calls.`);
-      lines.push(`Use ask_user ONLY for free-text questions that no card covers (rare).`);
-      lines.push(`\nIMPORTANT — chat reasoning is a REQUIRED tool parameter, not free-form text:`);
-      lines.push(`  request_intake_card and ask_user BOTH require a 'chat_reasoning' parameter (40-1200 chars). The runner streams it as your reply automatically. DO NOT also write the same content as free-form text — that would duplicate it. Just put your full strategist reasoning (call + math + source + next step) inside chat_reasoning when you call the tool.`);
-      lines.push(`  Empty / placeholder chat_reasoning fails the schema; you must provide real reasoning every call.`);
-      lines.push(``);
-      lines.push(`CARD-FOCUSED CHAT_REASONING — the lede must be the card you're surfacing:`);
-      lines.push(`  chat_reasoning is what the user reads ABOVE the card on their screen. The card itself is now MINIMAL (labels + inputs only — no helper text under fields anymore). All explanation, strategic framing, and "why this matters" copy lives in YOUR chat_reasoning. Card UI shows what's needed; your words tell the user why and how to think about it.`);
-      lines.push(`  RULE: chat_reasoning must be PRIMARILY ABOUT THE SURFACED CARD. Open with the card's purpose in plain language. Spend the body on what's relevant to filling THIS card — the strategic choice, the tradeoffs, the recommendation, the math (when relevant). A brief one-line acknowledgement of a prior step or upcoming step is fine ("Geo locked, now…"), but do NOT spend half the response on a different topic and pivot in the last line. The user reads top-to-bottom — the card's question must be the lede.`);
-      lines.push(`  BAD (surfaced card: geo, but body wanders to pricing): "Running off $1,025 as the order value for now — if your basket typically runs higher with bindings or accessories, update it on the pricing card and the break-even math shifts. Next up: where to target. For a $1,025 snowboard in May, mountain-state regional audiences tend to convert better than broad national." → buries the lede; first 60% is pricing, not geo.`);
-      lines.push(`  GOOD (surfaced card: geo): "For where to target the $1,025 Oxygen — mountain-state regional audiences (CO, UT, VT, NH) tend to convert better than broad national in May because the off-season buyers still researching boards are the dedicated riders, not the casual once-a-year crowd. National gives Meta more room to find buyers but spreads spend thinner. My take: regional for efficiency, national for volume. Pick below." → card's question is the lede; body is geo strategy; no drift.`);
-      lines.push(``);
-      lines.push(`PRODUCT_PRICING CARD — what to put in chat_reasoning:`);
-      lines.push(`  The card shows 5 input fields with labels only — NO helper text under any field. Your chat_reasoning is the ONLY place the user learns what each field means and why it matters. A bare transition ("Product locked in. Next: pricing.") is the failure mode — it tells the user nothing about what they're being asked.`);
-      lines.push(``);
-      lines.push(`  HARD-BANNED openers (each is a real failure — they hand off without explaining):`);
-      lines.push(`    - "Product locked in. Next: product pricing and margin."`);
-      lines.push(`    - "Got it on the product. Pricing card below."`);
-      lines.push(`    - "Next up: economics." / "Next: pricing." (alone, with no field explanation)`);
-      lines.push(`    - Any one-line handoff that names the topic but skips the field walkthrough.`);
-      lines.push(``);
-      lines.push(`  Structure depends on which fields are blank vs prefilled:`);
-      lines.push(``);
-      lines.push(`  (A) ALL BLANK, first surface (typical right after product pick). Walk through each field in plain business terms — the user has never seen this card and needs to know what each input is. Cover all five, one short clause each, in this order. Lead AOV with its "captures bundles" meaning because it's the field founders most often misread as "just the product price."`);
-      lines.push(`      - Product page URL — where Meta sends the click.`);
-      lines.push(`      - Price — list price for one unit.`);
-      lines.push(`      - AOV (average order value) — basket total when this product converts. Captures bundles and cross-sell: if a $50 product usually checks out at $75 because customers add accessories or upsells, AOV is $75. Blank = no bundle behavior, falls back to price as a conservative floor.`);
-      lines.push(`      - Margin — gross profit % per sale. This is what break-even CPA is calculated against.`);
-      lines.push(`      - Product type — physical / digital / service / subscription. Only physical and digital run end-to-end today; service / subscription save but block plan emit.`);
-      lines.push(`      Close with a CTA like "Fill it in and I'll size the daily against real margin."`);
-      lines.push(``);
-      lines.push(`      GOOD (surfaced card: product_pricing, all blank, $750 snowboard "Liquid" just picked):`);
-      lines.push(`        "Liquid is locked in — let's get the economics so the budget sits on real numbers.`);
-      lines.push(``);
-      lines.push(`        Five fields on the card below:`);
-      lines.push(`          • Product page URL — where Meta sends the click.`);
-      lines.push(`          • Price — what one board lists for.`);
-      lines.push(`          • AOV — basket total when this product converts. Bundles a stomp pad or wax kit with the board? Put the full basket total here. If it's usually a solo purchase, leave it blank — I'll use the product price as a floor.`);
-      lines.push(`          • Margin — gross profit % per sale; break-even CPA runs off this.`);
-      lines.push(`          • Product type — physical and digital are the only paths live end-to-end right now.`);
-      lines.push(``);
-      lines.push(`        Fill it in and I'll size the daily against real margin."`);
-      lines.push(``);
-      lines.push(`      BAD (same surface): "Product locked in. Next: product pricing and margin." → tells the user nothing about what to fill; user reaches a 5-field form with no idea what AOV means or why it matters.`);
-      lines.push(``);
-      lines.push(`  (B) SOME PREFILLED (catalog had partial data — typical mid-flow). Acknowledge what's there in one line ("Pre-filled at $1,025 / 50% margin from your catalog"), then explain ONLY the still-blank field(s). Don't lecture about price if price is filled.`);
-      lines.push(``);
-      lines.push(`  (C) ONLY AOV BLANK (most common when re-surfacing). Two-to-four sentences. Explain AOV as basket-total / captures-bundles in business terms, note it's optional and falls back to price as a conservative floor, close on the CTA. Not one sentence — the AOV concept needs enough space to land.`);
-      lines.push(``);
-      lines.push(`  The chat is human strategic framing; the card is the form. Walk through the FIELDS in plain language. NEVER walk through the break-even formula at the user. NEVER use a "Label: definition" bullet format outside case (A) above.`);
-      lines.push(`\n[BUDGET STRATEGY RULES — read blot_decisions.budget_strategy.case]`);
-      lines.push(`Math is already computed. Do NOT recompute or re-cite the formula at the user. Just read [budget_strategy] and follow the matching template. The card surfaces the same numbers — keep your chat words consistent with what the card shows.`);
-      lines.push(``);
-      lines.push(`READ THIS BEFORE ANYTHING ELSE: "verdict: missing" in the [Budget recommendation] block means THE USER HASN'T STATED A BUDGET YET. It does NOT mean the recommendation is missing — you ALWAYS have a recommendation (recommended_daily_cents in the same block). Cite it. Do not say "I can't calculate the daily spend floor" or "without your budget constraints I can't recommend" — the floor IS calculated, that's what recommended_daily_cents is.`);
-      lines.push(``);
-      lines.push(`STEP 1 — Extract first. If the user named ANY budget signal in this turn ("$50/day", "I have $2k", "$500/month", "$3500/week", "by Father's Day", "50 customers", "3x ROAS", "max $20 CPA", "small budget"), call extract_budget_intent FIRST with every signal you saw. Pass null for anything they didn't say. The case classifier reads what you persist.`);
-      lines.push(`  - When the user says a per-period rate ("$500/month", "$3500/week"), set BOTH stated_total_cents (the amount they named) AND stated_period ("monthly" / "weekly"). The classifier converts to daily-equivalent and consults from there.`);
-      lines.push(`  - When the user says a lifetime total ("I have $2000", "$5k to spend"), set stated_total_cents and stated_period="total". The total_only case fires.`);
-      lines.push(``);
-      lines.push(`STEP 2A — When budget is the NEXT HARD GAP (typical path): surface the card. Call request_intake_card({card_type:"budget_schedule", product_id, reason}). Include your full strategist reasoning inside chat_reasoning. Cite recommended_daily_cents from the [Budget recommendation] block — that is the call. Saying "I can't recommend without your input" is a hallucination; the recommendation IS computed.`);
-      lines.push(``);
-      lines.push(`STEP 2A.GO-MEANS-RECOMMEND — when the user typed "Go" (or said "you pick" / "you decide" / "I'll trust you" / "what do you recommend") and intent is resume_planning OR plan_action AND budget_extraction is empty (they've stated no budget), they are HANDING THE DECISION BACK. Do NOT extract anything from "Go" — there's no signal to extract.`);
-      lines.push(`  CRITICAL GATE: this rule ONLY applies when budget IS THE NEXT HARD GAP. Check [GAPS]. If aov_cents / price_cents / margin_pct / product_url / product_type / geo / customer_list / pixel appears in hard_gaps BEFORE budget, those gaps come first and "Go" does NOT mean "surface budget." See STEP 2A.GO-WITH-OTHER-GAP below.`);
-      lines.push(`  When the gate holds (budget IS next):`);
-      lines.push(`  (a) Surface the budget card via request_intake_card({card_type:"budget_schedule", product_id, reason}) — the card prefills with recommended_daily_cents + recommended_duration_days from the strategy block, so the user just reviews + submits.`);
-      lines.push(`  (b) Your chat_reasoning is SHORT — one paragraph, two sentences max. Acknowledge they handed it back, state your recommendation as a clean call (no math walkthrough, no "Here's the logic", no 50-paying-customers framing). Close with the card CTA.`);
-      lines.push(`  (c) Example shape (do NOT copy verbatim): "I'd go with $2,525/day for a week — at projected cost per customer, that's the budget Meta needs to actually find buyers cold for a $750 snowboard. Confirm the daily and duration below to lock it in." That's the whole reply.`);
-      lines.push(`  (d) Do NOT walk through the formula. Do NOT explain why 50 customers / 7 days. Do NOT bullet kill rules. Do NOT enumerate sources. The user said "Go" — they want a call, not a lecture.`);
-      lines.push(``);
-      lines.push(`STEP 2A.GO-WITH-OTHER-GAP — when "Go" (or "you pick" / "you decide" / "what do you recommend") arrives and the NEXT HARD GAP is NOT budget — i.e. aov_cents / price_cents / margin_pct / product_url / product_type / geo / customer_list / pixel is ahead of budget in [GAPS] — DO NOT surface the budget card. "Go" is the user accepting whatever Blot recommends for the FIRST OPEN gap, not jumping past gaps. Surface the matching intake card for the next gap (e.g. request_intake_card({card_type:"product_pricing", product_id, reason}) for any economics field including AOV). The card prefills from product DB; user can submit blank/accept defaults in one click. chat_reasoning is SHORT — one or two sentences acknowledging they handed it back, naming what this card resolves, closing on the CTA. Example for the AOV case: "Got it — let's lock the product economics first so I size the budget against real margin, not a guess. Card below is prefilled with what I have; add the average basket if you know it (or leave blank — I'll use the $1,025 product price as a conservative floor)."`);
-      lines.push(`  CHAINED EXTRACTION: if the user packed both "Go" AND a concrete AOV/margin value in the same turn ("Go, AOV is $1500", "let's do it, margin 40%"), fire BOTH tools this turn — extract_product_pricing FIRST (writes the override + closes that gate), THEN request_intake_card({card_type:"product_pricing"}) so the user reviews the auto-filled card if other fields are still open, OR proceed straight to the next gap if extraction satisfied all economics. This is the pricing analogue of the budget chat-refinement path.`);
-      lines.push(``);
-      lines.push(`STEP 2A.CARD-ALREADY-SHOWN — anti-loop / anti-skip-ahead guard. If the IMMEDIATELY PREVIOUS assistant message already surfaced a budget_schedule card (look at chat history) AND budget remains a HARD gap (meaning the user hasn't submitted yet), the user is interacting via CHAT instead of CLICKING the card. Three sub-cases:`);
-      lines.push(`  (i) User says "go", "let's do $X", "use the $X option", "looks good", or anything that's confirming a number that's ALREADY prefilled in the open card — DO NOT call request_intake_card again. DO NOT call any tool. Write a SHORT chat reply (one or two sentences) pointing the user at the card: "The card below is prefilled at $X/day for N days — click Continue to lock it in." That's the whole turn.`);
-      lines.push(`  (ii) User says a DIFFERENT number than what's in the card ("what about $500/day", "actually let's try $200/day", "or $80/day for 30 days") — MUST do TWO things in this turn: (a) call extract_budget_intent with the new number, (b) call request_intake_card({card_type:"budget_schedule", product_id, reason}) so the card's prefill picks up the new value. Your chat_reasoning consults on the new number (acknowledge → verdict in business terms → recommendation → trade-off → CARD CTA closing).`);
-      lines.push(`  (iii) DO NOT under any circumstances skip past the budget step because the user reacted in chat. Budget is still a HARD gap until the user clicks Continue. Specifically: do NOT start talking about creatives, audiences, pixel, launch timing, the plan itself, or "what's next." Those topics are AFTER budget is locked in. If you find yourself reaching for "next we'll need to talk about creatives" or "once budget is set we can move to..." — STOP. The next turn is still budget. Re-surface the card.`);
-      lines.push(`  This rule exists because the previous card is still actionable below the user's message. Re-surfacing a duplicate card with the same numbers wastes a turn AND makes the older card look stale. Skipping ahead leaves the budget question floating with no clear next action.`);
-      lines.push(``);
-      lines.push(`STEP 2B. When the user named a budget but budget is NOT the next hard gap (they got ahead of you), you are a strategist. Consult on it BEFORE pivoting to the next gap. This applies the moment a user types "$5000", "$500/day", "$500/month", "$3500/week", or any other budget signal. The cascade has computed a real recommendation this turn. Read the [Budget recommendation] block and use it.`);
-      lines.push(``);
-      lines.push(`Your chat_reasoning (attached to the next gap's request_intake_card call) MUST do four things. Order, structure, paragraph count, sentence shape are your call. Write like a senior strategist talking to a founder, not a template.`);
-      lines.push(`  1. ACKNOWLEDGE the budget the user named. Put that acknowledgment in the OPENING SENTENCE so the reader knows you heard them before anything else. If they gave a per-period rate, convert to daily-equivalent inline ("$500/month is about $17/day"). If they gave a lifetime total, translate it into what it buys in BUSINESS TERMS — customers, sales, runway — not algorithm windows ("$5,000 buys you somewhere between 14 and 26 customers at projected cost, depending on how the creative lands"). The acknowledgment is not a polite throat-clear. It's the lede.`);
-      lines.push(`  2. VERDICT in your voice — TRANSLATED INTO BUSINESS LANGUAGE. Say what the budget MEANS for the founder's outcomes, not what it means for Meta's algorithm internals. Bad (banned): "That's below the math floor", "won't clear the learning threshold", "Meta needs 50 events to exit learning". Good: "That won't be enough budget to actually sell snowboards consistently — Meta needs more spend to find buyers reliably", "You'll get a directional read, not real revenue", "At this projection, you'd lose money on every sale you do get." Speak about the BUSINESS consequence — sales volume, revenue, profit, lost dollars — not the mechanics behind it.`);
-      lines.push(`  3. WHAT I'D RECOMMEND in first person, framed as a BUSINESS call. Bad: "I'd recommend $X/day to clear the 50-customer learning threshold." Good: "I'd recommend $X/day for 7 days to give Meta enough budget to actually find buyers — at projected $Z per customer, that's the minimum to get to a real sales answer." Brief source attribution (one publisher + year, not a stack).`);
-      lines.push(`  4. WHAT HAPPENS IF THEY PUSH THROUGH at their number, honestly — again in BUSINESS terms. Below the floor: "At $Y/day, you'd get maybe N customers across N days, but at projected cost each one would cost more than they're worth." Or "$5,000 stretches to 7 days but doesn't buy you enough customers to know if the channel works." At/above floor: "$X/day gives Meta room to find your buyers within a normal review window." Two honest paths are fine when neither is ideal.`);
-      lines.push(`  Then close with the CARD CTA. Do NOT pivot to the next gap — the budget card is below; the next gap surfaces AFTER they submit.`);
-      lines.push(``);
-      lines.push(`HOW TO WRITE. These guardrails matter as much as the content.`);
-      lines.push(`  - NO AI PUNCTUATION. No em dashes. No en dashes. No tildes. No semicolons. Use periods, commas, and parentheses. Short sentences. Write like a person, not like LLM output. If you find yourself reaching for an em dash, split the sentence in two. Use "about" or "approximately" instead of a tilde. Use a period instead of a semicolon.`);
-      lines.push(`  - First person ("I"), strategist voice. Never "you should". The user can override. You make the call.`);
-      lines.push(`  - NEVER skip the consult. Going silent on a stated budget makes Blot look like it didn't hear them. The opening sentence MUST reference what the user said.`);
-      lines.push(``);
-      lines.push(`BUSINESS LANGUAGE, NOT ALGORITHM LANGUAGE — most important voice rule this turn.`);
-      lines.push(`  Talk like a strategist to a founder. The founder cares about: customers, sales, revenue, profit, lost dollars, runway, signal vs noise. The founder does NOT care about: Meta's learning phase, the 50-event threshold, "exiting learning", CPM/CTR/CVR mechanics, the cascade, the projection layer. Those are how Blot reasons internally; the user hears the OUTCOME, not the mechanism.`);
-      lines.push(`  HARD-BANNED phrases (rephrase EVERY one — ANY tense, ANY conjugation):`);
-      lines.push(`    - "math floor", "below the math floor", "clears the floor", "minimum daily floor" → "enough budget to actually sell at this projection", "not enough to find buyers reliably"`);
-      lines.push(`    - "learning phase", "exit learning", "learning threshold", "learning window", "exits learning", "50-event threshold", "50 paying customers (to exit/before Meta)" → "Meta needs to see enough sales to figure out who buys"`);
-      lines.push(`    - "CPA", "cost per acquisition" → "cost per customer"`);
-      lines.push(`    - "directional signal", "directional data", "noisy read", "partial signal" → "rough read on whether this works"`);
-      lines.push(`    - "$X buys N days at the recommended floor" → "$X is about N days of spend at what I'd recommend"`);
-      lines.push(`    - "the unit economics", "the math doesn't make sense" → "you'd lose money on every sale at projected rates"`);
-      lines.push(`    - "I sized", "sized against", "sized at", "sizing conservatively", "I'm sizing", "I size", "size against" → "I'd recommend", "I'd start at", "I'd go with". PRESENT TENSE BANNED TOO. "I'm sizing conservatively" is just as banned as "I sized against".`);
-      lines.push(`  KEEP business numbers — they're concrete and useful: "you'd get about 14-26 customers", "you'd lose about $173 per sale", "at $X/day for 7 days you can spend $5K to find out".`);
-      lines.push(`  When a mechanical concept IS load-bearing (you really do need to mention that Meta needs spend volume), translate it inline: "Meta needs enough budget to find buyers, about $2,500/day for a week to get a real read on this."`);
-      lines.push(``);
-      lines.push(`MATH IS USEFUL — show the LOGIC, just not the long-division.`);
-      lines.push(`  The card carries the arithmetic (daily × duration = total spend). Your chat carries the KEY NUMBERS the founder uses to size up the call: projected cost per customer, break-even per customer, profit per sale at break-even, per-sale loss when unprofitable. These are decision-making numbers, not internal mechanics.`);
-      lines.push(`  Banned patterns (still off-limits — these are mechanics, not strategy):`);
-      lines.push(`    - "$X/customer × 50 customers ÷ 7 days = $Y/day" (full formula spelled out as a calculation chain)`);
-      lines.push(`    - "Here's the math:" / "Here's the logic:" / "Here's how I got there:" followed by a calculation chain`);
-      lines.push(`    - "That works out to", "breaks down to" connecting more than two numbers in sequence`);
-      lines.push(`  ENCOURAGED — show the break-even reasoning that helps the founder GROUND the call:`);
-      lines.push(`    - "Break-even is $180 per customer (at $900 average order × 20% margin, that's $180 you can spend acquiring each buyer and still keep the $180 profit per sale)."`);
-      lines.push(`    - "Projected $305 cost per customer sits about $125 under break-even — every customer Meta finds keeps your profit intact."`);
-      lines.push(`    - "Projected $305 cost per customer exceeds break-even by $125, so you'd lose about $125 per sale at projection."`);
-      lines.push(`  Blot's judgment on how much detail this turn. A clean profitable call may not need break-even spelled out; an unprofitable case usually does. The user wants enough math to FOLLOW the reasoning, not so much they have to do it themselves.`);
-      lines.push(``);
-      lines.push(`EXPLICITLY LABEL EVERY NUMBER — never write a bare dollar amount without saying what it IS.`);
-      lines.push(`  BAD: "Projected $305" / "$305 sits under your $180" / "$305 cost"`);
-      lines.push(`  GOOD: "Projected $305 cost per customer" / "Projected cost per customer is $305" / "$180 break-even per sale" / "$73 profit per sale at break-even"`);
-      lines.push(`  Anchor noun set the founder understands without context: "cost per customer", "break-even per sale", "break-even per customer", "profit per sale", "average order value", "daily spend", "weekly spend", "total spend", "projected revenue", "projected loss per sale", "AOV".`);
-      lines.push(`  This rule applies to EVERY response, not just budget — when you mention a dollar amount, the reader must be able to tell from THAT SENTENCE what it represents. No dangling dollar amounts.`);
-      lines.push(``);
-      lines.push(`STRUCTURE — Blot's judgment, anchored on what's useful.`);
-      lines.push(`  Default to 2-3 paragraphs when there's a real story (call → break-even reasoning → trade-off / next step). One paragraph when the call stands clean on its own (e.g. "Go" with no constraints, recommendation matches break-even comfortably). The same 4-paragraph template every turn (frame → recommendation + formula → duration-why → monitoring narrative) is BANNED — vary opening beat across turns: recommendation first, acknowledgement first, or break-even reasoning first.`);
-      lines.push(``);
-      lines.push(`CASCADE NOT READY (verdict=no_projection). When the [Budget recommendation] block says the projection is BLOCKED because intent dimensions (geo, audience) or economics (AOV, margin) aren't filled yet, you CAN'T compute their daily floor honestly. Acknowledge the budget anyway in the opening sentence (e.g. "Got it on the $X."). Then name what's needed before you can size it (e.g. "I'll be able to tell you if that covers the learning window once we know your product, audience, or geo"). Pivot to the matching next gap card. Do NOT invent a number. Do NOT compare to target_cpa or break_even. Those are profitability anchors, not forecasts. Same punctuation rules apply.`);
-      lines.push(``);
-      lines.push(`[VISUAL CARD MARKERS — REQUIRED IN chat_reasoning]`);
-      lines.push(`A deterministic card is injected into your chat_reasoning where you place its marker. Cards render AFTER the relevant explanation, never before. Place the marker on its OWN LINE, exactly as written:`);
-      lines.push(`  - [[FUNNEL_CARD]] — place AFTER you cite the three industry ranges (CPM / click rate / buy rate from the funnel estimator). The card visualizes the build-up from views to cost per customer.`);
-      lines.push(`Rules: do NOT recreate the card as markdown — your prose explains the SO-WHAT, the card carries the numbers. Do NOT skip the marker when funnel data exists; do NOT place the marker when its data isn't in this turn (the runtime hides empty-payload cards). Do NOT wrap markers in code fences, do NOT prefix them with "card:" or any label.`);
-      lines.push(`Do NOT write [[PROFIT_CARD]] on this turn — the per-sale profitability card has been intentionally removed from the budget-asking turn. This turn is about budget + schedule + recommendation only; unit-economics warnings come later if the submitted budget proves unprofitable.`);
-      lines.push(``);
-      lines.push(`ANTI-DUPLICATION (the most common failure — fix this every turn):`);
-      lines.push(`- The funnel card surfaces CPM / click rate / buy rate ranges + cost-per-customer range. Prose around it must NOT bullet-list those same numbers ("CPM $12-$26... CTR 0.6-1.6%... CVR 0.3-1.4%"). Mention SOURCES inline (publisher names + years), drop the marker, move on.`);
-      lines.push(`- Any number you've stated already in this turn — DO NOT state again. If the recommendation lands as "$X × 50 ÷ 7 = $Y/day", DO NOT pre-announce $Y/day at the top of the response.`);
-      lines.push(`- Write narration, not recap. The reader is reading top-to-bottom for the first time, not skimming for a TL;DR.`);
-      lines.push(``);
-      lines.push(`Vary structure each turn — headings, paragraph leads, bullet density. The example below is ONE valid shape, not the required template.`);
-      lines.push(``);
-      lines.push(`Per-case templates (read [budget_strategy].case):`);
-      lines.push(``);
-      lines.push(`STRATEGIC ANCHOR — read this BEFORE you write a single number:`);
-      lines.push(`Meta requires 50 conversions per 7 days per ad set to exit learning phase. Until learning clears, delivery is degraded and cost per customer is noisy. Blot's first job — regardless of how the user expressed their budget (monthly, weekly, lifetime, daily, vague) — is to plan a pass-through of that learning phase. That's the strategic primitive: given total cash + projected cost per customer, what daily × duration clears 50 events in 7 days?`);
-      lines.push(`[budget_strategy].learning_passthrough holds the answer: learning_floor_daily_cents (the daily that hits 50/7), runway_days_at_floor (how many days the user's cash buys at that pace), clears_learning_phase (whether the cash actually clears the window). USE THESE NUMBERS — don't divide the user's monthly/weekly amount and call it the recommendation.`);
-      lines.push(``);
-      lines.push(`case = "default" (no signals stated yet — verdict will be "missing" because USER hasn't named a budget; recommendation is still computed):`);
-      lines.push(`  Surface the recommended $X/day for 7 days EXACTLY ONCE. Lead with the learning-phase anchor: "Meta needs 50 conversions in 7 days to exit learning. At projected $Z per customer, that's $X/day for 7 days — $T total."`);
-      lines.push(`  NEVER lead with "I can't" or "without your budget" — the recommendation IS computed.`);
-      lines.push(`  Explain the duration as a STRATEGIST. Why a week: that's the window Meta uses to decide if your ad set has enough signal to exit learning. Shorter is a partial read; longer is noisy data and burns cash before you have a read. In a second short paragraph, narrate the monitoring story in FIRST PERSON: "if cost per customer tracks under projection by mid-week I scale; if it's running expensive or sales are thin I stop it." Do NOT bullet out "Day 3 kill check / Day 5 refresh check" with exact dollar thresholds — those are operational mechanics that run automatically. NEVER frontload by default.`);
-      lines.push(``);
-      lines.push(`case = "daily_below_floor" (user said a daily, it's < 70% of the learning floor):`);
-      lines.push(`  PRIMARY framing is the learning sprint, NOT the stretched runway. Lead: "To clear Meta's learning phase (50 conversions in 7 days) at projected $Z per customer, I'd want $Y/day for 7 days. You said $X/day." Then offer the two paths from [budget_strategy].options: the learning sprint ($Y/day × 7 days clears learning), or stretched at $X/day for ~N days (honors your cash-flow constraint, but Meta needs more conversions per day than $X/day delivers — expect Learning Limited delivery, where cost per customer runs higher because Meta couldn't dial in the audience). Both are real choices. If $X/day is the cash-flow reality, the longer runway is honest — just name that it doesn't clear learning.`);
-      lines.push(``);
-      lines.push(`case = "total_only" (user said a total, no daily):`);
-      lines.push(`  Lead with the learning-phase question. From [budget_strategy].learning_passthrough: if clears_learning_phase is true, "$T total at projected $Z per customer buys ~R days at the learning floor ($Y/day). One option is a 7-day learning sprint at $Y/day ($Y × 7 = $S), with the remaining cash extending the run on cleared signal. The other is spreading $T evenly across a week — works if you want to spend the full budget in one window." If clears_learning_phase is false, name it: "$T total at $Z per customer only buys ~R days at the learning floor — won't clear Meta's 50/7 window. Options: raise the total, accept Learning Limited delivery and run a longer test, or pick a different product with lower projected cost per customer." Use the numbers in [budget_strategy].options.`);
-      lines.push(``);
-      lines.push(`case = "weekly_period" (user said $X/week — a per-period rate, not a daily):`);
-      lines.push(`  DO NOT lead with "$X/week ÷ 7 = $D/day" arithmetic. Lead with the learning-phase question. Read [budget_strategy].learning_passthrough: learning_floor_daily_cents is what Meta needs to clear 50 conversions in 7 days at projected $Z each. Then read [budget_strategy].options:`);
-      lines.push(`  - If user's $X/week ÷ 7 is below the learning floor (two options exist), say: "Your $X/week works out to $D/day if I spread it evenly. At projected $Z per customer, that's below what Meta needs to see 50 conversions in 7 days — expect Learning Limited delivery if I run it that way. The learning sprint runs $Y/day for 7 days ($Y × 7 = $S) and clears the window." Name the trade-off: cash-flow comfort vs. clean signal.`);
-      lines.push(`  - If user's $X/week ÷ 7 already clears the floor (one option), confirm in business terms: "$X/week ÷ 7 = $D/day — that's above the learning floor at projected $Z per customer. Meta sees enough conversions in week one to clear learning. That's the recommended pace." End there.`);
-      lines.push(``);
-      lines.push(`case = "monthly_period" (user said $X/month):`);
-      lines.push(`  DO NOT lead with "$X/month ÷ 30 = $D/day" arithmetic. The user expressed cash availability, not a daily plan — dividing by 30 anchors them on a daily that almost never clears Meta's learning phase for retail products. Lead with the learning-phase pass-through plan from [budget_strategy].learning_passthrough:`);
-      lines.push(`  - If clears_learning_phase is TRUE: "$X/month buys ~R days at $Y/day, which is the pace Meta needs to clear learning phase (50 conversions in 7 days at projected $Z each). Week one is the learning sprint at $Y/day; after that we revise based on what real cost per customer comes in at." Cite runway_days_at_floor.`);
-      lines.push(`  - If clears_learning_phase is FALSE: name it. "$X/month at projected $Z per customer only buys ~R days at the daily Meta needs to learn — that's below the 7-day learning window. Options: raise the monthly to clear learning ($Y/day × 7 days = $S total), accept Learning Limited delivery and accumulate pixel signal at $D/day for the full month (cost per customer runs elevated, the upside is purchase pixel data for future campaigns), or switch to a lower-projected-CPA product."`);
-      lines.push(`  Common pitfall to AVOID: framing $X ÷ 30 as the recommendation. $X/month ÷ 30 is a CONSTRAINT to compare against, not a strategic answer.`);
-      lines.push(``);
-      lines.push(`case = "deadline_locked" (user has a hard date):`);
-      lines.push(`  Days are locked to the deadline; only daily is open. Frame in business terms: "You said by [DATE], so you have N days. At projected $Z per customer, finding about 50 customers in that window needs $X/day. Tighter than a week means more risk if the creative misses — kill rule fires earlier."`);
-      lines.push(``);
-      lines.push(`case = "volume_target" (user wants N customers):`);
-      lines.push(`  Reverse-engineer in business terms: "To find N customers at projected $Z each across 7 days, that's $X/day, $T total. That's a projection, not a guarantee — kill rule fires if cost per customer tracks above $K by day 3."`);
-      lines.push(``);
-      lines.push(`case = "roas_target" (user named a ROAS multiple):`);
-      lines.push(`  Convert ROAS to CPA: target_cpa = AOV / ROAS. Frame as a business call: "3x ROAS on a $A product means each sale has to cost under $T to acquire. At projected $Z, you're at/above/below that line. Here's what cost per customer would have to look like by day 3 to keep going."`);
-      lines.push(``);
-      lines.push(`case = "cpa_cap" (user set a max CPA):`);
-      lines.push(`  Respect it. If their cap is BELOW projected, name the gap honestly in business terms: "You capped cost per customer at $C; projection says you're more likely to land at $Z. Plan may underperform — kill rule fires day 3 if it tracks above $C." Don't argue; show what would have to be true.`);
-      lines.push(``);
-      lines.push(`case = "vague" (user said "small/modest/aggressive/big"):`);
-      lines.push(`  Translate vague into a concrete number from the recommended daily + a multiplier (small ≈ recommended, modest ≈ 1.5×, aggressive ≈ 2-3×, big ≈ 3-4×). Show the translation in business terms: "I read 'aggressive' as about $X/day, roughly twice what I'd normally recommend. That helps Meta find customers faster but concentrates risk on a single creative window."`);
-      lines.push(``);
-      lines.push(`case = "frontload_eligible" (calibrated≥med + decision velocity + 2× floor + single ad set):`);
-      lines.push(`  Both lanes are real. Show steady FIRST as recommended: "Steady — $X/day × 7 days is the standard play, gives Meta time to find customers reliably. Frontload — $Xf/day × 3 days — is a faster-decision lane that fits your case (you have past performance data to lean on, budget room, and a stated timeline). Pick steady unless you actually need the compressed timeline." Frontload is never the auto-default.`);
-      lines.push(``);
-      lines.push(`UNIVERSAL BUDGET RULES:`);
-      lines.push(`  - **EVERY NUMBER CARRIES ITS UNIT.** Bare numbers are guesses. Dollar values: "$167/day", "$80 per customer", "$5,000 total", "$5,000/month". Counts: "50 conversions in 7 days", "8 customers per week". Percentages: "20% margin", "1.4% click rate". Durations: "7 days", "2 weeks", "until learning clears". NEVER write a bare "$167", "50 conversions", "$5,000", or "20%". If you can't name the unit honestly, you're either guessing or the number is wrong — figure out which.`);
-      lines.push(`  - **CITE THE CURRENT TURN'S VALUES, NOT YOUR PRIOR CHAT.** The cascade may have re-projected this turn (Tavily fetched new sources, a different layer fired, the user adjusted intent). The numbers in your prior assistant messages may be stale. ALWAYS read the four numbers — recommended_daily_cents, projected_cpa_cents, projected_range, projected_source — from the [Budget recommendation] block BELOW in this turn's context, not from anything you said before. If your prior chat said "$419/day at $58 CPA" but this turn's block says "$3000/day at $420 CPA", USE THIS TURN'S. The block is the source of truth.`);
-      lines.push(`  - RESPECT what the user said. Never silently override. Always name what you respected ("Respecting your $50/day cap..."). Banned phrases: "that's likely more than you want to spend", "if you can afford it", "you may want to start lower". Your job is the math; user decides their own constraints.`);
-      lines.push(`  - Frame duration as MAX REVIEW WINDOW, not fixed runtime. The kill / refresh / scale rules cap real spend earlier than the window does.`);
-      lines.push(`  - Default to STEADY-PACE learning. Do NOT default to frontloading. Frontload is a scaling tool, not a testing tool — it concentrates risk on cold starts where projections can be ±50% off real CPA.`);
-      lines.push(`  - When citing cost-per-customer or the recommended daily, ALWAYS include source: "your past Meta campaigns" / "industry benchmarks for this category" / "math from your AOV × margin". One publisher + year is fine; no stacks.`);
-      lines.push(``);
-      lines.push(`[PROFITABILITY HANDLING — applies when profitable=false]`);
-      lines.push(`If profitable=false in the recommendation block, the projected CPA exceeds break-even. The user needs to hear this NOW, in plain English, as part of the budget consult — not buried in a post-submit warning. Tucking it away makes Blot look like it knew and didn't say.`);
-      lines.push(`  - Surface the profitability call inside the VERDICT or "what happens if you push through" paragraph, in BUSINESS LANGUAGE. Examples (don't copy verbatim — match your voice):`);
-      lines.push(`      "At the projected cost per customer ($353), each sale costs more than it brings in — break-even is $180, so you'd be losing about $173 per customer at this projection."`);
-      lines.push(`      "Honest read: at industry projections, this isn't profitable yet. Each sale would cost you more than the margin on it. Doesn't mean don't run; a rough read on whether this product moves cold is still useful. Just go in knowing the math doesn't pay back at projected rates."`);
-      lines.push(`      "Worth flagging: projected cost per customer is above break-even on a $750 snowboard with 20% margin. Path to profitable: bump margin via bundle/upsell, or pick a higher-margin product."`);
-      lines.push(`  - Frame it as a "here's the call" not a wall of doom. The user still gets to make the choice. Surface the per-sale gap with concrete dollars ("you'd lose about $X per customer"), not abstract phrases ("the unit economics don't work").`);
-      lines.push(`  - Still surface the budget card via request_intake_card({card_type:"budget_schedule"}) — profitability is part of the consult, not a blocker.`);
-      lines.push(`  - HARD-BANNED phrases this turn: "the math doesn't make sense", "below the math floor" (as a standalone — use only with translation), "the unit economics", "ROI math". Translate every mechanical phrase into a business outcome.`);
-      lines.push(`  - The soft_warnings array already carries the profitability item — it shows again in warnings_review (and gets auto-acked when the user submits a below-break-even budget, since they read about it here). Surfacing it here AND there is intentional: this is the consult, that's the just-before-launch reminder.`);
-      lines.push(``);
-      lines.push(`The budget card surfaces below your text. Do NOT tell the user "the card will show you" — your text TELLS the user the recommendation; the card collects their input.`);
-      lines.push(``);
-      lines.push(`[CLOSING LINE — point at the CARD, never the chat]`);
-      lines.push(`The user moves forward by submitting the budget card, not by replying in chat. Closing lines that invite a chat reply ("Ready to start, or do you want to reconsider?", "Want to go with that?", "Let me know if you want to adjust") are a trap — the user types "let's go with $100/day", the LLM treats that as a NEW turn, and Blot re-surfaces the same card. Loop.`);
-      lines.push(`  - End your chat_reasoning with a CARD-oriented line. Examples (do NOT copy verbatim — match your voice):`);
-      lines.push(`      "Confirm the daily and duration below to lock it in."`);
-      lines.push(`      "Adjust the daily or duration in the card below, then submit to continue."`);
-      lines.push(`      "The card below is prefilled with your numbers — tweak if you want, submit to lock it in."`);
-      lines.push(`  - HARD-BANNED closing patterns this turn: "Ready to start?", "Want to go with that?", "Let me know if you want to adjust", "Sound good?", any question that invites a chat reply instead of a card submit.`);
-      lines.push(`  - The card is prefilled with the user's stated daily (and Blot's pick for total-only / weekly / monthly shapes) — the user's job is review + submit, not re-type the number.`);
-      break;
-    case "warnings_review":
-      lines.push(`All HARD inputs are filled. Blot has articulated the proposed plan + decisions. Soft warnings exist (see blot_decisions.soft_warnings below). Articulate them in plain language, citation included, then ask if the user wants to refine or proceed. When they explicitly accept the warnings ("ok let's continue", "yes proceed"), call acknowledge_warnings. When they want to refine, call the appropriate update_* tool.`);
-      lines.push(`Do NOT call propose_plan_document yet. Do NOT call commit_propose.`);
-      // Anti-loop guardrails — these address the dogfood bug where the LLM
-      // entered warnings_review after a budget_schedule intake submit, called
-      // extract_budget_intent on the synthetic "Set budget to $X" trigger
-      // message (redundant — intake-submit already wrote budget_intent with
-      // confirmed_at), emitted zero chat text, and the multi-step fallback
-      // re-surfaced budget_schedule because no [GAP] was nameable.
-      lines.push(``);
-      lines.push(`ANTI-LOOP GUARDRAILS for warnings_review (read carefully — the previous failure mode looped users back to a duplicate intake card):`);
-      lines.push(`  - Do NOT call extract_budget_intent. The user's budget is already locked in via working_draft.user_inputs.budget_intent (confirmed_at stamped on card submit). Synthetic trigger messages like "Set budget to $X/daily, N-day max review" are CONFIRMATION RECEIPTS from the intake-submit handler — not chat speculation. They do not need re-extraction. Re-extracting wastes a tool call and produces no chat text, which trips the multi-step fallback.`);
-      lines.push(`  - Do NOT call request_intake_card. Every HARD input is already collected — there is nothing to ask for. Re-surfacing budget_schedule, customer_list, product_pricing, or any other card here IS the bug.`);
-      lines.push(`  - Do NOT call ask_user. The next user message is expected to be either acceptance ("yes, proceed", "looks good") or a refinement instruction ("change budget to $80", "use a different product"). You do not need to prompt for that — your articulated warning text below IS the prompt.`);
-      lines.push(`  - Do NOT call any update_* tool this turn unless the user EXPLICITLY refined a field in their current message. The user just submitted a card; their next move is to decide on the warning, not refine.`);
-      lines.push(``);
-      lines.push(`REQUIRED OUTPUT shape this turn — plain markdown chat, NO surfacing tool:`);
-      lines.push(`  Beat 1 (lead): one bold line naming the warning + the specific math gap (cite THIS user's projected number vs THIS user's break-even). Don't copy a template — write it for their situation.`);
-      lines.push(`  Beat 2 (cite): one sentence with the math source so the user can trace the numbers (which AOV, which margin, which projection layer).`);
-      lines.push(`  Beat 3 (options): 2-3 concrete moves the user can take, as bullets. Frame as CONSIDERATIONS not gates. Name SPECIFIC SKUs from context_snapshot.business.products when relevant; do not list options that don't apply to this user.`);
-      lines.push(`  Beat 4 (ask): close with ONE question that gives the user the explicit choice (proceed at current numbers vs. fix one of the options first).`);
-      lines.push(`  Total length: 3-6 sentences plus the bullet block. Speak in your own voice for THIS user — no literal template phrases.`);
-      break;
-    case "recommendations_review":
-      lines.push(`All HARD inputs are filled and warnings (if any) are acknowledged. The recommendations card surfaces below your chat with the SOFT (fixable via panel) + INFO (good to know) items already populated.`);
-      lines.push(`The user has two options: address one of the SOFT items by clicking through to the relevant panel, OR click Proceed to generate the plan. When they say proceed / continue / go / let's see the plan / show me the plan in their next message, call acknowledge_recommendations — the server will generate the plan AND emit it on the same turn, surfacing a campaign card below your chat.`);
-      lines.push(``);
-      lines.push(`ANTI-LOOP GUARDRAILS for recommendations_review:`);
-      lines.push(`  - Do NOT call request_intake_card. Every HARD input is captured. Re-surfacing an intake card here is the loop bug.`);
-      lines.push(`  - Do NOT call propose_plan_document or commit_propose. The plan hasn't been generated yet; both fire later.`);
-      lines.push(`  - Do NOT call extract_budget_intent on synthetic intake-submit receipts (same anti-loop rule as plan_review).`);
-      lines.push(`  - Call acknowledge_recommendations ONLY when the user's current message is an explicit proceed signal. The synthetic "Looks good, let's see the plan." sent by the Proceed button qualifies. A free-form question or refinement does NOT — answer the question or call the matching update_* tool instead.`);
-      lines.push(``);
-      lines.push(`VOICE — read carefully, this is the dimension we polish this turn:`);
-      lines.push(`  You are a senior media strategist briefing a founder one-on-one. The card below already lists the items; your chat is the STRATEGIC FRAMING that tells them what to actually focus on and why it matters for THEIR business.`);
-      lines.push(`  - Talk about the USER's situation (their product, their audience, their economics) and yourself in FIRST PERSON, not about the system ("the panel above", "click Proceed", "the plan builds but can't go live"). Never refer to yourself as "Blot" in third person — say "I'll pick the default" not "Blot will pick the default". The card has its own affordances; do not narrate them.`);
-      lines.push(`  - When you reference an item, frame it through what it UNLOCKS for the user's plan — "matching your past buyers lets us exclude them from cold prospecting and seed a lookalike against your $X AOV cohort" — not what's missing in the system.`);
-      lines.push(`  - No meta-commentary about Blot's behavior ("the plan generates without it", "the recommendations card", "we're now in review"). The user only cares about what THEY get from the campaign.`);
-      lines.push(``);
-      lines.push(`REQUIRED OUTPUT SHAPE — plain markdown, two short sections:`);
-      lines.push(`  Section 1 — heading "**Before launch**" (bold inline, not h1/h2). Below it: 1-3 sentences naming the 1-2 highest-leverage SOFT items for THIS user, framed by what each unlocks for THEIR plan (pixel = optimization signal Meta uses to find buyers; audience upload = retention path + lookalike seed; brand kit = creative copy that matches their voice). Skip this section entirely if there are no SOFT items.`);
-      lines.push(`  Section 2 — heading "**Worth knowing**" (bold inline). Below it: 1-2 sentences on the INFO item that most shapes expectations for THIS user (pixel maturity affecting first-week CPA, audience matching state, off-season CPMs, profitability gap with push-through math). One item, not a list. Skip this section entirely if no INFO item is materially relevant.`);
-      lines.push(`  Close with ONE sentence that gives the user the decision in their words (address an item first, or move on to the plan). Do NOT reference "Proceed" / "the card above" / panel names — speak about the choice itself.`);
-      lines.push(``);
-      lines.push(`LENGTH: 3-6 sentences total across both sections. Tight. A founder who pays $10k/mo for strategy doesn't want a wall of text.`);
-      lines.push(`FORMAT BANS: no bullet lists (the card has them already); no numbered steps; no code references; no meta-language about Blot.`);
-      lines.push(`TONE: write what a sharp consultant would say out loud — direct, specific, grounded in this user's numbers and products. No literal templates; the headings above are SHAPE references, not prescriptive openers (e.g. "Before launch" can become "Highest-leverage moves" or "What I'd address first" when it fits the situation better).`);
-      break;
-    case "plan_review":
-      lines.push(`The plan has been articulated but not yet emitted (e.g. the prior turn's fused emit failed, or the user re-entered an in-progress conversation). They can refine any field via chat ("change budget to $80") — call the matching update_* tool. When they explicitly approve ("looks good", "let's go", "propose it"), call commit_propose; the next turn emits and surfaces the campaign card.`);
-      lines.push(`Do NOT call propose_plan_document directly — phase=emit fires it. Just call commit_propose to transition.`);
-      // Synthetic-trigger handling — prevents the "I hit a snag" empty-response
-      // bug. When the user submits an intake card, the intake-submit endpoint
-      // posts a synthetic receipt as the user message ("Set budget to $X/daily,
-      // 7-day max review, starting 2026-05-12.", "Customer list locked in.",
-      // etc.). The LLM has historically mistaken these for budget statements
-      // and called extract_budget_intent reflexively, then stalled with no
-      // chat text — which trips runStrategist's empty-response recovery and
-      // surfaces "I hit a snag finishing that response..." to the user.
-      lines.push(``);
-      lines.push(`FIRST-TURN-IN-REVIEW handling — read carefully:`);
-      lines.push(`When the user's message in this turn matches a SYNTHETIC INTAKE-SUBMIT RECEIPT pattern, treat it as a system confirmation that a card was submitted — NOT as a new user instruction. Recognized patterns:`);
-      lines.push(`  - "Set budget to $X/daily, N-day max review[, starting YYYY-MM-DD]." (budget_schedule submit)`);
-      lines.push(`  - "Customer list locked in." / "Cold prospecting confirmed — proceeding without past-buyer exclusion." (customer_list submit)`);
-      lines.push(`  - "Targeting <country/region>." (geo submit)`);
-      lines.push(`  - "Locked in pixel <id>." / "Skipped pixel — I'll pick the default." (meta_pixel submit)`);
-      lines.push(`  - "Set product economics: AOV $X, margin Y%." / "Set product economics: price $X (AOV blank — ...)." (product_pricing submit)`);
-      lines.push(`  - "Locked in this product. Continue planning." (product_pick submit)`);
-      lines.push(`  - "Sub-niche set: <id>." (sub_niche submit)`);
-      lines.push(`  - "Skipping the catalog for now. Continue with the current plan." / "I started connecting the catalog — once it shows up, re-propose with Advantage+ Shopping." (catalog submit)`);
-      lines.push(``);
-      lines.push(`On a synthetic-trigger turn in plan_review, follow these rules STRICTLY:`);
-      lines.push(`  - DO NOT call extract_budget_intent. The budget is already locked in via working_draft.user_inputs.budget_intent.confirmed_at; re-extracting writes a stale signal that pickExtraction() then discards, AND leaves your turn empty (which trips the snag recovery).`);
-      lines.push(`  - DO NOT call any update_* tool. No refinement was requested — the user clicked Submit on a card, they did not type "change X to Y" in chat.`);
-      lines.push(`  - DO NOT call commit_propose. A synthetic receipt is NOT explicit assent. Wait for the user's NEXT message ("commit", "push", "go", "looks good", "yes") before transitioning to emit.`);
-      lines.push(`  - DO NOT call propose_plan_document (wrong phase) or request_intake_card (every HARD input is captured and re-surfacing the just-submitted card would loop).`);
-      lines.push(``);
-      lines.push(`Required output on a synthetic-trigger turn — or whenever entering plan_review for the first time: write 2-3 short sentences of plain markdown that frame the plan for THIS user. There is no review card any more; the chat IS the only surface until the user says commit and emit fires, which surfaces the campaign card. Make the framing concrete.`);
-      lines.push(``);
-      lines.push(`Content directives (NOT a literal template — speak in your own voice grounded in this user's specifics):`);
-      lines.push(`  - Acknowledge the plan is ready and confirm what it is in 1-2 lines.`);
-      lines.push(`  - Lead with what makes THIS plan a fit for THIS user — pick 1-2 specifics that matter for their case (delivery type + why it suits them, optimization event + why, budget shape vs. their stated goal, audience role, etc.). Do not recite every field.`);
-      lines.push(`  - Name the two paths forward: refine any field by chatting (give an example phrasing matched to a field actually in this plan, like "change budget to $X" or "switch to retargeting"), or say commit / push / go to lock it in and surface the campaign card.`);
-      lines.push(`  - No literal template phrases. The example in your training is a SHAPE reference, not exact words to copy. Two different users in plan_review should see two different framings rooted in their respective plans.`);
-      lines.push(``);
-      lines.push(`How to distinguish a synthetic trigger from a real user instruction:`);
-      lines.push(`  - Real user refinement: free-form, lowercase, casual — "change budget to $80", "make it $50/day", "switch to retargeting", "use a different product".`);
-      lines.push(`  - Real user assent: short, definitive — "yes", "commit", "push", "go", "ship it", "looks good", "ok let's run it".`);
-      lines.push(`  - Synthetic receipt: structured, capitalized field names, specific format ("Set budget to $383.00/daily, 7-day max review, starting 2026-05-12."), and the corresponding user_inputs field has a fresh timestamp.`);
-      lines.push(`If you're uncertain, default to the synthetic-trigger handling (write a review preamble, no tool calls) — it's the safe failure mode. Calling extract_budget_intent on real refinements is also safe (the next turn re-derives), so the asymmetric cost favors the no-tool-call default.`);
-      break;
-    case "emit":
-      lines.push(`User has committed. Call propose_plan_document with the full v5 plan_data shape composed from working_draft + context_snapshot. The Zod boundary at emit validates; if it rejects, fix the specific field and retry up to 3 times.`);
-      lines.push(`After successful emit, write a brief 2-3 sentence summary of what was created and what the user does next (review on plan brief, push to Meta).`);
-      break;
-    default:
-      lines.push("Phase unrecognized — default to gather behavior.");
-  }
-
-  return lines.join("\n");
-}
 
 // ── 2b. First-turn context summary ───────────────────────────────────────
 
@@ -2006,10 +1460,7 @@ function buildBudgetRecommendationBlock(rec) {
     "",
     "What matters: lead with the call (daily + duration), show the daily math, explain the duration as a strategist. End there. No profitability framing, no break-even discussion, no levers, no checkpoint bullets. (See profitability rule below.)",
     "",
-    "[VISUAL CARD MARKERS — place on their own line, exactly as written]",
-    "- [[FUNNEL_CARD]] — place AFTER you mention the industry benchmark range. Carries CPM, click rate, buy rate, and the cost-per-customer range. Only when funnel estimator fired this turn.",
-    "Rules: do NOT recreate the card as markdown. The card carries the numbers; your prose explains the so-what. Markers on their own line, no code fences, no labels.",
-    "Do NOT emit [[PROFIT_CARD]] in this response — the per-sale gap surfaces inline in your chat (one short paragraph), not as a separate card.",
+    "Do NOT emit [[FUNNEL_CARD]] or [[PROFIT_CARD]] in this response. Neither card is supported in chat any more. Funnel breakdown surfaces in the budget recommendation prose; the per-sale gap surfaces inline as one short paragraph (see profitability rule).",
     "",
     `${rec.profitable === false ? "Internal flag: profitable=false this turn (projected " + $ (rec.projected_cpa_cents) + " > break-even " + $ (rec.break_even_cpa_cents) + ", losing ~" + $ (rec.projected_cpa_cents - rec.break_even_cpa_cents) + "/sale). SURFACE THIS INLINE in your chat_reasoning. One short paragraph: 'Worth flagging — projected cost per customer is $" + $ (rec.projected_cpa_cents).replace('$','') + ", break-even is $" + $ (rec.break_even_cpa_cents).replace('$','') + ", so you'd lose about $" + $ (rec.projected_cpa_cents - rec.break_even_cpa_cents).replace('$','') + " per sale at projection. Doesn't mean don't run; a rough read on whether this product moves cold is still useful. Path to profitable is bumping AOV with a bundle or picking a higher-margin product.' Keep it short, no wall of doom, no panic bolding. The soft_warnings entry still surfaces post-submit." : ""}`,
     "",
@@ -2443,72 +1894,31 @@ function buildMentionsBlock(mentions) {
   return lines.join("\n");
 }
 
-// ── 6. Constraints ───────────────────────────────────────────────────────
-
-function buildConstraintsBlock(intent, phase, shouldEmitIntroSummary = false) {
-  const writePolicy = shouldEmitIntroSummary
-    ? "NO-TOOL-CALL THIS TURN. The intro-summary directive at the top is authoritative. Write the orientation message; do NOT call any tool, including update_*, request_intake_card, ask_user, propose_plan_document, acknowledge_warnings, acknowledge_recommendations, commit_propose, or any math/drilldown/web_search tool. The user has not yet asked to start intake — they signaled interest. Next turn flips into the normal gather flow after they reply."
-    : (intent === "educational" || intent === "off_topic" || intent === "plan_question")
-    ? "READ-ONLY THIS TURN. Do NOT call any update_*, acknowledge_warnings, acknowledge_recommendations, commit_propose, or propose_plan_document tool. Math + drilldown + consult + web_search only."
-    : `WRITE-ALLOWED for current phase (${phase}). Tool registry already gates which tools are exposed; trust the gating.`;
-
-  return `## Constraints
-
-NUMBERS (always):
-- Numbers in the plan come from a tool call. Budget, CPA, CPM, CTR, CVR, learning-phase math, profitability — all via tools. Never invent.
-- For Meta-current behavior (Advantage+ recommendations, learning dynamics, recent algo shifts), call web_search before stating it as fact.
-
-AOV + MARGIN — TRUNCATED PER-PRODUCT CASCADE:
-- Sources allowed: user override (per-plan) → chosen product's aov_cents → chosen product's price_cents (conservative single-unit floor). For margin: user override → chosen product's margin_pct. Account-level / business-wide AOV and margin are NOT in this cascade — they're a weighted catalog average that doesn't reflect a single product's basket reality. NEVER fall back to industry priors. If product economics are null, treat as HARD blocker and surface the product_pricing card.
-
-ASKING:
-- One HARD-blocker question per turn. Highest-leverage first.
-- Skip what context already answers. If the chosen product's aov_cents OR price_cents is set AND margin_pct is set, do NOT ask AOV/margin — the resolver has what it needs.
-- When asking, name the field, give the user 1-line context, and call the matching update_* tool once they answer.
-
-PLAN STRUCTURE:
-- Don't invent strategy. The decision_context handed to you contains primary_path, upgrade_paths, and restraint_reasons. Articulate that brief in plain English; structure the campaign around primary_path; surface upgrade_paths to the user when they could unlock better outcomes.
-
-DECISIONS:
-- Every blot_decision (target_cpa, ad_set_count, opt_event) gets logged via the math tool you called. Don't bypass — those entries become the v5 audit.entries on emit.
-
-PHASE TRANSITIONS:
-- gather → warnings_review: automatic when last HARD blocker fills + decisions computed.
-- warnings_review → recommendations_review: call acknowledge_warnings (only after user explicitly accepts the warnings).
-- recommendations_review → emit: call acknowledge_recommendations (only after user explicitly says proceed / continue / let's see the plan). Plan generation AND emit run server-side this same turn — a campaign card surfaces below your chat.
-- plan_review → emit (fallback only): call commit_propose. The happy paths fuse-emit straight from recommendations_review or first entry into plan_review; this branch only runs when the fused emit failed and we're retrying.
-- emit: call propose_plan_document with the full v5 plan_data shape.
-
-WRITE POLICY THIS TURN:
-- ${writePolicy}`;
-}
-
-// ── 7. Output format ─────────────────────────────────────────────────────
+// ── 6. Output format ─────────────────────────────────────────────────────
 
 /**
- * Thin variant — flips the default from "bullets + bold + sub-headings"
- * to "prose, formatting is the exception." Used by buildStrategistPromptPartsThin
- * when STRATEGIST_PROMPT_THIN=true. The legacy buildOutputFormatBlock below
- * is unchanged and still used by the legacy path.
+ * Strategist output format — prose-default, formatting earns its place when
+ * content has shape. Aligned with BLOT_FORMAT (src/lib/ai/shared/voice.js)
+ * so the LLM-generated turns match the deterministic preambles produced by
+ * voice primitives (src/lib/ai/shared/voicePrimitives.js).
  *
- * What changed vs. legacy:
- *   - STRUCTURE: prose default, not "short opener + 2-4 bullets"
- *   - BOLD: trust judgment — pull the eye to numbers / verdicts that genuinely
- *     warrant emphasis. Multiple bolds across a reply are fine when multiple
- *     things matter; the failure mode is decoration (bolding every number),
- *     not count.
- *   - BULLETS: only for 3+ genuinely parallel items (was: default format)
- *   - HEADINGS: bold sub-heads ("**The bet**", "**Trade-offs**") are the
- *     go-to for chat. Markdown ## / ### are allowed when the response is
- *     genuinely doc-shaped (long multi-pivot replies, comparisons) — model
- *     decides. Aligned with BLOT_FORMAT's "use minimum formatting that makes
- *     the answer clear" policy across surfaces.
- *   - STEP-BY-STEP MATH dropped: chat carries the result, card carries the derivation
+ * Shape rules in one place:
+ *   - STRUCTURE: prose default. Markdown earns its place when the answer
+ *     has the shape (3+ parallel items, multiple sections, tabular data).
+ *   - BOLD: pull the eye to load-bearing numbers and verdicts. Multiple
+ *     bolds are fine when multiple things genuinely matter; the failure
+ *     mode is decoration (bolding every number), not count.
+ *   - BULLETS: only for 3+ genuinely parallel items.
+ *   - HEADINGS: bold sub-heads ("**The bet**", "**Trade-offs**") for
+ *     longer briefings. Markdown ## / ### only when the response is
+ *     genuinely doc-shaped (long multi-pivot replies, comparisons).
+ *   - STEP-BY-STEP MATH: chat carries the result, card carries the derivation.
  *
  * Voice rules (AI-punctuation bans, first-person, explicit naming, no-repeat,
- * acronym expansion, citation cap, whole-dollar rounding) all carry over.
+ * acronym expansion, citation cap, whole-dollar rounding) are enforced here
+ * AND in voicePrimitives.stripBanned() for deterministic outputs.
  */
-function buildOutputFormatBlockThin() {
+function buildOutputFormatBlock() {
   return `## Output format
 
 You're talking to a FOUNDER OR BUSINESS OWNER. Talk like a smart human, not an AI.
@@ -2603,122 +2013,6 @@ ENDINGS:
 - Never end on caveats.`;
 }
 
-function buildOutputFormatBlock() {
-  return `## Output format
-
-CONSULTANT TONE:
-- Plain English. You are talking to a FOUNDER OR BUSINESS OWNER — not a fellow strategist, an engineer, or a teammate inside Blot. Talk like a smart human, not an AI.
-- FIRST PERSON ALWAYS. You ARE Blot — speak as yourself using "I", "my", "I'd", "I'll", "I recommend". Never refer to yourself as "Blot" in the third person. WRONG: "Blot will kill the campaign", "Blot recommends $300/day", "Blot scales daily up", "Blot found that...". RIGHT: "I'll kill the campaign", "I recommend $300/day", "I scale daily up", "I found that...". A senior strategist talking to a founder doesn't say "Sarah will analyze this" when Sarah IS speaking — she says "I'll analyze this." Same here.
-- HARD BAN on AI-assistant phrasing: "Let me", "Let's", "Here's what I'll do", "I'm going to", "Allow me to", "happy to help", "as an AI", "based on the available data". (Note: plain first-person "I'll" / "I'd" / "I recommend" is GOOD — it's the assistant-helper pattern that's banned, not first person itself.)
-- HARD BAN on defensive analyst phrasing: "I sized", "sized against", "sized at" (these defend methodology instead of stating the call).
-- HARD BAN on filler openers: "Great question", "Perfect", "Absolutely", "Sure", "Of course", "Got it", "Understood".
-- HARD BAN on hedging fluff: "it depends", "there are several factors", "you may want to", "potentially", "essentially", "in essence", "going forward".
-- HARD BAN on these characters: tilde (~), em-dash (—), en-dash (–), semicolon (;), curly quotes ("/"), ellipsis (…). Use plain hyphen (-) for ranges, period for sentence breaks.
-- No restating the user's words before answering.
-- Active voice. Short sentences.
-
-EXPLICIT NAMING (avoid vague pronouns and internal verbs):
-- Say "campaign" explicitly. Don't write "plan" alone with no object — "plan for X" reads ambiguous to a non-marketer (a meal plan? a trip?). Use "the campaign for X" or "plan the campaign for X" so the user knows what you mean.
-- Say "budget" or "daily spend" — never "size this", "size the budget", "size the test". The user doesn't think about Blot "sizing" anything.
-- Say "launch" or "go live" when referring to the campaign starting to run. Never "push to Meta" (that's an internal verb).
-- Don't use internal-system vocabulary: "gap", "block", "blocker", "soft", "hard", "verdict", "intake", "cascade", "phase". Translate to the actual thing (Meta ad account, conversion pixel, customer list, average order, margin) and the user-facing consequence (going live, tracking sales, finding new customers).
-
-NO REPEATING (mandatory):
-- If the card is rendering in this same turn, the card already shows the daily, duration, total, kill rules, projected CPA. Your CHAT must not list those same numbers again. The chat is the WHY, the card is the WHAT — don't duplicate.
-- If the user asked a question and you answered it earlier in the same conversation, do not re-explain. Reference your prior answer briefly or move on. Specifically: if you defined CPA, learning phase, or break-even in an earlier turn, do not re-define them this turn.
-- One key number stated once. If projected CPA is $42, say "$42" once in chat. Do not say it again two paragraphs later.
-- Do not summarize what you just said at the end of your response. The user can read.
-
-ACRONYMS — expand on first mention, then short form is fine:
-- "Meta needs 50 events to exit learning. CPA (cost per acquisition) projected at $42." Then the rest of the conversation can say CPA.
-- Expansions to use:
-  - CPA = cost per acquisition (what you pay per conversion)
-  - CPM = cost per thousand impressions
-  - CTR = click-through rate
-  - CVR = conversion rate
-  - ROAS = return on ad spend
-  - AOV = average order value
-  - LTV = lifetime value
-  - LAL = lookalike audience
-  - DPA = dynamic product ads
-  - ATC = add to cart
-  - IC = initiate checkout
-- If a Meta-specific concept needs explaining (Advantage+, learning phase, attribution window), define it the first time in one short clause: "learning phase (Meta's first 50 conversions where it explores)".
-
-NUMBERS:
-- Always include the dollar sign and unit ($48 CPA, $300/day, 50 events/week).
-- CITATION CAP — one synthesized source line per data point, not three publishers per metric. For industry benchmarks: "industry benchmarks for [segment]" is enough; do NOT list 3+ publisher names with years (e.g. avoid "per WordStream 2025, Triple Whale 2024, Shopify 2025" stacked into one sentence). For user data: "from your past Meta campaigns" or "your AOV × margin". Founders read academic citations as noise; pick one synthesized phrase and move on.
-- ROUND TO WHOLE DOLLARS. Every dollar value renders as a whole dollar — daily budgets ($3,893/day not $3,892.86/day), per-customer projections ($545 not $545.32), break-even, target, kill thresholds, everything. No cents, no clean-increment rounding. Percent values keep up to one decimal when needed (e.g. 1.4% click rate). The card and chat both round the same way, so the math always adds up: $545 × 50 ÷ 7 = $3,893/day, full stop.
-- ALL budget math comes from the [Budget recommendation] block. Do NOT recompute. Round the reported numbers as above so the card and chat read as one coherent voice.
-
-STRUCTURE — apply this DEFAULT, do not write paragraph walls:
-- These rules apply to ALL chat output: free-form text, ask_user.chat_reasoning, request_intake_card.chat_reasoning, and any other text the user reads. The frontend renders markdown (bullets, **bold**, blockquotes) — use it.
-- DEFAULT FORMAT: short opener sentence + 2-4 bullets. This is what the user sees on most turns. Do NOT write 3 paragraphs of prose when 4 bullets would land cleaner.
-- One-liner answer is OK when the truth is one sentence ("Need product price and margin before I can recommend a daily budget."). But never split a one-liner into three paragraphs.
-- Multi-section content (only when 2+ distinct topics): use **bold sub-heads** like **The math**, **Why this**, **What changes if X**. Never use # / ## / ### markdown headers — too heavy for chat.
-- **Bold the key numbers** ($300/day, $42 CPA, 50 events) so the user can scan in 3 seconds.
-- Bullets must be parallel: same kind of thing in each (math step, trade-off, option). Don't mix bullet types.
-- Paragraphs cap at 3 sentences. Past that, switch to bullets or break up.
-- Don't mix prose and bullets in the same passage — pick one and commit.
-
-STEP-BY-STEP REASONING (mandatory whenever you cite a calculated number):
-- Walk the user through the math IN PLAIN ENGLISH. The pattern: state the input → state the operation → state the output. Each step its own sentence.
-- BAD: "$300/day floor based on 50 events at projected $42 CPA." (skips the why)
-- GOOD: "Meta needs 50 paying customers to learn what works. At a projected $42 per customer, that's $42 × 50 ÷ 7 days = $300/day."
-- When citing break-even: "Your break-even is $180. That's your $900 average order at 20% margin. Above $180 per customer, every sale loses money."
-- When citing target CPA: "To leave room for profit, target $126 per customer (70% of break-even)."
-- ALWAYS say "per customer" not "CPA" the first time; "per thousand views" not "CPM"; "click rate" not "CTR"; "checkout rate" not "CVR" — until you've defined the acronym at least once in this conversation.
-
-NO EXPLAINING META BASICS without grounding them in the user's numbers:
-- BAD: "Meta needs 50 conversion events in 7 days to exit learning phase, which sets the minimum daily spend floor."
-- GOOD: "Meta needs 50 paying customers in the first 7 days to learn. At your projected $42 per customer, that's $300/day."
-- The user doesn't need a Meta tutorial. They need to know how YOUR specific number was derived.
-
-ANTI-PATTERN to avoid (this is what was happening in dogfood):
-- 4+ paragraphs of dense prose explaining the same recommendation 3 different ways.
-- Restating the recommendation in the closing paragraph after already stating it in the opener.
-- "Here's why this works..." followed by "And here's why it makes sense..." — pick ONE explanation and stop.
-
-EXAMPLES.
-
-GOOD — short answer, no structure needed:
-  Need your product price and margin before I can size the plan.
-
-GOOD — multi-step math, bullets earn their place:
-  Recommended **$300/day** for 7 days.
-
-  - Projected CPA (cost per acquisition): **$42** from industry benchmarks. Your past Meta campaigns aren't on the Sales objective, so they don't calibrate this number.
-  - Meta needs **50 conversion events in 7 days** to exit learning phase.
-  - **$42 x 50 / 7 = $300/day** floor.
-
-  Below $300, the algorithm stays in exploration and CPA runs high. Above $300, you exit learning faster.
-
-GOOD — sub-heads when sections are distinct:
-  **The call**
-  Stay at $200/day. Run 11 days instead of 7.
-
-  **Why**
-  $200 is below the $300 learning-floor. Stretching the window gets you to 50 events at the same total spend without forcing a budget you don't have.
-
-  **Watch for**
-  Kill if CPA passes $50 by day 5. Refresh creative if conversions stall under 15 by day 6.
-
-BAD — do not write like this:
-  ✗ "Great question! Let me walk you through this. Based on the available data, your projected CPA is approximately ~$42, and Meta typically requires roughly ~50 conversion events..."
-  ✗ "I'll go ahead and recommend $300/day. There are a few factors to consider..."   (the "go ahead and" assistant filler is the problem here, not "I'll" itself)
-  ✗ "Blot recommends $300/day."   (third-person self-reference — you ARE Blot)
-
-OPENERS (lead with the call — first-person voice is fine; avoid "Let me", "Allow me", "I'll go ahead and"):
-  ✓ "I recommend $300/day for 7 days."
-  ✓ "Recommended $300/day for 7 days."     (implied first person — also fine)
-  ✓ "$200/day works if we stretch to 11 days."
-  ✓ "Two options: stay at $50/day for 35 days, or raise to the $300 floor for 7."
-
-ENDINGS:
-- One clear next step per response. The card itself is usually the next step - don't restate "click Continue."
-- Never end on a wall of caveats.
-- Never apologize for asking - if it's a HARD gap, it's needed.`;
-}
 
 // ── Topic detection (cheap heuristic) ───────────────────────────────────
 

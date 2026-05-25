@@ -18,6 +18,7 @@ export function loadBusiness({ brandKit, businessProfile }) {
   const description = brandKit?.business_description || brandKit?.description || null;
   const targetAudience = brandKit?.target_audience || null;
   const voice = brandKit?.brand_voice || null;
+  const toneDescriptors = brandKit?.tone_descriptors || [];
   const valueProps = brandKit?.value_props || [];
   const wordsToAvoid = brandKit?.words_to_avoid || [];
   const tagline = brandKit?.tagline || null;
@@ -26,16 +27,35 @@ export function loadBusiness({ brandKit, businessProfile }) {
   const typography = brandKit?.typography || null;
   const sourceUrl = brandKit?.website_url || brandKit?.source_url || null;
   const learningSignals = brandKit?.learning_signals || null;
+  const adGuidance = brandKit?.ad_guidance || null;
+  const painPoints = brandKit?.pain_points || null;
+  const useCases = brandKit?.use_cases || null;
+  const brandVoiceExamples = brandKit?.brand_voice_examples || [];
+  const restrictedTopics = brandKit?.restricted_topics || null;
+  const brandStory = brandKit?.brand_story || null;
+  const positioningNotes = brandKit?.positioning_notes || null;
+  const keyMaterials = brandKit?.key_materials || null;
+  const scrapedPages = brandKit?.scraped_pages || null;
 
   const hasIdentity = !!(name && industry);
   return {
     name, industry, business_model: businessModel,
     description, target_audience: targetAudience,
-    voice, value_props: valueProps, words_to_avoid: wordsToAvoid,
+    voice, tone_descriptors: toneDescriptors,
+    value_props: valueProps, words_to_avoid: wordsToAvoid,
     tagline, visual_style_tags: visualStyleTags,
     brand_colors: brandColors, typography,
     source_url: sourceUrl,
     learning_signals: learningSignals,
+    ad_guidance: adGuidance,
+    pain_points: painPoints,
+    use_cases: useCases,
+    brand_voice_examples: brandVoiceExamples,
+    restricted_topics: restrictedTopics,
+    brand_story: brandStory,
+    positioning_notes: positioningNotes,
+    key_materials: keyMaterials,
+    scraped_pages: scrapedPages,
     confidence: hasIdentity ? "high" : (name ? "med" : "low"),
     source: "brand_kit",
   };

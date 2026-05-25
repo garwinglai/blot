@@ -10,16 +10,19 @@ export const MODES = {
   PLAN: "plan",
   ANALYZE: "analyze",
   CONVERSE: "converse",
+  BUILD: "build",
 };
 
 export const MODE_LABELS = {
   plan: "Planning",
   analyze: "Analyzing",
   converse: null,
+  build: "Building ads",
 };
 
 export const MODE_COLORS = {
   plan: "text-paper/60",
   analyze: "text-apricot/80",
   converse: null,
+  build: "text-plum/70",
 };

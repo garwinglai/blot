@@ -27,6 +27,7 @@ import { buildPlanStructureText } from "@/lib/ads/business/buildPlanStructure";
 import { enrichIntakeCardRequest } from "@/lib/ai/agents/strategist/sharedHelpers";
 import { loadStrategistContext } from "@/lib/ai/agents/strategist/loadContext";
 import { computeBudgetRecommendation } from "@/lib/ai/agents/strategist/computeBudgetRecommendation";
+import { computeBudgetStrategy } from "@/lib/ai/agents/strategist/computeBudgetStrategy";
 import { nextIntakeCard } from "./stateHelpers";
 
 /**
@@ -46,6 +47,25 @@ async function fetchProductTitles(supabase, userId, productIds) {
     return new Map();
   }
   return new Map((rows || []).map((r) => [r.id, r.title]));
+}
+
+/**
+ * Mirror of fetchProductTitles for assets. The assets table has no `title`
+ * column — uses file_name (e.g. "lifestyle_shot.jpg") as the human-readable
+ * label so Blot can reference the file rather than the bare UUID in chat.
+ */
+async function fetchAssetTitles(supabase, userId, assetIds) {
+  if (!assetIds || assetIds.length === 0) return new Map();
+  const { data: rows, error } = await supabase
+    .from("assets")
+    .select("id, file_name")
+    .eq("user_id", userId)
+    .in("id", assetIds);
+  if (error) {
+    console.warn("[blot:diag] fetch_asset_titles failed:", error.message);
+    return new Map();
+  }
+  return new Map((rows || []).map((r) => [r.id, r.file_name]));
 }
 
 /**
@@ -120,10 +140,16 @@ async function buildMentionScope(supabase, userId, history, currentMentions, con
   const histCampaignIds = stripCurrent(historyCampaignIds);
 
   const allProductIds = Array.from(new Set([...currentProductIds, ...histProductIds]));
-  const productTitles = await fetchProductTitles(supabase, userId, allProductIds);
+  const allAssetIds = Array.from(new Set([...currentAssetIds, ...histAssetIds]));
+  const [productTitles, assetTitles] = await Promise.all([
+    fetchProductTitles(supabase, userId, allProductIds),
+    fetchAssetTitles(supabase, userId, allAssetIds),
+  ]);
 
   const hydrateProducts = (ids) =>
     ids.map((id) => ({ id, title: productTitles.get(id) || null }));
+  const hydrateAssets = (ids) =>
+    ids.map((id) => ({ id, title: assetTitles.get(id) || null }));
   const idOnly = (ids) => ids.map((id) => ({ id, title: null }));
 
   // Active product = the locked focus for this conversation. Two layers:
@@ -140,12 +166,12 @@ async function buildMentionScope(supabase, userId, history, currentMentions, con
   const scope = {
     current: {
       products: hydrateProducts(currentProductIds),
-      assets: idOnly(currentAssetIds),
+      assets: hydrateAssets(currentAssetIds),
       campaigns: idOnly(currentCampaignIds),
     },
     history: {
       products: hydrateProducts(histProductIds),
-      assets: idOnly(histAssetIds),
+      assets: hydrateAssets(histAssetIds),
       campaigns: idOnly(histCampaignIds),
     },
     activeProductId: effectiveActiveProductId,
@@ -249,6 +275,10 @@ export async function runBlot(args) {
     needsExtendedThinking = false,
     model = null,
     mentions = null,
+    // Creative-phase context — passed in pre-assembled by the route handler
+    // when a campaign-pinned conversation has an approved plan that hasn't
+    // been pushed yet. Drives the [CREATIVE PHASE] system prompt block.
+    creativePhase = null,
   } = args;
 
   const safeEnqueue = (data) => {
@@ -316,10 +346,16 @@ export async function runBlot(args) {
   //
   // Gated on working_draft having a product picked. Skips the load cost on
   // converse turns, analyst turns, and the cold "no plan yet" case.
+  //
+  // SKIPPED entirely in the creative phase — the [NEXT TOPIC] block is for
+  // intake-card prefill, which doesn't apply once the plan is approved. The
+  // creative phase has its own context block ([CREATIVE PHASE] via
+  // loadCreativePhaseContext) and doesn't need this preload.
   let intakeContextSnapshot = null;
   let intakeBudgetRec = null;
   let intakeNextField = null;
-  if (state.workingDraft?.user_inputs?.product_id_choice) {
+  const productIdChoice = state.workingDraft?.user_inputs?.product_id_choice;
+  if (productIdChoice && !creativePhase) {
     try {
       const ctxResult = await loadStrategistContext({
         supabase,
@@ -330,6 +366,11 @@ export async function runBlot(args) {
         businessProfile,
         mode: "plan",
         objective: "SALES",
+        // Hint mode: fetches the chosen product + a couple alternatives
+        // rather than the full catalog (~17 products + 17 signed URLs).
+        // On a 17-product catalog this trims ~500-1500ms off every chat
+        // turn during intake.
+        chosenProductIdHint: productIdChoice,
       });
       intakeContextSnapshot = ctxResult?.context_snapshot || null;
       intakeNextField = nextIntakeCard(state.workingDraft, intakeContextSnapshot);
@@ -348,6 +389,29 @@ export async function runBlot(args) {
           console.warn("[runBlot] budgetRec compute failed:", err?.message);
           return null;
         });
+        // Persist recommendation + derived strategy onto workingDraft so the
+        // budget_schedule card prefill (enrichIntakeCardRequest →
+        // decisions.budget_strategy) sees the recommended_daily_cents /
+        // recommended_duration_days the LLM is about to cite in chat. Without
+        // this, the card opens without a "Use Blot's recommendation" button
+        // even though the recommendation exists in this turn's context.
+        // Mirrors the syntheticTrigger path.
+        if (intakeBudgetRec) {
+          const budgetStrategy = computeBudgetStrategy({
+            workingDraft: state.workingDraft,
+            contextSnapshot: intakeContextSnapshot,
+            budgetRecommendation: intakeBudgetRec,
+            extracted: state.workingDraft?.user_inputs?.budget_extraction || null,
+          });
+          state.workingDraft = {
+            ...state.workingDraft,
+            blot_decisions: {
+              ...(state.workingDraft.blot_decisions || {}),
+              budget_recommendation: intakeBudgetRec,
+              ...(budgetStrategy && { budget_strategy: budgetStrategy }),
+            },
+          };
+        }
       }
     } catch (err) {
       console.warn("[runBlot] strategist context preload failed:", err?.message);
@@ -372,6 +436,7 @@ export async function runBlot(args) {
     intakeContextSnapshot,
     intakeBudgetRec,
     intakeNextField,
+    creativePhase,
   });
 
   const ctx = {
@@ -391,6 +456,15 @@ export async function runBlot(args) {
     userMessage: userMessageContent,
     mentionScope,
     latestPendingIntakeCardType,
+    // Creative-phase signals — toolRegistry uses these to gate the
+    // creative-phase tool surface (propose/revise/confirm/generate/etc.)
+    // so it only registers when there's actually a plan in the creative
+    // phase. activeAdIndex flows from pageContext via loadCreativePhase
+    // and lets per-ad tools (propose_field_revision, regenerate_single_ad)
+    // default to the focused ad when the user omits an explicit index.
+    creativePhase: !!creativePhase,
+    creativePhasePlanId: creativePhase?.planId || null,
+    activeAdIndex: typeof creativePhase?.activeAdIndex === "number" ? creativePhase.activeAdIndex : null,
   };
 
   const tools = buildBlotTools(ctx, state);

@@ -12,6 +12,9 @@ import { ApprovalCard } from "../ApprovalCard";
 import PlanEditApprovalCard from "../PlanEditApprovalCard";
 import CampaignActionApprovalCard from "../CampaignActionApprovalCard";
 import MultiActionApprovalCard from "../MultiActionApprovalCard";
+import CreativePlanApprovalCard from "../CreativePlanApprovalCard";
+import FieldRevisionApprovalCard from "../FieldRevisionApprovalCard";
+import AssetUploadPromptCard from "../AssetUploadPromptCard";
 import { buildPlanEditPayload } from "@/lib/ads/business/applyPlanEdit";
 import AudienceTypeChoice from "../AudienceTypeChoice";
 import BudgetConfirmChoice from "../BudgetConfirmChoice";
@@ -37,7 +40,6 @@ import {
   StrategistBudgetScheduleCard,
   StrategistSetupCard,
   StrategistProfitabilityCard,
-  StrategistFunnelCard,
   StrategistRecommendationsCard,
 } from "../StrategistCards";
 import { PlanContinueButton } from "../PlanContinueButton";
@@ -283,27 +285,6 @@ function renderProseWithCards({ message, variant, onSendMessage, goChipStale, pl
       ),
     });
   }
-  if (meta.funnel_card) {
-    const f = meta.funnel_card;
-    cards.push({
-      marker: "FUNNEL_CARD",
-      node: (
-        <StrategistFunnelCard
-          cpmLow={f.cpm_low}
-          cpmHigh={f.cpm_high}
-          ctrLow={f.ctr_low}
-          ctrHigh={f.ctr_high}
-          cvrLow={f.cvr_low}
-          cvrHigh={f.cvr_high}
-          cpaLow={f.cpa_low}
-          cpaHigh={f.cpa_high}
-          cpaSized={f.cpa_sized}
-          contextNote={f.context_note}
-        />
-      ),
-    });
-  }
-
   const content = message.content || "";
   if (!cards.length) {
     return <MessageContent content={content} isUser={false} variant={variant} onSendMessage={onSendMessage} goChipStale={goChipStale} />;
@@ -711,7 +692,75 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
           onRefetchMessages={onRefetchMessages}
         />
       )}
-      {!rejected && pendingAction && pendingAction.action !== "update_plan" && pendingAction.action !== "campaign_action" && pendingAction.action !== "multi_action" && isLatestPendingMessage && (
+      {pendingAction && pendingAction.action === "confirm_creative_plan" && (
+        <CreativePlanApprovalCard
+          pendingAction={pendingAction}
+          appliedStatus={message.metadata?.pending_action_status || null}
+          messageIdReady={Boolean(message.id) && !String(message.id).startsWith("temp-")}
+          onPersistStatus={async ({ status, appliedChanges }) => {
+            if (!message.id || String(message.id).startsWith("temp-")) return;
+            try {
+              const res = await fetch(`/api/messages/${message.id}`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ pending_action_status: status, applied_changes: appliedChanges }),
+              });
+              if (!res.ok) console.error("[confirm-creative-plan] persist status failed", res.status);
+              onRefetchMessages?.();
+            } catch (err) {
+              console.error("[confirm-creative-plan] persist status threw", err);
+            }
+          }}
+        />
+      )}
+      {pendingAction && pendingAction.action === "propose_field_revision" && (
+        <FieldRevisionApprovalCard
+          pendingAction={pendingAction}
+          appliedStatus={message.metadata?.pending_action_status || null}
+          messageIdReady={Boolean(message.id) && !String(message.id).startsWith("temp-")}
+          onRefetchMessages={onRefetchMessages}
+          onPersistStatus={async ({ status, appliedChanges }) => {
+            if (!message.id || String(message.id).startsWith("temp-")) return;
+            try {
+              await fetch(`/api/messages/${message.id}`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ pending_action_status: status, applied_changes: appliedChanges }),
+              });
+              onRefetchMessages?.();
+            } catch (err) {
+              console.error("[propose-field-revision] persist status threw", err);
+            }
+          }}
+        />
+      )}
+      {pendingAction && pendingAction.action === "request_asset_upload" && (
+        <AssetUploadPromptCard
+          pendingAction={pendingAction}
+          appliedStatus={message.metadata?.pending_action_status || null}
+          onPersistStatus={async ({ status, appliedChanges }) => {
+            if (!message.id || String(message.id).startsWith("temp-")) return;
+            try {
+              await fetch(`/api/messages/${message.id}`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ pending_action_status: status, applied_changes: appliedChanges }),
+              });
+              onRefetchMessages?.();
+            } catch (err) {
+              console.error("[request-asset-upload] persist status threw", err);
+            }
+          }}
+        />
+      )}
+      {!rejected && pendingAction
+        && pendingAction.action !== "update_plan"
+        && pendingAction.action !== "campaign_action"
+        && pendingAction.action !== "multi_action"
+        && pendingAction.action !== "confirm_creative_plan"
+        && pendingAction.action !== "propose_field_revision"
+        && pendingAction.action !== "request_asset_upload"
+        && isLatestPendingMessage && (
         <ApprovalCard
           pendingAction={pendingAction}
           conversationId={conversationId}

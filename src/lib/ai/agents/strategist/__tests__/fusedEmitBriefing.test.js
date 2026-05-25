@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect } from "vitest";
 import { buildStrategistPromptParts } from "../systemPrompt";
 
 // The fused-emit briefing is the strategist's chat response paired with the
@@ -55,14 +55,6 @@ function fusedEmitArgs(overrides = {}) {
 }
 
 describe("fused-emit briefing prompt structure", () => {
-  const originalThinEnv = process.env.STRATEGIST_PROMPT_THIN;
-
-  afterEach(() => {
-    if (originalThinEnv === undefined) delete process.env.STRATEGIST_PROMPT_THIN;
-    else process.env.STRATEGIST_PROMPT_THIN = originalThinEnv;
-    delete process.env.STRATEGIST_PROMPT_THIN; // default: thin variant
-  });
-
   it("always includes Section 1 summary directive when plan is emitted", () => {
     const { dynamicSuffix } = buildStrategistPromptParts(fusedEmitArgs());
     expect(dynamicSuffix).toContain("Section 1: Summary of inputs");

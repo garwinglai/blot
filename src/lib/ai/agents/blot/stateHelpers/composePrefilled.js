@@ -31,6 +31,61 @@ function pickFromMentions(mentions) {
   return { product_id_choice: id };
 }
 
+// Hard cap on accumulated asset_ids to keep the working_draft JSONB lean.
+// 20 is well above what any real plan chat will reference — going higher
+// would just bloat the metadata column without helping the creative phase.
+const MAX_ASSET_IDS = 20;
+
+/**
+ * Normalize the wire shape of mentions.assets into a clean string[] of UUIDs.
+ *
+ * resolveMentionsFromText (client) hands us bare id strings; older annotation-
+ * driven callers may pass `{ id, ... }` objects. Tolerate both. Drop anything
+ * that isn't a non-empty string after normalization — we'd rather lose a
+ * malformed mention than persist garbage into working_draft.
+ */
+export function normalizeAssetMentions(rawMentions) {
+  const list = Array.isArray(rawMentions) ? rawMentions : [];
+  const ids = [];
+  for (const item of list) {
+    const id = typeof item === "string" ? item : item?.id;
+    if (typeof id === "string" && id.trim().length > 0) ids.push(id.trim());
+  }
+  return ids;
+}
+
+/**
+ * Merge new asset mentions into an existing asset_ids array. Pure — returns
+ * a new array or the existing one when nothing changed (caller can use
+ * referential equality to skip a write).
+ *
+ * Dedupes, preserves order of first appearance, and caps at MAX_ASSET_IDS
+ * to keep the metadata JSONB lean. New mentions appended at the end (most
+ * recent intent last).
+ *
+ * @param {string[]|undefined} existing  — current working_draft asset_ids
+ * @param {Array<string|{id:string}>} newRaw  — raw mentions.assets shape
+ * @returns {{ merged: string[], changed: boolean }}
+ */
+export function mergeAssetMentions(existing, newRaw) {
+  const current = Array.isArray(existing) ? existing.filter((id) => typeof id === "string" && id) : [];
+  const incoming = normalizeAssetMentions(newRaw);
+  if (incoming.length === 0) return { merged: current, changed: false };
+
+  const seen = new Set(current);
+  const next = [...current];
+  let added = 0;
+  for (const id of incoming) {
+    if (seen.has(id)) continue;
+    seen.add(id);
+    next.push(id);
+    added += 1;
+  }
+  if (added === 0) return { merged: current, changed: false };
+  const capped = next.length > MAX_ASSET_IDS ? next.slice(next.length - MAX_ASSET_IDS) : next;
+  return { merged: capped, changed: true };
+}
+
 /**
  * True when a contextSnapshot product row has every economics field filled.
  * Operates on the NORMALIZED snapshot shape (margin_pct / landing_page_url) —
@@ -104,6 +159,16 @@ export function composePrefilled(draft, context = {}) {
     if (inputs[field] != null && inputs[field] !== "") continue;
     patch[field] = value;
   }
+
+  // Accumulate any #-mentioned assets from this turn. Always merge against
+  // existing (don't gate on patch emptiness) — assets shared without a
+  // product mention still belong on the working_draft so the creative phase
+  // sees them.
+  const { merged: mergedAssets, changed: assetsChanged } = mergeAssetMentions(
+    inputs.asset_ids,
+    context.mentions?.assets,
+  );
+  if (assetsChanged) patch.asset_ids = mergedAssets;
 
   if (Object.keys(patch).length === 0) return draft || advanceWorkingDraft(null, {});
 

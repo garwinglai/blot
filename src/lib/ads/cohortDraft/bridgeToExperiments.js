@@ -1,0 +1,243 @@
+/**
+ * Bridge — synthesizes creative_experiments + generated_ads from a complete
+ * creative_cohort_drafts row. Runs at approve-creatives time so the Meta push
+ * pipeline (which still reads experiments + generated_ads) sees rows shaped
+ * exactly like the legacy LLM-generated path produced.
+ *
+ * Why this exists:
+ *   - cohort_drafts is the chat-driven editor's source of truth (one row per ad)
+ *   - Meta push reads creative_experiments (one row per angle, aggregating
+ *     hooks/headlines/primary_text/ctas across ads in that angle) joined to
+ *     generated_ads (one row per ad with image_url + experiment_id)
+ *   - This bridge converts the former into the latter shape so push works
+ *     unchanged
+ *
+ * Idempotency: deletes any existing experiments + generated_ads for the plan
+ * before re-inserting. Re-approving creatives (user edits after first approve
+ * then re-approves) gets a clean rebuild rather than orphaned rows.
+ *
+ * Pure as possible:
+ *   - bridgeCohortToRows(): pure transform (no I/O) → { experiments, ads }
+ *   - persistBridge(): the side-effectful wrapper that calls supabase
+ */
+
+import { deriveStatus } from "./cohortDraftShape";
+
+/**
+ * Group cohort creatives by angle and build the experiment + generated-ad
+ * row shapes the legacy pipeline expects. Pure — same input always produces
+ * same output. Does NOT call the DB.
+ *
+ * Returns:
+ *   {
+ *     experiments: [{ angle_id, hooks[], headlines[], primary_text[], ctas[], descriptions[], persona_inferred }],
+ *     adsPerExperimentIndex: [[{ asset_id, ad_set_id_local, placements, angle_id }, ...], ...],
+ *   }
+ *
+ * adsPerExperimentIndex is parallel to experiments — index i in experiments
+ * corresponds to the ads at index i in adsPerExperimentIndex. The caller
+ * inserts experiments first to get IDs, then maps those IDs onto the ads
+ * before inserting generated_ads.
+ */
+export function bridgeCohortToRows(creatives) {
+  const completeCreatives = (creatives || []).filter(
+    (c) => deriveStatus(c) === "complete",
+  );
+  if (completeCreatives.length === 0) {
+    return { experiments: [], adsPerExperimentIndex: [] };
+  }
+
+  // Group by angle_id derived from angle.label (lowercased, snake-cased) or
+  // angle.framework as fallback. The angle_id slot on creative_experiments
+  // is a free-string today — playbook angle keys like benefit/promo/social_proof
+  // come through verbatim, custom angles get a derived slug.
+  const groups = new Map();
+  for (const c of completeCreatives) {
+    const angleId = deriveAngleId(c.angle);
+    if (!groups.has(angleId)) {
+      groups.set(angleId, { angleId, angleObj: c.angle, ads: [] });
+    }
+    groups.get(angleId).ads.push(c);
+  }
+
+  const experiments = [];
+  const adsPerExperimentIndex = [];
+  for (const { angleId, angleObj, ads } of groups.values()) {
+    const hooks = dedupeByText(ads.map((c) => textVariant(c.hook)));
+    const headlines = dedupeByText(
+      ads.flatMap((c) => (c.copy?.headlines || []).map((h) => textVariant(h?.text))),
+    );
+    const primary_text = dedupeByText(
+      ads.flatMap((c) => (c.copy?.primary_texts || []).map((p) => textVariant(p?.text))),
+    );
+    const descriptions = dedupeByText(
+      ads.flatMap((c) => (c.copy?.descriptions || []).map((d) => textVariant(d?.text))),
+    );
+    const ctas = dedupeByText(ads.map((c) => textVariant(c.cta)));
+
+    experiments.push({
+      angle_id: angleId,
+      hooks,
+      headlines,
+      primary_text,
+      ctas,
+      descriptions,
+      // persona is unset in the chat-driven flow; downstream code tolerates null.
+      persona_inferred: null,
+      // Stash the human-readable angle label on metadata so v5 backfill at
+      // push time can render it in the analyzer attribution layer.
+      metadata: angleObj?.label
+        ? { angle_label: angleObj.label, awareness_level: angleObj.awareness_level || null }
+        : null,
+    });
+
+    adsPerExperimentIndex.push(
+      ads.map((c) => ({
+        asset_id: c.asset_id || null,
+        ad_set_id_local: `local_${c.ad_set_role || "cold"}_${c.ad_index}`,
+        placements: c.placements || null,
+        angle_id: angleId,
+      })),
+    );
+  }
+
+  return { experiments, adsPerExperimentIndex };
+}
+
+/**
+ * Persist the bridge output. Idempotent — deletes any prior experiments +
+ * generated_ads for this plan first, then inserts fresh rows. Reads asset
+ * URLs from the `assets` table in a single batched lookup so generated_ads
+ * carry the canonical image_url that push.js streams into Meta.
+ *
+ * @returns {Promise<{ experiment_count: number, ad_count: number }>}
+ */
+export async function persistBridge({ supabase, userId, planId, creatives }) {
+  const { experiments, adsPerExperimentIndex } = bridgeCohortToRows(creatives);
+  if (experiments.length === 0) {
+    return { experiment_count: 0, ad_count: 0 };
+  }
+
+  // 1. Wipe prior experiments + generated_ads for this plan (re-approve case).
+  //    generated_ads has plan_id, so wipe it directly. experiments has plan_id
+  //    too. Either order works — the cascade isn't enforced at DB level today.
+  await supabase.from("generated_ads").delete().eq("plan_id", planId).eq("user_id", userId);
+  await supabase
+    .from("creative_experiments")
+    .delete()
+    .eq("plan_id", planId)
+    .eq("user_id", userId);
+
+  // 2. Resolve asset_ids → image_url for every ad that references one. One
+  //    batched select; map by id for lookup. Assets without a public url get
+  //    a constructed signed url from storage_path.
+  const assetIds = adsPerExperimentIndex
+    .flat()
+    .map((a) => a.asset_id)
+    .filter((id) => typeof id === "string" && id);
+  let assetById = {};
+  if (assetIds.length > 0) {
+    const { data: rows = [] } = await supabase
+      .from("assets")
+      .select("id, storage_path, file_name")
+      .eq("user_id", userId)
+      .in("id", assetIds);
+    for (const row of rows) {
+      // storage_path lives under the "assets" Supabase storage bucket; the
+      // public-URL helper produces the canonical url push.js can stream from.
+      const { data: pub } = supabase.storage.from("assets").getPublicUrl(row.storage_path);
+      assetById[row.id] = pub?.publicUrl || null;
+    }
+  }
+
+  // 3. Insert experiments first, capturing the new IDs.
+  const expRows = experiments.map((e) => ({
+    user_id: userId,
+    plan_id: planId,
+    angle_id: e.angle_id,
+    hooks: e.hooks,
+    headlines: e.headlines,
+    primary_text: e.primary_text,
+    ctas: e.ctas,
+    persona_inferred: e.persona_inferred,
+    status: "proposed",
+  }));
+  const { data: insertedExperiments = [], error: expErr } = await supabase
+    .from("creative_experiments")
+    .insert(expRows)
+    .select("id, angle_id");
+  if (expErr) throw new Error(`experiments insert failed: ${expErr.message}`);
+
+  // experiments returned in insert order; map angle_id → id.
+  const expIdByAngle = {};
+  for (const row of insertedExperiments) expIdByAngle[row.angle_id] = row.id;
+
+  // 4. Insert generated_ads with experiment_id resolved.
+  const adRows = [];
+  experiments.forEach((e, i) => {
+    const experimentId = expIdByAngle[e.angle_id];
+    if (!experimentId) return;
+    for (const ad of adsPerExperimentIndex[i]) {
+      adRows.push({
+        user_id: userId,
+        plan_id: planId,
+        experiment_id: experimentId,
+        image_url: ad.asset_id ? assetById[ad.asset_id] || null : null,
+        status: "generated",
+        metadata: {
+          ad_set_id_local: ad.ad_set_id_local,
+          asset_id: ad.asset_id,
+          angle_id: ad.angle_id,
+          placements: ad.placements,
+          source: "cohort_bridge",
+        },
+      });
+    }
+  });
+
+  if (adRows.length === 0) {
+    return { experiment_count: insertedExperiments.length, ad_count: 0 };
+  }
+  const { error: adErr } = await supabase.from("generated_ads").insert(adRows);
+  if (adErr) throw new Error(`generated_ads insert failed: ${adErr.message}`);
+
+  return { experiment_count: insertedExperiments.length, ad_count: adRows.length };
+}
+
+// ── helpers ──────────────────────────────────────────────────────────────
+
+function deriveAngleId(angle) {
+  if (!angle) return "unspecified";
+  if (typeof angle === "string") return slug(angle);
+  if (angle.id) return slug(angle.id);
+  if (angle.label) return slug(angle.label);
+  if (angle.framework) return slug(angle.framework);
+  return "unspecified";
+}
+
+function slug(s) {
+  return String(s)
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+}
+
+function textVariant(text) {
+  if (typeof text !== "string") return null;
+  const trimmed = text.trim();
+  if (!trimmed) return null;
+  return { text: trimmed };
+}
+
+function dedupeByText(variants) {
+  const seen = new Set();
+  const out = [];
+  for (const v of variants) {
+    if (!v?.text) continue;
+    if (seen.has(v.text)) continue;
+    seen.add(v.text);
+    out.push(v);
+  }
+  return out;
+}

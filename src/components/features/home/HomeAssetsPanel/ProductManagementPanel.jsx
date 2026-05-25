@@ -9,6 +9,7 @@ import ProductRow, { PRODUCT_GRID } from "./ProductRow";
 
 const ProductImagePicker = lazy(() => import("./ProductImagePicker"));
 const ShopifyImportModal = lazy(() => import("./ShopifyImportModal/ShopifyImportModal"));
+const ProductReviewsPanel = lazy(() => import("./ProductReviewsPanel"));
 
 // Columns must align with PRODUCT_GRID in ProductRow.
 const SORT_COLUMNS = [
@@ -29,22 +30,27 @@ async function fetchProducts() {
 export default function ProductManagementPanel() {
   const { data: products, isLoading } = useSWR("shopify-products", fetchProducts);
   const { integrations } = useIntegrations();
-  const { openPanel, panelData } = useWorkspace();
+  const { openPanel, panelData, openTick, activePanel } = useWorkspace();
   const shopifyConnected = integrations.some((i) => i.platform === "shopify");
 
   // Prefill search from panelData.searchQuery so callers like the strategist
-  // setup card can open this panel scoped to a specific product. Re-syncs on
-  // every panelData reference change (each openPanel call) so re-clicking the
-  // same product after the user cleared the search re-applies the filter.
+  // setup card can open this panel scoped to a specific product. Keyed off
+  // openTick (incremented on every openPanel call) so re-clicking the same
+  // row reliably re-applies the filter — object identity on panelData alone
+  // doesn't change when the caller passes a stable row reference.
   const [search, setSearch] = useState(panelData?.searchQuery || "");
   useEffect(() => {
+    if (activePanel !== "products") return;
     if (panelData?.searchQuery) setSearch(panelData.searchQuery);
-  }, [panelData]);
+  }, [openTick, activePanel, panelData]);
   const [sortBy, setSortBy] = useState("name");
   const [sortDir, setSortDir] = useState("asc");
   const [pickerProductId, setPickerProductId] = useState(null);
   const [showAddMenu, setShowAddMenu] = useState(false);
   const [shopifyImportOpen, setShopifyImportOpen] = useState(false);
+  // When set, the panel swaps from the product table to the reviews
+  // screen for that product. Click "← Products" in the panel to clear.
+  const [reviewsProductId, setReviewsProductId] = useState(null);
   const addMenuRef = useRef(null);
 
   // "saving…" while any row-level or panel-level PATCH/POST/DELETE is in
@@ -219,6 +225,22 @@ export default function ProductManagementPanel() {
     );
   }
 
+  // Reviews screen swap — keeps the panel focused on one product at a
+  // time instead of opening a modal. Back button restores the table.
+  if (reviewsProductId) {
+    const product = (allProducts || []).find(
+      (p) => p.id === reviewsProductId,
+    );
+    return (
+      <Suspense fallback={<div className="flex-1" />}>
+        <ProductReviewsPanel
+          product={product}
+          onBack={() => setReviewsProductId(null)}
+        />
+      </Suspense>
+    );
+  }
+
   return (
     <div className="flex flex-col h-full overflow-hidden relative">
       {/* Search + Sort + Add */}
@@ -311,6 +333,7 @@ export default function ProductManagementPanel() {
                 onSetDefaultImage={(assetId) => handleSetDefaultImage(pid, assetId)}
                 onRemoveImage={(img) => handleRemoveImage(pid, img)}
                 trackSave={trackSave}
+                onOpenReviews={setReviewsProductId}
               />
             );
           })

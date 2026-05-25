@@ -272,7 +272,7 @@ export default function PlanningPill({
                   </li>
                 ))}
               </ul>
-              <div className="flex items-center justify-end pt-1">
+              <div className="flex items-center justify-start pt-1">
                 <button
                   type="button"
                   onClick={handleCancelClick}

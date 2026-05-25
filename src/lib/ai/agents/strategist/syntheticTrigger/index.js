@@ -48,7 +48,6 @@ import { persistCacheUpdates } from "../contextCache";
 import {
   persistWorkingDraft,
   clearAudienceDefault,
-  buildFunnelCardPayload,
   fusedEmitPlanDocument,
 } from "../sharedHelpers";
 import { logEvent } from "@/lib/utils/eventLog";
@@ -93,11 +92,19 @@ export async function runSyntheticTrigger({
   emitSSE({ type: "user_message", message: userMessageRow });
 
   // ── Load context ──────────────────────────────────────────────────────
+  // Hint mode: when the working_draft has a chosen product, fetch only that
+  // product (+ a couple alternatives) instead of the full catalog. Saves
+  // ~500-1500ms on multi-product accounts where the prompt suppresses the
+  // catalog anyway. See loadProducts in tier2Loaders for the hint contract.
+  const existingDraft = conversation?.metadata?.working_draft || null;
+  const productIdHint = existingDraft?.user_inputs?.product_id_choice || null;
+
   let context;
   try {
     context = await loadStrategistContext({
       supabase, userId, conversationId, conversation,
       brandKit, businessProfile, mode: "plan", objective, pageContext,
+      chosenProductIdHint: productIdHint,
     });
   } catch (err) {
     console.error("[synthetic] context load failed:", err.message);
@@ -424,11 +431,10 @@ export async function runSyntheticTrigger({
     // incomplete) would still pin funnel_card to budget_schedule and ship a
     // dead payload the frontend ignores.
     const nextCardType = cardForNextIntakeCard(workingDraft, context.context_snapshot);
-    const funnelCardEnabled = process.env.STRATEGIST_PROMPT_THIN !== "true";
-    const funnelPayload =
-      nextCardType === "budget_schedule" && funnelCardEnabled
-        ? buildFunnelCardPayload(budgetRec)
-        : null;
+    // Funnel card stays off: the chat now explains the breakdown via voice
+    // primitives (sourced ranges in prose), so duplicating it in a card just
+    // restates what the founder already read.
+    const funnelPayload = null;
 
     try {
       await runIntakeTurn({
@@ -519,16 +525,10 @@ export async function runSyntheticTrigger({
       .catch((e) => console.warn("[synthetic] cache updates persist failed:", e.message));
   }
 
-  // Funnel card payload — attach when this turn surfaces a budget_schedule
-  // card AND the funnel estimator (AI Call B) produced sourced ranges.
-  // Mirrors runStrategist's funnel rendering so the card surfaces on
-  // synthetic-trigger turns too. Without this, the funnel card would only
-  // appear on LLM turns, leaving submit-flow users without the visual.
-  // Gated off in thin mode (STRATEGIST_PROMPT_THIN=true) — see runStrategist.js
-  // for the rationale (the card duplicates what the chat now explains).
-  const showBudgetCards = intakeCardRequest?.card_type === "budget_schedule";
-  const funnelCardEnabled = process.env.STRATEGIST_PROMPT_THIN !== "true";
-  const funnelPayload = (showBudgetCards && funnelCardEnabled) ? buildFunnelCardPayload(budgetRec) : null;
+  // Funnel card stays off: the chat now explains the breakdown via voice
+  // primitives (sourced ranges in prose), so duplicating it in a card just
+  // restates what the founder already read.
+  const funnelPayload = null;
 
   // ── Build assistant message metadata + emit done ──────────────────────
   const messageMetadata = {

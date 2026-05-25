@@ -94,6 +94,14 @@ export function buildV4ViewModel(pd) {
     retentionEnabled: !!retention,
     adSetCount: adSets.length,
 
+    // Surfaces feeding getAdAndAngleCounts. Without these on the vm,
+    // StrategyParagraph's shim fed null to the helper and the helper's
+    // 0 → fallback path in StrategyParagraph fabricated angle counts
+    // ("5 angles") that disagreed with what CreativeTab + creativePhase
+    // server-side both correctly derived.
+    creativeCapacity: pd.creative_capacity || null,
+    testStructure: pd.test_structure || null,
+
     economics: {
       aovCents: economics.aov_cents ?? null,
       marginPercent: economics.margin_percent ?? null,

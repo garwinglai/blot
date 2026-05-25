@@ -25,8 +25,9 @@ function buildMockClient() {
           };
         },
         async upsert(row, _opts) {
-          // ignoreDuplicates: first write wins.
-          if (!tableData.has(row.cache_key)) tableData.set(row.cache_key, row);
+          // UPDATE-on-conflict: matches production writeCache behavior.
+          // An expired row in the table gets refreshed by the next writer.
+          tableData.set(row.cache_key, row);
           return { error: null };
         },
       };
@@ -365,12 +366,32 @@ describe("readCache / writeCache", () => {
     expect(await readCache("pure_recall", bucket)).toBeNull();
   });
 
-  it("concurrent writes: ignoreDuplicates keeps first write", async () => {
+  it("concurrent writes: second write overwrites (UPDATE-on-conflict)", async () => {
+    // Previous behavior was ignoreDuplicates (first write wins). That caused
+    // expired rows to never refresh — every chat turn re-paid the LLM cost.
+    // Production now uses plain upsert; the second write wins. Functionally
+    // equivalent for concurrent cold-miss writers (same bucket → same data
+    // class), but critical for the expiry-refresh path tested below.
     const bucket = canonicalBucket({ product: PRODUCT, intent: INTENT, brand: BRAND, pixel: PIXEL });
     await writeCache("pure_recall", bucket, { ...SAMPLE_OUTPUT, reasoning: "first" });
     await writeCache("pure_recall", bucket, { ...SAMPLE_OUTPUT, reasoning: "second" });
     const hit = await readCache("pure_recall", bucket);
-    expect(hit.output.reasoning).toBe("first");
+    expect(hit.output.reasoning).toBe("second");
+  });
+
+  it("expired row gets refreshed on next write (no perpetual-MISS loop)", async () => {
+    const bucket = canonicalBucket({ product: PRODUCT, intent: INTENT, brand: BRAND, pixel: PIXEL });
+    // Seed an expired row.
+    await writeCache("pure_recall", bucket, { ...SAMPLE_OUTPUT, reasoning: "stale" });
+    const cacheKey = computeCacheKey(bucket);
+    tableData.get(cacheKey).expires_at = new Date(Date.now() - 1000).toISOString();
+    // Read should miss (expired).
+    expect(await readCache("pure_recall", bucket)).toBeNull();
+    // Next write must refresh the row, not silently no-op.
+    await writeCache("pure_recall", bucket, { ...SAMPLE_OUTPUT, reasoning: "fresh" });
+    const hit = await readCache("pure_recall", bucket);
+    expect(hit).not.toBeNull();
+    expect(hit.output.reasoning).toBe("fresh");
   });
 });
 

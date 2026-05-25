@@ -76,6 +76,11 @@ export async function runPlanResumeTrigger({
       return null;
     });
 
+    // Hint mode: plan-resume always has a working_draft (that's why we're
+    // resuming), so a chosen product is normally already set. Trim catalog
+    // fetch to the chosen product + alternatives.
+    const existingDraft = conversation?.metadata?.working_draft || null;
+    const productIdHint = existingDraft?.user_inputs?.product_id_choice || null;
     const context = await loadStrategistContext({
       supabase,
       userId,
@@ -85,6 +90,7 @@ export async function runPlanResumeTrigger({
       businessProfile,
       mode: "plan",
       objective: "SALES",
+      chosenProductIdHint: productIdHint,
     });
     contextSnapshot = context?.context_snapshot || null;
   } catch (err) {

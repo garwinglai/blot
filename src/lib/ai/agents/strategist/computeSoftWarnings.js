@@ -37,9 +37,9 @@ export function computeSoftWarnings({ draft, contextSnapshot, objective = "OUTCO
   // Profitability concern intentionally NOT a soft warning. Surfacing it
   // here would push the user into warnings_review phase after they submit
   // the budget card, re-rendering the same card and forcing a second
-  // submit. The concern is already articulated in the chat prose that
-  // accompanies the budget recommendation (composeBudgetScheduleResponse)
-  // and again in the final plan brief — that's where it belongs.
+  // submit. The concern is articulated by composeProfitabilityResponse on
+  // warnings_review and again in the final plan brief — that's where it
+  // belongs.
   const warnings = [];
 
   const dailyBudgetCents = ui.budget_intent?.amount_cents;

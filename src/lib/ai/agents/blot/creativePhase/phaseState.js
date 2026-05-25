@@ -1,0 +1,138 @@
+/**
+ * phase_state — reserved key on creative_cohort_drafts.locked_state.
+ *
+ * locked_state today carries per-ad lock booleans, keyed by ad_index
+ * (string or number). We reserve the top-level "phase_state" key (not a
+ * numeric ad_index, never a valid lock key) for the creative-phase state
+ * machine. Helpers below read/write only that slot, never touch other keys.
+ *
+ * Status machine:
+ *   discussing         → Blot is iterating on count + angles with user
+ *   awaiting_approval  → confirm_creative_plan emitted card, waiting on user
+ *   generating         → batch generation in progress
+ *   ready_for_edit     → all ads generated, user edits in form
+ *   approved           → final approve-creatives gate passed
+ *
+ * Hard gaps (within status='discussing') gate Blot's progression. They are
+ * the user-confirmation checklist that must clear before generation can
+ * fire. Two seeded gaps:
+ *   ad_count_confirmed — user has explicitly agreed on the ad count
+ *   angles_confirmed   — user has explicitly agreed on the angles to test
+ * Tools auto-close their respective gap when called; confirm_creative_plan
+ * refuses if ad_count_confirmed is still open.
+ *
+ * reconciliation captures the plan-derived ground truth (intended ad/angle
+ * counts, asset coverage, budget math) computed once at phase entry so the
+ * system-prompt block and tools share the same numbers without re-derivation.
+ */
+
+export const PHASE_STATE_KEY = "phase_state";
+
+export const PHASE_STATUSES = {
+  DISCUSSING: "discussing",
+  AWAITING_APPROVAL: "awaiting_approval",
+  GENERATING: "generating",
+  READY_FOR_EDIT: "ready_for_edit",
+  APPROVED: "approved",
+};
+
+export const HARD_GAP_IDS = {
+  AD_COUNT_CONFIRMED: "ad_count_confirmed",
+  ANGLES_CONFIRMED: "angles_confirmed",
+};
+
+const ALL_STATUSES = new Set(Object.values(PHASE_STATUSES));
+const ALL_GAP_IDS = new Set(Object.values(HARD_GAP_IDS));
+
+export function getPhaseState(lockedState) {
+  if (!lockedState || typeof lockedState !== "object") return defaultPhaseState();
+  const ps = lockedState[PHASE_STATE_KEY];
+  if (!ps || typeof ps !== "object") return defaultPhaseState();
+  return {
+    status: ALL_STATUSES.has(ps.status) ? ps.status : PHASE_STATUSES.DISCUSSING,
+    hard_gaps: normalizeHardGaps(ps.hard_gaps),
+    reconciliation: ps.reconciliation && typeof ps.reconciliation === "object" ? ps.reconciliation : null,
+    proposed_plan: ps.proposed_plan || null,
+    generation_progress: ps.generation_progress || null,
+    approved_plan_hash: ps.approved_plan_hash || null,
+    last_active_ad_index: typeof ps.last_active_ad_index === "number" ? ps.last_active_ad_index : 0,
+  };
+}
+
+export function setPhaseState(lockedState, patch) {
+  const base = lockedState && typeof lockedState === "object" ? { ...lockedState } : {};
+  const current = getPhaseState(base);
+  base[PHASE_STATE_KEY] = { ...current, ...patch };
+  return base;
+}
+
+export function defaultPhaseState() {
+  return {
+    status: PHASE_STATUSES.DISCUSSING,
+    hard_gaps: defaultHardGaps(),
+    reconciliation: null,
+    proposed_plan: null,
+    generation_progress: null,
+    approved_plan_hash: null,
+    last_active_ad_index: 0,
+  };
+}
+
+export function defaultHardGaps() {
+  return [
+    { id: HARD_GAP_IDS.AD_COUNT_CONFIRMED, status: "open", closed_at: null },
+    { id: HARD_GAP_IDS.ANGLES_CONFIRMED, status: "open", closed_at: null },
+  ];
+}
+
+function normalizeHardGaps(input) {
+  if (!Array.isArray(input) || input.length === 0) return defaultHardGaps();
+  const byId = new Map(
+    input
+      .filter((g) => g && typeof g === "object" && ALL_GAP_IDS.has(g.id))
+      .map((g) => [g.id, {
+        id: g.id,
+        status: g.status === "closed" ? "closed" : "open",
+        closed_at: g.closed_at || null,
+      }]),
+  );
+  return defaultHardGaps().map((seed) => byId.get(seed.id) || seed);
+}
+
+/**
+ * Return a new hard_gaps array with the given gap id flipped to closed
+ * (idempotent — already-closed gaps are returned unchanged). Stamps
+ * closed_at when transitioning.
+ */
+export function closeHardGap(hardGaps, gapId) {
+  const list = normalizeHardGaps(hardGaps);
+  return list.map((g) => {
+    if (g.id !== gapId) return g;
+    if (g.status === "closed") return g;
+    return { ...g, status: "closed", closed_at: new Date().toISOString() };
+  });
+}
+
+export function isHardGapOpen(hardGaps, gapId) {
+  const gap = normalizeHardGaps(hardGaps).find((g) => g.id === gapId);
+  return !gap || gap.status !== "closed";
+}
+
+export function openHardGaps(hardGaps) {
+  return normalizeHardGaps(hardGaps).filter((g) => g.status !== "closed");
+}
+
+/**
+ * Hash plan_data deterministically so we can detect drift after a user
+ * approves the creative structure and then edits the plan. Same content =
+ * same hash. Used by the approval gate + the UI staleness warning.
+ */
+export function hashPlanData(planData) {
+  const stable = JSON.stringify(planData, Object.keys(planData || {}).sort());
+  let h = 0;
+  for (let i = 0; i < stable.length; i++) {
+    h = ((h << 5) - h) + stable.charCodeAt(i);
+    h |= 0;
+  }
+  return String(h);
+}

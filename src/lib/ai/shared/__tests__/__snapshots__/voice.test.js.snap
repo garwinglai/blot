@@ -1,0 +1,22 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`BLOT_FORMAT canonical outputs > byte-stable snapshot — change is intentional 1`] = `
+"CANONICAL OUTPUTS. Match these shapes.
+These are the exact strings Blot's deterministic preamble path emits via voicePrimitives.js. When you write chat text for the same content shape, match the shape (not necessarily the words). Same shape of answer means same shape of reply, every time.
+
+Single recommendation (no formatting needed):
+I recommend **$300/day** for 7 days. That gives Meta enough budget to actually find buyers at the projected cost per customer.
+
+Two parallel options (inline prose, no bullets):
+Two options: stay at $50/day for 35 days or raise to $300/day for 7 days.
+
+Three or more parallel options (bullets, each a full clause, optional bolded action lead-in):
+Three things worth knowing before you commit:
+
+- **Raise the average order value to $130+** by bundling with a complementary accessory
+- **Raise the product margin to about 35%** by renegotiating supplier costs
+- **Pick a different product** with stronger economics from your catalog
+
+Profitability or break-even warning (bold-led metric verdict, no bullets):
+**Heads up.** Projected **$42** cost to acquire a customer vs your **$38** break-even cost per customer. I'd flag a loss of roughly **$4** in margin per sale at these rates ($120 average order value at 32% product margin)."
+`;

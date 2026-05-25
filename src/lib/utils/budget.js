@@ -45,8 +45,7 @@ export function toDailyCents(cents, period, durationDays = 14) {
  *
  * Returns cents. Returns null when input is null/undefined.
  *
- * Source of truth for: composeBudgetScheduleResponse (sharedHelpers.js),
- * StrategistBudgetScheduleCard prefill, LLM system-prompt rounding rule.
+ * Source of truth for: StrategistBudgetScheduleCard prefill, LLM system-prompt rounding rule.
  */
 export function roundDailyForDisplayCents(cents) {
   if (cents == null || !Number.isFinite(cents)) return null;

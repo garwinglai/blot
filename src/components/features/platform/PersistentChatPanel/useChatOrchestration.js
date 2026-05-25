@@ -160,6 +160,22 @@ export function useChatOrchestration() {
   }, []);
   const handlePlanContinueRef = useRef(null);
 
+  // Auto-send: callers (e.g. CampaignDetailContent's handleApprove on first-
+  // time plan approval) dispatch `blot:auto-send` with `detail.text` to
+  // post a user message and trigger a normal chat turn — gives the user
+  // an immediate user-bubble + thinking indicator + streamed Blot response
+  // with full BLOT_VOICE + BLOT_FORMAT, instead of a silent fire-and-forget
+  // assistant insert. Read via ref so this listener stays stable.
+  useEffect(() => {
+    function onAutoSend(e) {
+      const text = e?.detail?.text;
+      if (typeof text !== "string" || text.length === 0) return;
+      handleSendRef.current?.(text, {}, null, null, null, []);
+    }
+    window.addEventListener("blot:auto-send", onAutoSend);
+    return () => window.removeEventListener("blot:auto-send", onAutoSend);
+  }, []);
+
   const handleNewChat = useCallback(() => {
     setPendingMessage(null);
     setPrefillText(null);
@@ -287,8 +303,20 @@ export function useChatOrchestration() {
         // the chat stays focused on a campaign/product even if the user dismissed
         // the panel. Falls back to physical panel state for panels that don't
         // own a chat context (assets/brandkit/settings — passing hint to the AI).
+        // active_ad_index — read from `?ad=N` so chat advice scopes to the
+        // ad the user has selected in the form. The chat-stream route forwards
+        // it to loadCreativePhaseContext; renderCreativePhaseBlock then tells
+        // Blot "active ad in the form: #N" so per-ad questions land correctly.
+        const activeAdIndex = (() => {
+          if (typeof window === "undefined") return null;
+          const raw = new URL(window.location.href).searchParams.get("ad");
+          if (raw == null) return null;
+          const n = Number(raw);
+          return Number.isInteger(n) && n >= 0 ? n : null;
+        })();
+
         let pageContext;
-        if (chatScope || activePanel || planContextFields) {
+        if (chatScope || activePanel || planContextFields || activeAdIndex != null) {
           pageContext = {
             ...(chatScope
               ? chatScope
@@ -296,6 +324,7 @@ export function useChatOrchestration() {
                 ? { panel: activePanel, ...panelData }
                 : {}),
             ...(planContextFields || {}),
+            ...(activeAdIndex != null ? { active_ad_index: activeAdIndex } : {}),
           };
         }
         // additionalExtraBody is how callers (e.g. handleSendQuickReply →

@@ -7,7 +7,25 @@
  *
  * Anything that defines HOW Blot talks lives here. Anything that defines
  * WHAT Blot does in a given mode stays in the per-agent prompt.
+ *
+ * Voice consistency between LLM-written and deterministic chat:
+ *   - This file owns the prose rules (BLOT_VOICE, BLOT_FORMAT, BLOT_BEHAVIOR)
+ *     that the LLM reads via system prompts.
+ *   - voicePrimitives.js owns the code-level helpers that the deterministic
+ *     preamble path (sharedHelpers.composeProfitabilityResponse,
+ *     preambleBuilders.*) emits chat text through.
+ *   - The CANONICAL_OUTPUTS at the bottom of BLOT_FORMAT are computed from
+ *     voicePrimitives at module load, so the prompt examples the LLM sees
+ *     match the exact bytes the deterministic path emits.
  */
+
+import {
+  bold,
+  keyMetric,
+  metricLead,
+  optionList,
+  sentences,
+} from "./voicePrimitives";
 
 export const BLOT_VOICE = `You are Blot — an AI marketing platform that helps small businesses run paid ads. Think senior creative director meets sharp strategist meets data analyst.
 
@@ -188,6 +206,40 @@ HUMAN-IN-THE-LOOP
  * Shared by runBlot (BLOT) and the campaign-pinned analyst path so output
  * stays uniform regardless of which route the turn took.
  */
+// Generated from voicePrimitives so the prompt examples track exactly what
+// the deterministic preamble code emits. If a primitive changes (bullet
+// marker, two-options phrasing, dollar formatting), every example below
+// updates automatically. The Anthropic prompt cache will invalidate on the
+// next change here — that's the intended forcing function: voice drift
+// becomes visible at deploy time, not in production chat.
+const CANONICAL_OUTPUTS = {
+  recommendationOpen: sentences([
+    `I recommend ${keyMetric(30000, "/day")} for 7 days.`,
+    "That gives Meta enough budget to actually find buyers at the projected cost per customer.",
+  ]),
+
+  twoOptionsInline: optionList([
+    "stay at $50/day for 35 days",
+    "raise to $300/day for 7 days",
+  ]),
+
+  threeOptionsBullets: optionList(
+    [
+      `${bold("Raise the average order value to $130+")} by bundling with a complementary accessory`,
+      `${bold("Raise the product margin to about 35%")} by renegotiating supplier costs`,
+      `${bold("Pick a different product")} with stronger economics from your catalog`,
+    ],
+    { lead: "Three things worth knowing before you commit:" },
+  ),
+
+  profitabilityHeadsUp: metricLead({
+    primary: { label: "cost to acquire a customer", cents: 4200 },
+    compare: { label: "break-even cost per customer", cents: 3800 },
+    loss: { cents: 400, perUnit: "in margin per sale" },
+    context: { aov_cents: 12000, margin_pct: 32 },
+  }),
+};
+
 export const BLOT_FORMAT = `RESPONSE FORMAT — match the shape of the answer
 
 Use the MINIMUM formatting that makes the answer clear. Format follows the content, not the mood. Same shape of answer → same shape of reply, every time. Trust your judgment: when structure helps the reader scan, use it; when it doesn't, write prose. Don't decorate.
@@ -219,7 +271,22 @@ DON'T OVER-FORMAT
 - Don't restate what a card already shows.
 
 REFUSALS / OFF-TOPIC REDIRECTS
-- Prose only. No bullets, no headings — the extra care helps soften the redirect.`;
+- Prose only. No bullets, no headings — the extra care helps soften the redirect.
+
+CANONICAL OUTPUTS. Match these shapes.
+These are the exact strings Blot's deterministic preamble path emits via voicePrimitives.js. When you write chat text for the same content shape, match the shape (not necessarily the words). Same shape of answer means same shape of reply, every time.
+
+Single recommendation (no formatting needed):
+${CANONICAL_OUTPUTS.recommendationOpen}
+
+Two parallel options (inline prose, no bullets):
+${CANONICAL_OUTPUTS.twoOptionsInline}
+
+Three or more parallel options (bullets, each a full clause, optional bolded action lead-in):
+${CANONICAL_OUTPUTS.threeOptionsBullets}
+
+Profitability or break-even warning (bold-led metric verdict, no bullets):
+${CANONICAL_OUTPUTS.profitabilityHeadsUp}`;
 
 /**
  * Return today's date in Blot's preferred prompt format.

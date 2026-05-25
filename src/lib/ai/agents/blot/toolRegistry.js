@@ -16,6 +16,7 @@
 import { buildToolsForPhase } from "@/lib/ai/agents/strategist/tools/registry";
 import { buildAnalystTools } from "@/lib/ai/agents/analyst/buildTools";
 import { buildConverseTools } from "@/lib/ai/agents/converse/buildTools";
+import { buildCreativePhaseTools } from "./creativePhase/tools";
 
 /**
  * Build the tool set for this turn.
@@ -52,11 +53,19 @@ export function buildBlotTools(ctx, state = {}) {
   // Converse tools (consult_*) are always-on for read access.
   const converse = buildConverseTools(ctxWithFlags);
 
+  // Creative-phase tools (propose / revise / confirm / generate / regenerate /
+  // propose_field / request_asset) — only register when this conversation is
+  // in the creative phase (plan approved, not yet pushed). Empty object on
+  // every other turn so the LLM doesn't see them as available. Chat is
+  // advisor + generator here; the form handles direct field edits.
+  const creativePhase = buildCreativePhaseTools(ctxWithFlags);
+
   // Last-write-wins so planning-phase overrides for math tools take precedence
   // when a plan is in progress (matches strategist's existing semantics).
   return {
     ...converse,
     ...analyst,
     ...planning,
+    ...creativePhase,
   };
 }

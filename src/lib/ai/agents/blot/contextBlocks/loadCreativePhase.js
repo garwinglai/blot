@@ -1,0 +1,245 @@
+/**
+ * Load the data the [CREATIVE PHASE] system-prompt block needs.
+ *
+ * Called by the chat route on every campaign-pinned turn — but the loader
+ * short-circuits to null when the campaign has no plan or the plan isn't
+ * in the chat-driven creative editor flow (status !== "approved" and
+ * "creatives_approved"). That keeps the query cost on live-campaign turns
+ * (where Blot is in analyst mode) at zero.
+ *
+ * Returns the shape `renderCreativePhaseBlock` consumes, or null when not
+ * in the creative phase. Caller passes the result straight through to
+ * runBlot as the `creativePhase` arg.
+ *
+Shares the getAdAndAngleCounts helper so the system-prompt block and the
+ * CreativeTab hero stay in sync on counts.
+ */
+
+import { findApplicableRules, rulesBySeverity } from "@/playbooks/compliancePolicy";
+import { getIndustryByLabel } from "@/playbooks/industriesMeta";
+import { getAdAndAngleCounts } from "@/lib/ads/draft/getAdAndAngleCounts";
+import { getPhaseState } from "@/lib/ai/agents/blot/creativePhase/phaseState";
+
+const CREATIVE_PHASE_STATUSES = new Set(["approved", "creatives_approved"]);
+
+function summarisePlanForBlock(planData) {
+  const data = planData || {};
+  const { adCount, angleCount } = getAdAndAngleCounts(data);
+  const product =
+    data.product?.title || data.product?.name || data.product_focus || null;
+  const dailyBudget = (() => {
+    const cents = data.daily_budget_cents ?? data.budget_cents;
+    if (typeof cents === "number" && cents > 0) return `$${(cents / 100).toFixed(0)}/day`;
+    return null;
+  })();
+  const audienceLabel =
+    data.audiences?.[0]?.name ||
+    data.audiences?.[0]?.label ||
+    data.targeting?.summary ||
+    null;
+  return {
+    adCount,
+    anglesPlanned: angleCount,
+    product,
+    dailyBudget,
+    audienceLabel,
+    objective: data.objective || "SALES",
+  };
+}
+
+async function fetchProductImageCount(supabase, userId, planData) {
+  const planProduct = planData?.product || null;
+  if (Array.isArray(planProduct?.images) && planProduct.images.length > 0) {
+    return planProduct.images.length;
+  }
+  const productId =
+    planProduct?.id ||
+    planProduct?.productId ||
+    planProduct?.shopify_product_id ||
+    null;
+  if (!productId) return 0;
+  const { data } = await supabase
+    .from("products")
+    .select("images")
+    .or(`id.eq.${productId},shopify_product_id.eq.${productId}`)
+    .eq("user_id", userId)
+    .maybeSingle();
+  return Array.isArray(data?.images) ? data.images.length : 0;
+}
+
+async function fetchPlanAssetCount(supabase, userId, planData) {
+  const ids = Array.isArray(planData?.asset_ids)
+    ? planData.asset_ids.filter((id) => typeof id === "string" && id)
+    : [];
+  if (ids.length === 0) return 0;
+  const { count } = await supabase
+    .from("assets")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", userId)
+    .in("id", ids);
+  return count || 0;
+}
+
+async function fetchTotalAssetCount(supabase, userId) {
+  const { count } = await supabase
+    .from("assets")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", userId);
+  return count || 0;
+}
+
+/**
+ * Pull the most recent N past-learnings rows for this product. Aggregates
+ * winning + losing angles so Blot can reference "the [X] angle outperformed
+ * by Y% last time" without having to call a tool for it.
+ *
+ * Returns null when the product has never been advertised before, OR when
+ * the plan has no resolvable product_id — the creative block then shows
+ * "fresh test, no prior learnings" rather than silently omitting the bullet.
+ */
+async function fetchPastLearnings(supabase, userId, planData) {
+  const planProduct = planData?.product || null;
+  const productId =
+    planProduct?.id ||
+    planProduct?.productId ||
+    planProduct?.shopify_product_id ||
+    null;
+  if (!productId) return null;
+  const { data } = await supabase
+    .from("product_learnings")
+    .select("winning_angles, losing_angles, actual_metrics, created_at, blot_assessment")
+    .eq("user_id", userId)
+    .eq("product_id", productId)
+    .in("blot_assessment", ["complete", "complete_early_stop"])
+    .order("created_at", { ascending: false })
+    .limit(5);
+  if (!Array.isArray(data) || data.length === 0) return null;
+
+  const winningAngles = Array.from(
+    new Set(data.flatMap((r) => r.winning_angles || []).filter(Boolean)),
+  );
+  const losingAngles = Array.from(
+    new Set(data.flatMap((r) => r.losing_angles || []).filter(Boolean)),
+  );
+  const latest = data[0] || null;
+  return {
+    campaignCount: data.length,
+    winningAngles,
+    losingAngles,
+    latestCpaCents: latest?.actual_metrics?.cpa_cents || null,
+    latestRoas: latest?.actual_metrics?.roas || null,
+    latestRunDate: latest?.created_at || null,
+  };
+}
+
+/**
+ * Resolve the compliance rule digest for the brand's industry. Returns a
+ * small set of rule titles + severity so Blot knows what to flag inline
+ * when proposing hooks/headlines. Full rule details stay in the playbook
+ * — the block just carries enough to trigger a "hey, that claim is risky
+ * for this category" pause.
+ */
+function buildComplianceDigest(brandKit) {
+  if (!brandKit?.industry) return null;
+  const industry = getIndustryByLabel(brandKit.industry);
+  const industryId = industry?.id || null;
+  if (!industryId) return null;
+  const rules = findApplicableRules({ industryId });
+  if (!rules || rules.length === 0) return null;
+  const critical = rulesBySeverity(rules, "critical").slice(0, 8);
+  const warning = rulesBySeverity(rules, "warning").slice(0, 6);
+  return {
+    industryId,
+    industryLabel: brandKit.industry,
+    critical: critical.map((r) => ({ id: r.id, title: r.policy_title })),
+    warning: warning.map((r) => ({ id: r.id, title: r.policy_title })),
+  };
+}
+
+async function fetchCohortStateAndPhase(supabase, userId, planId) {
+  const { data } = await supabase
+    .from("creative_cohort_drafts")
+    .select("creatives, locked_state")
+    .eq("plan_id", planId)
+    .eq("user_id", userId)
+    .maybeSingle();
+  const creatives = Array.isArray(data?.creatives) ? data.creatives : [];
+  const total = creatives.length;
+  const complete = creatives.filter((c) => c?.status === "complete").length;
+  const inProgress = creatives.filter((c) => c?.status === "in_progress").length;
+  const empty = creatives.filter((c) => !c?.status || c.status === "empty").length;
+  return {
+    cohortState: { total, complete, inProgress, empty },
+    phaseState: getPhaseState(data?.locked_state),
+  };
+}
+
+/**
+ * @param {Object} params
+ * @param {import("@supabase/supabase-js").SupabaseClient} params.supabase
+ * @param {string} params.userId
+ * @param {string} params.campaignId — campaigns.id (entity row UUID)
+ * @param {Object} [params.brandKit] — for compliance digest resolution
+ * @param {number|null} [params.activeAdIndex] — from pageContext, scopes chat to one ad
+ * @returns {Promise<Object|null>} creativePhase arg shape, or null when not applicable
+ */
+export async function loadCreativePhaseContext({ supabase, userId, campaignId, brandKit = null, activeAdIndex = null }) {
+  if (!supabase || !userId || !campaignId) return null;
+
+  // Pull the latest plan for this campaign entity. Drafts return null
+  // (loader bails); approved+ in creative-phase statuses proceed.
+  const { data: plan } = await supabase
+    .from("campaign_plans")
+    .select("id, status, plan_data")
+    .eq("campaign_entity_id", campaignId)
+    .eq("user_id", userId)
+    .order("updated_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (!plan || !CREATIVE_PHASE_STATUSES.has(plan.status)) return null;
+
+  // Fan out the data fetches in parallel — independent reads, each scoped
+  // to user_id so RLS still gates.
+  const [
+    productImageCount,
+    planAssetCount,
+    totalAssetCount,
+    cohortAndPhase,
+    pastLearnings,
+  ] = await Promise.all([
+    fetchProductImageCount(supabase, userId, plan.plan_data).catch(() => 0),
+    fetchPlanAssetCount(supabase, userId, plan.plan_data).catch(() => 0),
+    fetchTotalAssetCount(supabase, userId).catch(() => 0),
+    fetchCohortStateAndPhase(supabase, userId, plan.id).catch(() => ({
+      cohortState: { total: 0, complete: 0, inProgress: 0, empty: 0 },
+      phaseState: null,
+    })),
+    fetchPastLearnings(supabase, userId, plan.plan_data).catch(() => null),
+  ]);
+
+  const out = {
+    planId: plan.id,
+    planStatus: plan.status,
+    planSummary: summarisePlanForBlock(plan.plan_data),
+    cohortState: cohortAndPhase.cohortState,
+    phaseState: cohortAndPhase.phaseState,
+    activeAdIndex: typeof activeAdIndex === "number" ? activeAdIndex : null,
+    planAssetCount,
+    productImageCount,
+    totalAssetCount,
+    pastLearnings,
+    compliance: buildComplianceDigest(brandKit),
+  };
+  console.log("[creativePhase:context]", {
+    plan_id: out.planId,
+    plan_status: out.planStatus,
+    phase_status: out.phaseState?.status || null,
+    active_ad_index: out.activeAdIndex,
+    cohort: out.cohortState,
+    asset_counts: { plan: planAssetCount, product: productImageCount, total: totalAssetCount },
+    past_learnings_count: pastLearnings?.campaignCount || 0,
+    compliance_rules: (out.compliance?.critical?.length || 0) + (out.compliance?.warning?.length || 0),
+  });
+  return out;
+}

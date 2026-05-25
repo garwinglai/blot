@@ -15,5 +15,4 @@ export { default as StrategistIntakeCatalog } from "./StrategistIntakeCatalog";
 export { default as StrategistBudgetScheduleCard } from "./StrategistBudgetScheduleCard";
 export { default as StrategistSetupCard } from "./StrategistSetupCard";
 export { default as StrategistProfitabilityCard } from "./StrategistProfitabilityCard";
-export { default as StrategistFunnelCard } from "./StrategistFunnelCard";
 export { default as StrategistRecommendationsCard } from "./StrategistRecommendationsCard";

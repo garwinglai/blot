@@ -93,6 +93,18 @@ export const brandKitSchema = z.object({
   // Strategy — from branding
   ad_guidance: adGuidanceSchema.nullable().optional(),
 
+  // Extended brand context — feedstock for creative-phase prompts.
+  // Voice anchors (brand_voice_examples) win over declared rules (brand_voice)
+  // because concrete examples are sharper signal than abstract descriptors.
+  pain_points: z.any().nullable().optional(),
+  use_cases: z.any().nullable().optional(),
+  brand_voice_examples: z.array(z.string()).default([]),
+  restricted_topics: z.any().nullable().optional(),
+  brand_story: z.string().nullable().optional(),
+  positioning_notes: z.string().nullable().optional(),
+  key_materials: z.any().nullable().optional(),
+  scraped_pages: z.any().nullable().optional(),
+
   // Pricing
   aov_cents: z.number().int().nullable().optional(),
   aov_source: z.string().nullable().optional(),

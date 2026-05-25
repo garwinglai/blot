@@ -35,4 +35,8 @@ export {
   composePrefilled,
   tagPrefilledFields,
   untagPrefilledFields,
+  mergeAssetMentions,
+  normalizeAssetMentions,
 } from "./composePrefilled";
+
+export { persistAssetMentions } from "./persistAssetMentions";

@@ -5,6 +5,7 @@ import { PlusIcon, TrashIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import { Modal, Button } from "@/components/ui";
 import { mutate } from "swr";
 import { PRODUCT_TYPE_OPTIONS, normalizeProductType } from "@/constants/productTypes";
+import ReviewSummaryChip from "./ReviewSummaryChip";
 
 const fmt = (cents) => (cents != null && cents > 0 ? (cents / 100).toFixed(2) : "0.00");
 const AUTOSAVE_DELAY = 800;
@@ -32,7 +33,7 @@ const NUM_INPUT = "bg-transparent text-[12px] text-ink outline-none [appearance:
 // and the largest realistic value ($9999.99 / 100%).
 export const PRODUCT_GRID = "grid grid-cols-[28px_minmax(0,1fr)_76px_76px_72px_92px] gap-x-1.5 items-center";
 
-export default function ProductRow({ product, images = [], onAddImages, onDelete, onSetDefaultImage, onRemoveImage, trackSave }) {
+export default function ProductRow({ product, images = [], onAddImages, onDelete, onSetDefaultImage, onRemoveImage, trackSave, onOpenReviews }) {
   const [name, setName] = useState(product.title || product.product_name || "");
   const [url, setUrl] = useState(product.product_url || "");
   const [price, setPrice] = useState(fmt(product.price_cents));
@@ -210,12 +211,23 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
             className={`${CELL} text-[13px] font-medium text-ink`}
           />
         ) : (
-          <span
-            onClick={() => setIsEditingName(true)}
-            className="block text-[13px] font-medium text-ink truncate cursor-text hover:text-plum transition-colors px-1.5 py-1 leading-tight"
-          >
-            {name || "Untitled product"}
-          </span>
+          <div className="flex items-center gap-2 min-w-0">
+            <span
+              onClick={() => setIsEditingName(true)}
+              className="text-[13px] font-medium text-ink truncate cursor-text hover:text-plum transition-colors px-1.5 py-1 leading-tight min-w-0"
+            >
+              {name || "Untitled product"}
+            </span>
+            {onOpenReviews && product.id && (
+              <ReviewSummaryChip
+                summary={product.review_summary}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onOpenReviews(product.id);
+                }}
+              />
+            )}
+          </div>
         )}
         {isEditingUrl ? (
           <input

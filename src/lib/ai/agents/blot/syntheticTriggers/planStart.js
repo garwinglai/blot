@@ -107,6 +107,18 @@ export async function runPlanStartTrigger({
   // meta integration state, all in one shot using the existing source of
   // truth. Heavier than a direct query but stays aligned with what the
   // strategist's intro-summary turn reads.
+  //
+  // Hint mode: if the user already has a chosen product on a resumed draft,
+  // OR is starting from a single @-mention, fetch only that product (+ a
+  // couple alternatives) instead of the full catalog.
+  const existingDraft = conversation?.metadata?.working_draft || null;
+  const mentionedSingleProductId =
+    Array.isArray(mentions?.products) && mentions.products.length === 1
+      ? (typeof mentions.products[0] === "string" ? mentions.products[0] : mentions.products[0]?.id)
+      : null;
+  const productIdHint =
+    existingDraft?.user_inputs?.product_id_choice || mentionedSingleProductId || null;
+
   let contextSnapshot;
   try {
     const ctx = await loadStrategistContext({
@@ -117,6 +129,7 @@ export async function runPlanStartTrigger({
       brandKit,
       mode: "plan",
       objective: "SALES",
+      chosenProductIdHint: productIdHint,
     });
     contextSnapshot = ctx?.context_snapshot || null;
   } catch (err) {

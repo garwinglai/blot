@@ -44,7 +44,7 @@ export async function buildBrandKit(supabase, userId) {
   const [brandingResult, assetsResult, economics] = await Promise.all([
     supabase
       .from("branding")
-      .select("id, brand_colors, typography_styles, brand_voice, visual_style_tags, value_props, tagline, tone_descriptors, photography_style, visual_profile, ad_guidance, scraped_pages, homepage_screenshot_url, words_to_avoid, learning_signals")
+      .select("id, brand_colors, typography_styles, brand_voice, visual_style_tags, value_props, tagline, tone_descriptors, photography_style, visual_profile, ad_guidance, scraped_pages, homepage_screenshot_url, words_to_avoid, learning_signals, pain_points, use_cases, brand_voice_examples, restricted_topics, brand_story, positioning_notes, key_materials")
       .eq("business_id", bp.id)
       .single(),
     supabase
@@ -142,6 +142,16 @@ export async function buildBrandKit(supabase, userId) {
 
     // Strategy
     ad_guidance: branding.ad_guidance,
+
+    // Extended brand context — feedstock for creative-phase prompts
+    pain_points: branding.pain_points || null,
+    use_cases: branding.use_cases || null,
+    brand_voice_examples: (branding.brand_voice_examples || []).filter(Boolean),
+    restricted_topics: branding.restricted_topics || null,
+    brand_story: branding.brand_story || null,
+    positioning_notes: branding.positioning_notes || null,
+    key_materials: branding.key_materials || null,
+    scraped_pages: branding.scraped_pages || null,
 
     // @deprecated since 5.0 — read for v4 backward compat only. v5 plan
     // generation reads computed L2 from product_learnings via
@@ -241,6 +251,15 @@ export async function buildBrandKitFromBrandingId(supabase, brandingId, userId) 
     words_to_avoid: (branding.words_to_avoid || []).filter(Boolean),
 
     ad_guidance: branding.ad_guidance,
+
+    pain_points: branding.pain_points || null,
+    use_cases: branding.use_cases || null,
+    brand_voice_examples: (branding.brand_voice_examples || []).filter(Boolean),
+    restricted_topics: branding.restricted_topics || null,
+    brand_story: branding.brand_story || null,
+    positioning_notes: branding.positioning_notes || null,
+    key_materials: branding.key_materials || null,
+    scraped_pages: branding.scraped_pages || null,
 
     assets,
     logo_url: findLogoUrl(assets) || branding.homepage_screenshot_url || null,

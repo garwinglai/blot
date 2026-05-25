@@ -203,10 +203,16 @@ export async function readCache(kind, bucket) {
 }
 
 /**
- * Write a cached funnel estimate. Uses upsert with ignoreDuplicates so two
- * concurrent cold-miss invocations in different conversations don't fight
- * — first write wins, second is a no-op. Returns the cache_key for caller
- * logging; never throws.
+ * Write a cached funnel estimate. Uses plain upsert (UPDATE-on-conflict)
+ * so an expired row gets refreshed when the next caller pays the LLM cost.
+ *
+ * NOTE: previously this passed `ignoreDuplicates: true` to favor "first
+ * writer wins" on concurrent cold-miss writes. That caused a perpetual-MISS
+ * bug: once a row expired, every subsequent write was a no-op and the row
+ * stayed stale, forcing every chat turn to re-invoke the LLM. The LLM
+ * outputs for identical buckets are functionally equivalent, so letting a
+ * concurrent writer overwrite is harmless; the in-process inFlight dedup
+ * in funnelEstimator.js already prevents same-process duplicate LLM calls.
  *
  * @param {"pure_recall"|"grounded"} kind
  * @param {Object} bucket — from canonicalBucket(...)
@@ -231,7 +237,7 @@ export async function writeCache(kind, bucket, output) {
           computed_at: computedAt.toISOString(),
           expires_at: expiresAt.toISOString(),
         },
-        { onConflict: "cache_key", ignoreDuplicates: true },
+        { onConflict: "cache_key" },
       );
     if (error) console.warn("[funnelCache:write] DB error:", error.message);
   } catch (err) {

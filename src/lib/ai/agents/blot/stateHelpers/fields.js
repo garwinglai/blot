@@ -75,6 +75,17 @@ export const INTAKE_FIELDS = {
     // auto-picks). Presence of the KEY — set or null — means card was answered.
     isFilled: (ui) => ui && "pixel_id_choice" in ui,
   },
+  // Asset references captured from #-mentions during plan chat. NOT an
+  // intake card — no cardName, no required gate. Auto-accumulated across
+  // turns by persistAssetMentions so the creative phase can read what the
+  // user already shared without re-asking. Empty array is fine.
+  asset_ids: {
+    label: "Assets",
+    required: false,
+    cardName: null,
+    prefillable: true,
+    isFilled: (ui) => Array.isArray(ui?.asset_ids) && ui.asset_ids.length > 0,
+  },
 };
 
 export const REQUIRED_FIELDS = Object.entries(INTAKE_FIELDS)

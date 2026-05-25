@@ -34,6 +34,7 @@ import {
 import {
   renderActivePlanBlock,
   renderCampaignContextBlock,
+  renderCreativePhaseBlock,
   renderPageContextBlock,
   renderPageSwitchBlock,
   renderNotificationBlock,
@@ -85,6 +86,12 @@ export function buildBlotPrompt(args = {}) {
     intakeContextSnapshot = null,
     intakeBudgetRec = null,
     intakeNextField = null,
+    // Creative-phase context, present when the campaign-pinned conversation
+    // is in the chat-driven creative editor flow (plan approved but not
+    // pushed). Drives the [CREATIVE PHASE] block which tells Blot to act as
+    // a creative strategist + reminds it of the cohort-tool interaction
+    // model. Block stays absent on pre-plan, intake, and post-push turns.
+    creativePhase = null,
   } = args;
 
   const parts = [
@@ -108,6 +115,7 @@ export function buildBlotPrompt(args = {}) {
     renderPendingIntakeCardBlock(latestPendingIntakeCardType, workingDraft),
     renderIntakeNextTopicBlock({ intakeNextField, workingDraft, intakeContextSnapshot, intakeBudgetRec }),
     renderCampaignContextBlock(campaignContext),
+    renderCreativePhaseBlock(creativePhase || {}),
     panel && panel !== "campaigns" ? renderPageContextBlock(panel, panelExtras) : "",
     pageSwitch ? renderPageSwitchBlock(pageSwitch.prevLabel, pageSwitch.nextLabel) : "",
     renderNotificationBlock(notificationCtx),

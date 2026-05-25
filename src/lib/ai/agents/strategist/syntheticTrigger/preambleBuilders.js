@@ -27,6 +27,14 @@ import {
 } from "../sharedHelpers";
 import { buildRecommendations } from "../buildRecommendations";
 import { buildDecisionNotes } from "@/lib/ads/plan/llmPlanToPlanData";
+import {
+  bold,
+  compose,
+  keyMetric,
+  nextStep,
+  receipt,
+  sentences,
+} from "@/lib/ai/shared/voicePrimitives";
 
 /**
  * Friendly "what was just locked in" phrasing for the preamble. Tied to the
@@ -107,7 +115,10 @@ function buildWarningArticulation({
   // is missing those — caller's contract is to pass a finalized budgetRec.
   if (!budgetRec || budgetRec.projected_cpa_cents == null || budgetRec.break_even_cpa_cents == null) {
     return {
-      preamble: "Heads up — the projected cost to acquire a customer is above your break-even cost per customer at these rates. Pick a higher-margin product or raise the product price to make this profitable, or say push to run it anyway.",
+      preamble: sentences([
+        `${bold("Heads up.")} The projected cost to acquire a customer is above your break-even cost per customer at these rates.`,
+        nextStep("Pick a higher-margin product or raise the product price to make this profitable, or say push to run it anyway."),
+      ]),
     };
   }
   return {
@@ -138,11 +149,18 @@ function buildRecommendationsContinuation({
 
   let preamble;
   if (softCount > 0) {
-    preamble = `${labelFor(justSubmittedCardType)}. A few items worth addressing before launch. Review them or proceed to the plan.`;
+    preamble = sentences([
+      receipt(labelFor(justSubmittedCardType)),
+      "A few items worth addressing before launch.",
+      nextStep("Review them or proceed to the plan."),
+    ]);
   } else {
     // Defensive: phase derived to recommendations_review but builder produced
     // no rows. Don't render an empty card; just acknowledge + move on.
-    preamble = `${labelFor(justSubmittedCardType)}. Generating the plan.`;
+    preamble = sentences([
+      receipt(labelFor(justSubmittedCardType)),
+      nextStep("Generating the plan."),
+    ]);
   }
   return { preamble, recommendationsPayload };
 }
@@ -192,14 +210,16 @@ function buildEmitPreamble({
       : `${blockerNotes.length} things blocking the push to Meta.`;
     sections.push(lead);
     for (const n of blockerNotes) {
-      sections.push(n.detail);
+      // Pass dynamic strings through nextStep so any banned chars from
+      // upstream decision-note authors get stripped before render.
+      sections.push(nextStep(n.detail));
     }
     sections.push("Ask questions or make changes in chat. We'll connect what's missing before pushing to Meta.");
   } else {
     sections.push("Ask any questions or make changes directly in chat.");
   }
 
-  return { preamble: sections.join("\n\n") };
+  return { preamble: compose(sections) };
 }
 
 /**
@@ -209,16 +229,22 @@ function buildEmitPreamble({
 function buildEmitFallbackPreamble({ justSubmittedCardType, workingDraft, budgetRec }) {
   const dailyCents = budgetRec?.stated_daily_cents ?? budgetRec?.recommended_daily_cents ?? null;
   const optEvent = pickOptimizationEvent(workingDraft);
-  const head = "Plan generated";
-  let preamble;
+
+  let sized = "";
   if (dailyCents != null && optEvent) {
-    preamble = `${labelFor(justSubmittedCardType)}. ${head}. Sized at **${formatDollars(dailyCents)}/day in ad spend** optimizing for **${optEvent}**. Open the campaign card to review the full brief.`;
+    sized = `Sized at ${keyMetric(dailyCents, "/day")} in ad spend optimizing for ${bold(optEvent)}.`;
   } else if (dailyCents != null) {
-    preamble = `${labelFor(justSubmittedCardType)}. ${head}. Sized at **${formatDollars(dailyCents)}/day in ad spend**. Open the campaign card to review the full brief.`;
-  } else {
-    preamble = `${labelFor(justSubmittedCardType)}. ${head}. Open the campaign card to review the full brief.`;
+    sized = `Sized at ${keyMetric(dailyCents, "/day")} in ad spend.`;
   }
-  return { preamble };
+
+  return {
+    preamble: sentences([
+      receipt(labelFor(justSubmittedCardType)),
+      receipt("Plan generated"),
+      sized,
+      nextStep("Open the campaign card to review the full brief."),
+    ]),
+  };
 }
 
 /**
@@ -233,26 +259,27 @@ function buildPlanReadyPreamble({
   const dailyCents = budgetRec?.stated_daily_cents ?? budgetRec?.recommended_daily_cents ?? null;
   const optEvent = pickOptimizationEvent(workingDraft);
 
-  let preamble;
+  let sized = "";
   if (dailyCents != null && optEvent) {
-    preamble = `${labelFor(justSubmittedCardType)}. Plan ready. Sized at **${formatDollars(dailyCents)}/day in ad spend** optimizing for **${optEvent}**. Say "commit" to save it.`;
+    sized = `Sized at ${keyMetric(dailyCents, "/day")} in ad spend optimizing for ${bold(optEvent)}.`;
   } else if (dailyCents != null) {
-    preamble = `${labelFor(justSubmittedCardType)}. Plan ready. Sized at **${formatDollars(dailyCents)}/day in ad spend**. Say "commit" to save it.`;
-  } else {
-    preamble = `${labelFor(justSubmittedCardType)}. Plan ready. Say "commit" to save it.`;
+    sized = `Sized at ${keyMetric(dailyCents, "/day")} in ad spend.`;
   }
-  return { preamble };
+
+  return {
+    preamble: sentences([
+      receipt(labelFor(justSubmittedCardType)),
+      "Plan ready.",
+      sized,
+      nextStep(`Say "commit" to save it.`),
+    ]),
+  };
 }
 
 // ── Internals ──────────────────────────────────────────────────────────────
 
 function labelFor(cardType) {
   return SUBMIT_RECEIPT_LABEL[cardType] || "Got it";
-}
-
-function formatDollars(cents) {
-  if (cents == null || !Number.isFinite(cents)) return "?";
-  return `$${(cents / 100).toFixed(0)}`;
 }
 
 /**
