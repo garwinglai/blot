@@ -21,7 +21,7 @@
 import { generateObjectWithFallback } from "@/lib/ai";
 import { singleAdCreativeSchema, validateGeneratedAd, joinBreakdown } from "./singleAdSchema";
 import { buildAdPrompt } from "./buildAdPrompt";
-import { frameworkForAwareness } from "./frameworks";
+import { frameworkForAngle } from "./frameworks";
 
 const PER_AD_TIMEOUT_MS = 60000;
 
@@ -57,8 +57,10 @@ export async function generateSingleAd({ ctx, angle, adIndex, priorAdsInAngle = 
   }
 
   // Stamp the framework id on the object so applyGeneratedToDraft can
-  // persist it for future per-slot regen.
-  const framework = frameworkForAwareness(angle?.awareness_level);
+  // persist it for future per-slot regen. Use the angle's chosen
+  // framework first (user-approved at proposal time), then awareness
+  // fallback. Matches what buildAdPrompt already used.
+  const framework = frameworkForAngle(angle);
   object.framework_id = framework.id;
 
   // Soft validation — char-zone + citation warnings. Logged for monitoring;

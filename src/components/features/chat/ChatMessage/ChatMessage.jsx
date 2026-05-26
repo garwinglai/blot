@@ -12,7 +12,6 @@ import { ApprovalCard } from "../ApprovalCard";
 import PlanEditApprovalCard from "../PlanEditApprovalCard";
 import CampaignActionApprovalCard from "../CampaignActionApprovalCard";
 import MultiActionApprovalCard from "../MultiActionApprovalCard";
-import CreativePlanApprovalCard from "../CreativePlanApprovalCard";
 import FieldRevisionApprovalCard from "../FieldRevisionApprovalCard";
 import AssetUploadPromptCard from "../AssetUploadPromptCard";
 import { buildPlanEditPayload } from "@/lib/ads/business/applyPlanEdit";
@@ -692,27 +691,12 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
           onRefetchMessages={onRefetchMessages}
         />
       )}
-      {pendingAction && pendingAction.action === "confirm_creative_plan" && (
-        <CreativePlanApprovalCard
-          pendingAction={pendingAction}
-          appliedStatus={message.metadata?.pending_action_status || null}
-          messageIdReady={Boolean(message.id) && !String(message.id).startsWith("temp-")}
-          onPersistStatus={async ({ status, appliedChanges }) => {
-            if (!message.id || String(message.id).startsWith("temp-")) return;
-            try {
-              const res = await fetch(`/api/messages/${message.id}`, {
-                method: "PATCH",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ pending_action_status: status, applied_changes: appliedChanges }),
-              });
-              if (!res.ok) console.error("[confirm-creative-plan] persist status failed", res.status);
-              onRefetchMessages?.();
-            } catch (err) {
-              console.error("[confirm-creative-plan] persist status threw", err);
-            }
-          }}
-        />
-      )}
+      {/*
+        CreativePlanApprovalCard branch removed (2026-05-26). Angle approval
+        is fully chat-native: Blot proposes angles in prose, user agrees in
+        chat, confirm_creative_plan tool fires and starts generation
+        immediately. No card surface.
+      */}
       {pendingAction && pendingAction.action === "propose_field_revision" && (
         <FieldRevisionApprovalCard
           pendingAction={pendingAction}
@@ -757,7 +741,6 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
         && pendingAction.action !== "update_plan"
         && pendingAction.action !== "campaign_action"
         && pendingAction.action !== "multi_action"
-        && pendingAction.action !== "confirm_creative_plan"
         && pendingAction.action !== "propose_field_revision"
         && pendingAction.action !== "request_asset_upload"
         && isLatestPendingMessage && (

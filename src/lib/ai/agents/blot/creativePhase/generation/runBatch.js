@@ -1,8 +1,10 @@
 /**
  * runBatch — server-side per-angle generation loop.
  *
- * Triggered after the user approves CreativePlanApprovalCard. Loops over
- * angles in the proposed_plan, generates each ad sequentially within an
+ * Triggered after the user verbally approves the angle proposal in chat
+ * (no card surface — confirm_creative_plan tool calls startGeneration
+ * directly). Loops over angles in the proposed_plan, generates each ad
+ * sequentially within an
  * angle (so subsequent ads can differentiate from prior ones), writes each
  * completed ad into creative_cohort_drafts, and emits SSE events the form
  * picks up to stream-fill.

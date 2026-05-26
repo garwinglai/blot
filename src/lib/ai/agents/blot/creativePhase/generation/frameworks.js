@@ -131,14 +131,84 @@ export const FRAMEWORKS = {
 };
 
 /**
- * Pick the framework for an angle based on its awareness_level.
+ * Framework ids as a flat list. Used by zod enum on the angle proposal
+ * schema so Blot must pick from the registered set, and by the validator
+ * to confirm a stored framework_id is one we know how to render.
+ */
+export const FRAMEWORK_IDS = Object.keys(FRAMEWORKS);
+
+/**
+ * Headline strategies — parallel to body frameworks but for the title
+ * field. Picked at angle-proposal time so the user can review the mix
+ * (one of these is what Blot is committing to BEFORE generation), and
+ * so the cohort has built-in headline diversity across angles.
+ *
+ *   number_anchor   — lead with a specific number ("3-second cleanup")
+ *   contradiction   — name what's expected then break it ("Pads that smell like nothing")
+ *   question        — a real user question, not rhetorical ("Why do most pads leak?")
+ *   identity        — address the user's identity ("For owners who hate the smell")
+ *   counterintuitive — a claim that seems wrong but resolves ("Stronger after 8 hours")
+ *   benefit_specific — direct benefit + ONE specific qualifier (number/sense/time)
+ *                      ("Softer after 30 washes"). Different from a hollow
+ *                      benefit claim because of the specific qualifier.
+ *
+ * Generic benefit claims ("Premium quality", "Best in class") are NOT a
+ * strategy — they're the absence of one. The prompt forbids them.
+ */
+export const HEADLINE_STRATEGIES = [
+  "number_anchor",
+  "contradiction",
+  "question",
+  "identity",
+  "counterintuitive",
+  "benefit_specific",
+];
+
+const HEADLINE_STRATEGY_GUIDANCE = {
+  number_anchor: "Lead with a specific number (time, percentage, count, material). Example: '3-second cleanup'.",
+  contradiction: "Name what's expected, then break it. Example: 'Pads that smell like nothing'.",
+  question: "A real question your audience would search. Example: 'Why do most pads leak?' Not rhetorical.",
+  identity: "Address the user's identity / situation. Example: 'For owners who hate the smell'.",
+  counterintuitive: "A claim that seems wrong but resolves once explained. Example: 'Gets stronger after 8 hours'.",
+  benefit_specific: "Direct benefit + ONE specific qualifier (number/sense/time). Example: 'Softer after 30 washes'. Not 'Premium softness'.",
+};
+
+export function headlineStrategyGuidance(id) {
+  return HEADLINE_STRATEGY_GUIDANCE[id] || HEADLINE_STRATEGY_GUIDANCE.benefit_specific;
+}
+
+/**
+ * Resolve which framework drives this angle's body generation.
+ *
+ * Priority:
+ *   1. angle.body_framework  — explicit user-approved decision from the
+ *      angle proposal step. This is load-bearing — the user reviewed and
+ *      agreed to it before generation kicked off.
+ *   2. frameworkForAwareness(angle.awareness_level) — derived fallback
+ *      for legacy angles or cases where Blot didn't pick one.
+ *
+ * Defaults to PAS as the universal safety net.
+ */
+export function frameworkForAngle(angle) {
+  if (angle?.body_framework && FRAMEWORKS[angle.body_framework]) {
+    const f = FRAMEWORKS[angle.body_framework];
+    // v1 only has PAS fully defined. If the angle picked one of the stubs
+    // (BAB/AIDA/etc.), fall back to PAS so generation still works. v2 will
+    // honor every framework id.
+    if (f.slots && f.slots.length > 0) return f;
+  }
+  return frameworkForAwareness(angle?.awareness_level);
+}
+
+/**
+ * Pick the framework for an angle based ONLY on awareness_level.
  * Falls back to PAS for any unknown or missing awareness — PAS is the
  * safest default because it works on any audience (just less optimal
  * than the matched framework on warm audiences).
  *
  * In v1 every awareness routes to PAS until the other frameworks ship.
- * The mapping is here, not in the prompt, so the eventual switch is a
- * one-line change instead of a prompt rewrite.
+ * Kept exported for backward compat and for use by frameworkForAngle as
+ * the fallback path.
  */
 export function frameworkForAwareness(awarenessLevel) {
   // TODO(slot-arch v2): swap these to BAB/PROOF_REVERSAL/OFFER_URGENCY

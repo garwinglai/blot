@@ -28,7 +28,7 @@
  */
 
 import { formatBrandContext } from "@/lib/brand/formatBrandContext";
-import { frameworkForAwareness } from "./frameworks.js";
+import { frameworkForAngle, headlineStrategyGuidance } from "./frameworks.js";
 import { META_LIMITS } from "./metaLimits.js";
 
 const GLOBAL_SLOP_BLOCKLIST = [
@@ -86,10 +86,11 @@ export function buildAdPrompt({ ctx, angle, adIndex, priorAdsInAngle = [] }) {
   const brand = ctx.brand || {};
   const product = ctx.product || null;
 
-  // Pick the framework based on the angle's awareness level. v1 always
-  // returns PAS; the mapping will diversify as BAB/PROOF_REVERSAL/etc.
-  // ship.
-  const framework = frameworkForAwareness(angle.awareness_level);
+  // Pick the framework from the angle FIRST (user-approved at proposal
+  // time), then awareness fallback. The angle's body_framework is the
+  // load-bearing decision the user reviewed — generation must honor it.
+  const framework = frameworkForAngle(angle);
+  const headlineStrategy = angle?.headline_strategy || null;
 
   const brandContext = formatBrandContext(
     {
@@ -181,12 +182,16 @@ export function buildAdPrompt({ ctx, angle, adIndex, priorAdsInAngle = [] }) {
     `- CTA: pick from the Meta enum. Match awareness level: SHOP_NOW/ORDER_NOW for product-aware+, LEARN_MORE/SEE_MORE for problem-aware, SIGN_UP for lead/list.`,
     "",
     "## Headline",
-    `One concrete sentence under ${META_LIMITS.headline.display_max} chars. Apply ONE of these strategies (pick the one the angle + anchors support best):`,
-    `- Number anchor: lead with a specific number ("3-second cleanup", "97% absorbent").`,
-    `- Contradiction: name what's expected then break it ("Pads that smell like nothing").`,
-    `- Question: a real user question, not rhetorical ("Why do most pads leak?").`,
-    `- Identity: address the user's identity ("For owners who hate the smell").`,
-    `- Counterintuitive: a claim that seems wrong but resolves ("Gets stronger after 8 hours").`,
+    `One concrete sentence under ${META_LIMITS.headline.display_max} chars.`,
+    headlineStrategy
+      ? `Strategy locked at angle time: ${headlineStrategy}. ${headlineStrategyGuidance(headlineStrategy)} Use this strategy — the user approved it.`
+      : `Apply ONE of these strategies (pick the one the angle + anchors support best):
+- Number anchor: lead with a specific number ("3-second cleanup", "97% absorbent").
+- Contradiction: name what's expected then break it ("Pads that smell like nothing").
+- Question: a real user question, not rhetorical ("Why do most pads leak?").
+- Identity: address the user's identity ("For owners who hate the smell").
+- Counterintuitive: a claim that seems wrong but resolves ("Gets stronger after 8 hours").
+- Benefit-specific: direct benefit + ONE specific qualifier ("Softer after 30 washes").`,
     `Forbidden: hollow benefit claims like "Premium quality" or "Best in class".`,
     gapBlock,
     "",

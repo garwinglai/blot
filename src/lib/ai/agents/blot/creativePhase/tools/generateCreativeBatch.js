@@ -6,11 +6,10 @@
  * generation happens in runBatch (per-angle, per-ad), which streams
  * creative_generated SSE events as each ad completes.
  *
- * This tool is typically NOT called by the LLM directly during chat — the
- * CreativePlanApprovalCard's accept endpoint calls runBatch server-side
- * after writing the approved phase_state. The tool is exposed for the case
- * where Blot needs to resume a stalled generation or kick off after some
- * manual intervention.
+ * This tool is typically NOT called by the LLM directly during chat —
+ * confirm_creative_plan calls startGeneration after the user verbally
+ * approves the angles. The tool is exposed for the case where Blot needs
+ * to resume a stalled generation or kick off after manual intervention.
  */
 
 import { tool } from "ai";

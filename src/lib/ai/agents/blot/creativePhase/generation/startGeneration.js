@@ -1,13 +1,12 @@
 /**
  * startGeneration — kick off runBatch for an approved creative plan.
  *
- * Shared seam between two callers:
- *   1. confirm_creative_plan tool — when the user verbally approves the
- *      proposal in chat, generation starts immediately (no intermediate
- *      ApprovalCard step). This is the primary path.
- *   2. /api/plans/:id/creative-plan/approve — legacy endpoint kept around
- *      for direct triggering (e.g. resume after a crash). Both routes flow
- *      through this helper so the state transition stays consistent.
+ * Sole caller: confirm_creative_plan tool. When the user verbally approves
+ * the angle proposal in chat, the tool calls this helper which flips
+ * phase_state to "generating" and fires runBatch in the background. There
+ * is no card surface and no API endpoint — angle approval is fully
+ * chat-native (CreativePlanApprovalCard and /creative-plan/approve route
+ * were removed 2026-05-26).
  *
  * Side effects:
  *   - Reads phase_state and refuses if proposed_plan is missing.

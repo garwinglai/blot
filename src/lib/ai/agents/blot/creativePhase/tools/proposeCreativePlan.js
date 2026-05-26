@@ -19,6 +19,7 @@ import { tool } from "ai";
 import { z } from "zod";
 import { verifyPlan, readPhaseStateOnly, resolvePlanId } from "./sharedHelpers";
 import { isHardGapOpen, HARD_GAP_IDS } from "../phaseState";
+import { FRAMEWORK_IDS, HEADLINE_STRATEGIES } from "../generation/frameworks";
 
 // Anchor source enum — must match the types renderAnchorBlock surfaces in
 // the [ANCHORS] system-prompt section. Forces Blot to ground every angle
@@ -34,6 +35,9 @@ export const ANCHOR_SOURCE_TYPES = [
 
 export const angleProposalSchema = z.object({
   label: z.string().min(1),
+  // Legacy free-text framework field — kept for backward compat with
+  // existing tests/data. New work uses body_framework below which is
+  // enum-typed and actually drives generation.
   framework: z.string().optional(),
   awareness_level: z.enum(["unaware", "problem_aware", "solution_aware", "product_aware", "most_aware"]).optional(),
   // ad_count_in_angle is OPTIONAL at proposal time — Blot may oversupply
@@ -55,6 +59,14 @@ export const angleProposalSchema = z.object({
   // sentence, the angle is generic slop and shouldn't be proposed.
   competitor_differentiation: z.string().min(10)
     .describe("One sentence: why a competitor in this category can't claim this same angle. If you can't answer, drop the angle."),
+  // Strategy decisions surfaced to the user at proposal time so they can
+  // see+approve them BEFORE generation runs. Today these are derived inside
+  // the per-ad prompt; making them load-bearing at the angle level means
+  // the user reviews them as part of the angle, not as a hidden detail.
+  body_framework: z.enum(FRAMEWORK_IDS).optional()
+    .describe("Which body framework drives this angle's copy structure. PAS for unaware/problem-aware audiences; BAB for solution-aware; PROOF_REVERSAL for product-aware; OFFER_URGENCY for most-aware. Pick the one that matches awareness_level AND the anchors you have. Optional during transition; v2 will be required."),
+  headline_strategy: z.enum(HEADLINE_STRATEGIES).optional()
+    .describe("Which headline strategy this angle's headline will use. Vary across the cohort for diversity — don't propose three angles all using number_anchor. Pick the strategy that the anchor_quote supports best. Optional during transition; v2 will be required."),
 });
 
 export const assetMappingSchema = z.object({
