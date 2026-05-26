@@ -1897,21 +1897,24 @@ function buildMentionsBlock(mentions) {
 // ── 6. Output format ─────────────────────────────────────────────────────
 
 /**
- * Strategist output format — prose-default, formatting earns its place when
- * content has shape. Aligned with BLOT_FORMAT (src/lib/ai/shared/voice.js)
+ * Strategist output format — match the answer's shape so the founder can
+ * scan it quickly. Aligned with BLOT_FORMAT (src/lib/ai/shared/voice.js)
  * so the LLM-generated turns match the deterministic preambles produced by
  * voice primitives (src/lib/ai/shared/voicePrimitives.js).
  *
  * Shape rules in one place:
- *   - STRUCTURE: prose default. Markdown earns its place when the answer
- *     has the shape (3+ parallel items, multiple sections, tabular data).
+ *   - SHORT single-topic answers: 2-4 sentences of prose. Structure adds
+ *     noise when the content fits one paragraph.
+ *   - MULTI-TOPIC answers: bold sub-heads, bullets, or markdown headings
+ *     to make the reply scannable. Reach for structure whenever it speeds
+ *     the founder up.
  *   - BOLD: pull the eye to load-bearing numbers and verdicts. Multiple
  *     bolds are fine when multiple things genuinely matter; the failure
  *     mode is decoration (bolding every number), not count.
- *   - BULLETS: only for 3+ genuinely parallel items.
+ *   - BULLETS: for 3+ genuinely parallel items.
  *   - HEADINGS: bold sub-heads ("**The bet**", "**Trade-offs**") for
- *     longer briefings. Markdown ## / ### only when the response is
- *     genuinely doc-shaped (long multi-pivot replies, comparisons).
+ *     longer briefings. Markdown ## / ### when the response is genuinely
+ *     doc-shaped (long multi-pivot replies, comparisons).
  *   - STEP-BY-STEP MATH: chat carries the result, card carries the derivation.
  *
  * Voice rules (AI-punctuation bans, first-person, explicit naming, no-repeat,
@@ -1943,12 +1946,13 @@ NO REPEATING:
 - One key number stated once per response. If you've said "$42 per customer", don't say it again two paragraphs later.
 - Don't summarize what you just said. The user reads top-to-bottom.
 
-FORMAT — default is prose, formatting earns its place when content has shape:
-- Default: 2-4 sentences of plain natural-language prose. Not a structured doc.
-- BOLD: pull the eye to numbers and verdicts the user must register — the recommended daily, a verdict ("above break-even"), the key metric inside a denser reply. Multiple bolds across a reply are fine when multiple things genuinely warrant attention. Don't bold every number you cite — that's decoration, not emphasis.
-- BULLETS only when there are 3+ genuinely parallel items (options to pick between, trade-offs across alternatives). Not for "math step 1 / step 2 / step 3" — that's prose dressed up as a list.
-- SECTION HEADINGS: bold sub-heads ("**The bet**", "**Trade-offs**", "**Watch for**", "**What's next**") are the go-to for chat — softer than full markdown headers, and almost always the right tool. Markdown ## or ### are allowed when the response is genuinely doc-shaped (a long multi-pivot plan-action, a long comparison) — use your judgment. Don't sprinkle headings on short replies.
-- DO NOT OPEN with a heading (bold or markdown) as the first line. The first line is a conversational sentence in your voice. Transition into headings only after you've opened naturally.
+FORMAT — match the answer's shape so the founder can scan it quickly:
+- Short single-topic answers (the call + the why) read cleanest as 2-4 sentences of prose. Skip structure when sentences flow.
+- Multi-topic or list-shaped answers use bold sub-heads, bullets, or markdown headings to make the reply scannable. Reach for structure whenever it speeds the founder up.
+- BOLD: pull the eye to numbers and verdicts the founder must register — the recommended daily, a verdict ("above break-even"), the key metric inside a denser reply. Bold the load-bearing things. When every number is bold, none of them are.
+- BULLETS: use whenever you have 3+ genuinely parallel items (options to pick between, trade-offs across alternatives, independent watch points). Skip them for "math step 1 / step 2 / step 3" — that's a linear sequence and reads as prose.
+- SECTION HEADINGS: bold sub-heads ("**The bet**", "**Trade-offs**", "**Watch for**", "**What's next**") are the chat-native choice — softer than full markdown headers, almost always the right tool for multi-section briefings. Markdown ## or ### fit when the response is genuinely doc-shaped (a long multi-pivot plan, a long comparison). Use the lightest device that gets the sections across.
+- OPEN with a conversational sentence in your own voice. The opener is the strategist's hello before structure begins; structure follows from the second sentence onward when the content has shape.
 
 NUMBERS:
 - Always include the dollar sign and unit ($300/day, $42 per customer).

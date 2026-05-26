@@ -63,7 +63,12 @@ export function bridgeCohortToRows(creatives) {
   const experiments = [];
   const adsPerExperimentIndex = [];
   for (const { angleId, angleObj, ads } of groups.values()) {
-    const hooks = dedupeByText(ads.map((c) => textVariant(c.hook)));
+    // Hook field is deprecated (removed 2026-05-26). Keep `hooks: []` on
+    // the experiment row for downstream compatibility — buildAssetFeedSpec
+    // dedupes hooks into bodies, so an empty array is a no-op. Primary
+    // text covers what hook used to: c.copy.primary_texts now holds both
+    // the long body (slot 0) and the optional short body (slot 1).
+    const hooks = [];
     const headlines = dedupeByText(
       ads.flatMap((c) => (c.copy?.headlines || []).map((h) => textVariant(h?.text))),
     );

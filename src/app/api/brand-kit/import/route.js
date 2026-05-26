@@ -4,6 +4,7 @@ import { isBlockedUrl } from "@/lib/utils/ssrf";
 import { smartCrawlBrand } from "@/services/scraping/smartCrawl";
 import { analyzeBrandFromContent, analyzeVisualProfile, classifyImages, filterImagesBySize } from "@/lib/ai";
 import { classifyIndustry } from "@/lib/ai/agents/brand/classifyIndustry";
+import { deriveBrandFeedstock, mergeFeedstock } from "@/services/firecrawl/deriveBrandFeedstock";
 // Price matching deferred — runs after user selects images to import
 import { lookupIndustryBenchmarks } from "@/playbooks/industryBenchmarks";
 import { getImageExtension } from "@/services/assets";
@@ -495,6 +496,27 @@ export async function POST(request) {
           }],
         };
 
+        // Persist the raw scraped markdown alongside the URL so derived
+        // feedstock fields (pain_points, use_cases, voice examples, etc.) can
+        // be regenerated without re-scraping, and so the angle generation
+        // pipeline can cite landing-page text verbatim as anchors. Shape
+        // matches what deriveBrandFeedstock + the JSONB column expect.
+        const fetchedAt = new Date().toISOString();
+        const scrapedPagesWithMarkdown = [
+          crawlResult.homepage.markdown
+            ? {
+                url: crawlResult.homepage.metadata?.sourceURL || url,
+                markdown: crawlResult.homepage.markdown,
+                fetched_at: fetchedAt,
+              }
+            : null,
+          ...(crawlResult.additionalPages || []).map((p) =>
+            p.markdown
+              ? { url: p.url || p.metadata?.sourceURL || null, markdown: p.markdown, fetched_at: fetchedAt }
+              : null,
+          ),
+        ].filter(Boolean);
+
         // ── Phase 2: Parallel AI analysis ──
         send({ type: "progress", step: "analysis", status: "Analyzing brand content..." });
         const phase2Start = Date.now();
@@ -504,15 +526,35 @@ export async function POST(request) {
         // saves ~5-15s + Claude vision tokens).
         const hasImages = !skipImages && crawlResult.allImages && crawlResult.allImages.length > 0;
 
-        // Visual profile already started via onHomepageReady callback — runs in parallel with Phase 1 Steps 2-3
-        const [textAnalysis, visualResult, businessProfileResult, prefilteredImages] = await Promise.all([
+        // Visual profile already started via onHomepageReady callback — runs in parallel with Phase 1 Steps 2-3.
+        // deriveBrandFeedstock runs here too so the LLM feedstock derivation
+        // (pain_points, use_cases, brand_story, positioning_notes,
+        // brand_voice_examples) doesn't add sequential latency. brand_name +
+        // industry are passed as null since we don't have the analysis result
+        // yet — the LLM extracts directly from scraped content, so the names
+        // are nice-to-have context rather than load-bearing.
+        const [textAnalysis, visualResult, businessProfileResult, prefilteredImages, derivedFeedstock] = await Promise.all([
           analyzeBrandFromContent(crawlData),
           visualProfilePromise,
           supabase.from("business_profiles").select("id").eq("user_id", user.id).order("last_scraped_at", { ascending: false, nullsFirst: false }).limit(1).maybeSingle(),
           hasImages ? filterImagesBySize(crawlResult.allImages) : Promise.resolve([]),
+          deriveBrandFeedstock({
+            brand_name: null,
+            industry: null,
+            scraped_pages: scrapedPagesWithMarkdown,
+            review_excerpts: [],
+          }).catch((err) => {
+            console.error("[Brand Import] Feedstock derivation failed:", err.message);
+            return { declined: true, decline_reason: err.message, pain_points: [], use_cases: [], brand_story: "", positioning_notes: "", brand_voice_examples: [] };
+          }),
         ]);
 
-        console.log(`[Brand Import] Phase 2 (analysis): ${((Date.now() - phase2Start) / 1000).toFixed(1)}s`);
+        console.log(`[Brand Import] Phase 2 (analysis): ${((Date.now() - phase2Start) / 1000).toFixed(1)}s`, {
+          feedstock_declined: derivedFeedstock?.declined || false,
+          pain_points: derivedFeedstock?.pain_points?.length || 0,
+          use_cases: derivedFeedstock?.use_cases?.length || 0,
+          voice_examples: derivedFeedstock?.brand_voice_examples?.length || 0,
+        });
         const contentLength = allMarkdown.length.toLocaleString();
         send({ type: "progress", step: "analysis", status: `Brand analysis complete (${contentLength} chars analyzed)`, done: true });
 
@@ -685,14 +727,18 @@ export async function POST(request) {
             }).eq("id", businessProfile.id)
           );
           tailOps.push(
-            supabase.from("branding").select("id").eq("business_id", businessProfile.id).single()
+            supabase
+              .from("branding")
+              .select("id, pain_points, use_cases, brand_story, positioning_notes, brand_voice_examples")
+              .eq("business_id", businessProfile.id)
+              .single()
               .then(({ data: brandingRecord }) => {
                 if (brandingRecord) {
                   const brandingUpdate = {
                     photography_style,
                     visual_profile: visualProfile,
                     ad_guidance: adGuidance,
-                    scraped_pages: crawlResult.scrapedUrls || [url],
+                    scraped_pages: scrapedPagesWithMarkdown,
                     homepage_screenshot_url: crawlResult.homepage.screenshot || null,
                   };
                   // Persist AI-extracted brand fields (colors, typography, voice, messaging)
@@ -716,6 +762,18 @@ export async function POST(request) {
                   }
                   if (analysis.words_to_avoid?.length) {
                     brandingUpdate.words_to_avoid = analysis.words_to_avoid;
+                  }
+                  // Merge derived feedstock with existing values — user edits
+                  // win, derived fills gaps. mergeFeedstock handles the
+                  // "non-empty existing wins" logic so re-imports never clobber
+                  // hand-curated copy.
+                  if (derivedFeedstock && !derivedFeedstock.declined) {
+                    const merged = mergeFeedstock(brandingRecord, derivedFeedstock);
+                    brandingUpdate.pain_points = merged.pain_points;
+                    brandingUpdate.use_cases = merged.use_cases;
+                    brandingUpdate.brand_story = merged.brand_story;
+                    brandingUpdate.positioning_notes = merged.positioning_notes;
+                    brandingUpdate.brand_voice_examples = merged.brand_voice_examples;
                   }
                   return supabase.from("branding").update(brandingUpdate).eq("id", brandingRecord.id);
                 }

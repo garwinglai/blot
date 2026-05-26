@@ -1,18 +1,45 @@
+"use client";
+
+import { useRef, useLayoutEffect } from "react";
+
 /**
- * TextArea component matching Input component styling
- * @param {string} label - Optional label above textarea
- * @param {string} error - Error message to display
- * @param {string} className - Additional classes
- * @param {number} rows - Number of visible text rows (default: 3)
+ * @param {string} label
+ * @param {string} error
+ * @param {string} className
+ * @param {number} rows - Default height in rows (default: 3)
+ * @param {boolean} autoGrow - Resize height to fit content as user types
  */
-export default function TextArea({ label, error, invalid = false, className = "", rows = 3, ...props }) {
+export default function TextArea({
+  label,
+  error,
+  invalid = false,
+  className = "",
+  rows = 3,
+  autoGrow = false,
+  value,
+  ...props
+}) {
+  const ref = useRef(null);
   const showInvalid = !!error || invalid;
+
+  useLayoutEffect(() => {
+    if (!autoGrow) return;
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [value, autoGrow]);
+
+  const sizing = autoGrow ? "resize-none overflow-hidden" : "resize-none";
+
   return (
     <div className="w-full">
       {label && <label className="block text-sm font-medium text-slate mb-1">{label}</label>}
       <textarea
+        ref={ref}
         rows={rows}
-        className={`w-full px-3 py-2 rounded-md border border-silver bg-paper text-ink text-sm placeholder:text-slate focus:outline-none focus:ring-2 focus:ring-plum focus:border-transparent disabled:opacity-50 disabled:cursor-not-allowed resize-none ${
+        value={value}
+        className={`w-full px-3 py-2 rounded-md border border-silver bg-paper text-ink text-sm placeholder:text-slate focus:outline-none focus:ring-2 focus:ring-plum focus:border-transparent disabled:opacity-50 disabled:cursor-not-allowed ${sizing} ${
           showInvalid ? "border-apricot focus:ring-apricot" : ""
         } ${className}`}
         {...props}

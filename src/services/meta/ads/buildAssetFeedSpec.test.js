@@ -18,13 +18,14 @@ describe("buildAssetFeedSpec", () => {
       experiments: [{
         primary_text: ["Buy now", "Shop today"],
         headlines: ["Best product", "Top rated"],
-        hooks: ["Limited time"],
+        hooks: ["Limited time"], // deprecated — should NOT be folded into bodies
         descriptions: ["Quality guaranteed"],
       }],
     });
 
     expect(result.assetFeedSpec.images).toHaveLength(2);
-    expect(result.assetFeedSpec.bodies).toHaveLength(3); // 2 primary_text + 1 hook
+    expect(result.assetFeedSpec.bodies).toHaveLength(2); // 2 primary_text (hook ignored)
+    expect(result.assetFeedSpec.bodies.map((b) => b.text)).toEqual(["Buy now", "Shop today"]);
     expect(result.assetFeedSpec.titles).toHaveLength(2);
     expect(result.assetFeedSpec.descriptions).toHaveLength(1);
     expect(result.assetFeedSpec.link_urls[0].website_url).toBe("https://example.com");
@@ -50,7 +51,7 @@ describe("buildAssetFeedSpec", () => {
       ...baseParams,
       generatedAds: [{ image_url: "https://img.com/a.jpg" }],
       experiments: [
-        { primary_text: ["Same text"], headlines: ["Same title"], hooks: ["Same text"] },
+        { primary_text: ["Same text"], headlines: ["Same title"] },
         { primary_text: ["Same text"], headlines: ["Same title"] },
       ],
     });

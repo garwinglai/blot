@@ -52,12 +52,12 @@ export default function WizardFooter({
   onApproveCreatives,
   onPush,
   busy,
-  error,
-  blocked,
+  // `warning` is still accepted so the button label flips to "Launch anyway"
+  // when the server returned `requires_confirm` — the warning copy itself
+  // surfaces on the Launch review tab now, not here.
   warning,
   success,
   creativesReady = true,
-  missingAdSets = [],
   viewedStep,
   onStepClick,
   // Phase 6: pre-launch hard-gate state. When any hard gate fails, the
@@ -66,38 +66,15 @@ export default function WizardFooter({
 }) {
   const unlockedIdx = furthestUnlockedIdx(status);
   const viewedIdx = STEPS.findIndex((s) => s.key === viewedStep);
+  const isLaunched = status === "pushed" || !!success;
   const action = actionFor({
     status, onApprove, onApproveCreatives, onPush,
-    hasWarning: !!warning, creativesReady, isLaunched: status === "pushed" || !!success,
+    hasWarning: !!warning, creativesReady, isLaunched,
     hardGateBlocked,
   });
 
-  const isLaunched = status === "pushed" || !!success;
-
-  // Hint copy only shows while the user is on the creatives step and hasn't
-  // assigned every ad set yet. Skipped after launch and when a real error
-  // / warning is already in the slot below.
-  const creativeHint = !creativesReady && status === "approved" && !blocked && !warning && !isLaunched
-    ? `Add at least one image to: ${missingAdSets.join(", ")}.`
-    : null;
-
   return (
     <div className="bg-paper border-t border-slate/15 shadow-[0_-2px_8px_-2px_rgba(15,23,42,0.06)]">
-      {isLaunched ? (
-        <LaunchedPanel success={success} />
-      ) : blocked ? (
-        <NoticePanel notice={blocked} tone="block" />
-      ) : warning ? (
-        <NoticePanel notice={warning} tone="warn" />
-      ) : error ? (
-        <div className="px-4 py-2 max-w-2xl mx-auto">
-          <p className="text-[12px] text-apricot leading-relaxed">{error}</p>
-        </div>
-      ) : creativeHint ? (
-        <div className="px-4 py-2 max-w-2xl mx-auto">
-          <p className="text-[12px] text-slate/70 leading-relaxed">{creativeHint}</p>
-        </div>
-      ) : null}
       <div className="px-4 py-3 max-w-2xl mx-auto flex items-center justify-between gap-6">
         <div className="flex items-center gap-2 min-w-0">
           {STEPS.map((step, i) => {
@@ -139,57 +116,6 @@ export default function WizardFooter({
           {busy ? "Working…" : action.label}
         </button>
       </div>
-    </div>
-  );
-}
-
-function LaunchedPanel({ success }) {
-  const campaigns = success?.campaignsCreated || 0;
-  const adSets = success?.adSetsCreated || 0;
-  const ads = success?.adsCreated || 0;
-  const warnings = success?.creativeWarnings || [];
-  const devModeWarning = warnings.find((w) => w?.type === "app_in_dev_mode");
-
-  const parts = [];
-  if (campaigns > 0) parts.push(`${campaigns} campaign${campaigns === 1 ? "" : "s"}`);
-  if (adSets > 0) parts.push(`${adSets} ad set${adSets === 1 ? "" : "s"}`);
-  if (ads > 0) parts.push(`${ads} ad${ads === 1 ? "" : "s"}`);
-  const detail = parts.length
-    ? `${parts.join(" · ")} created on Meta. They're paused — review and turn them on in Meta Ads Manager.`
-    : "Campaign pushed to Meta. It's paused — review and turn it on in Meta Ads Manager.";
-
-  return (
-    <div className="px-4 py-3 max-w-2xl mx-auto">
-      <p className="text-[12px] font-medium text-emerald-700 leading-relaxed">Launched</p>
-      <p className="mt-0.5 text-[12px] text-ink/70 leading-relaxed">{detail}</p>
-      {devModeWarning && (
-        <p className="mt-1.5 text-[11px] text-amber-700 leading-relaxed">
-          Ads were not created — your Meta App is in Development mode. Once Meta approves the app for Live mode, ad creation will work without changes.
-        </p>
-      )}
-    </div>
-  );
-}
-
-function NoticePanel({ notice, tone }) {
-  const titleColor = tone === "block" ? "text-apricot" : "text-amber-700";
-  return (
-    <div className="px-4 py-3 max-w-2xl mx-auto">
-      <p className={`text-[12px] font-medium leading-relaxed ${titleColor}`}>
-        {notice.title}
-      </p>
-      {notice.reason && (
-        <p className="mt-0.5 text-[12px] text-ink/70 leading-relaxed">
-          {notice.reason}
-        </p>
-      )}
-      {notice.steps?.length > 0 && (
-        <ul className="mt-1.5 space-y-0.5 text-[12px] text-ink/65 leading-relaxed list-disc pl-4">
-          {notice.steps.map((step, i) => (
-            <li key={i}>{step}</li>
-          ))}
-        </ul>
-      )}
     </div>
   );
 }

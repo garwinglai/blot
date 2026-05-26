@@ -11,7 +11,7 @@
 
 import { tool } from "ai";
 import { z } from "zod";
-import { verifyPlan } from "./sharedHelpers";
+import { verifyPlan, resolvePlanId } from "./sharedHelpers";
 
 export function createRequestAssetUploadTool(ctx) {
   const { supabase, userId } = ctx;
@@ -22,24 +22,26 @@ export function createRequestAssetUploadTool(ctx) {
       "don't cover the aspect ratios the proposed placements need. Explain why in 'reason' " +
       "so the card has user-facing context.",
     inputSchema: z.object({
-      plan_id: z.string().uuid(),
       needed_count: z.number().int().min(1).max(20),
       aspect_ratios: z.array(z.enum(["1:1", "4:5", "9:16", "16:9"])).optional(),
       reason: z.string().min(5),
     }),
     execute: async (input) => {
+      const resolved = resolvePlanId(ctx);
+      if (resolved.error) return resolved.error;
+      const planId = resolved.planId;
       try {
-        const auth = await verifyPlan(supabase, userId, input.plan_id);
+        const auth = await verifyPlan(supabase, userId, planId);
         if (!auth.ok) return JSON.stringify({ error: auth.error });
 
         console.log("[creativePhase:tool] request_asset_upload", {
-          plan_id: input.plan_id, needed_count: input.needed_count, aspect_ratios: input.aspect_ratios,
+          plan_id: planId, needed_count: input.needed_count, aspect_ratios: input.aspect_ratios,
         });
         return JSON.stringify({
           ok: true,
           pending_action: {
             action: "request_asset_upload",
-            payload: input,
+            payload: { plan_id: planId, ...input },
           },
         });
       } catch (err) {

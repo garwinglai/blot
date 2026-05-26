@@ -9,6 +9,7 @@
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { getIntegration } from "@/lib/utils/getIntegration";
 import { fetchProducts as fetchShopifyProducts } from "@/services/shopify/products";
+import { VALID_PRODUCT_TYPES } from "@/constants/productTypes";
 
 function parseCents(value) {
   if (value == null) return null;
@@ -165,19 +166,24 @@ export async function POST(request) {
   const { user, error, supabase } = await getAuthUser();
   if (error) return Response.json({ error }, { status: 401 });
 
-  const { title, price_cents, margin_percent } = await request.json();
+  const { title, price_cents, margin_percent, aov_cents, product_url, product_type } = await request.json();
+
+  const row = {
+    user_id: user.id,
+    shopify_product_id: `manual-${Date.now()}`,
+    title: title || "Untitled product",
+    price_cents: price_cents || 0,
+    margin_percent: margin_percent || 0,
+    selected_for_import: true,
+  };
+  if (aov_cents != null && Number.isFinite(aov_cents) && aov_cents > 0) row.aov_cents = aov_cents;
+  if (product_url) row.product_url = product_url;
+  if (product_type && VALID_PRODUCT_TYPES.has(product_type)) row.product_type = product_type;
 
   const { data, error: insertError } = await supabase
     .from("products")
-    .insert({
-      user_id: user.id,
-      shopify_product_id: `manual-${Date.now()}`,
-      title: title || "Untitled product",
-      price_cents: price_cents || 0,
-      margin_percent: margin_percent || 0,
-      selected_for_import: true,
-    })
-    .select("id, shopify_product_id, title, price_cents, margin_percent")
+    .insert(row)
+    .select("id, shopify_product_id, title, price_cents, margin_percent, aov_cents, product_url, product_type")
     .single();
 
   if (insertError) {
@@ -185,7 +191,18 @@ export async function POST(request) {
     return Response.json({ error: "Failed to create product" }, { status: 500 });
   }
 
-  return Response.json({ product: { id: data.shopify_product_id, dbId: data.id, title: data.title, price_cents: data.price_cents, margin_percent: data.margin_percent } });
+  return Response.json({
+    product: {
+      id: data.shopify_product_id,
+      dbId: data.id,
+      title: data.title,
+      price_cents: data.price_cents,
+      margin_percent: data.margin_percent,
+      aov_cents: data.aov_cents,
+      product_url: data.product_url,
+      product_type: data.product_type,
+    },
+  });
 }
 
 /**

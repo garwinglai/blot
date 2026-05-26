@@ -30,6 +30,11 @@ export default function BusinessContextSection({
   industryConfirmed = false,
   onIndustryConfirmedChange,
   missingFields,
+  // BrandKit shows a unified ScrapeGapsBanner above the tabs that covers the
+  // same fields plus the Creative Voice tab fields, so it suppresses this
+  // inline one to avoid duplication. Onboarding still needs the inline
+  // banner since it doesn't have the top-level chrome.
+  suppressGapBanner = false,
 }) {
   const handleChange = (field, value) => {
     onUpdate({ ...business, [field]: value });
@@ -46,7 +51,7 @@ export default function BusinessContextSection({
     !business?.business_description?.trim() ||
     !business?.target_audience?.trim() ||
     !business?.industry?.trim();
-  const showGapBanner = hasScraped && hasMissingFields && !isGapFilling;
+  const showGapBanner = hasScraped && hasMissingFields && !isGapFilling && !suppressGapBanner;
 
   const showSkeleton = (field) => isGapFilling && !business?.[field]?.trim();
 

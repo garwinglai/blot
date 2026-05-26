@@ -11,6 +11,34 @@ import { getPhaseState, setPhaseState } from "../phaseState";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/**
+ * Resolve the plan_id for a creative-phase tool call from ctx.
+ *
+ * Tools previously took plan_id from the model's input schema, which exposed
+ * a class of bug: with multiple UUIDs in context (active_product_id,
+ * campaign_id, etc.) the model sometimes passed the wrong one and the tool
+ * 404'd. The plan in scope is fully determined by the conversation's
+ * campaign pin — there's no ambiguity — so we read it from ctx instead and
+ * remove plan_id from the model's input surface entirely. The model can't
+ * pass the wrong UUID if it doesn't pass any UUID.
+ *
+ * Returns the plan_id string or a JSON-stringified error result the tool
+ * can return directly. Callers check `.error` to detect the bail case.
+ */
+export function resolvePlanId(ctx) {
+  const planId = ctx?.creativePhasePlanId || null;
+  if (!planId || !UUID_RE.test(planId)) {
+    console.warn("[creativePhase:tool] no plan in ctx", { creativePhase: !!ctx?.creativePhase });
+    return {
+      error: JSON.stringify({
+        error: "no_plan_in_context",
+        hint: "Creative-phase tools resolve plan_id from conversation context. The conversation isn't pinned to a campaign with an active plan. This shouldn't happen in normal flow — check that creative-phase entry pinned the conversation.",
+      }),
+    };
+  }
+  return { planId };
+}
+
 export async function verifyPlan(supabase, userId, planId) {
   if (!UUID_RE.test(planId)) return { ok: false, error: "invalid_plan_id" };
   const { data } = await supabase

@@ -19,6 +19,7 @@ import { findApplicableRules, rulesBySeverity } from "@/playbooks/compliancePoli
 import { getIndustryByLabel } from "@/playbooks/industriesMeta";
 import { getAdAndAngleCounts } from "@/lib/ads/draft/getAdAndAngleCounts";
 import { getPhaseState } from "@/lib/ai/agents/blot/creativePhase/phaseState";
+import { buildCreativePhaseContext } from "@/lib/ai/agents/blot/creativePhase/buildCreativePhaseContext";
 
 const CREATIVE_PHASE_STATUSES = new Set(["approved", "creatives_approved"]);
 
@@ -200,13 +201,18 @@ export async function loadCreativePhaseContext({ supabase, userId, campaignId, b
   if (!plan || !CREATIVE_PHASE_STATUSES.has(plan.status)) return null;
 
   // Fan out the data fetches in parallel — independent reads, each scoped
-  // to user_id so RLS still gates.
+  // to user_id so RLS still gates. anchorsResult pulls voice_anchors + gaps
+  // from buildCreativePhaseContext so angle proposals are grounded in real
+  // brand signal (brand voice examples, scraped page excerpts, past winners,
+  // product description, optionally reviews when populated). Without this,
+  // Phase 2 angle proposals run on LLM general knowledge alone.
   const [
     productImageCount,
     planAssetCount,
     totalAssetCount,
     cohortAndPhase,
     pastLearnings,
+    anchorsResult,
   ] = await Promise.all([
     fetchProductImageCount(supabase, userId, plan.plan_data).catch(() => 0),
     fetchPlanAssetCount(supabase, userId, plan.plan_data).catch(() => 0),
@@ -216,6 +222,19 @@ export async function loadCreativePhaseContext({ supabase, userId, campaignId, b
       phaseState: null,
     })),
     fetchPastLearnings(supabase, userId, plan.plan_data).catch(() => null),
+    buildCreativePhaseContext({
+      supabase,
+      userId,
+      brandKit,
+      plan,
+      product: plan.plan_data?.product || null,
+      proposed: null,
+    })
+      .then((ctx) => ({ voiceAnchors: ctx?.voice_anchors || [], gaps: ctx?.gaps || [] }))
+      .catch((err) => {
+        console.warn("[creativePhase:context] buildCreativePhaseContext failed:", err?.message);
+        return { voiceAnchors: [], gaps: [] };
+      }),
   ]);
 
   const out = {
@@ -230,6 +249,8 @@ export async function loadCreativePhaseContext({ supabase, userId, campaignId, b
     totalAssetCount,
     pastLearnings,
     compliance: buildComplianceDigest(brandKit),
+    voiceAnchors: anchorsResult.voiceAnchors,
+    anchorGaps: anchorsResult.gaps,
   };
   console.log("[creativePhase:context]", {
     plan_id: out.planId,
@@ -240,6 +261,8 @@ export async function loadCreativePhaseContext({ supabase, userId, campaignId, b
     asset_counts: { plan: planAssetCount, product: productImageCount, total: totalAssetCount },
     past_learnings_count: pastLearnings?.campaignCount || 0,
     compliance_rules: (out.compliance?.critical?.length || 0) + (out.compliance?.warning?.length || 0),
+    anchor_types: out.voiceAnchors.map((a) => a.type),
+    anchor_gaps: out.anchorGaps,
   });
   return out;
 }

@@ -78,7 +78,10 @@ export default function ReelsAdPreview({
           <p className="text-[11px] font-semibold drop-shadow-md truncate">{brand?.name || "Your Brand"} · Sponsored</p>
         </div>
         {copy?.primary_text && (
-          <p className="text-[11px] leading-snug line-clamp-2 drop-shadow-md">{copy.primary_text}</p>
+          <p className="text-[11px] leading-snug break-words line-clamp-2 drop-shadow-md">
+            {copy.primary_text}
+            <span className="opacity-75"> …more</span>
+          </p>
         )}
       </div>
 

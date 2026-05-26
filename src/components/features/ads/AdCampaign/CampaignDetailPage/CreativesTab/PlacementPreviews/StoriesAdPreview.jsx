@@ -68,10 +68,12 @@ export default function StoriesAdPreview({
         </button>
       </div>
 
-      {/* Caption (primary text) — short copy fits, long copy line-clamps */}
+      {/* Caption (primary text) — Meta's Stories Sponsored UI shows ~2
+          lines of caption max before truncating. The form field on the
+          left shows the full text so nothing is actually lost. */}
       {copy?.primary_text && (
         <div className="absolute bottom-14 left-3 right-3">
-          <p className="text-[12px] leading-snug line-clamp-3 drop-shadow-md">{copy.primary_text}</p>
+          <p className="text-[12px] leading-snug break-words line-clamp-2 drop-shadow-md">{copy.primary_text}</p>
         </div>
       )}
 

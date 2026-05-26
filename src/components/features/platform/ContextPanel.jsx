@@ -116,7 +116,7 @@ export default function ContextPanel({ onClose }) {
   const { activePanel, openedPanels, panelDataByPanel } = useWorkspace();
 
   return (
-    <div className="h-full relative bg-paper/70 backdrop-blur-md border border-slate/20 rounded-2xl shadow-sm overflow-hidden">
+    <div className="h-full relative bg-paper/70 backdrop-blur-md border border-slate/20 rounded-2xl shadow-md overflow-hidden">
       <button
         type="button"
         onClick={onClose}

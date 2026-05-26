@@ -1,6 +1,7 @@
 "use client";
 
 import { useFieldSaver } from "../useFieldSaver";
+import { useRegenPulse } from "../useRegenPulse";
 import FieldShell from "./FieldShell";
 
 // Meta CTA button enum — kept in sync with singleAdSchema's META_CTAS.
@@ -13,21 +14,28 @@ const META_CTAS = [
 const PRETTY = (s) =>
   s.split("_").map((w) => w[0] + w.slice(1).toLowerCase()).join(" ");
 
-export default function CtaField({ planId, adIndex, creative, onSaved }) {
+export default function CtaField({ planId, adIndex, creative, onSaved, onPreviewChange }) {
   const { value, onChange, saving, error } = useFieldSaver({
     planId, adIndex, rowKey: "cta",
     currentValue: creative.cta || "",
     onSaved,
+    onLocalChange: (v) => onPreviewChange?.("cta", v || null),
   });
+  const isPulsing = useRegenPulse(adIndex, "cta", value);
 
   return (
-    <FieldShell label="CTA" saving={saving} error={error}>
+    <FieldShell
+      label="CTA"
+      required
+      saving={saving}
+      error={error}
+    >
       <select
         value={value || ""}
         onChange={(e) => onChange(e.target.value || null)}
-        className="w-full text-[13px] px-3 py-2 rounded-md border border-slate/25 bg-white focus:outline-none focus:ring-2 focus:ring-plum/30"
+        className={`w-full text-[12px] px-3 py-2 rounded-md border border-slate/25 bg-white focus:outline-none focus:ring-2 focus:ring-plum/30 ${isPulsing ? "animate-blot-field-pulse" : ""}`}
       >
-        <option value="">Pick a CTA…</option>
+        <option value="">Pick the button label for this ad…</option>
         {META_CTAS.map((c) => (
           <option key={c} value={c}>{PRETTY(c)}</option>
         ))}

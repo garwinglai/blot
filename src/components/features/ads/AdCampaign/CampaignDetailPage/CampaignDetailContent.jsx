@@ -400,7 +400,7 @@ export default function CampaignDetailContent({ campaignId }) {
   }
 
   return (
-    <div className="flex flex-col h-full min-h-0 pt-4">
+    <div className="flex flex-col h-full min-h-0">
       <div
         className={`sticky top-0 bg-paper/70 z-10 px-6 lg:px-10 transition-shadow duration-200 ${
           scrolled
@@ -423,7 +423,7 @@ export default function CampaignDetailContent({ campaignId }) {
           />
         )}
       </div>
-      <div ref={scrollRef} className="flex-1 overflow-y-auto pt-6 pb-10 px-6 lg:px-10">
+      <div ref={scrollRef} className="flex-1 overflow-y-auto px-6 lg:px-10">
         {activeTab === "overview" && (
           isDraft ? (
             <DraftOverviewTab campaign={campaign} onSwitchToPlan={() => setActiveTab("plan")} />
@@ -484,12 +484,9 @@ export default function CampaignDetailContent({ campaignId }) {
           onApproveCreatives={handleApproveCreatives}
           onPush={handlePush}
           busy={busy}
-          error={actionError}
-          blocked={pushBlocked}
           warning={pushWarning}
           success={pushSuccess}
           creativesReady={creativesReady}
-          missingAdSets={missingAdSets}
           viewedStep={resolvedStep}
           onStepClick={setViewedStep}
           hardGateBlocked={hardGateBlocked}

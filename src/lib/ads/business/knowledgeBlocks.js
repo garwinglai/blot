@@ -18,6 +18,7 @@ import { getBudgetStrategyBlock } from "@/playbooks/budgetStrategyPlaybook";
 import { getFunnelStrategyBlock } from "@/playbooks/funnelStrategyPlaybook";
 import { getPlatformBestPracticesBlock } from "@/playbooks/platformBestPracticesPlaybook";
 import { getObjectiveBudgetGuidanceBlock } from "@/playbooks/objectiveBudgetGuidancePlaybook";
+import { getMetaPlatformSetupBlock } from "@/playbooks/metaPlatformSetupPlaybook";
 
 /**
  * Get the knowledge block string for a given intent.
@@ -70,6 +71,8 @@ export function getKnowledgeBlockForTopic(topic, context = {}) {
       return getFunnelStrategyBlock();
     case "objective_budget_guidance":
       return getObjectiveBudgetGuidanceBlock(context.businessModel);
+    case "meta_platform_setup":
+      return getMetaPlatformSetupBlock();
     default:
       return null;
   }

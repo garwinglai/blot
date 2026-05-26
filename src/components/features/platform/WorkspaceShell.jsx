@@ -10,11 +10,29 @@ const MIN_PANEL_PCT = 20;
 const MAX_PANEL_PCT = 80;
 const DEFAULT_PANEL_PCT = 50;
 
+// Per-panel open-time defaults. When the active panel changes to one of
+// these keys, we snap the width to the listed pct. The user can still
+// drag to resize once it's open — this is just the initial value each
+// time the panel opens.
+const PANEL_OPEN_DEFAULTS = {
+  campaigns: 63, // campaign detail has dense plan/launch tables
+  plan: 63, // plan brief has the same dense math/table layout
+};
+
 export default function WorkspaceShell() {
   const { activePanel, closePanel } = useWorkspace();
   const containerRef = useRef(null);
   const [panelPct, setPanelPct] = useState(DEFAULT_PANEL_PCT);
   const [isDragging, setIsDragging] = useState(false);
+
+  // Reset to the per-panel default every time the active panel changes.
+  // Effect fires only on activePanel transitions, so dragging the splitter
+  // mid-session doesn't get clobbered.
+  useEffect(() => {
+    if (!activePanel) return;
+    const next = PANEL_OPEN_DEFAULTS[activePanel] ?? DEFAULT_PANEL_PCT;
+    setPanelPct(next);
+  }, [activePanel]);
 
   const handleMouseDown = useCallback((e) => {
     e.preventDefault();
@@ -68,10 +86,10 @@ export default function WorkspaceShell() {
         >
           <motion.div
             animate={{
-              opacity: isDragging ? [0.9, 1, 0.9] : 0.3,
+              opacity: isDragging ? [0.9, 1, 0.9] : 0.6,
               backgroundPositionY: ["0%", "200%"],
             }}
-            whileHover={!isDragging ? { opacity: 0.65 } : undefined}
+            whileHover={!isDragging ? { opacity: 0.85 } : undefined}
             transition={{
               opacity: isDragging
                 ? { duration: 1.4, repeat: Infinity, ease: "easeInOut" }

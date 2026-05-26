@@ -7,7 +7,6 @@ import { PageTransition } from "@/components/ui/PageTransition";
 import StepProgress from "./StepProgress";
 import WebsiteUrlStep from "./steps/WebsiteUrlStep";
 import SelectProductsStep from "./steps/SelectProductsStep";
-import ShopifyMarginStep from "./steps/ShopifyMarginStep";
 import ConnectMetaStep from "./steps/ConnectMetaStep";
 import ConfirmBusinessStep from "./steps/ConfirmBusinessStep";
 import useBackgroundImport from "@/hooks/onboarding/useBackgroundImport";
@@ -16,8 +15,12 @@ import ImportStatusBanner from "./steps/ImportStatusBanner";
 
 /*
  * Step sequence (dynamic):
- *   Shopify:     website-url → shopify-products → shopify-margin → connect-meta → confirm
+ *   Shopify:     website-url → shopify-products → connect-meta → confirm
  *   Non-Shopify: website-url → connect-meta → confirm
+ *
+ * AOV + margin are NOT collected here — they're per-product fields, gathered
+ * later via the StrategistProductPricingCard / product table. Business-level
+ * AOV is auto-populated server-side from Shopify orders during hydration.
  *
  * Brand kit (colors, fonts, logo, business info) auto-resolves from Firecrawl
  * in the background. Image classification is always skipped — Shopify users
@@ -28,7 +31,7 @@ import ImportStatusBanner from "./steps/ImportStatusBanner";
 function buildSteps(state) {
   const steps = ["website-url"];
   if (state.shopify?.connected) {
-    steps.push("shopify-products", "shopify-margin");
+    steps.push("shopify-products");
   }
   steps.push("connect-meta", "confirm");
   return steps;
@@ -207,13 +210,6 @@ export default function OnboardingFlow() {
                 onContinue={handleProductsContinue}
                 onBack={goToPrev}
                 initialSelectedIds={localSelectedProductsRef.current}
-              />
-            )}
-            {currentStepId === "shopify-margin" && (
-              <ShopifyMarginStep
-                shopifyHydrate={shopifyHydrate}
-                onContinue={goToNext}
-                onBack={goToPrev}
               />
             )}
             {currentStepId === "connect-meta" && (

@@ -29,6 +29,7 @@ import { loadStrategistContext } from "@/lib/ai/agents/strategist/loadContext";
 import { computeBudgetRecommendation } from "@/lib/ai/agents/strategist/computeBudgetRecommendation";
 import { computeBudgetStrategy } from "@/lib/ai/agents/strategist/computeBudgetStrategy";
 import { nextIntakeCard } from "./stateHelpers";
+import { productEconomicsIncomplete } from "@/lib/ai/agents/strategist/resolvers";
 
 /**
  * Single DB lookup for product titles, given a union of IDs.
@@ -375,9 +376,20 @@ export async function runBlot(args) {
       intakeContextSnapshot = ctxResult?.context_snapshot || null;
       intakeNextField = nextIntakeCard(state.workingDraft, intakeContextSnapshot);
 
-      // Budget recommendation is only relevant when the next intake step is
-      // budget_intent. Skipping it on other steps saves the cascade roundtrip.
-      if (intakeNextField === "budget_intent" && intakeContextSnapshot) {
+      // Compute budget_recommendation any turn product economics are
+      // complete — not just when budget_intent is the LITERAL next gap.
+      // The LLM can emit a budget_schedule card outside that step (user
+      // circling back to edit budget, surfacing for visibility, etc.), and
+      // runBlot doesn't persist working_draft at end of turn (see lines
+      // ~745-791), so a prior turn's recommendation is lost across the
+      // boundary. Without this, the card's prefill.recommendation ships
+      // null and the "Use Blot's recommendation" button silently disappears
+      // even though chat narrates a number. Mirrors syntheticTrigger's
+      // unconditional compute. Cache hits on subsequent turns keep the
+      // cascade roundtrip cheap.
+      const economicsReady = intakeContextSnapshot
+        && !productEconomicsIncomplete(state.workingDraft, intakeContextSnapshot);
+      if (economicsReady) {
         intakeBudgetRec = await computeBudgetRecommendation({
           workingDraft: state.workingDraft,
           contextSnapshot: intakeContextSnapshot,

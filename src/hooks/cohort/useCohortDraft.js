@@ -1,12 +1,13 @@
 "use client";
 
 import useSWR from "swr";
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useRef, useEffect } from "react";
 import {
   deriveCounts,
   isRowLocked,
   ROW_KEYS,
 } from "@/lib/ads/cohortDraft/cohortDraftShape";
+import { getPhaseState, PHASE_STATUSES } from "@/lib/ai/agents/blot/creativePhase/phaseState";
 
 /**
  * useCohortDraft(planId)
@@ -50,10 +51,30 @@ async function fetchDraft(planId) {
 export function useCohortDraft(planId) {
   const validId = isUuid(planId) ? planId : null;
 
+  // Server-side state transitions (confirm_creative_plan → status=generating,
+  // runBatch → per-ad writes → status=ready_for_edit) don't auto-propagate
+  // to SWR. Without polling, the UI sits on stale data forever — user clicks
+  // through chat, the cohort row updates server-side, but CreativeTab never
+  // sees it. Poll on a phase-status-conditional cadence:
+  //   - discussing  → 3s (catches discussing → generating transition the
+  //                   moment confirm_creative_plan fires)
+  //   - generating  → 2s (per-ad progress updates as runBatch writes rows)
+  //   - ready/approved → 0 (stable state, stop the polling)
+  // refreshInterval as a function gets the latest fetched data, so we can
+  // gate cheaply without lifting state up.
   const { data, error, isLoading, mutate } = useSWR(
     validId ? ["cohort-draft", validId] : null,
     () => fetchDraft(validId),
-    { revalidateOnFocus: false, dedupingInterval: 5_000 },
+    {
+      revalidateOnFocus: false,
+      dedupingInterval: 1_000,
+      refreshInterval: (latest) => {
+        const phase = getPhaseState(latest?.draft?.locked_state);
+        if (phase.status === PHASE_STATUSES.GENERATING) return 2_000;
+        if (phase.status === PHASE_STATUSES.DISCUSSING) return 3_000;
+        return 0;
+      },
+    },
   );
 
   const draft = data?.draft || null;
@@ -63,6 +84,42 @@ export function useCohortDraft(planId) {
     () => deriveCounts(draft?.creatives || []),
     [draft?.creatives],
   );
+
+  // Detect the generating → ready_for_edit transition. When polling catches
+  // the flip, runBatch has just inserted the post-generation chat message
+  // server-side, but the chat panel's SWR cache has no idea — its key is
+  // /api/conversations/${id}, polled on focus only. Fire a window event so
+  // useChat can mutate() its messages and pick up the completion message.
+  // Without this, generation finishes but chat stays silent.
+  const prevStatusRef = useRef(null);
+  useEffect(() => {
+    const currStatus = getPhaseState(draft?.locked_state).status;
+    if (
+      prevStatusRef.current === PHASE_STATUSES.GENERATING
+      && currStatus === PHASE_STATUSES.READY_FOR_EDIT
+    ) {
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("blot:generation-complete", {
+          detail: { planId: validId },
+        }));
+      }
+    }
+    prevStatusRef.current = currStatus;
+  }, [draft?.locked_state, validId]);
+
+  // Revalidate when any chat turn finishes. Blot's creative-phase tools
+  // (apply_field_revision, regenerate_single_ad, etc.) write straight to
+  // creative_cohort_drafts mid-stream and don't trigger our refresh-
+  // interval poll (which pauses in ready_for_edit). useChat fires this
+  // event from its finally block; we just refetch.
+  useEffect(() => {
+    if (typeof window === "undefined" || !validId) return;
+    function onChatTurnComplete() {
+      mutate();
+    }
+    window.addEventListener("blot:chat-turn-complete", onChatTurnComplete);
+    return () => window.removeEventListener("blot:chat-turn-complete", onChatTurnComplete);
+  }, [validId, mutate]);
 
   // ── Mutation: bulk save (PUT)
   const saveDraft = useCallback(

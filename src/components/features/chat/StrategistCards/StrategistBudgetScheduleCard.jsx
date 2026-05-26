@@ -52,6 +52,12 @@ export default function StrategistBudgetScheduleCard({
   const reason = request?.reason || null;
   const logoUrl = useBusinessLogo();
   const strategy = request?.prefill?.strategy || null;
+  // The same recommendation the LLM is required to cite in chat (per
+  // requestIntakeCard's preamble). Used as the fallback source for the
+  // "Use Blot's recommendation" button when strategy is missing or stale —
+  // strategy is only refreshed when intakeNextField === "budget_intent", but
+  // budget_recommendation persists across turns and is what chat narrates.
+  const recommendation = request?.prefill?.recommendation || null;
   const existingBudget = request?.prefill?.budget_intent || null;
   // What the user stated IN CHAT this turn (extracted by extract_budget_intent
   // before the card surfaces). Used to prefill the user's OWN number — we
@@ -154,8 +160,19 @@ export default function StrategistBudgetScheduleCard({
     return Number.isFinite(n) && n > 0 ? n * 100 : null;
   }, [dailyDollars]);
 
-  const recommendedDailyCents = strategy?.recommended_daily_cents ?? null;
-  const recommendedDurationDays = strategy?.recommended_duration_days ?? null;
+  // Daily falls back from strategy → budget_recommendation. The card and chat
+  // must read the same projection-anchored number; we can't derive a sensible
+  // replacement client-side because the server cascade uses projected_cpa
+  // (LLM-estimated, typically much lower than break-even), and using
+  // break-even as a proxy overshoots by ~7x. If both sources are null, the
+  // button must hide rather than show a wrong number.
+  const recommendedDailyCents =
+    strategy?.recommended_daily_cents ??
+    recommendation?.recommended_daily_cents ??
+    null;
+  const recommendedDurationDays =
+    strategy?.recommended_duration_days ??
+    (Number.isFinite(recommendedDailyCents) && recommendedDailyCents > 0 ? 7 : null);
   const hasRecommendation =
     Number.isFinite(recommendedDailyCents) &&
     recommendedDailyCents > 0 &&

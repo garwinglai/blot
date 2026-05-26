@@ -14,8 +14,8 @@
  *   ad_index: number,
  *   ad_set_role: 'cold' | 'retargeting' | string,
  *   angle: { label?, framework?, awareness_level? } | null,
- *   hook: string | null,
  *   asset_id: string (uuid) | null,
+ *   landing_url: string | null,   // per-ad destination; falls back to plan.product.product_url
  *   cta: string | null,
  *   copy: {
  *     primary_texts: [{ text, length }],
@@ -26,19 +26,27 @@
  * }
  *
  * Lock state shape:
- * locked_state: { [ad_index]: { angle, hook, asset, cta, copy } }  // booleans
+ * locked_state: { [ad_index]: { angle, asset, landing_url, cta, copy } }  // booleans
  *
  * Required rows for "complete" status:
- *   angle, hook, asset_id, cta, ≥1 primary_text, ≥1 headline.
+ *   angle, asset_id, cta, ≥1 primary_text, ≥1 headline.
  * Description is optional (Meta accepts ads without it on most placements).
+ * Landing URL is optional at the row level (the plan-level URL is the
+ * fallback); only required by the time of push.
+ *
+ * Hook was removed (2026-05-26): it was a Blot abstraction that doubled
+ * as a "short body" and shipped to Meta as an extra `bodies` entry. Now
+ * just generate Primary text 1 (long body) + optional Primary text 2
+ * (short body), which is honest to Meta's actual schema.
  */
 
-// ── Canonical row keys (the 5 todolist rows) ─────────────────────────────
+// ── Canonical row keys ───────────────────────────────────────────────────
 
-export const ROW_KEYS = ["angle", "hook", "asset", "cta", "copy"];
+export const ROW_KEYS = ["angle", "asset", "landing_url", "cta", "copy"];
 
-// Required rows for an ad to count as "complete". Description is optional.
-const REQUIRED_FOR_COMPLETE = ["angle", "hook", "asset", "cta", "copy"];
+// Required rows for an ad to count as "complete". Description and
+// landing_url are optional (landing_url falls back to plan-level URL).
+const REQUIRED_FOR_COMPLETE = ["angle", "asset", "cta", "copy"];
 
 // ── Status derivation ────────────────────────────────────────────────────
 
@@ -51,10 +59,10 @@ export function isRowFilled(creative, rowKey) {
   switch (rowKey) {
     case "angle":
       return Boolean(creative.angle && (creative.angle.label || creative.angle.framework));
-    case "hook":
-      return typeof creative.hook === "string" && creative.hook.trim().length > 0;
     case "asset":
       return Boolean(creative.asset_id);
+    case "landing_url":
+      return typeof creative.landing_url === "string" && creative.landing_url.trim().length > 0;
     case "cta":
       return typeof creative.cta === "string" && creative.cta.trim().length > 0;
     case "copy": {
@@ -164,7 +172,7 @@ export function deriveCounts(creatives) {
  * For rowKey='copy', value is expected to be the full copy object (or a
  * partial — we merge with existing).
  * For rowKey='angle', value is expected to be the angle object.
- * For other rows, value is the scalar (hook string, asset_id, cta string).
+ * For other rows, value is the scalar (asset_id, landing_url, cta string).
  *
  * Returns a new creative with re-derived status.
  */
@@ -175,11 +183,11 @@ export function applyRowUpdate(creative, rowKey, value) {
     case "angle":
       next.angle = value || null;
       break;
-    case "hook":
-      next.hook = typeof value === "string" ? value : null;
-      break;
     case "asset":
       next.asset_id = typeof value === "string" ? value : null;
+      break;
+    case "landing_url":
+      next.landing_url = typeof value === "string" ? value : null;
       break;
     case "cta":
       next.cta = typeof value === "string" ? value : null;
@@ -222,13 +230,13 @@ export function mergeCopy(existing, patch) {
  * Create a blank creative for a given ad index + role. Used when seeding
  * a fresh draft from the plan's intended ad count.
  */
-export function makeBlankCreative({ ad_index, ad_set_role = "cold" }) {
+export function makeBlankCreative({ ad_index, ad_set_role = "cold", landing_url = null }) {
   return {
     ad_index,
     ad_set_role,
     angle: null,
-    hook: null,
     asset_id: null,
+    landing_url: landing_url || null,
     cta: null,
     copy: { primary_texts: [], headlines: [], descriptions: [] },
     // Meta placement list (feed, stories, reels, marketplace, etc.) for this
@@ -277,8 +285,8 @@ export function validateCreative(creative) {
   if (creative.asset_id != null && typeof creative.asset_id !== "string") {
     return { valid: false, reason: "asset_id must be a uuid string or null" };
   }
-  if (creative.hook != null && typeof creative.hook !== "string") {
-    return { valid: false, reason: "hook must be a string or null" };
+  if (creative.landing_url != null && typeof creative.landing_url !== "string") {
+    return { valid: false, reason: "landing_url must be a string or null" };
   }
   if (creative.copy && typeof creative.copy !== "object") {
     return { valid: false, reason: "copy must be an object" };

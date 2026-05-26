@@ -8,7 +8,7 @@
  *
  * @param {Object} params
  * @param {Array} params.generatedAds - Ads with image_url (from generated_ads table)
- * @param {Array} params.experiments - Creative experiments with headlines/hooks/ctas
+ * @param {Array} params.experiments - Creative experiments with headlines/primary_text/ctas/descriptions
  * @param {string} params.landingPageUrl - Destination URL
  * @param {string} params.ctaType - Default CTA type (SHOP_NOW, SIGN_UP, etc.)
  * @param {string} params.pageId - Facebook Page ID (required for DCO)
@@ -29,17 +29,18 @@ export function buildAssetFeedSpec({ generatedAds, experiments, landingPageUrl, 
     }
   }
 
-  // Collect text components from experiments (deduplicated)
+  // Collect text components from experiments (deduplicated). Hook is
+  // deprecated (2026-05-26) — the long + short primary_text slots already
+  // live in exp.primary_text, so we no longer fold exp.hooks into bodies.
   for (const exp of (experiments || [])) {
     const texts = Array.isArray(exp.primary_text) ? exp.primary_text : [];
-    const hooks = Array.isArray(exp.hooks) ? exp.hooks : [];
     const heads = Array.isArray(exp.headlines) ? exp.headlines : [];
     const descs = Array.isArray(exp.descriptions) ? exp.descriptions : [];
 
     // creative_experiments arrays hold { text, rationale } option objects
     // — unwrap to plain strings before sending to Meta.
     const asString = (v) => (typeof v === "string" ? v : v?.text || "");
-    for (const opt of [...texts, ...hooks]) {
+    for (const opt of texts) {
       const text = asString(opt);
       if (text && !seen.bodies.has(text)) {
         seen.bodies.add(text);

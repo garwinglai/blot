@@ -18,7 +18,7 @@
 
 import { tool } from "ai";
 import { z } from "zod";
-import { verifyPlan, readPhaseStateOnly } from "./sharedHelpers";
+import { verifyPlan, readPhaseStateOnly, resolvePlanId } from "./sharedHelpers";
 
 export function createProposeFieldRevisionTool(ctx) {
   const { supabase, userId, activeAdIndex } = ctx;
@@ -31,7 +31,6 @@ export function createProposeFieldRevisionTool(ctx) {
       "the form, omit it and the server resolves to the focused ad. For broader changes, " +
       "use regenerate_single_ad.",
     inputSchema: z.object({
-      plan_id: z.string().uuid(),
       ad_index: z.number().int().min(0).optional(),
       field: z.enum(["hook", "headline", "primary_text", "cta", "description"]),
       current_value: z.string(),
@@ -39,17 +38,20 @@ export function createProposeFieldRevisionTool(ctx) {
       rationale: z.string().min(5).describe("Why the proposed version is better"),
     }),
     execute: async (input) => {
+      const resolved = resolvePlanId(ctx);
+      if (resolved.error) return resolved.error;
+      const planId = resolved.planId;
       try {
-        const auth = await verifyPlan(supabase, userId, input.plan_id);
+        const auth = await verifyPlan(supabase, userId, planId);
         if (!auth.ok) return JSON.stringify({ error: auth.error });
 
         const resolvedIndex = await resolveAdIndex({
           explicit: input.ad_index,
           ctxActive: activeAdIndex,
-          supabase, userId, planId: input.plan_id,
+          supabase, userId, planId,
         });
         if (resolvedIndex == null) {
-          console.warn("[creativePhase:tool] propose_field_revision no_focused_ad", { plan_id: input.plan_id });
+          console.warn("[creativePhase:tool] propose_field_revision no_focused_ad", { plan_id: planId });
           return JSON.stringify({
             error: "no_focused_ad",
             hint: "ad_index was omitted and no ad is focused. Ask the user which ad they mean, or have them click an ad in the editor.",
@@ -57,7 +59,7 @@ export function createProposeFieldRevisionTool(ctx) {
         }
 
         console.log("[creativePhase:tool] propose_field_revision", {
-          plan_id: input.plan_id, ad_index: resolvedIndex, field: input.field,
+          plan_id: planId, ad_index: resolvedIndex, field: input.field,
           resolved_from: input.ad_index != null ? "input" : (activeAdIndex != null ? "ctx" : "phase_state"),
         });
         return JSON.stringify({
@@ -65,7 +67,7 @@ export function createProposeFieldRevisionTool(ctx) {
           pending_action: {
             action: "propose_field_revision",
             payload: {
-              plan_id: input.plan_id,
+              plan_id: planId,
               ad_index: resolvedIndex,
               field: input.field,
               current_value: input.current_value,

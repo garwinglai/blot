@@ -1,19 +1,29 @@
 /**
  * generateSingleAd — one LLM call producing a complete ad's copy.
  *
- * Phase 2: single-pass structured output with validation retry on schema
- * failure (handled by generateObjectWithFallback). Phase 4 cleanup adds:
- *   - Pass 1 brainstorm 12 hooks
- *   - Pass 2 rank/filter top 3
- *   - Pass 3 self-critique against rubric, regenerate once if any score <4/5
- *   - Hard 15s wall-clock budget per ad
+ * Single-pass structured output with the slot-architecture v1 schema:
+ *   - strategy_reasoning (CoT, first)
+ *   - primary_text_breakdown (slot array per framework)
+ *   - primary_text (derived from breakdown.join(" ") — schema requires both)
+ *   - primary_text_short (optional caption-style body)
+ *   - headline, description (optional), cta
+ *
+ * Schema validates STRUCTURE + Meta hard caps (api_max chars). Display-
+ * threshold warnings (yellow zone) and missing-citation warnings come from
+ * validateGeneratedAd as post-hoc soft signals — never throws.
+ *
+ * Wall-clock budget: 60s per ad. The slot breakdown adds tokens but the
+ * structured purpose-per-slot output typically generates faster than the
+ * old free-form-then-rationalize pattern because the model has a tighter
+ * target.
  */
 
 import { generateObjectWithFallback } from "@/lib/ai";
-import { singleAdCreativeSchema } from "./singleAdSchema";
+import { singleAdCreativeSchema, validateGeneratedAd, joinBreakdown } from "./singleAdSchema";
 import { buildAdPrompt } from "./buildAdPrompt";
+import { frameworkForAwareness } from "./frameworks";
 
-const PER_AD_TIMEOUT_MS = 15000;
+const PER_AD_TIMEOUT_MS = 60000;
 
 export async function generateSingleAd({ ctx, angle, adIndex, priorAdsInAngle = [] }) {
   const prompt = buildAdPrompt({ ctx, angle, adIndex, priorAdsInAngle });
@@ -29,5 +39,39 @@ export async function generateSingleAd({ ctx, angle, adIndex, priorAdsInAngle = 
   );
 
   const { object } = await Promise.race([callPromise, timeoutPromise]);
+
+  // Reconcile primary_text against the breakdown. The schema requires
+  // both fields, but if the model emits a primary_text that doesn't match
+  // breakdown.join(" "), trust the breakdown (that's the structured plan)
+  // and overwrite primary_text. Downstream code only reads primary_text,
+  // so the joined version must always win.
+  const joined = joinBreakdown(object.primary_text_breakdown);
+  if (joined && joined !== object.primary_text) {
+    console.log("[generateSingleAd] reconciling primary_text from breakdown", {
+      ad_index: adIndex,
+      angle: angle?.label,
+      breakdown_len: joined.length,
+      emitted_len: (object.primary_text || "").length,
+    });
+    object.primary_text = joined;
+  }
+
+  // Stamp the framework id on the object so applyGeneratedToDraft can
+  // persist it for future per-slot regen.
+  const framework = frameworkForAwareness(angle?.awareness_level);
+  object.framework_id = framework.id;
+
+  // Soft validation — char-zone + citation warnings. Logged for monitoring;
+  // the editor's char counter shows the same yellow-zone signal to the user.
+  const warnings = validateGeneratedAd(object, framework);
+  if (warnings.length > 0) {
+    console.log("[generateSingleAd] warnings", {
+      ad_index: adIndex,
+      angle: angle?.label,
+      framework: framework.id,
+      warnings,
+    });
+  }
+
   return object;
 }

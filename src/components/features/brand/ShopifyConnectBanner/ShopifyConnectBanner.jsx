@@ -7,15 +7,15 @@ export default function ShopifyConnectBanner({ mismatch, connectedShop, detected
 
   const headline = mismatch ? "Different Shopify store" : "Shopify detected";
   const subline = mismatch
-    ? `${detectedShop} differs from ${connectedShop}. Connect to import this store.`
-    : "Import products, revenue, and audience data.";
+    ? `${detectedShop} differs from ${connectedShop}.`
+    : "Import products, revenue, audience.";
 
   return (
-    <div className="w-1/2 flex items-center justify-between gap-3 bg-plum/10 rounded-md px-3 py-2">
-      <div className="min-w-0 flex-1">
-        <p className="text-xs font-medium text-ink">{headline}</p>
-        <p className="text-[11px] text-slate mt-0.5 break-words">{subline}</p>
-      </div>
+    <div className="w-full flex items-center justify-between gap-3 rounded-md bg-silver/15 px-3 py-2">
+      <p className="text-xs text-ink min-w-0 truncate">
+        <span className="font-medium">{headline}</span>
+        <span className="text-slate"> · {subline}</span>
+      </p>
       <button
         type="button"
         onClick={() => openPanel("settings")}

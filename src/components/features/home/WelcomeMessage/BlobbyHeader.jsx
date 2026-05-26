@@ -15,7 +15,28 @@ const GAP = 0.09;
 const BLOTTIE_DELAY = STEPS.length * GAP + 0.12;
 const TINT = "sepia(1) hue-rotate(220deg) saturate(2) brightness(0.75)";
 
-export default function BlobbyHeader() {
+/**
+ * @param {Object} props
+ * @param {boolean} [props.blottieStatic] — when true, Blottie scales in once
+ *   and then holds completely still (no continuous y-float). Smokes/blobs
+ *   keep their full animation. Used by the "drafting your ads" loading
+ *   surface where Blottie should feel composed while the smokes signal
+ *   activity.
+ */
+export default function BlobbyHeader({ blottieStatic = false }) {
+  const blottieAnimate = blottieStatic ? { scale: 1 } : { scale: 1, y: [0, -6, 0] };
+  const blottieTransition = blottieStatic
+    ? { scale: { type: "spring", stiffness: 200, damping: 8, delay: BLOTTIE_DELAY } }
+    : {
+        scale: { type: "spring", stiffness: 200, damping: 8, delay: BLOTTIE_DELAY },
+        y: {
+          duration: 3,
+          delay: BLOTTIE_DELAY + 0.5,
+          repeat: Infinity,
+          ease: "easeInOut",
+        },
+      };
+
   return (
     <div className="relative flex flex-col items-center mb-4">
       {/* Blob footsteps — absolute so they don't push content down */}
@@ -43,19 +64,7 @@ export default function BlobbyHeader() {
         ))}
       </div>
 
-      <motion.div
-        initial={{ scale: 0 }}
-        animate={{ scale: 1, y: [0, -6, 0] }}
-        transition={{
-          scale: { type: "spring", stiffness: 200, damping: 8, delay: BLOTTIE_DELAY },
-          y: {
-            duration: 3,
-            delay: BLOTTIE_DELAY + 0.5,
-            repeat: Infinity,
-            ease: "easeInOut",
-          },
-        }}
-      >
+      <motion.div initial={{ scale: 0 }} animate={blottieAnimate} transition={blottieTransition}>
         <Image
           src="/blottie/coffee_mug_bean.png"
           alt="Blottie"

@@ -1,54 +1,170 @@
 "use client";
 
 import { CheckIcon } from "@heroicons/react/24/solid";
+import { ChevronDoubleLeftIcon, ChevronDoubleRightIcon } from "@heroicons/react/24/outline";
+import { deriveStatus } from "@/lib/ads/cohortDraft/cohortDraftShape";
 
 /**
- * Left nav for the chat-driven creative editor. Groups cohort_drafts.creatives
- * by their `angle.label` (or "Unassigned" if no angle yet) into expandable
- * sections, with each ad listed under its angle and a status indicator.
+ * Nav for the chat-driven creative editor. Two layouts, switched via the
+ * `@container/creative` query declared on CreativesTab — adapts to the
+ * PANEL's actual width (it's user-resizable), not the viewport:
  *
- * Click an ad → focuses it in the preview pane. Click an angle header → toggles
- * the section. No edits happen here — chat is the editor; this is read-only
- * navigation.
+ *   - wide panel (≥@md, i.e. ≥448px): vertical column on the left, grouped
+ *     by angle label, each ad listed under its angle with a status indicator.
+ *   - narrow panel (<@md): horizontal scrollable strip on top, ads inline as
+ *     compact chips. Angle grouping is dropped — the ad index + status dot
+ *     is enough to identify each at this width, and stacking would eat too
+ *     much vertical space.
+ *
+ * Click an ad → focuses it in the preview pane below (narrow) or to the right
+ * (wide). No edits here — chat is the editor; this is read-only navigation.
  *
  * Status indicators per ad:
  *   - empty (◯ outline circle)
  *   - in_progress (◔ partial dot)
  *   - complete (✓ filled check)
  */
-export default function CreativeNavList({ creatives, focusedAdIndex, onFocus }) {
+export default function CreativeNavList({
+  creatives,
+  focusedAdIndex,
+  onFocus,
+  isCollapsed = false,
+  onToggleCollapse,
+  liveOverlay = null,
+  applyOverlay = null,
+}) {
   const grouped = groupByAngle(creatives);
+  const flat = (creatives || []).slice().sort((a, b) => (a.ad_index ?? 0) - (b.ad_index ?? 0));
+
+  // Compute the live status for an ad. The focused ad has its in-progress
+  // form edits merged in via the overlay before re-deriving status, so
+  // clearing a required field unchecks the indicator immediately instead
+  // of waiting for the 600ms PATCH debounce + SWR revalidate to roundtrip.
+  // Other ads use the server-truth status as-is.
+  const liveStatusFor = (c) => {
+    if (c.ad_index !== focusedAdIndex) return c.status;
+    if (!liveOverlay || !applyOverlay) return c.status;
+    if (Object.keys(liveOverlay).length === 0) return c.status;
+    return deriveStatus(applyOverlay(c, liveOverlay));
+  };
+
+  // Collapsed wide-layout: render just the expand chevron at the top.
+  // The narrow-panel horizontal strip is unaffected by collapse — at
+  // narrow widths the nav already lives in a short top strip, so there's
+  // nothing to gain from collapsing it.
+  if (isCollapsed) {
+    return (
+      <nav className="h-full overflow-hidden">
+        <div className="hidden @md/creative:flex justify-center pt-3">
+          <button
+            type="button"
+            onClick={onToggleCollapse}
+            className="p-1.5 rounded-md text-slate hover:text-ink hover:bg-slate/10 transition-colors"
+            aria-label="Expand nav"
+            title="Expand nav"
+          >
+            <ChevronDoubleRightIcon className="w-3.5 h-3.5" />
+          </button>
+        </div>
+        {/* Narrow-panel layout still shows the flat strip below the wide-layout
+            collapse rail. We never hide the nav at narrow widths because the
+            strip is the only way to switch ads when stacked. */}
+        <ul className="flex @md/creative:hidden gap-1.5 overflow-x-auto h-full items-center px-2">
+          {flat.map((c) => {
+            const isFocused = c.ad_index === focusedAdIndex;
+            return (
+              <li key={c.ad_index} className="shrink-0">
+                <button
+                  type="button"
+                  onClick={() => onFocus?.(c.ad_index)}
+                  title={c.angle?.label || `Ad ${c.ad_index + 1}`}
+                  className={`flex items-center gap-1.5 px-2 py-1.5 rounded-md text-[12px] transition-colors ${
+                    isFocused ? "bg-plum/10 text-plum" : "text-ink hover:bg-slate/5"
+                  }`}
+                >
+                  <StatusIndicator status={liveStatusFor(c)} />
+                  <span>Ad {c.ad_index + 1}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
+    );
+  }
 
   return (
-    <nav className="h-full overflow-y-auto px-2 py-3 space-y-3">
-      {grouped.map(({ label, items }) => (
-        <div key={label}>
-          <p className="px-2 mb-1 text-[10px] uppercase tracking-wide font-semibold text-slate/55">
-            {label}
-          </p>
-          <ul className="space-y-0.5">
-            {items.map((c) => {
-              const isFocused = c.ad_index === focusedAdIndex;
-              return (
-                <li key={c.ad_index}>
-                  <button
-                    type="button"
-                    onClick={() => onFocus?.(c.ad_index)}
-                    className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-[12px] text-left transition-colors ${
-                      isFocused
-                        ? "bg-plum/10 text-plum"
-                        : "text-ink hover:bg-slate/5"
-                    }`}
-                  >
-                    <StatusIndicator status={c.status} />
-                    <span className="flex-1 truncate">Ad {c.ad_index + 1}</span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      ))}
+    <nav className="h-full overflow-auto py-3 px-2 @md/creative:pl-0 @md/creative:pr-2">
+      {/* Wide-panel layout: vertical, grouped by angle */}
+      <div className="hidden @md/creative:block space-y-3">
+        {/* Collapse toggle sits at the top, aligned right against the
+            border. Clicking hides the nav down to a thin rail. */}
+        {onToggleCollapse && (
+          <div className="flex justify-end -mb-1">
+            <button
+              type="button"
+              onClick={onToggleCollapse}
+              className="p-1 rounded-md text-slate hover:text-ink hover:bg-slate/10 transition-colors"
+              aria-label="Collapse nav"
+              title="Collapse nav"
+            >
+              <ChevronDoubleLeftIcon className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+        {grouped.map(({ label, items }) => (
+          <div key={label}>
+            <p className="px-2 mb-1 text-[11px] font-medium text-slate/70">
+              {label}
+            </p>
+            <ul className="space-y-0.5">
+              {items.map((c) => {
+                const isFocused = c.ad_index === focusedAdIndex;
+                return (
+                  <li key={c.ad_index}>
+                    <button
+                      type="button"
+                      onClick={() => onFocus?.(c.ad_index)}
+                      className={`w-full flex items-center gap-2 pl-4 pr-2 py-1.5 rounded-md text-[12px] text-left transition-colors ${
+                        isFocused
+                          ? "bg-plum/10 text-plum"
+                          : "text-ink hover:bg-slate/5"
+                      }`}
+                    >
+                      <StatusIndicator status={liveStatusFor(c)} />
+                      <span className="flex-1 truncate">Ad {c.ad_index + 1}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))}
+      </div>
+
+      {/* Narrow-panel layout: horizontal scrollable strip, flat */}
+      <ul className="flex @md/creative:hidden gap-1.5 overflow-x-auto h-full items-center">
+        {flat.map((c) => {
+          const isFocused = c.ad_index === focusedAdIndex;
+          return (
+            <li key={c.ad_index} className="shrink-0">
+              <button
+                type="button"
+                onClick={() => onFocus?.(c.ad_index)}
+                title={c.angle?.label || `Ad ${c.ad_index + 1}`}
+                className={`flex items-center gap-1.5 px-2 py-1.5 rounded-md text-[12px] transition-colors ${
+                  isFocused
+                    ? "bg-plum/10 text-plum"
+                    : "text-ink hover:bg-slate/5"
+                }`}
+              >
+                <StatusIndicator status={liveStatusFor(c)} />
+                <span>Ad {c.ad_index + 1}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
     </nav>
   );
 }

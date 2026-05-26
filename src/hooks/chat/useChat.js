@@ -412,6 +412,15 @@ export function useChat(conversationId) {
           userStopRef.current = false;
           setIsLoading(false);
         }
+        // Notify cohort-draft hook to revalidate. Blot's creative-phase
+        // tools (apply_field_revision, regenerate_single_ad, etc.) write
+        // straight to creative_cohort_drafts during the stream. Without a
+        // refetch here, the editor sits on stale data until the next
+        // poll — and ready_for_edit pauses polling entirely. Cheap event
+        // dispatch + SWR dedupe means we can fire it on every turn.
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("blot:chat-turn-complete"));
+        }
       }
     },
     []
@@ -446,6 +455,23 @@ export function useChat(conversationId) {
 
   const clearError = useCallback(() => setError(null), []);
   const refetchMessages = useCallback(() => mutate?.(), [mutate]);
+
+  // Listen for cross-component refresh signals. Specifically:
+  //   `blot:generation-complete` — fired by useCohortDraft when its polling
+  //   catches the generating → ready_for_edit transition. At that moment
+  //   runBatch has just inserted a system-authored completion message into
+  //   chat_messages server-side, but our SWR cache has no idea (no polling,
+  //   focus-only revalidation). Without this listener, generation finishes
+  //   but the chat surface stays silent until the user refreshes the page.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    function onGenerationComplete() {
+      if (!conversationId) return;
+      mutate?.();
+    }
+    window.addEventListener("blot:generation-complete", onGenerationComplete);
+    return () => window.removeEventListener("blot:generation-complete", onGenerationComplete);
+  }, [conversationId, mutate]);
 
   // User-initiated Stop. Flags the abort source so the catch block keeps the
   // partial as a real message instead of discarding it. No-op when nothing is

@@ -9,12 +9,11 @@
 import { describe, it, expect, vi } from "vitest";
 import { bridgeCohortToRows, persistBridge } from "../bridgeToExperiments";
 
-function completeCreative({ ad_index, angleLabel, hook, headline, primary, cta, asset = "asset-1", role = "cold", placements = null }) {
+function completeCreative({ ad_index, angleLabel, headline, primary, cta, asset = "asset-1", role = "cold", placements = null }) {
   return {
     ad_index,
     ad_set_role: role,
     angle: { label: angleLabel },
-    hook,
     asset_id: asset,
     cta,
     copy: {
@@ -28,7 +27,7 @@ function completeCreative({ ad_index, angleLabel, hook, headline, primary, cta, 
 
 describe("bridgeCohortToRows (pure transform)", () => {
   it("returns empty when no creatives are complete", () => {
-    const incomplete = [{ ad_index: 0, angle: null, hook: null }];
+    const incomplete = [{ ad_index: 0, angle: null }];
     const out = bridgeCohortToRows(incomplete);
     expect(out.experiments).toEqual([]);
     expect(out.adsPerExperimentIndex).toEqual([]);
@@ -36,30 +35,32 @@ describe("bridgeCohortToRows (pure transform)", () => {
 
   it("groups ads by angle into one experiment per angle", () => {
     const creatives = [
-      completeCreative({ ad_index: 0, angleLabel: "Benefit", hook: "h1", headline: "Head 1", primary: "P1", cta: "SHOP_NOW" }),
-      completeCreative({ ad_index: 1, angleLabel: "Benefit", hook: "h2", headline: "Head 2", primary: "P2", cta: "SHOP_NOW" }),
-      completeCreative({ ad_index: 2, angleLabel: "Social Proof", hook: "h3", headline: "Head 3", primary: "P3", cta: "LEARN_MORE" }),
+      completeCreative({ ad_index: 0, angleLabel: "Benefit", headline: "Head 1", primary: "P1", cta: "SHOP_NOW" }),
+      completeCreative({ ad_index: 1, angleLabel: "Benefit", headline: "Head 2", primary: "P2", cta: "SHOP_NOW" }),
+      completeCreative({ ad_index: 2, angleLabel: "Social Proof", headline: "Head 3", primary: "P3", cta: "LEARN_MORE" }),
     ];
     const out = bridgeCohortToRows(creatives);
     expect(out.experiments).toHaveLength(2);
     expect(out.adsPerExperimentIndex).toHaveLength(2);
 
     const benefitExp = out.experiments.find((e) => e.angle_id === "benefit");
-    expect(benefitExp.hooks.map((h) => h.text)).toEqual(["h1", "h2"]);
+    expect(benefitExp.hooks).toEqual([]); // hook field deprecated
     expect(benefitExp.headlines.map((h) => h.text)).toEqual(["Head 1", "Head 2"]);
+    expect(benefitExp.primary_text.map((p) => p.text)).toEqual(["P1", "P2"]);
     expect(benefitExp.ctas.map((c) => c.text)).toEqual(["SHOP_NOW"]); // deduped
 
     const socialExp = out.experiments.find((e) => e.angle_id === "social_proof");
-    expect(socialExp.hooks.map((h) => h.text)).toEqual(["h3"]);
+    expect(socialExp.hooks).toEqual([]);
+    expect(socialExp.primary_text.map((p) => p.text)).toEqual(["P3"]);
   });
 
-  it("dedupes hooks/headlines/primary_text/ctas across ads in an angle", () => {
+  it("dedupes headlines/primary_text/ctas across ads in an angle", () => {
     const creatives = [
-      completeCreative({ ad_index: 0, angleLabel: "Benefit", hook: "same hook", headline: "Same", primary: "Same body", cta: "SHOP_NOW" }),
-      completeCreative({ ad_index: 1, angleLabel: "Benefit", hook: "same hook", headline: "Same", primary: "Same body", cta: "SHOP_NOW" }),
+      completeCreative({ ad_index: 0, angleLabel: "Benefit", headline: "Same", primary: "Same body", cta: "SHOP_NOW" }),
+      completeCreative({ ad_index: 1, angleLabel: "Benefit", headline: "Same", primary: "Same body", cta: "SHOP_NOW" }),
     ];
     const out = bridgeCohortToRows(creatives);
-    expect(out.experiments[0].hooks).toHaveLength(1);
+    expect(out.experiments[0].hooks).toEqual([]);
     expect(out.experiments[0].headlines).toHaveLength(1);
     expect(out.experiments[0].primary_text).toHaveLength(1);
     expect(out.experiments[0].ctas).toHaveLength(1);
@@ -67,7 +68,7 @@ describe("bridgeCohortToRows (pure transform)", () => {
 
   it("derives angle_id from label using snake_case slug", () => {
     const creatives = [
-      completeCreative({ ad_index: 0, angleLabel: "Problem / Solution", hook: "h", headline: "H", primary: "P", cta: "X" }),
+      completeCreative({ ad_index: 0, angleLabel: "Problem / Solution", headline: "H", primary: "P", cta: "X" }),
     ];
     const out = bridgeCohortToRows(creatives);
     expect(out.experiments[0].angle_id).toBe("problem_solution");
@@ -75,8 +76,8 @@ describe("bridgeCohortToRows (pure transform)", () => {
 
   it("attaches metadata.ad_set_id_local + placements + asset_id to each ad", () => {
     const creatives = [
-      completeCreative({ ad_index: 0, angleLabel: "Benefit", hook: "h", headline: "H", primary: "P", cta: "X", asset: "asset-A", role: "cold", placements: ["feed"] }),
-      completeCreative({ ad_index: 1, angleLabel: "Benefit", hook: "h2", headline: "H2", primary: "P2", cta: "X", asset: "asset-B", role: "retargeting", placements: null }),
+      completeCreative({ ad_index: 0, angleLabel: "Benefit", headline: "H", primary: "P", cta: "X", asset: "asset-A", role: "cold", placements: ["feed"] }),
+      completeCreative({ ad_index: 1, angleLabel: "Benefit", headline: "H2", primary: "P2", cta: "X", asset: "asset-B", role: "retargeting", placements: null }),
     ];
     const out = bridgeCohortToRows(creatives);
     const ads = out.adsPerExperimentIndex[0];
@@ -86,8 +87,8 @@ describe("bridgeCohortToRows (pure transform)", () => {
 
   it("excludes incomplete ads from the bridge output", () => {
     const creatives = [
-      completeCreative({ ad_index: 0, angleLabel: "Benefit", hook: "h", headline: "H", primary: "P", cta: "X" }),
-      { ad_index: 1, angle: { label: "Promo" }, hook: null, asset_id: null, cta: null, copy: { primary_texts: [], headlines: [] } },
+      completeCreative({ ad_index: 0, angleLabel: "Benefit", headline: "H", primary: "P", cta: "X" }),
+      { ad_index: 1, angle: { label: "Promo" }, asset_id: null, cta: null, copy: { primary_texts: [], headlines: [] } },
     ];
     const out = bridgeCohortToRows(creatives);
     expect(out.experiments).toHaveLength(1);
@@ -153,8 +154,8 @@ describe("persistBridge (I/O)", () => {
 
   it("inserts one experiment per angle and one generated_ad per cohort row with resolved image_url", async () => {
     const creatives = [
-      completeCreative({ ad_index: 0, angleLabel: "Benefit", hook: "h1", headline: "H1", primary: "P1", cta: "SHOP_NOW", asset: "asset-A" }),
-      completeCreative({ ad_index: 1, angleLabel: "Promo", hook: "h2", headline: "H2", primary: "P2", cta: "LEARN_MORE", asset: "asset-B" }),
+      completeCreative({ ad_index: 0, angleLabel: "Benefit", headline: "H1", primary: "P1", cta: "SHOP_NOW", asset: "asset-A" }),
+      completeCreative({ ad_index: 1, angleLabel: "Promo", headline: "H2", primary: "P2", cta: "LEARN_MORE", asset: "asset-B" }),
     ];
     const supabase = makeSupabase({
       insertedExperiments: [

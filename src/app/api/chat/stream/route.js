@@ -340,10 +340,36 @@ export async function POST(request) {
     let needsHelpResponse = false;
     let classifiedMode = earlyClassifiedMode;
     let metaIntegration = null;
-    // Inputs for buildBlotPrompt — populated unconditionally below (non-campaign
-    // path) and consumed by runBlot in the stream callback.
     let brandContextForUnified = "";
     let knowledgeBlocksForUnified = "";
+
+    // Load brandKit + meta integration unconditionally. Both dispatch paths
+    // (campaign-pinned analyst and unified Blot) consume them — previously
+    // these were only loaded in the unified path, which meant campaign-pinned
+    // creative-phase turns went through runBlot with brandKit=null and an
+    // empty businessContext. Blot rationally concluded "no brand kit on
+    // file" because the prompt had nothing to say otherwise. Loading them
+    // here keeps both paths honest.
+    {
+      const [kit, { data: metaInt }] = await Promise.all([
+        buildBrandKit(supabase, user.id),
+        supabase
+          .from("user_integrations")
+          .select("access_token, ad_account_id, metadata")
+          .eq("user_id", user.id)
+          .eq("platform", "meta")
+          .eq("is_active", true)
+          .not("ad_account_id", "is", null)
+          .maybeSingle(),
+      ]);
+      brandKit = kit;
+      metaIntegration = metaInt || null;
+      brandContextForUnified = formatBrandKitAsContext(kit);
+      businessProfile = await buildBusinessProfile(supabase, user.id, {
+        brandKit: kit,
+        conversationMetadata: conversation?.metadata || {},
+      });
+    }
 
     if (campaignId) {
       // ── Campaign-pinned route ──
@@ -372,36 +398,16 @@ export async function POST(request) {
         discovery: null,
       };
 
-      // Brand kit + Meta creds. The legacy setupStatus signals (active
-      // integrations / asset+campaign+product counts) were inputs to
-      // buildPromptForMode; runBlot doesn't read them. If a future context
-      // block needs setup awareness, fetch it then.
-      const [kit, { data: metaInt }] = await Promise.all([
-        buildBrandKit(supabase, user.id),
-        supabase
-          .from("user_integrations")
-          .select("access_token, ad_account_id, metadata")
-          .eq("user_id", user.id)
-          .eq("platform", "meta")
-          .eq("is_active", true)
-          .not("ad_account_id", "is", null)
-          .maybeSingle(),
-      ]);
-      metaIntegration = metaInt || null;
+      // Classification-derived flags (brandKit + metaIntegration are
+      // already loaded above, unconditionally for both dispatch paths).
       shouldWebSearch = classification.needs_web_search;
       needsExtendedThinking = classification.needs_extended_thinking || false;
       needsDataConsult = classification.needs_data_consult || false;
       needsHelpResponse = classification.needs_help_response || false;
-      brandKit = kit;
-      brandContextForUnified = formatBrandKitAsContext(kit);
       refreshBenchmarksIfStale(supabase, user.id).catch(() => {});
-      businessProfile = await buildBusinessProfile(supabase, user.id, {
-        brandKit: kit,
-        conversationMetadata: conversation?.metadata || {},
-      });
 
       // Knowledge block injection from classifier topics
-      const businessModel = inferBusinessModel(kit);
+      const businessModel = inferBusinessModel(brandKit);
       for (const topic of classification.knowledge_topics || []) {
         const block = getKnowledgeBlockForTopic(topic, { businessModel });
         if (block) {

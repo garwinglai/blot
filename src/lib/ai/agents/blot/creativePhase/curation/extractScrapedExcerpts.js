@@ -1,12 +1,15 @@
 /**
  * Extract usable excerpts from `branding.scraped_pages` for creative prompts.
  *
- * `scraped_pages` is a text[] in Postgres. Each entry may be a URL we know
- * about, or scraped markdown content. When it's just a URL, we can't extract
- * voice text — we surface the URL so Blot knows the brand has a published
- * landing page to reference (it's still a presence signal).
+ * `scraped_pages` is JSONB in Postgres — an array of `{url, markdown, fetched_at}`
+ * objects. Legacy rows may still hold plain URL strings (from before the
+ * markdown-persistence migration) or markdown-only strings, so this function
+ * tolerates all three shapes:
+ *   - {url, markdown}  → extract from markdown, attribute to url
+ *   - string URL       → presence signal only ("url_only" type)
+ *   - string markdown  → extract, infer url from inline href if any
  *
- * When content is full text/markdown, we extract:
+ * When markdown is present, we extract:
  *   - hero copy (first H1 or first short paragraph)
  *   - value props (bullet points in the first 1000 chars)
  *   - social proof (paragraphs containing "review", "rated", "loved", "trusted by")
@@ -19,22 +22,39 @@ export function extractScrapedExcerpts(scrapedPages) {
 
   const out = [];
   for (const entry of scrapedPages) {
-    if (typeof entry !== "string" || entry.trim().length === 0) continue;
-    if (isUrlOnly(entry)) {
-      out.push({ type: "url_only", text: entry.trim(), source_url: entry.trim() });
+    const { text, sourceUrl } = normalizeEntry(entry);
+    if (!text) {
+      // No content but we have a URL — still a presence signal.
+      if (sourceUrl) out.push({ type: "url_only", text: sourceUrl, source_url: sourceUrl });
       continue;
     }
-    const sourceUrl = pickUrlFromText(entry);
-    const hero = extractHero(entry);
-    if (hero) out.push({ type: "hero", text: hero, source_url: sourceUrl });
+    if (isUrlOnly(text)) {
+      out.push({ type: "url_only", text: text.trim(), source_url: text.trim() });
+      continue;
+    }
+    const url = sourceUrl || pickUrlFromText(text);
+    const hero = extractHero(text);
+    if (hero) out.push({ type: "hero", text: hero, source_url: url });
 
-    const bullets = extractBullets(entry);
-    for (const b of bullets) out.push({ type: "value_prop", text: b, source_url: sourceUrl });
+    const bullets = extractBullets(text);
+    for (const b of bullets) out.push({ type: "value_prop", text: b, source_url: url });
 
-    const proof = extractSocialProof(entry);
-    for (const p of proof) out.push({ type: "social_proof", text: p, source_url: sourceUrl });
+    const proof = extractSocialProof(text);
+    for (const p of proof) out.push({ type: "social_proof", text: p, source_url: url });
   }
   return out;
+}
+
+function normalizeEntry(entry) {
+  if (typeof entry === "string") {
+    return { text: entry.trim(), sourceUrl: null };
+  }
+  if (entry && typeof entry === "object") {
+    const text = (entry.markdown || entry.content || entry.text || "").trim();
+    const sourceUrl = entry.url || entry.source_url || null;
+    return { text, sourceUrl };
+  }
+  return { text: "", sourceUrl: null };
 }
 
 function isUrlOnly(s) {

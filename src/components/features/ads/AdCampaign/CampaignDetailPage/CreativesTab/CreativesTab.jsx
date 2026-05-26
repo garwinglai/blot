@@ -46,12 +46,15 @@ export default function CreativesTab({ campaign }) {
 
   const phaseState = getPhaseState(cohortDraft?.locked_state);
   const cohortRowCount = cohortDraft?.creatives?.length || 0;
+  const isGenerating = phaseState.status === PHASE_STATUSES.GENERATING;
 
-  // Generating state takes priority — runBatch is mid-loop, the form would
-  // show partial state. Show real progress instead.
-  if (phaseState.status === PHASE_STATUSES.GENERATING) {
+  // Pre-seed window: runBatch just kicked off but hasn't written the first
+  // row yet. Show the generic generating state for the few seconds before
+  // rows appear. Once rows exist (even partial), flip to the staged view
+  // so each ad streams into the nav as it completes.
+  if (isGenerating && cohortRowCount === 0) {
     return (
-      <div className="h-full min-h-0">
+      <div className="h-full min-h-0 @container/creative">
         <CreativeGeneratingState progress={phaseState.generation_progress} />
       </div>
     );
@@ -59,7 +62,7 @@ export default function CreativesTab({ campaign }) {
 
   if (cohortRowCount === 0) {
     return (
-      <div className="h-full min-h-0">
+      <div className="h-full min-h-0 @container/creative">
         <CreativeHeroState plan={plan} />
       </div>
     );
@@ -79,13 +82,25 @@ export default function CreativesTab({ campaign }) {
     type: p.product_type || "physical_product",
   }));
 
+  // Plan-level fallback landing URL. Per-ad overrides on each
+  // creative.landing_url; Meta push reads the per-ad value first and falls
+  // back to this. Tries product_url first (Shopify-style) then
+  // landing_page_url (manual entry path).
+  const planLandingUrl =
+    plan?.plan_data?.product?.product_url ||
+    plan?.plan_data?.product?.landing_page_url ||
+    plan?.plan_data?.landing_page_url ||
+    null;
+
   return (
-    <div className="h-full min-h-0">
+    <div className="h-full min-h-0 @container/creative">
       <CreativeStagedView
         draft={cohortDraft}
         brand={brandForPreview}
         products={productsForPreview}
         planId={plan.id}
+        planLandingUrl={planLandingUrl}
+        generationProgress={isGenerating ? phaseState.generation_progress : null}
       />
     </div>
   );

@@ -85,7 +85,7 @@ describe("buildIntakeConversationPrompt", () => {
     it("includes the intake conversation directives", () => {
       const out = buildIntakeConversationPrompt({});
       expect(out).toContain("[INTAKE CONVERSATION");
-      expect(out).toContain("Senior creative strategist");
+      expect(out).toContain("same growth strategist");
     });
 
     it("includes hard rules against re-asking and tool calls", () => {

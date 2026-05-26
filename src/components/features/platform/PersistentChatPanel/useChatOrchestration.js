@@ -564,13 +564,43 @@ export function useChatOrchestration() {
 
   const handleViewPlan = useCallback(() => {
     if (!resolvedPlanId) return;
-    if (activePanel === "plan") {
+    // The "plan" panel slot exists in VALID_PANELS but has no renderer in
+    // ContextPanel — opening it would show a blank page. CampaignLinkCard
+    // is the production path: it opens the campaigns panel with the linked
+    // campaign_entity_id and tab=plan. Mirror that so this button lands on
+    // the same view (and the URL matches: panel=campaigns&cid=…&tab=plan).
+    //
+    // Sources for the campaign id, in order of preference:
+    //   1. plan.campaign_entity_id — authoritative when usePlan has loaded
+    //      and the row was created/backfilled with the link.
+    //   2. message metadata — older plans (pre-Phase 1A backfill miss) may
+    //      have NULL campaign_entity_id on the row, but the chat still has
+    //      a CampaignLinkCard message whose metadata.campaign_entity_id is
+    //      the same value. Scan most-recent-first so reruns prefer fresh
+    //      entries.
+    let campaignId = plan?.campaign_entity_id || null;
+    if (!campaignId && Array.isArray(msgs)) {
+      for (let i = msgs.length - 1; i >= 0; i--) {
+        const cid = msgs[i]?.metadata?.campaign_entity_id;
+        if (cid) { campaignId = cid; break; }
+      }
+    }
+    console.log("[blot:client:view-plan] click", {
+      resolvedPlanId,
+      planLoaded: !!plan,
+      planCampaignEntityId: plan?.campaign_entity_id || null,
+      resolvedCampaignId: campaignId,
+      activePanel,
+      currentPanelCampaignId: panelData?.campaignId || null,
+    });
+    if (!campaignId) return;
+    if (activePanel === "campaigns" && panelData?.campaignId === campaignId) {
       closePanel();
     } else {
-      openPanel("plan", { planId: resolvedPlanId });
+      openPanel("campaigns", { campaignId, tab: "plan" });
       setPlanViewed(true);
     }
-  }, [resolvedPlanId, activePanel, openPanel, closePanel]);
+  }, [resolvedPlanId, plan, msgs, activePanel, panelData?.campaignId, openPanel, closePanel]);
 
   return {
     // Identity & assets

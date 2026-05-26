@@ -47,14 +47,14 @@ describe("phaseState helpers", () => {
     const phase = getPhaseState(null);
     expect(phase.hard_gaps).toHaveLength(2);
     const byId = Object.fromEntries(phase.hard_gaps.map((g) => [g.id, g]));
-    expect(byId[HARD_GAP_IDS.AD_COUNT_CONFIRMED].status).toBe("open");
+    expect(byId[HARD_GAP_IDS.COUNTS_CONFIRMED].status).toBe("open");
     expect(byId[HARD_GAP_IDS.ANGLES_CONFIRMED].status).toBe("open");
   });
 
   it("closeHardGap flips a single gap to closed and stamps closed_at", () => {
     const gaps = defaultHardGaps();
-    const next = closeHardGap(gaps, HARD_GAP_IDS.AD_COUNT_CONFIRMED);
-    const closed = next.find((g) => g.id === HARD_GAP_IDS.AD_COUNT_CONFIRMED);
+    const next = closeHardGap(gaps, HARD_GAP_IDS.COUNTS_CONFIRMED);
+    const closed = next.find((g) => g.id === HARD_GAP_IDS.COUNTS_CONFIRMED);
     const stillOpen = next.find((g) => g.id === HARD_GAP_IDS.ANGLES_CONFIRMED);
     expect(closed.status).toBe("closed");
     expect(closed.closed_at).toBeTruthy();
@@ -62,21 +62,21 @@ describe("phaseState helpers", () => {
   });
 
   it("closeHardGap is idempotent — already-closed gaps stay closed without restamping", () => {
-    const once = closeHardGap(defaultHardGaps(), HARD_GAP_IDS.AD_COUNT_CONFIRMED);
-    const firstStamp = once.find((g) => g.id === HARD_GAP_IDS.AD_COUNT_CONFIRMED).closed_at;
-    const twice = closeHardGap(once, HARD_GAP_IDS.AD_COUNT_CONFIRMED);
-    expect(twice.find((g) => g.id === HARD_GAP_IDS.AD_COUNT_CONFIRMED).closed_at).toBe(firstStamp);
+    const once = closeHardGap(defaultHardGaps(), HARD_GAP_IDS.COUNTS_CONFIRMED);
+    const firstStamp = once.find((g) => g.id === HARD_GAP_IDS.COUNTS_CONFIRMED).closed_at;
+    const twice = closeHardGap(once, HARD_GAP_IDS.COUNTS_CONFIRMED);
+    expect(twice.find((g) => g.id === HARD_GAP_IDS.COUNTS_CONFIRMED).closed_at).toBe(firstStamp);
   });
 
   it("isHardGapOpen returns true for unknown/missing gaps (defensive default)", () => {
-    expect(isHardGapOpen(defaultHardGaps(), HARD_GAP_IDS.AD_COUNT_CONFIRMED)).toBe(true);
-    expect(isHardGapOpen([], HARD_GAP_IDS.AD_COUNT_CONFIRMED)).toBe(true);
-    const closed = closeHardGap(defaultHardGaps(), HARD_GAP_IDS.AD_COUNT_CONFIRMED);
-    expect(isHardGapOpen(closed, HARD_GAP_IDS.AD_COUNT_CONFIRMED)).toBe(false);
+    expect(isHardGapOpen(defaultHardGaps(), HARD_GAP_IDS.COUNTS_CONFIRMED)).toBe(true);
+    expect(isHardGapOpen([], HARD_GAP_IDS.COUNTS_CONFIRMED)).toBe(true);
+    const closed = closeHardGap(defaultHardGaps(), HARD_GAP_IDS.COUNTS_CONFIRMED);
+    expect(isHardGapOpen(closed, HARD_GAP_IDS.COUNTS_CONFIRMED)).toBe(false);
   });
 
   it("openHardGaps returns only gaps still open", () => {
-    const partial = closeHardGap(defaultHardGaps(), HARD_GAP_IDS.AD_COUNT_CONFIRMED);
+    const partial = closeHardGap(defaultHardGaps(), HARD_GAP_IDS.COUNTS_CONFIRMED);
     const open = openHardGaps(partial);
     expect(open).toHaveLength(1);
     expect(open[0].id).toBe(HARD_GAP_IDS.ANGLES_CONFIRMED);
@@ -92,7 +92,7 @@ describe("phaseState helpers", () => {
     const locks = {
       [PHASE_STATE_KEY]: {
         hard_gaps: [
-          { id: HARD_GAP_IDS.AD_COUNT_CONFIRMED, status: "closed", closed_at: "2026-05-24T00:00:00Z" },
+          { id: HARD_GAP_IDS.COUNTS_CONFIRMED, status: "closed", closed_at: "2026-05-24T00:00:00Z" },
           { id: "unknown_gap", status: "open" },
           null,
         ],
@@ -101,7 +101,7 @@ describe("phaseState helpers", () => {
     const phase = getPhaseState(locks);
     expect(phase.hard_gaps).toHaveLength(2);
     const byId = Object.fromEntries(phase.hard_gaps.map((g) => [g.id, g]));
-    expect(byId[HARD_GAP_IDS.AD_COUNT_CONFIRMED].status).toBe("closed");
+    expect(byId[HARD_GAP_IDS.COUNTS_CONFIRMED].status).toBe("closed");
     expect(byId[HARD_GAP_IDS.ANGLES_CONFIRMED].status).toBe("open");
   });
 });

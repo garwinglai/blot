@@ -7,23 +7,37 @@
  * machine. Helpers below read/write only that slot, never touch other keys.
  *
  * Status machine:
- *   discussing         → Blot is iterating on count + angles with user
- *   awaiting_approval  → confirm_creative_plan emitted card, waiting on user
+ *   discussing         → Blot is iterating on counts + angles with user
+ *   awaiting_approval  → legacy, no longer transitioned through
  *   generating         → batch generation in progress
  *   ready_for_edit     → all ads generated, user edits in form
  *   approved           → final approve-creatives gate passed
  *
- * Hard gaps (within status='discussing') gate Blot's progression. They are
- * the user-confirmation checklist that must clear before generation can
- * fire. Two seeded gaps:
- *   ad_count_confirmed — user has explicitly agreed on the ad count
- *   angles_confirmed   — user has explicitly agreed on the angles to test
- * Tools auto-close their respective gap when called; confirm_creative_plan
- * refuses if ad_count_confirmed is still open.
+ * Hard gaps (within status='discussing') gate Blot's progression through
+ * the three-phase flow:
  *
- * reconciliation captures the plan-derived ground truth (intended ad/angle
- * counts, asset coverage, budget math) computed once at phase entry so the
- * system-prompt block and tools share the same numbers without re-derivation.
+ *   PHASE 1 — counts_confirmed gap:
+ *     Blot verifies the plan's intended ad+angle counts ONCE in plain prose.
+ *     User confirms or changes. Tool `confirm_counts(ad_count, angle_count)`
+ *     closes this gap and writes phase_state.confirmed_counts.
+ *
+ *   PHASE 2 — angles_confirmed gap:
+ *     Blot proposes specific angles (multi-turn iteration via
+ *     propose_creative_plan + revise_creative_plan_structure). When the user
+ *     agrees verbally, confirm_creative_plan closes this gap AND kicks off
+ *     generation (no intermediate approval card).
+ *
+ *   PHASE 3 — generation runs server-side; runBatch announces completion.
+ *
+ * confirmed_counts captures what the user actually picked (which may differ
+ * from the plan's defaults if they bumped numbers up/down). Downstream tools
+ * read this as ground truth, not the plan's reconciliation.
+ *
+ * reconciliation captures the plan-derived defaults (intended ad/angle
+ * counts) computed once at phase entry. Asset counts are intentionally NOT
+ * pulled here — they're pulled per-turn by loadCreativePhaseContext when
+ * the surrounding state actually needs them (phase 2+). Phase 1 must not
+ * mention assets at all.
  */
 
 export const PHASE_STATE_KEY = "phase_state";
@@ -37,7 +51,7 @@ export const PHASE_STATUSES = {
 };
 
 export const HARD_GAP_IDS = {
-  AD_COUNT_CONFIRMED: "ad_count_confirmed",
+  COUNTS_CONFIRMED: "counts_confirmed",
   ANGLES_CONFIRMED: "angles_confirmed",
 };
 
@@ -52,11 +66,21 @@ export function getPhaseState(lockedState) {
     status: ALL_STATUSES.has(ps.status) ? ps.status : PHASE_STATUSES.DISCUSSING,
     hard_gaps: normalizeHardGaps(ps.hard_gaps),
     reconciliation: ps.reconciliation && typeof ps.reconciliation === "object" ? ps.reconciliation : null,
+    confirmed_counts: normalizeConfirmedCounts(ps.confirmed_counts),
     proposed_plan: ps.proposed_plan || null,
     generation_progress: ps.generation_progress || null,
     approved_plan_hash: ps.approved_plan_hash || null,
     last_active_ad_index: typeof ps.last_active_ad_index === "number" ? ps.last_active_ad_index : 0,
   };
+}
+
+function normalizeConfirmedCounts(input) {
+  if (!input || typeof input !== "object") return null;
+  const ad = Number(input.ad_count);
+  const angle = Number(input.angle_count);
+  if (!Number.isFinite(ad) || ad <= 0) return null;
+  if (!Number.isFinite(angle) || angle <= 0) return null;
+  return { ad_count: Math.floor(ad), angle_count: Math.floor(angle) };
 }
 
 export function setPhaseState(lockedState, patch) {
@@ -71,6 +95,7 @@ export function defaultPhaseState() {
     status: PHASE_STATUSES.DISCUSSING,
     hard_gaps: defaultHardGaps(),
     reconciliation: null,
+    confirmed_counts: null,
     proposed_plan: null,
     generation_progress: null,
     approved_plan_hash: null,
@@ -80,7 +105,7 @@ export function defaultPhaseState() {
 
 export function defaultHardGaps() {
   return [
-    { id: HARD_GAP_IDS.AD_COUNT_CONFIRMED, status: "open", closed_at: null },
+    { id: HARD_GAP_IDS.COUNTS_CONFIRMED, status: "open", closed_at: null },
     { id: HARD_GAP_IDS.ANGLES_CONFIRMED, status: "open", closed_at: null },
   ];
 }

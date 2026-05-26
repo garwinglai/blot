@@ -21,7 +21,7 @@ const filled = {
   ad_index: 1,
   ad_set_role: "cold",
   angle: { label: "Problem-aware", framework: "PAS", awareness_level: "problem" },
-  hook: "Sensitive skin? Try this.",
+  landing_url: "https://example.com/skin",
   asset_id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
   cta: "SHOP_NOW",
   copy: {
@@ -47,8 +47,8 @@ describe("isRowFilled", () => {
     }
   });
 
-  it("considers a hook with only whitespace as empty", () => {
-    expect(isRowFilled({ ...filled, hook: "   " }, "hook")).toBe(false);
+  it("considers a landing_url with only whitespace as empty", () => {
+    expect(isRowFilled({ ...filled, landing_url: "   " }, "landing_url")).toBe(false);
   });
 
   it("considers angle filled when label OR framework is present", () => {
@@ -81,7 +81,7 @@ describe("deriveStatus", () => {
   });
 
   it("in_progress when some rows filled but not all required", () => {
-    const partial = { ...filled, hook: null };
+    const partial = { ...filled, cta: null };
     expect(deriveStatus(partial)).toBe("in_progress");
   });
 
@@ -140,10 +140,10 @@ describe("isRowLocked / toggleLock / setLock", () => {
   });
 
   it("setLock assigns explicitly", () => {
-    const s = setLock({}, 1, "hook", true);
-    expect(s["1"].hook).toBe(true);
-    const s2 = setLock(s, 1, "hook", false);
-    expect(s2["1"].hook).toBe(false);
+    const s = setLock({}, 1, "landing_url", true);
+    expect(s["1"].landing_url).toBe(true);
+    const s2 = setLock(s, 1, "landing_url", false);
+    expect(s2["1"].landing_url).toBe(false);
   });
 
   it("ignores unknown row_keys (no-op)", () => {
@@ -160,7 +160,7 @@ describe("isRowLocked / toggleLock / setLock", () => {
     const original = { "0": { angle: true } };
     const snap = JSON.parse(JSON.stringify(original));
     toggleLock(original, 0, "angle");
-    setLock(original, 1, "hook", true);
+    setLock(original, 1, "landing_url", true);
     expect(original).toEqual(snap);
   });
 });
@@ -178,7 +178,7 @@ describe("deriveCounts", () => {
     const creatives = [
       { ...blank, ad_index: 0 },                                       // empty
       { ...filled, ad_index: 1 },                                       // complete
-      { ...filled, ad_index: 2, hook: null, status: "in_progress" },    // in_progress
+      { ...filled, ad_index: 2, cta: null, status: "in_progress" },     // in_progress
     ];
     const counts = deriveCounts(creatives);
     expect(counts.total).toBe(3);
@@ -203,9 +203,9 @@ describe("applyRowUpdate", () => {
     expect(updated.status).toBe("in_progress");
   });
 
-  it("updates hook string", () => {
-    const updated = applyRowUpdate(blank, "hook", "Try this!");
-    expect(updated.hook).toBe("Try this!");
+  it("updates landing_url string", () => {
+    const updated = applyRowUpdate(blank, "landing_url", "https://example.com");
+    expect(updated.landing_url).toBe("https://example.com");
   });
 
   it("updates asset_id from rowKey 'asset'", () => {
@@ -244,8 +244,7 @@ describe("applyRowUpdate", () => {
   it("re-derives status to 'complete' when last required row fills in", () => {
     const almost = applyRowUpdate(blank, "angle", { label: "A" });
     expect(almost.status).toBe("in_progress");
-    const withHook = applyRowUpdate(almost, "hook", "h");
-    const withAsset = applyRowUpdate(withHook, "asset", "uuid");
+    const withAsset = applyRowUpdate(almost, "asset", "uuid");
     const withCta = applyRowUpdate(withAsset, "cta", "SHOP_NOW");
     const withCopy = applyRowUpdate(withCta, "copy", {
       primary_texts: [{ text: "P" }],

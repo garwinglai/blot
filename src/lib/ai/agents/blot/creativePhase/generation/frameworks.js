@@ -1,0 +1,172 @@
+/**
+ * Copy frameworks — slot architectures Blot uses to generate primary text.
+ *
+ * Every framework here is a NAMED LIST OF SENTENCE PURPOSES, not a voice
+ * or a style. Hormozi, Ogilvy, and the rest of the marketing canon all
+ * teach variations of the same idea: great copy has slots, each slot has
+ * a job, and the writer's job is to satisfy each slot's job in sequence.
+ *
+ * Why this exists: the LLM has been trained on every marketing book ever
+ * written, but its default output drifts toward generic ad-speak because
+ * the training data is dominated by mediocre online copy. Constraining
+ * generation to a named slot architecture forces the model to apply
+ * structure it already knows but won't reach for unprompted.
+ *
+ * Used by:
+ *   buildAdPrompt.js: turns the framework's slots into sentence-by-sentence
+ *     prompt instructions ("Sentence 1 (PROBLEM): ...")
+ *   singleAdSchema.js: schema requires primary_text_breakdown with one
+ *     entry per slot, so the generator can't skip steps
+ *   validateGeneratedAd: checks that required-citation slots have a source
+ *
+ * Awareness ladder → framework mapping (Schwartz):
+ *   unaware       → PAS (cold audience needs pain named first)
+ *   problem_aware → PAS (knows pain, needs mechanism)
+ *   solution_aware → BAB (shopping, needs transformation)
+ *   product_aware → PROOF_REVERSAL (knows you, needs proof + risk reversal)
+ *   most_aware    → OFFER_URGENCY (ready to buy, needs reason now)
+ *
+ * v1 ships PAS only. The other frameworks are stubbed for the extension
+ * step — design is locked, slots aren't filled in until we validate PAS
+ * end-to-end first.
+ */
+
+/**
+ * @typedef {Object} Slot
+ * @property {string} name - Short uppercase identifier ("PROBLEM").
+ * @property {string} purpose - Sentence-purpose description the prompt
+ *   injects verbatim. Written in second person to address the model
+ *   ("Name the pain in the user's exact words.").
+ * @property {boolean} requires_citation - When true, the generator must
+ *   set `source` on this slot's breakdown entry (review id, brand fact
+ *   key, or product field). Validator warns when missing.
+ * @property {string} [example] - Short example sentence for the few-shot.
+ *   Kept generic enough to not steer voice but specific enough to anchor
+ *   the slot's job.
+ */
+
+/**
+ * Problem-Agitate-Mechanism-Stake.
+ *
+ * v1 default for unaware + problem-aware angles. Four slots:
+ *   1. Problem  — name the pain concretely, in user language
+ *   2. Agitate  — the consequence of leaving it unfixed
+ *   3. Mechanism — HOW the product solves it (the actual feature/process)
+ *   4. Stake    — low-friction CTA (try / risk reversal)
+ *
+ * Why mechanism instead of plain solution: "Solution" lets the model write
+ * "our product fixes this" (slop). "Mechanism" forces it to name HOW —
+ * which forces specificity ("5-layer moisture lock" not "advanced design").
+ */
+export const PAS = {
+  id: "PAS",
+  name: "Problem-Agitate-Mechanism-Stake",
+  description: "Cold or problem-aware audience. Lead with the user's pain in their words, then mechanism + low-stakes CTA.",
+  slots: [
+    {
+      name: "PROBLEM",
+      purpose: "Name the specific pain in the user's actual review language. One sentence. Concrete moment or sensation, not abstract category.",
+      requires_citation: true,
+      example: "Your pup's pee soaks through cheap pads onto the hardwood every single morning.",
+    },
+    {
+      name: "AGITATE",
+      purpose: "The consequence of leaving it unfixed. One short sentence. Should make the reader feel the cost of the status quo without exaggerating.",
+      requires_citation: false,
+      example: "The smell lingers for days no matter how much you scrub.",
+    },
+    {
+      name: "MECHANISM",
+      purpose: "HOW the product solves the problem. Name the specific feature or process (a number, material, time, or technology). Must cite the brand fact, product spec, or review that documents the mechanism.",
+      requires_citation: true,
+      example: "Our 5-layer absorbent lock traps moisture in under 3 seconds.",
+    },
+    {
+      name: "STAKE",
+      purpose: "Low-friction next step. Mention the risk-reversal (free returns, money-back, trial) if the brand offers one. One short sentence.",
+      requires_citation: false,
+      example: "Try a pack — full refund if your floors aren't dry.",
+    },
+  ],
+};
+
+// ── Stubs for upcoming frameworks (v2 — fill out once PAS validates) ───
+// Kept as exports with TODO so the registry shape is locked and downstream
+// imports compile. Switch the awareness mapping over as each one ships.
+
+export const BAB = {
+  id: "BAB",
+  name: "Before-After-Bridge",
+  description: "Solution-aware audience. Paint the current state, the transformed state, then the product as the bridge.",
+  slots: [], // TODO(slot-arch v2): define before/after/bridge slots
+};
+
+export const AIDA = {
+  id: "AIDA",
+  name: "Attention-Interest-Desire-Action",
+  description: "Generic high-funnel structure. Use sparingly — PAS and BAB hit harder for ecom.",
+  slots: [], // TODO(slot-arch v2)
+};
+
+export const PROOF_REVERSAL = {
+  id: "PROOF_REVERSAL",
+  name: "Proof + Risk Reversal",
+  description: "Product-aware audience. Lead with social proof, end with the guarantee.",
+  slots: [], // TODO(slot-arch v2)
+};
+
+export const OFFER_URGENCY = {
+  id: "OFFER_URGENCY",
+  name: "Offer + Urgency",
+  description: "Most-aware audience. Lead with the specific offer, stack value, justify acting now.",
+  slots: [], // TODO(slot-arch v2)
+};
+
+export const FRAMEWORKS = {
+  PAS,
+  BAB,
+  AIDA,
+  PROOF_REVERSAL,
+  OFFER_URGENCY,
+};
+
+/**
+ * Pick the framework for an angle based on its awareness_level.
+ * Falls back to PAS for any unknown or missing awareness — PAS is the
+ * safest default because it works on any audience (just less optimal
+ * than the matched framework on warm audiences).
+ *
+ * In v1 every awareness routes to PAS until the other frameworks ship.
+ * The mapping is here, not in the prompt, so the eventual switch is a
+ * one-line change instead of a prompt rewrite.
+ */
+export function frameworkForAwareness(awarenessLevel) {
+  // TODO(slot-arch v2): swap these to BAB/PROOF_REVERSAL/OFFER_URGENCY
+  // once those slot lists are filled in and the prompt few-shots exist.
+  switch (awarenessLevel) {
+    case "unaware":
+    case "problem_aware":
+    case "solution_aware":
+    case "product_aware":
+    case "most_aware":
+    default:
+      return PAS;
+  }
+}
+
+/**
+ * Lookup a framework by id with PAS fallback. Used by runBatch when the
+ * generator stores a `framework` id on the cohort row and downstream
+ * consumers (validator, regen) need to recover the slot list.
+ */
+export function getFramework(frameworkId) {
+  return FRAMEWORKS[frameworkId] || PAS;
+}
+
+/**
+ * Slot names a given framework expects, in order. Used by the schema's
+ * primary_text_breakdown to validate slot count + names.
+ */
+export function slotNamesFor(framework) {
+  return (framework?.slots || []).map((s) => s.name);
+}

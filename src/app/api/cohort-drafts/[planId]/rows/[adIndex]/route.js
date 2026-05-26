@@ -2,7 +2,7 @@
  * Granular per-row updates for the cohort draft.
  *
  * PATCH /api/cohort-drafts/:planId/rows/:adIndex
- *   Body: { row_key: 'angle'|'hook'|'asset'|'cta'|'copy', value: any, lock?: boolean }
+ *   Body: { row_key: 'angle'|'asset'|'landing_url'|'cta'|'copy', value: any, lock?: boolean }
  *
  *   - Updates a single row on a single ad in the draft.
  *   - When `lock` is provided, also flips the lock on that row.

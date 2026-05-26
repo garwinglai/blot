@@ -176,6 +176,8 @@ function ChatView({ o, footerProps }) {
               messages={o.msgs}
               industryLabel={o.industryLabel}
               onCancel={o.handlePlanCancel}
+              onViewPlan={o.hasPlan ? o.handleViewPlan : null}
+              overlayHeight={overlayHeight}
             />
             <ChatInput
               conversationId={o.currentId}

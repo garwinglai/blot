@@ -1,0 +1,215 @@
+"use client";
+
+import { useState } from "react";
+import { Modal } from "@/components/ui/Modal";
+import { PRODUCT_TYPE_OPTIONS } from "@/constants/productTypes";
+
+/**
+ * Add-product modal. Replaces the old "create blank row, edit inline" flow
+ * because new rows got lost mid-list when the user already had a lot of
+ * products. Modal collects the full product metadata up front; images are
+ * still added later from the row (separate picker).
+ *
+ * Required: title + price. Everything else (URL, AOV, margin, type) optional.
+ *
+ * onCreated(product, title) — caller revalidates SWR and can scope the
+ * search filter to surface the new row immediately.
+ */
+export default function AddProductModal({ isOpen, onClose, onCreated }) {
+  const [title, setTitle] = useState("");
+  const [price, setPrice] = useState("");
+  const [url, setUrl] = useState("");
+  const [aov, setAov] = useState("");
+  const [margin, setMargin] = useState("");
+  const [productType, setProductType] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState(null);
+
+  const reset = () => {
+    setTitle("");
+    setPrice("");
+    setUrl("");
+    setAov("");
+    setMargin("");
+    setProductType("");
+    setError(null);
+    setSaving(false);
+  };
+
+  const handleClose = () => {
+    if (saving) return;
+    reset();
+    onClose();
+  };
+
+  const priceNum = parseFloat(price);
+  const canSave = title.trim() !== "" && Number.isFinite(priceNum) && priceNum > 0 && !saving;
+
+  const handleSave = async () => {
+    if (!canSave) return;
+    setSaving(true);
+    setError(null);
+
+    const body = {
+      title: title.trim(),
+      price_cents: Math.round(priceNum * 100),
+    };
+    const aovNum = parseFloat(aov);
+    if (aov.trim() !== "" && Number.isFinite(aovNum) && aovNum > 0) {
+      body.aov_cents = Math.round(aovNum * 100);
+    }
+    const marginNum = parseFloat(margin);
+    if (margin.trim() !== "" && Number.isFinite(marginNum)) {
+      body.margin_percent = Math.round(marginNum);
+    }
+    if (url.trim() !== "") body.product_url = url.trim();
+    if (productType) body.product_type = productType;
+
+    try {
+      const res = await fetch("/api/shopify/products", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(data?.error || "Failed to save product");
+        setSaving(false);
+        return;
+      }
+      const savedTitle = body.title;
+      onCreated?.(data.product, savedTitle);
+      reset();
+      onClose();
+    } catch (err) {
+      setError(err?.message || "Failed to save product");
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal
+      isOpen={isOpen}
+      onClose={saving ? undefined : handleClose}
+      title="Add product"
+      maxWidth="max-w-md"
+      showCloseButton
+    >
+      <div className="space-y-3">
+        <Field label="Product name" required>
+          <input
+            type="text"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="e.g. Pee-pad multi-pack"
+            className="w-full px-3 py-2 text-[13px] bg-paper border border-slate/15 rounded-lg text-ink placeholder:text-slate/40 outline-none focus:border-plum/40 transition-colors"
+            autoFocus
+          />
+        </Field>
+
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Price" required>
+            <MoneyInput value={price} onChange={setPrice} placeholder="0.00" />
+          </Field>
+          <Field label="AOV" hint="Avg basket — leave blank to use price">
+            <MoneyInput value={aov} onChange={setAov} placeholder="0.00" />
+          </Field>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Margin" hint="% profit per sale">
+            <PercentInput value={margin} onChange={setMargin} placeholder="0" />
+          </Field>
+          <Field label="Type">
+            <select
+              value={productType}
+              onChange={(e) => setProductType(e.target.value)}
+              className="w-full px-3 py-2 text-[13px] bg-paper border border-slate/15 rounded-lg text-ink outline-none focus:border-plum/40 transition-colors"
+            >
+              <option value="">—</option>
+              {PRODUCT_TYPE_OPTIONS.map((t) => (
+                <option key={t.value} value={t.value}>{t.label}</option>
+              ))}
+            </select>
+          </Field>
+        </div>
+
+        <Field label="Product URL" hint="Where Meta sends traffic">
+          <input
+            type="url"
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            placeholder="https://yourstore.com/products/..."
+            className="w-full px-3 py-2 text-[13px] bg-paper border border-slate/15 rounded-lg text-ink placeholder:text-slate/40 outline-none focus:border-plum/40 transition-colors"
+          />
+        </Field>
+
+        {error && <p className="text-[12px] text-apricot">{error}</p>}
+
+        <div className="flex items-center justify-end gap-2 pt-2">
+          <button
+            type="button"
+            onClick={handleClose}
+            disabled={saving}
+            className="px-3 py-1.5 text-[12px] font-medium text-slate hover:text-ink disabled:opacity-50 transition-colors"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={handleSave}
+            disabled={!canSave}
+            className="px-3 py-1.5 text-[12px] font-medium text-white bg-ink hover:bg-ink/85 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg shadow-sm transition-colors"
+          >
+            {saving ? "Saving..." : "Save product"}
+          </button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+function Field({ label, hint, required, children }) {
+  return (
+    <label className="block">
+      <span className="block text-[11px] font-medium text-ink/80 mb-1">
+        {label}{required && <span className="text-apricot ml-0.5">*</span>}
+      </span>
+      {children}
+      {hint && <span className="block text-[10px] text-slate/55 mt-0.5">{hint}</span>}
+    </label>
+  );
+}
+
+function MoneyInput({ value, onChange, placeholder }) {
+  return (
+    <div className="relative">
+      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[12px] text-slate/50 pointer-events-none">$</span>
+      <input
+        type="text"
+        inputMode="decimal"
+        value={value}
+        onChange={(e) => onChange(e.target.value.replace(/[^0-9.]/g, ""))}
+        placeholder={placeholder}
+        className="w-full pl-6 pr-3 py-2 text-[13px] bg-paper border border-slate/15 rounded-lg text-ink placeholder:text-slate/40 outline-none focus:border-plum/40 transition-colors"
+      />
+    </div>
+  );
+}
+
+function PercentInput({ value, onChange, placeholder }) {
+  return (
+    <div className="relative">
+      <input
+        type="number"
+        min="0"
+        max="100"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        className="w-full pl-3 pr-6 py-2 text-[13px] bg-paper border border-slate/15 rounded-lg text-ink placeholder:text-slate/40 outline-none focus:border-plum/40 transition-colors [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+      />
+      <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[12px] text-slate/50 pointer-events-none">%</span>
+    </div>
+  );
+}

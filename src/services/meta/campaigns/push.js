@@ -363,6 +363,12 @@ async function pushDcoCreatives({
   const readyAds = generatedAds.filter((ad) => ad.image_url && ad.status !== "failed");
   if (readyAds.length === 0) return;
 
+  // TODO(per-ad-destination): when we ship per-ad landing URLs (the field
+  // already exists on creative_cohort_drafts.landing_url), wire that through
+  // bridgeToExperiments → generated_ads.landing_url and use ad.landing_url
+  // here in preference to the plan-level fallback. DCO's link_urls accepts
+  // multiple website_url entries — but Meta's component-rotation semantics
+  // need verification before we ship mixed-destination DCO ads.
   const { assetFeedSpec, objectStorySpec } = buildAssetFeedSpec({
     generatedAds: readyAds, experiments, landingPageUrl, ctaType, pageId,
   });

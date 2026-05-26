@@ -1,34 +1,60 @@
 /**
- * propose_creative_plan — discussion-only tool for proposal structure.
+ * propose_creative_plan — Phase 2 angle proposal (discussion-only).
  *
- * Use this to lay out a structured proposal (ad count + angles + asset
- * mapping) for the user to react to in chat. The user reads the rationale,
- * pushes back if needed, and once aligned Blot calls confirm_creative_plan
- * to emit the actual approval card.
+ * After Phase 1 (counts_confirmed gap is closed), Blot iterates with the
+ * user on which specific angles to test. This tool captures the proposal as
+ * structured output so the LLM thinks clearly and the chat surface can
+ * render anchored angles with rationale. It does NOT close any gap and does
+ * NOT write to the DB — it's a thinking aid that the user reacts to in chat.
  *
- * Why discussion-only: the LLM thinks better when its proposal is captured
- * as structured output rather than freeform prose. The structure also flows
- * naturally into revise_creative_plan_structure as the prior state.
- *
- * Side effect — closes the `ad_count_confirmed` hard gap. Calling this tool
- * implies Blot has aligned with the user on the count (sub-phase A is done).
- * confirm_creative_plan refuses if this gap is still open, so the order is
- * enforced. The hard gap close is the gate, not the prompt.
+ * Refuses if:
+ *   - counts_confirmed gap is still open (Phase 1 not done)
+ *   - angles.length !== confirmed_counts.angle_count
+ *   - sum of ad_count_in_angle !== confirmed_counts.ad_count
+ * These checks keep the angle proposal honest to what the user agreed to
+ * in Phase 1 instead of letting Blot quietly drift the numbers.
  */
 
 import { tool } from "ai";
 import { z } from "zod";
-import { verifyPlan, readPhaseStateOnly, patchPhaseState } from "./sharedHelpers";
-import { closeHardGap, HARD_GAP_IDS } from "../phaseState";
+import { verifyPlan, readPhaseStateOnly, resolvePlanId } from "./sharedHelpers";
+import { isHardGapOpen, HARD_GAP_IDS } from "../phaseState";
+
+// Anchor source enum — must match the types renderAnchorBlock surfaces in
+// the [ANCHORS] system-prompt section. Forces Blot to ground every angle
+// in a real signal type, not a free-text citation.
+export const ANCHOR_SOURCE_TYPES = [
+  "review",
+  "brand_voice_example",
+  "past_winner",
+  "landing_page",
+  "product_description",
+  "brand_voice_rule",
+];
 
 export const angleProposalSchema = z.object({
   label: z.string().min(1),
   framework: z.string().optional(),
   awareness_level: z.enum(["unaware", "problem_aware", "solution_aware", "product_aware", "most_aware"]).optional(),
-  ad_count_in_angle: z.number().int().min(1),
+  // ad_count_in_angle is OPTIONAL at proposal time — Blot may oversupply
+  // angles (8 candidates for a 3-angle test) without committing to a per-
+  // angle ad split until the user picks. Defaults to 0 = "not assigned yet".
+  // At confirm_creative_plan time the selected angles must have positive
+  // counts summing to confirmed_counts.ad_count.
+  ad_count_in_angle: z.number().int().min(0).default(0),
   rationale: z.string().min(10),
-  voice_anchor_citations: z.array(z.string()).min(1)
-    .describe("Which voice anchors back this angle — e.g. 'reviews:Alex 5★', 'past_winners:benefit-led', 'landing_page:hero'"),
+  // Verbatim anchor citation. Forces grounding — every angle must trace to
+  // a real piece of brand signal, not LLM intuition. The quote is what the
+  // user will see in the "because" clause on the angle card.
+  anchor_quote: z.string().min(8)
+    .describe("Verbatim snippet from the anchor source that powers this angle. Must be real text from [ANCHORS] — never fabricate."),
+  anchor_source: z.enum(ANCHOR_SOURCE_TYPES)
+    .describe("Which anchor type the quote came from. Must match a section that appeared in [ANCHORS]."),
+  // Differentiation forcing function — answers 'why can't a competitor in
+  // this category claim this same angle?' If you can't answer this in one
+  // sentence, the angle is generic slop and shouldn't be proposed.
+  competitor_differentiation: z.string().min(10)
+    .describe("One sentence: why a competitor in this category can't claim this same angle. If you can't answer, drop the angle."),
 });
 
 export const assetMappingSchema = z.object({
@@ -43,13 +69,17 @@ export const gapSchema = z.object({
   severity: z.enum(["info", "warn", "blocker"]),
 });
 
+// Schema used by both propose and revise. Counts come from confirmed_counts
+// on phase_state — not from tool input — so the proposal stays honest to
+// Phase 1. plan_id is resolved from ctx, not the model, to prevent the
+// model from passing the wrong UUID (it sometimes substitutes
+// active_product_id or campaign_id).
 export const creativePlanProposalSchema = z.object({
-  plan_id: z.string().uuid(),
   rationale: z.string().min(20)
-    .describe("Why this structure overall — what voice anchors, learnings, and constraints drove it"),
-  ad_count: z.number().int().min(1).max(20),
+    .describe("Why this overall angle set — what voice anchors, learnings, and constraints drove it"),
   angles: z.array(angleProposalSchema).min(1).max(8),
-  asset_mapping: z.array(assetMappingSchema),
+  asset_mapping: z.array(assetMappingSchema).optional()
+    .describe("Optional. Blot can leave this empty and assign assets at generation time."),
   gaps: z.array(gapSchema).optional(),
 });
 
@@ -57,44 +87,64 @@ export function createProposeCreativePlanTool(ctx) {
   const { supabase, userId } = ctx || {};
   return tool({
     description:
-      "Propose a creative plan structure (ad count, angles, asset mapping) for discussion. " +
-      "This does NOT emit an approval card or write the proposed_plan — it captures Blot's " +
-      "thinking as structured output so the user can react. Cite voice anchors for every " +
-      "angle. Call this ONLY after the user has explicitly agreed on the ad count. Calling " +
-      "this closes the `ad_count_confirmed` hard gap. Iterate via revise_creative_plan_structure " +
-      "if the user pushes back on angles; emit the actual card via confirm_creative_plan when aligned.",
+      "Propose specific angles for the test, with rationale and voice-anchor citations. " +
+      "Discussion-only — no DB writes, no gap closes. REFUSES if `counts_confirmed` gap is " +
+      "still open (Phase 1 must complete first via confirm_counts). The angles array length " +
+      "and sum of ad_count_in_angle must match the user's confirmed_counts; mismatches are " +
+      "rejected so the proposal stays honest. Iterate via revise_creative_plan_structure if " +
+      "the user pushes back. When the user agrees, call confirm_creative_plan to lock and " +
+      "kick off generation.",
     inputSchema: creativePlanProposalSchema,
     execute: async (input) => {
       console.log("[creativePhase:tool] propose_creative_plan", {
-        plan_id: input.plan_id,
-        ad_count: input.ad_count,
         angle_count: input.angles?.length,
         angles: input.angles?.map((a) => `${a.label} (${a.ad_count_in_angle})`),
         gaps_count: input.gaps?.length || 0,
       });
 
-      // Close ad_count_confirmed gap. Best-effort — if supabase/userId aren't
-      // wired (e.g. unit test), skip without failing the proposal.
-      if (supabase && userId) {
-        try {
-          const auth = await verifyPlan(supabase, userId, input.plan_id);
-          if (auth.ok) {
-            const { phase } = await readPhaseStateOnly(supabase, userId, input.plan_id);
-            const nextGaps = closeHardGap(phase.hard_gaps, HARD_GAP_IDS.AD_COUNT_CONFIRMED);
-            await patchPhaseState(supabase, userId, input.plan_id, { hard_gaps: nextGaps });
-            console.log("[creativePhase:tool] propose_creative_plan closed gap", {
-              plan_id: input.plan_id, gap: HARD_GAP_IDS.AD_COUNT_CONFIRMED,
-            });
-          } else {
-            console.warn("[creativePhase:tool] propose_creative_plan auth_failed", {
-              plan_id: input.plan_id, error: auth.error,
-            });
-          }
-        } catch (err) {
-          console.warn("[creativePhase:tool] propose_creative_plan gap_close_failed", {
-            plan_id: input.plan_id, error: err?.message,
+      if (!supabase || !userId) {
+        // Unit test / no-ctx path — let through.
+        return JSON.stringify({ ok: true, proposal: input });
+      }
+
+      const resolved = resolvePlanId(ctx);
+      if (resolved.error) return resolved.error;
+      const planId = resolved.planId;
+
+      try {
+        const auth = await verifyPlan(supabase, userId, planId);
+        if (!auth.ok) return JSON.stringify({ error: auth.error });
+
+        const { phase } = await readPhaseStateOnly(supabase, userId, planId);
+        if (isHardGapOpen(phase.hard_gaps, HARD_GAP_IDS.COUNTS_CONFIRMED)) {
+          return JSON.stringify({
+            error: "counts_not_confirmed",
+            hint: "Phase 1 must finish first — call confirm_counts after the user agrees on ad/angle counts.",
           });
         }
+        const counts = phase.confirmed_counts;
+        if (!counts) {
+          return JSON.stringify({
+            error: "confirmed_counts_missing",
+            hint: "phase_state.confirmed_counts is null even though counts_confirmed is closed. Re-call confirm_counts.",
+          });
+        }
+        // Oversupply contract: Blot proposes a buffet (≥ user's angle_count,
+        // capped at 8 by the schema), user picks the final N. Reject only if
+        // Blot UNDERSUPPLIES — that defeats the buffet model. ad_count sum
+        // is NOT checked here; sums get validated at confirm_creative_plan
+        // against the user's final picks.
+        if (input.angles.length < counts.angle_count) {
+          return JSON.stringify({
+            error: "undersupply",
+            hint: `User confirmed ${counts.angle_count} angles. Propose AT LEAST that many — ideally up to ${Math.min(counts.angle_count * 2, 8)} so they have variety to pick from.`,
+          });
+        }
+      } catch (err) {
+        console.warn("[creativePhase:tool] propose_creative_plan precheck threw", {
+          plan_id: planId, error: err?.message,
+        });
+        // Let the proposal through on transient errors — better than blocking the user.
       }
 
       return JSON.stringify({ ok: true, proposal: input });

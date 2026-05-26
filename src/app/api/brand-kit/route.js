@@ -10,17 +10,38 @@ const BUSINESS_PROFILE_SELECT =
 // economics, and branding for the given businessProfileId. Both GET and POST
 // must return the exact same shape — see useBrandKit.autoSave which writes the
 // response back into the SWR cache; any drift wipes fields client-side.
+//
+// If the branding row is missing (cold path — first ever load), this function
+// inserts one and re-fetches. That keeps the warm path to a single parallel
+// wave instead of paying for an existence-check round-trip on every request.
 async function buildBrandKitResponse(supabase, userId, businessProfileId) {
   const [bpResult, brandingResult, economics] = await Promise.all([
     supabase.from("business_profiles").select(BUSINESS_PROFILE_SELECT).eq("id", businessProfileId).single(),
-    supabase.from("branding").select("*").eq("business_id", businessProfileId).single(),
+    supabase.from("branding").select("*").eq("business_id", businessProfileId).maybeSingle(),
     getOrCreateBusinessEconomics(supabase, userId, businessProfileId),
   ]);
 
   const businessProfile = bpResult.data;
-  const branding = brandingResult.data;
-  if (!businessProfile || !branding) {
+  let branding = brandingResult.data;
+  if (!businessProfile) {
     throw new Error("Failed to load brand kit records");
+  }
+  if (!branding) {
+    const { data: created, error: createErr } = await supabase
+      .from("branding")
+      .insert({
+        business_id: businessProfileId,
+        brand_colors: [],
+        typography_styles: [],
+        brand_voice: [],
+        visual_style_tags: [],
+        value_props: [],
+        words_to_avoid: [],
+      })
+      .select("*")
+      .single();
+    if (createErr) throw createErr;
+    branding = created;
   }
 
   const aovOverride = economics?.aov_cents_override || null;
@@ -91,7 +112,9 @@ export async function GET() {
       return NextResponse.json({ error }, { status: 401 });
     }
 
-    // Find or create business_profiles — prefer the row with data (last_scraped_at)
+    // Find or create business_profiles — prefer the row with data (last_scraped_at).
+    // Branding existence is handled inside buildBrandKitResponse to keep the
+    // warm path to a single parallel wave (bp + branding + economics).
     let { data: businessProfile } = await supabase
       .from("business_profiles")
       .select("id")
@@ -112,35 +135,6 @@ export async function GET() {
         return NextResponse.json({ error: "Failed to create business profile" }, { status: 500 });
       }
       businessProfile = newBp;
-    }
-
-    // Ensure branding record exists; create if missing.
-    const { error: brandingError } = await supabase
-      .from("branding")
-      .select("id")
-      .eq("business_id", businessProfile.id)
-      .single();
-
-    if (brandingError?.code === "PGRST116") {
-      const { error: createBrandingError } = await supabase
-        .from("branding")
-        .insert({
-          business_id: businessProfile.id,
-          brand_colors: [],
-          typography_styles: [],
-          brand_voice: [],
-          visual_style_tags: [],
-          value_props: [],
-          words_to_avoid: [],
-        });
-
-      if (createBrandingError) {
-        console.error("Failed to create branding:", createBrandingError);
-        return NextResponse.json({ error: "Failed to create branding" }, { status: 500 });
-      }
-    } else if (brandingError) {
-      console.error("Failed to fetch branding:", brandingError);
-      return NextResponse.json({ error: "Failed to fetch branding" }, { status: 500 });
     }
 
     return NextResponse.json(await buildBrandKitResponse(supabase, user.id, businessProfile.id));

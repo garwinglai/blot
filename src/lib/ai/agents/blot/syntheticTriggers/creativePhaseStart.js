@@ -23,7 +23,6 @@
 
 import { verifyPlan, patchPhaseState, readPhaseStateOnly } from "../creativePhase/tools/sharedHelpers";
 import { PHASE_STATUSES, defaultHardGaps } from "../creativePhase/phaseState";
-import { computeLearningTimeline } from "../creativePhase/budgetMath";
 import { getAdAndAngleCounts } from "@/lib/ads/draft/getAdAndAngleCounts";
 
 export async function runCreativePhaseStartTrigger({
@@ -51,11 +50,6 @@ export async function runCreativePhaseStartTrigger({
     plan_id: planId,
     intended_ad_count: reconciliation.intended_ad_count,
     intended_angle_count: reconciliation.intended_angle_count,
-    plan_asset_count: reconciliation.plan_asset_count,
-    total_asset_count: reconciliation.total_asset_count,
-    has_assets: reconciliation.has_assets,
-    budget_math_status: reconciliation.budget_math?.status || null,
-    budget_max_ads_for_30d: reconciliation.budget_math?.max_ads_for_30d || null,
   });
 
   // Seed hard_gaps only on the first entry — never reopen if user has
@@ -86,48 +80,22 @@ export async function runCreativePhaseStartTrigger({
   return { ok: true, directive, reconciliation };
 }
 
-async function computeReconciliation(supabase, userId, plan) {
+async function computeReconciliation(_supabase, _userId, plan) {
   const planData = plan.plan_data || {};
   // Canonical derivation — same helper PlanBriefV5, CreativeTab, and the
   // [CREATIVE PHASE] system block use. Reads v5 test_structure first,
-  // falls back to v4 creative_capacity. Previously this function read
-  // unsupported root-level keys (planData.angles_planned) and silently
-  // returned null, leaving Blot to invent numbers from plan_summary —
-  // a source that drifted from the editor and confused users.
+  // falls back to v4 creative_capacity / creative_brief.ad_count.
+  //
+  // We intentionally do NOT fetch asset counts here. Phase 1 ("verify the
+  // plan's counts") doesn't need them. Phase 2+ pulls assets lazily via
+  // loadCreativePhaseContext when they're actually about to be referenced.
+  // No upfront API pulls — the user explicitly called those out as wasted
+  // work for a turn that just needs to surface two numbers.
   const { adCount, angleCount } = getAdAndAngleCounts(planData);
-  const intendedAdCount = adCount > 0 ? adCount : null;
-  const intendedAngleCount = angleCount > 0 ? angleCount : null;
-
-  const planAssetIds = Array.isArray(planData.asset_ids) ? planData.asset_ids : [];
-  const { count: planAssetCount } = planAssetIds.length > 0
-    ? await supabase.from("assets").select("id", { count: "exact", head: true })
-        .eq("user_id", userId).in("id", planAssetIds)
-    : { count: 0 };
-  const { count: totalAssetCount } = await supabase.from("assets")
-    .select("id", { count: "exact", head: true }).eq("user_id", userId);
-
-  const dailyBudgetCents = planData.daily_budget_cents
-    ?? planData.budget_cents
-    ?? planData.economics?.daily_budget_cents
-    ?? null;
-  const targetCpaCents = planData.target_cpa_cents
-    ?? planData.economics?.target_cpa_cents
-    ?? null;
-  const budgetMath = (dailyBudgetCents && targetCpaCents && intendedAdCount)
-    ? computeLearningTimeline({
-        ad_count: intendedAdCount,
-        daily_budget_cents: dailyBudgetCents,
-        target_cpa_cents: targetCpaCents,
-      })
-    : null;
 
   return {
-    intended_ad_count: intendedAdCount,
-    intended_angle_count: intendedAngleCount,
-    plan_asset_count: planAssetCount || 0,
-    total_asset_count: totalAssetCount || 0,
-    has_assets: (totalAssetCount || 0) > 0,
-    budget_math: budgetMath,
+    intended_ad_count: adCount > 0 ? adCount : null,
+    intended_angle_count: angleCount > 0 ? angleCount : null,
   };
 }
 

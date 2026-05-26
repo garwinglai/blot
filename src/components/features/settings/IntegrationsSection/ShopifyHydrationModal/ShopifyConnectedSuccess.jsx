@@ -2,14 +2,10 @@
 
 export default function ShopifyConnectedSuccess({
   result,
-  marginPercent,
-  aovCents,
   onGoToProducts,
-  onGoToProjections,
   onClose,
 }) {
   const productCount = result?.products?.count || 0;
-  const aovDollars = aovCents != null ? (aovCents / 100).toFixed(2) : null;
 
   return (
     <div className="space-y-4">
@@ -18,17 +14,6 @@ export default function ShopifyConnectedSuccess({
           label={`${productCount} product${productCount !== 1 ? "s" : ""} imported`}
           actionLabel="Go to products"
           onAction={onGoToProducts}
-        />
-        <SummaryRow
-          label={
-            <>
-              {aovDollars ? `AOV $${aovDollars}` : "AOV —"}
-              <span className="text-slate"> · </span>
-              Margin {marginPercent}%
-            </>
-          }
-          actionLabel="Go to projections"
-          onAction={onGoToProjections}
         />
       </ul>
 

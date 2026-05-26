@@ -10,6 +10,7 @@ import ProductRow, { PRODUCT_GRID } from "./ProductRow";
 const ProductImagePicker = lazy(() => import("./ProductImagePicker"));
 const ShopifyImportModal = lazy(() => import("./ShopifyImportModal/ShopifyImportModal"));
 const ProductReviewsPanel = lazy(() => import("./ProductReviewsPanel"));
+const AddProductModal = lazy(() => import("./AddProductModal/AddProductModal"));
 
 // Columns must align with PRODUCT_GRID in ProductRow.
 const SORT_COLUMNS = [
@@ -48,6 +49,7 @@ export default function ProductManagementPanel() {
   const [pickerProductId, setPickerProductId] = useState(null);
   const [showAddMenu, setShowAddMenu] = useState(false);
   const [shopifyImportOpen, setShopifyImportOpen] = useState(false);
+  const [addProductOpen, setAddProductOpen] = useState(false);
   // When set, the panel swaps from the product table to the reviews
   // screen for that product. Click "← Products" in the panel to clear.
   const [reviewsProductId, setReviewsProductId] = useState(null);
@@ -120,21 +122,18 @@ export default function ProductManagementPanel() {
     return () => document.removeEventListener("mousedown", handler);
   }, [showAddMenu]);
 
-  const handleAddManual = useCallback(async () => {
+  const handleAddManual = useCallback(() => {
     setShowAddMenu(false);
-    await trackSave(async () => {
-      try {
-        const res = await fetch("/api/shopify/products", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ title: "", price_cents: 0, margin_percent: 0 }),
-        });
-        if (res.ok) mutate("shopify-products");
-      } catch (err) {
-        console.error("[Products] Create error:", err);
-      }
-    });
-  }, [trackSave]);
+    setAddProductOpen(true);
+  }, []);
+
+  // After the modal saves, refresh the list and scope the search to the new
+  // product's title — surfaces the new row immediately even when the catalog
+  // is large enough that an empty row at the bottom would have been lost.
+  const handleProductCreated = useCallback((_product, savedTitle) => {
+    mutate("shopify-products");
+    if (savedTitle) setSearch(savedTitle);
+  }, []);
 
   const handleAddShopify = useCallback(() => {
     setShowAddMenu(false);
@@ -354,6 +353,17 @@ export default function ProductManagementPanel() {
       {shopifyImportOpen && (
         <Suspense fallback={null}>
           <ShopifyImportModal isOpen={shopifyImportOpen} onClose={() => setShopifyImportOpen(false)} saveToProducts checkTable="products" />
+        </Suspense>
+      )}
+
+      {/* Add Product Modal — manual entry, replaces the old "create empty row" flow. */}
+      {addProductOpen && (
+        <Suspense fallback={null}>
+          <AddProductModal
+            isOpen={addProductOpen}
+            onClose={() => setAddProductOpen(false)}
+            onCreated={handleProductCreated}
+          />
         </Suspense>
       )}
 

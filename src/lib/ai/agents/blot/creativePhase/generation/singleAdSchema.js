@@ -1,49 +1,185 @@
 /**
- * Structured output schema for a single ad's generated copy.
+ * Structured output schema for a single ad — slot-driven body, hard
+ * caps at Meta API limits, char-based not word-based.
  *
- * Constraints encoded in the schema (not just the prompt) so the model
- * retries on validation failure rather than silently slipping past:
- *   - hook:        6-12 words
- *   - headline:    ≤8 words
- *   - primary_text: 50-125 words, 2 variants
- *   - description: ≤4 words (Meta description field)
- *   - cta:         enum of Meta CTA button types
+ * ## What changed in slot-architecture v1 (2026-05-26)
+ *
+ *   - Body is generated as a slot breakdown (PROBLEM/AGITATE/MECHANISM/
+ *     STAKE for PAS) instead of free-form. The model has to satisfy each
+ *     slot's named purpose. Derived `primary_text` is breakdown.join(" ").
+ *   - Reasoning moves to FIRST field (`strategy_reasoning`) so the model
+ *     thinks before writing — chain-of-thought best practice per Anthropic
+ *     docs. Reasoning AS the last field is rationalization, not reasoning.
+ *   - Char-count caps replace word-count refinements. Hard cap = Meta's
+ *     API rejection threshold (META_LIMITS[*].api_max). The prompt
+ *     targets the display threshold; the schema only rejects unshippable
+ *     copy. Going into the "yellow zone" (over display, under api) is
+ *     allowed and flagged as a warning by validateGeneratedAd.
+ *   - WORD_TARGETS removed. Editor field UI shows char counts (n/cap)
+ *     with zone coloring derived from META_LIMITS, not word counts.
+ *
+ * ## Why slot breakdown not free-form
+ *
+ * Asking the LLM for "a body about X" produces generic ad-speak because
+ * the training data is dominated by mediocre online copy. Forcing it to
+ * fill named slots in order ({slot: "PROBLEM", text: ..., source: ...})
+ * makes the model apply marketing structure it already knows but won't
+ * reach for unprompted. The framework lives in frameworks.js; the schema
+ * just requires the breakdown shape.
+ *
+ * The derived primary_text (joined string) is what cohort_drafts +
+ * bridge + Meta push read. The breakdown is preserved on the cohort row
+ * for future per-slot regeneration and (optional) visible slot editor.
  */
 
 import { z } from "zod";
+import { META_LIMITS } from "./metaLimits.js";
 
-const META_CTAS = [
+export const META_CTAS = [
   "SHOP_NOW", "LEARN_MORE", "SIGN_UP", "GET_OFFER", "ORDER_NOW",
   "BOOK_NOW", "DOWNLOAD", "SUBSCRIBE", "CONTACT_US", "APPLY_NOW",
   "GET_QUOTE", "WATCH_MORE", "SEE_MORE", "GET_STARTED",
 ];
 
-const wordCount = (s) => (s || "").trim().split(/\s+/).filter(Boolean).length;
-
-export const singleAdCreativeSchema = z.object({
-  hook: z.string()
-    .refine((s) => {
-      const n = wordCount(s);
-      return n >= 6 && n <= 12;
-    }, { message: "hook must be 6-12 words" })
-    .describe("Opening scroll-stop. 6-12 words. Specific noun or numeral. No vague verbs."),
-  headline: z.string()
-    .refine((s) => wordCount(s) <= 8, { message: "headline must be ≤8 words" })
-    .describe("Meta headline field. ≤8 words. Benefit-led."),
-  primary_texts: z.array(z.string()
-    .refine((s) => {
-      const n = wordCount(s);
-      return n >= 50 && n <= 125;
-    }, { message: "primary_text must be 50-125 words" }))
-    .length(2)
-    .describe("Two primary text variants. Each 50-125 words. Different framings within the same angle."),
-  description: z.string()
-    .refine((s) => wordCount(s) <= 4, { message: "description must be ≤4 words" })
-    .optional()
-    .describe("Meta description field. ≤4 words. Optional."),
-  cta: z.enum(META_CTAS).describe("Meta CTA button type"),
-  reasoning: z.string().min(20)
-    .describe("Why these choices match the angle, voice anchors, and prior ad differentiation"),
+// One entry in primary_text_breakdown. `slot` is uppercase framework
+// slot name (PROBLEM, AGITATE, etc.). `source` is the citation —
+// "review:<id>" or "brand_fact:<key>" or "product:<field>" — null when
+// the slot doesn't require citation OR when the model genuinely had no
+// source. validateGeneratedAd warns on missing source for required-
+// citation slots.
+const slotEntrySchema = z.object({
+  slot: z.string().min(1).max(40)
+    .describe("Uppercase framework slot name (e.g. PROBLEM). Must match the framework's slot list."),
+  text: z.string().min(2).max(META_LIMITS.primary_text.api_max)
+    .describe("The sentence(s) for this slot. Be concise — one sentence is usually right. Multiple sentences ok if the slot's purpose genuinely needs them."),
+  source: z.string().nullable()
+    .describe("Citation for any specific claim in this slot. Format: 'review:<id>' | 'brand_fact:<key>' | 'product:<field>' | null. Required when the framework's slot says so."),
 });
 
-export { META_CTAS };
+export const singleAdCreativeSchema = z.object({
+  // CoT FIRST — Claude best practice. The model picks the framework + plans
+  // the body before writing it. Reasoning at the END is just rationalization.
+  strategy_reasoning: z.string().min(40)
+    .describe("FIRST: state the angle's awareness level, the framework you're using and why, the headline strategy you're using and why, the per-slot plan for the body, and which review/brand facts you'll cite. THEN write the fields below."),
+
+  // Body = sequence of named slots. The framework (PAS for v1) tells the
+  // model how many slots and what their purposes are. Schema requires
+  // 2-6 entries to keep it bounded.
+  primary_text_breakdown: z.array(slotEntrySchema).min(2).max(6)
+    .describe("Body broken into one entry per framework slot in order. Each entry has slot name, the sentence text, and a citation if the slot requires one. Be concise — the whole body should fit under 125 chars when joined, if you can manage it."),
+
+  // Derived = breakdown.map(s => s.text).join(" "). Schema requires it
+  // explicitly so we can hard-cap on Meta's API limit and so downstream
+  // (bridge + push) can read a single string. runBatch validates that
+  // derived === breakdown-joined to catch drift.
+  primary_text: z.string().min(20).max(META_LIMITS.primary_text.api_max)
+    .describe("REQUIRED — must equal primary_text_breakdown.map(s => s.text).join(' '). Schema hard cap is Meta's API limit (2200 chars). Aim for under 125 chars to avoid the feed's 'See more' truncation."),
+
+  // Optional second body for Meta DCO. Tight cap because the whole point
+  // of a "short" variant is brevity — anything over ~125 chars is just a
+  // shorter long-body.
+  primary_text_short: z.string().min(3).max(META_LIMITS.primary_text_short.api_max).optional()
+    .describe("Optional second body for Meta DCO (bodies[1]). Caption-style — aim for under 80 chars. Skip if you can't write something genuinely different from the long body. No slot breakdown needed; this is a one-liner."),
+
+  headline: z.string().min(3).max(META_LIMITS.headline.api_max)
+    .describe("Headline (Meta titles[0]). Aim for under 40 chars (the mobile feed truncation point). Use a specific strategy: number anchor, contradiction, question, identity, or counterintuitive — not generic benefit phrases. No identity-claim patterns like 'Transform your X'."),
+
+  description: z.string().min(0).max(META_LIMITS.description.api_max).optional()
+    .describe("Optional description (Meta descriptions[0]). Aim for under 27 chars — most placements truncate hard. Often best to skip."),
+
+  cta: z.enum(META_CTAS)
+    .describe("Meta CTA enum value. Match awareness level: SHOP_NOW/ORDER_NOW for product-aware+, LEARN_MORE/SEE_MORE for problem-aware, SIGN_UP/SUBSCRIBE for lead/list."),
+});
+
+/**
+ * Char-target ranges per field, used by validateGeneratedAd to flag
+ * yellow-zone copy (over display threshold, under API hard cap). Mirrors
+ * the targets stated in buildAdPrompt's "Length guidance" block.
+ *
+ * Replaces WORD_TARGETS from the pre-slot-architecture era. Char counts
+ * are what Meta actually enforces — Meta doesn't care how many words
+ * fit in 40 chars, just that there are no more than 40 chars.
+ */
+export const CHAR_TARGETS = {
+  headline: META_LIMITS.headline,
+  primary_text: META_LIMITS.primary_text,
+  primary_text_short: META_LIMITS.primary_text_short,
+  description: META_LIMITS.description,
+};
+
+const charCount = (s) => (s || "").length;
+
+/**
+ * Post-generation soft validator. Returns an array of warnings — never
+ * throws. Two warning types:
+ *
+ *   { type: 'length', field, char_count, display_max, api_max }
+ *     The text is in the yellow zone (over display threshold). Meta will
+ *     truncate or render awkwardly. Schema didn't reject because it's
+ *     still under api_max.
+ *
+ *   { type: 'missing_citation', slot, slot_index }
+ *     A breakdown slot that requires_citation has source=null. The model
+ *     either made up the claim or omitted the proof. Caller decides
+ *     whether to regen.
+ *
+ * Used by generateSingleAd to log out-of-target output for monitoring
+ * and (eventually) per-slot auto-regen.
+ */
+export function validateGeneratedAd(generated, framework = null) {
+  const warnings = [];
+
+  // Length warnings (yellow zone)
+  const checkLen = (field, text) => {
+    if (text == null) return;
+    const target = CHAR_TARGETS[field];
+    if (!target) return;
+    const n = charCount(text);
+    if (n > target.display_max) {
+      warnings.push({
+        type: "length",
+        field,
+        char_count: n,
+        display_max: target.display_max,
+        api_max: target.api_max,
+      });
+    }
+  };
+  checkLen("headline", generated.headline);
+  checkLen("primary_text", generated.primary_text);
+  checkLen("primary_text_short", generated.primary_text_short);
+  checkLen("description", generated.description);
+
+  // Citation warnings — only if we have the framework to know which
+  // slots require citation. Pass framework explicitly so the validator
+  // stays decoupled from frameworks.js (avoids import cycles).
+  if (framework && Array.isArray(generated.primary_text_breakdown)) {
+    const slotMeta = new Map((framework.slots || []).map((s) => [s.name, s]));
+    generated.primary_text_breakdown.forEach((entry, idx) => {
+      const meta = slotMeta.get(entry.slot);
+      if (meta?.requires_citation && !entry.source) {
+        warnings.push({
+          type: "missing_citation",
+          slot: entry.slot,
+          slot_index: idx,
+        });
+      }
+    });
+  }
+
+  return warnings;
+}
+
+/**
+ * Derive the joined primary_text from a breakdown array. Used by
+ * runBatch to verify the model's emitted primary_text matches the
+ * breakdown — protects against drift between the structured plan and
+ * the flat string downstream code reads.
+ */
+export function joinBreakdown(breakdown) {
+  if (!Array.isArray(breakdown)) return "";
+  return breakdown
+    .map((s) => (typeof s?.text === "string" ? s.text.trim() : ""))
+    .filter(Boolean)
+    .join(" ");
+}

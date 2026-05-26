@@ -1,25 +1,30 @@
 "use client";
 
-import { useState } from "react";
-import { CheckIcon } from "@heroicons/react/24/solid";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { motion } from "motion/react";
+import { ArrowPathIcon } from "@heroicons/react/24/outline";
 import { useAssets } from "@/hooks/brand";
-import { isRowFilled } from "@/lib/ads/cohortDraft/cohortDraftShape";
 import {
   FeedAdPreview,
   StoriesAdPreview,
   ReelsAdPreview,
 } from "../PlacementPreviews";
 import CreativeEditableFields from "../CreativeEditableFields";
+import RegenerateAdModal from "./RegenerateAdModal";
 
 /**
- * Right pane of the staged view: placement preview (top) + editable form
- * fields (bottom). Chat is the advisor; this form is the editor.
+ * Right pane of the staged view: editable form fields (left) sit side-by-side
+ * with the placement preview (right). Chat is the advisor; this form is the
+ * editor. The pointer-labels checklist was removed — the editable form below
+ * each field shows the same fill state via its own input value, making the
+ * separate checklist redundant.
  *
- * The preview keeps the same check-only label pointers as before — they
- * mirror filled-state for at-a-glance progress. The editable form below
- * lets the user type directly, with per-field debounced PATCH and dirty
- * tracking that prevents runBatch's stream from overwriting in-progress
- * keystrokes.
+ * The editable form uses per-field debounced PATCH and dirty tracking so
+ * runBatch's stream doesn't overwrite in-progress keystrokes.
+ *
+ * `liveOverlay` and `onPreviewChange` are owned by CreativeStagedView so
+ * the sibling nav can also read live in-progress edits when deriving
+ * each ad's status indicator. We just thread them through here.
  */
 
 const PLACEMENT_TABS = [
@@ -28,30 +33,80 @@ const PLACEMENT_TABS = [
   { id: "reels", label: "Reels" },
 ];
 
-const LABEL_ROWS = [
-  { key: "angle", label: "Angle" },
-  { key: "hook", label: "Hook" },
-  { key: "asset", label: "Asset" },
-  { key: "cta", label: "CTA" },
-  { key: "copy", label: "Copy" },
-];
-
-export default function CreativePreviewArea({ creative, brand, products, planId }) {
+export default function CreativePreviewArea({ creative, brand, products, planId, planLandingUrl, liveOverlay = {}, onPreviewChange }) {
   const [activeTab, setActiveTab] = useState("feed");
+  const [regenOpen, setRegenOpen] = useState(false);
+  const [isRegenerating, setIsRegenerating] = useState(false);
+  const safetyTimerRef = useRef(null);
   const { assets } = useAssets();
 
-  const asset = creative?.asset_id
-    ? (assets || []).find((a) => a.id === creative.asset_id) || null
+  // Posts the regen prompt into chat via the same `blot:auto-send` pipe
+  // CampaignDetailContent uses for plan-approval auto-prompts. Blot
+  // picks up the message, calls apply_field_revision (direct write, no
+  // approval card), and the cohort-draft SWR poll + per-field cache
+  // push refresh the form. We also fire `blot:field-regenerated` so the
+  // matching field components pulse their borders when the new values
+  // land — silent text swaps would otherwise be easy to miss.
+  const handleRegenConfirm = useCallback((message, fieldKeys) => {
+    if (typeof window === "undefined") return;
+    setIsRegenerating(true);
+    // Safety auto-clear: if the chat-turn-complete event somehow never
+    // fires (network error, abort, stuck stream), don't leave the
+    // button spinning forever. 60s is well past the per-regen timeout.
+    if (safetyTimerRef.current) clearTimeout(safetyTimerRef.current);
+    safetyTimerRef.current = setTimeout(() => setIsRegenerating(false), 60_000);
+    window.dispatchEvent(new CustomEvent("blot:auto-send", {
+      detail: { text: message },
+    }));
+    if (creative?.ad_index != null && Array.isArray(fieldKeys) && fieldKeys.length > 0) {
+      window.dispatchEvent(new CustomEvent("blot:field-regenerated", {
+        detail: { adIndex: creative.ad_index, fields: fieldKeys },
+      }));
+    }
+  }, [creative?.ad_index]);
+
+  // Clear the loading state when the chat turn finishes — same event
+  // useCohortDraft listens for to refetch the draft. By the time the
+  // turn ends, apply_field_revision has either written the new values
+  // (success) or errored. Either way the button should stop spinning.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    function onTurnComplete() {
+      if (safetyTimerRef.current) {
+        clearTimeout(safetyTimerRef.current);
+        safetyTimerRef.current = null;
+      }
+      setIsRegenerating(false);
+    }
+    window.addEventListener("blot:chat-turn-complete", onTurnComplete);
+    return () => {
+      window.removeEventListener("blot:chat-turn-complete", onTurnComplete);
+      if (safetyTimerRef.current) clearTimeout(safetyTimerRef.current);
+    };
+  }, []);
+
+  const effectiveAssetId = "asset_id" in liveOverlay
+    ? liveOverlay.asset_id
+    : (creative?.asset_id || null);
+  const asset = effectiveAssetId
+    ? (assets || []).find((a) => a.id === effectiveAssetId) || null
     : null;
   const assetForPreview = asset
     ? { url: asset.url, mime_type: asset.mime_type || "image/jpeg" }
     : null;
 
   const previewCopy = {
-    primary_text: firstVariantText(creative?.copy?.primary_texts),
-    headline: firstVariantText(creative?.copy?.headlines),
-    description: firstVariantText(creative?.copy?.descriptions),
+    primary_text: "primary_text" in liveOverlay
+      ? liveOverlay.primary_text
+      : firstVariantText(creative?.copy?.primary_texts),
+    headline: "headline" in liveOverlay
+      ? liveOverlay.headline
+      : firstVariantText(creative?.copy?.headlines),
+    description: "description" in liveOverlay
+      ? liveOverlay.description
+      : firstVariantText(creative?.copy?.descriptions),
   };
+  const previewCta = "cta" in liveOverlay ? liveOverlay.cta : (creative?.cta || null);
 
   const previewBrand = {
     name: brand?.business_name || products?.[0]?.name?.split(" ")[0] || "Your Brand",
@@ -61,36 +116,63 @@ export default function CreativePreviewArea({ creative, brand, products, planId 
 
   return (
     <div className="h-full flex flex-col overflow-hidden">
-      {/* Tab strip */}
-      <div className="shrink-0 px-4 pt-3 pb-2 border-b border-slate/10 flex items-center gap-1">
-        {PLACEMENT_TABS.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => setActiveTab(t.id)}
-            className={`text-[11px] px-2.5 py-1 rounded-md border transition-colors ${
-              activeTab === t.id
-                ? "bg-plum text-white border-plum"
-                : "bg-white text-ink border-slate/25 hover:border-slate"
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+      {/* Editable fields (left) + preview (right, sticky). The whole pane
+          is the scroll container so the wheel works anywhere in the area,
+          not just over the form column. The preview is `sticky top-4` so
+          it visually stays in place as the form scrolls — same UX as before
+          but without the "dead zone" outside the form's overflow box. */}
+      <div className="flex-1 min-h-0 pl-4 pr-3 pt-4 pb-6 overflow-y-auto">
+        <div className="max-w-2xl flex items-start gap-4">
+          <div className="flex-1 min-w-0">
+            <CreativeEditableFields
+              creative={creative}
+              planId={planId}
+              planLandingUrl={planLandingUrl}
+              onPreviewChange={onPreviewChange}
+            />
+          </div>
 
-      {/* Preview + pointer labels */}
-      <div className="flex-1 overflow-y-auto px-4 py-6">
-        <div className="max-w-2xl mx-auto flex items-start gap-6">
-          <div className="shrink-0">
+          <div className="shrink-0 sticky top-0 self-start">
+            {/* Regenerate ad sits at the top of the preview column,
+                right-aligned. `sticky top-0` (not top-4) so the column
+                pins flush with the scroll container's content top —
+                top-4 stacked on top of the parent's pt-4 created a
+                16px ghost gap above the button. The -mt-1.5 (-6px)
+                then lifts the button TEXT baseline to match the
+                "Asset" label text (the button's 2px gradient ring +
+                py-1 padding push its text ~6px below its own box top
+                while the Asset label has no top inset). */}
+            <div className="flex justify-end -mt-1.5">
+              <RegenerateAllButton
+                onClick={() => setRegenOpen(true)}
+                loading={isRegenerating}
+              />
+            </div>
+            <div className="border-t border-slate/15 mt-3 mb-3" />
+            <div className="mb-3 flex items-center gap-1">
+              {PLACEMENT_TABS.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setActiveTab(t.id)}
+                  className={`text-[11px] px-2.5 py-1 rounded-md border transition-colors ${
+                    activeTab === t.id
+                      ? "bg-plum text-white border-plum"
+                      : "bg-white text-ink border-slate/25 hover:border-slate"
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
             {activeTab === "feed" && (
               <FeedAdPreview
                 asset={assetForPreview}
                 brand={previewBrand}
                 copy={previewCopy}
-                cta={creative?.cta || null}
+                cta={previewCta}
                 aspectRatio="1/1"
-                width={280}
+                width={220}
               />
             )}
             {activeTab === "stories" && (
@@ -98,8 +180,8 @@ export default function CreativePreviewArea({ creative, brand, products, planId 
                 asset={assetForPreview}
                 brand={previewBrand}
                 copy={previewCopy}
-                cta={creative?.cta || null}
-                width={180}
+                cta={previewCta}
+                width={220}
               />
             )}
             {activeTab === "reels" && (
@@ -107,44 +189,20 @@ export default function CreativePreviewArea({ creative, brand, products, planId 
                 asset={assetForPreview}
                 brand={previewBrand}
                 copy={previewCopy}
-                cta={creative?.cta || null}
-                width={180}
+                cta={previewCta}
+                width={220}
               />
             )}
           </div>
-
-          {/* Label pointers — check-only status, no values */}
-          <ul className="flex-1 min-w-0 space-y-2.5 pt-1">
-            {LABEL_ROWS.map((row) => {
-              const filled = creative ? isRowFilled(creative, row.key) : false;
-              return (
-                <li
-                  key={row.key}
-                  className="flex items-center gap-2 text-[12px] text-slate/80"
-                >
-                  {filled ? (
-                    <span className="shrink-0 w-4 h-4 rounded-full bg-emerald-600 flex items-center justify-center">
-                      <CheckIcon className="w-2.5 h-2.5 text-white" strokeWidth={3} />
-                    </span>
-                  ) : (
-                    <span className="shrink-0 w-4 h-4 rounded-full border border-slate/25" />
-                  )}
-                  <span className={filled ? "text-ink" : "text-slate/55"}>
-                    {row.label}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-
-        {/* Editable form — Phase 3 of the rebuild. Per-field debounced
-            PATCH + dirty tracking; chat advises but does not directly
-            write to fields here. */}
-        <div className="max-w-2xl mx-auto">
-          <CreativeEditableFields creative={creative} planId={planId} />
         </div>
       </div>
+
+      <RegenerateAdModal
+        isOpen={regenOpen}
+        onClose={() => setRegenOpen(false)}
+        adIndex={creative?.ad_index ?? 0}
+        onConfirm={handleRegenConfirm}
+      />
     </div>
   );
 }
@@ -153,4 +211,49 @@ function firstVariantText(arr) {
   if (!Array.isArray(arr)) return null;
   const found = arr.find((v) => v?.text && v.text.trim().length > 0);
   return found?.text || null;
+}
+
+/**
+ * Inline button used at the top of the preview pane to redraft the ad.
+ * Dark "ink" pill wrapped in a 2px animated brand-gradient ring — same
+ * color cycle as the WorkspaceShell splitter. No blur: the ring stays
+ * tight to the button so the unit's visible top edge aligns cleanly with
+ * the "Asset" label in the form column next to it. Hover inverts to a
+ * paper pill with ink text.
+ */
+function RegenerateAllButton({ onClick, disabled = false, loading = false }) {
+  return (
+    <motion.div
+      animate={{
+        backgroundPositionX: ["100%", "0%"],
+        backgroundPositionY: ["0%", "100%"],
+      }}
+      transition={{
+        // Speed up the gradient cycle while regenerating — gives the
+        // button a perceptible "I'm working" energy without changing
+        // layout. Returns to the calm 3.5s drift when idle.
+        duration: loading ? 1.4 : 3.5,
+        repeat: Infinity,
+        ease: "linear",
+      }}
+      style={{
+        background:
+          "linear-gradient(225deg, var(--color-plum) 0%, var(--color-apricot) 25%, var(--color-grape) 50%, var(--color-apricot) 75%, var(--color-plum) 100%)",
+        backgroundSize: "300% 300%",
+        padding: "2px",
+      }}
+      className="inline-block rounded-full"
+    >
+      <button
+        type="button"
+        onClick={onClick}
+        disabled={disabled || loading}
+        aria-busy={loading}
+        className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-ink text-paper hover:bg-paper hover:text-ink text-[11px] font-medium transition-colors disabled:opacity-70 disabled:cursor-wait"
+      >
+        <ArrowPathIcon className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
+        {loading ? "Regenerating…" : "Regenerate ad"}
+      </button>
+    </motion.div>
+  );
 }

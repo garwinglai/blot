@@ -7,8 +7,12 @@
  *
  * What it does (atomic-ish, sequential):
  *   1. campaign_plans.status        → "draft"
- *   2. creative_cohort_drafts        → wipes locked_state.phase_state
- *      (per-ad lock booleans on other keys are preserved)
+ *   2. creative_cohort_drafts        → wipes creatives[] AND locked_state
+ *      (full fresh-state reset so re-approve triggers a clean batch
+ *      generation with the current schema. Without this, runBatch
+ *      skips any ad whose status==="complete" — meaning prior gens
+ *      using an older schema stick around and the new code path
+ *      never runs.)
  *   3. campaigns.status              → "draft"  (campaign_entity row)
  *   4. conversations.metadata        → strips campaign_id pin (so re-approve
  *      runs the pinning fix path from scratch)
@@ -17,8 +21,16 @@
  *      phase auto-send + Blot's response are gone
  *
  * Usage:
- *   node scripts/reset-creative-test.js                # most-recent approved plan
- *   node scripts/reset-creative-test.js <plan_id>      # specific plan
+ *   node scripts/reset-creative-test.js                       # most-recent approved plan
+ *   node scripts/reset-creative-test.js <plan_id>             # specific plan
+ *   node scripts/reset-creative-test.js --keep-draft          # + seed working_draft
+ *   node scripts/reset-creative-test.js <plan_id> --keep-draft
+ *
+ *   --keep-draft: after the reset, writes a synthesized working_draft to
+ *     conversations.metadata so PlanningPill renders. All required
+ *     user_inputs come back filled — exercises the "View Plan" glass-panel
+ *     pill mode (pill.isComplete + hasPlan). Without this flag the pill
+ *     stays hidden because the original plan-emit wiped working_draft.
  *
  * Needs SUPABASE_SERVICE_ROLE_KEY in .env.local.
  */
@@ -52,13 +64,15 @@ const supabase = createClient(SUPABASE_URL, SERVICE_KEY, {
 });
 
 async function main() {
-  const planIdArg = process.argv[2];
+  const argv = process.argv.slice(2);
+  const keepDraft = argv.includes("--keep-draft");
+  const planIdArg = argv.find((a) => !a.startsWith("--")) || null;
 
   let plan;
   if (planIdArg) {
     const { data, error } = await supabase
       .from("campaign_plans")
-      .select("id, user_id, status, conversation_id, campaign_entity_id, updated_at")
+      .select("id, user_id, status, conversation_id, campaign_entity_id, updated_at, plan_data")
       .eq("id", planIdArg)
       .maybeSingle();
     if (error || !data) {
@@ -69,7 +83,7 @@ async function main() {
   } else {
     const { data, error } = await supabase
       .from("campaign_plans")
-      .select("id, user_id, status, conversation_id, campaign_entity_id, updated_at")
+      .select("id, user_id, status, conversation_id, campaign_entity_id, updated_at, plan_data")
       .eq("status", "approved")
       .order("updated_at", { ascending: false })
       .limit(1)
@@ -101,22 +115,30 @@ async function main() {
     console.log(`· campaign_plans.status already "${plan.status}", skipping`);
   }
 
-  // 2. Wipe phase_state from cohort_drafts (preserve any per-ad locks).
-  //    Supabase JS doesn't expose JSONB `-` operator, so read-modify-write.
+  // 2. Full reset of cohort_drafts: wipe creatives[] and locked_state.
+  //    runBatch skips ads whose status==="complete", so leaving the
+  //    prior gens in place means re-approving fast-forwards past
+  //    generation and the new schema/code paths never exercise. We
+  //    also wipe per-ad locks alongside since they're indexed by
+  //    ad_index — orphaning them risks the new ad 3 inheriting a lock
+  //    from a previous ad 3 that's no longer in the table.
   const { data: cohort } = await supabase
     .from("creative_cohort_drafts")
     .select("plan_id, locked_state, creatives")
     .eq("plan_id", plan.id)
     .maybeSingle();
   if (cohort) {
-    const next = { ...(cohort.locked_state || {}) };
-    delete next.phase_state;
+    const priorCount = Array.isArray(cohort.creatives) ? cohort.creatives.length : 0;
     const { error } = await supabase
       .from("creative_cohort_drafts")
-      .update({ locked_state: next, updated_at: new Date().toISOString() })
+      .update({
+        creatives: [],
+        locked_state: {},
+        updated_at: new Date().toISOString(),
+      })
       .eq("plan_id", plan.id);
-    if (error) throw new Error(`Cohort phase_state wipe failed: ${error.message}`);
-    console.log(`✓ creative_cohort_drafts.locked_state.phase_state cleared (${Array.isArray(cohort.creatives) ? cohort.creatives.length : 0} creatives preserved)`);
+    if (error) throw new Error(`Cohort wipe failed: ${error.message}`);
+    console.log(`✓ creative_cohort_drafts.creatives wiped (${priorCount} prior ad${priorCount === 1 ? "" : "s"} removed) and locked_state cleared`);
   } else {
     console.log("· no creative_cohort_drafts row, skipping");
   }
@@ -181,6 +203,74 @@ async function main() {
     } else {
       console.log("· no plan-emit message found, skipping chat cleanup");
     }
+  }
+
+  // 6. Optional: seed working_draft so PlanningPill shows the View Plan
+  //    glass-panel mode. Plan-emit normally wipes working_draft (see
+  //    resumeHelpers.js:17-19), which means the pill returns null post-
+  //    emit. Writing a synthesized draft with all required user_inputs
+  //    filled puts pill.isComplete=true; hasPlan is already true (the
+  //    plan row + active_plan_id metadata still exist), so the pill
+  //    flips to View Plan mode on next render.
+  //
+  //    Values are stubs keyed by the field names PlanningPill checks in
+  //    src/components/features/chat/PlanningPill/pillState.js. We pull
+  //    product_id_choice from plan_data when available so downstream UI
+  //    that resolves the product doesn't blank out; everything else just
+  //    needs to be truthy for the checklist predicates.
+  if (keepDraft && plan.conversation_id) {
+    const planData = plan.plan_data || {};
+    const productId =
+      planData.product_id ||
+      planData.products?.[0]?.id ||
+      planData.campaigns?.[0]?.product_id ||
+      "stub-product";
+    const customerListChoice =
+      planData.customer_list_id ||
+      planData.audience?.customer_list_id ||
+      "cold_prospecting";
+    const geoIntent =
+      planData.geo ||
+      planData.targeting?.geo ||
+      { countries: ["US"], regions: [] };
+
+    const seededDraft = {
+      title: planData.campaign_name || "Seeded draft",
+      user_inputs: {
+        product_id_choice: productId,
+        aov_acked_for_product: { [productId]: new Date().toISOString() },
+        customer_list_choice: customerListChoice,
+        geo_intent: geoIntent,
+        budget_intent: {
+          confirmed_at: new Date().toISOString(),
+          // Pull a sensible budget shape from plan_data if available, otherwise stub.
+          daily_budget: planData.daily_budget || planData.campaigns?.[0]?.daily_budget || 30,
+          duration_days: planData.duration_days || 14,
+        },
+      },
+    };
+
+    const { data: conv } = await supabase
+      .from("conversations")
+      .select("metadata")
+      .eq("id", plan.conversation_id)
+      .maybeSingle();
+
+    // active_plan_id is what useChatOrchestration reads to compute hasPlan,
+    // which gates onViewPlan on PlanningPill. Some conversations never had
+    // it written (or had it cleared); without it the pill stays in
+    // checklist mode even with a complete working_draft. Stamp it here.
+    const nextMeta = {
+      ...(conv?.metadata || {}),
+      working_draft: seededDraft,
+      active_plan_id: plan.id,
+    };
+    const { error } = await supabase
+      .from("conversations")
+      .update({ metadata: nextMeta })
+      .eq("id", plan.conversation_id);
+    if (error) throw new Error(`working_draft seed failed: ${error.message}`);
+    console.log("✓ conversations.metadata.working_draft + active_plan_id seeded (→ View Plan pill)");
   }
 
   console.log("\nReset complete. Refresh the browser and click Approve Plan again.");

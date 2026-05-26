@@ -226,21 +226,21 @@ describe("PATCH /api/cohort-drafts/[planId]/rows/[adIndex]", () => {
   it("returns 401 when unauthenticated", async () => {
     mockState.user = null;
     mockState.authError = "unauth";
-    const res = await PATCH(patchReq({ row_key: "hook", value: "x" }), {
+    const res = await PATCH(patchReq({ row_key: "landing_url", value: "https://example.com" }), {
       params: Promise.resolve({ planId: VALID_PLAN_ID, adIndex: "0" }),
     });
     expect(res.status).toBe(401);
   });
 
   it("returns 400 for invalid plan_id", async () => {
-    const res = await PATCH(patchReq({ row_key: "hook", value: "x" }), {
+    const res = await PATCH(patchReq({ row_key: "landing_url", value: "https://example.com" }), {
       params: Promise.resolve({ planId: "not-uuid", adIndex: "0" }),
     });
     expect(res.status).toBe(400);
   });
 
   it("returns 400 for invalid ad_index", async () => {
-    const res = await PATCH(patchReq({ row_key: "hook", value: "x" }), {
+    const res = await PATCH(patchReq({ row_key: "landing_url", value: "https://example.com" }), {
       params: Promise.resolve({ planId: VALID_PLAN_ID, adIndex: "abc" }),
     });
     expect(res.status).toBe(400);
@@ -255,7 +255,7 @@ describe("PATCH /api/cohort-drafts/[planId]/rows/[adIndex]", () => {
 
   it("returns 404 when draft does not exist", async () => {
     mockState.draft = null;
-    const res = await PATCH(patchReq({ row_key: "hook", value: "x" }), {
+    const res = await PATCH(patchReq({ row_key: "landing_url", value: "https://example.com" }), {
       params: Promise.resolve({ planId: VALID_PLAN_ID, adIndex: "0" }),
     });
     expect(res.status).toBe(404);
@@ -267,7 +267,7 @@ describe("PATCH /api/cohort-drafts/[planId]/rows/[adIndex]", () => {
       creatives: [{ ad_index: 5, ad_set_role: "cold" }],
       locked_state: {},
     };
-    const res = await PATCH(patchReq({ row_key: "hook", value: "x" }), {
+    const res = await PATCH(patchReq({ row_key: "landing_url", value: "https://example.com" }), {
       params: Promise.resolve({ planId: VALID_PLAN_ID, adIndex: "0" }),
     });
     expect(res.status).toBe(404);
@@ -282,16 +282,16 @@ describe("PATCH /api/cohort-drafts/[planId]/rows/[adIndex]", () => {
     mockState.patchUpdateResult = {
       data: {
         id: "d1", plan_id: VALID_PLAN_ID, user_id: "user-1",
-        creatives: [{ ad_index: 0, ad_set_role: "cold", hook: "updated", status: "in_progress" }],
+        creatives: [{ ad_index: 0, ad_set_role: "cold", landing_url: "https://updated.example.com", status: "in_progress" }],
         locked_state: {},
       },
       error: null,
     };
-    const res = await PATCH(patchReq({ row_key: "hook", value: "updated" }), {
+    const res = await PATCH(patchReq({ row_key: "landing_url", value: "https://updated.example.com" }), {
       params: Promise.resolve({ planId: VALID_PLAN_ID, adIndex: "0" }),
     });
     expect(res.status).toBe(200);
     const body = await res.json();
-    expect(body.draft.creatives[0].hook).toBe("updated");
+    expect(body.draft.creatives[0].landing_url).toBe("https://updated.example.com");
   });
 });

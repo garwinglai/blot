@@ -109,16 +109,17 @@ export default function PlatformLayout({ children }) {
           <div className="bg-paper h-screen relative flex flex-col">
             <PaperTexture />
             <TopBar />
-            {isSettings || isDesignPreview ? (
-              <div className="relative z-10 flex-1 overflow-y-auto">{children}</div>
-            ) : (
-              <div className="flex flex-1 min-h-0 relative z-10 overflow-hidden">
-                <div className="flex items-center pl-4 py-4 shrink-0">
-                  <AppSidebar />
-                </div>
-                <WorkspaceShell />
+            <div className="flex flex-1 min-h-0 relative z-10 overflow-hidden">
+              <div className="flex items-center pl-4 py-4 shrink-0">
+                <AppSidebar />
               </div>
-            )}
+              <WorkspaceShell />
+              {(isSettings || isDesignPreview) && (
+                <div className="absolute inset-0 bg-paper overflow-y-auto z-10">
+                  {children}
+                </div>
+              )}
+            </div>
             <FloatingChecklist />
           </div>
           <FeedbackWidget />

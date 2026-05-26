@@ -21,8 +21,7 @@ export default function TopBar() {
     startTransition(() => router.push("/home"));
   };
 
-  const handleSettingsClick = (e) => {
-    e.preventDefault();
+  const handleSettingsClick = () => {
     try {
       if (activePanel) {
         sessionStorage.setItem("blot-panel-state", JSON.stringify({ activePanel }));
@@ -30,7 +29,6 @@ export default function TopBar() {
         sessionStorage.removeItem("blot-panel-state");
       }
     } catch (_) {}
-    startTransition(() => router.push("/settings"));
   };
 
   return (
@@ -57,6 +55,7 @@ export default function TopBar() {
         <Link
           href="/settings"
           onClick={handleSettingsClick}
+          prefetch
           className="p-1.5 rounded-lg text-ink/70 hover:text-ink/50 active:text-ink/40 transition-colors"
         >
           <span className="text-sm">Settings</span>

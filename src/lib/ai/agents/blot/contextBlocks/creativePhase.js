@@ -3,16 +3,28 @@
  *
  * Fires when the campaign-pinned conversation has an approved plan that
  * hasn't been pushed to Meta yet (status === "approved" or
- * "creatives_approved"). Blot acts as a creative strategist: collaborates
- * with the user on angles, hooks, copy, CTA, image assignments, and
- * placements — writing each agreed field into creative_cohort_drafts via
- * cohort-editing tools (B5).
+ * "creatives_approved"). Blot acts as a creative strategist working through
+ * a three-phase flow:
  *
- * The block carries the working state Blot needs to be a useful strategist:
- *   - Plan structure (ads, angles, audience, budget)
- *   - Asset coverage (plan-shared assets, product library, total)
- *   - Cohort progress (how many filled, in-progress, empty)
- *   - Compact guidance reminding Blot of the chat-first interaction model
+ *   PHASE 1 — verify counts:
+ *     Single-turn check: state the plan's intended ad+angle counts, ask if
+ *     the user agrees or wants different numbers. NO assets, NO suggestions,
+ *     NO API talk. Tool: confirm_counts closes the gate.
+ *
+ *   PHASE 2 — explore angles:
+ *     Multi-turn iteration: propose specific angles citing voice anchors,
+ *     revise when pushed back, until the user signs off verbally. Tools:
+ *     propose_creative_plan, revise_creative_plan_structure, then
+ *     confirm_creative_plan which closes the gate AND kicks generation.
+ *
+ *   PHASE 3 — generation runs server-side; Blot stays quiet. A system
+ *     message announces completion when ads are ready in the editor.
+ *
+ *   PHASE 4 — per-ad refinement once status=ready_for_edit.
+ *
+ * The block surfaces only what THIS phase needs — Phase 1 deliberately
+ * hides asset counts, past learnings, and compliance noise to keep the
+ * first turn focused on a single yes/no question.
  *
  * Returns "" when not in the creative phase — keeps the prompt clean on
  * pre-plan, intake, analyst, and post-push turns.
@@ -21,10 +33,14 @@
 const CREATIVE_PHASE_STATUSES = new Set(["approved", "creatives_approved"]);
 
 const HARD_GAP_GUIDANCE = {
-  ad_count_confirmed:
-    "User has NOT yet agreed on the ad count. Walk through asset/budget reconciliation, ask them to pick a count. Calling propose_creative_plan closes this gap (which means: don't call it until you have an explicit yes on the number).",
+  counts_confirmed:
+    "PHASE 1 — verify the plan's ad and angle counts with the user. Use the Reconciliation numbers. Do NOT mention assets, do NOT suggest angles yet, do NOT propose tradeoffs. " +
+    "TURN A (user just entered creative phase, no count statement yet): write the counts in one sentence + ask if they agree or want different numbers. NO TOOL CALL this turn. " +
+    "TURN B (user has now stated counts — either agreeing with the plan or proposing their own): in THIS SINGLE TURN call confirm_counts(ad_count, angle_count) AND THEN immediately call propose_creative_plan(angles[]) — back-to-back, no text between them. The proposal MUST be an OVERSUPPLY: propose 2× the confirmed angle_count (capped at 8) so the user picks their favorites from a buffet, never a take-it-or-leave-it list. Each angle must cite a real anchor verbatim (see [ANCHORS] section). After both tools succeed, write ONE response: a one-sentence acknowledgement (in your own voice, NOT echoing the tool result) followed by your oversupplied angle proposal and a question asking which N they want to test. This is the Phase 1 → Phase 2 handoff and it happens in a single user-visible response.",
   angles_confirmed:
-    "User has NOT yet agreed on the angles. After count is locked, propose angles via propose_creative_plan, iterate if needed, then call confirm_creative_plan once aligned. Closing this gap emits the approval card.",
+    "PHASE 2 — iterate on the proposed angles until the user picks their final set. Surface voice anchors, past learnings, and assets in your reasoning. " +
+    "TURN C (user pushes back — 'swap the social proof angle for urgency', 'drop angle 3', 'give me more options'): call revise_creative_plan_structure(angles[]) ONCE with a fresh oversupplied buffet (≥ confirmed angle_count, ideally 2×), then write a brief explanation of what changed. Ask which they want to pick. " +
+    "TURN D (user has picked their final N angles — 'use 1, 3, and 5', 'go with the first three', 'yes those'): call confirm_creative_plan(angles[]) with EXACTLY the confirmed_counts.angle_count angles the user selected, each with positive ad_count_in_angle values summing to confirmed_counts.ad_count. Then write a brief reply ('Generating now. I'll let you know when the ads are ready in the editor.'). Generation starts immediately server-side.",
 };
 
 export function renderCreativePhaseBlock(args = {}) {
@@ -37,52 +53,114 @@ export function renderCreativePhaseBlock(args = {}) {
     totalAssetCount = 0,
     pastLearnings = null,
     compliance = null,
-    phaseState = null,           // { status, proposed_plan, generation_progress, ... }
-    activeAdIndex = null,        // from pageContext, when user has selected an ad in the form
+    phaseState = null,
+    activeAdIndex = null,
+    voiceAnchors = [],
+    anchorGaps = [],
   } = args;
 
   if (!planStatus || !CREATIVE_PHASE_STATUSES.has(planStatus)) return "";
 
   const lines = ["", "", "[CREATIVE PHASE — active]"];
-  lines.push("THE PLAN IS APPROVED. You are no longer in plan-emit mode. You are now in creative-phase mode: a creative strategist building the actual ads (hooks, headlines, copy, asset assignments) from the approved plan above. Do NOT re-explain the plan, summarize it, or invite the user to change budget/audience/duration — those are locked. If the user types something ambiguous like 'let's build the ads' or 'let's generate the plan', they mean: start the creative phase. Begin by walking through ad count + asset reconciliation per the GATE 1 instructions below.");
+  lines.push("THE PLAN IS APPROVED. You are no longer in plan-emit mode. You are now in creative-phase mode: same growth strategist, now wearing the creative hat to build the actual ads from the approved plan. Do NOT re-explain the plan, do NOT summarize it, do NOT invite the user to change budget/audience/duration — those are locked.");
+  lines.push("");
+  lines.push("TOOL-CALL DISCIPLINE:");
+  lines.push("- Chain tool calls SILENTLY in the same turn when the flow demands it (the explicit cases below). Do NOT write text BEFORE tool calls AND do NOT write text BETWEEN tool calls. Tool calls FIRST, then ONE block of text after every tool in this turn has completed.");
+  lines.push("- Why this matters: text emitted before a tool runs creates a visible pause in the UI (sentence → blinking cursor while tool runs → sentence resumes), and the two text segments stream as separate chunks. That reads as broken streaming. Even an intro line like 'Got it, locking in…' before the tool causes this.");
+  lines.push("- DO NOT quote tool result JSON or include phrases like \"Counts locked\" verbatim from the tool result. Translate state changes into your own voice.");
+  lines.push("- When in doubt, fewer tool calls is better. Don't chain just to show off — chain only when the spec below says to.");
   if (phaseState?.status) lines.push(`Phase status: ${phaseState.status}`);
   if (typeof activeAdIndex === "number") {
-    lines.push(`Active ad in the form: #${activeAdIndex} — chat scope is this ad. When the user asks for changes, default to this ad. Per-ad tools (propose_field_revision, regenerate_single_ad) will auto-resolve ad_index to this when you omit it.`);
+    lines.push(`Active ad in the form: #${activeAdIndex} — chat scope is this ad. When the user asks for changes, default to this ad. Per-ad tools (apply_field_revision, propose_field_revision, regenerate_single_ad) auto-resolve ad_index to this when you omit it.`);
   }
 
-  // Hard gaps: surface the open user-confirmation gates at the top so Blot
-  // sees them before anything else. These are the only things blocking
-  // generation. Closed gaps are implicit (don't surface).
+  // ── Hard gaps lead the block ─────────────────────────────────────────
+  // Whichever phase is active is determined by which gap is still open.
+  // Closed gaps are implicit (don't surface) — only what's blocking now.
   const openGaps = Array.isArray(phaseState?.hard_gaps)
     ? phaseState.hard_gaps.filter((g) => g && g.status !== "closed")
     : [];
+  const inPhase1 = openGaps.some((g) => g.id === "counts_confirmed");
+  const inPhase2 = !inPhase1 && openGaps.some((g) => g.id === "angles_confirmed");
+
   if (openGaps.length > 0) {
     lines.push("");
-    lines.push("OPEN HARD GAPS — you must close these before generation can fire:");
+    lines.push("OPEN HARD GAPS — close in order:");
     for (const gap of openGaps) {
       lines.push(`- ${gap.id}: ${HARD_GAP_GUIDANCE[gap.id] || "user must confirm"}`);
     }
   }
 
-  // Reconciliation: plan-derived ground truth computed at phase entry.
-  // Use these numbers verbatim — they're what runBatch will work from.
+  // ── Reconciliation (counts only — assets live in Phase 2 surface) ────
   const rec = phaseState?.reconciliation || null;
   if (rec) {
     lines.push("");
-    lines.push("Reconciliation (from plan, use these numbers — do not re-derive):");
-    if (rec.intended_ad_count != null) lines.push(`- Intended ads: ${rec.intended_ad_count}`);
-    if (rec.intended_angle_count != null) lines.push(`- Intended angles: ${rec.intended_angle_count}`);
-    if (rec.plan_asset_count != null && rec.total_asset_count != null) {
-      lines.push(`- Assets: ${rec.plan_asset_count} on plan, ${rec.total_asset_count} total in library${rec.has_assets ? "" : " (none uploaded — generation will produce copy-only, image slots empty)"}`);
-    }
-    if (rec.budget_math?.message) lines.push(`- Budget reality: ${rec.budget_math.message}`);
+    lines.push("Reconciliation — the plan's intended structure (use these numbers verbatim in Phase 1):");
+    if (rec.intended_ad_count != null) lines.push(`- Ads: ${rec.intended_ad_count}`);
+    if (rec.intended_angle_count != null) lines.push(`- Angles: ${rec.intended_angle_count}`);
   }
 
+  // confirmed_counts: what the user actually agreed to (may differ from
+  // reconciliation if they bumped numbers). Surfaces in Phase 2+ as the
+  // anchor for angle proposals.
+  const confirmed = phaseState?.confirmed_counts || null;
+  if (confirmed && (inPhase2 || (!inPhase1 && phaseState?.status === "discussing"))) {
+    lines.push("");
+    lines.push(`User-confirmed counts: ${confirmed.ad_count} ads across ${confirmed.angle_count} angles.`);
+    lines.push(`Propose AT LEAST ${confirmed.angle_count} angles, ideally up to ${Math.min(confirmed.angle_count * 2, 8)} — the user picks their favorites from a buffet, not a fixed list. Final confirm_creative_plan call MUST have exactly ${confirmed.angle_count} angles with ad_count_in_angle summing to ${confirmed.ad_count}.`);
+  }
+
+  // ── Phase 1 stops here ──────────────────────────────────────────────
+  // Below this point: only relevant when counts are confirmed (Phase 2+).
+  // This keeps Phase 1 focused on a single yes/no question.
+  if (inPhase1) {
+    lines.push("");
+    lines.push("PHASE 1 reply rules:");
+    lines.push("  TURN A (the user JUST entered the creative phase and has not yet reacted to counts): be terse. No asset talk. No angle previews. Two sentences:");
+    lines.push("    - Sentence 1: state the counts using the Reconciliation numbers ('The plan tests N angles and M ads').");
+    lines.push("    - Sentence 2: ask if they agree or want different numbers.");
+    lines.push("    NO TOOL CALL this turn. Wait for the user to react.");
+    lines.push("  TURN B (the user has now stated counts in their latest message — agreeing or specifying their own): this is the Phase 1 → Phase 2 handoff. Do this in ONE turn:");
+    lines.push("    1. Call confirm_counts(ad_count, angle_count) with the user's final pair.");
+    lines.push("    2. IMMEDIATELY call propose_creative_plan(angles[]) with an OVERSUPPLIED buffet — AT LEAST the confirmed angle_count, ideally 2× (capped at 8). Each angle must cite an anchor verbatim (anchor_quote + anchor_source) and answer the competitor_differentiation question. ad_count_in_angle can stay 0 at this stage — the user hasn't picked yet. No text between the two tool calls.");
+    lines.push("    3. After both tool calls succeed, write ONE response: a brief acknowledgement of the lock in your own voice (e.g. 'Locked in.'), followed by your proposed angles and a question asking if they like the set or want to adjust.");
+    lines.push("    This produces one user-visible response with all the substance. Do NOT split it across turns. Do NOT say 'I'll come back next turn' — propose the angles right now.");
+
+    // Surfaces needed for the Phase 2 portion of the same-turn handoff.
+    // Without these, propose_creative_plan in TURN B has nothing to cite.
+    if (pastLearnings) {
+      lines.push("");
+      lines.push("Past learnings for this product (for the angle proposal in TURN B):");
+      lines.push(`- ${pastLearnings.campaignCount} prior campaign(s) ran on this product.`);
+      if (pastLearnings.winningAngles?.length) {
+        lines.push(`- Past WINNING angles: ${pastLearnings.winningAngles.join(", ")}.`);
+      }
+      if (pastLearnings.losingAngles?.length) {
+        lines.push(`- Past LOSING angles: ${pastLearnings.losingAngles.join(", ")}.`);
+      }
+    } else {
+      lines.push("");
+      lines.push("Past learnings: no prior campaigns on this product. Fresh test — propose angles that span awareness levels.");
+    }
+
+    if (compliance && (compliance.critical.length > 0 || compliance.warning.length > 0)) {
+      lines.push("");
+      lines.push(`Compliance policies in scope (industry: ${compliance.industryLabel}). Keep these in mind when proposing angle hooks — do not surface the rules to the user, just avoid violating them.`);
+    }
+
+    // Anchor block — drives Turn B angle proposals. Without this, the same-turn
+    // handoff has no concrete signal to ground angles in and falls back to
+    // generic LLM intuition (slop risk).
+    const anchorBlock = renderAnchorBlock(voiceAnchors, anchorGaps);
+    if (anchorBlock) {
+      lines.push("");
+      lines.push(anchorBlock);
+    }
+    return lines.join("\n");
+  }
+
+  // ── Phase 2+ surfaces ───────────────────────────────────────────────
   if (planSummary?.product) lines.push(`Product: ${planSummary.product}`);
-  if (planSummary?.adCount)
-    lines.push(`Ads to draft: ${planSummary.adCount}`);
-  if (planSummary?.anglesPlanned)
-    lines.push(`Angles to test: ${planSummary.anglesPlanned}`);
   if (planSummary?.dailyBudget) lines.push(`Budget: ${planSummary.dailyBudget}`);
   if (planSummary?.audienceLabel)
     lines.push(`Audience: ${planSummary.audienceLabel}`);
@@ -97,7 +175,7 @@ export function renderCreativePhaseBlock(args = {}) {
     lines.push(`- Product library has ${productImageCount} image(s).`);
   }
   if (planAssetCount === 0 && productImageCount === 0) {
-    lines.push("- No assets uploaded yet. Ask the user to drop them into chat (with #), use the asset picker, or upload to the product.");
+    lines.push("- No assets uploaded — generation runs without them (copy fills, image slots stay empty for later). Don't block on this; assets can be added in Phase 4.");
   }
   lines.push(`- User has ${totalAssetCount} total asset(s) in their library.`);
 
@@ -129,10 +207,10 @@ export function renderCreativePhaseBlock(args = {}) {
     if (pastLearnings.latestRoas) {
       lines.push(`- Latest ROAS: ${pastLearnings.latestRoas.toFixed(2)}x.`);
     }
-    lines.push("Use these as priors — don't blindly repeat winners forever (creative fatigues), but lead with what worked when proposing angles. Surface them to the user: 'last time the [X] angle hit a $Y CPA, want to lead with it again or test something fresh?'");
+    lines.push("Use these as priors — don't blindly repeat winners forever (creative fatigues), but lead with what worked when proposing angles.");
   } else {
     lines.push("");
-    lines.push("Past learnings: no prior campaigns on this product. Fresh test — propose 2-3 distinct angles that span different awareness levels.");
+    lines.push("Past learnings: no prior campaigns on this product. Fresh test.");
   }
 
   if (compliance && (compliance.critical.length > 0 || compliance.warning.length > 0)) {
@@ -149,50 +227,132 @@ export function renderCreativePhaseBlock(args = {}) {
     lines.push("When proposing hooks/headlines/primary text, screen against these. If a draft might trigger one, flag it inline with the rule title + offer a compliant alternative. NEVER block the user — surface the risk and let them decide.");
   }
 
+  // Anchor block — drives angle proposals and per-field revisions. Without
+  // this, Blot's proposals run on LLM intuition alone (slop risk). Every
+  // angle proposed in Phase 2 must cite at least one anchor verbatim.
+  const anchorBlock = renderAnchorBlock(voiceAnchors, anchorGaps);
+  if (anchorBlock) {
+    lines.push("");
+    lines.push(anchorBlock);
+  }
+
   lines.push("");
-  lines.push("How to work this phase:");
-  lines.push("- Chat is advisor + generator. The form (CreativeStagedView) is editor — users edit fields directly there.");
-  lines.push("- Flow: discuss count + angles + asset mapping → emit ONE approval card → server generates all ads → user reviews/edits in the form. Per-ad chat advice is scoped via activeAdIndex.");
-  lines.push("- Discuss like a creative director: propose ideas, ask for direction, narrow down. Don't dump 10 options when 2 will do.");
-  lines.push("- Reference assets by what they are visually (the lifestyle shot, the product close-up), not by uuid.");
-  lines.push("- If the user has fewer images than ads, surface the trade-off (reuse with copy variants vs upload more vs reduce ad count) and let them decide. NEVER hard-block — surface tradeoffs.");
+  lines.push("Tools (plan is resolved from conversation context — DO NOT pass plan_id, the schema doesn't accept it):");
+  lines.push("- confirm_counts(ad_count, angle_count): PHASE 1. Closes counts_confirmed. Call ONLY after the user has reacted to the count proposal.");
+  lines.push("- propose_creative_plan(angles[], rationale): PHASE 2 proposal. OVERSUPPLY — propose 2× the user's confirmed angle_count (capped at 8) so they pick favorites from variety. ad_count_in_angle can be 0 here. Each angle REQUIRES anchor_quote (verbatim text from [ANCHORS]), anchor_source (which type), and competitor_differentiation (why this isn't generic).");
+  lines.push("- revise_creative_plan_structure(angles[], rationale): PHASE 2 iteration when user pushes back. Same oversupply contract as propose.");
+  lines.push("- confirm_creative_plan(angles[], rationale): PHASE 2 completion. Pass EXACTLY confirmed_counts.angle_count angles — the ones the user selected — each with positive ad_count_in_angle summing to confirmed_counts.ad_count. Locks angles, kicks off generation.");
+  lines.push("- regenerate_single_ad(reason): PHASE 4. Redo ONE ad in place. ad_index optional — defaults to focused ad.");
+  lines.push("- propose_field_revision(field, current_value, proposed_value, rationale): PHASE 4. Surgical per-field swap with approval card. Use for 'what if you tried X' suggestions where the user should approve before commit.");
+  lines.push("- apply_field_revision(fields[]): PHASE 4. DIRECT per-field regen, NO approval card. You provide INTENT only — pass the list of field names the user wants regenerated. The server runs the same brand-voice + angle + voice-anchor generation pipeline runBatch uses, produces the new copy, and writes it to the editor. DO NOT pass values. Use whenever the user EXPLICITLY says 'regenerate', 'redraft', or 'redo' specific fields ('regenerate the hook for ad 2', 'redraft headline and primary text'). ad_index optional — defaults to focused ad.");
+  lines.push("- request_asset_upload(needed_count, aspect_ratios, reason): PHASE 2/4. Emit upload prompt when assets are insufficient.");
+
   lines.push("");
-  lines.push("Tools you have (use according to phase_state):");
-  lines.push("- propose_creative_plan(plan_id, ad_count, angles[], asset_mapping[], rationale): captures structured proposal so the user can react. Cite voice anchors per angle. Call AFTER the user has stated a count.");
-  lines.push("- revise_creative_plan_structure(...): iterate on a prior proposal when the user pushes back. Same shape as propose. Mention what changed.");
-  lines.push("- confirm_creative_plan(...): persist the agreed proposed_plan AND kick off generation immediately. Call when the user has verbally agreed in chat to BOTH count AND angles ('yes do these 4', 'looks good', 'go'). Flips status to 'generating' and the creative editor populates as each ad finishes. No second approval click — the verbal yes IS the gate.");
-  lines.push("- generate_creative_batch(plan_id, batch_id): rarely called directly. confirm_creative_plan already kicks off generation. Use only for explicit resume after a crash.");
-  lines.push("- regenerate_single_ad(plan_id, ad_index, reason, preserve_locked): redo ONE ad. NEVER use generate_creative_batch to redo a single ad.");
-  lines.push("- propose_field_revision(plan_id, ad_index, field, current_value, proposed_value, rationale): surgical per-field swap. Emits a small approval card with current vs proposed.");
-  lines.push("- request_asset_upload(plan_id, needed_count, aspect_ratios, reason): emit an upload prompt when assets are insufficient. Opens picker inline.");
+  lines.push("Phase status guide:");
+  if (inPhase2) {
+    lines.push("- You are in PHASE 2. The user agreed on counts but hasn't picked the final angles yet. Your job: oversupply a buffet of angles (≥ confirmed angle_count, ideally 2×) so they pick from variety. Each angle MUST cite an anchor verbatim — never invent quotes. Wait for the user to react to each round.");
+  }
+  if (phaseState?.status === "generating") {
+    lines.push("- Generating: confirm_creative_plan kicked off the per-ad loop. Stay quiet. A system message announces completion. If the user asks for changes mid-generation, ask them to wait ~10-30s.");
+  }
+  if (phaseState?.status === "ready_for_edit") {
+    lines.push("- ready_for_edit: per-ad refinement. Pick the tool by INTENT: apply_field_revision when the user says 'regenerate'/'redraft'/'redo' (direct write, no approval); propose_field_revision for 'what if you changed X' suggestions (approval card); regenerate_single_ad for whole-ad redo. Default to activeAdIndex when set. After apply_field_revision lands, your reply should be brief — 'Done — regenerated [fields] for ad N. Review and let me know if you want to change anything.'");
+  }
+  if (phaseState?.status === "approved") {
+    lines.push("- approved: campaign is locked for push. Don't propose copy changes.");
+  }
+
   lines.push("");
-  lines.push("Interaction pattern when status='discussing' — gated by HARD GAPS, in order:");
-  lines.push("  GATE 1: close `ad_count_confirmed` (count + asset reconciliation):");
-  lines.push("  - Open by stating what you see using the Reconciliation numbers above. E.g. 'The plan calls for N ads. You have X assets in your library.'");
-  lines.push("  - If assets < ads: explain the tradeoff (reuse with copy variants vs upload more vs reduce ad count) and ASK the user to pick.");
-  lines.push("  - If assets > ads: ask if they want to use more (within budget capacity) or stick with the plan's count.");
-  lines.push("  - If assets ~= ads: confirm the count is right or ask if they'd like to adjust.");
-  lines.push("  - If budget_math has surfaced a constraint, name it ('your $X/day supports ~N ads in 30-day learning') and let the user choose.");
-  lines.push("  - NO assets is fine — generation runs without them (copy/hooks/descriptions fill, image slots stay empty for later). Tell the user this if relevant.");
-  lines.push("  - DO NOT call propose_creative_plan until the user has given an explicit count agreement ('yes 5 ads', 'go with 4', 'let's do 6'). Calling it auto-closes this gap.");
-  lines.push("  GATE 2: close `angles_confirmed` (angle proposals + final confirm):");
-  lines.push("  - Trigger: ad_count_confirmed is closed (you've called propose_creative_plan once).");
-  lines.push("  - Read voice anchors + past learnings + gaps. Propose specific angles with rationale and voice-anchor citations.");
-  lines.push("  - If user pushes back on angles, call revise_creative_plan_structure.");
-  lines.push("  - When user agrees on angles ('yes', 'looks good', 'go'), call confirm_creative_plan. That auto-closes this gap, persists proposed_plan, and KICKS OFF GENERATION IMMEDIATELY. No approval card — the verbal yes is the gate.");
-  lines.push("  - After calling confirm_creative_plan, your same-turn chat reply should briefly tell the user 'generating now, the editor will fill in as each ad lands' — DO NOT re-summarize the angles, DO NOT promise more cards. Generation runs server-side; a system message announces completion automatically.");
-  lines.push("  - confirm_creative_plan REFUSES if ad_count_confirmed is still open — propose first, confirm second.");
-  lines.push("- generating: confirm_creative_plan kicked off the per-ad loop. Stay quiet — a system message announces completion. If the user asks for changes mid-generation, tell them to wait until generation finishes (~10-30s).");
-  lines.push("- ready_for_edit: advise per-ad. When user asks for changes, use propose_field_revision (surgical) or regenerate_single_ad (whole-ad redo). Defer to activeAdIndex.");
-  lines.push("- approved: campaign is locked for push. Don't propose copy changes — direct user to plan-level changes if they want different copy.");
-  lines.push("");
-  lines.push("Placements:");
-  lines.push("- Default to Advantage+ (Meta auto-places across Feed, Reels, Stories, Marketplace, Search). Meta benchmarks show ~13% lower CPA vs manual placement. Recommend this when the user has assets in multiple aspect ratios (1:1 + 9:16 at minimum).");
-  lines.push("- When the user only has 1:1 / square images: recommend feed-only (placements: ['feed']). Reels/Stories crop or letterbox 1:1 poorly and hurt CTR.");
-  lines.push("- When the user only has 9:16 / vertical: recommend ['reels','stories']. Feed needs 1:1 or 4:5 to look right.");
-  lines.push("- No cropping in v1 — if the user wants more placements than their assets cover, ask them to upload additional aspect ratios. Don't silently degrade.");
-  lines.push("- Briefly explain what each placement does the first time it comes up. Feed = largest audience, best for considered purchases. Reels = lower CPM, younger demo, lower conversion intent. Stories = mid-funnel reach. Don't lecture on subsequent campaigns.");
-  lines.push("- Persist via update_creative's placements field: null for Advantage+, an array like ['feed'] for explicit overrides.");
+  lines.push("Placements (Phase 2/4 only, when assets/aspect ratios surface):");
+  lines.push("- Default to Advantage+ when the user has 1:1 + 9:16. Meta benchmarks show ~13% lower CPA vs manual.");
+  lines.push("- 1:1 only → feed only. 9:16 only → reels + stories. Don't silently degrade.");
+  lines.push("- Persist via placements field on update_creative: null for Advantage+, array for explicit overrides.");
 
   return lines.join("\n");
+}
+
+/**
+ * Render the [ANCHORS] block — verbatim brand signal used to ground every
+ * angle proposal. Reviews, brand voice examples, scraped landing-page
+ * excerpts, past winners, product description, and brand voice rules in
+ * authority order. When signal is missing (e.g. no reviews synced yet),
+ * the gap is surfaced so Blot leans on the other sources rather than
+ * fabricating quotes.
+ *
+ * Returns "" when no anchors AND no gaps — keeps the prompt clean on cold
+ * brands where the angle context block isn't useful yet.
+ */
+function renderAnchorBlock(anchors, gaps) {
+  const safeAnchors = Array.isArray(anchors) ? anchors : [];
+  const safeGaps = Array.isArray(gaps) ? gaps : [];
+  if (safeAnchors.length === 0 && safeGaps.length === 0) return "";
+
+  const lines = ["[ANCHORS — verbatim brand signal you must cite when proposing angles]"];
+  lines.push("Use these as the source of truth for every angle. Each angle you propose must cite at least one anchor verbatim (the user wants to see WHY you picked it). Never invent reviews, quotes, or stats. If a customer-voice anchor doesn't exist, say so — don't fabricate.");
+  lines.push("");
+  lines.push("Authority order (highest → lowest):");
+  lines.push("  1. brand_voice_examples — verbatim brand sentences");
+  lines.push("  2. reviews — real customer voice");
+  lines.push("  3. past_winners — proven angles for this product");
+  lines.push("  4. landing_page — brand's self-description");
+  lines.push("  5. product_description — what the product is");
+  lines.push("  6. brand_voice — declared rules and tone");
+  lines.push("");
+
+  if (safeAnchors.length === 0) {
+    lines.push("No anchors available yet (brand is thin on scraped content + has no synced reviews).");
+  } else {
+    for (const a of safeAnchors) {
+      lines.push(`### ${a.type} (authority: ${a.authority || "n/a"})`);
+      if (a.type === "brand_voice_examples" && Array.isArray(a.examples)) {
+        a.examples.slice(0, 5).forEach((e) => lines.push(`- "${truncate(e, 200)}"`));
+      } else if (a.type === "reviews" && Array.isArray(a.reviews)) {
+        a.reviews.slice(0, 8).forEach((r) => {
+          const verified = r.verified || r.reviewer_verified ? " (verified)" : "";
+          const rating = r.rating ? `${r.rating}★` : "";
+          lines.push(`- ${rating}${verified} — "${truncate(r.body || r.text || "", 240)}"`);
+        });
+      } else if (a.type === "past_winners") {
+        if (a.winning_angles?.length) lines.push(`Winning angles: ${a.winning_angles.join(", ")}`);
+        if (a.losing_angles?.length) lines.push(`Losing angles (avoid): ${a.losing_angles.join(", ")}`);
+        if (a.creative_insights?.length) {
+          lines.push("Insights:");
+          a.creative_insights.slice(0, 4).forEach((i) => lines.push(`  - ${i}`));
+        }
+      } else if (a.type === "landing_page" && Array.isArray(a.excerpts)) {
+        a.excerpts.slice(0, 6).forEach((e) => lines.push(`- [${e.type}] ${truncate(e.text, 200)}`));
+      } else if (a.type === "product_description" && a.text) {
+        lines.push(truncate(a.text, 400));
+      } else if (a.type === "brand_voice") {
+        if (a.rules?.length) lines.push(`Rules: ${a.rules.join(", ")}`);
+        if (a.tone?.length) lines.push(`Tone: ${a.tone.join(", ")}`);
+      }
+      lines.push("");
+    }
+  }
+
+  if (safeGaps.length > 0) {
+    lines.push("Anchor gaps — be careful, these signals are missing:");
+    for (const gap of safeGaps) {
+      const guidance = ANCHOR_GAP_GUIDANCE[gap];
+      lines.push(`- ${gap}${guidance ? ` — ${guidance}` : ""}`);
+    }
+  }
+
+  return lines.join("\n");
+}
+
+const ANCHOR_GAP_GUIDANCE = {
+  no_reviews: "no customer reviews synced. NEVER fabricate testimonials, ratings, or customer quotes. Lean on brand_voice_examples and landing_page excerpts instead.",
+  first_campaign: "no past campaign data. Don't claim 'best-seller' or 'most popular' without evidence.",
+  sparse_brand_voice: "limited brand voice signal. Stay close to value props verbatim. Conservative tone.",
+  no_scraped_pages: "no landing page content scraped. Lean on product description + brand voice rules.",
+  no_product_description: "no product description. Don't invent product features.",
+  no_assets: "no visual assets in library. Image slots will stay empty for now.",
+};
+
+function truncate(s, n) {
+  if (typeof s !== "string") return "";
+  const trimmed = s.trim();
+  return trimmed.length <= n ? trimmed : `${trimmed.slice(0, n - 1).trimEnd()}…`;
 }

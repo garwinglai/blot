@@ -71,6 +71,7 @@ function ProgressChecklist({ progress }) {
 
 export default function ImportHero({
   onImport,
+  onCancel,
   isLoading,
   hasExistingData = false,
   error,
@@ -119,7 +120,18 @@ export default function ImportHero({
     return (
       <div className="w-full flex items-start justify-between gap-3">
         <ProgressChecklist progress={progress} />
-        <span className="text-xs text-slate/50 tabular-nums">{elapsedSeconds}s</span>
+        <div className="flex items-center gap-3 shrink-0">
+          <span className="text-xs text-slate/50 tabular-nums">{elapsedSeconds}s</span>
+          {onCancel && (
+            <button
+              type="button"
+              onClick={onCancel}
+              className="text-xs text-slate hover:text-apricot transition-colors"
+            >
+              Cancel
+            </button>
+          )}
+        </div>
       </div>
     );
   }
@@ -142,7 +154,7 @@ export default function ImportHero({
         <button
           type="submit"
           disabled={!url.trim()}
-          className="text-xs font-medium bg-ink text-paper px-3 py-1.5 rounded-md transition-colors hover:bg-ink/80 disabled:bg-ink/50 disabled:cursor-not-allowed shrink-0"
+          className="nav-glow-border-ink text-xs font-medium text-paper px-8 py-1.5 rounded-md disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
         >
           Analyze
         </button>

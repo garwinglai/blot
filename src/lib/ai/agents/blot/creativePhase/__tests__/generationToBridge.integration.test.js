@@ -14,16 +14,23 @@ import {
 } from "@/lib/ads/cohortDraft/cohortDraftShape";
 import { bridgeCohortToRows } from "@/lib/ads/cohortDraft/bridgeToExperiments";
 
+// Slot-architecture v1: ad output now includes strategy_reasoning (CoT first)
+// and primary_text_breakdown (slot array). primary_text is derived from
+// breakdown.join(" ") — runBatch reconciles them.
 const validGeneratedAd = {
-  hook: "Six clicks to your next favorite tee",
-  headline: "Soft, fitted, lasting",
-  primary_texts: [
-    "We made this tee because most of the basics in your drawer probably feel like cardboard after three washes. Ours uses long-staple Pima cotton that gets softer over time instead of stiffer, fits closer through the shoulders without binding, and survives a hundred cycles. Pick a color and try it for thirty days. Free returns.",
-    "Tired of replacing your white tees every six months because they yellow or go see-through? This one uses a heavier cotton that holds its shape through dozens of washes and looks intentional whether you wear it under a blazer for work or with jeans on the weekend. Free shipping over fifty. Nine colors.",
+  strategy_reasoning:
+    "Problem-aware audience. PAS framework. Headline strategy: contradiction. PROBLEM cites review:r_tee_1, MECHANISM cites brand_fact:pima_cotton, AGITATE and STAKE are generic supports.",
+  primary_text_breakdown: [
+    { slot: "PROBLEM", text: "Most basics feel like cardboard after three washes.", source: "review:r_tee_1" },
+    { slot: "MECHANISM", text: "Long-staple Pima cotton gets softer over time.", source: "brand_fact:pima_cotton" },
+    { slot: "STAKE", text: "Try it for thirty days, free returns if it doesn't become your favorite.", source: null },
   ],
+  primary_text:
+    "Most basics feel like cardboard after three washes. Long-staple Pima cotton gets softer over time. Try it for thirty days, free returns if it doesn't become your favorite.",
+  primary_text_short: "Pima cotton tees that get softer.",
+  headline: "Soft, fitted, lasting",
   description: "Soft tee",
   cta: "SHOP_NOW",
-  reasoning: "Hook leads with specificity; primary texts vary problem vs. solution framing",
 };
 
 const ASSET_ID = "11111111-1111-1111-1111-111111111111";
@@ -34,11 +41,13 @@ describe("generation → cohort_drafts → bridge round-trip", () => {
 
     let creative = makeBlankCreative({ ad_index: 0, ad_set_role: "cold" });
     creative = applyRowUpdate(creative, "angle", { label: "Benefit-led", awareness_level: "solution_aware" });
-    creative = applyRowUpdate(creative, "hook", validGeneratedAd.hook);
     creative = applyRowUpdate(creative, "cta", validGeneratedAd.cta);
     creative = applyRowUpdate(creative, "asset", ASSET_ID);
     creative = applyRowUpdate(creative, "copy", {
-      primary_texts: validGeneratedAd.primary_texts.map((t) => ({ text: t, length: t.length })),
+      primary_texts: [
+        { text: validGeneratedAd.primary_text, length: validGeneratedAd.primary_text.length },
+        { text: validGeneratedAd.primary_text_short, length: validGeneratedAd.primary_text_short.length },
+      ],
       headlines: [{ text: validGeneratedAd.headline, length: validGeneratedAd.headline.length }],
       descriptions: [{ text: validGeneratedAd.description, length: validGeneratedAd.description.length }],
     });
@@ -49,9 +58,13 @@ describe("generation → cohort_drafts → bridge round-trip", () => {
       reconcileStatuses([creative]),
     );
     expect(experiments).toHaveLength(1);
-    expect(experiments[0].hooks).toContainEqual({ text: validGeneratedAd.hook });
+    expect(experiments[0].hooks).toEqual([]); // hook field deprecated
     expect(experiments[0].headlines).toContainEqual({ text: validGeneratedAd.headline });
     expect(experiments[0].primary_text).toHaveLength(2);
+    expect(experiments[0].primary_text.map((p) => p.text)).toEqual([
+      validGeneratedAd.primary_text,
+      validGeneratedAd.primary_text_short,
+    ]);
     expect(experiments[0].ctas).toContainEqual({ text: "SHOP_NOW" });
     expect(adsPerExperimentIndex[0]).toHaveLength(1);
     expect(adsPerExperimentIndex[0][0].asset_id).toBe(ASSET_ID);
@@ -69,11 +82,10 @@ describe("generation → cohort_drafts → bridge round-trip", () => {
       for (let i = 0; i < 2; i++) {
         let c = makeBlankCreative({ ad_index: nextIdx++, ad_set_role: "cold" });
         c = applyRowUpdate(c, "angle", { label: angle.label, awareness_level: angle.awareness });
-        c = applyRowUpdate(c, "hook", `Hook ${nextIdx} for ${angle.label}`);
         c = applyRowUpdate(c, "cta", "LEARN_MORE");
         c = applyRowUpdate(c, "asset", ASSET_ID);
         c = applyRowUpdate(c, "copy", {
-          primary_texts: [{ text: "Primary text body.", length: 18 }],
+          primary_texts: [{ text: `Primary text body ${nextIdx}.`, length: 20 }],
           headlines: [{ text: `Headline ${nextIdx}`, length: 12 }],
           descriptions: [],
         });

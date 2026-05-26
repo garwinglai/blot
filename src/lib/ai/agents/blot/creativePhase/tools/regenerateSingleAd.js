@@ -17,7 +17,7 @@
 
 import { tool } from "ai";
 import { z } from "zod";
-import { verifyPlan, loadDraft, readPhaseStateOnly } from "./sharedHelpers";
+import { verifyPlan, loadDraft, readPhaseStateOnly, resolvePlanId } from "./sharedHelpers";
 import { regenerateAd } from "../generation/regenerateAd";
 
 export function createRegenerateSingleAdTool(ctx) {
@@ -30,35 +30,37 @@ export function createRegenerateSingleAdTool(ctx) {
       "it and the server resolves to the focused ad. Never call generate_creative_batch to " +
       "redo one ad — that would overwrite every other ad's copy.",
     inputSchema: z.object({
-      plan_id: z.string().uuid(),
       ad_index: z.number().int().min(0).optional(),
       reason: z.string().min(5)
         .describe("What to change about this ad — 'more specific', 'different framing', 'shorter hook'"),
       preserve_locked: z.boolean().default(true),
     }),
-    execute: async ({ plan_id, ad_index, reason, preserve_locked }) => {
+    execute: async ({ ad_index, reason, preserve_locked }) => {
+      const resolved = resolvePlanId(ctx);
+      if (resolved.error) return resolved.error;
+      const planId = resolved.planId;
       try {
-        const auth = await verifyPlan(supabase, userId, plan_id);
+        const auth = await verifyPlan(supabase, userId, planId);
         if (!auth.ok) return JSON.stringify({ error: auth.error });
 
         const resolvedIndex = await resolveAdIndex({
           explicit: ad_index,
           ctxActive: activeAdIndex,
-          supabase, userId, planId: plan_id,
+          supabase, userId, planId,
         });
         if (resolvedIndex == null) {
-          console.warn("[creativePhase:tool] regenerate_single_ad no_focused_ad", { plan_id });
+          console.warn("[creativePhase:tool] regenerate_single_ad no_focused_ad", { plan_id: planId });
           return JSON.stringify({
             error: "no_focused_ad",
             hint: "ad_index was omitted and no ad is focused. Ask the user which ad they mean, or have them click an ad in the editor.",
           });
         }
         console.log("[creativePhase:tool] regenerate_single_ad", {
-          plan_id, ad_index: resolvedIndex, reason: reason?.slice(0, 80), preserve_locked,
+          plan_id: planId, ad_index: resolvedIndex, reason: reason?.slice(0, 80), preserve_locked,
           resolved_from: ad_index != null ? "input" : (activeAdIndex != null ? "ctx" : "phase_state"),
         });
 
-        const { creatives, locked_state } = await loadDraft(supabase, userId, plan_id);
+        const { creatives, locked_state } = await loadDraft(supabase, userId, planId);
         const target = creatives.find((c) => c.ad_index === resolvedIndex);
         if (!target) {
           return JSON.stringify({

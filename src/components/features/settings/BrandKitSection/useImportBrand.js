@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
 import { mutate } from "swr";
 
 /**
@@ -11,10 +11,20 @@ export function useImportBrand() {
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const startTimeRef = useRef(null);
   const intervalRef = useRef(null);
+  const abortControllerRef = useRef(null);
 
-  // Cleanup interval on unmount
+  // Cleanup interval + abort on unmount
   useEffect(() => {
-    return () => { if (intervalRef.current) clearInterval(intervalRef.current); };
+    return () => {
+      if (intervalRef.current) clearInterval(intervalRef.current);
+      if (abortControllerRef.current) abortControllerRef.current.abort();
+    };
+  }, []);
+
+  const cancelImport = useCallback(() => {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
   }, []);
 
   const handleImport = async (url) => {
@@ -22,6 +32,11 @@ export function useImportBrand() {
     setImportError(null);
     setProgress([]);
     setElapsedSeconds(0);
+
+    // Fresh abort controller per import. Stored in ref so cancelImport
+    // can reach it without re-rendering, and so unmount can still abort.
+    abortControllerRef.current = new AbortController();
+    const { signal } = abortControllerRef.current;
 
     // Start live timer
     startTimeRef.current = Date.now();
@@ -34,6 +49,7 @@ export function useImportBrand() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ url }),
+        signal,
       });
 
       // Non-streaming errors (auth, validation) return JSON
@@ -101,13 +117,19 @@ export function useImportBrand() {
 
       return resultData;
     } catch (error) {
+      // User-initiated cancel — not an error, don't surface a banner.
+      if (error.name === "AbortError" || signal.aborted) {
+        console.log("Import cancelled by user");
+        return null;
+      }
       console.error("Import failed:", error);
       setImportError(error.message || "Failed to analyze website. Please check the URL and try again.");
     } finally {
       if (intervalRef.current) clearInterval(intervalRef.current);
+      abortControllerRef.current = null;
       setIsImporting(false);
     }
   };
 
-  return { handleImport, isImporting, importError, progress, elapsedSeconds, clearError: () => setImportError(null) };
+  return { handleImport, cancelImport, isImporting, importError, progress, elapsedSeconds, clearError: () => setImportError(null) };
 }

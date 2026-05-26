@@ -1,11 +1,20 @@
 import { describe, it, expect } from "vitest";
 import { creativePlanProposalSchema } from "../tools/proposeCreativePlan";
-import { singleAdCreativeSchema } from "../generation/singleAdSchema";
+import { singleAdCreativeSchema, validateGeneratedAd, CHAR_TARGETS } from "../generation/singleAdSchema";
+import { PAS } from "../generation/frameworks";
+import { META_LIMITS } from "../generation/metaLimits";
 
+// ad_count is no longer on the proposal schema — it lives on
+// phase_state.confirmed_counts as the source of truth, set by confirm_counts.
+// Per-angle ad_count_in_angle is OPTIONAL at proposal time (defaults to 0)
+// because Blot oversupplies a buffet for the user to pick from. Strict
+// count + sum validation runs at confirm_creative_plan instead.
+//
+// Every angle MUST cite an anchor verbatim — anchor_quote + anchor_source —
+// plus answer competitor_differentiation so generic slop is rejected before
+// it reaches the user.
 const validProposal = {
-  plan_id: "11111111-1111-1111-1111-111111111111",
   rationale: "Three angles balance proof, problem framing, and product clarity.",
-  ad_count: 3,
   angles: [
     {
       label: "Benefit-led",
@@ -13,14 +22,18 @@ const validProposal = {
       awareness_level: "solution_aware",
       ad_count_in_angle: 2,
       rationale: "Direct value-prop framing works for solution-aware browsers",
-      voice_anchor_citations: ["reviews:Alex 5★"],
+      anchor_quote: "softest tee I have ever worn, holds up wash after wash",
+      anchor_source: "review",
+      competitor_differentiation: "Most competitors lead with style; this leans on tactile longevity which our reviews specifically call out.",
     },
     {
       label: "Social proof",
       awareness_level: "problem_aware",
       ad_count_in_angle: 1,
       rationale: "Real reviews carry the angle",
-      voice_anchor_citations: ["reviews:Sam 5★", "past_winners:proof"],
+      anchor_quote: "five stars from real verified buyers",
+      anchor_source: "past_winner",
+      competitor_differentiation: "Generic skincare leads with ingredients; we lead with the count of repeat purchasers nobody else can claim.",
     },
   ],
   asset_mapping: [
@@ -34,23 +47,52 @@ describe("creativePlanProposalSchema", () => {
     expect(() => creativePlanProposalSchema.parse(validProposal)).not.toThrow();
   });
 
+  it("accepts proposal without asset_mapping (optional)", () => {
+    const { asset_mapping: _, ...withoutAssets } = validProposal;
+    expect(() => creativePlanProposalSchema.parse(withoutAssets)).not.toThrow();
+  });
+
+  it("accepts angle with ad_count_in_angle omitted (defaults to 0 for oversupplied buffet)", () => {
+    const { ad_count_in_angle: _, ...buffetAngle } = validProposal.angles[0];
+    const parsed = creativePlanProposalSchema.parse({
+      ...validProposal,
+      angles: [buffetAngle, validProposal.angles[1]],
+    });
+    expect(parsed.angles[0].ad_count_in_angle).toBe(0);
+  });
+
   it("rejects rationale shorter than 20 chars", () => {
     expect(() =>
       creativePlanProposalSchema.parse({ ...validProposal, rationale: "too short" }),
     ).toThrow();
   });
 
-  it("rejects ad_count <1 or >20", () => {
-    expect(() => creativePlanProposalSchema.parse({ ...validProposal, ad_count: 0 })).toThrow();
-    expect(() => creativePlanProposalSchema.parse({ ...validProposal, ad_count: 21 })).toThrow();
+  it("rejects empty angles array", () => {
+    expect(() =>
+      creativePlanProposalSchema.parse({ ...validProposal, angles: [] }),
+    ).toThrow();
   });
 
-  it("rejects angles with empty voice_anchor_citations", () => {
+  it("rejects angle missing anchor_quote", () => {
+    const { anchor_quote: _, ...noAnchor } = validProposal.angles[0];
+    expect(() =>
+      creativePlanProposalSchema.parse({ ...validProposal, angles: [noAnchor] }),
+    ).toThrow();
+  });
+
+  it("rejects angle with invalid anchor_source enum", () => {
     expect(() =>
       creativePlanProposalSchema.parse({
         ...validProposal,
-        angles: [{ ...validProposal.angles[0], voice_anchor_citations: [] }],
+        angles: [{ ...validProposal.angles[0], anchor_source: "vibes" }],
       }),
+    ).toThrow();
+  });
+
+  it("rejects angle missing competitor_differentiation", () => {
+    const { competitor_differentiation: _, ...noDiff } = validProposal.angles[0];
+    expect(() =>
+      creativePlanProposalSchema.parse({ ...validProposal, angles: [noDiff] }),
     ).toThrow();
   });
 
@@ -64,49 +106,136 @@ describe("creativePlanProposalSchema", () => {
   });
 });
 
-describe("singleAdCreativeSchema", () => {
+describe("singleAdCreativeSchema (slot-architecture v1)", () => {
+  // Slot-architecture v1: body comes as primary_text_breakdown (one entry
+  // per framework slot) AND a derived primary_text (the joined string).
+  // strategy_reasoning is FIRST (chain-of-thought before output).
   const validAd = {
-    hook: "Six clicks to your next favorite tee",
-    headline: "Soft, fitted, machine-washable",
-    primary_texts: [
-      "We made this tee because most of the basics in your drawer probably feel like cardboard after three washes. Ours uses long-staple Pima cotton that gets softer over time instead of stiffer, fits closer through the shoulders without binding at the seams, and survives a hundred cycles without pilling or stretching out at the collar. We tested fourteen weights before landing on this one. Pick a color and try it for thirty days. If it does not become your favorite, send it back free.",
-      "Tired of replacing your white tees every six months because they yellow or go see-through? This one uses a heavier eight-ounce cotton that holds its shape through dozens of washes, never fades to that sad gray, and looks intentional whether you wear it under a blazer for work or with jeans on the weekend. Made in a family-owned mill we have visited three times. Free shipping over fifty dollars. Comes in nine colors including the off-white that is almost impossible to find anywhere else.",
+    strategy_reasoning:
+      "Audience is problem-aware. Using PAS framework. Headline strategy: contradiction. Slots: PROBLEM cites review:r1, AGITATE generic consequence, MECHANISM cites brand_fact:pima, STAKE generic guarantee.",
+    primary_text_breakdown: [
+      { slot: "PROBLEM", text: "Most basic tees feel like cardboard after three washes.", source: "review:r1" },
+      { slot: "AGITATE", text: "The collar stretches, the seams pucker.", source: null },
+      { slot: "MECHANISM", text: "Long-staple Pima cotton gets softer with every wash.", source: "brand_fact:pima_cotton" },
+      { slot: "STAKE", text: "Try a color for thirty days, free returns.", source: null },
     ],
-    description: "Soft, fitted, lasting",
+    primary_text:
+      "Most basic tees feel like cardboard after three washes. The collar stretches, the seams pucker. Long-staple Pima cotton gets softer with every wash. Try a color for thirty days, free returns.",
+    primary_text_short: "Soft tees that get softer.",
+    headline: "Tees that get softer with washes",
+    description: "Soft, fitted",
     cta: "SHOP_NOW",
-    reasoning: "Hook leads with specificity (six clicks), headline benefits-led, primary texts vary problem framing vs solution framing",
   };
 
-  it("accepts a valid ad", () => {
+  it("accepts a complete valid ad with slot breakdown", () => {
     expect(() => singleAdCreativeSchema.parse(validAd)).not.toThrow();
   });
 
-  it("rejects hook outside 6-12 words", () => {
-    expect(() => singleAdCreativeSchema.parse({ ...validAd, hook: "Buy now" })).toThrow();
+  it("accepts an ad without description (optional field)", () => {
+    const { description: _, ...withoutDesc } = validAd;
+    expect(() => singleAdCreativeSchema.parse(withoutDesc)).not.toThrow();
+  });
+
+  it("accepts an ad without primary_text_short (optional field)", () => {
+    const { primary_text_short: _, ...withoutShort } = validAd;
+    expect(() => singleAdCreativeSchema.parse(withoutShort)).not.toThrow();
+  });
+
+  it("rejects a non-Meta cta", () => {
     expect(() =>
-      singleAdCreativeSchema.parse({ ...validAd, hook: "Buy now and please consider this for purchase very seriously today before stocks run out" }),
+      singleAdCreativeSchema.parse({ ...validAd, cta: "TAP_FOR_FREE_GIFT" }),
     ).toThrow();
   });
 
-  it("rejects headline >8 words", () => {
+  it("rejects a headline that's structurally degenerate (too short)", () => {
+    expect(() => singleAdCreativeSchema.parse({ ...validAd, headline: "x" })).toThrow();
+  });
+
+  it("rejects a breakdown with fewer than 2 slots", () => {
     expect(() =>
-      singleAdCreativeSchema.parse({ ...validAd, headline: "This headline is way too long for the meta field" }),
+      singleAdCreativeSchema.parse({
+        ...validAd,
+        primary_text_breakdown: [{ slot: "PROBLEM", text: "Just one slot.", source: null }],
+      }),
     ).toThrow();
   });
 
-  it("rejects primary_text outside 50-125 words", () => {
+  it("rejects a breakdown with more than 6 slots", () => {
+    const tooMany = Array.from({ length: 7 }, (_, i) => ({
+      slot: `SLOT_${i}`,
+      text: "filler text",
+      source: null,
+    }));
     expect(() =>
-      singleAdCreativeSchema.parse({ ...validAd, primary_texts: ["short", validAd.primary_texts[1]] }),
+      singleAdCreativeSchema.parse({ ...validAd, primary_text_breakdown: tooMany }),
     ).toThrow();
   });
 
-  it("rejects non-Meta cta", () => {
-    expect(() => singleAdCreativeSchema.parse({ ...validAd, cta: "TAP_FOR_FREE_GIFT" })).toThrow();
+  it("rejects a primary_text past Meta's hard API cap", () => {
+    const tooLong = "x".repeat(META_LIMITS.primary_text.api_max + 1);
+    expect(() =>
+      singleAdCreativeSchema.parse({ ...validAd, primary_text: tooLong }),
+    ).toThrow();
   });
 
-  it("rejects exactly one primary_text (must be two)", () => {
+  // Display-threshold tolerance: schema only rejects unshippable copy.
+  // Going into the yellow zone (over display, under api) is allowed and
+  // flagged by validateGeneratedAd as a warning instead.
+  it("accepts a primary_text in the yellow zone (over 125 display, under 2200 api)", () => {
+    const yellowZone = "x".repeat(500);
     expect(() =>
-      singleAdCreativeSchema.parse({ ...validAd, primary_texts: [validAd.primary_texts[0]] }),
-    ).toThrow();
+      singleAdCreativeSchema.parse({ ...validAd, primary_text: yellowZone }),
+    ).not.toThrow();
+  });
+});
+
+describe("validateGeneratedAd (char-zone + citation warnings)", () => {
+  it("returns no warnings when every field is in the green zone", () => {
+    const generated = {
+      headline: "Soft basics",
+      primary_text: "Short body under 125 chars.",
+    };
+    expect(validateGeneratedAd(generated)).toEqual([]);
+  });
+
+  it("flags a headline that's over the display threshold (yellow zone)", () => {
+    const overDisplay = "x".repeat(META_LIMITS.headline.display_max + 5);
+    const warnings = validateGeneratedAd({ headline: overDisplay });
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toMatchObject({
+      type: "length",
+      field: "headline",
+      display_max: META_LIMITS.headline.display_max,
+      api_max: META_LIMITS.headline.api_max,
+    });
+  });
+
+  it("flags a primary_text in the yellow zone", () => {
+    const overDisplay = "x".repeat(META_LIMITS.primary_text.display_max + 10);
+    const warnings = validateGeneratedAd({ primary_text: overDisplay });
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toMatchObject({ type: "length", field: "primary_text" });
+  });
+
+  it("flags a missing citation when a required-citation slot has source=null", () => {
+    const generated = {
+      primary_text_breakdown: [
+        { slot: "PROBLEM", text: "Pain text", source: null }, // PROBLEM requires citation
+        { slot: "AGITATE", text: "Agitate text", source: null }, // does not require
+        { slot: "MECHANISM", text: "Mechanism text", source: "brand_fact:foo" },
+        { slot: "STAKE", text: "Stake text", source: null },
+      ],
+    };
+    const warnings = validateGeneratedAd(generated, PAS);
+    expect(warnings.some((w) => w.type === "missing_citation" && w.slot === "PROBLEM")).toBe(true);
+    expect(warnings.some((w) => w.type === "missing_citation" && w.slot === "MECHANISM")).toBe(false);
+    expect(warnings.some((w) => w.type === "missing_citation" && w.slot === "AGITATE")).toBe(false);
+  });
+
+  it("exposes CHAR_TARGETS pointing at META_LIMITS", () => {
+    expect(CHAR_TARGETS.headline).toEqual(META_LIMITS.headline);
+    expect(CHAR_TARGETS.primary_text).toEqual(META_LIMITS.primary_text);
+    expect(CHAR_TARGETS.primary_text_short).toEqual(META_LIMITS.primary_text_short);
+    expect(CHAR_TARGETS.description).toEqual(META_LIMITS.description);
   });
 });

@@ -24,27 +24,21 @@ export default function PositioningNotesField({ value = "", onChange }) {
   return (
     <div>
       <FieldHeader
-        title="Positioning notes"
-        description="Free-form positioning text. Premium vs mass, science vs story, key differentiator. NOT a structured enum — Blot reads intent."
+        title="Positioning"
+        right={
+          <span className={`text-xs ${draft.length > MAX ? "text-apricot" : "text-slate/60"}`}>
+            {draft.length}/{MAX}
+          </span>
+        }
       />
       <TextArea
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={commit}
-        placeholder="e.g. Premium science-led, position against drugstore alternatives — clinical claims allowed."
-        rows={3}
-        className="text-[13px]"
+        placeholder="e.g. Premium science-led skincare for buyers who've outgrown drugstore brands."
+        rows={1}
+        autoGrow
       />
-      <div className="flex justify-between mt-1">
-        {!draft && (
-          <p className="text-[11px] text-slate/60">
-            Helps Blot pick the right tone — luxury vs everyday, expert vs friendly.
-          </p>
-        )}
-        <p className={`text-[11px] ml-auto ${draft.length > MAX ? "text-apricot" : "text-slate/60"}`}>
-          {draft.length}/{MAX}
-        </p>
-      </div>
     </div>
   );
 }

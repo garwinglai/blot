@@ -78,15 +78,34 @@ export async function* chatStreamUnified({
   let lastToolCalls = [];
   let lastToolResults = {};
   let fallbackTokens = null;
+  // Track whether we've already streamed text in this turn and whether a
+  // tool ran since the last text-delta. When the LLM resumes streaming
+  // text after a tool call, the two text segments arrive as separate
+  // text-delta events with no separator between them — `onChunk` on the
+  // client just concatenates, so the post-tool sentence glues onto the
+  // pre-tool sentence ("Locked in.Here are the angles…"). We insert a
+  // \n\n boundary here so paragraphs render correctly. We only inject
+  // when the model didn't already start the new segment with whitespace,
+  // otherwise we'd produce triple line breaks on well-behaved turns.
+  let hasEmittedText = false;
+  let needsSeparator = false;
 
   for await (const part of result.fullStream) {
     if (part.type === "reasoning-delta") {
       yield { thinking_delta: part.text };
     } else if (part.type === "text-delta") {
-      fullContent += part.text;
-      yield { content: part.text, done: false };
+      let text = part.text;
+      if (needsSeparator && hasEmittedText && text.length > 0 && !/^\s/.test(text)) {
+        text = "\n\n" + text;
+      }
+      needsSeparator = false;
+      hasEmittedText = true;
+      fullContent += text;
+      yield { content: text, done: false };
     } else if (part.type === "tool-call") {
       console.info(`[ChatUnified] tool-call: ${part.toolName}`);
+      // Mark a boundary so the next text-delta gets a paragraph break.
+      needsSeparator = true;
       lastToolCalls.push({
         toolName: part.toolName,
         args: part.args,

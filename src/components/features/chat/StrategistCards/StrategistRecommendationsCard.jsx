@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   SwatchIcon,
   SignalIcon,
@@ -9,6 +9,7 @@ import {
   CubeIcon,
   ChevronRightIcon,
   ExclamationCircleIcon,
+  ArrowPathIcon,
 } from "@heroicons/react/24/outline";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 
@@ -66,6 +67,12 @@ const ICON_BY_KEY = {
 export default function StrategistRecommendationsCard({ soft = [], conversationId, onProceed, disabled }) {
   const { openPanel } = useWorkspace();
   const lastRefreshAt = useRef(0);
+  // Local pressed state — flips synchronously on click so the button shows
+  // a spinner BEFORE the intake-submit POST resolves and the parent's
+  // `disabled` prop catches up (stream-in-flight). Without this there's a
+  // ~hundreds-of-ms window where a fast user can double-click and fire two
+  // acknowledge_recommendations submits.
+  const [proceeding, setProceeding] = useState(false);
 
   // Only the LATEST recommendations card (the one with onProceed wired up)
   // listens for live updates. Historical cards in chat scrollback stay
@@ -146,7 +153,8 @@ export default function StrategistRecommendationsCard({ soft = [], conversationI
   // phase derives to plan_review because the timestamp is now set, and the
   // plan generates this turn.
   const handleProceed = useCallback(async () => {
-    if (!onProceed || !conversationId) return;
+    if (!onProceed || !conversationId || proceeding) return;
+    setProceeding(true);
     refresh();
     try {
       const res = await fetch("/api/strategist/intake-submit", {
@@ -178,7 +186,7 @@ export default function StrategistRecommendationsCard({ soft = [], conversationI
         card_type: "acknowledge_recommendations",
       });
     }
-  }, [onProceed, refresh, conversationId]);
+  }, [onProceed, refresh, conversationId, proceeding]);
 
   const isEmpty = !soft.length;
   // Historical (non-interactive) cards with nothing to show collapse to null.
@@ -246,10 +254,17 @@ export default function StrategistRecommendationsCard({ soft = [], conversationI
           <button
             type="button"
             onClick={handleProceed}
-            disabled={disabled}
-            className="px-4 py-2 rounded-lg bg-plum text-paper text-[13px] font-medium hover:bg-plum/85 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            disabled={disabled || proceeding}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-plum text-paper text-[13px] font-medium hover:bg-plum/85 disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
           >
-            Proceed to plan
+            {proceeding ? (
+              <>
+                <ArrowPathIcon className="w-3.5 h-3.5 animate-spin" />
+                Generating plan…
+              </>
+            ) : (
+              "Proceed to plan"
+            )}
           </button>
         </div>
       )}

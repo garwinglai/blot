@@ -32,17 +32,35 @@ export async function regenerateAd({ supabase, userId, plan, creative, locked = 
   let next = { ...creative };
   const updated = [];
 
-  if (!locked.hook) { next = applyRowUpdate(next, "hook", generated.hook); updated.push("hook"); }
-  if (!locked.cta) { next = applyRowUpdate(next, "cta", generated.cta); updated.push("cta"); }
+  // Single-field output. Direct write per field. primary_text_short goes
+  // to primary_texts[1] as the second Meta body candidate.
+  const headline = generated.headline || "";
+  const primaryText = generated.primary_text || "";
+  const primaryTextShort = generated.primary_text_short || "";
+  const description = generated.description || "";
+  const cta = generated.cta || null;
+
+  if (!locked.cta && cta) { next = applyRowUpdate(next, "cta", cta); updated.push("cta"); }
   if (!locked.copy) {
+    const primaryTexts = [];
+    if (primaryText) primaryTexts.push({ text: primaryText, length: primaryText.length });
+    if (primaryTextShort) primaryTexts.push({ text: primaryTextShort, length: primaryTextShort.length });
     const newCopy = {
-      primary_texts: (generated.primary_texts || []).map((text) => ({ text, length: text.length })),
-      headlines: [{ text: generated.headline, length: generated.headline.length }],
-      descriptions: generated.description ? [{ text: generated.description, length: generated.description.length }] : [],
+      primary_texts: primaryTexts,
+      headlines: headline ? [{ text: headline, length: headline.length }] : [],
+      descriptions: description ? [{ text: description, length: description.length }] : [],
     };
     next = applyRowUpdate(next, "copy", newCopy);
+    // Preserve slot structure on full-ad regen — same shape runBatch persists.
+    next.primary_text_breakdown = Array.isArray(generated.primary_text_breakdown)
+      ? generated.primary_text_breakdown : null;
+    next.framework_id = generated.framework_id || null;
     updated.push("copy");
   }
+
+  // Clear stale variants pool + legacy hook field from prior generations.
+  next.variants = null;
+  next.hook = null;
 
   const merged = creatives.map((c) => (c.ad_index === creative.ad_index ? next : c));
   await writeDraft(supabase, userId, plan.id, merged, locked_state);

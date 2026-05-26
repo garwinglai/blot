@@ -97,7 +97,7 @@ Tie-breaking rules:
 4. When the user is mid-plan (working_draft exists in context hint) and asks ANY business-relevant question, prefer consultative_question or plan_question over educational.
 
 Also extract (only when intent is analyze, educational, or off_topic — leave defaults otherwise):
-- knowledge_topics: pick from [education, strategic_advice, creative_direction, budget_strategy, funnel_strategy, objective_budget_guidance]. Empty array if none apply.
+- knowledge_topics: pick from [education, strategic_advice, creative_direction, budget_strategy, funnel_strategy, objective_budget_guidance, meta_platform_setup]. Empty array if none apply. Pick meta_platform_setup when the user asks about Meta platform operations: Business Manager / Ads Manager setup, ad account creation, pixel install, Conversions API, page connection, domain verification, AEM, user roles or partner access, payment methods, billing, spend limits, or any "how do I set up / connect / configure / fix" question on the Meta side.
 - needs_web_search: true if the answer requires current data (latest trends, platform changes, competitor info, "what's working now in 2026").
 - needs_help_response: true if the user is asking how Blot works ("what can you do", "how does this work", "help", "what is Blot").`;
 

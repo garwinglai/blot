@@ -15,7 +15,7 @@
 
 import { tool } from "ai";
 import { z } from "zod";
-import { verifyPlan, readPhaseStateOnly } from "./sharedHelpers";
+import { verifyPlan, readPhaseStateOnly, resolvePlanId } from "./sharedHelpers";
 import { patchPhaseState } from "./sharedHelpers";
 import { PHASE_STATUSES } from "../phaseState";
 import { runBatch } from "../generation/runBatch";
@@ -30,25 +30,27 @@ export function createGenerateCreativeBatchTool(ctx) {
       "completes. Idempotent on batch_id — calling with the same id resumes from the last " +
       "completed ad. Most flows trigger this from the approval-card API, not from chat.",
     inputSchema: z.object({
-      plan_id: z.string().uuid(),
       batch_id: z.string().min(8).describe("Idempotency key. Re-using a batch_id resumes."),
     }),
-    execute: async ({ plan_id, batch_id }) => {
+    execute: async ({ batch_id }) => {
+      const resolved = resolvePlanId(ctx);
+      if (resolved.error) return resolved.error;
+      const planId = resolved.planId;
       try {
-        const auth = await verifyPlan(supabase, userId, plan_id);
+        const auth = await verifyPlan(supabase, userId, planId);
         if (!auth.ok) return JSON.stringify({ error: auth.error });
 
-        const { phase } = await readPhaseStateOnly(supabase, userId, plan_id);
+        const { phase } = await readPhaseStateOnly(supabase, userId, planId);
         if (!phase.proposed_plan) {
-          console.warn("[creativePhase:tool] generate_creative_batch no_proposed_plan", { plan_id });
+          console.warn("[creativePhase:tool] generate_creative_batch no_proposed_plan", { plan_id: planId });
           return JSON.stringify({ error: "no_proposed_plan", hint: "Call confirm_creative_plan first" });
         }
         const total = phase.proposed_plan.ad_count || 0;
         console.log("[creativePhase:tool] generate_creative_batch kicking off", {
-          plan_id, batch_id, total, resuming: phase.generation_progress?.batch_id === batch_id,
+          plan_id: planId, batch_id, total, resuming: phase.generation_progress?.batch_id === batch_id,
         });
 
-        await patchPhaseState(supabase, userId, plan_id, {
+        await patchPhaseState(supabase, userId, planId, {
           status: PHASE_STATUSES.GENERATING,
           generation_progress: {
             batch_id,
@@ -59,15 +61,14 @@ export function createGenerateCreativeBatchTool(ctx) {
           },
         });
 
-        // Fire-and-forget the loop. Errors are caught + logged inside runBatch.
         const brandKit = await buildBrandKit(supabase, userId);
         const product = auth.plan?.plan_data?.product || null;
         Promise.resolve().then(() =>
           runBatch({
-            supabase, userId, planId: plan_id, batchId: batch_id,
+            supabase, userId, planId, batchId: batch_id,
             brandKit, plan: auth.plan, product, emitSSE,
           }).catch((err) =>
-            console.error("[creativePhase/runBatch] unhandled", { plan_id, err: err.message }),
+            console.error("[creativePhase/runBatch] unhandled", { plan_id: planId, err: err.message }),
           ),
         );
 

@@ -1,8 +1,15 @@
 "use client";
 
 import { useState, useCallback, useEffect, useMemo, useRef } from "react";
-import { ChevronDownIcon, XMarkIcon, ArrowUpIcon } from "@heroicons/react/24/outline";
+import {
+  ChevronDownIcon,
+  XMarkIcon,
+  ArrowUpIcon,
+  DocumentTextIcon,
+} from "@heroicons/react/24/outline";
 import { Modal } from "@/components/ui/Modal";
+import { GlowEffect } from "@/components/ui";
+import { GLOW_COLORS } from "@/constants/glowColors";
 import { computePillState } from "./pillState";
 import {
   findLatestUnsubmittedCard,
@@ -14,8 +21,14 @@ import {
  * Sticky planning pill — anchors plan state above the chat composer and
  * subsumes the old ActiveCardPill. Shown whenever working_draft exists.
  *
- * Two display modes, picked based on whether the active intake card is in
- * the viewport:
+ * Three display modes, picked in order of precedence:
+ *
+ *   - VIEW PLAN MODE (intake complete + onViewPlan available): the pill
+ *     becomes a glass-panel "View Plan" button that opens the campaign
+ *     plan. A rotating-conic GlowEffect border fades in on hover (matches
+ *     the GLOW_COLORS treatment used on the chat composer). Replaces the
+ *     status checklist once there's a real plan to open — the checklist
+ *     would be all-checks-no-action at that point.
  *
  *   - SCROLL MODE (active card exists AND scrolled out of view): pill is
  *     a single click target labeled "Resume: <step name>". Tapping it
@@ -23,7 +36,7 @@ import {
  *     fast path back when the user scrolled up to read history or wandered
  *     off into free-form chat above the active card.
  *
- *   - STATUS MODE (active card in view OR intake complete): the classic
+ *   - STATUS MODE (active card in view, intake incomplete): the classic
  *     expandable pill. Tapping toggles a checklist of fields with their
  *     fill state. Cancel button lives in the expanded view. The Resume
  *     button is intentionally NOT here — scroll mode covers that need;
@@ -40,6 +53,15 @@ export default function PlanningPill({
   messages,
   industryLabel = null,
   onCancel,
+  // Opens the campaign plan panel. When provided AND intake is complete,
+  // the pill flips to View Plan mode. Optional — without it the pill stays
+  // in status mode after completion.
+  onViewPlan = null,
+  // Height of the bottom overlay (pill + input + footer). Used as a negative
+  // rootMargin so a card scrolled "behind" the input bar reads as off-screen
+  // — otherwise IntersectionObserver sees any pixel in the viewport and never
+  // flips to scroll mode.
+  overlayHeight = 0,
 }) {
   const [expanded, setExpanded] = useState(false);
   const [showCancelModal, setShowCancelModal] = useState(false);
@@ -77,39 +99,69 @@ export default function PlanningPill({
 
   // IntersectionObserver on the active intake card. We can't compose this
   // into resumeHelpers because the DOM element only exists in the chat
-  // panel render. The observer re-attaches when the target message id
-  // changes (new card surfaced) or when the target becomes available.
+  // panel render.
+  //
+  // The negative bottom rootMargin shrinks the effective viewport by the
+  // chat overlay height — without it, a card that has scrolled "behind"
+  // the input bar still counts as intersecting (any pixel in viewport =
+  // visible), so the pill never flips to scroll mode. Top rootMargin gets
+  // a small buffer too so the flip happens once the card is meaningfully
+  // out of the reading area, not just one pixel above.
+  //
+  // If the target DOM node doesn't exist yet (mid-stream, late mount), a
+  // MutationObserver waits for it instead of bailing — otherwise the
+  // effect would never re-run and scroll mode would stay broken until
+  // the messageId itself changes.
   useEffect(() => {
     if (typeof window === "undefined") return undefined;
     const messageId = resumeTarget?.messageId;
-    // No target → can't be in scroll mode; reset visibility to true so the
-    // status-mode render is stable.
     if (!messageId || pill?.isComplete) {
       setIsResumeTargetVisible(true);
       return undefined;
     }
-    const target = document.getElementById(`message-${messageId}`);
-    if (!target) {
-      // Target message isn't in the DOM yet (mid-stream, virtualized list,
-      // pre-scroll). Treat as "visible" so we stay in status mode until
-      // the DOM catches up; the next render cycle re-runs this effect.
-      setIsResumeTargetVisible(true);
-      return undefined;
-    }
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          // threshold 0 means "any part touching viewport counts as
-          // visible." Card is typically large; entering or leaving the
-          // visible area is what we want to react to.
-          setIsResumeTargetVisible(entry.isIntersecting);
+
+    let intersectionObserver = null;
+    let mutationObserver = null;
+
+    const attach = (target) => {
+      intersectionObserver = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            setIsResumeTargetVisible(entry.isIntersecting);
+          }
+        },
+        {
+          threshold: 0,
+          rootMargin: `-40px 0px -${Math.max(0, overlayHeight)}px 0px`,
         }
-      },
-      { threshold: 0 }
-    );
-    observer.observe(target);
-    return () => observer.disconnect();
-  }, [resumeTarget?.messageId, pill?.isComplete]);
+      );
+      intersectionObserver.observe(target);
+    };
+
+    const initial = document.getElementById(`message-${messageId}`);
+    if (initial) {
+      attach(initial);
+    } else {
+      // Target not in DOM yet — watch for it. ChatHistory is below body,
+      // but observing body is fine for a short-lived wait. We bail the
+      // moment the node appears.
+      setIsResumeTargetVisible(true);
+      mutationObserver = new MutationObserver(() => {
+        const found = document.getElementById(`message-${messageId}`);
+        if (found) {
+          mutationObserver.disconnect();
+          mutationObserver = null;
+          attach(found);
+        }
+      });
+      mutationObserver.observe(document.body, { childList: true, subtree: true });
+    }
+
+    return () => {
+      if (intersectionObserver) intersectionObserver.disconnect();
+      if (mutationObserver) mutationObserver.disconnect();
+    };
+  }, [resumeTarget?.messageId, pill?.isComplete, overlayHeight]);
 
   useEffect(() => {
     if (pill) {
@@ -174,8 +226,46 @@ export default function PlanningPill({
     setShowCancelModal(false);
   }, []);
 
+  // VIEW PLAN MODE — a plan exists and can be opened. Triggers when either:
+  //   - working_draft is still around and intake just completed, OR
+  //   - working_draft has been cleared post-creation (synthetic trigger
+  //     nulls it once the plan persists) but the conversation still has
+  //     a resolved plan, so onViewPlan is wired up.
+  // The pill becomes a glass-panel button with a rotating GLOW_COLORS
+  // border animation that fades in on hover. No checklist or cancel here:
+  // once the plan exists, the user's next action is to review it.
+  if (onViewPlan && (!pill || pill.isComplete)) {
+    return (
+      <div className="flex justify-center pointer-events-none mb-2">
+        <div className="relative pointer-events-auto group">
+          <div
+            className="absolute -inset-[1.5px] rounded-2xl opacity-0 group-hover:opacity-100 transition-opacity duration-300"
+            aria-hidden="true"
+          >
+            <GlowEffect
+              colors={GLOW_COLORS}
+              mode="rotate"
+              blur="soft"
+              duration={5}
+              style={{ borderRadius: "1rem" }}
+            />
+          </div>
+          <button
+            type="button"
+            onClick={onViewPlan}
+            className="relative inline-flex items-center gap-2 px-4 py-2 text-[12px] font-medium text-ink bg-paper/60 backdrop-blur-md border border-ink/10 rounded-2xl shadow-sm hover:bg-paper/75 transition-colors"
+            aria-label="View campaign plan"
+          >
+            <DocumentTextIcon className="w-3.5 h-3.5" />
+            <span>View Plan</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   if (!pill) return null;
-  const { filled, total, isComplete, fields } = pill;
+  const { filled, total, fields } = pill;
 
   // The "step name" surfaced in scroll mode is the label of the first
   // unfilled field. Falls back to the cardType-derived label if no field

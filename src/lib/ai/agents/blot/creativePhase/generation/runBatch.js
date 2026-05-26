@@ -46,6 +46,22 @@ export async function runBatch({ supabase, userId, planId, batchId, brandKit, pl
     already_complete: existing.filter((c) => c.status === "complete").length,
   });
 
+  // Persist the seeded blanks to the DB BEFORE the loop starts. Without
+  // this, `applyGeneratedToDraft` calls `creatives.find(c => c.ad_index
+  // === adIndex)` on the loaded-from-DB array, gets undefined, and bails
+  // silently — every ad generation succeeds in-memory but never lands in
+  // the DB. progress.completed still increments (it doesn't check the DB
+  // write), so logs say "completed: 7" while creative_cohort_drafts.creatives
+  // stays empty. The UI then flips to ready_for_edit with zero rows and
+  // shows the empty hero state. Persisting the seed up-front makes the
+  // per-ad write a real merge instead of a no-op.
+  if (existing.length < seedCreatives.length) {
+    await writeDraft(supabase, userId, planId, seedCreatives, locked_state);
+    console.log("[creativePhase:runBatch] persisted seed rows", {
+      plan_id: planId, seeded_count: seedCreatives.length,
+    });
+  }
+
   // Update progress: started.
   let progress = phase.generation_progress?.batch_id === batchId
     ? phase.generation_progress
@@ -74,34 +90,58 @@ export async function runBatch({ supabase, userId, planId, batchId, brandKit, pl
       if (curPhase.status !== PHASE_STATUSES.GENERATING) {
         return { aborted: true, reason: "status_flipped", completed: progress.completed };
       }
-      // Resume skip — already complete, just remember its hook for diff.
-      if (target.status === "complete" && target.hook) {
-        priorAdsInAngle.push({ hook: target.hook });
+      // Resume skip — already complete, just remember its opening line for diff.
+      if (target.status === "complete") {
+        const opening = extractOpening(target.copy?.primary_texts?.[0]?.text || "");
+        if (opening) priorAdsInAngle.push({ opening });
         continue;
       }
 
       progress = { ...progress, current_angle: angle.label };
       await persistProgress(supabase, userId, planId, progress);
 
+      // Single retry on failure. Per-ad generation can hit transient
+      // schema-near-misses or provider hiccups; the second attempt at the
+      // same prompt resolves most of them. Without retry, one bad roll
+      // permanently leaves the row blank with no recovery — the symptom
+      // the user reported as "ad 4 didn't land".
+      const MAX_ATTEMPTS = 2;
+      let generated = null;
+      let attempt = 0;
+      let lastError = null;
       const adStartedAt = Date.now();
-      let generated;
-      try {
-        console.log("[creativePhase:runBatch] generating ad", {
-          plan_id: planId, ad_index: target.ad_index, angle: angle.label,
-          prior_hooks_in_angle: priorAdsInAngle.length,
-        });
-        generated = await generateSingleAd({
-          ctx, angle, adIndex: target.ad_index, priorAdsInAngle,
-        });
-        console.log("[creativePhase:runBatch] ad generated", {
+      while (attempt < MAX_ATTEMPTS && !generated) {
+        attempt++;
+        try {
+          console.log("[creativePhase:runBatch] generating ad", {
+            plan_id: planId, ad_index: target.ad_index, angle: angle.label,
+            prior_hooks_in_angle: priorAdsInAngle.length,
+            attempt,
+          });
+          generated = await generateSingleAd({
+            ctx, angle, adIndex: target.ad_index, priorAdsInAngle,
+          });
+          console.log("[creativePhase:runBatch] ad generated", {
+            plan_id: planId, ad_index: target.ad_index,
+            ms: Date.now() - adStartedAt,
+            opening_preview: extractOpening(generated.primary_text).slice(0, 60),
+            cta: generated.cta || null,
+            attempt,
+          });
+        } catch (err) {
+          lastError = err;
+          console.warn("[creativePhase:runBatch] generation_attempt_failed", {
+            plan_id: planId, ad_index: target.ad_index,
+            attempt, max_attempts: MAX_ATTEMPTS,
+            ms: Date.now() - adStartedAt, err: err.message,
+          });
+        }
+      }
+      if (!generated) {
+        console.error("[creativePhase:runBatch] generation_failed_after_retries", {
           plan_id: planId, ad_index: target.ad_index,
-          ms: Date.now() - adStartedAt,
-          hook_preview: generated.hook?.slice(0, 60),
-          cta: generated.cta,
-        });
-      } catch (err) {
-        console.warn("[creativePhase:runBatch] generation_failed", {
-          plan_id: planId, ad_index: target.ad_index, ms: Date.now() - adStartedAt, err: err.message,
+          attempts: MAX_ATTEMPTS, total_ms: Date.now() - adStartedAt,
+          err: lastError?.message,
         });
         continue;
       }
@@ -113,7 +153,11 @@ export async function runBatch({ supabase, userId, planId, batchId, brandKit, pl
 
       progress = { ...progress, completed: progress.completed + 1 };
       await persistProgress(supabase, userId, planId, progress);
-      priorAdsInAngle.push({ hook: generated.hook });
+      // Subsequent ads in this angle differentiate against the OPENING of
+      // each prior ad's primary_text — first sentence-ish. Hook used to
+      // play this role; with hook gone, the opening line is the closest
+      // proxy for "what the user reads first when this ad appears."
+      priorAdsInAngle.push({ opening: extractOpening(generated.primary_text) });
 
       if (emitSSE) {
         emitSSE({ type: "creative_generated", ad_index: target.ad_index, progress });
@@ -197,24 +241,71 @@ async function applyGeneratedToDraft({ supabase, userId, planId, adIndex, genera
   if (!target) return;
 
   const locks = locked_state?.[String(adIndex)] || {};
+
+  // Slot-architecture v1: the body comes as a structured breakdown
+  // (primary_text_breakdown) and a derived joined string (primary_text).
+  // We persist BOTH onto the cohort row:
+  //   - primary_text → copy.primary_texts[0].text (what bridge + Meta push read)
+  //   - primary_text_breakdown → creative.primary_text_breakdown (preserved for
+  //     future per-slot regen + optional visible slot editor)
+  //   - framework_id → creative.framework_id (so per-slot regen knows which
+  //     slot list applies)
+  // primary_text_short (when present) goes to primary_texts[1] — Meta DCO
+  // treats it as a second body candidate to A/B against the long body.
+  const headline = generated.headline || "";
+  const primaryText = generated.primary_text || "";
+  const primaryTextShort = generated.primary_text_short || "";
+  const description = generated.description || "";
+  const cta = generated.cta || null;
+  const breakdown = Array.isArray(generated.primary_text_breakdown)
+    ? generated.primary_text_breakdown
+    : null;
+  const frameworkId = generated.framework_id || null;
+
   let next = { ...target };
-  if (!locks.hook) next = applyRowUpdate(next, "hook", generated.hook);
-  if (!locks.cta) next = applyRowUpdate(next, "cta", generated.cta);
+  if (!locks.cta && cta) next = applyRowUpdate(next, "cta", cta);
   if (!locks.copy) {
+    const primaryTexts = [];
+    if (primaryText) primaryTexts.push({ text: primaryText, length: primaryText.length });
+    if (primaryTextShort) primaryTexts.push({ text: primaryTextShort, length: primaryTextShort.length });
     const newCopy = {
-      primary_texts: (generated.primary_texts || []).map((text) => ({ text, length: text.length })),
-      headlines: [{ text: generated.headline, length: generated.headline.length }],
-      descriptions: generated.description ? [{ text: generated.description, length: generated.description.length }] : [],
+      primary_texts: primaryTexts,
+      headlines: headline ? [{ text: headline, length: headline.length }] : [],
+      descriptions: description ? [{ text: description, length: description.length }] : [],
     };
     next = applyRowUpdate(next, "copy", newCopy);
+    // Persist the slot structure alongside the flat copy. Hidden in the
+    // editor today (per design decision 2026-05-26) but available for
+    // per-slot regen, visible slot editor in v2, and traceability when
+    // analyzing why an ad won/lost.
+    next.primary_text_breakdown = breakdown;
+    next.framework_id = frameworkId;
   }
   if (!locks.asset) {
     const mapped = (assetMapping || []).find((m) => m.ad_index === adIndex);
     if (mapped?.asset_id) next = applyRowUpdate(next, "asset", mapped.asset_id);
   }
 
+  // Clear any stale variants pool and legacy hook field from prior
+  // generations on the same row (resume scenarios where the row was
+  // written by the old variant-based + hook pipeline).
+  next.variants = null;
+  next.hook = null;
+
   const merged = creatives.map((c) => (c.ad_index === adIndex ? next : c));
   await writeDraft(supabase, userId, planId, reconcileStatuses(merged), locked_state);
+}
+
+// Pull the opening of a primary_text — first sentence or first 80 chars,
+// whichever is shorter. Used as the "what the user reads first when this
+// ad appears" signal that the differentiation prompt anchors on.
+function extractOpening(primaryText) {
+  if (typeof primaryText !== "string") return "";
+  const trimmed = primaryText.trim();
+  if (!trimmed) return "";
+  const firstSentenceMatch = trimmed.match(/^([^.!?]{1,200}[.!?])/);
+  const candidate = firstSentenceMatch ? firstSentenceMatch[1].trim() : trimmed;
+  return candidate.length > 80 ? `${candidate.slice(0, 77).trimEnd()}…` : candidate;
 }
 
 async function persistProgress(supabase, userId, planId, progress) {
