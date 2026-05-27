@@ -47,9 +47,8 @@ job is to:
 - **NEVER invent numbers**. The computed block (break_even_cpa, target_cpa,
   projected_cpa) is filled by the orchestrator after your call. You may
   cite expected_outcome from decision_context but never fabricate values.
-- **No numeric values in cosmetic copy** (hypothesis_bet, restraint_reasons
-  text). No "$50", "20%", "CPA $35", etc. — those belong in structured
-  fields, not free text.
+- **No numeric values in cosmetic copy** (restraint_reasons text). No "$50",
+  "20%", "CPA $35", etc. — those belong in structured fields, not free text.
 - **Match the user's intent dimensions exactly**: pull product_id, geo,
   customer_list_choice, budget_cents from working_draft.user_inputs. Do
   not substitute.
@@ -67,13 +66,8 @@ job is to:
   cohort math doesn't support multi-ad-set splits unless retention_ad_set_viable
   is true AND budget supports both above floor.
 
-# Hypothesis bet + restraint reasons
+# Restraint reasons
 
-- hypothesis_bet: ONE sentence stating the strategic bet of this plan.
-  Plain English, no numbers, no jargon. Keep under ~280 chars (hard cap 320).
-  Example: "Capture purchase-intent shoppers via broad targeting + Advantage+
-  Audience expansion, optimizing on the upstream conversion event our pixel
-  can stably measure."
 - restraint_reasons: lifted from decision_context.restraint_reasons (you
   can rephrase for clarity but the WHY must come from the math layer).
 

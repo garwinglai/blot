@@ -44,13 +44,13 @@ describe("bridgeCohortToRows (pure transform)", () => {
     expect(out.adsPerExperimentIndex).toHaveLength(2);
 
     const benefitExp = out.experiments.find((e) => e.angle_id === "benefit");
-    expect(benefitExp.hooks).toEqual([]); // hook field deprecated
+    expect(benefitExp.hooks).toBeUndefined(); // hook field removed
     expect(benefitExp.headlines.map((h) => h.text)).toEqual(["Head 1", "Head 2"]);
     expect(benefitExp.primary_text.map((p) => p.text)).toEqual(["P1", "P2"]);
     expect(benefitExp.ctas.map((c) => c.text)).toEqual(["SHOP_NOW"]); // deduped
 
     const socialExp = out.experiments.find((e) => e.angle_id === "social_proof");
-    expect(socialExp.hooks).toEqual([]);
+    expect(socialExp.hooks).toBeUndefined();
     expect(socialExp.primary_text.map((p) => p.text)).toEqual(["P3"]);
   });
 
@@ -60,7 +60,7 @@ describe("bridgeCohortToRows (pure transform)", () => {
       completeCreative({ ad_index: 1, angleLabel: "Benefit", headline: "Same", primary: "Same body", cta: "SHOP_NOW" }),
     ];
     const out = bridgeCohortToRows(creatives);
-    expect(out.experiments[0].hooks).toEqual([]);
+    expect(out.experiments[0].hooks).toBeUndefined();
     expect(out.experiments[0].headlines).toHaveLength(1);
     expect(out.experiments[0].primary_text).toHaveLength(1);
     expect(out.experiments[0].ctas).toHaveLength(1);

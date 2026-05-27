@@ -185,16 +185,15 @@ function deriveDailyCents(campaign, durationDays) {
  *     `test_structure`, `audience.ad_sets`, `branch_points`, `ownership`,
  *     `restraint`, `playbook_versions`, `source_inputs_snapshot`.
  *   - "strategist v5" (current) — written by llmPlanToPlanData. Flat
- *     top-level fields: `campaigns[]`, `hypothesis_bet` (string),
- *     `restraint_reasons[]`, `decision_notes[]`, `target_cpa_cents`,
- *     `break_even_cpa_cents`, `expected_cpa_cents`, `product_focus`,
- *     `schedule`.
+ *     top-level fields: `campaigns[]`, `restraint_reasons[]`,
+ *     `decision_notes[]`, `target_cpa_cents`, `break_even_cpa_cents`,
+ *     `expected_cpa_cents`, `product_focus`, `schedule`.
  *
  * We expose both shape families. Consumers that need new-schema surfaces
- * read `campaigns / decisionNotes / restraintReasons / hypothesisBet /
- * targetCpaCents / ...`; legacy v5 readers keep reading `hypothesis /
- * testStructure / audienceAdSets / ...`. Whichever generation produced
- * the plan, the other set surfaces as null / [] without crashing.
+ * read `campaigns / decisionNotes / restraintReasons / targetCpaCents / ...`;
+ * legacy v5 readers keep reading `hypothesis / testStructure /
+ * audienceAdSets / ...`. Whichever generation produced the plan, the other
+ * set surfaces as null / [] without crashing.
  */
 export function buildV5ViewModel(pd) {
   if (!isV5Plan(pd)) return null;
@@ -229,7 +228,6 @@ export function buildV5ViewModel(pd) {
 
     // Strategist-v5 surfaces (current llmPlanToPlanData output)
     campaigns,
-    hypothesisBet: typeof pd.hypothesis_bet === "string" ? pd.hypothesis_bet : null,
     restraintReasons,
     decisionNotes,
     targetCpaCents: pd.target_cpa_cents ?? null,

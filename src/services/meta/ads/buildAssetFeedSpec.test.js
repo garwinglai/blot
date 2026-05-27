@@ -18,13 +18,12 @@ describe("buildAssetFeedSpec", () => {
       experiments: [{
         primary_text: ["Buy now", "Shop today"],
         headlines: ["Best product", "Top rated"],
-        hooks: ["Limited time"], // deprecated — should NOT be folded into bodies
         descriptions: ["Quality guaranteed"],
       }],
     });
 
     expect(result.assetFeedSpec.images).toHaveLength(2);
-    expect(result.assetFeedSpec.bodies).toHaveLength(2); // 2 primary_text (hook ignored)
+    expect(result.assetFeedSpec.bodies).toHaveLength(2); // 2 primary_text
     expect(result.assetFeedSpec.bodies.map((b) => b.text)).toEqual(["Buy now", "Shop today"]);
     expect(result.assetFeedSpec.titles).toHaveLength(2);
     expect(result.assetFeedSpec.descriptions).toHaveLength(1);

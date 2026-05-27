@@ -95,21 +95,9 @@ export function buildMinimalSafePlan({ decisionContext, workingDraft, contextSna
         ],
       },
     ],
-    hypothesis_bet: composeHypothesis(rec, product, contextSnapshot),
     restraint_reasons: (decisionContext?.recommendation?.restraint_reasons || []).map((r) => ({
       not_doing: r.not_doing,
       reason: r.reason,
     })),
   };
-}
-
-function composeHypothesis(rec, product, contextSnapshot) {
-  // Keep under 200 chars (schema constraint). Lead with the bet, no jargon.
-  const productName = product?.name || product?.title || "this product";
-  const event = rec.optimization_event?.toLowerCase().replace("_", " ") || "conversion";
-  const tactic = rec.delivery_type === "ADVANTAGE_PLUS_SHOPPING"
-    ? "Advantage+ Shopping picks products and creative per user."
-    : "Sales campaign with Advantage+ Audience expansion.";
-  const text = `Capture ${event} intent for ${productName} via broad targeting. ${tactic}`;
-  return text.length > 200 ? text.slice(0, 197) + "..." : text;
 }

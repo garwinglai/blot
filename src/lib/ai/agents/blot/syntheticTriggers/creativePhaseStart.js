@@ -50,6 +50,7 @@ export async function runCreativePhaseStartTrigger({
     plan_id: planId,
     intended_ad_count: reconciliation.intended_ad_count,
     intended_angle_count: reconciliation.intended_angle_count,
+    intended_ads_per_angle: reconciliation.intended_ads_per_angle,
   });
 
   // Seed hard_gaps only on the first entry — never reopen if user has
@@ -91,11 +92,12 @@ async function computeReconciliation(_supabase, _userId, plan) {
   // loadCreativePhaseContext when they're actually about to be referenced.
   // No upfront API pulls — the user explicitly called those out as wasted
   // work for a turn that just needs to surface two numbers.
-  const { adCount, angleCount } = getAdAndAngleCounts(planData);
+  const { adCount, angleCount, adsPerAngle } = getAdAndAngleCounts(planData);
 
   return {
     intended_ad_count: adCount > 0 ? adCount : null,
     intended_angle_count: angleCount > 0 ? angleCount : null,
+    intended_ads_per_angle: adsPerAngle > 0 ? adsPerAngle : null,
   };
 }
 

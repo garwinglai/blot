@@ -54,9 +54,9 @@ describe("buildAudienceAdSets", () => {
     }
   });
 
-  it("expected_funnel_bands attached to every ad set", () => {
+  it("expected_bands attached to every ad set", () => {
     const sets = buildAudienceAdSets({ adSetCount: 2, dailyBudgetCents: 10000, geo: GEO, customerListAudiences: AUDIENCES, expectedFunnelBands: BANDS });
-    for (const s of sets) expect(s.expected_funnel_bands).toEqual(BANDS);
+    for (const s of sets) expect(s.expected_bands).toEqual(BANDS);
   });
 
   it("SAC regime strips lookalikes + forces Advantage+", () => {
@@ -90,8 +90,8 @@ describe("buildAudienceAdSets", () => {
       });
       const prospecting = sets.find((s) => s.role === "prospecting");
       const retention = sets.find((s) => s.role === "retention");
-      expect(prospecting.expected_funnel_bands[0].role_marker).toBe("prospecting");
-      expect(retention.expected_funnel_bands[0].role_marker).toBe("retargeting");
+      expect(prospecting.expected_bands[0].role_marker).toBe("prospecting");
+      expect(retention.expected_bands[0].role_marker).toBe("retargeting");
     });
 
     it("falls back to legacy expectedFunnelBands when callback omitted", () => {
@@ -99,7 +99,7 @@ describe("buildAudienceAdSets", () => {
         adSetCount: 2, dailyBudgetCents: 10000, geo: GEO, customerListAudiences: AUDIENCES,
         expectedFunnelBands: BANDS,
       });
-      for (const s of sets) expect(s.expected_funnel_bands).toEqual(BANDS);
+      for (const s of sets) expect(s.expected_bands).toEqual(BANDS);
     });
 
     it("falls back to legacy bands if callback returns non-array", () => {
@@ -108,7 +108,7 @@ describe("buildAudienceAdSets", () => {
         expectedFunnelBands: BANDS,
         buildBandsForRole: () => null,
       });
-      for (const s of sets) expect(s.expected_funnel_bands).toEqual(BANDS);
+      for (const s of sets) expect(s.expected_bands).toEqual(BANDS);
     });
   });
 });

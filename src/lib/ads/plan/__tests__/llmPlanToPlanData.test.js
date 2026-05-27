@@ -34,7 +34,6 @@ function makeLlmPlan(overrides = {}) {
         refresh_cadence_days: 14,
       }],
     }],
-    hypothesis_bet: "Capture purchase intent broadly",
     restraint_reasons: [],
     ...overrides,
   };
@@ -138,12 +137,10 @@ describe("llmPlanToPlanData", () => {
     expect(plan.expected_cpa_cents).toBe(1500);
   });
 
-  it("includes hypothesis_bet + restraint_reasons", () => {
+  it("includes restraint_reasons", () => {
     const plan = llmPlanToPlanData(makeLlmPlan({
-      hypothesis_bet: "test hypothesis",
       restraint_reasons: [{ not_doing: "X", reason: "because Y" }],
     }), makeCtx());
-    expect(plan.hypothesis_bet).toBe("test hypothesis");
     expect(plan.restraint_reasons).toEqual([{ not_doing: "X", reason: "because Y" }]);
   });
 

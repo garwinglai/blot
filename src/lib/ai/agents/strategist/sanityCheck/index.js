@@ -51,14 +51,6 @@ export function sanityCheck(plan, ctx) {
   errors.push(...pixelResult.errors);
 
   // Step 3: numeric-leak guard on cosmetic copy
-  if (workingPlan.hypothesis_bet && detectNumericLeak(workingPlan.hypothesis_bet)) {
-    errors.push({
-      path: "hypothesis_bet",
-      severity: "blocker",
-      message: "hypothesis_bet contains numeric content ($, %, CPA, etc.). Cosmetic copy must not include concrete numbers — those go in the structured 'computed' block, not free text.",
-      suggested_value_reason: "Rewrite hypothesis_bet as a plain-English strategic bet without numerics.",
-    });
-  }
   for (const r of (workingPlan.restraint_reasons || [])) {
     if (detectNumericLeak(r.reason)) {
       errors.push({

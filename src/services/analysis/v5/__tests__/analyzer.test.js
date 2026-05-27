@@ -18,7 +18,7 @@ const v5Plan = {
   version: 1,
   plan_data: {
     plan_version: PLAN_VERSION_V5,
-    hypothesis: { expected_funnel_bands: BANDS },
+    hypothesis: { expected_bands: BANDS },
     test_structure: { creative_mix: "video_only" },
   },
 };

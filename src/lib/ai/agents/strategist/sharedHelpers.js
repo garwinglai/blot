@@ -15,6 +15,7 @@
 
 import { composePrefilledFromWorkingDraft } from "./composePrefilled";
 import { createProposePlanDocumentTool } from "./proposePlanDocument";
+import { refreshProductBands } from "@/services/benchmarks/refreshProductBands";
 import {
   bold,
   compose,
@@ -33,6 +34,14 @@ import {
  * Both paths in this file do — see runStrategist.js end-of-turn block and
  * runSyntheticTrigger's persistence step.
  */
+// Path C utility: age in days from an ISO timestamp; "fresh" returned when null/invalid.
+function ageDaysFromIso(iso) {
+  if (!iso) return "never";
+  const t = Date.parse(iso);
+  if (!Number.isFinite(t)) return "never";
+  return Math.floor((Date.now() - t) / (1000 * 60 * 60 * 24));
+}
+
 export async function persistWorkingDraft(supabase, conversationId, userId, baseMeta, draft) {
   const meta = { ...(baseMeta || {}), working_draft: draft };
   const { error } = await supabase
@@ -323,9 +332,9 @@ export function enrichIntakeCardRequest(req, contextSnapshot, workingDraft, hydr
  *
  * The strategist articulator already produced a v5-shaped proposed_plan in
  * workingDraft.blot_decisions, so we override prefilled.plan_version to "5.0"
- * (strategist plans are always v5). hypothesis_bet + restraint_reasons pass
- * through from the articulated plan; everything else is recomputed inside
- * proposePlanDocument from the deterministic builders.
+ * (strategist plans are always v5). restraint_reasons pass through from the
+ * articulated plan; everything else is recomputed inside proposePlanDocument
+ * from the deterministic builders.
  *
  * Returns { planDocument, error }. planDocument is non-null on success and
  * carries { plan_id, plan_data, campaign_entity_id, campaign_name } — the
@@ -339,6 +348,55 @@ export async function fusedEmitPlanDocument({
 }) {
   const proposedPlan = workingDraft?.blot_decisions?.proposed_plan || null;
   if (!proposedPlan) return { planDocument: null, error: "no_proposed_plan" };
+
+  // ── Path C: lazy refresh ─────────────────────────────────────────────
+  // Plan composition reads `product.expected_bands` synchronously. If the
+  // chosen product has no cached bands (or stale), refresh them inline
+  // BEFORE composePrefilled runs. refreshProductBands skips work internally
+  // when fresh+dimensions-match (force=false), so this is cheap on hits.
+  //
+  // First plan for a product: ~10-30s (LLM call + web search).
+  // Subsequent plans: a few ms (DB freshness check, no refresh).
+  const chosenProductId = workingDraft?.user_inputs?.product_id_choice || null;
+  if (chosenProductId && supabase) {
+    const chosenProduct = (contextSnapshot?.business?.products || []).find(
+      (p) => p.id === chosenProductId || p.shopify_product_id === chosenProductId,
+    );
+    if (chosenProduct) {
+      const hasCached = !!chosenProduct.expected_bands && !!chosenProduct.bands_computed_at;
+      console.info(`[Path C] fusedEmitPlanDocument product=${chosenProduct.id} hasCachedBands=${hasCached} bandsAge=${ageDaysFromIso(chosenProduct.bands_computed_at)}d`);
+
+      const refreshResult = await refreshProductBands({
+        supabase, productId: chosenProduct.id, force: false,
+      });
+      console.info(`[Path C] refreshProductBands result=${JSON.stringify(refreshResult)}`);
+
+      // Refetch bands from DB whenever the cache has them but the local
+      // contextSnapshot copy doesn't. Happens when:
+      //  - refresh ran in THIS turn (refreshed=true) → fetch new bands
+      //  - refresh skipped because DB is already fresh (refreshed=false,
+      //    reason="fresh") but the local snapshot was loaded BEFORE a prior
+      //    plan turn populated the bands → fetch to sync local with DB
+      // The local snapshot is read-only/cached upstream, so we mutate the
+      // chosenProduct object directly — composePrefilled reads from this
+      // same object reference.
+      const localHasBands = Array.isArray(chosenProduct.expected_bands) && chosenProduct.expected_bands.length > 0;
+      const dbHasBands = (refreshResult.bandsCount || 0) > 0;
+      if (dbHasBands && !localHasBands) {
+        const { data: fresh } = await supabase
+          .from("products")
+          .select("expected_bands, bands_computed_at, bands_dimensions")
+          .eq("id", chosenProduct.id)
+          .maybeSingle();
+        if (fresh) {
+          chosenProduct.expected_bands = fresh.expected_bands;
+          chosenProduct.bands_computed_at = fresh.bands_computed_at;
+          chosenProduct.bands_dimensions = fresh.bands_dimensions;
+          console.info(`[Path C] re-synced chosenProduct from DB: bands=${Array.isArray(fresh.expected_bands) ? fresh.expected_bands.length : 0}`);
+        }
+      }
+    }
+  }
 
   // composePrefilledFromWorkingDraft already stamps plan_version: "5.0" and
   // populates the v5 hypothesis + audience from the cascade.
@@ -391,7 +449,6 @@ export async function fusedEmitPlanDocument({
   const campaignName = productName === "Campaign" ? "Campaign" : `${productName} — Campaign`;
 
   const args = {
-    hypothesis_bet: typeof proposedPlan.hypothesis_bet === "string" ? proposedPlan.hypothesis_bet : undefined,
     restraint_reasons: Array.isArray(proposedPlan.restraint_reasons) ? proposedPlan.restraint_reasons : undefined,
     campaign_name: campaignName,
     objective: "SALES",
@@ -406,6 +463,7 @@ export async function fusedEmitPlanDocument({
     product_focus: productName,
     aov_cents: aovCents,
     margin_percent: marginPct,
+    price_cents: product?.price_cents ?? null,
     image_urls: product?.image_url ? [product.image_url] : [],
     // Asset references captured from #-mentions during the plan chat — flows
     // through to plan_data.asset_ids so the creative phase knows which images

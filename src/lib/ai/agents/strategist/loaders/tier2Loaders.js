@@ -53,7 +53,7 @@ import { fetchAdLandingsByAccount } from "@/services/meta/ads/landingUrls";
  */
 export async function loadProducts({ supabase, userId, limit = 30, chosenProductIdHint = null }) {
   try {
-    const fields = "id, shopify_product_id, title, price_cents, aov_cents, aov_source, aov_last_computed_at, margin_percent, product_type, product_url, units_sold_30d, status, created_at";
+    const fields = "id, shopify_product_id, title, price_cents, aov_cents, aov_source, aov_last_computed_at, margin_percent, product_type, product_url, units_sold_30d, status, created_at, expected_bands, bands_computed_at, bands_dimensions";
     let data = null;
     if (chosenProductIdHint) {
       // Fetch the chosen product (full row) + up to 10 alternatives by recency.

@@ -12,8 +12,8 @@
  *     LLM-write-forbidden — those values come from the math layer, not LLM
  *     reasoning. Surfacing them in the schema lets the LLM REFERENCE them
  *     accurately in articulation but it cannot override.
- *   - hypothesis_bet and restraint_reasons are cosmetic copy fields with a
- *     hard regex guard against numeric leak (LLMs love to invent CPAs).
+ *   - restraint_reasons is a cosmetic copy field with a hard regex guard
+ *     against numeric leak (LLMs love to invent CPAs).
  */
 
 import { z } from "zod";
@@ -137,17 +137,13 @@ export const PlanOutputSchema = z.object({
   campaigns: z.array(CampaignSchema).min(1).max(3),
 
   // Cosmetic copy — regex-checked for numeric leak in the orchestrator.
-  // 320 char cap on hypothesis_bet — the previous 200 was tight enough that
-  // a single descriptive sentence (the prompt asks for one) routinely tipped
-  // over. 320 still enforces "one sentence" without rejecting nuance.
-  hypothesis_bet: z.string().max(320).describe("One sentence stating the strategic bet of this plan. NO numbers (no $, %, CPA, ROAS) — those go in computed/expected_outcome."),
   restraint_reasons: z.array(RestraintReasonSchema).max(8).default([]),
 });
 
 /**
- * Numeric-leak regex applied to hypothesis_bet + restraint_reasons text.
- * Catches LLMs sneaking concrete numbers into cosmetic copy where they'd
- * conflict with the computed block.
+ * Numeric-leak regex applied to cosmetic copy fields (restraint_reasons).
+ * Also exported for downstream per-angle test-framing generation, which
+ * applies the same gate.
  */
 export const NUMERIC_LEAK_PATTERN = /\$\s?\d|\d\s?%|\d+\s?(cpa|roas|cpc|cpm|atc|cvr|ctr)/i;
 

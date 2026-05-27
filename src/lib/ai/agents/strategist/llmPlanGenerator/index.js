@@ -128,11 +128,9 @@ export async function proposePlanWithLLM({ workingDraft, contextSnapshot, decisi
   // Numeric-leak guard on cosmetic copy. Zod can't catch semantic content
   // violations; this regex catches concrete numbers ($, %, CPA, etc.) that
   // should live in structured fields, not free text.
-  const leakInHypothesis = detectNumericLeak(plan.hypothesis_bet);
   const leakInRestraints = (plan.restraint_reasons || []).some((r) => detectNumericLeak(r.reason));
-  if (leakInHypothesis || leakInRestraints) {
+  if (leakInRestraints) {
     console.warn("[strategist:llm-plan] numeric leak in cosmetic copy", {
-      leakInHypothesis,
       leakInRestraints,
     });
     // Don't auto-retry here — let sanityCheck (Phase 3) handle the retry loop.

@@ -158,7 +158,7 @@ const INJECT = process.env.INJECT || null;
       // Debug: per-stage state when synthetic injection is on
       if (INJECT) {
         console.log(`   stages_seen=${result.campaign_funnel_states.map((s) => `${s.stage}:${s.severity}(obs=${s.observed_pct},band=[${s.expected_band?.low_pct ?? "—"},${s.expected_band?.high_pct ?? "—"}])`).join(" | ")}`);
-        console.log(`   plan_bands=${(plan.plan_data?.hypothesis?.expected_funnel_bands || []).map((b) => `${b.stage}[${b.low_pct},${b.high_pct}]`).join(" | ") || "(none)"}`);
+        console.log(`   plan_bands=${(plan.plan_data?.hypothesis?.expected_bands || []).map((b) => `${b.stage}[${b.low_pct},${b.high_pct}]`).join(" | ") || "(none)"}`);
         console.log(`   _shopifyConnected=${plan.plan_data?._shopifyConnected}`);
       }
 

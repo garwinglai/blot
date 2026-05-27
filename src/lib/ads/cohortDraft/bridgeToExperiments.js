@@ -7,8 +7,8 @@
  * Why this exists:
  *   - cohort_drafts is the chat-driven editor's source of truth (one row per ad)
  *   - Meta push reads creative_experiments (one row per angle, aggregating
- *     hooks/headlines/primary_text/ctas across ads in that angle) joined to
- *     generated_ads (one row per ad with image_url + experiment_id)
+ *     headlines/primary_text/descriptions/ctas across ads in that angle)
+ *     joined to generated_ads (one row per ad with image_url + experiment_id)
  *   - This bridge converts the former into the latter shape so push works
  *     unchanged
  *
@@ -30,7 +30,7 @@ import { deriveStatus } from "./cohortDraftShape";
  *
  * Returns:
  *   {
- *     experiments: [{ angle_id, hooks[], headlines[], primary_text[], ctas[], descriptions[], persona_inferred }],
+ *     experiments: [{ angle_id, headlines[], primary_text[], descriptions[], ctas[], persona_inferred }],
  *     adsPerExperimentIndex: [[{ asset_id, ad_set_id_local, placements, angle_id }, ...], ...],
  *   }
  *
@@ -63,12 +63,6 @@ export function bridgeCohortToRows(creatives) {
   const experiments = [];
   const adsPerExperimentIndex = [];
   for (const { angleId, angleObj, ads } of groups.values()) {
-    // Hook field is deprecated (removed 2026-05-26). Keep `hooks: []` on
-    // the experiment row for downstream compatibility — buildAssetFeedSpec
-    // dedupes hooks into bodies, so an empty array is a no-op. Primary
-    // text covers what hook used to: c.copy.primary_texts now holds both
-    // the long body (slot 0) and the optional short body (slot 1).
-    const hooks = [];
     const headlines = dedupeByText(
       ads.flatMap((c) => (c.copy?.headlines || []).map((h) => textVariant(h?.text))),
     );
@@ -82,11 +76,10 @@ export function bridgeCohortToRows(creatives) {
 
     experiments.push({
       angle_id: angleId,
-      hooks,
       headlines,
       primary_text,
-      ctas,
       descriptions,
+      ctas,
       // persona is unset in the chat-driven flow; downstream code tolerates null.
       persona_inferred: null,
       // Stash the human-readable angle label on metadata so v5 backfill at
@@ -160,9 +153,9 @@ export async function persistBridge({ supabase, userId, planId, creatives }) {
     user_id: userId,
     plan_id: planId,
     angle_id: e.angle_id,
-    hooks: e.hooks,
     headlines: e.headlines,
     primary_text: e.primary_text,
+    descriptions: e.descriptions,
     ctas: e.ctas,
     persona_inferred: e.persona_inferred,
     status: "proposed",

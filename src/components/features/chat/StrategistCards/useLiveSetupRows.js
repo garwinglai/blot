@@ -63,16 +63,16 @@ export function useLiveSetupRows(fallbackRows) {
       rows.push(productRow);
     }
 
-    // Brand — industry + first two voice keywords, ~50 char cap.
+    // Brand — industry only. Voice / description / target audience all live
+    // on the brand kit too, but the setup card stays tight: industry is the
+    // one fact that anchors every downstream recommendation.
     const liveBrand = (() => {
       const industry = business?.industry || brandKit?.business?.industry;
-      const voiceVal = brandKit?.brand_voice;
       const description = brandKit?.business?.description;
       const targetAudience = brandKit?.business?.target_audience;
+      const voiceVal = brandKit?.brand_voice;
       if (!industry && !voiceVal && !description && !targetAudience) return null;
-      const voice = Array.isArray(voiceVal) ? voiceVal.slice(0, 2).join(", ") : voiceVal;
-      const parts = [industry, voice].filter(Boolean);
-      const value = parts.length ? parts.join(" · ") : "Brand kit on file";
+      const value = industry || "Brand kit on file";
       return {
         key: "brand",
         label: "Brand",

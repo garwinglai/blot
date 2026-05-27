@@ -28,7 +28,11 @@
  */
 
 import { formatBrandContext } from "@/lib/brand/formatBrandContext";
-import { frameworkForAngle, headlineStrategyGuidance } from "./frameworks.js";
+import {
+  frameworkForAngle,
+  headlineStrategyGuidance,
+  angleStrategyGuidance,
+} from "./frameworks.js";
 import { META_LIMITS } from "./metaLimits.js";
 
 const GLOBAL_SLOP_BLOCKLIST = [
@@ -91,6 +95,7 @@ export function buildAdPrompt({ ctx, angle, adIndex, priorAdsInAngle = [] }) {
   // load-bearing decision the user reviewed — generation must honor it.
   const framework = frameworkForAngle(angle);
   const headlineStrategy = angle?.headline_strategy || null;
+  const angleStrategy = angle?.angle_strategy || null;
 
   const brandContext = formatBrandContext(
     {
@@ -136,8 +141,11 @@ export function buildAdPrompt({ ctx, angle, adIndex, priorAdsInAngle = [] }) {
     "",
     "## Angle (every line must follow this)",
     `Label: ${angle.label}`,
+    angleStrategy
+      ? `Angle strategy (the motivation this entire ad attacks): ${angleStrategy} — ${angleStrategyGuidance(angleStrategy)}\n  Every slot must serve this lever. PROBLEM names a pain in this lever's terms; MECHANISM proves resolution against this lever; STAKE closes around this lever's promise.`
+      : null,
     angle.framework ? `Framework (from angle): ${angle.framework}` : null,
-    `Body framework to USE: ${framework.id} (${framework.name}) — derived from awareness level`,
+    `Body framework to USE: ${framework.id} (${framework.name})`,
     angle.awareness_level ? `Awareness level: ${angle.awareness_level}` : null,
     angle.rationale ? `Rationale: ${angle.rationale}` : null,
     "",

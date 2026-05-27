@@ -34,7 +34,7 @@ import {
 } from "@/services/analysis/v5/synthetic";
 import { computeFunnelStates } from "@/services/analysis/v5/computeFunnelStates";
 import { dispatchUnmeasured } from "@/services/analysis/v5/dispatchUnmeasured";
-import { stagesForCreativeMix } from "@/lib/ads/plan/v5/funnelTaxonomy.constants";
+import { stagesForCreativeMix, legacyStageBandsFromExpectedBands } from "@/lib/ads/plan/v5/funnelTaxonomy.constants";
 
 /**
  * GET /api/campaigns/[id]/analyzer
@@ -102,7 +102,7 @@ export async function GET(_request, { params }) {
 // Same pure helpers the runV5Analyzer pipeline uses, so output is
 // byte-identical to a freshly-run analyzer's campaign_funnel_states.
 function computeLiveStates({ plan, recentMetrics }) {
-  const bands = plan.plan_data?.hypothesis?.expected_funnel_bands || [];
+  const bands = legacyStageBandsFromExpectedBands(plan.plan_data?.hypothesis?.expected_bands || []);
   const creativeMix = plan.plan_data?.test_structure?.creative_mix || "mixed";
   const stages = stagesForCreativeMix(creativeMix);
   const measuredMap = dispatchUnmeasured({

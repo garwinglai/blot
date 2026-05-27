@@ -19,6 +19,8 @@ import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { deriveStatus } from "@/lib/ads/cohortDraft/cohortDraftShape";
 import { persistBridge } from "@/lib/ads/cohortDraft/bridgeToExperiments";
+import { buildAnglesFromExperiments } from "@/lib/ads/plan/v5/buildAnglesFromExperiments";
+import { generateAngleTestFraming } from "@/lib/ai/agents/strategist/generateAngleTestFraming";
 
 export async function POST(request, { params }) {
   try {
@@ -30,7 +32,7 @@ export async function POST(request, { params }) {
     const { id } = await params;
     const { data: existing, error: fetchErr } = await supabase
       .from("campaign_plans")
-      .select("id, status, campaign_entity_id")
+      .select("id, status, campaign_entity_id, plan_data")
       .eq("id", id)
       .eq("user_id", user.id)
       .single();
@@ -100,9 +102,83 @@ export async function POST(request, { params }) {
       );
     }
 
+    // ── v5 angle backfill + per-angle test-framing hypothesis ──
+    // Now that the user has finalized creatives, freeze the selected angles
+    // into plan_data.test_structure so the plan itself becomes the durable
+    // record of what's under test. Generate a one-sentence test-framing
+    // hypothesis per angle so future Blot reading the plan can interpret
+    // results in the user's intended terms. Push reads this; no work needed
+    // there. Failures here are non-fatal — the bridge already succeeded.
+    let planDataUpdate = null;
+    if (existing.plan_data?.plan_version === "5.0" && existing.plan_data?.test_structure) {
+      try {
+        console.log("[approve-creatives:backfill] starting v5 angle backfill", {
+          plan_id: id,
+          cohort_creative_count: creatives.length,
+          angles_planned: existing.plan_data?.test_structure?.angles_planned || null,
+          prior_angles_under_test: (existing.plan_data?.test_structure?.angles_under_test || []).length,
+        });
+
+        const { data: experiments = [] } = await supabase
+          .from("creative_experiments")
+          .select("id, angle_id, headlines, primary_text, descriptions")
+          .eq("plan_id", id)
+          .eq("user_id", user.id);
+        const { data: generatedAds = [] } = await supabase
+          .from("generated_ads")
+          .select("id, experiment_id")
+          .eq("plan_id", id)
+          .eq("user_id", user.id);
+
+        console.log("[approve-creatives:backfill] loaded post-bridge rows");
+        console.dir({
+          experiment_count: experiments.length,
+          experiments: experiments.map((e) => ({
+            id: e.id.slice(0, 8),
+            angle_id: e.angle_id,
+            headline_count: (e.headlines || []).length,
+            primary_text_count: (e.primary_text || []).length,
+            description_count: (e.descriptions || []).length,
+          })),
+          generated_ad_count: generatedAds.length,
+        }, { depth: null, colors: true });
+
+        const hypothesisByAngle = await generateAngleTestFraming({
+          creatives,
+          experiments,
+          planData: existing.plan_data,
+        });
+
+        console.log("[approve-creatives:backfill] LLM test-framing result");
+        console.dir(hypothesisByAngle, { depth: null, colors: true });
+
+        planDataUpdate = buildAnglesFromExperiments({
+          planData: existing.plan_data,
+          experiments,
+          generatedAds,
+          hypothesisByAngle,
+        });
+
+        console.log("[approve-creatives:backfill] final angles_under_test");
+        console.dir(
+          planDataUpdate.test_structure?.angles_under_test || [],
+          { depth: null, colors: true },
+        );
+      } catch (backfillErr) {
+        console.warn("[approve-creatives:backfill] FAILED:", backfillErr.message);
+        planDataUpdate = null;
+      }
+    }
+
+    const updatePayload = {
+      status: "creatives_approved",
+      updated_at: new Date().toISOString(),
+    };
+    if (planDataUpdate) updatePayload.plan_data = planDataUpdate;
+
     const { data: updated, error: updateErr } = await supabase
       .from("campaign_plans")
-      .update({ status: "creatives_approved", updated_at: new Date().toISOString() })
+      .update(updatePayload)
       .eq("id", id)
       .eq("user_id", user.id)
       .select("*")

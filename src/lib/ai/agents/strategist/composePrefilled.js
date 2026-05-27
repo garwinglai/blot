@@ -17,7 +17,7 @@
  */
 
 import { resolveSac } from "./sacResolver";
-import { normalizeProjectionToBands, bandsFromUnified } from "@/lib/ads/plan/v5/normalizeProjectionToBands";
+import { normalizeProjectionToBands } from "@/lib/ads/plan/v5/normalizeProjectionToBands";
 import { buildHypothesis } from "@/lib/ads/plan/v5/buildHypothesis";
 import { buildAudienceAdSets } from "@/lib/ads/plan/v5/buildAudienceAdSets";
 import { computeAdSetCount } from "@/lib/ads/business/computeAdSetCount";
@@ -88,12 +88,17 @@ export function composePrefilledFromWorkingDraft({ workingDraft, contextSnapshot
   const unified = normalizeProjectionToBands(budgetRec, {
     aovCents, marginPercent: marginPct, dailyBudgetCents, durationDays,
   });
+  const cachedBands = product?.expected_bands || [];
+  console.info(`[Path C] composePrefilled product=${product?.id || "none"} hasCachedBands=${cachedBands.length > 0} cachedBandsCount=${cachedBands.length} strategistOverlay=${!!unified}`);
   const hypothesis = buildV5Hypothesis({
-    unified, aovCents, marginPercent: marginPct,
-    dailyBudgetCents, durationDays, industryLabel,
+    unified,
+    productExpectedBands: cachedBands,
+    aovCents, marginPercent: marginPct,
+    dailyBudgetCents, durationDays,
   });
   const audience = buildV5Audience({
     unified, dailyBudgetCents, durationDays,
+    productExpectedBands: hypothesis.expected_bands || [],
     constraintRegime: sac.regime,
     customerListChoice: ui.customer_list_choice,
     audiences: cs.meta?.audiences || [],
@@ -106,6 +111,7 @@ export function composePrefilledFromWorkingDraft({ workingDraft, contextSnapshot
     industry: industryLabel,
     sub_niche: ui.sub_niche_choice || null,
     business_model: businessModel,
+    price_cents: product?.price_cents ?? null,
     aov_cents: aovCents,
     aov_source: aovSource,
     margin_percent: marginPct,
@@ -148,44 +154,107 @@ export function composePrefilledFromWorkingDraft({ workingDraft, contextSnapshot
 }
 
 /**
- * Build the v5 hypothesis object. Reuses `buildHypothesis` for the
- * deterministic computed economics (target_cpa_band, profitability_verdict,
- * expected_unit_economics, seasonality_note) but REPLACES the deterministic
- * `expected_funnel_bands` with the cascade-sourced version, and adds the
- * founder-view `projected_outcomes` payload alongside.
+ * Build the v5 hypothesis object.
  *
- * When the cascade declined, `expected_funnel_bands` is empty and
- * `projected_outcomes` is null — the brief renders an explainer card.
+ * Path C (2026-05-26): bands come from `products.expected_bands` (refreshed
+ * by `refreshProductBands` service, cached 90 days). Strategist's `unified`
+ * projection overlays the 3 metrics it computes (CPM, CTR, CVR) since those
+ * may be fresher per-chat than the cached values.
+ *
+ * When product bands are missing (new product, never refreshed), the
+ * hypothesis is composed with tier3_unavailable bands — plan still
+ * generates, brief surfaces the "refresh benchmarks" CTA. The lazy fallback
+ * triggers a refresh on the next plan attempt.
  */
 function buildV5Hypothesis({
-  unified, aovCents, marginPercent,
-  dailyBudgetCents, durationDays, industryLabel,
+  unified, productExpectedBands, aovCents, marginPercent,
+  dailyBudgetCents, durationDays,
 }) {
   const launchDate = new Date().toISOString();
 
-  // Pass cascade-sourced mid CPM/CTR/CVR into buildHypothesis so the
-  // deterministic profitability_verdict computes against the same numbers
-  // the founder will see, not playbook defaults that disagree.
-  const cpmCents = unified?.cpm_range?.mid ?? null;
-  const ctrPct = unified?.ctr_range?.mid ?? null;
-  const cvrPct = unified?.cvr_range?.mid ?? null;
+  // Overlay strategist-fresh CPM/CTR/CVR onto the cached product bands.
+  // Strategist values are typically per-chat fresh research; product cache
+  // is 90-day. When both exist, strategist wins for the metrics it covers.
+  const baseBands = overlayUnifiedOntoCached(productExpectedBands || [], unified);
 
   const base = buildHypothesis({
+    expectedBands: baseBands,
     aovCents, marginPercent,
-    cpmCents, ctrPct, cvrPct,
     dailyBudgetCents, durationDays,
-    industry: industryLabel,
     launchDate,
   });
 
   return {
     ...base,
-    // Replace deterministic playbook bands with cascade-sourced ones.
-    expected_funnel_bands: bandsFromUnified(unified, { dailyBudgetCents, durationDays }),
-    // New founder-view payload — primary source of truth for the
-    // "Projected outcomes" section in PlanBriefV5.
+    // `base.expected_bands` is authoritative (Path C: from product cache +
+    // strategist overlay). `projected_outcomes` stays as the founder-view
+    // payload (PlanBriefV5 still renders it for the "Projected outcomes"
+    // section — separate concern from the bands array).
     projected_outcomes: unified || null,
   };
+}
+
+/**
+ * Overlay strategist's `unified` projection ranges onto the cached product
+ * bands. Strategist's CPM/CTR/CVR (when present) replace the cached values
+ * for those 3 metrics — they're typically per-chat fresh research vs 90-day
+ * cached. Other 9-10 metrics in the cached bands array pass through unchanged.
+ */
+function overlayUnifiedOntoCached(cachedBands, unified) {
+  if (!unified) return cachedBands;
+  const overlays = unifiedToBandOverlays(unified);
+  if (overlays.size === 0) return cachedBands;
+
+  const result = cachedBands.map((b) => {
+    const overlay = overlays.get(b.metric);
+    return overlay ? { ...b, ...overlay } : b;
+  });
+  // Add any overlay metrics not already in cached (rare — usually cache has all).
+  for (const [metric, overlay] of overlays.entries()) {
+    if (!result.some((b) => b.metric === metric)) {
+      result.push(overlay);
+    }
+  }
+  return result;
+}
+
+function unifiedToBandOverlays(unified) {
+  const map = new Map();
+  const source = {
+    tier: "tier1_strategist_unified",
+    tier_label: "Strategist projection (per-chat fresh research)",
+    attribution_text: unified?.source_label || unified?.source_attribution || "Strategist projection",
+    evidence_link: null,
+  };
+  const confidence = unified?.confidence || "moderate";
+
+  if (unified?.cpm_range) {
+    // cpm_range is in cents in unified; band cpm metric is in USD
+    map.set("cpm", {
+      metric: "cpm",
+      low: unified.cpm_range.low / 100,
+      high: unified.cpm_range.high / 100,
+      point: unified.cpm_range.mid != null ? unified.cpm_range.mid / 100 : null,
+      source, confidence,
+    });
+  }
+  if (unified?.ctr_range) {
+    map.set("click", {
+      metric: "click",
+      low: unified.ctr_range.low, high: unified.ctr_range.high,
+      point: unified.ctr_range.mid ?? null,
+      source, confidence,
+    });
+  }
+  if (unified?.cvr_range) {
+    map.set("purchase", {
+      metric: "purchase",
+      low: unified.cvr_range.low, high: unified.cvr_range.high,
+      point: unified.cvr_range.mid ?? null,
+      source, confidence,
+    });
+  }
+  return map;
 }
 
 /**
@@ -196,6 +265,7 @@ function buildV5Hypothesis({
  */
 function buildV5Audience({
   unified, dailyBudgetCents, durationDays,
+  productExpectedBands = [],
   constraintRegime, customerListChoice, audiences, geo,
   cohort, targetCpaCents,
 }) {
@@ -228,9 +298,15 @@ function buildV5Audience({
       geo,
       customerListAudiences,
       optimizationEvent: "PURCHASE",
-      expectedFunnelBands: bandsFromUnified(unified, { dailyBudgetCents, durationDays }),
-      buildBandsForRole: unified
-        ? (role) => bandsFromUnifiedForRole(unified, role, { dailyBudgetCents, durationDays })
+      // Path C: per-ad-set bands derive from the same product-cached bands
+      // the campaign hypothesis uses, with audience-role multipliers applied
+      // per role. bandsFromUnified is legacy (old shape) — bandsFromProductForRole
+      // applies role multipliers to the new-shape product bands.
+      // For prospecting (default): pass the product bands as-is.
+      // For retargeting: apply role multipliers via buildBandsForRole.
+      expectedBands: productExpectedBands || [],
+      buildBandsForRole: productExpectedBands?.length
+        ? (role) => applyRoleMultipliersToBands(productExpectedBands, role)
         : null,
       constraintRegime,
     }),
@@ -238,33 +314,40 @@ function buildV5Audience({
 }
 
 /**
- * Apply role-specific multipliers to the unified ranges, then convert to
- * the legacy per-stage bands shape. Multipliers come from the existing
- * playbook so the analyzer evaluates retargeting ad sets against
- * retargeting baselines instead of prospecting baselines.
+ * Apply role-specific multipliers to the new-shape bands array. Path C
+ * version of `bandsFromUnifiedForRole` — works directly on `ExpectedBand`
+ * entries instead of converting unified-shape projections.
  *
- * Returns [] when unified has no per-stage ranges (point-CPA sources).
+ * Multiplier mapping:
+ *   click    → ctr_multiplier
+ *   purchase → cvr_multiplier
+ *   cpm      → cpm_multiplier
+ *   atc      → atc_per_lpv_multiplier
+ * Metrics without a multiplier (hook, lpv, frequency, hold_rate, cpc,
+ * ic_per_atc, purchase_per_ic, aov, roas, margin_adjusted_roas) pass
+ * through unchanged — no research-backed role multiplier exists for them.
  */
-function bandsFromUnifiedForRole(unified, role, { dailyBudgetCents, durationDays }) {
-  if (!unified?.cpm_range && !unified?.ctr_range && !unified?.cvr_range) return [];
+const METRIC_TO_ROLE_MULTIPLIER_KEY = Object.freeze({
+  click: "ctr",
+  purchase: "cvr",
+  cpm: "cpm",
+  atc: "atc_per_lpv",
+});
+
+function applyRoleMultipliersToBands(bands, role) {
+  if (!Array.isArray(bands) || bands.length === 0) return [];
   const mult = AUDIENCE_ROLE_MULTIPLIERS[role] || AUDIENCE_ROLE_MULTIPLIERS.prospecting;
-  const adjusted = {
-    ...unified,
-    cpm_range: unified.cpm_range && {
-      low: Math.round(unified.cpm_range.low * mult.cpm),
-      mid: Math.round(unified.cpm_range.mid * mult.cpm),
-      high: Math.round(unified.cpm_range.high * mult.cpm),
-    },
-    ctr_range: unified.ctr_range && {
-      low: unified.ctr_range.low * mult.ctr,
-      mid: unified.ctr_range.mid * mult.ctr,
-      high: unified.ctr_range.high * mult.ctr,
-    },
-    cvr_range: unified.cvr_range && {
-      low: unified.cvr_range.low * mult.cvr,
-      mid: unified.cvr_range.mid * mult.cvr,
-      high: unified.cvr_range.high * mult.cvr,
-    },
-  };
-  return bandsFromUnified(adjusted, { dailyBudgetCents, durationDays });
+  return bands.map((b) => {
+    const key = METRIC_TO_ROLE_MULTIPLIER_KEY[b.metric];
+    if (!key) return b;
+    const factor = mult[key];
+    if (!factor || factor === 1) return b;
+    return {
+      ...b,
+      low: b.low != null ? b.low * factor : null,
+      high: b.high != null ? b.high * factor : null,
+      point: b.point != null ? b.point * factor : null,
+    };
+  });
 }
+

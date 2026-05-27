@@ -29,9 +29,7 @@ export function buildAssetFeedSpec({ generatedAds, experiments, landingPageUrl, 
     }
   }
 
-  // Collect text components from experiments (deduplicated). Hook is
-  // deprecated (2026-05-26) — the long + short primary_text slots already
-  // live in exp.primary_text, so we no longer fold exp.hooks into bodies.
+  // Collect text components from experiments (deduplicated).
   for (const exp of (experiments || [])) {
     const texts = Array.isArray(exp.primary_text) ? exp.primary_text : [];
     const heads = Array.isArray(exp.headlines) ? exp.headlines : [];

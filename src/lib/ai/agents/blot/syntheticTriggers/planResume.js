@@ -25,6 +25,7 @@ import { resetDetourCount, nextIntakeCard } from "../stateHelpers";
 import { runIntakeTurn } from "../intakeConversation";
 import { loadStrategistContext } from "../../strategist/loadContext";
 import { computeBudgetRecommendation } from "../../strategist/computeBudgetRecommendation";
+import { computeBudgetStrategy } from "../../strategist/computeBudgetStrategy";
 import { buildBrandKit } from "@/lib/brand";
 import { buildBusinessProfile } from "@/lib/ads/business";
 
@@ -108,6 +109,7 @@ export async function runPlanResumeTrigger({
   // nextRequiredField) so the product_pricing case routes here too.
   const nextField = nextIntakeCard(workingDraft, contextSnapshot);
   let budgetRec = null;
+  let budgetStrategy = null;
   if (nextField === "budget_intent" && contextSnapshot) {
     try {
       budgetRec = await computeBudgetRecommendation({
@@ -120,6 +122,22 @@ export async function runPlanResumeTrigger({
       });
     } catch (err) {
       console.warn("[blot:plan-resume] budget_rec_failed", { err: err.message });
+    }
+    // Derive strategy from the recommendation so the card's prefill carries
+    // strategy.options (total → daily split), strategy.case (deadline_locked
+    // disables duration), and strategy.recommended_duration_days. Mirrors
+    // runBlot.js:412-417 + syntheticTrigger.js:198-205.
+    if (budgetRec) {
+      try {
+        budgetStrategy = computeBudgetStrategy({
+          workingDraft,
+          contextSnapshot,
+          budgetRecommendation: budgetRec,
+          extracted: workingDraft?.user_inputs?.budget_extraction || null,
+        });
+      } catch (err) {
+        console.warn("[blot:plan-resume] budget_strategy_failed", { err: err.message });
+      }
     }
   }
 
@@ -134,6 +152,7 @@ export async function runPlanResumeTrigger({
       contextSnapshot,
       mode: "next_step",
       budgetRec,
+      budgetStrategy,
       assistantMessagePath: "blot_synthetic_plan_resume",
     });
   } catch (err) {

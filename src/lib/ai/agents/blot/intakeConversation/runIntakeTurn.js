@@ -209,6 +209,24 @@ export async function runIntakeTurn(args) {
       ? productId
       : productId?.product_id || productId?.id || null;
 
+  // Merge passed budget data into blot_decisions BEFORE downstream consumers
+  // (enrichIntakeCardRequest, advanceWorkingDraft) read the draft. Without
+  // this, runIntakeTurn accepts budgetRec/budgetStrategy as args but only
+  // routes them into the LLM system prompt — never into the draft — so
+  // enrichIntakeCardRequest's `decisions.budget_recommendation` reads null
+  // and the budget_schedule card's "Use Blot's recommendation" button is
+  // silently hidden. Mirrors runBlot.js:418-425 + syntheticTrigger.js:192-210.
+  const enrichedDraft = (budgetRec || budgetStrategy)
+    ? {
+        ...inputDraft,
+        blot_decisions: {
+          ...(inputDraft?.blot_decisions || {}),
+          ...(budgetRec && { budget_recommendation: budgetRec }),
+          ...(budgetStrategy && { budget_strategy: budgetStrategy }),
+        },
+      }
+    : inputDraft;
+
   // Build the bare request, then enrich with card-type-specific prefill so
   // the StrategistProductPricingCard (and the other cards' future prefill
   // needs) see populated product/brand/economics data on first paint —
@@ -227,14 +245,15 @@ export async function runIntakeTurn(args) {
       }
     : null;
   const intakeCardRequest = bareRequest
-    ? enrichIntakeCardRequest(bareRequest, contextSnapshot, inputDraft)
+    ? enrichIntakeCardRequest(bareRequest, contextSnapshot, enrichedDraft)
     : null;
 
   // Record that we surfaced this card so the planning pill / detour logic
-  // stay coherent (same as surfaceNextIntakeCard).
+  // stay coherent (same as surfaceNextIntakeCard). Use enrichedDraft so the
+  // budget_recommendation / budget_strategy persist across this turn.
   const advancedDraft = cardType
-    ? advanceWorkingDraft(inputDraft, {}, { actor: "intake_conversation", lastIntakeCard: cardType })
-    : inputDraft;
+    ? advanceWorkingDraft(enrichedDraft, {}, { actor: "intake_conversation", lastIntakeCard: cardType })
+    : enrichedDraft;
 
   // Persist working_draft + mode=plan to conversation metadata. Re-read
   // fresh metadata to avoid clobbering concurrent writes (intake-submit,

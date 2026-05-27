@@ -324,9 +324,8 @@ function makeV5Plan(overrides = {}) {
       geo: { countries: ["US"], states: [] }, snapshot_at: "2026-04-30T00:00:00.000Z",
     },
     hypothesis: {
-      bet: "Win on hook + creative variety against incumbent prestige brands.",
       target_cpa_band: { low_cents: 1500, high_cents: 2200, point_estimate_cents: 1733, source: { layer: "L5", layer_name: "industry_objective", attribution_text: "Industry baseline (Triple Whale 2025)", evidence_link: null }, confidence: "moderate", data_volume: { campaigns: 0, events: 0 } },
-      expected_funnel_bands: [
+      expected_bands: [
         { stage: "impression", low_pct: null, high_pct: null, source: { layer: "L5", layer_name: "industry_objective", attribution_text: "ind", evidence_link: null }, confidence: "moderate", data_volume: {}, requires: [] },
         { stage: "hook", low_pct: 25, high_pct: 32, source: { layer: "L5", layer_name: "industry_objective", attribution_text: "ind", evidence_link: null }, confidence: "moderate", data_volume: {}, requires: [] },
         { stage: "click", low_pct: 0.9, high_pct: 1.4, source: { layer: "L5", layer_name: "industry_objective", attribution_text: "ind", evidence_link: null }, confidence: "moderate", data_volume: {}, requires: [] },
@@ -340,13 +339,13 @@ function makeV5Plan(overrides = {}) {
     test_structure: {
       structure_option: "A_multi_ad_single_adset",
       campaign_count: 1, ad_set_count: 1, ad_count: 8,
-      angles_planned: 4, angles_under_test: [], hooks_under_test: [],
+      angles_planned: 4, angles_under_test: [],
       significance_thresholds: { p_value_max: 0.05, min_outperformance_pct: 15, min_impressions_per_variant: 500, min_conversions_per_variant: 25 },
       minimum_data_window: { min_days_before_evaluation: 3, force_decision_at_day: 5, min_events_for_winner_call: 25 },
     },
     audience: {
       ad_sets: [
-        { ad_set_id_local: "ps-1", role: "prospecting", budget_split_pct: 100, expected_funnel_bands: [], targeting: { geo: { countries: ["US"] }, age_range: { min: 18, max: 65 }, advantage_plus_audience: true, lookalike_signal: { enabled: true, from: "past_customers", size_pct: 1 }, exclusions: ["past_customers"] }, optimization_event: "PURCHASE", optimization_event_source: "computeOptimizationEventCascade" },
+        { ad_set_id_local: "ps-1", role: "prospecting", budget_split_pct: 100, expected_bands: [], targeting: { geo: { countries: ["US"] }, age_range: { min: 18, max: 65 }, advantage_plus_audience: true, lookalike_signal: { enabled: true, from: "past_customers", size_pct: 1 }, exclusions: ["past_customers"] }, optimization_event: "PURCHASE", optimization_event_source: "computeOptimizationEventCascade" },
       ],
     },
     branch_points: BRANCH_IDS.map((id) => ({ branch_id: id, trigger_rule: "", playbook_ref: `diagnosticTree.${id}@v1`, alternatives: [], deterministic_diagnostics: [], user_action: "" })),
@@ -399,8 +398,7 @@ describe("buildV5ViewModel", () => {
 
   it("exposes hypothesis, test_structure, audienceAdSets, branchPoints", () => {
     const vm = buildV5ViewModel(makeV5Plan());
-    expect(vm.hypothesis.bet).toMatch(/incumbent/);
-    expect(vm.hypothesis.expected_funnel_bands).toHaveLength(6);
+    expect(vm.hypothesis.expected_bands).toHaveLength(6);
     expect(vm.testStructure.structure_option).toBe("A_multi_ad_single_adset");
     expect(vm.audienceAdSets).toHaveLength(1);
     expect(vm.branchPoints).toHaveLength(11);

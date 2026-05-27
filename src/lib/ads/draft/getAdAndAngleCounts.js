@@ -25,6 +25,12 @@
  *   2. v4 derived: plan_data.creative_capacity.suggested_angles
  *   3. fallback: 0
  *
+ * Priority cascade for ads-per-angle (recommended split):
+ *   1. v5 native: plan_data.test_structure.ads_per_angle
+ *   2. v4 derived: plan_data.creative_capacity.variants_per_angle
+ *   3. derived: ceil(adCount / angleCount) when both known
+ *   4. fallback: 0
+ *
  * The PlanBriefV5's AudienceGroups component computes this correctly today
  * — this helper extracts the same derivation so chat surfaces stay in sync
  * with the editor without re-implementing.
@@ -44,5 +50,10 @@ export function getAdAndAngleCounts(planData) {
   const v4Angles = data.creative_capacity?.suggested_angles;
   const angleCount = Number(v5Angles) || Number(v4Angles) || 0;
 
-  return { adCount, angleCount };
+  const v5AdsPerAngle = Number(data.test_structure?.ads_per_angle) || 0;
+  const v4AdsPerAngle = Number(data.creative_capacity?.variants_per_angle) || 0;
+  const derivedAdsPerAngle = adCount > 0 && angleCount > 0 ? Math.ceil(adCount / angleCount) : 0;
+  const adsPerAngle = v5AdsPerAngle || v4AdsPerAngle || derivedAdsPerAngle || 0;
+
+  return { adCount, angleCount, adsPerAngle };
 }

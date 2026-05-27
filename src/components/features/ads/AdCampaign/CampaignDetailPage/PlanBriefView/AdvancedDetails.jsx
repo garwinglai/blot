@@ -7,12 +7,11 @@ export default function AdvancedDetails({ vm, v5, auditLog }) {
   if (!vm && !v5) return null;
 
   // Strategist-v5 plans expose the new flat surfaces (decisionNotes, campaigns,
-  // hypothesisBet, CPA math) on `v5`. Older v4 plans only have `vm`. Each tab
-  // picks the richer source when available; v4 path stays untouched for
-  // legacy plans still on disk.
+  // CPA math) on `v5`. Older v4 plans only have `vm`. Each tab picks the
+  // richer source when available; v4 path stays untouched for legacy plans
+  // still on disk.
   const useV5 = !!v5 && (Array.isArray(v5.campaigns) && v5.campaigns.length > 0
     || (v5.decisionNotes?.length ?? 0) > 0
-    || v5.hypothesisBet
     || v5.targetCpaCents != null);
 
   return (
@@ -577,7 +576,6 @@ function countryLabel(code) {
 // ── Reasoning tab (v5 / strategist) ──────────────────────────────────
 //
 // Strategist plans don't carry the v4 decision-entries array. They carry:
-//   - hypothesisBet : one-line strategic bet (LLM-composed)
 //   - target / break-even / expected CPA at the plan root
 //   - decisionNotes : strategist heads-up cards { key, severity, title, detail }
 //   - restraintReasons : { not_doing, reason } pairs
@@ -587,9 +585,6 @@ function countryLabel(code) {
 
 function buildReasoningSummaryV5(v5) {
   const lines = [];
-  if (v5.hypothesisBet) {
-    lines.push(`Strategic bet\n  ${v5.hypothesisBet}`);
-  }
   const cpaLine = formatCpaMathLine(v5);
   if (cpaLine) lines.push(cpaLine);
   (v5.decisionNotes || []).forEach((note) => {
@@ -626,8 +621,7 @@ function severityLabel(sev) {
 }
 
 function ReasoningTabV5({ v5 }) {
-  const hasAny = v5.hypothesisBet
-    || v5.targetCpaCents != null
+  const hasAny = v5.targetCpaCents != null
     || v5.breakEvenCpaCents != null
     || v5.expectedCpaCents != null
     || (v5.decisionNotes?.length ?? 0) > 0
@@ -642,13 +636,6 @@ function ReasoningTabV5({ v5 }) {
         <p className="text-[11px] uppercase tracking-wide text-slate">Strategy &amp; trade-offs</p>
         <CopyButton text={buildReasoningSummaryV5(v5)} label="Copy summary" />
       </div>
-
-      {v5.hypothesisBet && (
-        <div className="rounded-lg border border-slate/15 bg-paper px-4 py-3">
-          <p className="text-[11px] uppercase tracking-wide text-slate mb-1">Strategic bet</p>
-          <p className="text-[13px] text-ink leading-snug">{v5.hypothesisBet}</p>
-        </div>
-      )}
 
       {(v5.targetCpaCents != null || v5.breakEvenCpaCents != null || v5.expectedCpaCents != null) && (
         <div className="rounded-lg border border-slate/15 bg-paper px-4 py-3 space-y-1.5">

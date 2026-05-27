@@ -10,6 +10,7 @@ import { getAuthUser } from "@/lib/utils/withAuth";
 import { appendAuditEntry, buildStrategicSnapshot } from "@/lib/ads/business/planAudit";
 import { runPreLaunchChecks } from "@/lib/ads/business/preLaunchChecks";
 import { pushPlanToMeta } from "@/services/meta/campaigns/push";
+import { buildAnglesFromExperiments } from "@/lib/ads/plan/v5/buildAnglesFromExperiments";
 
 export async function POST(request, { params }) {
   try {
@@ -102,12 +103,19 @@ export async function POST(request, { params }) {
       );
     }
 
-    // ── v5 pre-push angle backfill (master Section 8 step 3) ──
-    // For v5 plans, freeze the committed angles + hooks into
-    // plan_data.test_structure so the analyzer (Phase F) can attribute
-    // performance per angle. Increment plan_data.version. v4 plans skipped.
+    // ── v5 pre-push angle backfill (safety net) ──
+    // Approve-creatives is the primary place this runs — it freezes the
+    // selected angles + LLM-generated test-framing hypothesis into
+    // plan_data.test_structure. We re-run here so that if approve-creatives
+    // didn't (older flow, partial failure) the analyzer still has angle
+    // attribution. buildAnglesFromExperiments preserves any prior hypothesis
+    // text on the plan, so this is safe to re-run.
     if (plan.plan_data?.plan_version === "5.0" && plan.plan_data?.test_structure) {
-      const backfilled = backfillV5AnglesPrePush({ planData: plan.plan_data, experiments, generatedAds });
+      const backfilled = buildAnglesFromExperiments({
+        planData: plan.plan_data,
+        experiments,
+        generatedAds,
+      });
       const { error: backfillErr } = await supabase
         .from("campaign_plans")
         .update({ plan_data: backfilled })
@@ -301,50 +309,3 @@ export async function POST(request, { params }) {
   }
 }
 
-/**
- * Master Section 8 step 3: before Meta push, freeze the committed angles +
- * hooks from creative_experiments into plan_data.test_structure. Increment
- * plan_data.version. Append an audit_log entry of type angle_backfill_pre_push.
- *
- * Pure function — caller persists. Tested implicitly via push integration.
- */
-function backfillV5AnglesPrePush({ planData, experiments, generatedAds }) {
-  const angles = (experiments || []).map((e) => ({
-    angle_id: e.angle_id || null,
-    experiment_id: e.id,
-    ads_assigned: (generatedAds || []).filter((a) => a.experiment_id === e.id).length,
-    hypothesis: "",
-    source: "creative_experiments",
-    confidence: "moderate",
-  }));
-  const hooks = (experiments || []).flatMap((e) =>
-    (e.hooks || []).map((h, idx) => ({
-      hook_id: `${e.id}_hook_${idx}`,
-      attached_to_angle: e.angle_id || null,
-      creative_id: e.id,
-      text: typeof h === "string" ? h : (h?.text || ""),
-    }))
-  );
-  const auditLog = Array.isArray(planData.audit_log) ? planData.audit_log : [];
-  const nextVersion = (planData.version || 1) + 1;
-  return {
-    ...planData,
-    version: nextVersion,
-    test_structure: {
-      ...planData.test_structure,
-      angles_under_test: angles,
-      hooks_under_test: hooks,
-    },
-    audit_log: [
-      ...auditLog,
-      {
-        type: "angle_backfill_pre_push",
-        at: new Date().toISOString(),
-        version_after: nextVersion,
-        angle_count: angles.length,
-        hook_count: hooks.length,
-        ad_count: (generatedAds || []).length,
-      },
-    ],
-  };
-}

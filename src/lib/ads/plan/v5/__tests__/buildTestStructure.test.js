@@ -24,10 +24,10 @@ describe("buildTestStructure", () => {
     expect(r2.ad_set_count).toBe(2);
   });
 
-  it("angles_under_test and hooks_under_test are empty at draft", () => {
+  it("angles_under_test is empty at draft", () => {
     const r = buildTestStructure(BASE);
     expect(r.angles_under_test).toEqual([]);
-    expect(r.hooks_under_test).toEqual([]);
+    expect(r.hooks_under_test).toBeUndefined();
   });
 
   it("significance_thresholds match master Section 3 verbatim", () => {
@@ -51,6 +51,22 @@ describe("buildTestStructure", () => {
     const r = buildTestStructure(BASE);
     expect(r.angles_planned).toBeGreaterThanOrEqual(2);
     expect(r.ad_count).toBeGreaterThanOrEqual(3); // computeAdsPerAdSet floor
+  });
+
+  it("persists ads_per_angle from creativeCapacity.variants_per_angle", () => {
+    // creativeCapacity computes variants_per_angle (1 when <6 creatives, 2 when ≥6)
+    // and the buildTestStructure surface now carries it through for the Phase 1
+    // recommended-split prompt. Previously discarded.
+    const r = buildTestStructure(BASE);
+    expect(r.ads_per_angle).toBeGreaterThanOrEqual(1);
+    expect(r.ads_per_angle).toBeLessThanOrEqual(2);
+  });
+
+  it("persists confidence label from creativeCapacity", () => {
+    // confidence is "tight" | "moderate" | "high" | "estimated" — the Phase 1
+    // prompt can flag tight budgets without re-deriving the math.
+    const r = buildTestStructure(BASE);
+    expect(["tight", "moderate", "high", "estimated"]).toContain(r.confidence);
   });
 });
 

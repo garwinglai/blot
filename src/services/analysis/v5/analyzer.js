@@ -27,7 +27,7 @@
 import { isV5Plan } from "@/hooks/plan/planViewModel";
 import { computeFunnelStates } from "./computeFunnelStates";
 import { dispatchUnmeasured } from "./dispatchUnmeasured";
-import { stagesForCreativeMix } from "@/lib/ads/plan/v5/funnelTaxonomy.constants";
+import { stagesForCreativeMix, legacyStageBandsFromExpectedBands } from "@/lib/ads/plan/v5/funnelTaxonomy.constants";
 import { SEQUENTIAL_BRANCHES, PARALLEL_BRANCHES, LATE_BRANCHES } from "./branches";
 import { findConflicts } from "./findConflicts";
 import { applyLikelyConsequence } from "./applyLikelyConsequence";
@@ -72,7 +72,12 @@ export function runV5Analyzer({
   const analyzedAt = new Date().toISOString();
   const planVersion = plan.version || plan.plan_data?.version || 1;
 
-  const bands = plan.plan_data?.hypothesis?.expected_funnel_bands || [];
+  // Path C: plan writes `expected_bands` (unified shape, 15 entries kind-tagged).
+  // computeFunnelStates expects legacy stage-band shape; convert at boundary.
+  // Branches that need non-stage bands (deliveryFailure, hookFailure,
+  // checkoutFriction) read them directly from `expected_bands` by metric key.
+  const expectedBands = plan.plan_data?.hypothesis?.expected_bands || [];
+  const bands = legacyStageBandsFromExpectedBands(expectedBands);
   const creativeMix = plan.plan_data?.test_structure?.creative_mix || "mixed";
   const stages = stagesForCreativeMix(creativeMix);
 

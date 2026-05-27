@@ -58,7 +58,7 @@ describe("generation → cohort_drafts → bridge round-trip", () => {
       reconcileStatuses([creative]),
     );
     expect(experiments).toHaveLength(1);
-    expect(experiments[0].hooks).toEqual([]); // hook field deprecated
+    expect(experiments[0].hooks).toBeUndefined(); // hook field removed
     expect(experiments[0].headlines).toContainEqual({ text: validGeneratedAd.headline });
     expect(experiments[0].primary_text).toHaveLength(2);
     expect(experiments[0].primary_text.map((p) => p.text)).toEqual([

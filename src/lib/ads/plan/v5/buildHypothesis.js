@@ -1,79 +1,120 @@
 /**
  * Build hypothesis for v5 plan_data.
  *
- * Master Section 3: hypothesis = bet (LLM cosmetic, merged later) +
- * target_cpa_band + expected_funnel_bands + profitability_verdict +
- * expected_unit_economics.
+ * Master Section 3: hypothesis = target_cpa_band + expected_bands +
+ * profitability_verdict + expected_unit_economics + seasonality_note.
  *
- * Pure composition over existing computeTargetCpa, computeProfitabilityCheck,
- * and buildExpectedFunnelBands. The LLM-supplied `bet` string is merged into
- * the result by the caller (proposePlanDocument tool).
+ * Path C (2026-05-26): bands are resolved at the product level by
+ * refreshProductBands and cached on `products.expected_bands`. This function
+ * stays SYNC — it accepts the pre-resolved base bands as input, synthesizes
+ * the two per-plan metrics (impression count, margin_adjusted_roas), and
+ * composes the final hypothesis object.
  *
- * Phase B target_cpa_band uses ±20% wireframe spread; Phase E pulls real
- * attribution_text from the resolved waterfall layer. Bayesian blending of
- * the target_cpa point estimate stays a future enhancement.
+ * Profitability inputs (cpm/ctr/cvr) are derived from the bands array
+ * (cpm.point, click.point, purchase.point) instead of being passed in
+ * separately. Single source of truth: the bands array.
  */
 
 import { computeTargetCpa } from "@/lib/ads/business/computeTargetCpa";
 import { computeProfitabilityCheck } from "@/lib/ads/business/profitabilityCheck";
-import { buildExpectedFunnelBands } from "./buildExpectedFunnelBands";
+import { addSyntheticPlanLevelBands } from "@/lib/ads/business/resolveExpectedBands";
 import { describeSeasonality } from "@/lib/ads/business/seasonality";
 
-// Source: Phase B wireframe spread; component-level Bayesian blending lives
-// in rollupMetricsFromCampaigns.blendMetric (CPM/CTR upper-funnel) | confidence: LOW
+// Source: Phase B wireframe spread | confidence: LOW
 const TARGET_CPA_SPREAD = 0.2;
 
-// Source: master §6 source layer→confidence | confidence: HIGH
-const SOURCE_LAYER = {
-  this_product_history:    { layer: "L1", layer_name: "this_product_history" },
-  this_brand_history:      { layer: "L2", layer_name: "this_brand_history" },
-  blot_platform:           { layer: "L3", layer_name: "blot_platform_exact" },
-  platform_exact:          { layer: "L3", layer_name: "blot_platform_exact" },
-  blot_platform_relaxed:   { layer: "L4", layer_name: "blot_platform_relaxed" },
-  platform_relaxed:        { layer: "L4", layer_name: "blot_platform_relaxed" },
-  industry_objective:      { layer: "L5", layer_name: "industry_objective_curated" },
-  industry_external:       { layer: "L6", layer_name: "industry_pooled" },
-  industry_cross_industry: { layer: "L7", layer_name: "cross_industry_medians" },
-};
 const VERDICT_STATE = { green: "strong", amber: "tight", red: "weak" };
 
 function profitabilityVerdict(p) {
-  if (!p) return { state: "weak", expected_roas: null, break_even_roas: null, gap_pct: null, reasoning: "Insufficient inputs to project profitability.", alternatives: [] };
-  return { state: VERDICT_STATE[p.verdict] || "tight", expected_roas: p.projectedRoas, break_even_roas: p.breakEvenRoas, gap_pct: p.gapPct, reasoning: "", alternatives: p.alternatives || [] };
+  if (!p) {
+    return {
+      state: "weak", expected_roas: null, break_even_roas: null, gap_pct: null,
+      reasoning: "Insufficient inputs to project profitability.", alternatives: [],
+    };
+  }
+  return {
+    state: VERDICT_STATE[p.verdict] || "tight",
+    expected_roas: p.projectedRoas, break_even_roas: p.breakEvenRoas, gap_pct: p.gapPct,
+    reasoning: "", alternatives: p.alternatives || [],
+  };
 }
 
-export function buildHypothesis({
-  aovCents = null, marginPercent = null,
-  cpmCents = null, ctrPct = null, cvrPct = null,
-  dailyBudgetCents = null, durationDays = null,
-  resolvedBenchmarks = null, industry = null, creativeMix = "mixed",
-  audienceRole = "prospecting",
-  launchDate = new Date().toISOString(),
-} = {}) {
-  const targetCpaCents = computeTargetCpa(aovCents, marginPercent);
-  const sourceKey = resolvedBenchmarks?.source || "industry_cross_industry";
-  const layer = SOURCE_LAYER[sourceKey] || SOURCE_LAYER.industry_cross_industry;
-  // Prefer the resolver-provided attribution_text (Phase E real waterfall
-  // wording per master §6); fall back to a deterministic layer label only
-  // when the resolver didn't surface one.
-  const attributionText = resolvedBenchmarks?.attributionText || `Based on ${layer.layer_name}`;
-  const evidenceLink = resolvedBenchmarks?.evidenceLink || null;
-  const dataVolume = resolvedBenchmarks?.dataVolume || { campaigns: resolvedBenchmarks?.campaignCount ?? 0, events: 0 };
+function pointForMetric(bands, metric) {
+  const band = (bands || []).find((b) => b.metric === metric);
+  if (!band) return null;
+  if (band.point != null) return band.point;
+  if (band.low != null && band.high != null) return (band.low + band.high) / 2;
+  return null;
+}
 
-  const target_cpa_band = {
+/**
+ * Derive a target_cpa_band entry from the resolved bands' CPA + the
+ * computed target_cpa point estimate. Uses the band's source attribution
+ * when present so the brief renders provenance correctly.
+ */
+function buildTargetCpaBand({ targetCpaCents, cpaBand }) {
+  const source = cpaBand?.source || {
+    tier: "tier3_unavailable",
+    tier_label: "Benchmarks unavailable",
+    attribution_text: "No cached CPA band for this product",
+    evidence_link: null,
+  };
+  return {
     low_cents: targetCpaCents > 0 ? Math.floor(targetCpaCents * (1 - TARGET_CPA_SPREAD)) : 0,
     high_cents: targetCpaCents > 0 ? Math.ceil(targetCpaCents * (1 + TARGET_CPA_SPREAD)) : 0,
     point_estimate_cents: targetCpaCents,
-    source: { layer: layer.layer, layer_name: layer.layer_name, attribution_text: attributionText, evidence_link: evidenceLink },
-    confidence: resolvedBenchmarks?.confidence || "low",
-    data_volume: dataVolume,
+    source,
+    confidence: cpaBand?.confidence || "low",
+    data_volume: cpaBand?.data_volume || {},
   };
+}
 
-  const profitability = computeProfitabilityCheck({ aovCents, marginPercent, cpmCents, ctrPct, cvrPct, dailyBudgetCents, durationDays, launchDate });
-  const expected_funnel_bands = buildExpectedFunnelBands({
-    resolvedBenchmarks, industry, creativeMix,
-    audienceRole, aovCents, dailyBudgetCents, durationDays, launchDate,
+/**
+ * @param {Object} args
+ * @param {Array} args.expectedBands — base bands array (12-13 entries from product cache OR fresh resolve). Synthetic per-plan metrics will be added by this function.
+ * @param {number} args.aovCents
+ * @param {number} args.marginPercent
+ * @param {number} args.dailyBudgetCents
+ * @param {number} args.durationDays
+ * @param {"video"|"static_only"|"mixed"} [args.creativeMix="mixed"]
+ * @param {string} [args.launchDate]
+ * @returns {Object} hypothesis
+ */
+export function buildHypothesis({
+  expectedBands = [],
+  aovCents = null, marginPercent = null,
+  dailyBudgetCents = null, durationDays = null,
+  creativeMix = "mixed",
+  launchDate = new Date().toISOString(),
+} = {}) {
+  const targetCpaCents = computeTargetCpa(aovCents, marginPercent);
+
+  // Derive profitability inputs from the bands array — single source of truth.
+  // CPM band is in USD; convert to cents for downstream math.
+  const cpmUsd = pointForMetric(expectedBands, "cpm");
+  const cpmCents = cpmUsd != null ? Math.round(cpmUsd * 100) : null;
+  const ctrPct = pointForMetric(expectedBands, "click");
+  const cvrPct = pointForMetric(expectedBands, "purchase");
+
+  // Add per-plan synthetic bands (impression count, margin_adjusted_roas).
+  const finalBands = addSyntheticPlanLevelBands(expectedBands, {
+    dailyBudgetCents, durationDays, marginPercent, creativeMix,
   });
+  const tierCounts = finalBands.reduce((acc, b) => {
+    const t = b?.source?.tier || "unknown";
+    acc[t] = (acc[t] || 0) + 1;
+    return acc;
+  }, {});
+  console.info(`[Path C] buildHypothesis bandsIn=${expectedBands.length} bandsOut=${finalBands.length} syntheticsAdded=${finalBands.length - expectedBands.length} tiers=${JSON.stringify(tierCounts)}`);
+
+  const cpaBand = finalBands.find((b) => b.metric === "cpa") || null;
+  const target_cpa_band = buildTargetCpaBand({ targetCpaCents, cpaBand });
+
+  const profitability = computeProfitabilityCheck({
+    aovCents, marginPercent, cpmCents, ctrPct, cvrPct,
+    dailyBudgetCents, durationDays, launchDate,
+  });
+
   const seasonality_note = describeSeasonality({ startDate: launchDate, durationDays });
 
   const grossPerSale = aovCents && marginPercent ? Math.round(aovCents * (marginPercent / 100)) : 0;
@@ -89,9 +130,8 @@ export function buildHypothesis({
   };
 
   return {
-    bet: "", // LLM cosmetic merged by proposePlanDocument
     target_cpa_band,
-    expected_funnel_bands,
+    expected_bands: finalBands,
     profitability_verdict: profitabilityVerdict(profitability),
     expected_unit_economics,
     launch_date: launchDate,

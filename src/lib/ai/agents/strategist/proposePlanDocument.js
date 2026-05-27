@@ -44,12 +44,10 @@ export function createProposePlanDocumentTool(context) {
 
   return tool({
     description: isV5
-      ? "Create a v5 campaign plan. Blot has already computed budget, audience, target CPA, expected funnel bands, and every other numerical field — they are NOT your concern. Provide only: hypothesis_bet (one short sentence summarizing the strategic bet, no numbers), and optional restraint_reasons (plain-language reasons for things the plan is intentionally NOT doing). Do NOT pass campaign_name, budget_cents, objective, or any other field — extras will be ignored."
+      ? "Create a v5 campaign plan. Blot has already computed budget, audience, target CPA, expected funnel bands, and every other numerical field — they are NOT your concern. Provide only optional restraint_reasons (plain-language reasons for things the plan is intentionally NOT doing). Do NOT pass campaign_name, budget_cents, objective, or any other field — extras will be ignored."
       : "Create a structured campaign plan document for the FIRST time in a conversation. Call when you have: objective, budget, and audience. The tool automatically computes ad sets, CTAs, success targets, creative capacity, learning phase projections, and checkpoint schedule. You provide core campaign fields; the tool computes all strategy and structure. DO NOT call this tool for changes to an existing plan — use propose_plan_edit instead. This tool will error if a draft plan already exists in the conversation.",
     inputSchema: z.object({
-      // ── v5 cosmetic fields (master Section 16 LLM call sites #1 + #2) ──
-      // Source: master doc Section 16 hard never-allowed list | confidence: HIGH
-      hypothesis_bet: z.string().max(200).optional().describe("v5 only: one short sentence (≤200 chars) summarizing the campaign's strategic bet. No numbers, no thresholds, no budget claims."),
+      // ── v5 cosmetic fields ──
       restraint_reasons: z.array(z.object({
         not_doing: z.string(),
         reason: z.string().max(160),
@@ -100,6 +98,10 @@ export function createProposePlanDocumentTool(context) {
       // AOV in cents — pass through from prefilled.aov_cents (selected product price).
       // Nullish because the user may not have picked a product yet (no Shopify fallback).
       aov_cents: z.number().int().min(0).nullish().describe("Average order value in cents — from prefilled.aov_cents"),
+      // Unit price in cents — passed through from the user's selected products row.
+      // Distinct from aov_cents: price is per-unit, aov is per-order (can differ
+      // for bundles/discounts). Persisted on plan_data for the brief.
+      price_cents: z.number().int().min(0).nullish().describe("Product unit price in cents — from the selected products row"),
       // Phase 4C: learning-derived fields. AI must pass these through verbatim
       // from the prefilled values. They are nullish — absent for first-time campaigns.
       expected_cpa_cents: z.number().int().min(0).nullish().describe("Historical-blend expected CPA from prefilled.expected_cpa_cents"),
@@ -125,11 +127,7 @@ export function createProposePlanDocumentTool(context) {
       }
 
       // v5 cosmetic args validation — hard fail when LLM tries to smuggle numbers.
-      // Source: master Section 16 hard never-allowed list #1 | confidence: HIGH
       const NUMERIC_LEAK = /\$\s?\d|\d\s?%|\d+\s?(cpa|roas|cpc|cpm|atc|cvr)/i;
-      if (rawArgs.hypothesis_bet && NUMERIC_LEAK.test(rawArgs.hypothesis_bet)) {
-        return JSON.stringify({ error: "hypothesis_bet must not contain numerical claims (CPA, %, $, ROAS). Blot computes numbers; this field is cosmetic." });
-      }
       if (Array.isArray(rawArgs.restraint_reasons)) {
         for (const r of rawArgs.restraint_reasons) {
           if (r?.reason && NUMERIC_LEAK.test(r.reason)) {
@@ -150,6 +148,7 @@ export function createProposePlanDocumentTool(context) {
         product_focus: rawArgs.product_focus || prefilled?.product_focus || "",
         margin_percent: rawArgs.margin_percent ?? prefilled?.margin_percent ?? null,
         aov_cents: rawArgs.aov_cents ?? prefilled?.aov_cents ?? null,
+        price_cents: rawArgs.price_cents ?? prefilled?.price_cents ?? null,
         schedule: rawArgs.schedule || prefilled?.schedule || {},
         image_urls: rawArgs.image_urls || prefilled?.image_urls || [],
         asset_ids: rawArgs.asset_ids?.length ? rawArgs.asset_ids : (prefilled?.asset_ids || []),
@@ -230,6 +229,7 @@ export function createProposePlanDocumentTool(context) {
       // by email/repeat/direct buyers and would make break-even math dishonest.
       const aovCents = args.aov_cents || null;
       const marginPercent = args.margin_percent || null;
+      const priceCents = args.price_cents || null;
       let targetRoas = null;
       let targetCpaCents = null;
 
@@ -487,9 +487,10 @@ export function createProposePlanDocumentTool(context) {
         // which assets the user already shared (vs prompting for upload).
         asset_ids: args.asset_ids || [],
         product_groups: args.product_groups || [],
-        // Margin + AOV (persisted for updates/regeneration)
+        // Margin + AOV + unit price (persisted for updates/regeneration + brief render)
         margin_percent: marginPercent,
         aov_cents: aovCents,
+        price_cents: priceCents,
         // Profitability check — central viability prediction
         predictions,
         metrics_source: metricsSource,
@@ -612,7 +613,6 @@ export function createProposePlanDocumentTool(context) {
           planData.campaigns = llmPlanData.campaigns;
           planData.ad_sets = (llmPlanData.campaigns[0]?.ad_sets || []);
           planData.optimization_event = llmPlanData.campaigns[0]?.ad_sets?.[0]?.optimization_event || planData.optimization_event;
-          planData.hypothesis_bet = llmPlanData.hypothesis_bet || planData.hypothesis_bet || null;
           planData.restraint_reasons = llmPlanData.restraint_reasons || [];
           planData.decision_context = prefilled.decision_context || null;
           planData.proposed_plan_meta = prefilled.proposed_plan_meta || null;
@@ -727,13 +727,12 @@ export function createProposePlanDocumentTool(context) {
 
 /**
  * Merge v5 fields from prefilled into plan_data, applying the LLM cosmetic
- * additions (hypothesis.bet, restraint[].reason). Master doc Sections 3 + 16.
+ * additions (restraint[].reason). Master doc Sections 3 + 16.
  *
  * Numeric leak guard already ran at the execute() entry — by the time we
- * reach here, hypothesis_bet and restraint_reasons are safe cosmetic strings.
+ * reach here, restraint_reasons are safe cosmetic strings.
  */
 function mergeV5Fields(prefilled, rawArgs) {
-  const bet = (rawArgs.hypothesis_bet || "").trim();
   const reasonsByKey = new Map(
     (rawArgs.restraint_reasons || []).map((r) => [r.not_doing, r.reason || ""])
   );
@@ -743,7 +742,7 @@ function mergeV5Fields(prefilled, rawArgs) {
     funnel_taxonomy_id: prefilled.funnel_taxonomy_id,
     playbook_versions: prefilled.playbook_versions,
     source_inputs_snapshot: prefilled.source_inputs_snapshot,
-    hypothesis: { ...prefilled.hypothesis, bet },
+    hypothesis: prefilled.hypothesis,
     test_structure: prefilled.test_structure,
     audience: prefilled.audience,
     branch_points: prefilled.branch_points,

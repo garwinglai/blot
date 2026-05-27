@@ -10,7 +10,7 @@ const PLAN = {
     product_focus: { landing_page_url: "https://lp.test", handle: "tee", checkout_url: "https://checkout.test" },
     _shopifyConnected: true,
     hypothesis: {
-      expected_funnel_bands: [
+      expected_bands: [
         { stage: "lpv", low_pct: 80, high_pct: 92, source: SOURCE, confidence: "high", requires: [] },
         { stage: "atc", low_pct: 8,  high_pct: 14, source: SOURCE, confidence: "moderate", requires: [] },
         { stage: "purchase", low_pct: 25, high_pct: 40, source: SOURCE, confidence: "moderate", requires: [] },

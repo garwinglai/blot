@@ -130,12 +130,12 @@ function buildMarkdownComponents({ onSendMessage, goChipStale } = {}) { return {
     </ol>
   ),
   li: ({ children }) => <li className="pl-1">{children}</li>,
-  h2: ({ children }) => <h2 className="text-[17px] font-semibold mt-6 mb-2.5 text-ink leading-tight">{children}</h2>,
-  h3: ({ children }) => <h3 className="text-[15px] font-semibold mt-5 mb-2 text-ink leading-tight">{children}</h3>,
+  h2: ({ children }) => <h2 className="text-[15px] font-semibold mt-6 mb-2.5 text-ink leading-tight">{children}</h2>,
+  h3: ({ children }) => <h3 className="text-[13px] font-semibold mt-5 mb-2 text-ink leading-tight">{children}</h3>,
   hr: () => <hr className="my-4 border-slate/20" />,
   table: ({ children }) => (
     <div className="my-3 overflow-x-auto rounded-lg border border-silver/40">
-      <table className="w-full text-[13px] text-ink border-collapse">{children}</table>
+      <table className="w-full text-xs text-ink border-collapse">{children}</table>
     </div>
   ),
   thead: ({ children }) => <thead className="bg-silver/30 text-left">{children}</thead>,
@@ -155,7 +155,7 @@ function buildMarkdownComponents({ onSendMessage, goChipStale } = {}) { return {
     );
   },
   blockquote: ({ children }) => (
-    <blockquote className="border-l-2 border-ink/15 pl-4 my-3 text-sm text-ink/75 [&>p]:mb-1 [&>p:last-child]:mb-0 [&_strong:first-child]:text-ink [&_ul]:my-1 [&_ul]:pl-4 [&_ul]:space-y-0.5 [&_li]:pl-0">
+    <blockquote className="border-l-2 border-ink/15 pl-4 my-3 text-[13px] text-ink/75 [&>p]:mb-1 [&>p:last-child]:mb-0 [&_strong:first-child]:text-ink [&_ul]:my-1 [&_ul]:pl-4 [&_ul]:space-y-0.5 [&_li]:pl-0">
       {children}
     </blockquote>
   ),
@@ -345,7 +345,7 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
     return (
       <div className="py-2">
         <div
-          className="inline-block bg-ink text-paper px-4 py-3 max-w-[85%]"
+          className="inline-block bg-ink text-paper px-4 py-3 max-w-[85%] text-sm"
           style={{ borderRadius: "12px 12px 12px 0" }}
         >
           <MessageContent content={message.content} isUser={true} variant={variant} products={products} assets={assets} />
@@ -418,7 +418,7 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
       className="py-3 data-[pulse=true]:ring-2 data-[pulse=true]:ring-plum data-[pulse=true]:ring-offset-2 data-[pulse=true]:rounded-lg transition-shadow duration-300"
     >
       <AgentLabel mode={message.metadata?.mode} agentType={message.metadata?.agent_type} />
-      <div className="max-w-prose text-ink leading-relaxed">
+      <div className="w-full text-ink leading-relaxed text-sm">
         {renderProseWithCards({ message, variant, onSendMessage, goChipStale, planContinueHidden })}
         {Array.isArray(message.metadata?.generated_images) && message.metadata.generated_images.length > 0 && (
           <GeneratedImageList
@@ -467,7 +467,7 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
           />
         )}
         {hasProductSelectionChoice && !shouldShowProductSelectionChoice && productSelectionCompletedCount?.get?.(message.id) != null && (
-          <p className="mt-3 text-sm text-slate/80 italic">
+          <p className="mt-3 text-xs text-slate/80 italic">
             {productSelectionCompletedCount.get(message.id)} {productSelectionCompletedCount.get(message.id) === 1 ? "image" : "images"} selected
           </p>
         )}
@@ -512,10 +512,10 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
           />
         )}
         {hasPlanDocument && latestPlanMessageId && message.id !== latestPlanMessageId && (
-          <p className="mt-3 text-sm text-slate/60 italic">Plan updated</p>
+          <p className="mt-3 text-xs text-slate/60 italic">Plan updated</p>
         )}
         {hasPlanDocument && (!latestPlanMessageId || message.id === latestPlanMessageId) && planRevising && (
-          <p className="mt-3 text-sm text-slate/60 italic">Revising plan...</p>
+          <p className="mt-3 text-xs text-slate/60 italic">Revising plan...</p>
         )}
         {message.metadata?.panel_request && (
           <PanelRequestCard

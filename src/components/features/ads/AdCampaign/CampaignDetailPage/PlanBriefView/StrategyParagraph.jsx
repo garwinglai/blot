@@ -1,6 +1,5 @@
 "use client";
 
-import BetLine from "./v5/BetLine";
 import { getAdAndAngleCounts } from "@/lib/ads/draft/getAdAndAngleCounts";
 
 // Curated Summary copy for the plan view. Opens with the user's product and
@@ -8,7 +7,7 @@ import { getAdAndAngleCounts } from "@/lib/ads/draft/getAdAndAngleCounts";
 // (campaigns / audience groups / angles / creatives) so they know what's
 // been drafted for them. Lives at the top of the plan — the rest of the
 // brief is the supporting detail behind this paragraph.
-export default function StrategyParagraph({ vm, bet, brandKit }) {
+export default function StrategyParagraph({ vm, brandKit }) {
   if (!vm) return null;
 
   const audienceCount = vm.adSetCount || 1;
@@ -40,7 +39,6 @@ export default function StrategyParagraph({ vm, bet, brandKit }) {
 
   return (
     <div className="space-y-2.5">
-      {bet && <BetLine bet={bet} />}
       <p className="text-[14px] text-ink/85 leading-relaxed">
         {opener}, my suggestion is to set up{" "}
         <strong className="text-ink font-medium">1 campaign</strong> to test against{" "}

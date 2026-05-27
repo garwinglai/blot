@@ -25,6 +25,7 @@ const validProposal = {
       anchor_quote: "softest tee I have ever worn, holds up wash after wash",
       anchor_source: "review",
       competitor_differentiation: "Most competitors lead with style; this leans on tactile longevity which our reviews specifically call out.",
+      angle_strategy: "desire",
     },
     {
       label: "Social proof",
@@ -34,6 +35,7 @@ const validProposal = {
       anchor_quote: "five stars from real verified buyers",
       anchor_source: "past_winner",
       competitor_differentiation: "Generic skincare leads with ingredients; we lead with the count of repeat purchasers nobody else can claim.",
+      angle_strategy: "social_proof",
     },
   ],
   asset_mapping: [
@@ -101,6 +103,22 @@ describe("creativePlanProposalSchema", () => {
       creativePlanProposalSchema.parse({
         ...validProposal,
         angles: [{ ...validProposal.angles[0], awareness_level: "vibing" }],
+      }),
+    ).toThrow();
+  });
+
+  it("rejects angle missing angle_strategy (required for cohort diversity)", () => {
+    const { angle_strategy: _, ...noStrategy } = validProposal.angles[0];
+    expect(() =>
+      creativePlanProposalSchema.parse({ ...validProposal, angles: [noStrategy] }),
+    ).toThrow();
+  });
+
+  it("rejects invalid angle_strategy enum value", () => {
+    expect(() =>
+      creativePlanProposalSchema.parse({
+        ...validProposal,
+        angles: [{ ...validProposal.angles[0], angle_strategy: "vibes" }],
       }),
     ).toThrow();
   });

@@ -73,7 +73,6 @@ export function llmPlanToPlanData(llmPlan, ctx = {}) {
       : null,
 
     // Cosmetic v5 fields
-    hypothesis_bet: llmPlan.hypothesis_bet || null,
     restraint_reasons: llmPlan.restraint_reasons || [],
 
     // Source product (for downstream creative pipeline)

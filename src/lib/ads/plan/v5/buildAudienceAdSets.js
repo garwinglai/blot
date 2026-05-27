@@ -6,12 +6,12 @@
  * targeting + Advantage+ OFF. SAC rules applied inline on the v5 shape (the
  * existing applyConstraintRegime targets v4 only; we don't modify it).
  *
- * Per-ad-set bands: per master §7, prospecting and retention should have
- * different expected_funnel_bands (retargeting CTR is ~1.6× prospecting,
- * CVR is ~3.7×). We accept a `buildBandsForRole(role)` callback so each
- * ad set generates its own bands without coupling this builder to the
- * funnel-band logic. Callers pass `null` to fall back to the legacy shared
- * `expectedFunnelBands` array.
+ * Per-ad-set bands (Path C, 2026-05-26): per master §7, prospecting and
+ * retention have different expected bands (retargeting CTR ~1.6× prospecting,
+ * CVR ~3.7×). We accept a `buildBandsForRole(role)` callback so each ad set
+ * generates its own bands without coupling this builder to band-resolution
+ * logic. Bands written under `expected_bands` (new unified shape) — kind-tagged
+ * entries consumers filter by metric or kind.
  */
 
 import { buildAudienceArchitecture } from "@/lib/ads/business/audienceStrategy";
@@ -20,11 +20,11 @@ import { splitDailyBudgetByCount } from "@/lib/ads/business/computeAdSetCount";
 // Source: master Section 9 default age range | confidence: HIGH
 const DEFAULT_AGE = Object.freeze({ min: 18, max: 65 });
 
-function v5AdSet({ role, dailySpendCents, dailyBudgetCents, targeting, optimizationEvent, expectedFunnelBands, advantageAudience }) {
+function v5AdSet({ role, dailySpendCents, dailyBudgetCents, targeting, optimizationEvent, expectedBands, advantageAudience }) {
   const split = dailyBudgetCents > 0 ? Math.round((dailySpendCents / dailyBudgetCents) * 100) : 100;
   return {
     ad_set_id_local: `local_${role}`, role, budget_split_pct: split,
-    expected_funnel_bands: expectedFunnelBands,
+    expected_bands: expectedBands,
     targeting: { ...targeting, advantage_plus_audience: !!advantageAudience, age_range: { ...DEFAULT_AGE } },
     optimization_event: optimizationEvent,
     optimization_event_source: "computeOptimizationEventCascade",
@@ -59,7 +59,7 @@ export function buildAudienceAdSets({
   geo = null,
   customerListAudiences = null,
   optimizationEvent = "PURCHASE",
-  expectedFunnelBands = [],
+  expectedBands = [],
   buildBandsForRole = null,
   constraintRegime = "STANDARD",
 } = {}) {
@@ -70,7 +70,7 @@ export function buildAudienceAdSets({
     dailyBudgetCents,
     targeting: buildAudienceArchitecture({ adSetRole: "prospecting", customerListAudiences, geo }),
     optimizationEvent,
-    expectedFunnelBands: bandsFor("prospecting", buildBandsForRole, expectedFunnelBands),
+    expectedBands: bandsFor("prospecting", buildBandsForRole, expectedBands),
     advantageAudience: true,
   })];
 
@@ -81,7 +81,7 @@ export function buildAudienceAdSets({
       dailyBudgetCents,
       targeting: buildAudienceArchitecture({ adSetRole: "retention", customerListAudiences, geo }),
       optimizationEvent,
-      expectedFunnelBands: bandsFor("retargeting", buildBandsForRole, expectedFunnelBands),
+      expectedBands: bandsFor("retargeting", buildBandsForRole, expectedBands),
       advantageAudience: false,
     }));
   }

@@ -178,6 +178,61 @@ export function headlineStrategyGuidance(id) {
 }
 
 /**
+ * Angle strategies — the strategic MOTIVATION an angle attacks.
+ *
+ * This is the layer ABOVE body_framework and headline_strategy. Where
+ * body_framework picks STRUCTURE (PAS slot architecture) and
+ * headline_strategy picks TECHNIQUE (number anchor vs question), the
+ * angle_strategy picks the BUYER MOTIVATION the entire ad attacks.
+ *
+ * Why this exists: without it, a cohort of 8 angles tends to be 8
+ * framings of the same motivation (e.g. all "design-conscious identity"
+ * variations). Each angle ships, all the data converges, and the test
+ * teaches nothing because every ad attacked the same lever. Forcing
+ * angle_strategy diversity ensures the cohort tests genuinely different
+ * hypotheses about WHY the buyer should care.
+ *
+ * Marketing canon ties: this is what older copywriting books call the
+ * "primary appeal" or "dominant emotion" — the lens through which the
+ * benefit is framed. Hormozi calls it the "core desire being attacked";
+ * Ogilvy called it the "promise."
+ *
+ * Pick one per angle. Across an N-angle cohort, MAXIMIZE diversity —
+ * propose at most one angle per strategy when N ≤ 8.
+ */
+export const ANGLE_STRATEGIES = [
+  "pain",
+  "desire",
+  "time_saving",
+  "effort_saving",
+  "identity",
+  "status",
+  "risk_reversal",
+  "social_proof",
+  "novelty",
+  "authority",
+  "cost_value",
+];
+
+const ANGLE_STRATEGY_GUIDANCE = {
+  pain: "Attacks a specific painful moment or recurring frustration. Puts language on something the audience feels but hasn't named.",
+  desire: "Ignites aspiration. Shows what life looks like once this is solved — the version of themselves or their world they want.",
+  time_saving: "Sells hours back. Quantifies the time the audience gets back per week/month/year.",
+  effort_saving: "Sells less work. Attacks the labor or complexity of the current way, not the time it takes.",
+  identity: "Sells who you become or who you are. Addresses self-image — 'people like me' use this.",
+  status: "Sells what owning this signals to others. Attaches the product to a position the audience wants to be seen in.",
+  risk_reversal: "Sells the absence of risk. Attacks the fear blocking purchase — money-back, free returns, guarantee.",
+  social_proof: "Sells momentum. Shows that people like the audience have already chosen this — counts, reviews, names.",
+  novelty: "Sells the new. Attacks the curiosity gap — something the audience hasn't seen before in this category.",
+  authority: "Sells expertise. Attaches credibility — expert-validated, science-backed, named-source endorsed.",
+  cost_value: "Sells the dollar math. Shows what the audience saves or what they get for less than they expected.",
+};
+
+export function angleStrategyGuidance(id) {
+  return ANGLE_STRATEGY_GUIDANCE[id] || ANGLE_STRATEGY_GUIDANCE.pain;
+}
+
+/**
  * Resolve which framework drives this angle's body generation.
  *
  * Priority:

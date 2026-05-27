@@ -36,10 +36,10 @@ describe("buildHypothesis", () => {
     expect(h.target_cpa_band.source).toHaveProperty("evidence_link");
   });
 
-  it("expected_funnel_bands is an array (delegated to buildExpectedFunnelBands)", () => {
+  it("expected_bands is an array (delegated to buildExpectedFunnelBands)", () => {
     const h = buildHypothesis(BASE_INPUTS);
-    expect(Array.isArray(h.expected_funnel_bands)).toBe(true);
-    expect(h.expected_funnel_bands.length).toBeGreaterThan(0);
+    expect(Array.isArray(h.expected_bands)).toBe(true);
+    expect(h.expected_bands.length).toBeGreaterThan(0);
   });
 
   it("profitability_verdict propagates state from computeProfitabilityCheck", () => {
@@ -60,11 +60,6 @@ describe("buildHypothesis", () => {
       ltv_to_cac_ratio: null,
       cohort_data_available: false,
     });
-  });
-
-  it("bet starts as empty string (LLM merges in caller)", () => {
-    const h = buildHypothesis(BASE_INPUTS);
-    expect(h.bet).toBe("");
   });
 
   it("missing margin produces zero CPA without crash", () => {

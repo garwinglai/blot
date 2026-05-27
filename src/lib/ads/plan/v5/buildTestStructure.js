@@ -5,8 +5,9 @@
  * Option B (multi-ad-set within ASC) unlocks at daily budget ≥ 3× learning
  * floor; Phase B never picks B — it surfaces in restraint[] instead.
  *
- * angles_under_test and hooks_under_test stay empty at draft. The pre-push
- * angle backfill (route handler) populates them before Meta push.
+ * angles_under_test stays empty at draft. The angle backfill at
+ * approve-creatives time (route handler) populates it from the user's
+ * finalized cohort selections.
  */
 
 import { computeAdsPerAdSet } from "@/lib/ads/business/computeAdsPerAdSet";
@@ -51,8 +52,16 @@ export function buildTestStructure({
     ad_set_count: adSetCount,
     ad_count: adCount,
     angles_planned: cap.suggested_angles,
+    // Recommended ads-per-angle split. Computed inside creativeCapacity from
+    // the same budget+CPA math but previously discarded — surfaced here so
+    // Phase 1 can quote a concrete recommendation ("2 ads per angle so each
+    // direction gets a fair test") instead of just raw totals.
+    ads_per_angle: cap.variants_per_angle,
+    // Confidence ("tight" | "moderate" | "high" | "estimated") on whether the
+    // budget actually supports the recommended creative count. Surfaced so the
+    // Phase 1 turn can flag tight budgets without re-deriving.
+    confidence: cap.confidence,
     angles_under_test: [],
-    hooks_under_test: [],
     significance_thresholds: { ...SIGNIFICANCE_THRESHOLDS },
     minimum_data_window: { ...MIN_DATA_WINDOW },
   };

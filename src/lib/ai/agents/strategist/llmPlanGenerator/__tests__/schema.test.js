@@ -41,7 +41,6 @@ function validPlan() {
         refresh_cadence_days: 14,
       }],
     }],
-    hypothesis_bet: "Capture purchase intent via broad targeting",
     restraint_reasons: [],
   };
 }

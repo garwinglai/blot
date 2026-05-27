@@ -27,7 +27,7 @@ import * as checkoutAvailability from "@/services/diagnostics/checkoutAvailabili
 import * as inventoryCheck from "@/services/diagnostics/inventoryCheck";
 import { computeFunnelStates } from "./computeFunnelStates";
 import { dispatchUnmeasured } from "./dispatchUnmeasured";
-import { stagesForCreativeMix } from "@/lib/ads/plan/v5/funnelTaxonomy.constants";
+import { stagesForCreativeMix, legacyStageBandsFromExpectedBands } from "@/lib/ads/plan/v5/funnelTaxonomy.constants";
 
 function isBad(stageState) {
   return stageState && ["warn", "critical"].includes(stageState.severity);
@@ -48,7 +48,9 @@ export async function prefetchDiagnostics({
   // Derive funnel states ourselves so the orchestrator can decide which
   // stacks to fire without waiting for the analyzer to also compute them.
   // The analyzer will recompute (pure + cheap), so no shared state needed.
-  const bands = plan?.plan_data?.hypothesis?.expected_funnel_bands || [];
+  // Path C: plan writes `expected_bands` (unified shape); convert to legacy
+  // stage shape for computeFunnelStates.
+  const bands = legacyStageBandsFromExpectedBands(plan?.plan_data?.hypothesis?.expected_bands || []);
   const creativeMix = plan?.plan_data?.test_structure?.creative_mix || "mixed";
   const stages = stagesForCreativeMix(creativeMix);
   const measuredMap = dispatchUnmeasured({

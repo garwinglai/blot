@@ -16,20 +16,24 @@
 
 const TODAY = () => new Date().toISOString().slice(0, 10);
 
+// Path C: synthetic bands now in unified ExpectedBand shape (kind-tagged).
+// Includes the 6 stage bands; non-stage bands (delivery, creative, intent,
+// revenue) omitted from synthetic fixtures since the existing test branches
+// only exercise stage diagnostics.
 const SYNTHETIC_BANDS_SOURCE = {
-  layer: "L3",
-  layer_name: "blot_platform_exact",
+  tier: "tier1_strategist_unified",
+  tier_label: "Synthetic test bands",
   attribution_text: "Synthetic test bands",
   evidence_link: null,
 };
 
 const FULL_BAND_SET = [
-  { stage: "impression", low_pct: null, high_pct: null, source: SYNTHETIC_BANDS_SOURCE, confidence: "high", requires: [] },
-  { stage: "hook",       low_pct: 25,   high_pct: 35,   source: SYNTHETIC_BANDS_SOURCE, confidence: "high", requires: [] },
-  { stage: "click",      low_pct: 1.0,  high_pct: 2.0,  source: SYNTHETIC_BANDS_SOURCE, confidence: "high", requires: [] },
-  { stage: "lpv",        low_pct: 80,   high_pct: 92,   source: SYNTHETIC_BANDS_SOURCE, confidence: "high", requires: ["pixel_installed"] },
-  { stage: "atc",        low_pct: 8,    high_pct: 14,   source: SYNTHETIC_BANDS_SOURCE, confidence: "moderate", requires: ["pixel_installed"] },
-  { stage: "purchase",   low_pct: 25,   high_pct: 40,   source: SYNTHETIC_BANDS_SOURCE, confidence: "moderate", requires: ["pixel_installed"] },
+  { kind: "stage", metric: "impression", display_name: "Impressions",          unit: "count",    low: null, high: null, source: SYNTHETIC_BANDS_SOURCE, confidence: "high",     data_volume: {}, requires: [] },
+  { kind: "stage", metric: "hook",       display_name: "Hook rate",            unit: "rate_pct", low: 25,   high: 35,   source: SYNTHETIC_BANDS_SOURCE, confidence: "high",     data_volume: {}, requires: [] },
+  { kind: "stage", metric: "click",      display_name: "Click-through rate",   unit: "rate_pct", low: 1.0,  high: 2.0,  source: SYNTHETIC_BANDS_SOURCE, confidence: "high",     data_volume: {}, requires: [] },
+  { kind: "stage", metric: "lpv",        display_name: "Landing page view rate", unit: "rate_pct", low: 80, high: 92, source: SYNTHETIC_BANDS_SOURCE, confidence: "high",     data_volume: {}, requires: ["pixel_installed"] },
+  { kind: "stage", metric: "atc",        display_name: "Add to cart rate",     unit: "rate_pct", low: 8,    high: 14,   source: SYNTHETIC_BANDS_SOURCE, confidence: "moderate", data_volume: {}, requires: ["pixel_installed"] },
+  { kind: "stage", metric: "purchase",   display_name: "Purchase rate",        unit: "rate_pct", low: 25,   high: 40,   source: SYNTHETIC_BANDS_SOURCE, confidence: "moderate", data_volume: {}, requires: ["pixel_installed"] },
 ];
 
 const HEALTHY_PIXEL = {
@@ -58,7 +62,7 @@ function syntheticHookFailure() {
     },
     pixelHealth: HEALTHY_PIXEL,
     planOverrides: {
-      hypothesis: { expected_funnel_bands: FULL_BAND_SET },
+      hypothesis: { expected_bands: FULL_BAND_SET },
       test_structure: { creative_mix: "video_only" },
       _shopifyConnected: true,
     },
@@ -88,7 +92,7 @@ function syntheticPerAdSignals() {
     },
     pixelHealth: HEALTHY_PIXEL,
     planOverrides: {
-      hypothesis: { expected_funnel_bands: FULL_BAND_SET },
+      hypothesis: { expected_bands: FULL_BAND_SET },
       test_structure: { creative_mix: "video_only", is_retargeting: false },
       _shopifyConnected: true,
     },
@@ -109,7 +113,7 @@ function syntheticConflictDemo() {
     },
     pixelHealth: HEALTHY_PIXEL,
     planOverrides: {
-      hypothesis: { expected_funnel_bands: FULL_BAND_SET },
+      hypothesis: { expected_bands: FULL_BAND_SET },
       test_structure: { creative_mix: "video_only" },
       _shopifyConnected: true,
       profileData: { breakEvenROAS: 1.5 },

@@ -29,7 +29,6 @@ function makePlan({
   deliveryType = "MANUAL_CBO_ADVANTAGE_AUDIENCE",
   catalogId = null,
   optimizationEvent = "PURCHASE",
-  hypothesisBet = "Test bet without numbers",
   restraintReasons = [],
   excludedAudiences = [],
 } = {}) {
@@ -43,7 +42,6 @@ function makePlan({
         targeting: { excluded_custom_audiences: excludedAudiences },
       }],
     }],
-    hypothesis_bet: hypothesisBet,
     restraint_reasons: restraintReasons,
   };
 }
@@ -199,16 +197,6 @@ describe("sanityCheck — orchestrator", () => {
     expect(result.ok).toBe(false);
     // Both catalog AND pixel checks should fire
     expect(result.errors.length).toBeGreaterThanOrEqual(2);
-  });
-
-  it("flags numeric leak in hypothesis_bet as a blocker", () => {
-    const result = sanityCheck(
-      makePlan({ hypothesisBet: "Bet $50/day on broad targeting", optimizationEvent: "PURCHASE" }),
-      makeCtx({ pixelEvents: { Purchase: 50 } }),
-    );
-    expect(result.ok).toBe(false);
-    const leak = result.errors.find((e) => e.path === "hypothesis_bet");
-    expect(leak).toBeDefined();
   });
 
   it("flags numeric leak in restraint_reasons.reason", () => {

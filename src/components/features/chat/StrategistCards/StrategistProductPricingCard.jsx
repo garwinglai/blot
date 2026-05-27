@@ -200,7 +200,20 @@ export default function StrategistProductPricingCard({
       }
       const data = await res.json();
       setSubmitted(true);
-      if (data?.trigger_message) onSendMessage?.(data.trigger_message);
+      if (data?.trigger_message) {
+        // Pass { source: "intake-submit", card_type } so /api/chat/stream
+        // branches into runSyntheticTrigger (deterministic) instead of
+        // runBlot (LLM). Without this, the synthetic "Set product economics:
+        // $X, margin Y%" string flows into the LLM which reflexively
+        // re-extracts pricing and loops a fresh product_pricing card back
+        // — the user sees Blot reply but the flow stalls instead of
+        // advancing to the next intake card. Mirrors StrategistCardShell
+        // + StrategistBudgetScheduleCard.
+        onSendMessage?.(data.trigger_message, null, {
+          source: "intake-submit",
+          card_type: "product_pricing",
+        });
+      }
     } catch (err) {
       console.error("[StrategistProductPricingCard] submit failed:", err);
       setSubmitError(err.message || "save_failed");

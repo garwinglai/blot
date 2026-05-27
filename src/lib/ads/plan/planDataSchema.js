@@ -573,9 +573,9 @@ export const FUNNEL_TAXONOMY_V5 = "ecom_dtc_v1";
  * @property {string} snapshot_at — ISO timestamp
  *
  * @typedef {Object} Hypothesis
- * @property {string} bet — LLM cosmetic one-liner
  * @property {TargetCpaBand} target_cpa_band
- * @property {ExpectedFunnelBand[]} expected_funnel_bands
+ * @property {ExpectedFunnelBand[]} expected_funnel_bands — DEPRECATED 2026-05-26. Use expected_bands instead. Removed in v5.1 after consumers migrate.
+ * @property {ExpectedBand[]} expected_bands — Unified band catalog (15 entries: 6 stage + 2 delivery + 2 creative + 2 intent + 3 revenue). Replaces expected_funnel_bands. Consumers filter by `kind` for funnel chart, look up by `metric` for diagnostic anchors.
  * @property {ProfitabilityVerdict} profitability_verdict
  * @property {ExpectedUnitEconomics} expected_unit_economics
  *
@@ -587,7 +587,7 @@ export const FUNNEL_TAXONOMY_V5 = "ecom_dtc_v1";
  * @property {"high"|"moderate"|"low"} confidence
  * @property {{ campaigns: number, events: number }} data_volume
  *
- * @typedef {Object} ExpectedFunnelBand
+ * @typedef {Object} ExpectedFunnelBand — DEPRECATED 2026-05-26. Use ExpectedBand instead.
  * @property {"impression"|"hook"|"click"|"lpv"|"atc"|"purchase"} stage
  * @property {number|null} low_pct
  * @property {number|null} high_pct
@@ -595,6 +595,31 @@ export const FUNNEL_TAXONOMY_V5 = "ecom_dtc_v1";
  * @property {"high"|"moderate"|"low"} confidence
  * @property {Object} data_volume
  * @property {string[]} requires
+ *
+ * @typedef {("stage"|"delivery"|"creative"|"intent"|"revenue")} BandKind
+ *
+ * @typedef {("tier1_ad_outcomes"|"tier1_product_learnings"|"tier1_brand_aggregate"|"tier2_llm_research"|"tier3_unavailable")} BandTier
+ *
+ * @typedef {Object} ExpectedBand — Unified band entry, kind-tagged. Source of truth replacing ExpectedFunnelBand.
+ * @property {BandKind} kind — Which conceptual bucket the metric belongs to. Consumers filter by this (e.g. funnel chart shows `kind === "stage"`).
+ * @property {string} metric — Machine key, unique across catalog (e.g. "cpm", "hook", "ic_per_atc"). Diagnostic branches look up bands by this key.
+ * @property {string} display_name — Human label.
+ * @property {("count"|"rate_pct"|"cost_usd"|"ratio"|"currency_cents")} unit — How to render + reason about the band value.
+ * @property {number|null} low — Lower bound. Null when band is unavailable (tier3) or insufficient signal.
+ * @property {number|null} high — Upper bound.
+ * @property {number|null} point — Optional point estimate.
+ * @property {BandSource} source — Tier provenance + attribution + (for tier2) cited sources.
+ * @property {("high"|"moderate"|"low")} confidence — Computed deterministically from the tier's evidence strength.
+ * @property {{ campaigns?: number, ads?: number, events?: number }} data_volume — Sample size behind the band.
+ * @property {string[]} requires — Observability prerequisites (e.g. "pixel_installed", "shopify_or_woo_connected").
+ * @property {Object} [applies_to] — Optional gate (e.g. `{ creative_format: ["video"] }` for hook + hold_rate).
+ *
+ * @typedef {Object} BandSource
+ * @property {BandTier} tier — Which tier of the cascade answered.
+ * @property {string} tier_label — Human label (e.g. "Your past campaigns for this product", "AI research with cited sources").
+ * @property {string} attribution_text — Plain-language explanation rendered in the plan brief.
+ * @property {string|null} evidence_link — Internal navigation link (campaigns panel) or external URL.
+ * @property {Array<{name: string, url: string, date?: string, value?: string}>} [cited_sources] — Populated when tier === "tier2_llm_research". Each source has the LLM-extracted citation.
  *
  * @typedef {Object} SourceAttribution
  * @property {"L1"|"L2"|"L3"|"L4"|"L5"|"L6"|"L7"} layer
@@ -626,8 +651,7 @@ export const FUNNEL_TAXONOMY_V5 = "ecom_dtc_v1";
  * @property {number} ad_set_count
  * @property {number} ad_count
  * @property {number} angles_planned
- * @property {Array<Object>} angles_under_test — populated pre-push from creative_experiments
- * @property {Array<Object>} hooks_under_test  — populated pre-push from creative_experiments
+ * @property {Array<Object>} angles_under_test — populated at approve-creatives from creative_experiments
  * @property {Object} significance_thresholds
  * @property {Object} minimum_data_window
  *
@@ -741,6 +765,11 @@ export function validateV5PlanDataShape(planData) {
   if (planData.audience && !Array.isArray(planData.audience.ad_sets)) missing.push("audience.ad_sets");
   if (Array.isArray(planData.branch_points) && planData.branch_points.length !== 11) {
     missing.push(`branch_points (expected 11, got ${planData.branch_points.length})`);
+  }
+  // Path C: hypothesis must carry `expected_bands` (unified shape, kind-tagged).
+  // Old `expected_funnel_bands` is deprecated; consumers read from expected_bands.
+  if (planData.hypothesis && !Array.isArray(planData.hypothesis.expected_bands)) {
+    missing.push("hypothesis.expected_bands");
   }
   return missing;
 }

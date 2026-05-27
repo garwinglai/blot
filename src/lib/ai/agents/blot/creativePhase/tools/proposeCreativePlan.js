@@ -19,7 +19,7 @@ import { tool } from "ai";
 import { z } from "zod";
 import { verifyPlan, readPhaseStateOnly, resolvePlanId } from "./sharedHelpers";
 import { isHardGapOpen, HARD_GAP_IDS } from "../phaseState";
-import { FRAMEWORK_IDS, HEADLINE_STRATEGIES } from "../generation/frameworks";
+import { FRAMEWORK_IDS, HEADLINE_STRATEGIES, ANGLE_STRATEGIES } from "../generation/frameworks";
 
 // Anchor source enum — must match the types renderAnchorBlock surfaces in
 // the [ANCHORS] system-prompt section. Forces Blot to ground every angle
@@ -48,10 +48,13 @@ export const angleProposalSchema = z.object({
   ad_count_in_angle: z.number().int().min(0).default(0),
   rationale: z.string().min(10),
   // Verbatim anchor citation. Forces grounding — every angle must trace to
-  // a real piece of brand signal, not LLM intuition. The quote is what the
-  // user will see in the "because" clause on the angle card.
+  // a real piece of brand signal, not LLM intuition. PREFER unique anchors
+  // across the cohort: if two angles need the same anchor, the second one
+  // must do meaningfully different strategic work (different angle_strategy).
+  // Repeated anchor across angles with no strategic differentiation is the
+  // single biggest cohort-quality failure mode.
   anchor_quote: z.string().min(8)
-    .describe("Verbatim snippet from the anchor source that powers this angle. Must be real text from [ANCHORS] — never fabricate."),
+    .describe("Verbatim snippet from the anchor source that powers this angle. Must be real text from [ANCHORS] — never fabricate. PREFER unique anchors across the cohort. If you reuse an anchor, the angle_strategy MUST be different from the other angle using the same anchor."),
   anchor_source: z.enum(ANCHOR_SOURCE_TYPES)
     .describe("Which anchor type the quote came from. Must match a section that appeared in [ANCHORS]."),
   // Differentiation forcing function — answers 'why can't a competitor in
@@ -59,6 +62,14 @@ export const angleProposalSchema = z.object({
   // sentence, the angle is generic slop and shouldn't be proposed.
   competitor_differentiation: z.string().min(10)
     .describe("One sentence: why a competitor in this category can't claim this same angle. If you can't answer, drop the angle."),
+  // Angle strategy — THE MOTIVATION the angle attacks. Required, because
+  // this is the load-bearing diversity dimension. Two angles with the same
+  // angle_strategy are functionally the same angle — they test the same
+  // hypothesis. The whole point of an N-angle cohort is to test N different
+  // buyer motivations. Without enforced diversity here, the cohort collapses
+  // to "8 framings of the same lever" and the test teaches nothing.
+  angle_strategy: z.enum(ANGLE_STRATEGIES)
+    .describe("Which buyer motivation this angle attacks. PICK ONE. Across the cohort, MAXIMIZE diversity — propose at most ONE angle per strategy when the buffet has ≤8 angles. pain/desire/time_saving/effort_saving/identity/status/risk_reversal/social_proof/novelty/authority/cost_value. If you can't fit a unique strategy, drop the angle instead of duplicating one."),
   // Strategy decisions surfaced to the user at proposal time so they can
   // see+approve them BEFORE generation runs. Today these are derived inside
   // the per-ad prompt; making them load-bearing at the angle level means

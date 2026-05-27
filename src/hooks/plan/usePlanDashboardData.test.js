@@ -257,7 +257,7 @@ describe("v4 + v5 view-model co-presence on a v5 plan", () => {
     ad_sets_v4: [{ role: "prospecting", name: "P", budget_split_pct: 100, ads_per_ad_set: 8 }],
     economics: { aov_cents: 4500, margin_percent: 55, target_cpa_cents: 1733 },
     cohort: {}, product: {}, audit: { entries: [] },
-    hypothesis: { bet: "x", expected_funnel_bands: [] },
+    hypothesis: { bet: "x", expected_bands: [] },
     test_structure: { structure_option: "A_multi_ad_single_adset", ad_count: 8, angles_planned: 4 },
     audience: { ad_sets: [{ role: "prospecting", budget_split_pct: 100 }] },
     branch_points: [], ownership: {}, restraint: [],

@@ -280,7 +280,6 @@
  * @property {Object | null} audience_strategy
  * @property {Object | null} profitability_verdict — strong | tight | weak + math
  * @property {SoftWarning[]} soft_warnings
- * @property {string | null} hypothesis_bet — LLM-composed one-liner
  *
  * --- LLM strategist refactor (Phase 4+) ---
  * @property {Object | null} decision_context — three-layer strategist brief from computeDecisionContext.
@@ -370,7 +369,6 @@ export function emptyWorkingDraft() {
       budget_strategy: null,        // computeBudgetStrategy output: case + kill rules + options
       sac_state: null,              // resolveSac output: regime, categories, restrictions — recomputed every turn
       soft_warnings: [],
-      hypothesis_bet: null,
     },
     updated_at: new Date().toISOString(),
   };
