@@ -1,7 +1,8 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { ctaLabel } from "./ctaLabels";
+import { truncateForDisplay } from "./truncateForDisplay";
 import PreviewEmptyState from "./PreviewEmptyState";
 
 /**
@@ -26,57 +27,13 @@ export default function FeedAdPreview({
   const ar = aspectRatio === "4/5" ? "4/5" : "1/1";
   const isImage = asset?.url && !(asset?.mime_type || "").startsWith("video/");
 
-  // Hard-truncate the primary text via binary search on a HIDDEN twin
-  // element. We deliberately don't measure on the visible <p>: writing
-  // textContent on a React-owned node leaves React's stale child
-  // references in place, and the next render double-appends the
-  // affordance (we saw "… See more … See more" in the wild).
-  //
-  // The measurer has identical typography + padding to the visible <p>
-  // and is absolutely positioned with the same content width, so its
-  // scrollHeight after each candidate prefix is what the visible element
-  // *would* render at that prefix.
-  const measureRef = useRef(null);
+  // Truncate at Meta's documented display thresholds (125 / 40 / 27 chars),
+  // not the preview card's own line wrapping. See truncateForDisplay.js.
   const fullPrimary = copy?.primary_text || "";
-  const [{ text, hasMore }, setRendered] = useState({ text: fullPrimary, hasMore: false });
+  const { text: truncatedPrimary, truncated: primaryTruncated } = truncateForDisplay("primary_text", fullPrimary);
+  const { text: headlineText, truncated: headlineTruncated } = truncateForDisplay("headline", copy?.headline || "");
+  const { text: descText, truncated: descTruncated } = truncateForDisplay("description", copy?.description || "");
   const [isExpanded, setIsExpanded] = useState(false);
-
-  useLayoutEffect(() => {
-    const el = measureRef.current;
-    if (!el || !fullPrimary) {
-      setRendered({ text: fullPrimary, hasMore: false });
-      return;
-    }
-
-    el.textContent = fullPrimary;
-    const lineHeight = parseFloat(getComputedStyle(el).lineHeight) || 15;
-    const maxHeight = lineHeight * 3 + 1; // +1 for sub-pixel rounding
-
-    if (el.scrollHeight <= maxHeight) {
-      setRendered({ text: fullPrimary, hasMore: false });
-      return;
-    }
-
-    // Binary search for the largest prefix that still fits when we tack
-    // " … See more" onto the end. We measure with the trailing affordance
-    // included so the truncation has room for it on line 3.
-    const TAIL = " … See more";
-    let low = 0;
-    let high = fullPrimary.length;
-    while (low < high - 1) {
-      const mid = (low + high) >> 1;
-      el.textContent = fullPrimary.slice(0, mid).trimEnd() + TAIL;
-      if (el.scrollHeight <= maxHeight) low = mid;
-      else high = mid;
-    }
-
-    // Back up to the previous whitespace so we don't chop a word in half.
-    let cut = low;
-    while (cut > 0 && /\S/.test(fullPrimary[cut - 1]) && /\S/.test(fullPrimary[cut] || "")) cut--;
-    while (cut > 0 && /\s/.test(fullPrimary[cut - 1])) cut--;
-
-    setRendered({ text: fullPrimary.slice(0, cut), hasMore: true });
-  }, [fullPrimary, width]);
 
   return (
     <div
@@ -105,43 +62,26 @@ export default function FeedAdPreview({
         </button>
       </div>
 
-      {/* Primary text — actual JS truncation (not CSS clamp). The hidden
-          measurer twin sits behind the visible <p> and is only read,
-          never user-visible; the React-rendered <p> stays clean.
-          The "See more" / "See less" toggle is a real button that
-          flips between the truncated and full text inline. */}
+      {/* Primary text — truncated at Meta's 125-char display threshold. The
+          "See more" / "See less" toggle flips between the truncated and full
+          text inline, mirroring Meta's expandable feed body. */}
       {fullPrimary && (
-        <div className="relative">
-          <p
-            ref={measureRef}
-            aria-hidden="true"
-            className="text-[11px] px-2.5 pb-1.5 leading-snug break-words"
-            style={{
-              position: "absolute",
-              top: 0,
-              left: 0,
-              right: 0,
-              visibility: "hidden",
-              pointerEvents: "none",
-            }}
-          />
-          <p className="text-[11px] px-2.5 pb-1.5 leading-snug break-words">
-            {hasMore && isExpanded ? fullPrimary : text}
-            {hasMore && (
-              <>
-                {" "}
-                <button
-                  type="button"
-                  onClick={() => setIsExpanded((v) => !v)}
-                  className="text-slate hover:underline focus:outline-none focus-visible:underline"
-                  style={{ display: "inline" }}
-                >
-                  {isExpanded ? "See less" : "… See more"}
-                </button>
-              </>
-            )}
-          </p>
-        </div>
+        <p className="text-[11px] px-2.5 pb-1.5 leading-snug break-words">
+          {isExpanded ? fullPrimary : truncatedPrimary}
+          {primaryTruncated && (
+            <>
+              {" "}
+              <button
+                type="button"
+                onClick={() => setIsExpanded((v) => !v)}
+                className="text-slate hover:underline focus:outline-none focus-visible:underline"
+                style={{ display: "inline" }}
+              >
+                {isExpanded ? "See less" : "… See more"}
+              </button>
+            </>
+          )}
+        </p>
       )}
 
       {/* Image */}
@@ -163,10 +103,14 @@ export default function FeedAdPreview({
               </p>
             )}
             {copy?.headline && (
-              <p className="text-[11px] font-semibold leading-tight break-words line-clamp-2 mt-0.5">{copy.headline}</p>
+              <p className="text-[11px] font-semibold leading-tight break-words mt-0.5">
+                {headlineText}{headlineTruncated && "…"}
+              </p>
             )}
             {copy?.description && (
-              <p className="text-[10px] text-slate leading-tight break-words line-clamp-1 mt-0.5">{copy.description}</p>
+              <p className="text-[10px] text-slate leading-tight break-words mt-0.5">
+                {descText}{descTruncated && "…"}
+              </p>
             )}
           </div>
           {cta && (

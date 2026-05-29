@@ -139,7 +139,6 @@ describe("singleAdCreativeSchema (slot-architecture v1)", () => {
     ],
     primary_text:
       "Most basic tees feel like cardboard after three washes. The collar stretches, the seams pucker. Long-staple Pima cotton gets softer with every wash. Try a color for thirty days, free returns.",
-    primary_text_short: "Soft tees that get softer.",
     headline: "Tees that get softer with washes",
     description: "Soft, fitted",
     cta: "SHOP_NOW",
@@ -152,11 +151,6 @@ describe("singleAdCreativeSchema (slot-architecture v1)", () => {
   it("accepts an ad without description (optional field)", () => {
     const { description: _, ...withoutDesc } = validAd;
     expect(() => singleAdCreativeSchema.parse(withoutDesc)).not.toThrow();
-  });
-
-  it("accepts an ad without primary_text_short (optional field)", () => {
-    const { primary_text_short: _, ...withoutShort } = validAd;
-    expect(() => singleAdCreativeSchema.parse(withoutShort)).not.toThrow();
   });
 
   it("rejects a non-Meta cta", () => {
@@ -253,7 +247,6 @@ describe("validateGeneratedAd (char-zone + citation warnings)", () => {
   it("exposes CHAR_TARGETS pointing at META_LIMITS", () => {
     expect(CHAR_TARGETS.headline).toEqual(META_LIMITS.headline);
     expect(CHAR_TARGETS.primary_text).toEqual(META_LIMITS.primary_text);
-    expect(CHAR_TARGETS.primary_text_short).toEqual(META_LIMITS.primary_text_short);
     expect(CHAR_TARGETS.description).toEqual(META_LIMITS.description);
   });
 });

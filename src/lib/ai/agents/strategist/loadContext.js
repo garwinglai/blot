@@ -185,9 +185,10 @@ export async function loadStrategistContext({
   if (mode === "plan" || mode === "analyze") {
     const [productsRes, metaAccount, calibrated, pastLearnings, benchmarksData, audiences, cohortRes, pastAdSets] = await Promise.all([
       loadSection({
-        // v2 cache key — hint mode now returns chosen + alternatives. Bumping
-        // the section name busts stale single-row cache entries from v1.
-        cache, updates, section: chosenProductIdHint ? `products_one_v2_${chosenProductIdHint}` : "products",
+        // v3 cache key — hint mode now returns the chosen product ONLY (no
+        // pre-loaded alternatives). Bumping the section name busts stale
+        // chosen+alternatives entries cached under v2.
+        cache, updates, section: chosenProductIdHint ? `products_one_v3_${chosenProductIdHint}` : "products",
         ttlMs: TTL.products,
         loader: () => loadProducts({ supabase, userId, chosenProductIdHint }),
       }),

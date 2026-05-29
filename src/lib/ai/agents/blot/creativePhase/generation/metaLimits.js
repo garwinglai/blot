@@ -30,14 +30,6 @@ export const META_LIMITS = {
     display_max: 125,
     api_max: 2200,
   },
-  // Second body slot used for caption-style short bodies. Same field type
-  // in Meta (bodies[1]), but we cap tighter because the whole point of
-  // this slot is a punchy caption — anything over ~125 chars defeats the
-  // purpose of having a "short" variant.
-  primary_text_short: {
-    display_max: 80,
-    api_max: 125,
-  },
   // Headline = Meta `titles[]`. Mobile feed truncates around 40 chars;
   // desktop a bit more. API cap isn't publicly documented as a hard
   // number but 255 is the conservative safe limit.

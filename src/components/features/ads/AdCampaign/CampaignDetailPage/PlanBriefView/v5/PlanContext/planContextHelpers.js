@@ -5,6 +5,7 @@
 // here so the row can render before the swap endpoint exists.
 
 import { toDailyCents } from "@/lib/utils/budget";
+import { getPlanProduct, getPlanProductName } from "@/lib/ads/plan/planAccessors";
 
 /**
  * Return the country code rendered by the Summary's Region row. Falls back
@@ -21,32 +22,41 @@ export function pickCurrentCountry(planData) {
 }
 
 /**
- * Build a partial plan_data update that sets every ad-set's geo_locations
- * to the new country (single-country, no regions, no custom locations).
- * The deep-merge in PATCH overwrites arrays wholesale, so we have to send
- * complete arrays — return the full ad_sets / audience.ad_sets /
- * campaigns trees that exist on the current plan_data.
+ * Apply a per-ad-set transform across every ad-set structure on plan_data.
+ * v5 carries up to three parallel trees (v4 flat `ad_sets`, first-wave
+ * `audience.ad_sets`, strategist `campaigns[].ad_sets`); the PATCH
+ * deep-merge overwrites arrays wholesale, so an edit has to return every
+ * tree that exists, fully rebuilt. Shared by the geo / audience /
+ * optimization-event update builders below.
  */
-export function buildRegionUpdate(planData, countryCode) {
-  const geo = { countries: [countryCode], regions: [], custom_locations: [] };
+export function fanOutAdSets(planData, transform) {
   const update = {};
-
   if (Array.isArray(planData.ad_sets)) {
-    update.ad_sets = planData.ad_sets.map((a) => applyGeo(a, geo));
+    update.ad_sets = planData.ad_sets.map(transform);
   }
   if (Array.isArray(planData.audience?.ad_sets)) {
     update.audience = {
       ...(planData.audience || {}),
-      ad_sets: planData.audience.ad_sets.map((a) => applyGeo(a, geo)),
+      ad_sets: planData.audience.ad_sets.map(transform),
     };
   }
   if (Array.isArray(planData.campaigns)) {
     update.campaigns = planData.campaigns.map((c) => ({
       ...c,
-      ad_sets: Array.isArray(c.ad_sets) ? c.ad_sets.map((a) => applyGeo(a, geo)) : c.ad_sets,
+      ad_sets: Array.isArray(c.ad_sets) ? c.ad_sets.map(transform) : c.ad_sets,
     }));
   }
   return update;
+}
+
+/**
+ * Build a partial plan_data update that sets every ad-set's geo_locations.
+ * countryCode is required; regions is an optional array of Meta region
+ * keys (e.g. US state keys) targeted within that country.
+ */
+export function buildRegionUpdate(planData, countryCode, regions = []) {
+  const geo = { countries: [countryCode], regions, custom_locations: [] };
+  return fanOutAdSets(planData, (a) => applyGeo(a, geo));
 }
 
 function applyGeo(adSet, geo) {
@@ -57,44 +67,67 @@ function applyGeo(adSet, geo) {
 }
 
 /**
- * Resolve the product context the Summary's Product row renders. Two
- * complications on v5 plans:
- *   1. `pd.product_focus` is a STRING (the product name) on strategist-v5
- *      plans — NOT the v4 ProductFocus object. So price/margin can't come
- *      from there. Only useful for name fallback.
- *   2. `pd.product` may be {} or null on fresh drafts; the cascaded values
- *      the rest of the brief uses live on dashboard / source_inputs_snapshot
- *      / brandKit.
- * Walks them in priority order so the row never reads blank when a sibling
- * surface (e.g. ExpectedOutcomes) has a value.
+ * Toggle Advantage+ audience across every ad set. Writes the v5 flat
+ * boolean `targeting.advantage_audience` (what the brief reads) so the
+ * Audience row re-derives immediately after save.
+ */
+export function buildAdvantageAudienceUpdate(planData, enabled) {
+  return fanOutAdSets(planData, (a) => ({
+    ...a,
+    targeting: { ...(a?.targeting || {}), advantage_audience: enabled },
+  }));
+}
+
+/**
+ * Set the optimization (conversion) event. Writes both the plan-level
+ * `optimization_event` (what Meta push + analyzer read) and every ad-set's
+ * copy so the Campaign-setup row and downstream stay consistent.
+ */
+export function buildOptimizationEventUpdate(planData, event) {
+  return {
+    optimization_event: event,
+    ...fanOutAdSets(planData, (a) => ({ ...a, optimization_event: event })),
+  };
+}
+
+/**
+ * Set the campaign objective. Writes top-level `objective` plus every
+ * campaign's copy. Callers should pair this with the PATCH `regenerate`
+ * flag so the optimization-event cascade re-runs for the new objective.
+ */
+export function buildObjectiveUpdate(planData, objective) {
+  const update = { objective };
+  if (Array.isArray(planData.campaigns)) {
+    update.campaigns = planData.campaigns.map((c) => ({ ...c, objective }));
+  }
+  return update;
+}
+
+/**
+ * Resolve the product context the Summary's Product row renders.
+ *
+ * Identity (name, price, margin, landing) comes from the canonical
+ * `product_focus` object (planAccessors). AOV is a plan-level economics
+ * concept (basket value), distinct from the product's unit price, so it walks
+ * economics → snapshot → product row → brand kit. The product row is the
+ * authoritative price/AOV/margin source when the plan references it by id/name.
  */
 export function pickProductContext({ planData, vm, brandKit, products }) {
   const pd = planData || {};
-  const v4Product = vm?.product || {};
-  // product_focus is a string on strategist-v5, an object on v4/first-wave v5.
-  const focusObj = (pd.product_focus && typeof pd.product_focus === "object") ? pd.product_focus : {};
-  const focusName = typeof pd.product_focus === "string" ? pd.product_focus : null;
+  const focus = getPlanProduct(pd) || {};
+  const focusName = getPlanProductName(pd);
   const business = brandKit?.business || {};
 
-  // Look up the user's product row when the plan only references it by id
-  // or name. The products row carries the authoritative price/AOV/margin
-  // and is what surfaces like the Overview tab read from.
-  const productId = v4Product.productId || pd.product?.product_id || pd.product?.id || null;
-  const candidateName = v4Product.name || pd.product?.name || focusObj.name || focusName || null;
-  const productRow = findProductRow(products, productId, candidateName);
+  const productRow = findProductRow(products, focus.product_id || null, focus.name || focusName || null);
 
-  const name = v4Product.name
-    ?? pd.product?.name
-    ?? focusObj.name
+  const name = focus.name
     ?? focusName
     ?? productRow?.title
     ?? pd.campaign_name
     ?? null;
 
-  const priceCents = pd.price_cents
-    ?? v4Product.priceCents
-    ?? pd.product?.price_cents
-    ?? focusObj.price_cents
+  const priceCents = focus.price_cents
+    ?? pd.price_cents
     ?? pd.source_inputs_snapshot?.price_cents
     ?? productRow?.price_cents
     ?? null;
@@ -109,7 +142,8 @@ export function pickProductContext({ planData, vm, brandKit, products }) {
     ?? business?.aov_cents_computed
     ?? null;
 
-  const marginPercent = vm?.economics?.marginPercent
+  const marginPercent = focus.margin_percent
+    ?? vm?.economics?.marginPercent
     ?? pd.economics?.margin_percent
     ?? pd.margin_percent
     ?? pd.source_inputs_snapshot?.margin_percent

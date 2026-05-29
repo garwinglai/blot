@@ -14,6 +14,7 @@
 
 import { getPixelsForAdAccount, computePixelStatus } from "@/services/meta/pixel";
 import { resolvePixel, checkPixelHealth } from "./pixelResolution";
+import { getPlanLandingUrl } from "@/lib/ads/plan/planAccessors";
 
 const PIXEL_REQUIRED_OBJECTIVES = ["SALES", "OUTCOME_SALES", "LEADS", "OUTCOME_LEADS"];
 
@@ -54,7 +55,7 @@ export async function runPreLaunchChecks(planData, { accessToken, adAccountId })
   if (needsPixel && accessToken && adAccountId) {
     try {
       const pixels = await getPixelsForAdAccount(accessToken, adAccountId);
-      const landingPage = planData.landing_page || planData.audience?.landing_page || null;
+      const landingPage = getPlanLandingUrl(planData);
       const resolution = resolvePixel(pixels, landingPage);
       const health = checkPixelHealth(resolution, computePixelStatus);
       pixelResolution = { ...resolution, health };

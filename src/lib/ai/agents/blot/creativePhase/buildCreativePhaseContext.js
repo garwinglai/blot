@@ -34,6 +34,7 @@ import { pickTopReviews } from "./curation/pickTopReviews";
 import { extractScrapedExcerpts } from "./curation/extractScrapedExcerpts";
 import { summarizeWinningAngles } from "./curation/summarizeWinningAngles";
 import { computeLearningTimeline } from "./budgetMath";
+import { getPlanProduct } from "@/lib/ads/plan/planAccessors";
 
 export async function buildCreativePhaseContext({
   supabase,
@@ -47,21 +48,30 @@ export async function buildCreativePhaseContext({
     throw new Error("buildCreativePhaseContext: supabase + userId required");
   }
 
-  const productId = product?.id || plan?.plan_data?.product?.id || null;
-  const [reviews, learnings] = await Promise.all([
+  const productId = product?.id || getPlanProduct(plan?.plan_data)?.product_id || null;
+  const [reviews, learnings, liveDescription] = await Promise.all([
     loadProductReviews(supabase, userId, productId),
     loadProductLearnings(supabase, userId, productId),
+    loadProductDescription(supabase, userId, productId),
   ]);
+
+  // The plan snapshot (plan_data.product_focus) can predate description
+  // capture, so pull the live description from the products table. This is
+  // the primary product grounding for both angle proposals and ad copy —
+  // without it the generator only knows the product's title.
+  const groundedProduct = product
+    ? { ...product, description: product.description || liveDescription || null }
+    : (liveDescription ? { id: productId, description: liveDescription } : null);
 
   const topReviews = pickTopReviews(reviews, { maxN: 10 });
   const scrapedExcerpts = extractScrapedExcerpts(brandKit?.scraped_pages || []);
   const pastWinners = summarizeWinningAngles(learnings);
 
   const voiceAnchors = assembleVoiceAnchors({
-    brandKit, product, topReviews, scrapedExcerpts, pastWinners,
+    brandKit, product: groundedProduct, topReviews, scrapedExcerpts, pastWinners,
   });
 
-  const gaps = detectGaps({ brandKit, topReviews, scrapedExcerpts, pastWinners, product });
+  const gaps = detectGaps({ brandKit, topReviews, scrapedExcerpts, pastWinners, product: groundedProduct });
 
   const budgetMath = proposed
     ? computeLearningTimeline({
@@ -100,15 +110,15 @@ export async function buildCreativePhaseContext({
         homepage_screenshot_url: brandKit?.homepage_screenshot_url || null,
       },
     },
-    product: product ? {
-      id: product.id,
-      title: product.title,
-      description: product.description || null,
-      price_cents: product.price_cents ?? null,
-      aov_cents: product.aov_cents ?? null,
-      margin_pct: product.margin_percent ?? null,
-      product_url: product.product_url || null,
-      review_summary: product.review_summary || null,
+    product: groundedProduct ? {
+      id: groundedProduct.id,
+      title: groundedProduct.title,
+      description: groundedProduct.description || null,
+      price_cents: groundedProduct.price_cents ?? null,
+      aov_cents: groundedProduct.aov_cents ?? null,
+      margin_pct: groundedProduct.margin_percent ?? null,
+      product_url: groundedProduct.product_url || null,
+      review_summary: groundedProduct.review_summary || null,
     } : null,
     plan: plan ? {
       id: plan.id,
@@ -181,6 +191,22 @@ function detectGaps({ brandKit, topReviews, scrapedExcerpts, pastWinners, produc
   if (!product?.description) gaps.push("no_product_description");
   if (!(brandKit?.assets || []).length) gaps.push("no_assets");
   return gaps;
+}
+
+async function loadProductDescription(supabase, userId, productId) {
+  if (!productId) return null;
+  try {
+    const { data } = await supabase
+      .from("products")
+      .select("description")
+      .eq("user_id", userId)
+      .eq("id", productId)
+      .maybeSingle();
+    return data?.description?.trim() || null;
+  } catch (err) {
+    console.warn("[creativePhase/loadProductDescription]", err.message);
+    return null;
+  }
 }
 
 async function loadProductReviews(supabase, userId, productId) {

@@ -5,8 +5,9 @@ import PlanFieldModal from "../PlanFieldModal";
 
 // Product economics modal — unit price, average order value, gross margin.
 // Mirrors writes to every persistence path the regenerate cascade reads
-// (top-level + economics + source_inputs_snapshot + product + product_focus)
-// so all downstream surfaces re-derive consistently.
+// (top-level + economics + source_inputs_snapshot + product_focus) so all
+// downstream surfaces re-derive consistently. Nested keys deep-merge server
+// side, so partial product_focus writes preserve name/landing_url.
 export default function ProductEditor({ isOpen, onClose, priceCents, aovCents, marginPercent, onSave }) {
   const [draft, setDraft] = useState(() => ({
     price: dollarsString(priceCents),
@@ -39,7 +40,6 @@ export default function ProductEditor({ isOpen, onClose, priceCents, aovCents, m
   const handleSave = () => {
     const updates = {};
     if (nextPriceCents !== priceCents) {
-      updates.product = { ...(updates.product || {}), price_cents: nextPriceCents };
       updates.product_focus = { ...(updates.product_focus || {}), price_cents: nextPriceCents };
     }
     if (nextAovCents !== aovCents) {
@@ -51,7 +51,6 @@ export default function ProductEditor({ isOpen, onClose, priceCents, aovCents, m
       updates.margin_percent = marginN;
       updates.economics = { ...(updates.economics || {}), margin_percent: marginN };
       updates.source_inputs_snapshot = { ...(updates.source_inputs_snapshot || {}), margin_percent: marginN };
-      updates.product = { ...(updates.product || {}), margin_percent: marginN };
       updates.product_focus = { ...(updates.product_focus || {}), margin_percent: marginN };
     }
     return onSave(updates);

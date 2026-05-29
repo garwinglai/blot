@@ -8,6 +8,7 @@
 
 import { getIntegration } from "@/lib/utils/getIntegration";
 import { syncShopifyData } from "@/services/shopify/syncShopifyData";
+import { syncProductCatalog } from "@/services/shopify/syncProductCatalog";
 import { getBusinessEconomics } from "@/lib/db/businessEconomics";
 
 const STALE_HOURS = 24;
@@ -19,7 +20,22 @@ export async function POST() {
     return Response.json({ skipped: true, reason: intError }, { status: status === 401 ? 401 : 200 });
   }
 
-  // Check staleness — skip if data is fresh.
+  const shop = integration.metadata?.shop_domain;
+  const token = integration.access_token;
+  const currency = integration.metadata?.currency || "USD";
+
+  // Catalog refresh runs on every load — it's a single cheap GraphQL call and
+  // keeps merchant-authored fields (description) current for creative
+  // generation. Separate from the heavy traffic/orders sync below, which the
+  // 24h staleness gate protects. Best-effort: a failure here must not block
+  // the page or the heavy sync.
+  try {
+    await syncProductCatalog(supabase, user.id, shop, token);
+  } catch (err) {
+    console.warn("[Shopify Sync] catalog refresh failed:", err.message);
+  }
+
+  // Check staleness — skip the heavy sync if data is fresh.
   // revenue_fetched_at lives on business_economics now.
   const economics = await getBusinessEconomics(supabase, user.id);
 
@@ -30,10 +46,6 @@ export async function POST() {
       return Response.json({ skipped: true, reason: "fresh", hoursAgo: Math.round(hoursAgo) });
     }
   }
-
-  const shop = integration.metadata?.shop_domain;
-  const token = integration.access_token;
-  const currency = integration.metadata?.currency || "USD";
 
   try {
     const result = await syncShopifyData(supabase, user.id, shop, token, currency);

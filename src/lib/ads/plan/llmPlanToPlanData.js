@@ -75,13 +75,15 @@ export function llmPlanToPlanData(llmPlan, ctx = {}) {
     // Cosmetic v5 fields
     restraint_reasons: llmPlan.restraint_reasons || [],
 
-    // Source product (for downstream creative pipeline)
+    // Canonical product object (planAccessors) — single home for identity +
+    // the ad landing URL. Field names match composePrefilled's product_focus.
     product_focus: product
       ? {
-          id: product.id,
+          product_id: product.id || null,
           name: product.name || product.title || null,
-          aov_cents: product.aov_cents,
-          margin_pct: product.margin_pct,
+          price_cents: product.price_cents ?? product.aov_cents ?? null,
+          margin_percent: product.margin_percent ?? product.margin_pct ?? null,
+          image_url: product.image_url || null,
           landing_url: product.landing_page_url || product.product_url || null,
         }
       : null,

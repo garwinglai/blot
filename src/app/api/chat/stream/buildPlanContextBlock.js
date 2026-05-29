@@ -5,6 +5,8 @@
  * formats page-context injection used only by the route itself.
  */
 
+import { getPlanProductName } from "@/lib/ads/plan/planAccessors";
+
 export function buildPlanContextBlock(ctx) {
   const pd = ctx.plan_data || {};
   const bk = ctx.brand_kit_summary || {};
@@ -57,7 +59,7 @@ export function buildPlanContextBlock(ctx) {
     pd.aov_cents ? `- Product price (AOV): ${dollars(pd.aov_cents)}` : null,
     targetRoas ? `- Target ROAS: ${targetRoas}x` : null,
     targetCpa ? `- Target CPA: ${dollars(targetCpa)}` : null,
-    pd.product_focus ? `- Product focus: ${sanitize(pd.product_focus)}` : null,
+    getPlanProductName(pd) ? `- Product focus: ${sanitize(getPlanProductName(pd))}` : null,
     "",
     "WHY THIS PLAN LOOKS THIS WAY (from rationale ledger):",
     decisionWhys.objective ? `- Objective: ${sanitize(decisionWhys.objective)}` : null,

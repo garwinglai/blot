@@ -56,30 +56,22 @@ export async function loadProducts({ supabase, userId, limit = 30, chosenProduct
     const fields = "id, shopify_product_id, title, price_cents, aov_cents, aov_source, aov_last_computed_at, margin_percent, product_type, product_url, units_sold_30d, status, created_at, expected_bands, bands_computed_at, bands_dimensions";
     let data = null;
     if (chosenProductIdHint) {
-      // Fetch the chosen product (full row) + up to 10 alternatives by recency.
-      // Alternatives carry comparison economics (price, margin, AOV) so the
-      // strategist can recommend a swap when projected CPA exceeds break-even
-      // for the chosen product. Without this, "pick a different product" is a
-      // hollow suggestion.
-      const [chosenRes, altsRes] = await Promise.all([
-        supabase.from("products").select(fields)
-          .eq("user_id", userId).eq("selected_for_import", true)
-          .eq("id", chosenProductIdHint).limit(1),
-        supabase.from("products").select(fields)
-          .eq("user_id", userId).eq("selected_for_import", true)
-          .neq("id", chosenProductIdHint)
-          .order("created_at", { ascending: false }).limit(10),
-      ]);
-      if (chosenRes.error) {
-        console.warn("[strategist/loadProducts] chosen fetch error:", chosenRes.error.message);
+      // Chosen-product mode: fetch ONLY the chosen product. A campaign is
+      // scoped to one product, so the strategy phase only needs that product's
+      // economics — pre-loading alternatives bloated context every turn for a
+      // swap-suggestion that rarely fired. If the user explicitly asks to
+      // compare or switch, the LLM pulls other SKUs on demand via the
+      // get_top_products tool.
+      const { data: chosenRows, error } = await supabase.from("products").select(fields)
+        .eq("user_id", userId).eq("selected_for_import", true)
+        .eq("id", chosenProductIdHint).limit(1);
+      if (error) {
+        console.warn("[strategist/loadProducts] chosen fetch error:", error.message);
         return null;
       }
-      if (altsRes.error) {
-        console.warn("[strategist/loadProducts] alternatives fetch error:", altsRes.error.message);
-      }
-      const chosen = chosenRes.data?.[0];
+      const chosen = chosenRows?.[0];
       if (!chosen) return null;
-      data = [chosen, ...(altsRes.data || [])];
+      data = [chosen];
     } else {
       const { data: rows, error } = await supabase.from("products").select(fields)
         .eq("user_id", userId).eq("selected_for_import", true)

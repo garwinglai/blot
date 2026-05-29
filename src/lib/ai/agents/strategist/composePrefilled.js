@@ -142,6 +142,21 @@ export function composePrefilledFromWorkingDraft({ workingDraft, contextSnapshot
     business_model: businessModel,
     business_name: businessName,
 
+    // Canonical product object — the single home for product identity + the
+    // ad landing URL. Every surface (creative tab, Meta push, pre-launch
+    // checks, dashboard) reads this via planAccessors. `landing_page_url` is
+    // loadProducts' field name for the products.product_url column.
+    product_focus: product
+      ? {
+          product_id: product.id || null,
+          name: product.name || null,
+          price_cents: product.price_cents ?? null,
+          margin_percent: marginPct ?? null,
+          image_url: product.image_url || null,
+          landing_url: product.landing_page_url || null,
+        }
+      : null,
+
     // v5 hypothesis + audience for the projected-outcomes section
     hypothesis,
     audience,

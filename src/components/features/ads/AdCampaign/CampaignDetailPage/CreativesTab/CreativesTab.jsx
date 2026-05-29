@@ -6,6 +6,7 @@ import { useProducts } from "@/hooks/products";
 import { useCohortDraft } from "@/hooks/cohort/useCohortDraft";
 import { getIndustryByLabel } from "@/playbooks/industriesMeta";
 import { getPhaseState, PHASE_STATUSES } from "@/lib/ai/agents/blot/creativePhase/phaseState";
+import { getPlanLandingUrl } from "@/lib/ads/plan/planAccessors";
 import CreativeHeroState from "./CreativeHeroState";
 import CreativeStagedView from "./CreativeStagedView";
 import CreativeGeneratingState from "./CreativeGeneratingState";
@@ -82,15 +83,10 @@ export default function CreativesTab({ campaign }) {
     type: p.product_type || "physical_product",
   }));
 
-  // Plan-level fallback landing URL. Per-ad overrides on each
+  // Plan-level fallback landing URL. Per-ad overrides live on each
   // creative.landing_url; Meta push reads the per-ad value first and falls
-  // back to this. Tries product_url first (Shopify-style) then
-  // landing_page_url (manual entry path).
-  const planLandingUrl =
-    plan?.plan_data?.product?.product_url ||
-    plan?.plan_data?.product?.landing_page_url ||
-    plan?.plan_data?.landing_page_url ||
-    null;
+  // back to this. Single canonical resolution via planAccessors.
+  const planLandingUrl = getPlanLandingUrl(plan?.plan_data, products);
 
   return (
     <div className="h-full min-h-0 @container/creative">

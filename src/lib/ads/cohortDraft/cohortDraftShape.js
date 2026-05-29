@@ -35,9 +35,11 @@
  * fallback); only required by the time of push.
  *
  * Hook was removed (2026-05-26): it was a Blot abstraction that doubled
- * as a "short body" and shipped to Meta as an extra `bodies` entry. Now
- * just generate Primary text 1 (long body) + optional Primary text 2
- * (short body), which is honest to Meta's actual schema.
+ * as a "short body" and shipped to Meta as an extra `bodies` entry. The
+ * second primary text (short body) was removed (2026-05-28): the default
+ * push only ships bodies[0], so each ad now generates one primary text
+ * (Meta bodies[0]). Message variety comes from the cohort of distinct
+ * angles, not within-ad body variants.
  */
 
 // ── Canonical row keys ───────────────────────────────────────────────────

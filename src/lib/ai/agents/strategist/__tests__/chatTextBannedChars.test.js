@@ -50,40 +50,16 @@ describe("composeProfitabilityResponse — no banned chars in output", () => {
     margin_pct: 20,
   };
 
-  const baseProduct = { id: "p1", name: "Snowboard A" };
-
-  const baseProducts = [
-    baseProduct,
-    { id: "p2", name: "Snowboard B", aov_cents: 50000, margin_pct: 35 },
-    { id: "p3", name: "Wax Kit", aov_cents: 4000, margin_pct: 60 },
-  ];
-
-  it("with catalog alternatives + bundle candidate", () => {
-    const out = composeProfitabilityResponse({
-      rec: baseRec, product: baseProduct, products: baseProducts,
-    });
+  // composeProfitabilityResponse now reads ONLY `rec` — the catalog isn't
+  // pre-loaded, so the levers are generic (no named alternative SKUs).
+  it("renders generic profitability levers", () => {
+    const out = composeProfitabilityResponse({ rec: baseRec });
     assertNoBannedChars(out, "composeProfitabilityResponse [base]");
-    expect(out).toContain("Heads up");
-  });
-
-  it("without alternatives (catalog is just the chosen product)", () => {
-    const out = composeProfitabilityResponse({
-      rec: baseRec, product: baseProduct, products: [baseProduct],
-    });
-    assertNoBannedChars(out, "composeProfitabilityResponse [no alternatives]");
-  });
-
-  it("with empty catalog", () => {
-    const out = composeProfitabilityResponse({
-      rec: baseRec, product: baseProduct, products: [],
-    });
-    assertNoBannedChars(out, "composeProfitabilityResponse [empty catalog]");
+    expect(out).toContain("Pick a different product");
   });
 
   it("with zero margin (edge case)", () => {
-    const out = composeProfitabilityResponse({
-      rec: { ...baseRec, margin_pct: 0 }, product: baseProduct, products: baseProducts,
-    });
+    const out = composeProfitabilityResponse({ rec: { ...baseRec, margin_pct: 0 } });
     assertNoBannedChars(out, "composeProfitabilityResponse [zero margin]");
   });
 });

@@ -1,6 +1,7 @@
 "use client";
 
 import { ctaLabel } from "./ctaLabels";
+import { truncateForDisplay } from "./truncateForDisplay";
 import PreviewEmptyState from "./PreviewEmptyState";
 
 /**
@@ -23,6 +24,7 @@ export default function ReelsAdPreview({
   width = 220,
 }) {
   const isImage = asset?.url && !(asset?.mime_type || "").startsWith("video/");
+  const { text: captionText, truncated: captionTruncated } = truncateForDisplay("primary_text", copy?.primary_text || "");
 
   return (
     <div
@@ -79,8 +81,8 @@ export default function ReelsAdPreview({
         </div>
         {copy?.primary_text && (
           <p className="text-[11px] leading-snug break-words line-clamp-2 drop-shadow-md">
-            {copy.primary_text}
-            <span className="opacity-75"> …more</span>
+            {captionText}
+            {captionTruncated && <span className="opacity-75"> … more</span>}
           </p>
         )}
       </div>

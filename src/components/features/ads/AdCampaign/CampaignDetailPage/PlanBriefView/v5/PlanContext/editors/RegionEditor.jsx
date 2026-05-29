@@ -6,7 +6,7 @@ import PlanFieldModal from "../PlanFieldModal";
 
 // Region picker. Country-level only — multi-region / city / radius
 // targeting belongs in Advanced. Save fans the choice across every
-// ad-set's geo_locations via PlanContextBlock's buildRegionUpdate.
+// ad-set's geo_locations via buildRegionUpdate in planContextHelpers.
 const COUNTRIES = [
   { key: "US", label: "United States" },
   { key: "CA", label: "Canada" },

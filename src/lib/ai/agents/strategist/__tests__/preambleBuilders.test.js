@@ -76,7 +76,7 @@ describe("buildSyntheticTriggerResponse — warnings_review phase", () => {
     expect(result.intakeCardRequest).toBeUndefined();
   });
 
-  it("offers a catalog alternative with higher margin", () => {
+  it("offers a generic 'pick a different product' lever without naming SKUs", () => {
     const budgetRec = {
       projected_cpa_cents: 25000,
       break_even_cpa_cents: 18000,
@@ -91,7 +91,9 @@ describe("buildSyntheticTriggerResponse — warnings_review phase", () => {
       gaps: { hard: [], soft: [], info: [] },
       budgetRec,
     });
-    expect(result.preamble).toContain("Snowboard B"); // alternative SKU
+    expect(result.preamble).toContain("Pick a different product");
+    // The catalog is no longer pre-loaded, so no specific alternative SKU is named.
+    expect(result.preamble).not.toContain("Snowboard B");
   });
 
   it("falls back to generic message when budgetRec is incomplete", () => {

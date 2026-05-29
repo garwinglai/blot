@@ -44,6 +44,8 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
   // Shopify-imported products may carry free-text productType (e.g. "Snowboards")
   // in this column. Anything outside our enum is treated as empty.
   const [productType, setProductType] = useState(normalizeProductType(product.product_type) || "");
+  const [description, setDescription] = useState(product.description || "");
+  const [showDescription, setShowDescription] = useState(false);
   const [isEditingName, setIsEditingName] = useState(false);
   const [isEditingUrl, setIsEditingUrl] = useState(false);
   const [priceFocused, setPriceFocused] = useState(false);
@@ -63,7 +65,8 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
     setAov(product.aov_cents != null && product.aov_cents > 0 ? fmt(product.aov_cents) : "");
     setMargin(String(product.margin_percent ?? 0));
     setProductType(normalizeProductType(product.product_type) || "");
-  }, [product.price_cents, product.aov_cents, product.margin_percent, product.product_url, product.title, product.product_name, product.product_type]);
+    setDescription(product.description || "");
+  }, [product.price_cents, product.aov_cents, product.margin_percent, product.product_url, product.title, product.product_name, product.product_type, product.description]);
 
   const priceCents = Math.round(parseFloat(price || 0) * 100);
   // Blank AOV → null in DB so resolvers can detect "not set" and cascade.
@@ -86,20 +89,21 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
           title: name,
           product_url: url || null,
           product_type: productType || null,
+          description: description.trim() || null,
         }),
       });
       mutate("shopify-products");
     };
     if (trackSave) await trackSave(run);
     else await run();
-  }, [productId, priceCents, aovCents, marginPct, name, url, productType, trackSave]);
+  }, [productId, priceCents, aovCents, marginPct, name, url, productType, description, trackSave]);
 
   useEffect(() => {
     if (!mountedRef.current) { mountedRef.current = true; return; }
     clearTimeout(timerRef.current);
     timerRef.current = setTimeout(save, AUTOSAVE_DELAY);
     return () => clearTimeout(timerRef.current);
-  }, [name, url, priceCents, aovCents, marginPct, productType]);
+  }, [name, url, priceCents, aovCents, marginPct, productType, description]);
 
   useEffect(() => {
     if (!showImagePopover) return;
@@ -126,11 +130,12 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
   };
 
   return (
-    <div
-      draggable
-      onDragStart={handleDragStart}
-      className={`${PRODUCT_GRID} px-3 py-2.5 border-b border-slate/10 hover:bg-slate/4 group relative cursor-grab active:cursor-grabbing`}
-    >
+    <div className="border-b border-slate/10 group relative">
+      <div
+        draggable
+        onDragStart={handleDragStart}
+        className={`${PRODUCT_GRID} px-3 py-2.5 hover:bg-slate/4 relative cursor-grab active:cursor-grabbing`}
+      >
       {/* Image */}
       <div className="relative" ref={imageRef}>
         <button
@@ -227,6 +232,18 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
                 }}
               />
             )}
+            <button
+              type="button"
+              onClick={(e) => { e.stopPropagation(); setShowDescription((v) => !v); }}
+              className={`shrink-0 text-[10px] px-1.5 py-0.5 rounded border transition-colors ${
+                description.trim()
+                  ? "border-plum/30 text-plum/80 hover:bg-plum/5"
+                  : "border-slate/15 text-slate/45 hover:text-plum hover:border-plum/30 opacity-0 group-hover:opacity-100"
+              }`}
+              title={description.trim() ? "Edit description (Blot writes ad copy from this)" : "Add a description — Blot writes ad copy from this"}
+            >
+              {description.trim() ? "Description ✓" : "+ Description"}
+            </button>
           </div>
         )}
         {isEditingUrl ? (
@@ -319,6 +336,19 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
       >
         <TrashIcon className="w-3 h-3" />
       </button>
+      </div>
+
+      {showDescription && (
+        <div className="px-3 pb-3 -mt-0.5">
+          <textarea
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            rows={3}
+            placeholder="What it is, in plain words — Blot writes ad copy from this. e.g. A 3D-printed jar that holds your pet's whiskers as a keepsake."
+            className="w-full px-2.5 py-2 text-[12px] bg-paper border border-slate/15 rounded-lg text-ink placeholder:text-slate/35 outline-none focus:border-plum/40 transition-colors resize-y"
+          />
+        </div>
+      )}
 
       <Modal isOpen={showDeleteConfirm} onClose={() => setShowDeleteConfirm(false)} title="Delete product?" showCloseButton darkBackdrop maxWidth="max-w-sm">
         <p className="text-slate mb-4">

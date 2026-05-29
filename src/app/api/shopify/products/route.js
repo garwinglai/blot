@@ -86,6 +86,7 @@ export async function GET(request) {
       return Response.json({
         products: fresh.filter((p) => p.image).map((p) => ({
           id: p.id, title: p.title, image_url: p.image,
+          description: p.description || null,
           product_url: p.handle ? `https://${shop}/products/${p.handle}` : null,
           price_cents: parseCents(p.variants?.[0]?.price),
           already_imported: importedIds.has(p.id),
@@ -103,7 +104,7 @@ export async function GET(request) {
 
   let query = supabase
     .from("products")
-    .select("id, shopify_product_id, title, product_url, price_cents, aov_cents, margin_percent, product_type, review_summary")
+    .select("id, shopify_product_id, title, description, product_url, price_cents, aov_cents, margin_percent, product_type, review_summary")
     .eq("user_id", user.id)
     .order("created_at", { ascending: false })
     .limit(50);
@@ -148,6 +149,7 @@ export async function GET(request) {
     id: p.shopify_product_id,
     dbId: p.id,
     title: p.title,
+    description: p.description || null,
     product_url: p.product_url,
     price_cents: p.price_cents,
     aov_cents: p.aov_cents,
@@ -166,7 +168,7 @@ export async function POST(request) {
   const { user, error, supabase } = await getAuthUser();
   if (error) return Response.json({ error }, { status: 401 });
 
-  const { title, price_cents, margin_percent, aov_cents, product_url, product_type } = await request.json();
+  const { title, price_cents, margin_percent, aov_cents, product_url, product_type, description } = await request.json();
 
   const row = {
     user_id: user.id,
@@ -179,11 +181,12 @@ export async function POST(request) {
   if (aov_cents != null && Number.isFinite(aov_cents) && aov_cents > 0) row.aov_cents = aov_cents;
   if (product_url) row.product_url = product_url;
   if (product_type && VALID_PRODUCT_TYPES.has(product_type)) row.product_type = product_type;
+  if (typeof description === "string" && description.trim()) row.description = description.trim();
 
   const { data, error: insertError } = await supabase
     .from("products")
     .insert(row)
-    .select("id, shopify_product_id, title, price_cents, margin_percent, aov_cents, product_url, product_type")
+    .select("id, shopify_product_id, title, price_cents, margin_percent, aov_cents, product_url, product_type, description")
     .single();
 
   if (insertError) {
@@ -201,6 +204,7 @@ export async function POST(request) {
       aov_cents: data.aov_cents,
       product_url: data.product_url,
       product_type: data.product_type,
+      description: data.description,
     },
   });
 }
@@ -212,7 +216,7 @@ export async function PATCH(request) {
   const { user, error, supabase } = await getAuthUser();
   if (error) return Response.json({ error }, { status: 401 });
 
-  const { productId, title, price_cents, aov_cents, margin_percent, product_url, product_type, set_default_asset_id, link_asset_ids, unlink_asset_ids } = await request.json();
+  const { productId, title, price_cents, aov_cents, margin_percent, product_url, product_type, description, set_default_asset_id, link_asset_ids, unlink_asset_ids } = await request.json();
   if (!productId) return Response.json({ error: "productId required" }, { status: 400 });
 
   const { data: prod } = await supabase
@@ -249,6 +253,7 @@ export async function PATCH(request) {
   if (margin_percent !== undefined) updates.margin_percent = margin_percent;
   if (product_url !== undefined) updates.product_url = product_url;
   if (product_type !== undefined) updates.product_type = product_type;
+  if (description !== undefined) updates.description = typeof description === "string" && description.trim() ? description.trim() : null;
 
   if (Object.keys(updates).length > 0) {
     const { error: updateError } = await supabase

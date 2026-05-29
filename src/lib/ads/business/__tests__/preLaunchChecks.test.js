@@ -20,12 +20,12 @@ const META = { accessToken: "tok", adAccountId: "act_1" };
 
 const SALES_PLAN = {
   objective: "OUTCOME_SALES",
-  landing_page: "https://acme.com/shop",
+  product_focus: { landing_url: "https://acme.com/shop" },
 };
 
 const AWARENESS_PLAN = {
   objective: "OUTCOME_AWARENESS",
-  landing_page: "https://acme.com/shop",
+  product_focus: { landing_url: "https://acme.com/shop" },
 };
 
 beforeEach(() => {
@@ -56,7 +56,7 @@ describe("runPreLaunchChecks — objective gating", () => {
     ]);
     computePixelStatus.mockReturnValue("active");
     await runPreLaunchChecks(
-      { objective: "OUTCOME_LEADS", landing_page: "https://acme.com" },
+      { objective: "OUTCOME_LEADS", product_focus: { landing_url: "https://acme.com" } },
       META,
     );
     expect(getPixelsForAdAccount).toHaveBeenCalled();
@@ -135,16 +135,16 @@ describe("runPreLaunchChecks — pixel health", () => {
     expect(r.warnings[0].type).toBe("pixel_check_failed");
   });
 
-  it("uses audience.landing_page when planData.landing_page missing", async () => {
+  it("resolves the pixel domain from product_focus.landing_url", async () => {
     getPixelsForAdAccount.mockResolvedValue([
       { id: "px1", name: "acme.com pixel", last_fired_time: new Date().toISOString() },
     ]);
     computePixelStatus.mockReturnValue("active");
-    const planNoTopLevelLp = {
+    const plan = {
       objective: "OUTCOME_SALES",
-      audience: { landing_page: "https://acme.com/lp" },
+      product_focus: { landing_url: "https://acme.com/lp" },
     };
-    const r = await runPreLaunchChecks(planNoTopLevelLp, META);
+    const r = await runPreLaunchChecks(plan, META);
     expect(r.pass).toBe(true);
     expect(r.pixelResolution?.domain).toBe("acme.com");
   });

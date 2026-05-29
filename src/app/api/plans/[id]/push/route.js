@@ -11,6 +11,7 @@ import { appendAuditEntry, buildStrategicSnapshot } from "@/lib/ads/business/pla
 import { runPreLaunchChecks } from "@/lib/ads/business/preLaunchChecks";
 import { pushPlanToMeta } from "@/services/meta/campaigns/push";
 import { buildAnglesFromExperiments } from "@/lib/ads/plan/v5/buildAnglesFromExperiments";
+import { getPlanLandingUrl } from "@/lib/ads/plan/planAccessors";
 
 export async function POST(request, { params }) {
   try {
@@ -142,8 +143,8 @@ export async function POST(request, { params }) {
       .limit(1)
       .maybeSingle();
 
-    // Landing page URL (plan_data > business profile fallback)
-    let landingPageUrl = plan.plan_data.landing_page || plan.plan_data.audience?.landing_page || "";
+    // Landing page URL: canonical product landing URL, then business homepage.
+    let landingPageUrl = getPlanLandingUrl(plan.plan_data) || "";
     if (!landingPageUrl) landingPageUrl = businessProfile?.source_url || "";
 
     // ── Push to Meta (Phase 4B: multi-campaign) ──

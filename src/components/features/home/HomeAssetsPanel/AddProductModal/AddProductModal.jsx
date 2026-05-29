@@ -22,6 +22,7 @@ export default function AddProductModal({ isOpen, onClose, onCreated }) {
   const [aov, setAov] = useState("");
   const [margin, setMargin] = useState("");
   const [productType, setProductType] = useState("");
+  const [description, setDescription] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
 
@@ -32,6 +33,7 @@ export default function AddProductModal({ isOpen, onClose, onCreated }) {
     setAov("");
     setMargin("");
     setProductType("");
+    setDescription("");
     setError(null);
     setSaving(false);
   };
@@ -64,6 +66,7 @@ export default function AddProductModal({ isOpen, onClose, onCreated }) {
     }
     if (url.trim() !== "") body.product_url = url.trim();
     if (productType) body.product_type = productType;
+    if (description.trim() !== "") body.description = description.trim();
 
     try {
       const res = await fetch("/api/shopify/products", {
@@ -101,7 +104,7 @@ export default function AddProductModal({ isOpen, onClose, onCreated }) {
             type="text"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="e.g. Pee-pad multi-pack"
+            placeholder="e.g. Stainless water bottle"
             className="w-full px-3 py-2 text-[13px] bg-paper border border-slate/15 rounded-lg text-ink placeholder:text-slate/40 outline-none focus:border-plum/40 transition-colors"
             autoFocus
           />
@@ -141,6 +144,16 @@ export default function AddProductModal({ isOpen, onClose, onCreated }) {
             onChange={(e) => setUrl(e.target.value)}
             placeholder="https://yourstore.com/products/..."
             className="w-full px-3 py-2 text-[13px] bg-paper border border-slate/15 rounded-lg text-ink placeholder:text-slate/40 outline-none focus:border-plum/40 transition-colors"
+          />
+        </Field>
+
+        <Field label="Description" hint="What it is, in plain words. Blot writes ad copy from this — be specific.">
+          <textarea
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            rows={3}
+            placeholder="e.g. A 3D-printed ceramic jar that holds your pet's whiskers as a keepsake."
+            className="w-full px-3 py-2 text-[13px] bg-paper border border-slate/15 rounded-lg text-ink placeholder:text-slate/40 outline-none focus:border-plum/40 transition-colors resize-y"
           />
         </Field>
 

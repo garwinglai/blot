@@ -57,9 +57,8 @@ export default function BudgetEditor({ isOpen, onClose, dailyCents, durationDays
   );
 }
 
-export function formatBudget(dailyCents, durationDays) {
+export function formatBudget(dailyCents) {
   if (dailyCents == null) return "$—/day";
   const daily = Math.round(dailyCents / 100);
-  const total = durationDays ? `$${(daily * durationDays).toLocaleString()} total` : null;
-  return total ? `$${daily.toLocaleString()}/day · ${total}` : `$${daily.toLocaleString()}/day`;
+  return `$${daily.toLocaleString()}/day`;
 }

@@ -1,13 +1,17 @@
 import { describe, it, expect, vi } from "vitest";
 import { buildCreativePhaseContext } from "../buildCreativePhaseContext";
 
-function makeSupabase({ reviews = [], learnings = [] } = {}) {
+function makeSupabase({ reviews = [], learnings = [], productDescription = null } = {}) {
   return {
     from(table) {
       return {
         select() { return this; },
         eq() { return this; },
         order() { return this; },
+        maybeSingle() {
+          if (table === "products") return Promise.resolve({ data: { description: productDescription }, error: null });
+          return Promise.resolve({ data: null, error: null });
+        },
         limit() {
           if (table === "product_reviews") return Promise.resolve({ data: reviews, error: null });
           if (table === "product_learnings") return Promise.resolve({ data: learnings, error: null });
@@ -64,6 +68,23 @@ describe("buildCreativePhaseContext", () => {
     expect(types).toContain("reviews");
     expect(types).toContain("product_description");
     expect(types[types.length - 1]).toBe("brand_voice");
+  });
+
+  it("grounds on the live product description when the plan snapshot lacks one", async () => {
+    // Regression: plan snapshots predate description capture, so the product
+    // arg has no description. The live products-table value must be merged in
+    // so copy is grounded in the real product, not category guesswork.
+    const ctx = await buildCreativePhaseContext({
+      supabase: makeSupabase({ productDescription: "A 3D-printed jar that holds your pet's whiskers." }),
+      userId: "u1",
+      brandKit: { brand_voice: [], brand_voice_examples: [], assets: [], scraped_pages: [] },
+      plan: { id: "p1", plan_data: {} },
+      product: { id: "prod1", title: "Nami Jar", description: null },
+    });
+
+    expect(ctx.product.description).toBe("A 3D-printed jar that holds your pet's whiskers.");
+    expect(ctx.voice_anchors.map((a) => a.type)).toContain("product_description");
+    expect(ctx.gaps).not.toContain("no_product_description");
   });
 
   it("computes budget_math when proposed is provided", async () => {

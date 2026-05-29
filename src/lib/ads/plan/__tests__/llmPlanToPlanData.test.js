@@ -147,10 +147,11 @@ describe("llmPlanToPlanData", () => {
   it("populates product_focus from chosen product", () => {
     const plan = llmPlanToPlanData(makeLlmPlan(), makeCtx());
     expect(plan.product_focus).toEqual({
-      id: "prod_1",
+      product_id: "prod_1",
       name: "Snowboard",
-      aov_cents: 75000,
-      margin_pct: 30,
+      price_cents: 75000,
+      margin_percent: 30,
+      image_url: null,
       landing_url: "https://x.com/p",
     });
   });

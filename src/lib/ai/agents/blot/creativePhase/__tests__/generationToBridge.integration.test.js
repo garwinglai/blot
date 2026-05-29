@@ -27,7 +27,6 @@ const validGeneratedAd = {
   ],
   primary_text:
     "Most basics feel like cardboard after three washes. Long-staple Pima cotton gets softer over time. Try it for thirty days, free returns if it doesn't become your favorite.",
-  primary_text_short: "Pima cotton tees that get softer.",
   headline: "Soft, fitted, lasting",
   description: "Soft tee",
   cta: "SHOP_NOW",
@@ -46,7 +45,6 @@ describe("generation → cohort_drafts → bridge round-trip", () => {
     creative = applyRowUpdate(creative, "copy", {
       primary_texts: [
         { text: validGeneratedAd.primary_text, length: validGeneratedAd.primary_text.length },
-        { text: validGeneratedAd.primary_text_short, length: validGeneratedAd.primary_text_short.length },
       ],
       headlines: [{ text: validGeneratedAd.headline, length: validGeneratedAd.headline.length }],
       descriptions: [{ text: validGeneratedAd.description, length: validGeneratedAd.description.length }],
@@ -60,10 +58,9 @@ describe("generation → cohort_drafts → bridge round-trip", () => {
     expect(experiments).toHaveLength(1);
     expect(experiments[0].hooks).toBeUndefined(); // hook field removed
     expect(experiments[0].headlines).toContainEqual({ text: validGeneratedAd.headline });
-    expect(experiments[0].primary_text).toHaveLength(2);
+    expect(experiments[0].primary_text).toHaveLength(1);
     expect(experiments[0].primary_text.map((p) => p.text)).toEqual([
       validGeneratedAd.primary_text,
-      validGeneratedAd.primary_text_short,
     ]);
     expect(experiments[0].ctas).toContainEqual({ text: "SHOP_NOW" });
     expect(adsPerExperimentIndex[0]).toHaveLength(1);

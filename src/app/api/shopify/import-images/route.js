@@ -34,6 +34,7 @@ export async function POST(request) {
       user_id: user.id,
       shopify_product_id: p.id,
       title: p.title,
+      description: typeof p.description === "string" ? p.description : null,
       product_url: p.product_url || null,
       price_cents: typeof p.price_cents === "number" ? p.price_cents : parseCents(p.price_cents),
       selected_for_import: true,

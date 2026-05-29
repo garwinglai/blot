@@ -44,6 +44,7 @@ export async function POST(request) {
       user_id: user.id,
       shopify_product_id: p.id,
       title: p.title,
+      description: typeof p.description === "string" ? p.description : null,
       status: p.status,
       // Shopify's productType is free-text (e.g. "Snowboards", "Apparel") and
       // doesn't map to our enum (physical_product / digital_product / service /

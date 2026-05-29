@@ -145,7 +145,6 @@ export function createProposePlanDocumentTool(context) {
         budget_period: rawArgs.budget_period || prefilled?.budget_period || "daily",
         audience_description: rawArgs.audience_description || prefilled?.audience_description || "",
         audience_type: rawArgs.audience_type || prefilled?.audience_type || "cold",
-        product_focus: rawArgs.product_focus || prefilled?.product_focus || "",
         margin_percent: rawArgs.margin_percent ?? prefilled?.margin_percent ?? null,
         aov_cents: rawArgs.aov_cents ?? prefilled?.aov_cents ?? null,
         price_cents: rawArgs.price_cents ?? prefilled?.price_cents ?? null,
@@ -437,7 +436,9 @@ export function createProposePlanDocumentTool(context) {
         daily_budget_cents: dailyBudgetCents,
         budget_period: args.budget_period,
         budget_display: budgetDisplay,
-        product_focus: args.product_focus,
+        // Canonical product object (planAccessors). Composed in composePrefilled
+        // from the chosen product row — single home for identity + landing URL.
+        product_focus: prefilled?.product_focus || null,
         user_goal_label: args.user_goal_label || "",
         user_experience_level: args.user_experience_level,
         schedule: args.schedule || {},
@@ -572,7 +573,6 @@ export function createProposePlanDocumentTool(context) {
             })()
           : null,
         cohort: prefilled?.cohort || null,
-        product: prefilled?.product || null,
         audit: prefilled?.audit || null,
 
         // ── v5 fields (additive; only populated when prefilled.plan_version === "5.0") ──

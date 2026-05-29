@@ -28,6 +28,7 @@ import * as inventoryCheck from "@/services/diagnostics/inventoryCheck";
 import { computeFunnelStates } from "./computeFunnelStates";
 import { dispatchUnmeasured } from "./dispatchUnmeasured";
 import { stagesForCreativeMix, legacyStageBandsFromExpectedBands } from "@/lib/ads/plan/v5/funnelTaxonomy.constants";
+import { getPlanLandingUrl } from "@/lib/ads/plan/planAccessors";
 
 function isBad(stageState) {
   return stageState && ["warn", "critical"].includes(stageState.severity);
@@ -41,7 +42,7 @@ export async function prefetchDiagnostics({
   adminClient, userId, campaignId, plan, observed, pixelHealth,
 } = {}) {
   const services = {};
-  const lpUrl = plan?.plan_data?.product_focus?.landing_page_url || null;
+  const lpUrl = getPlanLandingUrl(plan?.plan_data);
   const productHandle = plan?.plan_data?.product_focus?.handle || null;
   const sinceDate = observed?.window?.start_date || null;
 

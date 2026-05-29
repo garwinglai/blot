@@ -11,11 +11,13 @@ import { buildBrandKit } from "@/lib/brand/buildBrandKit";
 import { buildCreativePhaseContext } from "../buildCreativePhaseContext";
 import { generateSingleAd } from "./generateSingleAd";
 import { loadDraft, writeDraft } from "../tools/sharedHelpers";
+import { getPlanProduct } from "@/lib/ads/plan/planAccessors";
 
 export async function regenerateAd({ supabase, userId, plan, creative, locked = {}, reason, emitSSE }) {
   const brandKit = await buildBrandKit(supabase, userId);
-  const productId = plan?.plan_data?.product?.id || null;
-  const product = productId ? plan.plan_data.product : null;
+  const focusProduct = getPlanProduct(plan?.plan_data);
+  const productId = focusProduct?.product_id || null;
+  const product = productId ? { id: productId, ...focusProduct } : null;
 
   const ctx = await buildCreativePhaseContext({
     supabase, userId, brandKit, plan, product, proposed: null,
@@ -32,11 +34,9 @@ export async function regenerateAd({ supabase, userId, plan, creative, locked = 
   let next = { ...creative };
   const updated = [];
 
-  // Single-field output. Direct write per field. primary_text_short goes
-  // to primary_texts[1] as the second Meta body candidate.
+  // Single-field output. Direct write per field.
   const headline = generated.headline || "";
   const primaryText = generated.primary_text || "";
-  const primaryTextShort = generated.primary_text_short || "";
   const description = generated.description || "";
   const cta = generated.cta || null;
 
@@ -44,7 +44,6 @@ export async function regenerateAd({ supabase, userId, plan, creative, locked = 
   if (!locked.copy) {
     const primaryTexts = [];
     if (primaryText) primaryTexts.push({ text: primaryText, length: primaryText.length });
-    if (primaryTextShort) primaryTexts.push({ text: primaryTextShort, length: primaryTextShort.length });
     const newCopy = {
       primary_texts: primaryTexts,
       headlines: headline ? [{ text: headline, length: headline.length }] : [],

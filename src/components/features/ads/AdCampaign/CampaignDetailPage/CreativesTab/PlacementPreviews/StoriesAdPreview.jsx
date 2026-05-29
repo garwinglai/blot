@@ -1,6 +1,7 @@
 "use client";
 
 import { ctaLabel } from "./ctaLabels";
+import { truncateForDisplay } from "./truncateForDisplay";
 import PreviewEmptyState from "./PreviewEmptyState";
 
 /**
@@ -22,6 +23,7 @@ export default function StoriesAdPreview({
   width = 220,
 }) {
   const isImage = asset?.url && !(asset?.mime_type || "").startsWith("video/");
+  const { text: captionText, truncated: captionTruncated } = truncateForDisplay("primary_text", copy?.primary_text || "");
 
   return (
     <div
@@ -68,12 +70,16 @@ export default function StoriesAdPreview({
         </button>
       </div>
 
-      {/* Caption (primary text) — Meta's Stories Sponsored UI shows ~2
-          lines of caption max before truncating. The form field on the
-          left shows the full text so nothing is actually lost. */}
+      {/* Caption (primary text) — truncated at Meta's 125-char display
+          threshold for the body field. Meta doesn't publish a Stories-
+          specific char count and the overlay is space-bound, so we keep a
+          2-line visual guard; the "… more" affordance is threshold-driven. */}
       {copy?.primary_text && (
         <div className="absolute bottom-14 left-3 right-3">
-          <p className="text-[12px] leading-snug break-words line-clamp-2 drop-shadow-md">{copy.primary_text}</p>
+          <p className="text-[12px] leading-snug break-words line-clamp-2 drop-shadow-md">
+            {captionText}
+            {captionTruncated && <span className="opacity-75"> … more</span>}
+          </p>
         </div>
       )}
 

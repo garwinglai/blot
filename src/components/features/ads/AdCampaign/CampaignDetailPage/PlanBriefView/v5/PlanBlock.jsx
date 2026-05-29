@@ -1,0 +1,155 @@
+"use client";
+
+import { useState } from "react";
+import { useCustomerLists } from "@/hooks/integrations/useCustomerLists";
+import { resolveListFromPlan } from "@/lib/audiences/resolveListFromPlan";
+import PlanContextRow from "./PlanContext/PlanContextRow";
+import { formatRegion } from "./PlanContext/editors/RegionEditor";
+import CustomerListEditor, { formatCustomerList } from "./PlanContext/editors/CustomerListEditor";
+import TestingEditor from "./PlanContext/editors/TestingEditor";
+import { pickCurrentCountry } from "./PlanContext/planContextHelpers";
+import { getAdAndAngleCounts } from "@/lib/ads/draft/getAdAndAngleCounts";
+
+// "Plan" block — the strategy: what's being tested (Testing), against whom
+// (Structure + Audience), and where (Region). Customer list is folded into
+// the Audience row as an inline clickable that opens the swap modal, since
+// it's a Meta custom-audience decision the user thinks of as part of "who
+// is this targeting?". Region stays last as the broader market scope.
+export default function PlanBlock({ plan, v5, isEditable, updatePlan, swapCustomerList }) {
+  const planData = plan?.plan_data || {};
+  const [openModal, setOpenModal] = useState(null);
+
+  const { lists } = useCustomerLists(true);
+  const resolved = resolveListFromPlan(planData, lists);
+  const attachedList = resolved?.list || null;
+
+  const campaign = v5?.campaigns?.[0];
+  const adSets = Array.isArray(campaign?.ad_sets) ? campaign.ad_sets : [];
+  const currentCountry = pickCurrentCountry(planData);
+
+  const { adCount, angleCount, adsPerAngle } = getAdAndAngleCounts(planData);
+  const perAdSet = adSets
+    .map((a) => ({ role: a.role || a.audience_type, count: Number(a?.creative_brief?.ad_count) || 0 }))
+    .filter((s) => s.count > 0);
+  const testingValue = buildTestingValue({ angleCount, adCount, adsPerAngle });
+  const distribution = buildDistributionLabel(perAdSet);
+  const testingAside = (
+    <>
+      Each angle is a different creative pitch — Blot tests them in parallel to find which one resonates.
+      {distribution && <div className="mt-1 text-slate/70">{distribution}</div>}
+    </>
+  );
+
+  const structureLabel = buildStructureLabel(adSets);
+  const audienceApproach = pickAudienceApproach(adSets);
+
+  const close = () => setOpenModal(null);
+  const open = (name) => () => setOpenModal(name);
+
+  return (
+    <div>
+      <div className="rounded-lg border border-slate/15 border-l-2 border-l-plum/30 bg-paper overflow-hidden [&>*]:px-4">
+        {structureLabel && (
+          <PlanContextRow label="Structure">
+            <span className="text-ink">{structureLabel}</span>
+          </PlanContextRow>
+        )}
+        {audienceApproach && (
+          <PlanContextRow
+            label="Audience"
+            aside={audienceApproach.aside}
+          >
+            <span className="text-ink">{audienceApproach.label}</span>
+            {attachedList && (
+              <>
+                <span className="text-ink">and</span>
+                {isEditable ? (
+                  <button
+                    type="button"
+                    onClick={open("customer_list")}
+                    className="text-plum hover:underline underline-offset-2"
+                  >
+                    {formatCustomerList(attachedList)}
+                  </button>
+                ) : (
+                  <span className="text-ink">{formatCustomerList(attachedList)}</span>
+                )}
+              </>
+            )}
+          </PlanContextRow>
+        )}
+        {testingValue && (
+          <PlanContextRow label="Testing" aside={testingAside} onEdit={isEditable ? open("testing") : null}>
+            <span className="text-ink">{testingValue}</span>
+          </PlanContextRow>
+        )}
+        <PlanContextRow label="Region">
+          <span className="text-ink">{formatRegion(currentCountry)}</span>
+        </PlanContextRow>
+      </div>
+
+      <CustomerListEditor
+        isOpen={openModal === "customer_list"}
+        onClose={close}
+        currentListId={attachedList?.id || null}
+        onSave={swapCustomerList}
+      />
+      <TestingEditor
+        isOpen={openModal === "testing"}
+        onClose={close}
+        angleCount={angleCount}
+        adCount={adCount}
+        onSave={updatePlan}
+      />
+    </div>
+  );
+}
+
+function buildTestingValue({ angleCount, adCount, adsPerAngle }) {
+  const parts = [];
+  if (angleCount > 0) parts.push(`${angleCount} angle${angleCount === 1 ? "" : "s"}`);
+  if (adCount > 0) {
+    const adsLabel = `${adCount} ad${adCount === 1 ? "" : "s"}`;
+    if (adsPerAngle > 0 && angleCount > 0) {
+      parts.push(`${adsLabel} (~${adsPerAngle} per angle)`);
+    } else {
+      parts.push(adsLabel);
+    }
+  }
+  return parts.join(" · ") || null;
+}
+
+function buildDistributionLabel(perAdSet) {
+  if (perAdSet.length < 2) return null;
+  return perAdSet.map((s) => `${s.count} in ${roleLabel(s.role)}`).join(" · ");
+}
+
+function buildStructureLabel(adSets) {
+  if (!adSets.length) return null;
+  const count = adSets.length;
+  const noun = count === 1 ? "ad set" : "ad sets";
+  const roles = adSets.map((a) => roleLabel(a.role || a.audience_type)).filter(Boolean);
+  if (!roles.length) return `${count} ${noun}`;
+  return `${count} ${noun} (${roles.join(" + ")})`;
+}
+
+function pickAudienceApproach(adSets) {
+  if (!adSets.length) return null;
+  const onCount = adSets.filter((a) => a?.targeting?.advantage_audience).length;
+  if (onCount === adSets.length) {
+    return { label: "Advantage+ audience", aside: "Meta finds buyers automatically" };
+  }
+  if (onCount === 0) {
+    return { label: "Detailed targeting", aside: "Manual interest + demo targeting" };
+  }
+  return { label: `Advantage+ on ${onCount} of ${adSets.length} ad sets`, aside: null };
+}
+
+function roleLabel(r) {
+  if (r === "prospecting") return "cold audience";
+  if (r === "retention") return "retention";
+  if (r === "retargeting") return "retargeting";
+  if (r === "lookalike") return "lookalike";
+  if (r === "cold") return "cold audience";
+  return r || null;
+}

@@ -102,14 +102,7 @@ export function buildSyntheticTriggerResponse({
  * deterministic composer used by runStrategist's empty-response recovery —
  * keeps wording consistent across both code paths.
  */
-function buildWarningArticulation({
-  workingDraft, contextSnapshot, budgetRec,
-}) {
-  const productId = workingDraft?.user_inputs?.product_id_choice;
-  const products = contextSnapshot?.business?.products || [];
-  const product = productId
-    ? products.find((p) => p.id === productId || p.shopify_product_id === productId) || null
-    : null;
+function buildWarningArticulation({ budgetRec }) {
   // composeProfitabilityResponse expects projected_cpa_cents + break_even_cpa_cents
   // + aov_cents + margin_pct on `rec`. Bail with a generic preamble if budgetRec
   // is missing those — caller's contract is to pass a finalized budgetRec.
@@ -122,7 +115,7 @@ function buildWarningArticulation({
     };
   }
   return {
-    preamble: composeProfitabilityResponse({ rec: budgetRec, product, products }),
+    preamble: composeProfitabilityResponse({ rec: budgetRec }),
   };
 }
 

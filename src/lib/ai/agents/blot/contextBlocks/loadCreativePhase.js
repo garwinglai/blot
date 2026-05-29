@@ -20,14 +20,14 @@ import { getIndustryByLabel } from "@/playbooks/industriesMeta";
 import { getAdAndAngleCounts } from "@/lib/ads/draft/getAdAndAngleCounts";
 import { getPhaseState } from "@/lib/ai/agents/blot/creativePhase/phaseState";
 import { buildCreativePhaseContext } from "@/lib/ai/agents/blot/creativePhase/buildCreativePhaseContext";
+import { getPlanProductName } from "@/lib/ads/plan/planAccessors";
 
 const CREATIVE_PHASE_STATUSES = new Set(["approved", "creatives_approved"]);
 
 function summarisePlanForBlock(planData) {
   const data = planData || {};
   const { adCount, angleCount } = getAdAndAngleCounts(data);
-  const product =
-    data.product?.title || data.product?.name || data.product_focus || null;
+  const product = getPlanProductName(data);
   const dailyBudget = (() => {
     const cents = data.daily_budget_cents ?? data.budget_cents;
     if (typeof cents === "number" && cents > 0) return `$${(cents / 100).toFixed(0)}/day`;

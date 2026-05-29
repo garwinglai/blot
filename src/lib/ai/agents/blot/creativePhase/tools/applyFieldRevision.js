@@ -31,7 +31,7 @@ import { applyRowUpdate, mergeCopy } from "@/lib/ads/cohortDraft/cohortDraftShap
 import { verifyPlan, readPhaseStateOnly, resolvePlanId } from "./sharedHelpers";
 import { regenerateFields } from "../generation/regenerateFields";
 
-const ALLOWED_FIELDS = ["headline", "primary_text", "primary_text_short", "cta", "description"];
+const ALLOWED_FIELDS = ["headline", "primary_text", "cta", "description"];
 
 export function createApplyFieldRevisionTool(ctx) {
   const { supabase, userId, activeAdIndex } = ctx;
@@ -110,21 +110,11 @@ export function createApplyFieldRevisionTool(ctx) {
 
         const copyPatch = {};
         const scalarPatches = [];
-        // Resolve primary_text slot writes together so a single regen call
-        // that touches both primary_text and primary_text_short produces a
-        // coherent primary_texts array — without this, the second write
-        // would clobber the first.
         const newPrimaryLong = newValues.primary_text;
-        const newPrimaryShort = newValues.primary_text_short;
-        const touchesPrimary = newPrimaryLong != null || newPrimaryShort != null;
-        if (touchesPrimary) {
-          const existing = target.copy?.primary_texts || [];
-          const long = newPrimaryLong != null ? newPrimaryLong : (existing[0]?.text || null);
-          const short = newPrimaryShort != null ? newPrimaryShort : (existing[1]?.text || null);
-          const arr = [];
-          if (long) arr.push({ text: long, length: long.length });
-          if (short) arr.push({ text: short, length: short.length });
-          copyPatch.primary_texts = arr;
+        if (newPrimaryLong != null) {
+          copyPatch.primary_texts = newPrimaryLong
+            ? [{ text: newPrimaryLong, length: newPrimaryLong.length }]
+            : [];
         }
         for (const f of fields) {
           const v = newValues[f];
@@ -136,7 +126,7 @@ export function createApplyFieldRevisionTool(ctx) {
           } else if (f === "cta") {
             scalarPatches.push({ row_key: "cta", value: v });
           }
-          // primary_text + primary_text_short handled above.
+          // primary_text handled above.
         }
 
         let updatedCreative = { ...target };

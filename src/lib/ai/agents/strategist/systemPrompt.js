@@ -1284,23 +1284,14 @@ function buildBusinessLines(b, chosenProductId = null, workingDraft = null, ment
       catalogLines.push(`  1. user override (per-plan aov_override_cents) → 2. THIS PRODUCT'S aov_cents (when set) → 3. THIS PRODUCT'S price_cents (conservative floor)`);
       catalogLines.push(`  Account-level AOV (catalog-wide weighted average from business_economics) is NOT in this cascade. Never cite "store-wide AOV" or "account AOV" as the break-even input for this campaign — that's a different number for a different purpose.`);
       catalogLines.push(`This product's economics drive every break-even / target-CPA / profitability calculation. The deterministic [Budget recommendation] block below has already done the math using this cascade — read those numbers, don't recompute.`);
-      catalogLines.push(`Do NOT call get_top_products — this product is already chosen and its details are above.`);
+      catalogLines.push(`Only the chosen product is loaded — the rest of the catalog is intentionally omitted to keep context lean and the campaign scoped to one product. Call get_top_products ONLY if the user explicitly asks to compare or switch products.`);
     }
-    // Render the full catalog only when the LLM might actually need OTHER
-    // products this turn:
-    //   - No product picked yet (LLM may surface product_pick options)
-    //   - Profitability flagged (LLM suggests alternative SKUs as a lever)
-    // Otherwise, the chosen product's row above is the only one referenced.
-    // Suppressing the full list when neither condition holds saves ~500-2000
-    // prompt tokens per turn on a 17-product catalog.
-    const profitabilityFailing = workingDraft?.blot_decisions?.budget_recommendation?.profitable === false;
-    // When the user @-mentions 2+ products in this turn, render the full
-    // catalog (or at minimum the mentioned products) even if a prior pick
-    // exists — otherwise the LLM only sees ONE product's economics and ends
-    // up citing the same price for every product it's asked to compare.
-    const multiMentioned = Array.isArray(mentions?.products) && mentions.products.length >= 2;
-    const renderFullCatalog = !chosenProductId || profitabilityFailing || multiMentioned;
-    if (renderFullCatalog) {
+    // Full catalog renders ONLY before a product is picked, so the LLM can
+    // surface product_pick options. Once a product is chosen, the campaign is
+    // scoped to it and other SKUs are NOT pre-loaded (see loadProducts —
+    // chosen-only). The LLM pulls alternatives on demand via get_top_products
+    // when the user explicitly asks to compare or switch.
+    if (!chosenProductId) {
       catalogLines.push(`Full catalog (${products.length} products on file):`);
       for (const p of products) {
         const price = p.price_cents > 0 ? dollars(p.price_cents) : "MISSING";
@@ -1310,8 +1301,6 @@ function buildBusinessLines(b, chosenProductId = null, workingDraft = null, ment
           : "";
         catalogLines.push(`  - "${p.name}" (id=${p.id}) · price=${price} · margin=${margin}${aovHint} · inventory=${p.inventory_status || "?"}`);
       }
-    } else {
-      catalogLines.push(`Full catalog (${products.length} products on file): suppressed — chosen product is set, profitability OK. The other SKUs are not relevant this turn; do NOT cite or compare them. If you need a specific other product, call get_top_products.`);
     }
   }
   if (b.has_cohort && b.cohort) {

@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 import BlobbyHeader from "@/components/features/home/WelcomeMessage/BlobbyHeader";
 import { getAdAndAngleCounts } from "@/lib/ads/draft/getAdAndAngleCounts";
+import { getPlanProductName } from "@/lib/ads/plan/planAccessors";
 
 /**
  * Screen 1 of the chat-driven creative tab. Renders when no creatives have
@@ -17,7 +18,7 @@ export default function CreativeHeroState({ plan }) {
   const summary = useMemo(() => {
     const data = plan?.plan_data || {};
     const { adCount, angleCount } = getAdAndAngleCounts(data);
-    const product = data.product?.title || data.product?.name || data.product_focus || null;
+    const product = getPlanProductName(data);
     return { adCount, anglesPlanned: angleCount, product };
   }, [plan?.plan_data]);
 

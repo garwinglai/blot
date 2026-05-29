@@ -1,4 +1,5 @@
 import { PLAN_VERSION, PLAN_VERSION_V5 } from "@/lib/ads/plan/planDataSchema";
+import { getPlanProduct } from "@/lib/ads/plan/planAccessors";
 
 /**
  * View-model layer for Phase 4 v4.0 + v5 plan_data. Pure functions — safe to
@@ -46,7 +47,7 @@ export function buildV4ViewModel(pd) {
   const campaign = pd.campaign || {};
   const economics = pd.economics || {};
   const cohort = pd.cohort || {};
-  const product = pd.product || {};
+  const product = getPlanProduct(pd) || {};
   const adSets = Array.isArray(pd.ad_sets_v4) ? pd.ad_sets_v4 : [];
 
   const prospecting = adSets.find((a) => a?.role === "prospecting") || null;
@@ -129,7 +130,7 @@ export function buildV4ViewModel(pd) {
       priceCents: product.price_cents ?? null,
       marginPercent: product.margin_percent ?? null,
       imageUrl: product.image_url || null,
-      landingPageUrl: product.landing_page_url || null,
+      landingPageUrl: product.landing_url || null,
     },
 
     audit: pd.audit?.entries || [],

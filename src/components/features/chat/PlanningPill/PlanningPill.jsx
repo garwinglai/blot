@@ -75,6 +75,18 @@ export default function PlanningPill({
   // checklist.
   const pill = computePillState(workingDraft, { industryLabel });
 
+  // Canonical "this draft became a plan" signal. The server stamps
+  // user_inputs.proposed_at the moment a plan document emits (see
+  // phaseDerivation.js — proposed_at is what flips the strategist into the
+  // "emit" phase) and persists it BEFORE the done event, whereas the
+  // working_draft → null cleanup is a fire-and-forget write AFTER the stream
+  // closes. So on the post-propose render the client usually still holds the
+  // full draft, and pill.isComplete alone is unreliable: it counts the
+  // conditional sub_niche row that the server never requires to emit, so SAC
+  // industries (Real Estate, Finance, Legal, …) read N-1/N and the pill stays
+  // a checklist forever. proposed_at is the truthful, schema-driven signal.
+  const draftProposed = !!workingDraft?.user_inputs?.proposed_at;
+
   // Resume target: where to scroll when the user clicks Resume. Recomputed
   // when chat history or submitted-input state changes so the target stays
   // accurate (null vs. live target) as intake progresses.
@@ -170,13 +182,14 @@ export default function PlanningPill({
         filled: pill.filled,
         total: pill.total,
         isComplete: pill.isComplete,
+        draftProposed,
         hasResumeTarget: !!resumeTarget,
         fields: pill.fields.map((f) => ({ key: f.key, filled: f.filled })),
       });
     } else {
       console.log("[blot:client:pill] hidden (no working_draft)");
     }
-  }, [pill?.title, pill?.filled, pill?.isComplete, resumeTarget]);
+  }, [pill?.title, pill?.filled, pill?.isComplete, draftProposed, resumeTarget]);
 
   // Click-outside-to-collapse — only attach the listener while expanded
   // so we don't run a global mousedown handler when the pill is closed.
@@ -226,15 +239,20 @@ export default function PlanningPill({
     setShowCancelModal(false);
   }, []);
 
-  // VIEW PLAN MODE — a plan exists and can be opened. Triggers when either:
-  //   - working_draft is still around and intake just completed, OR
+  // VIEW PLAN MODE — a plan exists and can be opened. onViewPlan is only
+  // wired up when the conversation has a resolved plan (hasPlan). It triggers
+  // when any of:
   //   - working_draft has been cleared post-creation (synthetic trigger
-  //     nulls it once the plan persists) but the conversation still has
-  //     a resolved plan, so onViewPlan is wired up.
+  //     nulls it once the plan persists), OR
+  //   - the draft has been proposed (proposed_at stamped — the canonical
+  //     emit signal that survives the working_draft-null refetch race and
+  //     doesn't depend on the client checklist agreeing with the server's
+  //     required-field set), OR
+  //   - the client checklist reads fully complete.
   // The pill becomes a glass-panel button with a rotating GLOW_COLORS
   // border animation that fades in on hover. No checklist or cancel here:
   // once the plan exists, the user's next action is to review it.
-  if (onViewPlan && (!pill || pill.isComplete)) {
+  if (onViewPlan && (!pill || draftProposed || pill.isComplete)) {
     return (
       <div className="flex justify-center pointer-events-none mb-2">
         <div className="relative pointer-events-auto group">

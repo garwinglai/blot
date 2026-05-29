@@ -15,6 +15,7 @@ const PRODUCTS_QUERY = `
           handle
           status
           productType
+          description(truncateAt: 1500)
           images(first: 1) {
             edges {
               node { url altText }
@@ -43,7 +44,7 @@ const PRODUCTS_QUERY = `
 
 /**
  * Fetch products from Shopify with pricing and cost data
- * @returns {{ products: Array<{ id, title, status, productType, image, variants }> }}
+ * @returns {{ products: Array<{ id, title, status, productType, description, image, variants }> }}
  */
 export async function fetchProducts(shop, accessToken, limit = 50) {
   const client = createShopifyClient(shop, accessToken);
@@ -55,6 +56,7 @@ export async function fetchProducts(shop, accessToken, limit = 50) {
     handle: node.handle,
     status: node.status,
     productType: node.productType,
+    description: node.description?.trim() || null,
     image: node.images?.edges?.[0]?.node?.url || null,
     variants: (node.variants?.edges || []).map(({ node: v }) => ({
       id: v.id,

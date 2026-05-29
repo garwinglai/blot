@@ -92,10 +92,10 @@ export async function runSyntheticTrigger({
   emitSSE({ type: "user_message", message: userMessageRow });
 
   // ── Load context ──────────────────────────────────────────────────────
-  // Hint mode: when the working_draft has a chosen product, fetch only that
-  // product (+ a couple alternatives) instead of the full catalog. Saves
-  // ~500-1500ms on multi-product accounts where the prompt suppresses the
-  // catalog anyway. See loadProducts in tier2Loaders for the hint contract.
+  // Hint mode: when the working_draft has a chosen product, fetch ONLY that
+  // product instead of the full catalog — the campaign is scoped to one SKU
+  // and the strategy phase only needs its economics. Saves the catalog load
+  // and keeps the prompt lean. See loadProducts in tier2Loaders.
   const existingDraft = conversation?.metadata?.working_draft || null;
   const productIdHint = existingDraft?.user_inputs?.product_id_choice || null;
 

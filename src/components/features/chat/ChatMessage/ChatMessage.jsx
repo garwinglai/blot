@@ -85,7 +85,7 @@ function GoChip({ children, onSendMessage, stale }) {
       disabled={disabled}
       onClick={() => onSendMessage?.("Go")}
       title={stale ? "You've already moved past this — start a new turn to continue." : undefined}
-      className="inline-flex items-center gap-0.5 mx-1 px-2.5 py-1 rounded-md bg-plum text-paper text-[12px] font-semibold leading-none align-middle hover:bg-plum/85 disabled:opacity-50 disabled:cursor-default disabled:hover:bg-plum transition-colors cursor-pointer"
+      className="inline-flex items-center gap-0.5 mx-1 px-2.5 py-1 rounded-md bg-plum text-paper text-[11px] font-semibold leading-none align-middle hover:bg-plum/85 disabled:opacity-50 disabled:cursor-default disabled:hover:bg-plum transition-colors cursor-pointer"
     >
       <span>{children}</span>
       <ChevronRightSolid className="w-3 h-3" />
@@ -130,12 +130,12 @@ function buildMarkdownComponents({ onSendMessage, goChipStale } = {}) { return {
     </ol>
   ),
   li: ({ children }) => <li className="pl-1">{children}</li>,
-  h2: ({ children }) => <h2 className="text-[15px] font-semibold mt-6 mb-2.5 text-ink leading-tight">{children}</h2>,
-  h3: ({ children }) => <h3 className="text-[13px] font-semibold mt-5 mb-2 text-ink leading-tight">{children}</h3>,
+  h2: ({ children }) => <h2 className="text-[14px] font-semibold mt-6 mb-2.5 text-ink leading-tight">{children}</h2>,
+  h3: ({ children }) => <h3 className="text-[12px] font-semibold mt-5 mb-2 text-ink leading-tight">{children}</h3>,
   hr: () => <hr className="my-4 border-slate/20" />,
   table: ({ children }) => (
     <div className="my-3 overflow-x-auto rounded-lg border border-silver/40">
-      <table className="w-full text-xs text-ink border-collapse">{children}</table>
+      <table className="w-full text-[11px] text-ink border-collapse">{children}</table>
     </div>
   ),
   thead: ({ children }) => <thead className="bg-silver/30 text-left">{children}</thead>,
@@ -155,7 +155,7 @@ function buildMarkdownComponents({ onSendMessage, goChipStale } = {}) { return {
     );
   },
   blockquote: ({ children }) => (
-    <blockquote className="border-l-2 border-ink/15 pl-4 my-3 text-[13px] text-ink/75 [&>p]:mb-1 [&>p:last-child]:mb-0 [&_strong:first-child]:text-ink [&_ul]:my-1 [&_ul]:pl-4 [&_ul]:space-y-0.5 [&_li]:pl-0">
+    <blockquote className="border-l-2 border-ink/15 pl-4 my-3 text-[12px] text-ink/75 [&>p]:mb-1 [&>p:last-child]:mb-0 [&_strong:first-child]:text-ink [&_ul]:my-1 [&_ul]:pl-4 [&_ul]:space-y-0.5 [&_li]:pl-0">
       {children}
     </blockquote>
   ),
@@ -211,7 +211,7 @@ function MessageContent({ content, isUser, variant, onSendMessage, goChipStale, 
 
   if (!isUser) {
     return (
-      <div className="text-ink leading-relaxed text-[15px]">
+      <div className="text-ink leading-relaxed text-[14px]">
         <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>{inlinePanelLinks(clean) || ""}</ReactMarkdown>
       </div>
     );
@@ -220,7 +220,7 @@ function MessageContent({ content, isUser, variant, onSendMessage, goChipStale, 
   // User messages in campaign chat: also markdown
   if (isCampaign) {
     return (
-      <div className="text-[15px] leading-relaxed text-paper [&_strong]:font-semibold">
+      <div className="text-[14px] leading-relaxed text-paper [&_strong]:font-semibold">
         <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>{inlinePanelLinks(clean)}</ReactMarkdown>
       </div>
     );
@@ -232,7 +232,7 @@ function MessageContent({ content, isUser, variant, onSendMessage, goChipStale, 
   const parts = parseContent(content, { products, assets });
   const colors = USER_MENTION_COLORS;
   return (
-    <p className="whitespace-pre-wrap leading-relaxed text-paper text-[15px]">
+    <p className="whitespace-pre-wrap leading-relaxed text-paper text-[14px]">
       {parts.map((part, index) => {
         if (part.type === "mention") {
           const styleKey = part.unresolved ? "unresolved" : part.mentionType;

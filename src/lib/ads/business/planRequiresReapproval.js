@@ -8,6 +8,8 @@
  * the new numbers yet.
  */
 
+import { getPlanProduct, getPlanProductName } from "@/lib/ads/plan/planAccessors";
+
 export function planRequiresReapproval(oldPlanData, newPlanData) {
   if (!oldPlanData || !newPlanData) return { requires: false, trigger: null };
 
@@ -44,8 +46,10 @@ export function planRequiresReapproval(oldPlanData, newPlanData) {
     return { requires: true, trigger: "aov_changed" };
   }
 
-  const oldProduct = oldPlanData.product_focus || oldPlanData.product_id || null;
-  const newProduct = newPlanData.product_focus || newPlanData.product_id || null;
+  // Compare product identity by id (scalar), falling back to name — never by
+  // object reference, since product_focus is a structured object.
+  const oldProduct = getPlanProduct(oldPlanData)?.product_id ?? getPlanProductName(oldPlanData) ?? oldPlanData.product_id ?? null;
+  const newProduct = getPlanProduct(newPlanData)?.product_id ?? getPlanProductName(newPlanData) ?? newPlanData.product_id ?? null;
   if (oldProduct !== newProduct) {
     return { requires: true, trigger: "product_changed" };
   }

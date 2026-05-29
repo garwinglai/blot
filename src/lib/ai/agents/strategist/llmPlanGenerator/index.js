@@ -34,8 +34,13 @@ import { buildMinimalSafePlan } from "./minimalSafeFallback";
  */
 export async function proposePlanWithLLM({ workingDraft, contextSnapshot, decisionContext }) {
   // === PLAN-GEN INPUT SCHEMA ===
-  // Full structured dump of every input that feeds plan generation, so you
-  // can see exactly what data Blot is reasoning over before the LLM call.
+  // Structured dump of what the LLM actually receives. Must mirror what
+  // buildPlanArticulatorPrompt cherry-picks — if you add a field there,
+  // mirror it here so this log stays an honest representation of the input.
+  //
+  // brand_kit: only voice/value_props/words_to_avoid/target_audience reach
+  // the LLM (per systemPrompt.js:134-138). scraped_pages + all other brand
+  // fields are loaded into context_snapshot but never sent to the model.
   console.log("[strategist:llm-plan:INPUT_SCHEMA]");
   console.dir({
     working_draft: {
@@ -46,7 +51,12 @@ export async function proposePlanWithLLM({ workingDraft, contextSnapshot, decisi
     context_snapshot: {
       business: {
         industry: contextSnapshot?.business?.industry || null,
-        brand_kit: contextSnapshot?.business?.brand_kit || null,
+        brand_kit: {
+          voice: contextSnapshot?.business?.brand_kit?.voice || null,
+          value_props: contextSnapshot?.business?.brand_kit?.value_props || [],
+          words_to_avoid: contextSnapshot?.business?.brand_kit?.words_to_avoid || [],
+          target_audience: contextSnapshot?.business?.brand_kit?.target_audience || null,
+        },
         products: (contextSnapshot?.business?.products || []).map((p) => ({
           id: p.id,
           name: p.name || p.title,

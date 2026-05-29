@@ -99,13 +99,15 @@ export async function clearAudienceDefault({ supabase, userId }) {
  * Output shape:
  *   Para 1: bold profitability lead — projected vs break-even, loss/sale.
  *   Para 2: three markdown bullets framed as considerations (raise AOV /
- *           raise margin / pick product), with concrete targets computed
- *           from rec and catalog alternatives when available.
+ *           raise margin / pick a different product), with concrete dollar
+ *           targets computed from rec. The levers are generic — we no longer
+ *           name specific alternative SKUs (the catalog isn't pre-loaded; if
+ *           the user wants specific comparisons the LLM calls get_top_products).
  *   Para 3: soft return question — "push through or fix one of these first?"
  *
- * Pure function. No I/O, no LLM.
+ * Pure function. No I/O, no LLM. Reads only `rec`.
  */
-export function composeProfitabilityResponse({ rec, product, products }) {
+export function composeProfitabilityResponse({ rec }) {
   const $ = (c) => c == null ? "?" : `$${(c / 100).toFixed(0)}`;
   const projected = rec.projected_cpa_cents;
   const breakEven = rec.break_even_cpa_cents;
@@ -117,43 +119,6 @@ export function composeProfitabilityResponse({ rec, product, products }) {
   // and the margin that closes it (projected ÷ AOV × 100).
   const targetAovCents = margin > 0 ? Math.round((projected * 100) / margin) : null;
   const targetMarginPct = aov > 0 ? Math.round((projected / aov) * 100) : null;
-
-  // Find product alternatives from THIS user's catalog with stronger
-  // economics. Prefer products with margin > current margin OR aov > current
-  // aov. Skip the chosen product, gift cards, archived/hidden SKUs.
-  const alternatives = (products || [])
-    .filter((p) => {
-      if (!p || p.id === product?.id) return false;
-      const name = (p.name || "").toLowerCase();
-      if (name.includes("gift card") || name.includes("archived") || name.includes("hidden") || name.includes("draft")) return false;
-      const pAov = p.aov_cents || p.price_cents || 0;
-      const pMargin = p.margin_pct || 0;
-      return (pMargin > margin) || (pAov > aov);
-    })
-    .sort((a, b) => {
-      const aScore = (a.margin_pct || 0) * 1000 + (a.aov_cents || a.price_cents || 0);
-      const bScore = (b.margin_pct || 0) * 1000 + (b.aov_cents || b.price_cents || 0);
-      return bScore - aScore;
-    })
-    .slice(0, 2);
-
-  // Bundle suggestion — pick a product different from chosen one to bundle
-  // with. Prefer accessory-type SKUs (wax, gift cards excluded). For sports,
-  // 'wax' is a natural accessory; otherwise just pick the next sibling.
-  const bundleCandidate = (products || []).find((p) => {
-    if (!p || p.id === product?.id) return false;
-    const name = (p.name || "").toLowerCase();
-    if (name.includes("gift card") || name.includes("archived") || name.includes("hidden")) return false;
-    return name.includes("wax") || name.includes("accessory") || name.includes("kit");
-  }) || alternatives[0] || null;
-
-  const bundleHint = bundleCandidate
-    ? `bundle this with ${bundleCandidate.name}`
-    : "bundle with a complementary accessory or 2-pack discount";
-
-  const altNames = alternatives.length
-    ? alternatives.map((p) => p.name).join(" or ")
-    : "other SKUs in your catalog that may have stronger unit economics";
 
   // Label every dollar figure with its kind: projected = cost to acquire,
   // break-even = max acquisition cost that keeps the unit profitable, loss =
@@ -170,9 +135,9 @@ export function composeProfitabilityResponse({ rec, product, products }) {
     }),
     optionList(
       [
-        `${bold(`Raise the average order value to ${aovTargetLabel}`)} by ${bundleHint}, offering a checkout upsell, or adding a tune-up or service add-on.`,
+        `${bold(`Raise the average order value to ${aovTargetLabel}`)} by bundling with a complementary accessory or 2-pack discount, offering a checkout upsell, or adding a tune-up or service add-on.`,
         `${bold(`Raise the product margin to about ${targetMarginPct ?? "?"}%`)} by renegotiating supplier costs, considering a higher-margin drop-shipped variant, or checking for a private-label option.`,
-        `${bold("Pick a different product")}. Your catalog has ${altNames}, which may pencil out better.`,
+        `${bold("Pick a different product")} with stronger unit economics, like a higher margin or a larger average order value.`,
       ],
       { lead: "Three things worth knowing before you commit:" },
     ),
@@ -460,7 +425,6 @@ export async function fusedEmitPlanDocument({
     },
     audience_type: audienceType,
     audience_description: audienceDescription,
-    product_focus: productName,
     aov_cents: aovCents,
     margin_percent: marginPct,
     price_cents: product?.price_cents ?? null,

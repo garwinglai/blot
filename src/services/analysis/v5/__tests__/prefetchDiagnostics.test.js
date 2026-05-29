@@ -7,7 +7,7 @@ const PLAN = {
   id: "p1", version: 1,
   plan_data: {
     test_structure: { creative_mix: "video_only" },
-    product_focus: { landing_page_url: "https://lp.test", handle: "tee", checkout_url: "https://checkout.test" },
+    product_focus: { landing_url: "https://lp.test", handle: "tee", checkout_url: "https://checkout.test" },
     _shopifyConnected: true,
     hypothesis: {
       expected_bands: [
