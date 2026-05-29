@@ -75,7 +75,7 @@ export const angleProposalSchema = z.object({
   // the per-ad prompt; making them load-bearing at the angle level means
   // the user reviews them as part of the angle, not as a hidden detail.
   body_framework: z.enum(FRAMEWORK_IDS).optional()
-    .describe("Which body framework drives this angle's copy structure. PAS for unaware/problem-aware audiences; BAB for solution-aware; PROOF_REVERSAL for product-aware; OFFER_URGENCY for most-aware. Pick the one that matches awareness_level AND the anchors you have. Optional during transition; v2 will be required."),
+    .describe("Which body framework drives this angle's copy structure. Use HPPA (Hook-Payoff-Proof-Ask) — the v1 framework for every awareness level. (BAB / PROOF_REVERSAL / OFFER_URGENCY are reserved for v2 and not yet built; picking them falls back to HPPA.) Optional during transition; v2 will be required."),
   headline_strategy: z.enum(HEADLINE_STRATEGIES).optional()
     .describe("Which headline strategy this angle's headline will use. Vary across the cohort for diversity — don't propose three angles all using number_anchor. Pick the strategy that the anchor_quote supports best. Optional during transition; v2 will be required."),
 });

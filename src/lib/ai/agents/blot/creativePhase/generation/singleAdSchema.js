@@ -2,10 +2,10 @@
  * Structured output schema for a single ad — slot-driven body, hard
  * caps at Meta API limits, char-based not word-based.
  *
- * ## What changed in slot-architecture v1 (2026-05-26)
+ * ## What changed in slot-architecture v1 (2026-05-26, HPPA 2026-05-28)
  *
- *   - Body is generated as a slot breakdown (PROBLEM/AGITATE/MECHANISM/
- *     STAKE for PAS) instead of free-form. The model has to satisfy each
+ *   - Body is generated as a slot breakdown (HOOK/PAYOFF/PROOF/ASK for the
+ *     HPPA v1 framework) instead of free-form. The model has to satisfy each
  *     slot's named purpose. Derived `primary_text` is breakdown.join(" ").
  *   - Reasoning moves to FIRST field (`strategy_reasoning`) so the model
  *     thinks before writing — chain-of-thought best practice per Anthropic
@@ -22,7 +22,7 @@
  *
  * Asking the LLM for "a body about X" produces generic ad-speak because
  * the training data is dominated by mediocre online copy. Forcing it to
- * fill named slots in order ({slot: "PROBLEM", text: ..., source: ...})
+ * fill named slots in order ({slot: "HOOK", text: ..., source: ...})
  * makes the model apply marketing structure it already knows but won't
  * reach for unprompted. The framework lives in frameworks.js; the schema
  * just requires the breakdown shape.
@@ -42,16 +42,16 @@ export const META_CTAS = [
 ];
 
 // One entry in primary_text_breakdown. `slot` is uppercase framework
-// slot name (PROBLEM, AGITATE, etc.). `source` is the citation —
+// slot name (HOOK, PAYOFF, etc.). `source` is the citation —
 // "review:<id>" or "brand_fact:<key>" or "product:<field>" — null when
 // the slot doesn't require citation OR when the model genuinely had no
 // source. validateGeneratedAd warns on missing source for required-
 // citation slots.
-const slotEntrySchema = z.object({
+export const slotEntrySchema = z.object({
   slot: z.string().min(1).max(40)
-    .describe("Uppercase framework slot name (e.g. PROBLEM). Must match the framework's slot list."),
+    .describe("Uppercase framework slot name (e.g. HOOK). Must match the framework's slot list."),
   text: z.string().min(2).max(META_LIMITS.primary_text.api_max)
-    .describe("The sentence(s) for this slot. Be concise — one sentence is usually right. Multiple sentences ok if the slot's purpose genuinely needs them."),
+    .describe("The sentence(s) for this slot. Be concise — one sentence is usually right, the HOOK is often a fragment. Multiple sentences only if the slot's purpose genuinely needs them."),
   source: z.string().nullable()
     .describe("Citation for any specific claim in this slot. Format: 'review:<id>' | 'brand_fact:<key>' | 'product:<field>' | null. Required when the framework's slot says so."),
 });
@@ -66,20 +66,14 @@ export const singleAdCreativeSchema = z.object({
   // model how many slots and what their purposes are. Schema requires
   // 2-6 entries to keep it bounded.
   primary_text_breakdown: z.array(slotEntrySchema).min(2).max(6)
-    .describe("Body broken into one entry per framework slot in order. Each entry has slot name, the sentence text, and a citation if the slot requires one. Be concise — the whole body should fit under 125 chars when joined, if you can manage it."),
+    .describe("Body broken into one entry per framework slot in order (HOOK, PAYOFF, PROOF, ASK for HPPA). Each entry has slot name, the sentence text, and a citation if the slot requires one. Keep each beat tight — the HOOK especially must be a scroll-stopper under ~60 chars."),
 
   // Derived = breakdown.map(s => s.text).join(" "). Schema requires it
   // explicitly so we can hard-cap on Meta's API limit and so downstream
   // (bridge + push) can read a single string. runBatch validates that
   // derived === breakdown-joined to catch drift.
   primary_text: z.string().min(20).max(META_LIMITS.primary_text.api_max)
-    .describe("REQUIRED — must equal primary_text_breakdown.map(s => s.text).join(' '). Schema hard cap is Meta's API limit (2200 chars). Aim for under 125 chars to avoid the feed's 'See more' truncation."),
-
-  // Optional second body for Meta DCO. Tight cap because the whole point
-  // of a "short" variant is brevity — anything over ~125 chars is just a
-  // shorter long-body.
-  primary_text_short: z.string().min(3).max(META_LIMITS.primary_text_short.api_max).optional()
-    .describe("Optional second body for Meta DCO (bodies[1]). Caption-style — aim for under 80 chars. Skip if you can't write something genuinely different from the long body. No slot breakdown needed; this is a one-liner."),
+    .describe("REQUIRED — must equal primary_text_breakdown.map(s => s.text).join(' '). The HOOK + PAYOFF must fit inside the first 125 chars (Meta's 'See more' cut) so the scroll-stopper and the promise show above the fold. Whole body typically ~200 chars; schema hard cap is Meta's API limit (2200)."),
 
   headline: z.string().min(3).max(META_LIMITS.headline.api_max)
     .describe("Headline (Meta titles[0]). Aim for under 40 chars (the mobile feed truncation point). Use a specific strategy: number anchor, contradiction, question, identity, or counterintuitive — not generic benefit phrases. No identity-claim patterns like 'Transform your X'."),
@@ -103,9 +97,16 @@ export const singleAdCreativeSchema = z.object({
 export const CHAR_TARGETS = {
   headline: META_LIMITS.headline,
   primary_text: META_LIMITS.primary_text,
-  primary_text_short: META_LIMITS.primary_text_short,
   description: META_LIMITS.description,
 };
+
+// HOOK-slot length thresholds. The hook is the whole scroll-stop, so it's
+// the one beat we hold tightest. `target` is the size we ask for in the
+// prompt; `warn` is the point past which validateGeneratedAd flags it (a bit
+// of slack over target so a strong 65-char hook isn't nagged, but a 120-char
+// "hook" that's really a paragraph is). Soft signal — never throws.
+export const HOOK_TARGET_MAX = 60;
+export const HOOK_WARN_MAX = 80;
 
 const charCount = (s) => (s || "").length;
 
@@ -147,8 +148,23 @@ export function validateGeneratedAd(generated, framework = null) {
   };
   checkLen("headline", generated.headline);
   checkLen("primary_text", generated.primary_text);
-  checkLen("primary_text_short", generated.primary_text_short);
   checkLen("description", generated.description);
+
+  // HOOK-length warning — the hook is the scroll-stopper, held to a tighter
+  // bar than the rest of the body. Independent of the framework arg: any
+  // breakdown that has a HOOK slot gets checked.
+  if (Array.isArray(generated.primary_text_breakdown)) {
+    const hook = generated.primary_text_breakdown.find((e) => e?.slot === "HOOK");
+    const hookLen = charCount(hook?.text);
+    if (hook && hookLen > HOOK_WARN_MAX) {
+      warnings.push({
+        type: "hook_length",
+        char_count: hookLen,
+        target_max: HOOK_TARGET_MAX,
+        warn_max: HOOK_WARN_MAX,
+      });
+    }
+  }
 
   // Citation warnings — only if we have the framework to know which
   // slots require citation. Pass framework explicitly so the validator

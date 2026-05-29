@@ -18,6 +18,7 @@ import { buildCreativePhaseContext } from "../buildCreativePhaseContext";
 import { buildRegenFieldPrompt } from "./buildRegenFieldPrompt";
 import { META_CTAS } from "./singleAdSchema";
 import { META_LIMITS } from "./metaLimits";
+import { stripBannedFromText } from "@/lib/ai/shared/voicePrimitives";
 
 const PER_REGEN_TIMEOUT_MS = 30_000;
 
@@ -34,7 +35,6 @@ const PER_REGEN_TIMEOUT_MS = 30_000;
 const FIELD_SCHEMAS = {
   headline: z.string().min(3).max(META_LIMITS.headline.api_max),
   primary_text: z.string().min(20).max(META_LIMITS.primary_text.api_max),
-  primary_text_short: z.string().min(3).max(META_LIMITS.primary_text_short.api_max),
   description: z.string().min(0).max(META_LIMITS.description.api_max),
   cta: z.enum(META_CTAS),
 };
@@ -95,7 +95,9 @@ export async function regenerateFields({ supabase, userId, plan, creative, field
 
   const values = {};
   for (const f of known) {
-    if (object[f] != null) values[f] = object[f];
+    if (object[f] == null) continue;
+    // Strip AI punctuation from copy fields; leave cta (an enum) as-is.
+    values[f] = f === "cta" ? object[f] : stripBannedFromText(object[f]);
   }
   return { values, reasoning: object.reasoning || "" };
 }

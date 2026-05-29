@@ -29,16 +29,14 @@ const GLOBAL_SLOP_BLOCKLIST = [
 const FIELD_LABELS = {
   headline: "Headline",
   primary_text: "Primary text",
-  primary_text_short: "Primary text (short)",
   description: "Description",
   cta: "CTA",
 };
 
 const FIELD_RULES = {
-  headline: "Headline: target ≤8 words. Benefit-led.",
-  primary_text: "Primary text: target 50-125 words for higher-consideration products; 20-50 words for impulse buys. Concrete, no slop. Match angle.",
-  primary_text_short: "Primary text (short): target 6-15 words. Scroll-stopping caption that gives Meta a second body to test against the long one.",
-  description: "Description: target ≤4 words. Optional caption.",
+  headline: "Headline: ≤40 chars, benefit-led, specific (number/contradiction/question/identity). No hollow claims.",
+  primary_text: "Primary text: HOOK (scroll-stopper, charged idea first, ≤60 chars, no windup) → PAYOFF (the result they get, not a feature) → PROOF (the feature cashed into why the payoff is real, cite it) → ASK (low-friction next step + guarantee). HOOK + PAYOFF must fit the first 125 chars. Whole body ~200 chars. Concrete, no slop.",
+  description: "Description: ≤27 chars. Optional caption.",
   cta: "CTA: pick exactly one from the Meta enum.",
 };
 
@@ -121,10 +119,10 @@ export function buildRegenFieldPrompt({
     `- DO NOT use these words/punctuation: ${slopBlocklist}`,
     `- No em dashes, no semicolons.`,
     targetRules,
-    "- Lead with concrete pain (verbatim from voice anchors where possible). Body = transformation + proof. Close = stake.",
+    "- Lead with a scroll-stopping HOOK: the charged idea in the first 5-7 words, no windup, no scene-setting. Then PAYOFF (the result), PROOF (feature + why it's real, cited), ASK (next step + guarantee).",
     "- Reject vague identity-claim patterns: 'for people who X', 'made for Y', 'the kind of [noun]', 'done settling', 'the one', 'actually want'.",
     "- 'Could a competitor in the category say the same thing?' Yes → rewrite to be specific to THIS product.",
-    "- If a target word range cramps the meaning, write a strong line slightly outside the range rather than a weak line that hits it.",
+    "- If a target char range cramps the meaning, write a strong line slightly outside the range rather than a weak line that hits it.",
     "- Reasoning: cite which voice anchors and angle elements drove your choices.",
     "",
     "Write now. One strong value per requested field.",
@@ -153,7 +151,6 @@ function renderCurrentCreative(creative, fieldsToRegen) {
   const skip = new Set(fieldsToRegen);
   lines.push(skip.has("headline") ? "- Headline: (regenerating)" : `- Headline: "${c.headlines?.[0]?.text || "(empty)"}"`);
   lines.push(skip.has("primary_text") ? "- Primary text: (regenerating)" : `- Primary text: "${c.primary_texts?.[0]?.text || "(empty)"}"`);
-  lines.push(skip.has("primary_text_short") ? "- Primary text (short): (regenerating)" : `- Primary text (short): "${c.primary_texts?.[1]?.text || "(empty)"}"`);
   lines.push(skip.has("description") ? "- Description: (regenerating)" : `- Description: "${c.descriptions?.[0]?.text || "(empty)"}"`);
   lines.push(skip.has("cta") ? "- CTA: (regenerating)" : `- CTA: ${creative.cta || "(unset)"}`);
   return lines.join("\n");

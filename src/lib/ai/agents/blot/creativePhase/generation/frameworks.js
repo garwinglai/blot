@@ -20,15 +20,21 @@
  *   validateGeneratedAd: checks that required-citation slots have a source
  *
  * Awareness ladder → framework mapping (Schwartz):
- *   unaware       → PAS (cold audience needs pain named first)
- *   problem_aware → PAS (knows pain, needs mechanism)
+ *   unaware       → HPPA (cold audience needs a scroll-stopping hook first)
+ *   problem_aware → HPPA
  *   solution_aware → BAB (shopping, needs transformation)
  *   product_aware → PROOF_REVERSAL (knows you, needs proof + risk reversal)
  *   most_aware    → OFFER_URGENCY (ready to buy, needs reason now)
  *
- * v1 ships PAS only. The other frameworks are stubbed for the extension
- * step — design is locked, slots aren't filled in until we validate PAS
- * end-to-end first.
+ * v1 ships HPPA (Hook-Payoff-Proof-Ask) as the single production framework
+ * for every awareness level. The earlier PAS structure produced accurate but
+ * *soft* openers (its first slot was "name the pain in review language" —
+ * relatable, not arresting) and bodies that ran ~300 chars with no real value
+ * beat. HPPA fixes both: the first slot is a named-move HOOK built to stop the
+ * scroll in 2 seconds, the second slot is an explicit PAYOFF (the result, not
+ * a feature), and proof/ask follow. PAS is kept in the registry for historical
+ * data + the bridge tests but is no longer auto-selected. BAB / PROOF_REVERSAL
+ * / OFFER_URGENCY remain stubbed for the v2 extension step.
  */
 
 /**
@@ -46,9 +52,82 @@
  */
 
 /**
+ * Hook moves — the named techniques the HOOK slot must pick exactly one of.
+ * Each leads with the charged idea in the first few words. Exported so the
+ * prompt can list them and (later) a validator can check the chosen move.
+ *
+ * The whole point: a scroll-stopper has to land in ~2 seconds, which is the
+ * first 5-7 words a thumb-stopping reader actually takes in. A "name the pain
+ * in review language" opener is accurate and relatable but slow — the punch
+ * arrives at the end of the sentence. These moves front-load the punch.
+ */
+export const HOOK_MOVES = [
+  { name: "CONTRAST", how: "Two things they think can't coexist, then deny it. \"Cute or leak-proof. Pick one.\"" },
+  { name: "INDICTMENT", how: "Call out the broken status quo. \"Most pee pads were designed by people who never look at one.\"" },
+  { name: "NUMBER", how: "Lead with a surprising figure. \"A $0.30 pad is ruining a $4,000 floor.\" (cite the number)" },
+  { name: "QUESTION", how: "A question that itches, not rhetorical. \"Why does the nicest room in your home have a pee pad in it?\"" },
+  { name: "CONFESSION", how: "Name the quiet ritual they secretly do. \"You hide the pee pad when guests come. Every time.\"" },
+];
+
+/**
+ * Hook-Payoff-Proof-Ask — the v1 production framework.
+ *
+ * Four slots, each a tight beat:
+ *   1. HOOK   — stop the scroll in 2s; charged idea in the first 5-7 words,
+ *               using one named HOOK_MOVE. No windup, no scene-setting.
+ *   2. PAYOFF — what CHANGES for them (the result/after-state), not a feature.
+ *   3. PROOF  — the feature/mechanism cashed into WHY the payoff is real;
+ *               fold in speed or ease when true. Requires citation.
+ *   4. ASK    — one low-friction next step; carry the guarantee/risk-reversal.
+ *
+ * Maps onto Hormozi's Value Equation: PAYOFF = Dream Outcome, PROOF = Perceived
+ * Likelihood (+ Time Delay / Effort levers), ASK = Effort reduction + risk
+ * reversal. HOOK is the callout (the "who"). HOOK + PAYOFF are sized to both
+ * land inside Meta's first ~125 chars (the "...See more" cut), so the scroll-
+ * stopper AND the promise show above the fold; PROOF + ASK are the reward for
+ * expanding.
+ */
+export const HPPA = {
+  id: "HPPA",
+  name: "Hook-Payoff-Proof-Ask",
+  description: "Universal v1 framework. Scroll-stopping hook, then the result they get, then proof it's real, then a low-friction ask.",
+  slots: [
+    {
+      name: "HOOK",
+      purpose:
+        "Stop the scroll in under 2 seconds. Put the charged idea in the FIRST 5-7 words — no windup, no scene-setting. Pick exactly ONE move and lead with it: CONTRAST, INDICTMENT, NUMBER, QUESTION, or CONFESSION (see the Hook moves list). Often a fragment, not a full sentence. Keep it under ~60 chars. BANNED: scene-setting openers (\"You spent hours getting your place right...\") and category leads (\"Stylish shoppers everywhere...\") — the punch must be at the START, not buried at the end. Only set source if the move is NUMBER and cites a real stat.",
+      requires_citation: false,
+      example: "You hide the pee pad when guests come. Every time.",
+    },
+    {
+      name: "PAYOFF",
+      purpose:
+        "State what CHANGES for the reader — the result, the after-state — NOT a feature. The version of their life or their space once the hook's tension is gone. Lead with the result. One short sentence, under ~80 chars. Match the angle's strategy: pain / identity / status angles → the emotional payoff (\"the first one you'll actually leave out\"); cost_value / time_saving / effort_saving angles → the practical payoff (\"your floors stay protected\", \"stop rebuying every month\").",
+      requires_citation: false,
+      example: "The Ellie Pad is the first one you'll leave right out.",
+    },
+    {
+      name: "PROOF",
+      purpose:
+        "Make the payoff believable. Name the specific feature, material, or mechanism AND cash it into WHY the payoff is real (feature → so-what). Fold in speed (how fast they get the result) or ease (how little effort) when true — those multiply the value. One sentence, under ~90 chars. Cite the brand fact, product spec, or review that documents the claim.",
+      requires_citation: true,
+      example: "Leak-proof core and machine-washable, so one pad lasts the year.",
+    },
+    {
+      name: "ASK",
+      purpose:
+        "One low-friction next step. If the brand offers a guarantee, free returns, or a trial, put it here — it kills purchase fear. Keep it short, under ~50 chars.",
+      requires_citation: false,
+      example: "Try it 30 days, refund if it ever leaks.",
+    },
+  ],
+};
+
+/**
  * Problem-Agitate-Mechanism-Stake.
  *
- * v1 default for unaware + problem-aware angles. Four slots:
+ * Retired as the default in v1 (HPPA replaced it) but kept in the registry for
+ * historical cohort data and the bridge/schema tests. Four slots:
  *   1. Problem  — name the pain concretely, in user language
  *   2. Agitate  — the consequence of leaving it unfixed
  *   3. Mechanism — HOW the product solves it (the actual feature/process)
@@ -67,25 +146,25 @@ export const PAS = {
       name: "PROBLEM",
       purpose: "Name the specific pain in the user's actual review language. One sentence. Concrete moment or sensation, not abstract category.",
       requires_citation: true,
-      example: "Your pup's pee soaks through cheap pads onto the hardwood every single morning.",
+      example: "Your water's lukewarm by lunch even though you packed it with ice.",
     },
     {
       name: "AGITATE",
       purpose: "The consequence of leaving it unfixed. One short sentence. Should make the reader feel the cost of the status quo without exaggerating.",
       requires_citation: false,
-      example: "The smell lingers for days no matter how much you scrub.",
+      example: "So you skip it and grab a soda instead.",
     },
     {
       name: "MECHANISM",
       purpose: "HOW the product solves the problem. Name the specific feature or process (a number, material, time, or technology). Must cite the brand fact, product spec, or review that documents the mechanism.",
       requires_citation: true,
-      example: "Our 5-layer absorbent lock traps moisture in under 3 seconds.",
+      example: "Double-wall vacuum steel keeps drinks cold for 24 hours.",
     },
     {
       name: "STAKE",
       purpose: "Low-friction next step. Mention the risk-reversal (free returns, money-back, trial) if the brand offers one. One short sentence.",
       requires_citation: false,
-      example: "Try a pack — full refund if your floors aren't dry.",
+      example: "Try it 30 days — full refund if your water ever goes warm.",
     },
   ],
 };
@@ -123,6 +202,7 @@ export const OFFER_URGENCY = {
 };
 
 export const FRAMEWORKS = {
+  HPPA,
   PAS,
   BAB,
   AIDA,
@@ -143,13 +223,13 @@ export const FRAMEWORK_IDS = Object.keys(FRAMEWORKS);
  * (one of these is what Blot is committing to BEFORE generation), and
  * so the cohort has built-in headline diversity across angles.
  *
- *   number_anchor   — lead with a specific number ("3-second cleanup")
- *   contradiction   — name what's expected then break it ("Pads that smell like nothing")
- *   question        — a real user question, not rhetorical ("Why do most pads leak?")
- *   identity        — address the user's identity ("For owners who hate the smell")
- *   counterintuitive — a claim that seems wrong but resolves ("Stronger after 8 hours")
+ *   number_anchor   — lead with a specific number ("24-hour cold")
+ *   contradiction   — name what's expected then break it ("A bottle the sun can't warm")
+ *   question        — a real user question, not rhetorical ("Why is your water warm by noon?")
+ *   identity        — address the user's identity ("For people who hate warm water")
+ *   counterintuitive — a claim that seems wrong but resolves ("Colder after 12 hours")
  *   benefit_specific — direct benefit + ONE specific qualifier (number/sense/time)
- *                      ("Softer after 30 washes"). Different from a hollow
+ *                      ("Still iced after a full workday"). Different from a hollow
  *                      benefit claim because of the specific qualifier.
  *
  * Generic benefit claims ("Premium quality", "Best in class") are NOT a
@@ -164,13 +244,16 @@ export const HEADLINE_STRATEGIES = [
   "benefit_specific",
 ];
 
+// Example phrasings below are from unrelated products (illustrative only) —
+// they teach the TECHNIQUE, not the subject. The generator writes for the
+// actual product.
 const HEADLINE_STRATEGY_GUIDANCE = {
-  number_anchor: "Lead with a specific number (time, percentage, count, material). Example: '3-second cleanup'.",
-  contradiction: "Name what's expected, then break it. Example: 'Pads that smell like nothing'.",
-  question: "A real question your audience would search. Example: 'Why do most pads leak?' Not rhetorical.",
-  identity: "Address the user's identity / situation. Example: 'For owners who hate the smell'.",
-  counterintuitive: "A claim that seems wrong but resolves once explained. Example: 'Gets stronger after 8 hours'.",
-  benefit_specific: "Direct benefit + ONE specific qualifier (number/sense/time). Example: 'Softer after 30 washes'. Not 'Premium softness'.",
+  number_anchor: "Lead with a specific number (time, percentage, count, material). Example: '24-hour cold'.",
+  contradiction: "Name what's expected, then break it. Example: 'A bottle the sun can't warm'.",
+  question: "A real question your audience would search. Example: 'Why is your water warm by noon?' Not rhetorical.",
+  identity: "Address the user's identity / situation. Example: 'For people who hate warm water'.",
+  counterintuitive: "A claim that seems wrong but resolves once explained. Example: 'Colder after 12 hours, not warmer'.",
+  benefit_specific: "Direct benefit + ONE specific qualifier (number/sense/time). Example: 'Still iced after a full workday'. Not 'Premium quality'.",
 };
 
 export function headlineStrategyGuidance(id) {
@@ -236,38 +319,37 @@ export function angleStrategyGuidance(id) {
  * Resolve which framework drives this angle's body generation.
  *
  * Priority:
- *   1. angle.body_framework  — explicit user-approved decision from the
- *      angle proposal step. This is load-bearing — the user reviewed and
- *      agreed to it before generation kicked off.
- *   2. frameworkForAwareness(angle.awareness_level) — derived fallback
- *      for legacy angles or cases where Blot didn't pick one.
+ *   1. angle.body_framework — honored ONLY when it's a fully-defined, non-
+ *      default framework (i.e. not PAS, the retired default). This keeps the
+ *      door open for v2 frameworks (BAB/etc.) without letting a legacy "PAS"
+ *      pick override the v1 HPPA default.
+ *   2. frameworkForAwareness(angle.awareness_level) — the HPPA default.
  *
- * Defaults to PAS as the universal safety net.
+ * Defaults to HPPA as the universal safety net.
  */
 export function frameworkForAngle(angle) {
-  if (angle?.body_framework && FRAMEWORKS[angle.body_framework]) {
-    const f = FRAMEWORKS[angle.body_framework];
-    // v1 only has PAS fully defined. If the angle picked one of the stubs
-    // (BAB/AIDA/etc.), fall back to PAS so generation still works. v2 will
-    // honor every framework id.
-    if (f.slots && f.slots.length > 0) return f;
+  const picked = angle?.body_framework;
+  // Honor an explicit pick only if it's defined, has slots, and isn't the
+  // retired PAS default. Everything else (PAS, the empty stubs, or no pick)
+  // routes to the awareness default, which is HPPA in v1.
+  if (picked && picked !== "PAS" && FRAMEWORKS[picked]?.slots?.length > 0) {
+    return FRAMEWORKS[picked];
   }
   return frameworkForAwareness(angle?.awareness_level);
 }
 
 /**
  * Pick the framework for an angle based ONLY on awareness_level.
- * Falls back to PAS for any unknown or missing awareness — PAS is the
- * safest default because it works on any audience (just less optimal
- * than the matched framework on warm audiences).
  *
- * In v1 every awareness routes to PAS until the other frameworks ship.
- * Kept exported for backward compat and for use by frameworkForAngle as
- * the fallback path.
+ * In v1 every awareness routes to HPPA — it's the single fully-built
+ * framework and works on any audience (the scroll-stopping hook + payoff
+ * structure is awareness-agnostic). Kept exported for use by
+ * frameworkForAngle as the fallback path.
  */
 export function frameworkForAwareness(awarenessLevel) {
-  // TODO(slot-arch v2): swap these to BAB/PROOF_REVERSAL/OFFER_URGENCY
-  // once those slot lists are filled in and the prompt few-shots exist.
+  // TODO(slot-arch v2): route solution_aware → BAB, product_aware →
+  // PROOF_REVERSAL, most_aware → OFFER_URGENCY once those slot lists +
+  // few-shots exist. Until then HPPA is the universal default.
   switch (awarenessLevel) {
     case "unaware":
     case "problem_aware":
@@ -275,7 +357,7 @@ export function frameworkForAwareness(awarenessLevel) {
     case "product_aware":
     case "most_aware":
     default:
-      return PAS;
+      return HPPA;
   }
 }
 

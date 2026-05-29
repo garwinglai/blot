@@ -5,7 +5,6 @@
  *   - strategy_reasoning (CoT, first)
  *   - primary_text_breakdown (slot array per framework)
  *   - primary_text (derived from breakdown.join(" ") — schema requires both)
- *   - primary_text_short (optional caption-style body)
  *   - headline, description (optional), cta
  *
  * Schema validates STRUCTURE + Meta hard caps (api_max chars). Display-
@@ -22,6 +21,7 @@ import { generateObjectWithFallback } from "@/lib/ai";
 import { singleAdCreativeSchema, validateGeneratedAd, joinBreakdown } from "./singleAdSchema";
 import { buildAdPrompt } from "./buildAdPrompt";
 import { frameworkForAngle } from "./frameworks";
+import { sanitizeGeneratedAd } from "./sanitizeCopy";
 
 const PER_AD_TIMEOUT_MS = 60000;
 
@@ -39,6 +39,11 @@ export async function generateSingleAd({ ctx, angle, adIndex, priorAdsInAngle = 
   );
 
   const { object } = await Promise.race([callPromise, timeoutPromise]);
+
+  // Strip AI punctuation (em dashes, semicolons) before reconciliation, so the
+  // breakdown and the derived primary_text below are both already clean. The
+  // prompt blocklist doesn't hold, so this deterministic pass is the guarantee.
+  sanitizeGeneratedAd(object);
 
   // Reconcile primary_text against the breakdown. The schema requires
   // both fields, but if the model emits a primary_text that doesn't match

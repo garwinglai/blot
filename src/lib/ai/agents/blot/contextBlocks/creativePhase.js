@@ -69,12 +69,12 @@ const ANGLE_NARRATION_FORMAT = [
   "The chip is a noun, not a sentence. Never write 'attacks the X lever', 'this angle works because…', or any meta-explanation. Just the 1-3 words.",
   "",
   "DESCRIPTION — write what the AD says, not what the STRATEGY does.",
-  "  Wrong (strategy meta-talk): 'Attacks the pain lever by naming the unspoken frustration for design-conscious pet parents who haven't put it in words yet.'",
-  "  Right (what the customer reads): 'Calls out the ugly pet stuff that ruins a designed home, then shows how NomoHaus actually fits in.'",
+  "  Wrong (strategy meta-talk): 'Attacks the pain lever by naming the unspoken frustration for buyers who haven't put it in words yet.'",
+  "  Right (what the customer reads): 'Calls out water that's warm by lunch, then shows the bottle that keeps it iced all day.'",
   "One sentence. If you can't say it in one, the angle is too vague.",
   "",
   "HARD RULES",
-  "- NEVER show framework acronyms (PAS, BAB, AIDA, PROOF_REVERSAL, OFFER_URGENCY) — these are internal.",
+  "- NEVER show framework acronyms (HPPA, PAS, BAB, AIDA, PROOF_REVERSAL, OFFER_URGENCY) — these are internal.",
   "- NEVER show awareness-level enum values (Unaware, Problem-aware, etc.) — translate to plain English.",
   "- NEVER write the words 'attacks the' or 'this lever' anywhere in the user-visible output.",
   "- NEVER label fields with internal names (body_framework, headline_strategy, angle_strategy).",
@@ -93,24 +93,24 @@ const ANGLE_NARRATION_FORMAT = [
   "  2. List anchor_quote values — if any appear twice, either swap one or confirm both use that anchor for genuinely different strategic work.",
   "  3. Read each description — would a competitor in this category say the same thing? If yes, rewrite.",
   "",
-  "EXAMPLES (diverse categories, real anchors, descriptions about what the ad SAYS):",
-  "  1. The Ugly Pet Product Problem  ·  Pain point",
-  "     Calls out the ugly pet stuff that ruins a designed home, then shows how NomoHaus actually fits in.",
-  '     Anchor: "Finally, a pee pad that looks good in your home."',
-  "  2. Designed by Pet Parents  ·  Founder story",
-  "     For pet parents who want to know the brand actually lives the problem — built by people who couldn't find anything good either.",
-  '     Anchor: "Designed by pet parents. Approved by pets."',
-  "  3. Hours Back Every Week  ·  Time saver",
-  "     For pet parents tired of scrubbing — pads lock moisture in seconds instead of soaking through to the floor.",
-  '     Anchor: "5-layer absorbent lock traps moisture in 3 seconds."',
-  "  4. Loved by Stylish Pet Parents  ·  Social proof",
-  "     For design-conscious pet parents who want validation that owners like them already chose this brand.",
-  '     Anchor: "Loved by stylish pet parents everywhere."',
+  "EXAMPLES — these are from UNRELATED brands in different categories, shown for FORMAT only. NEVER reuse their words, product, or angle labels. Build angles for THIS brand's actual product using ITS anchors:",
+  "  1. Warm by Lunch  ·  Pain point",
+  "     Calls out water that's lukewarm by noon, then shows the bottle that keeps it iced all day.",
+  '     Anchor: "Still full of ice at 5pm."',
+  "  2. Built by a Bad-Back Developer  ·  Founder story",
+  "     For desk workers who want a brand that lived the problem — built by someone who wrecked his back sitting all day.",
+  '     Anchor: "Designed by a developer who couldn\'t sit through a workday."',
+  "  3. 200 Miles, Zero Blisters  ·  Value",
+  "     For runners tired of replacing socks — one pair lasts months instead of wearing through in weeks.",
+  '     Anchor: "200 miles, zero blisters."',
+  "  4. Loved by 9,000 Home Baristas  ·  Social proof",
+  "     For coffee drinkers who want proof people like them already dropped the daily café run.",
+  '     Anchor: "Loved by 9,000 home baristas."',
   "",
   "ANTI-EXAMPLE — template-filling reads the same every line. NEVER do this:",
-  "  1. The Ugly Pet Product Problem  ·  attacks the pain lever",
-  "  2. Design-Obsessed Pet Parent     ·  attacks the identity lever",
-  "  3. Pet Gear That Belongs           ·  attacks the aspiration lever",
+  "  1. The Warm Water Problem     ·  attacks the pain lever",
+  "  2. Hydration-Obsessed Runner   ·  attacks the identity lever",
+  "  3. A Bottle That Belongs       ·  attacks the aspiration lever",
   "  (Wrong because: every chip starts with 'attacks the'; the format is a translation table, not a thinking exercise. Use the canonical noun chips above.)",
 ].join("\n");
 
@@ -213,7 +213,7 @@ export function renderCreativePhaseBlock(args = {}) {
     lines.push("       DIVERSITY RULES (these are what make a cohort actually test something):");
     lines.push("       - angle_strategy: REQUIRED + UNIQUE per angle when buffet ≤8. Pick from {pain, desire, time_saving, effort_saving, identity, status, risk_reversal, social_proof, novelty, authority, cost_value}. NEVER propose two angles with the same angle_strategy. If you can't fit a unique strategy, drop the angle — duplicate strategies just retest the same hypothesis.");
     lines.push("       - anchor_quote: PREFER unique anchors. If the brand has 1-2 dominant anchors and you reuse one, the two angles using it MUST have different angle_strategy. Reusing an anchor for two angles with the same strategy is the #1 cohort-quality failure.");
-    lines.push("       - body_framework: pick based on awareness_level (PAS for unaware/problem_aware, BAB for solution_aware, PROOF_REVERSAL for product_aware, OFFER_URGENCY for most_aware).");
+    lines.push("       - body_framework: use HPPA (Hook-Payoff-Proof-Ask) for every angle — it's the v1 framework for all awareness levels.");
     lines.push("       - headline_strategy: vary across angles. Pick from {number_anchor, contradiction, question, identity, counterintuitive, benefit_specific}.");
     lines.push("       ad_count_in_angle can stay 0 at this stage — the user hasn't picked yet.");
     lines.push("    3. After both tool calls succeed, write ONE response: a brief acknowledgement of the lock ('N angles, M ads locked in. Here are X directions we could test — pick the N you want.'), then list the angles in the plain-English format spec'd below. End with the pick question ('Which N do you want to run with?').");
@@ -342,7 +342,7 @@ export function renderCreativePhaseBlock(args = {}) {
   lines.push("");
   lines.push("Tools (plan is resolved from conversation context — DO NOT pass plan_id, the schema doesn't accept it):");
   lines.push("- confirm_counts(ad_count, angle_count): PHASE 1. Closes counts_confirmed. Call ONLY after the user has reacted to the count proposal.");
-  lines.push("- propose_creative_plan(angles[], rationale): PHASE 2 proposal. OVERSUPPLY — propose 2× the user's confirmed angle_count (capped at 8) so they pick favorites from variety. ad_count_in_angle can be 0 here. Each angle REQUIRES: anchor_quote (verbatim text from [ANCHORS]), anchor_source (which type), competitor_differentiation (why this isn't generic), angle_strategy (UNIQUE per angle when buffet ≤8 — pain/desire/time_saving/effort_saving/identity/status/risk_reversal/social_proof/novelty/authority/cost_value), body_framework (PAS/BAB/AIDA/PROOF_REVERSAL/OFFER_URGENCY — based on awareness_level), and headline_strategy (number_anchor/contradiction/question/identity/counterintuitive/benefit_specific). DIVERSITY IS LOAD-BEARING: never propose two angles with the same angle_strategy; prefer unique anchors. body_framework + headline_strategy + angle_strategy are STRUCTURED FIELDS for the generator — drive how copy is built. They are NOT shown to the user as raw labels; the user sees the resulting angle described in plain English (see ANGLE NARRATION FORMAT).");
+  lines.push("- propose_creative_plan(angles[], rationale): PHASE 2 proposal. OVERSUPPLY — propose 2× the user's confirmed angle_count (capped at 8) so they pick favorites from variety. ad_count_in_angle can be 0 here. Each angle REQUIRES: anchor_quote (verbatim text from [ANCHORS]), anchor_source (which type), competitor_differentiation (why this isn't generic), angle_strategy (UNIQUE per angle when buffet ≤8 — pain/desire/time_saving/effort_saving/identity/status/risk_reversal/social_proof/novelty/authority/cost_value), body_framework (use HPPA — the v1 framework for all awareness levels), and headline_strategy (number_anchor/contradiction/question/identity/counterintuitive/benefit_specific). DIVERSITY IS LOAD-BEARING: never propose two angles with the same angle_strategy; prefer unique anchors. body_framework + headline_strategy + angle_strategy are STRUCTURED FIELDS for the generator — drive how copy is built. They are NOT shown to the user as raw labels; the user sees the resulting angle described in plain English (see ANGLE NARRATION FORMAT).");
   lines.push("- revise_creative_plan_structure(angles[], rationale): PHASE 2 iteration when user pushes back. Same oversupply contract + body_framework + headline_strategy per angle as propose. Acknowledge what the user changed when re-narrating. Re-narrate using the same plain-English ANGLE NARRATION FORMAT — never show acronyms or awareness-level labels.");
   lines.push("- confirm_creative_plan(angles[], rationale): PHASE 2 completion. Pass EXACTLY confirmed_counts.angle_count angles — the ones the user selected — each with positive ad_count_in_angle summing to confirmed_counts.ad_count. Locks angles, kicks off generation.");
   lines.push("- regenerate_single_ad(reason): PHASE 4. Redo ONE ad in place. ad_index optional — defaults to focused ad.");
