@@ -60,6 +60,47 @@ export function stripBanned(str) {
 }
 
 /**
+ * Prose-safe banned-char stripper for FREE-FORM text — LLM chat replies, ad
+ * copy, plan-alert details, anything not built from primitives. Same banned
+ * set + replacements as stripBanned (single source of truth), but adds the
+ * handling raw model prose needs that clean primitive inputs never do:
+ *
+ *   - em dash / semicolon → sentence break, CONSUMING the surrounding spaces
+ *     (so "does both — no more" becomes "does both. No more", not the
+ *     "does both . no more" that stripBanned's bare char-swap would leave).
+ *   - capitalizes the first letter after an inserted break so it reads like
+ *     real prose.
+ *   - skips the break entirely when a sentence already ended right before
+ *     (no ".." artifacts, ellipsis "..." stays intact).
+ *   - PROTECTS fenced code, inline code, and URLs — a ";" in JSON or a "~" in
+ *     a citation URL is literal syntax, not AI punctuation, so it's left alone.
+ *
+ * This is the function every LLM-output chokepoint should call. stripBanned
+ * stays the minimal primitive for the deterministic builders (clean inputs).
+ */
+export function stripBannedFromText(text) {
+  if (text == null) return text;
+  const segments = [];
+  const stash = (m) => `\u0000${segments.push(m) - 1}\u0000`;
+  let out = String(text)
+    .replace(/```[\s\S]*?```/g, stash) // fenced code blocks
+    .replace(/`[^`\n]*`/g, stash) // inline code
+    .replace(/\bhttps?:\/\/[^\s)\]]+/g, stash); // bare or markdown-link URLs
+
+  // em dash + semicolon → sentence break, space-consuming + capitalization.
+  out = out.replace(/[ \t]*[—;][ \t]*([a-z])?/g, (_m, nextChar, offset, full) => {
+    const lead = /[.!?]/.test(full[offset - 1] || "") ? " " : ". ";
+    return nextChar ? lead + nextChar.toUpperCase() : lead;
+  });
+
+  // Remaining banned chars (en dash, ellipsis, curly quotes, tilde) + space
+  // collapse go through the canonical primitive — em/semicolon are already gone.
+  out = stripBanned(out).trim();
+
+  return out.replace(/\u0000(\d+)\u0000/g, (_, i) => segments[Number(i)]);
+}
+
+/**
  * Whole-dollar formatter. Always strips cents, always includes the dollar
  * sign, always uses locale thousands separators ("$1,200" not "$1200").
  * Returns "$?" when the value is missing or non-finite so a bug never

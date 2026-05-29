@@ -15,6 +15,8 @@
  * - Short sentences. 5 words over 15 when possible.
  */
 
+import { stripBannedFromText } from "@/lib/ai/shared/voicePrimitives";
+
 const dollars = (cents) => (cents == null ? null : Math.round(cents / 100));
 
 function fmtMoney(cents) {
@@ -23,32 +25,19 @@ function fmtMoney(cents) {
 }
 
 /**
- * Scrub AI-style punctuation from upstream copy (remedies, alternatives) so
- * the chat sections stay in the project voice. Em dashes become commas,
- * tildes become "around", semicolons become periods.
- */
-function normalizeVoice(text) {
-  if (!text) return text;
-  return text
-    .replace(/\s*[—–]\s*/g, ", ")
-    .replace(/~\s*/g, "around ")
-    .replace(/\s*;\s*/g, ". ")
-    .replace(/ {2,}/g, " ")
-    .trim();
-}
-
-/**
- * Render a remedy as `**Label** — detail`. The label is the action the user
+ * Render a remedy as `**Label**: detail`. The label is the action the user
  * takes; the detail is the why. We bold the action so the eye lands on it
- * first, with the rationale right after — matches the "we recommend X
- * because Y" voice rule.
+ * first, with the rationale right after, matching the "we recommend X
+ * because Y" voice rule. A colon separates them (em dashes are banned voice).
+ * Banned-char scrubbing of the detail happens once at the buildPlanAlertsText
+ * boundary via stripBannedFromText, the same canonical the chat finalizer uses.
  */
 function formatRemedy(label, detail) {
   const cleanLabel = label?.trim();
-  const cleanDetail = normalizeVoice(detail);
+  const cleanDetail = detail?.trim();
   if (!cleanLabel) return cleanDetail || null;
   if (!cleanDetail) return `**${cleanLabel}**`;
-  return `**${cleanLabel}** — ${cleanDetail}`;
+  return `**${cleanLabel}**: ${cleanDetail}`;
 }
 
 function eventNoun(objective) {
@@ -314,7 +303,7 @@ export function buildPlanAlertsText(planData) {
   ].filter(Boolean);
 
   if (alerts.length === 0) {
-    return `**Alerts & concerns**\n\nLooks healthy. Budget, profit margin, and the first-week math all check out.`;
+    return stripBannedFromText(`**Alerts & concerns**\n\nLooks healthy. Budget, profit margin, and the first-week math all check out.`);
   }
 
   const summary = alerts.length === 1
@@ -322,5 +311,8 @@ export function buildPlanAlertsText(planData) {
     : `${alerts.length} things to know before you launch.`;
   const offer = `Tell me which changes you want and I'll handle them for you.`;
 
-  return `**Alerts & concerns**\n\n${summary} ${offer}\n\n` + alerts.map(renderAlertMarkdown).join("\n\n");
+  // Single banned-char scrub at the output boundary — this text renders
+  // directly (message.metadata.plan_alerts_text), bypassing the chat
+  // finalizer, so it gets the same canonical strip here.
+  return stripBannedFromText(`**Alerts & concerns**\n\n${summary} ${offer}\n\n` + alerts.map(renderAlertMarkdown).join("\n\n"));
 }

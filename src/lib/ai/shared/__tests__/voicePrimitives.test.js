@@ -8,6 +8,7 @@ import {
   nextStep,
   compose,
   sentences,
+  stripBannedFromText,
   _internals,
 } from "../voicePrimitives";
 
@@ -47,6 +48,61 @@ describe("stripBanned", () => {
   it("handles null/undefined", () => {
     expect(stripBanned(null)).toBe(null);
     expect(stripBanned(undefined)).toBe(undefined);
+  });
+});
+
+// ── stripBannedFromText (prose-safe wrapper) ────────────────────────────────
+
+describe("stripBannedFromText", () => {
+  it("turns a spaced em dash into a sentence break and capitalizes the next word", () => {
+    expect(stripBannedFromText("does both — no more choosing")).toBe(
+      "does both. No more choosing",
+    );
+  });
+
+  it("turns a semicolon into a sentence break and capitalizes", () => {
+    expect(stripBannedFromText("leak-proof core; machine-washable")).toBe(
+      "leak-proof core. Machine-washable",
+    );
+  });
+
+  it("does NOT add a double period when a sentence already ended", () => {
+    expect(stripBannedFromText("Done. — Next move.")).toBe("Done. Next move.");
+  });
+
+  it("leaves the ellipsis intact", () => {
+    expect(stripBannedFromText("wait... almost there")).toBe("wait... almost there");
+  });
+
+  it("converts en dashes to hyphens and keeps compound-word hyphens", () => {
+    expect(stripBannedFromText("range $10–$20, ultra-absorbent")).toBe(
+      "range $10-$20, ultra-absorbent",
+    );
+  });
+
+  it("protects semicolons inside inline code", () => {
+    expect(stripBannedFromText("run `a; b` then go")).toBe("run `a; b` then go");
+  });
+
+  it("protects punctuation inside URLs (citation links stay valid)", () => {
+    expect(stripBannedFromText("see [docs](https://x.com/a;b~c)")).toBe(
+      "see [docs](https://x.com/a;b~c)",
+    );
+  });
+
+  it("preserves paragraph breaks (newlines)", () => {
+    expect(stripBannedFromText("a — b\n\nc; d")).toBe("a. B\n\nc. D");
+  });
+
+  it("passes clean prose through unchanged", () => {
+    const clean = "You hide the pee pad before guests arrive. Free returns.";
+    expect(stripBannedFromText(clean)).toBe(clean);
+  });
+
+  it("handles null/undefined/empty", () => {
+    expect(stripBannedFromText(null)).toBe(null);
+    expect(stripBannedFromText(undefined)).toBe(undefined);
+    expect(stripBannedFromText("")).toBe("");
   });
 });
 

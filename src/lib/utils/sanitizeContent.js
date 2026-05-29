@@ -1,14 +1,22 @@
 /**
- * Strip leaked XML blocks from AI-generated text.
- * Handles <function_calls>, <step>, <result>, <output>, <tool_call>, <invoke>, etc.
- * Applied post-stream to avoid partial-chunk issues.
+ * Finalize raw AI-generated text for display. Two cleanups, both applied at
+ * the post-stream boundary every assistant reply passes through (streamHandler,
+ * runBlot, runIntakeTurn, chatStream*):
  *
- * Also strips snake_case-named tags — every Blot tool name uses snake_case
- * (propose_plan_document, ask_budget_confirm, request_intake_card, etc.),
- * and the model occasionally hallucinates tool invocations as inline XML
- * instead of using a real tool-call. Snake_case tags never appear in
- * legitimate prose or HTML, so this is safe.
+ *   1. Strip leaked XML blocks — <function_calls>, <step>, <result>,
+ *      <output>, <tool_call>, <invoke>, plus any snake_case tag (every Blot
+ *      tool name is snake_case, e.g. propose_plan_document, and the model
+ *      occasionally hallucinates a tool call as inline XML). Snake_case tags
+ *      never appear in legitimate prose or HTML, so this is safe.
+ *   2. Normalize AI punctuation via stripBannedFromText — em/en dashes,
+ *      semicolons, tildes, ellipses, curly quotes — per Blot's voice rules.
+ *      This is THE source-of-truth chokepoint for LLM prose: the deterministic
+ *      preamble path already routes through stripBanned/voicePrimitives, so
+ *      doing it here makes every word Blot prints obey the same rule.
+ *      Code blocks and URLs are protected (see stripBannedFromText).
  */
+
+import { stripBannedFromText } from "@/lib/ai/shared/voicePrimitives";
 
 const TAG_NAMES = "function_calls|function_result|function_results|step|result|output|tool_call|tool_result|invoke|parameter|antml:\\w+";
 const XML_BLOCK_RE = new RegExp(`<(${TAG_NAMES})[^>]*>[\\s\\S]*?<\\/\\1>\\s*`, "gi");
@@ -30,7 +38,7 @@ const SNAKE_ORPHAN_RE = new RegExp(`<\\/?${SNAKE_TAG_NAME}[^>]*>\\s*`, "gi");
  */
 export function stripXmlFromContent(text) {
   if (!text) return text;
-  return text
+  const withoutXml = text
     .replace(XML_BLOCK_RE, "")
     .replace(SELF_CLOSING_RE, "")
     .replace(ORPHAN_TAGS_RE, "")
@@ -38,4 +46,5 @@ export function stripXmlFromContent(text) {
     .replace(SNAKE_SELF_CLOSING_RE, "")
     .replace(SNAKE_ORPHAN_RE, "")
     .trim();
+  return stripBannedFromText(withoutXml);
 }
