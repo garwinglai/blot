@@ -126,7 +126,7 @@ export default function StrategistSetupCard({ rows }) {
             key={row.key}
             type="button"
             onClick={() => openPanel(row.panel, row.panelData || null)}
-            className={`group ${sharedRowClass} hover:bg-ink/[0.03] focus:bg-ink/[0.04] focus:outline-none transition-colors`}
+            className={`group ${sharedRowClass} hover:bg-coal/[0.03] focus:bg-coal/[0.04] focus:outline-none transition-colors`}
           >
             {iconNode}
             {labelNode}

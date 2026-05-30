@@ -10,7 +10,7 @@ function Row({ done, children }) {
         aria-hidden
       >
         {done && (
-          <svg viewBox="0 0 16 16" className="w-2.5 h-2.5 text-paper" fill="none" stroke="currentColor" strokeWidth="2.5">
+          <svg viewBox="0 0 16 16" className="w-2.5 h-2.5 text-cream" fill="none" stroke="currentColor" strokeWidth="2.5">
             <path d="M3 8.5l3 3 7-7" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         )}

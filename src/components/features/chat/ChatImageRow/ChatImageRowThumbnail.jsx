@@ -55,7 +55,7 @@ export default function ChatImageRowThumbnail({
 
       {/* Numbered badge for multi-select */}
       {selectionNumber != null && (
-        <div className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-ink text-paper text-xs font-medium flex items-center justify-center pointer-events-none">
+        <div className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-coal text-cream text-xs font-medium flex items-center justify-center pointer-events-none">
           {selectionNumber}
         </div>
       )}
@@ -68,7 +68,7 @@ export default function ChatImageRowThumbnail({
             e.stopPropagation();
             onRemove(image.id);
           }}
-          className="absolute -top-1 -left-1 w-4 h-4 rounded-full bg-ink/80 text-paper flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+          className="absolute -top-1 -left-1 w-4 h-4 rounded-full bg-coal/80 text-cream flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
         >
           <XMarkIcon className="w-3 h-3" />
         </button>

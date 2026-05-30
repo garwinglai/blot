@@ -75,7 +75,7 @@ export default function CampaignCardMetrics({ insights, endTime, createdTime }) 
       <div className="flex justify-end mt-1.5 group relative">
         <InformationCircleIcon className="w-4 h-4 text-slate/40 hover:text-slate/60" />
         <div className="absolute right-0 bottom-full mb-2 z-20 hidden group-hover:block">
-          <div className="bg-ink text-white text-xs p-3 rounded-lg shadow-lg w-56">
+          <div className="bg-coal text-white text-xs p-3 rounded-lg shadow-lg w-56">
             <p className="font-medium mb-2">Metrics</p>
             <ul className="space-y-1.5">
               <li><span className="text-white/70">Spend:</span> Total spent</li>

@@ -362,7 +362,7 @@ function ToggleChip({ approved, onToggle, disabled }) {
       disabled={disabled}
       className={`shrink-0 inline-flex items-center gap-1.5 min-h-[32px] px-2.5 rounded-md text-[11px] font-medium transition-colors ${
         approved
-          ? "bg-plum text-paper hover:bg-plum/90"
+          ? "bg-plum text-cream hover:bg-plum/90"
           : "bg-slate/10 text-slate hover:bg-slate/15"
       }`}
     >

@@ -42,6 +42,16 @@ export function checkMetaAccountConnected(integration, { error = null } = {}) {
     });
   }
 
+  // Access token missing — Meta API calls will fail. Treated as not-connected
+  // so the cascade in facebook_page/funding_source/pixel stays consistent
+  // (those gates suppress their own CTAs when Meta isn't usable).
+  if (!integration.access_token) {
+    return _decline({
+      detail: "Your Meta access token is missing. Reconnect to continue.",
+      ctaLabel: "Reconnect Meta",
+    });
+  }
+
   return {
     id: "meta_account",
     ok: true,

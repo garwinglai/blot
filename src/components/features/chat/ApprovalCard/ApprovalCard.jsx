@@ -41,7 +41,7 @@ export default function ApprovalCard({ pendingAction, onSuccess, onReject, onReg
 
   if (data) {
     return (
-      <div className="mt-2 rounded-lg border border-grape/40 bg-grape/10 px-3 py-2 text-xs text-ink">
+      <div className="mt-2 rounded-lg border border-grape/40 bg-grape/10 px-3 py-2 text-xs text-coal">
         <span className="text-ink">Done.</span>
       </div>
     );

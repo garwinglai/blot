@@ -25,7 +25,7 @@ function ModelRow({ model, isSelected, onSelect }) {
         ) : (
           <span className="w-3" />
         )}
-        <span className={`text-xs ${isSelected ? "text-paper font-medium" : "text-paper/70"}`}>
+        <span className={`text-xs ${isSelected ? "text-cream font-medium" : "text-cream/70"}`}>
           {model.name}
         </span>
       </div>
@@ -78,7 +78,7 @@ export default function ModelSelector({
         {autoMode ? (
           <span className="nav-glow-text text-xs font-medium">Auto</span>
         ) : (
-          <span className="text-xs text-paper/90">{chatShort || "Auto"}</span>
+          <span className="text-xs text-cream/90">{chatShort || "Auto"}</span>
         )}
         <ChevronDownIcon
           className={`w-3 h-3 transition-transform ${isOpen ? "rotate-180" : ""}`}
@@ -91,7 +91,7 @@ export default function ModelSelector({
             initial={{ opacity: 0, y: -4 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -4 }}
-            className="absolute bottom-full right-0 mb-2 bg-ink border border-slate/30 rounded-lg overflow-hidden z-50 min-w-[240px]"
+            className="absolute bottom-full right-0 mb-2 bg-coal border border-slate/30 rounded-lg overflow-hidden z-50 min-w-[240px]"
           >
             {/* ── Auto toggle ── */}
             <div className="px-3 pt-3 pb-2">
@@ -106,7 +106,7 @@ export default function ModelSelector({
                   ) : (
                     <>
                       <SparklesIcon className="w-3.5 h-3.5 text-slate/40" />
-                      <span className="text-xs font-medium text-paper/70">Auto</span>
+                      <span className="text-xs font-medium text-cream/70">Auto</span>
                     </>
                   )}
                 </div>

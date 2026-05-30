@@ -3,6 +3,7 @@
 import { useLayoutEffect, useRef } from "react";
 import { useFieldSaver } from "../useFieldSaver";
 import { useRegenPulse } from "../useRegenPulse";
+import { META_LIMITS } from "@/lib/ai/agents/blot/creativePhase/generation/metaLimits";
 import FieldShell from "./FieldShell";
 import CharCounter from "./CharCounter";
 
@@ -46,6 +47,7 @@ export default function PrimaryTextField({ planId, adIndex, creative, onSaved, o
         ref={textareaRef}
         value={text}
         onChange={(e) => onChange(buildCopyWithPrimaryText(creative.copy, e.target.value))}
+        maxLength={META_LIMITS.primary_text.api_max}
         rows={1}
         className={`w-full text-[12px] px-3 py-2 rounded-md border border-slate/25 resize-none overflow-hidden focus:outline-none focus:ring-2 focus:ring-plum/30 ${isPulsing ? "animate-blot-field-pulse" : ""}`}
         placeholder="Main caption shown above the image"

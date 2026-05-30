@@ -16,7 +16,7 @@ export default function NotificationSettingsModal({ onClose }) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 backdrop-blur-sm px-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-coal/40 backdrop-blur-sm px-4"
       onClick={onClose}
     >
       <div
@@ -62,7 +62,7 @@ export default function NotificationSettingsModal({ onClose }) {
           <button
             type="button"
             onClick={onClose}
-            className="text-[13px] bg-plum text-paper px-3 py-1.5 rounded-lg hover:bg-plum/90 transition-colors"
+            className="text-[13px] bg-plum text-cream px-3 py-1.5 rounded-lg hover:bg-plum/90 transition-colors"
           >
             Save
           </button>

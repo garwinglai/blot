@@ -3,8 +3,9 @@
 import { useRef, useEffect, useMemo, useState, useCallback } from "react";
 import { motion } from "motion/react";
 import { GlowEffect } from "@/components/ui";
-import { GLOW_COLORS } from "@/constants/glowColors";
+import { GLOW_COLORS, GLOW_COLORS_LIGHT } from "@/constants/glowColors";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
+import { useTheme } from "@/contexts/ThemeContext";
 import useChatInput from "./hooks/useChatInput";
 import { ChatImageRow, useChatImageRow } from "../ChatImageRow";
 import MentionSearchModal from "./mentions/MentionSearchModal";
@@ -41,6 +42,8 @@ export default function ChatInput({
   isPlanning = false,
 }) {
   const { openPanel } = useWorkspace();
+  const { isDark } = useTheme();
+  const glowColors = isDark ? GLOW_COLORS : GLOW_COLORS_LIGHT;
 
   const handleAddNew = useCallback((triggerType) => {
     openPanel(triggerType === 'product' ? "products" : "assets");
@@ -152,11 +155,25 @@ export default function ChatInput({
         </p>
       )}
       <div className="relative" ref={ui.containerRef}>
-        <motion.div className="absolute inset-0 pointer-events-none" animate={{ scale: isBusy ? 0.98 : 1 }} transition={{ duration: 0.15, ease: "easeOut" }} style={{ borderRadius: "12px 12px 12px 0" }}>
-          <GlowEffect colors={GLOW_COLORS} mode="rotate" blur="medium" duration={5} style={{ borderRadius: "12px 12px 12px 0" }} />
+        {/* Rotating rainbow clipped to a thin ring: the glow fills this layer,
+            but a content-box mask punches out the center so only the ~2px
+            border paints, hugging the input edge instead of spilling a halo. */}
+        <motion.div
+          className="absolute -inset-[1.5px] p-[2px] pointer-events-none"
+          animate={{ scale: isBusy ? 0.98 : 1 }}
+          transition={{ duration: 0.15, ease: "easeOut" }}
+          style={{
+            borderRadius: "12px 12px 12px 0",
+            WebkitMask:
+              "linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)",
+            WebkitMaskComposite: "xor",
+            maskComposite: "exclude",
+          }}
+        >
+          <GlowEffect colors={glowColors} mode="rotate" blur="none" duration={5} style={{ borderRadius: "12px 12px 12px 0" }} />
         </motion.div>
         <motion.div
-          className={`relative bg-ink flex flex-col-reverse border border-slate/50 ${ringClass} ${compact ? "px-4 pt-3 pb-2" : "px-6 pt-4 pb-3"}`}
+          className={`relative bg-coal flex flex-col-reverse border border-slate/50 ${ringClass} ${compact ? "px-4 pt-3 pb-2" : "px-6 pt-4 pb-3"}`}
           animate={{ scale: isBusy ? 0.98 : 1 }}
           transition={{ duration: 0.15, ease: "easeOut" }}
           style={{ borderRadius: "12px 12px 12px 0" }}

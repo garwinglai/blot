@@ -180,7 +180,7 @@ export default function AssetCardCompact({ asset, onRename, onDelete, onCategory
         <button
           type="button"
           onClick={handleDeleteClick}
-          className="absolute bottom-1 right-1 p-1.5 rounded bg-white/90 text-slate hover:bg-apricot hover:text-paper transition-colors opacity-0 group-hover:opacity-100 shadow-sm"
+          className="absolute bottom-1 right-1 p-1.5 rounded bg-white/90 text-slate hover:bg-apricot hover:text-cream transition-colors opacity-0 group-hover:opacity-100 shadow-sm"
           aria-label="Delete"
         >
           <TrashIcon className="w-3.5 h-3.5" />

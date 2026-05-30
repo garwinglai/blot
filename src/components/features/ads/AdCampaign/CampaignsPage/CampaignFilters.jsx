@@ -25,7 +25,7 @@ export default function CampaignFilters({ activeFilter, onFilterChange, campaign
             onClick={() => onFilterChange(filter.id)}
             className={`px-3 py-1.5 text-sm rounded transition-colors ${
               isActive
-                ? "bg-ink text-white"
+                ? "bg-coal text-white"
                 : "bg-silver/50 text-slate hover:bg-silver"
             }`}
           >

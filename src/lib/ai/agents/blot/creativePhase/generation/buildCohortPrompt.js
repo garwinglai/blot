@@ -21,6 +21,7 @@ import { frameworkForAngle, headlineStrategyGuidance, angleStrategyGuidance } fr
 import {
   GLOBAL_SLOP_BLOCKLIST,
   ANTI_SLOP_PHRASES,
+  ANTI_FABRICATION_RULE,
   VOICE_ANCHOR_PRIORITY,
   DEFAULT_TONE,
   creativeBrandContext,
@@ -123,6 +124,7 @@ export function buildCohortPrompt({ ctx, angles, targets }) {
     `- DO NOT use these patterns (they sound deep but say nothing):`,
     ...ANTI_SLOP_PHRASES.map((p) => `    • ${p}`),
     `- Every specific claim (number, time, percentage, material, named feature) must be traceable to a voice anchor or brand fact. Set the slot's "source" to "review:<id>" / "brand_fact:<key>" / "product:<field>". Never fabricate.`,
+    ANTI_FABRICATION_RULE,
     `- CTA: pick from the Meta enum. Match awareness level: SHOP_NOW/ORDER_NOW for product-aware+, LEARN_MORE/SEE_MORE for problem-aware, SIGN_UP for lead/list.`,
     `- Forbidden headlines: hollow benefit claims like "Premium quality" or "Best in class".`,
     gapBlock,

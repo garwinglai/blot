@@ -89,7 +89,7 @@ export default function MetaCustomAudienceTosModal({ open, onClose, adAccountId,
           href={tosUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-ink/25 bg-transparent text-ink text-[13px] font-medium hover:bg-ink/5 hover:border-ink/40 transition-colors"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-ink/25 bg-transparent text-ink text-[13px] font-medium hover:bg-coal/5 hover:border-ink/40 transition-colors"
         >
           Open Meta's terms page
           <ArrowTopRightOnSquareIcon className="w-3.5 h-3.5" />

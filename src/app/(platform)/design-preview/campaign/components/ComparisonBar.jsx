@@ -44,7 +44,7 @@ function Inline({ bench, actual, fmt, inverted, campaign }) {
           style={{ left: `${lowPct}%`, width: `${highPct - lowPct}%` }}
         />
         <div
-          className={`absolute top-1/2 -translate-y-1/2 w-2.5 h-2.5 ${youColor} rounded-full ring-2 ring-paper`}
+          className={`absolute top-1/2 -translate-y-1/2 w-2.5 h-2.5 ${youColor} rounded-full ring-2 ring-cream`}
           style={{ left: `calc(${youPct}% - 5px)` }}
           title={`You: ${fmt(actual)}`}
         />
@@ -75,7 +75,7 @@ function FullWidth({ bench, actual, fmt, inverted, campaign }) {
           style={{ left: `${lowPct}%`, width: `${highPct - lowPct}%` }}
         />
         <div
-          className={`absolute top-1/2 -translate-y-1/2 w-3 h-3 ${youColor} rounded-full ring-2 ring-paper shadow-sm`}
+          className={`absolute top-1/2 -translate-y-1/2 w-3 h-3 ${youColor} rounded-full ring-2 ring-cream shadow-sm`}
           style={{ left: `calc(${youPct}% - 6px)` }}
         />
       </div>

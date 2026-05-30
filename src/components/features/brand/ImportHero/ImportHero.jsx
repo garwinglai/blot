@@ -47,8 +47,8 @@ function ProgressChecklist({ progress }) {
         return (
           <div key={step.key} className="flex items-center gap-2.5">
             {isDone ? (
-              <div className="w-4 h-4 rounded-full bg-ink flex items-center justify-center shrink-0">
-                <CheckIcon className="w-2.5 h-2.5 text-paper" />
+              <div className="w-4 h-4 rounded-full bg-coal flex items-center justify-center shrink-0">
+                <CheckIcon className="w-2.5 h-2.5 text-cream" />
               </div>
             ) : isActive ? (
               <div className="w-4 h-4 rounded-full border-2 border-slate/30 border-t-ink animate-spin shrink-0" />

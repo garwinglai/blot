@@ -118,7 +118,7 @@ export default function IndustryDropdown({
             </label>
           )}
           {disclaimer && (
-            <div className="rounded-md border border-apricot/25 bg-apricot/[0.04] px-3 py-2 text-[12px] leading-snug text-ink/80">
+            <div className="rounded-md border border-apricot/25 bg-apricot/[0.04] px-3 py-2 text-[12px] leading-snug text-coal/80">
               {disclaimer}
             </div>
           )}

@@ -12,7 +12,7 @@ export default function SelectableChip({ label, selected, disabled, onClick, fon
         rounded-md font-medium transition-all duration-200
         ${fullWidth ? "w-full" : ""}
         ${selected
-          ? "bg-plum text-paper"
+          ? "bg-plum text-cream"
           : disabled
             ? "bg-silver/30 text-slate/40 cursor-not-allowed"
             : "bg-silver/30 text-ink hover:bg-silver/50"

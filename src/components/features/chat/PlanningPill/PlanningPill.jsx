@@ -9,7 +9,8 @@ import {
 } from "@heroicons/react/24/outline";
 import { Modal } from "@/components/ui/Modal";
 import { GlowEffect } from "@/components/ui";
-import { GLOW_COLORS } from "@/constants/glowColors";
+import { GLOW_COLORS, GLOW_COLORS_LIGHT } from "@/constants/glowColors";
+import { useTheme } from "@/contexts/ThemeContext";
 import { computePillState } from "./pillState";
 import {
   findLatestUnsubmittedCard,
@@ -63,6 +64,8 @@ export default function PlanningPill({
   // flips to scroll mode.
   overlayHeight = 0,
 }) {
+  const { isDark } = useTheme();
+  const glowColors = isDark ? GLOW_COLORS : GLOW_COLORS_LIGHT;
   const [expanded, setExpanded] = useState(false);
   const [showCancelModal, setShowCancelModal] = useState(false);
   // Default true so the very first render shows status mode while the
@@ -256,14 +259,24 @@ export default function PlanningPill({
     return (
       <div className="flex justify-center pointer-events-none mb-2">
         <div className="relative pointer-events-auto group">
+          {/* Rotating rainbow clipped to a thin ring: the glow fills this
+              layer, but a content-box mask punches out the center so only the
+              ~2px border paints. Without the mask the conic gradient bleeds
+              through the translucent pill body. */}
           <div
-            className="absolute -inset-[1.5px] rounded-2xl opacity-0 group-hover:opacity-100 transition-opacity duration-300"
+            className="absolute -inset-[1.5px] rounded-2xl p-[2px] opacity-0 group-hover:opacity-100 transition-opacity duration-300"
             aria-hidden="true"
+            style={{
+              WebkitMask:
+                "linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)",
+              WebkitMaskComposite: "xor",
+              maskComposite: "exclude",
+            }}
           >
             <GlowEffect
-              colors={GLOW_COLORS}
+              colors={glowColors}
               mode="rotate"
-              blur="soft"
+              blur="none"
               duration={5}
               style={{ borderRadius: "1rem" }}
             />
@@ -303,7 +316,7 @@ export default function PlanningPill({
           <button
             type="button"
             onClick={handleResume}
-            className="pointer-events-auto inline-flex items-center gap-2 px-3 py-2 text-[12px] font-medium bg-plum text-paper rounded-2xl shadow-md hover:bg-plum/90 transition-colors"
+            className="pointer-events-auto inline-flex items-center gap-2 px-3 py-2 text-[12px] font-medium bg-plum text-cream rounded-2xl shadow-md hover:bg-plum/90 transition-colors"
             aria-label={`Scroll to ${activeStepLabel} card`}
           >
             <ArrowUpIcon className="w-3.5 h-3.5" />
@@ -326,14 +339,14 @@ export default function PlanningPill({
             <button
               type="button"
               onClick={handleDismissCancel}
-              className="px-3 py-2 text-sm font-medium rounded-lg text-ink hover:bg-ink/5 transition-colors"
+              className="px-3 py-2 text-sm font-medium rounded-lg text-ink hover:bg-coal/5 transition-colors"
             >
               Keep planning
             </button>
             <button
               type="button"
               onClick={handleConfirmCancel}
-              className="px-3 py-2 text-sm font-medium rounded-lg bg-ink text-paper hover:bg-ink/90 transition-colors"
+              className="px-3 py-2 text-sm font-medium rounded-lg bg-coal text-cream hover:bg-coal/90 transition-colors"
             >
               Cancel plan
             </button>
@@ -352,7 +365,7 @@ export default function PlanningPill({
       <div className="flex justify-center pointer-events-none mb-2">
         <div
           ref={pillRef}
-          className="pointer-events-auto inline-flex flex-col items-stretch w-fit max-w-[420px] bg-plum text-paper rounded-2xl shadow-md overflow-hidden"
+          className="pointer-events-auto inline-flex flex-col items-stretch w-fit max-w-[420px] bg-plum text-cream rounded-2xl shadow-md overflow-hidden"
           role="region"
           aria-label="Planning in progress"
         >
@@ -371,7 +384,7 @@ export default function PlanningPill({
           </button>
 
           {expanded && (
-            <div className="px-3 pb-2 pt-1 border-t border-paper/15 text-[12px] space-y-1.5">
+            <div className="px-3 pb-2 pt-1 border-t border-cream/15 text-[12px] space-y-1.5">
               <ul className="space-y-0.5">
                 {fields.map((f) => (
                   <li key={f.key} className="flex items-center gap-1.5">
@@ -408,14 +421,14 @@ export default function PlanningPill({
           <button
             type="button"
             onClick={handleDismissCancel}
-            className="px-3 py-2 text-sm font-medium rounded-lg text-ink hover:bg-ink/5 transition-colors"
+            className="px-3 py-2 text-sm font-medium rounded-lg text-ink hover:bg-coal/5 transition-colors"
           >
             Keep planning
           </button>
           <button
             type="button"
             onClick={handleConfirmCancel}
-            className="px-3 py-2 text-sm font-medium rounded-lg bg-ink text-paper hover:bg-ink/90 transition-colors"
+            className="px-3 py-2 text-sm font-medium rounded-lg bg-coal text-cream hover:bg-coal/90 transition-colors"
           >
             Cancel plan
           </button>

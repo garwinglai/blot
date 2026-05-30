@@ -50,16 +50,36 @@ describe("runPreLaunchChecks — objective gating", () => {
     expect(getPixelsForAdAccount).toHaveBeenCalledWith("tok", "act_1");
   });
 
-  it("runs pixel check for OUTCOME_LEADS", async () => {
+  it("runs pixel check for website Leads (OFFSITE_CONVERSIONS)", async () => {
     getPixelsForAdAccount.mockResolvedValue([
       { id: "px1", name: "acme.com pixel", last_fired_time: new Date().toISOString() },
     ]);
     computePixelStatus.mockReturnValue("active");
     await runPreLaunchChecks(
-      { objective: "OUTCOME_LEADS", product_focus: { landing_url: "https://acme.com" } },
+      {
+        objective: "OUTCOME_LEADS",
+        product_focus: { landing_url: "https://acme.com" },
+        ad_sets: [{ optimization_goal: "OFFSITE_CONVERSIONS" }],
+        campaign: { promoted_object: { pixel_id: "px1", custom_event_type: "LEAD" } },
+      },
       META,
     );
     expect(getPixelsForAdAccount).toHaveBeenCalled();
+  });
+
+  it("skips pixel check for instant-form Leads (LEAD_GENERATION, no pixel)", async () => {
+    const r = await runPreLaunchChecks(
+      {
+        objective: "OUTCOME_LEADS",
+        product_focus: { landing_url: "https://acme.com" },
+        ad_sets: [{ optimization_goal: "LEAD_GENERATION" }],
+        campaign: { promoted_object: { page_id: "pg1" } },
+      },
+      META,
+    );
+    expect(r.pass).toBe(true);
+    expect(r.blockers).toEqual([]);
+    expect(getPixelsForAdAccount).not.toHaveBeenCalled();
   });
 });
 

@@ -124,11 +124,15 @@ export async function POST(request, { params }) {
           .select("id, angle_id, headlines, primary_text, descriptions")
           .eq("plan_id", id)
           .eq("user_id", user.id);
-        const { data: generatedAds = [] } = await supabase
-          .from("generated_ads")
-          .select("id, experiment_id")
-          .eq("plan_id", id)
-          .eq("user_id", user.id);
+        // generated_ads links to a plan via experiment_id, not plan_id.
+        const experimentIds = (experiments || []).map((e) => e.id);
+        const { data: generatedAds = [] } = experimentIds.length > 0
+          ? await supabase
+              .from("generated_ads")
+              .select("id, experiment_id")
+              .in("experiment_id", experimentIds)
+              .eq("user_id", user.id)
+          : { data: [] };
 
         console.log("[approve-creatives:backfill] loaded post-bridge rows");
         console.dir({

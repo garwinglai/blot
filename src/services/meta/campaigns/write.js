@@ -19,6 +19,15 @@ export async function createCampaign(accessToken, adAccountId, params) {
   // Lifetime budget campaigns require end_time (Meta rejects without it)
   if (params.startTime) body.start_time = params.startTime;
   if (params.endTime) body.end_time = params.endTime;
+  // Campaign-level bid strategy. For CBO (budget on the campaign) Meta REQUIRES
+  // the bid strategy here — omit it and the campaign silently inherits the ad
+  // account's default, which may be a cap strategy (COST_CAP / TARGET_COST)
+  // that then rejects ad set creation with subcode 1815857 ("Bid Amount
+  // Required"). Cap strategies additionally need bid_amount (in cents).
+  if (params.bidStrategy) {
+    body.bid_strategy = params.bidStrategy;
+    if (params.bidAmount != null) body.bid_amount = String(params.bidAmount);
+  }
   body.special_ad_categories = JSON.stringify(params.specialAdCategories || []);
   // ABO (no campaign budget) requires this field explicitly
   if (!params.dailyBudget && !params.lifetimeBudget) {

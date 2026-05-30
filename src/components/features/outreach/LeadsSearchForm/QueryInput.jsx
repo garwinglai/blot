@@ -34,21 +34,21 @@ export function QueryInput({
 
   return (
     <div className="space-y-3">
-      <div className="bg-ink border border-slate flex flex-col" style={{ borderRadius: BUBBLE_RADIUS }}>
+      <div className="bg-coal border border-slate flex flex-col" style={{ borderRadius: BUBBLE_RADIUS }}>
         <textarea
           value={textValue}
           onChange={handleChange}
           placeholder="Describe who you're looking for..."
           rows={2}
           disabled={isRefining || isTypewriting}
-          className="w-full px-5 pt-4 pb-2 bg-transparent text-paper placeholder:text-slate outline-none resize-none disabled:opacity-70"
+          className="w-full px-5 pt-4 pb-2 bg-transparent text-cream placeholder:text-slate outline-none resize-none disabled:opacity-70"
           style={{ caretColor: "var(--color-paper)" }}
         />
         <div className="flex items-center justify-end px-4 pb-3">
           <button
             onClick={onRefine}
             disabled={!canRefine || isRefining || isTypewriting}
-            className="px-3 py-1.5 text-xs text-paper border border-paper/30 rounded-lg hover:bg-paper/10 disabled:opacity-40 disabled:hover:bg-transparent transition-colors"
+            className="px-3 py-1.5 text-xs text-cream border border-cream/30 rounded-lg hover:bg-paper/10 disabled:opacity-40 disabled:hover:bg-transparent transition-colors"
           >
             {isRefining ? <>Optimising<AnimatedDots /></> : "Let Blot optimise your query"}
           </button>

@@ -38,10 +38,10 @@ export default function CookieBanner() {
           transition={{ type: "spring", damping: 25, stiffness: 200 }}
           className="fixed bottom-4 left-4 right-4 md:left-auto md:right-6 md:max-w-md z-50"
         >
-          <div className="bg-ink text-paper p-4 rounded-lg shadow-lg border border-slate/20">
+          <div className="bg-coal text-cream p-4 rounded-lg shadow-lg border border-slate/20">
             <p className="text-sm leading-relaxed">
               We use cookies to improve your experience. By continuing, you agree to our{" "}
-              <Link href="/privacy" className="underline hover:text-paper/80">
+              <Link href="/privacy" className="underline hover:text-cream/80">
                 Privacy Policy
               </Link>
               .
@@ -50,7 +50,7 @@ export default function CookieBanner() {
             <div className="flex gap-3 mt-4">
               <button
                 onClick={handleDecline}
-                className="flex-1 px-4 py-2 text-sm border border-paper/30 rounded hover:bg-paper/10 transition-colors"
+                className="flex-1 px-4 py-2 text-sm border border-cream/30 rounded hover:bg-paper/10 transition-colors"
               >
                 Decline
               </button>

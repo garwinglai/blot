@@ -155,7 +155,7 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
             <PlusIcon className="w-3 h-3 text-slate/40" />
           )}
           {images.length > 1 && (
-            <span className="absolute -bottom-0.5 -right-0.5 bg-ink/80 text-paper text-[8px] font-medium leading-none px-1 py-0.5 rounded-full">
+            <span className="absolute -bottom-0.5 -right-0.5 bg-coal/80 text-cream text-[8px] font-medium leading-none px-1 py-0.5 rounded-full">
               +{images.length - 1}
             </span>
           )}
@@ -179,13 +179,13 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
                       <button
                         type="button"
                         onClick={(e) => { e.stopPropagation(); onRemoveImage?.(img); }}
-                        className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-ink/80 text-paper opacity-0 group-hover/thumb:opacity-100 hover:bg-apricot transition-opacity flex items-center justify-center"
+                        className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-coal/80 text-cream opacity-0 group-hover/thumb:opacity-100 hover:bg-apricot transition-opacity flex items-center justify-center"
                         aria-label="Remove image"
                       >
                         <XMarkIcon className="w-2.5 h-2.5" />
                       </button>
                       {isDefault && (
-                        <span className="absolute top-0 left-0 text-[8px] bg-plum text-paper px-1 leading-tight rounded-tl rounded-br">default</span>
+                        <span className="absolute top-0 left-0 text-[8px] bg-plum text-cream px-1 leading-tight rounded-tl rounded-br">default</span>
                       )}
                     </div>
                   );
@@ -331,7 +331,7 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
       <button
         type="button"
         onClick={requestDelete}
-        className="absolute right-0.5 top-1/2 -translate-y-1/2 p-1 rounded bg-paper border border-slate/10 text-slate/60 hover:bg-apricot hover:text-paper hover:border-apricot shadow-sm opacity-0 group-hover:opacity-100 transition-opacity"
+        className="absolute right-0.5 top-1/2 -translate-y-1/2 p-1 rounded bg-paper border border-slate/10 text-slate/60 hover:bg-apricot hover:text-cream hover:border-apricot shadow-sm opacity-0 group-hover:opacity-100 transition-opacity"
         aria-label="Delete product"
       >
         <TrashIcon className="w-3 h-3" />

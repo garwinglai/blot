@@ -106,7 +106,7 @@ export default function ChatInput({ containerRef, onSubmit, onBlur }) {
     const parts = parseUserInputForDisplay(userInput, triggerIndex);
     return parts.map((part) => {
       const colorClass =
-        part.type === "reference" ? REF_COLOR[part.triggerType] || "text-grape" : "text-paper";
+        part.type === "reference" ? REF_COLOR[part.triggerType] || "text-grape" : "text-cream";
       return (
         <span
           key={part.key}

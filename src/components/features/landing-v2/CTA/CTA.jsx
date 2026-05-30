@@ -10,7 +10,7 @@ export default function CTAV2({ onOpenWaitlist }) {
         <div className="flex items-center justify-center gap-4 flex-wrap">
           <button
             onClick={onOpenWaitlist}
-            className="px-8 py-3 bg-ink text-paper text-lg font-medium rounded-lg transition-all duration-200 hover:opacity-90"
+            className="px-8 py-3 bg-coal text-cream text-lg font-medium rounded-lg transition-all duration-200 hover:opacity-90"
           >
             Get early access
           </button>

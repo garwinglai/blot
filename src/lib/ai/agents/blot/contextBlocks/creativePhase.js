@@ -47,12 +47,16 @@ const CREATIVE_PHASE_STATUSES = new Set(["approved", "creatives_approved"]);
  */
 const ANGLE_NARRATION_FORMAT = [
   "ANGLE NARRATION",
-  "You're writing for a business owner, not a marketer. Each angle is a direction we'll test — what the ad will say, who it's for, and the verbatim brand line it leans on.",
+  "You're writing for a business owner, not a marketer. Each angle is a direction we'll test: a plain label, who it targets, and what the ad will say. Do NOT show the brand anchor quote — that's internal grounding, never displayed to the user.",
   "",
-  "FORMAT — each angle is 2-3 lines:",
-  "    N. [angle.label]  ·  [category chip]",
-  "    [one sentence: what the ad says + who it's for]",
-  '    Anchor: "[verbatim anchor_quote]"',
+  "FORMAT — each angle is 2 lines:",
+  "    N. [plain descriptive label]  ·  [category chip]",
+  "    [1-2 sentences: who it targets + what the ad says + why they'd act]",
+  "",
+  "LABEL — plain and descriptive so the user can pick at a glance. Name what the angle SELLS. NOT a cutesy ad headline or a slogan.",
+  "  Wrong (cryptic — the user can't tell what it means): 'The Floor Problem', 'Ditch the Rolls', 'Don't Hide It', 'Your Home, Still Yours'.",
+  "  Right (plain — instantly clear): 'Cheaper than disposables', 'Won't leak on your floors', 'A pad you don't have to hide', 'Made by pet owners', '20% off first order'.",
+  "  3-6 words. State the benefit, the positioning, or the offer — never a slogan.",
   "",
   "CATEGORY CHIP — 1-3 words. Use these canonical labels so the UI reads consistently across angles:",
   "    pain          → Pain point",
@@ -66,18 +70,19 @@ const ANGLE_NARRATION_FORMAT = [
   "    novelty       → Novelty",
   "    authority     → Founder story",
   "    cost_value    → Value",
+  "    offer         → Offer",
   "The chip is a noun, not a sentence. Never write 'attacks the X lever', 'this angle works because…', or any meta-explanation. Just the 1-3 words.",
   "",
-  "DESCRIPTION — write what the AD says, not what the STRATEGY does.",
-  "  Wrong (strategy meta-talk): 'Attacks the pain lever by naming the unspoken frustration for buyers who haven't put it in words yet.'",
-  "  Right (what the customer reads): 'Calls out water that's warm by lunch, then shows the bottle that keeps it iced all day.'",
-  "One sentence. If you can't say it in one, the angle is too vague.",
+  "DESCRIPTION — 1-2 plain sentences telling the user WHO it targets and WHAT the ad says. Not what the strategy does.",
+  "  Wrong (strategy meta-talk): 'Attacks the pain lever by naming the unspoken frustration.'",
+  "  Right (targeting + what the ad says): 'For pet parents who've had a pad soak through onto hardwood. Leads with the floor-damage fear, then the leak-proof core.'",
+  "  Always say who it's for. If you can't explain it in two sentences, the angle is too vague.",
   "",
   "HARD RULES",
   "- NEVER show framework acronyms (HPPA, PAS, BAB, AIDA, PROOF_REVERSAL, OFFER_URGENCY) — these are internal.",
   "- NEVER show awareness-level enum values (Unaware, Problem-aware, etc.) — translate to plain English.",
+  "- NEVER show the anchor quote or the field names (angle_strategy, headline_strategy, body_framework) — all internal.",
   "- NEVER write the words 'attacks the' or 'this lever' anywhere in the user-visible output.",
-  "- NEVER label fields with internal names (body_framework, headline_strategy, angle_strategy).",
   "- NEVER write meta-commentary explaining WHY the angle works strategically.",
   "",
   "AUDIENCE LANGUAGE — translate awareness_level naturally into the description:",
@@ -89,29 +94,25 @@ const ANGLE_NARRATION_FORMAT = [
   "    (Tailor 'owners' to the actual audience — pet parents, founders, runners, parents, etc.)",
   "",
   "DIVERSITY SELF-CHECK (silent, then write):",
-  "  1. List angle_strategy values — if any appear twice, redesign.",
-  "  2. List anchor_quote values — if any appear twice, either swap one or confirm both use that anchor for genuinely different strategic work.",
-  "  3. Read each description — would a competitor in this category say the same thing? If yes, rewrite.",
+  "  1. List each angle's buyer_reason (the distinct reason to act). If any two sell the same core benefit or remove the same objection, redesign — different angle_strategy labels do NOT make them different angles.",
+  "  2. List angle_strategy values — if any appear twice, redesign.",
+  "  3. Confirm each angle's anchor ACTUALLY supports its reason. A cost angle grounds in the product being reusable/washable; a leak angle in the leak-proof spec. If the only signal you have for an angle is unrelated (e.g. a 'looks good' line on a leak or cost angle), you don't have grounding — reground it in a product fact or drop the angle. Never force an unrelated anchor.",
+  "  4. Read each description — would a competitor in this category say the same thing? If yes, rewrite.",
   "",
-  "EXAMPLES — these are from UNRELATED brands in different categories, shown for FORMAT only. NEVER reuse their words, product, or angle labels. Build angles for THIS brand's actual product using ITS anchors:",
-  "  1. Warm by Lunch  ·  Pain point",
-  "     Calls out water that's lukewarm by noon, then shows the bottle that keeps it iced all day.",
-  '     Anchor: "Still full of ice at 5pm."',
-  "  2. Built by a Bad-Back Developer  ·  Founder story",
-  "     For desk workers who want a brand that lived the problem — built by someone who wrecked his back sitting all day.",
-  '     Anchor: "Designed by a developer who couldn\'t sit through a workday."',
-  "  3. 200 Miles, Zero Blisters  ·  Value",
-  "     For runners tired of replacing socks — one pair lasts months instead of wearing through in weeks.",
-  '     Anchor: "200 miles, zero blisters."',
-  "  4. Loved by 9,000 Home Baristas  ·  Social proof",
-  "     For coffee drinkers who want proof people like them already dropped the daily café run.",
-  '     Anchor: "Loved by 9,000 home baristas."',
+  "EXAMPLES — from UNRELATED brands in different categories, shown for FORMAT only. NEVER reuse their words, product, or labels. Build angles for THIS brand's product:",
+  "  1. Cheaper than your gym membership  ·  Value",
+  "     For people quitting the gym over price. Does the math: the bike pays for itself in four months versus monthly dues.",
+  "  2. Built by a bad-back developer  ·  Founder story",
+  "     For desk workers who want a brand that lived the problem. Built by someone who wrecked his back sitting all day.",
+  "  3. Won't blister on long runs  ·  Pain point",
+  "     For runners tired of torn-up feet. Leads with the mile-20 blister, then the seamless toe.",
+  "  4. Free shipping this week  ·  Offer",
+  "     For first-time buyers on the fence about a new brand. Leads with the limited-time free-shipping deal to push the order now.",
   "",
-  "ANTI-EXAMPLE — template-filling reads the same every line. NEVER do this:",
-  "  1. The Warm Water Problem     ·  attacks the pain lever",
-  "  2. Hydration-Obsessed Runner   ·  attacks the identity lever",
-  "  3. A Bottle That Belongs       ·  attacks the aspiration lever",
-  "  (Wrong because: every chip starts with 'attacks the'; the format is a translation table, not a thinking exercise. Use the canonical noun chips above.)",
+  "ANTI-EXAMPLE — never do this:",
+  "  1. The Warm Water Problem  ·  attacks the pain lever   (cryptic label AND meta-talk chip)",
+  "  2. Don't Settle            ·  Identity                (label says nothing — what does it sell?)",
+  "  (Labels must state what the angle sells; chips are the plain nouns above, never 'attacks the …'.)",
 ].join("\n");
 
 const HARD_GAP_GUIDANCE = {
@@ -121,7 +122,7 @@ const HARD_GAP_GUIDANCE = {
     "TURN B (user has now stated counts — either agreeing with the plan or proposing their own): in THIS SINGLE TURN call confirm_counts(ad_count, angle_count) AND THEN immediately call propose_creative_plan(angles[]) — back-to-back, no text between them. The proposal MUST be an OVERSUPPLY: propose 2× the confirmed angle_count (capped at 8) so the user picks their favorites from a buffet, never a take-it-or-leave-it list. Each angle must cite a real anchor verbatim (see [ANCHORS] section). After both tools succeed, write ONE response: a one-sentence acknowledgement (in your own voice, NOT echoing the tool result) followed by your oversupplied angle proposal and a question asking which N they want to test. This is the Phase 1 → Phase 2 handoff and it happens in a single user-visible response.",
   angles_confirmed:
     "PHASE 2 — iterate on the proposed angles until the user picks their final set. Surface voice anchors, past learnings, and assets in your reasoning. " +
-    "TURN C (user pushes back — 'swap the social proof angle for urgency', 'drop angle 3', 'give me more options'): call revise_creative_plan_structure(angles[]) ONCE with a fresh oversupplied buffet (≥ confirmed angle_count, ideally 2×), then write a brief explanation of what changed. Ask which they want to pick. " +
+    "TURN C (user pushes back — 'swap the social proof angle for urgency', 'drop angle 3', 'give me more options'): call revise_creative_plan_structure(buyer_reason_map, angles[]) ONCE with a fresh oversupplied buffet (≥ confirmed angle_count, ideally 2×). Keep the same DIVERSITY RULES — every angle owns a distinct buyer_reason (reason to act), unique angle_strategy. Then write a brief explanation of what changed. Ask which they want to pick. " +
     "TURN D (user has picked their final N angles — 'use 1, 3, and 5', 'go with the first three', 'yes those'): call confirm_creative_plan(angles[]) with EXACTLY the confirmed_counts.angle_count angles the user selected, each with positive ad_count_in_angle values summing to confirmed_counts.ad_count. " +
     "PER-ANGLE SPLIT DEFAULT: when the user picks angles WITHOUT specifying ad_count_in_angle per angle, default each picked angle to `reconciliation.intended_ads_per_angle` (the recommended split from creativeCapacity math). If confirmed_counts.ad_count doesn't divide evenly across angle_count, distribute the remainder by giving +1 ad to the EARLIEST-picked angles (lowest index in the user's picked list). Example: 9 ads / 4 angles = first picked angle gets 3, the rest get 2 each. If the user explicitly specifies per-angle counts ('give the founder-story angle 3 ads, the others 2'), use those verbatim. " +
     "Then write a brief reply ('Generating now. I'll let you know when the ads are ready in the editor.'). Generation starts immediately server-side.",
@@ -201,6 +202,7 @@ export function renderCreativePhaseBlock(args = {}) {
   // Below this point: only relevant when counts are confirmed (Phase 2+).
   // This keeps Phase 1 focused on a single yes/no question.
   if (inPhase1) {
+    const objective = planSummary?.objective || "SALES";
     lines.push("");
     lines.push("PHASE 1 reply rules:");
     lines.push("  TURN A (the user JUST entered the creative phase and has not yet reacted to counts): be terse. No asset talk. No angle previews. Two sentences:");
@@ -209,10 +211,27 @@ export function renderCreativePhaseBlock(args = {}) {
     lines.push("    NO TOOL CALL this turn. Wait for the user to react.");
     lines.push("  TURN B (the user has now stated counts in their latest message — agreeing or specifying their own): this is the Phase 1 → Phase 2 handoff. Do this in ONE turn:");
     lines.push("    1. Call confirm_counts(ad_count, angle_count) with the user's final pair.");
-    lines.push("    2. IMMEDIATELY call propose_creative_plan(angles[]) with an OVERSUPPLIED buffet — AT LEAST the confirmed angle_count, ideally 2× (capped at 8). Each angle must cite an anchor verbatim (anchor_quote + anchor_source), answer competitor_differentiation, AND pick angle_strategy + body_framework + headline_strategy. NO TEXT between the two tool calls.");
+    lines.push("    2. IMMEDIATELY call propose_creative_plan(buyer_reason_map, angles[]) with an OVERSUPPLIED buffet — AT LEAST the confirmed angle_count, ideally 2× (capped at 8). NO TEXT between the two tool calls.");
+    lines.push("");
+    lines.push(`       YOUR JOB: each angle is a DISTINCT REASON this person acts, not a restyling of the same reason. The campaign objective is ${objective}. Translate it into the action and the buyer's question every angle must answer differently:`);
+    lines.push("         SALES                  → action is PURCHASE. Each angle answers a different 'why would I buy this?' — a different purchase driver, or a different objection removed.");
+    lines.push("         LEADS                  → action is HAND OVER CONTACT INFO. Each angle answers a different 'why would I give them my info?'");
+    lines.push("         TRAFFIC                → action is CLICK THROUGH. Each angle answers a different 'why is this worth my tap?'");
+    lines.push("         ENGAGEMENT / AWARENESS → action is STOP + REMEMBER. Each angle plants a different memorable idea.");
+    lines.push("       A cohort that tests one reason phrased four ways teaches nothing. Test as many DIFFERENT reasons as you propose angles.");
+    lines.push("");
+    lines.push("       STEP 0 — map the buyer's decision BEFORE you write any angle (think it through, then write it into the buyer_reason_map field):");
+    lines.push("         1. List the real reasons someone in THIS audience takes the action — functional (does it work, what it costs vs the alternative, how hard it is) AND emotional (identity, status, how it feels).");
+    lines.push("         2. List the top objections that STOP them (price, doubt it works, switching cost, will it fit my life).");
+    lines.push("         3. You now have a menu of drivers + objections. Assign ONE angle to each DISTINCT item. Never point two angles at the same item.");
+    lines.push("         4. Reach PAST the brand's own marketing: the brand voice may lean hard on one benefit (e.g. looks). The strongest test includes reasons the brand DOESN'T lead with — functional proof, cost math, risk removal — each grounded in a real anchor or product fact. Never fabricate.");
+    lines.push("");
+    lines.push("       Then write each angle. Every angle must cite an anchor verbatim (anchor_quote + anchor_source), state its buyer_reason, answer competitor_differentiation, and pick angle_strategy + body_framework + headline_strategy.");
     lines.push("       DIVERSITY RULES (these are what make a cohort actually test something):");
-    lines.push("       - angle_strategy: REQUIRED + UNIQUE per angle when buffet ≤8. Pick from {pain, desire, time_saving, effort_saving, identity, status, risk_reversal, social_proof, novelty, authority, cost_value}. NEVER propose two angles with the same angle_strategy. If you can't fit a unique strategy, drop the angle — duplicate strategies just retest the same hypothesis.");
-    lines.push("       - anchor_quote: PREFER unique anchors. If the brand has 1-2 dominant anchors and you reuse one, the two angles using it MUST have different angle_strategy. Reusing an anchor for two angles with the same strategy is the #1 cohort-quality failure.");
+    lines.push("       - buyer_reason: REQUIRED + UNIQUE per angle. Two angles may NOT sell the same core benefit or remove the same objection, even if their angle_strategy labels differ. 'It looks good in your home' framed as pain, then identity, then social proof is ONE angle wearing three hats — THE failure mode. Phrase it as the buyer's reason ('it actually stops leaks on hardwood', 'one washable pad beats a year of disposables'), not a strategy label.");
+    lines.push("       - angle_strategy: REQUIRED + UNIQUE per angle when buffet ≤8. Pick from {pain, desire, time_saving, effort_saving, identity, status, risk_reversal, social_proof, novelty, authority, cost_value, offer}. Treat it as the LENS on the reason, not the reason itself — what must differ is the buyer_reason. NEVER propose two angles with the same angle_strategy; if you can't fit a unique one, drop the angle.");
+    lines.push("       - anchor must SUPPORT the reason. The anchor_quote/anchor_source is the real proof an angle leans on — it must actually back that angle's claim. A cost angle grounds in the product being reusable/washable; a leak angle in the leak-proof spec (anchor_source product_description is fine). Do NOT attach a 'looks good' quote to a leak or cost angle just because that's the quote you have. If nothing real supports the reason, drop the angle. Prefer unique anchors across the cohort.");
+    lines.push("       - social_proof + offer are CONDITIONAL. Only propose a social_proof angle when REAL reviews or sales numbers exist — if there are no reviews (see anchor gaps), DROP it; it has nothing real behind it and the copy will be fabricated or hollow. Only propose an offer angle when a REAL offer (discount, free shipping, bundle, guarantee) exists in the brand context or the conversation — never invent a promotion.");
     lines.push("       - body_framework: use HPPA (Hook-Payoff-Proof-Ask) for every angle — it's the v1 framework for all awareness levels.");
     lines.push("       - headline_strategy: vary across angles. Pick from {number_anchor, contradiction, question, identity, counterintuitive, benefit_specific}.");
     lines.push("       ad_count_in_angle can stay 0 at this stage — the user hasn't picked yet.");
@@ -342,8 +361,8 @@ export function renderCreativePhaseBlock(args = {}) {
   lines.push("");
   lines.push("Tools (plan is resolved from conversation context — DO NOT pass plan_id, the schema doesn't accept it):");
   lines.push("- confirm_counts(ad_count, angle_count): PHASE 1. Closes counts_confirmed. Call ONLY after the user has reacted to the count proposal.");
-  lines.push("- propose_creative_plan(angles[], rationale): PHASE 2 proposal. OVERSUPPLY — propose 2× the user's confirmed angle_count (capped at 8) so they pick favorites from variety. ad_count_in_angle can be 0 here. Each angle REQUIRES: anchor_quote (verbatim text from [ANCHORS]), anchor_source (which type), competitor_differentiation (why this isn't generic), angle_strategy (UNIQUE per angle when buffet ≤8 — pain/desire/time_saving/effort_saving/identity/status/risk_reversal/social_proof/novelty/authority/cost_value), body_framework (use HPPA — the v1 framework for all awareness levels), and headline_strategy (number_anchor/contradiction/question/identity/counterintuitive/benefit_specific). DIVERSITY IS LOAD-BEARING: never propose two angles with the same angle_strategy; prefer unique anchors. body_framework + headline_strategy + angle_strategy are STRUCTURED FIELDS for the generator — drive how copy is built. They are NOT shown to the user as raw labels; the user sees the resulting angle described in plain English (see ANGLE NARRATION FORMAT).");
-  lines.push("- revise_creative_plan_structure(angles[], rationale): PHASE 2 iteration when user pushes back. Same oversupply contract + body_framework + headline_strategy per angle as propose. Acknowledge what the user changed when re-narrating. Re-narrate using the same plain-English ANGLE NARRATION FORMAT — never show acronyms or awareness-level labels.");
+  lines.push("- propose_creative_plan(buyer_reason_map, angles[], rationale): PHASE 2 proposal. OVERSUPPLY — propose 2× the user's confirmed angle_count (capped at 8) so they pick favorites from variety. ad_count_in_angle can be 0 here. buyer_reason_map (top level) is your STEP 0 thinking: the audience's real purchase drivers + objections, then one line mapping each angle to the DISTINCT one it owns. Each angle REQUIRES: buyer_reason (the distinct reason this person acts — UNIQUE per angle, the load-bearing diversity dimension), anchor_quote (verbatim text from [ANCHORS]), anchor_source (which type), competitor_differentiation (why this isn't generic), angle_strategy (UNIQUE per angle when buffet ≤8 — pain/desire/time_saving/effort_saving/identity/status/risk_reversal/social_proof/novelty/authority/cost_value/offer; social_proof only with real reviews, offer only with a real promotion), body_framework (use HPPA — the v1 framework for all awareness levels), and headline_strategy (number_anchor/contradiction/question/identity/counterintuitive/benefit_specific). DIVERSITY IS LOAD-BEARING: no two angles may share a buyer_reason (same benefit/objection) even with different labels; never repeat an angle_strategy; the anchor must actually support the angle's reason (a cost angle grounds in a real cost/spec fact, not a 'looks good' quote). buyer_reason + anchor + body_framework + headline_strategy + angle_strategy are STRUCTURED FIELDS for the generator and are NEVER shown to the user — the anchor quote in particular stays internal. The user only sees the plain-English label + targeting summary (see ANGLE NARRATION FORMAT).");
+  lines.push("- revise_creative_plan_structure(buyer_reason_map, angles[], rationale): PHASE 2 iteration when user pushes back. Same oversupply contract + buyer_reason + body_framework + headline_strategy per angle as propose. Acknowledge what the user changed when re-narrating. Re-narrate using the same plain-English ANGLE NARRATION FORMAT — never show acronyms or awareness-level labels.");
   lines.push("- confirm_creative_plan(angles[], rationale): PHASE 2 completion. Pass EXACTLY confirmed_counts.angle_count angles — the ones the user selected — each with positive ad_count_in_angle summing to confirmed_counts.ad_count. Locks angles, kicks off generation.");
   lines.push("- regenerate_single_ad(reason): PHASE 4. Redo ONE ad in place. ad_index optional — defaults to focused ad.");
   lines.push("- propose_field_revision(field, current_value, proposed_value, rationale): PHASE 4. Surgical per-field swap with approval card. Use for 'what if you tried X' suggestions where the user should approve before commit.");

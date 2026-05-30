@@ -249,7 +249,7 @@ function RegenerateAllButton({ onClick, disabled = false, loading = false }) {
         onClick={onClick}
         disabled={disabled || loading}
         aria-busy={loading}
-        className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-ink text-paper hover:bg-paper hover:text-ink text-[11px] font-medium transition-colors disabled:opacity-70 disabled:cursor-wait"
+        className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-coal text-cream hover:bg-paper hover:text-ink text-[11px] font-medium transition-colors disabled:opacity-70 disabled:cursor-wait"
       >
         <ArrowPathIcon className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
         {loading ? "Regenerating…" : "Regenerate ad"}

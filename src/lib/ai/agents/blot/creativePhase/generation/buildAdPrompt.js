@@ -61,6 +61,16 @@ export const ANTI_SLOP_PHRASES = [
   "The one that...",
 ];
 
+// The single most damaging fabrication: invented social proof. A made-up
+// "10/10" or "thousands switched" reads as the strongest line in the ad and
+// then collapses the moment the user clicks through and finds no reviews —
+// it torches trust AND is a Meta/FTC liability. The "Every specific claim
+// must cite a source" rule covers this in principle, but social proof is
+// where the model defaults to inventing, so it gets its own hard rule. The
+// fabricationGuard detector enforces it deterministically after generation.
+export const ANTI_FABRICATION_RULE =
+  '- NEVER invent social proof. A customer count ("thousands of pet parents", "9,000 sold"), a rating or score ("10/10", "5 stars", "★★★★★"), or a ranking ("#1", "best-selling", "top-rated") may ONLY appear if a real review or sales fact backs it AND that slot cites the source. If the voice anchors contain no reviews or sales numbers, you may NOT claim counts, ratings, or popularity at all — earn the click another way (the problem, a real product spec, the offer). Product specs and prices ("24-hour cold", "$39") are fine; invented popularity is not.';
+
 export const VOICE_ANCHOR_PRIORITY = `
 You have the following voice anchors, in order of authority for this brand:
   1. brand_voice_examples (highest — user-curated voice samples)
@@ -86,7 +96,7 @@ contractions, and the rhythm of normal speech. If a sentence sounds like it
 belongs on a brochure, rewrite it.
 `.trim();
 
-export function buildAdPrompt({ ctx, angle, adIndex, priorAdsInAngle = [] }) {
+export function buildAdPrompt({ ctx, angle, adIndex, priorAdsInAngle = [], corrections = [] }) {
   const business = ctx.business || {};
   const brand = ctx.brand || {};
   const product = ctx.product || null;
@@ -111,7 +121,20 @@ export function buildAdPrompt({ ctx, angle, adIndex, priorAdsInAngle = [] }) {
   const slotBlock = renderFrameworkSlots(framework);
   const fewShot = renderFewShot(framework, business.industry);
 
+  // When a prior attempt at this exact ad invented social proof, lead with
+  // the correction so the regen can't repeat it. Filtered out (null) on the
+  // normal first-pass path.
+  const correctionsBlock = corrections?.length
+    ? [
+        "## FIX REQUIRED — a prior attempt at THIS ad invented unverifiable claims. Do NOT repeat them:",
+        ...corrections.map((c) => `- Remove: "${c.text}"${c.reason ? ` — ${c.reason}` : ""}`),
+        "Rewrite WITHOUT any invented count, rating, ranking, or popularity claim. With no real review or sales data, earn attention through the problem, a real product spec, or the offer — not fake proof.",
+        "",
+      ].join("\n")
+    : null;
+
   return [
+    correctionsBlock,
     `Generate copy for ONE Meta ad. Produce a single JSON object matching the schema.`,
     "",
     "## How to think (do this in strategy_reasoning, BEFORE writing the fields)",
@@ -170,6 +193,7 @@ export function buildAdPrompt({ ctx, angle, adIndex, priorAdsInAngle = [] }) {
     `- DO NOT use these patterns (they sound deep but say nothing):`,
     ...ANTI_SLOP_PHRASES.map((p) => `    • ${p}`),
     `- Every "specific claim" (number, time, percentage, material, named feature) must be traceable to a voice anchor or brand fact. Set the slot's "source" field to "review:<id>" or "brand_fact:<key>" or "product:<field>". Never fabricate.`,
+    ANTI_FABRICATION_RULE,
     `- CTA: pick from the Meta enum. Match awareness level: SHOP_NOW/ORDER_NOW for product-aware+, LEARN_MORE/SEE_MORE for problem-aware, SIGN_UP for lead/list.`,
     "",
     "## Headline",
@@ -288,6 +312,7 @@ export function renderHookMoves(framework) {
   const lines = [
     "## Hook moves — the HOOK slot must pick exactly ONE and lead with it",
     "A scroll-stopper lands in ~2 seconds, which is the first 5-7 words. Front-load the charge — no windup.",
+    "The quoted line after each move is from an UNRELATED product — it shows the MOVE only. NEVER reuse its words or subject; write the hook for THIS product.",
     ...HOOK_MOVES.map((m) => `- ${m.name}: ${m.how}`),
     "BANNED openers: scene-setting (\"You spent hours getting your place right...\") and category leads (\"Stylish shoppers everywhere...\"). The interesting word must come FIRST, not at the end of the sentence.",
     "",
@@ -345,7 +370,7 @@ function renderPriorAds(priorAds) {
 export function renderGaps(gaps) {
   if (!gaps.length) return "";
   const out = ["", "## Be careful — these signals are missing"];
-  if (gaps.includes("no_reviews")) out.push("- No real customer reviews available. Don't fabricate quotes or testimonials. Your HOOK and PROOF will need to draw from pain_points / landing_page rather than user voice.");
+  if (gaps.includes("no_reviews")) out.push("- No real customer reviews available. Don't fabricate quotes or testimonials. Do NOT state any customer count, star rating, score, ranking, or 'loved by / thousands of' claim — there is no data behind it, and no angle (especially social_proof) may make a numeric popularity claim. Draw your HOOK and PROOF from pain_points / landing_page / product specs, not user voice.");
   if (gaps.includes("first_campaign")) out.push("- No past campaign data. Don't claim 'best-seller' or 'most popular' without evidence.");
   if (gaps.includes("sparse_brand_voice")) out.push("- Limited brand voice signal. Stay close to value props verbatim. Conservative tone.");
   if (gaps.includes("no_scraped_pages")) out.push("- No landing page content scraped.");

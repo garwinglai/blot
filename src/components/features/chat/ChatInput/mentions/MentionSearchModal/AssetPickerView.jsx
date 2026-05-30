@@ -17,7 +17,7 @@ export default function AssetPickerView({
 }) {
   return (
     <div className="fixed inset-0 z-[110] flex items-center justify-center">
-      <div className="absolute inset-0 bg-ink/20 backdrop-blur-sm" onClick={onClose} />
+      <div className="absolute inset-0 bg-coal/20 backdrop-blur-sm" onClick={onClose} />
       <div className="relative bg-paper rounded-2xl shadow-xl border border-silver/30 w-full max-w-lg mx-4 overflow-hidden">
         <div className="px-6 pt-6 pb-4">
           <h3 className="text-lg font-medium text-ink text-center">Select an Asset</h3>

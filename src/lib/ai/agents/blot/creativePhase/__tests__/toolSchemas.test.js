@@ -15,6 +15,8 @@ import { META_LIMITS } from "../generation/metaLimits";
 // it reaches the user.
 const validProposal = {
   rationale: "Three angles balance proof, problem framing, and product clarity.",
+  buyer_reason_map:
+    "Drivers: stays soft after months of washing (functional), thousands already trust it (social). Objections: will it pill, is it worth the price. Angle 1 owns longevity; angle 2 owns proof.",
   angles: [
     {
       label: "Benefit-led",
@@ -25,6 +27,7 @@ const validProposal = {
       anchor_quote: "softest tee I have ever worn, holds up wash after wash",
       anchor_source: "review",
       competitor_differentiation: "Most competitors lead with style; this leans on tactile longevity which our reviews specifically call out.",
+      buyer_reason: "the tee actually stays soft after months of washing",
       angle_strategy: "desire",
     },
     {
@@ -35,6 +38,7 @@ const validProposal = {
       anchor_quote: "five stars from real verified buyers",
       anchor_source: "past_winner",
       competitor_differentiation: "Generic skincare leads with ingredients; we lead with the count of repeat purchasers nobody else can claim.",
+      buyer_reason: "thousands of verified buyers already trust it",
       angle_strategy: "social_proof",
     },
   ],
@@ -119,6 +123,40 @@ describe("creativePlanProposalSchema", () => {
       creativePlanProposalSchema.parse({
         ...validProposal,
         angles: [{ ...validProposal.angles[0], angle_strategy: "vibes" }],
+      }),
+    ).toThrow();
+  });
+
+  it("rejects angle missing buyer_reason (required for cohort diversity)", () => {
+    const { buyer_reason: _, ...noReason } = validProposal.angles[0];
+    expect(() =>
+      creativePlanProposalSchema.parse({ ...validProposal, angles: [noReason] }),
+    ).toThrow();
+  });
+
+  it("rejects buyer_reason shorter than 12 chars", () => {
+    expect(() =>
+      creativePlanProposalSchema.parse({
+        ...validProposal,
+        angles: [{ ...validProposal.angles[0], buyer_reason: "too short" }],
+      }),
+    ).toThrow();
+  });
+
+  it("rejects proposal missing buyer_reason_map (STEP 0 thinking)", () => {
+    const { buyer_reason_map: _, ...noMap } = validProposal;
+    expect(() => creativePlanProposalSchema.parse(noMap)).toThrow();
+  });
+
+  it("rejects two angles sharing the same angle_strategy (uniqueness refine)", () => {
+    const dupe = {
+      ...validProposal.angles[1],
+      angle_strategy: validProposal.angles[0].angle_strategy,
+    };
+    expect(() =>
+      creativePlanProposalSchema.parse({
+        ...validProposal,
+        angles: [validProposal.angles[0], dupe],
       }),
     ).toThrow();
   });

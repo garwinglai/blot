@@ -82,6 +82,31 @@ export async function POST(request) {
       return NextResponse.json({ error: "Failed to save pixel selection" }, { status: 500 });
     }
 
+    // Dev cleanup: the launch-checks pixel gate honors a metadata flag
+    // (__test_force_pixel_missing) that forces the "missing" UI for testing.
+    // Once the user actually picks a pixel they've resolved the scenario, so
+    // strip the flag from every Meta row — keeps the test cycle clean
+    // regardless of which row the launch-checks route happens to pick.
+    // Gated on NODE_ENV so this is a no-op in production.
+    if (process.env.NODE_ENV !== "production") {
+      const { data: rows } = await supabase
+        .from("user_integrations")
+        .select("id, metadata")
+        .eq("user_id", user.id)
+        .eq("platform", "meta");
+      await Promise.all(
+        (rows || [])
+          .filter((r) => r.metadata?.__test_force_pixel_missing)
+          .map((r) => {
+            const { __test_force_pixel_missing: _drop, ...rest } = r.metadata;
+            return supabase
+              .from("user_integrations")
+              .update({ metadata: rest })
+              .eq("id", r.id);
+          }),
+      );
+    }
+
     return NextResponse.json({ success: true, ...result });
   } catch (err) {
     console.error("[Select Pixel] Unexpected error:", err);

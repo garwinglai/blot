@@ -107,7 +107,7 @@ function StepRow({ activeKey }) {
 function Dot({ state }) {
   if (state === "done") {
     return (
-      <span className="w-4 h-4 rounded-full bg-plum flex items-center justify-center text-paper text-[9px]">
+      <span className="w-4 h-4 rounded-full bg-plum flex items-center justify-center text-cream text-[9px]">
         ✓
       </span>
     );

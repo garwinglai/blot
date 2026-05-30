@@ -9,7 +9,7 @@ export default function SourcesTable({ sources }) {
     <div className="border border-slate/20 rounded-xl overflow-hidden">
       <table className="w-full text-sm">
         <thead>
-          <tr className="bg-ink/3">
+          <tr className="bg-coal/3">
             <th className="text-left px-4 py-2 text-xs font-medium text-slate">Source</th>
             <th className="text-left px-4 py-2 text-xs font-medium text-slate">URL</th>
             <th className="text-left px-4 py-2 text-xs font-medium text-slate">Accessed</th>

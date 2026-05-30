@@ -32,6 +32,8 @@ function importWithRetry(loader) {
 }
 
 const CampaignsPanel = dynamic(importWithRetry(() => import("./panels/CampaignsPanel")), { loading: () => <PanelSkeleton /> });
+const PlanPanel = dynamic(importWithRetry(() => import("./panels/PlanPanel")), { loading: () => <PanelSkeleton /> });
+const ResearchPanel = dynamic(importWithRetry(() => import("./panels/ResearchPanel/ResearchPanel")), { loading: () => <PanelSkeleton /> });
 const ProductsPanel = dynamic(importWithRetry(() => import("./panels/ProductsPanel")), { loading: () => <PanelSkeleton /> });
 const AssetsPanel = dynamic(importWithRetry(() => import("./panels/AssetsPanel")), { loading: () => <PanelSkeleton /> });
 const BrandKitPanel = dynamic(importWithRetry(() => import("./panels/BrandKitPanel")), { loading: () => <PanelSkeleton /> });
@@ -85,7 +87,7 @@ class PanelErrorBoundary extends Component {
               sessionStorage.removeItem("panel-chunk-reload");
               window.location.reload();
             }}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-ink text-white text-[12px] font-medium hover:bg-ink/90 transition-colors"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-coal text-white text-[12px] font-medium hover:bg-coal/90 transition-colors"
           >
             <ArrowPathIcon className="w-3.5 h-3.5" />
             Reload
@@ -101,6 +103,10 @@ function renderPersistentPanel(id, data) {
   switch (id) {
     case "campaigns":
       return <CampaignsPanel campaignId={data?.campaignId} />;
+    case "plan":
+      return <PlanPanel campaignId={data?.campaignId} />;
+    case "research":
+      return <ResearchPanel />;
     case "products":
       return <ProductsPanel />;
     case "assets":

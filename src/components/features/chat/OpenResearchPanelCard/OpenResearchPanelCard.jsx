@@ -1,0 +1,48 @@
+"use client";
+
+import { MagnifyingGlassIcon } from "@heroicons/react/24/outline";
+import { useWorkspace } from "@/contexts/WorkspaceContext";
+
+/**
+ * Inline card rendered below an assistant message when the model called
+ * research_competitor_ads. Click → opens the Research panel pre-loaded with
+ * the returned ads via openPanel("research", { searchTerm, ads, fetchedAt }).
+ *
+ * Talks to WorkspaceContext directly instead of taking an onOpen handler
+ * via props — every other surface that opens a panel does the same, and
+ * skipping the prop-drill keeps PersistentChatPanel/ActiveView/ChatHistory
+ * unchanged.
+ *
+ * Renders nothing when no ads were returned. The LLM's prose already covers
+ * the empty case; a disabled button on top of that is noise.
+ */
+export default function OpenResearchPanelCard({ research }) {
+  const { openPanel } = useWorkspace();
+
+  if (!research || !Array.isArray(research.ads) || research.ads.length === 0) {
+    return null;
+  }
+
+  const count = research.ads.length;
+  const term = research.search_term ? `"${research.search_term}"` : "your search";
+  const label = `View ${count} competitor ${count === 1 ? "ad" : "ads"} for ${term}`;
+
+  const handleClick = () => {
+    openPanel("research", {
+      searchTerm: research.search_term,
+      ads: research.ads,
+      fetchedAt: research.fetched_at,
+    });
+  };
+
+  return (
+    <button
+      type="button"
+      onClick={handleClick}
+      className="mt-3 inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-slate/15 text-sm font-medium text-ink hover:bg-slate/5 active:bg-slate/10 transition-colors"
+    >
+      <MagnifyingGlassIcon className="w-4 h-4 text-slate" />
+      {label}
+    </button>
+  );
+}

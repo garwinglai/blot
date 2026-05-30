@@ -47,7 +47,7 @@ export default function PlanCampaignButton({ onStartPlanning, isPlanning = false
         aria-label={tooltip}
       >
         {isPlanning ? (
-          <span className="inline-flex items-center gap-1.5 text-paper/80">
+          <span className="inline-flex items-center gap-1.5 text-cream/80">
             <span
               aria-hidden="true"
               className="inline-block w-1.5 h-1.5 rounded-full bg-plum"
@@ -65,7 +65,7 @@ export default function PlanCampaignButton({ onStartPlanning, isPlanning = false
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 4 }}
             transition={{ duration: 0.1 }}
-            className="absolute bottom-full left-0 mb-2 px-2 py-1.5 text-xs text-paper bg-ink border border-slate/30 rounded shadow-lg whitespace-nowrap z-[9999]"
+            className="absolute bottom-full left-0 mb-2 px-2 py-1.5 text-xs text-cream bg-coal border border-slate/30 rounded shadow-lg whitespace-nowrap z-[9999]"
           >
             {tooltip}
           </motion.div>

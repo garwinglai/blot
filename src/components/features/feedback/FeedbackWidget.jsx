@@ -28,7 +28,7 @@ export default function FeedbackWidget() {
           <span
             className="absolute left-full ml-3 top-1/2 -translate-y-1/2
                        whitespace-nowrap px-2.5 py-1 rounded-md text-xs font-medium
-                       bg-ink text-paper shadow-lg
+                       bg-coal text-cream shadow-lg
                        opacity-0 pointer-events-none
                        group-hover:opacity-100
                        transition-opacity duration-150"
@@ -51,7 +51,7 @@ export default function FeedbackWidget() {
           <span
             className="absolute left-full ml-3 top-1/2 -translate-y-1/2
                        whitespace-nowrap px-2.5 py-1 rounded-md text-xs font-medium
-                       bg-ink text-paper shadow-lg
+                       bg-coal text-cream shadow-lg
                        opacity-0 pointer-events-none
                        group-hover:opacity-100
                        transition-opacity duration-150"

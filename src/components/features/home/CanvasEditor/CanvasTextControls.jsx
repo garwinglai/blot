@@ -49,7 +49,7 @@ export default function CanvasTextControls({ layer, onStyleChange, brandFonts })
         type="button"
         onClick={() => onStyleChange({ fontWeight: style.fontWeight === "700" ? "400" : "700" })}
         className={`w-7 h-7 flex items-center justify-center text-xs font-bold rounded transition-colors ${
-          style.fontWeight === "700" ? "bg-ink text-paper" : "bg-slate/10 hover:bg-slate/20"
+          style.fontWeight === "700" ? "bg-coal text-cream" : "bg-slate/10 hover:bg-slate/20"
         }`}
       >
         B
@@ -60,7 +60,7 @@ export default function CanvasTextControls({ layer, onStyleChange, brandFonts })
         type="button"
         onClick={() => onStyleChange({ fontStyle: style.fontStyle === "italic" ? "normal" : "italic" })}
         className={`w-7 h-7 flex items-center justify-center text-xs italic rounded transition-colors ${
-          style.fontStyle === "italic" ? "bg-ink text-paper" : "bg-slate/10 hover:bg-slate/20"
+          style.fontStyle === "italic" ? "bg-coal text-cream" : "bg-slate/10 hover:bg-slate/20"
         }`}
       >
         I

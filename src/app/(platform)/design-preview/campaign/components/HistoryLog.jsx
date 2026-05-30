@@ -32,7 +32,7 @@ function Timeline({ entries }) {
           const a = ACTOR_LABELS[e.actor];
           return (
             <li key={i} className="relative">
-              <span className={`absolute -left-[21px] top-1.5 w-2 h-2 rounded-full ${e.actor === "blot" ? "bg-plum" : e.actor === "meta" ? "bg-slate/50" : "bg-ink"}`} />
+              <span className={`absolute -left-[21px] top-1.5 w-2 h-2 rounded-full ${e.actor === "blot" ? "bg-plum" : e.actor === "meta" ? "bg-slate/50" : "bg-coal"}`} />
               <div className="flex items-baseline justify-between gap-3">
                 <p className="text-sm text-ink">
                   <span className={`font-medium ${a.tone}`}>{a.label}</span>{" "}

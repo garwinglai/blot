@@ -16,7 +16,7 @@ export default function PopoverButton({
     <div className="relative">
       <button
         onClick={() => onToggle(type)}
-        className="flex items-center gap-2 px-3 py-1.5 rounded-md border border-silver text-silver text-sm transition-colors hover:border-paper hover:text-paper"
+        className="flex items-center gap-2 px-3 py-1.5 rounded-md border border-silver text-silver text-sm transition-colors hover:border-cream hover:text-cream"
         aria-label={label}
       >
         {iconPosition === "left" && <span>{icon}</span>}

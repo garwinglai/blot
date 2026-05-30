@@ -172,7 +172,7 @@ export default function AddProductModal({ isOpen, onClose, onCreated }) {
             type="button"
             onClick={handleSave}
             disabled={!canSave}
-            className="px-3 py-1.5 text-[12px] font-medium text-white bg-ink hover:bg-ink/85 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg shadow-sm transition-colors"
+            className="px-3 py-1.5 text-[12px] font-medium text-white bg-coal hover:bg-coal/85 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg shadow-sm transition-colors"
           >
             {saving ? "Saving..." : "Save product"}
           </button>

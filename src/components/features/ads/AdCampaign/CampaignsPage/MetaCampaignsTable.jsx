@@ -203,7 +203,7 @@ function NameCell({ name, objective, aged }) {
         createPortal(
           <div
             style={{ position: "fixed", left: coords.x, top: coords.y, zIndex: 60, maxWidth: "min(28rem, calc(100vw - 16px))" }}
-            className="px-2.5 py-1.5 rounded-md text-xs bg-ink text-paper shadow-md break-words pointer-events-none"
+            className="px-2.5 py-1.5 rounded-md text-xs bg-coal text-cream shadow-md break-words pointer-events-none"
             role="tooltip"
           >
             {name}

@@ -57,7 +57,7 @@ export default function PlanRegenerationReview({ driftFinding, onConfirm, onReve
           type="button"
           onClick={() => handle("confirm", onConfirm)}
           disabled={!!busy}
-          className="text-[12px] font-medium px-3 py-1.5 rounded-full bg-plum text-paper hover:bg-plum/90 disabled:opacity-50"
+          className="text-[12px] font-medium px-3 py-1.5 rounded-full bg-plum text-cream hover:bg-plum/90 disabled:opacity-50"
         >
           {busy === "confirm" ? "Regenerating…" : "Confirm + regenerate plan"}
         </button>

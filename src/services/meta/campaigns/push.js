@@ -16,6 +16,7 @@ import { toPlatformObjective } from "@/lib/ads/business/objectiveMapping";
 import { getCampaignsFromPlan } from "@/lib/ads/draft/getCampaignsFromPlan";
 import { buildAssetFeedSpec } from "@/services/meta/ads/buildAssetFeedSpec";
 import { resolveSpecialAdCategories } from "@/lib/ads/business/specialAdCategories";
+import { noopPushLog } from "./pushLogger";
 
 /** Fetch a Facebook Page the ad account can promote through. */
 export async function fetchPageId(accessToken, adAccountId) {
@@ -98,11 +99,15 @@ export async function pushPlanToMeta({
   // resolved past_customers_audience_id (NOT the customer_lists row id, NOT
   // the "cold_prospecting" sentinel). Null = no defensive injection.
   defensiveExclusionAudienceId = null,
+  // Structured step logger from createPushLogger. Defaults to a no-op so
+  // callers/tests that don't pass one keep working.
+  log = noopPushLog,
 }) {
   const createdCampaignIds = []; // track for cleanup on failure
 
   try {
     const pageId = pageIdOverride || await fetchPageId(accessToken, adAccountId);
+    log("page_resolved", { pageId, fromOverride: !!pageIdOverride });
     if (!pageId) {
       throw new Error("No Facebook Page found. Connect a Facebook Page to your ad account before pushing ads.");
     }
@@ -116,6 +121,11 @@ export async function pushPlanToMeta({
     const specialAdCategories = resolveSpecialAdCategories(brandKit || {}, brandKit?.sub_niche || null);
     const isLifetime = planData.budget_period === "lifetime" || planData.budget_period === "total";
     const campaigns = getCampaignsFromPlan(planData);
+    log("plan_resolved", {
+      objective: planData.objective, metaObjective, optimizationGoal,
+      hasPixel: !!pixelId, specialAdCategories, isLifetime,
+      campaignCount: campaigns.length,
+    });
 
     const campaignResults = [];
 
@@ -125,14 +135,19 @@ export async function pushPlanToMeta({
         metaObjective, optimizationGoal, billingEvent, promotedObject,
         ctaType, specialAdCategories, isLifetime,
         experiments, generatedAds, landingPageUrl,
-        defensiveExclusionAudienceId,
+        defensiveExclusionAudienceId, log,
       });
       createdCampaignIds.push(result.metaCampaignId);
       campaignResults.push(result);
     }
 
+    log("all_campaigns_done", {
+      campaigns: campaignResults.length,
+      metaCampaignIds: campaignResults.map((r) => r.metaCampaignId),
+    });
     return { campaignResults, status: "PAUSED" };
   } catch (err) {
+    log("push_error", { message: err.message, archiving: createdCampaignIds.length });
     // Archive all partially-created campaigns
     for (const id of createdCampaignIds) {
       try { await archiveCampaign(accessToken, id); }
@@ -150,7 +165,7 @@ async function pushSingleCampaign({
   metaObjective, optimizationGoal, billingEvent, promotedObject,
   ctaType, specialAdCategories, isLifetime,
   experiments, generatedAds, landingPageUrl,
-  defensiveExclusionAudienceId,
+  defensiveExclusionAudienceId, log = noopPushLog,
 }) {
   const isCBO = campaignEntry.budget_level === "campaign";
   const isDCO = campaignEntry.creative_format === "components";
@@ -182,9 +197,32 @@ async function pushSingleCampaign({
     } else {
       campaignParams.dailyBudget = campaignEntry.budget_cents;
     }
+    // CBO REQUIRES the bid strategy at the campaign level. Resolve it from the
+    // plan and always set it explicitly — leaving it off makes Meta inherit the
+    // ad account default, which may be a cap strategy that then rejects ad set
+    // creation with "Bid Amount Required" (subcode 1815857).
+    const bidStrategy = campaignEntry.bid_strategy
+      || planData.campaign?.bid_strategy
+      || planData.bid_strategy
+      || "LOWEST_COST_WITHOUT_CAP";
+    campaignParams.bidStrategy = bidStrategy;
+    const isCapStrategy = bidStrategy === "COST_CAP"
+      || bidStrategy === "LOWEST_COST_WITH_BID_CAP"
+      || bidStrategy === "BID_CAP"
+      || bidStrategy === "TARGET_COST";
+    const bidAmountCents = campaignEntry.bid_amount_cents ?? planData.campaign?.bid_amount_cents ?? null;
+    if (isCapStrategy && bidAmountCents != null) campaignParams.bidAmount = bidAmountCents;
   }
+  log("campaign_create_start", {
+    label, isCBO, isDCO, objective: metaObjective,
+    bidStrategy: campaignParams.bidStrategy || null,
+    bidAmountCents: campaignParams.bidAmount || null,
+    dailyBudgetCents: campaignParams.dailyBudget || null,
+    lifetimeBudgetCents: campaignParams.lifetimeBudget || null,
+  });
   const campaign = await createCampaign(accessToken, adAccountId, campaignParams);
   const metaCampaignId = campaign.id;
+  log("campaign_created", { metaCampaignId, label });
 
   // From this point on we own a real Meta campaign. If anything below
   // throws, archive it locally before re-throwing — otherwise the outer
@@ -196,9 +234,10 @@ async function pushSingleCampaign({
       ctaType, isLifetime, isCBO, isDCO, metaCampaignId, label,
       optimizationGoal, billingEvent, promotedObject,
       experiments, generatedAds, landingPageUrl,
-      defensiveExclusionAudienceId,
+      defensiveExclusionAudienceId, log,
     });
   } catch (innerErr) {
+    log("campaign_orphan_archive", { metaCampaignId, reason: innerErr.message });
     try { await archiveCampaign(accessToken, metaCampaignId); }
     catch (cleanupErr) { console.error("[pushSingleCampaign] orphan archive failed:", cleanupErr.message); }
     throw innerErr;
@@ -210,7 +249,7 @@ async function pushAdSetsAndAds({
   ctaType, isLifetime, isCBO, isDCO, metaCampaignId, label,
   optimizationGoal, billingEvent, promotedObject,
   experiments, generatedAds, landingPageUrl,
-  defensiveExclusionAudienceId,
+  defensiveExclusionAudienceId, log = noopPushLog,
 }) {
   // ── Create ad sets ──
   const adSets = campaignEntry.ad_sets || [];
@@ -256,6 +295,10 @@ async function pushAdSetsAndAds({
       optimizationGoal, billingEvent,
       advantageAudience: wantsAdvantageAudience,
       excludedCustomAudiences: plannedExclusions,
+      // CBO: campaign owns the bid strategy — pass null so the ad set doesn't
+      // send a conflicting one. ABO: undefined → write.js applies the no-cap
+      // default (or the ad set's own bid_strategy if we wire it later).
+      bidStrategy: isCBO ? null : undefined,
     };
 
     // ABO: budget on ad sets. CBO: no budget on ad sets (campaign controls it).
@@ -289,8 +332,15 @@ async function pushAdSetsAndAds({
     if (planData.schedule?.end_date) params.endTime = new Date(planData.schedule.end_date).toISOString();
 
     if (promotedObject) params.promotedObject = promotedObject;
+    log("adset_create_start", {
+      metaCampaignId, name: adSet.name,
+      dailyBudgetCents: params.dailyBudget || null,
+      lifetimeBudgetCents: params.lifetimeBudget || null,
+      exclusions: plannedExclusions.length, advantageAudience: wantsAdvantageAudience,
+    });
     const metaAdSet = await createAdSet(accessToken, adAccountId, params);
     metaAdSetIds.push(metaAdSet.id);
+    log("adset_created", { metaAdSetId: metaAdSet.id, name: adSet.name });
   }
 
   // ── Create creatives + ads ──
@@ -313,20 +363,23 @@ async function pushAdSetsAndAds({
   // keeps the campaign visible in Ads Manager (proof for App Review video)
   // and avoids the orphan-archive cleanup that hides the campaign.
   let creativeWarning = null;
+  const readyAdCount = generatedAds.filter((ad) => ad.image_url && ad.status !== "failed").length;
+  log("creatives_start", { mode: isDCO ? "dco" : "fixed", readyAds: readyAdCount, adSets: metaAdSetIds.length });
   try {
     if (isDCO) {
       await pushDcoCreatives({
         accessToken, adAccountId, pageId, metaAdSetIds,
         generatedAds, experiments, landingPageUrl, ctaType, label,
-        createdAds,
+        createdAds, log,
       });
     } else {
       await pushFixedCreatives({
         accessToken, adAccountId, pageId, metaAdSetIds, adSetIdLocalToMeta,
         generatedAds, experiments, landingPageUrl, ctaType, label,
-        createdAds,
+        createdAds, log,
       });
     }
+    log("creatives_done", { adsCreated: createdAds.length });
   } catch (creativeErr) {
     console.error("[pushAdSetsAndAds] Creative/ad creation failed (campaign + ad sets kept):", creativeErr.message);
     creativeWarning = {
@@ -334,6 +387,10 @@ async function pushAdSetsAndAds({
       message: creativeErr.message,
       subcode: creativeErr.subcode || null,
     };
+    log("creatives_failed", {
+      type: creativeWarning.type, subcode: creativeWarning.subcode,
+      message: creativeErr.message, campaignKept: metaCampaignId,
+    });
   }
 
   return {
@@ -358,10 +415,13 @@ async function pushAdSetsAndAds({
 async function pushDcoCreatives({
   accessToken, adAccountId, pageId, metaAdSetIds,
   generatedAds, experiments, landingPageUrl, ctaType, label,
-  createdAds,
+  createdAds, log = noopPushLog,
 }) {
   const readyAds = generatedAds.filter((ad) => ad.image_url && ad.status !== "failed");
-  if (readyAds.length === 0) return;
+  if (readyAds.length === 0) {
+    log("dco_no_ready_ads", {});
+    return;
+  }
 
   // TODO(per-ad-destination): when we ship per-ad landing URLs (the field
   // already exists on creative_cohort_drafts.landing_url), wire that through
@@ -378,12 +438,14 @@ async function pushDcoCreatives({
     objectStorySpec,
     assetFeedSpec,
   });
+  log("dco_creative_created", { creativeId: creative.id, components: readyAds.length });
 
   for (const adSetId of metaAdSetIds) {
     const metaAd = await createAd(accessToken, adAccountId, {
       name: `${label} — DCO Ad`,
       adsetId: adSetId, creativeId: creative.id, status: "PAUSED",
     });
+    log("ad_created", { metaAdId: metaAd.id, metaAdSetId: adSetId, mode: "dco" });
     // DCO: one Meta ad contains all components. Map first generated ad for tracking.
     if (readyAds.length > 0) {
       createdAds.push({ generatedAdId: readyAds[0].id, metaAdId: metaAd.id });
@@ -395,7 +457,7 @@ async function pushDcoCreatives({
 async function pushFixedCreatives({
   accessToken, adAccountId, pageId, metaAdSetIds, adSetIdLocalToMeta,
   generatedAds, experiments, landingPageUrl, ctaType, label,
-  createdAds,
+  createdAds, log = noopPushLog,
 }) {
   const expMap = Object.fromEntries(experiments.map((e) => [e.id, e]));
   const readyAds = generatedAds.filter((ad) => ad.image_url && ad.status !== "failed");
@@ -426,6 +488,7 @@ async function pushFixedCreatives({
 
     if (targetMetaAdSetIds.length === 0) continue;
 
+    log("creative_create_start", { generatedAdId: ad.id, angleId, adSets: targetMetaAdSetIds.length });
     const creative = await createCreative(accessToken, adAccountId, {
       name: `${label} — ${angleId || "Creative"} — ${ad.id.slice(0, 8)}`,
       objectStorySpec: {
@@ -439,6 +502,7 @@ async function pushFixedCreatives({
         },
       },
     });
+    log("creative_created", { creativeId: creative.id, generatedAdId: ad.id });
 
     for (const adSetId of targetMetaAdSetIds) {
       const metaAd = await createAd(accessToken, adAccountId, {
@@ -446,6 +510,7 @@ async function pushFixedCreatives({
         adsetId: adSetId, creativeId: creative.id, status: "PAUSED",
       });
       createdAds.push({ generatedAdId: ad.id, metaAdId: metaAd.id });
+      log("ad_created", { metaAdId: metaAd.id, metaAdSetId: adSetId, generatedAdId: ad.id, mode: "fixed" });
     }
   }
 }

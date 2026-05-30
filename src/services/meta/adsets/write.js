@@ -51,7 +51,14 @@ export async function createAdSet(accessToken, adAccountId, params) {
   if (params.lifetimeBudget != null) body.lifetime_budget = String(params.lifetimeBudget);
   if (params.optimizationGoal) body.optimization_goal = params.optimizationGoal;
   if (params.billingEvent) body.billing_event = params.billingEvent;
-  body.bid_strategy = params.bidStrategy || "LOWEST_COST_WITHOUT_CAP";
+  // bid_strategy belongs on the ad set only for ABO. For CBO the campaign owns
+  // it — the caller passes an explicit null to skip it here (sending it would
+  // mismatch a campaign-level cap strategy and get rejected). `undefined` keeps
+  // the ABO default. Cap strategies on the ad set additionally need bid_amount.
+  if (params.bidStrategy !== null) {
+    body.bid_strategy = params.bidStrategy || "LOWEST_COST_WITHOUT_CAP";
+    if (params.bidAmount != null) body.bid_amount = String(params.bidAmount);
+  }
   if (params.promotedObject) body.promoted_object = JSON.stringify(params.promotedObject);
   if (params.startTime) body.start_time = params.startTime;
   if (params.endTime) body.end_time = params.endTime;

@@ -259,7 +259,7 @@ export function AddressAutocomplete({
             disabled={disabled || !pending?.line1}
             className={`text-[12px] font-medium rounded-md px-3 py-1.5 transition-colors
               ${pending?.line1
-                ? "bg-ink text-paper hover:bg-ink/85"
+                ? "bg-coal text-cream hover:bg-coal/85"
                 : "bg-slate/15 text-slate/40 cursor-not-allowed"
               }`}
           >
@@ -319,7 +319,7 @@ export function AddressAutocomplete({
           disabled={disabled || !pending}
           className={`text-[12px] font-medium rounded-md px-3 py-1.5 transition-colors
             ${pending
-              ? "bg-ink text-paper hover:bg-ink/85"
+              ? "bg-coal text-cream hover:bg-coal/85"
               : "bg-slate/15 text-slate/40 cursor-not-allowed"
             }`}
         >

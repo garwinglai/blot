@@ -29,7 +29,7 @@ export default function ProductCard({ product, selected, onToggle, disabled }) {
       </div>
       {selected && (
         <span className="absolute top-2 right-2 w-6 h-6 rounded-full bg-plum flex items-center justify-center">
-          <CheckIcon className="w-4 h-4 text-paper" />
+          <CheckIcon className="w-4 h-4 text-cream" />
         </span>
       )}
     </button>

@@ -21,7 +21,7 @@ export default function Error({ error, reset }) {
       <div className="flex gap-3">
         <button
           onClick={reset}
-          className="px-6 py-2.5 bg-ink text-paper rounded-lg hover:bg-ink/90 transition-colors text-sm font-medium"
+          className="px-6 py-2.5 bg-coal text-cream rounded-lg hover:bg-coal/90 transition-colors text-sm font-medium"
         >
           Try again
         </button>

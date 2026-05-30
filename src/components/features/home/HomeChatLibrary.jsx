@@ -121,7 +121,7 @@ export default function HomeChatLibrary({
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
-        className="fixed inset-0 bg-ink/50 z-[60] flex items-start justify-start pt-20 pb-4 px-4"
+        className="fixed inset-0 bg-coal/50 z-[60] flex items-start justify-start pt-20 pb-4 px-4"
         onClick={onClose}
       >
         {/* Pane container with glow border */}
@@ -230,7 +230,7 @@ export default function HomeChatLibrary({
                             {onDelete && (
                               <button
                                 onClick={(e) => handleDeleteClick(e, conv.id)}
-                                className="p-1.5 rounded bg-white/90 text-slate hover:bg-apricot hover:text-paper transition-all"
+                                className="p-1.5 rounded bg-white/90 text-slate hover:bg-apricot hover:text-cream transition-all"
                                 aria-label="Delete conversation"
                               >
                                 <TrashIcon className="w-4 h-4" />

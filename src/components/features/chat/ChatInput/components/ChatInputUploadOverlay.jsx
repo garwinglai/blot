@@ -13,10 +13,10 @@ export default function ChatInputUploadOverlay({ isUploading }) {
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
         transition={{ duration: 0.15 }}
-        className="absolute inset-0 z-20 flex items-center justify-center rounded-[10px] bg-ink/90 backdrop-blur-sm"
+        className="absolute inset-0 z-20 flex items-center justify-center rounded-[10px] bg-coal/90 backdrop-blur-sm"
       >
-        <div className="flex items-center gap-3 text-paper">
-          <LoadingSpinner size="sm" className="!border-paper/30 !border-t-paper !w-4 !h-4" />
+        <div className="flex items-center gap-3 text-cream">
+          <LoadingSpinner size="sm" className="!border-cream/30 !border-t-paper !w-4 !h-4" />
           <span className="text-sm font-medium">Uploading image…</span>
         </div>
       </motion.div>

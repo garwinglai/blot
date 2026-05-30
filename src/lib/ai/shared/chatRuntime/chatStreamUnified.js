@@ -223,6 +223,18 @@ export async function* chatStreamUnified({
             label: parsed.plan_intent_detected.label,
           });
           yield { planIntentDetected: parsed.plan_intent_detected };
+        } else if (part.toolName === "research_competitor_ads" && parsed.research_results) {
+          // research_competitor_ads returned the top-N longest-running ads
+          // from the Meta Ad Library. Lift to a synthetic chunk so runBlot
+          // can stamp it onto messageMetadata; ChatMessage renders the
+          // OpenResearchPanelCard, which opens the Research panel pre-loaded
+          // with these ads.
+          console.info("[blot:diag] chatStreamUnified: yielding research_results chunk", {
+            search_term: parsed.research_results.search_term,
+            ad_count: parsed.research_results.ads?.length || 0,
+            country: parsed.research_results.country,
+          });
+          yield { researchResults: parsed.research_results };
         } else if (part.toolName === "request_intake_card" && parsed.intake_card_request) {
           // The LLM called request_intake_card to surface an intake card
           // (budget, customer_list, geo, etc.) mid-conversation. Lift the

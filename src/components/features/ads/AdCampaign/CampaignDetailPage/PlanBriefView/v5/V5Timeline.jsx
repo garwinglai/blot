@@ -58,7 +58,7 @@ function CheckpointRow({ cp, isLast }) {
     <li className="grid grid-cols-[16px_1fr] gap-3">
       <div className="flex flex-col items-center">
         <span className={`w-2.5 h-2.5 rounded-full ${dot} mt-1.5 shrink-0 flex items-center justify-center`}>
-          {icon && <span className="text-[8px] text-paper font-bold leading-none">{icon}</span>}
+          {icon && <span className="text-[8px] text-cream font-bold leading-none">{icon}</span>}
         </span>
         {!isLast && <div className="flex-1 w-px bg-slate/20 my-1" />}
       </div>

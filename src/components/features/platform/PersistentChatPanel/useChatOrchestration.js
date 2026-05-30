@@ -458,9 +458,18 @@ export function useChatOrchestration() {
     if (autoOpenedRef.current === lastMsg.id) return;
     autoOpenedRef.current = lastMsg.id;
     if (activePanel === "plan") return;
-    const planId = action.payload?.plan_id || resolvedPlanId;
-    if (planId) openPanel("plan", { planId });
-  }, [msgs, activePanel, openPanel, resolvedPlanId]);
+    // The Plan panel renders by campaign id (CampaignDetailContent), so resolve
+    // campaign_entity_id to deep-link the plan being edited — from the loaded
+    // plan first, else the latest CampaignLinkCard metadata in the thread.
+    let campaignId = plan?.campaign_entity_id || null;
+    if (!campaignId) {
+      for (let i = msgs.length - 1; i >= 0; i--) {
+        const cid = msgs[i]?.metadata?.campaign_entity_id;
+        if (cid) { campaignId = cid; break; }
+      }
+    }
+    if (campaignId) openPanel("plan", { campaignId, tab: "plan" });
+  }, [msgs, activePanel, openPanel, resolvedPlanId, plan]);
 
   // Reset auto-open tracking when switching conversations so a new conversation
   // can re-trigger the auto-open if it has its own update_plan card.
@@ -564,11 +573,9 @@ export function useChatOrchestration() {
 
   const handleViewPlan = useCallback(() => {
     if (!resolvedPlanId) return;
-    // The "plan" panel slot exists in VALID_PANELS but has no renderer in
-    // ContextPanel — opening it would show a blank page. CampaignLinkCard
-    // is the production path: it opens the campaigns panel with the linked
-    // campaign_entity_id and tab=plan. Mirror that so this button lands on
-    // the same view (and the URL matches: panel=campaigns&cid=…&tab=plan).
+    // Drafts (Blot's plans) live in the Plan panel. Open it with the linked
+    // campaign_entity_id and tab=plan so CampaignDetailContent renders the
+    // plan view (URL: panel=plan&cid=…&tab=plan). Mirrors CampaignLinkCard.
     //
     // Sources for the campaign id, in order of preference:
     //   1. plan.campaign_entity_id — authoritative when usePlan has loaded
@@ -594,10 +601,10 @@ export function useChatOrchestration() {
       currentPanelCampaignId: panelData?.campaignId || null,
     });
     if (!campaignId) return;
-    if (activePanel === "campaigns" && panelData?.campaignId === campaignId) {
+    if (activePanel === "plan" && panelData?.campaignId === campaignId) {
       closePanel();
     } else {
-      openPanel("campaigns", { campaignId, tab: "plan" });
+      openPanel("plan", { campaignId, tab: "plan" });
       setPlanViewed(true);
     }
   }, [resolvedPlanId, plan, msgs, activePanel, panelData?.campaignId, openPanel, closePanel]);

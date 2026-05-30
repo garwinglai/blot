@@ -5,7 +5,7 @@ import { AuroraText } from "@/components/ui/AuroraText";
 
 export default function TaglineV2() {
   return (
-    <section className="relative py-24 overflow-hidden bg-ink">
+    <section className="relative py-24 overflow-hidden bg-coal">
       <div
         className="absolute inset-x-0 top-0 h-16 z-20 pointer-events-none"
         style={{
@@ -32,7 +32,7 @@ export default function TaglineV2() {
       />
 
       <div className="relative z-10 max-w-4xl mx-auto text-center px-6">
-        <p className="text-3xl md:text-4xl lg:text-5xl font-semibold text-paper leading-tight">
+        <p className="text-3xl md:text-4xl lg:text-5xl font-semibold text-cream leading-tight">
           More money on your ads.{" "}
           <br className="hidden md:inline" />
           Less work from you.{" "}

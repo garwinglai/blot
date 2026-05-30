@@ -63,7 +63,7 @@ export default function WelcomePrompts({ onSelectPrompt }) {
             ${item.disabled
               ? "border border-slate/10 bg-slate/[0.02] cursor-not-allowed opacity-60"
               : item.primary
-                ? "bg-ink text-paper hover:bg-ink/90"
+                ? "bg-coal text-cream hover:bg-coal/90"
                 : "border border-slate/15 hover:border-grape/40 hover:bg-grape/5"
             }`}
         >
@@ -72,7 +72,7 @@ export default function WelcomePrompts({ onSelectPrompt }) {
               item.disabled
                 ? "text-slate/50"
                 : item.primary
-                  ? "text-paper/70"
+                  ? "text-cream/70"
                   : "text-plum"
             }`}
           />
@@ -81,7 +81,7 @@ export default function WelcomePrompts({ onSelectPrompt }) {
               item.disabled
                 ? "text-slate/70"
                 : item.primary
-                  ? "text-paper"
+                  ? "text-cream"
                   : "text-ink"
             }`}
           >

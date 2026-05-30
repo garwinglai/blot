@@ -9,6 +9,7 @@ import { createConsultBudgetAssessmentTool } from "./tools/consultBudgetAssessme
 import { createConsultCampaignSummaryTool } from "./tools/consultCampaignSummary";
 import { createConsultBrandContextTool } from "./tools/consultBrandContext";
 import { createProposeCampaignStartTool } from "./tools/proposeCampaignStart";
+import { createResearchCompetitorAdsTool } from "./tools/researchCompetitorAds";
 // Campaign action + picker tools live with the analyst agent; converse still
 // invokes them when a campaign is in context (open panel) so imperative
 // "pause this" messages don't dead-end.
@@ -49,6 +50,7 @@ export function buildConverseTools(context = {}) {
     consult_product_catalog: createConsultProductCatalogTool(context),
     consult_budget_assessment: createConsultBudgetAssessmentTool(context),
     consult_brand_context: createConsultBrandContextTool(context),
+    research_competitor_ads: createResearchCompetitorAdsTool(),
     propose_campaign_start: createProposeCampaignStartTool(),
     ...(context.metaAccessToken && {
       consult_campaign_summary: createConsultCampaignSummaryTool(context),

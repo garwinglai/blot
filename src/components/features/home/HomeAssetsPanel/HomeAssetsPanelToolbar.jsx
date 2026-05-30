@@ -111,14 +111,14 @@ export default function HomeAssetsPanelToolbar({
       onClick={() => { toggleUpload(); onUploadClicked?.(); }}
       className={`shrink-0 flex items-center justify-center p-1.5 rounded-lg transition-colors ${
         isUploading ? "bg-slate/30 text-slate cursor-not-allowed"
-          : highlightUpload ? "bg-plum text-paper animate-pulse"
-          : "bg-ink text-paper hover:bg-ink/90"
+          : highlightUpload ? "bg-plum text-cream animate-pulse"
+          : "bg-coal text-cream hover:bg-coal/90"
       }`}
       disabled={isUploading}
       aria-label="Upload"
     >
       {isUploading ? (
-        <span className="w-3.5 h-3.5 border-2 border-paper/30 border-t-paper rounded-full animate-spin" />
+        <span className="w-3.5 h-3.5 border-2 border-cream/30 border-t-paper rounded-full animate-spin" />
       ) : (
         <ArrowUpTrayIcon className="w-3.5 h-3.5" />
       )}
@@ -166,7 +166,7 @@ export default function HomeAssetsPanelToolbar({
             type="button"
             onClick={toggleFilter}
             className={`flex items-center justify-center p-1.5 rounded-lg transition-colors ${
-              category !== "all" ? "bg-ink text-paper" : "text-slate hover:text-ink hover:bg-slate/10"
+              category !== "all" ? "bg-coal text-cream" : "text-slate hover:text-ink hover:bg-slate/10"
             }`}
             aria-label="Filter by category"
           >
@@ -183,7 +183,7 @@ export default function HomeAssetsPanelToolbar({
                   key={cat.key}
                   onClick={() => { onCategoryChange(cat.key); setShowFilter(false); }}
                   className={`w-full text-left px-3 py-1.5 text-xs transition-colors ${
-                    category === cat.key ? "bg-ink/5 text-ink font-medium" : "text-slate hover:bg-slate/10 hover:text-ink"
+                    category === cat.key ? "bg-coal/5 text-ink font-medium" : "text-slate hover:bg-slate/10 hover:text-ink"
                   }`}
                 >
                   {cat.label}
@@ -225,7 +225,7 @@ export default function HomeAssetsPanelToolbar({
             type="button"
             onClick={() => setShowFilter((v) => !v)}
             className={`shrink-0 flex items-center justify-center p-1.5 rounded-lg transition-colors ${
-              category !== "all" ? "bg-ink text-paper" : "text-slate hover:text-ink hover:bg-slate/10"
+              category !== "all" ? "bg-coal text-cream" : "text-slate hover:text-ink hover:bg-slate/10"
             }`}
             aria-label="Filter by category"
           >
@@ -238,7 +238,7 @@ export default function HomeAssetsPanelToolbar({
                   key={cat.key}
                   onClick={() => { onCategoryChange(cat.key); setShowFilter(false); }}
                   className={`w-full text-left px-3 py-1.5 text-xs transition-colors ${
-                    category === cat.key ? "bg-ink/5 text-ink font-medium" : "text-slate hover:bg-slate/10 hover:text-ink"
+                    category === cat.key ? "bg-coal/5 text-ink font-medium" : "text-slate hover:bg-slate/10 hover:text-ink"
                   }`}
                 >
                   {cat.label}

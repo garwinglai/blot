@@ -18,16 +18,23 @@ import FieldShell from "./FieldShell";
  * the product URL onto every cohort row just by rendering the editor.
  */
 export default function LandingUrlField({ planId, adIndex, creative, planLandingUrl, onSaved }) {
+  // Each ad carries its own landing URL on the cohort row. Newly seeded
+  // rows get the plan's product URL baked in at seed time (see ensureSeed
+  // in runBatch.js). For legacy rows where landing_url is still null, fall
+  // back to planLandingUrl as the initial display value so the field is
+  // prefilled out of the gate. Nullish coalescing — NOT `||` — so an
+  // explicit empty string (user-cleared override) stays empty instead of
+  // snapping back to the plan URL.
+  const initialValue = creative.landing_url ?? planLandingUrl ?? "";
   const { value, onChange, saving, error } = useFieldSaver({
     planId, adIndex, rowKey: "landing_url",
-    currentValue: creative.landing_url || "",
+    currentValue: initialValue,
     onSaved,
   });
 
-  // Display the per-ad override when set; otherwise show the product URL
-  // directly. The user sees the real destination without having to type.
-  const displayed = value || planLandingUrl || "";
-  const isUsingProductUrl = !value && Boolean(planLandingUrl);
+  // Hint reflects "no per-ad override yet" — the displayed URL is coming
+  // from the plan, not from a user edit on this row.
+  const isUsingProductUrl = creative.landing_url == null && Boolean(planLandingUrl);
 
   return (
     <FieldShell
@@ -38,9 +45,8 @@ export default function LandingUrlField({ planId, adIndex, creative, planLanding
     >
       <input
         type="url"
-        value={displayed}
+        value={value}
         onChange={(e) => onChange(e.target.value)}
-        placeholder="https://your-site.com/product"
         className="w-full text-[12px] px-3 py-2 rounded-md border border-slate/25 focus:outline-none focus:ring-2 focus:ring-plum/30"
       />
     </FieldShell>

@@ -53,8 +53,8 @@ export default function Modal({
   if (!isOpen) return null;
 
   const backdropClass = darkBackdrop
-    ? "bg-ink/80"
-    : "bg-ink/20 backdrop-blur-sm";
+    ? "bg-coal/80"
+    : "bg-coal/20 backdrop-blur-sm";
 
   const glowStyle = glow
     ? { boxShadow: "0 0 100px 40px rgba(210, 180, 195, 0.6)" }
@@ -84,7 +84,7 @@ export default function Modal({
             {showCloseButton && (
               <button
                 onClick={onClose}
-                className="p-1 hover:bg-ink/10 rounded transition-colors"
+                className="p-1 hover:bg-coal/10 rounded transition-colors"
                 aria-label="Close modal"
               >
                 <XMarkIcon className="w-5 h-5 text-slate" />

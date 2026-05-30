@@ -117,14 +117,31 @@ export async function persistBridge({ supabase, userId, planId, creatives }) {
   }
 
   // 1. Wipe prior experiments + generated_ads for this plan (re-approve case).
-  //    generated_ads has plan_id, so wipe it directly. experiments has plan_id
-  //    too. Either order works — the cascade isn't enforced at DB level today.
-  await supabase.from("generated_ads").delete().eq("plan_id", planId).eq("user_id", userId);
-  await supabase
+  //    generated_ads has no plan_id — it links to a plan only through
+  //    experiment_id. Resolve the plan's experiment ids first, delete the
+  //    child ads, then the experiments. Errors are fatal: a silent wipe
+  //    failure would accumulate duplicate rows on every re-approve.
+  const { data: priorExps = [], error: priorErr } = await supabase
+    .from("creative_experiments")
+    .select("id")
+    .eq("plan_id", planId)
+    .eq("user_id", userId);
+  if (priorErr) throw new Error(`prior experiments lookup failed: ${priorErr.message}`);
+  const priorExpIds = (priorExps || []).map((e) => e.id);
+  if (priorExpIds.length > 0) {
+    const { error: adDelErr } = await supabase
+      .from("generated_ads")
+      .delete()
+      .in("experiment_id", priorExpIds)
+      .eq("user_id", userId);
+    if (adDelErr) throw new Error(`generated_ads wipe failed: ${adDelErr.message}`);
+  }
+  const { error: expDelErr } = await supabase
     .from("creative_experiments")
     .delete()
     .eq("plan_id", planId)
     .eq("user_id", userId);
+  if (expDelErr) throw new Error(`experiments wipe failed: ${expDelErr.message}`);
 
   // 2. Resolve asset_ids → image_url for every ad that references one. One
   //    batched select; map by id for lookup. Assets without a public url get
@@ -178,7 +195,6 @@ export async function persistBridge({ supabase, userId, planId, creatives }) {
     for (const ad of adsPerExperimentIndex[i]) {
       adRows.push({
         user_id: userId,
-        plan_id: planId,
         experiment_id: experimentId,
         image_url: ad.asset_id ? assetById[ad.asset_id] || null : null,
         status: "generated",

@@ -96,7 +96,7 @@ export default function AdAccountSelectorModal({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
       <div
-        className="absolute inset-0 bg-ink/50 backdrop-blur-sm"
+        className="absolute inset-0 bg-coal/50 backdrop-blur-sm"
         onClick={onClose}
       />
 
@@ -155,7 +155,7 @@ export default function AdAccountSelectorModal({
                     disabled={isDisabled}
                     className={`w-full flex items-center gap-3 px-2.5 py-2 rounded-md transition-colors text-left ${
                       isSelected
-                        ? "bg-ink/5"
+                        ? "bg-coal/5"
                         : isDisabled
                           ? "opacity-40 cursor-not-allowed"
                           : "hover:bg-slate/5"
@@ -163,10 +163,10 @@ export default function AdAccountSelectorModal({
                   >
                     <span
                       className={`w-4 h-4 rounded-sm border flex items-center justify-center shrink-0 transition-colors ${
-                        isSelected ? "bg-ink border-ink" : "border-slate/30"
+                        isSelected ? "bg-coal border-ink" : "border-slate/30"
                       }`}
                     >
-                      {isSelected && <CheckIcon className="w-2.5 h-2.5 text-paper" />}
+                      {isSelected && <CheckIcon className="w-2.5 h-2.5 text-cream" />}
                     </span>
 
                     <div className="flex-1 min-w-0">

@@ -225,7 +225,7 @@ export default function ProductReviewsPanel({ product, onBack }) {
             <button
               type="submit"
               disabled={!body.trim() || saving}
-              className="flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium text-white bg-ink hover:bg-ink/85 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg transition-colors"
+              className="flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium text-white bg-coal hover:bg-coal/85 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg transition-colors"
             >
               <PlusIcon className="w-3 h-3" />
               {saving ? "Saving…" : "Add review"}

@@ -72,7 +72,7 @@ export default function ProductImagePicker({ onSelect, onClose }) {
 
   return (
     <div className="fixed inset-0 z-[110] flex items-center justify-center">
-      <div className="absolute inset-0 bg-ink/20 backdrop-blur-sm" onClick={onClose} />
+      <div className="absolute inset-0 bg-coal/20 backdrop-blur-sm" onClick={onClose} />
       <div className="relative bg-paper rounded-2xl shadow-xl border border-silver/30 w-full max-w-lg mx-4 overflow-hidden">
         <div className="px-6 pt-6 pb-3">
           <h3 className="text-lg font-medium text-ink text-center">Select Images</h3>
@@ -101,13 +101,13 @@ export default function ProductImagePicker({ onSelect, onClose }) {
                   className={`shrink-0 flex items-center justify-center p-1.5 rounded-lg transition-colors ${
                     isUploading
                       ? "bg-slate/30 text-slate cursor-not-allowed"
-                      : "bg-ink text-paper hover:bg-ink/90"
+                      : "bg-coal text-cream hover:bg-coal/90"
                   }`}
                   disabled={isUploading}
                   aria-label="Upload"
                 >
                   {isUploading ? (
-                    <span className="w-3.5 h-3.5 border-2 border-paper/30 border-t-paper rounded-full animate-spin" />
+                    <span className="w-3.5 h-3.5 border-2 border-cream/30 border-t-paper rounded-full animate-spin" />
                   ) : (
                     <ArrowUpTrayIcon className="w-3.5 h-3.5" />
                   )}

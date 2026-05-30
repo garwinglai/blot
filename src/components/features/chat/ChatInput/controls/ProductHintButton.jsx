@@ -32,7 +32,7 @@ export default function ProductHintButton({ onClick }) {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 4 }}
             transition={{ duration: 0.1 }}
-            className="absolute bottom-full left-0 mb-2 px-2 py-1.5 text-xs text-paper bg-ink border border-slate/30 rounded shadow-lg whitespace-nowrap z-[9999]"
+            className="absolute bottom-full left-0 mb-2 px-2 py-1.5 text-xs text-cream bg-coal border border-slate/30 rounded shadow-lg whitespace-nowrap z-[9999]"
           >
             Reference a product
           </motion.div>

@@ -10,8 +10,30 @@ import { getAuthUser } from "@/lib/utils/withAuth";
 import { appendAuditEntry, buildStrategicSnapshot } from "@/lib/ads/business/planAudit";
 import { runPreLaunchChecks } from "@/lib/ads/business/preLaunchChecks";
 import { pushPlanToMeta } from "@/services/meta/campaigns/push";
+import { createPushLogger } from "@/services/meta/campaigns/pushLogger";
 import { buildAnglesFromExperiments } from "@/lib/ads/plan/v5/buildAnglesFromExperiments";
 import { getPlanLandingUrl } from "@/lib/ads/plan/planAccessors";
+
+// Map an internal push-pipeline log step to a client-facing checklist stage.
+// Returns null for steps the UI doesn't surface as a stage transition.
+function stageEventFor(step, line) {
+  switch (step) {
+    case "campaign_create_start": return { key: "campaign", state: "active" };
+    case "campaign_created": return { key: "campaign", state: "done" };
+    case "adset_create_start": return { key: "adsets", state: "active" };
+    case "adset_created": return { key: "adsets", state: "active" };
+    case "creatives_start": return { key: "creatives", state: "active" };
+    case "creatives_done": return { key: "creatives", state: "done" };
+    case "creatives_failed":
+      return {
+        key: "creatives", state: "held",
+        note: line?.type === "app_in_dev_mode"
+          ? "Held until your Meta app is approved"
+          : "Some creatives could not be added",
+      };
+    default: return null;
+  }
+}
 
 export async function POST(request, { params }) {
   try {
@@ -34,6 +56,13 @@ export async function POST(request, { params }) {
     if (fetchErr || !plan) {
       return NextResponse.json({ error: "Plan not found" }, { status: 404 });
     }
+
+    const { runId, log } = createPushLogger({ planId: id });
+    log("plan_loaded", {
+      status: plan.status, confirmed,
+      planVersion: plan.plan_data?.plan_version || null,
+      objective: plan.plan_data?.objective || null,
+    });
     // Push requires the user to have walked through the Launch Review step
     // and clicked Approve creatives. status === "approved" means creatives
     // exist but haven't been confirmed yet.
@@ -56,6 +85,7 @@ export async function POST(request, { params }) {
       .single();
 
     if (!integration?.access_token || !integration?.ad_account_id) {
+      log("blocked_no_meta_account", {});
       return NextResponse.json(
         { error: "Meta account not connected. Connect your ad account in Settings." },
         { status: 422 }
@@ -63,9 +93,15 @@ export async function POST(request, { params }) {
     }
 
     const { access_token: accessToken, ad_account_id: adAccountId } = integration;
+    log("meta_creds_resolved", { adAccountId, hasToken: !!accessToken });
 
     // ── Pre-launch checks ──
     const checks = await runPreLaunchChecks(plan.plan_data, { accessToken, adAccountId });
+    log("prelaunch_checks", {
+      pass: checks.pass, blockers: checks.blockers?.length || 0,
+      warnings: checks.warnings?.length || 0,
+      pixelId: checks.pixelResolution?.pixel?.id || null,
+    });
     if (!checks.pass) {
       return NextResponse.json({
         success: false, blocked: true,
@@ -76,6 +112,7 @@ export async function POST(request, { params }) {
     // blockers. Require explicit user confirm so the warning is visible
     // before money is spent. Second click sends `confirmed: true`.
     if (checks.warnings.length > 0 && !confirmed) {
+      log("requires_confirm", { warnings: checks.warnings.length });
       return NextResponse.json({
         success: false, requires_confirm: true,
         warnings: checks.warnings,
@@ -97,7 +134,12 @@ export async function POST(request, { params }) {
           .neq("status", "failed")
       : { data: [] };
 
+    log("creatives_loaded", {
+      experiments: experiments?.length || 0,
+      generatedAds: generatedAds?.length || 0,
+    });
     if (!generatedAds?.length) {
+      log("blocked_no_creatives", {});
       return NextResponse.json(
         { error: "No ad creatives found. Generate creatives before pushing to Meta." },
         { status: 422 }
@@ -185,124 +227,180 @@ export async function POST(request, { params }) {
       }
     }
 
-    const result = await pushPlanToMeta({
-      accessToken, adAccountId,
-      planData: plan.plan_data, campaignName,
-      experiments: experiments || [], generatedAds: generatedAds || [],
-      pixelId, landingPageUrl,
-      brandKit: brandKitForPush,
-      defensiveExclusionAudienceId,
-    });
+    // ── Stream the real Meta push so the client checklist reflects actual
+    //    per-stage progress (not a blind timer). All the fast gates above
+    //    returned JSON; from here we hand back an SSE stream. The client
+    //    branches on Content-Type: text/event-stream → live progress.
+    const encoder = new TextEncoder();
+    const stream = new ReadableStream({
+      async start(controller) {
+        const send = (obj) => {
+          try { controller.enqueue(encoder.encode(`data: ${JSON.stringify(obj)}\n\n`)); }
+          catch { /* controller already closed */ }
+        };
+        // Readiness checks (the "review" stage) passed above, so it's done the
+        // moment the stream opens; campaign creation is what's next.
+        send({ type: "stage", key: "review", state: "done" });
+        send({ type: "stage", key: "campaign", state: "active" });
 
-    // ── Store Meta IDs in DB (multi-campaign) ──
-    const campaignEntityIds = [];
-    for (const campaignResult of result.campaignResults) {
-      if (campaignResult.campaignEntityId) {
-        await supabase.from("campaigns")
-          .update({ meta_campaign_id: campaignResult.metaCampaignId, status: "paused" })
-          .eq("id", campaignResult.campaignEntityId);
-        campaignEntityIds.push({ id: campaignResult.campaignEntityId, role: campaignResult.campaignRole });
-      }
-    }
+        // Wrap the console logger so every push step also emits a UI stage.
+        const streamLog = (step, fields = {}) => {
+          log(step, fields);
+          const stage = stageEventFor(step, fields);
+          if (stage) send({ type: "stage", ...stage });
+        };
 
-    // Store first meta_ad_id per generated_ad
-    const adIdMap = {};
-    for (const campaignResult of result.campaignResults) {
-      for (const { generatedAdId, metaAdId } of campaignResult.createdAds) {
-        if (!adIdMap[generatedAdId]) adIdMap[generatedAdId] = metaAdId;
-      }
-    }
-    await Promise.all(
-      Object.entries(adIdMap).map(([genId, metaAdId]) =>
-        supabase.from("generated_ads").update({ meta_ad_id: metaAdId }).eq("id", genId)
-      )
-    );
+        try {
+          log("push_to_meta_start", { campaignName, pixelId, landingPageUrl: landingPageUrl || null });
+          const result = await pushPlanToMeta({
+            accessToken, adAccountId,
+            planData: plan.plan_data, campaignName,
+            experiments: experiments || [], generatedAds: generatedAds || [],
+            pixelId, landingPageUrl,
+            brandKit: brandKitForPush,
+            defensiveExclusionAudienceId, log: streamLog,
+          });
 
-    // ── Update plan status + audit ──
-    const gamePlan = plan.plan_data?.game_plan || {};
-    const checkpoints = gamePlan.checkpoints || [];
-    const firstCheckpointDay = checkpoints.length > 0
-      ? Math.min(...checkpoints.map((cp) => cp.day))
-      : null;
+          send({ type: "stage", key: "finalize", state: "active" });
 
-    const primaryCampaignId = result.campaignResults[0]?.metaCampaignId || null;
+          // ── Store Meta IDs in DB (multi-campaign) ──
+          const campaignEntityIds = [];
+          for (const campaignResult of result.campaignResults) {
+            if (campaignResult.campaignEntityId) {
+              await supabase.from("campaigns")
+                .update({ meta_campaign_id: campaignResult.metaCampaignId, status: "paused" })
+                .eq("id", campaignResult.campaignEntityId);
+              campaignEntityIds.push({ id: campaignResult.campaignEntityId, role: campaignResult.campaignRole });
+            }
+          }
 
-    // Persist Meta ad set IDs back into plan_data so audience-level learnings
-    // (Phase 4C) can map winner_entity_id → audience_type after the campaign runs.
-    const resultsByRole = new Map(result.campaignResults.map((r) => [r.campaignRole, r]));
-    const planCampaigns = (plan.plan_data?.campaigns || []).map((c) => {
-      const res = resultsByRole.get(c.campaign_role) || resultsByRole.get("combined");
-      if (!res?.adSetMappings) return c;
-      return {
-        ...c,
-        meta_campaign_id: res.metaCampaignId,
-        ad_sets: (c.ad_sets || []).map((as, i) => ({
-          ...as,
-          meta_adset_id: res.adSetMappings[i]?.meta_adset_id || as.meta_adset_id || null,
-        })),
-      };
-    });
-    // Also update the legacy flat ad_sets field for consistency.
-    const flatMappings = result.campaignResults.flatMap((r) => r.adSetMappings || []);
-    const planAdSetsFlat = (plan.plan_data?.ad_sets || []).map((as, i) => ({
-      ...as,
-      meta_adset_id: flatMappings[i]?.meta_adset_id || as.meta_adset_id || null,
-    }));
+          // Store first meta_ad_id per generated_ad
+          const adIdMap = {};
+          for (const campaignResult of result.campaignResults) {
+            for (const { generatedAdId, metaAdId } of campaignResult.createdAds) {
+              if (!adIdMap[generatedAdId]) adIdMap[generatedAdId] = metaAdId;
+            }
+          }
+          await Promise.all(
+            Object.entries(adIdMap).map(([genId, metaAdId]) =>
+              supabase.from("generated_ads").update({ meta_ad_id: metaAdId }).eq("id", genId)
+            )
+          );
 
-    const updatedPlanData = {
-      ...plan.plan_data,
-      campaigns: planCampaigns.length > 0 ? planCampaigns : plan.plan_data?.campaigns,
-      ad_sets: planAdSetsFlat.length > 0 ? planAdSetsFlat : plan.plan_data?.ad_sets,
-      game_plan: {
-        ...gamePlan,
-        launch_date: new Date().toISOString(),
-        next_checkpoint_day: firstCheckpointDay,
+          // ── Update plan status + audit ──
+          const gamePlan = plan.plan_data?.game_plan || {};
+          const checkpoints = gamePlan.checkpoints || [];
+          const firstCheckpointDay = checkpoints.length > 0
+            ? Math.min(...checkpoints.map((cp) => cp.day))
+            : null;
+
+          const primaryCampaignId = result.campaignResults[0]?.metaCampaignId || null;
+
+          // Persist Meta ad set IDs back into plan_data so audience-level learnings
+          // (Phase 4C) can map winner_entity_id → audience_type after the campaign runs.
+          const resultsByRole = new Map(result.campaignResults.map((r) => [r.campaignRole, r]));
+          const planCampaigns = (plan.plan_data?.campaigns || []).map((c) => {
+            const res = resultsByRole.get(c.campaign_role) || resultsByRole.get("combined");
+            if (!res?.adSetMappings) return c;
+            return {
+              ...c,
+              meta_campaign_id: res.metaCampaignId,
+              ad_sets: (c.ad_sets || []).map((as, i) => ({
+                ...as,
+                meta_adset_id: res.adSetMappings[i]?.meta_adset_id || as.meta_adset_id || null,
+              })),
+            };
+          });
+          // Also update the legacy flat ad_sets field for consistency.
+          const flatMappings = result.campaignResults.flatMap((r) => r.adSetMappings || []);
+          const planAdSetsFlat = (plan.plan_data?.ad_sets || []).map((as, i) => ({
+            ...as,
+            meta_adset_id: flatMappings[i]?.meta_adset_id || as.meta_adset_id || null,
+          }));
+
+          const updatedPlanData = {
+            ...plan.plan_data,
+            campaigns: planCampaigns.length > 0 ? planCampaigns : plan.plan_data?.campaigns,
+            ad_sets: planAdSetsFlat.length > 0 ? planAdSetsFlat : plan.plan_data?.ad_sets,
+            game_plan: {
+              ...gamePlan,
+              launch_date: new Date().toISOString(),
+              next_checkpoint_day: firstCheckpointDay,
+            },
+          };
+
+          const planUpdate = {
+            status: "pushed",
+            plan_data: updatedPlanData,
+            updated_at: new Date().toISOString(),
+          };
+          if (campaignEntityIds.length > 0) {
+            planUpdate.campaign_entity_ids = campaignEntityIds;
+          }
+
+          await supabase.from("campaign_plans")
+            .update(planUpdate)
+            .eq("id", id).eq("user_id", user.id);
+
+          await appendAuditEntry(supabase, id, {
+            action: "plan_launched",
+            version: plan.version || 1,
+            trigger: "push_to_meta",
+            action_type: "status_change",
+            by: "user",
+            snapshot: buildStrategicSnapshot(updatedPlanData),
+            pixel: pixelId,
+            meta_campaign_id: primaryCampaignId,
+            meta_campaign_ids: result.campaignResults.map((r) => r.metaCampaignId),
+          });
+
+          const totalAds = result.campaignResults.reduce((sum, r) => sum + r.createdAds.length, 0);
+          const totalAdSets = result.campaignResults.reduce((sum, r) => sum + (r.adSetIds?.length || 0), 0);
+          // Bubble up any per-campaign creative warnings (e.g. App in Dev mode →
+          // creatives can't be created, but campaign + ad sets did land).
+          const creativeWarnings = result.campaignResults
+            .map((r) => r.creativeWarning).filter(Boolean);
+
+          send({ type: "stage", key: "finalize", state: "done" });
+          log("push_complete", {
+            campaignsCreated: result.campaignResults.length,
+            adSetsCreated: totalAdSets, adsCreated: totalAds,
+            creativeWarnings: creativeWarnings.length,
+            metaCampaignId: primaryCampaignId,
+          });
+          send({
+            type: "result",
+            success: true,
+            run_id: runId,
+            plan_id: plan.id,
+            ad_account_id: adAccountId,
+            meta_campaign_id: primaryCampaignId,
+            meta_campaign_ids: result.campaignResults.map((r) => r.metaCampaignId),
+            campaigns_created: result.campaignResults.length,
+            ad_sets_created: totalAdSets,
+            ads_created: totalAds,
+            warnings: checks.warnings,
+            creative_warnings: creativeWarnings,
+          });
+        } catch (err) {
+          // pushPlanToMeta archives any partially-created campaign before it
+          // throws, so nothing is left running on Meta when we report failure.
+          console.error("[plans/push:stream]", err);
+          log("push_error", { message: err.message });
+          send({ type: "error", error: err.message || "Failed to push to Meta." });
+        } finally {
+          controller.close();
+        }
       },
-    };
-
-    const planUpdate = {
-      status: "pushed",
-      plan_data: updatedPlanData,
-      updated_at: new Date().toISOString(),
-    };
-    if (campaignEntityIds.length > 0) {
-      planUpdate.campaign_entity_ids = campaignEntityIds;
-    }
-
-    await supabase.from("campaign_plans")
-      .update(planUpdate)
-      .eq("id", id).eq("user_id", user.id);
-
-    await appendAuditEntry(supabase, id, {
-      action: "plan_launched",
-      version: plan.version || 1,
-      trigger: "push_to_meta",
-      action_type: "status_change",
-      by: "user",
-      snapshot: buildStrategicSnapshot(updatedPlanData),
-      pixel: pixelId,
-      meta_campaign_id: primaryCampaignId,
-      meta_campaign_ids: result.campaignResults.map((r) => r.metaCampaignId),
     });
 
-    const totalAds = result.campaignResults.reduce((sum, r) => sum + r.createdAds.length, 0);
-    const totalAdSets = result.campaignResults.reduce((sum, r) => sum + (r.adSetIds?.length || 0), 0);
-    // Bubble up any per-campaign creative warnings (e.g. App in Dev mode →
-    // creatives can't be created, but campaign + ad sets did land). The
-    // frontend Launched panel surfaces these so the demo recording can show
-    // the user what's missing and why.
-    const creativeWarnings = result.campaignResults
-      .map((r) => r.creativeWarning).filter(Boolean);
-    return NextResponse.json({
-      success: true,
-      plan_id: plan.id,
-      meta_campaign_id: primaryCampaignId,
-      meta_campaign_ids: result.campaignResults.map((r) => r.metaCampaignId),
-      campaigns_created: result.campaignResults.length,
-      ad_sets_created: totalAdSets,
-      ads_created: totalAds,
-      warnings: checks.warnings,
-      creative_warnings: creativeWarnings,
+    return new Response(stream, {
+      headers: {
+        "Content-Type": "text/event-stream; charset=utf-8",
+        "Cache-Control": "no-cache, no-transform",
+        Connection: "keep-alive",
+        "X-Accel-Buffering": "no",
+      },
     });
   } catch (err) {
     console.error("[plans/push]", err);

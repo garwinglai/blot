@@ -24,7 +24,7 @@ export default function FontSearch({ search, onSearchChange, category, onCategor
             onClick={() => onCategoryChange(cat.id)}
             className={`px-3 py-1 rounded-md text-xs font-medium transition-colors ${
               category === cat.id
-                ? "bg-ink text-paper"
+                ? "bg-coal text-cream"
                 : "bg-silver/30 text-slate hover:bg-silver/50"
             }`}
           >

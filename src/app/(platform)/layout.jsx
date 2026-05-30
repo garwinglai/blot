@@ -5,12 +5,18 @@ import { Suspense, useState, useEffect, useRef } from "react";
 import { FeedbackWidget } from "@/components/features/feedback";
 import { WorkspaceProvider, useWorkspace } from "@/contexts/WorkspaceContext";
 import { CanvasProvider } from "@/contexts/CanvasContext";
+import { ThemeProvider } from "@/contexts/ThemeContext";
 import { useOnboarding } from "@/hooks";
 import { useGettingStarted } from "@/hooks/getting-started";
 import { GettingStartedChecklist } from "@/components/features/home/GettingStartedChecklist";
 import AppSidebar from "@/components/features/platform/AppSidebar";
 import WorkspaceShell from "@/components/features/platform/WorkspaceShell";
 import TopBar from "./TopBar";
+
+// Runs from the SSR'd HTML before the platform paints, so dark mode never
+// flashes light first. Only platform routes render this layout, so the public
+// marketing pages stay light regardless of the saved preference.
+const themeScript = `(function(){try{var t=localStorage.getItem('blot-theme');var d=t?t==='dark':window.matchMedia('(prefers-color-scheme: dark)').matches;if(d)document.documentElement.classList.add('dark');}catch(e){}})();`;
 
 function PaperTexture() {
   return (
@@ -92,16 +98,21 @@ export default function PlatformLayout({ children }) {
   // Onboarding: minimal layout — no sidebar, no TopBar, no providers
   if (isOnboarding) {
     return (
-      <div className="bg-paper h-screen overflow-y-auto relative flex flex-col">
-        <PaperTexture />
-        <div className="relative z-10 flex-1 flex items-center justify-center">
-          {children}
+      <ThemeProvider>
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+        <div className="bg-paper h-screen overflow-y-auto relative flex flex-col">
+          <PaperTexture />
+          <div className="relative z-10 flex-1 flex items-center justify-center">
+            {children}
+          </div>
         </div>
-      </div>
+      </ThemeProvider>
     );
   }
 
   return (
+    <ThemeProvider>
+    <script dangerouslySetInnerHTML={{ __html: themeScript }} />
     <Suspense>
     <WorkspaceProvider>
       <CanvasProvider>
@@ -142,5 +153,6 @@ export default function PlatformLayout({ children }) {
       </CanvasProvider>
     </WorkspaceProvider>
     </Suspense>
+    </ThemeProvider>
   );
 }

@@ -44,7 +44,7 @@ export default function PlanIntentSuggestion({
         type="button"
         onClick={handleClick}
         disabled={disabled}
-        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium rounded-full bg-plum text-paper hover:bg-plum/90 shadow-sm transition-colors disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:bg-plum"
+        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium rounded-full bg-plum text-cream hover:bg-plum/90 shadow-sm transition-colors disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:bg-plum"
       >
         <SparklesIcon className="w-3.5 h-3.5" />
         {clicked ? "Starting..." : label}

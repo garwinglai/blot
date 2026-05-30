@@ -25,12 +25,25 @@
  *   node scripts/reset-creative-test.js <plan_id>             # specific plan
  *   node scripts/reset-creative-test.js --keep-draft          # + seed working_draft
  *   node scripts/reset-creative-test.js <plan_id> --keep-draft
+ *   node scripts/reset-creative-test.js --relaunch            # re-test "Launch to Meta"
+ *   node scripts/reset-creative-test.js <plan_id> --relaunch
  *
  *   --keep-draft: after the reset, writes a synthesized working_draft to
  *     conversations.metadata so PlanningPill renders. All required
  *     user_inputs come back filled — exercises the "View Plan" glass-panel
  *     pill mode (pill.isComplete + hasPlan). Without this flag the pill
  *     stays hidden because the original plan-emit wiped working_draft.
+ *
+ *   --relaunch: light reset for re-testing the "Launch to Meta" button only.
+ *     Unlike the full reset, this KEEPS the creatives (cohort + generated_ads)
+ *     so you don't regenerate them. It flips the plan back to
+ *     "creatives_approved", clears the Meta linkage (campaigns.meta_campaign_id,
+ *     generated_ads.meta_ad_id, and meta_* ids inside plan_data), and resets
+ *     the campaign entity to "draft". Clearing campaigns.meta_campaign_id is
+ *     what brings the wizard footer (and the launch button) back —
+ *     resolveCampaignFetchTarget treats a UUID with a stored meta_campaign_id
+ *     as a live campaign, not a draft. Also resets "pushed" plans (the full
+ *     reset cannot). Targets the most-recent creatives_approved/pushed plan.
  *
  * Needs SUPABASE_SERVICE_ROLE_KEY in .env.local.
  */
@@ -63,16 +76,124 @@ const supabase = createClient(SUPABASE_URL, SERVICE_KEY, {
   auth: { persistSession: false, autoRefreshToken: false },
 });
 
+const PLAN_SELECT =
+  "id, user_id, status, conversation_id, campaign_entity_id, campaign_entity_ids, updated_at, plan_data";
+
+// Strip Meta linkage out of plan_data so a re-push starts clean (and the
+// Advanced panel doesn't show stale ids). Returns a new object; never mutates.
+function stripMetaIdsFromPlanData(planData) {
+  const pd = JSON.parse(JSON.stringify(planData || {}));
+  delete pd.meta_campaign_id;
+  if (Array.isArray(pd.ad_sets)) {
+    pd.ad_sets = pd.ad_sets.map((as) => ({ ...as, meta_adset_id: null }));
+  }
+  if (Array.isArray(pd.campaigns)) {
+    pd.campaigns = pd.campaigns.map((c) => ({
+      ...c,
+      meta_campaign_id: null,
+      ad_sets: Array.isArray(c.ad_sets)
+        ? c.ad_sets.map((as) => ({ ...as, meta_adset_id: null }))
+        : c.ad_sets,
+    }));
+  }
+  if (pd.game_plan) {
+    pd.game_plan = { ...pd.game_plan, launch_date: null, next_checkpoint_day: null };
+  }
+  return pd;
+}
+
+// Collect every campaigns-table row id this plan pushed to. The push stores the
+// primary on campaign_plans.campaign_entity_id and the full set (multi-campaign)
+// on campaign_entity_ids as [{ id, role }].
+function collectCampaignEntityIds(plan) {
+  const ids = new Set();
+  if (plan.campaign_entity_id) ids.add(plan.campaign_entity_id);
+  if (Array.isArray(plan.campaign_entity_ids)) {
+    for (const e of plan.campaign_entity_ids) {
+      const id = typeof e === "string" ? e : e?.id;
+      if (id) ids.add(id);
+    }
+  }
+  return [...ids];
+}
+
+// Light reset to re-test the "Launch to Meta" button. KEEPS creatives; only
+// undoes the push-side state so the wizard footer + launch button come back.
+async function runRelaunchReset(plan) {
+  // 1. Plan → creatives_approved + strip Meta ids from plan_data.
+  const nextPlanData = stripMetaIdsFromPlanData(plan.plan_data);
+  const { error: planErr } = await supabase
+    .from("campaign_plans")
+    .update({
+      status: "creatives_approved",
+      plan_data: nextPlanData,
+      campaign_entity_ids: null,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", plan.id);
+  if (planErr) throw new Error(`Plan relaunch update failed: ${planErr.message}`);
+  console.log(`✓ campaign_plans.status ${plan.status} → creatives_approved (Meta ids stripped from plan_data)`);
+
+  // 2. Clear meta_campaign_id on every campaign entity row. This is the line
+  //    that brings the launch button back — resolveCampaignFetchTarget reads a
+  //    stored meta_campaign_id as "this is a live campaign, show the Meta detail
+  //    view" instead of the draft wizard.
+  const entityIds = collectCampaignEntityIds(plan);
+  if (entityIds.length > 0) {
+    const { data: cleared, error } = await supabase
+      .from("campaigns")
+      .update({ meta_campaign_id: null, status: "draft", updated_at: new Date().toISOString() })
+      .in("id", entityIds)
+      .select("id");
+    if (error) throw new Error(`Campaign entity reset failed: ${error.message}`);
+    console.log(`✓ campaigns.meta_campaign_id cleared + status → draft (${cleared?.length || 0} row(s))`);
+  } else {
+    console.log("· no campaign_entity_id on plan, skipping campaigns reset");
+  }
+
+  // 3. Unlink generated_ads from Meta (keep the ads themselves so push has
+  //    creatives + creativesReady stays true).
+  const { data: experiments } = await supabase
+    .from("creative_experiments")
+    .select("id")
+    .eq("plan_id", plan.id);
+  const expIds = (experiments || []).map((e) => e.id);
+  if (expIds.length > 0) {
+    const { data: unlinked, error } = await supabase
+      .from("generated_ads")
+      .update({ meta_ad_id: null })
+      .in("experiment_id", expIds)
+      .not("meta_ad_id", "is", null)
+      .select("id");
+    if (error) throw new Error(`generated_ads unlink failed: ${error.message}`);
+    console.log(`✓ generated_ads.meta_ad_id cleared (${unlinked?.length || 0} ad(s)); creatives kept`);
+  } else {
+    console.log("· no creative_experiments for plan, skipping generated_ads unlink");
+  }
+
+  console.log("\nRelaunch reset complete. Refresh the browser — the plan is back on");
+  console.log('the Launch step with "Launch to Meta" clickable. Creatives are intact.');
+  console.log(`Conversation: ${plan.conversation_id}`);
+}
+
 async function main() {
   const argv = process.argv.slice(2);
   const keepDraft = argv.includes("--keep-draft");
+  const relaunch = argv.includes("--relaunch");
   const planIdArg = argv.find((a) => !a.startsWith("--")) || null;
+
+  // Relaunch mode also picks up "pushed" plans (so you can re-test the launch
+  // button after a successful push). The default full reset only handles
+  // pre-push statuses.
+  const selectableStatuses = relaunch
+    ? ["creatives_approved", "pushed"]
+    : ["approved", "creatives_approved"];
 
   let plan;
   if (planIdArg) {
     const { data, error } = await supabase
       .from("campaign_plans")
-      .select("id, user_id, status, conversation_id, campaign_entity_id, updated_at, plan_data")
+      .select(PLAN_SELECT)
       .eq("id", planIdArg)
       .maybeSingle();
     if (error || !data) {
@@ -83,17 +204,17 @@ async function main() {
   } else {
     const { data, error } = await supabase
       .from("campaign_plans")
-      .select("id, user_id, status, conversation_id, campaign_entity_id, updated_at, plan_data")
-      .eq("status", "approved")
+      .select(PLAN_SELECT)
+      .in("status", selectableStatuses)
       .order("updated_at", { ascending: false })
       .limit(1)
       .maybeSingle();
     if (error || !data) {
-      console.error("No approved plan found:", error?.message);
+      console.error(`No ${selectableStatuses.join("/")} plan found:`, error?.message);
       process.exit(1);
     }
     plan = data;
-    console.log(`No plan_id given — using most-recent approved plan: ${plan.id}`);
+    console.log(`No plan_id given — using most-recent ${selectableStatuses.join("/")} plan: ${plan.id}`);
   }
 
   console.log("Target:", {
@@ -101,18 +222,25 @@ async function main() {
     current_status: plan.status,
     conversation_id: plan.conversation_id,
     campaign_entity_id: plan.campaign_entity_id,
+    mode: relaunch ? "relaunch" : "full-reset",
   });
 
-  // 1. Plan → draft (only if currently approved; otherwise leave alone)
-  if (plan.status === "approved") {
+  if (relaunch) {
+    await runRelaunchReset(plan);
+    return;
+  }
+
+  // 1. Plan → draft (from any pre-push creative-phase status). A plan in the
+  //    launch tab is "creatives_approved", not "approved" — both must reset.
+  if (plan.status === "approved" || plan.status === "creatives_approved") {
     const { error } = await supabase
       .from("campaign_plans")
       .update({ status: "draft", updated_at: new Date().toISOString() })
       .eq("id", plan.id);
     if (error) throw new Error(`Plan status update failed: ${error.message}`);
-    console.log("✓ campaign_plans.status → draft");
+    console.log(`✓ campaign_plans.status ${plan.status} → draft`);
   } else {
-    console.log(`· campaign_plans.status already "${plan.status}", skipping`);
+    console.log(`· campaign_plans.status is "${plan.status}" (not a pre-push status), skipping status flip`);
   }
 
   // 2. Full reset of cohort_drafts: wipe creatives[] and locked_state.

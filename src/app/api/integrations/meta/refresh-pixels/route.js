@@ -33,6 +33,17 @@ export async function POST(request) {
       return NextResponse.json({ error: "Meta integration not found" }, { status: 404 });
     }
 
+    // Dev-only override: lets us exercise the empty-state UI (modal falls
+    // through to the Events Manager link) without an empty Meta ad account.
+    // Honored when any of the user's Meta rows carry the flag in metadata.
+    // No-op in production builds.
+    if (
+      process.env.NODE_ENV !== "production"
+      && integrations.some((i) => i.metadata?.__test_force_empty_pixel_list === true)
+    ) {
+      return NextResponse.json({ pixels: [] });
+    }
+
     // Fetch pixels per ad account in parallel. Per-account failures are
     // logged but don't kill the whole response — better to show partial
     // pixels than an error.

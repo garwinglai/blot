@@ -8,10 +8,12 @@ describe("checkFacebookPageSelected", () => {
     expect(r.severity).toBe("hard");
   });
 
-  it("returns hard fail when metadata.page_id missing", () => {
+  it("returns hard fail with no cta when metadata.page_id missing", () => {
     const r = checkFacebookPageSelected({ ad_account_id: "act_1", metadata: {} });
     expect(r.ok).toBe(false);
-    expect(r.cta.label).toMatch(/select page/i);
+    expect(r.severity).toBe("hard");
+    expect(r.cta).toBeNull();
+    expect(r.detail).toMatch(/reconnect meta/i);
   });
 
   it("returns ok with page name when set", () => {

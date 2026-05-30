@@ -111,7 +111,7 @@ function ActionButtons({ integration, handlers, status, connecting, disconnectin
         <button onClick={() => handlers.onSetup?.(integration)} disabled={connecting} className="flex-1 px-3 py-1.5 text-sm text-apricot border border-apricot/50 rounded-md hover:bg-apricot/10 disabled:opacity-50">
           Complete Setup
         </button>
-        <button onClick={() => handlers.onConnect?.(integration)} disabled={connecting} className="px-3 py-1.5 text-sm text-slate rounded-md hover:bg-ink/5 disabled:opacity-50">
+        <button onClick={() => handlers.onConnect?.(integration)} disabled={connecting} className="px-3 py-1.5 text-sm text-slate rounded-md hover:bg-coal/5 disabled:opacity-50">
           {connecting ? <AnimatedDots /> : "Reconnect"}
         </button>
       </div>
@@ -124,7 +124,7 @@ function ActionButtons({ integration, handlers, status, connecting, disconnectin
         <button onClick={() => handlers.onSelectAccount?.(integration)} disabled={connecting} className="flex-1 px-3 py-1.5 text-sm text-plum border border-plum/50 rounded-md hover:bg-plum/10 disabled:opacity-50">
           Select Account
         </button>
-        <button onClick={() => handlers.onDisconnect?.(integration)} disabled={disconnecting} className="px-3 py-1.5 text-sm text-slate rounded-md hover:bg-ink/5 disabled:opacity-50">
+        <button onClick={() => handlers.onDisconnect?.(integration)} disabled={disconnecting} className="px-3 py-1.5 text-sm text-slate rounded-md hover:bg-coal/5 disabled:opacity-50">
           {disconnecting ? <AnimatedDots /> : "Disconnect"}
         </button>
       </div>
@@ -142,7 +142,7 @@ function ActionButtons({ integration, handlers, status, connecting, disconnectin
   if (connecting) {
     return (
       <div className="relative mt-3">
-        <button disabled className="relative w-full px-3 py-1.5 text-sm font-medium rounded-md bg-plum text-paper inline-flex items-center justify-center gap-1.5 cursor-wait">
+        <button disabled className="relative w-full px-3 py-1.5 text-sm font-medium rounded-md bg-plum text-cream inline-flex items-center justify-center gap-1.5 cursor-wait">
           <ArrowPathIcon className="w-3.5 h-3.5 animate-spin" />
           Connecting
         </button>
@@ -153,7 +153,7 @@ function ActionButtons({ integration, handlers, status, connecting, disconnectin
   return (
     <div className="relative mt-3">
       <AnimatedBorder />
-      <button onClick={() => handlers.onConnect?.(integration)} className="relative w-full px-3 py-1.5 text-sm text-ink rounded-md hover:bg-ink/5">
+      <button onClick={() => handlers.onConnect?.(integration)} className="relative w-full px-3 py-1.5 text-sm text-ink rounded-md hover:bg-coal/5">
         Connect
       </button>
     </div>

@@ -14,9 +14,9 @@ export default function OperationsVisual() {
             key={i}
             className="flex items-center gap-3 px-3 py-2.5 border border-slate/20 group-hover:border-ink/30 transition-colors rounded-lg"
           >
-            <div className="w-2 h-2 rounded-full bg-slate/40 group-hover:bg-ink/50 transition-colors" />
+            <div className="w-2 h-2 rounded-full bg-slate/40 group-hover:bg-coal/50 transition-colors" />
             <div
-              className={`h-1.5 ${a.width} bg-slate/20 group-hover:bg-ink/30 transition-colors rounded-full`}
+              className={`h-1.5 ${a.width} bg-slate/20 group-hover:bg-coal/30 transition-colors rounded-full`}
             />
           </div>
         ))}

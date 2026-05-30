@@ -493,6 +493,7 @@ export async function runBlot(args) {
   let recommendations = null;
   let planIntentDetected = null;
   let intakeCardRequest = null;
+  let researchResults = null;
   let hadThinking = false;
 
   try {
@@ -572,6 +573,12 @@ export async function runBlot(args) {
         console.info("[blot:diag] runBlot: accumulated intake_card_request chunk", {
           card_type: chunk.intakeCardRequest.card_type,
           product_id: chunk.intakeCardRequest.product_id || null,
+        });
+      } else if (chunk.researchResults) {
+        researchResults = chunk.researchResults;
+        console.info("[blot:diag] runBlot: accumulated research_results chunk", {
+          search_term: chunk.researchResults.search_term,
+          ad_count: chunk.researchResults.ads?.length || 0,
         });
       } else if (chunk.content) {
         safeEnqueue(
@@ -684,6 +691,7 @@ export async function runBlot(args) {
     ...(recommendations && { recommendations }),
     ...(planIntentDetected && { plan_intent_detected: planIntentDetected }),
     ...(enrichedIntakeCardRequest && { intake_card_request: enrichedIntakeCardRequest }),
+    ...(researchResults && { research_results: researchResults }),
     blot_unified: true,
   };
   console.info("[blot:diag] runBlot: messageMetadata assembled", {

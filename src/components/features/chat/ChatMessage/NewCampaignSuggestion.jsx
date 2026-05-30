@@ -10,7 +10,7 @@ export default function NewCampaignSuggestion({ product, onStartNew }) {
       </div>
       <button
         onClick={onStartNew}
-        className="shrink-0 px-3 py-1.5 text-xs font-medium text-paper bg-ink rounded-md hover:bg-ink/80 transition-colors"
+        className="shrink-0 px-3 py-1.5 text-xs font-medium text-cream bg-coal rounded-md hover:bg-coal/80 transition-colors"
       >
         Start new campaign
       </button>

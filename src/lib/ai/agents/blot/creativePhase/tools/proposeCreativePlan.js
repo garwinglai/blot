@@ -34,7 +34,8 @@ export const ANCHOR_SOURCE_TYPES = [
 ];
 
 export const angleProposalSchema = z.object({
-  label: z.string().min(1),
+  label: z.string().min(1)
+    .describe("Plain, descriptive name (3-6 words) the user can pick at a glance — state what the angle SELLS, not a cutesy ad headline. Good: 'Cheaper than disposables', 'Won't leak on your floors', 'Made by pet owners', '20% off first order'. Bad: 'The Floor Problem', 'Ditch the Rolls', 'Don't Hide It'."),
   // Legacy free-text framework field — kept for backward compat with
   // existing tests/data. New work uses body_framework below which is
   // enum-typed and actually drives generation.
@@ -62,6 +63,14 @@ export const angleProposalSchema = z.object({
   // sentence, the angle is generic slop and shouldn't be proposed.
   competitor_differentiation: z.string().min(10)
     .describe("One sentence: why a competitor in this category can't claim this same angle. If you can't answer, drop the angle."),
+  // Buyer reason — THE DISTINCT REASON this person takes the objective
+  // action. This is the load-bearing diversity dimension, one level above
+  // angle_strategy: two angles can carry different angle_strategy labels and
+  // still sell the SAME core benefit ("it looks good" as pain, then identity,
+  // then social proof). That cohort tests one hypothesis three times. Forcing
+  // a unique buyer_reason per angle is what makes the test actually teach.
+  buyer_reason: z.string().min(12)
+    .describe("The DISTINCT reason this person buys / signs up — the specific purchase driver this angle sells OR the specific objection it removes. Must be materially different from every other angle's. Two angles selling the same core benefit (e.g. both 'it looks good in your home') is a failed cohort even when their angle_strategy labels differ. Phrase it as the buyer's reason, not a strategy label: 'it actually stops leaks on hardwood', 'one washable pad beats a year of disposables', 'my dog will actually use it'."),
   // Angle strategy — THE MOTIVATION the angle attacks. Required, because
   // this is the load-bearing diversity dimension. Two angles with the same
   // angle_strategy are functionally the same angle — they test the same
@@ -69,7 +78,7 @@ export const angleProposalSchema = z.object({
   // buyer motivations. Without enforced diversity here, the cohort collapses
   // to "8 framings of the same lever" and the test teaches nothing.
   angle_strategy: z.enum(ANGLE_STRATEGIES)
-    .describe("Which buyer motivation this angle attacks. PICK ONE. Across the cohort, MAXIMIZE diversity — propose at most ONE angle per strategy when the buffet has ≤8 angles. pain/desire/time_saving/effort_saving/identity/status/risk_reversal/social_proof/novelty/authority/cost_value. If you can't fit a unique strategy, drop the angle instead of duplicating one."),
+    .describe("Which buyer motivation this angle attacks. PICK ONE. Across the cohort, MAXIMIZE diversity — propose at most ONE angle per strategy when the buffet has ≤8 angles. pain/desire/time_saving/effort_saving/identity/status/risk_reversal/social_proof/novelty/authority/cost_value/offer. CONDITIONAL: use social_proof ONLY when real reviews/sales data exist, and offer ONLY when a real promotion (discount, free shipping, bundle, guarantee) exists — never invent either. If you can't fit a unique strategy, drop the angle instead of duplicating one."),
   // Strategy decisions surfaced to the user at proposal time so they can
   // see+approve them BEFORE generation runs. Today these are derived inside
   // the per-ad prompt; making them load-bearing at the angle level means
@@ -100,11 +109,30 @@ export const gapSchema = z.object({
 export const creativePlanProposalSchema = z.object({
   rationale: z.string().min(20)
     .describe("Why this overall angle set — what voice anchors, learnings, and constraints drove it"),
+  // STEP 0 thinking, captured as a field so the model actually does it before
+  // writing angles (mirrors the generator's differentiation_plan). Forces the
+  // model to enumerate the buyer's real purchase drivers + objections, then
+  // map each angle to a DISTINCT one — the antidote to "one benefit, N framings".
+  buyer_reason_map: z.string().min(40)
+    .describe("STEP 0, written BEFORE the angles: the real reasons this audience takes the objective action (functional + emotional) and the top objections that stop them, then one line mapping each angle to the DISTINCT driver/objection it owns. Proves no two angles share a reason."),
   angles: z.array(angleProposalSchema).min(1).max(8),
   asset_mapping: z.array(assetMappingSchema).optional()
     .describe("Optional. Blot can leave this empty and assign assets at generation time."),
   gaps: z.array(gapSchema).optional(),
-});
+}).refine(
+  (plan) => {
+    // Hard uniqueness guard — the prompt instructs unique angle_strategy per
+    // angle, but instruction alone isn't enforcement. Buffet caps at 8 and
+    // there are 11 strategies, so strict uniqueness is always achievable.
+    const strategies = (plan.angles || []).map((a) => a.angle_strategy);
+    return new Set(strategies).size === strategies.length;
+  },
+  {
+    message:
+      "Each angle must use a UNIQUE angle_strategy — duplicate strategies retest the same hypothesis. Re-aim the duplicate at a different buyer motivation or drop it.",
+    path: ["angles"],
+  },
+);
 
 export function createProposeCreativePlanTool(ctx) {
   const { supabase, userId } = ctx || {};

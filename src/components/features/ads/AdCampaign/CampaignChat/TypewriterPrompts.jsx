@@ -101,7 +101,7 @@ export default function TypewriterPrompts() {
 
   return (
     <span
-      className="text-sm leading-normal text-paper/80 font-light truncate"
+      className="text-sm leading-normal text-cream/80 font-light truncate"
       aria-live="polite"
       aria-label={`Example: ${visibleText}`}
     >

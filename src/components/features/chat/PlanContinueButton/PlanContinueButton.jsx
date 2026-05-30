@@ -35,7 +35,7 @@ export default function PlanContinueButton() {
         type="button"
         onClick={handleClick}
         disabled={clicked}
-        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium rounded-full bg-ink text-paper hover:bg-ink/90 shadow-sm transition-colors disabled:opacity-70 disabled:cursor-not-allowed disabled:hover:bg-ink"
+        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium rounded-full bg-coal text-cream hover:bg-coal/90 shadow-sm transition-colors disabled:opacity-70 disabled:cursor-not-allowed disabled:hover:bg-coal"
       >
         {clicked ? (
           <>

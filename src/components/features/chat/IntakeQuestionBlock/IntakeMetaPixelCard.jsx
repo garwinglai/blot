@@ -418,7 +418,7 @@ function PixelRow({ pixel, isSelected, isSaved, onSelect }) {
       type="button"
       onClick={onSelect}
       className={`w-full flex items-center gap-3 px-2.5 py-2 rounded-md text-left transition-colors ${
-        isSelected ? "bg-ink/5" : "hover:bg-slate/5"
+        isSelected ? "bg-coal/5" : "hover:bg-slate/5"
       }`}
     >
       <span
@@ -426,7 +426,7 @@ function PixelRow({ pixel, isSelected, isSaved, onSelect }) {
           isSelected ? "border-ink" : "border-slate/30"
         }`}
       >
-        {isSelected && <span className="w-2 h-2 rounded-full bg-ink" />}
+        {isSelected && <span className="w-2 h-2 rounded-full bg-coal" />}
       </span>
       <div className="flex-1 min-w-0">
         <span className="text-[13px] font-medium text-ink block truncate">{pixel.name}</span>

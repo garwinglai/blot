@@ -24,7 +24,7 @@ export default function EmptyState({ onAnalyze, error, isAnalyzing }) {
         type="button"
         onClick={onAnalyze}
         disabled={isAnalyzing}
-        className="inline-flex items-center gap-2 text-[14px] font-medium text-paper bg-plum hover:bg-plum/90 transition-colors px-4 py-2 rounded-md disabled:opacity-60"
+        className="inline-flex items-center gap-2 text-[14px] font-medium text-cream bg-plum hover:bg-plum/90 transition-colors px-4 py-2 rounded-md disabled:opacity-60"
       >
         <SparklesIcon className={`w-4 h-4 ${isAnalyzing ? "animate-pulse" : ""}`} />
         {isAnalyzing ? "Analyzing..." : "Analyze campaign"}

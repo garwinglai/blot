@@ -11,7 +11,7 @@ import { scanMentions } from "../utils/resolveMentions";
  * typing — is rendered with its own highlight and NOT flagged as unresolved.
  */
 export default function ChatInputTextOverlay({ value, trigger, products, assets }) {
-  if (!value) return <span className="text-paper">{value}</span>;
+  if (!value) return <span className="text-cream">{value}</span>;
 
   const triggerStart = trigger?.triggerIndex ?? -1;
   const triggerEnd = triggerStart >= 0 ? triggerStart + 1 + (trigger?.query?.length || 0) : -1;
@@ -30,7 +30,7 @@ export default function ChatInputTextOverlay({ value, trigger, products, assets 
       if (skipRange && triggerStart >= seg.start && triggerEnd <= seg.end) {
         renderActiveTrigger(parts, value, seg.start, triggerStart, triggerEnd, seg.end);
       } else {
-        parts.push(<span key={`text-${seg.start}`} className="text-paper">{slice}</span>);
+        parts.push(<span key={`text-${seg.start}`} className="text-cream">{slice}</span>);
       }
     } else if (seg.resolved) {
       parts.push(
@@ -56,7 +56,7 @@ export default function ChatInputTextOverlay({ value, trigger, products, assets 
 function renderActiveTrigger(parts, value, sliceStart, triggerStart, triggerEnd, sliceEnd) {
   if (triggerStart > sliceStart) {
     parts.push(
-      <span key={`before-trigger-${sliceStart}`} className="text-paper">
+      <span key={`before-trigger-${sliceStart}`} className="text-cream">
         {value.slice(sliceStart, triggerStart)}
       </span>
     );
@@ -68,14 +68,14 @@ function renderActiveTrigger(parts, value, sliceStart, triggerStart, triggerEnd,
   );
   if (triggerEnd > triggerStart + 1) {
     parts.push(
-      <span key={`query-${triggerStart}`} className="text-paper">
+      <span key={`query-${triggerStart}`} className="text-cream">
         {value.slice(triggerStart + 1, triggerEnd)}
       </span>
     );
   }
   if (sliceEnd > triggerEnd) {
     parts.push(
-      <span key={`after-trigger-${triggerEnd}`} className="text-paper">
+      <span key={`after-trigger-${triggerEnd}`} className="text-cream">
         {value.slice(triggerEnd, sliceEnd)}
       </span>
     );

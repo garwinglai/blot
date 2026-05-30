@@ -311,7 +311,7 @@ const ProductRow = forwardRef(function ProductRow({ product, isSelected, onSelec
       }}
       className={`w-full flex flex-col gap-2 px-3 py-2.5 rounded-lg border text-left transition-colors cursor-pointer
         ${isSelected
-          ? "border-ink bg-ink/5"
+          ? "border-ink bg-coal/5"
           : "border-slate/15 hover:border-slate/30 hover:bg-slate/3"
         }`}
     >
@@ -327,8 +327,8 @@ const ProductRow = forwardRef(function ProductRow({ product, isSelected, onSelec
           <p className="text-[13px] font-medium text-ink truncate">{name}</p>
         </div>
         {isSelected && (
-          <div className="w-5 h-5 rounded-full bg-ink flex items-center justify-center shrink-0">
-            <svg className="w-3 h-3 text-paper" fill="none" viewBox="0 0 24 24" strokeWidth={3} stroke="currentColor">
+          <div className="w-5 h-5 rounded-full bg-coal flex items-center justify-center shrink-0">
+            <svg className="w-3 h-3 text-cream" fill="none" viewBox="0 0 24 24" strokeWidth={3} stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
             </svg>
           </div>

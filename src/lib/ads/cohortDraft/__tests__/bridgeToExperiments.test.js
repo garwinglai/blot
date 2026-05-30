@@ -97,16 +97,18 @@ describe("bridgeCohortToRows (pure transform)", () => {
 });
 
 describe("persistBridge (I/O)", () => {
-  function makeSupabase({ insertedExperiments, assetRows = [] }) {
-    const calls = { deletes: [], experiments: null, generatedAds: null };
+  function makeSupabase({ insertedExperiments, assetRows = [], priorExperiments = [] }) {
+    const calls = { experiments: null, generatedAds: null, generatedAdsWipeIds: null };
     return {
       from: (table) => {
         if (table === "generated_ads") {
           return {
+            // Wipe path: delete().in("experiment_id", ids).eq("user_id", uid)
             delete: () => ({
-              eq: () => ({
-                eq: () => Promise.resolve({ error: null }),
-              }),
+              in: (_col, ids) => {
+                calls.generatedAdsWipeIds = ids;
+                return { eq: () => Promise.resolve({ error: null }) };
+              },
             }),
             insert: (rows) => {
               calls.generatedAds = rows;
@@ -116,6 +118,12 @@ describe("persistBridge (I/O)", () => {
         }
         if (table === "creative_experiments") {
           return {
+            // Prior-experiments lookup: select("id").eq("plan_id").eq("user_id")
+            select: () => ({
+              eq: () => ({
+                eq: () => Promise.resolve({ data: priorExperiments, error: null }),
+              }),
+            }),
             delete: () => ({
               eq: () => ({
                 eq: () => Promise.resolve({ error: null }),
@@ -188,5 +196,36 @@ describe("persistBridge (I/O)", () => {
       creatives: [{ ad_index: 0, angle: null }],
     });
     expect(result).toEqual({ experiment_count: 0, ad_count: 0 });
+  });
+
+  // Regression: generated_ads has no plan_id column — it links to a plan only
+  // through experiment_id. Writing plan_id caused a 500 ("Could not find the
+  // 'plan_id' column of 'generated_ads' in the schema cache") at approve-creatives.
+  it("does not write plan_id onto generated_ads rows", async () => {
+    const creatives = [
+      completeCreative({ ad_index: 0, angleLabel: "Benefit", headline: "H1", primary: "P1", cta: "SHOP_NOW", asset: "asset-A" }),
+    ];
+    const supabase = makeSupabase({
+      insertedExperiments: [{ id: "exp-1", angle_id: "benefit" }],
+      assetRows: [{ id: "asset-A", storage_path: "u1/a.jpg", file_name: "a.jpg" }],
+    });
+    await persistBridge({ supabase, userId: "u1", planId: "p1", creatives });
+    const ads = supabase._calls.generatedAds;
+    expect(ads).toHaveLength(1);
+    expect(ads[0]).not.toHaveProperty("plan_id");
+    expect(ads[0].experiment_id).toBe("exp-1");
+  });
+
+  it("wipes prior generated_ads by experiment_id (not plan_id) on re-approve", async () => {
+    const creatives = [
+      completeCreative({ ad_index: 0, angleLabel: "Benefit", headline: "H1", primary: "P1", cta: "SHOP_NOW", asset: "asset-A" }),
+    ];
+    const supabase = makeSupabase({
+      insertedExperiments: [{ id: "exp-new", angle_id: "benefit" }],
+      assetRows: [{ id: "asset-A", storage_path: "u1/a.jpg", file_name: "a.jpg" }],
+      priorExperiments: [{ id: "exp-old-1" }, { id: "exp-old-2" }],
+    });
+    await persistBridge({ supabase, userId: "u1", planId: "p1", creatives });
+    expect(supabase._calls.generatedAdsWipeIds).toEqual(["exp-old-1", "exp-old-2"]);
   });
 });

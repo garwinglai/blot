@@ -209,7 +209,7 @@ export default function IntakeCustomerListCard({
             type="button"
             onClick={openAudiencesPanel}
             disabled={disabled}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-ink/25 bg-transparent text-ink text-[12px] font-medium hover:bg-ink/5 hover:border-ink/40 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-ink/25 bg-transparent text-ink text-[12px] font-medium hover:bg-coal/5 hover:border-ink/40 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <PlusIcon className="w-3.5 h-3.5" />
             Add audience
@@ -342,7 +342,7 @@ function EmptyState({ onAdd, disabled }) {
         type="button"
         onClick={onAdd}
         disabled={disabled}
-        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-ink text-white text-[12px] font-medium hover:bg-ink/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-coal text-white text-[12px] font-medium hover:bg-coal/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
       >
         <PlusIcon className="w-3.5 h-3.5" />
         Add audience
@@ -387,7 +387,7 @@ function AudienceRow({ list, state, isSelected, selectable = true, onSelect, dis
         ${!selectable
           ? "border-slate/15 bg-slate/3 opacity-60 cursor-not-allowed"
           : isSelected
-            ? "border-ink bg-ink/5"
+            ? "border-ink bg-coal/5"
             : "border-slate/15 hover:border-slate/30 hover:bg-slate/3"
         }
         ${disabled ? "disabled:opacity-50" : ""}
@@ -407,8 +407,8 @@ function AudienceRow({ list, state, isSelected, selectable = true, onSelect, dis
         </p>
       </div>
       {isSelected && selectable && (
-        <div className="w-5 h-5 rounded-full bg-ink flex items-center justify-center shrink-0">
-          <svg className="w-3 h-3 text-paper" fill="none" viewBox="0 0 24 24" strokeWidth={3} stroke="currentColor">
+        <div className="w-5 h-5 rounded-full bg-coal flex items-center justify-center shrink-0">
+          <svg className="w-3 h-3 text-cream" fill="none" viewBox="0 0 24 24" strokeWidth={3} stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
           </svg>
         </div>

@@ -21,7 +21,7 @@ export const MODE_LABELS = {
 };
 
 export const MODE_COLORS = {
-  plan: "text-paper/60",
+  plan: "text-cream/60",
   analyze: "text-apricot/80",
   converse: null,
   build: "text-plum/70",

@@ -19,6 +19,8 @@ import { validateGeneratedAd, joinBreakdown } from "./singleAdSchema";
 import { buildCohortPrompt } from "./buildCohortPrompt";
 import { frameworkForAngle } from "./frameworks";
 import { sanitizeGeneratedAd } from "./sanitizeCopy";
+import { detectFabricatedSocialProof, fabricationCorrections } from "./fabricationGuard";
+import { generateSingleAd } from "./generateSingleAd";
 
 const COHORT_TIMEOUT_MS = 180000; // 3 min for the whole set
 
@@ -78,6 +80,56 @@ export async function generateCohort({ ctx, angles, targets }) {
         angle: ad.angle_label,
         framework: framework.id,
         warnings,
+      });
+    }
+  }
+
+  // Deterministic fabrication guard — never ship invented social proof. The
+  // prompt forbids it, but the model still reaches for "10/10" / "thousands
+  // switched" when it has nothing real. Detect offenders and regenerate just
+  // those ads ONCE with an explicit correction. If a regen still fabricates we
+  // log it loudly and ship the regen anyway — generation must not hard-block on
+  // a stubborn model (prevention + this pass make a repeat rare). Iterate a
+  // snapshot so the in-place replacement below doesn't disturb the loop.
+  for (const ad of [...ads]) {
+    const findings = detectFabricatedSocialProof(ad);
+    if (findings.length === 0) continue;
+    const angle = anglesByLabel.get(ad.angle_label) || null;
+    console.warn("[generateCohort] fabricated social proof → corrective regen", {
+      ad_index: ad.ad_index,
+      angle: ad.angle_label,
+      findings: findings.map((f) => ({ kind: f.kind, text: f.text })),
+    });
+    try {
+      const priorOpenings = ads
+        .filter((a) => a !== ad && a.angle_label === ad.angle_label)
+        .map((a) => ({ opening: a.primary_text_breakdown?.[0]?.text || "" }));
+      const fixed = await generateSingleAd({
+        ctx,
+        angle,
+        adIndex: ad.ad_index,
+        priorAdsInAngle: priorOpenings,
+        corrections: fabricationCorrections(findings),
+      });
+      sanitizeGeneratedAd(fixed);
+      const joinedFixed = joinBreakdown(fixed.primary_text_breakdown);
+      if (joinedFixed && joinedFixed !== fixed.primary_text) fixed.primary_text = joinedFixed;
+      // Preserve cohort-only fields generateSingleAd doesn't set.
+      fixed.ad_index = ad.ad_index;
+      fixed.angle_label = ad.angle_label;
+      const i = ads.indexOf(ad);
+      if (i !== -1) ads[i] = fixed;
+      const still = detectFabricatedSocialProof(fixed);
+      if (still.length > 0) {
+        console.error("[generateCohort] corrective regen STILL fabricated — shipping flagged", {
+          ad_index: fixed.ad_index,
+          findings: still.map((f) => ({ kind: f.kind, text: f.text })),
+        });
+      }
+    } catch (err) {
+      console.error("[generateCohort] corrective regen failed — keeping original (flagged)", {
+        ad_index: ad.ad_index,
+        error: err?.message,
       });
     }
   }

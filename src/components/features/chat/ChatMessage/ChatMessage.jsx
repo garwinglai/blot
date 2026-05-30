@@ -43,6 +43,7 @@ import {
 } from "../StrategistCards";
 import { PlanContinueButton } from "../PlanContinueButton";
 import { PlanIntentSuggestion } from "../PlanIntentSuggestion";
+import { OpenResearchPanelCard } from "../OpenResearchPanelCard";
 import { GeneratedImageList } from "../GeneratedImageCard";
 
 
@@ -85,7 +86,7 @@ function GoChip({ children, onSendMessage, stale }) {
       disabled={disabled}
       onClick={() => onSendMessage?.("Go")}
       title={stale ? "You've already moved past this — start a new turn to continue." : undefined}
-      className="inline-flex items-center gap-0.5 mx-1 px-2.5 py-1 rounded-md bg-plum text-paper text-[11px] font-semibold leading-none align-middle hover:bg-plum/85 disabled:opacity-50 disabled:cursor-default disabled:hover:bg-plum transition-colors cursor-pointer"
+      className="inline-flex items-center gap-0.5 mx-1 px-2.5 py-1 rounded-md bg-plum text-cream text-[11px] font-semibold leading-none align-middle hover:bg-plum/85 disabled:opacity-50 disabled:cursor-default disabled:hover:bg-plum transition-colors cursor-pointer"
     >
       <span>{children}</span>
       <ChevronRightSolid className="w-3 h-3" />
@@ -220,7 +221,7 @@ function MessageContent({ content, isUser, variant, onSendMessage, goChipStale, 
   // User messages in campaign chat: also markdown
   if (isCampaign) {
     return (
-      <div className="text-[14px] leading-relaxed text-paper [&_strong]:font-semibold">
+      <div className="text-[14px] leading-relaxed text-cream [&_strong]:font-semibold">
         <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>{inlinePanelLinks(clean)}</ReactMarkdown>
       </div>
     );
@@ -232,7 +233,7 @@ function MessageContent({ content, isUser, variant, onSendMessage, goChipStale, 
   const parts = parseContent(content, { products, assets });
   const colors = USER_MENTION_COLORS;
   return (
-    <p className="whitespace-pre-wrap leading-relaxed text-paper text-[14px]">
+    <p className="whitespace-pre-wrap leading-relaxed text-cream text-[14px]">
       {parts.map((part, index) => {
         if (part.type === "mention") {
           const styleKey = part.unresolved ? "unresolved" : part.mentionType;
@@ -345,7 +346,7 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
     return (
       <div className="py-2">
         <div
-          className="inline-block bg-ink text-paper px-4 py-3 max-w-[85%] text-sm"
+          className="inline-block bg-coal text-cream px-4 py-3 max-w-[85%] text-sm"
           style={{ borderRadius: "12px 12px 12px 0" }}
         >
           <MessageContent content={message.content} isUser={true} variant={variant} products={products} assets={assets} />
@@ -555,6 +556,9 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
             onStartPlanning={onStartPlanning}
             isPlanning={isPlanning}
           />
+        )}
+        {message.metadata?.research_results && (
+          <OpenResearchPanelCard research={message.metadata.research_results} />
         )}
         {message.metadata?.intake_card_request && (() => {
           const req = message.metadata.intake_card_request;

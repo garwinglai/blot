@@ -259,7 +259,7 @@ export default function ProductManagementPanel() {
             <button
               type="button"
               onClick={() => setShowAddMenu((v) => !v)}
-              className="flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium text-white bg-ink hover:bg-ink/85 rounded-lg shadow-sm transition-colors"
+              className="flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium text-white bg-coal hover:bg-coal/85 rounded-lg shadow-sm transition-colors"
             >
               <PlusIcon className="w-3.5 h-3.5" />
               Add

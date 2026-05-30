@@ -1,0 +1,78 @@
+/**
+ * Saved Competitor Ads API
+ * GET  /api/research/saved  — list current user's saved ads (most recent first)
+ * POST /api/research/saved  — save a competitor ad (idempotent per (user, meta_ad_id))
+ */
+
+import { NextResponse } from "next/server";
+import { getAuthUser } from "@/lib/utils/withAuth";
+
+export async function GET() {
+  try {
+    const { user, error: authError, supabase } = await getAuthUser();
+    if (authError || !user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const { data, error } = await supabase
+      .from("saved_competitor_ads")
+      .select("id, meta_ad_id, search_term, ad_data, saved_at")
+      .eq("user_id", user.id)
+      .order("saved_at", { ascending: false });
+
+    if (error) {
+      console.error("[research/saved GET] DB error:", error);
+      return NextResponse.json({ error: "Failed to load saved ads" }, { status: 500 });
+    }
+
+    return NextResponse.json({ ads: data || [] });
+  } catch (err) {
+    console.error("[research/saved GET] error:", err);
+    return NextResponse.json({ error: err?.message || "Failed to load saved ads" }, { status: 500 });
+  }
+}
+
+export async function POST(request) {
+  try {
+    const { user, error: authError, supabase } = await getAuthUser();
+    if (authError || !user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const body = await request.json();
+    const { meta_ad_id, search_term, ad_data } = body || {};
+
+    if (!meta_ad_id || typeof meta_ad_id !== "string") {
+      return NextResponse.json({ error: "meta_ad_id required" }, { status: 400 });
+    }
+    if (!ad_data || typeof ad_data !== "object") {
+      return NextResponse.json({ error: "ad_data required" }, { status: 400 });
+    }
+
+    // Idempotent: re-saving the same ad returns the existing row instead of
+    // erroring on the (user_id, meta_ad_id) unique constraint.
+    const { data, error } = await supabase
+      .from("saved_competitor_ads")
+      .upsert(
+        {
+          user_id: user.id,
+          meta_ad_id,
+          search_term: search_term || null,
+          ad_data,
+        },
+        { onConflict: "user_id,meta_ad_id", ignoreDuplicates: false },
+      )
+      .select("id, meta_ad_id, search_term, ad_data, saved_at")
+      .single();
+
+    if (error) {
+      console.error("[research/saved POST] DB error:", error);
+      return NextResponse.json({ error: "Failed to save ad" }, { status: 500 });
+    }
+
+    return NextResponse.json({ ad: data });
+  } catch (err) {
+    console.error("[research/saved POST] error:", err);
+    return NextResponse.json({ error: err?.message || "Failed to save ad" }, { status: 500 });
+  }
+}

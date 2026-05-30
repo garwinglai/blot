@@ -71,7 +71,7 @@ export default function ProductSelectionChoice({
                   className="absolute top-2 right-2 w-6 h-6 rounded-full bg-plum flex items-center justify-center"
                   aria-hidden
                 >
-                  <CheckIcon className="w-4 h-4 text-paper" />
+                  <CheckIcon className="w-4 h-4 text-cream" />
                 </span>
               )}
             </button>

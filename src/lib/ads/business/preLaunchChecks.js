@@ -14,9 +14,8 @@
 
 import { getPixelsForAdAccount, computePixelStatus } from "@/services/meta/pixel";
 import { resolvePixel, checkPixelHealth } from "./pixelResolution";
+import { planNeedsPixel } from "./planNeedsPixel";
 import { getPlanLandingUrl } from "@/lib/ads/plan/planAccessors";
-
-const PIXEL_REQUIRED_OBJECTIVES = ["SALES", "OUTCOME_SALES", "LEADS", "OUTCOME_LEADS"];
 
 const REMEDIATION_STEPS = {
   missing: [
@@ -49,8 +48,7 @@ export async function runPreLaunchChecks(planData, { accessToken, adAccountId })
   const warnings = [];
   let pixelResolution = null;
 
-  const objective = planData.objective || "";
-  const needsPixel = PIXEL_REQUIRED_OBJECTIVES.includes(objective);
+  const needsPixel = planNeedsPixel(planData).required;
 
   if (needsPixel && accessToken && adAccountId) {
     try {

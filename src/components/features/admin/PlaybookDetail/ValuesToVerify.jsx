@@ -10,7 +10,7 @@ export default function ValuesToVerify({ values }) {
       {values.map((v) => (
         <span
           key={v}
-          className="px-2.5 py-1 text-xs font-mono bg-ink/5 text-ink/70 rounded-md border border-slate/15"
+          className="px-2.5 py-1 text-xs font-mono bg-coal/5 text-ink/70 rounded-md border border-slate/15"
         >
           {v}
         </span>

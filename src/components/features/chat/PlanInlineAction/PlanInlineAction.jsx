@@ -22,7 +22,7 @@ export default function PlanInlineAction({ onViewPlan, viewed }) {
       <button
         type="button"
         onClick={onViewPlan}
-        className="flex items-center gap-2 px-3.5 py-1.5 text-[13px] font-medium rounded-md bg-ink text-white hover:bg-ink/90 transition-colors"
+        className="flex items-center gap-2 px-3.5 py-1.5 text-[13px] font-medium rounded-md bg-coal text-white hover:bg-coal/90 transition-colors"
       >
         <DocumentTextIcon className="w-4 h-4" />
         View Plan

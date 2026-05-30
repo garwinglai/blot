@@ -159,9 +159,9 @@ function MetricsTooltip() {
     <div className="group relative">
       <InformationCircleIcon className="w-4 h-4 text-slate/40 hover:text-slate/60" />
       <div className="absolute right-0 top-full mt-2 z-20 hidden group-hover:block">
-        <div className="bg-ink text-paper text-xs p-3 rounded-lg shadow-lg w-72">
+        <div className="bg-coal text-cream text-xs p-3 rounded-lg shadow-lg w-72">
           <p className="font-medium mb-2">How to read this</p>
-          <p className="text-paper/80 leading-relaxed">
+          <p className="text-cream/80 leading-relaxed">
             Left: funnel volume — bar length shows drop-off stage to stage. Right: each rate vs your industry median. Emerald = ahead, amber/apricot = behind.
           </p>
         </div>

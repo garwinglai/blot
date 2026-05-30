@@ -61,12 +61,18 @@
  * in review language" opener is accurate and relatable but slow — the punch
  * arrives at the end of the sentence. These moves front-load the punch.
  */
+// Examples below are drawn from a SPREAD of unrelated categories (shoe,
+// mattress, coffee, skincare, fintech) on purpose: a single category here
+// is a contamination bug — when the example's subject matches the brand, the
+// model copies the line verbatim instead of the technique (an early pee-pad
+// brand's hooks came out as the pee-pad example lines word-for-word). Spread
+// + the "these are unrelated" note in renderHookMoves keeps them illustrative.
 export const HOOK_MOVES = [
-  { name: "CONTRAST", how: "Two things they think can't coexist, then deny it. \"Cute or leak-proof. Pick one.\"" },
-  { name: "INDICTMENT", how: "Call out the broken status quo. \"Most pee pads were designed by people who never look at one.\"" },
-  { name: "NUMBER", how: "Lead with a surprising figure. \"A $0.30 pad is ruining a $4,000 floor.\" (cite the number)" },
-  { name: "QUESTION", how: "A question that itches, not rhetorical. \"Why does the nicest room in your home have a pee pad in it?\"" },
-  { name: "CONFESSION", how: "Name the quiet ritual they secretly do. \"You hide the pee pad when guests come. Every time.\"" },
+  { name: "CONTRAST", how: "Two things they think can't coexist, then deny it. (running shoe) \"Cushioned or fast. This one's both.\"" },
+  { name: "INDICTMENT", how: "Call out the broken status quo. (mattress) \"Most mattresses are sold by people who never sleep past the showroom.\"" },
+  { name: "NUMBER", how: "Lead with a surprising figure. (coffee) \"Your café run is $1,900 a year.\" (cite the number)" },
+  { name: "QUESTION", how: "A question that itches, not rhetorical. (skincare) \"Why does your moisturizer quit by noon?\"" },
+  { name: "CONFESSION", how: "Name the quiet ritual they secretly do. (budgeting app) \"You check your balance, then close the app fast. Every time.\"" },
 ];
 
 /**
@@ -97,28 +103,28 @@ export const HPPA = {
       purpose:
         "Stop the scroll in under 2 seconds. Put the charged idea in the FIRST 5-7 words — no windup, no scene-setting. Pick exactly ONE move and lead with it: CONTRAST, INDICTMENT, NUMBER, QUESTION, or CONFESSION (see the Hook moves list). Often a fragment, not a full sentence. Keep it under ~60 chars. BANNED: scene-setting openers (\"You spent hours getting your place right...\") and category leads (\"Stylish shoppers everywhere...\") — the punch must be at the START, not buried at the end. Only set source if the move is NUMBER and cites a real stat.",
       requires_citation: false,
-      example: "You hide the pee pad when guests come. Every time.",
+      example: "You packed it with ice. Lukewarm by lunch.",
     },
     {
       name: "PAYOFF",
       purpose:
-        "State what CHANGES for the reader — the result, the after-state — NOT a feature. The version of their life or their space once the hook's tension is gone. Lead with the result. One short sentence, under ~80 chars. Match the angle's strategy: pain / identity / status angles → the emotional payoff (\"the first one you'll actually leave out\"); cost_value / time_saving / effort_saving angles → the practical payoff (\"your floors stay protected\", \"stop rebuying every month\").",
+        "State what CHANGES for the reader — the result, the after-state — NOT a feature. The version of their life once the hook's tension is gone. Lead with the result. One short sentence, under ~80 chars. Match the angle's strategy: pain / identity / status angles → the emotional payoff (the after-state they want to feel); cost_value / time_saving / effort_saving angles → the practical payoff (\"you stop rebuying it every month\", \"you get your evening back\").",
       requires_citation: false,
-      example: "The Ellie Pad is the first one you'll leave right out.",
+      example: "It's still cold at dinner.",
     },
     {
       name: "PROOF",
       purpose:
-        "Make the payoff believable. Name the specific feature, material, or mechanism AND cash it into WHY the payoff is real (feature → so-what). Fold in speed (how fast they get the result) or ease (how little effort) when true — those multiply the value. One sentence, under ~90 chars. Cite the brand fact, product spec, or review that documents the claim.",
+        "Make the payoff believable with ONE concrete proof point — not a list. Name the SINGLE most convincing specific (a number, a material, or the mechanism) and cash it into WHY the payoff is real (feature → so-what). A string of stacked adjectives (\"ultra-absorbent, leak-proof, machine-washable, reusable\") is NOT proof, it's a spec sheet — pick the one that matters and make the reader believe it. Fold in speed or ease only when that IS the proof. One sentence, under ~90 chars. Cite the brand fact, product spec, or review that documents the claim.",
       requires_citation: true,
-      example: "Leak-proof core and machine-washable, so one pad lasts the year.",
+      example: "Double-wall vacuum steel holds the cold a full 24 hours.",
     },
     {
       name: "ASK",
       purpose:
         "One low-friction next step. If the brand offers a guarantee, free returns, or a trial, put it here — it kills purchase fear. Keep it short, under ~50 chars.",
       requires_citation: false,
-      example: "Try it 30 days, refund if it ever leaks.",
+      example: "Try it 30 days, refund if it ever goes warm.",
     },
   ],
 };
@@ -295,6 +301,7 @@ export const ANGLE_STRATEGIES = [
   "novelty",
   "authority",
   "cost_value",
+  "offer",
 ];
 
 const ANGLE_STRATEGY_GUIDANCE = {
@@ -305,10 +312,11 @@ const ANGLE_STRATEGY_GUIDANCE = {
   identity: "Sells who you become or who you are. Addresses self-image — 'people like me' use this.",
   status: "Sells what owning this signals to others. Attaches the product to a position the audience wants to be seen in.",
   risk_reversal: "Sells the absence of risk. Attacks the fear blocking purchase — money-back, free returns, guarantee.",
-  social_proof: "Sells momentum. Shows that people like the audience have already chosen this — counts, reviews, names.",
+  social_proof: "Sells momentum. Shows that people like the audience have already chosen this — counts, reviews, names. Only valid when REAL reviews or sales data exist; never use on a brand with no reviews.",
   novelty: "Sells the new. Attacks the curiosity gap — something the audience hasn't seen before in this category.",
   authority: "Sells expertise. Attaches credibility — expert-validated, science-backed, named-source endorsed.",
   cost_value: "Sells the dollar math. Shows what the audience saves or what they get for less than they expected.",
+  offer: "Sells the deal itself — a discount, free shipping, bundle, or limited-time promotion as the reason to act now. Only valid when a REAL offer exists in the brand context or the conversation; never invent a promotion.",
 };
 
 export function angleStrategyGuidance(id) {

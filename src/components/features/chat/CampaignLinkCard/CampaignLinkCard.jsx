@@ -28,7 +28,7 @@ export default function CampaignLinkCard({ campaignId, campaignName, loading = f
   if (!campaignId) return null;
 
   function handleClick() {
-    openPanel("campaigns", { campaignId, tab: "plan" });
+    openPanel("plan", { campaignId, tab: "plan" });
   }
 
   return (

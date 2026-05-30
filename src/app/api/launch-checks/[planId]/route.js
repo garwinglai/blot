@@ -1,8 +1,10 @@
 /**
  * GET /api/launch-checks/:planId
  *
- * Aggregates every pre-launch gate + warning into one response so the
- * LaunchReviewView can render the full panel from a single fetch.
+ * Returns only the HARD, blocking gates the user must fulfill before a plan
+ * can be pushed to Meta: Meta account connected, Facebook page selected,
+ * funding source configured, and (when the plan needs one) a conversion
+ * pixel. Soft advisories are intentionally not surfaced here.
  *
  * Response shape:
  * {
@@ -10,8 +12,7 @@
  *     { id, ok, severity, title, detail, cta: { label, href }, meta? },
  *     ...
  *   ],
- *   allHardGatesPassed: boolean,        // every severity:'hard' has ok:true
- *   hasSoftWarnings:    boolean,        // any severity:'soft' with ok:false
+ *   allHardGatesPassed: boolean,        // every gate has ok:true
  *   generated_at: ISO timestamp
  * }
  *
@@ -21,15 +22,20 @@
 
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
-import { getIndustryByLabel } from "@/playbooks/industriesMeta";
 import {
   checkMetaAccountConnected,
   checkFacebookPageSelected,
   checkFundingSource,
-  computePlacementCoverage,
-  buildPlacementCoverageGate,
-  buildComplianceRecap,
+  checkPixel,
 } from "@/services/meta/checks";
+
+// Live integration status — never serve a cached response. Without these,
+// the browser or Next.js's route-handler layer can serve a stale "page not
+// selected" payload right after the user finishes embedded signup.
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
+const NO_STORE_HEADERS = { "Cache-Control": "no-store, max-age=0" };
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -60,50 +66,42 @@ export async function GET(_request, { params }) {
     }
 
     // ── Integration row (Meta account)
-    const { data: integration } = await supabase
+    // Embedded signup writes one row per granted ad account, so a user with
+    // multiple accounts has multiple active rows. Don't use .maybeSingle() —
+    // it errors when more than one row matches, which would silently make
+    // the gate read "not connected" even though Meta is fully linked.
+    // Prefer a row with an ad_account_id; fall back to any active row (so
+    // the "no accounts selected" state still surfaces correctly).
+    const { data: integrationRows, error: integrationErr } = await supabase
       .from("user_integrations")
       .select("*")
       .eq("user_id", user.id)
       .eq("platform", "meta")
-      .eq("is_active", true)
-      .maybeSingle();
-
-    // ── Brand kit (for industry + compliance recap)
-    const { data: brandKit } = await supabase
-      .from("branding")
-      .select("business_id")
-      .limit(1)
-      .maybeSingle();
-    let industryLabel = null;
-    if (brandKit?.business_id) {
-      const { data: business } = await supabase
-        .from("business_profiles")
-        .select("industry")
-        .eq("id", brandKit.business_id)
-        .maybeSingle();
-      industryLabel = business?.industry || null;
+      .eq("is_active", true);
+    if (integrationErr) {
+      console.error("[launch-checks] integration fetch:", integrationErr.message);
     }
-    const industryId = getIndustryByLabel(industryLabel)?.id || null;
+    const integration =
+      (integrationRows || []).find((r) => r.ad_account_id) ||
+      (integrationRows || [])[0] ||
+      null;
+    // TEMP diagnostic — remove once meta_account gate is verified.
+    console.log("[launch-checks] diag", {
+      authUserId: user.id,
+      rowsFound: (integrationRows || []).length,
+      pickedAdAccount: integration?.ad_account_id || null,
+      pickedIsActive: integration?.is_active ?? null,
+      pickedNeedsReconnection: integration?.metadata?.needs_reconnection ?? null,
+    });
 
-    // ── Cohort draft + assets (for placement coverage)
-    const { data: cohortDraft } = await supabase
-      .from("creative_cohort_drafts")
-      .select("creatives")
-      .eq("plan_id", planId)
-      .eq("user_id", user.id)
-      .maybeSingle();
-
-    const { data: assets } = await supabase
-      .from("assets")
-      .select("id, asset_category, file_name, resolution_score")
-      .eq("user_id", user.id);
-
-    // ── Run all checks (3 sync + 1 async + 2 derived)
+    // ── Run the hard gates (2 sync + 2 async)
     const metaAccount = checkMetaAccountConnected(integration);
     const fbPage = checkFacebookPageSelected(integration);
 
     // Funding source — only call Meta if the prior gates passed (no
-    // point burning an API call when no account is selected).
+    // point burning an API call when no account is selected). When Meta
+    // isn't connected, omit the CTA: the meta_account gate row already
+    // owns the Connect Meta action.
     let fundingSource;
     if (metaAccount.ok && integration?.access_token && integration?.ad_account_id) {
       fundingSource = await checkFundingSource({ integration });
@@ -114,33 +112,35 @@ export async function GET(_request, { params }) {
         severity: "hard",
         title: "Funding source configured",
         detail: "Connect Meta first so billing can be verified.",
-        cta: { label: "Connect Meta", href: "/settings?tab=integrations" },
+        cta: null,
       };
     }
 
-    const coverage = computePlacementCoverage({
-      creatives: cohortDraft?.creatives || [],
-      assets: assets || [],
-    });
-    const placementGate = buildPlacementCoverageGate(coverage);
+    // Conversion pixel — requirement decided by the plan's own structure.
+    // Only hits Meta when the plan needs a pixel AND an account is connected
+    // (checkPixel handles both gates internally). Returns 'soft' when the
+    // pixel exists but isn't firing yet, or isn't required at all.
+    const pixelGate = await checkPixel({ planData: plan.plan_data, integration });
 
-    const complianceRecap = buildComplianceRecap({ industryId });
+    // Only surface hard, blocking gates — soft advisories are dropped so the
+    // launch review shows just the gaps the user must fulfill.
+    const gates = [metaAccount, fbPage, fundingSource, pixelGate].filter(
+      (g) => g.severity === "hard",
+    );
 
-    const gates = [metaAccount, fbPage, fundingSource, placementGate, complianceRecap];
-    const hardGates = gates.filter((g) => g.severity === "hard");
-    const softGates = gates.filter((g) => g.severity === "soft");
-
-    return NextResponse.json({
-      gates,
-      allHardGatesPassed: hardGates.every((g) => g.ok),
-      hasSoftWarnings: softGates.some((g) => !g.ok),
-      generated_at: new Date().toISOString(),
-    });
+    return NextResponse.json(
+      {
+        gates,
+        allHardGatesPassed: gates.every((g) => g.ok),
+        generated_at: new Date().toISOString(),
+      },
+      { headers: NO_STORE_HEADERS },
+    );
   } catch (err) {
     console.error("[launch-checks] error:", err);
     return NextResponse.json(
       { error: err?.message || "Failed to compute launch checks" },
-      { status: 500 },
+      { status: 500, headers: NO_STORE_HEADERS },
     );
   }
 }

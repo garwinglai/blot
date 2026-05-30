@@ -48,7 +48,7 @@ export default function ActionCard({ action, onStatusChange }) {
 
   if (done) {
     return (
-      <div className="rounded-lg border border-grape/40 bg-grape/10 px-4 py-3 text-xs text-ink">
+      <div className="rounded-lg border border-grape/40 bg-grape/10 px-4 py-3 text-xs text-coal">
         Done ✓
       </div>
     );

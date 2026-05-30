@@ -74,7 +74,7 @@ export default function FindingsQueue({ metaCampaignId, planId }) {
       </div>
 
       {error && (
-        <div className="rounded-xl border border-apricot/30 bg-apricot/8 px-4 py-3 text-[12px] text-ink/80">
+        <div className="rounded-xl border border-apricot/30 bg-apricot/8 px-4 py-3 text-[12px] text-coal/80">
           {error}
         </div>
       )}

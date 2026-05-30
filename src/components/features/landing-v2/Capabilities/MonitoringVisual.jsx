@@ -9,12 +9,12 @@ export default function MonitoringVisual() {
           {heights.map((h, i) => (
             <div
               key={i}
-              className="flex-1 bg-slate/15 group-hover:bg-ink/25 transition-colors rounded-t-sm"
+              className="flex-1 bg-slate/15 group-hover:bg-coal/25 transition-colors rounded-t-sm"
               style={{ height: `${h}%` }}
             />
           ))}
         </div>
-        <div className="mt-2 h-px bg-slate/20 group-hover:bg-ink/30 transition-colors" />
+        <div className="mt-2 h-px bg-slate/20 group-hover:bg-coal/30 transition-colors" />
       </div>
     </div>
   );

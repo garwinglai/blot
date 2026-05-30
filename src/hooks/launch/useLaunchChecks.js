@@ -6,9 +6,9 @@ import { useCallback, useMemo } from "react";
 /**
  * useLaunchChecks(planId)
  *
- * SWR-backed reader for /api/launch-checks/:planId. Returns the gate
- * array + derived booleans (allHardGatesPassed, hasSoftWarnings) plus
- * a refresh() action for the manual-refresh button in the UI.
+ * SWR-backed reader for /api/launch-checks/:planId. The endpoint returns
+ * only hard, blocking gates. Exposes the gate array + allHardGatesPassed
+ * plus a refresh() action for the manual-refresh button in the UI.
  *
  * Skips fetch on non-UUID planId (matches the rest of the plan hooks).
  */
@@ -27,31 +27,37 @@ async function fetchChecks(planId) {
 
 export function useLaunchChecks(planId) {
   const validId = isUuid(planId) ? planId : null;
-  const { data, error, isLoading, mutate } = useSWR(
+  // revalidateOnFocus picks up changes made in another tab (e.g. user
+  // connects Meta in Settings then comes back). Short dedupe lets manual
+  // refresh + revalidate-on-mount actually re-hit the server while still
+  // avoiding a thundering herd on first paint.
+  const { data, error, isLoading, isValidating, mutate } = useSWR(
     validId ? ["launch-checks", validId] : null,
     () => fetchChecks(validId),
-    { revalidateOnFocus: false, dedupingInterval: 30_000 },
+    {
+      revalidateOnFocus: true,
+      revalidateOnMount: true,
+      revalidateIfStale: true,
+      dedupingInterval: 2_000,
+    },
   );
 
   const gates = useMemo(() => data?.gates || [], [data?.gates]);
-  const hardGates = useMemo(() => gates.filter((g) => g.severity === "hard"), [gates]);
-  const softGates = useMemo(() => gates.filter((g) => g.severity === "soft"), [gates]);
-  const failingHardGates = useMemo(() => hardGates.filter((g) => !g.ok), [hardGates]);
-  const failingSoftGates = useMemo(() => softGates.filter((g) => !g.ok), [softGates]);
+  const failingGates = useMemo(() => gates.filter((g) => !g.ok), [gates]);
 
   const refresh = useCallback(async () => {
+    // Call with no args: triggers a revalidation while keeping the cached
+    // payload visible. Passing `undefined` as the first arg would wipe the
+    // cache mid-flight and make every gate row blink.
     await mutate();
   }, [mutate]);
 
   return {
     gates,
-    hardGates,
-    softGates,
-    failingHardGates,
-    failingSoftGates,
+    failingGates,
     allHardGatesPassed: data?.allHardGatesPassed ?? false,
-    hasSoftWarnings: data?.hasSoftWarnings ?? false,
     isLoading: !!isLoading,
+    isValidating: !!isValidating,
     error: error || null,
     generated_at: data?.generated_at || null,
     refresh,

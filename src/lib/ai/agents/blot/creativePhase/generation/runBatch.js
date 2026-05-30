@@ -23,6 +23,7 @@
 import {
   applyRowUpdate, makeBlankCreative, reconcileStatuses,
 } from "@/lib/ads/cohortDraft/cohortDraftShape";
+import { getPlanLandingUrl } from "@/lib/ads/plan/planAccessors";
 import { buildCreativePhaseContext } from "../buildCreativePhaseContext";
 import { generateCohort } from "./generateCohort";
 import { loadDraft, writeDraft, readPhaseStateOnly } from "../tools/sharedHelpers";
@@ -46,7 +47,8 @@ export async function runBatch({ supabase, userId, planId, batchId, brandKit, pl
   // Seed blank rows (one per ad) and persist them before generating, so the
   // post-generation merge has rows to patch.
   const { creatives: existing, locked_state } = await loadDraft(supabase, userId, planId);
-  const seedCreatives = ensureSeed(existing, proposed);
+  const planLandingUrl = getPlanLandingUrl(plan?.plan_data) || null;
+  const seedCreatives = ensureSeed(existing, proposed, planLandingUrl);
   const totalAds = seedCreatives.length;
   const alreadyComplete = seedCreatives.filter((c) => c.status === "complete").length;
   console.log("[creativePhase:runBatch] starting", {
@@ -175,14 +177,30 @@ async function insertCompletionMessage({ supabase, planId, completed, angleCount
   }
 }
 
-function ensureSeed(existing, proposed) {
+function ensureSeed(existing, proposed, planLandingUrl = null) {
   if (existing.length >= (proposed.ad_count || 0)) return existing;
   const seeded = [];
   let idx = 0;
   for (const angle of proposed.angles || []) {
     for (let i = 0; i < (angle.ad_count_in_angle || 0); i++) {
-      const blank = makeBlankCreative({ ad_index: idx, ad_set_role: "cold" });
-      blank.angle = { label: angle.label, framework: angle.framework, awareness_level: angle.awareness_level };
+      const blank = makeBlankCreative({
+        ad_index: idx,
+        ad_set_role: "cold",
+        landing_url: planLandingUrl,
+      });
+      // Carry the full strategy steering onto the row. Whole-cohort generation
+      // reads angles from proposed_plan, but single-ad regeneration reads the
+      // angle off THIS row — dropping these fields silently strips a regen of
+      // its buyer_reason / angle_strategy / framework guidance.
+      blank.angle = {
+        label: angle.label,
+        framework: angle.framework,
+        awareness_level: angle.awareness_level,
+        angle_strategy: angle.angle_strategy,
+        headline_strategy: angle.headline_strategy,
+        body_framework: angle.body_framework,
+        buyer_reason: angle.buyer_reason,
+      };
       seeded.push(blank);
       idx++;
     }

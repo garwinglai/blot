@@ -31,7 +31,7 @@ export default function CurrentPlanCard({ subscription, onManage }) {
           <span
             className="absolute left-0 bottom-full mb-2
                        whitespace-nowrap px-2.5 py-1 rounded-md text-xs font-medium
-                       bg-ink text-paper shadow-lg
+                       bg-coal text-cream shadow-lg
                        opacity-0 pointer-events-none
                        group-hover:opacity-100
                        transition-opacity duration-150 z-10"

@@ -78,7 +78,7 @@ export default function VerdictCard({ vm, v5 }) {
   return (
     <div className={`pl-3 border-l-2 ${ACCENT[v.verdict]}`}>
       <div className="flex items-baseline gap-2 flex-wrap text-[13px]">
-        <span className={`text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded ${v.verdict === "green" ? "bg-plum/15 text-plum" : "bg-apricot/20 text-ink"}`}>
+        <span className={`text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded ${v.verdict === "green" ? "bg-plum/15 text-plum" : "bg-apricot/20 text-coal"}`}>
           {TIER_LABEL[v.verdict]}
         </span>
         <span className="text-ink/80">

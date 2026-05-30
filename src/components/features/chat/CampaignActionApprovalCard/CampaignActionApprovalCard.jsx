@@ -424,7 +424,7 @@ function SnoozeSelector({ onPick, onCancel, disabled }) {
             type="button"
             onClick={() => onPick(p)}
             disabled={disabled}
-            className="block w-full text-left text-[11px] text-ink/75 hover:bg-ink/5 rounded px-2 py-1.5 transition"
+            className="block w-full text-left text-[11px] text-ink/75 hover:bg-coal/5 rounded px-2 py-1.5 transition"
           >
             {p.label}
           </button>

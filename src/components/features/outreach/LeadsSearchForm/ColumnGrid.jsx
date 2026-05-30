@@ -20,7 +20,7 @@ export function ColumnGrid({ selectedColumns, onToggle }) {
       <div className="grid items-center gap-x-2 gap-y-1" style={{ gridTemplateColumns: `80px repeat(${maxEnrichments}, minmax(0, 100px))` }}>
         <span className="text-xs font-medium text-slate/70 uppercase tracking-wide">Mandatory:</span>
         {requiredEnrichments.map((col) => (
-          <span key={col.key} className="px-2 py-1 text-sm bg-slate text-paper">[{col.label}]</span>
+          <span key={col.key} className="px-2 py-1 text-sm bg-slate text-cream">[{col.label}]</span>
         ))}
         {Array.from({ length: maxEnrichments - requiredEnrichments.length }).map((_, i) => (
           <div key={`empty-mandatory-${i}`} />
@@ -41,7 +41,7 @@ export function ColumnGrid({ selectedColumns, onToggle }) {
               <button
                 key={col.key}
                 onClick={() => onToggle(col.key)}
-                className={`px-2 py-1 text-sm transition-colors text-left ${isSelected ? "bg-ink text-paper" : "text-slate hover:text-ink"}`}
+                className={`px-2 py-1 text-sm transition-colors text-left ${isSelected ? "bg-coal text-cream" : "text-slate hover:text-ink"}`}
               >
                 [{col.label}]
               </button>

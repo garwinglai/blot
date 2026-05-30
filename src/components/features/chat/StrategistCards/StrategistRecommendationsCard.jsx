@@ -224,7 +224,7 @@ export default function StrategistRecommendationsCard({ soft = [], conversationI
                   onClick={() => hasAction && handleRowClick(row)}
                   className={[
                     "group w-full flex items-start gap-3 px-2 py-2 -mx-2 rounded-md text-left",
-                    hasAction ? "hover:bg-ink/[0.03] focus:bg-ink/[0.04] focus:outline-none cursor-pointer transition-colors" : "cursor-default",
+                    hasAction ? "hover:bg-coal/[0.03] focus:bg-coal/[0.04] focus:outline-none cursor-pointer transition-colors" : "cursor-default",
                   ].join(" ")}
                 >
                   <Icon className="w-4 h-4 text-plum/70 shrink-0 mt-0.5" />
@@ -255,7 +255,7 @@ export default function StrategistRecommendationsCard({ soft = [], conversationI
             type="button"
             onClick={handleProceed}
             disabled={disabled || proceeding}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-plum text-paper text-[13px] font-medium hover:bg-plum/85 disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-plum text-cream text-[13px] font-medium hover:bg-plum/85 disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
           >
             {proceeding ? (
               <>

@@ -27,7 +27,7 @@ function PipelineStepsBlock({ pipelineSteps }) {
   return (
     <div className="mt-2">
       {totalSteps > 1 && (
-        <p className="text-xs text-paper/90 font-medium mb-1">
+        <p className="text-xs text-cream/90 font-medium mb-1">
           Step {currentStepNum} of {totalSteps}
         </p>
       )}

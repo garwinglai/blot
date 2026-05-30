@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useMetaCampaign, useCampaignHealth, useProducts } from "@/hooks";
-import { useCampaigns, useCampaignPlan, useOverviewSynthesis } from "@/hooks/campaign";
+import { useCampaign, useCampaignPlan, useOverviewSynthesis } from "@/hooks/campaign";
 import { useBrandKit } from "@/hooks/brand";
 import { usePlanDashboardData } from "@/hooks/plan";
 import { useCohortDraft } from "@/hooks/cohort/useCohortDraft";
@@ -20,6 +20,8 @@ import DraftOverviewTab from "./DraftOverviewTab";
 import WizardFooter from "./PlanBriefView/WizardFooter";
 import { useLaunchChecks } from "@/hooks/launch/useLaunchChecks";
 import LaunchReviewView from "./LaunchReviewView";
+import LaunchProgressModal from "./LaunchProgressModal";
+import { INITIAL_STAGES, applyStage, successStages, consumeLaunchStream } from "./LaunchProgressModal/launchSteps";
 import { CampaignLoadingState, CampaignErrorState } from "./CampaignDetailPageStates";
 import { resolveCampaignFetchTarget } from "@/lib/ads/business/resolveCampaignFetchTarget";
 
@@ -77,27 +79,12 @@ export default function CampaignDetailContent({ campaignId }) {
   const scrollRef = useRef(null);
 
   // Resolve UUID → meta_campaign_id for live Meta fetches. See
-  // resolveCampaignFetchTarget for the gate logic + rationale.
-  const { campaigns: dbCampaigns, isLoading: dbLoading, isValidating: dbValidating, mutate: refreshDbCampaigns } = useCampaigns();
+  // resolveCampaignFetchTarget for the gate logic + rationale. Single-row
+  // fetch — list-of-campaigns lives in the Campaigns panel, this surface
+  // only needs one row and shouldn't block the panel render on the full
+  // list + health-scores join.
   const isUuid = typeof campaignId === "string" && UUID_RE.test(campaignId);
-  const dbRecord = useMemo(
-    () => (isUuid ? dbCampaigns.find((c) => c.id === campaignId) || null : null),
-    [isUuid, dbCampaigns, campaignId],
-  );
-
-  // When the panel opens for a UUID that isn't in our cached campaigns list
-  // (the common case for a freshly-created campaign just clicked from chat),
-  // force a revalidation so we don't flash "Failed to load" while SWR is
-  // still working with stale data. Run once per campaignId.
-  const refreshedForRef = useRef(null);
-  useEffect(() => {
-    if (!isUuid) return;
-    if (refreshedForRef.current === campaignId) return;
-    if (dbLoading) return;
-    if (dbRecord) return;
-    refreshedForRef.current = campaignId;
-    refreshDbCampaigns();
-  }, [isUuid, campaignId, dbLoading, dbRecord, refreshDbCampaigns]);
+  const { campaign: dbRecord, isLoading: dbLoading, isValidating: dbValidating } = useCampaign(campaignId);
 
   const { metaIdForFetch, isDraft } = useMemo(
     () => resolveCampaignFetchTarget(campaignId, dbRecord),
@@ -161,6 +148,13 @@ export default function CampaignDetailContent({ campaignId }) {
   const [pushWarning, setPushWarning] = useState(null);
   const [pushSuccess, setPushSuccess] = useState(null);
   const [complianceAck, setComplianceAck] = useState(false);
+  // Launch progress modal: walks the user through what Meta is doing while the
+  // push runs, then shows the Ads Manager link on success. Phase is one of
+  // "running" | "confirm" | "success" | "error".
+  const [launchModalOpen, setLaunchModalOpen] = useState(false);
+  const [launchPhase, setLaunchPhase] = useState("running");
+  const [launchError, setLaunchError] = useState(null);
+  const [launchStages, setLaunchStages] = useState(INITIAL_STAGES);
 
   // Creatives readiness — chat-driven model: every cohort row must reach
   // "complete" status before approve-creatives unlocks. Generated_ads only
@@ -169,7 +163,12 @@ export default function CampaignDetailContent({ campaignId }) {
   const { draft: readinessCohort } = useCohortDraft(
     isDraft && plan?.id ? plan.id : null,
   );
-  const { ready: creativesReady, missing: missingAdSets } = useCreativesReadiness({
+  const {
+    ready: creativesReady,
+    missing: missingAdSets,
+    complete_count: creativesCompleteCount,
+    total: creativesTotal,
+  } = useCreativesReadiness({
     cohortCreatives: readinessCohort?.creatives || [],
   });
 
@@ -195,14 +194,15 @@ export default function CampaignDetailContent({ campaignId }) {
     [wantsAudienceCheck, plan?.plan_data, customerLists],
   );
 
-  const complianceBlocksPush = useMemo(() => {
+  const complianceRequired = useMemo(() => {
     const industryLabel = brandKit?.business?.industry || null;
     const industry = getIndustryByLabel(industryLabel);
     const categories = resolveMetaSpecialCategories(industryLabel, plan?.plan_data?.sub_niche || null);
     const hasRestricted = (industry?.restrictedFlags?.length || 0) > 0;
-    const requiresAck = !industry || categories.length > 0 || hasRestricted;
-    return requiresAck && !complianceAck;
-  }, [brandKit?.business?.industry, plan?.plan_data?.sub_niche, complianceAck]);
+    return !industry || categories.length > 0 || hasRestricted;
+  }, [brandKit?.business?.industry, plan?.plan_data?.sub_niche]);
+
+  const complianceBlocksPush = complianceRequired && !complianceAck;
 
   async function handleApprove() {
     if (!plan?.id) return;
@@ -212,7 +212,10 @@ export default function CampaignDetailContent({ campaignId }) {
       const res = await fetch(`/api/plans/${plan.id}/approve`, { method: "POST" });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data?.error || `Failed to approve plan (${res.status}).`);
-      await mutatePlan();
+      // Seed the cache with the returned plan (status now approved) before
+      // advancing, so the auto-rewind effect doesn't bounce the step back.
+      if (data?.plan) await mutatePlan({ plan: data.plan }, { revalidate: false });
+      else await mutatePlan();
       // Auto-advance the user into the Creatives step.
       setViewedStep("creative");
       // First-time approves: initialize phase_state on cohort_drafts via the
@@ -266,7 +269,12 @@ export default function CampaignDetailContent({ campaignId }) {
       const res = await fetch(`/api/plans/${plan.id}/approve-creatives`, { method: "POST" });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data?.error || `Failed to approve creatives (${res.status}).`);
-      await mutatePlan();
+      // Seed the cache with the returned plan (status now creatives_approved)
+      // BEFORE advancing. A bare refetch races the auto-rewind effect: if the
+      // new status isn't in `plan` yet when viewedStep flips to "launch",
+      // unlockedIdx is still 1 and the rewind snaps the user back to creative.
+      if (data?.plan) await mutatePlan({ plan: data.plan }, { revalidate: false });
+      else await mutatePlan();
       setViewedStep("launch");
     } catch (err) {
       setActionError(err?.message || "Failed to approve creatives.");
@@ -287,37 +295,80 @@ export default function CampaignDetailContent({ campaignId }) {
     // confirmation — send `confirmed: true` so the server skips the soft-warn
     // gate and pushes for real.
     const confirmed = !!pushWarning;
+    // Open the modal in its running state. The fast gates (auth, checks,
+    // warnings) come back as JSON; the real Meta push streams SSE so the
+    // checklist tracks actual server progress.
+    setLaunchError(null);
+    setLaunchStages(INITIAL_STAGES);
+    setLaunchPhase("running");
+    setLaunchModalOpen(true);
     setBusy(true);
     try {
       const res = await fetch(`/api/plans/${plan.id}/push`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
         body: JSON.stringify({ confirmed }),
       });
+      const contentType = res.headers.get("content-type") || "";
+
+      if (contentType.includes("text/event-stream") && res.body) {
+        // Real per-stage progress. consumeLaunchStream drives the checklist
+        // live and returns the terminal result/error.
+        const { result, stages, error } = await consumeLaunchStream(
+          res.body,
+          (evt) => setLaunchStages((prev) => applyStage(prev, evt)),
+        );
+        if (error) throw new Error(error);
+        if (!result?.success) throw new Error("Launch ended without a result. Check Meta Ads Manager before retrying.");
+        finishLaunchSuccess(result, stages);
+        return;
+      }
+
+      // JSON path — one of the fast gates fired before we reached Meta.
       const data = await res.json().catch(() => ({}));
       if (data?.blocked) {
+        // Hard blocker — close the modal and let the Launch tab gates surface it.
         setPushBlocked(normalizeBlocker(data.blockers?.[0], data.blocked));
         setPushWarning(null);
+        setLaunchModalOpen(false);
       } else if (data?.requires_confirm) {
+        // Soft warning — flip the modal to its confirm state. "Launch anyway"
+        // re-runs handlePush with confirmed=true (pushWarning is now set).
         setPushWarning(normalizeBlocker(data.warnings?.[0]));
+        setLaunchPhase("confirm");
       } else if (!res.ok) {
         throw new Error(data?.error || `Failed to push to Meta (${res.status}).`);
+      } else if (data?.success) {
+        // Defensive: server fell back to a non-stream success payload.
+        finishLaunchSuccess(data, launchStages);
       } else {
-        setPushWarning(null);
-        setPushSuccess({
-          campaignsCreated: data.campaigns_created || 0,
-          adSetsCreated: data.ad_sets_created || 0,
-          adsCreated: data.ads_created || 0,
-          metaCampaignId: data.meta_campaign_id || null,
-          creativeWarnings: data.creative_warnings || [],
-        });
-        await mutatePlan();
+        throw new Error(data?.error || "Failed to push to Meta.");
       }
     } catch (err) {
       setActionError(err?.message || "Failed to push to Meta.");
+      setLaunchError(err?.message || "Failed to push to Meta.");
+      setLaunchPhase("error");
     } finally {
       setBusy(false);
     }
+  }
+
+  // Commit a successful push result: seed the success card + reconciled
+  // checklist stages, then refresh the plan so the panel reflects "pushed".
+  function finishLaunchSuccess(result, stages) {
+    const success = {
+      campaignsCreated: result.campaigns_created || 0,
+      adSetsCreated: result.ad_sets_created || 0,
+      adsCreated: result.ads_created || 0,
+      metaCampaignId: result.meta_campaign_id || null,
+      adAccountId: result.ad_account_id || null,
+      creativeWarnings: result.creative_warnings || [],
+    };
+    setPushWarning(null);
+    setPushSuccess(success);
+    setLaunchStages(successStages(success, stages));
+    setLaunchPhase("success");
+    mutatePlan();
   }
 
   const showWizardFooter = activeTab === "plan" && isDraft && !!plan;
@@ -381,11 +432,32 @@ export default function CampaignDetailContent({ campaignId }) {
     if (isDraft && activeTab !== "plan") setActiveTab("plan");
   }, [isDraft, activeTab]);
 
+  // Rendered in every branch so a successful push keeps the modal mounted even
+  // if a background revalidation flips the plan to "pushed" and trips the
+  // loading/error early-returns — otherwise the user could lose the Ads
+  // Manager link before clicking it.
+  const launchModal = (
+    <LaunchProgressModal
+      isOpen={launchModalOpen}
+      phase={launchPhase}
+      stages={launchStages}
+      result={pushSuccess}
+      adAccountId={pushSuccess?.adAccountId}
+      warning={pushWarning}
+      errorMessage={launchError}
+      busy={busy}
+      onConfirm={handlePush}
+      onRetry={handlePush}
+      onClose={() => setLaunchModalOpen(false)}
+    />
+  );
+
   if (isLoading) {
     return (
       <div className="py-12 text-center">
         <div className="w-8 h-8 border-2 border-plum border-t-transparent rounded-full animate-spin mx-auto mb-4" />
         <p className="text-slate">Loading campaign...</p>
+        {launchModal}
       </div>
     );
   }
@@ -395,6 +467,7 @@ export default function CampaignDetailContent({ campaignId }) {
       <div className="py-12 text-center">
         <p className="text-red-600 mb-2">Failed to load campaign</p>
         <p className="text-sm text-slate">{error || `Campaign ${campaignId} not found`}</p>
+        {launchModal}
       </div>
     );
   }
@@ -453,9 +526,13 @@ export default function CampaignDetailContent({ campaignId }) {
               <LaunchReviewView
                 plan={plan}
                 planAudience={planAudience}
-                complianceBlocksPush={complianceBlocksPush}
+                complianceRequired={complianceRequired}
+                complianceAck={complianceAck}
                 onComplianceAck={() => setComplianceAck(true)}
                 onAudienceRefresh={refreshCustomerLists}
+                creativesReady={creativesReady}
+                creativesCompleteCount={creativesCompleteCount}
+                creativesTotal={creativesTotal}
               />
             ) : resolvedStep === "creative" ? (
               <CreativesTab campaign={campaign} />
@@ -492,6 +569,7 @@ export default function CampaignDetailContent({ campaignId }) {
           hardGateBlocked={hardGateBlocked}
         />
       )}
+      {launchModal}
     </div>
   );
 }

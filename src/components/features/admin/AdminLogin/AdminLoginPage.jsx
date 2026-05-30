@@ -36,7 +36,7 @@ export default function AdminLoginPage() {
           <button
             type="submit"
             disabled={isLoading || !email || !password}
-            className="w-full px-4 py-2.5 rounded-md bg-ink text-paper text-sm font-medium hover:bg-ink/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            className="w-full px-4 py-2.5 rounded-md bg-coal text-cream text-sm font-medium hover:bg-coal/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {emailLoading ? "Signing in..." : "Sign in"}
           </button>
@@ -55,7 +55,7 @@ export default function AdminLoginPage() {
           <button
             onClick={signInWithGoogle}
             disabled={isLoading}
-            className="relative w-full flex items-center justify-center gap-3 px-4 py-3 rounded-md hover:bg-ink/5 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            className="relative w-full flex items-center justify-center gap-3 px-4 py-3 rounded-md hover:bg-coal/5 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <GoogleIcon className="w-5 h-5" />
             <span className="text-sm font-medium text-ink">{googleLoading ? "Loading..." : "Continue with Google"}</span>

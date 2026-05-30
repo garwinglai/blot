@@ -479,7 +479,7 @@ export default function StrategistBudgetScheduleCard({
               type="button"
               onClick={handleSubmit}
               disabled={!isValid || isLocked}
-              className="inline-flex items-center gap-1.5 text-[13px] font-medium text-paper bg-plum hover:bg-plum/90 disabled:opacity-40 disabled:cursor-not-allowed px-3.5 py-1.5 rounded-md transition-colors"
+              className="inline-flex items-center gap-1.5 text-[13px] font-medium text-cream bg-plum hover:bg-plum/90 disabled:opacity-40 disabled:cursor-not-allowed px-3.5 py-1.5 rounded-md transition-colors"
             >
               {submitting ? (<><ArrowPathIcon className="w-3.5 h-3.5 animate-spin" /> Saving…</>) : "Continue"}
             </button>

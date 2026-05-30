@@ -69,8 +69,8 @@ export default function AdminSidebar() {
               href={`/admin/playbooks/${item.slug}`}
               className={`block px-2.5 py-1.5 text-xs rounded-md transition-colors truncate ${
                 activeSlug === item.slug
-                  ? "text-ink font-medium bg-ink/5"
-                  : "text-slate hover:text-ink hover:bg-ink/5"
+                  ? "text-ink font-medium bg-coal/5"
+                  : "text-slate hover:text-ink hover:bg-coal/5"
               }`}
             >
               {item.name}

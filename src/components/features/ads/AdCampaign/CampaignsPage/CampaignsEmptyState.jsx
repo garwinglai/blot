@@ -9,7 +9,7 @@ const VARIANTS = {
   },
   metaEmpty: {
     title: "Nothing live on Meta yet",
-    body: "Push a campaign from Blot's Drafts or create one in Meta to see it here.",
+    body: "Push a plan from the Plan tab or create a campaign in Meta to see it here.",
   },
   draftsEmpty: {
     title: "No drafts yet",

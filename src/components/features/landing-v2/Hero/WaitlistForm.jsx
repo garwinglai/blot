@@ -83,7 +83,7 @@ export default function WaitlistForm() {
         <button
           type="submit"
           disabled={isSubmitting}
-          className="flex items-center gap-1.5 px-4 py-2 rounded-full bg-ink text-paper text-sm font-medium transition-opacity hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
+          className="flex items-center gap-1.5 px-4 py-2 rounded-full bg-coal text-cream text-sm font-medium transition-opacity hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
         >
           <span className="hidden sm:inline">
             {isSubmitting ? "Joining..." : HERO_V2.ctaLabel}

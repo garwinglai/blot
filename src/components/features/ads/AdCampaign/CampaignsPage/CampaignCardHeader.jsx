@@ -65,7 +65,7 @@ export default function CampaignCardHeader({ name, status, effectiveStatus, hasI
               <>
                 <InformationCircleIcon className="w-3.5 h-3.5 text-slate/60 shrink-0" />
                 <div className="absolute left-0 top-full mt-1 z-10 hidden group-hover/delivery:block">
-                  <div className="bg-ink text-white text-xs px-2 py-1 rounded shadow-lg whitespace-nowrap max-w-[200px]">
+                  <div className="bg-coal text-white text-xs px-2 py-1 rounded shadow-lg whitespace-nowrap max-w-[200px]">
                     {deliveryReason}
                   </div>
                 </div>

@@ -82,7 +82,7 @@ export default function CampaignChat({ campaign, initialConversationId }) {
     <form onSubmit={handleSubmit} className="w-full max-w-sm">
       <div className="relative">
         <GlowEffect colors={GLOW_COLORS} mode="rotate" blur="medium" duration={5} className="rounded-tl-xl rounded-tr-xl rounded-br-xl" />
-        <div className="relative bg-ink px-4 pt-3 pb-2 flex flex-col border border-slate/50 rounded-tl-xl rounded-tr-xl rounded-br-xl">
+        <div className="relative bg-coal px-4 pt-3 pb-2 flex flex-col border border-slate/50 rounded-tl-xl rounded-tr-xl rounded-br-xl">
           <div className="flex items-end gap-2">
             <div className="flex-1 min-w-0 relative">
               <textarea

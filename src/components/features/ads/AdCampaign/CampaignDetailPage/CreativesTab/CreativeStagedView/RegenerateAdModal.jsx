@@ -96,7 +96,7 @@ export default function RegenerateAdModal({ isOpen, onClose, adIndex, onConfirm 
           type="button"
           onClick={handleRegen}
           disabled={selected.size === 0}
-          className="px-3 py-1.5 rounded-md text-[12px] font-medium bg-ink text-paper hover:bg-ink/85 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+          className="px-3 py-1.5 rounded-md text-[12px] font-medium bg-coal text-cream hover:bg-coal/85 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
         >
           Regenerate
         </button>

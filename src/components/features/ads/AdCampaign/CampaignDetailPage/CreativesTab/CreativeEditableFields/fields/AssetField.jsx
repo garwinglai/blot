@@ -47,7 +47,7 @@ export default function AssetField({ planId, adIndex, creative, onSaved, onPrevi
           {asset && isImage ? (
             <>
               <img src={asset.url} alt="" className="w-full h-full object-cover" />
-              <div className="absolute inset-0 bg-ink/0 group-hover:bg-ink/30 transition-colors flex items-center justify-center">
+              <div className="absolute inset-0 bg-coal/0 group-hover:bg-coal/30 transition-colors flex items-center justify-center">
                 <span className="text-white text-[11px] font-medium opacity-0 group-hover:opacity-100 transition-opacity">
                   Change
                 </span>

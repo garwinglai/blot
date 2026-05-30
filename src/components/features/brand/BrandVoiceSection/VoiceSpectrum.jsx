@@ -20,7 +20,7 @@ export default function VoiceSpectrum({ label, options, selectedOption, onSelect
                 onClick={() => onSelect(descriptor)}
                 className={`relative py-1.5 text-sm border transition-colors text-center ${
                   isSelected
-                    ? "bg-ink text-paper border-ink"
+                    ? "bg-coal text-cream border-ink"
                     : "bg-paper text-ink border-silver hover:border-ink"
                 }`}
               >

@@ -1,9 +1,31 @@
 @import "tailwindcss";
 
-@theme inline {
-  /* Brand Colors */
+/* ==========================================================================
+   Theme (light default + dark)
+   This uses a plain `@theme` block (not `@theme inline`): Tailwind emits every
+   `--color-*` into `:root` and color utilities compile to `var(--color-*)`.
+   That is what lets the `.dark` block below re-theme the whole app — every
+   `bg-paper` / `text-ink` / `border-silver`, plus the nav-glow gradients that
+   reference the same tokens — by overriding just the four neutral variables,
+   with no per-component changes.
+
+   Brand accents (plum, grape, apricot) and the fixed-contrast anchors
+   (cream, coal) are intentionally NOT overridden in dark: they read the same
+   in both themes. `cream`/`coal` exist so a usage that must stay light-on-dark
+   or dark-on-light (e.g. text on a plum button) can opt out of the flip.
+
+   Dark mode is scoped to the authenticated platform: the ThemeProvider in
+   (platform)/layout.jsx adds `.dark` to <html> from the user's saved
+   preference (or system) and removes it on unmount, so the public marketing
+   pages always render light. */
+@theme {
+  /* Neutral ramp — overridden in .dark */
   --color-paper: #faf8f5;
   --color-ink: #2a2a2e;
+  --color-slate: #7d8791;
+  --color-silver: #b0b7bf;
+
+  /* Brand accents — constant across themes */
   --color-plum: #795da5;
   --color-grape: #bba8cF;
   --color-apricot: #F4A798;
@@ -11,11 +33,28 @@
      Used where apricot text needs strong contrast against paper / light
      apricot backgrounds (e.g. chat panel link buttons). */
   --color-apricot-deep: #B25A45;
-  --color-slate: #7d8791;
-  --color-silver: #b0b7bf;
+
+  /* Fixed-contrast anchors — never flip between light and dark. */
+  --color-cream: #faf8f5;
+  --color-coal: #2a2a2e;
 
   /* Typography */
   --font-sans: var(--font-gt-walsheim), ui-sans-serif, system-ui, sans-serif;
+}
+
+:root {
+  color-scheme: light;
+  --dot-color: rgba(42, 42, 46, 0.08);
+}
+
+/* Use :root.dark for higher specificity than the @theme-generated :root. */
+:root.dark {
+  color-scheme: dark;
+  --color-paper: #1a1816; /* warm near-black — echoes the cream warmth */
+  --color-ink: #efe9e0; /* warm off-white text */
+  --color-slate: #9a948b; /* secondary text, lifted for legibility on dark */
+  --color-silver: #6b665e; /* borders / dividers / control tracks */
+  --dot-color: rgba(239, 233, 224, 0.07);
 }
 
 body {
@@ -36,7 +75,7 @@ input[type="range"], input[type="color"], input[type="file"] {
    ========================================================================== */
 
 .dot-grid {
-  background-image: radial-gradient(circle, rgba(42, 42, 46, 0.08) 1px, transparent 1px);
+  background-image: radial-gradient(circle, var(--dot-color) 1px, transparent 1px);
   background-size: 24px 24px;
 }
 

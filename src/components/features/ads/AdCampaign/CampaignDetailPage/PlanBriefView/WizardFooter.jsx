@@ -3,7 +3,7 @@
 const STEPS = [
   { key: "plan", label: "Plan" },
   { key: "creative", label: "Creatives" },
-  { key: "launch", label: "Launch" },
+  { key: "launch", label: "Review" },
 ];
 
 // Furthest step the user has unlocked. Sticks at "launch" once status hits
@@ -34,6 +34,11 @@ function actionFor({ status, onApprove, onApproveCreatives, onPush, hasWarning, 
     // Hard pre-launch gate failures (no Meta account, no page, no funding
     // source) block the launch button outright — see Phase 6 PreLaunchGates.
     if (hardGateBlocked) {
+      return { label: "Launch to Meta", handler: null, disabled: true };
+    }
+    // Cohort drift: user re-edited the cohort after approve-creatives, so
+    // the bridged generated_ads is stale. Block until they re-approve.
+    if (!creativesReady) {
       return { label: "Launch to Meta", handler: null, disabled: true };
     }
     return {
@@ -88,16 +93,16 @@ export default function WizardFooter({
                   onClick={clickable ? () => onStepClick(step.key) : undefined}
                   disabled={!clickable}
                   aria-current={isViewed ? "step" : undefined}
-                  className={`flex items-center gap-2 rounded-full px-1 py-0.5 -mx-1 transition-colors ${
-                    clickable ? "hover:bg-slate/5 cursor-pointer" : "cursor-default"
+                  className={`flex items-center gap-2 rounded-full px-2 py-1 transition-colors ${
+                    isViewed ? "bg-plum/10"
+                    : clickable ? "hover:bg-slate/5 cursor-pointer" : "cursor-default"
                   }`}
                 >
                   <StepDot state={state} viewed={isViewed} />
                   <span className={`text-[12px] ${
-                    isViewed ? "font-medium text-ink"
-                    : state === "done" ? "text-slate"
-                    : state === "active" ? "text-ink"
-                    : "text-slate/50"
+                    isViewed ? "font-semibold text-ink"
+                    : state === "future" ? "text-slate/50"
+                    : "text-slate"
                   }`}>
                     {step.label}
                   </span>
@@ -111,7 +116,7 @@ export default function WizardFooter({
           type="button"
           onClick={() => action.handler && action.handler()}
           disabled={action.disabled || busy || !action.handler}
-          className="px-4 py-2 rounded-lg bg-plum text-paper text-[13px] font-medium hover:bg-plum/90 transition-colors whitespace-nowrap disabled:bg-slate/30 disabled:cursor-not-allowed"
+          className="px-4 py-2 rounded-lg bg-plum text-cream text-[13px] font-medium hover:bg-plum/90 transition-colors whitespace-nowrap disabled:bg-slate/30 disabled:cursor-not-allowed"
         >
           {busy ? "Working…" : action.label}
         </button>
@@ -121,20 +126,26 @@ export default function WizardFooter({
 }
 
 function StepDot({ state, viewed }) {
-  if (state === "done") {
-    return (
-      <span className={`w-4 h-4 rounded-full flex items-center justify-center text-paper text-[9px] ${
-        viewed ? "bg-plum ring-2 ring-plum/30" : "bg-plum"
-      }`}>✓</span>
-    );
-  }
-  if (state === "active") {
+  // The viewed step always gets the strong blinking indicator, regardless of
+  // whether it's a completed, unlocked, or future step. This keeps the user's
+  // attention anchored to where they actually are.
+  if (viewed) {
     return (
       <span className="relative w-4 h-4 rounded-full border-2 border-plum bg-paper flex items-center justify-center">
         <span className="absolute inset-0 rounded-full bg-plum animate-ping opacity-25" />
         <span className="relative w-1.5 h-1.5 rounded-full bg-plum" />
       </span>
     );
+  }
+  if (state === "done") {
+    return (
+      <span className="w-4 h-4 rounded-full flex items-center justify-center text-cream text-[9px] bg-plum">✓</span>
+    );
+  }
+  if (state === "active") {
+    // Unlocked but not the viewed step — hollow plum-outlined circle with
+    // no inner fill, so it can't be mistaken for the viewed/active step.
+    return <span className="w-4 h-4 rounded-full border-2 border-plum bg-paper" />;
   }
   return <span className="w-4 h-4 rounded-full border-2 border-slate/25" />;
 }

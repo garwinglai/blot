@@ -30,11 +30,11 @@ export default function TypographyFontsGrid({
         {selectedFonts.map((fontName) => (
           <div
             key={fontName}
-            className="flex items-center gap-2 px-4 py-2 bg-plum text-paper rounded-md text-sm"
+            className="flex items-center gap-2 px-4 py-2 bg-plum text-cream rounded-md text-sm"
             style={{ fontFamily: `"${fontName}", sans-serif` }}
           >
             <span>{fontName}</span>
-            <button onClick={() => onRemoveFont(fontName)} className="text-paper/70 hover:text-paper transition-colors">
+            <button onClick={() => onRemoveFont(fontName)} className="text-cream/70 hover:text-cream transition-colors">
               ×
             </button>
           </div>
@@ -53,7 +53,7 @@ export default function TypographyFontsGrid({
           </button>
           <button
             onClick={() => { setShowSwitchConfirm(false); setShowFontPicker(true); }}
-            className="px-3 py-1.5 text-sm bg-plum text-paper rounded-md hover:bg-plum/90 transition-colors"
+            className="px-3 py-1.5 text-sm bg-plum text-cream rounded-md hover:bg-plum/90 transition-colors"
           >
             Continue
           </button>

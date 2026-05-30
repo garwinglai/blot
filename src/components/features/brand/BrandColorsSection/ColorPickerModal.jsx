@@ -81,7 +81,7 @@ export default function ColorPickerModal({ isOpen, onClose, onSelect }) {
             disabled={!isValidHex}
             className={`
               p-2 rounded-lg transition-colors
-              ${isValidHex ? "bg-ink text-paper hover:bg-ink/90" : "bg-silver/30 text-slate/40 cursor-not-allowed"}
+              ${isValidHex ? "bg-coal text-cream hover:bg-coal/90" : "bg-silver/30 text-slate/40 cursor-not-allowed"}
             `}
           >
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
