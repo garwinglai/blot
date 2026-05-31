@@ -61,10 +61,10 @@ export function buildBlotTools(ctx, state = {}) {
   // advisor + generator here; the form handles direct field edits.
   const creativePhase = buildCreativePhaseTools(ctxWithFlags);
 
-  // Image Studio tools (edit_image, remove_background) — always-on when the
-  // IMAGE_STUDIO_ENABLED flag is set. The LLM only calls them when the user has
-  // an attached image + a relevant request; tool descriptions handle routing.
-  // Empty object when the flag is off (one-line revert).
+  // Image Studio tools (edit_image, remove_background, generate_ad,
+  // upscale_image) — always-on. The LLM only calls them when the user has an
+  // attached image / product + a relevant request; tool descriptions handle
+  // routing, and a missing FAL key surfaces as a clean tool error.
   const imageStudio = buildImageTools(ctxWithFlags);
 
   // Last-write-wins so planning-phase overrides for math tools take precedence

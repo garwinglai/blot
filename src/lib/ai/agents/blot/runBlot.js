@@ -36,7 +36,6 @@ import {
   annotateReferenceableImages,
   findLatestGeneratedImageUrl,
 } from "@/lib/ai/shared/imageAnnotations";
-import { imageStudioEnabled } from "./imageTools/buildImageTools";
 
 /**
  * Single DB lookup for product titles, given a union of IDs.
@@ -496,25 +495,23 @@ export async function runBlot(args) {
   // Image Studio: surface URLs the model otherwise can't see — #-mentioned
   // library assets (only id+filename reach the prompt) and the last image Blot
   // generated this conversation — so "upscale #asset" and "make the one you
-  // just made warmer" have a real URL to pass to image tools. Gated behind the
-  // feature flag so it's a no-op (and zero extra query) when the studio is off.
-  let referenceableAnnotation = { assets: [], latestGeneratedUrl: null };
-  if (imageStudioEnabled()) {
-    const mentionedAssetIds = (mentionScope?.current?.assets || [])
-      .map((a) => a.id)
-      .filter(Boolean);
-    if (mentionedAssetIds.length) {
-      const { data: assetRows } = await supabase
-        .from("assets")
-        .select("id, file_name, source_url")
-        .eq("user_id", userId)
-        .in("id", mentionedAssetIds);
-      referenceableAnnotation.assets = (assetRows || [])
-        .filter((r) => r.source_url)
-        .map((r) => ({ label: r.file_name, url: r.source_url }));
-    }
-    referenceableAnnotation.latestGeneratedUrl = findLatestGeneratedImageUrl(history);
+  // just made warmer" have a real URL to pass to image tools. The asset query
+  // only runs when assets are actually #-mentioned this turn.
+  const referenceableAnnotation = { assets: [], latestGeneratedUrl: null };
+  const mentionedAssetIds = (mentionScope?.current?.assets || [])
+    .map((a) => a.id)
+    .filter(Boolean);
+  if (mentionedAssetIds.length) {
+    const { data: assetRows } = await supabase
+      .from("assets")
+      .select("id, file_name, source_url")
+      .eq("user_id", userId)
+      .in("id", mentionedAssetIds);
+    referenceableAnnotation.assets = (assetRows || [])
+      .filter((r) => r.source_url)
+      .map((r) => ({ label: r.file_name, url: r.source_url }));
   }
+  referenceableAnnotation.latestGeneratedUrl = findLatestGeneratedImageUrl(history);
 
   let fullContent = "";
   let tokens = { prompt: 0, completion: 0, total: 0 };

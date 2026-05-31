@@ -1,11 +1,13 @@
 /**
- * Image Studio tools — chat-driven image edit + (Phase 2) ad generation.
+ * Image Studio tools — chat-driven image edit + ad generation.
  *
- * Gated behind the IMAGE_STUDIO_ENABLED env flag so the whole surface reverts
- * with one variable (see BLOT-IMAGE-STUDIO-BUILD.md, senior-engineer mode).
- * When off, returns {} and the LLM never sees these tools.
+ *   edit_image        modify an attached image (remove/recolor/bg-swap + short text)
+ *   remove_background  clean cutout (birefnet)
+ *   generate_ad        place a product into a generated scene
+ *   upscale_image      resolution boost (clarity-upscaler)
  *
- * Phase 1: editImage + removeBackground. upscaleImage + generateAd land next.
+ * Always registered. The LLM only calls these when the user has an image +
+ * a relevant request; a missing FAL key surfaces as a clean tool error.
  */
 
 import { createEditImageTool } from "./editImage";
@@ -13,12 +15,7 @@ import { createRemoveBackgroundTool } from "./removeBackground";
 import { createGenerateAdTool } from "./generateAd";
 import { createUpscaleImageTool } from "./upscaleImage";
 
-export function imageStudioEnabled() {
-  return process.env.IMAGE_STUDIO_ENABLED === "true";
-}
-
 export function buildImageTools(context = {}) {
-  if (!imageStudioEnabled()) return {};
   return {
     edit_image: createEditImageTool(context),
     remove_background: createRemoveBackgroundTool(context),
