@@ -1,58 +1,51 @@
 import { CAPABILITIES_V2 } from "@/content/landing-v2";
-import StrategyVisual from "./StrategyVisual";
-import MonitoringVisual from "./MonitoringVisual";
-import OperationsVisual from "./OperationsVisual";
+import ChatPrompt from "./ChatPrompt";
+import ResearchVisual from "./ResearchVisual";
+import CreateVisual from "./CreateVisual";
+import RunVisual from "./RunVisual";
 
-function CardCopy({ headline, subline, description }) {
+const VISUALS = {
+  research: ResearchVisual,
+  create: CreateVisual,
+  run: RunVisual,
+};
+
+function Card({ id, headline, subline, prompt }) {
+  const Visual = VISUALS[id];
+
   return (
-    <>
-      <h3 className="text-2xl font-semibold text-ink mb-2">{headline}</h3>
-      <p className="text-base text-ink/80 leading-relaxed mb-3">{subline}</p>
-      <p className="text-sm text-slate leading-relaxed">{description}</p>
-    </>
+    <div className="group bg-paper border border-slate/20 rounded-xl p-7 flex flex-col transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg">
+      <h3 className="text-xl font-semibold text-ink">{headline}</h3>
+      <p className="text-sm text-slate leading-relaxed mt-1.5 mb-5">{subline}</p>
+
+      <ChatPrompt>{prompt}</ChatPrompt>
+
+      <svg
+        className="w-4 h-5 mx-auto my-4 text-slate/30 group-hover:text-ink/40 transition-colors"
+        viewBox="0 0 24 32"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+      >
+        <path d="M12 2 C12 12, 12 20, 12 26" />
+        <path d="M7 22 L12 28 L17 22" />
+      </svg>
+
+      <div className="flex-1 flex items-start justify-center">
+        <Visual />
+      </div>
+    </div>
   );
 }
 
 export default function CapabilitiesV2() {
-  const strategy = CAPABILITIES_V2.find((c) => c.id === "strategy");
-  const monitoring = CAPABILITIES_V2.find((c) => c.id === "monitoring");
-  const operations = CAPABILITIES_V2.find((c) => c.id === "operations");
-
   return (
     <section id="capabilities" className="relative z-20 pt-2 pb-20 px-6">
-      <div className="max-w-7xl mx-auto">
-        <div className="grid grid-cols-1 md:grid-cols-5 gap-6">
-          <div className="md:col-span-3 flex flex-col gap-6">
-            <div className="group bg-paper border border-slate/20 rounded-xl p-8 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg overflow-hidden">
-              <CardCopy
-                headline={strategy.headline}
-                subline={strategy.subline}
-                description={strategy.description}
-              />
-              <StrategyVisual />
-            </div>
-
-            <div className="group bg-paper border border-slate/20 rounded-xl p-8 pb-2 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg overflow-hidden">
-              <CardCopy
-                headline={monitoring.headline}
-                subline={monitoring.subline}
-                description={monitoring.description}
-              />
-              <MonitoringVisual />
-            </div>
-          </div>
-
-          <div className="md:col-span-2 group bg-paper border border-slate/20 rounded-xl p-8 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg flex flex-col">
-            <CardCopy
-              headline={operations.headline}
-              subline={operations.subline}
-              description={operations.description}
-            />
-            <div className="flex-1 flex items-center justify-center">
-              <OperationsVisual />
-            </div>
-          </div>
-        </div>
+      <div className="max-w-6xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-5">
+        {CAPABILITIES_V2.map((c) => (
+          <Card key={c.id} {...c} />
+        ))}
       </div>
     </section>
   );

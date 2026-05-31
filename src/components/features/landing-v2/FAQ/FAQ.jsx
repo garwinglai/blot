@@ -1,11 +1,8 @@
 "use client";
 
-import Image from "next/image";
 import { useState } from "react";
 import { ChevronDownIcon } from "@heroicons/react/24/outline";
-import { AnimatedBorder } from "@/components/ui";
-import { CONFIG } from "@/content";
-import { FAQS_V2, FOUNDER } from "@/content/landing-v2";
+import { FAQS_V2 } from "@/content/landing-v2";
 
 function ShimmerDivider({ delay, duration }) {
   return (
@@ -18,7 +15,7 @@ function ShimmerDivider({ delay, duration }) {
   );
 }
 
-function FAQItem({ number, question, answer, shimmer, isLast }) {
+function FAQItem({ number, question, answer, bullets, shimmer, isLast }) {
   const [isOpen, setIsOpen] = useState(false);
 
   return (
@@ -44,6 +41,18 @@ function FAQItem({ number, question, answer, shimmer, isLast }) {
         }`}
       >
         <p className="text-slate text-sm leading-relaxed">{answer}</p>
+        {bullets && (
+          <ul className="mt-2.5 space-y-1.5">
+            {bullets.map((b, i) => (
+              <li key={i} className="flex gap-2 text-slate text-sm leading-relaxed">
+                <span className="text-grape select-none">•</span>
+                <span>
+                  <span className="text-ink font-medium">{b.lead}</span> {b.text}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
 
       {!isLast && <ShimmerDivider delay={shimmer.delay} duration={shimmer.duration} />}
@@ -63,6 +72,7 @@ function FAQList() {
             number={String(i + 1).padStart(2, "0")}
             question={faq.question}
             answer={faq.answer}
+            bullets={faq.bullets}
             shimmer={faq.shimmer}
             isLast={i === FAQS_V2.length - 1}
           />
@@ -72,52 +82,13 @@ function FAQList() {
   );
 }
 
-function FoundersNote() {
+function ClosingBlurb() {
   return (
-    <div className="relative p-6 rounded-2xl">
-      <AnimatedBorder rounded="rounded-2xl" />
-
-      <h2 className="text-xs text-slate mb-6 uppercase tracking-[0.2em]">
-        A note from the founder
-      </h2>
-
-      <div className="space-y-4 text-sm text-slate leading-relaxed">
-        <p>
-          I used to run ads for my last company. Agencies wanted $3k+/month and
-          wouldn&apos;t guarantee a thing. So I ran them myself.
-        </p>
-
-        <p>
-          Weekends on YouTube. Twitter threads. ChatGPT explaining my numbers
-          back to me. 40 clicks in Ads Manager every time I duplicated a winner.
-        </p>
-
-        <p>I had it down after a year. Then I built Blot to do it for me.</p>
-
-        <p className="text-ink">
-          The promise above isn&apos;t marketing copy. It&apos;s what I built
-          for myself. Now my campaigns run on autopilot.
-        </p>
-
-        <p>
-          I want to get this right. If something&apos;s broken about your ads
-          setup, reach out and{" "}
-          <a href={`mailto:${CONFIG.email}`} className="text-plum hover:underline">
-            tell me
-          </a>
-          . I read every email.
-        </p>
-      </div>
-
-      <div className="flex items-center gap-3 mt-6 pt-5 border-t border-slate/10">
-        <div className="relative w-10 h-10 rounded-full overflow-hidden shrink-0">
-          <Image src={FOUNDER.photo} alt={FOUNDER.name} fill className="object-cover" />
-        </div>
-        <div>
-          <p className="text-sm font-medium text-ink">{FOUNDER.name}</p>
-          <p className="text-xs text-slate">{FOUNDER.title}</p>
-        </div>
-      </div>
+    <div className="flex h-full items-center justify-center px-6 py-10">
+      <p className="text-lg md:text-xl font-medium text-ink leading-snug text-center">
+        It&apos;s 2026. Running ads should be easy,{" "}
+        <span className="text-slate">and Blot makes you better at it than ever.</span>
+      </p>
     </div>
   );
 }
@@ -128,7 +99,7 @@ export default function FAQV2() {
       <div className="max-w-5xl mx-auto">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
           <FAQList />
-          <FoundersNote />
+          <ClosingBlurb />
         </div>
       </div>
     </section>

@@ -6,11 +6,13 @@ import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 
 import { useWorkspace } from "@/contexts/WorkspaceContext";
+import { useTheme } from "@/contexts/ThemeContext";
 import { NotificationBell } from "@/components/features/platform/NotificationBell";
 import ChatContextChip from "./ChatContextChip";
 
 export default function TopBar() {
   const { activePanel, closePanel, triggerNewChat } = useWorkspace();
+  const { isDark, mounted } = useTheme();
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
@@ -35,8 +37,11 @@ export default function TopBar() {
     <div className={`relative z-30 flex items-center px-5 pt-2 pb-0.5 transition-opacity ${isPending ? "opacity-60" : ""}`}>
       <div className="flex-1 flex items-center">
         <Link href="/home" onClick={handleLogoClick} className="flex items-center gap-2 hover:opacity-80 transition-opacity">
+          {/* White mark in dark mode, dark mark otherwise. Gated on `mounted`
+              so SSR + first paint always use the dark mark (the light-mode
+              default) and the resolved theme swaps it in after hydration. */}
           <Image
-            src="/logo/primary.svg"
+            src={mounted && isDark ? "/logo/primary_white.svg" : "/logo/primary.svg"}
             alt="Blot"
             width={24}
             height={24}

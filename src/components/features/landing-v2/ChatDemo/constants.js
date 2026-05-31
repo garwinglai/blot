@@ -24,13 +24,13 @@ export const INTEGRATION_OPTIONS = ["Meta", "Shopify", "Canva"];
 
 // Animation timing
 export const TYPING_CONFIG = {
-  TYPING_SPEED: 50,
-  DELETING_SPEED: 25,
-  PAUSE_DURATION: 2000,
-  POPUP_SHOW_DELAY: 300,
-  FILTER_TYPE_DELAY: 400,
-  HIGHLIGHT_DELAY: 500,
-  SELECT_DELAY: 400,
+  TYPING_SPEED: 28,
+  DELETING_SPEED: 12,
+  PAUSE_DURATION: 1400,
+  POPUP_SHOW_DELAY: 200,
+  FILTER_TYPE_DELAY: 250,
+  HIGHLIGHT_DELAY: 300,
+  SELECT_DELAY: 250,
 };
 
 export const PHASE = {
@@ -47,9 +47,30 @@ export const PHASE = {
 
 export const MAX_OPTIONS = 3;
 
-// Prompts — v1 strategy/operator framing, with @ Product and # Asset demos.
+// Prompts — covers the full workflow: research competitors, generate and
+// edit images, then manage campaigns.
 // type: 'product' (@), 'asset' (#), 'integration' (/), or 'simple' (plain text)
 export const CHAT_PROMPTS = [
+  {
+    type: "product",
+    beforeRef: "generate a fresh ad image for ",
+    refTrigger: "@",
+    filterSequence: ["S", "Su", "Sum"],
+    selectedItem: "SummerTote",
+    afterRef: "...",
+  },
+  {
+    type: "asset",
+    beforeRef: "edit ",
+    refTrigger: "#",
+    filterSequence: ["H", "He", "Her"],
+    selectedItem: "HeroImage",
+    afterRef: " for a winter promo...",
+  },
+  {
+    type: "simple",
+    text: "research what my competitors are running on Meta...",
+  },
   {
     type: "product",
     beforeRef: "set up a sales campaign for ",
@@ -60,34 +81,6 @@ export const CHAT_PROMPTS = [
   },
   {
     type: "simple",
-    text: "what should I do with my campaigns this week...",
-  },
-  {
-    type: "product",
-    beforeRef: "what's killing performance on ",
-    refTrigger: "@",
-    filterSequence: ["L", "Li", "Lin"],
-    selectedItem: "LinenShirt",
-    afterRef: "...",
-  },
-  {
-    type: "simple",
     text: "scale my winning ad set by 20%...",
-  },
-  {
-    type: "asset",
-    beforeRef: "match the brand voice of ",
-    refTrigger: "#",
-    filterSequence: ["P", "Pr", "Pri"],
-    selectedItem: "PrimaryLogo",
-    afterRef: " for the next test...",
-  },
-  {
-    type: "simple",
-    text: "duplicate my winner with a new audience...",
-  },
-  {
-    type: "simple",
-    text: "show me my CPA trend for the last 30 days...",
   },
 ];

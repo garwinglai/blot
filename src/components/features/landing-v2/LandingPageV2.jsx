@@ -11,7 +11,6 @@ import { CapabilitiesDivider } from "../landing/Capabilities";
 import { HeroV2 } from "./Hero";
 import { ChatDemoV2 } from "./ChatDemo";
 import { IntegrationsRibbon } from "./IntegrationsRibbon";
-import { TestimonialMarquee } from "./TestimonialMarquee";
 import { CapabilitiesV2 } from "./Capabilities";
 import { TaglineV2 } from "./Tagline";
 import { FAQV2 } from "./FAQ";
@@ -78,7 +77,6 @@ export default function LandingPageV2() {
 
         <CapabilitiesV2 />
         <TaglineV2 />
-        <TestimonialMarquee />
         <HowItWorksV2 />
         <FAQV2 />
         <CTAV2 onOpenWaitlist={openWaitlist} />

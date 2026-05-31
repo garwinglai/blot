@@ -33,14 +33,14 @@ export default function TaglineV2() {
 
       <div className="relative z-10 max-w-4xl mx-auto text-center px-6">
         <p className="text-3xl md:text-4xl lg:text-5xl font-semibold text-cream leading-tight">
-          More money on your ads.{" "}
+          Tell Blot what to do,{" "}
           <br className="hidden md:inline" />
-          Less work from you.{" "}
+          and{" "}
           <AuroraText
             colors={["#795da5", "#F4A798", "#bba8cF", "#F4A798"]}
             speed={0.8}
           >
-            Total control.
+            Blot will get it done.
           </AuroraText>
         </p>
       </div>

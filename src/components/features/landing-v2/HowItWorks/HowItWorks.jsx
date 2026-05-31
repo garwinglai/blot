@@ -2,60 +2,55 @@
 
 import Image from "next/image";
 import { HOW_IT_WORKS } from "@/content/landing-v2";
+import BrandKitVisual from "./BrandKitVisual";
+import PlanVisual from "./PlanVisual";
+import ExecuteVisual from "./ExecuteVisual";
+import MonitorVisual from "./MonitorVisual";
+
+const VISUALS = {
+  brand: BrandKitVisual,
+  plan: PlanVisual,
+  execute: ExecuteVisual,
+  monitor: MonitorVisual,
+};
+
+function Step({ id, image, alt, title, caption, imgClassName }) {
+  const Visual = VISUALS[id];
+
+  return (
+    <div className="flex flex-col items-center text-center h-full">
+      <div className="w-28 h-28 flex items-end justify-center">
+        <Image
+          src={image}
+          alt={alt}
+          width={112}
+          height={112}
+          className={imgClassName || "w-28 h-28 object-contain"}
+        />
+      </div>
+      <h3 className="text-base font-semibold text-ink mt-1">{title}</h3>
+      <p className="text-sm text-slate leading-relaxed mt-1.5 mb-6 max-w-[220px]">
+        {caption}
+      </p>
+      <div className="mt-auto flex items-center justify-center min-h-[112px]">
+        <Visual />
+      </div>
+    </div>
+  );
+}
 
 export default function HowItWorksV2() {
   return (
     <section className="pt-16 pb-24 px-6">
-      <div className="max-w-4xl mx-auto">
-        <h2 className="text-xs text-slate text-center mb-6 uppercase tracking-[0.2em]">
+      <div className="max-w-6xl mx-auto">
+        <h2 className="text-xs text-slate text-center mb-12 uppercase tracking-[0.2em]">
           How it works
         </h2>
 
-        <div className="relative">
-          <div className="hidden md:flex absolute top-[72px] left-[22%] w-[14%] justify-between items-center">
-            {[...Array(5)].map((_, i) => (
-              <div
-                key={i}
-                className="w-2 h-2 rounded-full animate-dot-pulse"
-                style={{ animationDelay: `${i * 0.15}s` }}
-              />
-            ))}
-          </div>
-          <div className="hidden md:flex absolute top-[72px] right-[22%] w-[14%] justify-between items-center">
-            {[...Array(5)].map((_, i) => (
-              <div
-                key={i}
-                className="w-2 h-2 rounded-full animate-dot-pulse"
-                style={{ animationDelay: `${(i + 6) * 0.15}s` }}
-              />
-            ))}
-          </div>
-
-          <div className="flex flex-col md:flex-row items-center md:items-start justify-between gap-12 md:gap-8">
-            {HOW_IT_WORKS.map((step, index) => (
-              <div key={index} className="flex flex-col items-center max-w-[220px]">
-                <div className="w-40 h-40 -mb-2 relative z-10">
-                  <Image
-                    src={step.image}
-                    alt={step.alt}
-                    width={160}
-                    height={160}
-                    className="object-contain"
-                  />
-                </div>
-
-                <h3 className="text-lg font-semibold text-ink text-center">{step.title}</h3>
-
-                <div className="w-8 h-px bg-grape/40 my-3" />
-
-                <div className="text-sm text-slate space-y-1.5 text-center">
-                  {step.bullets.map((text, i) => (
-                    <p key={i}>{text}</p>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-y-14 gap-x-8">
+          {HOW_IT_WORKS.map((step) => (
+            <Step key={step.id} {...step} />
+          ))}
         </div>
       </div>
     </section>

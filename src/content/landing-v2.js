@@ -2,10 +2,15 @@
 // Strategist + operator framing. No creative claims (v2).
 
 export const HERO_V2 = {
-  eyebrow: "Early Access",
-  eyebrowDetail: "Joining 150+ business owners",
-  headline: "Tell Blot your goals.",
-  headlineFoil: "It runs your Meta ads.",
+  banner: {
+    badge: "FREE",
+    label: "early access · join before",
+    deadline: "2026-06-05T23:59:59",
+    socialProof: "200+ businesses joined",
+  },
+  scopeLine: "Research, creatives, advertising. All in one chat.",
+  headline: "Making Advertising Easy",
+  headlineFoil: "Your AI Copilot for Meta Ads",
   subhead: "Setup, optimization, and reporting. All in one chat.",
   emailPlaceholder: "your@email.com",
   ctaLabel: "Get early access",
@@ -81,27 +86,26 @@ export const TESTIMONIALS = [
   },
 ];
 
+// Three value points, shown as chat prompt → result. Reads left-to-right
+// as the workflow: research → create → run.
 export const CAPABILITIES_V2 = [
   {
-    id: "strategy",
-    headline: "Knows your brand.",
-    subline: "Drop your URL. Blot builds your strategy.",
-    description:
-      "Blot studies your store, your products, and your customers. Audiences, budget, target CPA, all picked for your brand.",
+    id: "research",
+    headline: "Research what's working.",
+    subline: "Pull the competitor ads already winning in your market.",
+    prompt: "show competitor skincare ads",
   },
   {
-    id: "monitoring",
-    headline: "Earn more.",
-    subline: "Blot watches your campaigns. Surfaces the next move.",
-    description:
-      "Daily monitoring. Catches winners early so you scale. Spots losers fast so you waste less.",
+    id: "create",
+    headline: "Make the ad.",
+    subline: "Turn a product photo into ads that sell.",
+    prompt: "make an ad from my product",
   },
   {
-    id: "operations",
-    headline: "Work less.",
-    subline: "Blot recommends. You approve. Done.",
-    description:
-      "Five minutes in chat instead of an hour in Ads Manager. Scale, kill, duplicate, test new audiences. Say what you want, Blot does it.",
+    id: "run",
+    headline: "Run and scale.",
+    subline: "Plan, launch, and scale. You approve every move.",
+    prompt: "plan and launch a campaign",
   },
 ];
 
@@ -117,63 +121,98 @@ export const INTEGRATIONS_V2 = [
 
 export const HOW_IT_WORKS = [
   {
+    id: "brand",
     image: "/blottie/coffee.png",
-    alt: "Blottie reading your brand",
-    title: "I set up your strategy.",
-    bullets: [
-      "Audience, budget, target CPA, structure",
-      "Backed by industry benchmarks and your own data",
-    ],
+    alt: "Blottie learning your brand",
+    title: "Learn your brand",
+    caption: "Drop your URL. I pull your colors, logo, and voice into a brand kit.",
   },
   {
-    image: "/blottie/chart.png",
-    alt: "Blottie watching campaigns",
-    title: "I watch your campaigns daily.",
-    bullets: [
-      "Phase detection, learning gates, sample-size checks",
-      "Surfaces what's working before you'd notice",
-    ],
+    id: "plan",
+    image: "/blottie/tilting.png",
+    // tilting.png is square (454×452) vs the others' 650×510 with whitespace,
+    // so render it smaller to match their visual weight.
+    imgClassName: "w-[60px] h-[60px] object-contain mb-[12px]",
+    alt: "Blottie planning with you",
+    title: "Plan your campaigns",
+    caption: "Audience, budget, and targets. You sign off before anything runs.",
   },
   {
+    id: "execute",
     image: "/blottie/construction.png",
-    alt: "Blottie acting on campaigns",
-    title: "I tell you the next move and do it.",
-    bullets: [
-      "Scale, kill, duplicate, with the reasoning attached",
-      "You approve every move",
-    ],
+    alt: "Blottie launching campaigns",
+    title: "Execute on approval",
+    caption: "I push them straight to Meta. Live in one click, once you approve.",
+  },
+  {
+    id: "monitor",
+    image: "/blottie/chart.png",
+    alt: "Blottie monitoring performance",
+    title: "Monitor, scale, recommend",
+    caption: "Daily checks. I bring you the next move with the reasoning attached.",
   },
 ];
 
 export const FAQS_V2 = [
   {
-    question: "When does Blot launch?",
-    answer: "Early Access is rolling out now. Join the waitlist and we'll send you a private invite when your spot opens.",
+    question: "Why not just use Claude and Meta MCP?",
+    answer:
+      "Claude with Meta MCP can take actions, but it starts fresh every time. Blot is built around your account:",
+    bullets: [
+      {
+        lead: "It learns over time.",
+        text: "Blot calibrates to your account and gets sharper with every campaign.",
+      },
+      {
+        lead: "It stays focused on ads.",
+        text: "It holds your business context and campaign history, so it never drifts off task.",
+      },
+      {
+        lead: "One workspace.",
+        text: "Your Meta, Shopify, and Canva connected in a single place.",
+      },
+      {
+        lead: "It monitors for you.",
+        text: "Blot watches performance over time and surfaces problems and next moves before you would catch them.",
+      },
+    ],
     shimmer: { delay: 0, duration: 8 },
-  },
-  {
-    question: "Does Blot make the creative?",
-    answer:
-      "Not yet. Right now Blot is your strategist and operator. It handles setup, monitoring, and scale or kill decisions on your existing creative. Creative generation is on the roadmap for v2.",
-    shimmer: { delay: 5.2, duration: 9 },
-  },
-  {
-    question: "What platforms does Blot work with?",
-    answer:
-      "Meta ads at launch (Facebook and Instagram). We integrate with Shopify for product and order data, and Canva for asset import. More platforms coming after v1.",
-    shimmer: { delay: 2.5, duration: 6 },
   },
   {
     question: "Who is Blot for?",
     answer:
-      "DTC and Shopify brands running their own Meta ads. Whether you're a founder doing it solo, a small team without a media buyer, or a brand frustrated with your agency, Blot adapts to you.",
+      "Right now Blot serves DTC brands running their own Meta ads. We're expanding soon, and service businesses are next. Anyone can join the waitlist today, and we'll reach out as we open up to your space.",
+    shimmer: { delay: 0, duration: 8 },
+  },
+  {
+    question: "Is Blot on autopilot?",
+    answer:
+      "Blot only does what you want. It surfaces recommendations, but never launches, changes, or kills anything without your approval. And it won't run 24/7 on its own.",
+    shimmer: { delay: 3.4, duration: 7 },
+  },
+  {
+    question: "Does Blot have control of my budget?",
+    answer:
+      "No. Blot recommends budget moves grounded in your business, your product margins, your market research, and how your campaigns are performing, never generic rules. You approve every one. When to scale a winner or cut a loser is always your call, and your spend never changes without your sign-off.",
+    shimmer: { delay: 5.2, duration: 9 },
+  },
+  {
+    question: "Does Blot generate creatives?",
+    answer:
+      "Yes, but not from a blank prompt. Blot is strong at working from what you have. Remove or swap backgrounds, turn a product photo into ad variations, and polish existing assets. You can also upload your own images or import them from Canva.",
+    shimmer: { delay: 2.5, duration: 6 },
+  },
+  {
+    question: "Does Blot only work for Meta?",
+    answer:
+      "For now, yes. Blot runs Meta ads (Facebook and Instagram) at launch. It connects to Shopify for product and order data, and Canva for assets. More ad platforms are coming after launch.",
     shimmer: { delay: 1.8, duration: 7 },
   },
   {
-    question: "Does Blot run ads without my approval?",
+    question: "Will Blot rack up costs running nonstop?",
     answer:
-      "No. Blot recommends, you approve. Every change comes with the reasoning. Full audit log of every action.",
-    shimmer: { delay: 3.4, duration: 7 },
+      "No. Blot isn't an always-on agent that sits in the background and burns through usage. It only works when there's a reason to. Run it on demand, or set a schedule like twice a day, and Blot checks in then and nothing more. No idle compute, no runaway bills.",
+    shimmer: { delay: 4.1, duration: 8 },
   },
 ];
 

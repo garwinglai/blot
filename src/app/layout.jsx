@@ -66,7 +66,7 @@ export const metadata = {
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <head>
         <meta name="facebook-domain-verification" content="28knlvfq4wyfa76udn85423gqgqh1f" />
       </head>
