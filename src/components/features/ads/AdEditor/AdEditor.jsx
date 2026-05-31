@@ -1,24 +1,19 @@
 "use client";
 
-import { useState, useCallback, useRef } from "react";
+import { useState } from "react";
 import { Button, LoadingPlaceholder } from "@/components/ui";
 import { useAdLayers, useAdEditor } from "@/hooks";
 import LayerPanel from "./LayerPanel";
 import EditorCanvas from "./EditorCanvas";
 import EditorToolbar from "./EditorToolbar";
-import AIEditPanel from "./AIEditPanel";
 import TextStylePanel from "./TextStylePanel";
 
 /**
- * Main ad editor with Konva canvas and layer management
- * Now supports brush-based localized AI editing
+ * Main ad editor with Konva canvas and layer management.
+ * Layer transforms, text styling, zoom, and export.
  */
 export default function AdEditor({ ad, onBack }) {
   const [selectedLayerId, setSelectedLayerId] = useState(null);
-  const [brushMode, setBrushMode] = useState(false);
-  const [brushSize, setBrushSize] = useState(40);
-  const [maskLines, setMaskLines] = useState(null);
-  const brushLayerRef = useRef(null);
 
   const {
     layers,
@@ -34,20 +29,6 @@ export default function AdEditor({ ad, onBack }) {
 
   const { zoom, zoomIn, zoomOut, resetZoom, stageRef, downloadImage } =
     useAdEditor(ad?.image_width || 1024, ad?.image_height || 768);
-
-  // Handle mask changes from brush painting
-  const handleMaskChange = useCallback((lines) => {
-    setMaskLines(lines);
-  }, []);
-
-  // Clear the mask using ref instead of global window mutation
-  const handleClearMask = useCallback(() => {
-    setMaskLines(null);
-    // Clear via ref - no more global window pollution
-    if (brushLayerRef.current?.clearMask) {
-      brushLayerRef.current.clearMask();
-    }
-  }, []);
 
   const handleTransformLayer = (layerId, transform) => {
     updateTransform(layerId, transform);
@@ -81,20 +62,12 @@ export default function AdEditor({ ad, onBack }) {
     setSelectedLayerId(null);
   };
 
-  const handleAIEditComplete = (updatedLayer) => {
-    refetch();
-  };
-
   const handleLayerAdded = (newLayer) => {
     refetch();
     setSelectedLayerId(newLayer.id);
   };
 
   const selectedLayer = layers.find((l) => l.id === selectedLayerId);
-  const hasMask = maskLines && maskLines.length > 0;
-
-  // Get base image layer for inpainting (layer_type is 'background' for the base image)
-  const baseLayer = layers.find((l) => l.layer_type === "background" || l.type === "image");
 
   if (!ad) return null;
 
@@ -136,12 +109,6 @@ export default function AdEditor({ ad, onBack }) {
           onDeleteLayer={handleDeleteLayer}
           adId={ad.id}
           onLayerAdded={handleLayerAdded}
-          brushMode={brushMode}
-          onBrushModeToggle={setBrushMode}
-          brushSize={brushSize}
-          onBrushSizeChange={setBrushSize}
-          hasMask={hasMask}
-          onClearMask={handleClearMask}
         />
       )}
 
@@ -160,10 +127,6 @@ export default function AdEditor({ ad, onBack }) {
               onTextChange={updateTextContent}
               zoom={zoom}
               stageRef={stageRef}
-              brushLayerRef={brushLayerRef}
-              brushMode={brushMode}
-              brushSize={brushSize}
-              onMaskChange={handleMaskChange}
             />
           ) : (
             <div className="relative rounded-xl overflow-hidden border border-silver/30 bg-silver/10">
@@ -193,32 +156,13 @@ export default function AdEditor({ ad, onBack }) {
             )}
           </div>
 
-          {/* Text Style Panel - shown when text layer is selected (in select mode) */}
-          {!brushMode && selectedLayer?.type === "text" && (
+          {/* Text Style Panel - shown when a text layer is selected */}
+          {selectedLayer?.type === "text" && (
             <div className="bg-white rounded-xl border border-silver/30 p-3">
               <TextStylePanel
                 layer={selectedLayer}
                 onStyleChange={(style) => updateTextStyle(selectedLayerId, style)}
                 onContentChange={(content) => updateTextContent(selectedLayerId, content)}
-              />
-            </div>
-          )}
-
-          {/* AI Edit Panel - shown in brush mode or when image layer selected */}
-          {layers.length > 0 && (brushMode || hasMask || selectedLayer?.type !== "text") && (
-            <div className="bg-white rounded-xl border border-silver/30 p-3">
-              <AIEditPanel
-                selectedLayer={baseLayer}
-                adId={ad.id}
-                onEditComplete={handleAIEditComplete}
-                disabled={isLoading}
-                brushMode={brushMode}
-                hasMask={hasMask}
-                maskLines={maskLines}
-                canvasWidth={ad.image_width || 1024}
-                canvasHeight={ad.image_height || 768}
-                stageRef={stageRef}
-                onClearMask={handleClearMask}
               />
             </div>
           )}

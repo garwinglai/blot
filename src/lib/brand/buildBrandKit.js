@@ -4,7 +4,7 @@
  * a canonical BrandKit object matching the schema.
  *
  * This is the single source of truth for brand data used by:
- *   - Chat tools (smart_image_gen, edit_ad_image, etc.)
+ *   - Chat tools (generate_ad, edit_image, consult_brand_context, etc.)
  *   - System prompt formatting (formatBrandContext)
  */
 

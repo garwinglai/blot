@@ -1,7 +1,14 @@
 # Image Generation — Unwired for Rebuild
 
-**Date:** 2025-02-10  
-**Status:** Image generation has been unwired from the Home chat. The feature will be rebuilt separately.
+**Date:** 2025-02-10
+**Status (2026-05-30): REBUILT.** Image generation + editing now ships as the Image Studio
+(chat-driven, behind `IMAGE_STUDIO_ENABLED`). See `BLOT-IMAGE-STUDIO-BUILD.md`. The legacy
+artifacts below have been removed: the broken `AIEditPanel` + brush mask UI and the dead
+`approve_image_prompt` / `IMAGE_APPROVAL_URL` path. This doc is kept for history.
+
+---
+
+**Original teardown note (2025-02-10):** Image generation has been unwired from the Home chat. The feature will be rebuilt separately.
 
 ## What Was Unwired
 

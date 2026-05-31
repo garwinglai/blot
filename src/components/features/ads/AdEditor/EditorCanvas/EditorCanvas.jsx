@@ -14,8 +14,8 @@ const KonvaCanvas = dynamic(() => import("./KonvaCanvas"), {
 });
 
 /**
- * Main Konva canvas for layer editing
- * Supports image layers, text layers, and brush painting for masks
+ * Main Konva canvas for layer editing.
+ * Supports image layers and text layers.
  */
 export default function EditorCanvas({
   layers,
@@ -25,10 +25,6 @@ export default function EditorCanvas({
   onTextChange,
   zoom = 1,
   stageRef,
-  brushLayerRef,
-  brushMode = false,
-  brushSize = 40,
-  onMaskChange,
 }) {
   const containerRef = useRef(null);
   const [containerSize, setContainerSize] = useState({ width: 800, height: 600 });
@@ -69,7 +65,6 @@ export default function EditorCanvas({
     >
       <KonvaCanvas
         stageRef={stageRef}
-        brushLayerRef={brushLayerRef}
         canvasWidth={canvasWidth}
         canvasHeight={canvasHeight}
         scale={scale}
@@ -78,9 +73,6 @@ export default function EditorCanvas({
         onSelectLayer={onSelectLayer}
         onTransformLayer={onTransformLayer}
         onTextChange={onTextChange}
-        brushMode={brushMode}
-        brushSize={brushSize}
-        onMaskChange={onMaskChange}
       />
     </div>
   );

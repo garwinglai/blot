@@ -3,15 +3,14 @@
 import { useState, useCallback } from "react";
 
 const META_EXECUTE_URL = "/api/ads/meta/actions/execute";
-const IMAGE_APPROVAL_URL = "/api/images/generate-with-approval";
 const IMAGE_REQUEST_APPROVAL_URL = "/api/images/approve-request";
 const CREATIVE_BATCH_APPROVE_URL = "/api/creative-batch/approve";
 
 /**
- * Execute an approved Blot action (campaign or image prompt).
+ * Execute an approved Blot action (campaign / image request / creative batch).
  * Call execute() with pending_action from message.metadata or { action, payload }.
- * For approve_image_prompt, pass conversationId to augment the payload.
- * @param {string} [conversationId] - Required for approve_image_prompt
+ * For approve_image_request, pass conversationId to augment the payload.
+ * @param {string} [conversationId]
  * @returns {{ execute, isExecuting, error, data }}
  */
 export function useExecuteBlotAction(conversationId = null) {
@@ -25,18 +24,15 @@ export function useExecuteBlotAction(conversationId = null) {
       return null;
     }
 
-    const isImageApproval = pendingAction.action === "approve_image_prompt";
     const isImageRequest = pendingAction.action === "approve_image_request";
     const isCreativeBatch = pendingAction.action === "approve_creative_batch";
     const url = isImageRequest
       ? IMAGE_REQUEST_APPROVAL_URL
-      : isImageApproval
-        ? IMAGE_APPROVAL_URL
-        : isCreativeBatch
-          ? CREATIVE_BATCH_APPROVE_URL
-          : META_EXECUTE_URL;
+      : isCreativeBatch
+        ? CREATIVE_BATCH_APPROVE_URL
+        : META_EXECUTE_URL;
     const payload = { ...pendingAction.payload };
-    if ((isImageApproval || isImageRequest) && conversationId) {
+    if (isImageRequest && conversationId) {
       payload.conversation_id = conversationId;
     }
 
@@ -48,11 +44,9 @@ export function useExecuteBlotAction(conversationId = null) {
       const body =
         isImageRequest
           ? { image_request: payload.image_request, conversation_id: payload.conversation_id }
-          : isImageApproval
-            ? payload
-            : isCreativeBatch
-              ? { experiment_id: payload.experiment_id, creative_batch_summary: payload.creative_batch_summary }
-              : { action: pendingAction.action, payload: pendingAction.payload };
+          : isCreativeBatch
+            ? { experiment_id: payload.experiment_id, creative_batch_summary: payload.creative_batch_summary }
+            : { action: pendingAction.action, payload: pendingAction.payload };
       const res = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
