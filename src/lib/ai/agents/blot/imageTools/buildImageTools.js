@@ -11,6 +11,7 @@
 import { createEditImageTool } from "./editImage";
 import { createRemoveBackgroundTool } from "./removeBackground";
 import { createGenerateAdTool } from "./generateAd";
+import { createUpscaleImageTool } from "./upscaleImage";
 
 export function imageStudioEnabled() {
   return process.env.IMAGE_STUDIO_ENABLED === "true";
@@ -22,5 +23,6 @@ export function buildImageTools(context = {}) {
     edit_image: createEditImageTool(context),
     remove_background: createRemoveBackgroundTool(context),
     generate_ad: createGenerateAdTool(context),
+    upscale_image: createUpscaleImageTool(context),
   };
 }

@@ -36,6 +36,46 @@ export function chatGeneratedPrefix(userId, conversationId) {
   return `${userId}/chat-generated/${conversationId}`;
 }
 
+/**
+ * Delete every chat-scoped generated image for a conversation. Called when the
+ * conversation is deleted (BLOT-IMAGE-STUDIO-BUILD.md lifecycle).
+ *
+ * SAFE BY CONSTRUCTION: it only ever touches the
+ * {userId}/chat-generated/{conversationId}/ prefix. Saved library assets live
+ * at {userId}/{timestamp}_{file} — a different prefix — so they are never
+ * removed here. A user's saved image survives conversation deletion.
+ *
+ * Best-effort: returns the count removed; logs and returns 0 on failure rather
+ * than blocking the conversation delete.
+ *
+ * @returns {Promise<number>} number of storage objects removed
+ */
+export async function deleteChatGeneratedImages({ supabase, userId, conversationId }) {
+  if (!supabase || !userId || !conversationId) return 0;
+  const prefix = chatGeneratedPrefix(userId, conversationId);
+  try {
+    const { data: files, error: listErr } = await supabase.storage
+      .from("assets")
+      .list(prefix, { limit: 1000 });
+    if (listErr) {
+      console.warn("[deleteChatGeneratedImages] list failed:", listErr.message);
+      return 0;
+    }
+    if (!files?.length) return 0;
+
+    const paths = files.map((f) => `${prefix}/${f.name}`);
+    const { error: removeErr } = await supabase.storage.from("assets").remove(paths);
+    if (removeErr) {
+      console.warn("[deleteChatGeneratedImages] remove failed:", removeErr.message);
+      return 0;
+    }
+    return paths.length;
+  } catch (err) {
+    console.warn("[deleteChatGeneratedImages] error:", err?.message);
+    return 0;
+  }
+}
+
 export async function persistGeneratedImage({
   supabase, userId, conversationId, id, sourceUrl, derivationType = "generated",
 }) {

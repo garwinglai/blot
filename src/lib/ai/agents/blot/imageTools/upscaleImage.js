@@ -1,0 +1,39 @@
+/**
+ * upscale_image tool — boost the resolution / sharpness of an attached or
+ * previously generated image (final polish before use). Pass the image URL.
+ */
+
+import { tool } from "ai";
+import { z } from "zod";
+import { upscaleImage as runUpscaleImage } from "@/services/fal";
+import { emitGeneratedImage } from "./emitGeneratedImage";
+
+export function createUpscaleImageTool(context) {
+  return tool({
+    description:
+      "Increase the resolution and sharpness of an image (final polish). Use " +
+      "for 'upscale this' / 'make it higher resolution'. Pass the image's URL.",
+    inputSchema: z.object({
+      image_url: z.string().url().describe("URL of the image to upscale."),
+    }),
+    execute: async ({ image_url }) => {
+      try {
+        const result = await runUpscaleImage({ imageUrl: image_url });
+        if (!result.ok) {
+          return JSON.stringify({ error: result.error, suggestion: result.suggestion });
+        }
+        const entry = await emitGeneratedImage({
+          ctx: context,
+          sourceUrl: result.url,
+          derivationType: "upscaled",
+        });
+        return JSON.stringify({ generated_images: [entry] });
+      } catch (err) {
+        return JSON.stringify({
+          error: "Couldn't upscale that image.",
+          suggestion: err?.message || "Try again in a moment.",
+        });
+      }
+    },
+  });
+}

@@ -7,6 +7,7 @@
 
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
+import { deleteChatGeneratedImages } from "@/services/assets/persistGeneratedImage";
 
 export async function GET(request, { params }) {
   try {
@@ -139,6 +140,10 @@ export async function DELETE(request, { params }) {
       .eq("conversation_id", id)
       .eq("user_id", user.id)
       .eq("status", "draft");
+
+    // Remove chat-scoped generated images from storage. Best-effort and
+    // prefix-scoped — saved library assets live elsewhere and are untouched.
+    await deleteChatGeneratedImages({ supabase, userId: user.id, conversationId: id });
 
     const { error } = await supabase
       .from("conversations")
