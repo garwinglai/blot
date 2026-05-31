@@ -16,11 +16,10 @@ export default function WelcomeMessage({ userName, onSelectPrompt }) {
     >
       <BlobbyHeader />
       <h1 className="text-2xl font-light text-ink mb-2">
-        Hey {firstName} — meet Blot.
+        Hey {firstName}, I'm Blot.
       </h1>
       <p className="text-slate text-sm mb-8 max-w-md mx-auto leading-relaxed">
-        Your AI Chief Marketing Officer. Blot plans, creates, and optimizes
-        your paid ads — so every dollar you spend works harder.
+        Your AI Advertising Copilot. Tell me what you need, and I got you.
       </p>
 
       <div className="mt-6">

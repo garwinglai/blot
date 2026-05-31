@@ -6,13 +6,11 @@ import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 
 import { useWorkspace } from "@/contexts/WorkspaceContext";
-import { useTheme } from "@/contexts/ThemeContext";
 import { NotificationBell } from "@/components/features/platform/NotificationBell";
 import ChatContextChip from "./ChatContextChip";
 
 export default function TopBar() {
   const { activePanel, closePanel, triggerNewChat } = useWorkspace();
-  const { isDark, mounted } = useTheme();
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
@@ -37,15 +35,26 @@ export default function TopBar() {
     <div className={`relative z-30 flex items-center px-5 pt-2 pb-0.5 transition-opacity ${isPending ? "opacity-60" : ""}`}>
       <div className="flex-1 flex items-center">
         <Link href="/home" onClick={handleLogoClick} className="flex items-center gap-2 hover:opacity-80 transition-opacity">
-          {/* White mark in dark mode, dark mark otherwise. Gated on `mounted`
-              so SSR + first paint always use the dark mark (the light-mode
-              default) and the resolved theme swaps it in after hydration. */}
+          {/* Both marks render; the `.dark` class (set pre-paint in the
+              layout's theme script) shows the right one via CSS — same
+              mechanism that themes the rest of the app, so no flash and no
+              dependency on React hydration. See `.logo-light`/`.logo-dark`
+              in globals.css. */}
           <Image
-            src={mounted && isDark ? "/logo/primary_white.svg" : "/logo/primary.svg"}
+            src="/logo/primary.svg"
             alt="Blot"
             width={24}
             height={24}
-            className="h-5 w-auto"
+            className="logo-light h-5 w-auto"
+            unoptimized
+            priority
+          />
+          <Image
+            src="/logo/primary_white.svg"
+            alt="Blot"
+            width={24}
+            height={24}
+            className="logo-dark h-5 w-auto"
             unoptimized
             priority
           />

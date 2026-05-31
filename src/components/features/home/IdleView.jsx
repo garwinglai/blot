@@ -34,10 +34,12 @@ export default function IdleView({
   onStartPlanning = null,
   isPlanning = false,
 }) {
+  // Welcome prompts launch a new conversation immediately instead of just
+  // prefilling the input — saves the user the extra click to hit enter.
   const handleWelcomePrompt = (text) => {
     onDismissWelcome?.();
     if (text) {
-      onSelectPrompt?.(text);
+      onSubmit?.(text);
     }
   };
 

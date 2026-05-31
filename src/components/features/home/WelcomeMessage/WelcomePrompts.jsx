@@ -1,47 +1,14 @@
 "use client";
 
 import { motion } from "motion/react";
-import {
-  QuestionMarkCircleIcon,
-  ChartBarIcon,
-  RocketLaunchIcon,
-  PhotoIcon,
-  ChatBubbleLeftRightIcon,
-  GlobeAltIcon,
-} from "@heroicons/react/24/outline";
+import { QuestionMarkCircleIcon } from "@heroicons/react/24/outline";
 
 const PROMPTS = [
   {
-    id: "how-to-use",
+    id: "what-can-blot-do",
     icon: QuestionMarkCircleIcon,
-    label: "How do I use Blot?",
-    prompt: "How do I use Blot?",
-  },
-  {
-    id: "analyze-campaigns",
-    icon: ChartBarIcon,
-    label: "Analyze my meta campaign",
-    prompt: "Analyze my meta campaign",
-  },
-  {
-    id: "analyze-website",
-    icon: GlobeAltIcon,
-    label: "Analyze my website",
-    prompt: "Analyze my website",
-  },
-  {
-    id: "create-campaign",
-    icon: RocketLaunchIcon,
-    label: "Create a new campaign",
-    prompt: "Create a new campaign with my product @",
-  },
-  {
-    id: "create-variations",
-    icon: PhotoIcon,
-    label: "Create ad variations with my product",
-    prompt: "Create ad variations with my product @",
-    disabled: true,
-    badge: "Coming soon",
+    label: "What can Blot do?",
+    prompt: "What can Blot do?",
   },
 ];
 
@@ -94,18 +61,6 @@ export default function WelcomePrompts({ onSelectPrompt }) {
           )}
         </motion.button>
       ))}
-
-      <motion.button
-        type="button"
-        initial={{ opacity: 0, y: 6 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.35, delay: 0.4 + PROMPTS.length * 0.06 }}
-        onClick={() => onSelectPrompt?.("")}
-        className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl text-[13px] font-medium text-slate hover:text-ink hover:bg-slate/5 transition-colors"
-      >
-        <ChatBubbleLeftRightIcon className="w-4.5 h-4.5" />
-        Go to Chat
-      </motion.button>
     </div>
   );
 }

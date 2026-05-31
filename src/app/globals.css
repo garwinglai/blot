@@ -57,6 +57,13 @@
   --dot-color: rgba(239, 233, 224, 0.07);
 }
 
+/* Logo mark: dark-ink mark on light, white mark on dark. Driven by the same
+   `.dark` class the theme script sets before paint, so the swap is instant and
+   never flashes. Both marks ship in the markup (see TopBar.jsx). */
+.logo-dark { display: none; }
+:root.dark .logo-light { display: none; }
+:root.dark .logo-dark { display: block; }
+
 body {
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
