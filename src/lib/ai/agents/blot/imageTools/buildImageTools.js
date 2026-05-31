@@ -10,6 +10,7 @@
 
 import { createEditImageTool } from "./editImage";
 import { createRemoveBackgroundTool } from "./removeBackground";
+import { createGenerateAdTool } from "./generateAd";
 
 export function imageStudioEnabled() {
   return process.env.IMAGE_STUDIO_ENABLED === "true";
@@ -20,5 +21,6 @@ export function buildImageTools(context = {}) {
   return {
     edit_image: createEditImageTool(context),
     remove_background: createRemoveBackgroundTool(context),
+    generate_ad: createGenerateAdTool(context),
   };
 }
