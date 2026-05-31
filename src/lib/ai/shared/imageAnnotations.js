@@ -51,3 +51,49 @@ export function enrichHistoryWithImages(history) {
     return { role: msg.role, content: `${msg.content}\n\n[Images attached to this message: ${imageList}]` };
   });
 }
+
+/**
+ * Find the URL of the most recently generated image in the conversation, so a
+ * follow-up like "upscale this" or "now make it warmer" can act on it.
+ * Generated images live on assistant messages' metadata.generated_images with
+ * durable URLs. Walks history newest-first.
+ *
+ * @param {Array<{role: string, metadata?: {generated_images?: Array<{url?: string}>}}>} history
+ * @returns {string|null}
+ */
+export function findLatestGeneratedImageUrl(history) {
+  for (let i = (history?.length || 0) - 1; i >= 0; i--) {
+    const msg = history[i];
+    const imgs = msg?.metadata?.generated_images;
+    if (msg?.role === "assistant" && Array.isArray(imgs) && imgs.length) {
+      const last = imgs[imgs.length - 1];
+      if (last?.url) return last.url;
+    }
+  }
+  return null;
+}
+
+/**
+ * Surface URLs the LLM can pass to image tools but otherwise can't see: the
+ * fetchable URLs of #-mentioned library assets, and the last image Blot
+ * generated this conversation. Without this, "#-mention an asset and upscale
+ * it" or "make the one you just made warmer" have no URL to act on.
+ *
+ * @param {string} content
+ * @param {Object} refs
+ * @param {Array<{label?: string, url: string}>} [refs.assets] — #-mentioned assets with URLs
+ * @param {string|null} [refs.latestGeneratedUrl]
+ * @returns {string}
+ */
+export function annotateReferenceableImages(content, { assets = [], latestGeneratedUrl = null } = {}) {
+  const lines = [];
+  for (const a of assets) {
+    if (a?.url) lines.push(`#${a.label || "asset"}: ${a.url}`);
+  }
+  if (latestGeneratedUrl) lines.push(`most recently generated image: ${latestGeneratedUrl}`);
+  if (!lines.length) return content;
+  return (
+    `${content}\n\n[Image URLs you can pass to image tools (edit_image, ` +
+    `remove_background, upscale_image, generate_ad): ${lines.join(", ")}]`
+  );
+}

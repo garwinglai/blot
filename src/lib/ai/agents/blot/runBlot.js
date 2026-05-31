@@ -30,7 +30,13 @@ import { computeBudgetRecommendation } from "@/lib/ai/agents/strategist/computeB
 import { computeBudgetStrategy } from "@/lib/ai/agents/strategist/computeBudgetStrategy";
 import { nextIntakeCard } from "./stateHelpers";
 import { productEconomicsIncomplete } from "@/lib/ai/agents/strategist/resolvers";
-import { annotateMessageWithImages, enrichHistoryWithImages } from "@/lib/ai/shared/imageAnnotations";
+import {
+  annotateMessageWithImages,
+  enrichHistoryWithImages,
+  annotateReferenceableImages,
+  findLatestGeneratedImageUrl,
+} from "@/lib/ai/shared/imageAnnotations";
+import { imageStudioEnabled } from "./imageTools/buildImageTools";
 
 /**
  * Single DB lookup for product titles, given a union of IDs.
@@ -487,6 +493,29 @@ export async function runBlot(args) {
 
   const tools = buildBlotTools(ctx, state);
 
+  // Image Studio: surface URLs the model otherwise can't see — #-mentioned
+  // library assets (only id+filename reach the prompt) and the last image Blot
+  // generated this conversation — so "upscale #asset" and "make the one you
+  // just made warmer" have a real URL to pass to image tools. Gated behind the
+  // feature flag so it's a no-op (and zero extra query) when the studio is off.
+  let referenceableAnnotation = { assets: [], latestGeneratedUrl: null };
+  if (imageStudioEnabled()) {
+    const mentionedAssetIds = (mentionScope?.current?.assets || [])
+      .map((a) => a.id)
+      .filter(Boolean);
+    if (mentionedAssetIds.length) {
+      const { data: assetRows } = await supabase
+        .from("assets")
+        .select("id, file_name, source_url")
+        .eq("user_id", userId)
+        .in("id", mentionedAssetIds);
+      referenceableAnnotation.assets = (assetRows || [])
+        .filter((r) => r.source_url)
+        .map((r) => ({ label: r.file_name, url: r.source_url }));
+    }
+    referenceableAnnotation.latestGeneratedUrl = findLatestGeneratedImageUrl(history);
+  }
+
   let fullContent = "";
   let tokens = { prompt: 0, completion: 0, total: 0 };
   let pendingAction = null;
@@ -505,7 +534,10 @@ export async function runBlot(args) {
 
   try {
     const stream = chatStreamUnified({
-      message: annotateMessageWithImages(userMessageContent, imageUrls, productImages),
+      message: annotateReferenceableImages(
+        annotateMessageWithImages(userMessageContent, imageUrls, productImages),
+        referenceableAnnotation,
+      ),
       history: enrichHistoryWithImages(history),
       systemPrompt,
       tools,

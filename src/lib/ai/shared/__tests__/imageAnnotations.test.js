@@ -1,5 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { annotateMessageWithImages, enrichHistoryWithImages } from "../imageAnnotations";
+import {
+  annotateMessageWithImages,
+  enrichHistoryWithImages,
+  findLatestGeneratedImageUrl,
+  annotateReferenceableImages,
+} from "../imageAnnotations";
 
 describe("annotateMessageWithImages", () => {
   it("returns content unchanged when no images", () => {
@@ -37,5 +42,43 @@ describe("enrichHistoryWithImages", () => {
   it("passes through messages without images and strips metadata", () => {
     const out = enrichHistoryWithImages([{ role: "user", content: "hi", metadata: { foo: 1 } }]);
     expect(out[0]).toEqual({ role: "user", content: "hi" });
+  });
+});
+
+describe("findLatestGeneratedImageUrl", () => {
+  it("returns the newest generated image URL across assistant turns", () => {
+    const url = findLatestGeneratedImageUrl([
+      { role: "assistant", metadata: { generated_images: [{ url: "https://x/old.png" }] } },
+      { role: "user", content: "again" },
+      { role: "assistant", metadata: { generated_images: [{ url: "https://x/new.png" }] } },
+    ]);
+    expect(url).toBe("https://x/new.png");
+  });
+
+  it("returns null when nothing was generated", () => {
+    expect(findLatestGeneratedImageUrl([{ role: "assistant", content: "hi" }])).toBeNull();
+    expect(findLatestGeneratedImageUrl([])).toBeNull();
+  });
+});
+
+describe("annotateReferenceableImages", () => {
+  it("returns content unchanged when no refs", () => {
+    expect(annotateReferenceableImages("hi", {})).toBe("hi");
+    expect(annotateReferenceableImages("hi", { assets: [], latestGeneratedUrl: null })).toBe("hi");
+  });
+
+  it("surfaces #-mentioned asset URLs for image tools", () => {
+    const out = annotateReferenceableImages("upscale this", {
+      assets: [{ label: "LeoBed.jpg", url: "https://x/leo.jpg" }],
+    });
+    expect(out).toContain("#LeoBed.jpg: https://x/leo.jpg");
+    expect(out).toContain("upscale_image");
+  });
+
+  it("surfaces the most recently generated image for follow-up edits", () => {
+    const out = annotateReferenceableImages("make it warmer", {
+      latestGeneratedUrl: "https://x/gen.png",
+    });
+    expect(out).toContain("most recently generated image: https://x/gen.png");
   });
 });
