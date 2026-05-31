@@ -133,6 +133,16 @@ export async function* chatStreamUnified({
               suggestion: parsed.suggestion,
             },
           };
+        } else if (Array.isArray(parsed.generated_images) && parsed.generated_images.length) {
+          // Image tools (editImage, removeBackground, upscaleImage, generateAd)
+          // return persisted, durable envelope entries. Lift them to a synthetic
+          // chunk so runBlot stamps them onto messageMetadata.generated_images;
+          // ChatMessage renders GeneratedImageList from there.
+          console.info("[blot:diag] chatStreamUnified: yielding generated_images chunk", {
+            toolName: part.toolName,
+            count: parsed.generated_images.length,
+          });
+          yield { generatedImages: parsed.generated_images };
         } else if (
           (part.toolName === "list_campaigns"
             || part.toolName === "consult_campaign_summary"

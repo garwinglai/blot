@@ -17,6 +17,7 @@ import { buildToolsForPhase } from "@/lib/ai/agents/strategist/tools/registry";
 import { buildAnalystTools } from "@/lib/ai/agents/analyst/buildTools";
 import { buildConverseTools } from "@/lib/ai/agents/converse/buildTools";
 import { buildCreativePhaseTools } from "./creativePhase/tools";
+import { buildImageTools } from "./imageTools/buildImageTools";
 
 /**
  * Build the tool set for this turn.
@@ -60,6 +61,12 @@ export function buildBlotTools(ctx, state = {}) {
   // advisor + generator here; the form handles direct field edits.
   const creativePhase = buildCreativePhaseTools(ctxWithFlags);
 
+  // Image Studio tools (edit_image, remove_background) — always-on when the
+  // IMAGE_STUDIO_ENABLED flag is set. The LLM only calls them when the user has
+  // an attached image + a relevant request; tool descriptions handle routing.
+  // Empty object when the flag is off (one-line revert).
+  const imageStudio = buildImageTools(ctxWithFlags);
+
   // Last-write-wins so planning-phase overrides for math tools take precedence
   // when a plan is in progress (matches strategist's existing semantics).
   return {
@@ -67,5 +74,6 @@ export function buildBlotTools(ctx, state = {}) {
     ...analyst,
     ...planning,
     ...creativePhase,
+    ...imageStudio,
   };
 }

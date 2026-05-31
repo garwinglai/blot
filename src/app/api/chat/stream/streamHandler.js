@@ -12,6 +12,7 @@ import { pickThinkingPhrase } from "@/lib/ai/shared/thinkingPhrases";
 import { stripXmlFromContent } from "@/lib/utils/sanitizeContent";
 import { buildPlanAlertsText } from "@/lib/ads/business/buildPlanAlerts";
 import { buildPlanStructureText } from "@/lib/ads/business/buildPlanStructure";
+import { annotateMessageWithImages, enrichHistoryWithImages } from "@/lib/ai/shared/imageAnnotations";
 
 /**
  * @param {Object} params
@@ -105,28 +106,9 @@ export async function runStreamController({
   let suggestNewChat = null;
   let hadThinking = false;
 
-  // If user attached images, append them to the message so the AI knows they're available
-  // Use product names from @mentions when available so the AI can match "edit @MyProduct" to the correct image
-  let messageWithImages = imageUrls?.length > 0
-    ? `${content}\n\n[User attached ${imageUrls.length} image(s): ${imageUrls.map((url, i) => {
-        const product = productImages.find((p) => p.url === url);
-        const label = product?.imageName ? `@${product.imageName}` : `image_${i + 1}`;
-        return `${label}: ${url}`;
-      }).join(", ")}]`
-    : content;
-
-  // Enrich history: append image info to user messages that had images attached
-  const enrichedHistory = (history || []).map((msg) => {
-    if (msg.role !== "user" || !msg.metadata?.image_urls?.length) {
-      return { role: msg.role, content: msg.content };
-    }
-    const urls = msg.metadata.image_urls;
-    const imageList = urls.map((url, i) => `image_${i + 1}: ${url}`).join(", ");
-    return {
-      role: msg.role,
-      content: `${msg.content}\n\n[Images attached to this message: ${imageList}]`,
-    };
-  });
+  // Surface attached images to the LLM as text annotations (shared with runBlot).
+  const messageWithImages = annotateMessageWithImages(content, imageUrls, productImages);
+  const enrichedHistory = enrichHistoryWithImages(history);
 
   const responseStream = useTools
     ? chatStreamWithTools({

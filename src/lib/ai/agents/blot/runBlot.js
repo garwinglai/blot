@@ -30,6 +30,7 @@ import { computeBudgetRecommendation } from "@/lib/ai/agents/strategist/computeB
 import { computeBudgetStrategy } from "@/lib/ai/agents/strategist/computeBudgetStrategy";
 import { nextIntakeCard } from "./stateHelpers";
 import { productEconomicsIncomplete } from "@/lib/ai/agents/strategist/resolvers";
+import { annotateMessageWithImages, enrichHistoryWithImages } from "@/lib/ai/shared/imageAnnotations";
 
 /**
  * Single DB lookup for product titles, given a union of IDs.
@@ -276,6 +277,11 @@ export async function runBlot(args) {
     needsExtendedThinking = false,
     model = null,
     mentions = null,
+    // Dropped-image URLs for this turn + their @product labels. Surfaced to the
+    // LLM as a text annotation so it can pass them to image tools (edit_image,
+    // remove_background) and vision. Without this the model can't see uploads.
+    imageUrls = [],
+    productImages = [],
     // Creative-phase context — passed in pre-assembled by the route handler
     // when a campaign-pinned conversation has an approved plan that hasn't
     // been pushed yet. Drives the [CREATIVE PHASE] system prompt block.
@@ -494,12 +500,13 @@ export async function runBlot(args) {
   let planIntentDetected = null;
   let intakeCardRequest = null;
   let researchResults = null;
+  let generatedImages = null;
   let hadThinking = false;
 
   try {
     const stream = chatStreamUnified({
-      message: userMessageContent,
-      history,
+      message: annotateMessageWithImages(userMessageContent, imageUrls, productImages),
+      history: enrichHistoryWithImages(history),
       systemPrompt,
       tools,
       model,
@@ -579,6 +586,14 @@ export async function runBlot(args) {
         console.info("[blot:diag] runBlot: accumulated research_results chunk", {
           search_term: chunk.researchResults.search_term,
           ad_count: chunk.researchResults.ads?.length || 0,
+        });
+      } else if (chunk.generatedImages) {
+        // Image-tool results — concat across tools so multiple image calls in
+        // one turn all render. Stamped onto messageMetadata.generated_images below.
+        generatedImages = (generatedImages || []).concat(chunk.generatedImages);
+        console.info("[blot:diag] runBlot: accumulated generated_images chunk", {
+          count: chunk.generatedImages.length,
+          total: generatedImages.length,
         });
       } else if (chunk.content) {
         safeEnqueue(
@@ -692,6 +707,7 @@ export async function runBlot(args) {
     ...(planIntentDetected && { plan_intent_detected: planIntentDetected }),
     ...(enrichedIntakeCardRequest && { intake_card_request: enrichedIntakeCardRequest }),
     ...(researchResults && { research_results: researchResults }),
+    ...(generatedImages && generatedImages.length && { generated_images: generatedImages }),
     blot_unified: true,
   };
   console.info("[blot:diag] runBlot: messageMetadata assembled", {

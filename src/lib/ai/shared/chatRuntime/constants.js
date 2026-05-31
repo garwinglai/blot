@@ -22,6 +22,8 @@ export const TOOL_THINKING_STEPS = {
   consult_budget_assessment: "Running budget analysis...",
   consult_campaign_summary: "Pulling campaign overview...",
   consult_brand_context: "Loading your brand kit...",
+  edit_image: "Editing your image...",
+  remove_background: "Removing the background...",
 };
 
 // Modes/intents that benefit from extended thinking (advisory / "agency brain" mode)

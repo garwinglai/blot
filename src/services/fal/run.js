@@ -1,0 +1,120 @@
+/**
+ * Single entry point for every Fal image call.
+ *
+ *   runFalOp({ op, input }) → { ok: true, data } | { ok: false, error, suggestion }
+ *
+ * Responsibilities (so no individual model wrapper re-implements them):
+ *   - resolve op → model slug via the deterministic registry (models.js)
+ *   - enforce a wall-clock timeout (image gens are 5-30s; default 60s headroom)
+ *   - retry transient failures (429 / 5xx / network) with backoff
+ *   - normalize ALL failures to { ok:false, error, suggestion } — callers never
+ *     see raw Fal exceptions, and nothing silently returns null (the old
+ *     removeBackground swallow-to-null pattern is gone for the new tool path)
+ *
+ *   ┌─ runFalOp ───────────────────────────────────────────────┐
+ *   │  modelForOp(op) → slug                                    │
+ *   │  attempt 0..maxRetries:                                   │
+ *   │    race(fal.subscribe(slug,{input}), timeout)             │
+ *   │      success → { ok:true, data }                          │
+ *   │      retryable error → backoff, retry                     │
+ *   │      fatal / retries exhausted → { ok:false, error, ... } │
+ *   └──────────────────────────────────────────────────────────┘
+ */
+
+import { getFalClient } from "./client";
+import { modelForOp } from "./models";
+
+const DEFAULT_TIMEOUT_MS = 60_000;
+const DEFAULT_MAX_RETRIES = 2; // 3 attempts total
+
+// Retryable: rate limits, transient upstream/server, network resets.
+const RETRYABLE_STATUS = new Set([429, 500, 502, 503, 504, 529]);
+const RETRYABLE_MESSAGE = /rate.?limit|timeout|timed out|ECONNRESET|ETIMEDOUT|EAI_AGAIN|fetch failed|socket hang up|\b5\d\d\b/i;
+
+function statusOf(err) {
+  return err?.status ?? err?.response?.status ?? err?.statusCode ?? null;
+}
+
+function isRetryable(err) {
+  const status = statusOf(err);
+  if (status && RETRYABLE_STATUS.has(status)) return true;
+  if (status && status >= 400 && status < 500) return false; // 4xx (not 429) is fatal
+  return RETRYABLE_MESSAGE.test(err?.message || "");
+}
+
+function normalizeError(err) {
+  const status = statusOf(err);
+  if (status === 429 || /rate.?limit/i.test(err?.message || "")) {
+    return {
+      error: "The image service is busy right now.",
+      suggestion: "Give it a few seconds and try again.",
+    };
+  }
+  if (/timeout|timed out/i.test(err?.message || "")) {
+    return {
+      error: "That image took too long to generate.",
+      suggestion: "Try again, or simplify what you're asking for.",
+    };
+  }
+  return {
+    error: "Couldn't generate that image.",
+    suggestion: "Try again in a moment, or rephrase your request.",
+  };
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function withTimeout(promise, ms) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`Fal timeout after ${ms}ms`)), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
+/**
+ * @param {Object} args
+ * @param {"edit"|"remove_bg"|"upscale"} args.op
+ * @param {Object} args.input — model input (image_url(s), prompt, etc.)
+ * @param {number} [args.timeoutMs]
+ * @param {number} [args.maxRetries]
+ * @returns {Promise<{ok: true, data: any} | {ok: false, error: string, suggestion: string}>}
+ */
+export async function runFalOp({ op, input, timeoutMs = DEFAULT_TIMEOUT_MS, maxRetries = DEFAULT_MAX_RETRIES }) {
+  const { slug, defaultParams } = modelForOp(op);
+  const fal = getFalClient();
+  const mergedInput = { ...defaultParams, ...input };
+
+  let lastErr;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      const result = await withTimeout(
+        fal.subscribe(slug, { input: mergedInput }),
+        timeoutMs,
+      );
+      return { ok: true, data: result?.data };
+    } catch (err) {
+      lastErr = err;
+      const retryable = isRetryable(err);
+      console.warn(
+        `[fal/run] ${op} (${slug}) attempt ${attempt + 1}/${maxRetries + 1} failed: ${err?.message}${retryable && attempt < maxRetries ? " — retrying" : ""}`,
+      );
+      if (!retryable || attempt === maxRetries) break;
+      await sleep(500 * 2 ** attempt); // 500ms, 1s, 2s...
+    }
+  }
+  return { ok: false, ...normalizeError(lastErr) };
+}
+
+/**
+ * Pull the first output image URL from a Fal result, covering both shapes:
+ *   { image: { url } }          (birefnet, some single-image models)
+ *   { images: [{ url }, ...] }  (nano-banana, most generators)
+ * Returns null if neither is present.
+ */
+export function extractImageUrl(data) {
+  if (!data) return null;
+  if (data.image?.url) return data.image.url;
+  if (Array.isArray(data.images) && data.images[0]?.url) return data.images[0].url;
+  return null;
+}

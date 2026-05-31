@@ -1,0 +1,74 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+// Mock the fal client so no real network / FAL_KEY is needed. The hoisted
+// mock fn is reconfigured per test to simulate success / transient / fatal.
+const { mockSubscribe } = vi.hoisted(() => ({ mockSubscribe: vi.fn() }));
+vi.mock("../client", () => ({ getFalClient: () => ({ subscribe: mockSubscribe }) }));
+
+import { runFalOp, extractImageUrl } from "../run";
+
+beforeEach(() => {
+  mockSubscribe.mockReset();
+});
+
+describe("runFalOp", () => {
+  it("happy path → { ok: true, data }", async () => {
+    mockSubscribe.mockResolvedValue({ data: { images: [{ url: "https://x/o.png" }] } });
+    const r = await runFalOp({ op: "edit", input: { prompt: "x", image_urls: ["u"] } });
+    expect(r.ok).toBe(true);
+    expect(r.data.images[0].url).toBe("https://x/o.png");
+    expect(mockSubscribe).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries a transient 503 then succeeds", async () => {
+    const err = new Error("upstream"); err.status = 503;
+    mockSubscribe
+      .mockRejectedValueOnce(err)
+      .mockResolvedValueOnce({ data: { image: { url: "https://x/ok.png" } } });
+    const r = await runFalOp({ op: "remove_bg", input: { image_url: "u" }, maxRetries: 2 });
+    expect(r.ok).toBe(true);
+    expect(mockSubscribe).toHaveBeenCalledTimes(2);
+  });
+
+  it("retries exhausted → normalized { ok: false, error, suggestion }", async () => {
+    const err = new Error("server boom"); err.status = 500;
+    mockSubscribe.mockRejectedValue(err);
+    const r = await runFalOp({ op: "edit", input: {}, maxRetries: 1 });
+    expect(r.ok).toBe(false);
+    expect(typeof r.error).toBe("string");
+    expect(typeof r.suggestion).toBe("string");
+    expect(mockSubscribe).toHaveBeenCalledTimes(2); // attempt 0 + 1 retry
+  });
+
+  it("timeout → normalized { ok: false } (and does not hang)", async () => {
+    mockSubscribe.mockImplementation(() => new Promise(() => {})); // never resolves
+    const r = await runFalOp({ op: "edit", input: {}, timeoutMs: 20, maxRetries: 0 });
+    expect(r.ok).toBe(false);
+    expect(r.error).toMatch(/too long/i);
+  });
+
+  it("fatal 4xx (not 429) does NOT retry", async () => {
+    const err = new Error("bad request"); err.status = 400;
+    mockSubscribe.mockRejectedValue(err);
+    const r = await runFalOp({ op: "edit", input: {}, maxRetries: 2 });
+    expect(r.ok).toBe(false);
+    expect(mockSubscribe).toHaveBeenCalledTimes(1); // no retries on 400
+  });
+
+  it("unknown op throws (loud, not silent)", async () => {
+    await expect(runFalOp({ op: "nope", input: {} })).rejects.toThrow(/Unknown image op/);
+  });
+});
+
+describe("extractImageUrl", () => {
+  it("reads { image: { url } }", () => {
+    expect(extractImageUrl({ image: { url: "a" } })).toBe("a");
+  });
+  it("reads { images: [{ url }] }", () => {
+    expect(extractImageUrl({ images: [{ url: "b" }] })).toBe("b");
+  });
+  it("returns null when neither present", () => {
+    expect(extractImageUrl({})).toBeNull();
+    expect(extractImageUrl(null)).toBeNull();
+  });
+});

@@ -769,6 +769,8 @@ export async function POST(request) {
               needsExtendedThinking,
               model: model || null,
               creativePhase: creativePhaseContext,
+              imageUrls: imageUrlsForMessage || [],
+              productImages: productImagesFromRequest || [],
             });
           }
 
