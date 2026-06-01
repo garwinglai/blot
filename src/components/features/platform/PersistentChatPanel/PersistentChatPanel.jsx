@@ -43,11 +43,6 @@ export default function PersistentChatPanel() {
     prevMsgCountRef.current = userMsgs;
   }, [o.msgs, markItemComplete]);
 
-  const footerProps = {
-    conversations: o.conversations,
-    onToggleLibrary: () => o.setShowLibrary(true),
-  };
-
   return (
     <div className="h-full flex flex-col overflow-hidden relative">
       <AnimatePresence mode="wait" initial={false}>
@@ -71,10 +66,9 @@ export default function PersistentChatPanel() {
             checklistLoading={isChecklistLoading}
             onStartPlanning={o.handleStartPlanning}
             isPlanning={!!o.workingDraft}
-            {...footerProps}
           />
         ) : (
-          <ChatView o={o} footerProps={footerProps} />
+          <ChatView o={o} />
         )}
       </AnimatePresence>
 
@@ -98,7 +92,7 @@ export default function PersistentChatPanel() {
   );
 }
 
-function ChatView({ o, footerProps }) {
+function ChatView({ o }) {
   // Measure the bottom overlay (PlanningPill + ChatInput + HomeFooter) so the
   // scroll content can reserve exactly that much bottom padding. With a static
   // padding, the latest message / intake card ends up behind the input bar
@@ -200,7 +194,6 @@ function ChatView({ o, footerProps }) {
             <HomeFooter
               hasActiveConversation
               showSuggestivePrompts={false}
-              {...footerProps}
               onNewChat={o.handleNewChat}
             />
           </div>

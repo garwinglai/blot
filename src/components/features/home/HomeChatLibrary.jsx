@@ -129,7 +129,7 @@ export default function HomeChatLibrary({
           initial={{ x: "-100%", opacity: 0 }}
           animate={{ x: 0, opacity: 1 }}
           exit={{ x: "-100%", opacity: 0 }}
-          transition={{ type: "spring", damping: 25 }}
+          transition={{ type: "spring", stiffness: 400, damping: 35 }}
           onClick={(e) => e.stopPropagation()}
           className="relative w-full max-w-sm h-[calc(100%-2rem)] flex flex-col"
         >

@@ -27,8 +27,9 @@ export function useChatOrchestration() {
   const { userName } = useUser();
   const { assets, uploadFile } = useAssets();
   const { products } = useProducts();
-  const { activePanel, panelData, chatScope, newChatSignal, openPanel, closePanel } = useWorkspace();
+  const { activePanel, panelData, chatScope, newChatSignal, librarySignal, openPanel, closePanel } = useWorkspace();
   const newChatSignalRef = useRef(newChatSignal);
+  const librarySignalRef = useRef(librarySignal);
 
   const {
     conversations, currentId, createConversation, navigateToConversation,
@@ -213,6 +214,13 @@ export function useChatOrchestration() {
       handleNewChat();
     }
   }, [newChatSignal, handleNewChat]);
+
+  useEffect(() => {
+    if (librarySignal !== librarySignalRef.current) {
+      librarySignalRef.current = librarySignal;
+      setShowLibrary(true);
+    }
+  }, [librarySignal]);
 
   // Stream-state mirror — synchronous, so handleSend can branch on "is a
   // stream in flight" without a stale closure on isLoading.
