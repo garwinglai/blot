@@ -148,6 +148,12 @@ export function WorkspaceProvider({ children }) {
   const [newChatSignal, setNewChatSignal] = useState(0);
   const triggerNewChat = useCallback(() => setNewChatSignal((s) => s + 1), []);
 
+  // Chat-history bridge — the chat-history button (rendered beside the sidebar,
+  // outside the chat panel's tree) bumps this signal; useChatOrchestration
+  // listens and opens the HomeChatLibrary modal.
+  const [librarySignal, setLibrarySignal] = useState(0);
+  const triggerLibrary = useCallback(() => setLibrarySignal((s) => s + 1), []);
+
   const toggleMenu = useCallback(() => setIsMenuExpanded((v) => !v), []);
 
   const navigateToCampaign = useCallback((id) => {
@@ -157,9 +163,9 @@ export function WorkspaceProvider({ children }) {
   return (
     <WorkspaceContext.Provider value={{
       activePanel, panelData, panelDataByPanel, openedPanels, openTick,
-      chatScope, isMenuExpanded, newChatSignal,
+      chatScope, isMenuExpanded, newChatSignal, librarySignal,
       checklistPrefill, setChecklistPrefill, clearChecklistPrefill,
-      openPanel, closePanel, clearChatScope, toggleMenu, navigateToCampaign, triggerNewChat,
+      openPanel, closePanel, clearChatScope, toggleMenu, navigateToCampaign, triggerNewChat, triggerLibrary,
     }}>
       {children}
     </WorkspaceContext.Provider>
@@ -172,6 +178,7 @@ export function useWorkspace() {
       openPanel: () => {},
       closePanel: () => {},
       clearChatScope: () => {},
+      triggerLibrary: () => {},
       activePanel: null,
       chatScope: null,
       panelData: {},

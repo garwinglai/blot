@@ -23,8 +23,6 @@ export default function IdleView({
   onAbort,
   onSubmit,
   onUploadFile,
-  onToggleLibrary,
-  conversations,
   onSelectPrompt,
   onDismissWelcome,
   showSuggestivePrompts = true,
@@ -83,8 +81,6 @@ export default function IdleView({
               <div className="mt-3">
                 <HomeFooter
                   hasActiveConversation={false}
-                  conversations={conversations}
-                  onToggleLibrary={onToggleLibrary}
                   onNewChat={() => {}}
                   showSuggestivePrompts={showSuggestivePrompts}
                   onSelectPrompt={onSelectPrompt}

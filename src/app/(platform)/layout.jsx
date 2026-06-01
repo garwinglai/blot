@@ -10,6 +10,7 @@ import { useOnboarding } from "@/hooks";
 import { useGettingStarted } from "@/hooks/getting-started";
 import { GettingStartedChecklist } from "@/components/features/home/GettingStartedChecklist";
 import AppSidebar from "@/components/features/platform/AppSidebar";
+import ChatHistoryButton from "@/components/features/platform/ChatHistoryButton";
 import WorkspaceShell from "@/components/features/platform/WorkspaceShell";
 import TopBar from "./TopBar";
 
@@ -121,7 +122,8 @@ export default function PlatformLayout({ children }) {
             <PaperTexture />
             <TopBar />
             <div className="flex flex-1 min-h-0 relative z-10 overflow-hidden">
-              <div className="flex items-center pl-4 py-4 shrink-0">
+              <div className="flex flex-col items-stretch justify-center gap-3 pl-4 py-4 shrink-0">
+                <ChatHistoryButton />
                 <AppSidebar />
               </div>
               <WorkspaceShell />
