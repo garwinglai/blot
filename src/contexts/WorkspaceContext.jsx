@@ -36,6 +36,12 @@ export function WorkspaceProvider({ children }) {
   // Shape: { panel: "campaigns", campaignId } | { panel: "products" } | null
   const [chatScope, setChatScope] = useState(null);
   const [isMenuExpanded, setIsMenuExpanded] = useState(false);
+  // The chat's active conversation id, mirrored from useConversations.currentId
+  // (the chat panel pushes it here). This is the RELIABLE identity for panels
+  // that need to know which conversation is open — unlike useParams(), it
+  // updates on new chat and on switches that use history.replaceState (which
+  // does not re-fire Next's route params). null = a fresh, unsaved chat.
+  const [activeConversationId, setActiveConversationId] = useState(null);
   const searchParams = useSearchParams();
 
   // Ref mirror so callbacks can read latest panelDataByPanel without being
@@ -164,6 +170,7 @@ export function WorkspaceProvider({ children }) {
     <WorkspaceContext.Provider value={{
       activePanel, panelData, panelDataByPanel, openedPanels, openTick,
       chatScope, isMenuExpanded, newChatSignal, librarySignal,
+      activeConversationId, setActiveConversationId,
       checklistPrefill, setChecklistPrefill, clearChecklistPrefill,
       openPanel, closePanel, clearChatScope, toggleMenu, navigateToCampaign, triggerNewChat, triggerLibrary,
     }}>
@@ -179,12 +186,14 @@ export function useWorkspace() {
       closePanel: () => {},
       clearChatScope: () => {},
       triggerLibrary: () => {},
+      setActiveConversationId: () => {},
       activePanel: null,
       chatScope: null,
       panelData: {},
       panelDataByPanel: {},
       openedPanels: [],
       openTick: 0,
+      activeConversationId: null,
     }
   );
 }

@@ -118,21 +118,27 @@ export default function PlatformLayout({ children }) {
     <WorkspaceProvider>
       <CanvasProvider>
         <OnboardingGuard>
-          <div className="bg-paper h-screen relative flex flex-col">
+          <div className="bg-paper h-screen relative flex">
             <PaperTexture />
-            <TopBar />
-            <div className="flex flex-1 min-h-0 relative z-10 overflow-hidden">
-              <div className="flex flex-col items-stretch justify-center gap-3 pl-4 py-4 shrink-0">
-                <ChatHistoryButton />
-                <AppSidebar />
-              </div>
-              <WorkspaceShell />
-              {(isSettings || isDesignPreview) && (
-                <div className="absolute inset-0 bg-paper overflow-y-auto z-10">
-                  {children}
-                </div>
-              )}
+            {/* Full-height left rail — history button + sidebar centered as one
+                unit against the full viewport height. In-flow + shrink-0 so it
+                reserves horizontal space and any opened panel renders to its
+                right, never beneath it. TopBar sits above the workspace only. */}
+            <div className="flex flex-col items-stretch justify-center gap-3 pl-4 shrink-0">
+              <ChatHistoryButton />
+              <AppSidebar />
             </div>
+            <div className="flex flex-col flex-1 min-w-0">
+              <TopBar />
+              <div className="flex flex-1 min-h-0 relative z-10 overflow-hidden">
+                <WorkspaceShell />
+              </div>
+            </div>
+            {(isSettings || isDesignPreview) && (
+              <div className="absolute inset-0 bg-paper overflow-y-auto z-10">
+                {children}
+              </div>
+            )}
             <FloatingChecklist />
           </div>
           <FeedbackWidget />

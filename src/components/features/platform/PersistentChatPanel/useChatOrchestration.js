@@ -27,7 +27,7 @@ export function useChatOrchestration() {
   const { userName } = useUser();
   const { assets, uploadFile } = useAssets();
   const { products } = useProducts();
-  const { activePanel, panelData, chatScope, newChatSignal, librarySignal, openPanel, closePanel } = useWorkspace();
+  const { activePanel, panelData, chatScope, newChatSignal, librarySignal, openPanel, closePanel, setActiveConversationId } = useWorkspace();
   const newChatSignalRef = useRef(newChatSignal);
   const librarySignalRef = useRef(librarySignal);
 
@@ -35,7 +35,16 @@ export function useChatOrchestration() {
     conversations, currentId, createConversation, navigateToConversation,
     selectConversation, updateConversationTitle, deleteConversation, deleteAllConversations, resetConversation,
     refresh, isLoading: isConversationsLoading,
+    isLoadingMore: isConversationsLoadingMore, hasMore: conversationsHasMore, loadMore: loadMoreConversations,
   } = useConversations(conversationId);
+
+  // Publish the active conversation id to the workspace so sibling panels (e.g.
+  // ResearchPanel) have a reliable identity. currentId is the source of truth —
+  // it updates on new chat (→ null) and on switches that use replaceState, which
+  // route params miss.
+  useEffect(() => {
+    setActiveConversationId(currentId ?? null);
+  }, [currentId, setActiveConversationId]);
 
   const {
     messages, conversationData, isLoading, isFetchingConversation,
@@ -622,6 +631,7 @@ export function useChatOrchestration() {
     userName, assets, uploadFile, products, activePanel,
     // Conversation state
     conversations, currentId, isConversationsLoading,
+    isConversationsLoadingMore, conversationsHasMore, loadMoreConversations,
     conversationCount: conversations.length,
     hasActiveConversation, msgs, showLoading, chatImages,
     // Chat streaming

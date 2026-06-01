@@ -3,8 +3,8 @@
 import { useEffect, useState, useCallback } from "react";
 import Image from "next/image";
 import { motion, AnimatePresence } from "motion/react";
-import { XMarkIcon, TrashIcon, DocumentTextIcon, PencilIcon, CheckIcon } from "@heroicons/react/24/outline";
-import { GlowEffect, Modal, Button } from "@/components/ui";
+import { XMarkIcon, TrashIcon, DocumentTextIcon, PencilIcon, CheckIcon, MagnifyingGlassIcon, PhotoIcon } from "@heroicons/react/24/outline";
+import { GlowEffect, Modal, Button, LoadingSpinner } from "@/components/ui";
 import { GLOW_COLORS } from "@/constants/glowColors";
 
 const STORAGE_KEY = "blot-chat-library-delete-skip-confirm";
@@ -18,6 +18,10 @@ export default function HomeChatLibrary({
   onDelete,
   onDeleteAll,
   onUpdateTitle,
+  isLoading = false,
+  isLoadingMore = false,
+  hasMore = false,
+  onLoadMore,
 }) {
   const [conversationToDelete, setConversationToDelete] = useState(null);
   const [showDeleteAllConfirm, setShowDeleteAllConfirm] = useState(false);
@@ -101,6 +105,16 @@ export default function HomeChatLibrary({
     onClose?.();
   }, [onDeleteAll, onClose]);
 
+  // Load the next page once the user scrolls within 200px of the bottom. The
+  // hook guards against duplicate fetches, so a fast scroll won't over-request.
+  const handleScroll = useCallback((e) => {
+    if (!hasMore || isLoadingMore) return;
+    const el = e.currentTarget;
+    if (el.scrollHeight - el.scrollTop - el.clientHeight < 200) {
+      onLoadMore?.();
+    }
+  }, [hasMore, isLoadingMore, onLoadMore]);
+
   if (!isOpen) return null;
 
   const formatDate = (dateString) => {
@@ -166,8 +180,13 @@ export default function HomeChatLibrary({
             </div>
 
             {/* Conversation list */}
-            <div className="overflow-y-auto flex-1 px-3 pb-4">
-              {conversations.length === 0 ? (
+            <div className="overflow-y-auto flex-1 px-3 pb-4" onScroll={handleScroll}>
+              {isLoading && conversations.length === 0 ? (
+                <div className="flex flex-col items-center gap-3 pt-12">
+                  <LoadingSpinner size="md" />
+                  <p className="text-sm text-slate">Loading conversations…</p>
+                </div>
+              ) : conversations.length === 0 ? (
                 <div className="flex flex-col items-center gap-3 pt-12">
                   <Image src="/blottie/coffee.png" alt="Blot" width={80} height={80} className="opacity-60" />
                   <p className="text-sm text-slate">No conversations yet. Start chatting!</p>
@@ -205,6 +224,12 @@ export default function HomeChatLibrary({
                           {conv.metadata?.active_plan_id && (
                             <DocumentTextIcon className="w-3.5 h-3.5 text-plum/60" title="Has campaign plan" />
                           )}
+                          {conv.has_research && (
+                            <MagnifyingGlassIcon className="w-3.5 h-3.5 text-plum/60" title="Ran a search" />
+                          )}
+                          {conv.has_assets && (
+                            <PhotoIcon className="w-3.5 h-3.5 text-plum/60" title="Generated an asset" />
+                          )}
                         </div>
                       </div>
                       <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-all">
@@ -241,6 +266,11 @@ export default function HomeChatLibrary({
                       </div>
                     </motion.div>
                   ))}
+                  {isLoadingMore && (
+                    <div className="flex justify-center py-3">
+                      <LoadingSpinner size="sm" />
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -305,7 +335,7 @@ export default function HomeChatLibrary({
         maxWidth="max-w-sm"
       >
         <p className="text-slate mb-6">
-          This will permanently delete all {conversations.length} conversation{conversations.length !== 1 ? "s" : ""} and their messages. This cannot be undone.
+          This will permanently delete all your conversations and their messages. This cannot be undone.
         </p>
         <div className="flex gap-3 justify-end">
           <Button variant="ghost" onClick={() => setShowDeleteAllConfirm(false)}>

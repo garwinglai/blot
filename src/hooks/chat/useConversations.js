@@ -2,12 +2,20 @@
 
 import { useState, useCallback, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
-import useSWR from "swr";
+import useSWRInfinite from "swr/infinite";
 
 const fetcher = (url) => fetch(url).then((r) => r.json());
 
+const PAGE_SIZE = 30;
+
 /**
- * Hook for managing conversations list
+ * Hook for managing conversations list.
+ *
+ * Uses keyset (cursor) pagination over `updated_at`, newest-first — we never
+ * pull the whole history at once. Page 0 fetches the newest PAGE_SIZE; each
+ * subsequent page asks for rows strictly older than the previous page's
+ * `nextCursor`. The library loads more on scroll via `loadMore`.
+ *
  * @param {string|null} initialId - Conversation ID from URL params
  */
 export function useConversations(initialId = null) {
@@ -53,14 +61,47 @@ export function useConversations(initialId = null) {
     setCurrentId(null);
   }, [initialId]);
 
-  const { data, error, isLoading, mutate } = useSWR(
-    "/api/conversations",
+  // getKey returns null once the previous page reports no nextCursor, which
+  // tells SWR there are no more pages to load.
+  const getKey = useCallback((pageIndex, previousPageData) => {
+    if (previousPageData && !previousPageData.nextCursor) return null;
+    if (pageIndex === 0) return `/api/conversations?limit=${PAGE_SIZE}`;
+    return `/api/conversations?limit=${PAGE_SIZE}&before=${encodeURIComponent(previousPageData.nextCursor)}`;
+  }, []);
+
+  const { data, error, isLoading, size, setSize, mutate } = useSWRInfinite(
+    getKey,
     fetcher,
-    { revalidateOnFocus: false }
+    { revalidateOnFocus: false, revalidateFirstPage: false }
   );
 
-  const conversations = data?.conversations || [];
+  // Flatten pages; dedupe by id so any boundary overlap from revalidation (a
+  // selected conversation's updated_at bumps it to the top) can't show a row
+  // twice.
+  const conversations = (() => {
+    if (!data) return [];
+    const seen = new Set();
+    const out = [];
+    for (const page of data) {
+      for (const c of page?.conversations || []) {
+        if (seen.has(c.id)) continue;
+        seen.add(c.id);
+        out.push(c);
+      }
+    }
+    return out;
+  })();
+
   const currentConversation = conversations.find((c) => c.id === currentId);
+
+  const hasMore = data ? Boolean(data[data.length - 1]?.nextCursor) : false;
+  // Loading the *next* page (vs the initial load that `isLoading` covers): SWR
+  // leaves the not-yet-fetched page slot undefined while it's in flight.
+  const isLoadingMore = size > 0 && Boolean(data) && typeof data[size - 1] === "undefined";
+
+  const loadMore = useCallback(() => {
+    if (hasMore && !isLoadingMore) setSize((s) => s + 1);
+  }, [hasMore, isLoadingMore, setSize]);
 
   const createConversation = useCallback(async ({ navigate = true } = {}) => {
     try {
@@ -78,13 +119,19 @@ export function useConversations(initialId = null) {
         setCurrentId(conversation.id);
         router.push(`/home/${conversation.id}`);
       }
-      // Optimistically add to the list — don't refetch because the server
-      // filters by !inner(id) and the conversation has no messages yet
+      // Optimistically prepend to the first page — don't refetch because the
+      // server filters by !inner(id) and the new conversation has no messages.
       mutate(
-        (current) => ({
-          ...current,
-          conversations: [conversation, ...(current?.conversations || [])],
-        }),
+        (pages) => {
+          if (!pages || pages.length === 0) {
+            return [{ conversations: [conversation], nextCursor: null }];
+          }
+          const [first, ...rest] = pages;
+          return [
+            { ...first, conversations: [conversation, ...(first?.conversations || [])] },
+            ...rest,
+          ];
+        },
         { revalidate: false }
       );
       return conversation;
@@ -136,7 +183,7 @@ export function useConversations(initialId = null) {
           throw new Error("Failed to update conversation");
         }
 
-        mutate(); // Refresh the list
+        mutate(); // Refresh the loaded pages
         return true;
       } catch (err) {
         console.error("Failed to update conversation:", err);
@@ -155,12 +202,13 @@ export function useConversations(initialId = null) {
           router.push("/home");
         }
 
-        // Optimistically remove from list
+        // Optimistically remove from whichever page holds it
         mutate(
-          (current) => ({
-            ...current,
-            conversations: (current?.conversations || []).filter((c) => c.id !== id),
-          }),
+          (pages) =>
+            pages?.map((p) => ({
+              ...p,
+              conversations: (p?.conversations || []).filter((c) => c.id !== id),
+            })),
           { revalidate: false }
         );
 
@@ -190,8 +238,9 @@ export function useConversations(initialId = null) {
         router.push("/home");
       }
 
-      // Optimistically clear list
-      mutate({ conversations: [] }, { revalidate: false });
+      // Optimistically collapse to a single empty page
+      mutate([{ conversations: [], nextCursor: null }], { revalidate: false });
+      setSize(1);
 
       const response = await fetch("/api/conversations", { method: "DELETE" });
       if (!response.ok) throw new Error("Failed to delete all conversations");
@@ -203,7 +252,7 @@ export function useConversations(initialId = null) {
       mutate(); // Revalidate to restore on error
       return false;
     }
-  }, [currentId, mutate, router]);
+  }, [currentId, mutate, setSize, router]);
 
   const clearCurrentConversation = useCallback(() => {
     // Only navigate - the useEffect above will sync currentId from URL params (null)
@@ -228,6 +277,9 @@ export function useConversations(initialId = null) {
     currentConversation,
     currentId,
     isLoading,
+    isLoadingMore,
+    hasMore,
+    loadMore,
     error,
     createConversation,
     navigateToConversation,

@@ -56,17 +56,20 @@ export function normalizeAd(raw) {
 }
 
 /**
- * Search the Ad Library by keyword. Returns normalized, active-first ads.
+ * Search the Ad Library by keyword. Returns { ads, cursor } — the cursor feeds
+ * the next page for "find more" (verified non-overlapping across pages).
  * @param {Object} args
  * @param {string} args.query — competitor keyword (e.g. "cat litter")
  * @param {string} [args.country="US"]
  * @param {number} [args.limit=30]
+ * @param {string|null} [args.cursor] — page cursor from a previous call
+ * @returns {Promise<{ ads: Object[], cursor: string|null }>}
  */
-export async function searchAdLibrary({ query, country = "US", limit = 30 }) {
+export async function searchAdLibrary({ query, country = "US", limit = 30, cursor = null }) {
   if (!query || typeof query !== "string") {
     throw new Error("query must be a non-empty string");
   }
-  const json = await scGet("/v1/facebook/adLibrary/search/ads", { query, country });
+  const json = await scGet("/v1/facebook/adLibrary/search/ads", { query, country, cursor });
   const results = Array.isArray(json.searchResults) ? json.searchResults : [];
-  return results.slice(0, limit).map(normalizeAd);
+  return { ads: results.slice(0, limit).map(normalizeAd), cursor: json.cursor ?? null };
 }

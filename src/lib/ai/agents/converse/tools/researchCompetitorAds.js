@@ -79,7 +79,7 @@ export function createResearchCompetitorAdsTool() {
         // meaningful — taking top-10 by start date from a 30-ad pool gives
         // a stronger "what survived" signal than from 10.
         const pool = Math.min(50, Math.max(limit * 3, limit));
-        const ads = await searchAdLibrary({
+        const { ads, cursor } = await searchAdLibrary({
           query: search_terms,
           country: country.toUpperCase(),
           limit: pool,
@@ -112,6 +112,9 @@ export function createResearchCompetitorAdsTool() {
             search_term: search_terms,
             country,
             ads: top,
+            // Cursor for the pool's next page — powers "Find 10 more" in the
+            // Research panel without re-showing these ads.
+            cursor: cursor || null,
             fetched_at: new Date().toISOString(),
           },
         });

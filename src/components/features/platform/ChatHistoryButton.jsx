@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
-import { ChevronDoubleLeftIcon } from "@heroicons/react/24/outline";
+import { ClockIcon } from "@heroicons/react/24/outline";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 
 // Standalone glass button that sits above the sidebar — opens chat history
@@ -42,7 +42,7 @@ export default function ChatHistoryButton() {
           isMenuExpanded ? "gap-3 px-4" : "justify-center"
         }`}
       >
-        <ChevronDoubleLeftIcon className="w-5 h-5 shrink-0" />
+        <ClockIcon className="w-5 h-5 shrink-0" />
         <AnimatePresence initial={false}>
           {isMenuExpanded && (
             <motion.span

@@ -1,5 +1,15 @@
-import { describe, it, expect } from "vitest";
-import { normalizeAd } from "../adLibrary";
+import { describe, it, expect, vi } from "vitest";
+import { normalizeAd, searchAdLibrary } from "../adLibrary";
+
+vi.mock("../client", () => ({
+  scGet: vi.fn(async () => ({
+    searchResults: [
+      { ad_archive_id: "1", page_name: "A", snapshot: { body: { text: "a" } } },
+      { ad_archive_id: "2", page_name: "B", snapshot: { body: { text: "b" } } },
+    ],
+    cursor: "next-page-token",
+  })),
+}));
 
 // Shape captured live from ScrapeCreators (scripts probe, 2026-06).
 const VIDEO_AD = {
@@ -61,5 +71,18 @@ describe("normalizeAd", () => {
     expect(ad.creative_image_url).toBe("https://x/i.jpg");
     expect(ad.creative_video_url).toBeNull();
     expect(ad.ad_delivery_start_time).toBeNull();
+  });
+});
+
+describe("searchAdLibrary", () => {
+  it("returns normalized ads plus the page cursor for Find-10-more", async () => {
+    const { ads, cursor } = await searchAdLibrary({ query: "cat litter", limit: 5 });
+    expect(ads).toHaveLength(2);
+    expect(ads[0].id).toBe("1");
+    expect(cursor).toBe("next-page-token");
+  });
+
+  it("throws on a missing query", async () => {
+    await expect(searchAdLibrary({})).rejects.toThrow(/query/);
   });
 });

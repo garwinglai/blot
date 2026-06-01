@@ -31,6 +31,8 @@ export default function OpenResearchPanelCard({ research }) {
     openPanel("research", {
       searchTerm: research.search_term,
       ads: research.ads,
+      country: research.country,
+      cursor: research.cursor,
       fetchedAt: research.fetched_at,
     });
   };

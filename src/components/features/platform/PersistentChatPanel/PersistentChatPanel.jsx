@@ -81,6 +81,10 @@ export default function PersistentChatPanel() {
         onDelete={o.deleteConversation}
         onDeleteAll={o.deleteAllConversations}
         onUpdateTitle={o.updateConversationTitle}
+        isLoading={o.isConversationsLoading}
+        isLoadingMore={o.isConversationsLoadingMore}
+        hasMore={o.conversationsHasMore}
+        onLoadMore={o.loadMoreConversations}
       />
       <UsageCapModal
         isOpen={o.usageCapModal.open}
