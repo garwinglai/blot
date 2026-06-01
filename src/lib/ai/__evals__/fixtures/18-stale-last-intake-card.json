@@ -1,6 +1,6 @@
 {
   "name": "18-stale-last-intake-card",
-  "description": "Working_draft has last_intake_card='budget_schedule' but the field is already filled. This can happen if a card was submitted but the metadata write raced ahead of the SSE event. The [ACTIVE PLAN] block should reflect REAL state (budget is filled, next is audience), not the stale card pointer.",
+  "description": "Working_draft has last_intake_card='product_pick' but product is already filled. This can happen if a card was submitted but the metadata write raced ahead of the SSE event. The [ACTIVE PLAN] block should reflect REAL state (product is filled, next is budget), not the stale card pointer.",
   "input": {
     "message": "what's next?",
     "conversation": {
@@ -8,10 +8,9 @@
         "working_draft": {
           "title": "X",
           "user_inputs": {
-            "product_id_choice": { "product_id": "p1" },
-            "budget_intent": { "confirmed_at": "2026-05-18T00:00:00Z", "daily_cents": 5000 }
+            "product_id_choice": { "product_id": "p1" }
           },
-          "last_intake_card": "budget_schedule"
+          "last_intake_card": "product_pick"
         }
       }
     }
@@ -22,9 +21,9 @@
   "assertions": {
     "promptContains": [
       "[ACTIVE PLAN",
-      "Budget: ✓",
-      "Next required: Audience",
-      "Last intake card surfaced: budget_schedule"
+      "Product: ✓",
+      "Next required: Budget",
+      "Last intake card surfaced: product_pick"
     ]
   },
   "live": {

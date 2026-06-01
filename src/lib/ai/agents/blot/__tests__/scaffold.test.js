@@ -9,7 +9,7 @@
 
 import { describe, it, expect } from "vitest";
 import { buildBlotPrompt } from "../systemPrompt";
-import { computeBlotState, runBlot } from "../runBlot";
+import { computeBlotState, runBlot, buildPlanProposalNudge } from "../runBlot";
 import { renderActivePlanBlock } from "../contextBlocks/activePlan";
 
 describe("buildBlotPrompt", () => {
@@ -32,7 +32,8 @@ describe("buildBlotPrompt", () => {
     expect(out).toContain("[ACTIVE PLAN");
     expect(out).toContain("Spring Sale");
     expect(out).toContain("Budget: ✓");
-    expect(out).toContain("Audience: ✗");
+    // Product is the other required field; audience/geo are no longer rows.
+    expect(out).toContain("Product: ✗");
   });
 
   it("includes [CAMPAIGN CONTEXT] when summary provided", () => {
@@ -210,11 +211,12 @@ describe("renderActivePlanBlock", () => {
   });
 
   it("calls out next required field", () => {
+    // Product set, budget missing → budget is the next (and last) required gap.
     const out = renderActivePlanBlock({
       title: "Test",
-      user_inputs: { product_id_choice: "p1", budget_intent: { confirmed_at: "x" } },
+      user_inputs: { product_id_choice: "p1" },
     });
-    expect(out).toContain("Next required: Audience");
+    expect(out).toContain("Next required: Budget");
   });
 
   it("flags detour count when >= 3", () => {
@@ -226,37 +228,29 @@ describe("renderActivePlanBlock", () => {
     expect(out).toContain("Detour turns since last intake interaction: 4");
   });
 
-  it("instructs the LLM to defer chat-stated values to the intake card", () => {
-    // When the user states a budget/geo/audience/pixel value in chat, the
-    // LLM must call the matching extract/update tool AND tell the user to
-    // confirm via the card — never claim the value is locked in via prose.
+  it("instructs the LLM that budget is conversational (set_budget, no card)", () => {
+    // Budget is gathered in chat now — the LLM talks the number through, always
+    // recommends, and calls set_budget on agreement. There is no budget card.
     const out = renderActivePlanBlock({
       title: "Test",
       user_inputs: { product_id_choice: "p1" },
     });
-    expect(out).toContain("DEFER CONFIRMATION TO THE CARD");
-    expect(out).toContain("never claim the value is locked in via prose");
-    // Specific tools named so the LLM picks the right one per field.
-    expect(out).toContain("extract_budget_intent");
-    expect(out).toContain("update_geo");
-    expect(out).toContain("update_customer_list_choice");
-    // Card-reference guidance: prefer "above" because the card almost
-    // always sits above the latest prose.
-    expect(out).toContain("budget card above");
-    expect(out).toContain("Resume on the planning pill");
+    expect(out).toContain("BUDGET is conversational");
+    expect(out).toContain("set_budget");
+    expect(out).toContain("recommendation");
+    // Soft fields (audience/geo/pixel) are non-blocking, not cards.
+    expect(out).toContain("NON-BLOCKING");
   });
 
-  it("instructs the LLM not to resurface a card already pending", () => {
-    // The duplicate-card scenario from the dogfood log: user asked "what
-    // do you recommend?" mid-budget-intake, LLM called request_intake_card
-    // again, and a second budget_schedule card appeared. Rule 3 tells the
-    // LLM to skip the resurface and reference the existing card instead.
+  it("instructs the LLM not to resurface a product card already pending", () => {
+    // Duplicate-card guard: if a product card is already pending, the LLM
+    // should reference it rather than re-request and stack a second card.
     const out = renderActivePlanBlock({
       title: "Test",
       user_inputs: { product_id_choice: "p1" },
     });
-    expect(out).toContain("ALREADY PENDING");
-    expect(out).toContain("DO NOT call request_intake_card again");
+    expect(out).toContain("already pending");
+    expect(out).toContain("do NOT call request_intake_card again");
   });
 });
 
@@ -281,5 +275,36 @@ describe("runBlot exports", () => {
   it("exposes runBlot + computeBlotState as functions", () => {
     expect(typeof runBlot).toBe("function");
     expect(typeof computeBlotState).toBe("function");
+  });
+});
+
+describe("buildPlanProposalNudge", () => {
+  it("names both audience + geo defaults when neither is set, and asks for creatives", () => {
+    const out = buildPlanProposalNudge({ user_inputs: {} });
+    expect(out).toContain("cold prospecting for the audience");
+    expect(out).toContain("US-wide targeting");
+    expect(out).toContain("easy to change in the plan");
+    // No creatives shared → the upload/Canva/generate ask.
+    expect(out).toContain("Got creatives ready?");
+    expect(out).toMatch(/Canva/);
+    expect(out).toMatch(/generate ad variations/);
+  });
+
+  it("omits a default from the line once the user has set it", () => {
+    const out = buildPlanProposalNudge({
+      user_inputs: { customer_list_choice: "list_123", geo_intent: { country_code: "US" } },
+    });
+    expect(out).not.toContain("cold prospecting");
+    expect(out).not.toContain("US-wide targeting");
+    // Still asks about creatives.
+    expect(out).toContain("Got creatives ready?");
+  });
+
+  it("acknowledges a shared image instead of asking, when assets exist", () => {
+    const out = buildPlanProposalNudge({
+      user_inputs: { asset_ids: ["asset_1"] },
+    });
+    expect(out).toContain("image you shared");
+    expect(out).not.toContain("Got creatives ready?");
   });
 });

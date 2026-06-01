@@ -166,11 +166,11 @@ export function renderNextTopicBlock(field, { workingDraft, contextSnapshot, bud
         lines.push("  No budget recommendation available. Don't quote a dollar figure.");
       }
       if (budgetStrategy?.case) {
-        lines.push(`  Budget strategy case: ${budgetStrategy.case} (the card handles option presentation).`);
+        lines.push(`  Budget strategy case: ${budgetStrategy.case} (present the trade-off in your prose).`);
       }
       if (statedAmountCents != null) {
         const $ = (c) => `$${(c / 100).toFixed(0)}`;
-        lines.push(`  User-stated budget (mentioned in chat, not yet confirmed via card): ${$(statedAmountCents)}/${statedPeriod}`);
+        lines.push(`  User-stated budget (mentioned in chat, not yet confirmed): ${$(statedAmountCents)}/${statedPeriod}`);
       }
       lines.push("");
       lines.push("  What to cover: this is the highest-stakes turn in the intake. The user needs to see WHERE the recommended number came from, the math in their dollars, how confident you are and why, and how to react.");
@@ -187,7 +187,7 @@ export function renderNextTopicBlock(field, { workingDraft, contextSnapshot, bud
       lines.push("    - CTR: X.X%–Y.Y% (share of viewers who click)");
       lines.push("    - CVR: X.X%–Y.Y% (share of clickers who buy)");
       lines.push("");
-      lines.push("    **The math**");
+      lines.push("    **The numbers**");
       lines.push("    - Break-even cost per customer: $X (= $Y average order value × Z% product margin)");
       lines.push("    - Projected cost to acquire a customer: $X (at the daily above)");
       lines.push("    - Cushion or shortfall: $X in margin per sale (cushion if projected < break-even, shortfall if not)");
@@ -195,7 +195,7 @@ export function renderNextTopicBlock(field, { workingDraft, contextSnapshot, bud
       lines.push("    **Why $X/day in ad spend** (only when the recommended daily IS the math floor — skip if the user already named a higher daily)");
       lines.push("    - Plain language only. Meta needs roughly 50 sales a week before it figures out who your buyer is. At $X projected cost to acquire a customer, $X × 50 ÷ 7 lands at the daily ad spend.");
       lines.push("");
-      lines.push("    Closing line: source attribution + confidence + card hand-off. One sentence, not its own section.");
+      lines.push("    Closing line: source attribution + confidence + invite them to confirm a daily or name their own. One sentence, not its own section. Budget is CONVERSATIONAL — there is no card; when they agree on a number, that's your cue to lock it in with set_budget.");
       lines.push("");
       lines.push("  Use bold for the daily figure and for each section header. Use markdown bullets (-) for the section contents. Don't add a Sources block at the bottom — the closing line carries attribution. Don't introduce the structure (\"here's how the math breaks down\") — just go.");
       lines.push("");
@@ -208,7 +208,7 @@ export function renderNextTopicBlock(field, { workingDraft, contextSnapshot, bud
       if (statedAmountCents != null && budgetRec) {
         lines.push("  THEY ALREADY STATED A BUDGET. Lead by acknowledging their number, then evaluate it against the math. If their stated number is tight (projected cost above break-even, or daily below learning-phase floor), advise raising with one grounded reason. If their number is solid, endorse it. Don't ignore their number and quote the recommended daily cold — that reads like you weren't listening. The Daily header can read **Daily: their-number/day** if you endorse it, or **Daily: $X/day (up from their-number)** if you're recommending a lift.");
       } else if (budgetRec) {
-        lines.push("  Quote the recommended daily upfront in the bold Daily header so they have a real number to react to before they type into an empty card. Recommendation is information, not a gate — they can pick whatever they want.");
+        lines.push("  Quote the recommended daily upfront in the bold Daily header so they have a real number to react to before they pick. Recommendation is information, not a gate — they can run whatever they want. When they agree on a number, lock it in with set_budget.");
       } else {
         lines.push("  No recommendation available yet (economics or upstream intent dimensions incomplete). Skip the structured sections and just ask what their daily budget is and how long they want to run, in one short paragraph. Mention briefly you can recommend a number once the gap fills.");
       }

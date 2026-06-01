@@ -1,6 +1,6 @@
 {
   "name": "04-midintake-education-detour",
-  "description": "Mid-intake the user asks an educational question. Agent answers, then continues intake. [ACTIVE PLAN] still present so agent doesn't lose state.",
+  "description": "Mid-intake the user asks an educational question. Agent answers, then continues intake. [ACTIVE PLAN] still present so agent doesn't lose state. Budget is still open, so the next required field is Budget.",
   "input": {
     "message": "Wait, why does audience even matter?",
     "conversation": {
@@ -8,10 +8,9 @@
         "working_draft": {
           "title": "Spring Sale",
           "user_inputs": {
-            "product_id_choice": { "product_id": "p1" },
-            "budget_intent": { "confirmed_at": "2026-05-18T00:00:00Z", "daily_cents": 5000 }
+            "product_id_choice": { "product_id": "p1" }
           },
-          "last_intake_card": "customer_list"
+          "last_intake_card": "product_pick"
         }
       }
     }
@@ -20,7 +19,7 @@
     "hasWorkingDraft": true
   },
   "assertions": {
-    "promptContains": ["[ACTIVE PLAN", "Next required: Audience"],
+    "promptContains": ["[ACTIVE PLAN", "Next required: Budget"],
     "toolsAvailable": ["request_intake_card"]
   },
   "live": {

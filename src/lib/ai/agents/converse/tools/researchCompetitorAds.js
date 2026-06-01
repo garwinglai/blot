@@ -12,13 +12,15 @@
  * is working. Be honest in user-facing prose: "longest-running" not "top
  * performing".
  *
- * Uses an app access token derived from META_APP_ID / META_APP_SECRET — no
- * per-user OAuth. Requires Meta identity confirmation on the app developer.
+ * Source: ScrapeCreators (services/scrapeCreators/adLibrary). The official Meta
+ * ads_archive API only returns EU/political ads, so it cannot serve US
+ * commercial competitor research — ScrapeCreators reads the public Ad Library
+ * site, which has all commercial ads.
  */
 
 import { tool } from "ai";
 import { z } from "zod";
-import { searchAdsByTerms } from "@/services/meta/adLibrary";
+import { searchAdLibrary } from "@/services/scrapeCreators/adLibrary";
 
 export function createResearchCompetitorAdsTool() {
   return tool({
@@ -77,12 +79,10 @@ export function createResearchCompetitorAdsTool() {
         // meaningful — taking top-10 by start date from a 30-ad pool gives
         // a stronger "what survived" signal than from 10.
         const pool = Math.min(50, Math.max(limit * 3, limit));
-        const ads = await searchAdsByTerms({
-          searchTerms: search_terms,
-          countries: [country.toUpperCase()],
-          status: "ACTIVE",
+        const ads = await searchAdLibrary({
+          query: search_terms,
+          country: country.toUpperCase(),
           limit: pool,
-          maxPages: 1,
         });
 
         if (!Array.isArray(ads) || ads.length === 0) {
@@ -117,20 +117,7 @@ export function createResearchCompetitorAdsTool() {
         });
       } catch (err) {
         const msg = err?.message || "Failed to fetch competitor ads";
-        const code = err?.metaError?.code;
-        const subcode = err?.metaError?.error_subcode;
-        console.error("[research_competitor_ads] failed:", msg, { code, subcode });
-
-        // Known: identity verification not yet approved on the Meta app.
-        if (code === 10 || subcode === 2332004) {
-          return JSON.stringify({
-            error:
-              "Competitor research is still being enabled — Meta requires identity " +
-              "verification on our app before the Ad Library API returns data. " +
-              "This usually clears within 48 hours of submission.",
-          });
-        }
-
+        console.error("[research_competitor_ads] failed:", msg, { status: err?.status });
         return JSON.stringify({
           error: `Competitor research failed: ${msg}`,
         });

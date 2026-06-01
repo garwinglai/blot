@@ -31,6 +31,8 @@ export default function GeneratedImageCard({
   const { saveGeneratedImage } = useAssets();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
+  // Image renders large by default; click to shrink, click again to expand.
+  const [expanded, setExpanded] = useState(true);
   // Local override for the saved state — when the server returns success,
   // we flip this without waiting for a chat message refetch.
   const [localSavedAssetId, setLocalSavedAssetId] = useState(null);
@@ -63,10 +65,19 @@ export default function GeneratedImageCard({
   }
 
   return (
-    <div className="border border-slate/15 rounded-xl overflow-hidden bg-white max-w-[260px]">
-      <div className="aspect-square bg-slate/5">
+    <div
+      className={`border border-slate/15 rounded-xl overflow-hidden bg-white transition-[max-width] duration-200 ${
+        expanded ? "max-w-[450px]" : "max-w-[260px]"
+      }`}
+    >
+      <button
+        type="button"
+        onClick={() => setExpanded((v) => !v)}
+        aria-label={expanded ? "Shrink image" : "Enlarge image"}
+        className="block w-full aspect-square bg-slate/5 cursor-zoom-in"
+      >
         <img src={entry.url} alt={derivationLabel(entry.derivation_type)} className="w-full h-full object-contain" />
-      </div>
+      </button>
       <div className="px-3 py-2 flex items-center justify-between gap-2">
         <p className="text-[11px] text-slate uppercase tracking-wide truncate">
           {derivationLabel(entry.derivation_type)}

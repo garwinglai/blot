@@ -16,7 +16,6 @@ import { tool } from "ai";
 import { z } from "zod";
 import { runGuardrails } from "@/lib/ads/guardrails";
 import { llmPlanToPlanData } from "@/lib/ads/plan/llmPlanToPlanData";
-import { markIntakeComplete } from "@/lib/ads/business/intakeState";
 import { BUDGET_TIERS, getBudgetTier } from "@/lib/ads/business/tiers";
 import { calculateBreakEvenROAS, calculateBreakEvenCPA, projectCpaFromFunnel } from "@/lib/ads/business/mathHelpers";
 import { getBudgetAdequacySuggestion } from "@/playbooks/budgetAdequacyPlaybook";
@@ -703,22 +702,9 @@ export function createProposePlanDocumentTool(context) {
         planId = row.id;
       }
 
-      // Mark intake as complete in conversation metadata
-      if (conversationId) {
-        const { data: conv } = await supabase
-          .from("conversations")
-          .select("metadata")
-          .eq("id", conversationId)
-          .single();
-        if (conv) {
-          const meta = conv.metadata || {};
-          const updatedIntake = markIntakeComplete(meta.intake_state || {}, { objective: metaObjective, budgetTier, dailyBudgetCents });
-          await supabase
-            .from("conversations")
-            .update({ metadata: { ...meta, intake_state: updatedIntake } })
-            .eq("id", conversationId);
-        }
-      }
+      // (Removed the vestigial intake_state completion stamp — the legacy
+      // 5-question machine was write-only; completeness is derived from
+      // working_draft via stateHelpers/isIntakeComplete. Nothing reads it.)
 
       return JSON.stringify({ plan_id: planId, campaign_entity_id: campaignEntityId, campaign_name: args.campaign_name, plan_data: planData, budget_display: budgetDisplay, warnings });
     },

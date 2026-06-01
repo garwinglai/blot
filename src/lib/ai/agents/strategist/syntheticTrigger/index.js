@@ -38,9 +38,7 @@ import { computeBudgetRecommendation } from "../computeBudgetRecommendation";
 import { computeBudgetStrategy } from "../computeBudgetStrategy";
 import { classifyGaps } from "../gapClassifier";
 import { resolveSac } from "../sacResolver";
-import { computeDecisionContext } from "../decisionContext";
-import { proposePlanWithLLM } from "../llmPlanGenerator";
-import { sanityCheck } from "../sanityCheck";
+import { articulateProposedPlan } from "../proposeAndEmit";
 import { computeSoftWarnings } from "../computeSoftWarnings";
 import { derivePhase as derivePhaseFn } from "../phaseDerivation";
 import { refreshAudienceMatchStatus } from "@/services/meta/audiences/refreshMatchStatus";
@@ -277,59 +275,13 @@ export async function runSyntheticTrigger({
     return (softCount + infoCount) > 0;
   })();
   if (gaps.hard.length === 0 && !workingDraft.blot_decisions?.proposed_plan && !recsPendingAck) {
-    try {
-      const decisionContext = computeDecisionContext({
-        workingDraft,
-        contextSnapshot: context.context_snapshot,
-        budgetRecommendation: budgetRec,
-      });
-
-      let articulation = await proposePlanWithLLM({
-        workingDraft,
-        contextSnapshot: context.context_snapshot,
-        decisionContext,
-      });
-      let retryCount = 0;
-      let sanityResult = null;
-      if (articulation.plan) {
-        sanityResult = sanityCheck(articulation.plan, {
-          decision_context: decisionContext,
-          working_draft: workingDraft,
-          context_snapshot: context.context_snapshot,
-        });
-      }
-      let finalPlan = articulation.plan;
-      let finalSource = articulation.source;
-      if (!finalPlan || (sanityResult && !sanityResult.ok)) {
-        const { buildMinimalSafePlan } = await import("../llmPlanGenerator/minimalSafeFallback");
-        finalPlan = buildMinimalSafePlan({
-          decisionContext,
-          workingDraft,
-          contextSnapshot: context.context_snapshot,
-        });
-        finalSource = finalPlan ? "minimal_safe_fallback" : "no_viable_path";
-      }
-      if (finalPlan) {
-        workingDraft = {
-          ...workingDraft,
-          blot_decisions: {
-            ...(workingDraft.blot_decisions || {}),
-            decision_context: decisionContext,
-            proposed_plan: finalPlan,
-            proposed_plan_meta: {
-              source: finalSource,
-              exclusion_auto_injected: sanityResult?.exclusion_auto_injected || null,
-              retry_count: retryCount,
-              generated_at: new Date().toISOString(),
-              sanity_errors: sanityResult?.ok === false ? sanityResult.errors : null,
-            },
-          },
-          updated_at: new Date().toISOString(),
-        };
-      }
-    } catch (err) {
-      console.warn("[synthetic] llm-plan threw, continuing without proposed_plan:", err.message);
-    }
+    // Shared with the conversational runBlot path — see proposeAndEmit.js.
+    const articulated = await articulateProposedPlan({
+      workingDraft,
+      contextSnapshot: context.context_snapshot,
+      budgetRec,
+    });
+    if (articulated.ok) workingDraft = articulated.workingDraft;
   }
 
   // SAC state — always recompute (industry or sub_niche may have just been set).

@@ -35,6 +35,27 @@ function statusOf(err) {
   return err?.status ?? err?.response?.status ?? err?.statusCode ?? null;
 }
 
+/**
+ * Extract the diagnostic payload a Fal error carries beyond its bare message.
+ * A 422 from @fal-ai/client is a ValidationError whose `.message` is often just
+ * "Unprocessable Entity" — the real reason (which field failed, or a content
+ * refusal) lives in `body.detail` / `fieldErrors`, and `requestId` is the
+ * dashboard lookup key. Logging only `err.message` discards all of it, which is
+ * why a 422 used to be unexplainable. Returns a compact object for the warn log.
+ */
+function falErrorDetail(err) {
+  if (!err || typeof err !== "object") return {};
+  const detail = {};
+  const status = statusOf(err);
+  if (status != null) detail.status = status;
+  if (err.requestId) detail.requestId = err.requestId;
+  // ValidationError exposes a `fieldErrors` getter; fall back to raw body.detail.
+  const fieldErrors = err.fieldErrors ?? err.body?.detail;
+  if (fieldErrors) detail.fieldErrors = fieldErrors;
+  else if (err.body) detail.body = err.body;
+  return detail;
+}
+
 function isRetryable(err) {
   const status = statusOf(err);
   if (status && RETRYABLE_STATUS.has(status)) return true;
@@ -98,6 +119,7 @@ export async function runFalOp({ op, input, timeoutMs = DEFAULT_TIMEOUT_MS, maxR
       const retryable = isRetryable(err);
       console.warn(
         `[fal/run] ${op} (${slug}) attempt ${attempt + 1}/${maxRetries + 1} failed: ${err?.message}${retryable && attempt < maxRetries ? " — retrying" : ""}`,
+        falErrorDetail(err),
       );
       if (!retryable || attempt === maxRetries) break;
       await sleep(500 * 2 ** attempt); // 500ms, 1s, 2s...

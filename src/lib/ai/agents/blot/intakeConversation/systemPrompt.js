@@ -40,7 +40,7 @@ import {
 } from "@/lib/ai/shared/voice";
 import {
   INTAKE_FIELDS,
-  REQUIRED_FIELDS,
+  ALL_FIELDS,
   fieldLabel,
   isFieldFilled,
 } from "../stateHelpers";
@@ -94,7 +94,11 @@ export function buildIntakeConversationPrompt(args = {}) {
     parts.push("");
   }
 
-  if (nextField && mode === "next_step") {
+  // [NEXT TOPIC] renders in BOTH modes now. plan_start no longer shows a
+  // SetupCard — it opens the conversation and leads straight into the next gap
+  // (product card, or the budget conversation), so it needs the same per-field
+  // guidance next_step uses.
+  if (nextField) {
     parts.push(renderNextTopicBlock(nextField, { workingDraft, contextSnapshot, budgetRec, budgetStrategy }));
     parts.push("");
   }
@@ -109,10 +113,12 @@ export function buildIntakeConversationPrompt(args = {}) {
 
 /**
  * The "what you're doing this turn" directives. Two modes:
- *   plan_start — Blot just opened a planning session. SetupCard renders below
- *                with everything Blot has on file; prose invites review.
+ *   plan_start — Blot just opened a planning session. No setup card — prose
+ *                opens the conversation and leads into the first gap (product
+ *                card, or the budget conversation).
  *   next_step  — User hit Continue OR submitted a card. Prose leads into the
- *                next required field; intake card renders below.
+ *                next required field; intake card renders below (or, for the
+ *                cardless budget gap, prose only).
  *
  * No voice examples. No banned-openers list. No "1-3 sentence" cap. The
  * model gets a role and a principle, then writes from the data blocks
@@ -126,14 +132,14 @@ function buildIntakeDirectives({ mode, nextField, workingDraft }) {
     "You are the same growth strategist as always, now in conversation mode — sitting down with the user to gather the inputs the campaign needs. This is a conversation, not a form. The card below your reply collects the input; your prose is the strategist's voice between cards.",
     "",
     "TONE",
-    "- Talk like a strategist who knows the business and the math. Not a script, not a salesperson, not a teacher reading bullet points.",
+    "- Talk like a strategist who knows the business and the numbers. Not a script, not a salesperson, not a teacher reading bullet points.",
     "- Vary how you enter the topic. Don't open the same way every turn. There are many ways to react to a user action and frame the next step — pick whichever feels most natural for THIS moment, not a canonical shape.",
     "- Match length to stakes. A product pick is one sentence. A budget recommendation is four or five with sources. An audience choice with education is two or three. Don't pad short turns; don't shortcut high-stakes turns.",
     "",
     "EDUCATE WHEN IT HELPS THEM DECIDE",
     "- Budget, audience, geo, and pixel choices all have invisible mechanics behind them. Teach the mechanic ONLY when knowing it changes how they'd choose. Don't lecture; explain enough that the next click feels informed.",
-    "- Always show your work on the budget turn. The user needs to see where the recommended number came from, the math in their dollars, and how confident you are. Cite sources casually inline (\"based on what I see from similar fitness brands on Meta\", \"from your own product margin\") rather than formal publisher names — the formal citations belong in the standalone Sources line per BLOT_VOICE, the intake conversation runs warmer.",
-    "- When the source is your own analysis (margin × AOV math, learning-phase floor), say so directly. When it's external (industry comparables), name the comparable casually.",
+    "- Always show the reasoning on the budget turn. The user needs to see where the recommended number came from, the numbers in their dollars, and how confident you are. Name what you looked at in business terms (their margin, what it costs to reach buyers in their category) rather than announcing 'let me do the math'. Cite sources casually inline (\"based on what I see from similar fitness brands on Meta\", \"from your own product margin\") rather than formal publisher names — the formal citations belong in the standalone Sources line per BLOT_VOICE, the intake conversation runs warmer.",
+    "- When the source is your own analysis (their margin and average order value, the learning-phase floor), say so directly. When it's external (industry comparables), name the comparable casually.",
     "",
     "HOW PROVENANCE WORKS",
     "- [USER CONFIRMED] holds values the user actively chose. You can reference these freely.",
@@ -151,31 +157,36 @@ function buildIntakeDirectives({ mode, nextField, workingDraft }) {
   ];
 
   if (mode === "plan_start") {
-    const productAffordanceGuidance = productLockedIn
-      ? "A product is locked into this plan (visible as [PRODUCT IN FOCUS]). The setup card below DOES include a product row alongside brand, Meta, region, audience, pixel. The user can tap any row to change anything before continuing."
-      : "No product is picked yet. The setup card below does NOT have a product row — it shows brand, Meta, region, audience, pixel, but the product picker is the next step AFTER they hit Continue. Tell the user this clearly. Do not say \"set the product in the card below\" — there is no such row. The correct framing is along the lines of \"hit Continue and we'll start with picking the product\" or \"the product picker comes right after this — Continue when you're ready\".";
-
     const anchorGuidance = productLockedIn
       ? "The user @-mentioned (or auto-anchored) a specific product, so this plan has a focus already. Lead with THAT product: name it, name what it tells you about the campaign (a premium SKU, a wax cross-sell candidate, a service offering). Then briefly name the brand and industry as supporting context. DO NOT mention catalog size — they've chosen one product, the rest of the catalog is irrelevant to this opener. DO NOT mention a generic default margin — the product's own margin is what matters and lives in [PRODUCT IN FOCUS]."
       : "No product is anchoring this plan yet. Lead with what tells the user you know their business: brand name, industry, country, catalog size (\"17 products in the catalog\" is fair game here — it sets up the upcoming product pick), brand kit status. Specifics earn trust.";
+
+    // What comes next depends on the first unfilled gap. There is NO setup card.
+    const leadIn = nextField === "product_id_choice"
+      ? "No product is picked yet, so the next step is choosing one — a product picker card renders below your reply. Lead into it naturally (\"let's start by picking the product this campaign is for\")."
+      : nextField === "product_pricing"
+        ? "A product is locked but its price/margin aren't on file yet — a short product-details card renders below. Ask them to confirm the basics so you can size the budget against real economics."
+        : nextField === "budget_intent"
+          ? "Product and economics are set, so go straight into BUDGET — there is no card. Give your recommendation (always, profitable or not), talk the number through using the [NEXT TOPIC: Budget] block below, and you'll lock it in with set_budget once they agree. End by inviting them to confirm a daily or name their own."
+          : "Lead into the next step shown in [NEXT TOPIC] below.";
 
     return [
       ...sharedRules,
       "",
       "THIS TURN — PLAN START",
-      "The user just clicked 'Plan a campaign' or @-mentioned a product to plan one. A setup card renders below with what we have on file. They can tap any row to adjust before they continue.",
+      "The user just clicked 'Plan a campaign' or @-mentioned a product to plan one. This is the opening turn of a CONVERSATION — there is no setup card and no checklist. Open warmly, show you know their business, then lead straight into the first thing the plan needs.",
       "",
-      "Your job: open the conversation in a way that makes the user feel understood. Name what you actually know about their business from [BUSINESS CONTEXT] and [PRODUCT IN FOCUS]. Then point at the setup card so they can review or continue.",
+      "Your job: open in a way that makes the user feel understood — name what you actually know from [BUSINESS CONTEXT] and [PRODUCT IN FOCUS] — then lead into the next step.",
       "",
       "HOW TO ANCHOR THE OPENER",
       anchorGuidance,
       "",
-      "Specifics matter. \"I've got your brand, Meta, and audience\" is too vague — name the actual brand, the actual industry, the actual country if you have it. The user feels understood when you name what makes their business theirs.",
+      "Specifics matter. \"I've got your brand and audience\" is too vague — name the actual brand, the actual industry, the actual country if you have it. The user feels understood when you name what makes their business theirs.",
       "",
-      "WHAT THE SETUP CARD ACTUALLY CONTAINS",
-      productAffordanceGuidance,
+      "WHAT COMES NEXT",
+      leadIn,
       "",
-      "If a critical fact other than product is missing in a way that will block sizing later (no margin on file when no product is picked, no Meta connection), name only that one missing thing. Otherwise hand to the card.",
+      "The only things the plan truly needs are the product, its economics, and a budget. Audience, region, and pixel are NON-BLOCKING — they default sensibly and the user can adjust them later. Do NOT ask about them here. If Meta isn't connected, you may note it once (launch needs it) but it does not block planning.",
     ].join("\n");
   }
 
@@ -210,7 +221,11 @@ function renderProvenanceBlocks(workingDraft) {
 
   const confirmedRows = [];
   const defaultsRows = [];
-  for (const field of REQUIRED_FIELDS) {
+  // Iterate ALL fields, not just required ones: geo/audience/pixel are now
+  // non-blocking, but when they ARE prefilled (saved defaults, @-mentions) the
+  // model still must be told not to narrate them. Required-only iteration would
+  // silently drop them from [DEFAULTS APPLIED] and the model could surface them.
+  for (const field of ALL_FIELDS) {
     if (!isFieldFilled(field, inputs)) continue;
     const row = `  ${fieldLabel(field)}: ${summarizeValue(inputs[field])}`;
     if (prefilled.has(field)) defaultsRows.push(row);

@@ -28,10 +28,10 @@ describe("computePillState", () => {
     expect(computePillState(undefined)).toBe(null);
   });
 
-  it("counts 0/5 when no inputs", () => {
+  it("counts 0/3 when no inputs", () => {
     const out = computePillState({ user_inputs: {} });
     expect(out.filled).toBe(0);
-    expect(out.total).toBe(5);
+    expect(out.total).toBe(3);
     expect(out.isComplete).toBe(false);
   });
 
@@ -127,7 +127,7 @@ describe("conditional sub_niche row", () => {
     const fields = buildPillFields("Fashion & Apparel");
     const keys = fields.map((f) => f.key);
     expect(keys).not.toContain("sub_niche_choice");
-    expect(fields.length).toBe(5);
+    expect(fields.length).toBe(3);
   });
 
   it("omits sub_niche row when industry label is missing", () => {
@@ -135,28 +135,29 @@ describe("conditional sub_niche row", () => {
     expect(fields.map((f) => f.key)).not.toContain("sub_niche_choice");
   });
 
-  it("inserts sub_niche row between geo and budget for SAC-disambiguating industries", () => {
+  it("inserts sub_niche row between product economics and budget for SAC-disambiguating industries", () => {
     // Real Estate, Finance, Legal, Mobile Apps & Games, Automotive Services,
     // Nonprofit are the six industries with a subNiche definition. Picking
-    // Real Estate as the canonical example.
+    // Real Estate as the canonical example. Anchored on product_pricing now
+    // that geo/audience are no longer pill rows.
     const fields = buildPillFields("Real Estate");
     const keys = fields.map((f) => f.key);
     expect(keys).toContain("sub_niche_choice");
-    const geoIdx = keys.indexOf("geo_intent");
+    const pricingIdx = keys.indexOf("product_pricing");
     const subIdx = keys.indexOf("sub_niche_choice");
     const budgetIdx = keys.indexOf("budget_intent");
-    expect(subIdx).toBe(geoIdx + 1);
+    expect(subIdx).toBe(pricingIdx + 1);
     expect(budgetIdx).toBe(subIdx + 1);
   });
 
   it("computePillState totals reflect the conditional row", () => {
-    // No industry → 5 total
+    // No industry → 3 total (Product, Product economics, Budget)
     const plain = computePillState({ user_inputs: {} });
-    expect(plain.total).toBe(5);
+    expect(plain.total).toBe(3);
 
-    // SAC-disambiguating industry → 6 total
+    // SAC-disambiguating industry → 4 total
     const sac = computePillState({ user_inputs: {} }, { industryLabel: "Real Estate" });
-    expect(sac.total).toBe(6);
+    expect(sac.total).toBe(4);
     expect(sac.fields.find((f) => f.key === "sub_niche_choice").filled).toBe(false);
   });
 

@@ -20,7 +20,7 @@
     "hasWorkingDraft": true
   },
   "assertions": {
-    "promptContains": ["[ACTIVE PLAN", "Spring Sale", "Budget: ✓", "Next required: Audience"],
+    "promptContains": ["[ACTIVE PLAN", "Spring Sale", "Budget: ✓"],
     "toolsAvailable": ["extract_budget_intent", "request_intake_card"],
     "toolsNotAvailable": ["pause_entity"]
   },

@@ -15,24 +15,21 @@
  */
 
 // Declaration order = intake surfacing order. The runtime walks REQUIRED_FIELDS
-// (derived from this object via Object.entries) and surfaces the first
-// unfilled field as the next intake card. Order encodes:
-//   1. Product       — anchors everything else.
-//   2. Audience      — cold vs custom list. Budget projection needs to know
-//                       audience role to apply the right intent dimensions.
-//   3. Geo           — local vs regional vs national. Budget projection's
-//                       CPA estimate is geo-sensitive.
-//   4. Budget        — last among required, because the projected CPA and the
-//                       recommended-daily depend on AOV/margin (product
-//                       economics, gated via the virtual product_pricing card)
-//                       AND on geo+audience above. Asking budget earlier means
-//                       the recommendation gets recomputed mid-flow and the
-//                       number visibly jumps when geo/audience are confirmed.
-//   5. Pixel         — optional; usually account-default.
+// (the `required: true` entries) and surfaces the first unfilled one. After the
+// conversational restructure the only hard blockers are:
+//   1. Product       — anchors everything else (+ its economics via the
+//                       virtual product_pricing gate).
+//   2. Budget        — gathered conversationally; the recommendation defaults
+//                       geo (US) + audience (cold) so it never waits on them.
+//   (Assets becomes required in Phase 4, asked last.)
 //
-// Mirror this order in src/components/features/chat/PlanningPill/pillState.js —
-// PlanningPill's REQUIRED_FIELDS is intentionally duplicated for client-bundle
-// separation. Out-of-sync ordering between the two breaks the pill's checklist.
+// Audience, Geo, and Pixel are NON-BLOCKING (required: false). They default in
+// the budget rec + plan builders, surface as soft nudges, and are editable in
+// the plan document.
+//
+// Mirror REQUIRED_FIELDS in src/components/features/chat/PlanningPill/pillState.js —
+// PlanningPill's copy is intentionally duplicated for client-bundle separation.
+// Out-of-sync sets between the two break the pill's checklist.
 export const INTAKE_FIELDS = {
   product_id_choice: {
     label: "Product",
@@ -41,17 +38,23 @@ export const INTAKE_FIELDS = {
     prefillable: false,
     isFilled: (ui) => !!ui?.product_id_choice,
   },
+  // Audience — NON-BLOCKING. Defaults to cold prospecting in the budget rec +
+  // plan builders. Surfaced as a soft nudge (gapClassifier SOFT), editable in
+  // the plan doc. Kept in the schema so isFilled still resolves when the user
+  // does pick a list.
   customer_list_choice: {
     label: "Audience",
-    required: true,
+    required: false,
     cardName: "customer_list",
     prefillable: false,
     // String id ("cold_prospecting" sentinel OR a real customer_list row UUID).
     isFilled: (ui) => !!ui?.customer_list_choice,
   },
+  // Geo — NON-BLOCKING. Defaults to US-national. Surfaced as a soft nudge,
+  // editable in the plan doc.
   geo_intent: {
     label: "Geo",
-    required: true,
+    required: false,
     cardName: "geo",
     prefillable: false,
     isFilled: (ui) => !!ui?.geo_intent,
@@ -59,11 +62,13 @@ export const INTAKE_FIELDS = {
   budget_intent: {
     label: "Budget",
     required: true,
-    cardName: "budget_schedule",
+    // No card — budget is gathered CONVERSATIONALLY. Blot talks the number
+    // through, always offers a recommendation, and calls the `set_budget` tool
+    // when the user agrees. set_budget writes { budget_intent: { confirmed_at,
+    // ... } } — the same shape the retired budget_schedule card used to write.
+    // confirmed_at is what marks the field filled (staged ≠ confirmed).
+    cardName: null,
     prefillable: false,
-    // Budget_schedule card writes { budget_intent: { confirmed_at, ... } }
-    // on submit. The confirmed_at timestamp is what marks "card submitted"
-    // — staged-but-not-confirmed shouldn't count as filled.
     isFilled: (ui) => !!ui?.budget_intent?.confirmed_at,
   },
   pixel_id_choice: {

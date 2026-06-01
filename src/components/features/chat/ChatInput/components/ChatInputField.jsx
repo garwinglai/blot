@@ -56,7 +56,7 @@ export default function ChatInputField({
         disabled={disabled}
         rows={1}
         className={`w-full bg-transparent text-transparent outline-none border-none placeholder:text-slate resize-none overflow-y-auto max-h-[7rem] ${compact ? "text-sm min-h-[24px]" : "text-md min-h-[28px]"}`}
-        style={{ caretColor: "var(--color-paper)" }}
+        style={{ caretColor: "var(--color-cream)" }}
       />
       <AnimatePresence>
         {trigger && (options.length > 0 || trigger.type === 'product' || trigger.type === 'asset') && (

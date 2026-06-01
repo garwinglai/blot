@@ -1,9 +1,14 @@
 /**
  * Meta Ad Library API
  *
- * Public competitor research. Uses an app access token (no per-user OAuth).
- * Requires identity confirmation at https://www.facebook.com/ID for the
- * developer on the app, plus Ad Library API access in App Review.
+ * Public competitor research. Uses a single app-wide token (no per-user OAuth)
+ * because the archive is public data — every user benefits from the same token.
+ *
+ * Token: a System User access token (non-expiring), stored as
+ * META_AD_LIBRARY_TOKEN. The ads_archive endpoint requires a token tied to a
+ * person/entity whose identity Meta has confirmed — the bare app token
+ * (META_APP_ID|META_APP_SECRET) does NOT satisfy that, so it is only a legacy
+ * fallback. Identity confirmation lives at https://www.facebook.com/ID.
  *
  * Docs: https://www.facebook.com/ads/library/api
  */
@@ -29,17 +34,22 @@ export const DEFAULT_AD_FIELDS = [
 
 const EU_DSA_FIELDS = ["eu_total_reach", "age_country_gender_reach_breakdown"];
 
-export function getAppAccessToken() {
+export function getAdLibraryToken() {
+  // Preferred: System User token tied to confirmed identity (non-expiring).
+  if (process.env.META_AD_LIBRARY_TOKEN) return process.env.META_AD_LIBRARY_TOKEN;
+  // Legacy fallback: bare app token. Does NOT pass the ads_archive identity
+  // gate on its own — kept only so a misconfigured env fails at the API with a
+  // clear Meta error rather than here.
   const appId = process.env.META_APP_ID;
   const appSecret = process.env.META_APP_SECRET;
   if (!appId || !appSecret) {
-    throw new Error("META_APP_ID and META_APP_SECRET must be configured");
+    throw new Error("META_AD_LIBRARY_TOKEN (or META_APP_ID + META_APP_SECRET) must be configured");
   }
   return `${appId}|${appSecret}`;
 }
 
 async function adsArchiveRequest(params, { maxPages = 1 } = {}) {
-  const token = getAppAccessToken();
+  const token = getAdLibraryToken();
   const collected = [];
   let url = new URL(`${META_API_BASE}/ads_archive`);
   url.searchParams.set("access_token", token);
