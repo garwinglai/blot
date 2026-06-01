@@ -18,35 +18,57 @@
  * Faithful, not inflated: carry the user's scene request; never invent extra
  * subjects, props, or story.
  *
+ * One product or several: pass one grounding entry per product image. With more
+ * than one, the identity lock pluralizes ("keep each product exactly as shown")
+ * and the model is told to feature them together — e.g. "both products in a
+ * cabin". The image(s) stay the source of truth for how each product LOOKS.
+ *
  * @param {Object} args
  * @param {string} args.prompt — the user's ad/scene request
- * @param {string|null} [args.productTitle]
- * @param {string|null} [args.productDescription]
+ * @param {Array<{title?: string|null, description?: string|null}>} [args.products]
+ *        one entry per product image (grounding optional per entry); length sets
+ *        singular vs plural phrasing
  * @param {string|null} [args.headline] — short in-image text to bake (optional)
  * @returns {string}
  */
 
 const MAX_DESCRIPTION_CHARS = 500; // enough to ground, not enough to bloat
 
-export function buildAdInstruction({ prompt, productTitle = null, productDescription = null, headline = null }) {
+export function buildAdInstruction({ prompt, products = [], headline = null }) {
   const scene = (prompt || "").trim();
   if (!scene) return "";
 
+  const count = Math.max(products.length, 1);
   const parts = [];
 
-  // Identity lock comes first — the product must stay unmistakably itself.
-  parts.push(
-    "Create an advertising image that places the product shown in the provided " +
-    "image into a new scene. Keep the product exactly as shown — same shape, " +
-    "colors, materials, label, text, and proportions. Do not redesign it.",
-  );
+  // Identity lock comes first — the product(s) must stay unmistakably themselves.
+  if (count > 1) {
+    parts.push(
+      `Create an advertising image that places the ${count} products shown in the ` +
+      "provided images together into a new scene. Keep each product exactly as " +
+      "shown — same shape, colors, materials, label, text, and proportions. Do " +
+      "not redesign, merge, or leave out any of them.",
+    );
+  } else {
+    parts.push(
+      "Create an advertising image that places the product shown in the provided " +
+      "image into a new scene. Keep the product exactly as shown — same shape, " +
+      "colors, materials, label, text, and proportions. Do not redesign it.",
+    );
+  }
 
-  // Grounding: what the product IS (helps the model build a fitting scene).
+  // Grounding: what each product IS (helps the model build a fitting scene).
   // The image remains the source of truth for appearance.
   const ground = [];
-  if (productTitle && productTitle.trim()) ground.push(`Product: ${productTitle.trim()}.`);
-  if (productDescription && productDescription.trim()) {
-    ground.push(productDescription.trim().slice(0, MAX_DESCRIPTION_CHARS));
+  for (const p of products) {
+    const title = p?.title?.trim();
+    const description = p?.description?.trim();
+    if (title) {
+      ground.push(`Product: ${title}.`);
+      if (description) ground.push(description.slice(0, MAX_DESCRIPTION_CHARS));
+    } else if (description) {
+      ground.push(description.slice(0, MAX_DESCRIPTION_CHARS));
+    }
   }
   if (ground.length) parts.push(ground.join(" "));
 

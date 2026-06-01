@@ -25,6 +25,7 @@ export const TOOL_THINKING_STEPS = {
   edit_image: "Editing your image...",
   remove_background: "Removing the background...",
   generate_ad: "Designing your ad...",
+  compose_images: "Combining your images...",
   upscale_image: "Upscaling your image...",
 };
 

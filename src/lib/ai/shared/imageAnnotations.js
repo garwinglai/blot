@@ -94,6 +94,6 @@ export function annotateReferenceableImages(content, { assets = [], latestGenera
   if (!lines.length) return content;
   return (
     `${content}\n\n[Image URLs you can pass to image tools (edit_image, ` +
-    `remove_background, upscale_image, generate_ad): ${lines.join(", ")}]`
+    `remove_background, upscale_image, generate_ad, compose_images): ${lines.join(", ")}]`
   );
 }

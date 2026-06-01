@@ -48,3 +48,37 @@ export function stripXmlFromContent(text) {
     .trim();
   return stripBannedFromText(withoutXml);
 }
+
+// Markdown image: ![alt](url). Alt holds no "]", url holds no ")" — true for
+// the signed storage URLs we emit (base64url tokens use - and _, never parens).
+const MARKDOWN_IMAGE_RE = /!\[[^\]]*\]\([^)]*\)\s*/g;
+
+/**
+ * Drop markdown images the model echoed into its narration when that image is
+ * already shown as a generated-image card (the canonical, saveable surface).
+ *
+ * The image tools return the result URL in their tool result, and the model
+ * often parrots it back as ![alt](url) — rendering the SAME image a second time
+ * below the card (see ChatMessage: GeneratedImageList + the markdown renderer).
+ * The card is the source of truth, so the prose copy is always redundant.
+ *
+ * Targeted by the entry id (stable, present in the URL path, token-independent),
+ * falling back to the full url — so a model-authored inline image that ISN'T a
+ * generated result (a logo, a #-asset thumbnail) is never touched.
+ *
+ * @param {string} text
+ * @param {Array<{id?: string, url?: string}>} generatedImages
+ * @returns {string}
+ */
+export function stripGeneratedImageMarkdown(text, generatedImages) {
+  if (!text || !Array.isArray(generatedImages) || generatedImages.length === 0) {
+    return text;
+  }
+  const keys = generatedImages.flatMap((e) => [e?.id, e?.url]).filter(Boolean);
+  if (keys.length === 0) return text;
+  return text
+    .replace(MARKDOWN_IMAGE_RE, (match) =>
+      keys.some((k) => match.includes(k)) ? "" : match,
+    )
+    .trim();
+}

@@ -17,7 +17,7 @@ import { randomUUID } from "crypto";
 import { buildBlotPrompt } from "./systemPrompt";
 import { buildBlotTools } from "./toolRegistry";
 import { chatStreamUnified } from "@/lib/ai/shared/chatRuntime/chatStreamUnified";
-import { stripXmlFromContent } from "@/lib/utils/sanitizeContent";
+import { stripXmlFromContent, stripGeneratedImageMarkdown } from "@/lib/utils/sanitizeContent";
 import { recordUserUsage, incrementUsage } from "@/lib/utils/rateLimit";
 import { toDailyBudgetCents } from "@/lib/ads/business/extractBusinessMetrics";
 import { getBudgetAdequacySuggestion } from "@/playbooks/budgetAdequacyPlaybook";
@@ -684,6 +684,10 @@ export async function runBlot(args) {
   }
 
   let finalContent = stripXmlFromContent(fullContent);
+  // Image tools surface their result as a generated-image card; if the model
+  // also echoed that image into its prose as markdown, drop the duplicate so
+  // the card is the single render of it. No-op when the turn produced no image.
+  finalContent = stripGeneratedImageMarkdown(finalContent, generatedImages);
   if (!finalContent?.trim() && promptForChoice?.type === "budget_confirm") {
     finalContent = budgetAdequacyMessage
       ? `${budgetAdequacyMessage}\n\nWould you like to continue with this budget, or see other options?`
@@ -713,11 +717,26 @@ export async function runBlot(args) {
     );
   }
 
+  // Suppress a tool error when the same turn still produced a usable image.
+  // The image tools are the only ones that yield generated_images, and the LLM
+  // self-recovers within a turn (e.g. edit_image 422s, then generate_ad
+  // succeeds). Surfacing the earlier failure as an error card next to the image
+  // the user actually got reads as "broken" when the turn succeeded. Logged, not
+  // silent, so a swallowed failure is still traceable.
+  const hasGeneratedImages = !!(generatedImages && generatedImages.length);
+  const effectiveToolError = toolError && hasGeneratedImages ? null : toolError;
+  if (toolError && !effectiveToolError) {
+    console.info("[blot:diag] runBlot: tool_error suppressed — turn produced images", {
+      failed_tool: toolError.toolName,
+      image_count: generatedImages.length,
+    });
+  }
+
   const messageMetadata = {
     ...(mode && mode !== "converse" && { mode }),
     ...(pendingAction && { pending_action: { id: randomUUID(), ...pendingAction } }),
     ...(promptForChoice && { prompt_for_choice: promptForChoice }),
-    ...(toolError && { tool_error: toolError }),
+    ...(effectiveToolError && { tool_error: effectiveToolError }),
     ...(planDocument && {
       plan_id: planDocument.plan_id,
       plan_data: planDocument.plan_data,
@@ -748,7 +767,7 @@ export async function runBlot(args) {
     has_plan_document: !!planDocument,
     has_pending_action: !!pendingAction,
     has_prompt_for_choice: !!promptForChoice,
-    has_tool_error: !!toolError,
+    has_tool_error: !!effectiveToolError,
   });
   const hasMetadata = Object.keys(messageMetadata).length > 0;
 

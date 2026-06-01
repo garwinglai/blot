@@ -22,8 +22,7 @@ describe("buildAdInstruction", () => {
   it("grounds on real product title + description when provided", () => {
     const out = buildAdInstruction({
       prompt: "autumn vibe",
-      productTitle: "Orthopedic Pet Bed",
-      productDescription: "Memory-foam bed for large dogs.",
+      products: [{ title: "Orthopedic Pet Bed", description: "Memory-foam bed for large dogs." }],
     });
     expect(out).toContain("Orthopedic Pet Bed");
     expect(out).toContain("Memory-foam bed for large dogs.");
@@ -31,7 +30,7 @@ describe("buildAdInstruction", () => {
 
   it("caps an over-long description so it grounds without bloating", () => {
     const long = "x".repeat(2000);
-    const out = buildAdInstruction({ prompt: "scene", productDescription: long });
+    const out = buildAdInstruction({ prompt: "scene", products: [{ description: long }] });
     expect(out).not.toContain("x".repeat(600));
   });
 
@@ -50,5 +49,49 @@ describe("buildAdInstruction", () => {
     const out = buildAdInstruction({ prompt: "minimal studio shot" });
     expect(out).toContain("minimal studio shot");
     expect(out).not.toContain("Product:");
+  });
+
+  describe("multiple products", () => {
+    it("pluralizes the identity lock and tells the model to feature them together", () => {
+      const out = buildAdInstruction({
+        prompt: "both together in a cozy cabin",
+        products: [{ title: "Ellie Pad" }, { title: "Leo Bed" }],
+      });
+      expect(out).toContain("2 products");
+      expect(out.toLowerCase()).toContain("keep each product exactly as shown");
+      expect(out.toLowerCase()).toMatch(/do not redesign, merge, or leave out/);
+      expect(out).toContain("both together in a cozy cabin");
+    });
+
+    it("grounds each product that has catalog data", () => {
+      const out = buildAdInstruction({
+        prompt: "on a wooden table",
+        products: [
+          { title: "Ellie Pad", description: "Washable pee pad." },
+          { title: "Leo Bed", description: "Memory-foam dog bed." },
+        ],
+      });
+      expect(out).toContain("Ellie Pad");
+      expect(out).toContain("Washable pee pad.");
+      expect(out).toContain("Leo Bed");
+      expect(out).toContain("Memory-foam dog bed.");
+    });
+
+    it("handles a mix of grounded and ungrounded products without leaking blanks", () => {
+      const out = buildAdInstruction({
+        prompt: "side by side",
+        products: [{ title: "Ellie Pad" }, {}],
+      });
+      expect(out).toContain("2 products");
+      expect(out).toContain("Product: Ellie Pad.");
+      // Only one grounding line — the empty product adds nothing.
+      expect(out.match(/Product:/g)).toHaveLength(1);
+    });
+
+    it("stays singular for a one-element products array", () => {
+      const out = buildAdInstruction({ prompt: "minimal shot", products: [{ title: "Ellie Pad" }] });
+      expect(out.toLowerCase()).toContain("keep the product exactly as shown");
+      expect(out).not.toContain("each product");
+    });
   });
 });
