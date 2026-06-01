@@ -203,19 +203,50 @@ export async function GET(request) {
 
     const { searchParams } = new URL(request.url);
     const campaignId = searchParams.get("campaignId");
+    // Keyset pagination: `before` is the updated_at of the last row the client
+    // already has. We page strictly older than it, newest-first.
+    const before = searchParams.get("before");
+    const limitRaw = parseInt(searchParams.get("limit") || "30", 10);
+    const limit = Math.min(Math.max(Number.isFinite(limitRaw) ? limitRaw : 30, 1), 100);
 
-    // !inner join ensures only conversations with at least 1 message are returned
-    let query = supabase
-      .from("conversations")
-      .select("id, title, total_tokens, metadata, created_at, updated_at, chat_messages!inner(id)")
-      .eq("user_id", user.id)
-      .order("updated_at", { ascending: false });
+    // Slim projection. `metadata` holds large, unbounded caches
+    // (strategist_cache, calibrated_metrics_cache with full Meta campaign
+    // arrays) the list never reads — pulling the whole blob for every row made
+    // the list payload balloon with cache warmth. We select only
+    // metadata->active_plan_id (the one key the library reads) and fold it back
+    // under a slim `metadata` object below so consumers keep working.
+    // !inner ensures only conversations with at least 1 message are returned.
+    const SLIM_SELECT =
+      "id, title, total_tokens, created_at, updated_at, active_plan_id:metadata->>active_plan_id, chat_messages!inner(id)";
+    const FULL_SELECT =
+      "id, title, total_tokens, created_at, updated_at, metadata, chat_messages!inner(id)";
 
-    if (campaignId) {
-      query = query.contains("metadata", { campaign_id: campaignId });
+    const buildQuery = (selectStr) => {
+      let q = supabase
+        .from("conversations")
+        .select(selectStr)
+        .eq("user_id", user.id)
+        .order("updated_at", { ascending: false });
+      if (campaignId) {
+        // Campaign-scoped conversations are few (usually one) — no pagination.
+        q = q.contains("metadata", { campaign_id: campaignId });
+      } else {
+        q = q.limit(limit);
+        if (before) q = q.lt("updated_at", before);
+      }
+      return q;
+    };
+
+    let { data: rows, error } = await buildQuery(SLIM_SELECT);
+    let usedFullMetadata = false;
+    if (error) {
+      // The JSON-path projection isn't supported on this PostgREST version —
+      // fall back to selecting full metadata so the list never breaks. We slim
+      // it in JS below; we just lose the payload win on this path.
+      console.warn("Conversations slim select failed, falling back to full metadata:", error.message);
+      ({ data: rows, error } = await buildQuery(FULL_SELECT));
+      usedFullMetadata = true;
     }
-
-    const { data: conversations, error } = await query;
 
     if (error) {
       console.error("Failed to fetch conversations:", error);
@@ -225,9 +256,51 @@ export async function GET(request) {
       );
     }
 
-    // Strip nested chat_messages from response
-    const cleaned = conversations?.map(({ chat_messages, ...conv }) => conv) || [];
-    return NextResponse.json({ conversations: cleaned });
+    // Drop the embedded chat_messages existence-probe; rebuild a slim metadata
+    // object so `conv.metadata?.active_plan_id` keeps working downstream. Handle
+    // both the slim shape (active_plan_id column) and the fallback (full metadata).
+    const cleaned = (rows || []).map(({ chat_messages, active_plan_id, metadata, ...conv }) => ({
+      ...conv,
+      metadata: {
+        active_plan_id: usedFullMetadata ? (metadata?.active_plan_id ?? null) : (active_plan_id ?? null),
+      },
+    }));
+
+    // Flag which conversations produced a search (research_results) or an
+    // asset (generated_images). Both live on chat_messages.metadata, not the
+    // conversation row. Derived with two lightweight lookups scoped to THIS
+    // page's ids (so they stay bounded under pagination, not whole-history
+    // scans). Failures default to no flag — never break the list.
+    const ids = cleaned.map((c) => c.id);
+    if (ids.length) {
+      const [researchRes, assetRes] = await Promise.all([
+        supabase
+          .from("chat_messages")
+          .select("conversation_id")
+          .in("conversation_id", ids)
+          .not("metadata->research_results", "is", null),
+        supabase
+          .from("chat_messages")
+          .select("conversation_id")
+          .in("conversation_id", ids)
+          .not("metadata->generated_images", "is", null),
+      ]);
+      const researchSet = new Set((researchRes.data || []).map((r) => r.conversation_id));
+      const assetSet = new Set((assetRes.data || []).map((r) => r.conversation_id));
+      for (const conv of cleaned) {
+        conv.has_research = researchSet.has(conv.id);
+        conv.has_assets = assetSet.has(conv.id);
+      }
+    }
+
+    // nextCursor drives the client's load-on-scroll. Null when the list is
+    // exhausted (fewer rows than the page size) or campaign-scoped (single page).
+    const nextCursor =
+      !campaignId && cleaned.length === limit
+        ? cleaned[cleaned.length - 1].updated_at
+        : null;
+
+    return NextResponse.json({ conversations: cleaned, nextCursor });
 
   } catch (error) {
     console.error("Conversations GET Error:", error);
