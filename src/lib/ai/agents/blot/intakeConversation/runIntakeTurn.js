@@ -81,13 +81,12 @@ function normalizeSubmittedField(submitted) {
  * @param {string} [args.mode]             — "plan_start" | "next_step"
  * @param {Object} [args.budgetRec]
  * @param {Object} [args.budgetStrategy]
- * @param {Array}  [args.setupCardRows]    — required when mode=plan_start; the SetupCard payload
  * @param {string} [args.model]
  * @param {string} [args.assistantMessagePath] — metadata.path tag for the persisted row
  * @param {Object} [args.extraMessageMetadata] — extra keys merged into the assistant
- *   message metadata (e.g. { phase, intent, mode, funnel_card }) for callers that
- *   stamp strategist-style context onto the row. setup_card / plan_continue /
- *   intake_card_request keys set by runIntakeTurn take precedence.
+ *   message metadata (e.g. { phase, intent, mode }) for callers that stamp
+ *   strategist-style context onto the row. intake_card_request set by
+ *   runIntakeTurn takes precedence.
  * @returns {Promise<IntakeTurnResult>}
  */
 export async function runIntakeTurn(args) {
@@ -104,7 +103,6 @@ export async function runIntakeTurn(args) {
     mode = "next_step",
     budgetRec = null,
     budgetStrategy = null,
-    setupCardRows = null,
     model = null,
     assistantMessagePath = "blot_intake_conversation",
     extraMessageMetadata = null,
@@ -113,9 +111,6 @@ export async function runIntakeTurn(args) {
   if (!supabase) throw new Error("runIntakeTurn: supabase is required");
   if (!conversationId) throw new Error("runIntakeTurn: conversationId is required");
   if (!userId) throw new Error("runIntakeTurn: userId is required");
-  if (mode === "plan_start" && !setupCardRows) {
-    throw new Error("runIntakeTurn: setupCardRows is required when mode='plan_start'");
-  }
 
   const emitSSE = buildSSEEmitter(controller, encoder);
   const justSubmittedField = normalizeSubmittedField(rawSubmittedField);
@@ -197,12 +192,12 @@ export async function runIntakeTurn(args) {
     emitSSE({ type: "chunk", content: prose });
   }
 
-  // Compute the card the runtime will attach. In plan_start mode the
-  // SetupCard is the affordance — no intake_card_request. In next_step
-  // mode the next required field maps to its intake card. Routes through
-  // cardForNextIntakeCard so the product_pricing virtual gate fires when
-  // contextSnapshot reveals incomplete product economics.
-  const cardType = mode === "plan_start" ? null : cardForNextIntakeCard(inputDraft, contextSnapshot);
+  // Compute the card the runtime will attach — same logic for plan_start and
+  // next_step now (no SetupCard). The next required field maps to its intake
+  // card via cardForNextIntakeCard (which fires the product_pricing virtual
+  // gate when economics are incomplete). Returns null for the budget gap,
+  // which is conversational — the prose carries it, no card.
+  const cardType = cardForNextIntakeCard(inputDraft, contextSnapshot);
   const productId = inputDraft?.user_inputs?.product_id_choice;
   const productIdString =
     typeof productId === "string"
@@ -294,17 +289,13 @@ export async function runIntakeTurn(args) {
     console.error("[intake-conversation] working_draft persist threw:", err?.message || err);
   }
 
-  // Build assistant message metadata. plan_start carries the setup_card +
-  // plan_continue flag (matches the existing planStart.js shape so the
-  // frontend renders identically). next_step carries intake_card_request.
-  // extraMessageMetadata merges underneath the runtime-set keys so callers
-  // can stamp strategist-style context (phase, intent, funnel_card) without
-  // clobbering setup_card / intake_card_request.
+  // Build assistant message metadata. Both modes attach intake_card_request
+  // when a card is surfaced (product_pick / product_pricing); the budget gap
+  // is cardless, so no card rides along — the prose carries it.
+  // extraMessageMetadata merges underneath so callers can stamp strategist
+  // context (phase, intent) without clobbering intake_card_request.
   const messageMetadata = { ...(extraMessageMetadata || {}), path: assistantMessagePath };
-  if (mode === "plan_start" && setupCardRows) {
-    messageMetadata.setup_card = { rows: setupCardRows };
-    messageMetadata.plan_continue = true;
-  } else if (intakeCardRequest) {
+  if (intakeCardRequest) {
     messageMetadata.intake_card_request = intakeCardRequest;
   }
 
@@ -375,7 +366,7 @@ function buildSSEEmitter(controller, encoder) {
  */
 function buildSyntheticUserMessage({ mode, justSubmittedField, nextField, intakeComplete }) {
   if (mode === "plan_start") {
-    return "(user just clicked 'Plan a campaign'. Acknowledge that planning is starting, show them what you know about their business, point at the setup card. Per your instructions.)";
+    return "(user just clicked 'Plan a campaign' or @-mentioned a product. Open the conversation: show them what you know about their business, then lead into the next step. Per your instructions.)";
   }
   if (intakeComplete) {
     return "(user just submitted the last required value. Acknowledge it, then hand off to plan review. Per your instructions.)";
@@ -404,7 +395,7 @@ function thinkingPhraseFor(mode, justSubmittedField) {
  */
 function fallbackProse({ mode, justSubmittedField, nextField }) {
   if (mode === "plan_start") {
-    return stripBanned("Here's what I have on file for the campaign. Tap any row below to adjust, or continue when it looks right.");
+    return stripBanned("Let's build your campaign. First, the product it's for is below.");
   }
   if (justSubmittedField && nextField) {
     return stripBanned("Locked that in. The next thing I need is below.");

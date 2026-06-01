@@ -140,18 +140,16 @@ describe("runIntakeTurn — next_step mode", () => {
     });
 
     expect(result.prose).toContain("Snowboard pulled up");
-    expect(result.intakeCardRequest).toBeTruthy();
-    // Reordered intake: after product, the next card is audience
-    // (customer_list), not budget.
-    expect(result.intakeCardRequest.card_type).toBe("customer_list");
-    expect(result.intakeCardRequest.product_id).toBe("snowboard-id");
+    // After product, the only remaining required field is budget — which is
+    // CONVERSATIONAL (no card). runIntakeTurn streams the prose and surfaces
+    // no intake card; the user's budget reply is handled by runBlot's set_budget.
+    expect(result.intakeCardRequest).toBeNull();
 
-    // Assistant message persisted with intake_card_request metadata.
+    // Assistant message persisted as prose-only (no intake_card_request).
     const insert = sb.calls.inserts.find((i) => i.table === "chat_messages");
     expect(insert).toBeDefined();
     expect(insert.row.role).toBe("assistant");
-    expect(insert.row.metadata.intake_card_request.card_type).toBe("customer_list");
-    expect(insert.row.metadata.intake_card_request.product_id).toBe("snowboard-id");
+    expect(insert.row.metadata.intake_card_request).toBeUndefined();
 
     // working_draft persisted with mode=plan.
     const update = sb.calls.updates.find((u) => u.table === "conversations");
@@ -270,8 +268,8 @@ describe("runIntakeTurn — next_step mode", () => {
 
     // User still gets prose + a persisted message even when the LLM errors.
     expect(result.prose.length).toBeGreaterThan(0);
-    // After product is picked, the next card surfaced is customer_list.
-    expect(result.intakeCardRequest.card_type).toBe("customer_list");
+    // After product, budget is next — conversational, no card surfaced.
+    expect(result.intakeCardRequest).toBeNull();
   });
 
   it("normalizes a card_type passed as justSubmittedField into its schema field", async () => {
@@ -316,21 +314,16 @@ describe("runIntakeTurn — plan_start mode", () => {
     mockGen.mockReset();
   });
 
-  it("persists assistant message with setup_card + plan_continue metadata, no intake_card_request", async () => {
+  it("opens with no setup card and leads into the next gap (cardless budget here)", async () => {
     mockGen.mockReturnValue(
       makeStream([
-        { content: "Got the snowboard pulled up. Tap any row to adjust.", done: false },
-        { done: true, content: "Got the snowboard pulled up. Tap any row to adjust.", tokens: { prompt: 80, completion: 10, total: 90 } },
+        { content: "Let's build a campaign for your snowboard.", done: false },
+        { done: true, content: "Let's build a campaign for your snowboard.", tokens: { prompt: 80, completion: 10, total: 90 } },
       ])
     );
 
     const sb = makeFakeSupabase();
     const { controller, encoder } = makeFakeController();
-
-    const setupCardRows = [
-      { key: "product", label: "Product", value: "Snowboard" },
-      { key: "geo", label: "Geo", value: "US" },
-    ];
 
     const result = await runIntakeTurn({
       controller,
@@ -340,34 +333,44 @@ describe("runIntakeTurn — plan_start mode", () => {
       conversationId: "conv-1",
       conversation: { metadata: {} },
       workingDraft: { user_inputs: { product_id_choice: "snowboard-id" } },
-      contextSnapshot: { business: { brand_name: "Acme" } },
+      contextSnapshot: { business: { brand_name: "Acme", products: [] } },
       mode: "plan_start",
-      setupCardRows,
     });
 
     const insert = sb.calls.inserts.find((i) => i.table === "chat_messages");
-    expect(insert.row.metadata.setup_card).toEqual({ rows: setupCardRows });
-    expect(insert.row.metadata.plan_continue).toBe(true);
+    // No SetupCard any more.
+    expect(insert.row.metadata.setup_card).toBeUndefined();
+    expect(insert.row.metadata.plan_continue).toBeUndefined();
+    // Product is picked and the economics gate can't fire (product not in the
+    // snapshot), so the next gap is the conversational budget — prose, no card.
     expect(insert.row.metadata.intake_card_request).toBeUndefined();
-
-    // Result mirrors the persisted metadata.
     expect(result.intakeCardRequest).toBeNull();
-    expect(result.prose).toContain("Got the snowboard");
+    expect(result.prose).toContain("snowboard");
   });
 
-  it("throws if setupCardRows is missing in plan_start mode", async () => {
+  it("surfaces the product picker on plan_start when no product is chosen", async () => {
+    mockGen.mockReturnValue(
+      makeStream([
+        { content: "Let's pick the product first.", done: false },
+        { done: true, content: "Let's pick the product first.", tokens: { prompt: 80, completion: 10, total: 90 } },
+      ])
+    );
+
     const sb = makeFakeSupabase();
-    await expect(
-      runIntakeTurn({
-        supabase: sb,
-        userId: "user-1",
-        conversationId: "conv-1",
-        conversation: { metadata: {} },
-        workingDraft: { user_inputs: {} },
-        contextSnapshot: {},
-        mode: "plan_start",
-        // setupCardRows omitted
-      })
-    ).rejects.toThrow(/setupCardRows is required/);
+    const { controller, encoder } = makeFakeController();
+
+    const result = await runIntakeTurn({
+      controller,
+      encoder,
+      supabase: sb,
+      userId: "user-1",
+      conversationId: "conv-1",
+      conversation: { metadata: {} },
+      workingDraft: { user_inputs: {} },
+      contextSnapshot: { business: { products: [] } },
+      mode: "plan_start",
+    });
+
+    expect(result.intakeCardRequest?.card_type).toBe("product_pick");
   });
 });

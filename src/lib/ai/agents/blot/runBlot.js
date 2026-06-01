@@ -24,10 +24,12 @@ import { getBudgetAdequacySuggestion } from "@/playbooks/budgetAdequacyPlaybook"
 import { pickThinkingPhrase } from "@/lib/ai/shared/thinkingPhrases";
 import { buildPlanAlertsText } from "@/lib/ads/business/buildPlanAlerts";
 import { buildPlanStructureText } from "@/lib/ads/business/buildPlanStructure";
-import { enrichIntakeCardRequest } from "@/lib/ai/agents/strategist/sharedHelpers";
+import { enrichIntakeCardRequest, fusedEmitPlanDocument } from "@/lib/ai/agents/strategist/sharedHelpers";
 import { loadStrategistContext } from "@/lib/ai/agents/strategist/loadContext";
 import { computeBudgetRecommendation } from "@/lib/ai/agents/strategist/computeBudgetRecommendation";
 import { computeBudgetStrategy } from "@/lib/ai/agents/strategist/computeBudgetStrategy";
+import { classifyGaps } from "@/lib/ai/agents/strategist/gapClassifier";
+import { articulateProposedPlan } from "@/lib/ai/agents/strategist/proposeAndEmit";
 import { nextIntakeCard } from "./stateHelpers";
 import { productEconomicsIncomplete } from "@/lib/ai/agents/strategist/resolvers";
 import {
@@ -202,6 +204,41 @@ async function buildMentionScope(supabase, userId, history, currentMentions, con
   });
 
   return scope;
+}
+
+/**
+ * One conversational line that rides with a freshly proposed plan:
+ *   1. Names the NON-BLOCKING defaults Blot applied (audience → cold
+ *      prospecting, geo → US) so the user knows they're defaults and editable
+ *      in the plan — the soft-field "nudge", surfaced once, no button.
+ *   2. Asks about creatives (the assets-last ask): acknowledges a shared image
+ *      if one exists, otherwise points to upload / Canva / Blot-generates.
+ * Deterministic so it's consistent and never an LLM afterthought. Returns ""
+ * when there's nothing to say.
+ */
+export function buildPlanProposalNudge(draft) {
+  const ui = draft?.user_inputs || {};
+  const parts = [];
+
+  const defaulted = [];
+  if (!ui.customer_list_choice) defaulted.push("cold prospecting for the audience");
+  if (!ui.geo_intent) defaulted.push("US-wide targeting");
+  if (defaulted.length) {
+    const joined =
+      defaulted.length === 1
+        ? defaulted[0]
+        : `${defaulted.slice(0, -1).join(", ")} and ${defaulted[defaulted.length - 1]}`;
+    parts.push(`I went with ${joined} — both are easy to change in the plan.`);
+  }
+
+  const hasAssets = Array.isArray(ui.asset_ids) && ui.asset_ids.length > 0;
+  parts.push(
+    hasAssets
+      ? "I'll use the image you shared to build the ads."
+      : "Got creatives ready? You can upload them, import from Canva, or share an image and I'll help generate ad variations."
+  );
+
+  return parts.length ? `\n\n${parts.join(" ")}` : "";
 }
 
 /**
@@ -692,6 +729,92 @@ export async function runBlot(args) {
     finalContent = budgetAdequacyMessage
       ? `${budgetAdequacyMessage}\n\nWould you like to continue with this budget, or see other options?`
       : `Your budget is below our recommended range. We recommend **${promptForChoice.recommended_display || "$100/day"}** for reliable results.\n\nWould you like to continue with this budget, or see other options?`;
+  }
+
+  // ── Conversational proposal continuation ──────────────────────────────
+  // When this turn closed the LAST hard gap (e.g. the LLM called set_budget
+  // after the user agreed to a number in chat), articulate + fused-emit the
+  // plan right here — the same deterministic pipeline the card-submit synthetic
+  // trigger uses, just triggered by the conversational confirm instead of a
+  // card click. Gated on a loaded context snapshot (only present once a product
+  // is picked) and on no plan having been produced by a tool this turn.
+  //
+  // Soft gaps (geo/audience/pixel/brand) are NON-BLOCKING nudges, so we stamp
+  // the review acks to skip the recommendations_review gate — derivePhase then
+  // reaches plan_review and fusedEmit fires. The nudges still surface separately.
+  if (!planDocument && state.workingDraft && intakeContextSnapshot) {
+    try {
+      const { data: freshConv } = await supabase
+        .from("conversations")
+        .select("metadata")
+        .eq("id", conversationId)
+        .single();
+      const freshMeta = freshConv?.metadata || conversation.metadata || {};
+      let draft = freshMeta.working_draft || state.workingDraft;
+      const gaps = classifyGaps(draft, intakeContextSnapshot);
+      if (gaps.hard.length === 0 && !draft?.blot_decisions?.proposed_plan) {
+        emitSSE({ type: "thinking", step: "Putting your plan together..." });
+        draft = {
+          ...draft,
+          blot_decisions: {
+            ...(draft.blot_decisions || {}),
+            ...(intakeBudgetRec && { budget_recommendation: intakeBudgetRec }),
+          },
+          user_inputs: {
+            ...(draft.user_inputs || {}),
+            // Soft gaps don't gate: confirming the last hard gap in chat IS the
+            // acknowledgement, same as the card submit stamping these.
+            warnings_acknowledged_at:
+              draft.user_inputs?.warnings_acknowledged_at || new Date().toISOString(),
+            recommendations_acknowledged_at:
+              draft.user_inputs?.recommendations_acknowledged_at || new Date().toISOString(),
+          },
+        };
+        const articulated = await articulateProposedPlan({
+          workingDraft: draft,
+          contextSnapshot: intakeContextSnapshot,
+          budgetRec: intakeBudgetRec,
+        });
+        if (articulated.ok) {
+          draft = articulated.workingDraft;
+          const fused = await fusedEmitPlanDocument({
+            supabase, userId, conversationId,
+            brandKit, businessProfile,
+            workingDraft: draft,
+            contextSnapshot: intakeContextSnapshot,
+          });
+          if (fused.planDocument) {
+            planDocument = fused.planDocument;
+            // Stamp proposed_at + persist proposed_plan so the next turn reads
+            // emit phase (no re-propose). The end-of-turn conv update re-reads
+            // fresh metadata, so this write isn't clobbered.
+            draft = {
+              ...draft,
+              user_inputs: { ...(draft.user_inputs || {}), proposed_at: new Date().toISOString() },
+              updated_at: new Date().toISOString(),
+            };
+            await supabase
+              .from("conversations")
+              .update({ metadata: { ...freshMeta, working_draft: draft } })
+              .eq("id", conversationId);
+            emitSSE({ type: "plan_document", data: planDocument });
+            safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "thinking_done" })}\n\n`));
+            // Soft-default nudge + assets ask — one conversational line that
+            // rides with the plan (audience/geo defaults editable in the plan;
+            // creatives are the next thing we need). Streamed + persisted.
+            const nudge = buildPlanProposalNudge(draft);
+            if (nudge) {
+              safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "chunk", content: nudge })}\n\n`));
+              finalContent = `${finalContent}${nudge}`;
+            }
+          } else {
+            console.warn("[runBlot] conversational fused-emit failed:", fused.error);
+          }
+        }
+      }
+    } catch (err) {
+      console.warn("[runBlot] conversational proposal continuation failed:", err?.message);
+    }
   }
 
   const planAlertsText = planDocument ? buildPlanAlertsText(planDocument.plan_data) : "";

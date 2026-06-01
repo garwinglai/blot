@@ -85,14 +85,10 @@ describe("nextRequiredField", () => {
     expect(nextRequiredField({})).toBe("product_id_choice");
   });
 
-  it("walks through required fields in order (product → audience → geo → budget)", () => {
-    // Order encodes that budget projection depends on geo + audience being
-    // known, so budget surfaces last among required fields.
+  it("walks through required fields in order (product → budget)", () => {
+    // After the conversational restructure the only hard blockers are product
+    // and budget. Geo + audience are non-blocking defaults, not required fields.
     let draft = advanceWorkingDraft(null, { product_id_choice: { id: "p1" } });
-    expect(nextRequiredField(draft)).toBe("customer_list_choice");
-    draft = advanceWorkingDraft(draft, { customer_list_choice: "cold_prospecting" });
-    expect(nextRequiredField(draft)).toBe("geo_intent");
-    draft = advanceWorkingDraft(draft, { geo_intent: { country_code: "US" } });
     expect(nextRequiredField(draft)).toBe("budget_intent");
     draft = advanceWorkingDraft(draft, { budget_intent: { confirmed_at: "x" } });
     expect(nextRequiredField(draft)).toBe(null);
@@ -114,13 +110,12 @@ describe("nextRequiredField", () => {
 describe("isIntakeComplete + missingRequiredFields", () => {
   it("is false when any required field is missing", () => {
     expect(isIntakeComplete(null)).toBe(false);
+    // Product set but budget still missing → incomplete.
     const draft = advanceWorkingDraft(null, {
       product_id_choice: "p1",
-      budget_intent: { confirmed_at: "x" },
     });
     expect(isIntakeComplete(draft)).toBe(false);
-    // Missing fields returned in INTAKE_FIELDS declaration order.
-    expect(missingRequiredFields(draft)).toEqual(["customer_list_choice", "geo_intent"]);
+    expect(missingRequiredFields(draft)).toEqual(["budget_intent"]);
   });
 
   it("is true once all required fields are set", () => {
@@ -138,9 +133,10 @@ describe("isIntakeComplete + missingRequiredFields", () => {
 describe("cardForNextField", () => {
   it("maps the next required field to its intake card name", () => {
     expect(cardForNextField(null)).toBe("product_pick");
-    // After product, audience is next per the reordered INTAKE_FIELDS.
+    // After product, budget is next — but budget has NO card (it's gathered
+    // conversationally via set_budget), so cardForNextField returns null.
     const draft = advanceWorkingDraft(null, { product_id_choice: "p1" });
-    expect(cardForNextField(draft)).toBe("customer_list");
+    expect(cardForNextField(draft)).toBe(null);
   });
 
   it("returns null when intake is complete", () => {

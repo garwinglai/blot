@@ -38,21 +38,26 @@ export function renderActivePlanBlock(workingDraft) {
   const rows = REQUIRED_FIELDS.map((f) => renderFieldRow(f, inputs[f])).join("\n");
   const nextField = nextRequiredField(workingDraft);
 
+  // Only product still has a card. Budget is conversational; audience/geo/pixel
+  // are non-blocking soft nudges (not required gaps).
   const FIELD_TO_CARD = {
     product_id_choice: "product_pick",
-    budget_intent: "budget_schedule",
-    customer_list_choice: "customer_list",
-    geo_intent: "geo",
-    pixel_id_choice: "meta_pixel",
   };
 
   const lines = ["", "[ACTIVE PLAN — in progress]", `Title: ${planTitle}`, rows];
 
   // Next-step directive sits right under the checklist so the model reads it
-  // before composing chat. Calling out the exact tool + card name removes the
-  // "paraphrase next step in chat" failure mode from the live eval pass.
+  // before composing chat.
   if (isIntakeComplete(workingDraft)) {
     lines.push("Intake complete — propose_plan_document is unlocked.");
+  } else if (nextField === "budget_intent") {
+    lines.push(
+      "Next required: Budget",
+      "→ Budget is CONVERSATIONAL — there is no budget card. Talk the number through: " +
+        "always give your recommendation (profitable or not, whether or not the user named " +
+        "an amount), then call set_budget the moment they agree on a daily (or lifetime) " +
+        "amount. Do NOT surface a card and do NOT just say a number — set_budget is the commit."
+    );
   } else {
     const nextCardName = FIELD_TO_CARD[nextField];
     lines.push(
@@ -74,12 +79,12 @@ export function renderActivePlanBlock(workingDraft) {
   lines.push(
     "",
     "Rules while this plan is active:",
-    "1. 'What's next?' / 'Let's see the plan' / silence on the next step → call request_intake_card for the field above. Do NOT recap the plan in chat without surfacing the card.",
-    "2. User STATES a value for an active intake field in chat (budget, geo, audience, pixel, product pricing) → ALWAYS fire the matching extract/update tool first to persist what they said (extract_budget_intent for budget, extract_product_pricing for pricing, update_geo for geo, update_customer_list_choice for audience, update_pixel_choice for pixel). Then DEFER CONFIRMATION TO THE CARD — never claim the value is locked in via prose. The card carries the user's stated value as a prefill; submitting the card is what actually persists the confirmed input. Prose pattern: 'I noticed you said $X. Confirm in the budget card above to lock it in, or click Resume on the planning pill if you don't see the card.' Do NOT say 'in the card below' — the card almost always sits above the latest assistant prose in the conversation history.",
-    "3. If the matching intake card is ALREADY PENDING (you can tell by the most-recent assistant message having intake_card_request with the same card_type, AND working_draft.user_inputs still doesn't have the confirmed value): DO NOT call request_intake_card again. The duplicate card will be rejected and the user sees clutter. Reference the existing card in prose instead ('confirm in the budget card above').",
-    "4. User revises a value already filled (budget, geo, audience) → call the matching update tool. Acknowledge AFTER the tool call, not instead of it. Same 'defer to card' rule from #2 applies.",
+    "1. 'What's next?' / 'Let's see the plan' / silence on the next step → advance the next required field above. If it's Product, surface its card; if it's Budget, talk it through and (on agreement) call set_budget. Do NOT recap the plan in chat without moving the plan forward.",
+    "2. BUDGET is conversational — there is no budget card. When the user names or agrees to an amount, call set_budget to confirm it (that IS the lock-in). While still discussing, you may use extract_budget_intent to capture partial signals. Always give your recommendation before committing.",
+    "3. Audience, geo, and pixel are NON-BLOCKING. They default (cold prospecting / US / account pixel) and are editable in the plan later. Do NOT gate the plan on them or surface cards for them — mention them as a light nudge at most.",
+    "4. If a PRODUCT card is already pending (most-recent assistant message has intake_card_request with the same card_type and the value still isn't set): do NOT call request_intake_card again — reference the existing card in prose ('confirm in the card above').",
     "5. User hints at cancelling or pivoting ('never mind', 'forget it', 'let's plan something else') → do NOT clear or pivot. Ask them to confirm save-or-replace and reference the plan by title.",
-    "6. propose_plan_document is only valid once every required field is filled (checklist above shows ✓ on all). While any field still shows ✗, surface the next intake card instead."
+    "6. propose_plan_document is only valid once Product + Budget are both filled (checklist above shows ✓). While Budget still shows ✗, keep the budget conversation going; while Product shows ✗, surface its card."
   );
   return lines.join("\n");
 }

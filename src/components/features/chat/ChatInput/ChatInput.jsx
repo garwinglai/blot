@@ -63,18 +63,25 @@ export default function ChatInput({
 
   const imageRow = useChatImageRow({
     draftImages: ui.draftImages,
-    value: ui.value,
     setValue: ui.setValue,
     setDraftImages: ui.setDraftImages,
-    inputRef: ui.inputRef,
-    pendingCursorRef: ui.pendingCursorRef,
+    activeImageIds: ui.activeImageIds,
+    setActiveImageIds: ui.setActiveImageIds,
+    multiSelectOrder: ui.multiSelectOrder,
+    setMultiSelectOrder: ui.setMultiSelectOrder,
   });
 
-  // Auto-focus input when streaming finishes (isLoading: true→false)
+  // Auto-focus input when streaming finishes (isLoading: true→false) so the
+  // user can start typing immediately. Double-RAF lets the post-stream renders
+  // (assistant bubble, ApprovalCards, scroll-to-bottom) settle first, otherwise
+  // a layout shift can steal focus right after we set it. preventScroll keeps
+  // the message list where it is instead of yanking the textarea into view.
   const prevLoadingRef = useRef(isLoading);
   useEffect(() => {
     if (prevLoadingRef.current && !isLoading) {
-      requestAnimationFrame(() => ui.inputRef.current?.focus());
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => ui.inputRef.current?.focus({ preventScroll: true }))
+      );
     }
     prevLoadingRef.current = isLoading;
   }, [isLoading]);
@@ -137,8 +144,8 @@ export default function ChatInput({
 
   return (
     <>
-      <div className="flex items-end gap-0 mb-2">
-        <div className="flex-1 min-w-0">
+      <div className="flex items-end gap-3 mb-2">
+        <div className="min-w-0">
           <ChatImageRow
             images={imageRow.combinedImages}
             activeImageIds={imageRow.activeImageIds}
@@ -148,12 +155,12 @@ export default function ChatInput({
             getSelectionNumber={imageRow.getSelectionNumber}
           />
         </div>
+        {imageRow.combinedImages.length > 1 && (
+          <p className="text-[11px] text-ink/50 select-none whitespace-nowrap shrink-0 pb-1.5">
+            cmd/alt + click
+          </p>
+        )}
       </div>
-      {imageRow.combinedImages.length > 1 && (
-        <p className="text-[11px] text-ink/50 pl-2 mb-1 select-none">
-          cmd+click to select multiple
-        </p>
-      )}
       <div className="relative" ref={ui.containerRef}>
         {/* Rotating rainbow clipped to a thin ring: the glow fills this layer,
             but a content-box mask punches out the center so only the ~2px

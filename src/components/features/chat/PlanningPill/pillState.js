@@ -5,17 +5,18 @@
  * src/lib/ai/agents/blot/stateHelpers/fields.js. The pill cannot import
  * from that module directly (component bundle vs server bundle), so the
  * predicates are duplicated here with matching logic. Keep ORDER AND
- * predicates in sync with INTAKE_FIELDS:
+ * predicates in sync with INTAKE_FIELDS (required entries only):
  *
  *   - product_id_choice           !!ui.product_id_choice
  *   - product_pricing (virtual)   !!ui.aov_acked_for_product?.[product_id_choice]
- *   - customer_list_choice        !!ui.customer_list_choice
- *   - geo_intent                  !!ui.geo_intent
  *   - sub_niche_choice (virtual,  !!ui.sub_niche_choice — surfaces ONLY when
  *     conditional)                the user's industry requires SAC
  *                                 disambiguation (industry has a `subNiche`
  *                                 definition in playbooks/industriesMeta.js)
  *   - budget_intent.confirmed_at  !!ui.budget_intent?.confirmed_at
+ *
+ * Audience (customer_list_choice) + Geo (geo_intent) are NOT checklist rows —
+ * they're non-blocking defaults surfaced as soft nudges.
  *
  * Two virtual entries don't correspond to server-side REQUIRED_FIELDS keys:
  *   1. product_pricing — server-side virtual gate (see nextIntakeCard in
@@ -41,8 +42,8 @@ const BASE_FIELDS = [
     isFilled: (ui) =>
       !!ui?.product_id_choice && !!ui?.aov_acked_for_product?.[ui.product_id_choice],
   },
-  { key: "customer_list_choice", label: "Audience", isFilled: (ui) => !!ui?.customer_list_choice },
-  { key: "geo_intent", label: "Geo", isFilled: (ui) => !!ui?.geo_intent },
+  // Audience + Geo dropped from the checklist — they're non-blocking defaults
+  // (cold prospecting / US-national) surfaced as soft nudges, not hard gaps.
   { key: "budget_intent", label: "Budget", isFilled: (ui) => !!ui?.budget_intent?.confirmed_at },
 ];
 
@@ -52,10 +53,10 @@ const SUB_NICHE_FIELD = {
   isFilled: (ui) => !!ui?.sub_niche_choice,
 };
 
-// Insert sub_niche between geo and budget — same intake order the strategist
-// uses (sub-niche affects SAC which affects benchmarks which feed the budget
-// projection, so it must close before budget).
-const SUB_NICHE_INSERT_AFTER = "geo_intent";
+// Insert sub_niche before budget — sub-niche affects SAC which affects
+// benchmarks which feed the budget projection, so it must close before budget.
+// (Anchored on product_pricing now that geo/audience are no longer pill rows.)
+const SUB_NICHE_INSERT_AFTER = "product_pricing";
 
 /**
  * Industries that need a sub-niche follow-up to resolve Meta's Special Ad
@@ -83,8 +84,9 @@ export function buildPillFields(industryLabel = null) {
   return out;
 }
 
-// Backwards-compat: the non-conditional 5-row schema. New callers should
-// use buildPillFields() so the conditional sub_niche row is honored.
+// Backwards-compat: the non-conditional base schema (Product, Product
+// economics, Budget). New callers should use buildPillFields() so the
+// conditional sub_niche row is honored.
 export const REQUIRED_FIELDS = BASE_FIELDS;
 
 // Backwards-compat shape — kept so PlanningPill.jsx can iterate as

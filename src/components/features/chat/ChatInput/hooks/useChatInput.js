@@ -21,6 +21,27 @@ function replaceAssetMention(text, oldName, newName) {
  */
 const draftKeyFor = (id) => `blot:draft:${id || "new"}`;
 
+/**
+ * Serialize a draft for storage. The image row belongs to a specific chat, so
+ * images are persisted only under a real conversation id — the conversation-less
+ * "new" bucket carries typed text only (a draft survives focus loss) and never
+ * images, which would otherwise leak into every fresh new chat.
+ */
+const serializeDraft = (id, text, draftImages) =>
+  JSON.stringify({
+    text,
+    draftImages: id
+      ? draftImages.map((i) => ({
+          id: i.id, url: i.url, name: i.name,
+          productId: i.productId, productTitle: i.productTitle,
+        }))
+      : [],
+  });
+
+/** Whether a draft holds anything worth persisting for the given id. */
+const draftHasContent = (id, text, draftImages) =>
+  id ? (!!text || draftImages.length > 0) : !!text;
+
 export default function useChatInput({
   conversationId = null,
   onSubmit,
@@ -40,6 +61,12 @@ export default function useChatInput({
   const [searchModalType, setSearchModalType] = useState(null);
   const [dropdownLeft, setDropdownLeft] = useState(0);
   const [draftImages, setDraftImages] = useState([]);
+  // Selection over the persistent image row. activeImageIds is the set of
+  // selected images; multiSelectOrder records pick order for the numbered
+  // badges. The working set outlives each message, so selection lives here
+  // (alongside draftImages) and is what handleSubmit attaches as the reference.
+  const [activeImageIds, setActiveImageIds] = useState(() => new Set());
+  const [multiSelectOrder, setMultiSelectOrder] = useState([]);
   const inputRef = useRef(null);
   const containerRef = useRef(null);
   const pendingCursorRef = useRef(null);
@@ -81,21 +108,10 @@ export default function useChatInput({
     onAssetMentionInserted: recordAssetMention,
   });
 
-  // Prune draftImages when their mention is deleted from the input text
-  // Product images: pruned when @ProductTitle is removed
-  // Asset images: pruned when #assetname is removed
-  useEffect(() => {
-    if (draftImages.length === 0) return;
-    setDraftImages((prev) => {
-      const kept = prev.filter((img) => {
-        if (img.productTitle) {
-          return value.includes(`@${img.productTitle}`);
-        }
-        return value.includes(`#${img.name}`);
-      });
-      return kept.length === prev.length ? prev : kept;
-    });
-  }, [value]);
+  // The image row is a persistent working set, not tied to the typed text: it
+  // survives sending (when the input clears) and is only emptied per-image via
+  // the thumbnail's X button. So we deliberately do NOT prune draftImages when
+  // a mention leaves the text.
 
   // Prune selectedMentions on every text change. Without this, deleting an
   // @-mention from the input leaves a stale id in state, so submit sends the
@@ -117,16 +133,12 @@ export default function useChatInput({
       // Synchronously persist whatever was in flight so it lands under the
       // OLD key, not the NEW one.
       const prevId = activeIdRef.current;
-      const payload = JSON.stringify({
-        text: value,
-        draftImages: draftImages.map((i) => ({
-          id: i.id, url: i.url, name: i.name,
-          productId: i.productId, productTitle: i.productTitle,
-        })),
-      });
       try {
-        if (value || draftImages.length > 0) sessionStorage.setItem(draftKeyFor(prevId), payload);
-        else sessionStorage.removeItem(draftKeyFor(prevId));
+        if (draftHasContent(prevId, value, draftImages)) {
+          sessionStorage.setItem(draftKeyFor(prevId), serializeDraft(prevId, value, draftImages));
+        } else {
+          sessionStorage.removeItem(draftKeyFor(prevId));
+        }
       } catch {}
     }
 
@@ -142,12 +154,18 @@ export default function useChatInput({
       if (raw) {
         const parsed = JSON.parse(raw);
         restoredText = typeof parsed?.text === "string" ? parsed.text : "";
-        restoredImages = Array.isArray(parsed?.draftImages) ? parsed.draftImages : [];
+        // Images only belong to a real chat — the "new" bucket stays imageless
+        // so a fresh chat never inherits a prior idle session's row.
+        restoredImages = conversationId && Array.isArray(parsed?.draftImages) ? parsed.draftImages : [];
       }
     } catch {}
     skipNextWriteRef.current = true;
     setValue(restoredText);
     setDraftImages(restoredImages);
+    // Each conversation owns its working set, so its selection starts fresh —
+    // the reconciliation effect in useChatImageRow picks a default reference.
+    setActiveImageIds(new Set());
+    setMultiSelectOrder([]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conversationId]);
 
@@ -162,17 +180,8 @@ export default function useChatInput({
     writeTimerRef.current = setTimeout(() => {
       writeTimerRef.current = null;
       try {
-        if (value || draftImages.length > 0) {
-          sessionStorage.setItem(
-            draftKeyFor(idAtSchedule),
-            JSON.stringify({
-              text: value,
-              draftImages: draftImages.map((i) => ({
-                id: i.id, url: i.url, name: i.name,
-                productId: i.productId, productTitle: i.productTitle,
-              })),
-            })
-          );
+        if (draftHasContent(idAtSchedule, value, draftImages)) {
+          sessionStorage.setItem(draftKeyFor(idAtSchedule), serializeDraft(idAtSchedule, value, draftImages));
         } else {
           sessionStorage.removeItem(draftKeyFor(idAtSchedule));
         }
@@ -184,6 +193,22 @@ export default function useChatInput({
       // switch effect to ensure the old id's data isn't lost.
     };
   }, [value, draftImages]);
+
+  // Unmount-only cleanup. The switch effect cancels the pending write when the
+  // SAME ChatInput swaps conversations, but the panel renders two separate
+  // instances — one at the idle view (conversationId=null → the shared "new"
+  // bucket) and one once a conversation is active. On the idle→active swap the
+  // idle instance unmounts with no switch effect to fire, so a pending timer
+  // would survive and re-write the working set into "blot:draft:new" ~200ms
+  // later, leaking those images into the next new chat. Cancel it here.
+  useEffect(() => {
+    return () => {
+      if (writeTimerRef.current !== null) {
+        clearTimeout(writeTimerRef.current);
+        writeTimerRef.current = null;
+      }
+    };
+  }, []);
 
   // Prefill always wins over the restored draft for the same tick. Declared
   // after the restore effect so React fires it second in mount order.
@@ -287,8 +312,24 @@ export default function useChatInput({
     setValue("");
     insertedAssetMentionsRef.current.clear();
     resetMentions();
-    const productImages = draftImages.map((i) => ({ url: i.url, imageName: i.name || "Image" }));
-    setDraftImages([]);
+    // Attach only the actively selected image(s) — the reference — in pick
+    // order. The working set itself stays put so the user keeps seeing what
+    // they're iterating on; it's cleared per-image via the row's X button.
+    const selected = multiSelectOrder.length > 0
+      ? multiSelectOrder.map((id) => draftImages.find((i) => i.id === id)).filter(Boolean)
+      : draftImages.filter((i) => activeImageIds.has(i.id));
+    const productImages = selected.map((i) => ({ url: i.url, imageName: i.name || "Image" }));
+
+    // Sending from a not-yet-created conversation (idle view) creates a new
+    // chat. The row belongs to the chat it was used in, not to the shared
+    // "new" bucket, and a brand-new conversation should start clean — so drop
+    // the working set + selection here. (For an existing conversation the set
+    // persists across messages so iteration keeps the reference in view.)
+    if (!activeIdRef.current) {
+      setDraftImages([]);
+      setActiveImageIds(new Set());
+      setMultiSelectOrder([]);
+    }
 
     // Brief visual feedback (scale animation). Released synchronously so the
     // textarea stays usable during the in-flight stream — orchestration owns
@@ -299,7 +340,7 @@ export default function useChatInput({
       .then(() => onSubmit(messageContent, resolvedMentions, autoMode ? "auto" : selectedModel, null, null, productImages))
       .catch((err) => console.error("[ChatInput] submit failed:", err));
     setTimeout(() => setIsSubmitting(false), 150);
-  }, [value, draftImages, disabled, products, assets, autoMode, selectedModel, onSubmit, resetMentions]);
+  }, [value, draftImages, activeImageIds, multiSelectOrder, disabled, products, assets, autoMode, selectedModel, onSubmit, resetMentions]);
 
   const handleOptionSelect = useCallback(
     (option) => {
@@ -495,6 +536,10 @@ export default function useChatInput({
     onHighlightIndex: setHighlightedIndex,
     draftImages,
     setDraftImages,
+    activeImageIds,
+    setActiveImageIds,
+    multiSelectOrder,
+    setMultiSelectOrder,
     pendingCursorRef,
     clearTriggerAndAddNew,
     insertTrigger,

@@ -366,7 +366,11 @@ describe("computeBudgetRecommendation — cascade", () => {
   });
 });
 
-describe("computeBudgetRecommendation — intentDimensionsComplete gate (Commit 6)", () => {
+describe("computeBudgetRecommendation — geo/audience default into the projection (conversational restructure)", () => {
+  // After the restructure, the projection gate is product economics ONLY. Geo
+  // and audience are non-blocking: buildCampaignIntent defaults them (US-national,
+  // cold prospecting) so Blot can always offer a recommendation without first
+  // marching the user through geo/audience cards.
   beforeEach(() => {
     relevanceMatcherMock.mockReset();
     funnelEstimatorMock.mockReset();
@@ -377,24 +381,32 @@ describe("computeBudgetRecommendation — intentDimensionsComplete gate (Commit 
     });
   });
 
-  it("does NOT fire AI calls when geo_intent is null (verdict=no_projection)", async () => {
+  it("STILL fires AI calls when geo_intent is null (defaults to US-national)", async () => {
     const draft = buildDraft();
     draft.user_inputs.geo_intent = null;
     const snap = buildSnapshot({ pastAdSets: [buildPastAdset()] });
-    const r = await computeBudgetRecommendation({ workingDraft: draft, contextSnapshot: snap });
-    expect(relevanceMatcherMock).not.toHaveBeenCalled();
-    expect(funnelEstimatorMock).not.toHaveBeenCalled();
-    expect(r.verdict).toBe("no_projection");
+    relevanceMatcherMock.mockResolvedValueOnce({
+      match_quality: "strong",
+      matched_ad_sets: [{ ad_set_id: "as_1", weight: 0.8, role: "cpm_ctr_cvr", reason: "match" }],
+      excluded_ad_sets: [], total_matched_events: 80, caveats: [],
+      qualifying_events: 80, freshest_recency_days: 30, tier: "moderate", stat_power_passed: true,
+    });
+    await computeBudgetRecommendation({ workingDraft: draft, contextSnapshot: snap });
+    expect(relevanceMatcherMock).toHaveBeenCalledOnce();
   });
 
-  it("does NOT fire AI calls when customer_list_choice is null (verdict=no_projection)", async () => {
+  it("STILL fires AI calls when customer_list_choice is null (defaults to cold prospecting)", async () => {
     const draft = buildDraft();
     draft.user_inputs.customer_list_choice = null;
     const snap = buildSnapshot({ pastAdSets: [buildPastAdset()] });
-    const r = await computeBudgetRecommendation({ workingDraft: draft, contextSnapshot: snap });
-    expect(relevanceMatcherMock).not.toHaveBeenCalled();
-    expect(funnelEstimatorMock).not.toHaveBeenCalled();
-    expect(r.verdict).toBe("no_projection");
+    relevanceMatcherMock.mockResolvedValueOnce({
+      match_quality: "strong",
+      matched_ad_sets: [{ ad_set_id: "as_1", weight: 0.8, role: "cpm_ctr_cvr", reason: "match" }],
+      excluded_ad_sets: [], total_matched_events: 80, caveats: [],
+      qualifying_events: 80, freshest_recency_days: 30, tier: "moderate", stat_power_passed: true,
+    });
+    await computeBudgetRecommendation({ workingDraft: draft, contextSnapshot: snap });
+    expect(relevanceMatcherMock).toHaveBeenCalledOnce();
   });
 
   it("DOES fire AI calls when customer_list_choice='cold_prospecting' sentinel is set", async () => {

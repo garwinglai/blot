@@ -176,37 +176,36 @@ export function classifyGaps(draft, contextSnapshot) {
     }
   }
 
-  // ── Intent-dimension gaps come BEFORE budget/schedule ──
-  // Budget recommendation math depends on geo + audience role to project the
-  // right CPA. Asking budget first means the recommendation gets re-computed
-  // when geo/audience are confirmed, producing a visible number jump for the
-  // user. Order: economics → geo → customer_list → pixel → budget → schedule.
+  // ── Intent-dimension gaps — SOFT, non-blocking ──
+  // Geo + audience used to be HARD gates that marched the user through cards
+  // before budget. They're now SOFT: the budget recommendation defaults them
+  // (geo=US-national, audience=cold prospecting) so Blot can recommend without
+  // first asking. They surface as nudges — "set a default to sharpen the plan"
+  // — and the user can edit them in the plan document. The plan builders apply
+  // the same defaults at draft time (buildTargeting → US, audience_type → cold).
 
-  // Geo: HARD until the user explicitly confirms scope. effectiveGeo defaults
-  // to US-national so the resolver never returns null — but defaulting to
-  // national silently is wrong for local-service businesses (lawyer in
-  // Brooklyn, plumber in Phoenix). The geo card lets the user pick:
-  // local-radius (5/10/25 mi), regional, US national, or specific countries.
-  // We require an explicit confirmation rather than letting the default ride.
+  // Geo: SOFT. Defaults to US-national. The nudge matters for local-service
+  // businesses (lawyer in Brooklyn, plumber in Phoenix) where national is the
+  // wrong default — but it never blocks drafting.
   const userPickedGeo = draft?.user_inputs?.geo_intent != null;
   if (!userPickedGeo) {
     gaps.push({
       field: "geo",
-      tier: "HARD",
-      reason: "Geo scope must be explicitly confirmed (national vs local-radius vs regional vs international)",
+      tier: "SOFT",
+      reason: "Geo defaults to US-national. Set a region (local-radius, regional, or specific countries) to sharpen targeting — especially for local-service businesses.",
     });
   }
 
-  // Customer list / audience role: HARD until the user explicitly picks an
-  // audience OR confirms cold prospecting. Sentinel "cold_prospecting" is a
-  // non-null value that closes this gap. Budget recommendation gates on this
-  // being non-null to avoid firing AI calls with assumed audience role.
+  // Customer list / audience role: SOFT. Defaults to cold prospecting. Picking
+  // a real customer list unlocks past-customer exclusion, lookalike seeding,
+  // and the retention path — but cold prospecting is a valid default that never
+  // blocks drafting.
   const userPickedAudience = draft?.user_inputs?.customer_list_choice != null;
   if (!userPickedAudience) {
     gaps.push({
       field: "customer_list_choice",
-      tier: "HARD",
-      reason: "Audience role (cold prospecting vs custom audience) must be confirmed before budget recommendation can use the right intent dimensions",
+      tier: "SOFT",
+      reason: "Audience defaults to cold prospecting. Pick a customer list to unlock past-customer exclusion, lookalikes, and the retention path.",
     });
   }
 

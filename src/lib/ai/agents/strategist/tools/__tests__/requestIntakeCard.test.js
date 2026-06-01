@@ -21,31 +21,6 @@ function makeTool(ctx) {
 const VALID_CHAT_REASONING = "Strategist explanation that's long enough to satisfy the schema's minimum length requirement.";
 
 describe("request_intake_card — already-filled guard", () => {
-  it("rejects budget_schedule when budget_intent is already confirmed", async () => {
-    const tool = makeTool({
-      workingDraft: {
-        user_inputs: {
-          product_id_choice: "p1",
-          budget_intent: { confirmed_at: "2026-05-19T00:00:00Z", daily_cents: 5000 },
-        },
-      },
-    });
-
-    const result = JSON.parse(
-      await tool.execute({
-        card_type: "budget_schedule",
-        reason: "Need to size the budget",
-        chat_reasoning: VALID_CHAT_REASONING,
-      })
-    );
-
-    expect(result.ok).toBe(false);
-    expect(result.error).toBe("field_already_filled");
-    expect(result.message).toMatch(/Budget is already filled/);
-    // Points the LLM at the actual next field (Audience).
-    expect(result.message).toMatch(/Next required: Audience/);
-    expect(result.message).toMatch(/card_type="customer_list"/);
-  });
 
   it("rejects product_pick when product_id_choice is set", async () => {
     const tool = makeTool({
@@ -63,8 +38,21 @@ describe("request_intake_card — already-filled guard", () => {
     expect(result.ok).toBe(false);
     expect(result.error).toBe("field_already_filled");
     expect(result.message).toMatch(/Product is already filled/);
-    // Next required after product is audience (customer_list).
-    expect(result.message).toMatch(/card_type="customer_list"/);
+    // Budget is conversational now — the guard points at set_budget, not a card.
+    expect(result.message).toMatch(/set_budget/);
+  });
+
+  it("rejects a budget card request and redirects to set_budget (budget is conversational)", async () => {
+    const tool = makeTool({ workingDraft: { user_inputs: { product_id_choice: "p1" } } });
+    for (const card_type of ["budget_schedule", "budget", "schedule"]) {
+      const result = JSON.parse(
+        await tool.execute({ card_type, reason: "Set the budget", chat_reasoning: VALID_CHAT_REASONING })
+      );
+      expect(result.ok).toBe(false);
+      expect(result.error).toBe("budget_is_conversational");
+      expect(result.message).toMatch(/set_budget/);
+      expect(result.message).toMatch(/no budget card/i);
+    }
   });
 
   it("when every required field is filled, message tells LLM to propose the plan instead", async () => {
@@ -81,8 +69,8 @@ describe("request_intake_card — already-filled guard", () => {
 
     const result = JSON.parse(
       await tool.execute({
-        card_type: "budget_schedule",
-        reason: "Re-do budget",
+        card_type: "product_pick",
+        reason: "Re-pick product",
         chat_reasoning: VALID_CHAT_REASONING,
       })
     );
@@ -94,21 +82,19 @@ describe("request_intake_card — already-filled guard", () => {
 
   it("passes through to success when the card's field is NOT filled", async () => {
     const tool = makeTool({
-      workingDraft: { user_inputs: { product_id_choice: "p1" } },
-      // No industry → sub_niche guard would also reject; pick a non-gated card.
+      workingDraft: { user_inputs: {} }, // nothing picked yet
     });
 
     const result = JSON.parse(
       await tool.execute({
-        card_type: "budget_schedule",
-        product_id: "p1",
-        reason: "Set the budget",
+        card_type: "product_pick",
+        reason: "Pick the product to advertise",
         chat_reasoning: VALID_CHAT_REASONING,
       })
     );
 
     expect(result.ok).toBe(true);
-    expect(result.intake_card_request.card_type).toBe("budget_schedule");
+    expect(result.intake_card_request.card_type).toBe("product_pick");
   });
 
   it("skips the already-filled guard for non-schema cards (catalog)", async () => {
@@ -137,28 +123,6 @@ describe("request_intake_card — already-filled guard", () => {
     expect(result.intake_card_request.card_type).toBe("catalog");
   });
 
-  it("skips the already-filled guard for legacy aliases (budget / schedule)", async () => {
-    // Legacy aliases don't reverse-map via fieldForCard (only budget_schedule
-    // does). They predate the merged card and route to the same UI but bypass
-    // the schema-based guard. Behavior preserved for in-flight conversations.
-    const tool = makeTool({
-      workingDraft: {
-        user_inputs: { budget_intent: { confirmed_at: "x", daily_cents: 5000 } },
-      },
-    });
-
-    const result = JSON.parse(
-      await tool.execute({
-        card_type: "budget",
-        reason: "Legacy budget card",
-        chat_reasoning: VALID_CHAT_REASONING,
-      })
-    );
-
-    // Should succeed (no guard rejection) since "budget" is a legacy alias.
-    expect(result.ok).toBe(true);
-  });
-
   it("handles missing ctx.workingDraft gracefully (treats inputs as empty)", async () => {
     const tool = makeTool({}); // no workingDraft
 
@@ -176,22 +140,24 @@ describe("request_intake_card — already-filled guard", () => {
 });
 
 describe("request_intake_card — already-pending guard", () => {
-  // Dogfood scenario: user submits audience, synthetic trigger surfaces
-  // budget card. User then asks "what do you recommend?" in chat. LLM
-  // (helpfully) calls request_intake_card for budget_schedule AGAIN — a
-  // duplicate above-the-prose card pops up. This guard rejects the
-  // duplicate and tells the LLM to reference the existing card instead.
+  // Dogfood scenario: a product card is already pending and the user asks a
+  // question in chat. The LLM (helpfully) re-requests the same card — a
+  // duplicate above-the-prose card pops up. This guard rejects the duplicate
+  // and tells the LLM to reference the existing card instead. (product_pricing
+  // has no INTAKE_FIELDS entry, so the already-filled guard skips it — the
+  // pending guard is what stops pricing-card duplicates.)
 
   it("rejects when same card_type is pending in the latest assistant message", async () => {
     const tool = makeTool({
       workingDraft: { user_inputs: { product_id_choice: "p1" } },
-      latestPendingIntakeCardType: "budget_schedule",
+      latestPendingIntakeCardType: "product_pricing",
     });
 
     const result = JSON.parse(
       await tool.execute({
-        card_type: "budget_schedule",
-        reason: "Re-surface budget after user asked for a recommendation",
+        card_type: "product_pricing",
+        product_id: "p1",
+        reason: "Re-surface pricing after the user asked a question",
         chat_reasoning: VALID_CHAT_REASONING,
       })
     );
@@ -207,38 +173,17 @@ describe("request_intake_card — already-pending guard", () => {
     expect(result.message).toMatch(/Do not say "card below\."/);
   });
 
-  it("collapses budget/schedule aliases to budget_schedule for the comparison", async () => {
-    // Legacy alias "budget" should still trigger the pending guard when
-    // budget_schedule is the pending card. Without alias collapsing, the
-    // LLM could bypass the guard by calling the legacy name.
-    const tool = makeTool({
-      workingDraft: { user_inputs: { product_id_choice: "p1" } },
-      latestPendingIntakeCardType: "budget_schedule",
-    });
-
-    const result = JSON.parse(
-      await tool.execute({
-        card_type: "budget", // legacy alias
-        reason: "Try the legacy alias",
-        chat_reasoning: VALID_CHAT_REASONING,
-      })
-    );
-
-    expect(result.ok).toBe(false);
-    expect(result.error).toBe("card_already_pending");
-  });
-
   it("does NOT reject when card_type differs from pending", async () => {
-    // Customer_list pending; LLM correctly moves on to budget. Should pass.
+    // product_pricing pending; LLM correctly surfaces a different card. Passes.
     const tool = makeTool({
-      workingDraft: { user_inputs: { product_id_choice: "p1" } },
-      latestPendingIntakeCardType: "customer_list",
+      workingDraft: { user_inputs: {} },
+      latestPendingIntakeCardType: "product_pricing",
     });
 
     const result = JSON.parse(
       await tool.execute({
-        card_type: "budget_schedule",
-        reason: "Move forward to budget",
+        card_type: "product_pick",
+        reason: "Pick the product",
         chat_reasoning: VALID_CHAT_REASONING,
       })
     );
@@ -255,35 +200,14 @@ describe("request_intake_card — already-pending guard", () => {
 
     const result = JSON.parse(
       await tool.execute({
-        card_type: "budget_schedule",
+        card_type: "product_pricing",
+        product_id: "p1",
         reason: "Fresh request, nothing pending",
         chat_reasoning: VALID_CHAT_REASONING,
       })
     );
 
     expect(result.ok).toBe(true);
-  });
-
-  it("also gates product_pricing duplicates (no schema field, but pending guard applies)", async () => {
-    // product_pricing has no INTAKE_FIELDS entry so the already-filled
-    // guard skips it. The pending guard fills that gap — pricing card
-    // duplicates would otherwise sneak through.
-    const tool = makeTool({
-      workingDraft: { user_inputs: { product_id_choice: "p1" } },
-      latestPendingIntakeCardType: "product_pricing",
-    });
-
-    const result = JSON.parse(
-      await tool.execute({
-        card_type: "product_pricing",
-        product_id: "p1",
-        reason: "Try to resurface pricing",
-        chat_reasoning: VALID_CHAT_REASONING,
-      })
-    );
-
-    expect(result.ok).toBe(false);
-    expect(result.error).toBe("card_already_pending");
   });
 });
 

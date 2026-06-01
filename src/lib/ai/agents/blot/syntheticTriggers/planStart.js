@@ -1,17 +1,15 @@
 /**
  * Synthetic trigger — "Plan a campaign" button click.
  *
- * Phase 2 of the intake-conversation refactor: the opener prose is now
- * LLM-driven via runIntakeTurn (no more hard-coded INTRO_NO_PRODUCT /
- * INTRO_WITH_PRODUCT strings). Everything else is unchanged:
+ * Opens a planning CONVERSATION (no SetupCard). The opener prose is LLM-driven
+ * via runIntakeTurn, grounded in the just-built working_draft + context:
  *   - Strategist context loads up front (brand, catalog, defaults, meta).
- *   - working_draft prefills from @-mention + campaign_defaults.
- *   - The SetupCard renders below the prose so the user can review/adjust
- *     before continuing — same UX affordance as before.
- *
- * runIntakeTurn owns the actual SSE prose stream + assistant-message
- * insertion + working_draft persistence so the templated checklist feel
- * is replaced by a real strategist's lead-in grounded in their data.
+ *   - working_draft prefills from @-mention + campaign_defaults (audience/geo/
+ *     pixel defaults are seeded for the plan but NOT surfaced — they're
+ *     non-blocking).
+ *   - runIntakeTurn streams the opener and leads into the first real gap: a
+ *     product card when none is picked, the product-details card when economics
+ *     are missing, or the budget conversation when product + economics are set.
  */
 
 import {
@@ -20,7 +18,6 @@ import {
   tagPrefilledFields,
 } from "../stateHelpers";
 import { loadStrategistContext } from "../../strategist/loadContext";
-import { buildIntroSetupCardPayload } from "../../strategist/systemPrompt";
 import { runIntakeTurn } from "../intakeConversation";
 
 function buildSSEEmitter(controller, encoder) {
@@ -175,18 +172,10 @@ export async function runPlanStartTrigger({
     filledFields: Object.keys(workingDraft.user_inputs || {}),
   });
 
-  // Build setup card rows — same builder the strategist uses.
-  const setupCardRows = buildIntroSetupCardPayload(contextSnapshot, workingDraft);
-  console.log("[blot:plan-start] setup_card_rows", {
-    rowCount: setupCardRows.length,
-    rowKeys: setupCardRows.map((r) => r.key),
-  });
-
   // Hand off to runIntakeTurn for the prose stream + persistence + message
-  // insertion. The runtime owns the LLM call (grounded in the just-built
-  // working_draft + contextSnapshot) and the SetupCard metadata, so the
-  // user sees a real strategist's opener instead of the templated INTRO
-  // strings this trigger used to emit.
+  // insertion. There is no SetupCard — the opener prose (grounded in the
+  // just-built working_draft + contextSnapshot) leads straight into the first
+  // gap: a product card when none is picked, or the budget conversation.
   let assistantMessage = null;
   try {
     const turn = await runIntakeTurn({
@@ -199,7 +188,6 @@ export async function runPlanStartTrigger({
       workingDraft,
       contextSnapshot,
       mode: "plan_start",
-      setupCardRows,
       assistantMessagePath: "blot_synthetic_plan_start",
     });
     assistantMessage = turn.assistantMessage;
@@ -214,7 +202,6 @@ export async function runPlanStartTrigger({
     conversationId,
     assistantMessageId: assistantMessage?.id || null,
     prefilledFields: Object.keys(workingDraft.user_inputs || {}),
-    setupCardRowCount: setupCardRows.length,
   });
 
   try { controller.close(); } catch (_) {}

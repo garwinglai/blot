@@ -588,17 +588,17 @@ export async function computeBudgetRecommendation({ workingDraft, contextSnapsho
     && product.margin_pct != null && product.margin_pct > 0
     && typeof product.product_type === "string" && product.product_type.length > 0;
 
-  // Intent dimensions complete = product economics + audience role + geo.
-  // Without these, AI Calls A and B fire with assumed defaults (audience=cold,
-  // geo=US), then re-fire with real intent later — wasteful tokens AND a
-  // visible budget number jump for the user. Block AI calls until the user
-  // confirms each dimension at intake. The customer_list_choice "cold_prospecting"
-  // sentinel counts as confirmed (not null).
+  // Projection readiness = product economics ONLY. Audience role + geo are
+  // NON-BLOCKING in the conversational flow: buildCampaignIntent already
+  // defaults them (audience=cold, geo=US) so Blot can always offer a budget
+  // recommendation without first marching the user through geo/audience cards.
+  // If the user later sets a real audience/geo (via a soft nudge), the rec
+  // recomputes next turn — the cache keeps the re-fire cheap, and a deliberate
+  // parameter change making the number move is expected, not a surprise jump.
+  // audienceConfirmed / geoConfirmed are retained for the debug log only.
   const audienceConfirmed = workingDraft?.user_inputs?.customer_list_choice != null;
   const geoConfirmed = workingDraft?.user_inputs?.geo_intent != null;
-  const intentDimensionsComplete = productEconomicsComplete
-    && audienceConfirmed
-    && geoConfirmed;
+  const intentDimensionsComplete = productEconomicsComplete;
 
   console.log("\n[cpa-debug:computeBudgetRecommendation] CASCADE START");
   console.dir({
@@ -621,12 +621,7 @@ export async function computeBudgetRecommendation({ workingDraft, contextSnapsho
   }, { depth: null, colors: true });
 
   if (!intentDimensionsComplete) {
-    const missing = [
-      !productEconomicsComplete && "product economics (margin + product_type + (aov_cents OR price_cents))",
-      !audienceConfirmed && "customer_list_choice (cold_prospecting OR audience id)",
-      !geoConfirmed && "geo_intent",
-    ].filter(Boolean).join(", ");
-    console.log(`[cpa-debug:cascade] AI CALLS GATED — intent dimensions incomplete: ${missing}. No projection until all confirmed.`);
+    console.log(`[cpa-debug:cascade] AI CALLS GATED — product economics incomplete (margin + product_type + (aov_cents OR price_cents)). No projection until confirmed.`);
   }
 
   // ── Layer 0: per-product Blot history (product_learnings) ──

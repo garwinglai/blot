@@ -75,6 +75,21 @@ async function readBudgetExtraction(ctx) {
   return data?.metadata?.working_draft?.user_inputs?.budget_extraction || {};
 }
 
+/**
+ * Read the current confirmed budget_intent so set_budget can merge (preserve
+ * prior fields like force_use_past_data) rather than clobber. Mirrors
+ * intakeDispatch.readBudgetIntent — the two paths write the same object.
+ */
+async function readBudgetIntent(ctx) {
+  const { data } = await ctx.supabase
+    .from("conversations")
+    .select("metadata")
+    .eq("id", ctx.conversationId)
+    .eq("user_id", ctx.userId)
+    .maybeSingle();
+  return data?.metadata?.working_draft?.user_inputs?.budget_intent || {};
+}
+
 const IntentSchema = z.object({
   primary_kpi: z.string().nullable().optional(),
   target_outcome: z.string().nullable().optional(),
@@ -227,6 +242,57 @@ export function createUpdateInputTools(ctx) {
         };
         const result = await patchUserInputs(ctx, { budget_extraction: merged });
         return result.ok ? ok({ updated: "budget_extraction", extracted }) : err(result.error);
+      },
+    }),
+
+    set_budget: tool({
+      description: "CONFIRM the user's budget once they've landed on it in chat. Budget " +
+        "is gathered conversationally now — there is NO budget card. Talk the number " +
+        "through first (always offer your recommendation, profitable or not, whether or " +
+        "not they named an amount), then call this the moment they agree to a daily (or " +
+        "lifetime) amount. This writes the CONFIRMED budget_intent — the last hard gap " +
+        "before Blot proposes the plan. Use extract_budget_intent while you're still " +
+        "discussing what they said; set_budget is the COMMIT. " +
+        "Daily budgets with no end date: pass is_ongoing=true (runs until the budget is " +
+        "spent or the user stops) — only lifetime budgets require duration_days. Never " +
+        "invent a number the user didn't agree to.",
+      inputSchema: z.object({
+        amount_cents: z.number().int().positive(),
+        period: z.enum(["daily", "lifetime", "weekly", "monthly"]),
+        duration_days: z.number().int().positive().nullable().optional(),
+        is_ongoing: z.boolean().optional(),
+        start_date: z.string().nullable().optional(),
+      }),
+      execute: async ({ amount_cents, period, duration_days, is_ongoing, start_date }) => {
+        const ongoingFlag = is_ongoing === true;
+        // Mirror intakeDispatch.handleBudgetSchedule so the confirmed
+        // budget_intent is byte-identical regardless of entry path (card vs
+        // conversation). Merge with existing to preserve force_use_past_data.
+        const existing = await readBudgetIntent(ctx);
+        const merged = {
+          ...existing,
+          amount_cents,
+          period,
+          ...(ongoingFlag
+            ? { duration_days: null }
+            : (Number.isFinite(duration_days) && duration_days > 0 ? { duration_days } : {})),
+          is_ongoing: ongoingFlag,
+          ...(start_date !== undefined ? { start_date: start_date || null } : {}),
+          confirmed_at: new Date().toISOString(),
+        };
+        if (!ongoingFlag && !(Number.isFinite(merged.duration_days) && merged.duration_days > 0)) {
+          return err("duration_days required unless is_ongoing=true (daily budgets with no end date)");
+        }
+        // warnings_acknowledged_at: confirming the budget IS the acknowledgement
+        // — the user heard the recommendation + any profitability flag in chat
+        // before agreeing. Same stamp the card submit applies.
+        const result = await patchUserInputs(ctx, {
+          budget_intent: merged,
+          warnings_acknowledged_at: new Date().toISOString(),
+        });
+        return result.ok
+          ? ok({ updated: "budget_intent", amount_cents, period, is_ongoing: ongoingFlag })
+          : err(result.error);
       },
     }),
 

@@ -6,7 +6,7 @@
 const CAMPAIGN_PHRASES = [
   "Strategizing...",
   "Mapping your funnel...",
-  "Crunching the numbers...",
+  "Sizing your budget...",
   "Drafting the plan...",
   "Plotting your reach...",
 ];
@@ -47,7 +47,7 @@ const GENERAL_PHRASES = [
   "Deep in thought...",
   "Processing...",
   "Piecing it together...",
-  "Running the numbers...",
+  "Weighing the trade-offs...",
   "Let me think about this...",
   "Working through it...",
   "Hmm, interesting...",

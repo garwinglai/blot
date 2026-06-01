@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useCallback } from "react";
+import { useEffect, useMemo, useCallback } from "react";
 
 /**
  * Returns the correct mention string for an image:
@@ -14,94 +14,66 @@ function mentionFor(img) {
 
 export default function useChatImageRow({
   draftImages,
-  value,
   setValue,
   setDraftImages,
-  inputRef,
-  pendingCursorRef,
+  activeImageIds,
+  setActiveImageIds,
+  multiSelectOrder,
+  setMultiSelectOrder,
 }) {
-  const [activeImageIds, setActiveImageIds] = useState(new Set());
-  const [multiSelectOrder, setMultiSelectOrder] = useState([]);
-
   const combinedImages = useMemo(
     () => draftImages.map((i) => ({ ...i, isPersisted: false })),
     [draftImages]
   );
 
+  // Keep selection consistent with the persistent working set: drop ids for
+  // images that have left the row, and always keep one image selected as the
+  // reference whenever the row is non-empty.
+  useEffect(() => {
+    const ids = combinedImages.map((i) => i.id);
+    const idSet = new Set(ids);
+    setMultiSelectOrder((prev) => {
+      let next = prev.filter((id) => idSet.has(id));
+      if (next.length === 0 && ids.length > 0) next = [ids[0]];
+      return next.length === prev.length && next.every((id, i) => id === prev[i]) ? prev : next;
+    });
+    setActiveImageIds((prev) => {
+      const next = new Set([...prev].filter((id) => idSet.has(id)));
+      if (next.size === 0 && ids.length > 0) next.add(ids[0]);
+      if (next.size === prev.size && [...next].every((id) => prev.has(id))) return prev;
+      return next;
+    });
+  }, [combinedImages, setActiveImageIds, setMultiSelectOrder]);
+
   const handleThumbnailClick = useCallback(
     (image, event) => {
       const id = image.id;
-      const mention = mentionFor(image);
-      const esc = (m) => m.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-      // Modifier key → multi-select (Alt on PC, Cmd on Mac)
+      // Modifier key → toggle in/out of the multi-select (Alt on PC, Cmd on
+      // Mac), preserving pick order. Never deselect the last image — the row
+      // always keeps one reference.
       if (event.altKey || event.metaKey) {
         setMultiSelectOrder((prev) => {
-          if (prev.includes(id)) return prev.filter((x) => x !== id);
-          const missing = [...activeImageIds].filter((aid) => !prev.includes(aid) && aid !== id);
-          return [...prev, ...missing, id];
+          if (prev.includes(id)) return prev.length === 1 ? prev : prev.filter((x) => x !== id);
+          return [...prev, id];
         });
         setActiveImageIds((prev) => {
-          const next = new Set(prev);
-          if (next.has(id)) {
+          if (prev.has(id)) {
+            if (prev.size === 1) return prev;
+            const next = new Set(prev);
             next.delete(id);
-            // Only remove the mention if no other image from the same product is still active
-            const otherFromSameProduct = image.productId && combinedImages.some(
-              (img) => img.productId === image.productId && img.id !== id && next.has(img.id)
-            );
-            if (!otherFromSameProduct) {
-              setValue((v) => v.replace(new RegExp(`\\s*${esc(mention)}\\s*`, "g"), " ").trim());
-            }
-          } else {
-            next.add(id);
-            if (!value.includes(mention)) {
-              const cur = inputRef.current?.selectionStart ?? value.length;
-              const before = value.slice(0, cur);
-              const after = value.slice(cur);
-              const sp = before.length > 0 && !before.endsWith(" ") ? " " : "";
-              setValue(`${before}${sp}${mention} ${after}`);
-              pendingCursorRef.current = cur + sp.length + mention.length + 1;
-            }
+            return next;
           }
-          return next;
+          return new Set(prev).add(id);
         });
         return;
       }
 
-      // Normal click → single-select (replace, not accumulate)
-      setActiveImageIds((prev) => {
-        const wasOnlyActive = prev.size === 1 && prev.has(id);
-
-        if (wasOnlyActive) {
-          setMultiSelectOrder([]);
-          setValue((v) => v.replace(new RegExp(`\\s*${esc(mention)}\\s*`, "g"), " ").trim());
-          return new Set();
-        }
-
-        // Remove all existing mentions, then insert the new one
-        setValue((v) => {
-          let updated = v;
-          for (const activeId of prev) {
-            const img = combinedImages.find((i) => i.id === activeId);
-            if (img) {
-              const m = mentionFor(img);
-              updated = updated.replace(new RegExp(`\\s*${esc(m)}\\s*`, "g"), " ");
-            }
-          }
-          updated = updated.trim();
-          if (!updated.includes(mention)) {
-            const sp = updated.length > 0 ? " " : "";
-            updated = `${updated}${sp}${mention}`;
-            pendingCursorRef.current = updated.length + 1;
-            return `${updated} `;
-          }
-          return updated;
-        });
-        setMultiSelectOrder([id]);
-        return new Set([id]);
-      });
+      // Plain click → make this the sole reference image.
+      setActiveImageIds(new Set([id]));
+      setMultiSelectOrder([id]);
     },
-    [value, setValue, inputRef, pendingCursorRef, combinedImages, activeImageIds]
+    [setActiveImageIds, setMultiSelectOrder]
   );
 
   const handleRemoveDraft = useCallback(
@@ -125,7 +97,7 @@ export default function useChatImageRow({
       });
       setMultiSelectOrder((prev) => prev.filter((x) => x !== imageId));
     },
-    [draftImages, setValue, setDraftImages]
+    [draftImages, setValue, setDraftImages, setActiveImageIds, setMultiSelectOrder]
   );
 
   const getSelectionNumber = useCallback(

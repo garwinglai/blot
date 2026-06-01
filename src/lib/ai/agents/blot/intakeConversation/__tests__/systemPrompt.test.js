@@ -79,7 +79,7 @@ describe("buildIntakeConversationPrompt", () => {
       expect(out).toContain("STRUCTURE THIS TURN AS SECTIONS + BULLETS");
       expect(out).toContain("**Daily: $X/day for N days**");
       expect(out).toContain("**Benchmarks (what brands like yours see)**");
-      expect(out).toContain("**The math**");
+      expect(out).toContain("**The numbers**");
     });
 
     it("includes the intake conversation directives", () => {
@@ -527,24 +527,22 @@ describe("buildIntakeConversationPrompt", () => {
     it("emits plan-start-specific directives", () => {
       const out = buildIntakeConversationPrompt({ mode: "plan_start" });
       expect(out).toContain("THIS TURN — PLAN START");
-      expect(out).toContain("setup card renders below");
+      // No setup card any more — it's a conversation that leads into the gap.
+      expect(out).toContain("there is no setup card");
     });
 
-    it("does NOT include [NEXT TOPIC] block in plan_start mode", () => {
+    it("includes the [NEXT TOPIC] block in plan_start mode (leads into the first gap)", () => {
       const out = buildIntakeConversationPrompt({
         mode: "plan_start",
         nextField: "product_id_choice",
         contextSnapshot: { business: { products: [{ name: "Test", price_cents: 1000 }] } },
       });
-      expect(out).not.toMatch(/\[NEXT TOPIC: \w+\]/);
+      expect(out).toMatch(/\[NEXT TOPIC: \w+\]/);
     });
 
     it("instructs the model to name the business by what it actually knows", () => {
       const out = buildIntakeConversationPrompt({ mode: "plan_start" });
-      // The new plan-start directive requires naming brand, industry,
-      // catalog size — concrete facts, not vague category labels. This was
-      // the "I pulled your brand, Meta, region, audience" leak.
-      expect(out).toContain("Name what you actually know about their business");
+      expect(out).toContain("name what you actually know");
       expect(out).toContain("Specifics matter");
     });
 
@@ -556,29 +554,29 @@ describe("buildIntakeConversationPrompt", () => {
       expect(out).not.toContain("Do not recite specific numbers, names, or values");
     });
 
-    it("tells the LLM the setup card has NO product row when no product is picked", () => {
-      // The setup card only includes a product row when user_inputs.product_id_choice
-      // is set. Without a product, the row is omitted — the product picker is the
-      // FIRST card after Continue. The LLM must NOT tell the user to "set the
-      // product in the card below" because there's no such row.
+    it("leads into the product picker when no product is picked", () => {
+      // No setup card. When no product is chosen, the opener leads straight
+      // into the product picker card.
       const out = buildIntakeConversationPrompt({
         mode: "plan_start",
+        nextField: "product_id_choice",
         workingDraft: { user_inputs: {} },
       });
       expect(out).toContain("No product is picked yet");
-      expect(out).toContain("does NOT have a product row");
-      expect(out).toContain("product picker is the next step AFTER they hit Continue");
-      expect(out).toContain("Continue and we'll start with picking the product");
+      expect(out).toContain("product picker card renders below");
     });
 
-    it("tells the LLM the setup card DOES include a product row when product is locked in", () => {
+    it("leads into the budget conversation when product + economics are set", () => {
+      // Product locked + economics complete → the next gap is budget, which is
+      // conversational (no card). The opener goes straight into the budget talk.
       const out = buildIntakeConversationPrompt({
         mode: "plan_start",
+        nextField: "budget_intent",
         workingDraft: { user_inputs: { product_id_choice: "abc-123" } },
       });
-      expect(out).toContain("A product is locked into this plan");
-      expect(out).toContain("DOES include a product row");
-      expect(out).not.toContain("No product is picked yet");
+      expect(out).toContain("go straight into BUDGET");
+      expect(out).toContain("there is no card");
+      expect(out).toContain("set_budget");
     });
 
     it("when product is locked in, anchor guidance pivots to the product (NOT catalog stats)", () => {

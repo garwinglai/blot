@@ -100,17 +100,22 @@ export default function ResearchPanel() {
           />
         )}
         {activeTab === "search" && searchAds.length > 0 && (
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-3">
-            {searchAds.map((ad) => (
-              <CompetitorAdCard
-                key={ad.id}
-                ad={ad}
-                saved={savedIds.has(ad.id)}
-                onSave={() => handleSave(ad)}
-                onUnsave={() => handleUnsaveByMetaId(ad.id)}
-              />
-            ))}
-          </div>
+          <>
+            <p className="text-xs text-slate/65 leading-relaxed mb-3 px-1">
+              {"Meta doesn't share competitors' spend or results. The best public signal is how long an ad has run, so these are sorted longest-running first."}
+            </p>
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-3">
+              {searchAds.map((ad) => (
+                <CompetitorAdCard
+                  key={ad.id}
+                  ad={ad}
+                  saved={savedIds.has(ad.id)}
+                  onSave={() => handleSave(ad)}
+                  onUnsave={() => handleUnsaveByMetaId(ad.id)}
+                />
+              ))}
+            </div>
+          </>
         )}
         {activeTab === "saved" && savedAds.length > 0 && (
           <div className="grid grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-3">
