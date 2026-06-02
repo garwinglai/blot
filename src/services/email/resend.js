@@ -168,6 +168,68 @@ You're receiving this because you signed up for the Blot waitlist.
   }
 }
 
+/**
+ * Notify the Blot team when someone joins the waitlist
+ * @param {string} email - The new signup's email address
+ * @returns {Promise<{success: boolean, error?: string}>}
+ */
+export async function sendWaitlistAdminNotification(email) {
+  try {
+    const resend = getResendClient();
+    if (!resend) {
+      console.warn("RESEND_API_KEY not configured, skipping waitlist admin notification");
+      return { success: false, error: "Email service not configured" };
+    }
+
+    const to = process.env.WAITLIST_NOTIFY_EMAIL || "garwing@blot.dev";
+
+    const { data, error } = await resend.emails.send({
+      from: process.env.RESEND_FROM_EMAIL || "Blot <onboarding@resend.dev>",
+      to: [to],
+      replyTo: email,
+      subject: `New waitlist signup: ${email}`,
+      html: `
+        <!DOCTYPE html>
+        <html>
+          <head>
+            <meta charset="utf-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+          </head>
+          <body style="margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background-color: #ffffff;">
+            <table role="presentation" style="width: 100%; border-collapse: collapse;">
+              <tr>
+                <td style="padding: 40px 20px;">
+                  <table role="presentation" style="max-width: 600px; margin: 0 auto; width: 100%;">
+                    <tr>
+                      <td>
+                        <h1 style="font-size: 22px; font-weight: 600; color: #1a1a1a; margin: 0 0 16px 0;">New waitlist signup</h1>
+                        <p style="font-size: 16px; line-height: 1.6; color: #4a4a4a; margin: 0;">
+                          <strong style="color: #1a1a1a;">${email}</strong> just joined the waitlist.
+                        </p>
+                      </td>
+                    </tr>
+                  </table>
+                </td>
+              </tr>
+            </table>
+          </body>
+        </html>
+      `,
+      text: `New waitlist signup\n\n${email} just joined the waitlist.`,
+    });
+
+    if (error) {
+      console.error("Resend waitlist admin notification error:", error);
+      return { success: false, error: error.message };
+    }
+
+    return { success: true, data };
+  } catch (error) {
+    console.error("Error sending waitlist admin notification:", error);
+    return { success: false, error: error.message };
+  }
+}
+
 export async function sendVerificationEmail(email, confirmationUrl) {
   try {
     const resend = getResendClient();

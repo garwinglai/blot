@@ -30,12 +30,15 @@ export function useAssetGridKeyboard({
       } else if (e.key === "Enter") {
         const asset = filteredAssets[highlightedIndex];
         if (asset) {
-          handleSelect({
-            id: asset.id,
-            label: asset.name || asset.file_name,
-            type: "asset",
-            url: asset.url,
-          });
+          handleSelect(
+            {
+              id: asset.id,
+              label: asset.name || asset.file_name,
+              type: "asset",
+              url: asset.url,
+            },
+            e.metaKey || e.altKey || e.ctrlKey
+          );
         }
       }
     };

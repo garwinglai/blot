@@ -190,10 +190,22 @@ export default function ChatInput({
         >
           <ChatInputUploadOverlay isUploading={ui.isUploadingDrop} />
           <ChatInputToolbar
-            autoMode={ui.autoMode}
-            onAutoModeChange={ui.setAutoMode}
-            selectedModel={ui.selectedModel}
-            onSelectModel={ui.setSelectedModel}
+            modelSelections={{
+              image: { model: ui.imageModel, auto: ui.imageAuto },
+              video: { model: ui.videoModel, auto: ui.videoAuto },
+              chat: { model: ui.selectedModel, auto: ui.chatAuto },
+            }}
+            onSelectModel={(category, id) => {
+              // Picking an explicit model turns Auto off for that category.
+              if (category === "image") { ui.setImageModel(id); ui.setImageAuto(false); }
+              else if (category === "video") { ui.setVideoModel(id); ui.setVideoAuto(false); }
+              else if (category === "chat") { ui.setSelectedModel(id); ui.setChatAuto(false); }
+            }}
+            onToggleModelAuto={(category) => {
+              if (category === "image") ui.setImageAuto((v) => !v);
+              else if (category === "video") ui.setVideoAuto((v) => !v);
+              else if (category === "chat") ui.setChatAuto((v) => !v);
+            }}
             onSubmit={ui.handleSubmit}
             canSubmit={ui.canSubmit}
             isStreaming={isLoading}

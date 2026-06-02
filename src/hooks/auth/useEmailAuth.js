@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { createClient } from "@/services/database/client";
 import { getAuthErrorMessage } from "@/lib/utils/authErrors";
+import { safeRedirect } from "@/lib/utils/safeRedirect";
 
 export function useEmailAuth() {
   const [loading, setLoading] = useState(false);
@@ -19,7 +20,7 @@ export function useEmailAuth() {
     }
   };
 
-  const signIn = async (email, password) => {
+  const signIn = async (email, password, next) => {
     setLoading(true);
     setError(null);
     try {
@@ -29,7 +30,7 @@ export function useEmailAuth() {
         password,
       });
       if (authError) throw authError;
-      window.location.href = "/home";
+      window.location.href = safeRedirect(next, "/home");
     } catch (err) {
       // Disambiguate invalid_credentials by checking email + provider
       if (err.code === "invalid_credentials" || err.message?.toLowerCase().includes("invalid login")) {
@@ -50,16 +51,18 @@ export function useEmailAuth() {
     }
   };
 
-  const signUp = async (email, password) => {
+  const signUp = async (email, password, next) => {
     setLoading(true);
     setError(null);
     try {
       const supabase = createClient();
+      const callbackUrl = new URL("/auth/callback", window.location.origin);
+      if (next) callbackUrl.searchParams.set("next", next);
       const { data, error: authError } = await supabase.auth.signUp({
         email,
         password,
         options: {
-          emailRedirectTo: `${window.location.origin}/auth/callback`,
+          emailRedirectTo: callbackUrl.toString(),
         },
       });
       if (authError) throw authError;

@@ -9,6 +9,7 @@ export function useMentionSearchModal({ isOpen, triggerType, assets, products, o
   const [search, setSearch] = useState("");
   const [assetTab, setAssetTab] = useState("all");
   const [highlightedIndex, setHighlightedIndex] = useState(0);
+  const [selectedIds, setSelectedIds] = useState(() => new Set());
   const searchRef = useRef(null);
   const itemRefs = useRef([]);
 
@@ -16,8 +17,10 @@ export function useMentionSearchModal({ isOpen, triggerType, assets, products, o
     if (!isOpen) {
       setSearch("");
       setAssetTab("all");
+      setSelectedIds(new Set());
     } else {
       setHighlightedIndex(0);
+      setSelectedIds(new Set());
       setTimeout(() => searchRef.current?.focus(), 100);
     }
   }, [isOpen]);
@@ -37,7 +40,11 @@ export function useMentionSearchModal({ isOpen, triggerType, assets, products, o
     let filtered = assets || [];
     if (assetTab !== "all") {
       const category = assetTab;
-      if (category === "logo") {
+      if (category === "video") {
+        filtered = filtered.filter((a) => a.type === "video");
+      } else if (category === "image") {
+        filtered = filtered.filter((a) => a.type === "image" || (!a.type && a.url));
+      } else if (category === "logo") {
         filtered = filtered.filter((a) => a.is_logo || a.isLogo || a.asset_category === "logo" || a.assetCategory === "logo");
       } else if (category === "product") {
         filtered = filtered.filter((a) => a.asset_category === "product" || a.assetCategory === "product");
@@ -72,11 +79,23 @@ export function useMentionSearchModal({ isOpen, triggerType, assets, products, o
   }, [triggerType, filteredProducts.length]);
 
   const handleSelect = useCallback(
-    (option) => {
-      onSelect(option);
-      onClose();
+    (option, keepOpen = false) => {
+      if (keepOpen) {
+        // Toggle: cmd/alt-clicking an already-picked item deselects it.
+        const isSelected = selectedIds.has(option.id);
+        onSelect(option, keepOpen, isSelected);
+        setSelectedIds((prev) => {
+          const next = new Set(prev);
+          if (isSelected) next.delete(option.id);
+          else next.add(option.id);
+          return next;
+        });
+      } else {
+        onSelect(option, keepOpen, false);
+        onClose();
+      }
     },
-    [onSelect, onClose]
+    [onSelect, onClose, selectedIds]
   );
 
   useAssetGridKeyboard({
@@ -105,6 +124,7 @@ export function useMentionSearchModal({ isOpen, triggerType, assets, products, o
     assetTab,
     setAssetTab,
     highlightedIndex,
+    selectedIds,
     searchRef,
     itemRefs,
     filteredAssets,

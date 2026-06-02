@@ -91,7 +91,7 @@ export function createGenerateAdTool(context) {
 
         const instruction = buildAdInstruction({ prompt, products, headline: headline || null });
 
-        const result = await runEditImage({ imageUrls: referenceUrls, instruction });
+        const result = await runEditImage({ imageUrls: referenceUrls, instruction, model: context?.imageModel });
         if (!result.ok) {
           return JSON.stringify({ error: result.error, suggestion: result.suggestion });
         }

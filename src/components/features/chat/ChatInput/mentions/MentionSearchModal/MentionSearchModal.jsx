@@ -33,6 +33,7 @@ export default function MentionSearchModal({
         setSearch={state.setSearch}
         filteredProducts={state.filteredProducts}
         highlightedIndex={state.highlightedIndex}
+        selectedIds={state.selectedIds}
         handleSelect={state.handleSelect}
         searchRef={state.searchRef}
         itemRefs={state.itemRefs}
@@ -50,6 +51,7 @@ export default function MentionSearchModal({
         setAssetTab={state.setAssetTab}
         filteredAssets={state.filteredAssets}
         highlightedIndex={state.highlightedIndex}
+        selectedIds={state.selectedIds}
         handleSelect={state.handleSelect}
         ASSET_TABS={state.ASSET_TABS}
         searchRef={state.searchRef}

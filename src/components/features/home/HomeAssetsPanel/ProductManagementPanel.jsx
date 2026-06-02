@@ -86,6 +86,9 @@ export default function ProductManagementPanel() {
       const q = search.toLowerCase();
       list = list.filter((p) => (p.title || p.product_name || "").toLowerCase().includes(q));
     }
+    // sortBy === null means "unsorted" — keep the API order (newest first),
+    // which surfaces a just-added product at the top.
+    if (!sortBy) return list;
     return [...list].sort((a, b) => {
       const dir = sortDir === "asc" ? 1 : -1;
       if (sortBy === "name") return dir * (a.title || a.product_name || "").localeCompare(b.title || b.product_name || "");
@@ -127,12 +130,13 @@ export default function ProductManagementPanel() {
     setAddProductOpen(true);
   }, []);
 
-  // After the modal saves, refresh the list and scope the search to the new
-  // product's title — surfaces the new row immediately even when the catalog
-  // is large enough that an empty row at the bottom would have been lost.
-  const handleProductCreated = useCallback((_product, savedTitle) => {
+  // After the modal saves, refresh the list and drop any active sort/search so
+  // the table falls back to API order (newest first) — the just-added product
+  // lands at the top where the user can see it.
+  const handleProductCreated = useCallback(() => {
     mutate("shopify-products");
-    if (savedTitle) setSearch(savedTitle);
+    setSearch("");
+    setSortBy(null);
   }, []);
 
   const handleAddShopify = useCallback(() => {
@@ -292,14 +296,14 @@ export default function ProductManagementPanel() {
       {/* Product Table */}
       <div className="flex-1 overflow-y-auto">
         {/* Sticky header — column labels double as sort controls */}
-        <div className={`${PRODUCT_GRID} sticky top-0 z-10 bg-paper px-3 py-1.5 border-b border-slate/10 text-[10px] font-medium uppercase tracking-wide text-slate/45`}>
+        <div className={`${PRODUCT_GRID} sticky top-0 z-10 bg-slate/[0.04] px-3 py-2 border-b border-slate/15 text-[11px] font-semibold uppercase tracking-wider text-slate/70`}>
           <div></div>
           {SORT_COLUMNS.map((col) => (
             <button
               key={col.key}
               type="button"
               onClick={() => handleSort(col.key)}
-              className={`${col.align === "right" ? "text-right" : col.align === "center" ? "text-center" : "text-left"} px-1.5 hover:text-slate transition-colors ${sortBy === col.key ? "text-plum" : ""}`}
+              className={`${col.align === "right" ? "text-right" : col.align === "center" ? "text-center" : "text-left"} px-1.5 hover:text-ink transition-colors ${sortBy === col.key ? "text-plum" : ""}`}
             >
               {col.label}
               {sortBy === col.key && (sortDir === "asc" ? " ↑" : " ↓")}

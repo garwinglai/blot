@@ -54,6 +54,7 @@ export function createComposeImagesTool(context) {
         const result = await runEditImage({
           imageUrls: [subject_image_url, background_image_url],
           instruction,
+          model: context?.imageModel,
         });
         if (!result.ok) {
           return JSON.stringify({ error: result.error, suggestion: result.suggestion });

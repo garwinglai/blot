@@ -54,6 +54,16 @@ const serializeDraft = (id, text, draftImages) =>
 const draftHasContent = (id, text, draftImages) =>
   id ? (!!text || draftImages.length > 0) : !!text;
 
+/**
+ * Module-scoped baton for carrying the idle-view image row into the brand-new
+ * conversation a send creates. The idle ChatInput unmounts the instant a send
+ * flips the panel to the active view, so its working set can't reach the new
+ * conversation's instance through React state. The idle instance stashes the
+ * set here at submit; the first instance that settles on a real conversation id
+ * afterward claims it (once) so the row persists into the chat it was used in.
+ */
+let pendingWorkingSetCarryover = null;
+
 export default function useChatInput({
   conversationId = null,
   onSubmit,
@@ -67,8 +77,18 @@ export default function useChatInput({
 }) {
   const [value, setValue] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [autoMode, setAutoMode] = useState(true);
-  const [selectedModel, setSelectedModel] = useState("auto");
+  const [selectedModel, setSelectedModel] = useState("claude-sonnet");
+  // Reel video model the user picks in the composer (test phase: compare quality).
+  // Default Seedance 2.0. Threaded to the generate_reel tool via the request body.
+  const [videoModel, setVideoModel] = useState("seedance");
+  // Image-gen model the user picks for the ad-image tools. Default Nano Banana.
+  // Threaded to the image tools via the request body.
+  const [imageModel, setImageModel] = useState("nanobanana");
+  // Per-category Auto: when on, the model is sent as "auto" so the server resolves
+  // Blot's best default (and, later, per-job routing) instead of the user's pick.
+  const [chatAuto, setChatAuto] = useState(false);
+  const [videoAuto, setVideoAuto] = useState(false);
+  const [imageAuto, setImageAuto] = useState(false);
   const [searchModalOpen, setSearchModalOpen] = useState(false);
   const [searchModalType, setSearchModalType] = useState(null);
   const [dropdownLeft, setDropdownLeft] = useState(0);
@@ -120,6 +140,28 @@ export default function useChatInput({
       const seen = new Set(prev);
       const added = list.filter((id) => !seen.has(id));
       return added.length ? [...prev, ...added] : prev;
+    });
+  }, []);
+
+  // Inverse of activateImages: drop the given ids from the working row and
+  // selection. Used by cmd/alt-clicking an already-picked item in the picker
+  // modal to deselect it.
+  const removeImages = useCallback((ids) => {
+    const list = (Array.isArray(ids) ? ids : [ids]).filter(Boolean);
+    if (list.length === 0) return;
+    const idSet = new Set(list);
+    setDraftImages((prev) => {
+      const next = prev.filter((i) => !idSet.has(i.id));
+      return next.length === prev.length ? prev : next;
+    });
+    setActiveImageIds((prev) => {
+      const next = new Set(prev);
+      list.forEach((id) => next.delete(id));
+      return next.size === prev.size ? prev : next;
+    });
+    setMultiSelectOrder((prev) => {
+      const next = prev.filter((id) => !idSet.has(id));
+      return next.length === prev.length ? prev : next;
     });
   }, []);
 
@@ -200,13 +242,38 @@ export default function useChatInput({
         restoredImages = conversationId && Array.isArray(parsed?.draftImages) ? parsed.draftImages : [];
       }
     } catch {}
+
+    // Claim a working set handed off from the idle composer: the user selected
+    // images there and sent, which created THIS conversation. The idle instance
+    // unmounted before it could pass the row through React, so it stashed the
+    // set in the module-scoped baton. The first real conversation id reached
+    // after that send is the new conversation — adopt the row (once) so it
+    // carries over and stays until the user removes it. Guarded on a real id so
+    // a transient null-mount or an unrelated conversation switch never claims it.
+    let adoptedSelection = null;
+    if (conversationId && pendingWorkingSetCarryover) {
+      const carry = pendingWorkingSetCarryover;
+      pendingWorkingSetCarryover = null;
+      restoredImages = carry.draftImages;
+      adoptedSelection = {
+        activeImageIds: new Set(carry.activeImageIds),
+        multiSelectOrder: carry.multiSelectOrder,
+      };
+      // Persist under the new id immediately so a reload or focus loss keeps the
+      // row — the debounced writer would otherwise skip the next (echo) cycle.
+      try {
+        sessionStorage.setItem(draftKeyFor(conversationId), serializeDraft(conversationId, restoredText, restoredImages));
+      } catch {}
+    }
+
     skipNextWriteRef.current = true;
     setValue(restoredText);
     setDraftImages(restoredImages);
-    // Each conversation owns its working set, so its selection starts fresh —
-    // the reconciliation effect in useChatImageRow picks a default reference.
-    setActiveImageIds(new Set());
-    setMultiSelectOrder([]);
+    // Adopted carryover keeps its selection; otherwise each conversation owns
+    // its working set, so its selection starts fresh — the reconciliation effect
+    // in useChatImageRow picks a default reference.
+    setActiveImageIds(adoptedSelection ? adoptedSelection.activeImageIds : new Set());
+    setMultiSelectOrder(adoptedSelection ? adoptedSelection.multiSelectOrder : []);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conversationId]);
 
@@ -379,11 +446,22 @@ export default function useChatInput({
     const productImages = selected.map((i) => ({ url: i.url, imageName: i.name || "Image" }));
 
     // Sending from a not-yet-created conversation (idle view) creates a new
-    // chat. The row belongs to the chat it was used in, not to the shared
-    // "new" bucket, and a brand-new conversation should start clean — so drop
-    // the working set + selection here. (For an existing conversation the set
-    // persists across messages so iteration keeps the reference in view.)
+    // chat. The row belongs to the chat it was used in, so hand the working set
+    // off to the new conversation's instance via the module-scoped baton (the
+    // idle instance unmounts the moment the panel flips to the active view, so
+    // React state can't carry it across). The new instance adopts it on the
+    // first real conversation id it reaches, keeping the row in view across the
+    // handoff and persisting it to that chat until the user removes it. Detach
+    // from text-sync (fromMention cleared) since the text is now empty.
     if (!activeIdRef.current) {
+      pendingWorkingSetCarryover =
+        draftImages.length > 0
+          ? {
+              draftImages: draftImages.map((i) => (i.fromMention ? { ...i, fromMention: false } : i)),
+              activeImageIds: Array.from(activeImageIds),
+              multiSelectOrder: [...multiSelectOrder],
+            }
+          : null;
       setDraftImages([]);
       setActiveImageIds(new Set());
       setMultiSelectOrder([]);
@@ -403,10 +481,20 @@ export default function useChatInput({
     // for the entire stream duration.
     setIsSubmitting(true);
     Promise.resolve()
-      .then(() => onSubmit(messageContent, resolvedMentions, autoMode ? "auto" : selectedModel, null, null, productImages))
+      // Auto on for a category → send "auto" so the server resolves Blot's best
+      // default. Trailing { videoModel, imageModel } rides the orchestration's
+      // additionalExtraBody arg (position 11) straight into the request body. No
+      // orchestration signature change.
+      .then(() =>
+        onSubmit(
+          messageContent, resolvedMentions, chatAuto ? "auto" : selectedModel,
+          null, null, productImages, null, null, null, null,
+          { videoModel: videoAuto ? "auto" : videoModel, imageModel: imageAuto ? "auto" : imageModel },
+        ),
+      )
       .catch((err) => console.error("[ChatInput] submit failed:", err));
     setTimeout(() => setIsSubmitting(false), 150);
-  }, [value, draftImages, activeImageIds, multiSelectOrder, disabled, products, assets, autoMode, selectedModel, onSubmit, resetMentions]);
+  }, [value, draftImages, activeImageIds, multiSelectOrder, disabled, products, assets, selectedModel, videoModel, imageModel, chatAuto, videoAuto, imageAuto, onSubmit, resetMentions]);
 
   const handleOptionSelect = useCallback(
     (option) => {
@@ -524,7 +612,7 @@ export default function useChatInput({
   );
 
   const handleModalSelect = useCallback(
-    (option) => {
+    (option, keepOpen = false, deselect = false) => {
       if (option.type === "product") {
         const productImages = (option.images || []).map((img) => ({
           id: img.id,
@@ -542,7 +630,9 @@ export default function useChatInput({
             productTitle: option.label,
           });
         }
-        if (productImages.length > 0) {
+        if (deselect) {
+          removeImages(productImages.map((i) => i.id));
+        } else if (productImages.length > 0) {
           setDraftImages((prev) => {
             const existingIds = new Set(prev.map((i) => i.id));
             const newImages = productImages.filter((i) => !existingIds.has(i.id));
@@ -552,10 +642,17 @@ export default function useChatInput({
         }
       } else if (option.type === "asset") {
         if (option.url) {
-          setDraftImages((prev) => (prev.some((i) => i.id === option.id) ? prev : [...prev, { id: option.id, url: option.url, name: option.label }]));
-          activateImages(option.id);
+          if (deselect) {
+            removeImages(option.id);
+          } else {
+            setDraftImages((prev) => (prev.some((i) => i.id === option.id) ? prev : [...prev, { id: option.id, url: option.url, name: option.label }]));
+            activateImages(option.id);
+          }
         }
       }
+      // Multi-select: keep the modal open so the user can pick more. Don't
+      // touch the trigger token or focus until they're done.
+      if (keepOpen) return;
       // No @label/#label token — the thumbnail is the reference. If a trigger
       // was open, remove what the user typed; otherwise leave the text as-is.
       if (trigger) {
@@ -569,7 +666,7 @@ export default function useChatInput({
       setSearchModalOpen(false);
       inputRef.current?.focus();
     },
-    [value, trigger, activateImages, handleInputChange]
+    [value, trigger, activateImages, removeImages, handleInputChange]
   );
 
   const closeSearchModal = useCallback(() => setSearchModalOpen(false), []);
@@ -582,10 +679,18 @@ export default function useChatInput({
     isSubmitting,
     isDragOver,
     isUploadingDrop,
-    autoMode,
-    setAutoMode,
     selectedModel,
     setSelectedModel,
+    videoModel,
+    setVideoModel,
+    imageModel,
+    setImageModel,
+    chatAuto,
+    setChatAuto,
+    videoAuto,
+    setVideoAuto,
+    imageAuto,
+    setImageAuto,
     searchModalOpen,
     searchModalType,
     closeSearchModal,

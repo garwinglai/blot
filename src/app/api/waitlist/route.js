@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/services/database/admin";
-import { sendWaitlistConfirmationEmail } from "@/services";
+import { sendWaitlistConfirmationEmail, sendWaitlistAdminNotification } from "@/services";
 
 export async function POST(request) {
   try {
@@ -36,9 +36,11 @@ export async function POST(request) {
       );
     }
 
+    const normalizedEmail = email.toLowerCase().trim();
+
     // Send confirmation email (non-blocking - don't fail if email fails)
     try {
-      const emailResult = await sendWaitlistConfirmationEmail(email.toLowerCase().trim());
+      const emailResult = await sendWaitlistConfirmationEmail(normalizedEmail);
       if (!emailResult.success) {
         console.warn("Failed to send waitlist confirmation email:", emailResult.error);
         // Continue anyway - user is still added to waitlist
@@ -46,6 +48,16 @@ export async function POST(request) {
     } catch (emailError) {
       console.error("Error sending waitlist confirmation email:", emailError);
       // Continue anyway - user is still added to waitlist
+    }
+
+    // Notify the team of the new signup (non-blocking)
+    try {
+      const notifyResult = await sendWaitlistAdminNotification(normalizedEmail);
+      if (!notifyResult.success) {
+        console.warn("Failed to send waitlist admin notification:", notifyResult.error);
+      }
+    } catch (notifyError) {
+      console.error("Error sending waitlist admin notification:", notifyError);
     }
 
     return NextResponse.json(

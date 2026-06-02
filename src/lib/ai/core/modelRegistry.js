@@ -19,19 +19,6 @@ const openrouter = createOpenRouter({
 // ── Model definitions ────────────────────────────────────────────────
 
 export const MODELS = {
-  // ── Auto (OpenRouter meta-router — picks the best model per prompt) ──
-
-  "auto": {
-    model: openrouter("openrouter/auto"),
-    label: "Auto",
-    provider: "OpenRouter",
-    providerOptions: {
-      openrouter: { reasoning: { max_tokens: 10000 } },
-    },
-    reasoningStreams: true,
-    tier: "auto",
-  },
-
   // ── Anthropic ──
 
   "claude-sonnet": {

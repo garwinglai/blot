@@ -24,13 +24,16 @@ export function useProductListKeyboard({
       } else if (e.key === "Enter") {
         const product = filteredProducts[highlightedIndex];
         if (product) {
-          handleSelect({
-            id: product.dbId || product.id,
-            label: product.title,
-            type: "product",
-            url: product.images?.[0]?.url,
-            images: product.images || [],
-          });
+          handleSelect(
+            {
+              id: product.dbId || product.id,
+              label: product.title,
+              type: "product",
+              url: product.images?.[0]?.url,
+              images: product.images || [],
+            },
+            e.metaKey || e.altKey || e.ctrlKey
+          );
         }
       }
     };

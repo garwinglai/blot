@@ -17,6 +17,7 @@ import { randomUUID } from "crypto";
 import { buildBlotPrompt } from "./systemPrompt";
 import { buildBlotTools } from "./toolRegistry";
 import { chatStreamUnified } from "@/lib/ai/shared/chatRuntime/chatStreamUnified";
+import { resolveChatModel } from "@/lib/ai/core/resolveChatModel";
 import { stripXmlFromContent, stripGeneratedImageMarkdown } from "@/lib/utils/sanitizeContent";
 import { recordUserUsage, incrementUsage } from "@/lib/utils/rateLimit";
 import { toDailyBudgetCents } from "@/lib/ads/business/extractBusinessMetrics";
@@ -324,6 +325,13 @@ export async function runBlot(args) {
     // remove_background) and vision. Without this the model can't see uploads.
     imageUrls = [],
     productImages = [],
+    // User-selected reel video model id ("seedance" | "kling3" | "veo3"), chosen
+    // in the composer. Flows into the generate_reel tool via ctx; the LLM never
+    // picks the model. Null → service default (seedance).
+    videoModel = null,
+    // User-selected image-gen model id ("nanobanana" | "seedream4" | "fluxkontext").
+    // Flows into the image tools via ctx; LLM never picks. Null → default (nanobanana).
+    imageModel = null,
     // Creative-phase context — passed in pre-assembled by the route handler
     // when a campaign-pinned conversation has an approved plan that hasn't
     // been pushed yet. Drives the [CREATIVE PHASE] system prompt block.
@@ -516,6 +524,10 @@ export async function runBlot(args) {
     userMessage: userMessageContent,
     mentionScope,
     latestPendingIntakeCardType,
+    // User-selected reel model id; read by the generate_reel tool.
+    videoModel,
+    // User-selected image-gen model id; read by the image tools.
+    imageModel,
     // Creative-phase signals — toolRegistry uses these to gate the
     // creative-phase tool surface (propose/revise/confirm/generate/etc.)
     // so it only registers when there's actually a plan in the creative
@@ -567,6 +579,14 @@ export async function runBlot(args) {
   let generatedVideos = null;
   let hadThinking = false;
 
+  // Auto chat model: when the composer sends "auto", route deterministically off
+  // this turn's mode + thinking signals (Sonnet for planning/analysis/thinking,
+  // Gemini Flash for light converse). Manual picks pass straight through.
+  const effectiveMode = state.hasWorkingDraft ? "plan" : mode;
+  const resolvedModel = model === "auto"
+    ? resolveChatModel({ mode: effectiveMode, needsExtendedThinking })
+    : model;
+
   try {
     const stream = chatStreamUnified({
       message: annotateReferenceableImages(
@@ -576,8 +596,8 @@ export async function runBlot(args) {
       history: enrichHistoryWithImages(history),
       systemPrompt,
       tools,
-      model,
-      mode: state.hasWorkingDraft ? "plan" : mode,
+      model: resolvedModel,
+      mode: effectiveMode,
       needsExtendedThinking,
     });
 
@@ -690,8 +710,8 @@ export async function runBlot(args) {
   if (tokens.total > 0) {
     if (userId) {
       await recordUserUsage(userId, tokens.completion, supabase, {
-        source: model || "unknown",
-        model,
+        source: resolvedModel || "unknown",
+        model: resolvedModel,
         conversationId,
       });
     }

@@ -83,6 +83,25 @@ function normalizeError(err) {
   };
 }
 
+/**
+ * Compact, human-readable version of a Fal failure for surfacing during the reel
+ * test phase. Pulls the bits normalizeError throws away: HTTP status, the real
+ * validation/refusal reason (body.detail / fieldErrors), and the requestId for
+ * dashboard lookup. Without this a 422 content-refusal reads as a generic
+ * "couldn't generate" and we can't tell why one model failed where another worked.
+ */
+function rawErrorDetail(err) {
+  if (!err || typeof err !== "object") return err?.message || "unknown error";
+  const parts = [];
+  const status = statusOf(err);
+  if (status != null) parts.push(`status ${status}`);
+  const fieldErrors = err.fieldErrors ?? err.body?.detail;
+  if (fieldErrors) parts.push(typeof fieldErrors === "string" ? fieldErrors : JSON.stringify(fieldErrors));
+  else if (err.message) parts.push(err.message);
+  if (err.requestId) parts.push(`req ${err.requestId}`);
+  return parts.join(" — ");
+}
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function withTimeout(promise, ms) {
@@ -95,14 +114,19 @@ function withTimeout(promise, ms) {
 
 /**
  * @param {Object} args
- * @param {"edit"|"remove_bg"|"upscale"} args.op
+ * @param {"edit"|"remove_bg"|"upscale"|"reel"} args.op — used for logging + registry lookup
+ * @param {string} [args.slug] — explicit model slug override. When given, skips the
+ *   op→model registry (used by reels, where the user picks the model at runtime and
+ *   the caller has already built the full model-specific input).
  * @param {Object} args.input — model input (image_url(s), prompt, etc.)
  * @param {number} [args.timeoutMs]
  * @param {number} [args.maxRetries]
  * @returns {Promise<{ok: true, data: any} | {ok: false, error: string, suggestion: string}>}
  */
-export async function runFalOp({ op, input, timeoutMs = DEFAULT_TIMEOUT_MS, maxRetries = DEFAULT_MAX_RETRIES }) {
-  const { slug, defaultParams } = modelForOp(op);
+export async function runFalOp({ op, slug: slugOverride, input, timeoutMs = DEFAULT_TIMEOUT_MS, maxRetries = DEFAULT_MAX_RETRIES }) {
+  const { slug, defaultParams } = slugOverride
+    ? { slug: slugOverride, defaultParams: {} }
+    : modelForOp(op);
   const fal = getFalClient();
   const mergedInput = { ...defaultParams, ...input };
 
@@ -125,7 +149,10 @@ export async function runFalOp({ op, input, timeoutMs = DEFAULT_TIMEOUT_MS, maxR
       await sleep(500 * 2 ** attempt); // 500ms, 1s, 2s...
     }
   }
-  return { ok: false, ...normalizeError(lastErr) };
+  // `detail` carries the real reason (status + validation/refusal text) for
+  // callers that want to surface it (reels, during the test phase). The
+  // normalized error/suggestion stay user-friendly for the image tools.
+  return { ok: false, ...normalizeError(lastErr), detail: rawErrorDetail(lastErr) };
 }
 
 /**

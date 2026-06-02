@@ -56,10 +56,18 @@ export function createGenerateReelTool(context) {
         const result = await runGenerateReel({
           imageUrl: image_url,
           prompt: buildReelMotion(motion_prompt),
-          duration,
+          durationSec: duration ? Number(duration) : undefined,
+          // The user picks the reel model in the composer; the LLM never chooses.
+          model: context?.videoModel,
         });
         if (!result.ok) {
-          return JSON.stringify({ error: result.error, suggestion: result.suggestion });
+          // Test phase: surface the real Fal reason (status + validation/refusal
+          // text) so a model-specific failure (e.g. Veo content safety) is
+          // diagnosable instead of a generic "couldn't generate".
+          return JSON.stringify({
+            error: result.error,
+            suggestion: result.detail ? `${result.detail}` : result.suggestion,
+          });
         }
 
         const entry = await emitGeneratedVideo({

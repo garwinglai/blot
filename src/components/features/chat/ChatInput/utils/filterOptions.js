@@ -28,6 +28,7 @@ export function getAllOptions(type, data) {
         meta: a.file_type || 'file',
         url: a.url || null,
         isImage: a.type === 'image' || a.file_type === 'image',
+        isVideo: a.type === 'video' || a.file_type === 'video',
         _source: 'brand',
       }));
     }

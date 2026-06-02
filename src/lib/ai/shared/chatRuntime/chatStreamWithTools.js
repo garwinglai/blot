@@ -53,8 +53,6 @@ export async function* chatStreamWithTools({
     planId: activePlanId,
     hasCampaignContext,
   });
-  // openrouter/auto doesn't reliably support tool calling — fall back to chat chain primary
-  const toolSafeModel = preferredModel === "auto" ? null : preferredModel;
   // Disable thinking when tools are present — extended thinking + tool use + maxSteps
   // causes the second step (post-tool-result) to silently fail with some SDK/provider combos.
   // Modes with tools (plan, analyze, execute) disable thinking; converse mode enables it
@@ -85,7 +83,7 @@ export async function* chatStreamWithTools({
     ...(hasTools && { tools, stopWhen: stepCountIs(5) }),
     maxTokens: 16000,
     ...(providerOptions && { providerOptions }),
-  }, toolSafeModel);
+  }, preferredModel);
 
   let fullContent = "";
   let pendingAction = null; // Set from tool results (plan edits, creative approvals)
@@ -311,7 +309,7 @@ export async function* chatStreamWithTools({
         messages: toMessages(history, message),
         maxTokens: 16000,
         ...(providerOptions && { providerOptions }),
-      }, toolSafeModel);
+      }, preferredModel);
 
       let retryContent = "";
       for await (const retryPart of retryResult.fullStream) {

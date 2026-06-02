@@ -1,5 +1,6 @@
 import { createServerClient } from "@/services";
 import { NextResponse } from "next/server";
+import { safeRedirect } from "@/lib/utils/safeRedirect";
 
 export async function GET(request) {
   const { searchParams, origin } = new URL(request.url);
@@ -14,14 +15,22 @@ export async function GET(request) {
         data: { user },
       } = await supabase.auth.getUser();
 
-      // Check onboarding status
-      const { data: profile } = await supabase
-        .from("user_profiles")
-        .select("onboarding_completed")
-        .eq("user_id", user.id)
-        .single();
+      // An explicit, validated `next` (e.g. from the admin login) wins over the
+      // default onboarding routing — navigation intent is independent of identity.
+      const next = searchParams.get("next");
+      let destination;
+      if (next) {
+        destination = safeRedirect(next, "/home");
+      } else {
+        // Check onboarding status
+        const { data: profile } = await supabase
+          .from("user_profiles")
+          .select("onboarding_completed")
+          .eq("user_id", user.id)
+          .single();
 
-      const destination = profile?.onboarding_completed ? "/home" : "/onboarding";
+        destination = profile?.onboarding_completed ? "/home" : "/onboarding";
+      }
 
       // Check for forwarded host (production behind proxy)
       const forwardedHost = request.headers.get("x-forwarded-host");

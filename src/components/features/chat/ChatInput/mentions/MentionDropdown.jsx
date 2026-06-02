@@ -2,18 +2,34 @@
 
 import { useLayoutEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
-import { PlusIcon } from "@heroicons/react/24/outline";
+import {
+  PlusIcon,
+  PhotoIcon,
+  FilmIcon,
+  CubeIcon,
+  EllipsisHorizontalIcon,
+} from "@heroicons/react/24/outline";
 
 const EMPTY_LABELS = {
   product: "Add products",
   asset: "Add assets",
 };
 
-// Approximate height per row + chrome (border + padding). Used to estimate
-// dropdown height BEFORE the dropdown actually renders so we can pick a
-// direction up-front and avoid a visible flip on the first frame.
-const ROW_HEIGHT_PX = 28;
-const CHROME_HEIGHT_PX = 8;
+const HEADER_LABELS = {
+  product: "Products",
+  asset: "Assets",
+};
+
+const ROW_LABELS = {
+  product: "Product",
+  asset: "Asset",
+};
+
+// Approximate height per row + chrome (header + border + padding). Used to
+// estimate dropdown height BEFORE the dropdown actually renders so we can pick
+// a direction up-front and avoid a visible flip on the first frame.
+const ROW_HEIGHT_PX = 44;
+const CHROME_HEIGHT_PX = 36;
 const VIEWPORT_MARGIN_PX = 12;
 
 export default function MentionDropdown({
@@ -67,8 +83,18 @@ export default function MentionDropdown({
 
   if (isEmpty && !emptyLabel) return null;
 
-  const triggerChar = triggerType === 'product' ? '@' : '#';
   const positionClass = direction === "up" ? "bottom-7" : "top-7";
+  const headerIcon = triggerType === "product" ? CubeIcon : PhotoIcon;
+  // For assets the subtitle reflects the media kind (Image / Video); products
+  // always read "Product".
+  const rowLabelFor = (option) => {
+    if (triggerType === "product") return ROW_LABELS.product;
+    return option.isVideo ? "Video" : "Image";
+  };
+  const fallbackIconFor = (option) => {
+    if (triggerType === "product") return CubeIcon;
+    return option.isVideo ? FilmIcon : PhotoIcon;
+  };
 
   return (
     <motion.div
@@ -77,48 +103,33 @@ export default function MentionDropdown({
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: direction === "up" ? -4 : 4 }}
       transition={{ duration: 0.15 }}
-      className={`absolute ${positionClass} w-48 bg-silver border border-slate rounded-none shadow-lg py-0.5 z-[100]`}
+      className={`absolute ${positionClass} min-w-[240px] bg-coal border border-slate/30 rounded-lg overflow-hidden shadow-lg z-[100]`}
       style={{ left: `${leftOffset}px` }}
     >
       {isEmpty ? (
         <button
           type="button"
           onClick={() => onAddNew?.(triggerType)}
-          className="flex items-center gap-1.5 w-full px-2 py-1.5 text-left text-xs text-plum bg-plum/10 transition-colors"
+          className="flex items-center gap-2.5 w-full px-3 py-2.5 text-left transition-colors hover:bg-slate/20"
         >
-          <PlusIcon className="w-3.5 h-3.5" />
-          <span>{emptyLabel}</span>
+          <span className="flex items-center justify-center w-7 h-7 rounded-md bg-slate/20 shrink-0">
+            <PlusIcon className="w-3.5 h-3.5 nav-glow-text" />
+          </span>
+          <span className="text-xs font-medium nav-glow-text">{emptyLabel}</span>
         </button>
       ) : (
         <>
-          {options.map((option, index) => {
-            const isHighlighted = highlightedIndex >= 0 && index === highlightedIndex;
-            const showThumb = (option.isImage || option.type === 'product') && option.url;
+          {(() => {
+            const HeaderIcon = headerIcon;
             return (
-              <button
-                type="button"
-                key={option.id}
-                onClick={() => onSelect(option)}
-                onMouseEnter={() => onHighlightIndex?.(index)}
-                className={`flex items-center w-full px-2 py-1 text-left text-xs transition-colors border-b border-slate/30 last:border-b-0 ${
-                  isHighlighted ? 'bg-plum' : 'hover:bg-slate/10'
-                }`}
-              >
-                <span className="flex-1 truncate">
-                  <span className={isHighlighted ? 'text-cream' : 'text-ink'}>{triggerChar}</span>
-                  <span className={isHighlighted ? 'text-cream' : 'text-ink'}>{option.label}</span>
+              <div className="px-3 pt-2 pb-1 flex items-center gap-1.5">
+                <HeaderIcon className="w-3.5 h-3.5 text-slate/40" />
+                <span className="text-[10px] font-medium uppercase tracking-wider text-slate/40">
+                  {HEADER_LABELS[triggerType]}
                 </span>
-                {showThumb && (
-                  <img
-                    src={option.url}
-                    alt=""
-                    className="ml-2 w-6 h-6 rounded-sm object-cover flex-shrink-0 border border-slate/20"
-                  />
-                )}
-              </button>
+              </div>
             );
-          })}
-
+          })()}
           {hasMore && onShowMore && (
             <button
               type="button"
@@ -133,15 +144,52 @@ export default function MentionDropdown({
                 e.stopPropagation();
                 onShowMore();
               }}
-              className={`flex items-center w-full px-2 py-1 text-left text-xs transition-colors ${
-                highlightedIndex === options.length
-                  ? 'bg-plum text-cream'
-                  : 'text-slate hover:bg-slate/10'
+              className={`flex items-center gap-2.5 w-full px-3 py-2 text-left transition-colors border-b border-slate/20 ${
+                highlightedIndex === options.length ? "bg-slate/20" : "hover:bg-slate/20"
               }`}
             >
-              Click to see more...
+              <span className="flex items-center justify-center w-7 h-7 rounded-md bg-slate/20 shrink-0">
+                <EllipsisHorizontalIcon className="w-3.5 h-3.5 text-slate/50" />
+              </span>
+              <span className="text-xs text-slate/70">See more</span>
             </button>
           )}
+          {options.map((option, index) => {
+            const isHighlighted = highlightedIndex >= 0 && index === highlightedIndex;
+            const showThumb = (option.isImage || option.type === "product") && option.url;
+            const RowIcon = fallbackIconFor(option);
+            return (
+              <button
+                type="button"
+                key={option.id}
+                onClick={() => onSelect(option)}
+                onMouseEnter={() => onHighlightIndex?.(index)}
+                className={`flex items-center gap-2.5 w-full px-3 py-2 text-left transition-colors ${
+                  isHighlighted ? "bg-slate/20" : "hover:bg-slate/20"
+                }`}
+              >
+                {showThumb ? (
+                  <img
+                    src={option.url}
+                    alt=""
+                    className="w-7 h-7 rounded-md object-cover shrink-0 border border-slate/30"
+                  />
+                ) : (
+                  <span className="flex items-center justify-center w-7 h-7 rounded-md bg-slate/20 shrink-0">
+                    <RowIcon className="w-3.5 h-3.5 text-slate/50" />
+                  </span>
+                )}
+                <div className="min-w-0 flex-1">
+                  <div className="text-xs leading-tight font-medium text-cream truncate">
+                    {option.label}
+                  </div>
+                  <div className="text-[10px] text-slate/50 leading-tight mt-0.5 truncate">
+                    {rowLabelFor(option)}
+                  </div>
+                </div>
+              </button>
+            );
+          })}
         </>
       )}
     </motion.div>

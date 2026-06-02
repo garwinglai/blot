@@ -47,7 +47,11 @@ export async function middleware(request) {
   // Admin routes: require @blot.dev email
   if (pathname.startsWith("/admin")) {
     if (pathname.startsWith("/admin/login")) return response;
-    if (!user) return NextResponse.redirect(new URL("/admin/login", request.url));
+    if (!user) {
+      const loginUrl = new URL("/admin/login", request.url);
+      loginUrl.searchParams.set("next", pathname + request.nextUrl.search);
+      return NextResponse.redirect(loginUrl);
+    }
     if (!user.email?.endsWith("@blot.dev")) {
       return NextResponse.redirect(new URL("/", request.url));
     }

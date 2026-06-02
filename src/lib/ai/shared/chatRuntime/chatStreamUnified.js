@@ -27,10 +27,6 @@ export async function* chatStreamUnified({
   mode = "converse",
   needsExtendedThinking = false,
 }) {
-  // openrouter/auto doesn't reliably support tool calling — fall back to the
-  // chat chain's primary when "auto" is requested.
-  const toolSafeModel = preferredModel === "auto" ? null : preferredModel;
-
   const hasTools = Object.keys(tools).length > 0;
   // Same gating as chatStreamWithTools: tool-bearing turns disable thinking
   // (extended thinking + tool use + maxSteps causes silent post-tool failures
@@ -65,7 +61,7 @@ export async function* chatStreamUnified({
       maxTokens: 16000,
       ...(providerOptions && { providerOptions }),
     },
-    toolSafeModel,
+    preferredModel,
   );
 
   let fullContent = "";
@@ -391,7 +387,7 @@ export async function* chatStreamUnified({
           maxTokens: 16000,
           ...(providerOptions && { providerOptions }),
         },
-        toolSafeModel,
+        preferredModel,
       );
 
       let retryContent = "";

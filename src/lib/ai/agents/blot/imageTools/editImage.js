@@ -37,6 +37,7 @@ export function createEditImageTool(context) {
         const result = await runEditImage({
           imageUrls: [image_url],
           instruction: buildEditInstruction(instruction),
+          model: context?.imageModel,
         });
         if (!result.ok) {
           return JSON.stringify({ error: result.error, suggestion: result.suggestion });
