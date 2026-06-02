@@ -461,11 +461,77 @@ Phases are largely sequential (each builds on the prior engine state), but two i
 
 Execution: **Lane B in parallel with Lane A from the start.** Lane C after Phase 3. Phase 6 (delete folded playbooks) parallel with Lane C. Conflict flag: Lane A Phase 3 and Lane C both touch `plan_data` shape — Phase 3 must finalize the schema before C consumes it.
 
+## 13. Phase 3 build-spec — the strategist invert (the core, grounded)
+
+Phase 0 is complete (see §0 / git). Phases 1-2 sub-items proved either cosmetic (the
+value-concept rename — the math is already business-agnostic, verified) or premature
+(splitting `learningPhaseViability`, opening gates) because they depend on the strategist.
+And building strategist sub-modules unwired-ahead-of-their-consumer would recreate the
+orphaned-playbook anti-pattern Phase 0 cleaned up. So the invert ships as ONE cohesive,
+wired build — each sub-commit below is wired into the live (flag-gated) path as it lands.
+
+**Verified seams (the real code the invert transforms):**
+- `proposePlanWithLLM({ workingDraft, contextSnapshot, decisionContext })` — `llmPlanGenerator/index.js:35`. The LLM call. Today returns a v4-ish proposal; the invert restructures its contract.
+- `articulateProposedPlan(...)` — `strategist/proposeAndEmit.js`. Orchestration: proposePlanWithLLM → sanityCheck → fallback → emit. Called by `runBlot` + `syntheticTrigger`.
+- `routeObjective(objective, input)` — `plan/routeObjective.js`. Deterministic per-objective builders (SALES/LEADS/APP today; throws otherwise).
+- `proposePlanDocument` tool + `llmPlanGenerator/schema.js` — the `v5_path_only` gate + `OUTCOME_SALES` enum lock to open behind the flag.
+- Flag precedent: `process.env.REEL_GENERATION_ENABLED === "true"` (`buildImageTools.js:36`) — model A1's `ADAPTIVE_STRATEGIST_ENABLED` on it.
+
+**The strategist contract (A3 + P1 + A4, locked):**
+```
+Input to the LLM strategist:
+  - context brief        (A4: shaped, capped, high-signal — brand voice, products,
+                          past performance, pixel/geo)
+  - availability manifest (A4: each dimension present | absent | stale — so it knows
+                          what it's missing → honest "I don't have your X")
+  - precomputed strategy-INDEPENDENT numbers (P1 step 1: break-even, target
+                          cost-per-result from economics — no strategy needed)
+  - legal options menu   (A6: objective→event pairs + structures legal for this
+                          business, from the extended guardrails)
+Output from the LLM strategist (structured, A3):
+  - strategy CHOICE only: objective, conversion_event, structure, audience approach,
+    angle directions, rationale prose, restraint reasons
+  - ZERO numeric slots — the schema has no field the LLM can put a number in
+Then (deterministic, P1 step 3, no extra round-trip):
+  - code computes strategy-DEPENDENT numbers (learning floor for chosen event, budget
+    split for chosen structure) and fills the numeric fields of plan_data
+```
+
+**Ordered, wired sub-commits (each verifiable; flag-off guarded by the golden net):**
+
+1. **Flag + pass-through.** Add `ADAPTIVE_STRATEGIST_ENABLED` env flag. When off (default),
+   every path is byte-identical to today (golden net + full suite prove it). When on, route
+   through a new `adaptiveStrategist/` entry that initially just delegates to the existing
+   path. Wired, no behavior change. *Verify: flag-off golden net green; flag-on === flag-off.*
+2. **Availability manifest (A4 factual core).** `buildAvailabilityManifest(contextSnapshot)`
+   → `{ dimension: 'present'|'absent'|'stale' }`. Wired into the flag-on strategist context
+   immediately (consumed in sub-commit 4). *Verify: unit tests over present/absent/stale.*
+3. **Legal-options menu (A6).** Extend the guardrails layer with `legalOptionsFor(business)`
+   → legal objective→event pairs + structures. Single Meta-validity source. Wired into
+   flag-on context. *Verify: unit tests over objective/event legality + budget mins.*
+4. **Strategist choice call (A3 + P1 steps 1-2).** Restructure `proposePlanWithLLM` (behind
+   the flag) to: precompute strategy-independent numbers, feed brief + manifest + menu, and
+   force a structured-choice output with NO numeric slots. *Verify: schema-shape test (no
+   numeric fields); numeric-provenance test; flag-off path untouched.*
+5. **Strategy-dependent compute + assembly (P1 step 3).** Code computes the choice-dependent
+   numbers and assembles plan_data; generalize `routeObjective` so a non-SALES choice builds
+   a valid structure (generic builder or strategist-directed). *Verify: golden SALES still
+   identical flag-on; new-model smoke (leads/service/SaaS) produces a valid plan.*
+6. **Shaped context brief (A4 shaping).** Now that the prompt exists, shape + cap the brief
+   for signal/token budget. *Verify: brief is about THIS user (feeds the T1 specificity eval).*
+7. **Move the playbook heuristics in (Phase 6).** Now `learningPhaseViability`'s
+   `recommendObjectiveAlternative` + the formulaic strategy playbooks fold into the
+   strategist's grounded judgment; delete the code constants. *Verify: behavior parity flag-off;
+   strategist covers it flag-on.*
+
+T1 eval harness (Lane B) must be green before the flag flips on in production (A1).
+
 ## Next step
 
-Architecture, data flow, and edge cases are locked (§0). Eval harness (T1) is the gate
-before flipping the Phase 3 flag. Start: **Phase 0 (deterministic cleanup)** + **Lane B
-(eval harness)** in parallel. Run `/ship` when a phase is ready.
+Architecture, data flow, and edge cases are locked (§0); Phase 0 complete; the Phase 3
+build is decomposed above into wired, verifiable sub-commits. Start: **sub-commit 1 (flag +
+pass-through)**, then 2-7 in order. The golden SALES net guards flag-off throughout; the T1
+eval gates the flag flip.
 
 ---
 
