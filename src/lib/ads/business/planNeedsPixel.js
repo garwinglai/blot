@@ -2,29 +2,34 @@
  * planNeedsPixel — does this plan require a web pixel to launch?
  *
  * Single source of truth, shared by the push gate (preLaunchChecks) and the
- * upfront launch-checks panel. We don't hardcode an objective list — the
- * plan's own structure already encodes the answer:
+ * upfront launch-checks panel. The answer is driven by the campaign OBJECTIVE,
+ * not a per-ad-set field — because the per-ad-set optimization_goal only exists
+ * on one of the two ad-set shapes a plan can hold (the buildSalesPlan shape
+ * carries it; the canonical campaigns[] / AdSetSchema shape does not), so
+ * scanning it silently under-reports for campaigns[]-shaped plans.
  *
- *   - campaign.promoted_object.pixel_id is set  → a pixel event is being optimized
- *   - any ad_set.optimization_goal is a conversion goal → same
+ * This mirrors push.js resolveOptimization, the authority on what Meta actually
+ * requires at launch:
  *
- * This covers every case correctly:
- *   Sales              → promoted_object.pixel_id + PURCHASE → needs pixel
- *   Leads (website)    → optimization_goal OFFSITE_CONVERSIONS, pixel_id + LEAD → needs pixel
- *   Leads (instant form) → page_id only, LEAD_GENERATION → no pixel
+ *   Sales              → OFFSITE_CONVERSIONS + pixel (push throws without one)
+ *   Leads              → OFFSITE_CONVERSIONS + pixel (push throws without one)
  *   Traffic / Awareness / Engagement → no conversion event → no pixel
  *   App promotion      → application_id (app dataset, not a web pixel) → no pixel
  *
- * Legacy fallback: very old Sales plans generated before promoted_object was
- * persisted still need a pixel — so OUTCOME_SALES forces required:true even
- * when the structural signals are absent.
+ * When instant-form leads ship (LEAD_GENERATION, on-Meta form, no pixel), push
+ * and this rule update together from a shared objective→optimization mapping.
+ *
+ * promoted_object.pixel_id is kept as an extra positive signal: if a pixel is
+ * already wired into the plan, a pixel is required regardless of objective.
  */
 
 import { toMetaObjective } from "./objectiveMapping";
 
-const CONVERSION_OPTIMIZATION_GOALS = new Set([
-  "OFFSITE_CONVERSIONS",
-  "QUALITY_LEAD",
+// Objectives that optimize for an on-site conversion event. Mirrors the
+// SALES/LEADS branches of push.js resolveOptimization, which require a pixel.
+const CONVERSION_OBJECTIVES = new Set([
+  "OUTCOME_SALES",
+  "OUTCOME_LEADS",
 ]);
 
 /**
@@ -35,16 +40,8 @@ export function planNeedsPixel(planData) {
   const objective = toMetaObjective(planData?.objective || planData?.campaign?.objective);
 
   const promotedPixelId = planData?.campaign?.promoted_object?.pixel_id || null;
-  const adSets = Array.isArray(planData?.ad_sets) ? planData.ad_sets : [];
-  const hasConversionGoal = adSets.some((s) =>
-    CONVERSION_OPTIMIZATION_GOALS.has(s?.optimization_goal),
-  );
 
-  // Sales always optimizes a conversion event, even on legacy plans that
-  // predate promoted_object persistence.
-  const isSales = objective === "OUTCOME_SALES";
-
-  const required = !!promotedPixelId || hasConversionGoal || isSales;
+  const required = !!promotedPixelId || CONVERSION_OBJECTIVES.has(objective);
 
   return {
     required,
