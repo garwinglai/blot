@@ -322,6 +322,13 @@ describe("resolveBenchmarks — L1/L2 cascade", () => {
             maybeSingle: async () => {
               if (table === "products") return { data: product };
               if (table === "platform_benchmarks") return { data: platformRow };
+              // product_learnings readiness probe (hasUserLearnings): a LIMIT-1
+              // existence check. Reflect whether this fixture has any learnings
+              // so the probe gates L1/L2 the same way the real data would.
+              if (table === "product_learnings") {
+                const any = (l1Learnings?.length || 0) + (l2Learnings?.length || 0) > 0;
+                return { data: any ? { id: "pl_probe" } : null };
+              }
               return { data: null };
             },
             then: undefined,
@@ -461,6 +468,44 @@ describe("resolveBenchmarks — L1/L2 cascade", () => {
     expect(result.layer).toBe("L3");
     expect(result.audienceRole).toBe("prospecting");
     expect(result.marginTier).toBeUndefined();
+  });
+});
+
+// ── Readiness short-circuit: proves the wasted L1-L4 queries are skipped ─────
+
+describe("resolveBenchmarks — readiness short-circuit", () => {
+  it("empty probes → skips the L1-L4 query stack, lands on L5 with only the 2 probe reads", async () => {
+    const calls = {};
+    const supabase = {
+      from: (table) => {
+        calls[table] = (calls[table] || 0) + 1;
+        const chain = {
+          select: () => chain,
+          eq: () => chain,
+          order: () => chain,
+          limit: () => chain,
+          maybeSingle: async () => ({ data: null }), // probes see no data → skip
+          then: (resolve) => resolve({ data: [] }),
+        };
+        return chain;
+      },
+    };
+
+    const result = await resolveBenchmarks({
+      supabase, userId: "u1", productId: "p1", objective: "SALES",
+      industry: "Retail & E-commerce", aovCents: 5000, dailyBudgetCents: 3000,
+    });
+
+    // Falls through to the curated tables (the verified production reality).
+    expect(["L5", "L6", "L7"]).toContain(result.layer);
+    // product_learnings touched ONCE (the hasUserLearnings probe) — NOT again by
+    // L1's learnings list or L2's aggregate. Without the gate this would be 3.
+    expect(calls.product_learnings).toBe(1);
+    // L1's products.calibrated_metrics read never happens (L1 skipped entirely).
+    expect(calls.products ?? 0).toBe(0);
+    // platform_benchmarks touched ONCE (the hasPlatformBenchmarks probe) — NOT
+    // by L3 exact + L4's up-to-4 relaxation steps. Without the gate this is ≥2.
+    expect(calls.platform_benchmarks).toBe(1);
   });
 });
 

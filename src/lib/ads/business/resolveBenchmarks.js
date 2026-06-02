@@ -21,6 +21,7 @@ import { BENCHMARKS } from "@/playbooks/benchmarks";
 import { inferBusinessModel } from "@/playbooks/businessModelMap";
 import { resolveL1Benchmarks } from "./resolveL1Benchmarks";
 import { resolveL2Benchmarks } from "./resolveL2Benchmarks";
+import { hasUserLearnings, hasPlatformBenchmarks } from "./benchmarkReadiness";
 
 // ── Bracket helpers ─────────────────────────────────────────────────────────
 
@@ -368,18 +369,22 @@ export async function resolveBenchmarks({
   const resolvedProductType = productType || deriveProductType(industry);
   const l1l2Objective = metaObjective || (objective ? `OUTCOME_${objective}` : null);
 
-  // L1: this product, this account
-  if (supabase && userId && productId) {
-    try {
-      const l1 = await resolveL1Benchmarks({ supabase, userId, productId, objective: l1l2Objective });
-      if (l1) return l1;
-    } catch (err) {
-      console.warn("[resolveBenchmarks] L1 failed:", err.message);
+  // L1/L2 only fire when this user has ANY product_learnings row — both layers
+  // require ≥1 recent learnings row (L1: this product, L2: brand aggregate), so
+  // with zero rows neither can fire. One cheap LIMIT-1 probe skips up to 3 empty
+  // queries (L1 runs 2, L2 runs 1). Auto-activates once learnings accrue.
+  if (supabase && userId && (await hasUserLearnings(supabase, userId))) {
+    // L1: this product, this account
+    if (productId) {
+      try {
+        const l1 = await resolveL1Benchmarks({ supabase, userId, productId, objective: l1l2Objective });
+        if (l1) return l1;
+      } catch (err) {
+        console.warn("[resolveBenchmarks] L1 failed:", err.message);
+      }
     }
-  }
 
-  // L2: this brand, all products (brand-driven metrics only)
-  if (supabase && userId) {
+    // L2: this brand, all products (brand-driven metrics only)
     try {
       const l2 = await resolveL2Benchmarks({ supabase, userId, objective: l1l2Objective });
       if (l2) return l2;
@@ -421,17 +426,22 @@ export async function resolveBenchmarks({
   console.info("[resolveBenchmarks] dims:", JSON.stringify(dims));
 
   try {
-    // L3: Platform exact match (10+ campaigns)
-    const exact = await queryPlatformBenchmarks(supabase, dims);
-    console.info("[resolveBenchmarks] exact match:", exact ? `${exact.campaign_count} campaigns` : "null");
-    if (exact?.campaign_count >= 10) {
-      return formatPlatformResult(exact, "blot_platform", "high");
-    }
+    // L3/L4 only fire when platform_benchmarks has ANY row. One cheap LIMIT-1
+    // probe skips up to 5 empty queries (L3 exact + L4's 4 relaxation steps).
+    // Auto-activates once the cron aggregator populates the table.
+    if (await hasPlatformBenchmarks(supabase)) {
+      // L3: Platform exact match (10+ campaigns)
+      const exact = await queryPlatformBenchmarks(supabase, dims);
+      console.info("[resolveBenchmarks] exact match:", exact ? `${exact.campaign_count} campaigns` : "null");
+      if (exact?.campaign_count >= 10) {
+        return formatPlatformResult(exact, "blot_platform", "high");
+      }
 
-    // L4: Platform relaxed (drop geo, budget, AOV, optimization_event progressively; 5+ campaigns)
-    const relaxed = await queryRelaxed(supabase, dims);
-    if (relaxed) {
-      return formatPlatformResult(relaxed, "blot_platform_relaxed", "moderate");
+      // L4: Platform relaxed (drop geo, budget, AOV, optimization_event progressively; 5+ campaigns)
+      const relaxed = await queryRelaxed(supabase, dims);
+      if (relaxed) {
+        return formatPlatformResult(relaxed, "blot_platform_relaxed", "moderate");
+      }
     }
   } catch (err) {
     // Platform query failed — fall through to L5-L7 gracefully
