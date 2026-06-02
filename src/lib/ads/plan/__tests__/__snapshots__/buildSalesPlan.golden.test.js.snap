@@ -1,0 +1,964 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`buildSalesPlan — GOLDEN regression (locks SALES math + structure) > A: 2-ad-set DTC, retention triggered, daily budget, pixel → PURCHASE 1`] = `
+{
+  "ad_sets": [
+    {
+      "ads_per_ad_set": 12,
+      "billing_event": "IMPRESSIONS",
+      "budget_split_pct": 75,
+      "name": "Prospecting — US",
+      "optimization_event": "PURCHASE",
+      "optimization_goal": "OFFSITE_CONVERSIONS",
+      "role": "prospecting",
+      "targeting": {
+        "age_range": {
+          "max": 65,
+          "min": 18,
+        },
+        "custom_audiences": [
+          {
+            "id": "6000003",
+            "name": "Acme Customers — 1% Lookalike",
+            "role": "lookalike_1pct",
+          },
+        ],
+        "excluded_custom_audiences": [
+          {
+            "id": "6000001",
+            "name": "Acme Customers — Past Customers",
+            "role": "past_customers",
+          },
+        ],
+        "geo_locations": {
+          "countries": [
+            "US",
+          ],
+          "custom_locations": [],
+          "regions": [],
+        },
+        "targeting_automation": {
+          "advantage_audience": 1,
+        },
+      },
+    },
+    {
+      "ads_per_ad_set": 4,
+      "billing_event": "IMPRESSIONS",
+      "budget_split_pct": 25,
+      "name": "Retention — Past Customers",
+      "optimization_event": "PURCHASE",
+      "optimization_goal": "OFFSITE_CONVERSIONS",
+      "role": "retention",
+      "targeting": {
+        "age_range": {
+          "max": 65,
+          "min": 18,
+        },
+        "custom_audiences": [
+          {
+            "id": "6000001",
+            "name": "Acme Customers — Past Customers",
+            "role": "past_customers",
+          },
+        ],
+        "excluded_custom_audiences": [],
+        "geo_locations": {
+          "countries": [
+            "US",
+          ],
+          "custom_locations": [],
+          "regions": [],
+        },
+        "targeting_automation": {
+          "advantage_audience": 0,
+        },
+      },
+    },
+  ],
+  "audit": {
+    "entries": [
+      {
+        "explanation": "We aim for $17.32 CPA — 70% of your gross margin per sale. Reserves 30% contribution.",
+        "inputs": {
+          "aov_cents": 4500,
+          "buffer_pct": 0.3,
+          "margin_percent": 55,
+        },
+        "key": "target_cpa_cents",
+        "output": 1732,
+        "reason_code": "aov_margin_buffer",
+      },
+      {
+        "explanation": "AOV per order: $45.00 from product unit price (no basket AOV available yet). Under-counts cross-sell — connect order history for a more accurate per-order revenue figure.",
+        "inputs": {
+          "product_unit_price_cents": 4500,
+        },
+        "key": "aov_source",
+        "output": 4500,
+        "reason_code": "product_price_fallback",
+      },
+      {
+        "explanation": "You'll generate ~202 purchases per week — well above Meta's 50-event learning threshold.",
+        "inputs": {
+          "daily_budget_cents": 50000,
+          "has_pixel": true,
+          "target_cpa_cents": 1732,
+        },
+        "key": "optimization_event",
+        "output": "PURCHASE",
+        "reason_code": "weekly_purchases_above_50",
+      },
+      {
+        "explanation": "Your product has 1,450 customers with a 34% repeat rate. Retention is economically justified, and your budget supports both ad sets through Meta's learning phase.",
+        "inputs": {
+          "cohort_size": 1450,
+          "daily_budget_cents": 50000,
+          "repeat_rate": 0.34,
+          "target_cpa_cents": 1732,
+        },
+        "key": "ad_set_count",
+        "output": {
+          "count": 2,
+          "retention_eligible": true,
+        },
+        "reason_code": "retention_justified",
+      },
+      {
+        "explanation": "Prospecting gets 12 ads at $375/day. Retention gets 4 at $125/day.",
+        "inputs": {
+          "prospecting_spend": 37500,
+          "retention_spend": 12500,
+          "target_cpa_cents": 1732,
+        },
+        "key": "ads_per_ad_set",
+        "output": {
+          "prospecting": 12,
+          "retention": 4,
+        },
+        "reason_code": "budget_signal_tier",
+      },
+    ],
+  },
+  "campaign": {
+    "bid_strategy": "LOWEST_COST_WITHOUT_CAP",
+    "budget_period": "daily",
+    "buying_type": "AUCTION",
+    "daily_budget_cents": 50000,
+    "expected_advantage_state": "ADVANTAGE_PLUS_SALES",
+    "lifetime_budget_cents": null,
+    "name": "Acme Candles — Blackthorn Candle",
+    "objective": "OUTCOME_SALES",
+    "promoted_object": {
+      "application_id": null,
+      "custom_event_type": "PURCHASE",
+      "object_store_url": null,
+      "page_id": null,
+      "pixel_id": "123456789",
+    },
+    "schedule": {
+      "duration_days": 14,
+      "end_date": "2026-05-09",
+      "start_date": "2026-04-25",
+    },
+  },
+  "economics": {
+    "aov_cents": 4500,
+    "aov_provenance": {
+      "source": "product_price",
+    },
+    "contribution_buffer_pct": 0.3,
+    "expected_cpa_cents": null,
+    "margin_percent": 55,
+    "min_daily_budget_cents": 12372,
+    "projected_weekly_conversions": 202,
+    "target_cpa_cents": 1732,
+  },
+}
+`;
+
+exports[`buildSalesPlan — GOLDEN regression (locks SALES math + structure) > B: no cohort → single prospecting ad set 1`] = `
+{
+  "ad_sets": [
+    {
+      "ads_per_ad_set": 17,
+      "billing_event": "IMPRESSIONS",
+      "budget_split_pct": 100,
+      "name": "Prospecting — US",
+      "optimization_event": "PURCHASE",
+      "optimization_goal": "OFFSITE_CONVERSIONS",
+      "role": "prospecting",
+      "targeting": {
+        "age_range": {
+          "max": 65,
+          "min": 18,
+        },
+        "custom_audiences": [
+          {
+            "id": "6000003",
+            "name": "Acme Customers — 1% Lookalike",
+            "role": "lookalike_1pct",
+          },
+        ],
+        "excluded_custom_audiences": [
+          {
+            "id": "6000001",
+            "name": "Acme Customers — Past Customers",
+            "role": "past_customers",
+          },
+        ],
+        "geo_locations": {
+          "countries": [
+            "US",
+          ],
+          "custom_locations": [],
+          "regions": [],
+        },
+        "targeting_automation": {
+          "advantage_audience": 1,
+        },
+      },
+    },
+  ],
+  "audit": {
+    "entries": [
+      {
+        "explanation": "We aim for $17.32 CPA — 70% of your gross margin per sale. Reserves 30% contribution.",
+        "inputs": {
+          "aov_cents": 4500,
+          "buffer_pct": 0.3,
+          "margin_percent": 55,
+        },
+        "key": "target_cpa_cents",
+        "output": 1732,
+        "reason_code": "aov_margin_buffer",
+      },
+      {
+        "explanation": "AOV per order: $45.00 from product unit price (no basket AOV available yet). Under-counts cross-sell — connect order history for a more accurate per-order revenue figure.",
+        "inputs": {
+          "product_unit_price_cents": 4500,
+        },
+        "key": "aov_source",
+        "output": 4500,
+        "reason_code": "product_price_fallback",
+      },
+      {
+        "explanation": "You'll generate ~202 purchases per week — well above Meta's 50-event learning threshold.",
+        "inputs": {
+          "daily_budget_cents": 50000,
+          "has_pixel": true,
+          "target_cpa_cents": 1732,
+        },
+        "key": "optimization_event",
+        "output": "PURCHASE",
+        "reason_code": "weekly_purchases_above_50",
+      },
+      {
+        "explanation": "Not enough order history for this product yet. Retention ads need ~1,000+ repeat customers — connect Shopify (or let order history build up) to enable a retention ad set.",
+        "inputs": {
+          "cohort_size": 0,
+          "daily_budget_cents": 50000,
+          "repeat_rate": 0,
+          "target_cpa_cents": 1732,
+        },
+        "key": "ad_set_count",
+        "output": {
+          "count": 1,
+          "retention_eligible": false,
+        },
+        "reason_code": "no_cohort",
+      },
+      {
+        "explanation": "Prospecting gets 17 ads at $500/day.",
+        "inputs": {
+          "prospecting_spend": 50000,
+          "retention_spend": 0,
+          "target_cpa_cents": 1732,
+        },
+        "key": "ads_per_ad_set",
+        "output": {
+          "prospecting": 17,
+          "retention": null,
+        },
+        "reason_code": "budget_signal_tier",
+      },
+    ],
+  },
+  "campaign": {
+    "bid_strategy": "LOWEST_COST_WITHOUT_CAP",
+    "budget_period": "daily",
+    "buying_type": "AUCTION",
+    "daily_budget_cents": 50000,
+    "expected_advantage_state": "ADVANTAGE_PLUS_SALES",
+    "lifetime_budget_cents": null,
+    "name": "Acme Candles — Blackthorn Candle",
+    "objective": "OUTCOME_SALES",
+    "promoted_object": {
+      "application_id": null,
+      "custom_event_type": "PURCHASE",
+      "object_store_url": null,
+      "page_id": null,
+      "pixel_id": "123456789",
+    },
+    "schedule": {
+      "duration_days": 14,
+      "end_date": "2026-05-09",
+      "start_date": "2026-04-25",
+    },
+  },
+  "economics": {
+    "aov_cents": 4500,
+    "aov_provenance": {
+      "source": "product_price",
+    },
+    "contribution_buffer_pct": 0.3,
+    "expected_cpa_cents": null,
+    "margin_percent": 55,
+    "min_daily_budget_cents": 12372,
+    "projected_weekly_conversions": 202,
+    "target_cpa_cents": 1732,
+  },
+}
+`;
+
+exports[`buildSalesPlan — GOLDEN regression (locks SALES math + structure) > C: no pixel → LINK_CLICK optimization fallback 1`] = `
+{
+  "ad_sets": [
+    {
+      "ads_per_ad_set": 12,
+      "billing_event": "IMPRESSIONS",
+      "budget_split_pct": 75,
+      "name": "Prospecting — US",
+      "optimization_event": "LINK_CLICK",
+      "optimization_goal": "LINK_CLICKS",
+      "role": "prospecting",
+      "targeting": {
+        "age_range": {
+          "max": 65,
+          "min": 18,
+        },
+        "custom_audiences": [
+          {
+            "id": "6000003",
+            "name": "Acme Customers — 1% Lookalike",
+            "role": "lookalike_1pct",
+          },
+        ],
+        "excluded_custom_audiences": [
+          {
+            "id": "6000001",
+            "name": "Acme Customers — Past Customers",
+            "role": "past_customers",
+          },
+        ],
+        "geo_locations": {
+          "countries": [
+            "US",
+          ],
+          "custom_locations": [],
+          "regions": [],
+        },
+        "targeting_automation": {
+          "advantage_audience": 1,
+        },
+      },
+    },
+    {
+      "ads_per_ad_set": 4,
+      "billing_event": "IMPRESSIONS",
+      "budget_split_pct": 25,
+      "name": "Retention — Past Customers",
+      "optimization_event": "LINK_CLICK",
+      "optimization_goal": "OFFSITE_CONVERSIONS",
+      "role": "retention",
+      "targeting": {
+        "age_range": {
+          "max": 65,
+          "min": 18,
+        },
+        "custom_audiences": [
+          {
+            "id": "6000001",
+            "name": "Acme Customers — Past Customers",
+            "role": "past_customers",
+          },
+        ],
+        "excluded_custom_audiences": [],
+        "geo_locations": {
+          "countries": [
+            "US",
+          ],
+          "custom_locations": [],
+          "regions": [],
+        },
+        "targeting_automation": {
+          "advantage_audience": 0,
+        },
+      },
+    },
+  ],
+  "audit": {
+    "entries": [
+      {
+        "explanation": "We aim for $17.32 CPA — 70% of your gross margin per sale. Reserves 30% contribution.",
+        "inputs": {
+          "aov_cents": 4500,
+          "buffer_pct": 0.3,
+          "margin_percent": 55,
+        },
+        "key": "target_cpa_cents",
+        "output": 1732,
+        "reason_code": "aov_margin_buffer",
+      },
+      {
+        "explanation": "AOV per order: $45.00 from product unit price (no basket AOV available yet). Under-counts cross-sell — connect order history for a more accurate per-order revenue figure.",
+        "inputs": {
+          "product_unit_price_cents": 4500,
+        },
+        "key": "aov_source",
+        "output": 4500,
+        "reason_code": "product_price_fallback",
+      },
+      {
+        "explanation": "No Meta pixel connected — Meta can't optimize for purchases without conversion tracking. Falling back to Link Click: you'll pay for traffic to your landing page, not purchases. Connect a pixel to enable Purchase optimization.",
+        "inputs": {
+          "daily_budget_cents": 50000,
+          "has_pixel": false,
+          "target_cpa_cents": 1732,
+        },
+        "key": "optimization_event",
+        "output": "LINK_CLICK",
+        "reason_code": "no_pixel_fallback",
+      },
+      {
+        "explanation": "Your product has 1,450 customers with a 34% repeat rate. Retention is economically justified, and your budget supports both ad sets through Meta's learning phase.",
+        "inputs": {
+          "cohort_size": 1450,
+          "daily_budget_cents": 50000,
+          "repeat_rate": 0.34,
+          "target_cpa_cents": 1732,
+        },
+        "key": "ad_set_count",
+        "output": {
+          "count": 2,
+          "retention_eligible": true,
+        },
+        "reason_code": "retention_justified",
+      },
+      {
+        "explanation": "Prospecting gets 12 ads at $375/day. Retention gets 4 at $125/day.",
+        "inputs": {
+          "prospecting_spend": 37500,
+          "retention_spend": 12500,
+          "target_cpa_cents": 1732,
+        },
+        "key": "ads_per_ad_set",
+        "output": {
+          "prospecting": 12,
+          "retention": 4,
+        },
+        "reason_code": "budget_signal_tier",
+      },
+    ],
+  },
+  "campaign": {
+    "bid_strategy": "LOWEST_COST_WITHOUT_CAP",
+    "budget_period": "daily",
+    "buying_type": "AUCTION",
+    "daily_budget_cents": 50000,
+    "expected_advantage_state": "ADVANTAGE_PLUS_SALES",
+    "lifetime_budget_cents": null,
+    "name": "Acme Candles — Blackthorn Candle",
+    "objective": "OUTCOME_SALES",
+    "promoted_object": {
+      "application_id": null,
+      "custom_event_type": null,
+      "object_store_url": null,
+      "page_id": null,
+      "pixel_id": null,
+    },
+    "schedule": {
+      "duration_days": 14,
+      "end_date": "2026-05-09",
+      "start_date": "2026-04-25",
+    },
+  },
+  "economics": {
+    "aov_cents": 4500,
+    "aov_provenance": {
+      "source": "product_price",
+    },
+    "contribution_buffer_pct": 0.3,
+    "expected_cpa_cents": null,
+    "margin_percent": 55,
+    "min_daily_budget_cents": 12372,
+    "projected_weekly_conversions": 202,
+    "target_cpa_cents": 1732,
+  },
+}
+`;
+
+exports[`buildSalesPlan — GOLDEN regression (locks SALES math + structure) > D: lifetime budget → derives daily, lifetime_budget_cents set 1`] = `
+{
+  "ad_sets": [
+    {
+      "ads_per_ad_set": 12,
+      "billing_event": "IMPRESSIONS",
+      "budget_split_pct": 75,
+      "name": "Prospecting — US",
+      "optimization_event": "PURCHASE",
+      "optimization_goal": "OFFSITE_CONVERSIONS",
+      "role": "prospecting",
+      "targeting": {
+        "age_range": {
+          "max": 65,
+          "min": 18,
+        },
+        "custom_audiences": [
+          {
+            "id": "6000003",
+            "name": "Acme Customers — 1% Lookalike",
+            "role": "lookalike_1pct",
+          },
+        ],
+        "excluded_custom_audiences": [
+          {
+            "id": "6000001",
+            "name": "Acme Customers — Past Customers",
+            "role": "past_customers",
+          },
+        ],
+        "geo_locations": {
+          "countries": [
+            "US",
+          ],
+          "custom_locations": [],
+          "regions": [],
+        },
+        "targeting_automation": {
+          "advantage_audience": 1,
+        },
+      },
+    },
+    {
+      "ads_per_ad_set": 4,
+      "billing_event": "IMPRESSIONS",
+      "budget_split_pct": 25,
+      "name": "Retention — Past Customers",
+      "optimization_event": "PURCHASE",
+      "optimization_goal": "OFFSITE_CONVERSIONS",
+      "role": "retention",
+      "targeting": {
+        "age_range": {
+          "max": 65,
+          "min": 18,
+        },
+        "custom_audiences": [
+          {
+            "id": "6000001",
+            "name": "Acme Customers — Past Customers",
+            "role": "past_customers",
+          },
+        ],
+        "excluded_custom_audiences": [],
+        "geo_locations": {
+          "countries": [
+            "US",
+          ],
+          "custom_locations": [],
+          "regions": [],
+        },
+        "targeting_automation": {
+          "advantage_audience": 0,
+        },
+      },
+    },
+  ],
+  "audit": {
+    "entries": [
+      {
+        "explanation": "We aim for $17.32 CPA — 70% of your gross margin per sale. Reserves 30% contribution.",
+        "inputs": {
+          "aov_cents": 4500,
+          "buffer_pct": 0.3,
+          "margin_percent": 55,
+        },
+        "key": "target_cpa_cents",
+        "output": 1732,
+        "reason_code": "aov_margin_buffer",
+      },
+      {
+        "explanation": "AOV per order: $45.00 from product unit price (no basket AOV available yet). Under-counts cross-sell — connect order history for a more accurate per-order revenue figure.",
+        "inputs": {
+          "product_unit_price_cents": 4500,
+        },
+        "key": "aov_source",
+        "output": 4500,
+        "reason_code": "product_price_fallback",
+      },
+      {
+        "explanation": "You'll generate ~202 purchases per week — well above Meta's 50-event learning threshold.",
+        "inputs": {
+          "daily_budget_cents": 50000,
+          "has_pixel": true,
+          "target_cpa_cents": 1732,
+        },
+        "key": "optimization_event",
+        "output": "PURCHASE",
+        "reason_code": "weekly_purchases_above_50",
+      },
+      {
+        "explanation": "Your product has 1,450 customers with a 34% repeat rate. Retention is economically justified, and your budget supports both ad sets through Meta's learning phase.",
+        "inputs": {
+          "cohort_size": 1450,
+          "daily_budget_cents": 50000,
+          "repeat_rate": 0.34,
+          "target_cpa_cents": 1732,
+        },
+        "key": "ad_set_count",
+        "output": {
+          "count": 2,
+          "retention_eligible": true,
+        },
+        "reason_code": "retention_justified",
+      },
+      {
+        "explanation": "Prospecting gets 12 ads at $375/day. Retention gets 4 at $125/day.",
+        "inputs": {
+          "prospecting_spend": 37500,
+          "retention_spend": 12500,
+          "target_cpa_cents": 1732,
+        },
+        "key": "ads_per_ad_set",
+        "output": {
+          "prospecting": 12,
+          "retention": 4,
+        },
+        "reason_code": "budget_signal_tier",
+      },
+    ],
+  },
+  "campaign": {
+    "bid_strategy": "LOWEST_COST_WITHOUT_CAP",
+    "budget_period": "lifetime",
+    "buying_type": "AUCTION",
+    "daily_budget_cents": null,
+    "expected_advantage_state": "ADVANTAGE_PLUS_SALES",
+    "lifetime_budget_cents": 700000,
+    "name": "Acme Candles — Blackthorn Candle",
+    "objective": "OUTCOME_SALES",
+    "promoted_object": {
+      "application_id": null,
+      "custom_event_type": "PURCHASE",
+      "object_store_url": null,
+      "page_id": null,
+      "pixel_id": "123456789",
+    },
+    "schedule": {
+      "duration_days": 14,
+      "end_date": "2026-05-09",
+      "start_date": "2026-04-25",
+    },
+  },
+  "economics": {
+    "aov_cents": 4500,
+    "aov_provenance": {
+      "source": "product_price",
+    },
+    "contribution_buffer_pct": 0.3,
+    "expected_cpa_cents": null,
+    "margin_percent": 55,
+    "min_daily_budget_cents": 12372,
+    "projected_weekly_conversions": 202,
+    "target_cpa_cents": 1732,
+  },
+}
+`;
+
+exports[`buildSalesPlan — GOLDEN regression (locks SALES math + structure) > E: low daily budget → optimization-event cascade below 50 purchases/wk 1`] = `
+{
+  "ad_sets": [
+    {
+      "ads_per_ad_set": 3,
+      "billing_event": "IMPRESSIONS",
+      "budget_split_pct": 100,
+      "name": "Prospecting — US",
+      "optimization_event": "VIEW_CONTENT",
+      "optimization_goal": "OFFSITE_CONVERSIONS",
+      "role": "prospecting",
+      "targeting": {
+        "age_range": {
+          "max": 65,
+          "min": 18,
+        },
+        "custom_audiences": [
+          {
+            "id": "6000003",
+            "name": "Acme Customers — 1% Lookalike",
+            "role": "lookalike_1pct",
+          },
+        ],
+        "excluded_custom_audiences": [
+          {
+            "id": "6000001",
+            "name": "Acme Customers — Past Customers",
+            "role": "past_customers",
+          },
+        ],
+        "geo_locations": {
+          "countries": [
+            "US",
+          ],
+          "custom_locations": [],
+          "regions": [],
+        },
+        "targeting_automation": {
+          "advantage_audience": 1,
+        },
+      },
+    },
+  ],
+  "audit": {
+    "entries": [
+      {
+        "explanation": "We aim for $17.32 CPA — 70% of your gross margin per sale. Reserves 30% contribution.",
+        "inputs": {
+          "aov_cents": 4500,
+          "buffer_pct": 0.3,
+          "margin_percent": 55,
+        },
+        "key": "target_cpa_cents",
+        "output": 1732,
+        "reason_code": "aov_margin_buffer",
+      },
+      {
+        "explanation": "AOV per order: $45.00 from product unit price (no basket AOV available yet). Under-counts cross-sell — connect order history for a more accurate per-order revenue figure.",
+        "inputs": {
+          "product_unit_price_cents": 4500,
+        },
+        "key": "aov_source",
+        "output": 4500,
+        "reason_code": "product_price_fallback",
+      },
+      {
+        "explanation": "Purchases + carts are below 50/week combined. Optimizing on Landing Page View to give Meta enough signal to learn.",
+        "inputs": {
+          "daily_budget_cents": 3000,
+          "has_pixel": true,
+          "target_cpa_cents": 1732,
+        },
+        "key": "optimization_event",
+        "output": "VIEW_CONTENT",
+        "reason_code": "cascade_to_vc",
+      },
+      {
+        "explanation": "Not enough order history for this product yet. Retention ads need ~1,000+ repeat customers — connect Shopify (or let order history build up) to enable a retention ad set.",
+        "inputs": {
+          "cohort_size": 0,
+          "daily_budget_cents": 3000,
+          "repeat_rate": 0,
+          "target_cpa_cents": 1732,
+        },
+        "key": "ad_set_count",
+        "output": {
+          "count": 1,
+          "retention_eligible": false,
+        },
+        "reason_code": "no_cohort",
+      },
+      {
+        "explanation": "Prospecting gets 3 ads at $30/day.",
+        "inputs": {
+          "prospecting_spend": 3000,
+          "retention_spend": 0,
+          "target_cpa_cents": 1732,
+        },
+        "key": "ads_per_ad_set",
+        "output": {
+          "prospecting": 3,
+          "retention": null,
+        },
+        "reason_code": "budget_signal_tier",
+      },
+    ],
+  },
+  "campaign": {
+    "bid_strategy": "LOWEST_COST_WITHOUT_CAP",
+    "budget_period": "daily",
+    "buying_type": "AUCTION",
+    "daily_budget_cents": 3000,
+    "expected_advantage_state": "ADVANTAGE_PLUS_SALES",
+    "lifetime_budget_cents": null,
+    "name": "Acme Candles — Blackthorn Candle",
+    "objective": "OUTCOME_SALES",
+    "promoted_object": {
+      "application_id": null,
+      "custom_event_type": "VIEW_CONTENT",
+      "object_store_url": null,
+      "page_id": null,
+      "pixel_id": "123456789",
+    },
+    "schedule": {
+      "duration_days": 14,
+      "end_date": "2026-05-09",
+      "start_date": "2026-04-25",
+    },
+  },
+  "economics": {
+    "aov_cents": 4500,
+    "aov_provenance": {
+      "source": "product_price",
+    },
+    "contribution_buffer_pct": 0.3,
+    "expected_cpa_cents": null,
+    "margin_percent": 55,
+    "min_daily_budget_cents": 12372,
+    "projected_weekly_conversions": 12,
+    "target_cpa_cents": 1732,
+  },
+}
+`;
+
+exports[`buildSalesPlan — GOLDEN regression (locks SALES math + structure) > F: small cohort → prospecting only (retention not justified) 1`] = `
+{
+  "ad_sets": [
+    {
+      "ads_per_ad_set": 17,
+      "billing_event": "IMPRESSIONS",
+      "budget_split_pct": 100,
+      "name": "Prospecting — US",
+      "optimization_event": "PURCHASE",
+      "optimization_goal": "OFFSITE_CONVERSIONS",
+      "role": "prospecting",
+      "targeting": {
+        "age_range": {
+          "max": 65,
+          "min": 18,
+        },
+        "custom_audiences": [
+          {
+            "id": "6000003",
+            "name": "Acme Customers — 1% Lookalike",
+            "role": "lookalike_1pct",
+          },
+        ],
+        "excluded_custom_audiences": [
+          {
+            "id": "6000001",
+            "name": "Acme Customers — Past Customers",
+            "role": "past_customers",
+          },
+        ],
+        "geo_locations": {
+          "countries": [
+            "US",
+          ],
+          "custom_locations": [],
+          "regions": [],
+        },
+        "targeting_automation": {
+          "advantage_audience": 1,
+        },
+      },
+    },
+  ],
+  "audit": {
+    "entries": [
+      {
+        "explanation": "We aim for $17.32 CPA — 70% of your gross margin per sale. Reserves 30% contribution.",
+        "inputs": {
+          "aov_cents": 4500,
+          "buffer_pct": 0.3,
+          "margin_percent": 55,
+        },
+        "key": "target_cpa_cents",
+        "output": 1732,
+        "reason_code": "aov_margin_buffer",
+      },
+      {
+        "explanation": "AOV per order: $45.00 from product unit price (no basket AOV available yet). Under-counts cross-sell — connect order history for a more accurate per-order revenue figure.",
+        "inputs": {
+          "product_unit_price_cents": 4500,
+        },
+        "key": "aov_source",
+        "output": 4500,
+        "reason_code": "product_price_fallback",
+      },
+      {
+        "explanation": "You'll generate ~202 purchases per week — well above Meta's 50-event learning threshold.",
+        "inputs": {
+          "daily_budget_cents": 50000,
+          "has_pixel": true,
+          "target_cpa_cents": 1732,
+        },
+        "key": "optimization_event",
+        "output": "PURCHASE",
+        "reason_code": "weekly_purchases_above_50",
+      },
+      {
+        "explanation": "Customer cohort (200) is under 1,000. Running prospecting only; grow the list to justify retention.",
+        "inputs": {
+          "cohort_size": 200,
+          "daily_budget_cents": 50000,
+          "repeat_rate": 0.34,
+          "target_cpa_cents": 1732,
+        },
+        "key": "ad_set_count",
+        "output": {
+          "count": 1,
+          "retention_eligible": false,
+        },
+        "reason_code": "small_cohort",
+      },
+      {
+        "explanation": "Prospecting gets 17 ads at $500/day.",
+        "inputs": {
+          "prospecting_spend": 50000,
+          "retention_spend": 0,
+          "target_cpa_cents": 1732,
+        },
+        "key": "ads_per_ad_set",
+        "output": {
+          "prospecting": 17,
+          "retention": null,
+        },
+        "reason_code": "budget_signal_tier",
+      },
+    ],
+  },
+  "campaign": {
+    "bid_strategy": "LOWEST_COST_WITHOUT_CAP",
+    "budget_period": "daily",
+    "buying_type": "AUCTION",
+    "daily_budget_cents": 50000,
+    "expected_advantage_state": "ADVANTAGE_PLUS_SALES",
+    "lifetime_budget_cents": null,
+    "name": "Acme Candles — Blackthorn Candle",
+    "objective": "OUTCOME_SALES",
+    "promoted_object": {
+      "application_id": null,
+      "custom_event_type": "PURCHASE",
+      "object_store_url": null,
+      "page_id": null,
+      "pixel_id": "123456789",
+    },
+    "schedule": {
+      "duration_days": 14,
+      "end_date": "2026-05-09",
+      "start_date": "2026-04-25",
+    },
+  },
+  "economics": {
+    "aov_cents": 4500,
+    "aov_provenance": {
+      "source": "product_price",
+    },
+    "contribution_buffer_pct": 0.3,
+    "expected_cpa_cents": null,
+    "margin_percent": 55,
+    "min_daily_budget_cents": 12372,
+    "projected_weekly_conversions": 202,
+    "target_cpa_cents": 1732,
+  },
+}
+`;
