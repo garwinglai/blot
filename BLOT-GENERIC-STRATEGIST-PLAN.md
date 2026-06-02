@@ -535,6 +535,59 @@ eval gates the flag flip.
 
 ---
 
+## 14. v4/v5 representation collapse — migration design (the invert's wiring blocker)
+
+**Status:** designed, grounded in a verified consumer map (2026-06-02). User chose the full
+collapse over the assembler bridge. This is the gate that lets the proven invert (§13) go live.
+
+**Why it exists:** two plan representations coexist. (a) Canonical `plan_data.campaigns[]`
+(`PlanOutputSchema`-derived) — the proposed_plan, → `llmPlanToPlanData` → push. (b) The flat
+`plan_data.ad_sets` duplicate + the per-objective builder structure (`buildSalesPlan` →
+`{campaign, ad_sets, economics}`) which also feeds dashboard economics/game_plan. The invert
+routes to the builders (shape b) but the live flow expects shape (a) — so it can't wire until
+the shapes are one.
+
+**Verified consumer surface (the "don't attempt blind" map):**
+- `campaigns[]` readers (~25): push, customer-list, campaign-actions/execute, aggregate-benchmarks
+  cron, planViewModel, getCampaignsFromPlan, llmPlanToPlanData, detectCascadedChanges,
+  rollupMetricsFromCampaigns, evaluatePlanChange, applyProductLearnings, computeBudgetStrategy,
+  proposePlanDocument, computeSoftWarnings, sanityCheck/*, runBlot, …
+- flat `ad_sets` readers (~20, the duplicate to retire): plans/[id] route, push, **campaign-actions/execute**,
+  resolveListFromPlan, getCampaignsFromPlan, buildCampaignStructure, guardrails (maxAdSetLogic,
+  audienceStrategy, signalDensity), buildDecisionWhys, buildPlanAlerts, planAudit, planNeedsPixel,
+  buildPlanStructure, generateCreativeBatch, computeSoftWarnings, planContextHelpers (UI), …
+- `getCampaignsFromPlan` already normalizes reads (campaigns[] first, flat as fallback). **This is
+  the lever** — most readers can be migrated by routing through it.
+
+**Canonical target:** `plan_data.campaigns[]` is the single source. The flat `ad_sets` is retired.
+campaign-actions/execute + push already read `campaigns[].ad_sets` FIRST and flat only as fallback,
+so the direction is aligned with existing code, not against it.
+
+**Ordered migration (each step independently verifiable; flag-off untouched until the last):**
+1. **Route every flat-`ad_sets` reader through `getCampaignsFromPlan`** (the normalizer). Pure
+   read-path change; unit-test each migrated reader against both shapes. No writes change yet.
+2. **Stop writing the flat duplicate** once all readers go through the normalizer. Snapshot/unit
+   tests confirm plan_data shape; getCampaignsFromPlan's flat-fallback stays for any legacy row.
+3. **Wire the invert (§13) to produce canonical `campaigns[]`** — the assembler from builder
+   structure → `campaigns[]` becomes trivial once that's the only shape (no dual maintenance).
+4. **Dashboard economics/game_plan**: these read the builder structure today; keep the builders
+   producing them (memory: builders are NOT deletable — they feed the dashboard), but ensure the
+   canonical `campaigns[]` is the structural source.
+
+**THE IRREDUCIBLE RISK:** `campaign-actions/execute` + `push` are live Meta-mutation (money) paths
+that **cannot be runtime-tested while the Meta app is in dev mode.** Mitigation: (a) exhaustive
+UNIT tests of their read logic against both shapes (the read selection IS testable); (b) a
+**hold-until-Meta-live gate** on verifying the actual Meta API call — do not consider the
+mutation legs "verified" until they're exercised against live Meta. This is the one place the
+collapse can't be fully proven now; surface it explicitly, don't paper over it.
+
+**Sequencing recommendation:** steps 1-3 are testable now and unblock the invert behind the flag.
+The Meta-mutation verification (the untestable leg) waits for Meta-live — so the flag does NOT
+flip on in production for push-bearing flows until that leg is verified live. The invert can be
+exercised end-to-end behind the flag (plan generation + dashboard) before then.
+
+---
+
 ## GSTACK REVIEW REPORT
 
 | Review | Trigger | Why | Runs | Status | Findings |
