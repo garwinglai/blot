@@ -11,6 +11,8 @@
  * - Short sentences. 5 words over 15 when possible.
  */
 
+import { getAdSetsFromPlan } from "@/lib/ads/draft";
+
 const dollars = (cents) => (cents == null ? null : Math.round(cents / 100));
 const fmtMoney = (cents) => {
   const d = dollars(cents);
@@ -54,7 +56,7 @@ export function buildPlanStructureText(planData) {
   const lp = planData.learning_phase || {};
   const projectedPerDay = lp.projected_events_per_day;
   const daysToExit = lp.days_to_exit;
-  const adSetCount = Array.isArray(planData.ad_sets) ? planData.ad_sets.length : null;
+  const adSetCount = getAdSetsFromPlan(planData).length;
   const refresh = planData.refresh_cadence;
 
   const summary =

@@ -5,6 +5,8 @@
  * differently than data from before the change.
  */
 
+import { getAdSetsFromPlan } from "@/lib/ads/draft";
+
 const BUDGET_CHANGE_THRESHOLD = 0.20; // 20% budget change = version bump
 
 /**
@@ -82,7 +84,7 @@ export function buildStrategicSnapshot(planData) {
     objective: planData.objective,
     budget_cents: planData.budget_cents,
     audience_type: planData.audience?.type || "cold",
-    ad_set_count: planData.ad_sets?.length || 0,
+    ad_set_count: getAdSetsFromPlan(planData).length,
     creative_angles: planData.creative_direction?.angles || [],
     target_roas: planData.success_metrics?.target_roas || null,
     target_cpa_cents: planData.success_metrics?.target_cpa_cents || null,

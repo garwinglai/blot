@@ -1,2 +1,2 @@
 export { buildCampaignStructure } from "./buildCampaignStructure";
-export { getCampaignsFromPlan } from "./getCampaignsFromPlan";
+export { getCampaignsFromPlan, getAdSetsFromPlan } from "./getCampaignsFromPlan";
