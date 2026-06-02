@@ -5,7 +5,11 @@
  *   remove_background  clean cutout (birefnet)
  *   generate_ad        place one or more products into a generated scene
  *   compose_images     place a subject from one image into a background image
+ *   replicate_ad       recreate a reference ad's style with the user's own elements
  *   upscale_image      resolution boost (clarity-upscaler)
+ *   generate_reel      animate a product image into a short vertical clip
+ *                      (image-to-video) — gated behind REEL_GENERATION_ENABLED
+ *                      while output quality is being validated.
  *
  * Always registered. The LLM only calls these when the user has an image +
  * a relevant request; a missing FAL key surfaces as a clean tool error.
@@ -15,7 +19,9 @@ import { createEditImageTool } from "./editImage";
 import { createRemoveBackgroundTool } from "./removeBackground";
 import { createGenerateAdTool } from "./generateAd";
 import { createComposeImagesTool } from "./composeImages";
+import { createReplicateAdTool } from "./replicateAd";
 import { createUpscaleImageTool } from "./upscaleImage";
+import { createGenerateReelTool } from "./generateReel";
 
 export function buildImageTools(context = {}) {
   return {
@@ -23,6 +29,12 @@ export function buildImageTools(context = {}) {
     remove_background: createRemoveBackgroundTool(context),
     generate_ad: createGenerateAdTool(context),
     compose_images: createComposeImagesTool(context),
+    replicate_ad: createReplicateAdTool(context),
     upscale_image: createUpscaleImageTool(context),
+    // Reel generation is expensive + slow; keep it off until we've validated
+    // the output. Flip REEL_GENERATION_ENABLED=true to test it.
+    ...(process.env.REEL_GENERATION_ENABLED === "true"
+      ? { generate_reel: createGenerateReelTool(context) }
+      : {}),
   };
 }

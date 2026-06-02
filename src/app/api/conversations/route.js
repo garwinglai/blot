@@ -266,11 +266,11 @@ export async function GET(request) {
       },
     }));
 
-    // Flag which conversations produced a search (research_results) or an
-    // asset (generated_images). Both live on chat_messages.metadata, not the
-    // conversation row. Derived with two lightweight lookups scoped to THIS
-    // page's ids (so they stay bounded under pagination, not whole-history
-    // scans). Failures default to no flag — never break the list.
+    // Flag which conversations produced a search or an asset (generated_images).
+    // A "search" is Facebook ad research (research_results). All live on
+    // chat_messages.metadata, not the conversation row. Derived with lightweight
+    // lookups scoped to THIS page's ids (so they stay bounded under pagination,
+    // not whole-history scans). Failures default to no flag — never break the list.
     const ids = cleaned.map((c) => c.id);
     if (ids.length) {
       const [researchRes, assetRes] = await Promise.all([
@@ -285,7 +285,9 @@ export async function GET(request) {
           .in("conversation_id", ids)
           .not("metadata->generated_images", "is", null),
       ]);
-      const researchSet = new Set((researchRes.data || []).map((r) => r.conversation_id));
+      const researchSet = new Set(
+        (researchRes.data || []).map((r) => r.conversation_id),
+      );
       const assetSet = new Set((assetRes.data || []).map((r) => r.conversation_id));
       for (const conv of cleaned) {
         conv.has_research = researchSet.has(conv.id);

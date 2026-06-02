@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { MagnifyingGlassIcon, BookmarkIcon, XMarkIcon } from "@heroicons/react/24/outline";
+import { MagnifyingGlassIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import EmptyState from "@/components/ui/EmptyState/EmptyState";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import {
@@ -10,6 +10,8 @@ import {
   unsaveCompetitorAd,
 } from "@/hooks/research/useSavedCompetitorAds";
 import ResearchTabs from "./ResearchTabs";
+import ResearchTip from "./ResearchTip";
+import SavedLibrary from "./SavedLibrary";
 import CompetitorAdCard from "./CompetitorAdCard";
 import CompetitorAdModal from "./CompetitorAdModal";
 
@@ -63,14 +65,28 @@ export default function ResearchPanel() {
     setSelectedAd(null);
   }, []);
 
-  // Clear results: empty the panel AND the conversation's cached set so it stays
-  // empty on the next visit (until new research runs).
+  // Durably persist the conversation's research set onto its research message so
+  // it survives reload (find-more pages live only in client state otherwise).
+  // Fire-and-forget: the session cache already reflects the change.
+  const persistResearch = useCallback((ads, nextCursor) => {
+    const id = convIdRef.current;
+    if (!id) return;
+    fetch("/api/research/latest", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ conversationId: id, ads, cursor: nextCursor ?? null }),
+    }).catch(() => {});
+  }, []);
+
+  // Clear results: empty the panel, its session cache, and the persisted set so
+  // it stays empty on the next visit and after reload (until new research runs).
   const clearSearch = useCallback(() => {
     clearDisplay();
     if (convIdRef.current) {
       cacheRef.current.set(convIdRef.current, { ads: [], searchTerm: null, country: "US", cursor: null });
     }
-  }, [clearDisplay]);
+    persistResearch([], null);
+  }, [clearDisplay, persistResearch]);
 
   // A chat "View competitor ads" card opens the panel with a specific payload —
   // show it immediately (no DB round-trip) and cache it for this conversation.
@@ -99,12 +115,12 @@ export default function ResearchPanel() {
 
     if (!convId) { clearDisplay(); setLoading(false); return; }
 
-    const cached = cacheRef.current.get(convId);
-    if (cached) {
-      setSearchAds(cached.ads || []);
-      setSearchTerm(cached.searchTerm ?? null);
-      setCountry(cached.country || "US");
-      setCursor(cached.cursor ?? null);
+    const cachedAds = cacheRef.current.get(convId);
+    if (cachedAds) {
+      setSearchAds(cachedAds.ads || []);
+      setSearchTerm(cachedAds.searchTerm ?? null);
+      setCountry(cachedAds.country || "US");
+      setCursor(cachedAds.cursor ?? null);
       setLoading(false);
       return;
     }
@@ -132,26 +148,58 @@ export default function ResearchPanel() {
       .finally(() => { if (forConv === convIdRef.current) setLoading(false); });
   }, [convId, clearDisplay, setResearch]);
 
+  // Optimistic save: drop a placeholder row into the SWR cache immediately so
+  // the bookmark flips filled the instant the user clicks (no wait on the POST),
+  // then swap in the real row. rollbackOnError restores the cache if the save
+  // fails. revalidate:false — the POST returns the authoritative row, so no refetch.
   const handleSave = async (ad) => {
+    const optimisticRow = {
+      id: `optimistic-${ad.id}`,
+      meta_ad_id: ad.id,
+      search_term: searchTerm,
+      ad_data: ad,
+    };
     try {
-      await saveCompetitorAd(
-        {
-          meta_ad_id: ad.id,
-          search_term: searchTerm,
-          ad_data: ad,
+      await mutate(
+        async (current) => {
+          const saved = await saveCompetitorAd({ meta_ad_id: ad.id, search_term: searchTerm, ad_data: ad });
+          const others = (current?.ads || []).filter((r) => r.meta_ad_id !== ad.id);
+          return { ...current, ads: [saved, ...others] };
         },
-        mutate,
+        {
+          optimisticData: (current) => {
+            const others = (current?.ads || []).filter((r) => r.meta_ad_id !== ad.id);
+            return { ...current, ads: [optimisticRow, ...others] };
+          },
+          rollbackOnError: true,
+          revalidate: false,
+        },
       );
     } catch (err) {
       console.error("[ResearchPanel] save failed:", err.message);
     }
   };
 
+  // Optimistic unsave by row id — remove the row from the cache right away.
+  const removeRowOptimistically = async (rowId) => {
+    await mutate(
+      async (current) => {
+        await unsaveCompetitorAd(rowId);
+        return { ...current, ads: (current?.ads || []).filter((r) => r.id !== rowId) };
+      },
+      {
+        optimisticData: (current) => ({ ...current, ads: (current?.ads || []).filter((r) => r.id !== rowId) }),
+        rollbackOnError: true,
+        revalidate: false,
+      },
+    );
+  };
+
   const handleUnsaveByMetaId = async (metaAdId) => {
     const row = savedAds.find((a) => a.meta_ad_id === metaAdId);
     if (!row) return;
     try {
-      await unsaveCompetitorAd(row.id, mutate);
+      await removeRowOptimistically(row.id);
     } catch (err) {
       console.error("[ResearchPanel] unsave failed:", err.message);
     }
@@ -159,7 +207,7 @@ export default function ResearchPanel() {
 
   const handleUnsaveByRowId = async (rowId) => {
     try {
-      await unsaveCompetitorAd(rowId, mutate);
+      await removeRowOptimistically(rowId);
     } catch (err) {
       console.error("[ResearchPanel] unsave failed:", err.message);
     }
@@ -179,12 +227,9 @@ export default function ResearchPanel() {
       const data = await res.json();
       const seen = new Set(searchAds.map((a) => a.id));
       const fresh = (data.ads || []).filter((a) => !seen.has(a.id)).slice(0, 10);
-      setResearch({
-        ads: [...searchAds, ...fresh],
-        searchTerm,
-        country,
-        cursor: data.cursor || null,
-      });
+      const combined = [...searchAds, ...fresh];
+      setResearch({ ads: combined, searchTerm, country, cursor: data.cursor || null });
+      persistResearch(combined, data.cursor || null); // survive reload
     } catch (err) {
       console.error("[ResearchPanel] find more failed:", err.message);
     } finally {
@@ -200,9 +245,6 @@ export default function ResearchPanel() {
     if (selectedSaved) handleUnsaveByMetaId(selectedAd.id);
     else handleSave(selectedAd);
   };
-
-  const isSearchEmpty = activeTab === "search" && searchAds.length === 0 && !loading;
-  const isSavedEmpty = activeTab === "saved" && savedAds.length === 0;
 
   return (
     <div className="flex flex-col h-full overflow-hidden p-3">
@@ -224,62 +266,58 @@ export default function ResearchPanel() {
         )}
       </div>
 
-      <ResearchTabs
-        activeTab={activeTab}
-        onChange={setActiveTab}
-        searchCount={searchAds.length}
-        savedCount={savedAds.length}
-      />
+      <div className="mb-3">
+        <ResearchTip />
+      </div>
 
-      <div className="flex-1 min-h-0 overflow-y-auto mt-3">
-        {activeTab === "search" && loading && searchAds.length === 0 && (
-          <p className="text-sm text-slate/65 text-center mt-8">Loading research…</p>
-        )}
-        {isSearchEmpty && (
-          <EmptyState
-            icon={<MagnifyingGlassIcon className="w-10 h-10" />}
-            title="Find competitor ads"
-            description="Ask Blot in chat to find competitors with keywords. The top ads will appear here."
+      <div className="mt-1">
+        <ResearchTabs
+          activeTab={activeTab}
+          onChange={setActiveTab}
+          searchCount={searchAds.length}
+          savedCount={savedAds.length}
+        />
+      </div>
+
+      <div className="@container flex-1 min-h-0 overflow-y-auto mt-3">
+        {activeTab === "saved" ? (
+          <SavedLibrary
+            rows={savedAds}
+            onUnsave={handleUnsaveByRowId}
+            onOpenAd={setSelectedAd}
           />
-        )}
-        {isSavedEmpty && (
-          <EmptyState
-            icon={<BookmarkIcon className="w-10 h-10" />}
-            title="No saved ads yet"
-            description="Save ads from Search to keep them here for later."
-          />
-        )}
-        {activeTab === "search" && searchAds.length > 0 && (
+        ) : (
           <>
-            <p className="text-xs text-slate/65 leading-relaxed mb-3 px-1">
-              {"Meta doesn't share competitors' spend or results. The best public signal is how long an ad has run, so these are sorted longest-running first."}
-            </p>
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-3">
-              {searchAds.map((ad) => (
-                <CompetitorAdCard
-                  key={ad.id}
-                  ad={ad}
-                  saved={savedIds.has(ad.id)}
-                  onSave={() => handleSave(ad)}
-                  onUnsave={() => handleUnsaveByMetaId(ad.id)}
-                  onOpen={() => setSelectedAd(ad)}
-                />
-              ))}
-            </div>
-          </>
-        )}
-        {activeTab === "saved" && savedAds.length > 0 && (
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-3">
-            {savedAds.map((row) => (
-              <CompetitorAdCard
-                key={row.id}
-                ad={row.ad_data}
-                saved
-                onUnsave={() => handleUnsaveByRowId(row.id)}
-                onOpen={() => setSelectedAd(row.ad_data)}
+            {loading && searchAds.length === 0 && (
+              <p className="text-sm text-slate/65 text-center mt-8">Loading research…</p>
+            )}
+            {!loading && searchAds.length === 0 && (
+              <EmptyState
+                icon={<MagnifyingGlassIcon className="w-10 h-10" />}
+                title="Find competitor ads"
+                description="Ask Blot in chat to find competitors with keywords. The top ads will appear here."
               />
-            ))}
-          </div>
+            )}
+            {searchAds.length > 0 && (
+              <>
+                <p className="text-xs text-slate/65 leading-relaxed mb-3 px-1">
+                  {"Meta doesn't share competitors' spend or results. The best public signal is how long an ad has run, so these are sorted longest-running first."}
+                </p>
+                <div className="grid grid-cols-1 @min-[360px]:grid-cols-2 @min-[520px]:grid-cols-3 @min-[860px]:grid-cols-4 gap-3">
+                  {searchAds.map((ad) => (
+                    <CompetitorAdCard
+                      key={ad.id}
+                      ad={ad}
+                      saved={savedIds.has(ad.id)}
+                      onSave={() => handleSave(ad)}
+                      onUnsave={() => handleUnsaveByMetaId(ad.id)}
+                      onOpen={() => setSelectedAd(ad)}
+                    />
+                  ))}
+                </div>
+              </>
+            )}
+          </>
         )}
       </div>
 

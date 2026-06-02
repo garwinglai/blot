@@ -39,7 +39,11 @@ export function filterAssets(assets, { activeTab, searchQuery, category }) {
 
   // Filter by category
   if (category && category !== "all") {
-    if (category === "logo") {
+    if (category === "video") {
+      filtered = filtered.filter((asset) => asset.mimeType?.startsWith("video/"));
+    } else if (category === "image") {
+      filtered = filtered.filter((asset) => asset.mimeType?.startsWith("image/"));
+    } else if (category === "logo") {
       filtered = filtered.filter((asset) => asset.isLogo || asset.assetCategory === "logo");
     } else if (category === "product") {
       filtered = filtered.filter((asset) => asset.assetCategory === "product");

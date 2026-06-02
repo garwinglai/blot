@@ -140,3 +140,17 @@ export function extractImageUrl(data) {
   if (Array.isArray(data.images) && data.images[0]?.url) return data.images[0].url;
   return null;
 }
+
+/**
+ * Pull the output video URL from a Fal result. Video models return
+ *   { video: { url } }   (Kling, Wan, most i2v models)
+ * with a couple of looser fallbacks seen in the wild. Returns null if absent.
+ */
+export function extractVideoUrl(data) {
+  if (!data) return null;
+  if (data.video?.url) return data.video.url;
+  if (typeof data.video === "string") return data.video;
+  if (Array.isArray(data.videos) && data.videos[0]?.url) return data.videos[0].url;
+  if (data.video_url) return data.video_url;
+  return null;
+}

@@ -564,6 +564,7 @@ export async function runBlot(args) {
   let intakeCardRequest = null;
   let researchResults = null;
   let generatedImages = null;
+  let generatedVideos = null;
   let hadThinking = false;
 
   try {
@@ -660,6 +661,14 @@ export async function runBlot(args) {
         console.info("[blot:diag] runBlot: accumulated generated_images chunk", {
           count: chunk.generatedImages.length,
           total: generatedImages.length,
+        });
+      } else if (chunk.generatedVideos) {
+        // generate_reel results — same accumulation as images, stamped onto
+        // messageMetadata.generated_videos below.
+        generatedVideos = (generatedVideos || []).concat(chunk.generatedVideos);
+        console.info("[blot:diag] runBlot: accumulated generated_videos chunk", {
+          count: chunk.generatedVideos.length,
+          total: generatedVideos.length,
         });
       } else if (chunk.content) {
         safeEnqueue(
@@ -879,6 +888,7 @@ export async function runBlot(args) {
     ...(enrichedIntakeCardRequest && { intake_card_request: enrichedIntakeCardRequest }),
     ...(researchResults && { research_results: researchResults }),
     ...(generatedImages && generatedImages.length && { generated_images: generatedImages }),
+    ...(generatedVideos && generatedVideos.length && { generated_videos: generatedVideos }),
     blot_unified: true,
   };
   console.info("[blot:diag] runBlot: messageMetadata assembled", {

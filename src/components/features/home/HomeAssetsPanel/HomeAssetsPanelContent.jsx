@@ -43,7 +43,7 @@ export default function HomeAssetsPanelContent({
             {isDragging ? "Drop to upload" : "No assets yet"}
           </p>
           <p className={`text-[10px] mt-1 transition-colors ${isDragging ? "text-plum/70" : "text-slate/40"}`}>
-            {isDragging ? "Images & PDFs up to 10MB" : "Use Upload or drag files here"}
+            {isDragging ? "Images & PDFs up to 10MB, videos up to 100MB" : "Use Upload or drag files here"}
           </p>
         </div>
       </div>
@@ -62,7 +62,7 @@ export default function HomeAssetsPanelContent({
         className={`grid gap-3 ${
           isCollapsed
             ? "grid-cols-1"
-            : "[grid-template-columns:repeat(auto-fill,130px)]"
+            : "[grid-template-columns:repeat(auto-fill,minmax(140px,1fr))]"
         }`}
       >
         {assets.map((asset) => (

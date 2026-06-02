@@ -4,8 +4,9 @@ import { useRef } from "react";
 import { ArrowTopRightOnSquareIcon, BookmarkIcon } from "@heroicons/react/24/outline";
 import { BookmarkIcon as BookmarkSolidIcon } from "@heroicons/react/24/solid";
 import Modal from "@/components/ui/Modal/Modal";
-import PlatformIcon from "./PlatformIcon";
-import { BrandLogo, StatusLine } from "./adShared";
+import { BrandLogo, PlatformLinks, StatusLine } from "./adShared";
+import { useMediaSrc } from "./media";
+import ResearchVideo from "./ResearchVideo";
 
 /**
  * Full-size view of a competitor ad. Plays the video when there is one, shows
@@ -14,6 +15,8 @@ import { BrandLogo, StatusLine } from "./adShared";
  */
 export default function CompetitorAdModal({ ad, isOpen, onClose, saved, onToggleSave }) {
   const copyRef = useRef(null);
+  const cover = useMediaSrc(ad?.creative_image_url);
+  const video = useMediaSrc(ad?.creative_video_url);
 
   // Route wheel scrolling from anywhere in the modal to the copy region, so the
   // user doesn't have to hover the text itself to read past the fold.
@@ -35,26 +38,28 @@ export default function CompetitorAdModal({ ad, isOpen, onClose, saved, onToggle
     <Modal isOpen={isOpen} onClose={onClose} showCloseButton maxWidth="max-w-2xl">
       {/* Fixed creative + footer, only the copy scrolls. Definite max-h on the
           column lets the middle region (flex-1 min-h-0) own the overflow. */}
-      <div className="flex flex-col gap-4 max-h-[80vh]" onWheel={handleWheel}>
-        {/* Creative — shown whole, never cropped. shrink-0 stops the flex column
-            from squeezing this box below the image height (which, with the
-            centered overflow-hidden, would clip the top + bottom); the modal body
-            scrolls instead. object-contain + max-w-full fits any aspect ratio. */}
-        <div className="shrink-0 rounded-lg overflow-hidden bg-slate/8 flex items-center justify-center">
+      <div className="flex flex-col gap-4 h-[80vh]" onWheel={handleWheel}>
+        {/* Creative — half the modal height, reserved up front (definite box, not
+            content-sized). object-contain + max-w/h-full fits any aspect ratio
+            without cropping; the bg letterboxes when the ad isn't 2:1-ish. */}
+        <div className="shrink-0 h-1/2 rounded-lg overflow-hidden bg-slate/8 flex items-center justify-center">
           {ad.creative_video_url ? (
-            <video
-              src={ad.creative_video_url}
-              poster={ad.creative_image_url || undefined}
-              controls
-              playsInline
-              className="mx-auto max-w-full max-h-[40vh] object-contain"
+            // Always render the player (with the poster frame) for video ads, so
+            // playback + the fullscreen button are always offered. fbcdn video
+            // urls are flaky; degrading to a static image dropped the button.
+            <ResearchVideo
+              src={video.src}
+              poster={cover.src || undefined}
+              onError={video.onError}
+              className="mx-auto max-w-full max-h-full object-contain"
             />
-          ) : ad.creative_image_url ? (
+          ) : cover.src && !cover.failed ? (
             /* eslint-disable-next-line @next/next/no-img-element */
             <img
-              src={ad.creative_image_url}
+              src={cover.src}
               alt={`${ad.page_name || "Brand"} ad creative`}
-              className="mx-auto max-w-full max-h-[40vh] object-contain"
+              onError={cover.onError}
+              className="mx-auto max-w-full max-h-full object-contain"
             />
           ) : (
             <div className="w-40 mx-auto">
@@ -92,9 +97,7 @@ export default function CompetitorAdModal({ ad, isOpen, onClose, saved, onToggle
         {/* Platforms + CTA + open on Meta (fixed footer) */}
         <div className="shrink-0 flex items-center justify-between gap-3 pt-3 border-t border-silver/30">
           <div className="flex items-center gap-3 min-w-0 text-slate/65">
-            <div className="flex items-center gap-2">
-              {platforms.map((p) => <PlatformIcon key={p} platform={p} />)}
-            </div>
+            <PlatformLinks ad={ad} platforms={platforms} className="gap-2" />
             {ad.cta_text && (
               <span className="text-xs px-2 py-0.5 rounded border border-slate/15 text-slate shrink-0">
                 {ad.cta_text}

@@ -8,6 +8,8 @@ import UploadSourcesPopover from "./UploadSourcesPopover";
 
 const CATEGORY_OPTIONS = [
   { key: "all", label: "All" },
+  { key: "image", label: "Images" },
+  { key: "video", label: "Videos" },
   { key: "logo", label: "Logos" },
   { key: "product", label: "Products" },
   { key: "lifestyle", label: "Lifestyle" },
@@ -109,18 +111,18 @@ export default function HomeAssetsPanelToolbar({
       ref={uploadBtnRef}
       type="button"
       onClick={() => { toggleUpload(); onUploadClicked?.(); }}
-      className={`shrink-0 flex items-center justify-center p-1.5 rounded-lg transition-colors ${
-        isUploading ? "bg-slate/30 text-slate cursor-not-allowed"
-          : highlightUpload ? "bg-plum text-cream animate-pulse"
-          : "bg-coal text-cream hover:bg-coal/90"
+      className={`shrink-0 inline-flex items-center justify-center w-9 h-9 rounded-lg border transition-colors ${
+        isUploading ? "border-slate/15 text-slate/35 cursor-not-allowed"
+          : highlightUpload ? "border-plum text-plum animate-pulse"
+          : "border-slate/15 text-slate hover:text-ink"
       }`}
       disabled={isUploading}
       aria-label="Upload"
     >
       {isUploading ? (
-        <span className="w-3.5 h-3.5 border-2 border-cream/30 border-t-paper rounded-full animate-spin" />
+        <span className="w-4 h-4 border-2 border-slate/30 border-t-ink rounded-full animate-spin" />
       ) : (
-        <ArrowUpTrayIcon className="w-3.5 h-3.5" />
+        <ArrowUpTrayIcon className="w-4 h-4" />
       )}
     </button>
   );
@@ -131,7 +133,7 @@ export default function HomeAssetsPanelToolbar({
       type="file"
       ref={fileInputRef}
       onChange={onUpload}
-      accept=".jpg,.jpeg,.png,.gif,.webp,.svg,.pdf"
+      accept=".jpg,.jpeg,.png,.gif,.webp,.svg,.pdf,.mp4,.mov,.webm"
       multiple
       disabled={isUploading}
       className="sr-only"
@@ -165,12 +167,12 @@ export default function HomeAssetsPanelToolbar({
             ref={filterBtnRef}
             type="button"
             onClick={toggleFilter}
-            className={`flex items-center justify-center p-1.5 rounded-lg transition-colors ${
-              category !== "all" ? "bg-coal text-cream" : "text-slate hover:text-ink hover:bg-slate/10"
+            className={`inline-flex items-center justify-center w-9 h-9 rounded-lg border transition-colors ${
+              category !== "all" ? "border-ink text-ink" : "border-slate/15 text-slate hover:text-ink"
             }`}
             aria-label="Filter by category"
           >
-            <FunnelIcon className="w-3 h-3" />
+            <FunnelIcon className="w-4 h-4" />
           </button>
           {showFilter && filterPopoutPos && createPortal(
             <div
@@ -224,12 +226,12 @@ export default function HomeAssetsPanelToolbar({
           <button
             type="button"
             onClick={() => setShowFilter((v) => !v)}
-            className={`shrink-0 flex items-center justify-center p-1.5 rounded-lg transition-colors ${
-              category !== "all" ? "bg-coal text-cream" : "text-slate hover:text-ink hover:bg-slate/10"
+            className={`shrink-0 inline-flex items-center justify-center w-9 h-9 rounded-lg border transition-colors ${
+              category !== "all" ? "border-ink text-ink" : "border-slate/15 text-slate hover:text-ink"
             }`}
             aria-label="Filter by category"
           >
-            <FunnelIcon className="w-3.5 h-3.5" />
+            <FunnelIcon className="w-4 h-4" />
           </button>
           {showFilter && (
             <div className="absolute right-0 top-full mt-1 z-50 min-w-[120px] bg-paper border border-slate/20 rounded-xl shadow-lg py-1">

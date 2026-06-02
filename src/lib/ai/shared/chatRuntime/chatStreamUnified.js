@@ -143,6 +143,15 @@ export async function* chatStreamUnified({
             count: parsed.generated_images.length,
           });
           yield { generatedImages: parsed.generated_images };
+        } else if (Array.isArray(parsed.generated_videos) && parsed.generated_videos.length) {
+          // generate_reel returns persisted, durable video envelope entries.
+          // Same lift as images → runBlot stamps messageMetadata.generated_videos;
+          // ChatMessage renders GeneratedVideoList from there.
+          console.info("[blot:diag] chatStreamUnified: yielding generated_videos chunk", {
+            toolName: part.toolName,
+            count: parsed.generated_videos.length,
+          });
+          yield { generatedVideos: parsed.generated_videos };
         } else if (
           (part.toolName === "list_campaigns"
             || part.toolName === "consult_campaign_summary"

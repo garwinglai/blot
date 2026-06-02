@@ -13,6 +13,7 @@ import AppSidebar from "@/components/features/platform/AppSidebar";
 import ChatHistoryButton from "@/components/features/platform/ChatHistoryButton";
 import WorkspaceShell from "@/components/features/platform/WorkspaceShell";
 import TopBar from "./TopBar";
+import TopBarLogo from "./TopBarLogo";
 
 // Runs from the SSR'd HTML before the platform paints, so dark mode never
 // flashes light first. Only platform routes render this layout, so the public
@@ -120,6 +121,9 @@ export default function PlatformLayout({ children }) {
         <OnboardingGuard>
           <div className="bg-paper h-screen relative flex">
             <PaperTexture />
+            {/* Pinned to the screen's top-left, outside the rail/workspace
+                columns, so the logo aligns flush to the device's left edge. */}
+            <TopBarLogo />
             {/* Full-height left rail — history button + sidebar centered as one
                 unit against the full viewport height. In-flow + shrink-0 so it
                 reserves horizontal space and any opened panel renders to its

@@ -19,12 +19,12 @@ export default function SearchInput({
   autoFocus = false,
 }) {
   const sizes = {
-    sm: "w-40 pl-8 pr-3 py-1 text-xs",
-    md: "w-48 pl-9 pr-3 py-1.5 text-sm",
+    sm: "h-9 pl-8 pr-3 text-xs",
+    md: "h-10 pl-9 pr-3 text-sm",
   };
 
   const iconSizes = {
-    sm: "w-3.5 h-3.5 left-2.5",
+    sm: "w-4 h-4 left-2.5",
     md: "w-4 h-4 left-3",
   };
 
@@ -39,7 +39,7 @@ export default function SearchInput({
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         autoFocus={autoFocus}
-        className={`rounded-lg text-ink placeholder:text-slate outline-none focus:border-slate transition-colors ${sizes[size]}`}
+        className={`w-full rounded-lg border border-slate/15 bg-transparent text-ink placeholder:text-slate outline-none hover:border-ink/40 focus:border-ink transition-colors ${sizes[size]}`}
       />
     </div>
   );

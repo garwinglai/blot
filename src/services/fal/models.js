@@ -40,16 +40,38 @@ export const IMAGE_MODELS = {
   },
 };
 
+// ── Video models ───────────────────────────────────────────────────────────
+// Image-to-video for reel generation. Kling v2.1 (standard) gives strong product
+// motion at a sane price; swap the slug via REEL_VIDEO_MODEL (e.g. "fal-ai/wan-i2v"
+// for cheaper, or a newer Kling) — one line, here only. Reels are vertical (9:16);
+// Kling takes duration as a string enum ("5" | "10").
+const REEL_VIDEO_SLUG =
+  process.env.REEL_VIDEO_MODEL || "fal-ai/kling-video/v2.1/standard/image-to-video";
+
+export const VIDEO_MODELS = {
+  reel: {
+    slug: REEL_VIDEO_SLUG,
+    defaultParams: {
+      duration: "5",
+      aspect_ratio: "9:16",
+      negative_prompt: "blur, distort, low quality, warped product, text artifacts, extra limbs",
+      cfg_scale: 0.5,
+    },
+  },
+};
+
+const ALL_MODELS = { ...IMAGE_MODELS, ...VIDEO_MODELS };
+
 /**
  * Resolve an op to its { slug, defaultParams }. Throws on an unknown op so a
  * typo fails loudly at the call site rather than silently hitting the wrong
  * model.
- * @param {"edit"|"remove_bg"|"upscale"} op
+ * @param {"edit"|"remove_bg"|"upscale"|"reel"} op
  */
 export function modelForOp(op) {
-  const entry = IMAGE_MODELS[op];
+  const entry = ALL_MODELS[op];
   if (!entry) {
-    throw new Error(`[fal/models] Unknown image op: ${op}`);
+    throw new Error(`[fal/models] Unknown op: ${op}`);
   }
   return entry;
 }

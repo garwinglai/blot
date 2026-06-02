@@ -283,13 +283,17 @@ export function useChatOrchestration() {
           navigateToConversation(convId);
           // Set a preview title from the message so the library never shows "Untitled"
           const previewTitle = content.length > 50 ? content.substring(0, 50) + "..." : content;
+          // `refresh` is useSWRInfinite's mutate — `pages` is the array of page
+          // objects, not a single { conversations, nextCursor }. Map the title
+          // update across whichever page holds the new conversation.
           refresh(
-            (current) => ({
-              ...current,
-              conversations: (current?.conversations || []).map((c) =>
-                c.id === convId ? { ...c, title: previewTitle } : c
-              ),
-            }),
+            (pages) =>
+              pages?.map((p) => ({
+                ...p,
+                conversations: (p?.conversations || []).map((c) =>
+                  c.id === convId ? { ...c, title: previewTitle } : c
+                ),
+              })),
             { revalidate: false }
           );
         }

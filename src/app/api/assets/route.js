@@ -23,11 +23,12 @@ export async function GET() {
       );
     }
 
-    // Generate signed URLs for each asset
+    // Generate signed URLs for each asset (videos live in their own bucket)
     const assetsWithUrls = await Promise.all(
       assets.map(async (asset) => {
+        const bucket = asset.file_type === "video" ? "videos" : "assets";
         const { data: signedUrlData } = await supabase.storage
-          .from("assets")
+          .from(bucket)
           .createSignedUrl(asset.storage_path, 31536000); // 1 year
 
         return {
@@ -115,10 +116,10 @@ export async function DELETE(request) {
       return NextResponse.json({ error: "Missing asset id" }, { status: 400 });
     }
 
-    // First get the asset to find storage path
+    // First get the asset to find storage path + bucket
     const { data: asset, error: fetchError } = await supabase
       .from("assets")
-      .select("storage_path")
+      .select("storage_path, file_type")
       .eq("id", id)
       .eq("user_id", user.id)
       .single();
@@ -127,9 +128,10 @@ export async function DELETE(request) {
       return NextResponse.json({ error: "Asset not found" }, { status: 404 });
     }
 
-    // Delete from storage
+    // Delete from storage (videos live in their own bucket)
+    const bucket = asset.file_type === "video" ? "videos" : "assets";
     const { error: storageError } = await supabase.storage
-      .from("assets")
+      .from(bucket)
       .remove([asset.storage_path]);
 
     if (storageError) {

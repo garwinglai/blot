@@ -25,10 +25,11 @@ import { searchAdLibrary } from "@/services/scrapeCreators/adLibrary";
 export function createResearchCompetitorAdsTool() {
   return tool({
     description:
-      "Search the Meta Ad Library for competitor ads matching a keyword and " +
-      "surface the longest-running matches in the Research panel. Use when " +
-      "the user asks to research competitors, see what others are running, " +
-      "study competitor copy/angles, or find inspiration in a niche.\n\n" +
+      "Search the Meta Ad Library for competitor ADS matching a keyword and " +
+      "surface the longest-running matches in the Research panel. Use when the " +
+      "user wants to study competitor ads — they say 'ads', 'Facebook ads', " +
+      "'Meta ads', 'what they're running', 'competitors', or ask to study " +
+      "competitor copy/angles.\n\n" +
       "CRITICAL — pick a FOCUSED 1-3 word keyword competitors would actually " +
       "use in headlines. Translate the user's intent into the keyword:\n" +
       "  • 'show me what meal kit companies are running' → 'meal kit'\n" +

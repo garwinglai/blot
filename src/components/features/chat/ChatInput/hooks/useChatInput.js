@@ -14,6 +14,17 @@ function replaceAssetMention(text, oldName, newName) {
   return text.replace(new RegExp(`#${escaped}(?=\\s|$)`, "g"), `#${newName}`);
 }
 
+/** The text mention an image is tied to: @ProductTitle for product images, #name for assets. */
+function tokenFor(img) {
+  return img.productTitle ? `@${img.productTitle}` : `#${img.name}`;
+}
+
+/** Whether `token` (e.g. "#snow") appears in `text` as a whole mention token. */
+function tokenInText(text, token) {
+  const escaped = token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`${escaped}(?=\\s|$)`).test(text);
+}
+
 /**
  * SessionStorage key for the per-conversation typed-but-unsent draft.
  * Includes "new" as a fallback for the not-yet-created conversation case so a
@@ -34,6 +45,7 @@ const serializeDraft = (id, text, draftImages) =>
       ? draftImages.map((i) => ({
           id: i.id, url: i.url, name: i.name,
           productId: i.productId, productTitle: i.productTitle,
+          fromMention: i.fromMention,
         }))
       : [],
   });
@@ -87,31 +99,60 @@ export default function useChatInput({
     setHighlightedIndex,
     selectedMentions,
     handleInputChange,
-    selectOption,
     handleKeyDown: mentionKeyDown,
     resetMentions,
     pruneMentionsFromText,
   } = useMentions({ assets, products });
 
-  const recordAssetMention = useCallback((assetId, name) => {
-    insertedAssetMentionsRef.current.set(assetId, name);
+  // Tagging or dropping an image makes it ACTIVE in the image role — that's the
+  // contract: an image only reaches the model if it's in the active set, so the
+  // act of tagging selects it (appended in pick order, never capped). The user
+  // can still deselect via cmd/alt-click or remove it with the row's X.
+  const activateImages = useCallback((ids) => {
+    const list = (Array.isArray(ids) ? ids : [ids]).filter(Boolean);
+    if (list.length === 0) return;
+    setActiveImageIds((prev) => {
+      const next = new Set(prev);
+      list.forEach((id) => next.add(id));
+      return next.size === prev.size ? prev : next;
+    });
+    setMultiSelectOrder((prev) => {
+      const seen = new Set(prev);
+      const added = list.filter((id) => !seen.has(id));
+      return added.length ? [...prev, ...added] : prev;
+    });
   }, []);
 
   const { isDragOver, isUploadingDrop, handleDragOver, handleDragLeave, handleDrop } = useChatInputDrop({
-    value,
-    setValue,
     inputRef,
-    pendingCursorRef,
     draftImages,
     setDraftImages,
     onUploadFile,
-    onAssetMentionInserted: recordAssetMention,
+    onImagesAdded: activateImages,
   });
 
-  // The image row is a persistent working set, not tied to the typed text: it
-  // survives sending (when the input clears) and is only emptied per-image via
-  // the thumbnail's X button. So we deliberately do NOT prune draftImages when
-  // a mention leaves the text.
+  // Bidirectional text↔row sync. Tagging a product/asset adds its thumbnail
+  // (handleOptionSelect / drop, which also set fromMention); deleting the
+  // `@product` / `#asset` token here removes that thumbnail again. Only images
+  // added FROM a live mention participate — research drops and post-send
+  // working-set images (fromMention cleared on submit) are independent of the
+  // text and stay put. An image survives if EITHER its literal token is still
+  // present OR its id still resolves against the catalog: the literal check
+  // keeps restored drafts alive before the catalog loads, and the id check
+  // keeps a thumbnail alive across an asset rename (which rewrites the token).
+  useEffect(() => {
+    const resolved = resolveMentionsFromText(value, { products, assets });
+    const productIds = new Set(resolved.products);
+    const assetIds = new Set(resolved.assets);
+    setDraftImages((prev) => {
+      const next = prev.filter((img) => {
+        if (!img.fromMention) return true;
+        if (tokenInText(value, tokenFor(img))) return true;
+        return img.productId ? productIds.has(img.productId) : assetIds.has(img.id);
+      });
+      return next.length === prev.length ? prev : next;
+    });
+  }, [value, products, assets]);
 
   // Prune selectedMentions on every text change. Without this, deleting an
   // @-mention from the input leaves a stale id in state, so submit sends the
@@ -294,12 +335,33 @@ export default function useChatInput({
     if ((!value.trim() && draftImages.length === 0) || disabled) return;
     const messageContent = value.trim() || (draftImages.length > 0 ? "Here are my product images." : "");
 
+    // The reference image(s) for this send — the active selection over the
+    // working set, in pick order. The working set itself stays put so the user
+    // keeps seeing what they're iterating on; it's cleared per-image via the
+    // row's X button.
+    const selected = multiSelectOrder.length > 0
+      ? multiSelectOrder.map((id) => draftImages.find((i) => i.id === id)).filter(Boolean)
+      : draftImages.filter((i) => activeImageIds.has(i.id));
+
     // Resolve mentions from the *final* text, not from accumulated state.
     // State can hold ids the user already deleted from the text (@A → delete →
     // @B leaves both in state). Text is the ground truth — only ids whose
     // `@<title>` / `#<name>` token is actually present in the submitted
-    // message survive.
-    const resolvedMentions = resolveMentionsFromText(messageContent, { products, assets });
+    // message survive. Dropped assets/products no longer write a token into the
+    // text (their thumbnail in the row is the reference), so also fold in the
+    // catalog ids of the attached images to keep product/asset grounding.
+    const textMentions = resolveMentionsFromText(messageContent, { products, assets });
+    const productIds = new Set(textMentions.products);
+    const assetIds = new Set(textMentions.assets);
+    for (const img of selected) {
+      if (img.productId || img.productTitle) {
+        const p = products?.find((x) => x.title === img.productTitle || (x.dbId || x.id) === img.productId);
+        if (p) productIds.add(p.dbId || p.id);
+      } else if (assets?.some((a) => a.id === img.id)) {
+        assetIds.add(img.id);
+      }
+    }
+    const resolvedMentions = { products: Array.from(productIds), assets: Array.from(assetIds) };
 
     // Clear the persisted draft for THIS conversation. Cancel any pending
     // debounced write first so it doesn't resurrect the just-sent draft.
@@ -312,12 +374,8 @@ export default function useChatInput({
     setValue("");
     insertedAssetMentionsRef.current.clear();
     resetMentions();
-    // Attach only the actively selected image(s) — the reference — in pick
-    // order. The working set itself stays put so the user keeps seeing what
-    // they're iterating on; it's cleared per-image via the row's X button.
-    const selected = multiSelectOrder.length > 0
-      ? multiSelectOrder.map((id) => draftImages.find((i) => i.id === id)).filter(Boolean)
-      : draftImages.filter((i) => activeImageIds.has(i.id));
+    // Attach only the actively selected image(s) — the reference (resolved
+    // above) — in pick order.
     const productImages = selected.map((i) => ({ url: i.url, imageName: i.name || "Image" }));
 
     // Sending from a not-yet-created conversation (idle view) creates a new
@@ -329,6 +387,14 @@ export default function useChatInput({
       setDraftImages([]);
       setActiveImageIds(new Set());
       setMultiSelectOrder([]);
+    } else {
+      // Existing conversation: the working set persists across messages so the
+      // user keeps the reference in view. Their mention tokens just left the
+      // (now-cleared) text, so detach these images from text-sync — they become
+      // an independent working set, removable only via the row's X. Batched
+      // with setValue("") above so the reverse-sync effect sees them already
+      // detached and leaves them in place.
+      setDraftImages((prev) => prev.map((i) => (i.fromMention ? { ...i, fromMention: false } : i)));
     }
 
     // Brief visual feedback (scale animation). Released synchronously so the
@@ -369,19 +435,26 @@ export default function useChatInput({
             const newImages = productImages.filter((i) => !existingIds.has(i.id));
             return newImages.length > 0 ? [...prev, ...newImages] : prev;
           });
+          activateImages(productImages.map((i) => i.id));
         }
       } else if (option.type === "asset") {
         if (option.url) {
           setDraftImages((prev) => (prev.some((i) => i.id === option.id) ? prev : [...prev, { id: option.id, url: option.url, name: option.label }]));
+          activateImages(option.id);
         }
-        insertedAssetMentionsRef.current.set(option.id, option.label);
       }
-      const insertedLen = option.label?.length ?? 0;
-      setValue(selectOption(option, value, trigger.triggerIndex));
-      pendingCursorRef.current = trigger.triggerIndex + 1 + insertedLen + 1;
+      // Tagging adds the thumbnail to the row — no @label/#label token in the
+      // text. Remove the trigger the user typed and close the dropdown; the
+      // attached image is the reference (grounding recovered at submit time).
+      const before = value.slice(0, trigger.triggerIndex);
+      const after = value.slice(trigger.triggerIndex + 1 + (trigger.query?.length || 0));
+      const cleaned = before + after;
+      setValue(cleaned);
+      pendingCursorRef.current = before.length;
+      handleInputChange(cleaned, before.length);
       inputRef.current?.focus();
     },
-    [value, trigger, selectOption]
+    [value, trigger, activateImages, handleInputChange]
   );
 
   const openSearchModal = useCallback((type) => {
@@ -475,31 +548,28 @@ export default function useChatInput({
             const newImages = productImages.filter((i) => !existingIds.has(i.id));
             return newImages.length > 0 ? [...prev, ...newImages] : prev;
           });
+          activateImages(productImages.map((i) => i.id));
         }
       } else if (option.type === "asset") {
         if (option.url) {
           setDraftImages((prev) => (prev.some((i) => i.id === option.id) ? prev : [...prev, { id: option.id, url: option.url, name: option.label }]));
+          activateImages(option.id);
         }
-        insertedAssetMentionsRef.current.set(option.id, option.label);
       }
-      const triggerChar = option.type === "product" ? "@" : "#";
-      const insertedLen = option.label?.length ?? 0;
+      // No @label/#label token — the thumbnail is the reference. If a trigger
+      // was open, remove what the user typed; otherwise leave the text as-is.
       if (trigger) {
-        setValue(selectOption(option, value, trigger.triggerIndex));
-        pendingCursorRef.current = trigger.triggerIndex + 1 + insertedLen + 1;
-      } else {
-        const cursorPos = inputRef.current?.selectionStart ?? value.length;
-        const before = value.slice(0, cursorPos);
-        const after = value.slice(cursorPos);
-        const text = `${triggerChar}${option.label}`;
-        const inserted = `${before.length > 0 && !before.endsWith(" ") ? " " : ""}${text} `;
-        setValue(`${before}${inserted}${after}`);
-        pendingCursorRef.current = cursorPos + inserted.length;
+        const before = value.slice(0, trigger.triggerIndex);
+        const after = value.slice(trigger.triggerIndex + 1 + (trigger.query?.length || 0));
+        const cleaned = before + after;
+        setValue(cleaned);
+        pendingCursorRef.current = before.length;
+        handleInputChange(cleaned, before.length);
       }
       setSearchModalOpen(false);
       inputRef.current?.focus();
     },
-    [value, trigger, selectOption]
+    [value, trigger, activateImages, handleInputChange]
   );
 
   const closeSearchModal = useCallback(() => setSearchModalOpen(false), []);

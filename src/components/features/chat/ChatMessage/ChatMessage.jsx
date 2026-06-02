@@ -45,6 +45,7 @@ import { PlanContinueButton } from "../PlanContinueButton";
 import { PlanIntentSuggestion } from "../PlanIntentSuggestion";
 import { OpenResearchPanelCard } from "../OpenResearchPanelCard";
 import { GeneratedImageList } from "../GeneratedImageCard";
+import { GeneratedVideoList } from "../GeneratedVideoCard";
 
 
 const USER_MENTION_COLORS = {
@@ -424,6 +425,13 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
         {Array.isArray(message.metadata?.generated_images) && message.metadata.generated_images.length > 0 && (
           <GeneratedImageList
             entries={message.metadata.generated_images}
+            messageId={message.id}
+            onSaved={onRefetchMessages || undefined}
+          />
+        )}
+        {Array.isArray(message.metadata?.generated_videos) && message.metadata.generated_videos.length > 0 && (
+          <GeneratedVideoList
+            entries={message.metadata.generated_videos}
             messageId={message.id}
             onSaved={onRefetchMessages || undefined}
           />

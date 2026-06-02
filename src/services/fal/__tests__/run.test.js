@@ -5,7 +5,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 const { mockSubscribe } = vi.hoisted(() => ({ mockSubscribe: vi.fn() }));
 vi.mock("../client", () => ({ getFalClient: () => ({ subscribe: mockSubscribe }) }));
 
-import { runFalOp, extractImageUrl } from "../run";
+import { runFalOp, extractImageUrl, extractVideoUrl } from "../run";
 
 beforeEach(() => {
   mockSubscribe.mockReset();
@@ -56,7 +56,22 @@ describe("runFalOp", () => {
   });
 
   it("unknown op throws (loud, not silent)", async () => {
-    await expect(runFalOp({ op: "nope", input: {} })).rejects.toThrow(/Unknown image op/);
+    await expect(runFalOp({ op: "nope", input: {} })).rejects.toThrow(/Unknown op/);
+  });
+});
+
+describe("extractVideoUrl", () => {
+  it("pulls the url from the standard { video: { url } } shape", () => {
+    expect(extractVideoUrl({ video: { url: "https://x/clip.mp4" } })).toBe("https://x/clip.mp4");
+  });
+  it("handles loose fallbacks (string video, videos[], video_url)", () => {
+    expect(extractVideoUrl({ video: "https://x/a.mp4" })).toBe("https://x/a.mp4");
+    expect(extractVideoUrl({ videos: [{ url: "https://x/b.mp4" }] })).toBe("https://x/b.mp4");
+    expect(extractVideoUrl({ video_url: "https://x/c.mp4" })).toBe("https://x/c.mp4");
+  });
+  it("returns null when no video is present", () => {
+    expect(extractVideoUrl(null)).toBeNull();
+    expect(extractVideoUrl({ image: { url: "https://x/i.png" } })).toBeNull();
   });
 });
 

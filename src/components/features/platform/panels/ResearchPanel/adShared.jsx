@@ -1,8 +1,67 @@
 "use client";
 
 import { useState } from "react";
+import Tooltip from "@/components/ui/Tooltip";
+import PlatformIcon from "./PlatformIcon";
 
 const PAGE_PICTURE_VERSION = "v25.0";
+
+// Where a platform glyph should link the user — the advertiser's page on that
+// platform. Facebook always resolves via the numeric page id (works for older
+// saved ads too); Instagram needs the handle captured at normalize time, so its
+// link is only present when the ad actually ran on Instagram.
+function platformHref(ad, platform) {
+  const p = platform?.toUpperCase();
+  if (p === "FACEBOOK") {
+    return ad.page_url || (ad.page_id ? `https://www.facebook.com/${ad.page_id}` : null);
+  }
+  if (p === "INSTAGRAM") return ad.instagram_url || null;
+  return null;
+}
+
+// Footer platform glyphs that deep-link to the advertiser's Facebook / Instagram
+// page. Falls back to a plain (non-clickable) glyph when we have no link for that
+// platform. stopPropagation keeps a click from also opening the card's modal.
+export function PlatformLinks({ ad, platforms, limit, className = "gap-1.5" }) {
+  const list = limit ? platforms.slice(0, limit) : platforms;
+  return (
+    <div className={`flex items-center ${className}`}>
+      {list.map((p) => {
+        const href = platformHref(ad, p);
+        if (!href) {
+          // No deep-link for this platform — say so on hover instead of leaving
+          // a dead-looking glyph.
+          const key = p?.toUpperCase();
+          const tip =
+            key === "INSTAGRAM"
+              ? "Instagram handle not found."
+              : key === "FACEBOOK"
+                ? "Facebook handle not found."
+                : null;
+          return (
+            <Tooltip key={p} label={tip} className="cursor-default text-slate/65">
+              <PlatformIcon platform={p} />
+            </Tooltip>
+          );
+        }
+        const label = p.charAt(0).toUpperCase() + p.slice(1).toLowerCase();
+        return (
+          <a
+            key={p}
+            href={href}
+            target="_blank"
+            rel="noreferrer"
+            onClick={(e) => e.stopPropagation()}
+            className="hover:text-ink transition-colors"
+            aria-label={`Open ${label} page`}
+          >
+            <PlatformIcon platform={p} />
+          </a>
+        );
+      })}
+    </div>
+  );
+}
 
 // Longevity is the strongest public signal of what's working (Meta hides
 // spend/CTR), so we surface "how long it has run" prominently.

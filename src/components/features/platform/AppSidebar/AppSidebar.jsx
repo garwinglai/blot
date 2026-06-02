@@ -24,9 +24,9 @@ import SidebarButton from "./SidebarButton";
 const MENU_ITEMS = [
   { id: "research", icon: MagnifyingGlassIcon, label: "Research", alwaysVisible: true },
   { id: "assets", icon: PhotoIcon, label: "Assets", alwaysVisible: true },
+  { id: "plan", icon: ClipboardDocumentListIcon, label: "Plans", alwaysVisible: true },
   { id: "campaigns", icon: RectangleStackIcon, label: "Campaigns", alwaysVisible: true },
   { id: "divider-1", divider: true },
-  { id: "plan", icon: ClipboardDocumentListIcon, label: "Plan" },
   { id: "products", icon: ShoppingBagIcon, label: "Products" },
   { id: "brandkit", icon: PaintBrushIcon, label: "Brand Kit" },
 ];

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect, useCallback } from "react";
-import { PhotoIcon, DocumentIcon, ChevronDownIcon, TrashIcon } from "@heroicons/react/24/outline";
+import { PhotoIcon, DocumentIcon, ChevronDownIcon, TrashIcon, PlayIcon, ArrowDownTrayIcon } from "@heroicons/react/24/outline";
 import { Modal, Button } from "@/components/ui";
 
 const CARD_CATEGORIES = [
@@ -15,6 +15,7 @@ const STORAGE_KEY = "blot-assets-delete-skip-confirm";
 
 export default function AssetCardCompact({ asset, onRename, onDelete, onCategoryChange }) {
   const [showCategoryMenu, setShowCategoryMenu] = useState(false);
+  const [showPreview, setShowPreview] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [dontAskAgain, setDontAskAgain] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
@@ -106,6 +107,31 @@ export default function AssetCardCompact({ asset, onRename, onDelete, onCategory
     setDontAskAgain(false);
   }, []);
 
+  const handleDownload = useCallback(
+    async (e) => {
+      e.stopPropagation();
+      if (!asset.url) return;
+      try {
+        // Fetch as a blob so cross-origin signed URLs download instead of
+        // navigating, and the saved file keeps the asset's name.
+        const res = await fetch(asset.url);
+        const blob = await res.blob();
+        const href = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = href;
+        a.download = asset.name || "download";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(href);
+      } catch {
+        // Fall back to opening the asset in a new tab if the blob fetch fails.
+        window.open(asset.url, "_blank");
+      }
+    },
+    [asset.url, asset.name]
+  );
+
   const handleCategoryChange = async (newCategory) => {
     setShowCategoryMenu(false);
     try {
@@ -116,6 +142,7 @@ export default function AssetCardCompact({ asset, onRename, onDelete, onCategory
   };
 
   const isImage = asset.type === "image";
+  const isVideo = asset.type === "video";
   const currentCategory = asset.isLogo ? "logo" : (asset.assetCategory || "general");
 
   const handleDragStart = (e) => {
@@ -130,9 +157,12 @@ export default function AssetCardCompact({ asset, onRename, onDelete, onCategory
       className={`flex flex-col rounded-lg group overflow-visible ${showCategoryMenu ? "relative z-[100]" : ""}`}
     >
       <div
-        className={`relative aspect-square bg-silver/30 rounded-lg overflow-visible ${isImage && asset.url ? "cursor-grab active:cursor-grabbing" : ""}`}
+        className={`relative aspect-square bg-silver/30 rounded-lg overflow-visible ${
+          (isImage || isVideo) && asset.url ? "cursor-pointer" : ""
+        } ${isImage && asset.url ? "active:cursor-grabbing" : ""}`}
         draggable={isImage && !!asset.url}
         onDragStart={handleDragStart}
+        onClick={() => { if ((isImage || isVideo) && asset.url) setShowPreview(true); }}
       >
         <div className="absolute inset-0 rounded-lg overflow-hidden">
           {isImage && asset.url ? (
@@ -144,6 +174,21 @@ export default function AssetCardCompact({ asset, onRename, onDelete, onCategory
             />
           ) : isImage ? (
             <PhotoIcon className="w-10 h-10 text-slate absolute inset-0 m-auto" />
+          ) : isVideo && asset.url ? (
+            <>
+              <video
+                src={`${asset.url}#t=0.1`}
+                muted
+                playsInline
+                preload="metadata"
+                className="w-full h-full object-cover"
+              />
+              <span className="absolute inset-0 m-auto flex items-center justify-center w-7 h-7 rounded-full bg-coal/60">
+                <PlayIcon className="w-4 h-4 text-cream" />
+              </span>
+            </>
+          ) : isVideo ? (
+            <PlayIcon className="w-10 h-10 text-slate absolute inset-0 m-auto" />
           ) : (
             <DocumentIcon className="w-10 h-10 text-slate absolute inset-0 m-auto" />
           )}
@@ -176,6 +221,17 @@ export default function AssetCardCompact({ asset, onRename, onDelete, onCategory
             )}
           </div>
         </div>
+
+        {asset.url && (
+          <button
+            type="button"
+            onClick={handleDownload}
+            className="absolute bottom-1 left-1 p-1.5 rounded bg-white/90 text-slate hover:bg-coal hover:text-cream transition-colors opacity-0 group-hover:opacity-100 shadow-sm"
+            aria-label="Download"
+          >
+            <ArrowDownTrayIcon className="w-3.5 h-3.5" />
+          </button>
+        )}
 
         <button
           type="button"
@@ -216,6 +272,31 @@ export default function AssetCardCompact({ asset, onRename, onDelete, onCategory
           )}
         </div>
       </div>
+
+      <Modal
+        isOpen={showPreview}
+        onClose={() => setShowPreview(false)}
+        title={asset.name}
+        showCloseButton
+        darkBackdrop
+        maxWidth="max-w-3xl"
+      >
+        {isVideo ? (
+          <video
+            src={asset.url}
+            controls
+            autoPlay
+            playsInline
+            className="w-full max-h-[70vh] rounded-lg bg-coal"
+          />
+        ) : (
+          <img
+            src={asset.url}
+            alt={asset.name}
+            className="w-full max-h-[70vh] object-contain rounded-lg"
+          />
+        )}
+      </Modal>
 
       <Modal
         isOpen={showDeleteConfirm}

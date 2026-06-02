@@ -101,12 +101,12 @@ export default function MentionDropdown({
                 onClick={() => onSelect(option)}
                 onMouseEnter={() => onHighlightIndex?.(index)}
                 className={`flex items-center w-full px-2 py-1 text-left text-xs transition-colors border-b border-slate/30 last:border-b-0 ${
-                  isHighlighted ? 'bg-plum/15' : 'hover:bg-slate/10'
+                  isHighlighted ? 'bg-plum' : 'hover:bg-slate/10'
                 }`}
               >
                 <span className="flex-1 truncate">
-                  <span className="text-ink">{triggerChar}</span>
-                  <span className={isHighlighted ? 'text-plum' : 'text-ink'}>{option.label}</span>
+                  <span className={isHighlighted ? 'text-cream' : 'text-ink'}>{triggerChar}</span>
+                  <span className={isHighlighted ? 'text-cream' : 'text-ink'}>{option.label}</span>
                 </span>
                 {showThumb && (
                   <img
@@ -135,7 +135,7 @@ export default function MentionDropdown({
               }}
               className={`flex items-center w-full px-2 py-1 text-left text-xs transition-colors ${
                 highlightedIndex === options.length
-                  ? 'bg-slate/20 text-plum'
+                  ? 'bg-plum text-cream'
                   : 'text-slate hover:bg-slate/10'
               }`}
             >
