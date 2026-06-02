@@ -1,0 +1,88 @@
+import { describe, it, expect } from "vitest";
+import { runAdaptiveStrategist } from "../runAdaptiveStrategist";
+import { buildSalesPlan } from "@/lib/ads/plan/buildSalesPlan";
+
+// Same fixture as the golden SALES net (buildSalesPlan.golden.test.js).
+const SALES_INPUT = {
+  brand_name: "Acme Candles",
+  product_focus: { product_id: "gid://shopify/Product/789", name: "Blackthorn Candle", price_cents: 4500, margin_percent: 55 },
+  geo: { type: "nationwide", countries: ["US"] },
+  budget: { period: "daily", daily_budget_cents: 50000 },
+  schedule: { start_date: "2026-04-25", end_date: "2026-05-09", duration_days: 14 },
+  pixel_id: "123456789",
+  customer_list_audiences: {
+    past_customers_audience_id: "6000001", value_based_audience_id: "6000002",
+    lookalike_audience_id: "6000003", lookalike_source: "value_based",
+    lookalike_countries: ["US"], list_name: "Acme Customers",
+  },
+  cohort: { size: 1450, repeat_rate: 0.34, avg_ltv_cents: 8200, match_count: null },
+};
+
+const ECONOMICS = { valuePerConversionCents: 4500, marginPercent: 55 };
+
+const SALES_CHOICE = {
+  objective: "OUTCOME_SALES",
+  conversion_event: "PURCHASE",
+  structure_approach: "prospecting_plus_retention",
+  audience_approach: "broad_advantage_plus",
+  bet: "Win cold prospecting on comfort; retain past buyers.",
+  angle_directions: [{ name: "Comfort", hypothesis: "All-day comfort for commuters." }],
+  restraint_reasons: [],
+};
+
+describe("runAdaptiveStrategist", () => {
+  it("REPRODUCES the golden SALES plan: SALES choice routes to buildSalesPlan unchanged", async () => {
+    const result = await runAdaptiveStrategist({
+      builderInput: SALES_INPUT,
+      contextSnapshot: { business: { aov_cents: 4500, margin_pct: 55, products: [{ id: "p1" }] } },
+      economics: ECONOMICS,
+      generateChoice: async () => SALES_CHOICE,
+    });
+    expect(result.ok).toBe(true);
+    // The whole point: the inverted path produces the SAME structure as today.
+    expect(result.structure).toEqual(buildSalesPlan(SALES_INPUT));
+    // The LLM's qualitative choice is carried through (no numbers in it).
+    expect(result.choice.bet).toBe(SALES_CHOICE.bet);
+    expect(result.grounding.numbers.targetCpaCents).toBe(1732);
+  });
+
+  it("feeds the LLM grounded inputs (manifest, legal menu, precomputed numbers)", async () => {
+    let seen;
+    await runAdaptiveStrategist({
+      builderInput: SALES_INPUT,
+      contextSnapshot: { business: { aov_cents: 4500, margin_pct: 55, products: [{ id: "p1" }] }, meta: { pixel_id: "px" } },
+      economics: ECONOMICS,
+      generateChoice: async (ctx) => { seen = ctx; return SALES_CHOICE; },
+    });
+    expect(seen.menu.objectives).toContain("OUTCOME_SALES");
+    expect(seen.numbers.targetCpaCents).toBe(1732);
+    expect(seen.manifest.product_economics).toBe("present");
+    expect(seen.manifest.pixel).toBe("present");
+  });
+
+  it("rejects a numeric-leaking choice via the schema (A3) → ok:false, no throw", async () => {
+    const result = await runAdaptiveStrategist({
+      builderInput: SALES_INPUT,
+      contextSnapshot: {},
+      economics: ECONOMICS,
+      generateChoice: async () => ({ ...SALES_CHOICE, budget_cents: 50000 }),
+    });
+    expect(result.ok).toBe(false);
+    expect(result.reason).toMatch(/invalid_choice/);
+  });
+
+  it("rejects an illegal objective+event pair (A6) → ok:false", async () => {
+    const result = await runAdaptiveStrategist({
+      builderInput: SALES_INPUT,
+      contextSnapshot: {},
+      economics: ECONOMICS,
+      generateChoice: async () => ({ ...SALES_CHOICE, objective: "OUTCOME_LEADS", conversion_event: "PURCHASE" }),
+    });
+    expect(result.ok).toBe(false);
+    expect(result.reason).toMatch(/not valid/i);
+  });
+
+  it("throws if generateChoice is not provided (programmer error)", async () => {
+    await expect(runAdaptiveStrategist({ builderInput: SALES_INPUT, economics: ECONOMICS })).rejects.toThrow(/generateChoice/);
+  });
+});

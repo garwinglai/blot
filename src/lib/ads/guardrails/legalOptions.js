@@ -1,0 +1,65 @@
+/**
+ * Legal objective → optimization-event pairs (BLOT-GENERIC-STRATEGIST-PLAN.md A6).
+ *
+ * Single source of truth for "what objective + event combos are legal AND
+ * buildable" — the strategist's choice menu and a post-choice validator both read
+ * here, so plan-time validation and the strategist never disagree (no parallel
+ * Meta-rules table that drifts).
+ *
+ * Source: Meta Marketing API objective ↔ optimization_goal/promoted-event
+ * compatibility | confidence: HIGH (platform rule, not opinion).
+ *
+ * SCOPE: only objectives Blot can currently BUILD are listed. routeObjective has
+ * builders for SALES + LEADS (APP exists but is blocked by supportedObjectives;
+ * TRAFFIC/AWARENESS/ENGAGEMENT are legal on Meta but have no builder yet). As each
+ * builder lands, add its objective + legal events here — that's the one edit needed
+ * to let the strategist start choosing it.
+ */
+import { supportedObjectives } from "./supportedObjectives";
+
+// Meta-legal conversion/optimization events per objective, intersected with what
+// the per-objective builders consume today.
+const EVENTS_BY_OBJECTIVE = Object.freeze({
+  OUTCOME_SALES: ["PURCHASE", "INITIATE_CHECKOUT", "ADD_TO_CART", "VIEW_CONTENT"],
+  OUTCOME_LEADS: ["LEAD"],
+});
+
+/**
+ * The strategist's choice menu for a business. Returns the buildable objectives
+ * and their legal events so the prompt can present real options and the schema
+ * choice is guaranteed routable.
+ *
+ * @returns {{ objectives: string[], events_by_objective: Record<string,string[]> }}
+ */
+export function legalOptionsFor() {
+  const objectives = Object.keys(EVENTS_BY_OBJECTIVE).filter(
+    (objective) => supportedObjectives({ objective }).pass,
+  );
+  const events_by_objective = {};
+  for (const objective of objectives) {
+    events_by_objective[objective] = [...EVENTS_BY_OBJECTIVE[objective]];
+  }
+  return { objectives, events_by_objective };
+}
+
+/**
+ * Post-choice validator (defense in depth alongside the schema enums): is this
+ * objective+event pair legal AND buildable?
+ * @returns {{ legal: boolean, reason?: string }}
+ */
+export function isLegalChoice(objective, event) {
+  if (!supportedObjectives({ objective }).pass) {
+    return { legal: false, reason: `Objective ${objective} is not supported yet.` };
+  }
+  const legalEvents = EVENTS_BY_OBJECTIVE[objective];
+  if (!legalEvents) {
+    return { legal: false, reason: `No builder for objective ${objective} yet.` };
+  }
+  if (!legalEvents.includes(event)) {
+    return {
+      legal: false,
+      reason: `Event ${event} is not valid for ${objective}. Legal: ${legalEvents.join(", ")}.`,
+    };
+  }
+  return { legal: true };
+}
