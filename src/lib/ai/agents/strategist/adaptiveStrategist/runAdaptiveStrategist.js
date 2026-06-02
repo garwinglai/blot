@@ -30,14 +30,16 @@
 import { buildAvailabilityManifest } from "./buildAvailabilityManifest";
 import { precomputeStrategyIndependent } from "./precomputeStrategyIndependent";
 import { StrategyChoiceSchema } from "./choiceSchema";
+import { generateChoice as defaultGenerateChoice } from "./generateChoice";
 import { legalOptionsFor, isLegalChoice } from "@/lib/ads/guardrails/legalOptions";
 import { routeObjective } from "@/lib/ads/plan/routeObjective";
 
-export async function runAdaptiveStrategist({ builderInput, contextSnapshot, economics, generateChoice }) {
-  if (typeof generateChoice !== "function") {
-    throw new Error("runAdaptiveStrategist requires a generateChoice function");
-  }
-
+export async function runAdaptiveStrategist({
+  builderInput,
+  contextSnapshot,
+  economics,
+  generateChoice = defaultGenerateChoice,
+}) {
   // Step 1 — grounded inputs (P1 step 1: strategy-independent only).
   const manifest = buildAvailabilityManifest(contextSnapshot);
   const menu = legalOptionsFor();

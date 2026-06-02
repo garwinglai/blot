@@ -82,7 +82,14 @@ describe("runAdaptiveStrategist", () => {
     expect(result.reason).toMatch(/not valid/i);
   });
 
-  it("throws if generateChoice is not provided (programmer error)", async () => {
-    await expect(runAdaptiveStrategist({ builderInput: SALES_INPUT, economics: ECONOMICS })).rejects.toThrow(/generateChoice/);
+  it("returns ok:false (no throw) when generateChoice yields null (LLM failure)", async () => {
+    const result = await runAdaptiveStrategist({
+      builderInput: SALES_INPUT,
+      contextSnapshot: {},
+      economics: ECONOMICS,
+      generateChoice: async () => null,
+    });
+    expect(result.ok).toBe(false);
+    expect(result.reason).toMatch(/invalid_choice/);
   });
 });
