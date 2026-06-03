@@ -15,7 +15,7 @@ import { buildLearningPhase } from "@/lib/ads/business/buildLearningPhase";
 import { buildDecisionWhys } from "@/lib/ads/business/buildDecisionWhys";
 import { buildGamePlan, deriveAudienceStrategy } from "@/lib/ads/business/buildGamePlan";
 import { buildCampaignStructure } from "@/lib/ads/draft/buildCampaignStructure";
-import { getAdSetsFromPlan, getAdSetAudienceRole } from "@/lib/ads/draft";
+import { getCampaignsFromPlan, getAdSetsFromPlan, getAdSetAudienceRole } from "@/lib/ads/draft";
 import { computeBudgetImpact } from "@/lib/ads/business/computeBudgetImpact";
 import { calculateBreakEvenROAS, calculateBreakEvenCPA } from "@/lib/ads/business/mathHelpers";
 import { planRequiresReapproval } from "@/lib/ads/business/planRequiresReapproval";
@@ -276,10 +276,10 @@ export async function PATCH(request, { params }) {
         // map it onto the canonical shape (audience_role; optimization_goal is
         // derived at push, never stored) and preserve per-ad-set creative_brief /
         // kill_rules / refresh_cadence from the existing campaign by index so a
-        // budget/objective edit doesn't wipe creative direction. When no
-        // campaigns[] exists yet (legacy plan), getCampaignsFromPlan synthesizes
-        // one from the flat array, so keep writing flat as the fallback source.
-        const prevCampaigns = Array.isArray(pd.campaigns) ? pd.campaigns : [];
+        // budget/objective edit doesn't wipe creative direction. getCampaignsFromPlan
+        // synthesizes a single combined campaign for legacy plans that have no
+        // campaigns[] yet, so this always writes the canonical shape.
+        const prevCampaigns = getCampaignsFromPlan(pd);
         const prevAdSets = prevCampaigns[0]?.ad_sets || [];
         const canonicalAdSets = structure.ad_sets.map((leg, i) => {
           const prev = prevAdSets[i] || {};
@@ -293,13 +293,11 @@ export async function PATCH(request, { params }) {
             budget_cents: leg.budget_cents ?? prev.budget_cents,
           };
         });
-        if (prevCampaigns.length > 0) {
-          pd.campaigns = [
-            { ...prevCampaigns[0], ad_sets: canonicalAdSets },
-            ...prevCampaigns.slice(1),
-          ];
-        }
-        pd.ad_sets = structure.ad_sets; // legacy fallback; dropped once all plans carry campaigns[]
+        pd.campaigns = [
+          { ...(prevCampaigns[0] || {}), ad_sets: canonicalAdSets },
+          ...prevCampaigns.slice(1),
+        ];
+        delete pd.ad_sets; // canonical campaigns[] is the only ad-set store now
         pd.structure_decision = {
           structure: structure.campaignType,
           reasoning: structure.reasoning,

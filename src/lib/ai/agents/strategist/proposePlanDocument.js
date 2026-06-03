@@ -20,6 +20,7 @@ import { BUDGET_TIERS, getBudgetTier } from "@/lib/ads/business/tiers";
 import { calculateBreakEvenROAS, calculateBreakEvenCPA, projectCpaFromFunnel } from "@/lib/ads/business/mathHelpers";
 import { getBudgetAdequacySuggestion } from "@/playbooks/budgetAdequacyPlaybook";
 import { buildCampaignStructure } from "@/lib/ads/draft/buildCampaignStructure";
+import { getAdSetsFromPlan } from "@/lib/ads/draft/getCampaignsFromPlan";
 import { learningPhaseViabilityCheck } from "@/lib/ads/business/learningPhaseViability";
 import { computeProfitabilityCheck, extractBenchmarkMetrics } from "@/lib/ads/business/profitabilityCheck";
 import { resolveCalibratedMetrics } from "@/lib/ads/business/rollupMetricsFromCampaigns";
@@ -455,7 +456,8 @@ export function createProposePlanDocumentTool(context) {
         campaigns: campaigns,
         structure_decision: structureDecision,
         budget_type: "CBO", // Phase 4: always campaign-level budget
-        ad_sets: adSets, // flattened backward compat view
+        // No flat ad_sets duplicate — campaigns[] is the canonical ad-set store
+        // and every reader goes through getAdSetsFromPlan (v4/v5 collapse §14).
         budget_tier: budgetTier,
         // Optimization event (COMPUTED)
         optimization_event: optimizationEvent,
@@ -606,11 +608,10 @@ export function createProposePlanDocumentTool(context) {
         if (llmPlanData) {
           // Replace structure-defining fields. The LLM-articulated plan wins
           // because it incorporates the decision_context recommendation
-          // (delivery_type, optimization_event, audience flags). The flat
-          // ad_sets view is rebuilt from the LLM campaigns for legacy code
-          // paths that still read planData.ad_sets.
+          // (delivery_type, optimization_event, audience flags). campaigns[] is
+          // the single canonical ad-set store — no flat planData.ad_sets
+          // duplicate is written (readers go through getAdSetsFromPlan).
           planData.campaigns = llmPlanData.campaigns;
-          planData.ad_sets = (llmPlanData.campaigns[0]?.ad_sets || []);
           planData.optimization_event = llmPlanData.campaigns[0]?.ad_sets?.[0]?.optimization_event || planData.optimization_event;
           planData.restraint_reasons = llmPlanData.restraint_reasons || [];
           planData.decision_context = prefilled.decision_context || null;
@@ -618,7 +619,7 @@ export function createProposePlanDocumentTool(context) {
           planData.structure_decision = {
             type: "llm_articulated",
             reasoning: prefilled.proposed_plan_meta?.source || "llm_strategist",
-            ad_set_count: planData.ad_sets.length,
+            ad_set_count: getAdSetsFromPlan(planData).length,
           };
         }
       }

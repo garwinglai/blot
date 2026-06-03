@@ -311,17 +311,9 @@ export async function POST(request, { params }) {
               })),
             };
           });
-          // Also update the legacy flat ad_sets field for consistency.
-          const flatMappings = result.campaignResults.flatMap((r) => r.adSetMappings || []);
-          const planAdSetsFlat = (plan.plan_data?.ad_sets || []).map((as, i) => ({
-            ...as,
-            meta_adset_id: flatMappings[i]?.meta_adset_id || as.meta_adset_id || null,
-          }));
-
           const updatedPlanData = {
             ...plan.plan_data,
             campaigns: planCampaigns.length > 0 ? planCampaigns : plan.plan_data?.campaigns,
-            ad_sets: planAdSetsFlat.length > 0 ? planAdSetsFlat : plan.plan_data?.ad_sets,
             game_plan: {
               ...gamePlan,
               launch_date: new Date().toISOString(),
