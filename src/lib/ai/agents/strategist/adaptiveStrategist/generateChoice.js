@@ -31,7 +31,16 @@ export async function generateChoice({ manifest, menu, numbers, contextSnapshot 
       maxOutputTokens: 1500,
     });
   } catch (err) {
+    // NoObjectGeneratedError carries the raw text + finishReason — surfacing
+    // them distinguishes truncation (finishReason "length") from a genuine
+    // schema mismatch (text present, "stop"), which a bare message hides.
     console.warn("[adaptiveStrategist:generateChoice] LLM call failed:", err?.message);
+    if (err?.text != null || err?.finishReason != null) {
+      console.warn(
+        `[adaptiveStrategist:generateChoice] finishReason=${err.finishReason} textLen=${err.text?.length ?? 0}`,
+      );
+      console.warn("[adaptiveStrategist:generateChoice] raw text:", (err.text || "").slice(0, 2000));
+    }
     return null;
   }
 

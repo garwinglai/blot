@@ -39,15 +39,19 @@ export const StrategyChoiceSchema = z
     conversion_event: OPTIMIZATION_EVENTS,
     structure_approach: STRUCTURE_APPROACHES,
     audience_approach: AUDIENCE_APPROACHES,
-    // Cosmetic one-liner (LLM call-site #1). Plain language, no numbers.
-    bet: z.string().min(1).max(280),
+    // The strategic bet in plain language, no numbers. Limit sized to real
+    // model output: a tight one-to-two-sentence rationale runs ~300-450 chars,
+    // and capping below that truncates good reasoning (the smoke test showed a
+    // strong 330-char bet rejected at 280). Generous enough for quality, still
+    // bounded against runaway prose.
+    bet: z.string().min(1).max(600),
     // Qualitative creative angles to test. The COUNT that actually runs is
     // budget-derived by computeCreativeCapacity — not chosen here. No metrics.
     angle_directions: z
       .array(
         z.object({
           name: z.string().min(1).max(80),
-          hypothesis: z.string().min(1).max(280),
+          hypothesis: z.string().min(1).max(500),
         }).strict(),
       )
       .min(1)
@@ -56,8 +60,8 @@ export const StrategyChoiceSchema = z
     restraint_reasons: z
       .array(
         z.object({
-          not_doing: z.string().min(1).max(120),
-          reason: z.string().min(1).max(280),
+          not_doing: z.string().min(1).max(160),
+          reason: z.string().min(1).max(500),
         }).strict(),
       )
       .default([]),
