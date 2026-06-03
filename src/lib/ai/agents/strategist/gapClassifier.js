@@ -26,6 +26,7 @@ import {
 import { getIndustryByLabel } from "@/playbooks/industriesMeta";
 import { classifyAudienceState, canSeedAudience, canUseRetention } from "@/lib/audiences/state";
 import { isLeadGenMode, effectiveLeadValueCents } from "./campaignMode";
+import { isAdaptiveStrategistEnabled } from "./adaptiveStrategist/flag";
 
 /**
  * @typedef {Object} Gap
@@ -64,7 +65,12 @@ export function classifyGaps(draft, contextSnapshot) {
   // economics gaps accordingly (mode is inferred from the absence of products;
   // Blot confirms it conversationally). Product pick + product_type wall are
   // skipped; lead value + margin become the HARD economics gaps instead.
-  const leadGen = isLeadGenMode(draft, cs);
+  //
+  // Gated on the flag: the deterministic articulation is SALES-locked, so the
+  // lead-gen path only makes sense when the Adaptive Strategist (which builds
+  // LEADS) is enabled. Flag OFF → product path, unchanged (a no-products
+  // business stays on the product gap, exactly as before this feature).
+  const leadGen = isAdaptiveStrategistEnabled() && isLeadGenMode(draft, cs);
   if (leadGen) {
     if (effectiveLeadValueCents(draft) == null) {
       gaps.push({

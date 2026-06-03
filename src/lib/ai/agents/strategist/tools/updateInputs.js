@@ -408,6 +408,47 @@ export function createUpdateInputTools(ctx) {
       },
     }),
 
+    extract_lead_economics: tool({
+      description: "Extract lead-gen economics the user stated in chat, for a " +
+        "lead-gen / service business (no product to sell). Use when the user says " +
+        "what a customer or lead is worth: 'a client is worth about $3k' " +
+        "(deal_value_cents=300000), 'we close roughly 1 in 5' (close_rate_pct=20), " +
+        "'our margin on a job is 80%' (margin_pct=80), or directly 'a lead is worth " +
+        "~$600 to us' (lead_value_cents=60000). Lead value = deal value × close " +
+        "rate; pass lead_value_cents directly only if the user gave it as a single " +
+        "number. Pass null for anything they didn't say — never invent. Writes to " +
+        "working_draft.user_inputs (no products row — this is a non-product " +
+        "business). DO NOT call on synthetic intake-receipt messages.",
+      inputSchema: z.object({
+        deal_value_cents: z.number().int().positive().nullable()
+          .describe("Average revenue per closed deal/customer, in cents."),
+        close_rate_pct: z.number().min(0).max(100).nullable()
+          .describe("Percent of leads that become paying customers (0-100)."),
+        margin_pct: z.number().min(0).max(100).nullable()
+          .describe("Gross margin percent on a closed deal (0-100)."),
+        lead_value_cents: z.number().int().positive().nullable()
+          .describe("Direct value of one lead in cents, if the user stated it outright (else null — derived from deal × close)."),
+      }),
+      execute: async ({ deal_value_cents, close_rate_pct, margin_pct, lead_value_cents }) => {
+        const draftPatch = {};
+        if (deal_value_cents != null) draftPatch.deal_value_cents = deal_value_cents;
+        if (close_rate_pct != null) draftPatch.close_rate_pct = close_rate_pct;
+        if (margin_pct != null) draftPatch.margin_override_pct = margin_pct;
+        if (lead_value_cents != null) draftPatch.lead_value_cents = lead_value_cents;
+        if (Object.keys(draftPatch).length === 0) {
+          return err("nothing to extract — pass at least one stated value");
+        }
+        // Stating lead economics IS the lead-gen signal. Set campaign_mode so
+        // both gap systems (gapClassifier + the required-fields checklist) branch
+        // off one explicit, inputs-only flag rather than re-inferring from context.
+        draftPatch.campaign_mode = "lead_gen";
+        const result = await patchUserInputs(ctx, draftPatch);
+        return result.ok
+          ? ok({ updated_draft: Object.keys(draftPatch) })
+          : err(result.error);
+      },
+    }),
+
     update_geo: tool({
       description: "Set targeting geo. countries is required (ISO-2 codes); regions " +
         "optional. Defaults to US national if user doesn't specify; only call this " +
