@@ -12,24 +12,10 @@
  * Pure: no I/O, no Date — inputs are already loaded into context.
  */
 
+import { effectiveLeadValueCents } from "../campaignMode";
+
 const DEFAULT_CONTRIBUTION_BUFFER_PCT = 0.30;
 const DEFAULT_DURATION_DAYS = 14;
-
-/**
- * Resolve the value of one LEAD for a non-product (service/lead-gen) business.
- * Real lead-gen unit economics: lead value = average deal value × close rate.
- * Accepts a direct lead_value_cents if the user already knows it, else derives
- * it from deal_value_cents + close_rate_pct. Returns null when unknown — the
- * builder then runs volume-first (no profitability ceiling) with a restraint
- * note rather than blocking (no-hard-blocks).
- */
-function resolveLeadValueCents(ui) {
-  if (ui.lead_value_cents != null && ui.lead_value_cents > 0) return ui.lead_value_cents;
-  if (ui.deal_value_cents != null && ui.close_rate_pct != null && ui.close_rate_pct > 0) {
-    return Math.round(ui.deal_value_cents * (ui.close_rate_pct / 100));
-  }
-  return null;
-}
 
 /**
  * Resolve customer_list_audiences the same way composePrefilled does:
@@ -81,7 +67,7 @@ export function buildAdaptiveStrategistInput({ workingDraft, contextSnapshot }) 
   // (deal value × close rate). The LLM picks the objective AFTER this; whichever
   // builder runs reads product_focus.price_cents as that conversion's value
   // (buildSalesPlan = AOV, buildLeadsPlan = lead value).
-  const leadValueCents = resolveLeadValueCents(ui);
+  const leadValueCents = effectiveLeadValueCents(workingDraft);
   const valuePerConversionCents = aovCents ?? leadValueCents;
 
   // Lead delivery surface: a pixel means the lead event fires on-site (WEBSITE);

@@ -25,6 +25,7 @@ import {
 } from "./resolvers";
 import { getIndustryByLabel } from "@/playbooks/industriesMeta";
 import { classifyAudienceState, canSeedAudience, canUseRetention } from "@/lib/audiences/state";
+import { isLeadGenMode, effectiveLeadValueCents } from "./campaignMode";
 
 /**
  * @typedef {Object} Gap
@@ -58,6 +59,28 @@ export function classifyGaps(draft, contextSnapshot) {
   // product economics immediately after product_id pick, which is the natural
   // user flow ("I picked a product, now I confirm what it costs").
 
+  // Lead-gen businesses have no product to advertise — the conversion's value
+  // is lead economics (deal value × close rate), not a product's AOV. Branch the
+  // economics gaps accordingly (mode is inferred from the absence of products;
+  // Blot confirms it conversationally). Product pick + product_type wall are
+  // skipped; lead value + margin become the HARD economics gaps instead.
+  const leadGen = isLeadGenMode(draft, cs);
+  if (leadGen) {
+    if (effectiveLeadValueCents(draft) == null) {
+      gaps.push({
+        field: "lead_value",
+        tier: "HARD",
+        reason: "Need what a closed lead is worth (average deal value times your close rate) to size the budget and target a cost per lead.",
+      });
+    }
+    if (draft?.user_inputs?.margin_override_pct == null) {
+      gaps.push({
+        field: "margin_pct",
+        tier: "HARD",
+        reason: "Need your gross margin on a closed lead to know what you can afford to pay per lead.",
+      });
+    }
+  } else {
   if (effectiveProductId(draft).value == null) {
     gaps.push({ field: "product_id", tier: "HARD", reason: "User must pick which product to advertise" });
   }
@@ -175,6 +198,7 @@ export function classifyGaps(draft, contextSnapshot) {
       gaps.push({ field: "margin_pct", tier: "HARD", reason: "No margin anchor; pick a product first" });
     }
   }
+  } // end product-mode economics branch
 
   // ── Intent-dimension gaps — SOFT, non-blocking ──
   // Geo + audience used to be HARD gates that marched the user through cards
