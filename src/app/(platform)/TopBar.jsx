@@ -1,10 +1,26 @@
 "use client";
 
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { NotificationBell } from "@/components/features/platform/NotificationBell";
 import ChatContextChip from "./ChatContextChip";
+
+// Renders inside the Settings <Link> so it can read the navigation status.
+// React runs Link navigations as a transition, which keeps the old screen
+// painted until the route is ready — without this the click feels dead.
+// `pending` flips true the instant navigation starts, giving immediate feedback.
+function SettingsLabel() {
+  const { pending } = useLinkStatus();
+  return (
+    <span className="flex items-center gap-1.5 text-sm">
+      <span>Settings</span>
+      {pending && (
+        <span className="h-3 w-3 rounded-full border-2 border-ink/30 border-t-transparent animate-spin" />
+      )}
+    </span>
+  );
+}
 
 export default function TopBar() {
   const { activePanel } = useWorkspace();
@@ -35,7 +51,7 @@ export default function TopBar() {
           prefetch
           className="p-1.5 rounded-lg text-ink/70 hover:text-ink/50 active:text-ink/40 transition-colors"
         >
-          <span className="text-sm">Settings</span>
+          <SettingsLabel />
         </Link>
       </div>
     </div>
