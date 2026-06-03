@@ -36,11 +36,13 @@
  * with the editor without re-implementing.
  */
 
+import { getAdSetsFromPlan } from "./getCampaignsFromPlan";
+
 export function getAdAndAngleCounts(planData) {
   const data = planData || {};
 
   const v5AdCount = Number(data.test_structure?.ad_count) || 0;
-  const adSets = Array.isArray(data.ad_sets) ? data.ad_sets : [];
+  const adSets = getAdSetsFromPlan(data);
   const v4AdsPerSet = adSets.reduce((sum, s) => sum + (Number(s?.ads_per_ad_set) || 0), 0);
   const v4CreativeBrief = adSets.reduce((sum, s) => sum + (Number(s?.creative_brief?.ad_count) || 0), 0);
   const v4Capacity = Number(data.creative_capacity?.total_creatives) || 0;

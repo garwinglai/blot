@@ -15,6 +15,7 @@
  */
 
 import { buildScalePauseRules } from "./buildScalePauseRules";
+import { getAdSetAudienceRole } from "@/lib/ads/draft/getCampaignsFromPlan";
 
 /**
  * @param {Object} params
@@ -183,7 +184,9 @@ function buildContingencies(optimizationEvent) {
  */
 export function deriveAudienceStrategy(adSets) {
   if (!adSets || adSets.length === 0) return "cold";
-  const types = new Set(adSets.map(s => s.audience_type));
+  // Read audience through the canonical accessor so this works regardless of
+  // which producer wrote the ad set (audience_role / audience_type / role).
+  const types = new Set(adSets.map(getAdSetAudienceRole));
   if (types.has("retargeting") && types.has("lookalike")) return "full_funnel";
   if (types.has("lookalike")) return "cold_plus_lookalike";
   if (types.has("retargeting")) return "cold_plus_retargeting";

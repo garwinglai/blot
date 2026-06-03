@@ -56,8 +56,8 @@ export function checkVersionBump(oldPlanData, newPlanData) {
     return { shouldBump: true, trigger: "creative_angles_changed" };
   }
 
-  const oldAdSetCount = oldPlanData.ad_sets?.length || 0;
-  const newAdSetCount = newPlanData.ad_sets?.length || 0;
+  const oldAdSetCount = getAdSetsFromPlan(oldPlanData).length;
+  const newAdSetCount = getAdSetsFromPlan(newPlanData).length;
   if (oldAdSetCount !== newAdSetCount) {
     return { shouldBump: true, trigger: "ad_set_structure_changed" };
   }

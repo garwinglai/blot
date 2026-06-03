@@ -16,6 +16,7 @@
  */
 
 import { stripBannedFromText } from "@/lib/ai/shared/voicePrimitives";
+import { getAdSetsFromPlan, getAdSetAudienceRole } from "@/lib/ads/draft/getCampaignsFromPlan";
 
 const dollars = (cents) => (cents == null ? null : Math.round(cents / 100));
 
@@ -100,9 +101,9 @@ function buildLearningAlert(viability, dailyBudgetCents, objective) {
  */
 function buildAdSetBudgetMismatchAlert(viability, planData) {
   if (!viability || viability.learningPhaseRisk !== "high") return null;
-  const adSets = planData?.ad_sets || [];
+  const adSets = getAdSetsFromPlan(planData);
   if (adSets.length < 2) return null;
-  const retentionSet = adSets.find((a) => a.role === "retention");
+  const retentionSet = adSets.find((a) => getAdSetAudienceRole(a) === "retention");
   if (!retentionSet) return null;
 
   const dailyBudgetCents = planData.daily_budget_cents || 0;

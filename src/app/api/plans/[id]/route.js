@@ -15,6 +15,7 @@ import { buildLearningPhase } from "@/lib/ads/business/buildLearningPhase";
 import { buildDecisionWhys } from "@/lib/ads/business/buildDecisionWhys";
 import { buildGamePlan, deriveAudienceStrategy } from "@/lib/ads/business/buildGamePlan";
 import { buildCampaignStructure } from "@/lib/ads/draft/buildCampaignStructure";
+import { getAdSetsFromPlan, getAdSetAudienceRole } from "@/lib/ads/draft";
 import { computeBudgetImpact } from "@/lib/ads/business/computeBudgetImpact";
 import { calculateBreakEvenROAS, calculateBreakEvenCPA } from "@/lib/ads/business/mathHelpers";
 import { planRequiresReapproval } from "@/lib/ads/business/planRequiresReapproval";
@@ -97,7 +98,7 @@ export async function PATCH(request, { params }) {
         pd.daily_budget_cents = dailyCents;
         pd.budget_tier = getBudgetTier(dailyCents);
         const metaObj = pd.objective?.startsWith("OUTCOME_") ? pd.objective : `OUTCOME_${pd.objective || "LEADS"}`;
-        const adSetCount = pd.ad_sets?.length || 1;
+        const adSetCount = getAdSetsFromPlan(pd).length || 1;
 
         // ── Fix #4: Recompute budget_display ──
         pd.budget_display = formatBudgetDisplay(pd.budget_cents, pd.budget_period, durationDays);
@@ -228,7 +229,7 @@ export async function PATCH(request, { params }) {
           objective: pd.objective,
           optimizationEventDetail: pd.optimization_event_detail,
           viability: pd.viability,
-          structure: { ad_sets: pd.ad_sets || [] },
+          structure: { ad_sets: getAdSetsFromPlan(pd) },
           audienceConfig: null,
           dailyBudgetCents: dailyCents,
           targetCpaCents,
@@ -240,7 +241,7 @@ export async function PATCH(request, { params }) {
         // Recompute game plan — Phase 4D: pass target_cpa_cents, expected_cpa_cents,
         // objective so scaling_rules and pausing_rules recompute when break-even
         // shifts (margin/AOV edits) or objective changes.
-        const audienceStrategy = deriveAudienceStrategy(pd.ad_sets || []);
+        const audienceStrategy = deriveAudienceStrategy(getAdSetsFromPlan(pd));
         pd.game_plan = buildGamePlan({
           durationDays,
           userExperienceLevel: pd.user_experience_level || "new",
@@ -270,7 +271,35 @@ export async function PATCH(request, { params }) {
           businessProfile: { isColdStart: false },
           audienceConfig: null,
         });
-        pd.ad_sets = structure.ad_sets;
+        // Canonical source of truth is campaigns[]. buildCampaignStructure
+        // returns the legacy ad-set shape (audience_type/role, optimization_goal);
+        // map it onto the canonical shape (audience_role; optimization_goal is
+        // derived at push, never stored) and preserve per-ad-set creative_brief /
+        // kill_rules / refresh_cadence from the existing campaign by index so a
+        // budget/objective edit doesn't wipe creative direction. When no
+        // campaigns[] exists yet (legacy plan), getCampaignsFromPlan synthesizes
+        // one from the flat array, so keep writing flat as the fallback source.
+        const prevCampaigns = Array.isArray(pd.campaigns) ? pd.campaigns : [];
+        const prevAdSets = prevCampaigns[0]?.ad_sets || [];
+        const canonicalAdSets = structure.ad_sets.map((leg, i) => {
+          const prev = prevAdSets[i] || {};
+          return {
+            ...prev,
+            name: leg.name ?? prev.name,
+            audience_role: getAdSetAudienceRole(leg),
+            targeting: leg.targeting ?? prev.targeting,
+            optimization_event: leg.optimization_event ?? prev.optimization_event,
+            budget_split_pct: leg.budget_split_pct ?? prev.budget_split_pct,
+            budget_cents: leg.budget_cents ?? prev.budget_cents,
+          };
+        });
+        if (prevCampaigns.length > 0) {
+          pd.campaigns = [
+            { ...prevCampaigns[0], ad_sets: canonicalAdSets },
+            ...prevCampaigns.slice(1),
+          ];
+        }
+        pd.ad_sets = structure.ad_sets; // legacy fallback; dropped once all plans carry campaigns[]
         pd.structure_decision = {
           structure: structure.campaignType,
           reasoning: structure.reasoning,

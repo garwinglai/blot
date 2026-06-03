@@ -21,6 +21,7 @@ import { getBudgetTier } from "@/lib/ads/business/tiers";
 import { inferBusinessModel } from "@/playbooks/businessModelMap";
 import { toMetaObjective } from "@/lib/ads/business/objectiveMapping";
 import { detectCascadedChanges } from "@/lib/ads/business/detectCascadedChanges";
+import { getAdSetsFromPlan } from "@/lib/ads/draft/getCampaignsFromPlan";
 
 const FIELD_LABELS = {
   budget_cents: "budget",
@@ -196,7 +197,7 @@ function handleBudgetOrDuration(field, newValue, hypothetical, brandKit) {
   const viability = learningPhaseViabilityCheck({
     dailyBudgetCents,
     targetCpaCents: hypothetical.success_metrics?.target_cpa_cents || null,
-    adSetCount: hypothetical.ad_sets?.length || 1,
+    adSetCount: getAdSetsFromPlan(hypothetical).length || 1,
     metaObjective,
     industryCategory: industry,
     brandKit: { industry },
@@ -327,7 +328,7 @@ function handleTargetMetric(field, newValue, hypothetical, brandKit) {
   const viability = learningPhaseViabilityCheck({
     dailyBudgetCents,
     targetCpaCents,
-    adSetCount: hypothetical.ad_sets?.length || 1,
+    adSetCount: getAdSetsFromPlan(hypothetical).length || 1,
     metaObjective,
     industryCategory: industry,
     brandKit: { industry },

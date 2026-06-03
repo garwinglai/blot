@@ -1,3 +1,5 @@
+import { getAdSetsFromPlan } from "@/lib/ads/draft/getCampaignsFromPlan";
+
 /**
  * plan_data schema — the contract between Blot's planning layer (Phase 4)
  * and its downstream consumers (Phase 5 plan brief UI, Phase 8 Meta push).
@@ -734,7 +736,13 @@ export function validatePlanDataShape(planData) {
   for (const key of required) {
     if (!(key in planData)) missing.push(key);
   }
-  if (Array.isArray(planData.ad_sets) && planData.ad_sets.length === 0) {
+  // Canonical ad sets live under campaigns[]; flat ad_sets is the legacy
+  // duplicate. Flag empty only when a structure container exists but flattens
+  // to zero ad sets (a bare draft with neither container is not flagged here).
+  if (
+    (Array.isArray(planData.ad_sets) || Array.isArray(planData.campaigns)) &&
+    getAdSetsFromPlan(planData).length === 0
+  ) {
     missing.push("ad_sets (empty — must contain 1 or 2)");
   }
   if (planData.plan_version && planData.plan_version !== PLAN_VERSION && planData.plan_version !== PLAN_VERSION_V5) {

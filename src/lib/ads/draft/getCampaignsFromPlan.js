@@ -40,3 +40,27 @@ export function getCampaignsFromPlan(planData) {
 export function getAdSetsFromPlan(planData) {
   return getCampaignsFromPlan(planData).flatMap((c) => c?.ad_sets || []);
 }
+
+/**
+ * Canonical audience-role reader for a single ad set (v4/v5 collapse §14).
+ *
+ * Three producers historically named the audience field differently with
+ * overlapping vocabularies:
+ *   - canonical AdSetSchema (campaigns[]):     `audience_role`  cold|lookalike|retention|retargeting
+ *   - buildCampaignStructure legacy adapter:   `audience_type`  cold|retention   (same vocab subset)
+ *   - buildSalesPlan / buildAdSet:             `role`           prospecting|retention
+ *
+ * Read audience through this so callers never branch on which producer wrote
+ * the ad set. `audience_role` wins (canonical), then `audience_type` (same
+ * vocab), then `role` mapped to the canonical vocab (prospecting → cold).
+ *
+ * @param {Object} adSet
+ * @returns {"cold"|"lookalike"|"retention"|"retargeting"}
+ */
+export function getAdSetAudienceRole(adSet) {
+  if (!adSet) return "cold";
+  if (adSet.audience_role) return adSet.audience_role;
+  if (adSet.audience_type) return adSet.audience_type;
+  if (adSet.role === "retention") return "retention";
+  return "cold"; // role "prospecting" (or unknown) → cold
+}

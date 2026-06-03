@@ -14,6 +14,7 @@
  */
 
 import { aggregateActualMetrics } from "@/services/analysis/evaluateCheckpoints";
+import { getAdSetsFromPlan, getAdSetAudienceRole } from "@/lib/ads/draft/getCampaignsFromPlan";
 
 /**
  * @param {object} adminClient — Supabase admin/service client
@@ -184,7 +185,7 @@ export async function writeProductLearnings(adminClient, { userId, plan, trigger
     duration_days: planData.schedule?.duration_days || null,
     objective: planData.objective || null,
     optimization_event: planData.optimization_event || null,
-    ad_set_count: planData.ad_sets?.length || null,
+    ad_set_count: getAdSetsFromPlan(planData).length || null,
     creative_count: creativeCount,
     placement_categories: null,
     winning_angles: winningAngles.length > 0 ? winningAngles : null,
@@ -265,7 +266,7 @@ export function buildAudienceInsights(adSetEval, planData) {
     for (const as of (c.ad_sets || [])) {
       if (as.meta_adset_id) {
         adSetLookup.set(as.meta_adset_id, {
-          audience_type: as.audience_type || null,
+          audience_type: getAdSetAudienceRole(as),
           name: as.name || null,
           targeting: as.targeting || null,
           optimization_event: as.optimization_event || null,

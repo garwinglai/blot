@@ -9,6 +9,7 @@
  */
 
 import { getPlanProduct, getPlanProductName } from "@/lib/ads/plan/planAccessors";
+import { getAdSetsFromPlan, getAdSetAudienceRole } from "@/lib/ads/draft/getCampaignsFromPlan";
 
 export function planRequiresReapproval(oldPlanData, newPlanData) {
   if (!oldPlanData || !newPlanData) return { requires: false, trigger: null };
@@ -54,22 +55,21 @@ export function planRequiresReapproval(oldPlanData, newPlanData) {
     return { requires: true, trigger: "product_changed" };
   }
 
-  const adSetTrigger = compareAdSets(oldPlanData.ad_sets, newPlanData.ad_sets);
+  const adSetTrigger = compareAdSets(getAdSetsFromPlan(oldPlanData), getAdSetsFromPlan(newPlanData));
   if (adSetTrigger) return { requires: true, trigger: adSetTrigger };
 
   return { requires: false, trigger: null };
 }
 
-function compareAdSets(oldList, newList) {
-  const oldArr = Array.isArray(oldList) ? oldList : [];
-  const newArr = Array.isArray(newList) ? newList : [];
+function compareAdSets(oldArr, newArr) {
   if (oldArr.length !== newArr.length) return "ad_set_count_changed";
   for (let i = 0; i < oldArr.length; i++) {
-    const a = oldArr[i] || {};
-    const b = newArr[i] || {};
-    if (a.role !== b.role) return "ad_set_role_changed";
-    if (a.audience_role !== b.audience_role) return "ad_set_audience_role_changed";
-    if (a.audience_type !== b.audience_type) return "ad_set_audience_type_changed";
+    // Compare audience through the canonical accessor — collapses the old
+    // role / audience_role / audience_type triple-check into one comparison
+    // that's stable across producer shapes.
+    if (getAdSetAudienceRole(oldArr[i]) !== getAdSetAudienceRole(newArr[i])) {
+      return "ad_set_audience_changed";
+    }
   }
   return null;
 }
