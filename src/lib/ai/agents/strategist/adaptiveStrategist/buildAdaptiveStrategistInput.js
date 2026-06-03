@@ -16,6 +16,22 @@ const DEFAULT_CONTRIBUTION_BUFFER_PCT = 0.30;
 const DEFAULT_DURATION_DAYS = 14;
 
 /**
+ * Resolve the value of one LEAD for a non-product (service/lead-gen) business.
+ * Real lead-gen unit economics: lead value = average deal value × close rate.
+ * Accepts a direct lead_value_cents if the user already knows it, else derives
+ * it from deal_value_cents + close_rate_pct. Returns null when unknown — the
+ * builder then runs volume-first (no profitability ceiling) with a restraint
+ * note rather than blocking (no-hard-blocks).
+ */
+function resolveLeadValueCents(ui) {
+  if (ui.lead_value_cents != null && ui.lead_value_cents > 0) return ui.lead_value_cents;
+  if (ui.deal_value_cents != null && ui.close_rate_pct != null && ui.close_rate_pct > 0) {
+    return Math.round(ui.deal_value_cents * (ui.close_rate_pct / 100));
+  }
+  return null;
+}
+
+/**
  * Resolve customer_list_audiences the same way composePrefilled does:
  * cold_prospecting / no choice → null; otherwise look the row up by id and
  * lift past_customers + lookalike ids. Money-critical: a wrong id here means a
@@ -60,6 +76,20 @@ export function buildAdaptiveStrategistInput({ workingDraft, contextSnapshot }) 
   if (ui.margin_override_pct != null) marginPct = ui.margin_override_pct;
   else if (product?.margin_pct != null && product.margin_pct > 0) marginPct = product.margin_pct;
 
+  // Objective-agnostic "value per conversion": a product business values a
+  // conversion at AOV; a service/lead-gen business values it at the lead value
+  // (deal value × close rate). The LLM picks the objective AFTER this; whichever
+  // builder runs reads product_focus.price_cents as that conversion's value
+  // (buildSalesPlan = AOV, buildLeadsPlan = lead value).
+  const leadValueCents = resolveLeadValueCents(ui);
+  const valuePerConversionCents = aovCents ?? leadValueCents;
+
+  // Lead delivery surface: a pixel means the lead event fires on-site (WEBSITE);
+  // without one, fall back to Meta's native INSTANT_FORM (no pixel needed).
+  const pixelId = ui.pixel_id_choice || cs.meta?.pixel_id || null;
+  const pageId = ui.page_id_choice || cs.meta?.page_id || null;
+  const conversionLocation = ui.conversion_location_choice || (pixelId ? "WEBSITE" : "INSTANT_FORM");
+
   const period = budgetIntent.period || "daily";
   const isLifetime = period === "lifetime" || period === "total";
   const budget = {
@@ -72,8 +102,10 @@ export function buildAdaptiveStrategistInput({ workingDraft, contextSnapshot }) 
     brand_name: cs.business?.name || "Campaign",
     product_focus: {
       product_id: product?.id || ui.product_id_choice || null,
-      name: product?.name || "Product",
-      price_cents: product?.price_cents ?? aovCents ?? null,
+      // For LEADS the "offer" has no product row; fall back to the business name.
+      name: product?.name || cs.business?.name || "Offer",
+      // The conversion's value: AOV for products, lead value for services.
+      price_cents: product?.price_cents ?? valuePerConversionCents ?? null,
       margin_percent: marginPct,
       // aov_cents kept separate from price_cents so buildSalesPlan's revenue
       // cascade can prefer basket AOV when present (matches new-caller contract).
@@ -86,14 +118,19 @@ export function buildAdaptiveStrategistInput({ workingDraft, contextSnapshot }) 
       end_date: budgetIntent.end_date || null,
       duration_days: budgetIntent.duration_days || DEFAULT_DURATION_DAYS,
     },
-    pixel_id: ui.pixel_id_choice || cs.meta?.pixel_id || null,
+    pixel_id: pixelId,
     customer_list_audiences: resolveCustomerListAudiences(ui.customer_list_choice, cs.meta?.audiences),
     cohort: cs.business?.cohort || null,
     contribution_buffer_pct: DEFAULT_CONTRIBUTION_BUFFER_PCT,
+    // LEADS builder fields — ignored by buildSalesPlan, required by buildLeadsPlan.
+    // Assembled up front because the LLM picks the objective downstream.
+    conversion_location: conversionLocation,
+    page_id: pageId,
+    has_crm_quality_signal: ui.has_crm_quality_signal ?? false,
   };
 
   const economics = {
-    valuePerConversionCents: aovCents,
+    valuePerConversionCents,
     marginPercent: marginPct,
     contributionBufferPct: DEFAULT_CONTRIBUTION_BUFFER_PCT,
   };

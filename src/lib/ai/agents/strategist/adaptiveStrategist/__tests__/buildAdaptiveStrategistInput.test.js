@@ -102,6 +102,72 @@ describe("buildAdaptiveStrategistInput — assemble builderInput + economics (wi
     expect(builderInput.brand_name).toBe("Campaign");
     expect(economics.valuePerConversionCents).toBeNull();
   });
+
+  it("supplies LEADS builder fields: conversion_location + page_id (WEBSITE when a pixel exists)", () => {
+    const { builderInput } = buildAdaptiveStrategistInput({ workingDraft: DRAFT, contextSnapshot: CONTEXT });
+    expect(builderInput.conversion_location).toBe("WEBSITE"); // pixel present
+    expect(builderInput.has_crm_quality_signal).toBe(false);
+  });
+
+  it("falls back to INSTANT_FORM + account page when no pixel (lead-gen business)", () => {
+    const serviceCtx = {
+      business: { name: "Northwind Tax", products: [], cohort: null },
+      meta: { pixel_id: null, page_id: "pg_1", audiences: [] },
+    };
+    const serviceDraft = {
+      user_inputs: {
+        budget_intent: { amount_cents: 8000, period: "daily", duration_days: 30 },
+        geo_intent: { country: "US" },
+        customer_list_choice: "cold_prospecting",
+        deal_value_cents: 300000, // $3,000 engagement
+        close_rate_pct: 20, // 20% of leads close
+        margin_override_pct: 80,
+      },
+    };
+    const { builderInput, economics } = buildAdaptiveStrategistInput({ workingDraft: serviceDraft, contextSnapshot: serviceCtx });
+    expect(builderInput.conversion_location).toBe("INSTANT_FORM"); // no pixel
+    expect(builderInput.page_id).toBe("pg_1");
+    // lead value = deal_value × close_rate = 300000 × 0.20 = 60000 ($600/lead)
+    expect(economics.valuePerConversionCents).toBe(60000);
+    expect(builderInput.product_focus.price_cents).toBe(60000);
+    expect(economics.marginPercent).toBe(80);
+  });
+
+  it("accepts a direct lead_value_cents over deal × close", () => {
+    const { economics } = buildAdaptiveStrategistInput({
+      workingDraft: { user_inputs: { lead_value_cents: 25000, deal_value_cents: 300000, close_rate_pct: 20 } },
+      contextSnapshot: { business: { products: [] }, meta: {} },
+    });
+    expect(economics.valuePerConversionCents).toBe(25000);
+  });
+
+  it("LEADS value resolves to null (volume-first) when no lead economics provided", () => {
+    const { economics } = buildAdaptiveStrategistInput({
+      workingDraft: { user_inputs: { budget_intent: { amount_cents: 8000, period: "daily" } } },
+      contextSnapshot: { business: { products: [] }, meta: {} },
+    });
+    expect(economics.valuePerConversionCents).toBeNull();
+  });
+});
+
+describe("buildAdaptiveStrategistInput — feeds buildLeadsPlan without divergence", () => {
+  it("assembled lead-gen input runs through buildLeadsPlan and yields a grounded target CPL", async () => {
+    const { buildLeadsPlan } = await import("@/lib/ads/plan/buildLeadsPlan");
+    const serviceCtx = { business: { name: "Northwind Tax", products: [], cohort: null }, meta: { pixel_id: null, page_id: "pg_1", audiences: [] } };
+    const serviceDraft = {
+      user_inputs: {
+        budget_intent: { amount_cents: 8000, period: "daily", duration_days: 30 },
+        geo_intent: { country: "US" },
+        customer_list_choice: "cold_prospecting",
+        deal_value_cents: 300000, close_rate_pct: 20, margin_override_pct: 80,
+      },
+    };
+    const { builderInput } = buildAdaptiveStrategistInput({ workingDraft: serviceDraft, contextSnapshot: serviceCtx });
+    const structure = buildLeadsPlan(builderInput);
+    // target CPL = lead_value 60000 × margin 0.80 × (1 - 0.30 buffer) = 33600
+    expect(structure.economics.target_cpa_cents).toBe(33600);
+    expect(structure.campaign.objective).toBe("OUTCOME_LEADS");
+  });
 });
 
 // Integration guard: the assembled input, when SALES is chosen, must produce a

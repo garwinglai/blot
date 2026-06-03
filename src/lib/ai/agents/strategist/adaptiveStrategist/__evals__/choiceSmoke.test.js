@@ -90,13 +90,18 @@ const FIXTURES = [
         has_cohort: false,
         cohort: null,
       },
-      meta: { connected: true, ad_account_id: "act_2", pixel_id: null, pixels: [] },
+      meta: { connected: true, ad_account_id: "act_2", page_id: "pg_north", pixel_id: null, pixels: [] },
     },
     workingDraft: {
       user_inputs: {
         budget_intent: { amount_cents: 8000, period: "daily", duration_days: 30 },
         geo_intent: { country: "US", states: [] },
         customer_list_choice: "cold_prospecting",
+        // Lead economics (intake will collect these conversationally; set here so
+        // the LEADS build produces a grounded target CPL): $3k engagement, 20% close.
+        deal_value_cents: 300000,
+        close_rate_pct: 20,
+        margin_override_pct: 80,
       },
     },
   },
