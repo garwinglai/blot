@@ -8,6 +8,31 @@
 
 import { REQUIRED_FIELDS, INTAKE_FIELDS, isFieldFilled } from "./fields";
 import { productEconomicsIncomplete } from "../../strategist/resolvers";
+import { effectiveLeadValueCents } from "../../strategist/campaignMode";
+
+// Lead-gen campaigns swap the product gate for a lead-value gate. The signal is
+// the explicit user_inputs.campaign_mode (set by extract_lead_economics) — kept
+// out of the static INTAKE_FIELDS schema so the pill checklist + prompt
+// provenance stay product-shaped; the branch lives in these functions instead.
+const LEAD_VALUE_FIELD = "lead_value";
+const isLeadGen = (inputs) => inputs?.campaign_mode === "lead_gen";
+
+/** Lead economics complete = lead value (deal × close, or direct) AND margin known. */
+function leadEconomicsComplete(inputs) {
+  return (
+    effectiveLeadValueCents({ user_inputs: inputs }) != null &&
+    inputs?.margin_override_pct != null
+  );
+}
+
+/** Walk REQUIRED_FIELDS, skipping product_id_choice (no product in lead-gen). */
+function nextSharedRequiredField(inputs) {
+  for (const field of REQUIRED_FIELDS) {
+    if (field === "product_id_choice") continue;
+    if (!isFieldFilled(field, inputs)) return field;
+  }
+  return null;
+}
 
 /**
  * Pure schema walk. Returns the first REQUIRED_FIELDS key whose isFilled
@@ -27,6 +52,10 @@ import { productEconomicsIncomplete } from "../../strategist/resolvers";
 export function nextRequiredField(draft) {
   if (!draft) return REQUIRED_FIELDS[0];
   const inputs = draft.user_inputs || {};
+  if (isLeadGen(inputs)) {
+    if (!leadEconomicsComplete(inputs)) return LEAD_VALUE_FIELD;
+    return nextSharedRequiredField(inputs);
+  }
   for (const field of REQUIRED_FIELDS) {
     if (!isFieldFilled(field, inputs)) return field;
   }
@@ -55,6 +84,9 @@ export function nextRequiredField(draft) {
 export function nextIntakeCard(draft, contextSnapshot) {
   if (!draft) return REQUIRED_FIELDS[0];
   const inputs = draft.user_inputs || {};
+  // Lead-gen: no product pick + no product_pricing card. Lead economics are
+  // gathered conversationally (no card), so just walk the required fields.
+  if (isLeadGen(inputs)) return nextRequiredField(draft);
   // Product pick is upstream of everything else — must be set before the
   // economics gate can resolve a product row.
   if (!isFieldFilled("product_id_choice", inputs)) return "product_id_choice";
@@ -84,6 +116,15 @@ export function isIntakeComplete(draft, contextSnapshot) {
 export function missingRequiredFields(draft) {
   if (!draft) return [...REQUIRED_FIELDS];
   const inputs = draft.user_inputs || {};
+  if (isLeadGen(inputs)) {
+    const missing = [];
+    if (!leadEconomicsComplete(inputs)) missing.push(LEAD_VALUE_FIELD);
+    for (const f of REQUIRED_FIELDS) {
+      if (f === "product_id_choice") continue;
+      if (!isFieldFilled(f, inputs)) missing.push(f);
+    }
+    return missing;
+  }
   return REQUIRED_FIELDS.filter((f) => !isFieldFilled(f, inputs));
 }
 
