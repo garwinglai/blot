@@ -190,6 +190,16 @@ export function buildSalesPlan(input) {
     dailyBudgetCents: daily_budget_cents,
     targetCpaCents: target_cpa_cents,
   });
+  // A retention ad set directly targets the past-customers audience, so it can
+  // only be built when that audience id actually exists. The cohort can justify
+  // retention (count 2) while no usable audience is wired (e.g. cold-prospecting
+  // choice, or list still matching) — in that case degrade to prospecting-only
+  // rather than throwing in buildRetentionTargeting. Golden fixtures all carry
+  // the audience, so effectiveCount === count there (no snapshot change).
+  const hasRetentionAudience = !!customer_list_audiences?.past_customers_audience_id;
+  const retentionViable = ad_set_decision.count === 2 && hasRetentionAudience;
+  const effectiveCount = retentionViable ? 2 : 1;
+  const retentionDowngraded = ad_set_decision.count === 2 && !hasRetentionAudience;
   auditEntries.push({
     key: "ad_set_count",
     inputs: {
@@ -198,13 +208,15 @@ export function buildSalesPlan(input) {
       daily_budget_cents,
       target_cpa_cents,
     },
-    output: { count: ad_set_decision.count, retention_eligible: ad_set_decision.retentionEligible },
-    reason_code: ad_set_decision.reason,
-    explanation: adSetCountExplanation(ad_set_decision, cohort, daily_budget_cents),
+    output: { count: effectiveCount, retention_eligible: retentionViable },
+    reason_code: retentionDowngraded ? "retention_no_audience" : ad_set_decision.reason,
+    explanation: retentionDowngraded
+      ? "Your cohort could support a retention ad set, but no past-customers audience is connected yet, so we're running prospecting only. Upload or connect your customer list to unlock a dedicated retention ad set."
+      : adSetCountExplanation(ad_set_decision, cohort, daily_budget_cents),
   });
 
   // ─ Budget split ─────────────────────────────────────────────────────────
-  const split = splitDailyBudgetByCount(daily_budget_cents, ad_set_decision.count);
+  const split = splitDailyBudgetByCount(daily_budget_cents, effectiveCount);
 
   // ─ Build ad sets ────────────────────────────────────────────────────────
   const ad_sets = [];
@@ -214,7 +226,7 @@ export function buildSalesPlan(input) {
   ad_sets.push(buildAdSet({
     role: AD_SET_ROLE.PROSPECTING,
     name: `Prospecting — ${primaryGeoLabel(geo)}`,
-    budget_split_pct: ad_set_decision.count === 2 ? 75 : 100,
+    budget_split_pct: effectiveCount === 2 ? 75 : 100,
     campaign_daily_budget_cents: daily_budget_cents,
     optimization_goal: optimization_event === "LINK_CLICK" ? "LINK_CLICKS" : "OFFSITE_CONVERSIONS",
     optimization_event: metaEvent,
@@ -224,7 +236,7 @@ export function buildSalesPlan(input) {
   }));
 
   // Retention ad set (conditional)
-  if (ad_set_decision.count === 2) {
+  if (effectiveCount === 2) {
     ad_sets.push(buildAdSet({
       role: AD_SET_ROLE.RETENTION,
       name: "Retention — Past Customers",

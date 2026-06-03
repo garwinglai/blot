@@ -119,6 +119,13 @@ export function buildLeadsPlan(input) {
     dailyBudgetCents: daily_budget_cents,
     targetCpaCents: target_cpa_cents,
   });
+  // Retention directly targets the past-leads audience — only buildable when
+  // that audience id exists. Degrade to prospecting-only (not a throw) when the
+  // cohort justifies retention but no audience is connected.
+  const hasRetentionAudience = !!customer_list_audiences?.past_customers_audience_id;
+  const retentionViable = ad_set_decision.count === 2 && hasRetentionAudience;
+  const effectiveCount = retentionViable ? 2 : 1;
+  const retentionDowngraded = ad_set_decision.count === 2 && !hasRetentionAudience;
   auditEntries.push({
     key: "ad_set_count",
     inputs: {
@@ -127,11 +134,13 @@ export function buildLeadsPlan(input) {
       daily_budget_cents,
       target_cpa_cents,
     },
-    output: { count: ad_set_decision.count, retention_eligible: ad_set_decision.retentionEligible },
-    reason_code: ad_set_decision.reason,
-    explanation: ad_set_decision.count === 2
-      ? `Your cohort supports re-engaging ${cohort?.size?.toLocaleString() || "?"} past leads. Dedicated retention ad set targets them directly.`
-      : adSetCountExplanationSingle(ad_set_decision, cohort, daily_budget_cents),
+    output: { count: effectiveCount, retention_eligible: retentionViable },
+    reason_code: retentionDowngraded ? "retention_no_audience" : ad_set_decision.reason,
+    explanation: retentionDowngraded
+      ? "Your cohort could support re-engaging past leads, but no past-leads audience is connected yet, so we're running prospecting only. Connect your lead list to unlock a dedicated retention ad set."
+      : ad_set_decision.count === 2
+        ? `Your cohort supports re-engaging ${cohort?.size?.toLocaleString() || "?"} past leads. Dedicated retention ad set targets them directly.`
+        : adSetCountExplanationSingle(ad_set_decision, cohort, daily_budget_cents),
   });
 
   // ─ Optimization goal + event ────────────────────────────────────────────
@@ -150,14 +159,14 @@ export function buildLeadsPlan(input) {
   });
 
   // ─ Budget split ─────────────────────────────────────────────────────────
-  const split = splitDailyBudgetByCount(daily_budget_cents, ad_set_decision.count);
+  const split = splitDailyBudgetByCount(daily_budget_cents, effectiveCount);
 
   // ─ Build ad sets ────────────────────────────────────────────────────────
   const ad_sets = [];
   ad_sets.push(buildAdSet({
     role: AD_SET_ROLE.PROSPECTING,
     name: `Prospecting — ${primaryGeoLabel(geo)}`,
-    budget_split_pct: ad_set_decision.count === 2 ? 75 : 100,
+    budget_split_pct: effectiveCount === 2 ? 75 : 100,
     campaign_daily_budget_cents: daily_budget_cents,
     optimization_goal,
     optimization_event,
@@ -166,7 +175,7 @@ export function buildLeadsPlan(input) {
     target_cpa_cents,
   }));
 
-  if (ad_set_decision.count === 2) {
+  if (effectiveCount === 2) {
     ad_sets.push(buildAdSet({
       role: AD_SET_ROLE.RETENTION,
       name: "Retention — Past Leads",
