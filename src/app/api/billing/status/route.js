@@ -5,7 +5,13 @@
 
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
-import { PLANS, TOPUP_PACKS, SIGNUP_GRANT } from "@/lib/billing/creditConfig";
+import {
+  PLANS,
+  SIGNUP_GRANT,
+  TOPUP_PER_CREDIT_USD,
+  TOPUP_MIN_USD,
+  TOPUP_PRESETS_USD,
+} from "@/lib/billing/creditConfig";
 
 export const runtime = "nodejs";
 
@@ -17,20 +23,32 @@ export async function GET() {
 
   const { data: uc } = await supabase
     .from("user_credits")
-    .select("plan, balance, subscription_balance, subscription_status, period_end, early_bird")
+    .select("plan, balance, subscription_balance, monthly_grant, subscription_status, period_end, early_bird")
     .eq("user_id", user.id)
     .maybeSingle();
 
+  // Lifetime purchased credits (positive top-up ledger entries) — the denominator
+  // for the purchased usage bar.
+  const { data: topupRows } = await supabase
+    .from("credit_ledger").select("delta").eq("user_id", user.id).eq("reason", "topup");
+  const purchasedTotal = (topupRows || []).reduce((sum, r) => sum + (r.delta || 0), 0);
+
+  // balance column = purchased pool; subscription_balance = plan/free allotment.
+  const planBalance = uc?.subscription_balance || 0;
+  const purchasedBalance = uc?.balance || 0;
+
   return NextResponse.json({
     plan: uc?.plan || "free",
-    balance: (uc?.balance || 0) + (uc?.subscription_balance || 0),
-    rolloverBalance: uc?.balance || 0,
-    subscriptionBalance: uc?.subscription_balance || 0,
+    balance: planBalance + purchasedBalance,
+    planBalance,
+    purchasedBalance,
+    purchasedTotal,
+    monthlyGrant: uc?.monthly_grant || 0,
     subscriptionStatus: uc?.subscription_status || "inactive",
     periodEnd: uc?.period_end || null,
     earlyBird: uc?.early_bird || false,
     freeGrant: SIGNUP_GRANT,
     pro: { credits: PLANS.pro.credits, priceUsd: PLANS.pro.priceUsd },
-    topups: TOPUP_PACKS.map((p) => ({ id: p.id, credits: p.credits, priceUsd: p.priceUsd })),
+    topup: { perCreditUsd: TOPUP_PER_CREDIT_USD, minUsd: TOPUP_MIN_USD, presets: TOPUP_PRESETS_USD },
   });
 }

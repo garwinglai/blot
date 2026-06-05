@@ -26,12 +26,12 @@ export const meterFor = (context, action) =>
     : undefined;
 
 /**
- * Current spendable credits + plan. `balance` is the total; `rollover` (free +
- * purchased + grants, persists) and `subscription` (expiring plan credits)
- * break it down.
+ * Current spendable credits + plan. `balance` is the total; `planLeft` (the
+ * allotment — plan/free, spent first) and `purchasedLeft` (purchased, spent
+ * after) break it down.
  */
 export async function getCredits(userId, supabase) {
-  const empty = { balance: 0, rollover: 0, subscription: 0, plan: "free", subscription_status: "inactive" };
+  const empty = { balance: 0, planLeft: 0, purchasedLeft: 0, plan: "free", subscription_status: "inactive" };
   if (!userId) return empty;
   const { data } = await supabase
     .from("user_credits")
@@ -40,9 +40,9 @@ export async function getCredits(userId, supabase) {
     .maybeSingle();
   if (!data) return empty;
   return {
-    balance: (data.balance || 0) + (data.subscription_balance || 0),
-    rollover: data.balance || 0,
-    subscription: data.subscription_balance || 0,
+    balance: (data.subscription_balance || 0) + (data.balance || 0),
+    planLeft: data.subscription_balance || 0,
+    purchasedLeft: data.balance || 0,
     plan: data.plan,
     subscription_status: data.subscription_status,
   };
@@ -72,14 +72,14 @@ export async function reserveGeneration({ userId, slug, action, supabase, metada
   return { ok: !!row?.ok, balance: row?.balance ?? 0, credits };
 }
 
-/** Refund a reserved generation when the Fal call fails (back to the rollover pool). */
+/** Refund a reserved generation when the Fal call fails (back to the allotment pool). */
 export async function refundGeneration({ userId, slug, supabase, metadata = {} }) {
   const credits = creditsForGeneration(slug);
   await supabase.rpc("grant_credits", {
     p_user_id: userId,
     p_amount: credits,
     p_reason: "refund",
-    p_bucket: "rollover",
+    p_bucket: "subscription",
     p_metadata: { ...metadata, slug, kind: "generation_failed" },
   });
 }
@@ -115,8 +115,10 @@ export async function debitLLM({ userId, model, tokens, supabase, metadata = {} 
 }
 
 /**
- * One-time signup grant (idempotent). Waitlist members are flagged early_bird so
- * their future subscription earns the +50% bonus.
+ * One-time signup grant (idempotent). Free credits land in the ALLOTMENT bucket
+ * (subscription_balance) — so they're spent before purchased credits and are
+ * forfeited (replaced) when the user upgrades to a paid plan. Waitlist members
+ * are flagged early_bird so their future subscription earns the +50% bonus.
  */
 export async function grantSignupCredits(userId, email) {
   if (!userId) return;
@@ -134,7 +136,7 @@ export async function grantSignupCredits(userId, email) {
   }
 
   const { error } = await admin.from("user_credits").insert({
-    user_id: userId, plan: "free", balance: SIGNUP_GRANT, early_bird: earlyBird,
+    user_id: userId, plan: "free", subscription_balance: SIGNUP_GRANT, early_bird: earlyBird,
   });
   if (error) {
     if (error.code === "23505") return; // race — another request already created it
@@ -142,7 +144,7 @@ export async function grantSignupCredits(userId, email) {
   }
   await admin.from("credit_ledger").insert({
     user_id: userId, delta: SIGNUP_GRANT, reason: "grant_signup",
-    balance_after: SIGNUP_GRANT, metadata: { early_bird: earlyBird },
+    balance_after: SIGNUP_GRANT, metadata: { early_bird: earlyBird, bucket: "allotment" },
   });
 }
 
@@ -167,7 +169,7 @@ export async function grantMonthlyCredits({ userId, periodStart, periodEnd }) {
   });
   await admin.from("user_credits").update({
     plan: "pro",
-    monthly_grant: base,
+    monthly_grant: amount,
     period_start: periodStart,
     period_end: periodEnd,
     subscription_status: "active",
@@ -183,6 +185,66 @@ export async function grantTopupCredits({ userId, credits, metadata = {} }) {
   await admin.rpc("grant_credits", {
     p_user_id: userId, p_amount: credits, p_reason: "topup", p_bucket: "rollover", p_metadata: metadata,
   });
+}
+
+/**
+ * Idempotently record a top-up payment and grant its credits. The payments row
+ * (unique on stripe_payment_intent_id) is the dedup lock — the webhook and the
+ * client confirm endpoint can both call this and credits are granted exactly
+ * once. Grants only when the payment row is newly inserted.
+ */
+export async function recordTopupPayment({ userId, paymentIntentId, amountUsd, credits, metadata = {} }) {
+  if (!userId || !paymentIntentId || !credits) return;
+  const admin = createAdminClient();
+  const { data: inserted } = await admin
+    .from("payments")
+    .upsert(
+      {
+        user_id: userId,
+        type: "topup",
+        stripe_payment_intent_id: paymentIntentId,
+        amount_usd: amountUsd,
+        credits_granted: credits,
+        status: "paid",
+      },
+      { onConflict: "stripe_payment_intent_id", ignoreDuplicates: true }
+    )
+    .select("id");
+  if (inserted && inserted.length > 0) {
+    await grantTopupCredits({ userId, credits, metadata });
+  }
+}
+
+/**
+ * Idempotently record a subscription invoice payment and grant the monthly
+ * credits. Deduped on the payment-intent id (works for the first invoice and
+ * every renewal).
+ */
+export async function recordSubscriptionInvoice({ userId, invoiceId, paymentIntentId, amountUsd, periodStart, periodEnd }) {
+  if (!userId || !paymentIntentId) return;
+  const admin = createAdminClient();
+  const { data: inserted } = await admin
+    .from("payments")
+    .upsert(
+      {
+        user_id: userId,
+        type: "subscription",
+        stripe_payment_intent_id: paymentIntentId,
+        stripe_invoice_id: invoiceId,
+        amount_usd: amountUsd,
+        credits_granted: 0,
+        status: "paid",
+      },
+      { onConflict: "stripe_payment_intent_id", ignoreDuplicates: true }
+    )
+    .select("id");
+  if (inserted && inserted.length > 0) {
+    const granted = await grantMonthlyCredits({ userId, periodStart, periodEnd });
+    await admin
+      .from("payments")
+      .update({ credits_granted: granted || 0 })
+      .eq("stripe_payment_intent_id", paymentIntentId);
+  }
 }
 
 /**

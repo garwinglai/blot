@@ -34,13 +34,19 @@ export const SIGNUP_GRANT = 1000;
 export const EARLY_BIRD_MULTIPLIER = 1.5;
 
 /**
- * Pay-as-you-go top-up packs (one-time). Priced ABOVE the subscription's
- * effective $0.033/credit so subscribing/upgrading stays the better deal.
+ * Pay-as-you-go top-ups — a flexible dollar amount at a flat rate, priced ABOVE
+ * the subscription's effective $0.033/credit so subscribing stays the better
+ * deal. The $5 minimum keeps Stripe's flat $0.30 per-charge fee from eating the
+ * top-up. No fixed Stripe products — the checkout builds the price from the
+ * amount, so credits scale with whatever the user pays.
  */
-export const TOPUP_PACKS = [
-  { id: "topup_500", credits: 500, priceUsd: 25, stripePriceId: process.env.STRIPE_PRICE_TOPUP_500 },
-  { id: "topup_1000", credits: 1000, priceUsd: 45, stripePriceId: process.env.STRIPE_PRICE_TOPUP_1000 },
-];
+export const TOPUP_PER_CREDIT_USD = 0.05; // 1 credit = 5 cents
+export const TOPUP_MIN_USD = 5;
+export const TOPUP_MAX_USD = 500; // sanity cap against typos
+export const TOPUP_PRESETS_USD = [5, 20, 50]; // quick-pick buttons
+
+/** Credits a given top-up dollar amount buys. */
+export const creditsForTopupUsd = (usd) => Math.round((Number(usd) || 0) / TOPUP_PER_CREDIT_USD);
 
 // ── LLM cost (per 1M tokens, USD) ────────────────────────────────────
 // Used to cost a chat / LLM turn from its actual token usage, then convert to

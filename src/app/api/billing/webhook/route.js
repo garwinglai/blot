@@ -15,8 +15,8 @@ import { NextResponse } from "next/server";
 import { getStripe } from "@/services/stripe";
 import { createAdminClient } from "@/services/database/admin";
 import {
-  grantMonthlyCredits,
-  grantTopupCredits,
+  recordTopupPayment,
+  recordSubscriptionInvoice,
   markSubscriptionCanceled,
   clawbackCredits,
 } from "@/lib/billing/credits";
@@ -65,15 +65,12 @@ export async function POST(request) {
             updated_at: new Date().toISOString(),
           }).eq("user_id", userId);
         } else if (s.mode === "payment" && s.metadata?.type === "topup") {
-          const credits = Number(s.metadata.credits) || 0;
-          await grantTopupCredits({ userId, credits, metadata: { packId: s.metadata.packId, session: s.id } });
-          await admin.from("payments").insert({
-            user_id: userId,
-            type: "topup",
-            stripe_payment_intent_id: s.payment_intent,
-            amount_usd: (s.amount_total || 0) / 100,
-            credits_granted: credits,
-            status: "paid",
+          await recordTopupPayment({
+            userId,
+            paymentIntentId: s.payment_intent,
+            amountUsd: (s.amount_total || 0) / 100,
+            credits: Number(s.metadata.credits) || 0,
+            metadata: { session: s.id },
           });
         }
         break;
@@ -82,21 +79,16 @@ export async function POST(request) {
       case "invoice.paid": {
         const inv = event.data.object;
         const userId = await userIdForCustomer(admin, inv.customer);
-        if (!userId) break;
+        if (!userId || !inv.payment_intent) break;
 
         const line = inv.lines?.data?.[0];
-        const periodStart = line?.period?.start ? new Date(line.period.start * 1000).toISOString() : null;
-        const periodEnd = line?.period?.end ? new Date(line.period.end * 1000).toISOString() : null;
-
-        const granted = await grantMonthlyCredits({ userId, periodStart, periodEnd });
-        await admin.from("payments").insert({
-          user_id: userId,
-          type: "subscription",
-          stripe_invoice_id: inv.id,
-          stripe_payment_intent_id: inv.payment_intent,
-          amount_usd: (inv.amount_paid || 0) / 100,
-          credits_granted: granted || 0,
-          status: "paid",
+        await recordSubscriptionInvoice({
+          userId,
+          invoiceId: inv.id,
+          paymentIntentId: inv.payment_intent,
+          amountUsd: (inv.amount_paid || 0) / 100,
+          periodStart: line?.period?.start ? new Date(line.period.start * 1000).toISOString() : null,
+          periodEnd: line?.period?.end ? new Date(line.period.end * 1000).toISOString() : null,
         });
         break;
       }

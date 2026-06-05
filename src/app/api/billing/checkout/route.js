@@ -1,6 +1,6 @@
 /**
  * POST /api/billing/checkout
- * Body: { type: "subscription" | "topup", packId? }
+ * Body: { type: "subscription" | "topup", amountUsd? }
  * Creates a Stripe Checkout Session and returns its URL. The subscription grant
  * happens on invoice.paid; top-up credits on checkout.session.completed.
  */
@@ -9,7 +9,7 @@ import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { createAdminClient } from "@/services/database/admin";
 import { getStripe } from "@/services/stripe";
-import { PLANS, TOPUP_PACKS } from "@/lib/billing/creditConfig";
+import { PLANS, TOPUP_MIN_USD, TOPUP_MAX_USD, creditsForTopupUsd } from "@/lib/billing/creditConfig";
 
 export const runtime = "nodejs";
 
@@ -38,13 +38,23 @@ export async function POST(request) {
     return NextResponse.json({ error: "Billing is not configured yet." }, { status: 503 });
   }
 
-  const { type, packId } = await request.json();
+  const { type, amountUsd } = await request.json();
   const admin = createAdminClient();
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || new URL(request.url).origin;
-  const success_url = `${appUrl}/settings?tab=billing&checkout=success`;
-  const cancel_url = `${appUrl}/settings?tab=billing&checkout=cancel`;
 
   const customerId = await getOrCreateCustomer(stripe, admin, user.id, user.email);
+
+  // Embedded checkout — the payment form renders inline on our page (no redirect
+  // to checkout.stripe.com). `redirect_on_completion: never` keeps the user here;
+  // completion is handled client-side and credits are granted by the webhook.
+  const common = {
+    ui_mode: "embedded",
+    redirect_on_completion: "never",
+    customer: customerId,
+    client_reference_id: user.id,
+    // Card only — drops Link, wallets, and the phone/save-info fields they add,
+    // keeping the embedded form short enough to fit without scrolling.
+    payment_method_types: ["card"],
+  };
 
   let session;
   if (type === "subscription") {
@@ -52,33 +62,41 @@ export async function POST(request) {
       return NextResponse.json({ error: "Subscription price not configured." }, { status: 503 });
     }
     session = await stripe.checkout.sessions.create({
+      ...common,
       mode: "subscription",
-      customer: customerId,
       line_items: [{ price: PLANS.pro.stripePriceId, quantity: 1 }],
-      client_reference_id: user.id,
       subscription_data: { metadata: { userId: user.id } },
       metadata: { userId: user.id, type: "subscription" },
-      success_url,
-      cancel_url,
     });
   } else if (type === "topup") {
-    const pack = TOPUP_PACKS.find((p) => p.id === packId);
-    if (!pack?.stripePriceId) {
-      return NextResponse.json({ error: "Top-up pack not configured." }, { status: 503 });
+    const amt = Number(amountUsd);
+    if (!Number.isFinite(amt) || amt < TOPUP_MIN_USD || amt > TOPUP_MAX_USD) {
+      return NextResponse.json(
+        { error: `Top-up must be between $${TOPUP_MIN_USD} and $${TOPUP_MAX_USD}.` },
+        { status: 400 }
+      );
     }
+    const credits = creditsForTopupUsd(amt);
     session = await stripe.checkout.sessions.create({
+      ...common,
       mode: "payment",
-      customer: customerId,
-      line_items: [{ price: pack.stripePriceId, quantity: 1 }],
-      client_reference_id: user.id,
-      metadata: { userId: user.id, type: "topup", packId: pack.id, credits: String(pack.credits) },
-      payment_intent_data: { metadata: { userId: user.id, type: "topup", credits: String(pack.credits) } },
-      success_url,
-      cancel_url,
+      // Inline price — no fixed Stripe product needed for top-ups.
+      line_items: [
+        {
+          price_data: {
+            currency: "usd",
+            product_data: { name: `${credits.toLocaleString()} Blot credits` },
+            unit_amount: Math.round(amt * 100),
+          },
+          quantity: 1,
+        },
+      ],
+      metadata: { userId: user.id, type: "topup", credits: String(credits) },
+      payment_intent_data: { metadata: { userId: user.id, type: "topup", credits: String(credits) } },
     });
   } else {
     return NextResponse.json({ error: "Invalid checkout type." }, { status: 400 });
   }
 
-  return NextResponse.json({ url: session.url });
+  return NextResponse.json({ clientSecret: session.client_secret, sessionId: session.id });
 }

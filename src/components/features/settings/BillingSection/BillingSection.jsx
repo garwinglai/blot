@@ -2,15 +2,22 @@
 
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
+import EmbeddedCheckoutModal from "@/components/features/billing/EmbeddedCheckoutModal";
+
+const creditsFor = (amt, perCredit) => Math.round((Number(amt) || 0) / perCredit);
 
 /**
- * Billing settings — credit balance, subscribe / manage, and top-ups. Chat is
- * free; credits power generation. All checkout flows redirect to Stripe.
+ * Billing settings — credit balance, the Free/Pro plans side by side, and
+ * flexible top-ups. Checkout renders inline (embedded Stripe), and the webhook
+ * grants the credits, so the balance refreshes after a successful payment.
  */
 export default function BillingSection() {
   const [status, setStatus] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
+  const [loadingAction, setLoadingAction] = useState(null); // "subscription" | "topup" | "manage" | null
+  const [customAmount, setCustomAmount] = useState("");
+  const [clientSecret, setClientSecret] = useState(null);
+  const [sessionId, setSessionId] = useState(null);
 
   const load = async () => {
     setLoading(true);
@@ -25,8 +32,8 @@ export default function BillingSection() {
     load();
   }, []);
 
-  const startCheckout = async (body) => {
-    setBusy(true);
+  const startCheckout = async (body, action) => {
+    setLoadingAction(action);
     try {
       const res = await fetch("/api/billing/checkout", {
         method: "POST",
@@ -34,92 +41,253 @@ export default function BillingSection() {
         body: JSON.stringify(body),
       });
       const data = await res.json();
-      if (data.url) window.location.href = data.url;
-      else alert(data.error || "Couldn't start checkout.");
+      if (data.clientSecret) {
+        setClientSecret(data.clientSecret);
+        setSessionId(data.sessionId);
+      } else {
+        alert(data.error || "Couldn't start checkout.");
+      }
     } finally {
-      setBusy(false);
+      setLoadingAction(null);
     }
   };
 
+  // Payment succeeded inline. Confirm the session so credits land immediately
+  // (the webhook also grants, deduped — exactly once), then refresh the balance.
+  const onCheckoutComplete = async () => {
+    const sid = sessionId;
+    setClientSecret(null);
+    setSessionId(null);
+    setCustomAmount("");
+    if (sid) {
+      try {
+        await fetch("/api/billing/confirm", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ sessionId: sid }),
+        });
+      } catch {
+        // The webhook will still grant; just fall through to refresh.
+      }
+    }
+    load();
+    setTimeout(load, 2000);
+  };
+
   const manageSubscription = async () => {
-    setBusy(true);
+    setLoadingAction("manage");
     try {
       const res = await fetch("/api/billing/portal", { method: "POST" });
       const data = await res.json();
       if (data.url) window.location.href = data.url;
-      else alert(data.error || "Couldn't open the billing portal.");
-    } finally {
-      setBusy(false);
+      else {
+        alert(data.error || "Couldn't open the billing portal.");
+        setLoadingAction(null);
+      }
+    } catch {
+      setLoadingAction(null);
     }
+    // On success we redirect away, so leave the button in its loading state.
   };
 
   if (loading) return <div className="py-8 text-slate">Loading...</div>;
   if (!status) return <div className="py-8 text-slate">Couldn't load billing.</div>;
 
   const isPro = status.plan === "pro" && status.subscriptionStatus === "active";
+  const busy = loadingAction !== null;
+  const usageMultiplier = Math.max(2, Math.round((status.pro.credits || 0) / (status.freeGrant || 1)));
+  const validAmount = Number(customAmount) >= status.topup.minUsd;
+
+  // Plan usage bar — how much of this period's allotment (plan credits for Pro,
+  // the free grant otherwise) has been USED. Gray track, purple fill that grows
+  // with usage; empty when nothing is used yet.
+  const allotment = isPro ? status.monthlyGrant || status.pro.credits : status.freeGrant;
+  const planLeft = status.planBalance;
+  const usedCredits = Math.max(0, allotment - planLeft);
+  const usagePct = allotment > 0 ? Math.max(0, Math.min(100, (usedCredits / allotment) * 100)) : 0;
+
+  // Purchased credits — a separate pool, spent only after plan credits run out.
+  const purchasedTotal = status.purchasedTotal || 0;
+  const purchasedLeft = status.purchasedBalance || 0;
+  const purchasedUsed = Math.max(0, purchasedTotal - purchasedLeft);
+  const purchasedPct = purchasedTotal > 0 ? Math.max(0, Math.min(100, (purchasedUsed / purchasedTotal) * 100)) : 0;
 
   return (
-    <div className="max-w-xl space-y-6">
+    <div className="max-w-2xl space-y-10">
       <div>
-        <h2 className="text-lg font-medium text-ink mb-1">Billing</h2>
-        <p className="text-sm text-slate">Credits power every generation. Chat is included.</p>
+        <h2 className="text-lg font-medium text-ink">Billing</h2>
+        <p className="text-sm text-slate mt-0.5">Credits power every generation.</p>
       </div>
 
-      <div className="rounded-2xl border border-silver/30 p-6">
-        <div className="text-sm text-slate">Credits remaining</div>
-        <div className="text-4xl font-semibold text-ink mt-1">{status.balance.toLocaleString()}</div>
-        {status.subscriptionBalance > 0 ? (
-          <div className="text-sm text-slate mt-2">
-            {status.subscriptionBalance.toLocaleString()} from your plan (reset each month),{" "}
-            {status.rolloverBalance.toLocaleString()} that roll over
+      {/* Balance + usage bar */}
+      <div className="flex items-end gap-8">
+        <div className="shrink-0">
+          <div className="text-sm text-slate">Credits remaining</div>
+          <div className="text-5xl font-semibold text-ink tracking-tight tabular-nums mt-1">
+            {status.balance.toLocaleString()}
           </div>
-        ) : null}
-        <div className="text-sm text-slate mt-2">
-          {isPro ? "Pro plan" : "Free plan"}
-          {status.earlyBird ? " · early-member bonus active" : ""}
-          {isPro && status.periodEnd ? ` · renews ${new Date(status.periodEnd).toLocaleDateString()}` : ""}
+        </div>
+        <div className="flex-1 pb-2">
+          <div className="flex items-center justify-between text-xs text-slate mb-1.5">
+            <span>
+              {usedCredits.toLocaleString()} of {allotment.toLocaleString()}{" "}
+              {isPro ? "this month" : "free"} used
+            </span>
+            <span>{isPro ? "Pro plan" : "Free plan"}</span>
+          </div>
+          <div className="h-2 rounded-full bg-coal/10 overflow-hidden">
+            <div
+              className="h-full rounded-full bg-plum transition-all duration-500"
+              style={{ width: `${usagePct}%` }}
+            />
+          </div>
+          {isPro && status.periodEnd ? (
+            <div className="text-xs text-slate mt-1.5">
+              renews {new Date(status.periodEnd).toLocaleDateString()}
+            </div>
+          ) : null}
         </div>
       </div>
 
-      {!isPro ? (
-        <div className="rounded-2xl border border-silver/30 p-6">
-          <div className="font-medium text-ink">Pro</div>
-          <div className="text-sm text-slate mt-1 mb-4">
-            ${status.pro.priceUsd} a month for {status.pro.credits.toLocaleString()} credits.
-            {status.earlyBird ? " As an early member you get 50% extra every month." : ""}
+      {/* Purchased credits — separate pool, used after plan credits */}
+      {purchasedTotal > 0 ? (
+        <div className="flex items-end gap-8">
+          <div className="shrink-0">
+            <div className="text-xs text-slate">Purchased credits</div>
+            <div className="text-2xl font-semibold text-ink tabular-nums mt-0.5">
+              {purchasedLeft.toLocaleString()}
+            </div>
           </div>
-          <Button variant="primary" onClick={() => startCheckout({ type: "subscription" })} disabled={busy}>
-            Subscribe
-          </Button>
-        </div>
-      ) : (
-        <div className="rounded-2xl border border-silver/30 p-6">
-          <div className="font-medium text-ink">Pro plan active</div>
-          <div className="text-sm text-slate mt-1 mb-4">
-            Update your card, change, or cancel your plan.
+          <div className="flex-1 pb-1">
+            <div className="flex items-center justify-between text-xs text-slate mb-1.5">
+              <span>
+                {purchasedUsed.toLocaleString()} of {purchasedTotal.toLocaleString()} used
+              </span>
+              <span>Never expires</span>
+            </div>
+            <div className="h-1.5 rounded-full bg-coal/10 overflow-hidden">
+              <div
+                className="h-full rounded-full bg-plum transition-all duration-500"
+                style={{ width: `${purchasedPct}%` }}
+              />
+            </div>
+            <div className="text-xs text-slate mt-1.5">
+              Used only after your plan credits run out.
+            </div>
           </div>
-          <Button variant="outline" onClick={manageSubscription} disabled={busy}>
-            Manage subscription
-          </Button>
         </div>
-      )}
+      ) : null}
 
-      <div className="rounded-2xl border border-silver/30 p-6">
-        <div className="font-medium text-ink mb-1">Add credits</div>
-        <div className="text-sm text-slate mb-4">Need more before your next reset? Top up anytime.</div>
-        <div className="flex gap-2 flex-wrap">
-          {status.topups.map((t) => (
-            <Button
-              key={t.id}
-              variant="outline"
-              onClick={() => startCheckout({ type: "topup", packId: t.id })}
-              disabled={busy}
+      {/* Plans, side by side */}
+      <div className="grid grid-cols-2 gap-4">
+        {/* Free */}
+        <div className="rounded-2xl border border-silver/30 p-5 flex flex-col">
+          <div className="flex items-center justify-between">
+            <span className="font-medium text-ink">Free</span>
+            {!isPro ? <span className="text-xs font-medium text-plum">Current</span> : null}
+          </div>
+          <div className="text-sm text-slate mt-1">{status.freeGrant.toLocaleString()} credits to start</div>
+          <div className="mt-auto pt-5 text-xs text-slate">
+            {isPro ? "Always included" : "Your current plan"}
+          </div>
+        </div>
+
+        {/* Pro */}
+        <div className="rounded-2xl border border-silver/30 p-5 flex flex-col">
+          <div className="flex items-center justify-between">
+            <span className="font-medium text-ink">Pro</span>
+            {isPro ? <span className="text-xs font-medium text-plum">Current</span> : null}
+          </div>
+          <div className="text-sm text-slate mt-1">
+            ${status.pro.priceUsd}/month <span className="text-ink">· {usageMultiplier}× the usage</span>
+          </div>
+          {status.earlyBird && !isPro ? (
+            <div className="text-xs text-plum mt-1">+50% early-member bonus</div>
+          ) : null}
+          <div className="mt-auto pt-5">
+            {isPro ? (
+              <button
+                onClick={manageSubscription}
+                disabled={busy}
+                className="text-sm text-plum hover:underline disabled:opacity-50"
+              >
+                {loadingAction === "manage" ? "Loading..." : "Manage subscription"}
+              </button>
+            ) : (
+              <Button
+                variant="primary"
+                loading={loadingAction === "subscription"}
+                disabled={busy}
+                onClick={() => startCheckout({ type: "subscription" }, "subscription")}
+              >
+                Upgrade
+              </Button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Add credits */}
+      <div>
+        <div className="font-medium text-ink">Add credits</div>
+        <div className="text-sm text-slate mt-0.5 mb-4">
+          Top up any amount. Purchased credits never expire.
+        </div>
+
+        <div className="flex items-center gap-2">
+          <div className="flex items-center rounded-xl border border-silver/40 px-3 py-2.5 flex-1 max-w-[260px] focus-within:border-plum/50 transition-colors">
+            <span className="text-sm text-slate mr-1">$</span>
+            <input
+              type="number"
+              min={status.topup.minUsd}
+              value={customAmount}
+              onChange={(e) => setCustomAmount(e.target.value)}
+              placeholder={`${status.topup.minUsd} or more`}
+              className="w-full bg-transparent text-sm text-ink outline-none"
+            />
+            {validAmount ? (
+              <span className="text-xs text-slate ml-2 whitespace-nowrap">
+                {creditsFor(customAmount, status.topup.perCreditUsd).toLocaleString()} credits
+              </span>
+            ) : null}
+          </div>
+          <Button
+            variant="primary"
+            loading={loadingAction === "topup"}
+            disabled={busy || !validAmount}
+            onClick={() => startCheckout({ type: "topup", amountUsd: Number(customAmount) }, "topup")}
+          >
+            Buy
+          </Button>
+        </div>
+
+        <div className="flex gap-2 mt-3">
+          {status.topup.presets.map((amt) => (
+            <button
+              key={amt}
+              type="button"
+              onClick={() => setCustomAmount(String(amt))}
+              className={`px-3 py-1.5 rounded-lg border text-sm transition-colors ${
+                Number(customAmount) === amt
+                  ? "border-plum/50 text-ink"
+                  : "border-silver/40 text-slate hover:text-ink hover:border-silver"
+              }`}
             >
-              {t.credits.toLocaleString()} credits for ${t.priceUsd}
-            </Button>
+              ${amt}
+            </button>
           ))}
         </div>
+
+        <div className="text-xs text-slate mt-3">
+          ${status.topup.perCreditUsd.toFixed(2)} per credit. ${status.topup.minUsd} minimum.
+        </div>
       </div>
+
+      <EmbeddedCheckoutModal
+        clientSecret={clientSecret}
+        onClose={() => setClientSecret(null)}
+        onComplete={onCheckoutComplete}
+      />
     </div>
   );
 }
