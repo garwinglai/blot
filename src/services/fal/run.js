@@ -23,6 +23,7 @@
 
 import { getFalClient } from "./client";
 import { modelForOp } from "./models";
+import { reserveGeneration, refundGeneration } from "@/lib/billing/credits";
 
 const DEFAULT_TIMEOUT_MS = 60_000;
 const DEFAULT_MAX_RETRIES = 2; // 3 attempts total
@@ -121,14 +122,38 @@ function withTimeout(promise, ms) {
  * @param {Object} args.input — model input (image_url(s), prompt, etc.)
  * @param {number} [args.timeoutMs]
  * @param {number} [args.maxRetries]
+ * @param {Object} [args.meter] — credit metering: { userId, supabase, action, metadata }.
+ *   When present, credits are reserved (atomically) BEFORE the Fal call and
+ *   refunded if it fails. Insufficient balance returns { ok:false, outOfCredits:true }.
  * @returns {Promise<{ok: true, data: any} | {ok: false, error: string, suggestion: string}>}
  */
-export async function runFalOp({ op, slug: slugOverride, input, timeoutMs = DEFAULT_TIMEOUT_MS, maxRetries = DEFAULT_MAX_RETRIES }) {
+export async function runFalOp({ op, slug: slugOverride, input, timeoutMs = DEFAULT_TIMEOUT_MS, maxRetries = DEFAULT_MAX_RETRIES, meter }) {
   const { slug, defaultParams } = slugOverride
     ? { slug: slugOverride, defaultParams: {} }
     : modelForOp(op);
   const fal = getFalClient();
   const mergedInput = { ...defaultParams, ...input };
+
+  // Reserve credits up front — atomic, no overspend. If they can't afford it we
+  // don't spend Fal money at all.
+  let reserved = false;
+  if (meter?.userId && meter?.supabase) {
+    const res = await reserveGeneration({
+      userId: meter.userId, slug, action: meter.action || op,
+      supabase: meter.supabase, metadata: meter.metadata || {},
+    });
+    if (!res.ok) {
+      return {
+        ok: false,
+        outOfCredits: true,
+        error: "You're out of credits for that.",
+        suggestion: "Add credits or upgrade to keep generating.",
+        credits: res.credits,
+        balance: res.balance,
+      };
+    }
+    reserved = true;
+  }
 
   let lastErr;
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
@@ -147,6 +172,14 @@ export async function runFalOp({ op, slug: slugOverride, input, timeoutMs = DEFA
       );
       if (!retryable || attempt === maxRetries) break;
       await sleep(500 * 2 ** attempt); // 500ms, 1s, 2s...
+    }
+  }
+  // Generation failed after retries — refund the reserved credits.
+  if (reserved) {
+    try {
+      await refundGeneration({ userId: meter.userId, slug, supabase: meter.supabase, metadata: meter.metadata || {} });
+    } catch (refundErr) {
+      console.error("[fal/run] credit refund after failure failed:", refundErr?.message);
     }
   }
   // `detail` carries the real reason (status + validation/refusal text) for

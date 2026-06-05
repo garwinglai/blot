@@ -1,49 +1,36 @@
 /**
- * GET /api/billing/status
- * Returns the user's current subscription status, plan, and daily token cap.
+ * GET /api/billing/status — current plan, credit balance, and the plan/top-up
+ * options the billing UI needs.
  */
 
+import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
-import { getDailyTokenCap } from "@/data/plans";
+import { PLANS, TOPUP_PACKS, SIGNUP_GRANT } from "@/lib/billing/creditConfig";
+
+export const runtime = "nodejs";
 
 export async function GET() {
-  try {
-    const { user, error: authError, supabase } = await getAuthUser();
-    if (authError || !user) {
-      return Response.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    const { data: profile } = await supabase
-      .from("user_profiles")
-      .select("subscription_status, subscription_plan, trial_plan, trial_started_at, trial_ends_at, stripe_customer_id")
-      .eq("user_id", user.id)
-      .single();
-
-    if (!profile) {
-      return Response.json({ error: "Profile not found" }, { status: 404 });
-    }
-
-    // Determine effective plan (trial vs paid)
-    const { subscription_status, subscription_plan, trial_plan, trial_ends_at } = profile;
-    let effectivePlan = subscription_plan || "free_trial_week";
-
-    if (subscription_status === "trialing" && trial_plan && trial_ends_at) {
-      const trialEnd = new Date(trial_ends_at);
-      if (trialEnd > new Date()) effectivePlan = trial_plan;
-    }
-
-    return Response.json({
-      plan: effectivePlan,
-      subscriptionPlan: subscription_plan,
-      status: subscription_status || "free",
-      dailyTokenCap: getDailyTokenCap(effectivePlan),
-      trialPlan: trial_plan,
-      trialStartedAt: profile.trial_started_at,
-      trialEndsAt: trial_ends_at,
-      hasStripeCustomer: !!profile.stripe_customer_id,
-    });
-  } catch (error) {
-    console.error("Billing status error:", error);
-    return Response.json({ error: "Failed to fetch billing status" }, { status: 500 });
+  const { user, error: authError, supabase } = await getAuthUser();
+  if (authError || !user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+
+  const { data: uc } = await supabase
+    .from("user_credits")
+    .select("plan, balance, subscription_balance, subscription_status, period_end, early_bird")
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  return NextResponse.json({
+    plan: uc?.plan || "free",
+    balance: (uc?.balance || 0) + (uc?.subscription_balance || 0),
+    rolloverBalance: uc?.balance || 0,
+    subscriptionBalance: uc?.subscription_balance || 0,
+    subscriptionStatus: uc?.subscription_status || "inactive",
+    periodEnd: uc?.period_end || null,
+    earlyBird: uc?.early_bird || false,
+    freeGrant: SIGNUP_GRANT,
+    pro: { credits: PLANS.pro.credits, priceUsd: PLANS.pro.priceUsd },
+    topups: TOPUP_PACKS.map((p) => ({ id: p.id, credits: p.credits, priceUsd: p.priceUsd })),
+  });
 }

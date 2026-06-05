@@ -4,8 +4,8 @@
  */
 
 import { randomUUID } from "crypto";
+import { debitLLM } from "@/lib/billing/credits";
 import { chatStream, chatStreamWithTools } from "@/lib/ai";
-import { recordUserUsage, incrementUsage } from "@/lib/utils/rateLimit";
 import { toDailyBudgetCents } from "@/lib/ads/business/extractBusinessMetrics";
 import { getBudgetAdequacySuggestion } from "@/playbooks/budgetAdequacyPlaybook";
 import { pickThinkingPhrase } from "@/lib/ai/shared/thinkingPhrases";
@@ -191,16 +191,9 @@ export async function runStreamController({
     }
   }
 
-  // Record per-user usage (DB) + platform-wide counter (monitoring)
-  if (tokens.total > 0) {
-    if (userId) {
-      await recordUserUsage(userId, tokens.completion, supabase, {
-        source: model || "unknown",
-        model,
-        conversationId,
-      });
-    }
-    incrementUsage("chat_tokens", tokens.total);
+  // Meter the turn — debit credits for the LLM usage (post-paid, floors at 0).
+  if (userId) {
+    await debitLLM({ userId, model, tokens, supabase, metadata: { conversationId } });
   }
 
   // When AI calls set_budget_clarification but not ask_budget_confirm, inject budget_confirm so UI shows chips
@@ -250,9 +243,6 @@ export async function runStreamController({
     conversation_id: conversationId,
     role: "assistant",
     content: finalContent,
-    tokens_prompt: tokens.prompt,
-    tokens_completion: tokens.completion,
-    tokens_total: tokens.total,
     created_at: new Date().toISOString(),
     ...(hasMetadata && { metadata: messageMetadata }),
   };
@@ -270,9 +260,6 @@ export async function runStreamController({
       conversation_id: conversationId,
       role: "assistant",
       content: finalContent,
-      tokens_prompt: tokens.prompt,
-      tokens_completion: tokens.completion,
-      tokens_total: tokens.total,
       ...(hasMetadata && { metadata: messageMetadata }),
     })
     .select()
@@ -284,7 +271,6 @@ export async function runStreamController({
   const needsMetaUpdate = budgetClarification || (promptForChoice?.type === "product_selection" && promptForChoice?.image_urls?.length > 0) || promptForChoice?.type === "budget_confirm" || planDocument?.plan_id || analystCampaignId;
 
   const convUpdates = {
-    total_tokens: (conversation.total_tokens || 0) + tokens.total,
     updated_at: new Date().toISOString(),
   };
 

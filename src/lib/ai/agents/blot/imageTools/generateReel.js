@@ -15,6 +15,7 @@ import { tool } from "ai";
 import { z } from "zod";
 import { generateReel as runGenerateReel } from "@/services/fal";
 import { emitGeneratedVideo } from "./emitGeneratedVideo";
+import { meterFor } from "@/lib/billing/credits";
 
 // Keep the product on-model: prepend a stability clause so the motion model
 // animates the scene/camera without warping the product itself.
@@ -59,6 +60,7 @@ export function createGenerateReelTool(context) {
           durationSec: duration ? Number(duration) : undefined,
           // The user picks the reel model in the composer; the LLM never chooses.
           model: context?.videoModel,
+          meter: meterFor(context, "video"),
         });
         if (!result.ok) {
           // Test phase: surface the real Fal reason (status + validation/refusal

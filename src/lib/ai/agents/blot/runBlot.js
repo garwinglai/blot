@@ -14,12 +14,16 @@
  */
 
 import { randomUUID } from "crypto";
+import { debitLLM } from "@/lib/billing/credits";
 import { buildBlotPrompt } from "./systemPrompt";
 import { buildBlotTools } from "./toolRegistry";
+import { buildSimplePrompt } from "./simple/buildSimplePrompt";
+import { buildSimpleTools } from "./simple/buildSimpleTools";
+import { buildSimpleCreativePrompt } from "./simple/buildSimpleCreativePrompt";
+import { buildSimpleCreativeTools } from "./simple/buildSimpleCreativeTools";
 import { chatStreamUnified } from "@/lib/ai/shared/chatRuntime/chatStreamUnified";
 import { resolveChatModel } from "@/lib/ai/core/resolveChatModel";
 import { stripXmlFromContent, stripGeneratedImageMarkdown } from "@/lib/utils/sanitizeContent";
-import { recordUserUsage, incrementUsage } from "@/lib/utils/rateLimit";
 import { toDailyBudgetCents } from "@/lib/ads/business/extractBusinessMetrics";
 import { getBudgetAdequacySuggestion } from "@/playbooks/budgetAdequacyPlaybook";
 import { pickThinkingPhrase } from "@/lib/ai/shared/thinkingPhrases";
@@ -314,6 +318,10 @@ export async function runBlot(args) {
     metaAccessToken = null,
     pixelId = null,
     adAccountId = null,
+    // Ad account the user picked in the in-chat account picker this turn.
+    // Scopes list_campaigns to that account; null falls back to the resolved
+    // default (first connected account).
+    selectedAdAccountId = null,
     activePlan = null,
     activePlanId = null,
     pageContextSnapshot = null,
@@ -336,6 +344,11 @@ export async function runBlot(args) {
     // when a campaign-pinned conversation has an approved plan that hasn't
     // been pushed yet. Drives the [CREATIVE PHASE] system prompt block.
     creativePhase = null,
+    // Simplified Chat path (SIMPLE_CHAT_ENABLED). When true, swap the phase-
+    // gated prompt + 62-tool registry for ONE voice prompt + ~15 curated tools
+    // and let the LLM drive. Everything else (SSE translation, persistence,
+    // metadata) is shared. One-line revert: flip the env flag off.
+    simpleMode = false,
   } = args;
 
   const safeEnqueue = (data) => {
@@ -412,7 +425,11 @@ export async function runBlot(args) {
   let intakeBudgetRec = null;
   let intakeNextField = null;
   const productIdChoice = state.workingDraft?.user_inputs?.product_id_choice;
-  if (productIdChoice && !creativePhase) {
+  // Simplified path never uses the strategist preload — there's no working_draft,
+  // no [NEXT TOPIC] block, no intake-card prefill. The LLM gathers context itself
+  // via tools. Guard so a stray working_draft from a prior pipeline turn doesn't
+  // drag the deterministic cascade back in.
+  if (productIdChoice && !creativePhase && !simpleMode) {
     try {
       const ctxResult = await loadStrategistContext({
         supabase,
@@ -488,29 +505,45 @@ export async function runBlot(args) {
     }
   }
 
-  const systemPrompt = buildBlotPrompt({
-    workingDraft: state.workingDraft,
-    campaignContext,
-    panel,
-    panelExtras,
-    pageSwitch,
-    notificationCtx: conversation?.metadata?.notification_context || null,
-    businessContext,
-    knowledgeBlocks,
-    mentions: hydratedMentions,
-    mentionScope,
-    mentionHistory,
-    latestPendingIntakeCardType,
-    intakeContextSnapshot,
-    intakeBudgetRec,
-    intakeNextField,
-    creativePhase,
-  });
+  // Three prompt surfaces: the simple CREATIVE phase (building the ads), the
+  // simple PLANNING path, and the legacy full pipeline. The creative branch
+  // only fires when the simple flag is on AND the turn is in the creative phase.
+  const simpleCreative = simpleMode && !!creativePhase;
+  const systemPrompt = simpleCreative
+    ? buildSimpleCreativePrompt({ creativePhase, businessContext })
+    : simpleMode
+    ? buildSimplePrompt({
+        businessContext,
+        campaignContext,
+        mentions: hydratedMentions,
+        hasCampaignContext,
+      })
+    : buildBlotPrompt({
+        workingDraft: state.workingDraft,
+        campaignContext,
+        panel,
+        panelExtras,
+        pageSwitch,
+        notificationCtx: conversation?.metadata?.notification_context || null,
+        businessContext,
+        knowledgeBlocks,
+        mentions: hydratedMentions,
+        mentionScope,
+        mentionHistory,
+        latestPendingIntakeCardType,
+        intakeContextSnapshot,
+        intakeBudgetRec,
+        intakeNextField,
+        creativePhase,
+      });
 
   const ctx = {
     supabase,
     userId,
     conversationId,
+    // Full conversation row — the simplified path's propose tool needs it to
+    // load strategist context + read the budget cache when it assembles the plan.
+    conversation,
     brandKit,
     businessProfile,
     emitSSE,
@@ -520,6 +553,7 @@ export async function runBlot(args) {
     metaAccessToken,
     pixelId,
     adAccountId,
+    selectedAdAccountId,
     hasCampaignContext,
     userMessage: userMessageContent,
     mentionScope,
@@ -539,14 +573,28 @@ export async function runBlot(args) {
     activeAdIndex: typeof creativePhase?.activeAdIndex === "number" ? creativePhase.activeAdIndex : null,
   };
 
-  const tools = buildBlotTools(ctx, state);
+  const tools = simpleCreative
+    ? buildSimpleCreativeTools(ctx)
+    : simpleMode
+    ? buildSimpleTools(ctx)
+    : buildBlotTools(ctx, state);
+  if (simpleMode) {
+    const mentionList = (arr) => ((arr || []).map((m) => m.title || m.id).join(", ") || "none");
+    console.info(
+      "\n[blot:simple] ━━━━━━━━━━ TURN ━━━━━━━━━━\n"
+      + `  user: ${JSON.stringify(userMessageContent)}\n`
+      + `  mentions: products=[${mentionList(hydratedMentions?.products)}] assets=[${mentionList(hydratedMentions?.assets)}]\n`
+      + `  tools available: ${Object.keys(tools).length}\n`
+      + `  (watch [ChatUnified] tool-call/tool-result lines below for what Blot pulled)`,
+    );
+  }
 
   // Image Studio: surface URLs the model otherwise can't see — #-mentioned
   // library assets (only id+filename reach the prompt) and the last image Blot
   // generated this conversation — so "upscale #asset" and "make the one you
   // just made warmer" have a real URL to pass to image tools. The asset query
   // only runs when assets are actually #-mentioned this turn.
-  const referenceableAnnotation = { assets: [], latestGeneratedUrl: null };
+  const referenceableAnnotation = { assets: [], products: [], latestGeneratedUrl: null };
   const mentionedAssetIds = (mentionScope?.current?.assets || [])
     .map((a) => a.id)
     .filter(Boolean);
@@ -560,6 +608,25 @@ export async function runBlot(args) {
       .filter((r) => r.source_url)
       .map((r) => ({ label: r.file_name, url: r.source_url }));
   }
+  // @-mentioned products no longer arrive as attached images (the composer
+  // represents them as inline @mention tokens, not thumbnails), so resolve their
+  // image_url here and surface it to the image tools. Without this, "edit
+  // @Product" / "put @Product in a cabin" would have no URL to act on. These are
+  // PRODUCT REFERENCE images — annotateReferenceableImages labels them as such
+  // so the model doesn't count the product as a user-supplied creative.
+  const mentionedProductIds = (mentionScope?.current?.products || [])
+    .map((p) => p.id)
+    .filter(Boolean);
+  if (mentionedProductIds.length) {
+    const { data: productRows } = await supabase
+      .from("products")
+      .select("id, title, image_url")
+      .eq("user_id", userId)
+      .in("id", mentionedProductIds);
+    referenceableAnnotation.products = (productRows || [])
+      .filter((r) => r.image_url)
+      .map((r) => ({ label: r.title, url: r.image_url }));
+  }
   referenceableAnnotation.latestGeneratedUrl = findLatestGeneratedImageUrl(history);
 
   let fullContent = "";
@@ -570,6 +637,7 @@ export async function runBlot(args) {
   let toolError = null;
   let planDocument = null;
   let analystCampaignId = null;
+  let reportCard = null;
   let suggestNewChat = null;
   let recommendations = null;
   let planIntentDetected = null;
@@ -630,6 +698,7 @@ export async function runBlot(args) {
         if (chunk.promptForChoice) promptForChoice = chunk.promptForChoice;
         if (chunk.budgetClarification) budgetClarification = chunk.budgetClarification;
         if (chunk.analystCampaignId) analystCampaignId = chunk.analystCampaignId;
+        if (chunk.reportCard) reportCard = chunk.reportCard;
         if (chunk.suggestNewChat) suggestNewChat = chunk.suggestNewChat;
       } else if (chunk.promptForChoice) {
         promptForChoice = chunk.promptForChoice;
@@ -706,16 +775,9 @@ export async function runBlot(args) {
     }
   }
 
-  // Per-user usage + platform-wide counter.
-  if (tokens.total > 0) {
-    if (userId) {
-      await recordUserUsage(userId, tokens.completion, supabase, {
-        source: resolvedModel || "unknown",
-        model: resolvedModel,
-        conversationId,
-      });
-    }
-    incrementUsage("chat_tokens", tokens.total);
+  // Meter the turn — debit credits for the LLM usage (post-paid, floors at 0).
+  if (userId) {
+    await debitLLM({ userId, model: resolvedModel, tokens, supabase, metadata: { conversationId } });
   }
 
   // When AI calls set_budget_clarification but not ask_budget_confirm, inject
@@ -869,18 +931,20 @@ export async function runBlot(args) {
     );
   }
 
-  // Suppress a tool error when the same turn still produced a usable image.
-  // The image tools are the only ones that yield generated_images, and the LLM
-  // self-recovers within a turn (e.g. edit_image 422s, then generate_ad
-  // succeeds). Surfacing the earlier failure as an error card next to the image
-  // the user actually got reads as "broken" when the turn succeeded. Logged, not
-  // silent, so a swallowed failure is still traceable.
+  // Suppress a tool error when the same turn still produced a usable primary
+  // artifact. The LLM self-recovers within a turn (e.g. edit_image 422s then
+  // generate_ad succeeds; or consult_product_catalog is called with a wrong id,
+  // errors, then resolves by name and proposes the plan). Surfacing the earlier
+  // failure as an error card next to the result the user actually got reads as
+  // "broken" when the turn succeeded. Logged, not silent, so a swallowed failure
+  // is still traceable.
   const hasGeneratedImages = !!(generatedImages && generatedImages.length);
-  const effectiveToolError = toolError && hasGeneratedImages ? null : toolError;
+  const turnProducedArtifact = hasGeneratedImages || !!planDocument || !!reportCard;
+  const effectiveToolError = toolError && turnProducedArtifact ? null : toolError;
   if (toolError && !effectiveToolError) {
-    console.info("[blot:diag] runBlot: tool_error suppressed — turn produced images", {
+    console.info("[blot:diag] runBlot: tool_error suppressed — turn produced a usable artifact", {
       failed_tool: toolError.toolName,
-      image_count: generatedImages.length,
+      produced: hasGeneratedImages ? "images" : planDocument ? "plan" : "report",
     });
   }
 
@@ -897,7 +961,17 @@ export async function runBlot(args) {
       plan_alerts_text: planAlertsText,
       plan_structure_text: planStructureText,
     }),
-    ...(analystCampaignId && { see_campaign: { campaign_id: analystCampaignId } }),
+    // Suppress the generic "See Campaign" card when a report card is present —
+    // the report link supersedes it (analystCampaignId is still set above to
+    // pin the conversation to the campaign).
+    ...(analystCampaignId && !reportCard && { see_campaign: { campaign_id: analystCampaignId } }),
+    ...(reportCard && {
+      report: {
+        campaign_entity_id: reportCard.campaign_entity_id,
+        campaign_id: reportCard.campaign_id,
+        headline: reportCard.headline,
+      },
+    }),
     ...(suggestNewChat && {
       suggest_new_chat: true,
       detected_product: suggestNewChat.detected_product,
@@ -924,15 +998,33 @@ export async function runBlot(args) {
   });
   const hasMetadata = Object.keys(messageMetadata).length > 0;
 
+  if (simpleMode) {
+    const emitted = [];
+    if (planDocument) emitted.push(`plan(${planDocument.plan_id})`);
+    if (generatedImages?.length) emitted.push(`images(${generatedImages.length})`);
+    if (generatedVideos?.length) emitted.push(`videos(${generatedVideos.length})`);
+    if (researchResults) emitted.push(`research(${researchResults.ads?.length || 0} ads)`);
+    if (promptForChoice) emitted.push(`choice(${promptForChoice.type})`);
+    if (pendingAction) emitted.push(`approval(${pendingAction.action})`);
+    if (recommendations) emitted.push(`recs(${recommendations.soft?.length || 0})`);
+    if (enrichedIntakeCardRequest) emitted.push(`intake_card(${enrichedIntakeCardRequest.card_type})`);
+    if (effectiveToolError) emitted.push(`tool_error(${effectiveToolError.toolName})`);
+    console.info(
+      "\n[blot:simple] ━━━━━━━━━━ RESPONSE ━━━━━━━━━━\n"
+      + `  model: ${resolvedModel}\n`
+      + `  blot said: ${JSON.stringify(finalContent)}\n`
+      + `  emitted: ${emitted.length ? emitted.join(", ") : "text only"}\n`
+      + `  tokens: ${tokens.prompt} in / ${tokens.completion} out\n`
+      + "[blot:simple] ━━━━━━━━━━━━━━━━━━━━━━━━━━━",
+    );
+  }
+
   // Send done + close stream immediately. DB persist runs in background.
   const optimisticMessage = {
     id: `temp-${randomUUID()}`,
     conversation_id: conversationId,
     role: "assistant",
     content: finalContent,
-    tokens_prompt: tokens.prompt,
-    tokens_completion: tokens.completion,
-    tokens_total: tokens.total,
     created_at: new Date().toISOString(),
     ...(hasMetadata && { metadata: messageMetadata }),
   };
@@ -953,9 +1045,6 @@ export async function runBlot(args) {
       conversation_id: conversationId,
       role: "assistant",
       content: finalContent,
-      tokens_prompt: tokens.prompt,
-      tokens_completion: tokens.completion,
-      tokens_total: tokens.total,
       ...(hasMetadata && { metadata: messageMetadata }),
     })
     .select()
@@ -980,7 +1069,6 @@ export async function runBlot(args) {
     || activeProductChanged;
 
   const convUpdates = {
-    total_tokens: (conversation.total_tokens || 0) + tokens.total,
     updated_at: new Date().toISOString(),
   };
 

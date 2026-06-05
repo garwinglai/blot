@@ -1,6 +1,7 @@
 import { createServerClient } from "@/services";
 import { NextResponse } from "next/server";
 import { safeRedirect } from "@/lib/utils/safeRedirect";
+import { grantSignupCredits } from "@/lib/billing/credits";
 
 export async function GET(request) {
   const { searchParams, origin } = new URL(request.url);
@@ -14,6 +15,14 @@ export async function GET(request) {
       const {
         data: { user },
       } = await supabase.auth.getUser();
+
+      // First-touch credit grant (idempotent — only the first time per user).
+      // Waitlist members get flagged for the early-bird bonus. Never blocks auth.
+      try {
+        await grantSignupCredits(user.id, user.email);
+      } catch (err) {
+        console.error("[auth/callback] signup credit grant failed:", err?.message);
+      }
 
       // An explicit, validated `next` (e.g. from the admin login) wins over the
       // default onboarding routing — navigation intent is independent of identity.

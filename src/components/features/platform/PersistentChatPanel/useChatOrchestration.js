@@ -57,7 +57,7 @@ export function useChatOrchestration() {
   const [showLibrary, setShowLibrary] = useState(false);
   const [prefillText, setPrefillText] = useState(null);
   const [pendingMessage, setPendingMessage] = useState(null);
-  const [usageCapModal, setUsageCapModal] = useState({ open: false, used: 0, cap: 0 });
+  const [outOfCredits, setOutOfCredits] = useState({ open: false, plan: "free" });
   const [homeResetKey, setHomeResetKey] = useState(0);
   const [planViewed, _setPlanViewed] = useState(false);
   const [planThumbnailAnimated, setPlanThumbnailAnimated] = useState(false);
@@ -94,7 +94,7 @@ export function useChatOrchestration() {
   }, [messages, pendingMessage, assets]);
 
   const resolvedPlanId = activePlanId || conversationData?.conversation?.metadata?.active_plan_id || null;
-  const { plan, isLoading: isPlanLoading, error: planError, updatePlan, approvePlan, pushToMeta, mutate: mutatePlan } = usePlan(resolvedPlanId);
+  const { plan, isLoading: isPlanLoading, error: planError, updatePlan, pushToMeta, mutate: mutatePlan } = usePlan(resolvedPlanId);
   const { brandKit } = useBrandKit();
 
   const handlePlanUpdate = useCallback(async (updates, options) => {
@@ -180,7 +180,12 @@ export function useChatOrchestration() {
     function onAutoSend(e) {
       const text = e?.detail?.text;
       if (typeof text !== "string" || text.length === 0) return;
-      handleSendRef.current?.(text, {}, null, null, null, []);
+      // When the caller names a campaign (e.g. the Report tab's "Chat with Blot"),
+      // hard-pin the conversation to it so the turn — and every later turn, even
+      // after the panel closes — stays grounded in that campaign's data.
+      const campaignId = e?.detail?.campaignId || null;
+      const extraBody = campaignId ? { pin_campaign_id: campaignId } : null;
+      handleSendRef.current?.(text, {}, null, null, null, [], null, null, null, null, extraBody);
     }
     window.addEventListener("blot:auto-send", onAutoSend);
     return () => window.removeEventListener("blot:auto-send", onAutoSend);
@@ -366,8 +371,8 @@ export function useChatOrchestration() {
           setTimeout(() => refresh(), 2000);
         }
       } catch (err) {
-        if (err?.type === "daily_limit_reached") {
-          setUsageCapModal({ open: true, used: err.used || 0, cap: err.cap || 0 });
+        if (err?.type === "out_of_credits") {
+          setOutOfCredits({ open: true, plan: err.plan || "free" });
         }
       } finally {
         setPendingMessage(null);
@@ -504,14 +509,20 @@ export function useChatOrchestration() {
   // the first intake card. Conversation metadata refetch hydrates the
   // PlanningPill on the next render.
   const handleStartPlanning = useCallback(
-    (productContext = null) => {
+    (productContext = null, statedIntent = null) => {
       console.log("[blot:client:plan-start] click", {
         currentId,
         hasProductContext: !!productContext,
         mentionedProducts: productContext?.mentions?.products?.length || 0,
+        objective: statedIntent?.objective_preference || null,
       });
       const meta = { intent: "plan_start" };
       if (productContext) meta.product_context = productContext;
+      // The user's explicit objective/goal ask (from the inline suggestion).
+      // The route reads these off extraMetadata and prefills user_inputs so the
+      // strategist honors the ask. Absent for the bare toolbar button.
+      if (statedIntent?.objective_preference) meta.objective_preference = statedIntent.objective_preference;
+      if (statedIntent?.campaign_goal) meta.campaign_goal = statedIntent.campaign_goal;
       handleSend(
         "Plan a campaign",
         productContext?.mentions || null,
@@ -644,7 +655,7 @@ export function useChatOrchestration() {
     scrollContainerRef: setScrollContainerEl,
     innerContentRef: setInnerContentEl,
     // Plan
-    plan, isPlanLoading, planError, updatePlan: handlePlanUpdate, approvePlan, pushToMeta, mutatePlan, latestPlanMessageId, planRevising,
+    plan, isPlanLoading, planError, updatePlan: handlePlanUpdate, pushToMeta, mutatePlan, latestPlanMessageId, planRevising,
     // Business profile derivations
     hasAudienceTypeSelected, hasProductImagesSelected, productImagesSelectionStatus,
     optimisticProductImagesResolved, hasBudgetAndObjective,
@@ -666,7 +677,7 @@ export function useChatOrchestration() {
     planViewed, hasPlan, planThumbnailAnimated, setPlanThumbnailAnimated,
     // UI state
     showLibrary, setShowLibrary, prefillText, setPrefillText,
-    usageCapModal, setUsageCapModal, homeResetKey,
+    outOfCredits, setOutOfCredits, homeResetKey,
     deleteConversation: handleDeleteConversation, deleteAllConversations: handleDeleteAllConversations, updateConversationTitle,
     isLoading,
     welcomeFlow, setWelcomeFlow,

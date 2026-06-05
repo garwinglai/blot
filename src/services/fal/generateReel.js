@@ -28,7 +28,7 @@ import { reelModelForId } from "./models";
 // 5-min function ceiling so a single clip can complete in-turn during testing.
 const REEL_TIMEOUT_MS = 290_000;
 
-export async function generateReel({ imageUrl, prompt, durationSec, endImageUrl, model, timeoutMs } = {}) {
+export async function generateReel({ imageUrl, prompt, durationSec, endImageUrl, model, timeoutMs, meter } = {}) {
   if (!imageUrl) {
     return { ok: false, error: "No starting image for the reel.", suggestion: "Attach a product photo or generate a keyframe first." };
   }
@@ -43,6 +43,7 @@ export async function generateReel({ imageUrl, prompt, durationSec, endImageUrl,
     input: entry.buildInput({ imageUrl, prompt, durationSec, endImageUrl }),
     timeoutMs: timeoutMs || REEL_TIMEOUT_MS,
     maxRetries: 0, // video is expensive + slow; don't silently re-bill on a timeout
+    meter,
   });
   if (!result.ok) return result;
 

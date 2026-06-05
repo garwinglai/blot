@@ -5,8 +5,8 @@
  */
 
 import { getAuthUser } from "@/lib/utils/withAuth";
+import { getCredits } from "@/lib/billing/credits";
 import { generateTitle } from "@/lib/ai";
-import { checkUserDailyLimit } from "@/lib/utils/rateLimit";
 import { fetchUserData, formatBrandKitAsContext } from "@/services/data-context";
 import { assembleCampaignContext } from "@/services/analysis/buildCampaignContext";
 import { assembleProductContext } from "@/services/analysis/assembleProductContext";
@@ -19,6 +19,7 @@ import { refreshBenchmarksIfStale } from "@/lib/ads/business/benchmarkRefresh";
 import { fetchWebSearchResults } from "@/lib/ai/shared/webSearch";
 import { runStreamController } from "./streamHandler";
 import { runBlot } from "@/lib/ai/agents/blot/runBlot";
+import { isSimpleChatEnabled } from "@/lib/ai/agents/blot/simple/flag";
 import { runPlanStartTrigger } from "@/lib/ai/agents/blot/syntheticTriggers/planStart";
 import { persistAssetMentions } from "@/lib/ai/agents/blot/stateHelpers/persistAssetMentions";
 import { loadCreativePhaseContext } from "@/lib/ai/agents/blot/contextBlocks/loadCreativePhase";
@@ -92,6 +93,9 @@ export async function POST(request) {
       // See src/lib/ai/agents/strategist/syntheticTrigger/.
       source,
       card_type,
+      // Hard-pin this conversation to a campaign (set by the Report tab's
+      // "Chat with Blot"). Persists campaign grounding beyond the open panel.
+      pin_campaign_id,
     } = await request.json();
     if (!conversationId || !content) {
       return new Response(JSON.stringify({ error: "conversationId and content are required" }), {
@@ -100,10 +104,10 @@ export async function POST(request) {
       });
     }
 
-    // Parallelize rate limit + conversation + history fetches (saves ~200-300ms)
-    const [userLimit, { data: conversation, error: convError }, { data: history }] =
+    // Parallelize credit check + conversation + history fetches (saves ~200-300ms)
+    const [credits, { data: conversation, error: convError }, { data: history }] =
       await Promise.all([
-        checkUserDailyLimit(user.id, supabase),
+        getCredits(user.id, supabase),
         supabase
           .from("conversations")
           .select("id, title, total_tokens, metadata")
@@ -117,16 +121,16 @@ export async function POST(request) {
           .order("created_at", { ascending: true }),
       ]);
 
-    if (!userLimit.allowed) {
+    // Out of credits — block the turn and let the UI surface the upgrade CTA.
+    if ((credits.balance ?? 0) <= 0) {
       return new Response(
         JSON.stringify({
-          error: "daily_limit_reached",
-          message: `You've used ${userLimit.used.toLocaleString()} of your ${userLimit.cap.toLocaleString()} daily tokens.`,
-          used: userLimit.used,
-          cap: userLimit.cap,
-          plan: userLimit.plan,
+          error: "out_of_credits",
+          message: "You're out of credits.",
+          balance: credits.balance ?? 0,
+          plan: credits.plan || "free",
         }),
-        { status: 429, headers: { "Content-Type": "application/json" } }
+        { status: 402, headers: { "Content-Type": "application/json" } }
       );
     }
 
@@ -184,6 +188,11 @@ export async function POST(request) {
               brandKit: planStartBrandKit,
               metaIntegration: planStartMetaIntegration || null,
               mentions: mentions || {},
+              // The user's explicit ask, captured by propose_campaign_start when
+              // they named an objective ("plan a traffic campaign for X"). Null
+              // for the bare toolbar button → strategist infers from signals.
+              objectivePreference: extraMetadata?.objective_preference || null,
+              campaignGoal: extraMetadata?.campaign_goal || null,
               supabase,
               userId: user.id,
               conversationId,
@@ -209,6 +218,56 @@ export async function POST(request) {
     // module's state-computation helpers (still in src/lib/ai/agents/strategist/)
     // but never invokes the legacy LLM loop.
     const reqUrl = new URL(request.url);
+
+    // Hard-pin to a campaign when asked (Report tab "Chat with Blot") and the
+    // conversation isn't already pinned. Mutate the in-memory metadata so the
+    // routing below grounds this turn, and persist so future turns stay grounded.
+    if (
+      pin_campaign_id
+      && /^[\w-]+$/.test(pin_campaign_id)
+      && conversation
+      && !conversation.metadata?.campaign_id
+    ) {
+      conversation.metadata = { ...(conversation.metadata || {}), campaign_id: pin_campaign_id };
+      supabase
+        .from("conversations")
+        .update({ metadata: conversation.metadata })
+        .eq("id", conversationId)
+        .then(({ error }) => {
+          if (error) console.error("[chat/stream] pin_campaign_id persist failed:", error.message);
+        });
+    }
+
+    // Per-conversation ad account. When the user picks an account in the
+    // in-chat picker, remember it on the conversation so Blot scopes to it for
+    // the rest of this chat instead of re-asking. A fresh pick overrides the
+    // stored one; the value is validated since it round-trips through the client.
+    const pickedAdAccountId =
+      extraMetadata?.selectedAdAccountId && /^[\w-]+$/.test(extraMetadata.selectedAdAccountId)
+        ? extraMetadata.selectedAdAccountId
+        : null;
+    if (
+      pickedAdAccountId
+      && conversation
+      && conversation.metadata?.selected_ad_account_id !== pickedAdAccountId
+    ) {
+      conversation.metadata = {
+        ...(conversation.metadata || {}),
+        selected_ad_account_id: pickedAdAccountId,
+      };
+      supabase
+        .from("conversations")
+        .update({ metadata: conversation.metadata })
+        .eq("id", conversationId)
+        .then(({ error }) => {
+          if (error) console.error("[chat/stream] selected_ad_account_id persist failed:", error.message);
+        });
+    }
+    // A fresh pick wins, else the conversation's remembered account, else null
+    // (single-account users + the first multi-account turn, which triggers the picker).
+    const effectiveAdAccountId =
+      pickedAdAccountId || conversation?.metadata?.selected_ad_account_id || null;
+
     const campaignIdForRouting = conversation?.metadata?.campaign_id || null;
     const effectiveCardType = card_type || null;
     const isIntakeSubmit = source === "intake-submit" && !!card_type;
@@ -421,7 +480,14 @@ export async function POST(request) {
 
       // Campaign selection directive (analyze mode + picker handoff)
       if (classifiedMode === MODES.ANALYZE && extraMetadata?.selectedCampaignId) {
-        knowledgeBlocksForUnified += `\n\n[CAMPAIGN SELECTED] The user selected campaign_id: ${extraMetadata.selectedCampaignId}. Call analyze_ad_performance with this campaign_id directly. Do NOT call list_campaigns again.`;
+        knowledgeBlocksForUnified += `\n\n[CAMPAIGN SELECTED] The user selected campaign_id: ${extraMetadata.selectedCampaignId}. Call run_campaign_report with this campaign_id directly. Do NOT call list_campaigns again. Do NOT call analyze_ad_performance.`;
+      }
+
+      // Ad account selection directive (analyze mode + account picker handoff).
+      // The user tapped an account in the in-chat picker; list_campaigns reads
+      // the chosen account from ctx and scopes to it — just point the AI at it.
+      if (classifiedMode === MODES.ANALYZE && pickedAdAccountId) {
+        knowledgeBlocksForUnified += `\n\n[AD ACCOUNT SELECTED] The user picked ad account ${pickedAdAccountId}. Call list_campaigns to show that account's campaigns. Do NOT ask which account again.`;
       }
     }
 
@@ -767,6 +833,7 @@ export async function POST(request) {
               metaAccessToken: metaIntegration?.access_token || null,
               pixelId: metaIntegration?.metadata?.pixel_id || null,
               adAccountId: metaIntegration?.ad_account_id || null,
+              selectedAdAccountId: effectiveAdAccountId,
               activePlan,
               activePlanId,
               pageContextSnapshot,
@@ -777,6 +844,12 @@ export async function POST(request) {
               creativePhase: creativePhaseContext,
               imageUrls: imageUrlsForMessage || [],
               productImages: productImagesFromRequest || [],
+              // Simplified Chat spike: swap the phase machine for one free-thinking
+              // LLM loop. Covers BOTH the planning path and the creative phase —
+              // runBlot picks the creative-strategist prompt + generate_creatives
+              // tool when creativePhase is set. Flag off → byte-identical to the
+              // existing (gated) pipeline.
+              simpleMode: isSimpleChatEnabled(),
             });
           }
 

@@ -55,6 +55,7 @@ export function createComposeImagesTool(context) {
           imageUrls: [subject_image_url, background_image_url],
           instruction,
           model: context?.imageModel,
+          meter: meterFor(context, "image"),
         });
         if (!result.ok) {
           return JSON.stringify({ error: result.error, suggestion: result.suggestion });

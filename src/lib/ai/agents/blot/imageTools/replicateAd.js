@@ -76,6 +76,7 @@ export function createReplicateAdTool(context) {
           imageUrls: [reference_image_url, ...element_image_urls],
           instruction,
           model: context?.imageModel,
+          meter: meterFor(context, "image"),
         });
         if (!result.ok) {
           return JSON.stringify({ error: result.error, suggestion: result.suggestion });

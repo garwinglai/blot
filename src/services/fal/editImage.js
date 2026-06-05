@@ -25,7 +25,7 @@
 import { runFalOp, extractImageUrl } from "./run";
 import { resolveImageModel } from "./models";
 
-export async function editImage({ imageUrls, instruction, model, timeoutMs }) {
+export async function editImage({ imageUrls, instruction, model, timeoutMs, meter }) {
   const urls = (Array.isArray(imageUrls) ? imageUrls : [imageUrls]).filter(Boolean);
   if (urls.length === 0) {
     return { ok: false, error: "No source image to edit.", suggestion: "Drop an image into the chat first." };
@@ -43,6 +43,7 @@ export async function editImage({ imageUrls, instruction, model, timeoutMs }) {
     slug: entry.slug,
     input: { prompt: instruction, image_urls: urls, ...(entry.defaultParams || {}) },
     timeoutMs,
+    meter,
   });
   if (!result.ok) return result;
 

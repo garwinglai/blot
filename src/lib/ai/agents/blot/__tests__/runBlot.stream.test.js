@@ -19,12 +19,6 @@ vi.mock("@/lib/ai/shared/chatRuntime/chatStreamUnified", () => ({
   chatStreamUnified: (...args) => mockGen(...args),
 }));
 
-// Token usage recorders are no-ops in tests — they only matter for prod.
-vi.mock("@/lib/utils/rateLimit", () => ({
-  recordUserUsage: vi.fn().mockResolvedValue(undefined),
-  incrementUsage: vi.fn(),
-}));
-
 // Tool registry composition pulls in DB-dependent tool factories. Stub to {}.
 vi.mock("../toolRegistry", () => ({
   buildBlotTools: () => ({}),
@@ -87,7 +81,9 @@ function makeFakeSupabase(singleResult = { data: { id: "row-1" }, error: null })
       Promise.resolve({ data: null, error: null }).then(resolve, reject);
     return b;
   }
-  return { from: () => makeBuilder() };
+  // rpc is used by debitLLM (post-turn credit metering). The stream tests don't
+  // care about billing, but runBlot awaits it — stub it so the turn completes.
+  return { from: () => makeBuilder(), rpc: () => Promise.resolve({ data: null, error: null }) };
 }
 
 const baseArgs = () => ({

@@ -19,9 +19,9 @@
  */
 
 import { randomUUID } from "crypto";
+import { debitLLM } from "@/lib/billing/credits";
 import { chatStreamUnified } from "@/lib/ai/shared/chatRuntime/chatStreamUnified";
 import { stripXmlFromContent } from "@/lib/utils/sanitizeContent";
-import { recordUserUsage, incrementUsage } from "@/lib/utils/rateLimit";
 import {
   advanceWorkingDraft,
   cardForField,
@@ -308,9 +308,6 @@ export async function runIntakeTurn(args) {
       conversation_id: conversationId,
       role: "assistant",
       content: prose,
-      tokens_prompt: tokens.prompt || 0,
-      tokens_completion: tokens.completion || 0,
-      tokens_total: tokens.total || 0,
       metadata: messageMetadata,
     })
     .select()
@@ -321,14 +318,9 @@ export async function runIntakeTurn(args) {
     throw new Error(`Failed to insert assistant message: ${insertError?.message || "no row returned"}`);
   }
 
-  // Record token usage (fire-and-forget — same pattern as runBlot).
-  if (tokens.total > 0 && userId) {
-    recordUserUsage(userId, tokens.completion, supabase, {
-      source: model || "intake_conversation",
-      model,
-      conversationId,
-    }).catch(() => {});
-    incrementUsage("chat_tokens", tokens.total);
+  // Meter the turn — debit credits for the LLM usage (post-paid, floors at 0).
+  if (userId) {
+    await debitLLM({ userId, model, tokens, supabase, metadata: { conversationId } });
   }
 
   // Final done event — caller may want to close the stream after this.

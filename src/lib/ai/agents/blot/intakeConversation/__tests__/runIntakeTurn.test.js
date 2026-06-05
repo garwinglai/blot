@@ -15,11 +15,6 @@ vi.mock("@/lib/ai/shared/chatRuntime/chatStreamUnified", () => ({
   chatStreamUnified: (...args) => mockGen(...args),
 }));
 
-vi.mock("@/lib/utils/rateLimit", () => ({
-  recordUserUsage: vi.fn().mockResolvedValue(undefined),
-  incrementUsage: vi.fn(),
-}));
-
 import { runIntakeTurn } from "../runIntakeTurn";
 
 function makeStream(seq) {
@@ -107,7 +102,9 @@ function makeFakeSupabase(existingMetadata = {}) {
       },
     };
   }
-  return { from, calls };
+  // rpc is used by debitLLM (post-turn credit metering) — irrelevant to intake,
+  // but runBlot awaits it, so stub it to let the turn complete.
+  return { from, calls, rpc: () => Promise.resolve({ data: null, error: null }) };
 }
 
 describe("runIntakeTurn — next_step mode", () => {

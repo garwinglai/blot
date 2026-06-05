@@ -11,6 +11,7 @@ import { tool } from "ai";
 import { z } from "zod";
 import { removeBackground as runRemoveBackground } from "@/services/fal";
 import { emitGeneratedImage } from "./emitGeneratedImage";
+import { meterFor } from "@/lib/billing/credits";
 
 export function createRemoveBackgroundTool(context) {
   return tool({
@@ -23,7 +24,7 @@ export function createRemoveBackgroundTool(context) {
     }),
     execute: async ({ image_url }) => {
       try {
-        const url = await runRemoveBackground(image_url);
+        const url = await runRemoveBackground(image_url, { meter: meterFor(context, "image") });
         if (!url) {
           return JSON.stringify({
             error: "Couldn't remove the background.",

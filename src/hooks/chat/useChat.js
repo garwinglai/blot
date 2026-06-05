@@ -226,20 +226,19 @@ export function useChat(conversationId) {
         if (!response.ok) {
           let errorMessage = "Failed to send message";
           let errorType = null;
-          let errorData = {};
+          let errorPlan = null;
           try {
-            errorData = await response.json();
+            const errorData = await response.json();
             errorMessage = errorData.message || errorData.error || errorMessage;
             errorType = errorData.error;
+            errorPlan = errorData.plan;
           } catch (_) {
             // Non-JSON or empty body
           }
           const err = new Error(errorMessage);
-          if (errorType === "daily_limit_reached") {
-            err.type = "daily_limit_reached";
-            err.used = errorData.used;
-            err.cap = errorData.cap;
-            err.plan = errorData.plan;
+          if (errorType === "out_of_credits") {
+            err.type = "out_of_credits";
+            err.plan = errorPlan;
           }
           throw err;
         }
@@ -401,8 +400,8 @@ export function useChat(conversationId) {
         if (!isAbort) {
           setMessages((prev) => prev.filter((m) => m.id !== optimisticId));
         }
-        // Re-throw usage cap errors so the parent can show the modal
-        if (err.type === "daily_limit_reached") throw err;
+        // Re-throw out-of-credits so the parent can surface the upgrade CTA.
+        if (err.type === "out_of_credits") throw err;
         return null;
       } finally {
         // Only clean up refs/loading if this send still owns the current conversation

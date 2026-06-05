@@ -18,6 +18,7 @@ import { z } from "zod";
 import { editImage as runEditImage } from "@/services/fal";
 import { buildAdInstruction } from "@/lib/ads/creative/buildAdInstruction";
 import { emitGeneratedImage } from "./emitGeneratedImage";
+import { meterFor } from "@/lib/billing/credits";
 
 async function fetchProductGrounding(supabase, userId, productId) {
   if (!productId || !supabase || !userId) return null;
@@ -91,7 +92,7 @@ export function createGenerateAdTool(context) {
 
         const instruction = buildAdInstruction({ prompt, products, headline: headline || null });
 
-        const result = await runEditImage({ imageUrls: referenceUrls, instruction, model: context?.imageModel });
+        const result = await runEditImage({ imageUrls: referenceUrls, instruction, model: context?.imageModel, meter: meterFor(context, "image") });
         if (!result.ok) {
           return JSON.stringify({ error: result.error, suggestion: result.suggestion });
         }

@@ -1,0 +1,216 @@
+/**
+ * Server-side credit metering — thin wrappers over the debit_credits /
+ * grant_credits Postgres RPCs. Server-only (grants use the service role to
+ * bypass RLS). Credit costs come from creditConfig.js (the pricing source).
+ */
+
+import { createAdminClient } from "@/services/database/admin";
+import {
+  SIGNUP_GRANT,
+  PLANS,
+  EARLY_BIRD_MULTIPLIER,
+  creditsForGeneration,
+  costUsdForGeneration,
+  creditsForLLM,
+  costUsdForLLM,
+} from "./creditConfig";
+
+/**
+ * Build a `meter` object for a Fal generation from a tool's context. Returns
+ * undefined when there's no user (e.g. background/creative-phase jobs) so those
+ * paths run unmetered.
+ */
+export const meterFor = (context, action) =>
+  context?.userId && context?.supabase
+    ? { userId: context.userId, supabase: context.supabase, action }
+    : undefined;
+
+/**
+ * Current spendable credits + plan. `balance` is the total; `rollover` (free +
+ * purchased + grants, persists) and `subscription` (expiring plan credits)
+ * break it down.
+ */
+export async function getCredits(userId, supabase) {
+  const empty = { balance: 0, rollover: 0, subscription: 0, plan: "free", subscription_status: "inactive" };
+  if (!userId) return empty;
+  const { data } = await supabase
+    .from("user_credits")
+    .select("balance, subscription_balance, plan, subscription_status")
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (!data) return empty;
+  return {
+    balance: (data.balance || 0) + (data.subscription_balance || 0),
+    rollover: data.balance || 0,
+    subscription: data.subscription_balance || 0,
+    plan: data.plan,
+    subscription_status: data.subscription_status,
+  };
+}
+
+/** True if the user has any credits left to spend. */
+export async function hasCredits(userId, supabase) {
+  const { balance } = await getCredits(userId, supabase);
+  return balance > 0;
+}
+
+/**
+ * Reserve credits for one generation BEFORE the Fal call (atomic, no overspend).
+ * ok=false means insufficient — the caller must NOT run the generation.
+ */
+export async function reserveGeneration({ userId, slug, action, supabase, metadata = {} }) {
+  const credits = creditsForGeneration(slug);
+  const { data } = await supabase.rpc("debit_credits", {
+    p_user_id: userId,
+    p_amount: credits,
+    p_action: action,
+    p_model: slug,
+    p_est_cost_usd: costUsdForGeneration(slug),
+    p_metadata: metadata,
+  });
+  const row = Array.isArray(data) ? data[0] : data;
+  return { ok: !!row?.ok, balance: row?.balance ?? 0, credits };
+}
+
+/** Refund a reserved generation when the Fal call fails (back to the rollover pool). */
+export async function refundGeneration({ userId, slug, supabase, metadata = {} }) {
+  const credits = creditsForGeneration(slug);
+  await supabase.rpc("grant_credits", {
+    p_user_id: userId,
+    p_amount: credits,
+    p_reason: "refund",
+    p_bucket: "rollover",
+    p_metadata: { ...metadata, slug, kind: "generation_failed" },
+  });
+}
+
+/**
+ * Post-paid debit for one LLM/chat turn. The turn already ran, so we never
+ * reject — we debit the cost and floor at 0 (a final turn may run slightly past
+ * the balance; the real cost is still recorded for COGS).
+ */
+export async function debitLLM({ userId, model, tokens, supabase, metadata = {} }) {
+  if (!userId || !tokens || !(tokens.total > 0)) return;
+  const usage = {
+    prompt: tokens.prompt || 0,
+    // `total` includes thinking tokens — bill everything above input as output.
+    completion: Math.max(tokens.completion || 0, (tokens.total || 0) - (tokens.prompt || 0)),
+  };
+  const credits = creditsForLLM(model, usage);
+  if (credits <= 0) return;
+  const cost = costUsdForLLM(model, usage);
+
+  const { data } = await supabase.rpc("debit_credits", {
+    p_user_id: userId, p_amount: credits, p_action: "chat", p_model: model,
+    p_est_cost_usd: cost, p_metadata: metadata,
+  });
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row?.ok && (row?.balance ?? 0) > 0) {
+    // Couldn't afford the full turn — floor to the remaining balance.
+    await supabase.rpc("debit_credits", {
+      p_user_id: userId, p_amount: row.balance, p_action: "chat", p_model: model,
+      p_est_cost_usd: cost, p_metadata: { ...metadata, floored: true },
+    });
+  }
+}
+
+/**
+ * One-time signup grant (idempotent). Waitlist members are flagged early_bird so
+ * their future subscription earns the +50% bonus.
+ */
+export async function grantSignupCredits(userId, email) {
+  if (!userId) return;
+  const admin = createAdminClient();
+
+  const { data: existing } = await admin
+    .from("user_credits").select("user_id").eq("user_id", userId).maybeSingle();
+  if (existing) return; // already granted
+
+  let earlyBird = false;
+  if (email) {
+    const { data: wl } = await admin
+      .from("waitlist").select("email").eq("email", email.toLowerCase().trim()).maybeSingle();
+    earlyBird = !!wl;
+  }
+
+  const { error } = await admin.from("user_credits").insert({
+    user_id: userId, plan: "free", balance: SIGNUP_GRANT, early_bird: earlyBird,
+  });
+  if (error) {
+    if (error.code === "23505") return; // race — another request already created it
+    throw error;
+  }
+  await admin.from("credit_ledger").insert({
+    user_id: userId, delta: SIGNUP_GRANT, reason: "grant_signup",
+    balance_after: SIGNUP_GRANT, metadata: { early_bird: earlyBird },
+  });
+}
+
+/**
+ * Grant a subscription's monthly credits and set the billing period. The monthly
+ * bucket is RESET (use-it-or-lose-it — leftover monthly credits expire on
+ * renewal); purchased top-up credits are untouched and roll over. Applies the
+ * early-bird +50% when flagged. Returns the granted amount.
+ */
+export async function grantMonthlyCredits({ userId, periodStart, periodEnd }) {
+  if (!userId) return 0;
+  const admin = createAdminClient();
+
+  const { data: uc } = await admin
+    .from("user_credits").select("early_bird").eq("user_id", userId).maybeSingle();
+  const base = PLANS.pro.monthlyGrant;
+  const amount = uc?.early_bird ? Math.round(base * EARLY_BIRD_MULTIPLIER) : base;
+
+  await admin.rpc("reset_monthly_credits", {
+    p_user_id: userId, p_amount: amount,
+    p_metadata: { period_start: periodStart, period_end: periodEnd },
+  });
+  await admin.from("user_credits").update({
+    plan: "pro",
+    monthly_grant: base,
+    period_start: periodStart,
+    period_end: periodEnd,
+    subscription_status: "active",
+    updated_at: new Date().toISOString(),
+  }).eq("user_id", userId);
+  return amount;
+}
+
+/** Add purchased top-up credits (one-time PAYG pack — rolls over, never expires). */
+export async function grantTopupCredits({ userId, credits, metadata = {} }) {
+  if (!userId || !credits) return;
+  const admin = createAdminClient();
+  await admin.rpc("grant_credits", {
+    p_user_id: userId, p_amount: credits, p_reason: "topup", p_bucket: "rollover", p_metadata: metadata,
+  });
+}
+
+/**
+ * Reverse credits on refund — claws back only what's UNCONSUMED from the bucket
+ * the purchase landed in (top-up refund → rollover pool; subscription refund →
+ * subscription pool). Never drives a bucket negative. Returns credits clawed back.
+ */
+export async function clawbackCredits({ userId, credits, bucket = "rollover", metadata = {} }) {
+  if (!userId || !credits) return 0;
+  const admin = createAdminClient();
+  const col = bucket === "subscription" ? "subscription_balance" : "balance";
+  const { data: uc } = await admin
+    .from("user_credits").select(col).eq("user_id", userId).maybeSingle();
+  const clawable = Math.min(credits, uc?.[col] ?? 0);
+  if (clawable <= 0) return 0;
+  await admin.rpc("grant_credits", {
+    p_user_id: userId, p_amount: -clawable, p_reason: "refund", p_bucket: bucket,
+    p_metadata: { ...metadata, requested: credits },
+  });
+  return clawable;
+}
+
+/** Subscription ended — drop to free plan but keep any remaining balance. */
+export async function markSubscriptionCanceled(userId) {
+  if (!userId) return;
+  const admin = createAdminClient();
+  await admin.from("user_credits").update({
+    plan: "free", subscription_status: "canceled", monthly_grant: 0,
+    updated_at: new Date().toISOString(),
+  }).eq("user_id", userId);
+}
