@@ -30,8 +30,12 @@ export const PLANS = {
 /** Credits a brand-new account (and waitlist members) receive to try Blot. */
 export const SIGNUP_GRANT = 1000;
 
-/** Early-adopter bonus multiplier on the monthly grant (locked for the cohort). */
-export const EARLY_BIRD_MULTIPLIER = 1.5;
+/**
+ * One-time bonus credits for early members who upgrade to Pro. Lands in the
+ * purchased (rollover) pool, so it never expires. Replaces the old recurring
+ * +50% — early members get this once on upgrade instead of a boost every renewal.
+ */
+export const EARLY_BIRD_SIGNUP_BONUS = 1500;
 
 /**
  * Pay-as-you-go top-ups — a flexible dollar amount at a flat rate, priced ABOVE

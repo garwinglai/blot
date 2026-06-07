@@ -127,7 +127,12 @@ export default function BillingSection() {
         <div className="flex items-center gap-8">
           <div className="w-40 shrink-0">
             <div className="text-xs text-slate">Current plan</div>
-            <div className="text-2xl font-semibold text-ink mt-0.5">{isPro ? "Pro" : "Free"}</div>
+            <div className="text-2xl font-semibold text-ink mt-0.5">
+              {isPro ? "Pro" : "Free"}
+              <span className="text-sm font-normal text-slate ml-1.5">
+                · {allotment.toLocaleString()} credits
+              </span>
+            </div>
           </div>
           <div className="flex-1">
             <div className="flex items-center justify-between text-xs text-slate mb-1.5">
@@ -195,7 +200,9 @@ export default function BillingSection() {
             ${status.pro.priceUsd}/month <span className="text-ink">· {usageMultiplier}× the usage</span>
           </div>
           {status.earlyBird && !isPro ? (
-            <div className="text-xs text-plum mt-1">+50% early-member bonus</div>
+            <div className="text-xs text-plum mt-1">
+              One-time: {status.earlyBirdBonus.toLocaleString()} bonus credits on upgrade
+            </div>
           ) : null}
           <div className="mt-auto pt-5">
             {isPro ? (
@@ -207,14 +214,13 @@ export default function BillingSection() {
                 {loadingAction === "manage" ? "Loading..." : "Manage subscription"}
               </button>
             ) : (
-              <Button
-                variant="primary"
-                loading={loadingAction === "subscription"}
-                disabled={busy}
+              <button
                 onClick={() => startCheckout({ type: "subscription" }, "subscription")}
+                disabled={busy}
+                className="text-sm font-medium text-plum border border-plum/30 rounded-lg px-4 py-2 hover:bg-plum/10 disabled:opacity-50 transition-colors"
               >
-                Upgrade
-              </Button>
+                {loadingAction === "subscription" ? "Loading..." : "Upgrade"}
+              </button>
             )}
           </div>
         </div>
