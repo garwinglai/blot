@@ -8,7 +8,7 @@ import { createAdminClient } from "@/services/database/admin";
 import {
   SIGNUP_GRANT,
   PLANS,
-  EARLY_BIRD_SIGNUP_BONUS,
+  PRO_SIGNUP_BONUS,
   creditsForGeneration,
   costUsdForGeneration,
   creditsForLLM,
@@ -152,8 +152,8 @@ export async function grantSignupCredits(userId, email) {
  * Grant a subscription's monthly credits and set the billing period. The monthly
  * bucket is RESET (use-it-or-lose-it — leftover monthly credits expire on
  * renewal); purchased top-up credits are untouched and roll over. Returns the
- * granted amount. (Early members get a separate one-time bonus on upgrade — see
- * grantEarlyBirdBonus — not a recurring boost here.)
+ * granted amount. (Upgrading to Pro also grants a separate one-time bonus — see
+ * grantProSignupBonus — not a recurring boost here.)
  */
 export async function grantMonthlyCredits({ userId, periodStart, periodEnd }) {
   if (!userId) return 0;
@@ -177,29 +177,25 @@ export async function grantMonthlyCredits({ userId, periodStart, periodEnd }) {
 }
 
 /**
- * One-time early-member bonus, granted on the FIRST Pro upgrade. Lands in the
+ * One-time bonus, granted on the FIRST Pro upgrade for any user. Lands in the
  * purchased (rollover) pool so it never expires. Idempotent — a ledger marker
- * (reason "grant_early_bird_bonus") guarantees it lands at most once, even if the
- * webhook and the client confirm both run. No-op for non-early-bird users.
+ * (reason "grant_pro_bonus") guarantees it lands at most once, even if the
+ * webhook and the client confirm both run. Renewals skip it.
  */
-export async function grantEarlyBirdBonus(userId) {
+export async function grantProSignupBonus(userId) {
   if (!userId) return 0;
   const admin = createAdminClient();
 
-  const { data: uc } = await admin
-    .from("user_credits").select("early_bird").eq("user_id", userId).maybeSingle();
-  if (!uc?.early_bird) return 0;
-
   const { data: prior } = await admin
     .from("credit_ledger")
-    .select("id").eq("user_id", userId).eq("reason", "grant_early_bird_bonus").limit(1);
+    .select("id").eq("user_id", userId).eq("reason", "grant_pro_bonus").limit(1);
   if (prior && prior.length > 0) return 0; // already granted
 
   await admin.rpc("grant_credits", {
-    p_user_id: userId, p_amount: EARLY_BIRD_SIGNUP_BONUS, p_reason: "grant_early_bird_bonus",
-    p_bucket: "rollover", p_metadata: { kind: "early_bird_signup_bonus" },
+    p_user_id: userId, p_amount: PRO_SIGNUP_BONUS, p_reason: "grant_pro_bonus",
+    p_bucket: "rollover", p_metadata: { kind: "pro_signup_bonus" },
   });
-  return EARLY_BIRD_SIGNUP_BONUS;
+  return PRO_SIGNUP_BONUS;
 }
 
 /** Add purchased top-up credits (one-time PAYG pack — rolls over, never expires). */
@@ -268,8 +264,8 @@ export async function recordSubscriptionInvoice({ userId, invoiceId, paymentInte
       .from("payments")
       .update({ credits_granted: granted || 0 })
       .eq("stripe_payment_intent_id", paymentIntentId);
-    // One-time early-member bonus on the first Pro upgrade (idempotent, no-op after).
-    await grantEarlyBirdBonus(userId);
+    // One-time bonus on the first Pro upgrade (idempotent, no-op after).
+    await grantProSignupBonus(userId);
   }
 }
 

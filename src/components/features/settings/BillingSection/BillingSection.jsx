@@ -199,9 +199,9 @@ export default function BillingSection() {
           <div className="text-sm text-slate mt-1">
             ${status.pro.priceUsd}/month <span className="text-ink">· {usageMultiplier}× the usage</span>
           </div>
-          {status.earlyBird && !isPro ? (
+          {!isPro ? (
             <div className="text-xs text-plum mt-1">
-              One-time: {status.earlyBirdBonus.toLocaleString()} bonus credits on upgrade
+              One-time: {status.proSignupBonus.toLocaleString()} bonus credits on upgrade
             </div>
           ) : null}
           <div className="mt-auto pt-5">

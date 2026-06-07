@@ -31,11 +31,11 @@ export const PLANS = {
 export const SIGNUP_GRANT = 1000;
 
 /**
- * One-time bonus credits for early members who upgrade to Pro. Lands in the
- * purchased (rollover) pool, so it never expires. Replaces the old recurring
- * +50% — early members get this once on upgrade instead of a boost every renewal.
+ * One-time bonus credits granted to anyone who upgrades to Pro. Lands in the
+ * purchased (rollover) pool, so it never expires. A one-time perk on upgrade —
+ * not a recurring boost.
  */
-export const EARLY_BIRD_SIGNUP_BONUS = 1500;
+export const PRO_SIGNUP_BONUS = 1500;
 
 /**
  * Pay-as-you-go top-ups — a flexible dollar amount at a flat rate, priced ABOVE
