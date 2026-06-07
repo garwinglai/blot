@@ -237,11 +237,14 @@ export async function recordTopupPayment({ userId, paymentIntentId, amountUsd, c
 
 /**
  * Idempotently record a subscription invoice payment and grant the monthly
- * credits. Deduped on the payment-intent id (works for the first invoice and
- * every renewal).
+ * credits + the one-time Pro upgrade bonus. Deduped on the INVOICE id, which is
+ * always present and unique per invoice/renewal — unlike a PaymentIntent, which
+ * recent Stripe API versions no longer expose on the Invoice object. (Invoice ids
+ * are `in_…` and PaymentIntent ids `pi_…`, so they never collide in the shared
+ * unique column.)
  */
-export async function recordSubscriptionInvoice({ userId, invoiceId, paymentIntentId, amountUsd, periodStart, periodEnd }) {
-  if (!userId || !paymentIntentId) return;
+export async function recordSubscriptionInvoice({ userId, invoiceId, amountUsd, periodStart, periodEnd }) {
+  if (!userId || !invoiceId) return;
   const admin = createAdminClient();
   const { data: inserted } = await admin
     .from("payments")
@@ -249,7 +252,7 @@ export async function recordSubscriptionInvoice({ userId, invoiceId, paymentInte
       {
         user_id: userId,
         type: "subscription",
-        stripe_payment_intent_id: paymentIntentId,
+        stripe_payment_intent_id: invoiceId,
         stripe_invoice_id: invoiceId,
         amount_usd: amountUsd,
         credits_granted: 0,
@@ -263,7 +266,7 @@ export async function recordSubscriptionInvoice({ userId, invoiceId, paymentInte
     await admin
       .from("payments")
       .update({ credits_granted: granted || 0 })
-      .eq("stripe_payment_intent_id", paymentIntentId);
+      .eq("stripe_invoice_id", invoiceId);
     // One-time bonus on the first Pro upgrade (idempotent, no-op after).
     await grantProSignupBonus(userId);
   }

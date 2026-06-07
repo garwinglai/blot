@@ -56,7 +56,7 @@ export async function POST(request) {
   } else if (session.mode === "subscription" && session.subscription) {
     const sub = session.subscription;
     const inv = sub.latest_invoice;
-    if (inv && inv.status === "paid" && inv.payment_intent) {
+    if (inv && inv.status === "paid") {
       const admin = createAdminClient();
       await admin
         .from("user_credits")
@@ -67,7 +67,6 @@ export async function POST(request) {
       await recordSubscriptionInvoice({
         userId: user.id,
         invoiceId: inv.id,
-        paymentIntentId: idOf(inv.payment_intent),
         amountUsd: (inv.amount_paid || 0) / 100,
         periodStart: line?.period?.start ? new Date(line.period.start * 1000).toISOString() : null,
         periodEnd: line?.period?.end ? new Date(line.period.end * 1000).toISOString() : null,

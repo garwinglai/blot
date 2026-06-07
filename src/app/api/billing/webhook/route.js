@@ -79,13 +79,12 @@ export async function POST(request) {
       case "invoice.paid": {
         const inv = event.data.object;
         const userId = await userIdForCustomer(admin, inv.customer);
-        if (!userId || !inv.payment_intent) break;
+        if (!userId) break;
 
         const line = inv.lines?.data?.[0];
         await recordSubscriptionInvoice({
           userId,
           invoiceId: inv.id,
-          paymentIntentId: inv.payment_intent,
           amountUsd: (inv.amount_paid || 0) / 100,
           periodStart: line?.period?.start ? new Date(line.period.start * 1000).toISOString() : null,
           periodEnd: line?.period?.end ? new Date(line.period.end * 1000).toISOString() : null,
