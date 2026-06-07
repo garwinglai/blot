@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/Button";
 import EmbeddedCheckoutModal from "@/components/features/billing/EmbeddedCheckoutModal";
 
 const creditsFor = (amt, perCredit) => Math.round((Number(amt) || 0) / perCredit);
+const fmtUsd = (n) => (Number.isInteger(n) ? `$${n}` : `$${n.toFixed(2)}`);
 
 /**
  * Billing settings — credit balance, the Free/Pro plans side by side, and
@@ -111,6 +112,7 @@ export default function BillingSection() {
   const purchasedLeft = status.purchasedBalance || 0;
   const purchasedUsed = Math.max(0, purchasedTotal - purchasedLeft);
   const purchasedPct = purchasedTotal > 0 ? Math.max(0, Math.min(100, (purchasedUsed / purchasedTotal) * 100)) : 0;
+  const purchasedDollars = purchasedLeft * status.topup.perCreditUsd;
 
   return (
     <div className="max-w-2xl space-y-10">
@@ -119,64 +121,55 @@ export default function BillingSection() {
         <p className="text-sm text-slate mt-0.5">Credits power every generation.</p>
       </div>
 
-      {/* Balance + usage bar */}
-      <div className="flex items-end gap-8">
-        <div className="shrink-0">
-          <div className="text-sm text-slate">Credits remaining</div>
-          <div className="text-5xl font-semibold text-ink tracking-tight tabular-nums mt-1">
-            {status.balance.toLocaleString()}
+      {/* Usage — plan and purchased, equal weight */}
+      <div className="space-y-5">
+        {/* Plan */}
+        <div className="flex items-center gap-8">
+          <div className="w-40 shrink-0">
+            <div className="text-xs text-slate">Current plan</div>
+            <div className="text-2xl font-semibold text-ink mt-0.5">{isPro ? "Pro" : "Free"}</div>
           </div>
-        </div>
-        <div className="flex-1 pb-2">
-          <div className="flex items-center justify-between text-xs text-slate mb-1.5">
-            <span>
-              {usedCredits.toLocaleString()} of {allotment.toLocaleString()}{" "}
-              {isPro ? "this month" : "free"} used
-            </span>
-            <span>{isPro ? "Pro plan" : "Free plan"}</span>
-          </div>
-          <div className="h-2 rounded-full bg-coal/10 overflow-hidden">
-            <div
-              className="h-full rounded-full bg-plum transition-all duration-500"
-              style={{ width: `${usagePct}%` }}
-            />
-          </div>
-          {isPro && status.periodEnd ? (
-            <div className="text-xs text-slate mt-1.5">
-              renews {new Date(status.periodEnd).toLocaleDateString()}
-            </div>
-          ) : null}
-        </div>
-      </div>
-
-      {/* Purchased credits — separate pool, used after plan credits */}
-      {purchasedTotal > 0 ? (
-        <div className="flex items-end gap-8">
-          <div className="shrink-0">
-            <div className="text-xs text-slate">Purchased credits</div>
-            <div className="text-2xl font-semibold text-ink tabular-nums mt-0.5">
-              {purchasedLeft.toLocaleString()}
-            </div>
-          </div>
-          <div className="flex-1 pb-1">
+          <div className="flex-1">
             <div className="flex items-center justify-between text-xs text-slate mb-1.5">
+              <span>{Math.round(usagePct)}% used</span>
               <span>
-                {purchasedUsed.toLocaleString()} of {purchasedTotal.toLocaleString()} used
+                {isPro && status.periodEnd
+                  ? `Resets ${new Date(status.periodEnd).toLocaleDateString()}`
+                  : "Doesn't reset"}
               </span>
-              <span>Never expires</span>
             </div>
-            <div className="h-1.5 rounded-full bg-coal/10 overflow-hidden">
+            <div className="h-2 rounded-full bg-coal/10 overflow-hidden">
               <div
                 className="h-full rounded-full bg-plum transition-all duration-500"
-                style={{ width: `${purchasedPct}%` }}
+                style={{ width: `${usagePct}%` }}
               />
-            </div>
-            <div className="text-xs text-slate mt-1.5">
-              Used only after your plan credits run out.
             </div>
           </div>
         </div>
-      ) : null}
+
+        {/* Purchased */}
+        {purchasedTotal > 0 ? (
+          <div className="flex items-center gap-8">
+            <div className="w-40 shrink-0">
+              <div className="text-xs text-slate">Purchased credits</div>
+              <div className="text-2xl font-semibold text-ink mt-0.5">{fmtUsd(purchasedDollars)}</div>
+            </div>
+            <div className="flex-1">
+              <div className="flex items-center justify-between text-xs text-slate mb-1.5">
+                <span>{Math.round(purchasedPct)}% used</span>
+                <span>Never expires</span>
+              </div>
+              <div className="h-2 rounded-full bg-coal/10 overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-plum transition-all duration-500"
+                  style={{ width: `${purchasedPct}%` }}
+                />
+              </div>
+              <div className="text-xs text-slate mt-1.5">Used only after your plan credits run out.</div>
+            </div>
+          </div>
+        ) : null}
+      </div>
 
       {/* Plans, side by side */}
       <div className="grid grid-cols-2 gap-4">
