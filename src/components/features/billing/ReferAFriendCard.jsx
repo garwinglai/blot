@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { ClipboardDocumentIcon, CheckIcon } from "@heroicons/react/24/outline";
 import { Button } from "@/components/ui/Button";
 import ReferralHistoryModal from "@/components/features/billing/ReferralHistoryModal";
 
@@ -52,7 +53,16 @@ export default function ReferAFriendCard({ link, rewardCredits = 1000 }) {
 
   return (
     <div className="rounded-2xl border border-silver/30 p-5 flex flex-col">
-      <span className="font-medium text-ink">Refer a friend</span>
+      <div className="flex items-end justify-between gap-2">
+        <span className="font-medium text-ink">Refer a friend</span>
+        <button
+          type="button"
+          onClick={() => setShowHistory(true)}
+          className="text-xs text-plum hover:underline"
+        >
+          Credits earned
+        </button>
+      </div>
       <p className="text-sm text-slate mt-1">
         Earn {rewardCredits.toLocaleString()} credits when a friend you invite subscribes to Pro.
       </p>
@@ -74,23 +84,15 @@ export default function ReferAFriendCard({ link, rewardCredits = 1000 }) {
       </div>
       {sent ? <div className="text-xs text-plum mt-2">Invite sent.</div> : null}
 
-      <div className="flex items-center justify-between mt-3">
-        <button
-          type="button"
-          onClick={copyLink}
-          disabled={!link}
-          className="text-sm text-plum hover:underline disabled:opacity-50"
-        >
-          {copied ? "Link copied" : "Copy referral link"}
-        </button>
-        <button
-          type="button"
-          onClick={() => setShowHistory(true)}
-          className="text-sm text-plum hover:underline"
-        >
-          Credits earned
-        </button>
-      </div>
+      <button
+        type="button"
+        onClick={copyLink}
+        disabled={!link}
+        className="flex items-center gap-1.5 text-sm text-plum hover:underline mt-3 self-start disabled:opacity-50"
+      >
+        {copied ? <CheckIcon className="w-4 h-4" /> : <ClipboardDocumentIcon className="w-4 h-4" />}
+        {copied ? "Link copied" : "Copy referral link"}
+      </button>
 
       <ReferralHistoryModal isOpen={showHistory} onClose={() => setShowHistory(false)} />
     </div>
