@@ -222,7 +222,7 @@ export default function BillingSection() {
               Limited time: {status.proSignupBonus.toLocaleString()} bonus credits
             </div>
           ) : null}
-          <div className="mt-auto pt-5">
+          <div className="mt-auto pt-5 flex justify-end">
             {isCanceling ? (
               <div className="text-sm text-slate">
                 {status.periodEnd
