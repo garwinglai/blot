@@ -53,7 +53,6 @@ export default function ReferAFriendCard({ link, rewardCredits = 1000 }) {
       <span className="font-medium text-ink">Refer a friend</span>
       <p className="text-sm text-slate mt-1">
         Earn {rewardCredits.toLocaleString()} credits when a friend you invite subscribes to Pro.
-        Credits land after they upgrade, not during their trial.
       </p>
 
       <div className="flex items-center gap-2 mt-4">
