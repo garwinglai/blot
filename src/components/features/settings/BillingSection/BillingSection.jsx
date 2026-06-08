@@ -238,13 +238,14 @@ export default function BillingSection() {
                 Manage subscription
               </button>
             ) : (
-              <button
-                onClick={() => startCheckout({ type: "subscription" }, "subscription")}
+              <Button
+                variant="primary"
+                loading={loadingAction === "subscription"}
                 disabled={busy}
-                className="text-sm font-medium text-plum border border-plum/30 rounded-lg px-4 py-2 hover:bg-plum/10 disabled:opacity-50 transition-colors"
+                onClick={() => startCheckout({ type: "subscription" }, "subscription")}
               >
-                {loadingAction === "subscription" ? "Loading..." : "Upgrade"}
-              </button>
+                Upgrade
+              </Button>
             )}
           </div>
         </div>
