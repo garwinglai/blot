@@ -15,24 +15,30 @@ const fmtUsd = (n) => (Number.isInteger(n) ? `$${n}` : `$${n.toFixed(2)}`);
  */
 export default function BillingSection() {
   const [status, setStatus] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(true); // full-page, first mount only
+  const [refreshing, setRefreshing] = useState(false); // in-place value refresh after an action
   const [loadingAction, setLoadingAction] = useState(null); // "subscription" | "topup" | null
   const [customAmount, setCustomAmount] = useState("");
   const [clientSecret, setClientSecret] = useState(null);
   const [sessionId, setSessionId] = useState(null);
   const [showCancel, setShowCancel] = useState(false);
 
-  const load = async () => {
-    setLoading(true);
+  // initial=true shows the full-page loader (nothing to show yet). Refreshes after
+  // an action keep the page mounted and only flag the credit rows as updating, so
+  // the page never blinks.
+  const load = async ({ initial = false, silent = false } = {}) => {
+    if (initial) setLoading(true);
+    else if (!silent) setRefreshing(true);
     try {
       const res = await fetch("/api/billing/status");
       if (res.ok) setStatus(await res.json());
     } finally {
-      setLoading(false);
+      if (initial) setLoading(false);
+      else if (!silent) setRefreshing(false);
     }
   };
   useEffect(() => {
-    load();
+    load({ initial: true });
   }, []);
 
   const startCheckout = async (body, action) => {
@@ -74,7 +80,8 @@ export default function BillingSection() {
       }
     }
     load();
-    setTimeout(load, 2000);
+    // Safety net for a late webhook grant — refresh values without dimming again.
+    setTimeout(() => load({ silent: true }), 2000);
   };
 
   // Cancel on-platform. Throws on failure so the modal keeps open and shows why.
@@ -122,7 +129,10 @@ export default function BillingSection() {
       </div>
 
       {/* Usage — plan and purchased, equal weight */}
-      <div className="space-y-5">
+      <div
+        className={`space-y-5 transition-opacity duration-300 ${refreshing ? "opacity-40" : "opacity-100"}`}
+        aria-busy={refreshing}
+      >
         {/* Plan */}
         <div className="flex items-center gap-8">
           <div className="w-40 shrink-0">
