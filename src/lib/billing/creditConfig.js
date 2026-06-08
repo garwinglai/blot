@@ -38,6 +38,13 @@ export const SIGNUP_GRANT = 1000;
 export const PRO_SIGNUP_BONUS = 1500;
 
 /**
+ * One-time reward for referring a friend, paid to the referrer when that friend
+ * subscribes to Pro (their first paid invoice — not during the trial). Lands in
+ * the referrer's rollover (purchased) pool, so it never expires.
+ */
+export const REFERRAL_REWARD = 1000;
+
+/**
  * Pay-as-you-go top-ups — a flexible dollar amount at a flat rate, priced ABOVE
  * the subscription's effective $0.033/credit so subscribing stays the better
  * deal. The $5 minimum keeps Stripe's flat $0.30 per-charge fee from eating the

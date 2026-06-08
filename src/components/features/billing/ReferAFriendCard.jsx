@@ -1,0 +1,86 @@
+"use client";
+
+import { useState } from "react";
+import { Button } from "@/components/ui/Button";
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/**
+ * Refer-a-friend card. Sends an invite email with the user's referral link, and
+ * offers a copyable link. The reward lands when the friend subscribes to Pro.
+ */
+export default function ReferAFriendCard({ link, rewardCredits = 1000 }) {
+  const [email, setEmail] = useState("");
+  const [sending, setSending] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  const valid = EMAIL_RE.test(email.trim());
+
+  const sendInvite = async () => {
+    setSending(true);
+    setSent(false);
+    try {
+      const res = await fetch("/api/referrals/invite", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email.trim() }),
+      });
+      if (res.ok) {
+        setSent(true);
+        setEmail("");
+      } else {
+        const data = await res.json().catch(() => ({}));
+        alert(data.error || "Couldn't send the invite.");
+      }
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(link || "");
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Clipboard blocked — no-op.
+    }
+  };
+
+  return (
+    <div className="rounded-2xl border border-silver/30 p-5 flex flex-col">
+      <span className="font-medium text-ink">Refer a friend</span>
+      <p className="text-sm text-slate mt-1">
+        Earn {rewardCredits.toLocaleString()} credits when a friend you invite subscribes to Pro.
+        Credits land after they upgrade, not during their trial.
+      </p>
+
+      <div className="flex items-center gap-2 mt-4">
+        <input
+          type="email"
+          value={email}
+          onChange={(e) => {
+            setEmail(e.target.value);
+            setSent(false);
+          }}
+          placeholder="friend@email.com"
+          className="flex-1 min-w-0 rounded-xl border border-silver/40 px-3 py-2.5 text-sm text-ink bg-transparent outline-none focus:border-plum/50 transition-colors"
+        />
+        <Button variant="primary" loading={sending} disabled={sending || !valid} onClick={sendInvite}>
+          Send
+        </Button>
+      </div>
+      {sent ? <div className="text-xs text-plum mt-2">Invite sent.</div> : null}
+
+      <button
+        type="button"
+        onClick={copyLink}
+        disabled={!link}
+        className="text-sm text-plum hover:underline mt-3 self-start disabled:opacity-50"
+      >
+        {copied ? "Link copied" : "Copy referral link"}
+      </button>
+    </div>
+  );
+}

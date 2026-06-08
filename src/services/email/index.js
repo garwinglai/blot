@@ -3,5 +3,6 @@ export {
   sendWaitlistConfirmationEmail,
   sendWaitlistAdminNotification,
   sendVerificationEmail,
+  sendReferralInviteEmail,
 } from "./resend";
 export { sendCriticalAlert, maybeSendAlert } from "./campaignAlerts";

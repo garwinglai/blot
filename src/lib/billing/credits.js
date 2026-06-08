@@ -9,6 +9,7 @@ import {
   SIGNUP_GRANT,
   PLANS,
   PRO_SIGNUP_BONUS,
+  REFERRAL_REWARD,
   creditsForGeneration,
   costUsdForGeneration,
   creditsForLLM,
@@ -126,7 +127,7 @@ export async function grantSignupCredits(userId, email) {
 
   const { data: existing } = await admin
     .from("user_credits").select("user_id").eq("user_id", userId).maybeSingle();
-  if (existing) return; // already granted
+  if (existing) return false; // already granted
 
   let earlyBird = false;
   if (email) {
@@ -139,13 +140,69 @@ export async function grantSignupCredits(userId, email) {
     user_id: userId, plan: "free", balance: SIGNUP_GRANT, early_bird: earlyBird,
   });
   if (error) {
-    if (error.code === "23505") return; // race — another request already created it
+    if (error.code === "23505") return false; // race — another request already created it
     throw error;
   }
   await admin.from("credit_ledger").insert({
     user_id: userId, delta: SIGNUP_GRANT, reason: "grant_signup",
     balance_after: SIGNUP_GRANT, metadata: { early_bird: earlyBird, bucket: "rollover" },
   });
+  return true; // newly created — caller may attribute a referral
+}
+
+/**
+ * Attribute a referral at signup (idempotent). Records that referredUserId was
+ * referred by referrerId. No-op if the referrer is missing, equals the referred
+ * user, or this user was already attributed. The reward is granted later, when
+ * the referred user's first Pro invoice is paid (see grantReferralReward).
+ */
+export async function attributeReferral({ referrerId, referredUserId }) {
+  if (!referrerId || !referredUserId || referrerId === referredUserId) return;
+  const admin = createAdminClient();
+
+  // Referrer must be a real account.
+  const { data: referrer } = await admin
+    .from("user_credits").select("user_id").eq("user_id", referrerId).maybeSingle();
+  if (!referrer) return;
+
+  await admin
+    .from("referrals")
+    .upsert(
+      { referrer_id: referrerId, referred_user_id: referredUserId, status: "pending" },
+      { onConflict: "referred_user_id", ignoreDuplicates: true }
+    );
+}
+
+/**
+ * Reward the referrer when a referred user converts to Pro (first paid invoice).
+ * Grants REFERRAL_REWARD into the referrer's rollover (purchased) pool, once.
+ * Idempotent: only the call that flips the row pending->rewarded grants, so the
+ * webhook and the client confirm can both run safely.
+ */
+export async function grantReferralReward(referredUserId) {
+  if (!referredUserId) return 0;
+  const admin = createAdminClient();
+
+  const { data: ref } = await admin
+    .from("referrals")
+    .select("id, referrer_id, status")
+    .eq("referred_user_id", referredUserId)
+    .maybeSingle();
+  if (!ref || ref.status !== "pending") return 0;
+
+  const { data: claimed } = await admin
+    .from("referrals")
+    .update({ status: "rewarded", reward_credits: REFERRAL_REWARD, rewarded_at: new Date().toISOString() })
+    .eq("id", ref.id)
+    .eq("status", "pending")
+    .select("id");
+  if (!claimed || claimed.length === 0) return 0;
+
+  await admin.rpc("grant_credits", {
+    p_user_id: ref.referrer_id, p_amount: REFERRAL_REWARD, p_reason: "grant_referral",
+    p_bucket: "rollover", p_metadata: { referred_user_id: referredUserId },
+  });
+  return REFERRAL_REWARD;
 }
 
 /**
@@ -269,6 +326,8 @@ export async function recordSubscriptionInvoice({ userId, invoiceId, amountUsd, 
       .eq("stripe_invoice_id", invoiceId);
     // One-time bonus on the first Pro upgrade (idempotent, no-op after).
     await grantProSignupBonus(userId);
+    // Reward whoever referred this user, now that they've converted to Pro.
+    await grantReferralReward(userId);
   }
 }
 

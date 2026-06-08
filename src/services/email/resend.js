@@ -19,6 +19,63 @@ export const getAppUrl = () => {
 };
 
 /**
+ * Send a referral invite — an email with the sender's referral link.
+ * @param {{ to: string, link: string, fromName?: string }} args
+ * @returns {Promise<{success: boolean, error?: string}>}
+ */
+export async function sendReferralInviteEmail({ to, link, fromName }) {
+  try {
+    const resend = getResendClient();
+    if (!resend) {
+      console.warn("RESEND_API_KEY not configured, skipping referral email");
+      return { success: false, error: "Email service not configured" };
+    }
+    const appUrl = getAppUrl();
+    const inviter = fromName ? `${fromName} uses Blot` : "A friend uses Blot";
+    const { error } = await resend.emails.send({
+      from: process.env.RESEND_FROM_EMAIL || "Blot <onboarding@resend.dev>",
+      to: [to],
+      subject: "You've been invited to Blot",
+      html: `
+        <!DOCTYPE html>
+        <html>
+          <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
+          <body style="margin:0;padding:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;background-color:#ffffff;">
+            <table role="presentation" style="width:100%;border-collapse:collapse;">
+              <tr><td style="padding:40px 20px;">
+                <table role="presentation" style="max-width:600px;margin:0 auto;width:100%;">
+                  <tr><td>
+                    <h1 style="font-size:24px;font-weight:600;color:#1a1a1a;margin:0 0 16px 0;line-height:1.3;">
+                      ${inviter} and thinks you'd like it too
+                    </h1>
+                    <p style="font-size:16px;line-height:1.6;color:#4a4a4a;margin:0 0 28px 0;">
+                      Blot is an AI creative strategist and media buyer that runs your ads end to end. Sign up to try it.
+                    </p>
+                    <a href="${link}" style="display:inline-block;background-color:#7c5cff;color:#ffffff;text-decoration:none;font-size:16px;font-weight:500;padding:12px 24px;border-radius:10px;">
+                      Try Blot
+                    </a>
+                    <p style="font-size:13px;line-height:1.6;color:#8a8a8a;margin:28px 0 0 0;">
+                      Or open this link: <a href="${link}" style="color:#7c5cff;">${link}</a>
+                    </p>
+                    <p style="font-size:13px;line-height:1.6;color:#8a8a8a;margin:24px 0 0 0;">
+                      <a href="${appUrl}" style="color:#8a8a8a;">Blot</a>
+                    </p>
+                  </td></tr>
+                </table>
+              </td></tr>
+            </table>
+          </body>
+        </html>
+      `,
+    });
+    if (error) return { success: false, error: error.message };
+    return { success: true };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+}
+
+/**
  * Send a welcome email to a user who joins the waitlist
  * @param {string} email - The user's email address
  * @returns {Promise<{success: boolean, error?: string}>}

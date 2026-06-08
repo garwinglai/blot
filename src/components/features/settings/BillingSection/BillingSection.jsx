@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import EmbeddedCheckoutModal from "@/components/features/billing/EmbeddedCheckoutModal";
 import CancelSubscriptionModal from "@/components/features/billing/CancelSubscriptionModal";
+import ReferAFriendCard from "@/components/features/billing/ReferAFriendCard";
 
 const creditsFor = (amt, perCredit) => Math.round((Number(amt) || 0) / perCredit);
 const fmtUsd = (n) => (Number.isInteger(n) ? `$${n}` : `$${n.toFixed(2)}`);
@@ -133,12 +134,13 @@ export default function BillingSection() {
         className={`space-y-5 transition-opacity duration-300 ${refreshing ? "opacity-40" : "opacity-100"}`}
         aria-busy={refreshing}
       >
-        {/* Plan */}
+        {/* Plan — only shown for Pro (there's no free plan) */}
+        {isPro ? (
         <div className="flex items-center gap-8">
           <div className="w-40 shrink-0">
             <div className="text-xs text-slate">Current plan</div>
             <div className="text-2xl font-semibold text-ink mt-0.5">
-              {isPro ? "Pro" : "Free"}
+              Pro
               <span className="text-sm font-normal text-slate ml-1.5">
                 · {planLeft.toLocaleString()} credits
               </span>
@@ -163,6 +165,7 @@ export default function BillingSection() {
             </div>
           </div>
         </div>
+        ) : null}
 
         {/* Purchased */}
         {purchasedTotal > 0 ? (
@@ -182,25 +185,17 @@ export default function BillingSection() {
                   style={{ width: `${purchasedPct}%` }}
                 />
               </div>
-              <div className="text-xs text-slate mt-1.5">Used only after your plan credits run out.</div>
+              {isPro ? (
+                <div className="text-xs text-slate mt-1.5">Used only after your plan credits run out.</div>
+              ) : null}
             </div>
           </div>
         ) : null}
       </div>
 
-      {/* Plans, side by side */}
+      {/* Pro + refer a friend, side by side */}
       <div className="grid grid-cols-2 gap-4">
-        {/* Free */}
-        <div className="rounded-2xl border border-silver/30 p-5 flex flex-col">
-          <div className="flex items-center justify-between">
-            <span className="font-medium text-ink">Free</span>
-            {!isPro ? <span className="text-xs font-medium text-plum">Current</span> : null}
-          </div>
-          <div className="text-sm text-slate mt-1">{status.freeGrant.toLocaleString()} credits to start</div>
-          <div className="mt-auto pt-5 text-xs text-slate">
-            {isPro ? "Always included" : "Your current plan"}
-          </div>
-        </div>
+        <ReferAFriendCard link={status.referralLink} rewardCredits={status.referralReward} />
 
         {/* Pro */}
         <div className="rounded-2xl border border-silver/30 p-5 flex flex-col">
