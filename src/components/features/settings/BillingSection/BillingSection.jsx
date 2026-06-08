@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import EmbeddedCheckoutModal from "@/components/features/billing/EmbeddedCheckoutModal";
+import CancelSubscriptionModal from "@/components/features/billing/CancelSubscriptionModal";
 
 const creditsFor = (amt, perCredit) => Math.round((Number(amt) || 0) / perCredit);
 const fmtUsd = (n) => (Number.isInteger(n) ? `$${n}` : `$${n.toFixed(2)}`);
@@ -15,10 +16,11 @@ const fmtUsd = (n) => (Number.isInteger(n) ? `$${n}` : `$${n.toFixed(2)}`);
 export default function BillingSection() {
   const [status, setStatus] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [loadingAction, setLoadingAction] = useState(null); // "subscription" | "topup" | "manage" | null
+  const [loadingAction, setLoadingAction] = useState(null); // "subscription" | "topup" | null
   const [customAmount, setCustomAmount] = useState("");
   const [clientSecret, setClientSecret] = useState(null);
   const [sessionId, setSessionId] = useState(null);
+  const [showCancel, setShowCancel] = useState(false);
 
   const load = async () => {
     setLoading(true);
@@ -75,20 +77,14 @@ export default function BillingSection() {
     setTimeout(load, 2000);
   };
 
-  const manageSubscription = async () => {
-    setLoadingAction("manage");
-    try {
-      const res = await fetch("/api/billing/portal", { method: "POST" });
-      const data = await res.json();
-      if (data.url) window.location.href = data.url;
-      else {
-        alert(data.error || "Couldn't open the billing portal.");
-        setLoadingAction(null);
-      }
-    } catch {
-      setLoadingAction(null);
+  // Cancel on-platform. Throws on failure so the modal keeps open and shows why.
+  const cancelSubscription = async () => {
+    const res = await fetch("/api/billing/cancel", { method: "POST" });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      throw new Error(data.error || "Couldn't cancel subscription.");
     }
-    // On success we redirect away, so leave the button in its loading state.
+    await load();
   };
 
   if (loading) return <div className="py-8 text-slate">Loading...</div>;
@@ -207,11 +203,11 @@ export default function BillingSection() {
           <div className="mt-auto pt-5">
             {isPro ? (
               <button
-                onClick={manageSubscription}
+                onClick={() => setShowCancel(true)}
                 disabled={busy}
                 className="text-sm text-plum hover:underline disabled:opacity-50"
               >
-                {loadingAction === "manage" ? "Loading..." : "Manage subscription"}
+                Manage subscription
               </button>
             ) : (
               <button
@@ -286,6 +282,12 @@ export default function BillingSection() {
         clientSecret={clientSecret}
         onClose={() => setClientSecret(null)}
         onComplete={onCheckoutComplete}
+      />
+
+      <CancelSubscriptionModal
+        isOpen={showCancel}
+        onClose={() => setShowCancel(false)}
+        onConfirm={cancelSubscription}
       />
     </div>
   );

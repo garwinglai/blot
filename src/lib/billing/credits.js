@@ -292,12 +292,34 @@ export async function clawbackCredits({ userId, credits, bucket = "rollover", me
   return clawable;
 }
 
-/** Subscription ended — drop to free plan but keep any remaining balance. */
+/**
+ * Subscription ended — drop to free and forfeit the remaining plan (expiring)
+ * credits. Purchased credits (the rollover `balance`) are untouched. Idempotent:
+ * once subscription_balance is 0 there's nothing left to forfeit, so a second
+ * call (e.g. the webhook after the cancel endpoint) is a no-op.
+ */
 export async function markSubscriptionCanceled(userId) {
   if (!userId) return;
   const admin = createAdminClient();
+
+  const { data: uc } = await admin
+    .from("user_credits").select("subscription_balance, balance").eq("user_id", userId).maybeSingle();
+  const forfeited = uc?.subscription_balance || 0;
+
   await admin.from("user_credits").update({
-    plan: "free", subscription_status: "canceled", monthly_grant: 0,
+    plan: "free",
+    subscription_status: "canceled",
+    monthly_grant: 0,
+    subscription_balance: 0,
+    stripe_subscription_id: null,
+    period_end: null,
     updated_at: new Date().toISOString(),
   }).eq("user_id", userId);
+
+  if (forfeited > 0) {
+    await admin.from("credit_ledger").insert({
+      user_id: userId, delta: -forfeited, reason: "cancel_forfeit",
+      balance_after: uc?.balance || 0, metadata: { bucket: "subscription" },
+    });
+  }
 }
