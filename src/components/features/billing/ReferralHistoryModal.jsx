@@ -37,12 +37,13 @@ export default function ReferralHistoryModal({ isOpen, onClose }) {
       ) : referrals.length === 0 ? (
         <div className="py-6 text-sm text-slate">No referrals yet. Invite a friend to get started.</div>
       ) : (
-        <div className="divide-y divide-silver/30">
-          <div className="grid grid-cols-[1fr_auto_5rem] gap-4 pb-2 text-xs text-slate">
+        <div>
+          <div className="grid grid-cols-[1fr_auto_5rem] gap-4 pb-2 text-xs text-slate border-b border-silver/30">
             <span>Friend</span>
             <span>Plan</span>
             <span className="text-right">Earned</span>
           </div>
+          <div className="divide-y divide-silver/30 max-h-[50vh] overflow-y-auto">
           {referrals.map((r, i) => (
             <div key={i} className="grid grid-cols-[1fr_auto_5rem] gap-4 items-center py-2.5 text-sm">
               <span className="truncate text-ink">{r.email}</span>
@@ -56,6 +57,7 @@ export default function ReferralHistoryModal({ isOpen, onClose }) {
               </span>
             </div>
           ))}
+          </div>
         </div>
       )}
     </Modal>
