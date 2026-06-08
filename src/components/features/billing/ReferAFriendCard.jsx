@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
+import ReferralHistoryModal from "@/components/features/billing/ReferralHistoryModal";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -14,6 +15,7 @@ export default function ReferAFriendCard({ link, rewardCredits = 1000 }) {
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
 
   const valid = EMAIL_RE.test(email.trim());
 
@@ -72,14 +74,25 @@ export default function ReferAFriendCard({ link, rewardCredits = 1000 }) {
       </div>
       {sent ? <div className="text-xs text-plum mt-2">Invite sent.</div> : null}
 
-      <button
-        type="button"
-        onClick={copyLink}
-        disabled={!link}
-        className="text-sm text-plum hover:underline mt-3 self-start disabled:opacity-50"
-      >
-        {copied ? "Link copied" : "Copy referral link"}
-      </button>
+      <div className="flex items-center justify-between mt-3">
+        <button
+          type="button"
+          onClick={copyLink}
+          disabled={!link}
+          className="text-sm text-plum hover:underline disabled:opacity-50"
+        >
+          {copied ? "Link copied" : "Copy referral link"}
+        </button>
+        <button
+          type="button"
+          onClick={() => setShowHistory(true)}
+          className="text-sm text-plum hover:underline"
+        >
+          Credits earned
+        </button>
+      </div>
+
+      <ReferralHistoryModal isOpen={showHistory} onClose={() => setShowHistory(false)} />
     </div>
   );
 }
