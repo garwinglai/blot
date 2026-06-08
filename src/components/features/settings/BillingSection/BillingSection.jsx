@@ -225,7 +225,7 @@ export default function BillingSection() {
           </div>
           {!isPro ? (
             <div className="text-xs text-plum mt-1">
-              Limited time: {status.proSignupBonus.toLocaleString()} bonus credits
+              Limited time: {status.proSignupBonus.toLocaleString()} bonus credits on upgrade
             </div>
           ) : null}
         </div>
