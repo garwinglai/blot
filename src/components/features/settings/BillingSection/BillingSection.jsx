@@ -217,6 +217,9 @@ export default function BillingSection() {
           <div className="text-sm text-slate mt-1">
             ${status.pro.priceUsd}/month <span className="text-ink">· {usageMultiplier}× the usage</span>
           </div>
+          <div className="text-xs text-slate mt-0.5">
+            {status.pro.credits.toLocaleString()} credits a month
+          </div>
           {!isPro ? (
             <div className="text-xs text-plum mt-1">
               Limited time: {status.proSignupBonus.toLocaleString()} bonus credits
