@@ -123,6 +123,7 @@ export default function BillingSection() {
   const purchasedUsed = Math.max(0, purchasedTotal - purchasedLeft);
   const purchasedPct = purchasedTotal > 0 ? Math.max(0, Math.min(100, (purchasedUsed / purchasedTotal) * 100)) : 0;
   const purchasedDollars = purchasedLeft * status.topup.perCreditUsd;
+  const proPerCredit = status.pro.credits > 0 ? status.pro.priceUsd / status.pro.credits : 0;
 
   return (
     <div className="max-w-2xl space-y-10">
@@ -183,7 +184,12 @@ export default function BillingSection() {
           <div className="flex items-center gap-8">
             <div className="w-40 shrink-0">
               <div className="text-xs text-slate">Purchased credits</div>
-              <div className="text-2xl font-semibold text-ink mt-0.5">{fmtUsd(purchasedDollars)}</div>
+              <div className="text-2xl font-semibold text-ink mt-0.5">
+                {fmtUsd(purchasedDollars)}
+                <span className="text-sm font-normal text-slate ml-1.5">
+                  {purchasedLeft.toLocaleString()} credits
+                </span>
+              </div>
             </div>
             <div className="flex-1">
               <div className="flex items-center justify-between text-xs text-slate mb-1.5">
@@ -204,13 +210,10 @@ export default function BillingSection() {
         ) : null}
       </div>
 
-      {/* Pro + refer a friend, side by side */}
-      <div className="grid grid-cols-2 gap-4">
-        <ReferAFriendCard link={status.referralLink} rewardCredits={status.referralReward} />
-
-        {/* Pro */}
-        <div className="rounded-2xl border border-silver/30 p-5 flex flex-col">
-          <div className="flex items-center justify-between">
+      {/* Pro — full-width hero, the single primary action */}
+      <div className="rounded-2xl border border-silver/30 p-5 flex items-center justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2">
             <span className="font-medium text-ink">Pro</span>
             {isPro ? <span className="text-xs font-medium text-plum">Current</span> : null}
           </div>
@@ -218,95 +221,98 @@ export default function BillingSection() {
             ${status.pro.priceUsd}/month <span className="text-ink">· {usageMultiplier}× the usage</span>
           </div>
           <div className="text-xs text-slate mt-0.5">
-            {status.pro.credits.toLocaleString()} credits a month
+            {status.pro.credits.toLocaleString()} credits a month · ${proPerCredit.toFixed(2)} per credit
           </div>
           {!isPro ? (
             <div className="text-xs text-plum mt-1">
               Limited time: {status.proSignupBonus.toLocaleString()} bonus credits
             </div>
           ) : null}
-          <div className="mt-auto pt-5 flex justify-end">
-            {isCanceling ? (
-              <div className="text-sm text-slate">
-                {status.periodEnd
-                  ? `Cancels on ${new Date(status.periodEnd).toLocaleDateString()}`
-                  : "Cancels at period end"}
-              </div>
-            ) : isPro ? (
-              <button
-                onClick={() => setShowCancel(true)}
-                disabled={busy}
-                className="text-sm text-plum hover:underline disabled:opacity-50"
-              >
-                Manage subscription
-              </button>
-            ) : (
-              <Button
-                variant="primary"
-                loading={loadingAction === "subscription"}
-                disabled={busy}
-                onClick={() => startCheckout({ type: "subscription" }, "subscription")}
-              >
-                Upgrade
-              </Button>
-            )}
-          </div>
+        </div>
+        <div className="shrink-0">
+          {isCanceling ? (
+            <div className="text-sm text-slate">
+              {status.periodEnd
+                ? `Cancels on ${new Date(status.periodEnd).toLocaleDateString()}`
+                : "Cancels at period end"}
+            </div>
+          ) : isPro ? (
+            <button
+              onClick={() => setShowCancel(true)}
+              disabled={busy}
+              className="text-sm text-plum hover:underline disabled:opacity-50"
+            >
+              Manage subscription
+            </button>
+          ) : (
+            <Button
+              variant="primary"
+              loading={loadingAction === "subscription"}
+              disabled={busy}
+              onClick={() => startCheckout({ type: "subscription" }, "subscription")}
+            >
+              Upgrade
+            </Button>
+          )}
         </div>
       </div>
 
-      {/* Add credits */}
-      <div>
-        <div className="font-medium text-ink">Add credits</div>
-        <div className="text-sm text-slate mt-0.5 mb-4">
-          Top up any amount. Purchased credits never expire.
-        </div>
-
-        <div className="flex items-center gap-2">
-          <div className="flex items-center rounded-xl border border-silver/40 px-3 py-2.5 flex-1 max-w-[260px] focus-within:border-plum/50 transition-colors">
-            <span className="text-sm text-slate mr-1">$</span>
-            <input
-              type="number"
-              min={status.topup.minUsd}
-              value={customAmount}
-              onChange={(e) => setCustomAmount(e.target.value)}
-              placeholder={`${status.topup.minUsd} or more`}
-              className="w-full bg-transparent text-sm text-ink outline-none"
-            />
-            {validAmount ? (
-              <span className="text-xs text-slate ml-2 whitespace-nowrap">
-                {creditsFor(customAmount, status.topup.perCreditUsd).toLocaleString()} credits
-              </span>
-            ) : null}
+      {/* Add credits + refer a friend, split by a vertical divider */}
+      <div className="grid grid-cols-2">
+        {/* Add credits */}
+        <div className="pr-8">
+          <div className="font-medium text-ink">Add credits</div>
+          <div className="text-sm text-slate mt-0.5 mb-4">
+            Top up any amount. Purchased credits never expire.
           </div>
-          <Button
-            variant="primary"
-            loading={loadingAction === "topup"}
-            disabled={busy || !validAmount}
-            onClick={() => startCheckout({ type: "topup", amountUsd: Number(customAmount) }, "topup")}
-          >
-            Buy
-          </Button>
-        </div>
 
-        <div className="flex gap-2 mt-3">
-          {status.topup.presets.map((amt) => (
-            <button
-              key={amt}
-              type="button"
-              onClick={() => setCustomAmount(String(amt))}
-              className={`px-3 py-1.5 rounded-lg border text-sm transition-colors ${
-                Number(customAmount) === amt
-                  ? "border-plum/50 text-ink"
-                  : "border-silver/40 text-slate hover:text-ink hover:border-silver"
-              }`}
+          <div className="flex items-center gap-2">
+            <div className="flex items-center rounded-xl border border-silver/40 px-3 py-2.5 flex-1 min-w-0 focus-within:border-plum/50 transition-colors">
+              <span className="text-sm text-slate mr-1">$</span>
+              <input
+                type="number"
+                min={status.topup.minUsd}
+                value={customAmount}
+                onChange={(e) => setCustomAmount(e.target.value)}
+                placeholder={`${status.topup.minUsd} or more`}
+                className="w-full bg-transparent text-sm text-ink outline-none"
+              />
+            </div>
+            <Button
+              variant="outline-plum"
+              loading={loadingAction === "topup"}
+              disabled={busy || !validAmount}
+              onClick={() => startCheckout({ type: "topup", amountUsd: Number(customAmount) }, "topup")}
             >
-              ${amt}
-            </button>
-          ))}
+              Buy
+            </Button>
+          </div>
+
+          <div className="flex gap-2 mt-3">
+            {status.topup.presets.map((amt) => (
+              <button
+                key={amt}
+                type="button"
+                onClick={() => setCustomAmount(String(amt))}
+                className={`px-3 py-1.5 rounded-lg border text-sm transition-colors ${
+                  Number(customAmount) === amt
+                    ? "border-plum/50 text-ink"
+                    : "border-silver/40 text-slate hover:text-ink hover:border-silver"
+                }`}
+              >
+                ${amt}
+              </button>
+            ))}
+          </div>
+
+          <div className="text-xs text-slate mt-3">
+            ${status.topup.perCreditUsd.toFixed(2)} per credit. ${status.topup.minUsd} minimum.
+          </div>
         </div>
 
-        <div className="text-xs text-slate mt-3">
-          ${status.topup.perCreditUsd.toFixed(2)} per credit. ${status.topup.minUsd} minimum.
+        {/* Refer a friend */}
+        <div className="border-l border-silver/30 pl-8">
+          <ReferAFriendCard bare link={status.referralLink} rewardCredits={status.referralReward} />
         </div>
       </div>
 
