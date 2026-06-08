@@ -67,7 +67,17 @@ export default function ReferAFriendCard({ link, rewardCredits = 1000 }) {
         Earn {rewardCredits.toLocaleString()} credits when a friend you invite subscribes to Pro.
       </p>
 
-      <div className="flex items-center gap-2 mt-4">
+      <button
+        type="button"
+        onClick={copyLink}
+        disabled={!link}
+        className="flex items-center gap-1.5 text-sm text-plum hover:underline mt-4 self-start disabled:opacity-50"
+      >
+        {copied ? <CheckIcon className="w-4 h-4" /> : <ClipboardDocumentIcon className="w-4 h-4" />}
+        {copied ? "Link copied" : "Copy referral link"}
+      </button>
+
+      <div className="flex items-center gap-2 mt-3">
         <input
           type="email"
           value={email}
@@ -83,16 +93,6 @@ export default function ReferAFriendCard({ link, rewardCredits = 1000 }) {
         </Button>
       </div>
       {sent ? <div className="text-xs text-plum mt-2">Invite sent.</div> : null}
-
-      <button
-        type="button"
-        onClick={copyLink}
-        disabled={!link}
-        className="flex items-center gap-1.5 text-sm text-plum hover:underline mt-3 self-start disabled:opacity-50"
-      >
-        {copied ? <CheckIcon className="w-4 h-4" /> : <ClipboardDocumentIcon className="w-4 h-4" />}
-        {copied ? "Link copied" : "Copy referral link"}
-      </button>
 
       <ReferralHistoryModal isOpen={showHistory} onClose={() => setShowHistory(false)} />
     </div>
