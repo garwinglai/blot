@@ -115,10 +115,10 @@ export async function debitLLM({ userId, model, tokens, supabase, metadata = {} 
 }
 
 /**
- * One-time signup grant (idempotent). Free credits land in the ALLOTMENT bucket
- * (subscription_balance) — so they're spent before purchased credits and are
- * forfeited (replaced) when the user upgrades to a paid plan. Waitlist members
- * are flagged early_bird so their future subscription earns the +50% bonus.
+ * One-time signup gift (idempotent). Lands in the ROLLOVER bucket (balance) — the
+ * same pool the "purchased credits" section shows — so it never expires, rolls
+ * over, and survives both upgrading to Pro and canceling. Waitlist members are
+ * flagged early_bird.
  */
 export async function grantSignupCredits(userId, email) {
   if (!userId) return;
@@ -136,7 +136,7 @@ export async function grantSignupCredits(userId, email) {
   }
 
   const { error } = await admin.from("user_credits").insert({
-    user_id: userId, plan: "free", subscription_balance: SIGNUP_GRANT, early_bird: earlyBird,
+    user_id: userId, plan: "free", balance: SIGNUP_GRANT, early_bird: earlyBird,
   });
   if (error) {
     if (error.code === "23505") return; // race — another request already created it
@@ -144,7 +144,7 @@ export async function grantSignupCredits(userId, email) {
   }
   await admin.from("credit_ledger").insert({
     user_id: userId, delta: SIGNUP_GRANT, reason: "grant_signup",
-    balance_after: SIGNUP_GRANT, metadata: { early_bird: earlyBird, bucket: "allotment" },
+    balance_after: SIGNUP_GRANT, metadata: { early_bird: earlyBird, bucket: "rollover" },
   });
 }
 

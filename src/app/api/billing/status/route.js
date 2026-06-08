@@ -28,11 +28,11 @@ export async function GET() {
     .eq("user_id", user.id)
     .maybeSingle();
 
-  // Lifetime credits that entered the purchased (rollover) pool — top-ups plus the
-  // one-time Pro upgrade bonus. The denominator for the purchased usage bar.
+  // Lifetime credits that entered the purchased (rollover) pool — the signup gift,
+  // top-ups, and the one-time Pro bonus. The denominator for the purchased bar.
   const { data: topupRows } = await supabase
     .from("credit_ledger").select("delta").eq("user_id", user.id)
-    .in("reason", ["topup", "grant_pro_bonus"]);
+    .in("reason", ["grant_signup", "topup", "grant_pro_bonus"]);
   const purchasedTotal = (topupRows || []).reduce((sum, r) => sum + Math.max(0, r.delta || 0), 0);
 
   // balance column = purchased pool; subscription_balance = plan/free allotment.
