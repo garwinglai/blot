@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/Button";
 import EmbeddedCheckoutModal from "@/components/features/billing/EmbeddedCheckoutModal";
 import CancelSubscriptionModal from "@/components/features/billing/CancelSubscriptionModal";
 import ReferAFriendCard from "@/components/features/billing/ReferAFriendCard";
+import PaymentHistoryModal from "@/components/features/billing/PaymentHistoryModal";
 
 const creditsFor = (amt, perCredit) => Math.round((Number(amt) || 0) / perCredit);
 const fmtUsd = (n) => (Number.isInteger(n) ? `$${n}` : `$${n.toFixed(2)}`);
@@ -23,6 +24,7 @@ export default function BillingSection() {
   const [clientSecret, setClientSecret] = useState(null);
   const [sessionId, setSessionId] = useState(null);
   const [showCancel, setShowCancel] = useState(false);
+  const [showInvoices, setShowInvoices] = useState(false);
 
   // initial=true shows the full-page loader (nothing to show yet). Refreshes after
   // an action keep the page mounted and only flag the credit rows as updating, so
@@ -124,9 +126,18 @@ export default function BillingSection() {
 
   return (
     <div className="max-w-2xl space-y-10">
-      <div>
-        <h2 className="text-lg font-medium text-ink">Billing</h2>
-        <p className="text-sm text-slate mt-0.5">Credits power every generation.</p>
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-lg font-medium text-ink">Billing</h2>
+          <p className="text-sm text-slate mt-0.5">Credits power every generation.</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setShowInvoices(true)}
+          className="text-sm text-plum hover:underline"
+        >
+          Invoices
+        </button>
       </div>
 
       {/* Usage — plan and purchased, equal weight */}
@@ -307,6 +318,8 @@ export default function BillingSection() {
         onConfirm={cancelSubscription}
         periodEnd={status.periodEnd}
       />
+
+      <PaymentHistoryModal isOpen={showInvoices} onClose={() => setShowInvoices(false)} />
     </div>
   );
 }
