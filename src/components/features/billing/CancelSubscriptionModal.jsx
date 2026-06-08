@@ -9,8 +9,11 @@ import { Button } from "@/components/ui/Button";
  * onConfirm should cancel and refresh; it throws on failure so the modal stays
  * open and surfaces the error.
  */
-export default function CancelSubscriptionModal({ isOpen, onClose, onConfirm }) {
+export default function CancelSubscriptionModal({ isOpen, onClose, onConfirm, periodEnd }) {
   const [loading, setLoading] = useState(false);
+  const endsOn = periodEnd
+    ? new Date(periodEnd).toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" })
+    : null;
 
   const handleCancel = async () => {
     setLoading(true);
@@ -32,8 +35,9 @@ export default function CancelSubscriptionModal({ isOpen, onClose, onConfirm }) 
       showCloseButton
     >
       <p className="text-sm text-slate mb-5">
-        Your Pro subscription ends now and you won't be billed again. Your plan
-        credits are set to 0. Any purchased credits stay and never expire.
+        You'll keep Pro and your remaining credits {endsOn ? `until ${endsOn}` : "until the end of your current billing period"}.
+        After that you won't be billed again and you'll move to the free plan.
+        Purchased credits always stay.
       </p>
       <div className="flex gap-2 justify-end">
         <Button variant="ghost" onClick={onClose} disabled={loading}>

@@ -90,7 +90,11 @@ export default function BillingSection() {
   if (loading) return <div className="py-8 text-slate">Loading...</div>;
   if (!status) return <div className="py-8 text-slate">Couldn't load billing.</div>;
 
-  const isPro = status.plan === "pro" && status.subscriptionStatus === "active";
+  // "canceling" still has Pro access and credits until the period ends.
+  const isPro =
+    status.plan === "pro" &&
+    (status.subscriptionStatus === "active" || status.subscriptionStatus === "canceling");
+  const isCanceling = status.subscriptionStatus === "canceling";
   const busy = loadingAction !== null;
   const usageMultiplier = Math.max(2, Math.round((status.pro.credits || 0) / (status.freeGrant || 1)));
   const validAmount = Number(customAmount) >= status.topup.minUsd;
@@ -126,7 +130,7 @@ export default function BillingSection() {
             <div className="text-2xl font-semibold text-ink mt-0.5">
               {isPro ? "Pro" : "Free"}
               <span className="text-sm font-normal text-slate ml-1.5">
-                · {allotment.toLocaleString()} credits
+                · {planLeft.toLocaleString()} credits
               </span>
             </div>
           </div>
@@ -134,9 +138,11 @@ export default function BillingSection() {
             <div className="flex items-center justify-between text-xs text-slate mb-1.5">
               <span>{Math.round(usagePct)}% used</span>
               <span>
-                {isPro && status.periodEnd
-                  ? `Resets ${new Date(status.periodEnd).toLocaleDateString()}`
-                  : "Doesn't reset"}
+                {isCanceling && status.periodEnd
+                  ? `Cancels ${new Date(status.periodEnd).toLocaleDateString()}`
+                  : isPro && status.periodEnd
+                    ? `Resets ${new Date(status.periodEnd).toLocaleDateString()}`
+                    : "Doesn't reset"}
               </span>
             </div>
             <div className="h-2 rounded-full bg-coal/10 overflow-hidden">
@@ -201,7 +207,13 @@ export default function BillingSection() {
             </div>
           ) : null}
           <div className="mt-auto pt-5">
-            {isPro ? (
+            {isCanceling ? (
+              <div className="text-sm text-slate">
+                {status.periodEnd
+                  ? `Cancels on ${new Date(status.periodEnd).toLocaleDateString()}`
+                  : "Cancels at period end"}
+              </div>
+            ) : isPro ? (
               <button
                 onClick={() => setShowCancel(true)}
                 disabled={busy}
@@ -288,6 +300,7 @@ export default function BillingSection() {
         isOpen={showCancel}
         onClose={() => setShowCancel(false)}
         onConfirm={cancelSubscription}
+        periodEnd={status.periodEnd}
       />
     </div>
   );
