@@ -59,31 +59,41 @@ export async function hasCredits(userId, supabase) {
  * Reserve credits for one generation BEFORE the Fal call (atomic, no overspend).
  * ok=false means insufficient — the caller must NOT run the generation.
  */
-export async function reserveGeneration({ userId, slug, action, supabase, metadata = {} }) {
+export async function reserveGeneration({ userId, slug, action, metadata = {} }) {
   const credits = creditsForGeneration(slug);
-  const { data, error } = await supabase.rpc("debit_credits", {
-    p_user_id: userId,
-    p_amount: credits,
-    p_action: action,
-    p_model: slug,
-    p_est_cost_usd: costUsdForGeneration(slug),
-    p_metadata: metadata,
-  });
-  // An RPC error is NOT "insufficient funds" — surface it as `failed` so the
-  // caller never tells the user they're out of credits when the debit itself
-  // broke. (A swallowed RPC error here once masked a SQL bug as "out of credits".)
-  if (error) {
-    console.error("[credits] debit_credits RPC failed:", error.message);
-    return { ok: false, failed: true, balance: 0, credits, error: error.message };
+  // An RPC error (or a thrown client) is NOT "insufficient funds" — surface it as
+  // `failed` so the caller never tells the user they're out of credits when the
+  // debit itself broke. (A swallowed RPC error here once masked a SQL bug as
+  // "out of credits".)
+  try {
+    // Service role only — debit_credits EXECUTE is revoked from anon/authenticated
+    // so a user can't call it directly (e.g. a negative amount to mint credits).
+    const admin = createAdminClient();
+    const { data, error } = await admin.rpc("debit_credits", {
+      p_user_id: userId,
+      p_amount: credits,
+      p_action: action,
+      p_model: slug,
+      p_est_cost_usd: costUsdForGeneration(slug),
+      p_metadata: metadata,
+    });
+    if (error) {
+      console.error("[credits] debit_credits RPC failed:", error.message);
+      return { ok: false, failed: true, balance: 0, credits, error: error.message };
+    }
+    const row = Array.isArray(data) ? data[0] : data;
+    return { ok: !!row?.ok, balance: row?.balance ?? 0, credits };
+  } catch (e) {
+    console.error("[credits] reserveGeneration threw:", e?.message);
+    return { ok: false, failed: true, balance: 0, credits, error: e?.message };
   }
-  const row = Array.isArray(data) ? data[0] : data;
-  return { ok: !!row?.ok, balance: row?.balance ?? 0, credits };
 }
 
 /** Refund a reserved generation when the Fal call fails (back to the allotment pool). */
-export async function refundGeneration({ userId, slug, supabase, metadata = {} }) {
+export async function refundGeneration({ userId, slug, metadata = {} }) {
   const credits = creditsForGeneration(slug);
-  await supabase.rpc("grant_credits", {
+  const admin = createAdminClient();
+  await admin.rpc("grant_credits", {
     p_user_id: userId,
     p_amount: credits,
     p_reason: "refund",
@@ -97,7 +107,7 @@ export async function refundGeneration({ userId, slug, supabase, metadata = {} }
  * reject — we debit the cost and floor at 0 (a final turn may run slightly past
  * the balance; the real cost is still recorded for COGS).
  */
-export async function debitLLM({ userId, model, tokens, supabase, metadata = {} }) {
+export async function debitLLM({ userId, model, tokens, metadata = {} }) {
   if (!userId || !tokens || !(tokens.total > 0)) return;
   const usage = {
     prompt: tokens.prompt || 0,
@@ -108,21 +118,29 @@ export async function debitLLM({ userId, model, tokens, supabase, metadata = {} 
   if (credits <= 0) return;
   const cost = costUsdForLLM(model, usage);
 
-  const { data, error } = await supabase.rpc("debit_credits", {
-    p_user_id: userId, p_amount: credits, p_action: "chat", p_model: model,
-    p_est_cost_usd: cost, p_metadata: metadata,
-  });
-  if (error) {
-    console.error("[credits] debitLLM debit_credits RPC failed:", error.message);
-    return;
-  }
-  const row = Array.isArray(data) ? data[0] : data;
-  if (!row?.ok && (row?.balance ?? 0) > 0) {
-    // Couldn't afford the full turn — floor to the remaining balance.
-    await supabase.rpc("debit_credits", {
-      p_user_id: userId, p_amount: row.balance, p_action: "chat", p_model: model,
-      p_est_cost_usd: cost, p_metadata: { ...metadata, floored: true },
+  // Post-paid: the turn already ran, so a metering failure must never bubble up
+  // and break the response. Log and move on.
+  try {
+    // Service role only — debit_credits EXECUTE is revoked from anon/authenticated.
+    const admin = createAdminClient();
+    const { data, error } = await admin.rpc("debit_credits", {
+      p_user_id: userId, p_amount: credits, p_action: "chat", p_model: model,
+      p_est_cost_usd: cost, p_metadata: metadata,
     });
+    if (error) {
+      console.error("[credits] debitLLM debit_credits RPC failed:", error.message);
+      return;
+    }
+    const row = Array.isArray(data) ? data[0] : data;
+    if (!row?.ok && (row?.balance ?? 0) > 0) {
+      // Couldn't afford the full turn — floor to the remaining balance.
+      await admin.rpc("debit_credits", {
+        p_user_id: userId, p_amount: row.balance, p_action: "chat", p_model: model,
+        p_est_cost_usd: cost, p_metadata: { ...metadata, floored: true },
+      });
+    }
+  } catch (e) {
+    console.error("[credits] debitLLM threw:", e?.message);
   }
 }
 

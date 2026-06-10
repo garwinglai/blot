@@ -6,9 +6,10 @@
  *   customer.subscription.deleted → drop to free plan
  *   charge.refunded             → claw back UNCONSUMED credits, record refund
  *
- * Signature-verified; reads the raw body. Idempotency is handled by Stripe's
- * at-least-once delivery being safe here (grants are additive per invoice/session,
- * which Stripe does not duplicate for the same object).
+ * Signature-verified; reads the raw body. Idempotent at two layers: a claimed
+ * event id (processed_stripe_events) skips redelivered events, and each handler
+ * dedupes on its own object (payment PI/invoice id, ledger markers, clawback
+ * accounting) so a released-and-retried event can't double-apply.
  */
 
 import { NextResponse } from "next/server";
@@ -49,6 +50,18 @@ export async function POST(request) {
   }
 
   const admin = createAdminClient();
+
+  // Idempotency: Stripe delivers at-least-once. Claim the event id first (the PK
+  // makes the claim atomic); a duplicate delivery finds it already claimed and
+  // skips. If the handler throws below, we release the claim so Stripe's retry
+  // reprocesses it.
+  const { data: claim } = await admin
+    .from("processed_stripe_events")
+    .upsert({ event_id: event.id, type: event.type }, { onConflict: "event_id", ignoreDuplicates: true })
+    .select("event_id");
+  if (!claim || claim.length === 0) {
+    return NextResponse.json({ received: true, duplicate: true });
+  }
 
   try {
     switch (event.type) {
@@ -101,16 +114,38 @@ export async function POST(request) {
 
       case "charge.refunded": {
         const charge = event.data.object;
-        const { data: pay } = await admin
-          .from("payments").select("*").eq("stripe_payment_intent_id", charge.payment_intent).maybeSingle();
+        // Top-ups store the PaymentIntent (pi_…) in stripe_payment_intent_id;
+        // subscription invoices store the invoice id (in_…) there. A charge only
+        // carries the PI, so fall back to matching the invoice for subscriptions.
+        let pay = null;
+        if (charge.payment_intent) {
+          ({ data: pay } = await admin
+            .from("payments").select("*").eq("stripe_payment_intent_id", charge.payment_intent).maybeSingle());
+        }
+        if (!pay && charge.invoice) {
+          ({ data: pay } = await admin
+            .from("payments").select("*").eq("stripe_invoice_id", charge.invoice).maybeSingle());
+        }
         if (pay) {
           const refundUsd = (charge.amount_refunded || 0) / 100;
+          // amount_refunded is CUMULATIVE across partial refunds, so this is the
+          // total credits that should be clawed for this payment so far.
           const frac = charge.amount ? charge.amount_refunded / charge.amount : 0;
-          const clawCredits = Math.round((pay.credits_granted || 0) * frac);
-          if (clawCredits > 0) {
+          const targetClaw = Math.round((pay.credits_granted || 0) * frac);
+          // Subtract what we've already clawed for this payment so repeat/partial
+          // refunds (and Stripe redeliveries) never double-claw.
+          const { data: priorRefunds } = await admin
+            .from("credit_ledger")
+            .select("delta")
+            .eq("user_id", pay.user_id)
+            .eq("reason", "refund")
+            .filter("metadata->>paymentId", "eq", pay.id);
+          const alreadyClawed = (priorRefunds || []).reduce((s, r) => s + Math.max(0, -(r.delta || 0)), 0);
+          const toClaw = Math.max(0, targetClaw - alreadyClawed);
+          if (toClaw > 0) {
             // Top-up refunds claw the rollover pool; subscription refunds the expiring pool.
             const bucket = pay.type === "topup" ? "rollover" : "subscription";
-            await clawbackCredits({ userId: pay.user_id, credits: clawCredits, bucket, metadata: { paymentId: pay.id } });
+            await clawbackCredits({ userId: pay.user_id, credits: toClaw, bucket, metadata: { paymentId: pay.id } });
           }
           await admin.from("payments").update({
             refunded_usd: refundUsd,
@@ -125,6 +160,8 @@ export async function POST(request) {
     }
   } catch (err) {
     console.error(`[stripe/webhook] handler error for ${event.type}:`, err.message);
+    // Release the idempotency claim so Stripe's retry reprocesses this event.
+    await admin.from("processed_stripe_events").delete().eq("event_id", event.id);
     return NextResponse.json({ error: "handler error" }, { status: 500 });
   }
 
