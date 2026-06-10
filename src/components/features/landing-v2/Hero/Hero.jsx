@@ -1,7 +1,22 @@
 "use client";
 
+import {
+  ArrowTrendingUpIcon,
+  ArrowTrendingDownIcon,
+} from "@heroicons/react/24/solid";
 import { HERO_V2 } from "@/content/landing-v2";
 import HeroChatInput from "./HeroChatInput";
+
+// Outcome pills: the metrics Blot moves, each with its good-result direction.
+function MetricPill({ label, direction }) {
+  const Arrow = direction === "down" ? ArrowTrendingDownIcon : ArrowTrendingUpIcon;
+  return (
+    <span className="inline-flex items-center gap-1.5 rounded-full border border-ink/10 bg-white/60 px-3 py-1 shadow-sm backdrop-blur-md">
+      <span className="text-[13px] font-medium text-ink/70">{label}</span>
+      <Arrow className="w-3.5 h-3.5 text-emerald-600" />
+    </span>
+  );
+}
 
 // Meta wordmark glyph, in Meta's brand blue, for the eyebrow.
 function MetaGlyph({ className }) {
@@ -13,7 +28,7 @@ function MetaGlyph({ className }) {
 }
 
 export default function HeroV2({ onOpenSignup }) {
-  const { metaEyebrow, headlineParts, subhead, valueLine } = HERO_V2;
+  const { metaEyebrow, headlineParts, subhead, valueLine, metrics } = HERO_V2;
 
   return (
     <div className="w-full max-w-6xl mx-auto flex flex-col items-center text-center">
@@ -35,7 +50,7 @@ export default function HeroV2({ onOpenSignup }) {
         ))}
       </h1>
 
-      <p className="max-w-lg text-[15px] md:text-[17px] text-slate leading-relaxed mb-10">
+      <p className="max-w-lg text-[15px] md:text-[17px] text-slate leading-relaxed mb-8">
         {subhead.pre}
         <span className="text-slate/70 line-through decoration-slate/40 decoration-1 [text-decoration-skip-ink:none]">
           {valueLine.strike}
@@ -43,6 +58,12 @@ export default function HeroV2({ onOpenSignup }) {
         {valueLine.mid}
         <span className="text-ink font-semibold">{valueLine.emphasis}</span>
       </p>
+
+      <div className="mb-6 flex flex-wrap items-center justify-center gap-2">
+        {metrics.map((m) => (
+          <MetricPill key={m.label} label={m.label} direction={m.direction} />
+        ))}
+      </div>
 
       <HeroChatInput onOpenSignup={onOpenSignup} />
 

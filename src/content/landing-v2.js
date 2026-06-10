@@ -4,10 +4,11 @@
 export const HERO_V2 = {
   scopeLine: "Research, creatives, advertising. All in one chat.",
   headline:
-    "Automate your entire Meta ads workflow in seconds. Drive more sales today.",
+    "Automate your entire Meta ads workflow in seconds.",
   headlineParts: [
-    { text: "Automate your entire Meta ads workflow" },
-    { text: "in seconds. Drive more sales today." },
+    { text: "Automate your entire Meta ads" },
+    { text: "workflow in seconds." },
+    // { text: "in seconds, and start driving more sales today." },
   ],
   // One support line: the agency price struck, then the payoff. Renders as
   // pre + (strike) + mid + emphasis = "A $3,000/mo ad agency at your fingertips."
@@ -21,6 +22,13 @@ export const HERO_V2 = {
     mid: " ad agency ",
     emphasis: "at your fingertips.",
   },
+  // Outcome pills above the chat input: the metrics Blot moves, with the
+  // direction of a good result. CPA down is good, so it shows a down arrow.
+  metrics: [
+    { label: "Sales", direction: "up" },
+    { label: "ROAS", direction: "up" },
+    { label: "CPA", direction: "down" },
+  ],
   // Signup CTA (direct signup, 1,000 free credits)
   ctaPrimary: "Get my agent now",
   creditsNote: "Get 1,000 free credits instantly. 30 seconds to get started.",
