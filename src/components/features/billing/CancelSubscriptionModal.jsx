@@ -16,7 +16,7 @@ const REFUND_CREDIT_CAP = Math.round(PLANS.pro.monthlyGrant * REFUND_MAX_USED_PC
  * confirmation step that captures why, warns it cancels, and shows the policy.
  * onConfirm cancels; onChanged refreshes billing after a refund request.
  */
-export default function CancelSubscriptionModal({ isOpen, onClose, onConfirm, onChanged, periodEnd, initialMode = "cancel" }) {
+export default function CancelSubscriptionModal({ isOpen, onClose, onConfirm, onChanged, periodEnd, initialMode = "cancel", refundRequested = false }) {
   const [loading, setLoading] = useState(false);
   const [mode, setMode] = useState(initialMode); // cancel | refund
   const [refundState, setRefundState] = useState("idle"); // idle | sending | sent | error
@@ -77,7 +77,7 @@ export default function CancelSubscriptionModal({ isOpen, onClose, onConfirm, on
   const title = refundState === "sent"
     ? "Request received"
     : mode === "refund"
-      ? "Request a refund"
+      ? (refundRequested ? "Refund requested" : "Request a refund")
       : "Cancel subscription";
 
   return (
@@ -86,6 +86,12 @@ export default function CancelSubscriptionModal({ isOpen, onClose, onConfirm, on
         <p className="text-sm text-slate">
           Thanks. We'll review your refund within 1 to 2 business days and email you.
           If it's approved, your Pro plan and monthly plan credits end then. Your purchased credits stay.
+        </p>
+      ) : mode === "refund" && refundRequested ? (
+        <p className="text-sm text-slate">
+          You've already requested a refund. We're reviewing it and will email you within 1 to 2
+          business days. If it's approved, your Pro plan and monthly plan credits end then.
+          Your purchased credits stay.
         </p>
       ) : mode === "refund" ? (
         <>

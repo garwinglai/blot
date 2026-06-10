@@ -30,9 +30,14 @@ export async function POST(request) {
 
   const { data: uc } = await admin
     .from("user_credits")
-    .select("plan, monthly_grant, period_start")
+    .select("plan, monthly_grant, period_start, refund_requested_at")
     .eq("user_id", user.id)
     .maybeSingle();
+
+  // Already asked — don't cancel again or send the founder a second email.
+  if (uc?.refund_requested_at) {
+    return NextResponse.json({ ok: true, alreadyRequested: true });
+  }
 
   // Credits debited since the current period started (the month they paid for).
   // No period anchor → sum all-time debits for the founder's reference; policy
@@ -92,6 +97,12 @@ export async function POST(request) {
       { status: 502 }
     );
   }
+
+  // Mark it requested so a second click is told it's already in review.
+  await admin
+    .from("user_credits")
+    .update({ refund_requested_at: new Date().toISOString() })
+    .eq("user_id", user.id);
 
   return NextResponse.json({ ok: true });
 }

@@ -397,6 +397,7 @@ export default function BillingSection() {
         onChanged={() => load()}
         periodEnd={status.periodEnd}
         initialMode={cancelMode}
+        refundRequested={status.refundRequested}
       />
 
       <PaymentHistoryModal isOpen={showInvoices} onClose={() => setShowInvoices(false)} />

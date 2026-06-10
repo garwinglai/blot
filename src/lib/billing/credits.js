@@ -258,6 +258,7 @@ export async function grantMonthlyCredits({ userId, periodStart, periodEnd }) {
     period_start: periodStart,
     period_end: periodEnd,
     subscription_status: "active",
+    refund_requested_at: null, // fresh period — a prior refund request no longer applies
     updated_at: new Date().toISOString(),
   }).eq("user_id", userId);
   return amount;
@@ -426,6 +427,7 @@ export async function markSubscriptionCanceled(userId) {
     subscription_balance: 0,
     stripe_subscription_id: null,
     period_end: null,
+    refund_requested_at: null,
     updated_at: new Date().toISOString(),
   }).eq("user_id", userId);
 

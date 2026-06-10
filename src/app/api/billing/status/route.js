@@ -29,7 +29,7 @@ export async function GET() {
 
   const { data: uc } = await supabase
     .from("user_credits")
-    .select("plan, balance, subscription_balance, monthly_grant, subscription_status, period_end, early_bird, auto_spend_purchased")
+    .select("plan, balance, subscription_balance, monthly_grant, subscription_status, period_end, early_bird, auto_spend_purchased, refund_requested_at")
     .eq("user_id", user.id)
     .maybeSingle();
 
@@ -52,6 +52,7 @@ export async function GET() {
     purchasedTotal,
     monthlyGrant: uc?.monthly_grant || 0,
     subscriptionStatus: uc?.subscription_status || "inactive",
+    refundRequested: !!uc?.refund_requested_at,
     periodEnd: uc?.period_end || null,
     earlyBird: uc?.early_bird || false,
     // Defaults to true (matches the column default) so the toggle reflects the
