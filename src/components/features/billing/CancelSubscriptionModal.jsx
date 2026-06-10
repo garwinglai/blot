@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
-import Tooltip from "@/components/ui/Tooltip";
 import { PLANS } from "@/lib/billing/creditConfig";
 import { REFUND_WINDOW_DAYS, REFUND_MAX_USED_PCT } from "@/lib/billing/refundPolicy";
 
@@ -17,6 +16,7 @@ const REFUND_CREDIT_CAP = Math.round(PLANS.pro.monthlyGrant * REFUND_MAX_USED_PC
 export default function CancelSubscriptionModal({ isOpen, onClose, onConfirm, periodEnd }) {
   const [loading, setLoading] = useState(false);
   const [refundState, setRefundState] = useState("idle"); // idle | sending | sent | error
+  const [showPolicy, setShowPolicy] = useState(false);
   const endsOn = periodEnd
     ? new Date(periodEnd).toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" })
     : null;
@@ -72,11 +72,9 @@ export default function CancelSubscriptionModal({ isOpen, onClose, onConfirm, pe
         ) : refundState === "error" ? (
           <p>Couldn't send that just now. Email us at team@blot.dev and we'll sort it out.</p>
         ) : (
-          <p>
-            Want a refund instead?{" "}
-            <Tooltip
-              label={`Eligible within ${REFUND_WINDOW_DAYS} days and under ${REFUND_CREDIT_CAP.toLocaleString()} credits used. Past that, request anyway and we'll take a look.`}
-            >
+          <>
+            <p>
+              Want a refund instead?{" "}
               <button
                 type="button"
                 onClick={requestRefund}
@@ -85,9 +83,24 @@ export default function CancelSubscriptionModal({ isOpen, onClose, onConfirm, pe
               >
                 {refundState === "sending" ? "Sending..." : "Request one"}
               </button>
-            </Tooltip>
-            . We review each one personally.
-          </p>
+              .{" "}
+              <button
+                type="button"
+                onClick={() => setShowPolicy((v) => !v)}
+                className="text-plum hover:underline"
+              >
+                {showPolicy ? "Hide details" : "Learn more"}
+              </button>
+            </p>
+            {showPolicy ? (
+              <p className="mt-2 text-xs text-slate leading-relaxed">
+                Refunds are for early changes of heart. You're eligible within{" "}
+                {REFUND_WINDOW_DAYS} days of your last payment and under{" "}
+                {REFUND_CREDIT_CAP.toLocaleString()} credits used. Past that you can still
+                request one and we'll review it personally.
+              </p>
+            ) : null}
+          </>
         )}
       </div>
     </Modal>
