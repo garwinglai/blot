@@ -29,6 +29,7 @@ export default function BillingSection() {
   const [autoSpend, setAutoSpend] = useState(true); // spend purchased credits after plan runs out
   const [savingPref, setSavingPref] = useState(false);
   const [finalizing, setFinalizing] = useState(false); // confirming + refreshing right after checkout
+  const [checkoutType, setCheckoutType] = useState(null); // "subscription" | "topup" — which checkout is open/finalizing
   const [cancelMode, setCancelMode] = useState("cancel"); // which view the cancel/refund modal opens to
 
   // initial=true shows the full-page loader (nothing to show yet). Refreshes after
@@ -85,6 +86,7 @@ export default function BillingSection() {
       if (data.clientSecret) {
         setClientSecret(data.clientSecret);
         setSessionId(data.sessionId);
+        setCheckoutType(action);
       } else {
         alert(data.error || "Couldn't start checkout.");
       }
@@ -181,7 +183,7 @@ export default function BillingSection() {
       {finalizing ? (
         <div className="flex items-center gap-2.5 rounded-xl bg-plum/5 px-4 py-3 text-sm text-ink">
           <span className="w-4 h-4 border-2 border-plum/30 border-t-plum rounded-full animate-spin shrink-0" />
-          Activating your plan...
+          {checkoutType === "topup" ? "Adding your credits..." : "Activating your plan..."}
         </div>
       ) : null}
 
@@ -295,8 +297,8 @@ export default function BillingSection() {
           ) : (
             <Button
               variant="primary"
-              loading={loadingAction === "subscription"}
-              disabled={busy}
+              loading={loadingAction === "subscription" || (finalizing && checkoutType === "subscription")}
+              disabled={busy || finalizing}
               onClick={() => startCheckout({ type: "subscription" }, "subscription")}
             >
               Upgrade
