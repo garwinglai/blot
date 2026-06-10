@@ -29,6 +29,7 @@ export default function BillingSection() {
   const [autoSpend, setAutoSpend] = useState(true); // spend purchased credits after plan runs out
   const [savingPref, setSavingPref] = useState(false);
   const [finalizing, setFinalizing] = useState(false); // confirming + refreshing right after checkout
+  const [cancelMode, setCancelMode] = useState("cancel"); // which view the cancel/refund modal opens to
 
   // initial=true shows the full-page loader (nothing to show yet). Refreshes after
   // an action keep the page mounted and only flag the credit rows as updating, so
@@ -276,7 +277,7 @@ export default function BillingSection() {
             </div>
           ) : null}
         </div>
-        <div className="shrink-0">
+        <div className="shrink-0 flex flex-col items-end gap-2">
           {isCanceling ? (
             <div className="text-sm text-slate">
               {status.periodEnd
@@ -285,7 +286,7 @@ export default function BillingSection() {
             </div>
           ) : isPro ? (
             <button
-              onClick={() => setShowCancel(true)}
+              onClick={() => { setCancelMode("cancel"); setShowCancel(true); }}
               disabled={busy}
               className="text-sm text-plum hover:underline disabled:opacity-50"
             >
@@ -301,6 +302,18 @@ export default function BillingSection() {
               Upgrade
             </Button>
           )}
+          {/* Refund stays reachable even after canceling (while Pro is still active),
+              so a user who cancels first can still ask for a refund. Hidden once the
+              plan is no longer active. */}
+          {isPro ? (
+            <button
+              onClick={() => { setCancelMode("refund"); setShowCancel(true); }}
+              disabled={busy}
+              className="text-sm text-plum hover:underline disabled:opacity-50"
+            >
+              Request a refund
+            </button>
+          ) : null}
         </div>
       </div>
 
@@ -383,6 +396,7 @@ export default function BillingSection() {
         onConfirm={cancelSubscription}
         onChanged={() => load()}
         periodEnd={status.periodEnd}
+        initialMode={cancelMode}
       />
 
       <PaymentHistoryModal isOpen={showInvoices} onClose={() => setShowInvoices(false)} />

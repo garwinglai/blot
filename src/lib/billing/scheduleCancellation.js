@@ -17,9 +17,10 @@ export async function scheduleCancellation(userId, email) {
 
   const { data: uc } = await admin
     .from("user_credits")
-    .select("stripe_subscription_id, period_end")
+    .select("stripe_subscription_id, period_end, subscription_status")
     .eq("user_id", userId)
     .maybeSingle();
+  const wasAlreadyCanceling = uc?.subscription_status === "canceling" || uc?.subscription_status === "canceled";
 
   if (uc?.stripe_subscription_id) {
     try {
@@ -38,8 +39,9 @@ export async function scheduleCancellation(userId, email) {
     .update({ subscription_status: "canceling", updated_at: new Date().toISOString() })
     .eq("user_id", userId);
 
-  // Let the user know (best-effort — never fail the cancel over an email).
-  if (email) {
+  // Let the user know, but only on the first cancellation — a refund request from
+  // an already-canceling account shouldn't fire a second "canceling" email.
+  if (email && !wasAlreadyCanceling) {
     try {
       await sendSubscriptionCanceledEmail({ email, periodEnd: uc?.period_end });
     } catch (e) {

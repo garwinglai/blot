@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { PLANS } from "@/lib/billing/creditConfig";
@@ -16,11 +16,17 @@ const REFUND_CREDIT_CAP = Math.round(PLANS.pro.monthlyGrant * REFUND_MAX_USED_PC
  * confirmation step that captures why, warns it cancels, and shows the policy.
  * onConfirm cancels; onChanged refreshes billing after a refund request.
  */
-export default function CancelSubscriptionModal({ isOpen, onClose, onConfirm, onChanged, periodEnd }) {
+export default function CancelSubscriptionModal({ isOpen, onClose, onConfirm, onChanged, periodEnd, initialMode = "cancel" }) {
   const [loading, setLoading] = useState(false);
-  const [mode, setMode] = useState("cancel"); // cancel | refund
+  const [mode, setMode] = useState(initialMode); // cancel | refund
   const [refundState, setRefundState] = useState("idle"); // idle | sending | sent | error
   const [reason, setReason] = useState("");
+
+  // Open in whichever view the caller asked for (cancel from "Manage subscription",
+  // refund from the Pro card's "Request a refund"), and re-sync each time it opens.
+  useEffect(() => {
+    if (isOpen) setMode(initialMode);
+  }, [isOpen, initialMode]);
 
   const endsOn = periodEnd
     ? new Date(periodEnd).toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" })
@@ -32,7 +38,7 @@ export default function CancelSubscriptionModal({ isOpen, onClose, onConfirm, on
     if (busy) return;
     onClose();
     // Reset after the close animation so the next open starts fresh.
-    setTimeout(() => { setMode("cancel"); setRefundState("idle"); setReason(""); }, 200);
+    setTimeout(() => { setMode(initialMode); setRefundState("idle"); setReason(""); }, 200);
   };
 
   const handleCancel = async () => {
@@ -130,13 +136,6 @@ export default function CancelSubscriptionModal({ isOpen, onClose, onConfirm, on
             <Button variant="danger" loading={loading} onClick={handleCancel}>
               Cancel subscription
             </Button>
-          </div>
-          <div className="mt-5 pt-4 border-t border-silver/30 text-sm text-slate">
-            Want a refund instead?{" "}
-            <button type="button" onClick={() => setMode("refund")} className="text-plum hover:underline">
-              Request one
-            </button>
-            . We review each one personally.
           </div>
         </>
       )}
