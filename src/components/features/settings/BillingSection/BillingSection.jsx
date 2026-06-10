@@ -376,6 +376,7 @@ export default function BillingSection() {
 
         <div className="text-xs text-slate mt-3">
           ${status.topup.perCreditUsd.toFixed(2)} per credit. ${status.topup.minUsd} minimum.
+          Purchased credits are non-refundable.
         </div>
       </div>
 
