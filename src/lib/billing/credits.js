@@ -28,21 +28,34 @@ export const meterFor = (context, action) =>
     : undefined;
 
 /**
- * Current spendable credits + plan. `balance` is the total; `planLeft` (the
- * allotment — plan/free, spent first) and `purchasedLeft` (purchased, spent
- * after) break it down.
+ * Current credits + plan. `balance` is the total held across both pools;
+ * `spendable` is what the user can actually spend right now — it honors the
+ * auto-spend rule (purchased credits are held back only for active-sub users who
+ * turned auto-spend off). Gate on `spendable`, not `balance`. `planLeft` /
+ * `purchasedLeft` break the total down for display.
+ *
+ * `spendable` comes from the spendable_credits SQL function — the SAME rule
+ * debit_credits enforces — so the pre-flight check and the atomic gate can never
+ * disagree.
  */
 export async function getCredits(userId, supabase) {
-  const empty = { balance: 0, planLeft: 0, purchasedLeft: 0, plan: "free", subscription_status: "inactive" };
+  const empty = {
+    balance: 0, spendable: 0, planLeft: 0, purchasedLeft: 0,
+    plan: "free", subscription_status: "inactive",
+  };
   if (!userId) return empty;
-  const { data } = await supabase
-    .from("user_credits")
-    .select("balance, subscription_balance, plan, subscription_status")
-    .eq("user_id", userId)
-    .maybeSingle();
+  const [{ data }, { data: spendable }] = await Promise.all([
+    supabase
+      .from("user_credits")
+      .select("balance, subscription_balance, plan, subscription_status")
+      .eq("user_id", userId)
+      .maybeSingle(),
+    supabase.rpc("spendable_credits", { p_user_id: userId }),
+  ]);
   if (!data) return empty;
   return {
     balance: (data.subscription_balance || 0) + (data.balance || 0),
+    spendable: spendable || 0,
     planLeft: data.subscription_balance || 0,
     purchasedLeft: data.balance || 0,
     plan: data.plan,
@@ -50,10 +63,10 @@ export async function getCredits(userId, supabase) {
   };
 }
 
-/** True if the user has any credits left to spend. */
+/** True if the user has any credits left to spend (honors the auto-spend rule). */
 export async function hasCredits(userId, supabase) {
-  const { balance } = await getCredits(userId, supabase);
-  return balance > 0;
+  const { spendable } = await getCredits(userId, supabase);
+  return spendable > 0;
 }
 
 /**

@@ -88,6 +88,8 @@ export default function PersistentChatPanel() {
       <OutOfCreditsModal
         isOpen={o.outOfCredits.open}
         plan={o.outOfCredits.plan}
+        heldBack={o.outOfCredits.heldBack}
+        purchasedDollars={o.outOfCredits.purchasedDollars}
         onClose={() => o.setOutOfCredits({ open: false, plan: "free" })}
       />
     </div>

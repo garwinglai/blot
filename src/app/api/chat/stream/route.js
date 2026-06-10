@@ -6,6 +6,7 @@
 
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { getCredits } from "@/lib/billing/credits";
+import { TOPUP_PER_CREDIT_USD } from "@/lib/billing/creditConfig";
 import { generateTitle } from "@/lib/ai";
 import { fetchUserData, formatBrandKitAsContext } from "@/services/data-context";
 import { assembleCampaignContext } from "@/services/analysis/buildCampaignContext";
@@ -122,13 +123,21 @@ export async function POST(request) {
       ]);
 
     // Out of credits — block the turn and let the UI surface the upgrade CTA.
-    if ((credits.balance ?? 0) <= 0) {
+    // Gate on SPENDABLE, not total balance: an active-sub user who turned
+    // auto-spend off has purchased credits that are deliberately held back, so a
+    // turn they can't actually pay for must not run (and then debit nothing).
+    if ((credits.spendable ?? 0) <= 0) {
+      // Held back = they HAVE purchased credits but auto-spend is off, so the turn
+      // can't draw from them. That's a toggle away from working, not a purchase.
+      const heldBack = (credits.purchasedLeft ?? 0) > 0;
       return new Response(
         JSON.stringify({
           error: "out_of_credits",
           message: "You're out of credits.",
           balance: credits.balance ?? 0,
           plan: credits.plan || "free",
+          heldBack,
+          purchasedDollars: (credits.purchasedLeft ?? 0) * TOPUP_PER_CREDIT_USD,
         }),
         { status: 402, headers: { "Content-Type": "application/json" } }
       );

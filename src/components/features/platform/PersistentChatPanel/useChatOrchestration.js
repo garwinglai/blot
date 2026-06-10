@@ -372,7 +372,12 @@ export function useChatOrchestration() {
         }
       } catch (err) {
         if (err?.type === "out_of_credits") {
-          setOutOfCredits({ open: true, plan: err.plan || "free" });
+          setOutOfCredits({
+            open: true,
+            plan: err.plan || "free",
+            heldBack: err.heldBack || false,
+            purchasedDollars: err.purchasedDollars || 0,
+          });
         }
       } finally {
         setPendingMessage(null);

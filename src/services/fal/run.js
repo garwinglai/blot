@@ -23,7 +23,7 @@
 
 import { getFalClient } from "./client";
 import { modelForOp } from "./models";
-import { reserveGeneration, refundGeneration } from "@/lib/billing/credits";
+import { reserveGeneration, refundGeneration, getCredits } from "@/lib/billing/credits";
 
 const DEFAULT_TIMEOUT_MS = 60_000;
 const DEFAULT_MAX_RETRIES = 2; // 3 attempts total
@@ -153,11 +153,23 @@ export async function runFalOp({ op, slug: slugOverride, input, timeoutMs = DEFA
           suggestion: "Try again in a moment.",
         };
       }
+      // Distinguish a true empty balance from purchased credits held back by the
+      // auto-spend toggle — the fix differs (buy vs flip a setting).
+      let heldBack = false;
+      try {
+        const c = await getCredits(meter.userId, meter.supabase);
+        heldBack = (c.spendable ?? 0) <= 0 && (c.purchasedLeft ?? 0) > 0;
+      } catch {
+        // Couldn't check — fall back to the generic out-of-credits message.
+      }
       return {
         ok: false,
         outOfCredits: true,
-        error: "You're out of credits for that.",
-        suggestion: "Add credits or upgrade to keep generating.",
+        heldBack,
+        error: heldBack ? "Your plan credits ran out." : "You're out of credits for that.",
+        suggestion: heldBack
+          ? "You have purchased credits, but auto-spend is off. Turn it on in Billing to use them."
+          : "Add credits or upgrade to keep generating.",
         credits: res.credits,
         balance: res.balance,
       };

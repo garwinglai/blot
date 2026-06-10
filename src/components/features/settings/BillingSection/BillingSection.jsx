@@ -323,15 +323,19 @@ export default function BillingSection() {
       <div className="rounded-2xl border border-silver/30 p-5">
         <div className="flex items-center justify-between gap-3">
           <div className="font-medium text-ink">Add credits</div>
-          <div className="flex items-center gap-2">
-            <span className="text-xs text-slate">Auto-spend after plan runs out</span>
-            <Toggle
-              checked={autoSpend}
-              onChange={toggleAutoSpend}
-              disabled={savingPref}
-              label="Automatically spend purchased credits once your plan credits run out"
-            />
-          </div>
+          {/* The hold-back only applies to active subscribers (free/lapsed users
+              always spend purchased credits), so the toggle is Pro-only. */}
+          {isPro ? (
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-slate">Auto-spend after plan runs out</span>
+              <Toggle
+                checked={autoSpend}
+                onChange={toggleAutoSpend}
+                disabled={savingPref}
+                label="Automatically spend purchased credits once your plan credits run out"
+              />
+            </div>
+          ) : null}
         </div>
         <div className="text-sm text-slate mt-0.5 mb-4">
           Top up any amount. Purchased credits never expire.

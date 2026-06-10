@@ -227,11 +227,15 @@ export function useChat(conversationId) {
           let errorMessage = "Failed to send message";
           let errorType = null;
           let errorPlan = null;
+          let errorHeldBack = false;
+          let errorPurchasedDollars = 0;
           try {
             const errorData = await response.json();
             errorMessage = errorData.message || errorData.error || errorMessage;
             errorType = errorData.error;
             errorPlan = errorData.plan;
+            errorHeldBack = errorData.heldBack || false;
+            errorPurchasedDollars = errorData.purchasedDollars || 0;
           } catch (_) {
             // Non-JSON or empty body
           }
@@ -239,6 +243,8 @@ export function useChat(conversationId) {
           if (errorType === "out_of_credits") {
             err.type = "out_of_credits";
             err.plan = errorPlan;
+            err.heldBack = errorHeldBack;
+            err.purchasedDollars = errorPurchasedDollars;
           }
           throw err;
         }
