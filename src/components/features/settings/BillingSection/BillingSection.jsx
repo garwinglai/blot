@@ -28,6 +28,7 @@ export default function BillingSection() {
   const [showInvoices, setShowInvoices] = useState(false);
   const [autoSpend, setAutoSpend] = useState(true); // spend purchased credits after plan runs out
   const [savingPref, setSavingPref] = useState(false);
+  const [finalizing, setFinalizing] = useState(false); // confirming + refreshing right after checkout
 
   // initial=true shows the full-page loader (nothing to show yet). Refreshes after
   // an action keep the page mounted and only flag the credit rows as updating, so
@@ -98,18 +99,26 @@ export default function BillingSection() {
     setClientSecret(null);
     setSessionId(null);
     setCustomAmount("");
-    if (sid) {
-      try {
-        await fetch("/api/billing/confirm", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ sessionId: sid }),
-        });
-      } catch {
-        // The webhook will still grant; just fall through to refresh.
+    // The embedded form has closed but credits aren't granted yet — show a clear
+    // "activating" state while we confirm the session and refresh, instead of a
+    // few seconds of frozen, stale UI.
+    setFinalizing(true);
+    try {
+      if (sid) {
+        try {
+          await fetch("/api/billing/confirm", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ sessionId: sid }),
+          });
+        } catch {
+          // The webhook will still grant; just fall through to refresh.
+        }
       }
+      await load({ silent: true }); // the finalizing banner is the feedback, so don't also dim
+    } finally {
+      setFinalizing(false);
     }
-    load();
     // Safety net for a late webhook grant — refresh values without dimming again.
     setTimeout(() => load({ silent: true }), 2000);
   };
@@ -167,6 +176,13 @@ export default function BillingSection() {
           Invoices
         </button>
       </div>
+
+      {finalizing ? (
+        <div className="flex items-center gap-2.5 rounded-xl bg-plum/5 px-4 py-3 text-sm text-ink">
+          <span className="w-4 h-4 border-2 border-plum/30 border-t-plum rounded-full animate-spin shrink-0" />
+          Activating your plan...
+        </div>
+      ) : null}
 
       {/* Usage — plan and purchased, equal weight */}
       <div
