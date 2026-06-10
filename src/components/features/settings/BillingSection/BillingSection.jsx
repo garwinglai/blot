@@ -365,6 +365,7 @@ export default function BillingSection() {
         isOpen={showCancel}
         onClose={() => setShowCancel(false)}
         onConfirm={cancelSubscription}
+        onChanged={() => load()}
         periodEnd={status.periodEnd}
       />
 

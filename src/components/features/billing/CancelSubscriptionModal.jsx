@@ -9,23 +9,37 @@ import { REFUND_WINDOW_DAYS, REFUND_MAX_USED_PCT } from "@/lib/billing/refundPol
 const REFUND_CREDIT_CAP = Math.round(PLANS.pro.monthlyGrant * REFUND_MAX_USED_PCT);
 
 /**
- * Confirms canceling the Pro subscription on-platform (no Stripe portal redirect).
- * onConfirm should cancel and refresh; it throws on failure so the modal stays
- * open and surfaces the error.
+ * Cancel / refund flow for a Pro subscription (no Stripe portal redirect).
+ *
+ * Two views: plain cancel (keep credits until period end, no money back) and a
+ * refund request. Requesting a refund ALSO cancels the subscription, so it's a
+ * confirmation step that captures why, warns it cancels, and shows the policy.
+ * onConfirm cancels; onChanged refreshes billing after a refund request.
  */
-export default function CancelSubscriptionModal({ isOpen, onClose, onConfirm, periodEnd }) {
+export default function CancelSubscriptionModal({ isOpen, onClose, onConfirm, onChanged, periodEnd }) {
   const [loading, setLoading] = useState(false);
+  const [mode, setMode] = useState("cancel"); // cancel | refund
   const [refundState, setRefundState] = useState("idle"); // idle | sending | sent | error
-  const [showPolicy, setShowPolicy] = useState(false);
+  const [reason, setReason] = useState("");
+
   const endsOn = periodEnd
     ? new Date(periodEnd).toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" })
     : null;
+
+  const busy = loading || refundState === "sending";
+
+  const close = () => {
+    if (busy) return;
+    onClose();
+    // Reset after the close animation so the next open starts fresh.
+    setTimeout(() => { setMode("cancel"); setRefundState("idle"); setReason(""); }, 200);
+  };
 
   const handleCancel = async () => {
     setLoading(true);
     try {
       await onConfirm();
-      onClose();
+      close();
     } catch (err) {
       alert(err.message || "Couldn't cancel subscription.");
     } finally {
@@ -33,76 +47,98 @@ export default function CancelSubscriptionModal({ isOpen, onClose, onConfirm, pe
     }
   };
 
-  // Refunds are manual. This just sends us the request with the user's usage so
-  // we can review it. We never reject here, so any send counts as "sent."
+  // Refunds are manual, but the request cancels the subscription and emails us the
+  // reason + usage. We never reject here — the founder reviews and decides.
   const requestRefund = async () => {
     setRefundState("sending");
     try {
-      const res = await fetch("/api/billing/refund-request", { method: "POST" });
-      setRefundState(res.ok ? "sent" : "error");
+      const res = await fetch("/api/billing/refund-request", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reason }),
+      });
+      if (res.ok) {
+        setRefundState("sent");
+        onChanged?.();
+      } else {
+        setRefundState("error");
+      }
     } catch {
       setRefundState("error");
     }
   };
 
-  return (
-    <Modal
-      isOpen={isOpen}
-      onClose={loading ? () => {} : onClose}
-      title="Cancel subscription"
-      showCloseButton
-    >
-      <p className="text-sm text-slate mb-5">
-        You'll keep Pro and your remaining credits {endsOn ? `until ${endsOn}` : "until the end of your current billing period"}.
-        After that you won't be billed again and you'll move to the free plan.
-        Purchased credits always stay.
-      </p>
-      <div className="flex gap-2 justify-end">
-        <Button variant="ghost" onClick={onClose} disabled={loading}>
-          Keep subscription
-        </Button>
-        <Button variant="danger" loading={loading} onClick={handleCancel}>
-          Cancel subscription
-        </Button>
-      </div>
+  const title = refundState === "sent"
+    ? "Request received"
+    : mode === "refund"
+      ? "Request a refund"
+      : "Cancel subscription";
 
-      <div className="mt-5 pt-4 border-t border-silver/30 text-sm text-slate">
-        {refundState === "sent" ? (
-          <p>Thanks. We'll review your account and get back to you within 1 to 2 business days.</p>
-        ) : refundState === "error" ? (
-          <p>Couldn't send that just now. Email us at team@blot.dev and we'll sort it out.</p>
-        ) : (
-          <>
-            <p>
-              Want a refund instead?{" "}
-              <button
-                type="button"
-                onClick={requestRefund}
-                disabled={refundState === "sending"}
-                className="text-plum hover:underline disabled:opacity-50"
-              >
-                {refundState === "sending" ? "Sending..." : "Request one"}
-              </button>
-              .{" "}
-              <button
-                type="button"
-                onClick={() => setShowPolicy((v) => !v)}
-                className="text-plum hover:underline"
-              >
-                {showPolicy ? "Hide details" : "Learn more"}
-              </button>
-            </p>
-            {showPolicy ? (
-              <p className="mt-2 text-xs text-slate leading-relaxed">
-                Refunds are for early changes of heart. You're eligible within{" "}
-                {REFUND_WINDOW_DAYS} days of your last payment and under{" "}
-                {REFUND_CREDIT_CAP.toLocaleString()} credits used. Past that you can still
-                request one and we'll review it personally.
-              </p>
-            ) : null}
-          </>
-        )}
-      </div>
+  return (
+    <Modal isOpen={isOpen} onClose={close} title={title} showCloseButton>
+      {refundState === "sent" ? (
+        <p className="text-sm text-slate">
+          Thanks. Your subscription is set to cancel {endsOn ? `on ${endsOn}` : "at the end of this period"}, and
+          we'll review your refund within 1 to 2 business days.
+        </p>
+      ) : mode === "refund" ? (
+        <>
+          <p className="text-sm text-slate mb-4">
+            Requesting a refund cancels your Pro subscription. You'll keep Pro and your credits {endsOn ? `until ${endsOn}` : "until your billing period ends"}, then move to the free plan.
+          </p>
+
+          <div className="rounded-lg bg-coal/5 p-3 text-xs text-slate leading-relaxed mb-4">
+            <span className="font-medium text-ink">Refund eligibility.</span>{" "}
+            Within {REFUND_WINDOW_DAYS} days of your last payment and under {REFUND_CREDIT_CAP.toLocaleString()} credits used.
+            Past that you can still request one and we'll review it personally.
+          </div>
+
+          <label className="block text-xs text-slate mb-1.5">Tell us why you're leaving (optional)</label>
+          <textarea
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            rows={3}
+            placeholder="What made you decide to go?"
+            className="w-full rounded-xl border border-silver/40 px-3 py-2.5 text-sm text-ink outline-none focus:border-plum/50 transition-colors resize-none"
+          />
+
+          {refundState === "error" ? (
+            <p className="mt-2 text-xs text-red-500">Couldn't complete that just now. Email us at team@blot.dev and we'll sort it out.</p>
+          ) : null}
+
+          <div className="flex gap-2 justify-end mt-4">
+            <Button variant="ghost" onClick={() => setMode("cancel")} disabled={busy}>
+              Back
+            </Button>
+            <Button variant="danger" loading={refundState === "sending"} onClick={requestRefund}>
+              Request refund
+            </Button>
+          </div>
+        </>
+      ) : (
+        <>
+          <p className="text-sm text-slate mb-5">
+            You'll keep Pro and your remaining credits {endsOn ? `until ${endsOn}` : "until the end of your current billing period"}.
+            After that you won't be billed again and you'll move to the free plan.
+            Purchased credits always stay.
+          </p>
+          <div className="flex gap-2 justify-end">
+            <Button variant="ghost" onClick={close} disabled={loading}>
+              Keep subscription
+            </Button>
+            <Button variant="danger" loading={loading} onClick={handleCancel}>
+              Cancel subscription
+            </Button>
+          </div>
+          <div className="mt-5 pt-4 border-t border-silver/30 text-sm text-slate">
+            Want a refund instead?{" "}
+            <button type="button" onClick={() => setMode("refund")} className="text-plum hover:underline">
+              Request one
+            </button>
+            . We review each one personally.
+          </div>
+        </>
+      )}
     </Modal>
   );
 }

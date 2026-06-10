@@ -1,0 +1,41 @@
+/**
+ * Schedule the Pro subscription to end at the current period's end and flag the
+ * account "canceling" (keeps Pro + plan credits until then). Shared by the cancel
+ * endpoint and the refund-request flow — a refund also cancels. Safe for comped
+ * accounts with no Stripe subscription: it just flags the status.
+ *
+ * Returns { ok: true } or { ok: false, error } so callers can map it to a response.
+ */
+
+import { createAdminClient } from "@/services/database/admin";
+import { getStripe } from "@/services/stripe";
+
+export async function scheduleCancellation(userId) {
+  if (!userId) return { ok: false, error: "no_user" };
+  const admin = createAdminClient();
+
+  const { data: uc } = await admin
+    .from("user_credits")
+    .select("stripe_subscription_id")
+    .eq("user_id", userId)
+    .maybeSingle();
+
+  if (uc?.stripe_subscription_id) {
+    try {
+      const stripe = getStripe();
+      await stripe.subscriptions.update(uc.stripe_subscription_id, { cancel_at_period_end: true });
+    } catch (err) {
+      console.error("[billing] scheduleCancellation stripe failed:", err.message);
+      return { ok: false, error: "stripe" };
+    }
+  }
+
+  // Keep access + credits until period end; the webhook finishes the cancellation
+  // (drop to free, forfeit leftover plan credits) when the period actually ends.
+  await admin
+    .from("user_credits")
+    .update({ subscription_status: "canceling", updated_at: new Date().toISOString() })
+    .eq("user_id", userId);
+
+  return { ok: true };
+}

@@ -363,7 +363,7 @@ export async function sendContactQuestionEmail({ email, message }) {
  * the server-computed usage + policy verdict so the refund decision is grounded
  * in real data, not the user's claim. Does NOT issue a refund — that stays manual.
  */
-export async function sendRefundRequestEmail({ email, plan, creditsUsed, creditsCap, daysOnPlan, dayWindow, eligible, reason, lastCharge }) {
+export async function sendRefundRequestEmail({ email, plan, creditsUsed, creditsCap, daysOnPlan, dayWindow, eligible, verdict, userReason, lastCharge }) {
   try {
     const resend = getResendClient();
     if (!resend) {
@@ -372,11 +372,14 @@ export async function sendRefundRequestEmail({ email, plan, creditsUsed, credits
     }
 
     const to = process.env.REFUND_NOTIFY_EMAIL || process.env.CONTACT_NOTIFY_EMAIL || "team@blot.dev";
-    const verdict = eligible ? "✅ Within policy" : "⚠️ Out of policy";
+    const badge = eligible ? "✅ Within policy" : "⚠️ Out of policy";
     const days = daysOnPlan === null ? "unknown" : `${daysOnPlan}`;
     const chargeLine = lastCharge
       ? `$${Number(lastCharge.amountUsd).toFixed(2)} on ${new Date(lastCharge.date).toLocaleDateString()} · ${lastCharge.id}`
       : "no subscription payment on record";
+    const safeReason = userReason
+      ? String(userReason).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\n/g, "<br />")
+      : "";
 
     const { data, error } = await resend.emails.send({
       from: process.env.RESEND_FROM_EMAIL || "Blot <onboarding@resend.dev>",
@@ -395,21 +398,22 @@ export async function sendRefundRequestEmail({ email, plan, creditsUsed, credits
                   From: <strong style="color:#1a1a1a;">${email}</strong> · Plan: ${plan || "—"}
                 </p>
                 <div style="background:#f8f8f8;border-radius:8px;padding:20px;margin:0 0 16px;font-size:15px;line-height:1.8;color:#1a1a1a;">
-                  <div><strong>${verdict}</strong> — ${reason}</div>
+                  <div><strong>${badge}</strong> — ${verdict}</div>
                   <div>Credits used this period: <strong>${creditsUsed}</strong> (cap ${creditsCap})</div>
                   <div>Days on plan: <strong>${days}</strong> (window ${dayWindow})</div>
                   <div>Charge to refund: <strong>${chargeLine}</strong></div>
                 </div>
+                ${safeReason ? `<div style="background:#f8f8f8;border-radius:8px;padding:20px;margin:0 0 16px;"><div style="font-size:13px;color:#6a6a6a;margin:0 0 6px;">Why they're leaving</div><div style="font-size:15px;line-height:1.6;color:#1a1a1a;">${safeReason}</div></div>` : ""}
                 <p style="font-size:14px;line-height:1.6;color:#6a6a6a;margin:0;">
-                  Reply to this email to reach ${email}. To refund, issue it in Stripe — the webhook
-                  will claw back the matching credits automatically.
+                  Their subscription is already set to cancel at period end. Reply here to reach
+                  ${email}. To refund, issue it in Stripe — the webhook claws back the credits.
                 </p>
               </td></tr></table>
             </td></tr></table>
           </body>
         </html>
       `,
-      text: `Refund request from ${email} (plan: ${plan || "—"})\n\n${verdict} — ${reason}\nCredits used this period: ${creditsUsed} (cap ${creditsCap})\nDays on plan: ${days} (window ${dayWindow})\nCharge to refund: ${chargeLine}\n\nReply to reach the user. Refund in Stripe; the webhook claws back credits.`,
+      text: `Refund request from ${email} (plan: ${plan || "—"})\n\n${badge} — ${verdict}\nCredits used this period: ${creditsUsed} (cap ${creditsCap})\nDays on plan: ${days} (window ${dayWindow})\nCharge to refund: ${chargeLine}\n${userReason ? `\nWhy they're leaving: ${userReason}\n` : ""}\nSubscription already set to cancel at period end. Reply to reach the user. Refund in Stripe; the webhook claws back credits.`,
     });
 
     if (error) {

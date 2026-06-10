@@ -12,15 +12,19 @@ import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { createAdminClient } from "@/services/database/admin";
 import { evaluateRefundEligibility } from "@/lib/billing/refundPolicy";
+import { scheduleCancellation } from "@/lib/billing/scheduleCancellation";
 import { sendRefundRequestEmail } from "@/services/email";
 
 export const runtime = "nodejs";
 
-export async function POST() {
+export async function POST(request) {
   const { user, error: authError } = await getAuthUser();
   if (authError || !user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+
+  const body = await request.json().catch(() => ({}));
+  const reason = typeof body?.reason === "string" ? body.reason.trim().slice(0, 2000) : "";
 
   const admin = createAdminClient();
 
@@ -59,6 +63,13 @@ export async function POST() {
     periodStart: uc?.period_start,
   });
 
+  // A refund request also cancels the subscription (the user is leaving). Do this
+  // first — it's the state change they asked for. If it fails, stop and surface it.
+  const cancel = await scheduleCancellation(user.id);
+  if (!cancel.ok) {
+    return NextResponse.json({ error: "Couldn't cancel your subscription. Please try again." }, { status: 502 });
+  }
+
   const result = await sendRefundRequestEmail({
     email: user.email,
     plan: uc?.plan,
@@ -67,14 +78,19 @@ export async function POST() {
     daysOnPlan: policy.daysOnPlan,
     dayWindow: policy.dayWindow,
     eligible: policy.eligible,
-    reason: policy.reason,
+    verdict: policy.reason,
+    userReason: reason,
     lastCharge: lastPay
       ? { amountUsd: lastPay.amount_usd, date: lastPay.created_at, id: lastPay.stripe_invoice_id || lastPay.stripe_payment_intent_id }
       : null,
   });
 
   if (!result.success) {
-    return NextResponse.json({ error: "Couldn't send your request right now. Please email us directly." }, { status: 502 });
+    // The subscription IS canceled at this point — be honest about the partial state.
+    return NextResponse.json(
+      { error: "Your subscription was canceled, but we couldn't send the refund request. Email team@blot.dev and we'll handle it." },
+      { status: 502 }
+    );
   }
 
   return NextResponse.json({ ok: true });
