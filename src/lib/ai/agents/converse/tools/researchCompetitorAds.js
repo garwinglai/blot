@@ -22,6 +22,24 @@ import { tool } from "ai";
 import { z } from "zod";
 import { searchAdLibrary } from "@/services/scrapeCreators/adLibrary";
 
+/**
+ * Map an upstream failure to a clean, user-facing message. Never leaks the
+ * provider name, endpoint path, or raw HTTP status — those stay in the log.
+ * The message is written so the LLM can relay it verbatim.
+ */
+function userFacingResearchError(status) {
+  if (status === 402 || status === 403) {
+    return "Competitor ad research is temporarily unavailable. This is on our end, not your search. Please try again later.";
+  }
+  if (status === 429) {
+    return "Competitor ad research is busy right now. Give it a minute and try again.";
+  }
+  if (typeof status === "number" && status >= 500) {
+    return "The ad research service is having a hiccup. Please try again in a bit.";
+  }
+  return "Couldn't pull competitor ads right now. Please try again, or try a different keyword.";
+}
+
 export function createResearchCompetitorAdsTool() {
   return tool({
     description:
@@ -120,10 +138,14 @@ export function createResearchCompetitorAdsTool() {
           },
         });
       } catch (err) {
-        const msg = err?.message || "Failed to fetch competitor ads";
-        console.error("[research_competitor_ads] failed:", msg, { status: err?.status });
+        // Keep the real detail (path + HTTP status) in the server log only —
+        // never surface the upstream provider, endpoint, or status code to the
+        // user. Map to a clean message the LLM can relay as-is.
+        console.error("[research_competitor_ads] failed:", err?.message, {
+          status: err?.status,
+        });
         return JSON.stringify({
-          error: `Competitor research failed: ${msg}`,
+          error: userFacingResearchError(err?.status),
         });
       }
     },
