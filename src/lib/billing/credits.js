@@ -5,6 +5,7 @@
  */
 
 import { createAdminClient } from "@/services/database/admin";
+import { getStripe } from "@/services/stripe";
 import {
   SIGNUP_GRANT,
   PLANS,
@@ -284,6 +285,25 @@ export async function grantProSignupBonus(userId) {
   return PRO_SIGNUP_BONUS;
 }
 
+/**
+ * Resolve the PaymentIntent that paid an invoice. Modern Stripe doesn't expose the
+ * PI on the invoice/charge directly — the InvoicePayment object is the supported
+ * bridge. We store the PI on the payment row so refunds (which only carry the PI)
+ * match deterministically. Returns null if it can't be resolved (the refund
+ * handler then falls back to customer+amount for that row).
+ */
+async function resolveInvoicePaymentIntent(invoiceId) {
+  try {
+    const stripe = getStripe();
+    const { data } = await stripe.invoicePayments.list({ invoice: invoiceId, limit: 1 });
+    const pi = data?.[0]?.payment?.payment_intent;
+    return typeof pi === "string" ? pi : pi?.id || null;
+  } catch (e) {
+    console.error("[credits] resolveInvoicePaymentIntent failed:", e?.message);
+    return null;
+  }
+}
+
 /** Add purchased top-up credits (one-time PAYG pack — rolls over, never expires). */
 export async function grantTopupCredits({ userId, credits, metadata = {} }) {
   if (!userId || !credits) return;
@@ -309,6 +329,7 @@ export async function recordTopupPayment({ userId, paymentIntentId, amountUsd, c
         user_id: userId,
         type: "topup",
         stripe_payment_intent_id: paymentIntentId,
+        stripe_pi_id: paymentIntentId, // top-ups already have the real PI
         amount_usd: amountUsd,
         credits_granted: credits,
         status: "paid",
@@ -332,6 +353,9 @@ export async function recordTopupPayment({ userId, paymentIntentId, amountUsd, c
 export async function recordSubscriptionInvoice({ userId, invoiceId, amountUsd, periodStart, periodEnd }) {
   if (!userId || !invoiceId) return;
   const admin = createAdminClient();
+  // Resolve + store the real PI so a future refund (which only carries the PI)
+  // matches this row exactly. Dedup stays on the invoice id.
+  const piId = await resolveInvoicePaymentIntent(invoiceId);
   const { data: inserted } = await admin
     .from("payments")
     .upsert(
@@ -340,6 +364,7 @@ export async function recordSubscriptionInvoice({ userId, invoiceId, amountUsd, 
         type: "subscription",
         stripe_payment_intent_id: invoiceId,
         stripe_invoice_id: invoiceId,
+        stripe_pi_id: piId,
         amount_usd: amountUsd,
         credits_granted: 0,
         status: "paid",

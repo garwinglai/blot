@@ -78,13 +78,14 @@ export default function CancelSubscriptionModal({ isOpen, onClose, onConfirm, on
     <Modal isOpen={isOpen} onClose={close} title={title} showCloseButton>
       {refundState === "sent" ? (
         <p className="text-sm text-slate">
-          Thanks. Your subscription is set to cancel {endsOn ? `on ${endsOn}` : "at the end of this period"}, and
-          we'll review your refund within 1 to 2 business days.
+          Thanks. We'll review your refund within 1 to 2 business days and email you.
+          If it's approved, your Pro plan and monthly plan credits end then. Your purchased credits stay.
         </p>
       ) : mode === "refund" ? (
         <>
           <p className="text-sm text-slate mb-4">
-            Requesting a refund cancels your Pro subscription. You'll keep Pro and your credits {endsOn ? `until ${endsOn}` : "until your billing period ends"}, then move to the free plan.
+            Requesting a refund stops your subscription from renewing. If we approve it, your
+            Pro plan and monthly plan credits end right away. Your purchased credits always stay.
           </p>
 
           <div className="rounded-lg bg-coal/5 p-3 text-xs text-slate leading-relaxed mb-4">

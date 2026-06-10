@@ -20,7 +20,7 @@ export async function POST() {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const result = await scheduleCancellation(user.id);
+  const result = await scheduleCancellation(user.id, user.email);
   if (!result.ok) {
     return NextResponse.json({ error: "Couldn't cancel right now. Please try again." }, { status: 502 });
   }

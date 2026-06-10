@@ -6,5 +6,7 @@ export {
   sendReferralInviteEmail,
   sendContactQuestionEmail,
   sendRefundRequestEmail,
+  sendSubscriptionCanceledEmail,
+  sendRefundClearedEmail,
 } from "./resend";
 export { sendCriticalAlert, maybeSendAlert } from "./campaignAlerts";

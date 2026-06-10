@@ -9,14 +9,15 @@
 
 import { createAdminClient } from "@/services/database/admin";
 import { getStripe } from "@/services/stripe";
+import { sendSubscriptionCanceledEmail } from "@/services/email";
 
-export async function scheduleCancellation(userId) {
+export async function scheduleCancellation(userId, email) {
   if (!userId) return { ok: false, error: "no_user" };
   const admin = createAdminClient();
 
   const { data: uc } = await admin
     .from("user_credits")
-    .select("stripe_subscription_id")
+    .select("stripe_subscription_id, period_end")
     .eq("user_id", userId)
     .maybeSingle();
 
@@ -36,6 +37,15 @@ export async function scheduleCancellation(userId) {
     .from("user_credits")
     .update({ subscription_status: "canceling", updated_at: new Date().toISOString() })
     .eq("user_id", userId);
+
+  // Let the user know (best-effort — never fail the cancel over an email).
+  if (email) {
+    try {
+      await sendSubscriptionCanceledEmail({ email, periodEnd: uc?.period_end });
+    } catch (e) {
+      console.error("[billing] subscription-canceled email failed:", e?.message);
+    }
+  }
 
   return { ok: true };
 }

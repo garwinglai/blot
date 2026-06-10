@@ -65,7 +65,7 @@ export async function POST(request) {
 
   // A refund request also cancels the subscription (the user is leaving). Do this
   // first — it's the state change they asked for. If it fails, stop and surface it.
-  const cancel = await scheduleCancellation(user.id);
+  const cancel = await scheduleCancellation(user.id, user.email);
   if (!cancel.ok) {
     return NextResponse.json({ error: "Couldn't cancel your subscription. Please try again." }, { status: 502 });
   }

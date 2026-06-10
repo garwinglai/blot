@@ -21,6 +21,7 @@ import {
   markSubscriptionCanceled,
   clawbackCredits,
 } from "@/lib/billing/credits";
+import { sendRefundClearedEmail } from "@/services/email";
 
 export const runtime = "nodejs";
 
@@ -114,43 +115,82 @@ export async function POST(request) {
 
       case "charge.refunded": {
         const charge = event.data.object;
-        // Top-ups store the PaymentIntent (pi_…) in stripe_payment_intent_id;
-        // subscription invoices store the invoice id (in_…) there. A charge only
-        // carries the PI, so fall back to matching the invoice for subscriptions.
+        // Matching a refunded charge to our payment row:
+        //  1. By the real PaymentIntent — stored on every row (stripe_pi_id), and
+        //     also the dedup key for top-ups (stripe_payment_intent_id). This is
+        //     the deterministic match for both payment types.
+        //  2. Legacy/edge: the charge carries the invoice id directly.
+        //  3. Last-ditch for legacy rows with no stored PI: customer + amount.
         let pay = null;
-        if (charge.payment_intent) {
+        const pi = charge.payment_intent;
+        if (pi) {
           ({ data: pay } = await admin
-            .from("payments").select("*").eq("stripe_payment_intent_id", charge.payment_intent).maybeSingle());
+            .from("payments").select("*")
+            .or(`stripe_payment_intent_id.eq.${pi},stripe_pi_id.eq.${pi}`)
+            .maybeSingle());
         }
         if (!pay && charge.invoice) {
           ({ data: pay } = await admin
             .from("payments").select("*").eq("stripe_invoice_id", charge.invoice).maybeSingle());
         }
+        if (!pay && charge.customer) {
+          const { data: u } = await admin
+            .from("user_credits").select("user_id").eq("stripe_customer_id", charge.customer).maybeSingle();
+          if (u?.user_id) {
+            const { data: cands } = await admin
+              .from("payments").select("*")
+              .eq("user_id", u.user_id).eq("type", "subscription").neq("status", "refunded")
+              .order("created_at", { ascending: false });
+            pay = (cands || []).find((p) => Math.round(Number(p.amount_usd) * 100) === (charge.amount || 0)) || null;
+            if (pay) console.warn(`[stripe/webhook] charge.refunded matched by customer+amount → payment ${pay.id}`);
+          }
+        }
         if (pay) {
           const refundUsd = (charge.amount_refunded || 0) / 100;
-          // amount_refunded is CUMULATIVE across partial refunds, so this is the
-          // total credits that should be clawed for this payment so far.
-          const frac = charge.amount ? charge.amount_refunded / charge.amount : 0;
-          const targetClaw = Math.round((pay.credits_granted || 0) * frac);
-          // Subtract what we've already clawed for this payment so repeat/partial
-          // refunds (and Stripe redeliveries) never double-claw.
-          const { data: priorRefunds } = await admin
-            .from("credit_ledger")
-            .select("delta")
-            .eq("user_id", pay.user_id)
-            .eq("reason", "refund")
-            .filter("metadata->>paymentId", "eq", pay.id);
-          const alreadyClawed = (priorRefunds || []).reduce((s, r) => s + Math.max(0, -(r.delta || 0)), 0);
-          const toClaw = Math.max(0, targetClaw - alreadyClawed);
-          if (toClaw > 0) {
-            // Top-up refunds claw the rollover pool; subscription refunds the expiring pool.
-            const bucket = pay.type === "topup" ? "rollover" : "subscription";
-            await clawbackCredits({ userId: pay.user_id, credits: toClaw, bucket, metadata: { paymentId: pay.id } });
-          }
+          const fullyRefunded = refundUsd >= Number(pay.amount_usd);
           await admin.from("payments").update({
             refunded_usd: refundUsd,
-            status: refundUsd >= Number(pay.amount_usd) ? "refunded" : "partially_refunded",
+            status: fullyRefunded ? "refunded" : "partially_refunded",
           }).eq("id", pay.id);
+
+          if (pay.type === "subscription" && fullyRefunded) {
+            // A fully refunded subscription means the user no longer has Pro. End it
+            // now (not at period end) and drop to free, forfeiting plan credits.
+            // Purchased credits are untouched. markSubscriptionCanceled nulls the
+            // sub id, so cancel in Stripe first.
+            const { data: uc } = await admin
+              .from("user_credits").select("stripe_subscription_id").eq("user_id", pay.user_id).maybeSingle();
+            if (uc?.stripe_subscription_id) {
+              try { await getStripe().subscriptions.cancel(uc.stripe_subscription_id); }
+              catch (e) { console.error("[stripe/webhook] cancel-on-refund failed:", e.message); }
+            }
+            await markSubscriptionCanceled(pay.user_id);
+            // Tell the user their refund cleared and Pro ended (best-effort).
+            try {
+              const { data: au } = await admin.auth.admin.getUserById(pay.user_id);
+              if (au?.user?.email) await sendRefundClearedEmail({ email: au.user.email });
+            } catch (e) {
+              console.error("[stripe/webhook] refund-cleared email failed:", e?.message);
+            }
+          } else {
+            // Top-ups (and partial subscription refunds) claw back proportionally.
+            // amount_refunded is CUMULATIVE, and we subtract what's already clawed
+            // so partials and Stripe redeliveries never double-claw.
+            const frac = charge.amount ? charge.amount_refunded / charge.amount : 0;
+            const targetClaw = Math.round((pay.credits_granted || 0) * frac);
+            const { data: priorRefunds } = await admin
+              .from("credit_ledger")
+              .select("delta")
+              .eq("user_id", pay.user_id)
+              .eq("reason", "refund")
+              .filter("metadata->>paymentId", "eq", pay.id);
+            const alreadyClawed = (priorRefunds || []).reduce((s, r) => s + Math.max(0, -(r.delta || 0)), 0);
+            const toClaw = Math.max(0, targetClaw - alreadyClawed);
+            if (toClaw > 0) {
+              const bucket = pay.type === "topup" ? "rollover" : "subscription";
+              await clawbackCredits({ userId: pay.user_id, credits: toClaw, bucket, metadata: { paymentId: pay.id } });
+            }
+          }
         }
         break;
       }
