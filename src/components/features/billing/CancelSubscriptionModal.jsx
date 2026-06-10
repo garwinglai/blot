@@ -3,6 +3,11 @@
 import { useState } from "react";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
+import Tooltip from "@/components/ui/Tooltip";
+import { PLANS } from "@/lib/billing/creditConfig";
+import { REFUND_WINDOW_DAYS, REFUND_MAX_USED_PCT } from "@/lib/billing/refundPolicy";
+
+const REFUND_CREDIT_CAP = Math.round(PLANS.pro.monthlyGrant * REFUND_MAX_USED_PCT);
 
 /**
  * Confirms canceling the Pro subscription on-platform (no Stripe portal redirect).
@@ -11,6 +16,7 @@ import { Button } from "@/components/ui/Button";
  */
 export default function CancelSubscriptionModal({ isOpen, onClose, onConfirm, periodEnd }) {
   const [loading, setLoading] = useState(false);
+  const [refundState, setRefundState] = useState("idle"); // idle | sending | sent | error
   const endsOn = periodEnd
     ? new Date(periodEnd).toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" })
     : null;
@@ -24,6 +30,18 @@ export default function CancelSubscriptionModal({ isOpen, onClose, onConfirm, pe
       alert(err.message || "Couldn't cancel subscription.");
     } finally {
       setLoading(false);
+    }
+  };
+
+  // Refunds are manual. This just sends us the request with the user's usage so
+  // we can review it. We never reject here, so any send counts as "sent."
+  const requestRefund = async () => {
+    setRefundState("sending");
+    try {
+      const res = await fetch("/api/billing/refund-request", { method: "POST" });
+      setRefundState(res.ok ? "sent" : "error");
+    } catch {
+      setRefundState("error");
     }
   };
 
@@ -46,6 +64,31 @@ export default function CancelSubscriptionModal({ isOpen, onClose, onConfirm, pe
         <Button variant="danger" loading={loading} onClick={handleCancel}>
           Cancel subscription
         </Button>
+      </div>
+
+      <div className="mt-5 pt-4 border-t border-silver/30 text-sm text-slate">
+        {refundState === "sent" ? (
+          <p>Thanks. We'll review your account and get back to you within 1 to 2 business days.</p>
+        ) : refundState === "error" ? (
+          <p>Couldn't send that just now. Email us at team@blot.dev and we'll sort it out.</p>
+        ) : (
+          <p>
+            Want a refund instead?{" "}
+            <Tooltip
+              label={`Eligible within ${REFUND_WINDOW_DAYS} days and under ${REFUND_CREDIT_CAP.toLocaleString()} credits used. Past that, request anyway and we'll take a look.`}
+            >
+              <button
+                type="button"
+                onClick={requestRefund}
+                disabled={refundState === "sending"}
+                className="text-plum hover:underline disabled:opacity-50"
+              >
+                {refundState === "sending" ? "Sending..." : "Request one"}
+              </button>
+            </Tooltip>
+            . We review each one personally.
+          </p>
+        )}
       </div>
     </Modal>
   );
