@@ -61,7 +61,7 @@ export async function hasCredits(userId, supabase) {
  */
 export async function reserveGeneration({ userId, slug, action, supabase, metadata = {} }) {
   const credits = creditsForGeneration(slug);
-  const { data } = await supabase.rpc("debit_credits", {
+  const { data, error } = await supabase.rpc("debit_credits", {
     p_user_id: userId,
     p_amount: credits,
     p_action: action,
@@ -69,6 +69,13 @@ export async function reserveGeneration({ userId, slug, action, supabase, metada
     p_est_cost_usd: costUsdForGeneration(slug),
     p_metadata: metadata,
   });
+  // An RPC error is NOT "insufficient funds" — surface it as `failed` so the
+  // caller never tells the user they're out of credits when the debit itself
+  // broke. (A swallowed RPC error here once masked a SQL bug as "out of credits".)
+  if (error) {
+    console.error("[credits] debit_credits RPC failed:", error.message);
+    return { ok: false, failed: true, balance: 0, credits, error: error.message };
+  }
   const row = Array.isArray(data) ? data[0] : data;
   return { ok: !!row?.ok, balance: row?.balance ?? 0, credits };
 }
@@ -101,10 +108,14 @@ export async function debitLLM({ userId, model, tokens, supabase, metadata = {} 
   if (credits <= 0) return;
   const cost = costUsdForLLM(model, usage);
 
-  const { data } = await supabase.rpc("debit_credits", {
+  const { data, error } = await supabase.rpc("debit_credits", {
     p_user_id: userId, p_amount: credits, p_action: "chat", p_model: model,
     p_est_cost_usd: cost, p_metadata: metadata,
   });
+  if (error) {
+    console.error("[credits] debitLLM debit_credits RPC failed:", error.message);
+    return;
+  }
   const row = Array.isArray(data) ? data[0] : data;
   if (!row?.ok && (row?.balance ?? 0) > 0) {
     // Couldn't afford the full turn — floor to the remaining balance.

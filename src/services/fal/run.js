@@ -143,6 +143,16 @@ export async function runFalOp({ op, slug: slugOverride, input, timeoutMs = DEFA
       supabase: meter.supabase, metadata: meter.metadata || {},
     });
     if (!res.ok) {
+      // `failed` means the credit system itself errored — that is NOT out of
+      // credits, so don't tell the user to top up. Only a clean ok:false
+      // (genuine insufficient balance) shows the out-of-credits message.
+      if (res.failed) {
+        return {
+          ok: false,
+          error: "Couldn't start that generation just now.",
+          suggestion: "Try again in a moment.",
+        };
+      }
       return {
         ok: false,
         outOfCredits: true,
